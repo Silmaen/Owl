@@ -33,6 +33,8 @@ hold.
 - ![To evaluate][evaluate] macOS (Metal) ([Modding and platforms](design/modding-platforms.md))
 - ![To evaluate][evaluate] Native plugins shipped built by their authors
   ([Modding and platforms](design/modding-platforms.md#modding-plugins))
+- ![To evaluate][evaluate] Linux Flatpak of a game: it needs the Flatpak toolchain and downloaded runtimes on the host,
+  unlike the C++-native tar.gz, AppImage and APK, so it waits past 1.0 ([Game export](design/game-export.md#game-export-targets))
 
 ## v1.0.0 -- Expected 2026-12-31
 
@@ -102,11 +104,12 @@ per target, Android and the Web.
   release keystores ([Game export](design/game-export.md#game-export-signing))
 - ![Done][done] Exported Windows games carry their project icon in the executable, not only on the window
   ([Game export](design/game-export.md#game-export-targets))
-- ![Planned][planned] Linux AppImage and Flatpak next to the portable archive, Android App Bundle (AAB) for Google Play
-  ([Game export](design/game-export.md#game-export-targets))
+- ![Done][done] Linux AppImage beside the portable tar.gz, and the Android App Bundle (AAB) for Google Play, all written
+  in C++ from any host, without an external tool ([Game export](design/game-export.md#game-export-targets))
 - ![Done][done] Export report: size per target, baked shaders, unused assets, warnings
   ([Game export](design/game-export.md#game-export-report))
-- ![Planned][planned] Smoke test of every exported target in CI, Android on a tablet at night
+- ![In Progress][progress] Smoke test of every exported target in CI: the desktop ones, the AppImage, the Web game in a
+  headless browser and the Android packages through the SDK tools are done, the tablet at night is left
   ([Game export](design/game-export.md#game-export-smoke-tests))
 - ![In Progress][progress] Android: window and input backend, Vulkan, signed APK
   ([Platforms](design/modding-platforms.md#platforms-android))

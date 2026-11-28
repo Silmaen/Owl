@@ -191,6 +191,9 @@ owl_target_link_libraries(${OWL_NEST_CORE} PUBLIC lunasvg REQUIRED)
 find_package(yaml-cpp REQUIRED)
 target_link_libraries(${OWL_NEST_CORE} PUBLIC yaml-cpp::yaml-cpp)
 
+# zstd (the SquashFS image of an AppImage)
+owl_target_link_libraries(${OWL_NEST_CORE} PUBLIC zstd REQUIRED MODULE_TARGET "zstd::libzstd_static")
+
 # ----==== third party ====----
 
 #
@@ -215,12 +218,42 @@ if (${PROJECT_PREFIX}_BUILD_SHARED AND WIN32)
     )
 endif ()
 
+# The runtime of the AppImage of a Linux game: a static executable that unpacks the SquashFS image appended to it and runs
+# its AppRun, without FUSE. It travels with the runner of every Linux target (the runner archive, the Nest package).
+set(OWL_APPIMAGE_RUNTIME ${CMAKE_PROJECT_NAME}AppImageRuntime)
+if (${PROJECT_PREFIX}_PLATFORM_LINUX)
+    add_executable(${OWL_APPIMAGE_RUNTIME} appimage_runtime/main.cpp sources/packaging/SquashFsReader.cpp)
+    set_target_properties(${OWL_APPIMAGE_RUNTIME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin" FOLDER "App")
+    target_include_directories(${OWL_APPIMAGE_RUNTIME} PRIVATE sources)
+    target_link_libraries(${OWL_APPIMAGE_RUNTIME} PRIVATE ${CMAKE_PROJECT_NAME}_Base)
+    owl_target_link_libraries(${OWL_APPIMAGE_RUNTIME} PRIVATE zstd REQUIRED MODULE_TARGET "zstd::libzstd_static")
+    # Nothing is installed on the machine of a player: no shared library but the C library, none at all when it can be.
+    set(_owl_static_runtime ON)
+    foreach (_owl_instrumented ADDRESS_SANITIZER THREAD_SANITIZER UNDEFINED_BEHAVIOR_SANITIZER MEMORY_SANITIZER COVERAGE)
+        if (${PROJECT_PREFIX}_ENABLE_${_owl_instrumented})
+            set(_owl_static_runtime OFF)
+        endif ()
+    endforeach ()
+    if (_owl_static_runtime)
+        target_link_options(${OWL_APPIMAGE_RUNTIME} PRIVATE -static -Wl,--strip-all)
+    endif ()
+    unset(_owl_static_runtime)
+    unset(_owl_instrumented)
+    add_dependencies(${OWL_PROJECT} ${OWL_APPIMAGE_RUNTIME})
+endif ()
+
 install(TARGETS ${OWL_PROJECT} ${RUNNER_NAME} ${GAME_RUNNER_NAME}
         COMPONENT Nest
         LIBRARY DESTINATION ${${PROJECT_PREFIX}_INSTALL_BIN}
         RUNTIME DESTINATION ${${PROJECT_PREFIX}_INSTALL_BIN}
         FRAMEWORK DESTINATION ${${PROJECT_PREFIX}_INSTALL_BIN}
 )
+if (TARGET ${OWL_APPIMAGE_RUNTIME})
+    install(TARGETS ${OWL_APPIMAGE_RUNTIME}
+            COMPONENT Nest
+            RUNTIME DESTINATION ${${PROJECT_PREFIX}_INSTALL_BIN}
+    )
+endif ()
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/assets/
         DESTINATION ${${PROJECT_PREFIX}_INSTALL_BIN}/assets
         COMPONENT Nest

@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 
 RUNNER_BASE_NAME = "OwlGameRunner"
+# The AppImage runtime of a Linux target, shipped with its runner: Owl Nest writes the AppImage of any Linux target.
+APPIMAGE_RUNTIME_NAME = "OwlAppImageRuntime"
 """The base name of a runner archive: `OwlGameRunner-<version>-<hash>-<target>.<ext>`."""
 
 TARGETS: dict[str, str] = {
@@ -132,7 +134,9 @@ def runner_files(bin_dir: Path, target: str) -> list[tuple[Path, str]]:
     libraries = sorted(
         file for file in bin_dir.iterdir() if (file.is_file() or file.is_symlink()) and is_shared_library(file)
     )
-    return [(runner, runner.name)] + [(file, file.name) for file in libraries]
+    runtime = bin_dir / APPIMAGE_RUNTIME_NAME
+    extras = [(runtime, runtime.name)] if target != "windows-x64" and runtime.is_file() else []
+    return [(runner, runner.name)] + extras + [(file, file.name) for file in libraries]
 
 
 def write_archive(files: list[tuple[Path, str]], output: Path) -> None:

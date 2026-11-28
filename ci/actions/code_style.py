@@ -81,6 +81,7 @@ SOURCE_ROOTS: tuple[Path, ...] = (
     root / "source" / "owl" / "private",
     root / "source" / "owlnest" / "sources",
     root / "source" / "owlnest" / "runner",
+    root / "source" / "owlnest" / "appimage_runtime",
     root / "test" / "unit",
     root / "test" / "bench",
 )
@@ -1232,6 +1233,12 @@ def _check_structural() -> int:
                 # application binary, not the engine DLL — so it never carries
                 # `OWL_API`.
                 if re.match(r"^\s*auto\s+main\s*\(", stripped):
+                    continue
+                # An `inline` free function is defined in the header and
+                # compiled into every translation unit, so it is never exported
+                # from the DLL and takes no `OWL_API`.
+                leading = _LEADING_SPECIFIERS_RE.match(stripped)
+                if leading and "inline" in leading.group(0):
                     continue
                 # Warning only — heuristic is broad and we don't want to block
                 # the build on every suspect signature.

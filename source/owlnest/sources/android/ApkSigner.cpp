@@ -10,8 +10,10 @@
 
 #include <core/Log.h>
 
+#include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pkcs12.h>
+#include <openssl/pkcs7.h>
 #include <openssl/x509.h>
 
 #include <algorithm>
@@ -256,6 +258,29 @@ auto SigningKey::loadOrCreateDebug(const std::filesystem::path& iFile) -> expect
 		return unexpected{SigningError::Keystore};
 	}
 	return load(iFile, "android");
+}
+
+auto SigningKey::signPkcs7(const std::span<const uint8_t> iData) const -> std::vector<uint8_t> {
+	constexpr int flags = PKCS7_DETACHED | PKCS7_BINARY | PKCS7_NOSMIMECAP | PKCS7_PARTIAL;
+	const unsigned char* certificateData = m_certificate.data();
+	X509* certificate = d2i_X509(nullptr, &certificateData, static_cast<long>(m_certificate.size()));
+	BIO* content = BIO_new_mem_buf(iData.data(), static_cast<int>(iData.size()));
+	std::vector<uint8_t> der;
+	PKCS7* pkcs7 = certificate != nullptr && content != nullptr ? PKCS7_sign(nullptr, nullptr, nullptr, content, flags)
+																: nullptr;
+	if (pkcs7 != nullptr &&
+		PKCS7_sign_add_signer(pkcs7, certificate, static_cast<EVP_PKEY*>(mp_key), EVP_sha256(), flags) != nullptr &&
+		PKCS7_final(pkcs7, content, flags) == 1) {
+		unsigned char* out = nullptr;
+		if (const int length = i2d_PKCS7(pkcs7, &out); length > 0 && out != nullptr) {
+			der.assign(out, out + length);
+			OPENSSL_free(out);
+		}
+	}
+	PKCS7_free(pkcs7);
+	BIO_free(content);
+	X509_free(certificate);
+	return der;
 }
 
 auto SigningKey::sign(const std::span<const uint8_t> iData) const -> std::vector<uint8_t> {

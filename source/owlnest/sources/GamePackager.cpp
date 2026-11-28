@@ -8,6 +8,7 @@
 
 #include "GamePackager.h"
 
+#include "packaging/GameArchive.h"
 #include "signing/AuthenticodeSigner.h"
 
 #include <data/assets/pack/GameExporter.h>
@@ -339,6 +340,7 @@ void GamePackager::startPacking() {
 
 	const bool playInBrowser = m_target == data::assets::pack::ExportTarget::Web && m_runInBrowser;
 	const bool makeApk = m_target == data::assets::pack::ExportTarget::Android;
+	const bool makeBundle = makeApk && m_makeBundle;
 	const Project project = *mp_project;
 	const ExportSigning signing{.windowsPfx = mp_settings->signWindowsPfx,
 								.windowsPassword = std::move(m_windowsPassword),
@@ -353,8 +355,9 @@ void GamePackager::startPacking() {
 	auto state = mkShared<AsyncProgressState>();
 	mp_progress->open("Packing Game...", state, true);
 	app::Application::get().getTaskScheduler().pushTask(core::task::Task(
-			[state, exportSettings = std::move(settings), preScanned, exported, apkNote, makeApk, signWindows, project,
-			 signing, warnings = std::move(validationWarnings)]() -> void {
+			[state, exportSettings = std::move(settings), preScanned, exported, apkNote, makeApk, makeBundle,
+			 signWindows, project, signing, exportTarget = m_target,
+			 warnings = std::move(validationWarnings)]() -> void {
 				auto result = data::assets::pack::GameExporter::exportGame(
 						exportSettings, *preScanned,
 						[&state](const float iFraction, const std::string& iMessage) -> void {
@@ -389,6 +392,29 @@ void GamePackager::startPacking() {
 						return;
 					}
 					*apkNote = "APK: " + apk->string();
+				}
+				if (makeBundle) {
+					state->setMessage("Writing the App Bundle...");
+					const auto bundle =
+							writeAndroidBundle(project, result->gameDirectory, exportSettings.runnerDirectory, signing);
+					if (!bundle) {
+						state->setError(std::format("Packaging failed: {}.", android::getErrorMessage(bundle.error())));
+						return;
+					}
+					*apkNote += "\nApp Bundle: " + bundle->string();
+				}
+				state->setMessage("Writing the distributable files...");
+				const auto archives = packaging::archiveExportedGame(exportTarget, result->gameDirectory,
+																	 exportSettings.runnerDirectory);
+				if (!archives.files.empty()) {
+					std::string names;
+					for (const auto& file: archives.files)
+						names += (names.empty() ? "" : ", ") + file.filename().string();
+					*apkNote = "Files: " + names;
+				}
+				if (!archives.warnings.empty()) {
+					result->addWarnings(archives.warnings);
+					std::ignore = result->write();
 				}
 				*exported = std::move(*result);
 			},
@@ -516,6 +542,12 @@ void GamePackager::renderTargetChoice() {
 	}
 	if (m_target == ExportTarget::Android && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
 		ImGui::SetTooltip("Writes the APK of the game, signed with the keystore of the settings or the debug key.");
+	if (m_target == ExportTarget::Android) {
+		gui::widgets::checkbox("Also write the App Bundle (.aab) for Google Play", &m_makeBundle);
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay))
+			ImGui::SetTooltip("The format the Play Console takes. Sign it with your upload keystore (Settings):\n"
+							  "without one it carries the debug key, which the store refuses.");
+	}
 	if (m_target == ExportTarget::Web) {
 		gui::widgets::checkbox("Run in browser when done", &m_runInBrowser);
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay))
@@ -661,30 +693,68 @@ auto GamePackager::signWindowsGame(const ExportSigning& iSigning, const std::fil
 	return std::string{"Signed by the signing command"};
 }
 
+namespace {
+
+// The key an Android package is signed with: the keystore of the settings, the debug key of Owl Nest without one.
+auto loadAndroidKey(const ExportSigning& iSigning) -> expected<android::SigningKey, android::SigningError> {
+	if (!iSigning.androidKeystore.empty())
+		return android::SigningKey::load(iSigning.androidKeystore, iSigning.androidPassword);
+	return android::SigningKey::loadOrCreateDebug(platform::getUserDirectory() / "android" / "debug.p12");
+}
+
+auto makeAndroidManifest(const Project& iProject, const bool iDebuggable) -> android::ApkManifest {
+	const auto version = iProject.getGameVersion();
+	return {.package = iProject.getAndroidPackage(),
+			.label = iProject.name,
+			.versionName = version,
+			.versionCode = android::getVersionCode(version),
+			.minSdk = 33,
+			.targetSdk = 36,
+			.debuggable = iDebuggable,
+			.hasIcon = false};
+}
+
+// The export copies the icon into the game folder, at the path `runner.yml` names.
+auto getAndroidIcon(const Project& iProject, const std::filesystem::path& iGameDirectory) -> std::filesystem::path {
+	if (iProject.icon.empty() || std::filesystem::path{iProject.icon}.extension() != ".png")
+		return {};
+	return iGameDirectory / iProject.icon;
+}
+
+// A package file next to the game folder.
+auto besideTheGame(const std::filesystem::path& iGameDirectory, const std::string_view iExtension)
+		-> std::filesystem::path {
+	return iGameDirectory.parent_path() / (iGameDirectory.filename().string() + std::string{iExtension});
+}
+
+}// namespace
+
 auto GamePackager::writeAndroidApk(const Project& iProject, const std::filesystem::path& iGameDirectory,
 								   const std::filesystem::path& iRunnerDirectory, const ExportSigning& iSigning)
 		-> expected<std::filesystem::path, android::ApkError> {
-	const bool release = !iSigning.androidKeystore.empty();
-	const auto key =
-			release ? android::SigningKey::load(iSigning.androidKeystore, iSigning.androidPassword)
-					: android::SigningKey::loadOrCreateDebug(platform::getUserDirectory() / "android" / "debug.p12");
+	const auto key = loadAndroidKey(iSigning);
 	if (!key)
 		return unexpected{android::ApkError::Signing};
-	const auto version = iProject.getGameVersion();
-	const android::ApkManifest manifest{.package = iProject.getAndroidPackage(),
-										.label = iProject.name,
-										.versionName = version,
-										.versionCode = android::getVersionCode(version),
-										.minSdk = 33,
-										.targetSdk = 36,
-										.debuggable = !release,
-										.hasIcon = false};
-	// The export copies the icon into the game folder, at the path `runner.yml` names.
-	const auto icon = iProject.icon.empty() || std::filesystem::path{iProject.icon}.extension() != ".png"
-							  ? std::filesystem::path{}
-							  : iGameDirectory / iProject.icon;
-	auto output = iGameDirectory.parent_path() / (iGameDirectory.filename().string() + ".apk");
-	if (const auto written = android::writeApk(iGameDirectory, iRunnerDirectory, icon, manifest, *key, output);
+	const auto manifest = makeAndroidManifest(iProject, iSigning.androidKeystore.empty());
+	auto output = besideTheGame(iGameDirectory, ".apk");
+	if (const auto written = android::writeApk(iGameDirectory, iRunnerDirectory,
+											   getAndroidIcon(iProject, iGameDirectory), manifest, *key, output);
+		!written)
+		return unexpected{written.error()};
+	return output;
+}
+
+auto GamePackager::writeAndroidBundle(const Project& iProject, const std::filesystem::path& iGameDirectory,
+									  const std::filesystem::path& iRunnerDirectory, const ExportSigning& iSigning)
+		-> expected<std::filesystem::path, android::BundleError> {
+	const auto key = loadAndroidKey(iSigning);
+	if (!key)
+		return unexpected{android::BundleError::Signing};
+	// The store refuses a debuggable bundle, whichever key signs it.
+	const auto manifest = makeAndroidManifest(iProject, false);
+	auto output = besideTheGame(iGameDirectory, ".aab");
+	if (const auto written = android::writeBundle(iGameDirectory, iRunnerDirectory,
+												  getAndroidIcon(iProject, iGameDirectory), manifest, *key, output);
 		!written)
 		return unexpected{written.error()};
 	return output;

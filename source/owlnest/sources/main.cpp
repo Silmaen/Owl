@@ -13,6 +13,7 @@
 #include "Project.h"
 #include "RunnerStore.h"
 #include "SettingsImport.h"
+#include "packaging/GameArchive.h"
 #include <app/EntryPoint.h>
 #include <core/Core.h>
 #include <data/assets/AssetRegistry.h>
@@ -23,6 +24,7 @@
 #include <platform/FileUtils.h>
 #include <platform/UserDirectory.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -50,6 +52,8 @@ struct ExportCommand {
 	std::filesystem::path runner;
 	// Server the missing runner is downloaded from.
 	std::string runnerServer{nest::RunnerStore::defaultServer};
+	// Whether an Android export also writes the App Bundle for Google Play.
+	bool bundle = false;
 };
 
 // The export target of a `--target` value.
@@ -72,7 +76,7 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 		if (i + 2 >= args.size()) {
 			std::fputs("Usage: OwlNest --export <project dir or owl_project.yml> <output dir> [--cook-cache <dir>] "
 					   "[--target linux-x64|linux-arm64|windows-x64|android|web] [--runner <dir>] "
-					   "[--runner-server <url>]\n",
+					   "[--runner-server <url>] [--aab]\n",
 					   stderr);
 			return ExportCommand{};
 		}
@@ -81,7 +85,10 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 							  .cookCache = {},
 							  .target = data::assets::pack::ExportTarget::Host,
 							  .runner = {},
-							  .runnerServer = std::string{nest::RunnerStore::defaultServer}};
+							  .runnerServer = std::string{nest::RunnerStore::defaultServer},
+							  .bundle = std::ranges::any_of(args, [](const char* iArg) -> bool {
+								  return std::string_view(iArg) == "--aab";
+							  })};
 		for (size_t j = 1; j + 1 < args.size(); ++j) {
 			if (std::string_view(args[j]) == "--cook-cache")
 				command.cookCache = std::filesystem::absolute(args[j + 1]);
@@ -204,7 +211,19 @@ private:
 				return 1;
 			}
 			OWL_INFO("Export: APK written to '{}'.", apk->string())
+			if (iCommand.bundle) {
+				const auto bundle =
+						nest::GamePackager::writeAndroidBundle(project, result->gameDirectory, runnerDir, {});
+				if (!bundle) {
+					OWL_ERROR("Export: No App Bundle, {}.", nest::android::getErrorMessage(bundle.error()))
+					return 1;
+				}
+				OWL_INFO("Export: App Bundle written to '{}'.", bundle->string())
+			}
 		}
+		const auto archives = nest::packaging::archiveExportedGame(iCommand.target, result->gameDirectory, runnerDir);
+		for (const auto& file: archives.files) OWL_INFO("Export: Distributable file written to '{}'.", file.string())
+		for (const auto& warning: archives.warnings) OWL_WARN("Export: {}.", warning)
 		return 0;
 	}
 };

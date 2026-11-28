@@ -123,7 +123,16 @@ Design of the export for the five targets; the platforms themselves are in
   per export.
 - Every host exports every target.
 - A Linux game is a portable tar.gz with its libraries bundled and found through `$ORIGIN`, built on the Ubuntu 26.04
-  glibc (no older glibc); an AppImage and a Flatpak are exported next to it.
+  glibc (no older glibc), and an AppImage. Owl Nest writes both in C++ (`nest::packaging`, zlib and zstd) on any host,
+  without an archiver: the archives are deterministic (sorted entries, fixed time), and a file is executable when it
+  already is or when it is an ELF binary or opens with `#!`, since a Windows host keeps no permission bits.
+- The AppImage is a type 2 AppImage on the runtime of Owl, `OwlAppImageRuntime`: a static executable (no FUSE, nothing
+  to install) shipped with the runner of each Linux target, so any host writes the AppImage of any architecture. The
+  file is that ELF (`AI\x02` in its header) followed by a zstd SquashFS image (`SquashFsBuilder`, read back by 7-Zip) of
+  the `AppRun` script, the desktop entry, the icon and the game folder. At start the runtime unpacks the image once per
+  version in `$XDG_CACHE_HOME/owl-appimage/` and runs `AppRun`; `--appimage-offset`, `--appimage-extract` and
+  `--appimage-version` answer as the reference runtime does. A Flatpak waits past 1.0: it needs the Flatpak toolchain
+  and downloaded runtimes on the host, against the no-external-tool rule of the export.
 - Release runners only, no debug runner: diagnostics come from the `runner.yml` log level and console, the crash
   reporter ([Crash reporter](crash-reporter.md)) and Play in the Nest.
 - A Windows game carries its project icon in its executable: the export rewrites the resources of the PE in C++ on
@@ -135,6 +144,10 @@ Design of the export for the five targets; the platforms themselves are in
   (package name, label, version, a `NativeActivity` requiring Vulkan 1.3), a `resources.arsc` holding the project icon,
   the game's assets and `owl_assets.txt`; stored entries aligned on 4 bytes, signed with the schemes v2 and v3
   ([Signing](#game-export-signing)). Games are developed on the desktop, never on the device.
+- The same export writes the App Bundle Google Play takes (`android::writeBundle`, the **App Bundle** option or `--aab`):
+  one base module holding the manifest in the protocol buffer form of `aapt2 --proto-format`, `resources.pb` for the
+  icon, `BundleConfig.pb`, the libraries and the game files, signed as a JAR (`META-INF/MANIFEST.MF`, `.SF` and a
+  PKCS #7 `.RSA` made with OpenSSL). It never carries a debuggable manifest.
 
 ### Runner templates {#game-export-templates}
 
@@ -200,7 +213,7 @@ Owl never signs a game for its developer.
 | Windows         | The export signs the game executable from any host: Authenticode in C++ on OpenSSL with a `.pfx` (`signing::signExecutable`, SHA-256, no time stamp), or a custom signing command (`{file}`, covers cloud services); last step, after the icon patch |
 | Android debug   | APK signature schemes v2 and v3 in C++ (no JDK); the Nest generates a debug keystore on the first Android export, kept in the Nest settings, never in the project                      |
 | Android release | Keystore provided by the developer, path in the Nest settings outside the project; password asked at export, kept for that export only (no OS keychain)                              |
-| Google Play     | AAB, signed with the release keystore                                                                                                                                                  |
+| Google Play     | AAB, JAR signed with the release keystore, the upload key; without one it carries the debug key (bundletool accepts it, the store does not)                                            |
 
 - Owl's own binaries (Nest, runners) are signed with a Certum open-source code-signing certificate; it blocks no
   code.
@@ -231,11 +244,12 @@ Owl Nest shows it in the **Export Report** window at the end of *Pack Game*; `Ow
 
 ### Smoke tests per target {#game-export-smoke-tests}
 
-Every target is exported and played in CI:
+Every target is exported and played or checked in CI:
 
-| Target  | Where                                                                                |
-|---------|--------------------------------------------------------------------------------------|
-| Linux   | Linux agents                                                                         |
-| Windows | `hecate` agent                                                                       |
-| Web     | Headless browser                                                                     |
-| Android | A device on the adb server of `artemis`, nightly; until a device with Android 13 and Vulkan 1.3 is there, the nightly job only builds |
+| Target      | Where                                                                                                                                                                                                     |
+|-------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Linux x64   | `export_tests` on the Linux agents: each shipped project exported, played from its moved folder, on lavapipe too, then from its AppImage                                                                  |
+| Linux arm64 | The same tests of the cross job, under QEMU                                                                                                                                                               |
+| Windows     | `hecate` agent                                                                                                                                                                                            |
+| Web         | The nightly `smoke-web` job (`SmokeExport`): the Owl Nest of the Linux package exports a game on the Web runner, `tools/web/browser_run.py` plays it in the headless Chrome of the Web image              |
+| Android     | The nightly `smoke-android` job (`SmokeExport`): the APK and the App Bundle read by `apksigner`, `aapt2` and `bundletool`; a device on the adb server of `artemis` once one has Android 13 and Vulkan 1.3 |

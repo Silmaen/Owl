@@ -95,17 +95,19 @@ document drops its copy.
 (textures, sounds, scripts, scenes): cancel to fix them, or pack anyway. It then writes `<output>/<GameName>/` behind
 a progress dialog (spaces and reserved characters of the name become `_`):
 
-| File                       | Content                                                                                                                                                  |
-|----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `<GameName>.owlpack`       | The assets the scenes reference, the shaders of the renderers the game uses (project shaders compiled), the fonts and their atlases, `game_settings.yml` |
-| `<GameName>` / `.exe`      | The game executable (a copy of `OwlGameRunner`); on Windows it carries the project icon Explorer and the taskbar show                                    |
-| `*.so` / `*.dll`           | The shared libraries of the engine                                                                                                                       |
-| `runner.yml`               | First scene, pack, window, renderer stack, renderer families, ImGui, icon                                                                                |
-| `game_info.yml`            | Name, version, author, description, engine version, date, platform                                                                                       |
-| `mods/<id>.owlmod`         | The enabled extension packs of the project, mounted by the game as mods, without their editor side (`editorScript`, `editor/`) ([Mods and extension packs](mods.md))                                            |
-| `launch.sh` (Linux)        | Starts the game with its libraries                                                                                                                       |
-| `<GameName>.zip` (Windows) | The game folder as an archive, next to it                                                                                                                |
-| icon                       | The project icon, or the Owl logo                                                                                                                        |
+| File                                 | Content                                                                                                                                                                           |
+|--------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `<GameName>.owlpack`                 | The assets the scenes reference, the shaders of the renderers the game uses (project shaders compiled), the fonts and their atlases, `game_settings.yml`                          |
+| `<GameName>` / `.exe`                | The game executable (a copy of `OwlGameRunner`); on Windows it carries the project icon Explorer and the taskbar show                                                             |
+| `*.so` / `*.dll`                     | The shared libraries of the engine                                                                                                                                                |
+| `runner.yml`                         | First scene, pack, window, renderer stack, renderer families, ImGui, icon                                                                                                         |
+| `game_info.yml`                      | Name, version, author, description, engine version, date, platform                                                                                                                |
+| `mods/<id>.owlmod`                   | The enabled extension packs of the project, mounted by the game as mods, without their editor side (`editorScript`, `editor/`) ([Mods and extension packs](mods.md))              |
+| `launch.sh` (Linux)                  | Starts the game with its libraries                                                                                                                                                |
+| `<GameName>.tar.gz` (Linux)          | The game folder as a portable archive, next to it                                                                                                                                 |
+| `<GameName>-<arch>.AppImage` (Linux) | The game as one file, `<arch>` being `x86_64` or `aarch64`: it unpacks itself in the user cache and starts, with no FUSE ([Distributable files](#editor-projects-distributables)) |
+| `<GameName>.zip` (Windows)           | The game folder as an archive, next to it                                                                                                                                         |
+| icon                                 | The project icon, or the Owl logo                                                                                                                                                 |
 
 The game initialises the renderer families of its renderer stack only (`Renderers` in `runner.yml`): raycast,
 isometric, and `Renderer3D` for a mesh or voxel layer or a scene with an `Environment`. Owl Nest itself keeps every
@@ -123,7 +125,7 @@ what the export could not write). The same report is written as `export_report.y
 
 The **Target platform** of the dialog picks the platform of the game: this computer (the table above), another
 desktop (**Linux (x64)**, **Linux (arm64)**, **Windows (x64)**), **Android (arm64)** (the APK of the game, signed with the
-debug key of Owl Nest, a debug.p12 keystore in the user directory, made at the first Android export) or **Web (browser)**: the page of the Web runner as `index.html`, the shaders as WGSL and
+debug key of Owl Nest, a debug.p12 keystore in the user directory, made at the first Android export; **Also write the App Bundle (.aab) for Google Play** adds the bundle the Play Console takes) or **Web (browser)**: the page of the Web runner as `index.html`, the shaders as WGSL and
 the `files.json` the page fetches. With **Run in browser when done**, Owl Nest serves a Web export on `127.0.0.1`
 (cross-origin isolated, as the threads of the page need) and opens it in the default browser, until the next Web export
 or the end of the session.
@@ -134,14 +136,29 @@ answering the same paths), into the runners folder of the user directory, shared
 **Import Runner...** takes the archive downloaded by hand from the revision page of the site. Only the runners of the
 release of this Owl Nest are accepted: their size and SHA-256 come from the `runners.json` next to Owl Nest
 ([Game export](design/game-export.md#game-export-templates)). The command line downloads a missing runner the same way:
-`OwlNest --export <project> <dir> --target windows-x64 [--runner-server <url>]`.
+`OwlNest --export <project> <dir> --target windows-x64 [--runner-server <url>]`; `--target android --aab` also writes the App Bundle.
+
+### Distributable files {#editor-projects-distributables}
+
+A Linux export also writes, beside the game folder, what a player downloads: `<GameName>.tar.gz`, the folder as a
+portable archive, and `<GameName>-<arch>.AppImage`, the game as one file. Both come from any desktop, whatever the
+platform of the game, written by Owl Nest itself without an archiver. The AppImage starts like any other
+(`chmod +x`, then run it); it needs no FUSE: it unpacks the game once in `~/.cache/owl-appimage/` (a folder per
+version of the game, free to delete) and starts it from there. `--appimage-extract` unpacks it in a folder named squashfs-root,
+`--appimage-offset` tells where its image starts. The runtime that does this comes with the runner of each Linux
+target, so an export for another architecture needs that runner downloaded first.
+
+An Android export writes the APK; the **App Bundle** option (`--aab` on the command line) adds `<GameName>.aab`, the
+format Google Play takes. Sign it with your upload keystore (**Android Keystore** in the settings): without one it
+carries the debug key, which the store refuses. bundletool reads it as it reads any bundle.
 
 ### Signing at export {#editor-projects-signing}
 
 Pack Game signs what the Settings name, under **Windows Certificate**, **Windows Sign Command** and **Android
 Keystore**. A Windows game is signed with Authenticode (SHA-256, no time stamp) from a PKCS #12 `.pfx`, or by the command
 (`{file}` stands for the executable) when no certificate is set, which covers cloud signing services and tokens. The
-APK is a release (not debuggable) signed with the keystore; without one it is signed with the debug key. The wizard asks
+APK and the App Bundle are releases (not debuggable) signed with the keystore; without one the APK is debuggable and
+signed with the debug key. The wizard asks
 the password of the certificate or keystore and keeps it for this export only. `OwlNest --export` does not sign.
 ([Game export](design/game-export.md#game-export-signing)).
 
@@ -157,6 +174,7 @@ The same export runs without a window, as the CI does; `--headless` plays on the
 ```bash
 OwlNest --export <project dir or owl_project.yml> <output dir>
 <output dir>/<GameName>/launch.sh --headless --smoke-test 60
+<output dir>/<GameName>-x86_64.AppImage --headless --smoke-test 60
 ```
 
 Cooked assets are cached in `<project>/.owl/cache/cooked/`; `--cook-cache <dir>` puts the cache elsewhere (a CI

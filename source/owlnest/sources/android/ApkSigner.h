@@ -80,6 +80,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Sign data as a detached PKCS #7 `SignedData` (SHA-256), the `.RSA` file of a JAR signature.
+	 * @param[in] iData The data, the `.SF` file of the signature.
+	 * @return The DER encoded signature, empty on failure.
+	 */
+	[[nodiscard]] auto signPkcs7(std::span<const uint8_t> iData) const -> std::vector<uint8_t>;
+
+	/**
+	 * @brief
 	 *  Get the certificate, DER encoded.
 	 * @return The certificate.
 	 */

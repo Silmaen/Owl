@@ -53,3 +53,9 @@ package-windows-x64:
 
 assemble-nest:
   extends: .night-assemble-nest
+
+smoke-web:
+  extends: .night-smoke-web
+
+smoke-android:
+  extends: .night-smoke-android

@@ -87,6 +87,14 @@
   image: registry.argawaen.net/builder/builder-android-ubuntu2604
   variables:
     PRESET: android-arm64
+  # The runner archive is a few MB: the smoke test of the target reads it from the job, not from the delivery server.
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - output/build/*/OwlGameRunner-*
+    reports:
+      junit: output/build/*/test/test/*_Report.xml
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlGameRunner'
@@ -98,6 +106,14 @@
   image: registry.argawaen.net/builder/builder-web-ubuntu2604
   variables:
     PRESET: web-release
+  # The runner archive is a few MB: the smoke test of the target reads it from the job, not from the delivery server.
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - output/build/*/OwlGameRunner-*
+    reports:
+      junit: output/build/*/test/test/*_Report.xml
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlGameRunner'
@@ -181,3 +197,36 @@
   script:
     - poetry run python3 ci_action.py AssembleNest linux-clang-release -- --input=output/build --output=output/assembled --url=$OWL_DEPLOY_URL
     - poetry run python3 ci_action.py PublishPackage linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --folder=output/assembled --components=OwlNest
+
+# --- Smoke tests of the exported targets ----------------------------------------------------------------------------
+
+# The Linux and Windows games are played by the build jobs themselves (`export_tests`); the Web and Android ones need
+# the runner of their own build. Owl Nest, from the Linux x64 package, exports a game on that runner (`main` only: a
+# branch writes no package).
+
+# The Web game played in the headless Chrome of the Web image: every scene of its pack, shaders baked as WGSL.
+.night-smoke-web:
+  extends: .linux
+  stage: publish
+  image: registry.argawaen.net/builder/builder-web-ubuntu2604
+  needs:
+    - job: package-linux-x64
+    - job: web-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --target=web --input=output/build
+
+# The APK and the App Bundle of the Android export, read by the tools of the SDK (apksigner, aapt2, bundletool): no
+# device reaches the CI yet.
+.night-smoke-android:
+  extends: .linux
+  stage: publish
+  image: registry.argawaen.net/builder/builder-android-ubuntu2604
+  needs:
+    - job: package-linux-x64
+    - job: android-arm64
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --target=android --input=output/build

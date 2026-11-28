@@ -100,6 +100,12 @@ foreach (child ${children})
             # owlnest_tests exercises the editor sources through the OwlNestCore static library.
             if (${child} STREQUAL "owlnest_tests")
                 target_link_libraries(${PROJECT_PREFIX_LOWER}_${child}_unit_test ${CMAKE_PROJECT_NAME}NestCore)
+                # The AppImage test builds an image on the runtime of this build tree and runs it.
+                if (TARGET ${CMAKE_PROJECT_NAME}AppImageRuntime)
+                    add_dependencies(${PROJECT_PREFIX_LOWER}_${child}_unit_test ${CMAKE_PROJECT_NAME}AppImageRuntime)
+                    target_compile_definitions(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE
+                            OWL_APPIMAGE_RUNTIME="$<TARGET_FILE:${CMAKE_PROJECT_NAME}AppImageRuntime>")
+                endif ()
             endif ()
             # runner_tests compiles the runner's frame bench sources and runs the OwlRunner executable
             # (headless, null backend) when the editor apps are built.

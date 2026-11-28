@@ -13,6 +13,7 @@
 #include "RunnerStore.h"
 #include "WebPreviewServer.h"
 #include "android/AndroidApk.h"
+#include "android/AndroidBundle.h"
 #include "panel/AsyncProgressModal.h"
 
 #include <data/assets/pack/AssetScanner.h>
@@ -154,6 +155,22 @@ public:
 
 	/**
 	 * @brief
+	 *  Write the Android App Bundle of a game exported for Android, next to its folder, for Google Play: signed with the
+	 *  keystore of the settings (the upload key), or with the debug key of Owl Nest when there is none (fine for
+	 *  bundletool, refused by the store).
+	 * @param[in] iProject The project (package name, label, version, icon).
+	 * @param[in] iGameDirectory The folder written by the export for `ExportTarget::Android`.
+	 * @param[in] iRunnerDirectory The Android runner (`lib/arm64-v8a/`).
+	 * @param[in] iSigning What signs the export.
+	 * @return The bundle, the error otherwise.
+	 */
+	[[nodiscard]] static auto writeAndroidBundle(const Project& iProject, const std::filesystem::path& iGameDirectory,
+												 const std::filesystem::path& iRunnerDirectory,
+												 const ExportSigning& iSigning)
+			-> expected<std::filesystem::path, android::BundleError>;
+
+	/**
+	 * @brief
 	 *  Get the local server of the last Web export played in the browser.
 	 * @return The server, not running until such an export.
 	 */
@@ -262,6 +279,8 @@ private:
 	std::string m_androidPassword;
 	/// Whether a Web export opens in the browser once written.
 	bool m_runInBrowser = true;
+	/// Whether an Android export also writes the App Bundle for Google Play.
+	bool m_makeBundle = false;
 	/// Serves the last Web export to the browser.
 	WebPreviewServer m_webPreview;
 	/// Warnings of the last validation, shown before packaging.

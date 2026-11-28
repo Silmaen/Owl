@@ -49,6 +49,7 @@ flowchart TD
         CHILD --> N3["bench, fuzz, include check, dependency report, Android, Web"]
         CHILD --> N4["packages x3, Android, Web (publish SDK and runners)"]
         N4 --> N5["assemble-nest (publish Owl Nest)"]
+        N4 --> N6["smoke-web, smoke-android (play or check the exported games)"]
     end
 ```
 
@@ -71,6 +72,7 @@ flowchart TD
 | `fuzz`, `dependency-report`                         | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `android-arm64`, `web-release` (Node tests)         | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `package-linux-x64`, `-linux-arm64`, `-windows-x64` | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `smoke-web`, `smoke-android`                        | —                         | —        | —                 | —           | ✅       |
 
 - ▶: the job shows, waiting for its ▶ (`when: manual`, `allow_failure: true`); left alone, it blocks neither the
   pipeline nor the merge. —: the job is not in that pipeline.
@@ -98,9 +100,15 @@ flowchart TD
   (`PackageRunner`), published as a revision of type `r`; `assemble-nest` waits for all five, adds `runners.json`
   (size and SHA-256 of each runner archive) and the Web runner to every Owl Nest package (`AssembleNest`) and
   publishes them ([Game export](design/game-export.md#game-export-templates)).
+  `smoke-web` and `smoke-android` wait for the Linux x64 package and for the Web or Android runner archive (kept as an
+  artifact: a few MB): the Owl Nest of the package exports a template project on that runner (`SmokeExport`), then the
+  Web game is played in the headless Chrome of the Web image (`tools/web/browser_run.py`, every scene of the pack), and
+  the APK and the App Bundle are read by `apksigner`, `aapt2` and `bundletool`, which also rebuilds the universal APK
+  ([Game export](design/game-export.md#game-export-smoke-tests)).
 - **Nightly jobs in a merge request**: every nightly job but `clang-tidy` and `bench` (already in the merge request,
-  scoped to its diff) and `assemble-nest` (it publishes the archives of `main`) waits for its ▶ in the `build` column
-  under its own name, never blocking; off `main` the package jobs stop at the archives.
+  scoped to its diff), `assemble-nest` (it publishes the archives of `main`) and the two smoke jobs (they read those
+  archives) waits for its ▶ in the `build` column under its own name, never blocking; off `main` the package jobs stop at
+  the archives.
 - **Nightly by hand**: *Build > Pipelines > Run pipeline* on any branch with `NIGHTLY` = `true` runs the gate and the
   whole child pipeline on that branch, whether it moved or not, and none of the usual jobs; only `main` publishes.
 - **Reuse**: in a pipeline a push or a merge request started, a job that a successful job of the same name already

@@ -866,6 +866,27 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 	}
 	reader.close();
 
+	// The AppImage written beside the game plays the same scenes from its image, unpacked in a cache of its own.
+	if (exists(iBinDir / "OwlAppImageRuntime")) {
+		std::vector<std::filesystem::path> images;
+		for (const auto& entry: std::filesystem::directory_iterator(root / "out")) {
+			if (entry.path().extension() == ".AppImage")
+				images.push_back(entry.path());
+		}
+		ASSERT_EQ(images.size(), 1u) << readFile(workDir / "export.txt");
+		const auto imageUser = root / "appimage_user";
+		const int imageExit = runCommand(std::format(
+				"cd '{}' && HOME='{}' XDG_CACHE_HOME='{}' OWL_USER_DIR='{}' '{}' --headless --smoke-test 60 "
+				"> appimage.txt 2>&1",
+				workDir.string(), (root / "home").string(), (root / "cache").string(), imageUser.string(),
+				images.front().string()));
+		EXPECT_EQ(imageExit, 0) << readFile(workDir / "appimage.txt");
+		EXPECT_NE(readFile(imageUser / "logs" / "Owl.log")
+						  .find(std::format("Smoke test passed on {} scene(s)", sceneCount)),
+				  std::string::npos)
+				<< readFile(workDir / "appimage.txt");
+	}
+
 	// Move the game away from its export folder to prove it carries everything it needs.
 	const auto moved = root / "moved" / exported.filename();
 	std::filesystem::create_directories(moved.parent_path());

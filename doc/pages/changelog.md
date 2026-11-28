@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A desktop Linux game export writes a portable `<game>.tar.gz` beside the folder, a deterministic POSIX `ustar` built in C++ (zlib) from any host, shipped by both Pack Game and `OwlNest --export` (`nest::packaging::writeTarGz`) ([Game export](design/game-export.md#game-export-targets)).
+- A Linux export also writes `<game>-<arch>.AppImage`: a type 2 AppImage on the FUSE-free `OwlAppImageRuntime` of Owl (shipped in every Linux runner archive) followed by a zstd SquashFS image written in C++ and read back by 7-Zip, started from any desktop, any architecture ([Projects](editor_projects.md#editor-projects-distributables)).
+- Android App Bundle for Google Play: **Also write the App Bundle (.aab)** in Pack Game and `OwlNest --export --aab`, written in C++ without a JDK (manifest and resources in the aapt2 protocol buffer form, JAR signature) and accepted by bundletool ([Projects](editor_projects.md#editor-projects-distributables)).
+- `SmokeExport` CI action and the nightly jobs `smoke-web` and `smoke-android`: the Web game exported by the Owl Nest of the Linux package is played in the headless Chrome, the Android APK and App Bundle are checked by `apksigner`, `aapt2` and `bundletool` ([Continuous integration](continuous_integration.md)).
+- `GameExportEndToEnd` plays the AppImage of every shipped project, with its real runner and libraries, beside the exported folder.
 - Signing at export: a Windows game is signed with Authenticode (SHA-256, RSA) from a `.pfx` or a custom command, an Android APK with a release keystore; the three are **Settings** entries and the password is asked in Pack Game, never stored ([Projects](editor_projects.md#editor-projects-signing)).
 - Export report: `GameExporter` returns and writes `export_report.yml` (size by category, shaders baked and their targets, unused project assets, warnings), shown in Owl Nest after a Pack Game and summed up by `OwlNest --export` ([Projects](editor_projects.md#editor-projects-export-report)).
 - `android::writeApk`: Owl Nest writes the signed APK of an Android export on any desktop, without the Android SDK nor a JDK (binary manifest, icon, schemes v2 and v3, debug key made at the first export) ([Projects](editor_projects.md)).
@@ -90,8 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `CodeStyle` `owl-api` check no longer warns on an `inline` free function: it is header-defined, compiled into each unit, never exported from the DLL.
 - The nightly no longer uploads the runner archives as GitLab artifacts: `AssembleNest` downloads them from the delivery server.
 - The package jobs keep only the Owl Nest archive as an artifact, not the documentation nor the coverage (published from the job), so the upload stays under the size limit.
+- `web-release` and `android-arm64` keep their runner archive (a few MB) as an artifact, which the smoke test of their target reads.
 - `assemble-nest` no longer keeps the assembled Nest packages as an artifact: they are published to the delivery server and no job consumes them, so the upload stays under the size limit.
 - `importSharedLibs` resolves the shared libraries to bundle statically from the ELF `DT_NEEDED` (readelf), without executing the binary, so it no longer fails under a loaded runner nor needs qemu for a foreign architecture; `ldd` is only a last-resort check.
 - `importSharedLibs` retries `ldd` a few times before failing: on a loaded runner the loader exec can fail transiently though every library is present.

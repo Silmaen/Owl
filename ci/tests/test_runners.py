@@ -42,6 +42,20 @@ def test_a_desktop_runner_takes_its_libraries_but_not_the_shader_compiler(tmp_pa
     assert runner_files(bin_dir, "windows-x64") == []
 
 
+def test_a_linux_runner_carries_the_appimage_runtime(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    for name in ["OwlGameRunner", "OwlAppImageRuntime", "libOwlEngine.so"]:
+        touch(bin_dir / name)
+    assert [name for _, name in runner_files(bin_dir, "linux-arm64")] == [
+        "OwlGameRunner",
+        "OwlAppImageRuntime",
+        "libOwlEngine.so",
+    ]
+    # Without the runtime (a build that made none) the runner is the same as before.
+    (bin_dir / "OwlAppImageRuntime").unlink()
+    assert [name for _, name in runner_files(bin_dir, "linux-x64")] == ["OwlGameRunner", "libOwlEngine.so"]
+
+
 def test_the_web_runner_needs_its_three_files(tmp_path: Path) -> None:
     bin_dir = tmp_path / "bin"
     touch(bin_dir / "OwlGameRunner.html")
