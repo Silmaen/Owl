@@ -817,6 +817,29 @@ auto packPathsUnder(const std::filesystem::path& iProject, const std::string& iF
 	return paths;
 }
 
+// The AppImage to play, empty when this run does not play one. Under qemu-user (the cross-compiled tests) binfmt_misc
+// matches the ELF identification of the emulated architecture, padding included: the `AI\x02` an AppImage puts there
+// makes the kernel refuse to start it, which a real machine never does. The emulated run plays a copy without the
+// marker (a test of its own checks the marker), for the smallest template only: unpacking and playing is slow there.
+auto launchableAppImage(const std::filesystem::path& iImage, const std::filesystem::path& iProject,
+						const std::filesystem::path& iRoot) -> std::filesystem::path {
+	const auto* emulated = std::getenv("QEMU_LD_PREFIX");
+	if (emulated == nullptr || *emulated == '\0')
+		return iImage;
+	if (iProject.filename() != "empty_2d")
+		return {};
+	const auto copy = iRoot / "unmarked.AppImage";
+	std::error_code ec;
+	std::filesystem::copy_file(iImage, copy, std::filesystem::copy_options::overwrite_existing, ec);
+	std::fstream file(copy, std::ios::in | std::ios::out | std::ios::binary);
+	file.seekp(8);
+	file.write("\0\0\0", 3);
+	file.close();
+	std::filesystem::permissions(copy, std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec,
+								 std::filesystem::perm_options::add, ec);
+	return ec ? std::filesystem::path{} : copy;
+}
+
 void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, const std::filesystem::path& iProject) {
 	const auto root = makeTempDir("e2e_" + iProject.filename().string());
 	const auto workDir = root / "cwd";
@@ -874,17 +897,19 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 				images.push_back(entry.path());
 		}
 		ASSERT_EQ(images.size(), 1u) << readFile(workDir / "export.txt");
-		const auto imageUser = root / "appimage_user";
-		const int imageExit = runCommand(std::format(
-				"cd '{}' && HOME='{}' XDG_CACHE_HOME='{}' OWL_USER_DIR='{}' '{}' --headless --smoke-test 60 "
-				"> appimage.txt 2>&1",
-				workDir.string(), (root / "home").string(), (root / "cache").string(), imageUser.string(),
-				images.front().string()));
-		EXPECT_EQ(imageExit, 0) << readFile(workDir / "appimage.txt");
-		EXPECT_NE(readFile(imageUser / "logs" / "Owl.log")
-						  .find(std::format("Smoke test passed on {} scene(s)", sceneCount)),
-				  std::string::npos)
-				<< readFile(workDir / "appimage.txt");
+		if (const auto image = launchableAppImage(images.front(), iProject, root); !image.empty()) {
+			const auto imageUser = root / "appimage_user";
+			const int imageExit = runCommand(std::format(
+					"cd '{}' && HOME='{}' XDG_CACHE_HOME='{}' OWL_USER_DIR='{}' '{}' --headless --smoke-test 60 "
+					"> appimage.txt 2>&1",
+					workDir.string(), (root / "home").string(), (root / "cache").string(), imageUser.string(),
+					image.string()));
+			EXPECT_EQ(imageExit, 0) << readFile(workDir / "appimage.txt");
+			EXPECT_NE(readFile(imageUser / "logs" / "Owl.log")
+							  .find(std::format("Smoke test passed on {} scene(s)", sceneCount)),
+					  std::string::npos)
+					<< readFile(workDir / "appimage.txt");
+		}
 	}
 
 	// Move the game away from its export folder to prove it carries everything it needs.

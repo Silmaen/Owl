@@ -26,6 +26,8 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str] | None]]
 
         monkeypatch.setattr(getattr(module, name), "run", fake_run)
     monkeypatch.delenv("CI_COMMIT_BRANCH", raising=False)
+    monkeypatch.delenv("OWL_CI_PACKAGE", raising=False)
+    monkeypatch.delenv("OWL_CI_RESTORE", raising=False)
     # Inside a CI job the real pipeline context would let the chain stand on an earlier success of that job.
     monkeypatch.setenv("OWL_CI_REUSE", "false")
     return calls
@@ -52,6 +54,55 @@ def test_release_tree_is_documented_and_packaged_on_main_only(
     monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
     assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "PackageRunner"]
+
+
+def test_a_job_asking_for_its_archives_writes_them_off_main(
+    steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The package jobs say so (`OWL_CI_PACKAGE`): played in a merge request they leave the archives the smoke tests
+    # read.
+    monkeypatch.setenv("OWL_CI_PACKAGE", "true")
+    assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
+    assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "PackageRunner"]
+
+    steps.clear()
+    monkeypatch.setenv("OWL_CI_PACKAGE", "false")
+    assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
+    assert names(steps) == ["Clean", "Build", "Test", "Documentation"]
+
+
+def test_a_chain_job_restores_what_an_earlier_job_built_and_builds_the_rest(
+    steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ci.utils import gitlab
+
+    monkeypatch.setenv("OWL_CI_PACKAGE", "true")
+    monkeypatch.setenv("OWL_CI_RESTORE", "true")
+    monkeypatch.setattr(gitlab, "restore_artifacts", lambda *_: True)
+    assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
+    assert steps == []
+
+    monkeypatch.setattr(gitlab, "restore_artifacts", lambda *_: False)
+    assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
+    assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "PackageRunner"]
+
+
+def test_a_job_that_does_not_package_never_restores(
+    steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ci.utils import gitlab
+
+    asked: list[bool] = []
+
+    def restore(*_: object) -> bool:
+        asked.append(True)
+        return True
+
+    monkeypatch.setenv("OWL_CI_RESTORE", "true")
+    monkeypatch.setattr(gitlab, "restore_artifacts", restore)
+    assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
+    assert names(steps) == ["Clean", "Build", "Test", "Documentation"]
+    assert asked == []
 
 
 def test_arm64_tree_is_packaged_without_documentation(

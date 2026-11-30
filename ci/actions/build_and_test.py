@@ -38,11 +38,22 @@ class BuildAndTest(BaseAction):
         from ci.actions.package import Package
         from ci.actions.package_runner import PackageRunner
         from ci.actions.test import Test
-        from ci.utils.gitlab import on_default_branch, reuse_allowed, same_tree_success, section
+        from ci.utils.gitlab import (
+            restore_artifacts,
+            restore_requested,
+            reuse_allowed,
+            same_tree_success,
+            section,
+            writes_archives,
+        )
 
         # The archives only come from a build of their own: a job that packages never stands on an earlier one.
-        packages = preset.run_package and on_default_branch()
-        runner = preset.runner_target is not None and on_default_branch()
+        packages = preset.run_package and writes_archives()
+        runner = preset.runner_target is not None and writes_archives()
+        # A chain a merge request starts builds only what has not run yet: the archives of a job already done on this
+        # commit are put back, and the job ends there.
+        if (packages or runner) and restore_requested() and restore_artifacts():
+            return 0
         if not packages and not runner and reuse_allowed() and (earlier := same_tree_success()) is not None:
             commit = earlier["commit"]["id"][:8]
             log.info(f"BuildAndTest: job #{earlier['id']} passed on {commit}, same tree: its verdict stands.")

@@ -1,0 +1,36 @@
+# ▶ `assemble-nest` of a merge request: the whole chain, started at once. Every package and runner comes back from the
+# job that already ran on this commit, else it is built; both smoke tests run; then the Owl Nest packages are assembled
+# (a rehearsal off `main`: nothing is published).
+include:
+  - local: ci/gitlab/templates.yml
+  - local: ci/gitlab/nightly-jobs.yml
+  - local: ci/gitlab/chain-jobs.yml
+
+stages:
+  - package
+  - smoke
+  - release
+
+package-linux-x64:
+  extends: .chain-package-linux-x64
+
+package-linux-arm64:
+  extends: .chain-package-linux-arm64
+
+package-windows-x64:
+  extends: .chain-package-windows-x64
+
+android-arm64:
+  extends: .chain-android-arm64
+
+web-release:
+  extends: .chain-web-release
+
+smoke-web:
+  extends: .chain-smoke-web
+
+smoke-android:
+  extends: .chain-smoke-android
+
+assemble-nest:
+  extends: .chain-assemble-nest

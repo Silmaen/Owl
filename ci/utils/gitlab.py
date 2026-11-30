@@ -10,9 +10,13 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import time
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -40,6 +44,21 @@ def on_default_branch() -> bool:
     """
     branch = os.environ.get("CI_COMMIT_BRANCH", "")
     return branch != "" and branch == os.environ.get("CI_DEFAULT_BRANCH", "main")
+
+
+def package_requested() -> bool:
+    """
+    :return: True when the job asks for its archives whatever the branch (`OWL_CI_PACKAGE=true`): the package jobs set
+        it, so a merge request that plays one gets the archives the smoke tests read.
+    """
+    return os.environ.get("OWL_CI_PACKAGE", "").lower() == "true"
+
+
+def writes_archives() -> bool:
+    """
+    :return: True when the job writes the archives of its preset: on the default branch, or when it asks for them.
+    """
+    return on_default_branch() or package_requested()
 
 
 @contextmanager
@@ -87,6 +106,30 @@ def _api_get(path: str) -> object | None:
     except (URLError, TimeoutError, ValueError) as error:
         log.warning(f"GitLab API: GET {path.split('?')[0]} failed ({error}).")
         return None
+
+
+def _api_download(path: str, destination: Path) -> bool:
+    """
+    Download one binary GitLab API endpoint of this project.
+
+    :param path: The path after `/projects/:id/`.
+    :param destination: The file written.
+    :return: True when the file is written; False when the context, the token or the server is missing.
+    """
+    api = os.environ.get("CI_API_V4_URL", "")
+    project = os.environ.get("CI_PROJECT_ID", "")
+    token = get_secret(TOKEN_VARIABLE)
+    if not api or not project or not token:
+        return False
+    request = Request(f"{api}/projects/{quote(project, safe='')}/{path}", headers={"PRIVATE-TOKEN": token})
+    try:
+        with urlopen(request, timeout=300) as response, destination.open("wb") as out:
+            while chunk := response.read(1 << 20):
+                out.write(chunk)
+    except (URLError, TimeoutError, OSError) as error:
+        log.warning(f"GitLab API: GET {path.split('?')[0]} failed ({error}).")
+        return False
+    return True
 
 
 def reference_coverage(job_name: str | None = None) -> float | None:
@@ -181,3 +224,60 @@ def same_tree_success(job_name: str | None = None, same_commit: bool = False) ->
         if isinstance(compare, dict) and compare.get("diffs") == []:
             return job
     return None
+
+
+def restore_requested() -> bool:
+    """
+    :return: True when the job should restore the archives of an earlier job instead of building them
+        (`OWL_CI_RESTORE=true`): the jobs of a chain a merge request starts, which only build what has not run yet.
+    """
+    return os.environ.get("OWL_CI_RESTORE", "").lower() == "true"
+
+
+def _unpack_artifacts(archive: Path, destination: Path) -> int:
+    """
+    Unpack an artifacts archive under a folder, refusing any path that leaves it.
+
+    :param archive: The `artifacts.zip` GitLab gave.
+    :param destination: The workspace.
+    :return: The number of files written.
+    """
+    root = destination.resolve()
+    count = 0
+    with zipfile.ZipFile(archive) as content:
+        for member in content.infolist():
+            target = (root / member.filename).resolve()
+            if root != target and root not in target.parents:
+                raise ValueError(f"artifact path '{member.filename}' leaves the workspace")
+            count += 0 if member.is_dir() else 1
+        content.extractall(root)
+    return count
+
+
+def restore_artifacts(job_name: str | None = None) -> bool:
+    """
+    Put the artifacts of an earlier successful job of the same name, on this very commit, in the workspace: the work of
+    a job that already ran, played by hand in the merge request or by an earlier chain, is not done twice.
+
+    :param job_name: The job to look for; default the running job (`CI_JOB_NAME`).
+    :return: True when the artifacts were restored; False when there is no such job, its artifacts are gone or the
+        API cannot be read (the caller then builds).
+    """
+    job = same_tree_success(job_name, same_commit=True)
+    if job is None or not job.get("artifacts_file"):
+        return False
+    expires = job.get("artifacts_expire_at")
+    if expires and datetime.fromisoformat(str(expires).replace("Z", "+00:00")) <= datetime.now(UTC):
+        return False
+    workspace = Path(os.environ.get("CI_PROJECT_DIR") or Path.cwd())
+    with tempfile.TemporaryDirectory() as folder:
+        archive = Path(folder) / "artifacts.zip"
+        if not _api_download(f"jobs/{job['id']}/artifacts", archive):
+            return False
+        try:
+            count = _unpack_artifacts(archive, workspace)
+        except (zipfile.BadZipFile, ValueError, OSError) as error:
+            log.warning(f"Restore: the artifacts of job #{job['id']} cannot be unpacked ({error}).")
+            return False
+    log.info(f"Restore: {count} file(s) of job #{job['id']} ({job.get('name')}) on this commit, nothing rebuilt.")
+    return True

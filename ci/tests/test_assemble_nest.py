@@ -109,3 +109,47 @@ def test_assemble_nest_fails_when_a_download_fails(
     assert AssembleNest().run(preset, args) == 1
     assert "cannot download the linux-arm64 runner" in masked_caplog.text
     assert not (tmp_path / "out" / "runners.json").exists()
+
+
+def make_kept_runners(folder: Path, version: str, kept: tuple[str, ...]) -> None:
+    """The runner archives the jobs of a merge request keep as artifacts."""
+    web = web_archive(folder / "fake")
+    for target in kept:
+        archive = folder / "in" / "jobs" / archive_name(version, HASH, target)
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        archive.write_bytes(web if target == "web" else target.encode())
+
+
+def test_a_partial_assembly_leaves_out_the_runners_no_job_kept(tmp_path: Path) -> None:
+    # A merge request has the Web and Android runners (small, kept as artifacts), not the desktop ones.
+    version = get_project_version()
+    make_nest(tmp_path / "in", version)
+    make_kept_runners(tmp_path, version, ("web", "android-arm64"))
+    preset: Any = SimpleNamespace(cmake_preset="linux-clang-release")
+    args = [f"--input={tmp_path / 'in'}", f"--output={tmp_path / 'out'}", f"--hash={HASH}", "--partial"]
+    assert AssembleNest().run(preset, args) == 0
+    manifest = json.loads((tmp_path / "out" / "runners.json").read_text())
+    assert sorted(manifest["runners"]) == ["android-arm64", "web"]
+    root = f"OwlNest-{version}-{HASH}-windows-x64"
+    with zipfile.ZipFile(tmp_path / "out" / f"{root}.zip") as archive:
+        assert f"{root}/bin/web/OwlGameRunner.js" in archive.namelist()
+
+
+def test_a_whole_assembly_still_needs_every_runner(tmp_path: Path, masked_caplog: pytest.LogCaptureFixture) -> None:
+    version = get_project_version()
+    make_nest(tmp_path / "in", version)
+    make_kept_runners(tmp_path, version, ("web",))
+    preset: Any = SimpleNamespace(cmake_preset="linux-clang-release")
+    args = [f"--input={tmp_path / 'in'}", f"--output={tmp_path / 'out'}", f"--hash={HASH}"]
+    assert AssembleNest().run(preset, args) == 1
+    assert "no linux-x64 runner" in masked_caplog.text
+
+
+def test_a_partial_assembly_still_needs_the_web_runner(tmp_path: Path, masked_caplog: pytest.LogCaptureFixture) -> None:
+    version = get_project_version()
+    make_nest(tmp_path / "in", version)
+    make_kept_runners(tmp_path, version, ("android-arm64",))
+    preset: Any = SimpleNamespace(cmake_preset="linux-clang-release")
+    args = [f"--input={tmp_path / 'in'}", f"--output={tmp_path / 'out'}", f"--hash={HASH}", "--partial"]
+    assert AssembleNest().run(preset, args) == 1
+    assert "Web runner is required" in masked_caplog.text

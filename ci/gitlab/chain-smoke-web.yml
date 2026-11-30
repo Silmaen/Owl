@@ -1,0 +1,19 @@
+# ▶ `smoke-web` of a merge request: the whole chain it reads, started at once. The Linux package and the Web runner come
+# back from the jobs that already ran on this commit, else they are built; then the Web game is played.
+include:
+  - local: ci/gitlab/templates.yml
+  - local: ci/gitlab/nightly-jobs.yml
+  - local: ci/gitlab/chain-jobs.yml
+
+stages:
+  - package
+  - smoke
+
+package-linux-x64:
+  extends: .chain-package-linux-x64
+
+web-release:
+  extends: .chain-web-release
+
+smoke-web:
+  extends: .chain-smoke-web

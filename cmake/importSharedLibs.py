@@ -111,6 +111,61 @@ def report_failed_ldd(binary: Path, returncode: int, output: str, roots: list[st
         print(f"  {name}{suffix}", file=stderr)
 
 
+def rpath_directories(binary: Path) -> list[Path]:
+    """
+    The directories a binary searches for its libraries (ELF ``RPATH`` and ``RUNPATH``), in search order.
+
+    A build tree links against the package cache through this list, so it names every package a binary needs, whatever
+    prefix path the build was configured with. ``$ORIGIN`` and the like are left out: they are not package caches.
+
+    :param binary: The binary to inspect.
+    :return: The existing directories, without duplicates; empty when readelf is missing or cannot read the file.
+    """
+    from subprocess import run, PIPE, STDOUT
+
+    try:
+        out = run(["readelf", "-d", str(binary)], stdout=PIPE, stderr=STDOUT)
+    except Exception as err:
+        print(f"Could not read the search path of {binary}: {err}", file=stderr)
+        return []
+    directories: list[Path] = []
+    for line in out.stdout.decode(errors="replace").splitlines():
+        if "(RPATH)" not in line and "(RUNPATH)" not in line:
+            continue
+        start = line.find("[")
+        end = line.rfind("]")
+        if start == -1 or end <= start:
+            continue
+        for entry in line[start + 1 : end].split(":"):
+            path = Path(entry)
+            if entry and not entry.startswith("$") and path.is_dir() and path not in directories:
+                directories.append(path)
+    return directories
+
+
+def build_index(binary: Path, lib_list: str, roots: list[str]) -> dict[str, Path]:
+    """
+    The soname to source path of the third-party libraries of a build.
+
+    The search path of the binary comes first (it is what the loader would use, so the first match is the one the
+    binary links against); the prefix paths of the configuration only complete it.
+
+    :param binary: The binary to make self-contained.
+    :param lib_list: The prefix paths of the configuration (CMAKE_PREFIX_PATH), semicolon separated.
+    :param roots: Package cache roots whose libraries are copied.
+    :return: The index, only libraries under the roots.
+    """
+    index: dict[str, Path] = {}
+    for directory in rpath_directories(binary):
+        for so in sorted(directory.glob("*.so*")):
+            if so.is_file() and is_external(str(so), roots):
+                index.setdefault(so.name, so)
+    for so in list_available_so(lib_list):
+        if is_external(str(so), roots):
+            index.setdefault(so.name, so)
+    return index
+
+
 def external_dependencies(binary: Path, index: dict[str, Path]) -> list[tuple[str, Path]]:
     """
     The third-party libraries the binary and the libraries already beside it need, resolved statically.
@@ -150,7 +205,7 @@ def verify_with_ldd(binary: Path, roots: list[str], sysroot: str) -> list[str] |
     :param binary: The binary to check.
     :param roots: Package cache roots whose libraries are copied.
     :param sysroot: The target's sysroot when cross compiling, else empty.
-    :return: The still-missing sonames, or None when ldd could not run.
+    :return: The libraries still missing or still loaded from the package cache, or None when ldd could not run.
     """
     from subprocess import run, STDOUT, PIPE
     from time import sleep
@@ -171,7 +226,15 @@ def verify_with_ldd(binary: Path, roots: list[str], sysroot: str) -> list[str] |
         report_failed_ldd(binary, code, text, roots)
         print("ldd could not verify the binary; trusting the static import.", file=stderr)
         return None
-    return [line.split()[0] for line in out.stdout.decode().replace("\t", "").splitlines() if "not found" in line]
+    problems = []
+    for line in out.stdout.decode().replace("\t", "").splitlines():
+        if "not found" in line:
+            problems.append(line.split()[0])
+        elif "=>" in line:
+            name, _, rest = line.partition("=>")
+            if rest.split() and is_external(rest.split()[0], roots):
+                problems.append(f"{name.strip()} (loaded from the package cache, not imported)")
+    return problems
 
 
 def copy_slang_modules(library: Path, binary_dir: Path):
@@ -249,7 +312,7 @@ def main():
     binary_dir = binary_file.parent
 
     # Soname to source for the third-party libraries of this build; a soname not here is a system library.
-    index = {so.name: so for so in list_available_so(args.lib_list) if is_external(str(so), roots)}
+    index = build_index(binary_file, args.lib_list, roots)
 
     # Copy the transitive external closure statically; a copy beside the binary is inspected on the next pass.
     for _ in range(64):
@@ -271,7 +334,7 @@ def main():
     missing = verify_with_ldd(binary_file, roots, args.sysroot)
     if missing:
         for name in missing:
-            print(f"{name} is still missing.")
+            print(f"{name} is still missing.", file=stderr)
         exit(1)
     exit(0)
 

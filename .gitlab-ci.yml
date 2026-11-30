@@ -29,6 +29,11 @@ workflow:
 stages:
   - style
   - build
+  - analysis
+  - validation
+  - package
+  - smoke
+  - release
   - nightly
 
 variables:
@@ -152,7 +157,6 @@ variables:
     - !reference [.by-hand, rules]
 
 .after-style:
-  stage: build
   needs:
     - job: code-style
       artifacts: false
@@ -196,6 +200,7 @@ windows-clang-release:
 # Off merge requests: it held a runner for 25 minutes each.
 sanitizer-address:
   extends: [.build-linux, .after-style, .main]
+  stage: analysis
   variables:
     PRESET: linux-sanitizer-address
 
@@ -214,12 +219,29 @@ windows-gcc-debug:
   variables:
     PRESET: windows-gcc-debug
 
+windows-clang-debug:
+  extends: [.build-windows, .on-demand]
+  stage: build
+  needs: []
+  variables:
+    PRESET: windows-clang-debug
+
 linux-gcc-release:
   extends: [.build-linux, .on-demand]
   stage: build
   needs: []
   variables:
     PRESET: linux-gcc-release
+
+# The arm64 build, cross compiled, whose tests run under qemu-user: the nightly package job does it too, but only a
+# merge request can ask for the tests alone, without the packages.
+linux-cross-arm64:
+  extends: [.build-linux, .on-demand]
+  stage: build
+  needs: []
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604
+  variables:
+    PRESET: linux-cross-arm64
 
 # --- Analyses ---------------------------------------------------------------------------------------------------
 
@@ -275,49 +297,88 @@ nightly:
 
 # --- Nightly jobs on their ▶ ------------------------------------------------------------------------------------
 
-# Every nightly job but `clang-tidy` and `bench`, which merge requests run already (scoped to their diff), under its
-# own name beside the builds: waiting for its ▶, never blocking. Nothing publishes off `main`.
+# Every nightly job but `clang-tidy` and `bench`, which merge requests run already (scoped to their diff): under its own
+# name, in its own stage, waiting for its ▶ and never blocking. The package and runner jobs are single jobs. The jobs
+# that read their archives (`smoke-web`, `smoke-android`, `assemble-nest`) start the whole chain they need, in a child
+# pipeline (`ci/gitlab/chain-*.yml`): what already ran on this commit, played by hand or by an earlier chain, is put
+# back, not built again. Off `main` `assemble-nest` is a rehearsal, nothing is published. The package jobs write their
+# archives wherever they run (`OWL_CI_PACKAGE`).
 .nightly-on-demand:
-  stage: build
   needs: []
   rules:
     - !reference [.on-demand, rules]
 
 linux-clang-debug:
-  extends: [.night-linux-clang-debug, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-linux-clang-debug]
 
 slow-suite:
-  extends: [.night-slow-suite, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-slow-suite]
 
 sanitizer-thread:
-  extends: [.night-sanitizer-thread, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-sanitizer-thread]
 
 sanitizer-undefined-behavior:
-  extends: [.night-sanitizer-undefined-behavior, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-sanitizer-undefined-behavior]
 
 static-analyzer:
-  extends: [.night-static-analyzer, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-static-analyzer]
 
 fuzz:
-  extends: [.night-fuzz, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-fuzz]
 
 include-check:
-  extends: [.night-include-check, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-include-check]
 
 android-arm64:
-  extends: [.night-android-arm64, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-android-arm64]
 
 web-release:
-  extends: [.night-web-release, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-web-release]
 
 dependency-report:
-  extends: [.night-dependency-report, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-dependency-report]
 
 package-linux-x64:
-  extends: [.night-package-linux-x64, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-package-linux-x64]
 
 package-linux-arm64:
-  extends: [.night-package-linux-arm64, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-package-linux-arm64]
 
 package-windows-x64:
-  extends: [.night-package-windows-x64, .nightly-on-demand]
+  extends: [.nightly-on-demand, .night-package-windows-x64]
+
+smoke-web:
+  extends: .on-demand
+  stage: smoke
+  needs: []
+  trigger:
+    include: ci/gitlab/chain-smoke-web.yml
+    strategy: depend
+    # The file has the YAML variables of its own includes: forwarded, they would be expanded in this trigger job, which
+    # has no `CI_PROJECT_DIR`.
+    forward:
+      yaml_variables: false
+
+smoke-android:
+  extends: .on-demand
+  stage: smoke
+  needs: []
+  trigger:
+    include: ci/gitlab/chain-smoke-android.yml
+    strategy: depend
+    # The file has the YAML variables of its own includes: forwarded, they would be expanded in this trigger job, which
+    # has no `CI_PROJECT_DIR`.
+    forward:
+      yaml_variables: false
+
+assemble-nest:
+  extends: .on-demand
+  stage: release
+  needs: []
+  trigger:
+    include: ci/gitlab/chain-assemble-nest.yml
+    strategy: depend
+    # The file has the YAML variables of its own includes: forwarded, they would be expanded in this trigger job, which
+    # has no `CI_PROJECT_DIR`.
+    forward:
+      yaml_variables: false

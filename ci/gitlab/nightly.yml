@@ -4,7 +4,11 @@
 
 stages:
   - build
-  - publish
+  - analysis
+  - validation
+  - package
+  - smoke
+  - release
 
 linux-clang-debug:
   extends: .night-linux-clang-debug
@@ -51,11 +55,11 @@ package-linux-arm64:
 package-windows-x64:
   extends: .night-package-windows-x64
 
-assemble-nest:
-  extends: .night-assemble-nest
-
 smoke-web:
   extends: .night-smoke-web
 
 smoke-android:
   extends: .night-smoke-android
+
+assemble-nest:
+  extends: .night-assemble-nest

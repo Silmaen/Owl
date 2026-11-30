@@ -44,35 +44,35 @@ flowchart TD
     subgraph NIGHT["Schedule 02:00 on main"]
         GATE["nightly-gate"] -->|"main moved"| CHILD["nightly child pipeline"]
         GATE -->|"unchanged"| SKIP["single job, nothing built"]
-        CHILD --> N1["clang debug coverage, slow suite"]
-        CHILD --> N2["TSan, UBSan, tidy, analyzer"]
-        CHILD --> N3["bench, fuzz, include check, dependency report, Android, Web"]
-        CHILD --> N4["packages x3, Android, Web (publish SDK and runners)"]
-        N4 --> N5["assemble-nest (publish Owl Nest)"]
-        N4 --> N6["smoke-web, smoke-android (play or check the exported games)"]
+        CHILD --> N1["analysis: TSan, UBSan, tidy, analyzer, include check, dependency report"]
+        CHILD --> N3["validation: slow suite, bench, fuzz"]
+        CHILD --> N4["package: Linux x64 and arm64, Windows, Android, Web (SDK and runners)"]
+        N4 --> N5["smoke: Web game played, Android packages checked"]
+        N5 --> N6["release: assemble-nest (publish Owl Nest)"]
     end
 ```
 
 ## What runs when
 
-| Job                                                 | Draft MR / `Experiment/*` | Ready MR | Doc-only ready MR | `main` push | Nightly |
-|-----------------------------------------------------|---------------------------|----------|-------------------|-------------|---------|
-| `code-style`                                        | ✅                         | ✅        | ✅                 | ✅           | —       |
-| `linux-clang-release` (Doxygen)                     | ✅                         | ✅        | ✅                 | ✅           | —       |
-| `linux-gcc-debug` (coverage gate)                   | ▶                         | ✅        | ▶                 | ✅           | —       |
-| `windows-clang-release`                             | ▶                         | ✅        | ▶                 | ✅           | —       |
-| `clang-tidy` (diff scope)                           | ▶                         | ✅ (C++)  | ▶                 | ▶           | full    |
-| `bench` (runner tag `bench`)                        | ▶                         | ✅ (C++)  | ▶                 | ▶           | ✅       |
-| `sanitizer-address`                                 | ▶                         | ▶        | ▶                 | ✅           | —       |
-| `windows-gcc-{release,debug}`, `linux-gcc-release`  | ▶                         | ▶        | ▶                 | ▶           | —       |
-| `linux-clang-debug` (Clang coverage)                | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `slow-suite` (Release, every test)                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `sanitizer-thread`, `sanitizer-undefined-behavior`  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `static-analyzer`, `include-check`                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `fuzz`, `dependency-report`                         | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `android-arm64`, `web-release` (Node tests)         | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `package-linux-x64`, `-linux-arm64`, `-windows-x64` | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `smoke-web`, `smoke-android`                        | —                         | —        | —                 | —           | ✅       |
+| Job                                                                                          | Draft MR / `Experiment/*` | Ready MR | Doc-only ready MR | `main` push | Nightly |
+|----------------------------------------------------------------------------------------------|---------------------------|----------|-------------------|-------------|---------|
+| `code-style`                                                                                 | ✅                         | ✅        | ✅                 | ✅           | —       |
+| `linux-clang-release` (Doxygen)                                                              | ✅                         | ✅        | ✅                 | ✅           | —       |
+| `linux-gcc-debug` (coverage gate)                                                            | ▶                         | ✅        | ▶                 | ✅           | —       |
+| `windows-clang-release`                                                                      | ▶                         | ✅        | ▶                 | ✅           | —       |
+| `clang-tidy` (diff scope)                                                                    | ▶                         | ✅ (C++)  | ▶                 | ▶           | full    |
+| `bench` (runner tag `bench`)                                                                 | ▶                         | ✅ (C++)  | ▶                 | ▶           | ✅       |
+| `sanitizer-address`                                                                          | ▶                         | ▶        | ▶                 | ✅           | —       |
+| `windows-{gcc,clang}-debug`, `windows-gcc-release`, `linux-gcc-release`, `linux-cross-arm64` | ▶                         | ▶        | ▶                 | ▶           | —       |
+| `linux-clang-debug` (Clang coverage)                                                         | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `slow-suite` (Release, every test)                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `sanitizer-thread`, `sanitizer-undefined-behavior`                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `static-analyzer`, `include-check`                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `fuzz`, `dependency-report`                                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `android-arm64`, `web-release` (Node tests)                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `package-linux-x64`, `-linux-arm64`, `-windows-x64`                                          | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `smoke-web`, `smoke-android`                                                                 | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `assemble-nest`                                                                              | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 
 - ▶: the job shows, waiting for its ▶ (`when: manual`, `allow_failure: true`); left alone, it blocks neither the
   pipeline nor the merge. —: the job is not in that pipeline.
@@ -84,7 +84,8 @@ flowchart TD
   changes`: everything outside `doc/`, `.claude/`, the root Markdown files and `LICENSE`). clang-tidy and the
   benchmarks (C++) also wait for it when nothing but the sample games, the Engine Demo or `tools/` moved: neither
   reads them.
-- **Presets no job builds** (MinGW GCC, `linux-gcc-release`) have a job of their own in every
+- **Presets no job builds** (MinGW GCC and Clang Debug, `linux-gcc-release`, and the arm64 cross build, whose tests run
+  under qemu-user: the nightly package job runs them too, with the packages) have a job of their own in every
   pipeline but the nightly ones, waiting for its ▶ and never blocking (`.on-demand`).
 - **A draft marked ready**: GitLab starts no pipeline when the draft status changes; *Run pipeline* on the merge
   request starts the ready set, which reuses what the draft already passed (see **Reuse**): only the jobs the draft
@@ -100,15 +101,28 @@ flowchart TD
   (`PackageRunner`), published as a revision of type `r`; `assemble-nest` waits for all five, adds `runners.json`
   (size and SHA-256 of each runner archive) and the Web runner to every Owl Nest package (`AssembleNest`) and
   publishes them ([Game export](design/game-export.md#game-export-templates)).
-  `smoke-web` and `smoke-android` wait for the Linux x64 package and for the Web or Android runner archive (kept as an
-  artifact: a few MB): the Owl Nest of the package exports a template project on that runner (`SmokeExport`), then the
-  Web game is played in the headless Chrome of the Web image (`tools/web/browser_run.py`, every scene of the pack), and
-  the APK and the App Bundle are read by `apksigner`, `aapt2` and `bundletool`, which also rebuilds the universal APK
-  ([Game export](design/game-export.md#game-export-smoke-tests)).
+  `smoke-web` and `smoke-android` (stage `smoke`) wait for the Linux x64 package and for the Web or Android runner
+  archive (kept as an artifact: a few MB): the Owl Nest of the package exports a template project on that runner
+  (`SmokeExport`), then the Web game is played in the headless Chrome of the Web image (`tools/web/browser_run.py`, every
+  scene of the pack), and the APK and the App Bundle are read by `apksigner`, `aapt2` and `bundletool`, which also
+  rebuilds the universal APK ([Game export](design/game-export.md#game-export-smoke-tests)). `assemble-nest` (stage
+  `release`) waits for both: an Owl Nest that cannot export is not published.
+- **Stages and chains**: the same stages in a merge request and in the nightly pipeline. `style` holds Code Style;
+  `build` the compilations that run their unit tests (the Clang Debug one measures its coverage); `analysis` clang-tidy, the static analyzer, the include check, the
+  three sanitizers and the dependency report; `validation` what is too long for a build (the slow suite, the
+  benchmarks, the fuzzers); `package` the packages and the runners; `smoke` and `release` after
+  them. What really orders the jobs is `needs`, so a job starts as soon as what it reads is there, not when its stage
+  begins. A package job writes its archives wherever it runs (`OWL_CI_PACKAGE=true`, `main` otherwise), but only `main`
+  publishes them.
 - **Nightly jobs in a merge request**: every nightly job but `clang-tidy` and `bench` (already in the merge request,
-  scoped to its diff), `assemble-nest` (it publishes the archives of `main`) and the two smoke jobs (they read those
-  archives) waits for its ▶ in the `build` column under its own name, never blocking; off `main` the package jobs stop at
-  the archives.
+  scoped to its diff) waits for its ▶ in its own stage, under its own name, never blocking. The package and runner jobs
+  are single jobs, playable alone. The ones that read their archives, `smoke-web`, `smoke-android` and `assemble-nest`,
+  start **the whole chain they need** in a child pipeline (`ci/gitlab/chain-*.yml`): one ▶ on `smoke-web` runs
+  `package-linux-x64`, `web-release`, then the smoke test. A job of the chain whose work already ran on this very commit,
+  played by hand in the merge request or by an earlier chain, puts its archives back instead of building them
+  (`OWL_CI_RESTORE`, from the artifacts of that job, read with `OWL_GITLAB_API_TOKEN`; without the token or the
+  artifacts it builds). Off `main` `assemble-nest` is a rehearsal: it assembles with the runners the jobs kept as
+  artifacts (the Web and Android ones, a few MB each) and publishes nothing.
 - **Nightly by hand**: *Build > Pipelines > Run pipeline* on any branch with `NIGHTLY` = `true` runs the gate and the
   whole child pipeline on that branch, whether it moved or not, and none of the usual jobs; only `main` publishes.
 - **Reuse**: in a pipeline a push or a merge request started, a job that a successful job of the same name already

@@ -41,6 +41,25 @@ auto run(const std::string& iCommand) -> int {
 	return std::system(iCommand.c_str());
 }
 
+// An AppImage the kernel starts. Under qemu-user (the cross-compiled tests) binfmt_misc matches the whole ELF
+// identification of the emulated architecture, padding included, where an AppImage keeps its `AI\x02`: a real machine
+// ignores it, the emulation refuses it, so the emulated runs start a copy without the marker.
+auto launchable(const std::filesystem::path& iImage) -> std::filesystem::path {
+	const auto* emulated = std::getenv("QEMU_LD_PREFIX");
+	if (emulated == nullptr || *emulated == '\0')
+		return iImage;
+	auto copy = iImage;
+	copy += ".unmarked";
+	std::filesystem::copy_file(iImage, copy, std::filesystem::copy_options::overwrite_existing);
+	{
+		std::fstream file(copy, std::ios::in | std::ios::out | std::ios::binary);
+		file.seekp(8);
+		file.write("\0\0\0", 3);
+	}
+	std::filesystem::permissions(copy, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add);
+	return copy;
+}
+
 class AppImageFixture : public ::testing::Test {
 protected:
 	void SetUp() override {
@@ -80,7 +99,7 @@ protected:
 	[[nodiscard]] auto start(const std::filesystem::path& iImage, const std::string& iArguments) const -> int {
 		std::filesystem::create_directories(m_root / "cache");
 		return run(std::format("HOME='{}' XDG_CACHE_HOME='{}' OWL_TEST_OUT='{}' '{}' {}", m_root.string(),
-							   (m_root / "cache").string(), (m_root / "out.txt").string(), iImage.string(),
+							   (m_root / "cache").string(), (m_root / "out.txt").string(), launchable(iImage).string(),
 							   iArguments));
 	}
 
@@ -103,7 +122,9 @@ TEST_F(AppImageFixture, TheImageIsAType2AppImageOnTheRuntime) {
 	EXPECT_NE(std::filesystem::status(image).permissions() & std::filesystem::perms::owner_exec,
 			  std::filesystem::perms::none);
 	// The offset the runtime reports is where the SquashFS image starts, as the AppImage tools expect.
-	ASSERT_EQ(run(std::format("'{}' --appimage-offset > '{}'", image.string(), (m_root / "offset.txt").string())), 0);
+	ASSERT_EQ(run(std::format("'{}' --appimage-offset > '{}'", launchable(image).string(),
+							  (m_root / "offset.txt").string())),
+			  0);
 	EXPECT_EQ(std::stoull(readFile(m_root / "offset.txt")), runtimeSize);
 }
 
@@ -128,7 +149,9 @@ TEST_F(AppImageFixture, TheGameStartsFromTheImageWithItsArguments) {
 TEST_F(AppImageFixture, ExtractUnpacksTheGameNextToTheCaller) {
 	const auto image = makeImage();
 	std::filesystem::create_directories(m_root / "work");
-	ASSERT_EQ(run(std::format("cd '{}' && '{}' --appimage-extract", (m_root / "work").string(), image.string())), 0);
+	ASSERT_EQ(run(std::format("cd '{}' && '{}' --appimage-extract", (m_root / "work").string(),
+							  launchable(image).string())),
+			  0);
 	const auto root = m_root / "work" / "squashfs-root";
 	EXPECT_TRUE(std::filesystem::is_regular_file(root / "AppRun"));
 	EXPECT_EQ(readFile(root / "game" / "data.txt"), "payload\n");

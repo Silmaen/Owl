@@ -1,0 +1,46 @@
+# The jobs of a chain a merge request starts (`chain-*.yml`): the nightly ones, with one addition each.
+#
+# `rules`: in a merge request GitLab creates only the jobs that have rules (without them a job follows the default of
+# branches and tags), and the child pipeline of a merge request pipeline inherits that. The nightly jobs have none, as
+# they run on `main`; without this the chain would be an empty pipeline and GitLab would refuse to create it.
+#
+# `OWL_CI_RESTORE`: a job that builds archives puts back the ones the same job already made on this commit (played by
+# hand, or by an earlier chain) and builds only what has not run yet.
+
+.chain:
+  rules:
+    - when: on_success
+
+.chain-package-linux-x64:
+  extends: [.chain, .night-package-linux-x64]
+  variables:
+    OWL_CI_RESTORE: "true"
+
+.chain-package-linux-arm64:
+  extends: [.chain, .night-package-linux-arm64]
+  variables:
+    OWL_CI_RESTORE: "true"
+
+.chain-package-windows-x64:
+  extends: [.chain, .night-package-windows-x64]
+  variables:
+    OWL_CI_RESTORE: "true"
+
+.chain-android-arm64:
+  extends: [.chain, .night-android-arm64]
+  variables:
+    OWL_CI_RESTORE: "true"
+
+.chain-web-release:
+  extends: [.chain, .night-web-release]
+  variables:
+    OWL_CI_RESTORE: "true"
+
+.chain-smoke-web:
+  extends: [.chain, .night-smoke-web]
+
+.chain-smoke-android:
+  extends: [.chain, .night-smoke-android]
+
+.chain-assemble-nest:
+  extends: [.chain, .night-assemble-nest]

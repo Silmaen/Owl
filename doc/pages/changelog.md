@@ -95,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The CI jobs sit in the same stages in the nightly pipeline and in a merge request, `build`, `analysis`, `validation`, `package`, `smoke` and `release`, chained by `needs`. In a merge request one ▶ on `smoke-web`, `smoke-android` or `assemble-nest` starts the whole chain they need in a child pipeline, restoring the archives of the jobs that already ran on the commit (`OWL_CI_RESTORE`) instead of building them again; a package job writes its archives off `main` too (`OWL_CI_PACKAGE`), and `assemble-nest` is a rehearsal there that publishes nothing ([Continuous integration](continuous_integration.md)).
 - The `CodeStyle` `owl-api` check no longer warns on an `inline` free function: it is header-defined, compiled into each unit, never exported from the DLL.
 - The nightly no longer uploads the runner archives as GitLab artifacts: `AssembleNest` downloads them from the delivery server.
 - The package jobs keep only the Owl Nest archive as an artifact, not the documentation nor the coverage (published from the job), so the upload stays under the size limit.
@@ -127,6 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Linux Owl Nest package carries its third-party shared libraries again: `importSharedLibs` reads them from the `RPATH` of the binary instead of the configuration's prefix paths, and its `ldd` check fails on a library still loaded from the package cache, so a package that would not start elsewhere no longer builds.
 - `PackageRunner` finds the runner again after `Package`: the CPack step restores the working directory (it left it in the build tree), so the game-runner archive of every target is written on the default branch.
 - The isometric-zoom script test links on Windows GCC: it compares against copies of `IsometricCamera::minZoomLevel` / `maxZoomLevel`, since MinGW does not export the `static constexpr` members of an `OWL_API` class.
 - A macro saved from the journal replays a command that runs other commands (`macro.run`, a plugin command) once, not with its sub-commands too ([Console](editor_console.md#editor-console)).

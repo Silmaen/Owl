@@ -67,14 +67,169 @@ def _merge_request_pipeline() -> dict:
     return pipeline
 
 
+_GLOBALS = ("variables", "default", "stages")
+
+
+def _jobs(pipeline: dict) -> dict:
+    return {name: job for name, job in pipeline.items() if not name.startswith(".") and name not in _GLOBALS}
+
+
+_CHAINS = ("smoke-web", "smoke-android", "assemble-nest")
+"""The jobs that read archives: ▶ on one starts the whole chain it needs, in a child pipeline."""
+
+
 def test_a_merge_request_offers_every_nightly_job_on_its_play_button() -> None:
     pipeline = _merge_request_pipeline()
     nightly = yaml.safe_load(nightly_pipeline(unchanged=False))
-    offered = {job for job in nightly if not job.startswith(".") and job not in ("variables", "default", "stages")}
-    # The merge requests run the first two already, scoped to their diff; the others read the archives only `main`
-    # writes.
-    offered -= {"clang-tidy", "bench", "assemble-nest", "smoke-web", "smoke-android"}
+    # The merge requests run these two already, scoped to their diff.
+    offered = set(_jobs(nightly)) - {"clang-tidy", "bench"}
+    assert set(_CHAINS) <= offered
 
-    for job in offered:
-        assert pipeline[job]["extends"] == [f".night-{job}", ".nightly-on-demand"]
-    assert pipeline[".nightly-on-demand"]["stage"] in pipeline["stages"]
+    for job in offered - set(_CHAINS):
+        # The job's own definition comes last, so its stage and `needs` win over the defaults of the ▶.
+        assert pipeline[job]["extends"] == [".nightly-on-demand", f".night-{job}"]
+        assert pipeline[f".night-{job}"]["stage"] in pipeline["stages"]
+
+
+def test_a_chain_job_starts_its_whole_chain_in_a_child_pipeline_without_waiting_for_anything() -> None:
+    pipeline = _merge_request_pipeline()
+    nightly = yaml.safe_load(nightly_pipeline(unchanged=False))
+    for job in _CHAINS:
+        play = pipeline[job]
+        assert play["extends"] == ".on-demand"
+        assert play["needs"] == []
+        assert play["stage"] == nightly[f".night-{job}"]["stage"]
+        assert play["trigger"]["include"] == f"ci/gitlab/chain-{job}.yml"
+        assert play["trigger"]["strategy"] == "depend"
+        # The variables of the includes name `CI_PROJECT_DIR`, which this trigger job does not have.
+        assert play["trigger"]["forward"] == {"yaml_variables": False}
+
+
+def _closure(nightly: dict, job: str) -> set[str]:
+    """The job and everything it needs, directly or not, as the nightly pipeline chains them."""
+    found: set[str] = set()
+    todo = [job]
+    while todo:
+        name = todo.pop()
+        if name in found:
+            continue
+        found.add(name)
+        todo += _needs(nightly[f".night-{name}"])
+    return found
+
+
+@pytest.mark.parametrize("job", _CHAINS)
+def test_a_chain_runs_every_job_its_target_needs_and_only_those(job: str) -> None:
+    from ci import root
+
+    nightly = yaml.safe_load(nightly_pipeline(unchanged=False))
+    chain = yaml.safe_load((root / "ci" / "gitlab" / f"chain-{job}.yml").read_text(encoding="utf-8"))
+    chain_jobs = {
+        name: spec for name, spec in chain.items() if not name.startswith(".") and name not in ("include", "stages")
+    }
+    assert set(chain_jobs) == _closure(nightly, job)
+    assert [entry["local"] for entry in chain["include"]] == [
+        "ci/gitlab/templates.yml",
+        "ci/gitlab/nightly-jobs.yml",
+        "ci/gitlab/chain-jobs.yml",
+    ]
+    used = {nightly[f".night-{name}"]["stage"] for name in chain_jobs}
+    assert set(chain["stages"]) == used
+    assert chain["stages"] == [stage for stage in nightly["stages"] if stage in used]
+    for name, spec in chain_jobs.items():
+        assert spec["extends"] == f".chain-{name}"
+
+
+def _chain_definitions() -> dict:
+    from ci import root
+
+    return yaml.safe_load((root / "ci" / "gitlab" / "chain-jobs.yml").read_text(encoding="utf-8"))
+
+
+def test_every_job_of_a_chain_has_its_chain_definition_and_only_the_archive_ones_restore() -> None:
+    definitions = _chain_definitions()
+    nightly = yaml.safe_load(nightly_pipeline(unchanged=False))
+    names = set().union(*(_closure(nightly, job) for job in _CHAINS))
+    assert {name.removeprefix(".chain-") for name in definitions if name != ".chain"} == names
+    for name in names:
+        spec = definitions[f".chain-{name}"]
+        assert spec["extends"] == [".chain", f".night-{name}"]
+        writes_archives = nightly[f".night-{name}"].get("variables", {}).get("OWL_CI_PACKAGE") == "true"
+        # What builds archives puts back the ones an earlier job made; what plays or assembles always runs.
+        assert (spec.get("variables", {}).get("OWL_CI_RESTORE") == "true") == writes_archives, name
+
+
+def test_a_chain_job_has_rules_or_a_merge_request_would_leave_the_child_pipeline_empty() -> None:
+    # In a merge request pipeline GitLab creates only the jobs that have `rules`, and the child pipeline inherits that:
+    # the nightly jobs have none (they run on `main`), so the base of the chain gives them one. Without it GitLab
+    # refuses the chain: "The resulting pipeline would have been empty".
+    definitions = _chain_definitions()
+    nightly = yaml.safe_load(nightly_pipeline(unchanged=False))
+    assert definitions[".chain"]["rules"] == [{"when": "on_success"}]
+    for name, spec in nightly.items():
+        if name.startswith(".night-"):
+            assert "rules" not in spec, f"{name} has rules of its own, which would override the ones of the chain"
+
+
+def test_the_stages_run_from_the_builds_to_the_release_in_the_same_order_everywhere() -> None:
+    merge_request = _merge_request_pipeline()["stages"]
+    nightly = yaml.safe_load(nightly_pipeline(unchanged=False))["stages"]
+    assert nightly == ["build", "analysis", "validation", "package", "smoke", "release"]
+    assert merge_request[:2] == ["style", "build"]
+    assert [stage for stage in merge_request if stage in nightly] == nightly
+
+
+def _needs(job: dict) -> list[str]:
+    return [need if isinstance(need, str) else need["job"] for need in job.get("needs", [])]
+
+
+def test_each_chained_job_comes_in_a_later_stage_than_what_it_needs() -> None:
+    pipeline = yaml.safe_load(nightly_pipeline(unchanged=False))
+    jobs = _jobs(pipeline)
+    stage_of = {name: pipeline[job["extends"]]["stage"] for name, job in jobs.items()}
+    stage_of = {name: pipeline["stages"].index(stage) for name, stage in stage_of.items()}
+    needs = {name: _needs(pipeline[job["extends"]]) for name, job in jobs.items()}
+    chained = {name: wanted for name, wanted in needs.items() if wanted}
+    assert {"smoke-web", "smoke-android", "assemble-nest"} <= chained.keys()
+    for name, wanted in chained.items():
+        for need in wanted:
+            assert need in jobs, f"{name} needs {need}, which is not a job of the pipeline"
+            assert stage_of[need] < stage_of[name], f"{name} needs {need}, in a later or the same stage"
+
+
+def test_the_smoke_tests_read_what_the_package_jobs_write_and_gate_the_release() -> None:
+    pipeline = yaml.safe_load(nightly_pipeline(unchanged=False))
+    assert _needs(pipeline[".night-smoke-web"]) == ["package-linux-x64", "web-release"]
+    assert _needs(pipeline[".night-smoke-android"]) == ["package-linux-x64", "android-arm64"]
+    assert {"smoke-web", "smoke-android"} <= set(_needs(pipeline[".night-assemble-nest"]))
+    # Every job that writes archives asks for them, so a merge request that plays one gets them.
+    for name in ("package-linux-x64", "package-linux-arm64", "package-windows-x64", "android-arm64", "web-release"):
+        assert pipeline[f".night-{name}"]["variables"]["OWL_CI_PACKAGE"] == "true"
+        assert pipeline[f".night-{name}"]["stage"] == "package"
+
+
+def test_each_job_sits_in_the_stage_of_its_family() -> None:
+    pipeline = yaml.safe_load(nightly_pipeline(unchanged=False))
+    jobs = _jobs(pipeline)
+    stage_of = {name: pipeline[job["extends"]]["stage"] for name, job in jobs.items()}
+    families = {
+        "analysis": {
+            "clang-tidy",
+            "static-analyzer",
+            "include-check",
+            "sanitizer-thread",
+            "sanitizer-undefined-behavior",
+        },
+        "build": {"linux-clang-debug"},
+        "validation": {"slow-suite", "bench", "fuzz"},
+        "package": {"package-linux-x64", "package-linux-arm64", "package-windows-x64", "android-arm64", "web-release"},
+        "smoke": {"smoke-web", "smoke-android"},
+        "release": {"assemble-nest"},
+    }
+    for stage, names in families.items():
+        for name in names:
+            assert stage_of[name] == stage, name
+    # Every job of the earlier stages starts at once: nothing waits for a whole stage.
+    for name, job in jobs.items():
+        if stage_of[name] in ("build", "analysis", "validation", "package"):
+            assert pipeline[job["extends"]].get("needs") == [], name

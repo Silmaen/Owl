@@ -91,12 +91,14 @@ default:
 
 .build-linux:
   extends: [.linux, .build-artifacts]
+  stage: build
   cache: [*linux-poetry-cache, *cook-cache]
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
 
 .build-windows:
   extends: [.windows, .build-artifacts]
+  stage: build
   cache: [*windows-poetry-cache, *cook-cache]
   script:
     - poetry run python3 ci_action.py BuildAndTest $env:PRESET
@@ -106,6 +108,7 @@ default:
 # the full history), and a finding fails the job; anywhere else every unit.
 .analysis:
   extends: .linux
+  stage: analysis
   variables:
     PRESET: linux-clang-tidy
     GIT_DEPTH: 0
@@ -127,6 +130,7 @@ default:
 # run by hand with BENCH_CALIBRATE=true publishes a proposed baseline and thresholds instead of comparing.
 .bench:
   extends: .linux
+  stage: validation
   tags: [linux, docker, amd64, bench]
   variables:
     PRESET: linux-bench

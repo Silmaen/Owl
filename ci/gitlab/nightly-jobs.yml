@@ -1,12 +1,21 @@
 # What each nightly job does, as hidden jobs: the nightly child pipeline (`ci/gitlab/nightly.yml`) runs them all, a
 # merge request offers each one on request (`.gitlab-ci.yml`). The building blocks are in `ci/gitlab/templates.yml`.
 #
-# Everything here is too long for every push, or publishes: all start at once, the runners deciding the order.
+# Everything here is too long for every push, or publishes. The jobs are laid out in stages, the same in the nightly
+# pipeline and in a merge request (where each waits for its ▶), and chained by `needs`, not by the stage order:
+#   build       compile and run the unit tests of a preset, the Clang Debug one measuring its coverage.
+#   analysis    tidy, the static analyzer, the include check, the sanitizers, the dependency report.
+#   validation  what is too long for a build: the slow suite, the benchmarks, the fuzzers.
+#   package     the packages and the runners: each builds its own tree and writes its archives (`OWL_CI_PACKAGE`), `main`
+#               alone publishes them.
+#   smoke       play or check what an export of those archives gives: needs the Linux Owl Nest and the Web or Android runner.
+#   release     assemble the Owl Nest packages and publish them (`main`): needs every runner and both smoke tests.
 
 # Clang Debug measures its own coverage, beside the GCC one of the merge requests.
 .night-linux-clang-debug:
   extends: .build-linux
   stage: build
+  needs: []
   variables:
     PRESET: linux-clang-debug
 
@@ -14,7 +23,8 @@
 # takes seconds (in Debug with coverage, minutes). Neither documented nor packaged.
 .night-slow-suite:
   extends: .linux
-  stage: build
+  stage: validation
+  needs: []
   variables:
     PRESET: linux-clang-release
   script:
@@ -28,36 +38,42 @@
 
 .night-sanitizer-thread:
   extends: .build-linux
-  stage: build
+  stage: analysis
+  needs: []
   variables:
     PRESET: linux-sanitizer-thread
 
 .night-sanitizer-undefined-behavior:
   extends: .build-linux
-  stage: build
+  stage: analysis
+  needs: []
   variables:
     PRESET: linux-sanitizer-undefined-behavior
 
 .night-clang-tidy:
   extends: .analysis
-  stage: build
+  stage: analysis
+  needs: []
   variables:
     TOOL: tidy
 
 .night-static-analyzer:
   extends: .analysis
-  stage: build
+  stage: analysis
+  needs: []
   variables:
     TOOL: analyzer
 
 .night-bench:
   extends: .bench
-  stage: build
+  stage: validation
+  needs: []
 
 # Each libFuzzer target for a fixed time; the failing inputs are kept to replay them locally.
 .night-fuzz:
   extends: .linux
-  stage: build
+  stage: validation
+  needs: []
   variables:
     PRESET: linux-fuzz
   script:
@@ -72,7 +88,8 @@
 # Every header and source compiled alone on strict libc++: up to 26 minutes for a check that rarely fails.
 .night-include-check:
   extends: .linux
-  stage: build
+  stage: analysis
+  needs: []
   variables:
     PRESET: linux-include-check
   script:
@@ -83,10 +100,12 @@
 # without the tests.
 .night-android-arm64:
   extends: [.build-linux, .release-archives]
-  stage: build
+  stage: package
+  needs: []
   image: registry.argawaen.net/builder/builder-android-ubuntu2604
   variables:
     PRESET: android-arm64
+    OWL_CI_PACKAGE: "true"
   # The runner archive is a few MB: the smoke test of the target reads it from the job, not from the delivery server.
   artifacts:
     when: always
@@ -102,10 +121,12 @@
 # The engine and the game runner compiled to WebAssembly with Emscripten; the tests run under Node.
 .night-web-release:
   extends: [.build-linux, .release-archives]
-  stage: build
+  stage: package
+  needs: []
   image: registry.argawaen.net/builder/builder-web-ubuntu2604
   variables:
     PRESET: web-release
+    OWL_CI_PACKAGE: "true"
   # The runner archive is a few MB: the smoke test of the target reads it from the job, not from the delivery server.
   artifacts:
     when: always
@@ -121,7 +142,8 @@
 # Informative: never fails.
 .night-dependency-report:
   extends: .linux
-  stage: build
+  stage: analysis
+  needs: []
   script:
     - poetry run python3 ci_action.py DependencyReport linux-clang-release
   artifacts:
@@ -148,11 +170,12 @@
 
 .night-package-linux-x64:
   extends: [.build-linux, .release-archives]
-  stage: publish
+  stage: package
   # Its own build is its gate: it does not wait for the rest of the night.
   needs: []
   variables:
     PRESET: linux-clang-release
+    OWL_CI_PACKAGE: "true"
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlEngine,OwlGameRunner'
@@ -162,58 +185,41 @@
 # qemu-user, in release because QEMU multiplies the cost of every instruction.
 .night-package-linux-arm64:
   extends: [.build-linux, .release-archives]
-  stage: publish
+  stage: package
   needs: []
   image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604
   variables:
     PRESET: linux-cross-arm64
+    OWL_CI_PACKAGE: "true"
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlEngine,OwlGameRunner'
 
 .night-package-windows-x64:
   extends: [.build-windows, .release-archives]
-  stage: publish
+  stage: package
   needs: []
   variables:
     PRESET: windows-clang-release
+    OWL_CI_PACKAGE: "true"
   script:
     - poetry run python3 ci_action.py BuildAndTest $env:PRESET
     - if ($env:CI_COMMIT_BRANCH -eq $env:CI_DEFAULT_BRANCH) { poetry run python3 ci_action.py PublishPackage $env:PRESET -- "--url=$env:OWL_DEPLOY_URL" "--login=$env:OWL_DEPLOY_LOGIN" --components=OwlEngine,OwlGameRunner }
 
-# The Owl Nest packages of `main`, once every runner of the commit is built: `runners.json` (size and SHA-256 of each
-# runner archive) and the Web runner added to each, then published. Owl Nest downloads the other runners.
-.night-assemble-nest:
-  extends: .linux
-  stage: publish
-  needs:
-    - job: package-linux-x64
-    - job: package-linux-arm64
-    - job: package-windows-x64
-    - job: android-arm64
-    - job: web-release
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  script:
-    - poetry run python3 ci_action.py AssembleNest linux-clang-release -- --input=output/build --output=output/assembled --url=$OWL_DEPLOY_URL
-    - poetry run python3 ci_action.py PublishPackage linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --folder=output/assembled --components=OwlNest
-
 # --- Smoke tests of the exported targets ----------------------------------------------------------------------------
 
 # The Linux and Windows games are played by the build jobs themselves (`export_tests`); the Web and Android ones need
-# the runner of their own build. Owl Nest, from the Linux x64 package, exports a game on that runner (`main` only: a
-# branch writes no package).
+# the runner of their own build. The Owl Nest of the Linux x64 package exports a game on that runner. They stand on the
+# archives the package jobs write: in a merge request, play the two they need first (▶), then the smoke test.
 
 # The Web game played in the headless Chrome of the Web image: every scene of its pack, shaders baked as WGSL.
 .night-smoke-web:
   extends: .linux
-  stage: publish
+  stage: smoke
   image: registry.argawaen.net/builder/builder-web-ubuntu2604
   needs:
     - job: package-linux-x64
     - job: web-release
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --target=web --input=output/build
 
@@ -221,12 +227,36 @@
 # device reaches the CI yet.
 .night-smoke-android:
   extends: .linux
-  stage: publish
+  stage: smoke
   image: registry.argawaen.net/builder/builder-android-ubuntu2604
   needs:
     - job: package-linux-x64
     - job: android-arm64
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --target=android --input=output/build
+
+# --- Release ----------------------------------------------------------------------------------------------------------
+
+# The Owl Nest packages, once every runner of the commit is built and the exports of that Owl Nest pass their smoke
+# tests (a package that cannot export is not published): `runners.json` (size and SHA-256 of each runner archive) and the
+# Web runner added to each. On `main` the runners come from the delivery server and the packages are published; Owl Nest
+# downloads the other runners. Elsewhere the assembly is a rehearsal: only the runners the jobs kept as artifacts (the
+# Web and Android ones) are in `runners.json`, and nothing is published.
+.night-assemble-nest:
+  extends: .linux
+  stage: release
+  needs:
+    - job: package-linux-x64
+    - job: package-linux-arm64
+    - job: package-windows-x64
+    - job: android-arm64
+    - job: web-release
+    - job: smoke-web
+      artifacts: false
+    - job: smoke-android
+      artifacts: false
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
+      poetry run python3 ci_action.py AssembleNest linux-clang-release -- --input=output/build --output=output/assembled $SOURCE
+    - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --folder=output/assembled --components=OwlNest'
