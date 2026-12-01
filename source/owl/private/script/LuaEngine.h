@@ -58,10 +58,10 @@ enum struct LuaStatus : uint8_t {
  * budget per host call enforced by a watchdog thread, and every call into Lua made in protected mode.
  *
  * The watchdog costs nothing while scripts behave: each protected call only bumps a per-thread sequence
- * number. When the same call is still running after its budget, the watchdog signals the script thread
- * (`pthread_kill` on Linux; elsewhere it sets the hook directly, as the reference `lua` interpreter does),
- * and the signal handler arms a count hook that raises an error on the next instruction of the running
- * Lua thread. `coroutine.resume` is wrapped so that the hook follows the running coroutine.
+ * number. When the same call has used more processor time than its budget (the time of its thread, not the
+ * wall clock: a loaded machine does not cut it), or has been blocked in the host for four budgets of wall clock
+ * time, the watchdog installs the Luau `interrupt` callback, which raises an error at the next safepoint of
+ * whichever coroutine runs.
  * This class is engine-private and never exposed in public headers.
  */
 class OWL_API LuaEngine final {

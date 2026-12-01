@@ -45,6 +45,16 @@
 #include <variant>
 #include <vector>
 
+#if defined(OWL_PLATFORM_WINDOWS)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif !defined(OWL_PLATFORM_WEB)
+#include <ctime>
+#include <pthread.h>
+#endif
+
 
 namespace owl::script {
 
@@ -97,6 +107,8 @@ auto fixHint(const LuaStatus iStatus) -> std::string_view {
 namespace {
 
 constexpr uint32_t g_WatchdogTickMs = 10;
+// A call blocked in the host (a binding waiting on the disk) is cut after this many budgets of wall clock time.
+constexpr uint32_t g_WallBudgetFactor = 4;
 // Enough for the lifecycle callbacks and a few event callbacks or properties.
 constexpr size_t g_MaxCachedNames = 16;
 
@@ -266,6 +278,71 @@ auto loadChunk(lua_State* iState, const std::string_view iSource, const std::str
 	return LUA_OK;
 }
 
+// The processor time a thread used, read by another: a call is charged the time it ran, not the time a load stole.
+class ThreadCpuClock final {
+public:
+	ThreadCpuClock(const ThreadCpuClock&) = delete;
+
+	ThreadCpuClock(ThreadCpuClock&&) = delete;
+
+	auto operator=(const ThreadCpuClock&) -> ThreadCpuClock& = delete;
+
+	auto operator=(ThreadCpuClock&&) -> ThreadCpuClock& = delete;
+
+	// The clock of the calling thread.
+#if defined(OWL_PLATFORM_WINDOWS)
+	ThreadCpuClock() : m_thread{duplicateCurrentThread()} {}
+#elif !defined(OWL_PLATFORM_WEB)
+	ThreadCpuClock() : m_valid{pthread_getcpuclockid(pthread_self(), &m_clock) == 0} {}
+#else
+	ThreadCpuClock() = default;
+#endif
+
+	~ThreadCpuClock() {
+#if defined(OWL_PLATFORM_WINDOWS)
+		if (m_thread != nullptr)
+			CloseHandle(m_thread);
+#endif
+	}
+
+	// The processor time of the thread; the steady clock where the platform gives none.
+	[[nodiscard]] auto now() const -> std::chrono::nanoseconds {
+#if defined(OWL_PLATFORM_WINDOWS)
+		FILETIME creation{};
+		FILETIME exit{};
+		FILETIME kernel{};
+		FILETIME user{};
+		if (m_thread != nullptr && GetThreadTimes(m_thread, &creation, &exit, &kernel, &user) != 0) {
+			const auto ticks = [](const FILETIME& iTime) -> uint64_t {
+				return (static_cast<uint64_t>(iTime.dwHighDateTime) << 32U) | iTime.dwLowDateTime;
+			};
+			return std::chrono::nanoseconds{(ticks(kernel) + ticks(user)) * 100};
+		}
+#elif !defined(OWL_PLATFORM_WEB)
+		if (timespec time{}; m_valid && clock_gettime(m_clock, &time) == 0)
+			return std::chrono::seconds{time.tv_sec} + std::chrono::nanoseconds{time.tv_nsec};
+#endif
+		return std::chrono::steady_clock::now().time_since_epoch();
+	}
+
+private:
+#if defined(OWL_PLATFORM_WINDOWS)
+	// A handle of the calling thread that other threads can read; null when it cannot be made.
+	static auto duplicateCurrentThread() -> HANDLE {
+		HANDLE thread = nullptr;
+		if (DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &thread,
+							THREAD_QUERY_LIMITED_INFORMATION, FALSE, 0) == 0)
+			return nullptr;
+		return thread;
+	}
+
+	HANDLE m_thread = nullptr;
+#elif !defined(OWL_PLATFORM_WEB)
+	clockid_t m_clock{};
+	bool m_valid = false;
+#endif
+};
+
 struct CallSlot {
 	std::atomic<lua_State*> state{nullptr};
 	std::atomic<lua_State*> running{nullptr};
@@ -276,8 +353,12 @@ struct CallSlot {
 	// Set while the watchdog installs the interrupt callback: the call keeps its state open until it is done.
 	std::atomic<bool> arming{false};
 	uint64_t lastSeen = 0;
-	std::chrono::steady_clock::time_point staleSince;
+	// Processor time of the thread, and wall clock, when the watchdog first saw the current call.
+	std::chrono::nanoseconds staleSince{0};
+	std::chrono::steady_clock::time_point staleWallSince;
 	uint64_t firedSequence = 0;
+	// Created by the thread that registers the slot: the thread whose calls the slot follows.
+	ThreadCpuClock clock;
 };
 
 thread_local CallSlot* t_slot = nullptr;
@@ -344,14 +425,18 @@ private:
 	static void watch(CallSlot& ioSlot) {
 		const uint64_t sequence = ioSlot.sequence.load(std::memory_order_relaxed);
 		const uint32_t budget = ioSlot.budgetMs.load(std::memory_order_relaxed);
-		const auto now = std::chrono::steady_clock::now();
+		const auto now = ioSlot.clock.now();
+		const auto wall = std::chrono::steady_clock::now();
 		if (ioSlot.state.load(std::memory_order_relaxed) == nullptr || budget == 0 || sequence != ioSlot.lastSeen) {
 			ioSlot.lastSeen = sequence;
 			ioSlot.staleSince = now;
+			ioSlot.staleWallSince = wall;
 			return;
 		}
-		// Elapsed time, not a tick count: a late tick (coarse Windows timer, loaded machine) would stretch the budget.
-		if (now - ioSlot.staleSince < std::chrono::milliseconds(budget) || ioSlot.firedSequence == sequence)
+		// Processor time, not ticks (a late tick stretches the budget) nor the wall clock (a load would cut the call).
+		const auto limit = std::chrono::milliseconds(budget);
+		if ((now - ioSlot.staleSince < limit && wall - ioSlot.staleWallSince < limit * g_WallBudgetFactor) ||
+			ioSlot.firedSequence == sequence)
 			return;
 		ioSlot.firedSequence = sequence;
 		// The script reads it at its next safepoint (interruptCallback).

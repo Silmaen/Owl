@@ -156,6 +156,32 @@ def reference_coverage(job_name: str | None = None) -> float | None:
     return None
 
 
+_DIFF_PAGES = 30
+"""Pages of 100 changed files read from a merge request: past that, the caller takes it as unknown."""
+
+
+def merge_request_changes() -> list[str] | None:
+    """
+    The files the merge request of this pipeline changes, from its diff in GitLab: independent of the clone depth.
+
+    :return: Their paths, old and new names of a rename both, or None outside a merge request pipeline or when the
+        API cannot be read in full.
+    """
+    iid = os.environ.get("CI_MERGE_REQUEST_IID", "")
+    if not iid:
+        return None
+    paths: list[str] = []
+    for page in range(1, _DIFF_PAGES + 1):
+        diffs = _api_get(f"merge_requests/{quote(iid, safe='')}/diffs?per_page=100&page={page}")
+        if not isinstance(diffs, list):
+            return None
+        for diff in diffs:
+            paths += {str(diff.get("old_path", "")), str(diff.get("new_path", ""))} - {""}
+        if len(diffs) < 100:
+            return sorted(paths)
+    return None
+
+
 def last_scheduled_sha() -> str | None:
     """
     The commit the last successful scheduled pipeline of the default branch built.

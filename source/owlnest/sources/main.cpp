@@ -54,6 +54,8 @@ struct ExportCommand {
 	std::string runnerServer{nest::RunnerStore::defaultServer};
 	// Whether an Android export also writes the App Bundle for Google Play.
 	bool bundle = false;
+	// Whether a Linux export also writes its portable archive and its AppImage.
+	bool archives = true;
 };
 
 // The export target of a `--target` value.
@@ -76,7 +78,7 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 		if (i + 2 >= args.size()) {
 			std::fputs("Usage: OwlNest --export <project dir or owl_project.yml> <output dir> [--cook-cache <dir>] "
 					   "[--target linux-x64|linux-arm64|windows-x64|android|web] [--runner <dir>] "
-					   "[--runner-server <url>] [--aab]\n",
+					   "[--runner-server <url>] [--aab] [--no-archives]\n",
 					   stderr);
 			return ExportCommand{};
 		}
@@ -86,8 +88,10 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 							  .target = data::assets::pack::ExportTarget::Host,
 							  .runner = {},
 							  .runnerServer = std::string{nest::RunnerStore::defaultServer},
-							  .bundle = std::ranges::any_of(args, [](const char* iArg) -> bool {
-								  return std::string_view(iArg) == "--aab";
+							  .bundle = std::ranges::any_of(
+									  args, [](const char* iArg) -> bool { return std::string_view(iArg) == "--aab"; }),
+							  .archives = std::ranges::none_of(args, [](const char* iArg) -> bool {
+								  return std::string_view(iArg) == "--no-archives";
 							  })};
 		for (size_t j = 1; j + 1 < args.size(); ++j) {
 			if (std::string_view(args[j]) == "--cook-cache")
@@ -221,6 +225,8 @@ private:
 				OWL_INFO("Export: App Bundle written to '{}'.", bundle->string())
 			}
 		}
+		if (!iCommand.archives)
+			return 0;
 		const auto archives = nest::packaging::archiveExportedGame(iCommand.target, result->gameDirectory, runnerDir);
 		for (const auto& file: archives.files) OWL_INFO("Export: Distributable file written to '{}'.", file.string())
 		for (const auto& warning: archives.warnings) OWL_WARN("Export: {}.", warning)

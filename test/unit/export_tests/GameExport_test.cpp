@@ -817,17 +817,18 @@ auto packPathsUnder(const std::filesystem::path& iProject, const std::string& iF
 	return paths;
 }
 
-// The AppImage to play, empty when this run does not play one. Under qemu-user (the cross-compiled tests) binfmt_misc
-// matches the ELF identification of the emulated architecture, padding included: the `AI\x02` an AppImage puts there
-// makes the kernel refuse to start it, which a real machine never does. The emulated run plays a copy without the
-// marker (a test of its own checks the marker), for the smallest template only: unpacking and playing is slow there.
-auto launchableAppImage(const std::filesystem::path& iImage, const std::filesystem::path& iProject,
-						const std::filesystem::path& iRoot) -> std::filesystem::path {
+// Whether the export of a project also writes its distributable files: the smallest template only. They hold the
+// exported folder, which every project plays; their formats have tests of their own (`TarGz`, `SquashFs`, `AppImage`).
+auto writesDistributables(const std::filesystem::path& iProject) -> bool { return iProject.filename() == "empty_2d"; }
+
+// The AppImage to play. Under qemu-user (the cross-compiled tests) binfmt_misc matches the ELF identification of the
+// emulated architecture, padding included: the `AI\x02` an AppImage puts there makes the kernel refuse to start it,
+// which a real machine never does. The emulated run plays a copy without the marker (a test of its own checks it).
+auto launchableAppImage(const std::filesystem::path& iImage, const std::filesystem::path& iRoot)
+		-> std::filesystem::path {
 	const auto* emulated = std::getenv("QEMU_LD_PREFIX");
 	if (emulated == nullptr || *emulated == '\0')
 		return iImage;
-	if (iProject.filename() != "empty_2d")
-		return {};
 	const auto copy = iRoot / "unmarked.AppImage";
 	std::error_code ec;
 	std::filesystem::copy_file(iImage, copy, std::filesystem::copy_options::overwrite_existing, ec);
@@ -845,9 +846,11 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 	const auto workDir = root / "cwd";
 	std::filesystem::create_directories(workDir);
 
-	ASSERT_EQ(runCommand(std::format("cd '{}' && '{}' --export '{}' '{}' --cook-cache '{}' > export.txt 2>&1",
+	const bool distributables = writesDistributables(iProject);
+	ASSERT_EQ(runCommand(std::format("cd '{}' && '{}' --export '{}' '{}' --cook-cache '{}'{} > export.txt 2>&1",
 									 workDir.string(), (iBinDir / "OwlNest").string(), iProject.string(),
-									 (root / "out").string(), OWL_TEST_COOK_CACHE)),
+									 (root / "out").string(), OWL_TEST_COOK_CACHE,
+									 distributables ? "" : " --no-archives")),
 			  0)
 			<< readFile(workDir / "export.txt");
 	const auto exported = exportedGameFolder(root / "out");
@@ -890,14 +893,21 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 	reader.close();
 
 	// The AppImage written beside the game plays the same scenes from its image, unpacked in a cache of its own.
-	if (exists(iBinDir / "OwlAppImageRuntime")) {
-		std::vector<std::filesystem::path> images;
-		for (const auto& entry: std::filesystem::directory_iterator(root / "out")) {
-			if (entry.path().extension() == ".AppImage")
-				images.push_back(entry.path());
-		}
+	std::vector<std::filesystem::path> images;
+	size_t archiveCount = 0;
+	for (const auto& entry: std::filesystem::directory_iterator(root / "out")) {
+		if (entry.path().extension() == ".AppImage")
+			images.push_back(entry.path());
+		if (entry.path().extension() == ".gz")
+			++archiveCount;
+	}
+	if (!distributables) {
+		EXPECT_TRUE(images.empty());
+		EXPECT_EQ(archiveCount, 0u);
+	} else if (exists(iBinDir / "OwlAppImageRuntime")) {
+		EXPECT_EQ(archiveCount, 1u) << readFile(workDir / "export.txt");
 		ASSERT_EQ(images.size(), 1u) << readFile(workDir / "export.txt");
-		if (const auto image = launchableAppImage(images.front(), iProject, root); !image.empty()) {
+		if (const auto image = launchableAppImage(images.front(), root); !image.empty()) {
 			const auto imageUser = root / "appimage_user";
 			const int imageExit = runCommand(std::format(
 					"cd '{}' && HOME='{}' XDG_CACHE_HOME='{}' OWL_USER_DIR='{}' '{}' --headless --smoke-test 60 "

@@ -755,11 +755,12 @@ instance with `ScriptInstance::setQuotas()`. A value of zero disables the limit.
 | Quota           | Default | Enforcement                                                             |
 |-----------------|---------|-------------------------------------------------------------------------|
 | `memoryBytes`   | 64 MiB  | Custom allocator: an allocation that would cross the ceiling is refused |
-| `timePerCallMs` | 250 ms  | Watchdog thread: a call still running after its budget is interrupted   |
+| `timePerCallMs` | 250 ms  | Watchdog thread: a call that ran longer than its budget is interrupted  |
 
 The time budget covers one host call: one `on_create`, `on_update`, `on_destroy`, the
 execution of the chunk when the script loads, or the property extraction done by the
-editor. The watchdog costs nothing while scripts behave (each call only bumps a counter);
+editor. It counts the processor time of the script's thread, not the wall clock: a machine busy with other
+programs does not cut a call. A call blocked in the engine (a binding waiting on the disk) is cut after four budgets. The watchdog costs nothing while scripts behave (each call only bumps a counter);
 when a call overruns, it installs the Luau `interrupt` callback, which raises
 `time budget exceeded` at the next loop iteration, call or return, in whichever coroutine is running.
 The callback keeps firing until the call returns, so a script cannot swallow the error with

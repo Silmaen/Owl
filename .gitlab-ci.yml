@@ -233,16 +233,6 @@ linux-gcc-release:
   variables:
     PRESET: linux-gcc-release
 
-# The arm64 build, cross compiled, whose tests run under qemu-user: the nightly package job does it too, but only a
-# merge request can ask for the tests alone, without the packages.
-linux-cross-arm64:
-  extends: [.build-linux, .on-demand]
-  stage: build
-  needs: []
-  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604
-  variables:
-    PRESET: linux-cross-arm64
-
 # --- Analyses ---------------------------------------------------------------------------------------------------
 
 clang-tidy:
@@ -310,6 +300,9 @@ nightly:
 
 linux-clang-debug:
   extends: [.nightly-on-demand, .night-linux-clang-debug]
+
+linux-cross-arm64:
+  extends: [.nightly-on-demand, .night-linux-cross-arm64]
 
 slow-suite:
   extends: [.nightly-on-demand, .night-slow-suite]

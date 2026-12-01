@@ -28,6 +28,12 @@ set(${PROJECT_PREFIX}_SCRIPT_TIME_SCALE 1 CACHE STRING "Lua time quota multiplie
 set(${PROJECT_PREFIX}_GAME_TEST_ENVIRONMENT ${${PROJECT_PREFIX}_TEST_ENVIRONMENT}
         "OWL_SCRIPT_TIME_SCALE=${${PROJECT_PREFIX}_SCRIPT_TIME_SCALE}")
 
+# Content tests (content_tests.txt): the cases that check a game and cover no engine line of their own. Labelled
+# `content` and `content_<project>` (`<project>` is a sample, `template_<name>`, `engine_demo`, `engine_mods` or
+# `fixtures`): a merge request leaves out those of the projects it does not change.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/content_tests.txt ${PROJECT_PREFIX}_CONTENT_TESTS REGEX "^[a-z]")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/content_tests.txt)
+
 add_custom_target(All_Tests)
 # googletest
 find_package(GTest REQUIRED)
@@ -225,6 +231,9 @@ foreach (child ${children})
                 if (testLabels)
                     set_tests_properties(${testName} PROPERTIES LABELS "${testLabels}")
                 endif ()
+                if (shardFilters AND ${child} STREQUAL "export_tests" AND testName IN_LIST ${PROJECT_PREFIX}_CONTENT_TESTS)
+                    set_property(TEST ${testName} APPEND PROPERTY LABELS content content_${shardName})
+                endif ()
                 list(APPEND testNames ${testName})
             endforeach ()
             if (${child} STREQUAL "script_tests")
@@ -286,6 +295,23 @@ if (TARGET ${CMAKE_PROJECT_NAME}Runner)
         # A scenario whose first line is `# slow` plays minutes of game time: labelled `slow`, it runs at night only.
         file(STRINGS ${scenario} scenarioHead LIMIT_COUNT 1)
         set(scenarioLabels scenario)
+        set(scenarioTest ${PROJECT_PREFIX_LOWER}_scenario_${scenarioName})
+        if (scenarioTest IN_LIST ${PROJECT_PREFIX}_CONTENT_TESTS)
+            # The project of a scenario: the folder its first `project:` or `scene:` line points into.
+            file(STRINGS ${scenario} scenarioSource REGEX "^(project|scene):" LIMIT_COUNT 1)
+            if (scenarioSource MATCHES "samples/([^/]+)")
+                set(contentProject ${CMAKE_MATCH_1})
+            elseif (scenarioSource MATCHES "project_templates/([^/]+)")
+                set(contentProject template_${CMAKE_MATCH_1})
+            elseif (scenarioSource MATCHES "engine_demo")
+                set(contentProject engine_demo)
+            elseif (scenarioSource MATCHES "engine_assets/")
+                set(contentProject engine_mods)
+            else ()
+                set(contentProject fixtures)
+            endif ()
+            list(APPEND scenarioLabels content content_${contentProject})
+        endif ()
         if (scenarioHead STREQUAL "# slow")
             list(APPEND scenarioLabels slow)
         endif ()

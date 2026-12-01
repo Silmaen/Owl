@@ -3,11 +3,12 @@
 #
 # Everything here is too long for every push, or publishes. The jobs are laid out in stages, the same in the nightly
 # pipeline and in a merge request (where each waits for its ▶), and chained by `needs`, not by the stage order:
-#   build       compile and run the unit tests of a preset, the Clang Debug one measuring its coverage.
+#   build       compile and run the tests of a preset, the Clang Debug one measuring its coverage; at night with every
+#               content test (`OWL_CI_CONTENT_TESTS`), arm64 aside (the games are the same there).
 #   analysis    tidy, the static analyzer, the include check, the sanitizers, the dependency report.
 #   validation  what is too long for a build: the slow suite, the benchmarks, the fuzzers.
-#   package     the packages and the runners: each builds its own tree and writes its archives (`OWL_CI_PACKAGE`), `main`
-#               alone publishes them.
+#   package     the packages and the runners: each builds its own tree and writes its archives (`OWL_CI_PACKAGE`),
+#               without testing it (the build jobs test the same presets); `main` alone publishes them.
 #   smoke       play or check what an export of those archives gives: needs the Linux Owl Nest and the Web or Android runner.
 #   release     assemble the Owl Nest packages and publish them (`main`): needs every runner and both smoke tests.
 
@@ -18,6 +19,18 @@
   needs: []
   variables:
     PRESET: linux-clang-debug
+    OWL_CI_CONTENT_TESTS: "true"
+
+# Cross compiled on x64 (Clang --target=aarch64-linux-gnu, the arm64 sysroot of the image); the tests run under
+# qemu-user, in release because QEMU multiplies the cost of every instruction. No content test: the games are the
+# ones of the x64 builds, what arm64 can break is the engine code the other tests cover.
+.night-linux-cross-arm64:
+  extends: .build-linux
+  stage: build
+  needs: []
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604
+  variables:
+    PRESET: linux-cross-arm64
 
 # The whole suite, the `slow` tests the other builds leave out included, on the release tree where a slow scenario
 # takes seconds (in Debug with coverage, minutes). Neither documented nor packaged.
@@ -42,6 +55,7 @@
   needs: []
   variables:
     PRESET: linux-sanitizer-thread
+    OWL_CI_CONTENT_TESTS: "true"
 
 .night-sanitizer-undefined-behavior:
   extends: .build-linux
@@ -49,6 +63,7 @@
   needs: []
   variables:
     PRESET: linux-sanitizer-undefined-behavior
+    OWL_CI_CONTENT_TESTS: "true"
 
 .night-clang-tidy:
   extends: .analysis
@@ -165,8 +180,6 @@
     expire_in: 1 week
     paths:
       - output/build/*/OwlNest-*
-    reports:
-      junit: output/build/*/test/test/*_Report.xml
 
 .night-package-linux-x64:
   extends: [.build-linux, .release-archives]
@@ -181,8 +194,7 @@
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlEngine,OwlGameRunner'
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishDoc "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN"'
 
-# Cross compiled on x64 (Clang --target=aarch64-linux-gnu, the arm64 sysroot of the image); the tests run under
-# qemu-user, in release because QEMU multiplies the cost of every instruction.
+# Cross compiled on x64, like `linux-cross-arm64` which tests it.
 .night-package-linux-arm64:
   extends: [.build-linux, .release-archives]
   stage: package

@@ -59,6 +59,15 @@ TEST_F(TextureAsyncFixture, SuccessfulLoadFlipsToReady) {
 	EXPECT_EQ(tex->getLoadState(), LoadState::Ready);
 }
 
+TEST_F(TextureAsyncFixture, ATextureReleasedBeforeItsDecodeEndsIsLeftAlone) {
+	auto tex = Texture2D::createFromSerializedAsync("pat:" + getFixturePathStr(), m_scheduler);
+	ASSERT_NE(tex, nullptr);
+	const owl::weak<Texture2D> watched = tex;
+	tex.reset();
+	EXPECT_TRUE(watched.expired());
+	EXPECT_NO_THROW(m_scheduler.waitEmptyQueue());
+}
+
 TEST_F(TextureAsyncFixture, EmptyPrefixFallsBackToSync) {
 	const auto tex = Texture2D::createFromSerializedAsync("emp:", m_scheduler);
 	ASSERT_NE(tex, nullptr);

@@ -244,11 +244,20 @@ TEST_F(LuaSandbox, blockingBindingRestartsTheTimeQuota) {
 										 {"slow_restarting", slowRestartingBinding},
 										 {nullptr, nullptr}};
 	LuaEngine::registerGuardedTable(engine.getState(), "disk", funcs);
-	ASSERT_TRUE(run("function restarting() for i = 1, 4 do disk.slow_restarting() end end\n"
-					"function counted() for i = 1, 4 do disk.slow() end end\n"));
+	// 300 ms blocked: past four budgets of 50 ms, the wall clock limit of a call that waits in the host.
+	ASSERT_TRUE(run("function restarting() for i = 1, 10 do disk.slow_restarting() end end\n"
+					"function counted() for i = 1, 10 do disk.slow() end end\n"));
 	EXPECT_TRUE(engine.callFunction("restarting"));
 	EXPECT_FALSE(engine.callFunction("counted"));
 	EXPECT_EQ(engine.getLastStatus(), LuaStatus::TimeQuota);
+}
+
+TEST_F(LuaSandbox, aWaitInTheHostIsNotChargedToTheScript) {
+	static constexpr luaL_Reg funcs[] = {{"slow", slowBinding}, {nullptr, nullptr}};
+	LuaEngine::registerGuardedTable(engine.getState(), "disk", funcs);
+	// 150 ms blocked, three budgets of wall clock time but almost no processor time: the call goes on.
+	ASSERT_TRUE(run("function waiting() for i = 1, 5 do disk.slow() end end\n"));
+	EXPECT_TRUE(engine.callFunction("waiting"));
 }
 
 TEST_F(LuaSandbox, cppExceptionInBindingBecomesLuaError) {

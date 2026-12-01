@@ -9,6 +9,24 @@ _OPEN_STEPS = {"Test", "Coverage"}
 """Steps whose log section is not folded in GitLab: the ones a reader opens the job for."""
 
 
+def test_label_exclude() -> str:
+    """
+    The labels a build job leaves out: `slow` (the nightly slow suite runs them) and the content tests of the projects
+    it does not test (`ci.utils.content_tests`).
+
+    :return: The CTest label regular expression.
+    """
+    from ci.utils.content_tests import label_exclude, tested_projects
+
+    tested = tested_projects()
+    content = label_exclude(tested)
+    if tested is None:
+        log.info("BuildAndTest: every content test runs.")
+    else:
+        log.info(f"BuildAndTest: content tests of {', '.join(sorted(tested)) if tested else 'no project'}.")
+    return f"slow|{content}" if content else "slow"
+
+
 class BuildAndTest(BaseAction):
     """
     Clean, build, test, coverage, documentation and package of one preset, in that order, stopping at the first
@@ -16,8 +34,10 @@ class BuildAndTest(BaseAction):
 
     What runs is read from the preset (`OWL_TESTING`, `OWL_ENABLE_COVERAGE`, `OWL_ENABLE_DOCUMENTATION`, the
     `vendor.silmaen` block) and nowhere else: `.gitlab-ci.yml` only says which presets exist, where and when they run.
-    The tests labelled ``slow`` are left out (the nightly slow suite runs them with `Test` directly). The archives are
-    written on the default branch only, where the package jobs publish them.
+    The tests labelled ``slow`` are left out (the nightly slow suite runs them with `Test` directly), and the content
+    tests of the projects the job does not test (`test_label_exclude`). A package job (`OWL_CI_PACKAGE`) tests nothing:
+    the build jobs test the same presets. The archives are written on the default branch only, where the package jobs
+    publish them, or when the job asks for them (`OWL_CI_PACKAGE`).
 
     A job of a pipeline a push started stands on an earlier success of the same job on a commit with exactly the same
     tree (a merge of an up-to-date merge request, a push of the same content), and builds nothing; never a job that
@@ -39,6 +59,7 @@ class BuildAndTest(BaseAction):
         from ci.actions.package_runner import PackageRunner
         from ci.actions.test import Test
         from ci.utils.gitlab import (
+            package_requested,
             restore_artifacts,
             restore_requested,
             reuse_allowed,
@@ -63,8 +84,9 @@ class BuildAndTest(BaseAction):
             return 0
 
         steps: list[tuple[BaseAction, list[str] | None]] = [(Clean(), None), (Build(), None)]
-        if preset.run_tests:
-            steps.append((Test(), ["--label_exclude=slow"]))
+        # A package job tests nothing: the build jobs of the stage `build` test the same presets.
+        if preset.run_tests and not package_requested():
+            steps.append((Test(), [f"--label_exclude={test_label_exclude()}"]))
             if preset.run_coverage:
                 steps.append((Coverage(), None))
         if preset.run_documentation:

@@ -146,7 +146,8 @@ platform of the game, written by Owl Nest itself without an archiver. The AppIma
 (`chmod +x`, then run it); it needs no FUSE: it unpacks the game once in `~/.cache/owl-appimage/` (a folder per
 version of the game, free to delete) and starts it from there. `--appimage-extract` unpacks it in a folder named squashfs-root,
 `--appimage-offset` tells where its image starts. The runtime that does this comes with the runner of each Linux
-target, so an export for another architecture needs that runner downloaded first.
+target, so an export for another architecture needs that runner downloaded first. On the command line,
+`--no-archives` writes the game folder alone.
 
 An Android export writes the APK; the **App Bundle** option (`--aab` on the command line) adds `<GameName>.aab`, the
 format Google Play takes. Sign it with your upload keystore (**Android Keystore** in the settings): without one it

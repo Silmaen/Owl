@@ -13,6 +13,9 @@ stages:
 linux-clang-debug:
   extends: .night-linux-clang-debug
 
+linux-cross-arm64:
+  extends: .night-linux-cross-arm64
+
 slow-suite:
   extends: .night-slow-suite
 

@@ -15,7 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Linux export also writes `<game>-<arch>.AppImage`: a type 2 AppImage on the FUSE-free `OwlAppImageRuntime` of Owl (shipped in every Linux runner archive) followed by a zstd SquashFS image written in C++ and read back by 7-Zip, started from any desktop, any architecture ([Projects](editor_projects.md#editor-projects-distributables)).
 - Android App Bundle for Google Play: **Also write the App Bundle (.aab)** in Pack Game and `OwlNest --export --aab`, written in C++ without a JDK (manifest and resources in the aapt2 protocol buffer form, JAR signature) and accepted by bundletool ([Projects](editor_projects.md#editor-projects-distributables)).
 - `SmokeExport` CI action and the nightly jobs `smoke-web` and `smoke-android`: the Web game exported by the Owl Nest of the Linux package is played in the headless Chrome, the Android APK and App Bundle are checked by `apksigner`, `aapt2` and `bundletool` ([Continuous integration](continuous_integration.md)).
-- `GameExportEndToEnd` plays the AppImage of every shipped project, with its real runner and libraries, beside the exported folder.
+- `GameExportEndToEnd` plays the AppImage of the smallest template, with its real runner and libraries, beside the exported folder.
+- `OwlNest --export --no-archives` writes the game folder alone, without the `.tar.gz` and the AppImage ([Projects](editor_projects.md#editor-projects-distributables)).
+- Content tests (`test/unit/content_tests.txt`): the export and scenario cases that cover no engine line of their own run in a merge request only when its diff changes their game, and every night (`tools/coverage/per_test_coverage.py`) ([Continuous integration](continuous_integration.md)).
+- Nightly job `linux-cross-arm64`: the arm64 tests under qemu-user, beside the arm64 package instead of before it.
 - Signing at export: a Windows game is signed with Authenticode (SHA-256, RSA) from a `.pfx` or a custom command, an Android APK with a release keystore; the three are **Settings** entries and the password is asked in Pack Game, never stored ([Projects](editor_projects.md#editor-projects-signing)).
 - Export report: `GameExporter` returns and writes `export_report.yml` (size by category, shaders baked and their targets, unused project assets, warnings), shown in Owl Nest after a Pack Game and summed up by `OwlNest --export` ([Projects](editor_projects.md#editor-projects-export-report)).
 - `android::writeApk`: Owl Nest writes the signed APK of an Android export on any desktop, without the Android SDK nor a JDK (binary manifest, icon, schemes v2 and v3, debug key made at the first export) ([Projects](editor_projects.md)).
@@ -95,6 +98,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Lua time budget counts the processor time of the script's thread, a call blocked in the engine being cut after four budgets: a loaded machine no longer interrupts a script that waited for a processor ([Scripting](scripting.md)).
+- The package jobs no longer run the tests the build jobs already run on the same preset.
+- The `.tar.gz` of an export is compressed at zlib level 6, four times faster than level 9 for an archive 0.5 % bigger.
+- The image tests capture after 10 warmup frames, 60 for the scenes still moving then.
 - The CI jobs sit in the same stages in the nightly pipeline and in a merge request, `build`, `analysis`, `validation`, `package`, `smoke` and `release`, chained by `needs`. In a merge request one ▶ on `smoke-web`, `smoke-android` or `assemble-nest` starts the whole chain they need in a child pipeline, restoring the archives of the jobs that already ran on the commit (`OWL_CI_RESTORE`) instead of building them again; a package job writes its archives off `main` too (`OWL_CI_PACKAGE`), and `assemble-nest` is a rehearsal there that publishes nothing ([Continuous integration](continuous_integration.md)).
 - The `CodeStyle` `owl-api` check no longer warns on an `inline` free function: it is header-defined, compiled into each unit, never exported from the DLL.
 - The nightly no longer uploads the runner archives as GitLab artifacts: `AssembleNest` downloads them from the delivery server.

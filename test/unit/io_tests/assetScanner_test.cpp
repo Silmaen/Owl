@@ -590,6 +590,34 @@ TEST_F(AssetScannerTest, ScanDataTableFollowsTheScenesOfItsAssetCells) {
 	EXPECT_TRUE(warnings.empty());
 }
 
+TEST_F(AssetScannerTest, ScanDataTableNamedTwiceIsPackedOnce) {
+	const auto tablePath = m_tempDir / "tables" / "waves.owltable";
+	writeFile(tablePath, "DataTable: ''\nFormatVersion: 1\ncolumns:\n  - {name: count, type: Int}\nrows:\n"
+						 "  - key: first\n    count: 3\n");
+	const auto scenePath = m_tempDir / "scenes" / "arena.owl";
+	writeFile(scenePath, "Scene: arena\nEntities:\n"
+						 "  - Entity: 1\n"
+						 "    LuaScript:\n"
+						 "      scriptPath: \"\"\n"
+						 "      properties:\n"
+						 "        - name: waves\n"
+						 "          type: string\n"
+						 "          value: " +
+								 tablePath.generic_string() +
+								 "\n"
+								 "        - name: spare_waves\n"
+								 "          type: string\n"
+								 "          value: " +
+								 tablePath.generic_string() + "\n");
+
+	std::vector<std::string> warnings;
+	const auto assets = AssetScanner::scanScene(scenePath, &warnings);
+	EXPECT_EQ(std::ranges::count_if(
+					  assets, [&tablePath](const AssetReference& iRef) -> bool { return iRef.diskPath == tablePath; }),
+			  1);
+	EXPECT_TRUE(warnings.empty());
+}
+
 TEST_F(AssetScannerTest, ScanScriptPropertiesFollowsTheScenesOfAList) {
 	const auto first = m_tempDir / "scenes" / "level_a.owl";
 	const auto second = m_tempDir / "scenes" / "level_b.owl";

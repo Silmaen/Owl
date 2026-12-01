@@ -14,6 +14,8 @@
 #include <math/vectors.h>
 #include <renderer/TextureDecoder.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -56,8 +58,17 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 		return iCase.scene;
 	return std::format("{}_{}x{}", iCase.scene, iCase.size.x(), iCase.size.y());
 }
-// Frames run before the capture (streaming, animations and async loads settle).
-constexpr uint32_t g_warmupFrames = 60;
+// Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
+constexpr uint32_t g_warmupFrames = 10;
+// The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
+constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},
+								  std::string_view{"mesh"},           std::string_view{"mixed"},
+								  std::string_view{"particles"},      std::string_view{"particles_2d"},
+								  std::string_view{"planet_surface"}, std::string_view{"voxel"}};
+
+auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
+	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
+}
 
 auto readFile(const std::filesystem::path& iPath) -> std::string {
 	const std::ifstream in(iPath, std::ios::binary);
@@ -171,8 +182,8 @@ TEST_P(RenderImage, matchesReference) {
 									 R"(--assets "{}" --backend {} --frames 2 --warmup {} --size {}x{} --validation )"
 									 R"(--capture "{}" > "{}" 2>&1)",
 									 getDriverEnvironment(backend), OWL_RUNNER_EXECUTABLE, sceneFile.string(),
-									 (root / "engine_demo").string(), fixtures.string(), backend, g_warmupFrames,
-									 size.x(), size.y(), actualFile.string(), logFile.string());
+									 (root / "engine_demo").string(), fixtures.string(), backend,
+									 getWarmupFrames(scene), size.x(), size.y(), actualFile.string(), logFile.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
 	const int status = std::system(command.c_str());
 	const auto log = readFile(logFile);
@@ -495,7 +506,7 @@ TEST_P(RenderPick, entityUnderEachPixel) {
 			R"(--assets "{}" --backend {} --frames 2 --warmup {} --size {}x{} --validation )"
 			R"(--capture "{}"{} > "{}" 2>&1)",
 			getDriverEnvironment(backend), OWL_RUNNER_EXECUTABLE, (fixtures / "scenes" / (scene + ".owl")).string(),
-			(test::getRootPath() / "engine_demo").string(), fixtures.string(), backend, g_warmupFrames,
+			(test::getRootPath() / "engine_demo").string(), fixtures.string(), backend, getWarmupFrames(scene),
 			g_captureSize.x(), g_captureSize.y(), captureFile.string(), pickArgs, logFile.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
 	const int status = std::system(command.c_str());

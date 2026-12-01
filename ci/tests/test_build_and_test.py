@@ -28,6 +28,9 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str] | None]]
     monkeypatch.delenv("CI_COMMIT_BRANCH", raising=False)
     monkeypatch.delenv("OWL_CI_PACKAGE", raising=False)
     monkeypatch.delenv("OWL_CI_RESTORE", raising=False)
+    monkeypatch.delenv("GITLAB_CI", raising=False)
+    monkeypatch.delenv("CI_MERGE_REQUEST_IID", raising=False)
+    monkeypatch.delenv("OWL_CI_CONTENT_TESTS", raising=False)
     # Inside a CI job the real pipeline context would let the chain stand on an earlier success of that job.
     monkeypatch.setenv("OWL_CI_REUSE", "false")
     return calls
@@ -60,10 +63,10 @@ def test_a_job_asking_for_its_archives_writes_them_off_main(
     steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The package jobs say so (`OWL_CI_PACKAGE`): played in a merge request they leave the archives the smoke tests
-    # read.
+    # read. They test nothing, the build jobs test the same presets.
     monkeypatch.setenv("OWL_CI_PACKAGE", "true")
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
-    assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Documentation", "Package", "PackageRunner"]
 
     steps.clear()
     monkeypatch.setenv("OWL_CI_PACKAGE", "false")
@@ -84,7 +87,7 @@ def test_a_chain_job_restores_what_an_earlier_job_built_and_builds_the_rest(
 
     monkeypatch.setattr(gitlab, "restore_artifacts", lambda *_: False)
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
-    assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Documentation", "Package", "PackageRunner"]
 
 
 def test_a_job_that_does_not_package_never_restores(
@@ -211,3 +214,31 @@ def test_only_a_commit_with_the_same_tree_is_reused(monkeypatch: pytest.MonkeyPa
     assert (gitlab.same_tree_success() or {}).get("id") == 1
     jobs.pop()
     assert gitlab.same_tree_success() is None
+
+
+def test_the_arm64_package_job_tests_nothing(
+    steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OWL_CI_PACKAGE", "true")
+    assert BuildAndTest().run(PresetConfig("linux-cross-arm64")) == 0
+    assert names(steps) == ["Clean", "Build", "Package", "PackageRunner"]
+
+
+def test_a_merge_request_leaves_out_the_content_tests_of_the_games_it_does_not_change(
+    steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ci.utils import gitlab
+
+    monkeypatch.setenv("GITLAB_CI", "true")
+    monkeypatch.setenv("CI_MERGE_REQUEST_IID", "7")
+    monkeypatch.setattr(gitlab, "merge_request_changes", lambda: ["samples/breakout/scripts/ball.lua"])
+    assert BuildAndTest().run(PresetConfig("linux-gcc-debug")) == 0
+    exclude = dict(steps)["Test"]
+    assert exclude is not None and exclude[0].startswith("--label_exclude=slow|^content_(")
+    assert "breakout" not in exclude[0].split("|")
+    assert "|sokoban|" in exclude[0]
+
+    steps.clear()
+    monkeypatch.setenv("OWL_CI_CONTENT_TESTS", "true")
+    assert BuildAndTest().run(PresetConfig("linux-gcc-debug")) == 0
+    assert ("Test", ["--label_exclude=slow"]) in steps
