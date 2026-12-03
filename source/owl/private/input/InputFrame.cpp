@@ -34,6 +34,19 @@ void InputSampler::observe(const InputState& iFrame) {
 			pending.axes = frame.axes;
 			pending.connected = frame.connected;
 		}
+		for (std::size_t slot = 0; slot < g_JoystickCount; ++slot) {
+			auto& pending = m_pending.joysticks[slot];
+			const auto& frame = iFrame.joysticks[slot];
+			pending.buttons |= frame.buttons;
+			pending.axes = frame.axes;
+			pending.connected = frame.connected;
+		}
+		for (std::size_t slot = 0; slot < g_TouchCount; ++slot) {
+			auto& pending = m_pending.touches[slot];
+			const auto& frame = iFrame.touches[slot];
+			if (frame.active || !pending.active)
+				pending = frame;
+		}
 	} else {
 		m_pending = iFrame;
 	}

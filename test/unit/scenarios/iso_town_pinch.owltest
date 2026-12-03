@@ -1,0 +1,17 @@
+# Two fingers spreading zoom the isometric town one level in, pinching zoom it one level out; one finger does nothing.
+scene: ../test_helper/assets/scenarios/iso_town_small.owl
+project: ../../../engine_demo
+assets: ../test_helper/assets/scenarios
+steps:
+  - frames: 30
+  - expect: {gamestate: town_zoom, equals: 0}
+  - input: {touches: [[800, 480]], frames: 3}
+  - expect: {gamestate: town_zoom, equals: 0}
+  - input: {touches: [[780, 480], [820, 480]], frames: 1}
+  - input: {touches: [[700, 480], [900, 480]], frames: 1}
+  - frames: 3
+  - expect: {gamestate: town_zoom, equals: 1}
+  - input: {touches: [[700, 480], [900, 480]], frames: 1}
+  - input: {touches: [[780, 480], [820, 480]], frames: 1}
+  - frames: 3
+  - expect: {gamestate: town_zoom, equals: 0}

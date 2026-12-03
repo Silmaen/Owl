@@ -8,16 +8,17 @@
 
 #pragma once
 
-#include <input/ActionMap.h>
-#include <input/Gamepad.h>
-#include <input/InputFrame.h>
+#include "core/Core.h"
+#include "input/ActionMap.h"
+#include "input/Gamepad.h"
+#include "input/InputFrame.h"
 
 #include <array>
 #include <bitset>
 #include <cstddef>
 #include <optional>
 
-namespace owl::nest {
+namespace owl::input {
 
 /**
  * @brief
@@ -29,23 +30,53 @@ namespace owl::nest {
  * a gamepad button counts when it goes down; a gamepad axis counts when it crosses `axisThreshold`: a stick of a
  * `Vector` action yields the whole stick, any other axis yields that axis.
  */
-class BindingCapture final {
+class OWL_API BindingCapture final {
 public:
 	/// Deflection from which a gamepad axis counts as pressed.
 	static constexpr float axisThreshold = 0.6f;
 	/// Deflection under which a gamepad axis held at the start counts as released.
 	static constexpr float axisRelease = 0.3f;
 
-	BindingCapture(const BindingCapture&) = default;
+	/**
+	 * @brief
+	 *  Copy constructor.
+	 * @param[in] iOther Capture to copy.
+	 */
+	BindingCapture(const BindingCapture& iOther) = default;
 
-	BindingCapture(BindingCapture&&) = default;
+	/**
+	 * @brief
+	 *  Move constructor.
+	 * @param[in] iOther Capture to move from.
+	 */
+	BindingCapture(BindingCapture&& iOther) = default;
 
-	auto operator=(const BindingCapture&) -> BindingCapture& = default;
+	/**
+	 * @brief
+	 *  Copy assignment.
+	 * @param[in] iOther Capture to copy.
+	 * @return This capture.
+	 */
+	auto operator=(const BindingCapture& iOther) -> BindingCapture& = default;
 
-	auto operator=(BindingCapture&&) -> BindingCapture& = default;
+	/**
+	 * @brief
+	 *  Move assignment.
+	 * @param[in] iOther Capture to move from.
+	 * @return This capture.
+	 */
+	auto operator=(BindingCapture&& iOther) -> BindingCapture& = default;
 
+	/**
+	 * @brief
+	 *  Default constructor.
+	 */
 	BindingCapture() = default;
 
+	/**
+	 * @brief
+	 *  Destructor.
+	 */
 	~BindingCapture() = default;
 
 	/**
@@ -54,7 +85,7 @@ public:
 	 * @param[in] iBaseline Device state at this moment: what is held is ignored until released.
 	 * @param[in] iKind Kind of the action the binding is for: a gamepad stick is captured whole for a `Vector`.
 	 */
-	void begin(const input::InputState& iBaseline, input::ActionKind iKind);
+	void begin(const InputState& iBaseline, ActionKind iKind);
 
 	/**
 	 * @brief
@@ -75,21 +106,25 @@ public:
 	 * @param[in] iState Device state of this frame.
 	 * @return The binding of the first input given (the capture then stops), nothing while none came or when not armed.
 	 */
-	[[nodiscard]] auto feed(const input::InputState& iState) -> std::optional<input::ActionBinding>;
+	[[nodiscard]] auto feed(const InputState& iState) -> std::optional<ActionBinding>;
 
 private:
 	/// Whether an input is awaited.
 	bool m_armed{false};
 	/// Kind of the action the binding is for.
-	input::ActionKind m_kind{input::ActionKind::Button};
+	ActionKind m_kind{ActionKind::Button};
 	/// Keys held at the start (or since), ignored until released.
-	std::bitset<input::g_KeyCount> m_ignoredKeys;
+	std::bitset<g_KeyCount> m_ignoredKeys;
 	/// Mouse buttons held at the start, ignored until released.
-	std::bitset<input::g_MouseButtonCount> m_ignoredMouse;
+	std::bitset<g_MouseButtonCount> m_ignoredMouse;
 	/// Gamepad buttons held at the start, per slot.
-	std::array<std::bitset<input::g_GamepadButtonCount>, input::g_GamepadCount> m_ignoredPadButtons;
+	std::array<std::bitset<g_GamepadButtonCount>, g_GamepadCount> m_ignoredPadButtons;
 	/// Gamepad axes deflected at the start, per slot.
-	std::array<std::bitset<input::g_GamepadAxisCount>, input::g_GamepadCount> m_ignoredPadAxes;
+	std::array<std::bitset<g_GamepadAxisCount>, g_GamepadCount> m_ignoredPadAxes;
+	/// Raw joystick buttons held at the start, per slot.
+	std::array<std::bitset<g_JoystickButtonCount>, g_JoystickCount> m_ignoredJoystickButtons;
+	/// Raw joystick axes at the start, per slot: an axis counts when it moves away from its resting value.
+	std::array<std::array<float, g_JoystickAxisCount>, g_JoystickCount> m_joystickRest{};
 };
 
-}// namespace owl::nest
+}// namespace owl::input

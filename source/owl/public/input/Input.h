@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -30,6 +31,22 @@ enum struct Type : uint8_t;
 }// namespace owl::window
 
 namespace owl::input {
+
+/**
+ * @brief
+ *  A vibration asked of a gamepad or of the device.
+ */
+struct OWL_API RumbleRequest {
+	/// Gamepad slot.
+	std::size_t pad{0};
+	/// Strength of the low-frequency motor, in [0, 1].
+	float strong{0.f};
+	/// Strength of the high-frequency motor, in [0, 1].
+	float weak{0.f};
+	/// Duration in milliseconds.
+	uint32_t durationMs{0};
+};
+
 /**
  * @brief
  *  Input layer: polling of the device back-end (GLFW or Null) merged with the injected input.
@@ -166,11 +183,26 @@ public:
 
 	/**
 	 * @brief
-	 *  Start a frame: the wheel offset added since the previous call becomes the one of this frame.
+	 *  Start a frame: the wheel offset added since the previous call becomes the one of this frame, and the touches
+	 *  of the previous frame give the two-finger gesture.
 	 *
 	 * Called once per frame by `app::Application::run`, before the layers update.
 	 */
 	static void beginFrame();
+
+	/**
+	 * @brief
+	 *  Two-finger gesture of the current frame (pinch and pan since the previous frame), computed by `beginFrame()`.
+	 * @return The gesture, inactive without two fingers held across both frames.
+	 */
+	static auto getGesture() -> GestureState;
+
+	/**
+	 * @brief
+	 *  Whether the cursor of the current frame is driven by a finger rather than a mouse, computed by `beginFrame()`.
+	 * @return True when the pointer is a touch screen.
+	 */
+	static auto isTouchPointer() -> bool;
 
 	/**
 	 * @brief
@@ -227,7 +259,51 @@ public:
 
 	/**
 	 * @brief
-	 *  Clear the previously defined injections (keys, buttons, cursor, gamepads).
+	 *  Vibrate a gamepad, or the device itself on a phone or a tablet.
+	 *
+	 * The request is always recorded (`getLastRumble()`), whatever the back-end can do: GLFW has no vibration API, so
+	 * a desktop gamepad does not vibrate; Android gives a haptic pulse.
+	 * @param[in] iPad The gamepad slot.
+	 * @param[in] iStrong Strength of the low-frequency motor, clamped to [0, 1].
+	 * @param[in] iWeak Strength of the high-frequency motor, clamped to [0, 1].
+	 * @param[in] iDurationMs Duration in milliseconds.
+	 * @return True when the device vibrated.
+	 */
+	static auto rumble(std::size_t iPad, float iStrong, float iWeak, uint32_t iDurationMs) -> bool;
+
+	/**
+	 * @brief
+	 *  Last vibration asked through `rumble()`, kept until `resetInjection()`.
+	 * @return The request, nothing when none was asked.
+	 */
+	static auto getLastRumble() -> std::optional<RumbleRequest>;
+
+	/**
+	 * @brief
+	 *  Replace the state of a raw joystick slot, on any back-end (a disconnected state hides the device).
+	 * @param[in] iSlot The joystick slot.
+	 * @param[in] iState The injected state.
+	 */
+	static void injectJoystick(std::size_t iSlot, const JoystickState& iState);
+
+	/**
+	 * @brief
+	 *  Put a finger on the touch screen or move it, on any back-end: the injected slot replaces the device one.
+	 * @param[in] iSlot The touch slot (0 to 9).
+	 * @param[in] iPosition The position in the window, in pixels.
+	 */
+	static void injectTouch(std::size_t iSlot, const math::vec2& iPosition);
+
+	/**
+	 * @brief
+	 *  Lift an injected finger; the slot reads as the device again.
+	 * @param[in] iSlot The touch slot.
+	 */
+	static void injectTouchRelease(std::size_t iSlot);
+
+	/**
+	 * @brief
+	 *  Clear the previously defined injections (keys, buttons, cursor, gamepads, touches).
 	 */
 	static void resetInjection();
 
@@ -290,6 +366,14 @@ private:
 	 * @return True if accepted.
 	 */
 	virtual auto addGamepadMappings_impl(std::string_view iMappings) -> bool = 0;
+
+	/**
+	 * @brief
+	 *  Vibrate the device, private implementation.
+	 * @param[in] iRequest The clamped request.
+	 * @return True when the device vibrated; the default has no vibration.
+	 */
+	virtual auto rumble_impl([[maybe_unused]] const RumbleRequest& iRequest) -> bool { return false; }
 };
 
 }// namespace owl::input

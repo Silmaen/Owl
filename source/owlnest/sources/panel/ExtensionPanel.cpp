@@ -202,7 +202,6 @@ void ExtensionPanel::renderList() {
 	if (gui::widgets::beginProperties("##newPack")) {
 		std::ignore = gui::widgets::propertyText("New pack", m_newId, "my.mod",
 												 "Id of the pack: lower-case letters, digits, `.`, `_`, `-`.");
-		std::ignore = gui::widgets::propertyReset(false);
 		gui::widgets::endProperties();
 	}
 	if (gui::widgets::button("##createPack", {.glyph = gui::icon::packagePlus,
@@ -278,9 +277,7 @@ void ExtensionPanel::renderDependencies(const Entry& iEntry) {
 	}
 	if (gui::widgets::beginProperties("##newDependency")) {
 		std::ignore = gui::widgets::propertyText("Pack", m_dependencyId, "other.mod", "Id of the pack needed.");
-		std::ignore = gui::widgets::propertyReset(false);
 		std::ignore = gui::widgets::propertyText("Version", m_dependencyVersion, "0.0.0", "Lowest version accepted.");
-		std::ignore = gui::widgets::propertyReset(false);
 		gui::widgets::endProperties();
 	}
 	if (gui::widgets::button("##addDependency", {.glyph = gui::icon::plus,

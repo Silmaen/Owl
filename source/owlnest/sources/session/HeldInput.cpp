@@ -79,6 +79,11 @@ auto holdScalar(HeldInput& ioHeld, const input::ActionBinding& iBinding, const f
 			}
 		case input::BindingSource::GamepadStick:
 			return holdStick(ioHeld, iBinding, {iValue, 0.f});
+		case input::BindingSource::JoystickButton:
+		case input::BindingSource::JoystickAxis:
+		case input::BindingSource::TouchDrag:
+		case input::BindingSource::TouchHold:
+			return false;
 	}
 	return false;
 }
@@ -158,6 +163,9 @@ void injectHeldInput(const HeldInput& iHeld) {
 	for (const auto button: iHeld.mouseButtons) input::Input::injectMouseButton(button);
 	if (iHeld.gamepad)
 		input::Input::injectGamepad(iHeld.gamepad->pad, iHeld.gamepad->state);
+	if (iHeld.joystick)
+		input::Input::injectJoystick(iHeld.joystick->slot, iHeld.joystick->state);
+	for (const auto& touch: iHeld.touches) input::Input::injectTouch(touch.slot, touch.position);
 }
 
 }// namespace owl::nest::session

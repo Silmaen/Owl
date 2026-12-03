@@ -24,15 +24,15 @@ The controls are shown in the **How to play** window of the title and in the pau
 
 ## Controls
 
-| Action      | Keyboard              | Mouse        | Gamepad     |
-|-------------|-----------------------|--------------|-------------|
-| Main engine | Space                 | Left button  | RT (or A)   |
-| Tilt        | W A S D               |              | Left stick  |
-| Side jets   | Arrows                |              | D-pad       |
-| Turn view   | Q / E, R / F          | Right drag   | Right stick |
-| Zoom        | Z / X                 | Wheel        | LB / RB     |
-| Pause       | Escape, P             |              | Start       |
-| Menus       | Arrows, Enter, Escape | Point, click | D-pad, A, B |
+| Action      | Keyboard              | Mouse        | Gamepad     | Touch           |
+|-------------|-----------------------|--------------|-------------|-----------------|
+| Main engine | Space                 | Left button  | RT (or A)   | Finger down     |
+| Tilt        | W A S D               |              | Left stick  | Drag the finger |
+| Side jets   | Arrows                |              | D-pad       |                 |
+| Turn view   | Q / E, R / F          | Right drag   | Right stick |                 |
+| Zoom        | Z / X                 | Wheel        | LB / RB     |                 |
+| Pause       | Escape, P             |              | Start       | Back button     |
+| Menus       | Arrows, Enter, Escape | Point, click | D-pad, A, B | Tap             |
 
 The settings hold the master, music and effects volumes (the mixer buses), the interface size, the colour vision
 correction, the reduced motion, the subtitles of the sounds, the inverted tilt and the hidden predicted path.

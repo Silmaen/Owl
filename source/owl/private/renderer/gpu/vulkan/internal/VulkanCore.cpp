@@ -22,6 +22,7 @@
 #include <format>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace owl::renderer::gpu::vulkan::internal {
@@ -415,6 +416,11 @@ auto VulkanCore::getCurrentExtent() const -> VkExtent2D {
 	VkExtent2D extent;
 	if (m_phyProps->surfaceCapabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
 		extent = m_phyProps->surfaceCapabilities.currentExtent;
+#ifdef OWL_PLATFORM_ANDROID
+		const auto window = app::Application::get().getWindow().getSize();
+		if ((extent.width > extent.height) != (window.x() > window.y()))
+			std::swap(extent.width, extent.height);
+#endif
 	} else {
 		auto sizes = app::Application::get().getWindow().getSize();
 		extent.width = std::clamp(sizes.x(), m_phyProps->surfaceCapabilities.minImageExtent.width,
@@ -428,7 +434,7 @@ auto VulkanCore::getCurrentExtent() const -> VkExtent2D {
 auto VulkanCore::getCurrentSize() const -> math::vec2ui {
 	math::vec2ui extent;
 	if (m_phyProps->surfaceCapabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
-		extent = toSize(m_phyProps->surfaceCapabilities.currentExtent);
+		extent = toSize(getCurrentExtent());
 	} else {
 		auto sizes = app::Application::get().getWindow().getSize();
 		extent.x() = std::clamp(sizes.x(), m_phyProps->surfaceCapabilities.minImageExtent.width,
@@ -490,6 +496,11 @@ auto VulkanCore::getImagecount() const -> uint32_t {
 }
 
 auto VulkanCore::getCurrentTransform() const -> VkSurfaceTransformFlagBitsKHR {
+#ifdef OWL_PLATFORM_ANDROID
+	// The game draws upright in the orientation of the window: the system turns the image to the screen.
+	if ((m_phyProps->surfaceCapabilities.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) != 0)
+		return VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+#endif
 	return m_phyProps->surfaceCapabilities.currentTransform;
 }
 

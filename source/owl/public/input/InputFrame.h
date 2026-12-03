@@ -10,8 +10,10 @@
 
 #include "core/Core.h"
 #include "input/Gamepad.h"
+#include "input/Joystick.h"
 #include "input/KeyCodes.h"
 #include "input/MouseCode.h"
+#include "input/Touch.h"
 #include "math/vectors.h"
 
 #include <array>
@@ -40,6 +42,12 @@ struct OWL_API InputState {
 	math::vec2 wheel{0.f, 0.f};
 	/// Gamepads, indexed by slot (GLFW joystick id).
 	std::array<GamepadState, g_GamepadCount> gamepads{};
+	/// Raw joysticks, indexed by slot (GLFW joystick id).
+	std::array<JoystickState, g_JoystickCount> joysticks{};
+	/// Fingers on the touch screen, indexed by slot (pointer id of the device).
+	TouchArray touches{};
+	/// Whether the cursor is driven by a finger (no hover without a finger down) rather than by a mouse.
+	bool touchPointer = false;
 
 	/**
 	 * @brief
@@ -68,6 +76,16 @@ struct OWL_API InputState {
 	 */
 	[[nodiscard]] auto isGamepadButtonPressed(const std::size_t iPad, const GamepadButton iButton) const -> bool {
 		return getGamepad(iPad).isButtonPressed(iButton);
+	}
+
+	/**
+	 * @brief
+	 *  State of a raw joystick slot; a disconnected empty state for a slot out of range.
+	 * @param[in] iSlot The joystick slot.
+	 * @return The joystick state.
+	 */
+	[[nodiscard]] auto getJoystick(const std::size_t iSlot) const -> JoystickState {
+		return iSlot < g_JoystickCount ? joysticks[iSlot] : JoystickState{};
 	}
 
 	/**
@@ -269,6 +287,105 @@ struct OWL_API InputFrame {
 									   const AxisResponse& iResponse = {}) const -> math::vec2 {
 		return applyStickResponse(current.getGamepad(iPad).getStick(iStick), iResponse);
 	}
+
+	/**
+	 * @brief
+	 *  Whether a raw joystick button is held at the current sample.
+	 * @param[in] iSlot The joystick slot.
+	 * @param[in] iButton The button index.
+	 * @return True if held.
+	 */
+	[[nodiscard]] auto isJoystickButtonPressed(const std::size_t iSlot, const std::size_t iButton) const -> bool {
+		return iSlot < g_JoystickCount && current.joysticks[iSlot].isButtonPressed(iButton);
+	}
+
+	/**
+	 * @brief
+	 *  Whether a raw joystick button went down between the previous and the current sample.
+	 * @param[in] iSlot The joystick slot.
+	 * @param[in] iButton The button index.
+	 * @return True on the press edge.
+	 */
+	[[nodiscard]] auto isJoystickButtonJustPressed(const std::size_t iSlot, const std::size_t iButton) const -> bool {
+		return isJoystickButtonPressed(iSlot, iButton) && !previous.joysticks[iSlot].isButtonPressed(iButton);
+	}
+
+	/**
+	 * @brief
+	 *  Whether a raw joystick button went up between the previous and the current sample.
+	 * @param[in] iSlot The joystick slot.
+	 * @param[in] iButton The button index.
+	 * @return True on the release edge.
+	 */
+	[[nodiscard]] auto isJoystickButtonJustReleased(const std::size_t iSlot, const std::size_t iButton) const -> bool {
+		return iSlot < g_JoystickCount && !current.joysticks[iSlot].isButtonPressed(iButton) &&
+			   previous.joysticks[iSlot].isButtonPressed(iButton);
+	}
+
+	/**
+	 * @brief
+	 *  Raw value of a joystick axis at the current sample.
+	 * @param[in] iSlot The joystick slot.
+	 * @param[in] iAxis The axis index.
+	 * @return The value in [-1, 1]; 0 for a slot or an axis out of range.
+	 */
+	[[nodiscard]] auto getJoystickAxis(const std::size_t iSlot, const std::size_t iAxis) const -> float {
+		return iSlot < g_JoystickCount ? current.joysticks[iSlot].getAxis(iAxis) : 0.f;
+	}
+
+	/**
+	 * @brief
+	 *  Whether a finger is on the touch screen at the current sample.
+	 * @param[in] iSlot The touch slot.
+	 * @return True if the finger is down; false for a slot out of range.
+	 */
+	[[nodiscard]] auto isTouchActive(const std::size_t iSlot) const -> bool {
+		return iSlot < g_TouchCount && current.touches[iSlot].active;
+	}
+
+	/**
+	 * @brief
+	 *  Whether a finger went down between the previous and the current sample.
+	 * @param[in] iSlot The touch slot.
+	 * @return True on the touch-down edge.
+	 */
+	[[nodiscard]] auto isTouchJustPressed(const std::size_t iSlot) const -> bool {
+		return iSlot < g_TouchCount && current.touches[iSlot].active && !previous.touches[iSlot].active;
+	}
+
+	/**
+	 * @brief
+	 *  Whether a finger went up between the previous and the current sample.
+	 * @param[in] iSlot The touch slot.
+	 * @return True on the touch-up edge.
+	 */
+	[[nodiscard]] auto isTouchJustReleased(const std::size_t iSlot) const -> bool {
+		return iSlot < g_TouchCount && !current.touches[iSlot].active && previous.touches[iSlot].active;
+	}
+
+	/**
+	 * @brief
+	 *  Position of a finger at the current sample.
+	 * @param[in] iSlot The touch slot.
+	 * @return The position in pixels; zero for an inactive slot.
+	 */
+	[[nodiscard]] auto getTouchPosition(const std::size_t iSlot) const -> math::vec2 {
+		return isTouchActive(iSlot) ? current.touches[iSlot].position : math::vec2{0.f, 0.f};
+	}
+
+	/**
+	 * @brief
+	 *  Number of fingers on the screen at the current sample.
+	 * @return The count.
+	 */
+	[[nodiscard]] auto getTouchCount() const -> std::size_t { return countTouches(current.touches); }
+
+	/**
+	 * @brief
+	 *  Pinch and two-finger pan between the previous and the current sample.
+	 * @return The gesture, inactive without two fingers held across both samples.
+	 */
+	[[nodiscard]] auto getGesture() const -> GestureState { return evaluateGesture(previous.touches, current.touches); }
 
 	/**
 	 * @brief

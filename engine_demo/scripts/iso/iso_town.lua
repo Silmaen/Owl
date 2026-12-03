@@ -27,6 +27,10 @@ properties = {
     { name = "zoom_max", type = "int", default = 1 },
 }
 
+-- Spread of the two fingers that changes the zoom by one level, and the spread accumulated so far.
+local PINCH_STEP = 1.4
+local pinch_total = 1.0
+
 local ROAD_X, ROAD_Y = 3, 11
 -- Neighbour mask bits: north is -y, east +x, south +y, west -x.
 local NORTH, EAST, SOUTH, WEST = 1, 2, 4, 8
@@ -364,6 +368,13 @@ function on_update(dt)
     end
     local zoom_step = (input.is_action_just_pressed("town_zoom_in") and 1 or 0)
         - (input.is_action_just_pressed("town_zoom_out") and 1 or 0)
+    -- Two fingers: spreading them past PINCH_STEP zooms one level in, pinching one level out.
+    pinch_total = input.get_touch_count() >= 2 and pinch_total * input.get_pinch() or 1.0
+    if pinch_total > PINCH_STEP then
+        zoom_step, pinch_total = 1, 1.0
+    elseif pinch_total < 1.0 / PINCH_STEP then
+        zoom_step, pinch_total = -1, 1.0
+    end
     if zoom_step ~= 0 then
         local level = math.max(zoom_min, math.min(zoom_max, (isometric.get_zoom() or 0) + zoom_step))
         gamestate.set("town_zoom", isometric.set_zoom(level) or 0)

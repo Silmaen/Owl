@@ -267,9 +267,14 @@ build tools, JDK). Android is not yet a supported platform: it joins the table a
 - **Toolchain**: the NDK's `android.toolchain.cmake`, libc++ shared; the Conan host profile is
   `conan/profiles/android-clang-armv8`, the build profile `linux-clang`.
 - **Backends**: Vulkan on the system loader, the native activity window and input
-  (`source/owl/private/window/android/`, `source/owl/private/input/android/`: the first finger is the cursor and the
-  left button), OpenAL Soft, logs in logcat under the tag `Owl`. No OpenGL, no GLFW, no file dialogue, no Slang: the
-  host bakes the shaders (SPIR-V 1.3, target `VulkanAndroid`).
+  (`source/owl/private/window/android/`, `source/owl/private/input/android/`: every finger is a touch point, the first
+  one is also the cursor and the left button), OpenAL Soft, logs in logcat under the tag `Owl`. No OpenGL, no GLFW, no
+  file dialogue, no Slang: the host bakes the shaders (SPIR-V 1.3, target `VulkanAndroid`).
+- **Logs**: logcat under the tag `Owl`, and the same log copied once a second to `Download/Owl/Owl_<date>_<time>.log` of the
+  shared storage (MediaStore, no permission): open it in the Files application, no adb. The previous run, when there is
+  one, is `OwlPrevious_<date>_<time>.log`. A native crash ends it with `FATAL: signal ...` and the call stack as
+  `<offset> <library> (<symbol>)`; resolve the offsets against the unstripped library of the build tree
+  (`llvm-addr2line -e output/build/android-arm64/bin/libOwlEngine.so <offset>`). The level is Debug on Android.
 - **Output**: the `OwlGameRunner` shared library, loaded by `android.app.NativeActivity`; nothing else is built (no
   editor, no tests).
 - **APK from Owl Nest**: `OwlNest --export <project> <dir> --target android` writes the folder of the game and its

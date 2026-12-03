@@ -137,6 +137,7 @@ void drawNetworkRules(network::MatchRules& ioRules) {
 		}
 		ImGui::EndCombo();
 	}
+	std::ignore = gui::widgets::propertyReset(false);
 	drawRuleCount("Max Players", ioRules.maxPlayers, defaults.maxPlayers, 1, 64,
 				  "Most players of a match, the host included.");
 	std::ignore = gui::widgets::propertyBool("Crossplay", ioRules.crossplay, defaults.crossplay,

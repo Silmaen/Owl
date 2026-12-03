@@ -128,6 +128,36 @@ auto stickChoices() -> const CodeList& {
 	return choices;
 }
 
+auto joystickButtonChoices() -> const CodeList& {
+	static const CodeList choices = []() -> CodeList {
+		CodeList list;
+		for (std::size_t code = 0; code < input::g_JoystickButtonCount; ++code)
+			list.emplace_back(static_cast<uint16_t>(code), std::format("Button {}", code));
+		return list;
+	}();
+	return choices;
+}
+
+auto joystickAxisChoices() -> const CodeList& {
+	static const CodeList choices = []() -> CodeList {
+		CodeList list;
+		for (std::size_t code = 0; code < input::g_JoystickAxisCount; ++code)
+			list.emplace_back(static_cast<uint16_t>(code), std::format("Axis {}", code));
+		return list;
+	}();
+	return choices;
+}
+
+auto touchChoices() -> const CodeList& {
+	static const CodeList choices = []() -> CodeList {
+		CodeList list;
+		for (std::size_t code = 0; code < input::g_TouchCount; ++code)
+			list.emplace_back(static_cast<uint16_t>(code), std::format("Finger {}", code + 1));
+		return list;
+	}();
+	return choices;
+}
+
 auto choicesOf(const input::BindingSource iSource) -> const CodeList& {
 	switch (iSource) {
 		case input::BindingSource::Key:
@@ -140,6 +170,13 @@ auto choicesOf(const input::BindingSource iSource) -> const CodeList& {
 			return padAxisChoices();
 		case input::BindingSource::GamepadStick:
 			return stickChoices();
+		case input::BindingSource::JoystickButton:
+			return joystickButtonChoices();
+		case input::BindingSource::JoystickAxis:
+			return joystickAxisChoices();
+		case input::BindingSource::TouchDrag:
+		case input::BindingSource::TouchHold:
+			return touchChoices();
 	}
 	return keyChoices();
 }
@@ -156,6 +193,14 @@ auto sourceLabel(const input::BindingSource iSource) -> const char* {
 			return "Gamepad axis";
 		case input::BindingSource::GamepadStick:
 			return "Gamepad stick";
+		case input::BindingSource::JoystickButton:
+			return "Joystick button";
+		case input::BindingSource::JoystickAxis:
+			return "Joystick axis";
+		case input::BindingSource::TouchDrag:
+			return "Touch drag (virtual stick)";
+		case input::BindingSource::TouchHold:
+			return "Touch (finger down)";
 	}
 	return "Key";
 }
@@ -178,7 +223,7 @@ auto codeLabel(const input::ActionBinding& iBinding) -> std::string {
 	return found != choices.end() ? found->second : std::to_string(iBinding.code);
 }
 
-auto describeBinding(const input::ActionBinding& iBinding) -> std::string {
+auto describeBindingDetail(const input::ActionBinding& iBinding) -> std::string {
 	auto text = std::format("{}: {}", sourceLabel(iBinding.source), codeLabel(iBinding));
 	if (iBinding.pad >= 0)
 		text += std::format("  (pad {})", iBinding.pad);
@@ -190,11 +235,13 @@ auto describeBinding(const input::ActionBinding& iBinding) -> std::string {
 }
 
 auto isAnalog(const input::BindingSource iSource) -> bool {
-	return iSource == input::BindingSource::GamepadAxis || iSource == input::BindingSource::GamepadStick;
+	return iSource == input::BindingSource::GamepadAxis || iSource == input::BindingSource::GamepadStick ||
+		   iSource == input::BindingSource::JoystickAxis || iSource == input::BindingSource::TouchDrag;
 }
 
 auto usesPad(const input::BindingSource iSource) -> bool {
-	return iSource == input::BindingSource::GamepadButton || isAnalog(iSource);
+	return iSource == input::BindingSource::GamepadButton || iSource == input::BindingSource::JoystickButton ||
+		   (isAnalog(iSource) && iSource != input::BindingSource::TouchDrag);
 }
 
 auto withAction(const input::ActionMap& iMap, const std::size_t iIndex, const input::ActionDefinition& iAction)
@@ -244,7 +291,9 @@ auto drawSourceRows(input::ActionBinding& ioBinding, const input::ActionKind iKi
 	if (gui::widgets::beginCombo("##source", sourceLabel(ioBinding.source))) {
 		for (const auto source:
 			 {input::BindingSource::Key, input::BindingSource::MouseButton, input::BindingSource::GamepadButton,
-			  input::BindingSource::GamepadAxis, input::BindingSource::GamepadStick}) {
+			  input::BindingSource::GamepadAxis, input::BindingSource::GamepadStick,
+			  input::BindingSource::JoystickButton, input::BindingSource::JoystickAxis, input::BindingSource::TouchDrag,
+			  input::BindingSource::TouchHold}) {
 			if (ImGui::Selectable(sourceLabel(source), ioBinding.source == source) && ioBinding.source != source) {
 				ioBinding.source = source;
 				ioBinding.code = 0;
@@ -266,7 +315,8 @@ auto drawSourceRows(input::ActionBinding& ioBinding, const input::ActionKind iKi
 			edit = {.changed = true, .merge = true};
 		}
 	}
-	if (iKind == input::ActionKind::Vector && ioBinding.source != input::BindingSource::GamepadStick) {
+	if (iKind == input::ActionKind::Vector && ioBinding.source != input::BindingSource::GamepadStick &&
+		ioBinding.source != input::BindingSource::TouchDrag) {
 		const bool isY = ioBinding.component == input::BindingComponent::Y;
 		gui::widgets::propertyLabel("Component", "Which component of the vector the input feeds.");
 		if (gui::widgets::beginCombo("##component", isY ? "Y (down)" : "X (right)")) {
@@ -507,7 +557,7 @@ auto ActionMapDocument::setActionKind(const std::size_t iIndex, const input::Act
 }
 
 auto ActionMapDocument::addBinding(const std::size_t iAction, const input::ActionBinding& iBinding) -> bool {
-	return modifyAction(iAction, std::format("Add binding {}", describeBinding(iBinding)),
+	return modifyAction(iAction, std::format("Add binding {}", describeBindingDetail(iBinding)),
 						[&iBinding](input::ActionDefinition& ioAction) -> bool {
 							ioAction.bindings.push_back(iBinding);
 							return true;
@@ -801,7 +851,8 @@ void ActionMapDocument::renderBinding(const std::size_t iAction, const std::size
 	const auto kind = m_map.getActions()[iAction].kind;
 	ImGui::PushID(static_cast<int>(iBindingIndex));
 	const bool capturingThis = isCapturing() && m_captureAction == iAction && m_captureReplaced == iBindingIndex;
-	const auto summary = capturingThis ? std::string{"Press an input... (Esc cancels)"} : describeBinding(binding);
+	const auto summary =
+			capturingThis ? std::string{"Press an input... (Esc cancels)"} : describeBindingDetail(binding);
 	const bool open = ImGui::TreeNodeEx("##binding",
 										ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
 												ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth,

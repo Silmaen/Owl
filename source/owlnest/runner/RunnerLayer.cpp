@@ -20,6 +20,7 @@
 #include <input/MouseCode.h>
 #include <physics/PhysicCommand.h>
 #include <platform/FileWatcher.h>
+#include <platform/UserDirectory.h>
 #include <renderer/TextureDecoder.h>
 #include <renderer/gpu/Framebuffer.h>
 #include <scene/Accessibility.h>
@@ -335,6 +336,9 @@ void RunnerLayer::onAttach() {
 
 	loadGamepadMappings();
 	loadActionMap();
+	if (!m_config.gameName.empty())
+		app::Application::get().getEngineContext().setUserBindingsFile(platform::getGameDirectory(m_config.gameName) /
+																	   input::ActionMap::fileName);
 	loadLocalisation();
 
 	// Load user overrides.

@@ -154,3 +154,29 @@ TEST(Input, KeyOrthoControlerRotation) {
 		Input::resetInjection();
 	}
 }
+
+TEST(Input, PinchZoomsTheOrthoControler) {
+	CameraOrthoController coc(1);
+	coc.onResize({100, 100});
+	GestureState gesture;
+	gesture.active = true;
+	gesture.pinch = 2.f;
+	coc.onGesture(gesture);
+	EXPECT_FLOAT_EQ(coc.getZoomLevel(), 0.5f);
+	gesture.pinch = 100.f;
+	coc.onGesture(gesture);
+	EXPECT_FLOAT_EQ(coc.getZoomLevel(), 0.25f);
+}
+
+TEST(Input, TwoFingerPanMovesTheOrthoControler) {
+	CameraOrthoController coc(1);
+	coc.onResize({100, 100});
+	GestureState gesture;
+	gesture.active = true;
+	gesture.pan = {50.f, 0.f};
+	coc.onGesture(gesture);
+	EXPECT_NEAR(coc.getCamera().getPosition().x(), -1.f, 1e-4f);
+	const GestureState idle;
+	coc.onGesture(idle);
+	EXPECT_NEAR(coc.getCamera().getPosition().x(), -1.f, 1e-4f);
+}

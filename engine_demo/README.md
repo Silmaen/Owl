@@ -299,6 +299,8 @@ town, its traffic and its life, the settings menu and the orbit scene.
 - [x] Collision callback (`on_collision(other_id)` from Jolt contacts)
 - [x] Gamepad (`input.get_gamepad_stick`, `is_gamepad_button_just_pressed`) in the platformer, project mapping file
 - [x] Action map (`input_actions.yml`: axis, button and vector actions on keys, mouse and gamepad, overriding the built-in ones)
+- [x] Rebinding by the player: the controls row of `settings_menu.owl` (`input.get_binding_label`, `start_rebind`, `reset_bindings`), kept between runs; scenario `test/unit/scenarios/settings_controls.owltest`
+- [x] Touch: two fingers pinching zoom the isometric town (`input.get_touch_count`, `input.get_pinch`); scenario `test/unit/scenarios/iso_town_pinch.owltest`
 
 ### Gameplay Systems
 - [x] Scene transitions (menu / world map / platformer / victory / game-over / settings)

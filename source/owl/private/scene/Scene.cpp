@@ -778,6 +778,8 @@ void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender)
 	m_worldTransformCacheActive = false;
 	m_frameInput.advance(frameInput);
 	m_inputSampler.observe(frameInput);
+	if (mp_engineContext != nullptr)
+		std::ignore = mp_engineContext->updateRebind(frameInput);
 	m_frameActions.update(getActionMap(), m_frameInput);
 	// A script may open the game's session while the scene plays: the scene reports to it from then on.
 	if (m_networkHook == nullptr && mp_engineContext != nullptr && mp_engineContext->hasNetworkSession()) {

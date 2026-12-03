@@ -57,10 +57,10 @@ Window::Window(const Properties& iProps) : mp_app{platform::android::getApp()}, 
 			density != ACONFIGURATION_DENSITY_DEFAULT && density != ACONFIGURATION_DENSITY_NONE)
 			m_contentScale = static_cast<float>(density) / static_cast<float>(ACONFIGURATION_DENSITY_MEDIUM);
 	}
-	m_size = {static_cast<uint32_t>(ANativeWindow_getWidth(mp_app->window)),
-			  static_cast<uint32_t>(ANativeWindow_getHeight(mp_app->window))};
-	OWL_CORE_DEBUG("Android: Window '{}' ready ({}x{}, content scale {}).", m_title, m_size.x(), m_size.y(),
-				   m_contentScale)
+	m_size = readLogicalSize();
+	OWL_CORE_INFO("Android: Window '{}' ready ({}x{}, buffer {}x{}, content scale {}).", m_title, m_size.x(),
+				  m_size.y(), ANativeWindow_getWidth(mp_app->window), ANativeWindow_getHeight(mp_app->window),
+				  m_contentScale)
 	m_context = renderer::gpu::GraphContext::create(mp_app->window);
 	m_context->init();
 	setVSync(true);
@@ -185,8 +185,11 @@ auto Window::handleInput(const AInputEvent* iEvent) -> bool {
 	}
 	if (AInputEvent_getType(iEvent) != AINPUT_EVENT_TYPE_MOTION)
 		return false;
-	// The first finger drives the cursor and the left button; the other fingers wait for the gesture support.
 	const int32_t action = AMotionEvent_getAction(iEvent) & AMOTION_EVENT_ACTION_MASK;
+	updateTouches(iEvent, action);
+	const auto source = static_cast<uint32_t>(AInputEvent_getSource(iEvent));
+	state.touchPointer = (source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN;
+	// The first finger also drives the cursor and the left button, so a tap clicks.
 	const math::vec2 position{AMotionEvent_getX(iEvent, 0), AMotionEvent_getY(iEvent, 0)};
 	if (action == AMOTION_EVENT_ACTION_DOWN || action == AMOTION_EVENT_ACTION_MOVE ||
 		action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
@@ -209,11 +212,43 @@ auto Window::handleInput(const AInputEvent* iEvent) -> bool {
 	return true;
 }
 
+void Window::updateTouches(const AInputEvent* iEvent, const int32_t iAction) {
+	auto& touches = input::android::Input::deviceState().touches;
+	const auto before = touches;
+	touches = {};
+	if (iAction == AMOTION_EVENT_ACTION_CANCEL || iAction == AMOTION_EVENT_ACTION_UP)
+		return;
+	const std::size_t count = AMotionEvent_getPointerCount(iEvent);
+	const std::size_t lifted = iAction == AMOTION_EVENT_ACTION_POINTER_UP
+									   ? static_cast<std::size_t>((AMotionEvent_getAction(iEvent) &
+																   AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
+																  AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT)
+									   : count;
+	for (std::size_t index = 0; index < count; ++index) {
+		const auto slot = static_cast<std::size_t>(AMotionEvent_getPointerId(iEvent, index));
+		if (slot >= input::g_TouchCount || index == lifted)
+			continue;
+		const math::vec2 position{AMotionEvent_getX(iEvent, index), AMotionEvent_getY(iEvent, index)};
+		touches[slot] = {true, position, before[slot].active ? before[slot].origin : position};
+	}
+}
+
+auto Window::readLogicalSize() const -> math::vec2ui {
+	math::vec2ui size{static_cast<uint32_t>(ANativeWindow_getWidth(mp_app->window)),
+					  static_cast<uint32_t>(ANativeWindow_getHeight(mp_app->window))};
+	if (mp_app->config == nullptr)
+		return size;
+	const int32_t widthDp = AConfiguration_getScreenWidthDp(mp_app->config);
+	const int32_t heightDp = AConfiguration_getScreenHeightDp(mp_app->config);
+	if (widthDp > 0 && heightDp > 0 && (widthDp > heightDp) != (size.x() > size.y()))
+		size = {size.y(), size.x()};
+	return size;
+}
+
 void Window::updateSize() {
 	if (mp_app->window == nullptr)
 		return;
-	const math::vec2ui size{static_cast<uint32_t>(ANativeWindow_getWidth(mp_app->window)),
-							static_cast<uint32_t>(ANativeWindow_getHeight(mp_app->window))};
+	const auto size = readLogicalSize();
 	if (size == m_size)
 		return;
 	m_size = size;

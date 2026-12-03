@@ -10,6 +10,7 @@
 
 #include <app/EngineContext.h>
 #include <core/Log.h>
+#include <input/KeyCodes.h>
 #include <renderer/RendererVoxel.h>
 #include <scene/Scene.h>
 #include <scene/ScreenTransition.h>
@@ -17,6 +18,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 
 using namespace owl;
 
@@ -48,4 +50,56 @@ TEST(EngineContext, SceneWithoutApplicationHasNoneUntilGivenOne) {
 	EXPECT_EQ(scene->getEngineContext(), &context);
 	EXPECT_EQ(scene::Scene::copy(scene)->getEngineContext(), &context);
 	core::Log::invalidate();
+}
+
+namespace {
+
+auto keyHeld(const input::KeyCode iKey) -> input::InputState {
+	input::InputState state;
+	state.setKey(iKey, true);
+	return state;
+}
+
+}// namespace
+
+TEST(EngineContext, RebindCapturesTheNextInputAndKeepsItInTheBindingsFile) {
+	const auto file = std::filesystem::temp_directory_path() / "owl_engine_context_rebind" / "input_actions.yml";
+	std::filesystem::remove_all(file.parent_path());
+	std::filesystem::create_directories(file.parent_path());
+	{
+		app::EngineContext context;
+		context.setUserBindingsFile(file);
+		ASSERT_FALSE(context.beginRebind("nothing", 0, {}));
+		ASSERT_TRUE(context.beginRebind("jump", 0, input::InputState{}));
+		EXPECT_TRUE(context.isRebinding());
+		EXPECT_FALSE(context.updateRebind(input::InputState{}));
+		EXPECT_TRUE(context.updateRebind(keyHeld(input::key::J)));
+		EXPECT_FALSE(context.isRebinding());
+		EXPECT_EQ(context.getActionMap()->find("jump")->bindings[0].code, input::key::J);
+		EXPECT_TRUE(std::filesystem::exists(file));
+	}
+	app::EngineContext next;
+	next.setUserBindingsFile(file);
+	EXPECT_EQ(next.getActionMap()->find("jump")->bindings[0].code, input::key::J);
+	next.resetBindings();
+	EXPECT_NE(next.getActionMap()->find("jump")->bindings[0].code, input::key::J);
+	EXPECT_FALSE(std::filesystem::exists(file));
+	std::filesystem::remove_all(file.parent_path());
+}
+
+TEST(EngineContext, EscapeCancelsARebind) {
+	app::EngineContext context;
+	ASSERT_TRUE(context.beginRebind("jump", 0, input::InputState{}));
+	const auto before = context.getActionMap()->find("jump")->bindings[0].code;
+	EXPECT_FALSE(context.updateRebind(keyHeld(input::key::Escape)));
+	EXPECT_FALSE(context.isRebinding());
+	EXPECT_EQ(context.getActionMap()->find("jump")->bindings[0].code, before);
+}
+
+TEST(EngineContext, ProjectMapStaysTheBaseOfTheBindings) {
+	app::EngineContext context;
+	ASSERT_TRUE(context.beginRebind("jump", 0, input::InputState{}));
+	ASSERT_TRUE(context.updateRebind(keyHeld(input::key::J)));
+	context.resetBindings();
+	EXPECT_NE(context.getActionMap()->find("jump")->bindings[0].code, input::key::J);
 }

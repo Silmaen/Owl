@@ -59,6 +59,12 @@ struct ScenarioCheck {
 /// Gamepad state injected by an `input` step (`gamepad:`).
 using ScenarioGamepad = session::HeldGamepad;
 
+/// Raw joystick state injected by an `input` step (`joystick:`).
+using ScenarioJoystick = session::HeldJoystick;
+
+/// One finger held by an `input` step (`touches:`).
+using ScenarioTouch = session::HeldTouch;
+
 /// One action held by an `actions` step.
 using ScenarioActionHold = session::ActionHold;
 
@@ -79,6 +85,10 @@ struct ScenarioStep {
 	std::vector<ScenarioActionHold> actions;
 	/// Gamepad held while the frames play, if set.
 	std::optional<ScenarioGamepad> gamepad;
+	/// Raw joystick held while the frames play, if set.
+	std::optional<ScenarioJoystick> joystick;
+	/// Fingers held while the frames play (`touches:`, the slot is the index in the list).
+	std::vector<ScenarioTouch> touches;
 	/// Entity checked, by tag; empty with `player`, `gameState` or `setting`.
 	std::string entity;
 	/// Check the primary player instead of a named entity.

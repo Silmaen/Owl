@@ -11,6 +11,7 @@
 #include "core/Timestep.h"
 #include "event/AppEvent.h"
 #include "event/MouseEvent.h"
+#include "input/Touch.h"
 #include "renderer/CameraOrtho.h"
 
 namespace owl::renderer {
@@ -83,6 +84,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Zoom and move with a two-finger gesture: the pinch scales the view, the pan drags the world with the fingers.
+	 * @param[in] iGesture The gesture of the frame.
+	 */
+	void onGesture(const input::GestureState& iGesture);
+
+	/**
+	 * @brief
 	 *  Access to the camera.
 	 * @return The camera.
 	 */
@@ -130,6 +138,8 @@ private:
 	float m_aspectRatio;
 	/// Camera's zoom level.
 	float m_zoomLevel{1.0f};
+	/// Height of the viewport in pixels, 0 until the first resize.
+	float m_viewportHeight{0.f};
 	/// The camera.
 	renderer::CameraOrtho m_camera;
 	/// if camera's rotation allowed.

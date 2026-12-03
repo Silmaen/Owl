@@ -114,6 +114,15 @@ public:
 	 * @return True.
 	 */
 	auto addGamepadMappings_impl(std::string_view iMappings) -> bool override;
+
+	/**
+	 * @brief
+	 *  Haptic pulse of the device (no permission needed): a long press feedback for a strong request, a key tap for a
+	 *  weak one; the duration and the pad are not used.
+	 * @param[in] iRequest The request.
+	 * @return True when the system performed the feedback.
+	 */
+	auto rumble_impl(const RumbleRequest& iRequest) -> bool override;
 };
 
 }// namespace owl::input::android

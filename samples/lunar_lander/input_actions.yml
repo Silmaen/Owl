@@ -17,6 +17,7 @@ actions:
       - {key: S, component: y}
       - {key: W, component: y, scale: -1}
       - {gamepad_stick: left}
+      - {touch_drag: 0}
   - name: rcs
     type: vector
     bindings:

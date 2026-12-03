@@ -27,6 +27,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -52,6 +53,7 @@ void renderValues(const char* iId, const std::vector<script::WatchValue>& iValue
 		ImGui::TextUnformatted(value.value.c_str());
 		if (ImGui::IsItemHovered() && value.value.size() > 24)
 			ImGui::SetTooltip("%s", value.value.c_str());
+		std::ignore = gui::widgets::propertyReset(false);
 	}
 	gui::widgets::endProperties();
 }

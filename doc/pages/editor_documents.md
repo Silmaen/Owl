@@ -206,9 +206,9 @@ is in [Actions](event_input.md#actions).
 - **Left list**: the actions with a live bar; **+** adds one, the trash removes it, the circular arrow restores the
   built-in ones; a built-in action missing from the file shows dimmed, **+** copies it in.
 - **Details**: **Name** (applied on `Enter`), **Kind** (`Button`, `Axis`, `Vector`), the **Live reading** and the
-  **Bindings** (source, key or button, pad slot, `-1` for any, vector component, scale; for an axis or a stick, dead
-  zone, curve and exponent).
-- **Add by pressing an input** binds the next key, button or axis you push (a `Vector` takes a whole stick); a
+  **Bindings** (source: key, mouse, gamepad, raw joystick or touch; key or button, pad or joystick slot, `-1` for
+  any, vector component, scale; for an axis, a stick or a touch drag, dead zone, curve and exponent).
+- **Add by pressing an input** binds the next key, button, axis or joystick input you push (a `Vector` takes a whole stick); a
   binding's key button rebinds it; `Esc` cancels.
 - The live reading uses the real devices, in Edit and in Play, before you save. **Save** applies the map to the
   editor and to a running Play from the next frame.

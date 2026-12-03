@@ -14,10 +14,12 @@
 #include "data/sequence/SequenceLibrary.h"
 #include "data/table/DataTableLibrary.h"
 #include "input/ActionMap.h"
+#include "input/BindingCapture.h"
 #include "network/Match.h"
 #include "scene/SimulationClock.h"
 #include "scene/ai/BehaviourTreeLibrary.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -138,8 +140,57 @@ public:
 	 * @param[in] iMap The project map, completed with the built-in actions it does not define.
 	 */
 	void setActionMap(const input::ActionMap& iMap) {
-		m_actionMap = mkShared<const input::ActionMap>(iMap.withDefaults());
+		m_baseActionMap = mkShared<const input::ActionMap>(iMap.withDefaults());
+		m_actionMap = m_baseActionMap;
 	}
+
+	/**
+	 * @brief
+	 *  Keep the bindings the player changes in a file, and read the ones it already holds.
+	 *
+	 * The file replaces the game's map from now on; a missing or unreadable one (logged) leaves the map as it is.
+	 * @param[in] iFile The player's bindings file (an `input_actions.yml`), empty to stop keeping them.
+	 */
+	void setUserBindingsFile(const std::filesystem::path& iFile);
+
+	/**
+	 * @brief
+	 *  Wait for the next input of the player and bind it to an action.
+	 * @param[in] iAction The action to rebind.
+	 * @param[in] iBindingIndex Index of the binding to replace; the binding count adds one.
+	 * @param[in] iBaseline Device state now: what is held is ignored until released.
+	 * @return False (logged) for an unknown action or binding index.
+	 */
+	auto beginRebind(const std::string& iAction, std::size_t iBindingIndex, const input::InputState& iBaseline) -> bool;
+
+	/**
+	 * @brief
+	 *  Stop waiting for an input.
+	 */
+	void cancelRebind() { m_rebindCapture.cancel(); }
+
+	/**
+	 * @brief
+	 *  Whether an input is awaited to rebind an action.
+	 * @return True between `beginRebind` and the captured input or `cancelRebind`.
+	 */
+	[[nodiscard]] auto isRebinding() const -> bool { return m_rebindCapture.isArmed(); }
+
+	/**
+	 * @brief
+	 *  Look at the devices of a frame for the awaited input; Escape cancels.
+	 *
+	 * The new map is saved in the player's bindings file when there is one.
+	 * @param[in] iState Device state of the frame.
+	 * @return True when an input was captured and the map changed.
+	 */
+	auto updateRebind(const input::InputState& iState) -> bool;
+
+	/**
+	 * @brief
+	 *  Give back the bindings of the game's own map and forget the player's file.
+	 */
+	void resetBindings();
 
 	/**
 	 * @brief
@@ -396,6 +447,16 @@ private:
 	scene::SimulationSettings m_simulation;
 	/// Action map of the game.
 	shared<const input::ActionMap> m_actionMap = input::ActionMap::getDefault();
+	/// Map of the game, before the player's changes.
+	shared<const input::ActionMap> m_baseActionMap = input::ActionMap::getDefault();
+	/// File keeping the player's bindings, empty for none.
+	std::filesystem::path m_userBindingsFile;
+	/// Wait for the input of a rebinding.
+	input::BindingCapture m_rebindCapture;
+	/// Action being rebound.
+	std::string m_rebindAction;
+	/// Binding of that action being replaced.
+	std::size_t m_rebindIndex{0};
 	/// HUD asset of the scenes that name none.
 	std::string m_defaultHud;
 	/// HUD theme of the scenes and HUDs that name none.

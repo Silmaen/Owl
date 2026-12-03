@@ -36,7 +36,7 @@ same PR (see `ongoing-quality.md`, *Editor Coverage*).
   the session's `CommandJournal`; `commands/CommandLine.h` (syntax, `$n`), `commands/Macro.h` (`.owlmacro`, replay =
   `UndoManager::beginGroup` / `endGroup`, `cancelGroup` on a failing line), `session/Console.h`, `panel/ConsolePanel.h`.
 - `ActionMapDocument` (`input_actions.yml`) keeps its own `UndoManager<input::ActionMap>`: every edit is a method of the
-  document (whole-map before / after command, slider drags merge) and `BindingCapture` is the pure "press a key" state
+  document (whole-map before / after command, slider drags merge) and `input::BindingCapture` (engine) is the pure "press a key" state
   machine; saving reloads the project map in `EngineContext`.
 - `HudDocument` (`document/HudDocument.h`) is the HUD editor of a scene document (an `.owlhud` always, a scene through
   `SceneDocument::setHudMode`): preview resolution, backdrop, snapping, selection and the gizmo gestures, no scene and

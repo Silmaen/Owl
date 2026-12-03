@@ -1549,6 +1549,8 @@ public:
 		bool wasPressed = false;
 		/// Whether `mousePosition` was set by an update (a HUD tool cursor needs a mouse).
 		bool hasMouse = false;
+		/// Whether the pointer of the last update is a finger: no hover without a finger down, larger hit areas.
+		bool touchPointer = false;
 		/// Mouse position of the last update, in Y-down viewport pixels.
 		math::vec2 mousePosition{0.f, 0.f};
 		/// `UiWindow` whose title bar is being dragged (`entt::null` for none).

@@ -1,10 +1,14 @@
-Scene: title
+Scene: untitled
 FormatVersion: 7
 EnabledRenderers:
-  - {Name: world, Enabled: false}
-  - {Name: mesh_world, Enabled: true}
-  - {Name: planet_world, Enabled: true}
-  - {Name: ui, Enabled: false}
+  - Name: world
+    Enabled: false
+  - Name: mesh_world
+    Enabled: true
+  - Name: planet_world
+    Enabled: true
+  - Name: ui
+    Enabled: false
 Entities:
   - Entity: 7300000030968000001
     Tag:
@@ -13,10 +17,24 @@ Entities:
       translation: [0, 0, 0]
       rotation: [-0.35, 0.9, 0]
       scale: [1, 1, 1]
+    Light:
+      type: Directional
+      enabled: true
+      color: [1, 0.97, 0.92]
+      intensity: 3600
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: false
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 3600, castShadows: false}
   - Entity: 7300000030968000002
     Tag:
       tag: Sky
@@ -24,10 +42,14 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Environment:
+      hdri: gid:385a722f942efb65:textures/sky/starfield.hdr
+      intensity: 9000
+      ambient: [0.05, 0.05, 0.06]
+      rotation: 0.2
+      showSky: true
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Environment: {hdri: textures/sky/starfield.hdr, ambient: [0.05, 0.05, 0.06], intensity: 9000, rotation: 0.2, showSky: true}
   - Entity: 7300000030968000003
     Tag:
       tag: Earth
@@ -35,12 +57,12 @@ Entities:
       translation: [-26000, 9000, -32000]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    WorldPosition:
+      position: [-26000, 9000, -32000]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    WorldPosition: {position: [-26000, 9000, -32000]}
     Planet:
-      graph: ''
+      graph: ""
       seed: 3
       heightResolution: 128
       radius: 6000
@@ -68,13 +90,12 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     MeshRenderer:
       mesh: gid:51c4939e982e0cee:models/moon.glb
       color: [1, 1, 1, 1]
       transparent: false
+    Visibility:
+      gameVisible: true
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000005
@@ -84,15 +105,19 @@ Entities:
       translation: [157.668, 27.8011, 0]
       rotation: [1.3963, 1.5708, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     MeshRenderer:
       mesh: gid:4356bae256236839:models/pad.glb
       color: [1, 1, 1, 1]
       transparent: false
       materials:
-        - {overrides: {emissiveLuminance: 3000}}
+        - overrides:
+            emissiveLuminance: 3000
+        - {}
+        - {}
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      {}
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000006
@@ -102,14 +127,14 @@ Entities:
       translation: [0, 1.6, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy:
-      parentId: 7300000030968000005
     MeshRenderer:
       mesh: gid:7e21e7a3c0377b9c:models/lander_hull.glb
       color: [1, 1, 1, 1]
       transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000030968000005
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000007
@@ -119,14 +144,14 @@ Entities:
       translation: [0.7425, -0.75, 0.7425]
       rotation: [0, 2.3562, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy:
-      parentId: 7300000030968000006
     MeshRenderer:
       mesh: gid:d9e545019f52222e:models/lander_leg.glb
       color: [1, 1, 1, 1]
       transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000030968000006
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000008
@@ -136,14 +161,14 @@ Entities:
       translation: [-0.7425, -0.75, 0.7425]
       rotation: [0, 0.7854, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy:
-      parentId: 7300000030968000006
     MeshRenderer:
       mesh: gid:d9e545019f52222e:models/lander_leg.glb
       color: [1, 1, 1, 1]
       transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000030968000006
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000009
@@ -153,14 +178,14 @@ Entities:
       translation: [-0.7425, -0.75, -0.7425]
       rotation: [0, -0.7854, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy:
-      parentId: 7300000030968000006
     MeshRenderer:
       mesh: gid:d9e545019f52222e:models/lander_leg.glb
       color: [1, 1, 1, 1]
       transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000030968000006
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000010
@@ -170,14 +195,14 @@ Entities:
       translation: [0.7425, -0.75, -0.7425]
       rotation: [0, -2.3562, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy:
-      parentId: 7300000030968000006
     MeshRenderer:
       mesh: gid:d9e545019f52222e:models/lander_leg.glb
       color: [1, 1, 1, 1]
       transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000030968000006
     RendererTag:
       Name: mesh_world
   - Entity: 7300000030968000011
@@ -189,7 +214,8 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
+    Hierarchy:
+      {}
     LuaScript:
       scriptPath: gid:c7e589e34ca446af:scripts/ui/backdrop.owlvs
       properties:
@@ -203,23 +229,57 @@ Entities:
       translation: [30, 60, 260]
       rotation: [-0.14, 0.12, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy:
-      parentId: 7300000030968000011
     Camera:
       camera:
         projectionType: Perspective
+        toneMapping: Aces
         perspectiveFOV: 0.9
         perspectiveNear: 0.1
         perspectiveFar: 400000
         orthographicSize: 8
         orthographicNear: -1
         orthographicFar: 10
-        toneMapping: Aces
-        postProcess: {ev100: 10, exposure: 0, autoExposure: false, bloom: true, bloomThreshold: 1.6, bloomKnee: 0.5, bloomIntensity: 0.1, bloomScatter: 0.7, vignette: true, vignetteIntensity: 0.3, vignetteSmoothness: 0.5, vignetteColor: [0, 0, 0]}
+        postProcess:
+          ev100: 10
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: true
+          bloomThreshold: 1.6
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: true
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.5
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
       primary: true
       fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000030968000011
   - Entity: 7300000030968000013
     Tag:
       tag: MenuMusic
@@ -229,7 +289,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
     SoundSource:
       soundAsset: gid:9f6538310c1c7fe1:sounds/music/menu.wav
       category: Music
@@ -240,6 +299,7 @@ Entities:
       playOnStart: true
       maxDistance: 50
       rolloff: 1
+      doppler: true
   - Entity: 7300000030968000014
     Tag:
       tag: MenuCanvas
@@ -247,14 +307,16 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     Canvas:
       space: ScreenOverlay
       sortOrder: 0
       referenceResolution: [1280, 720]
       scaleMode: ScaleWithHeight
+      wrapFocus: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      {}
     LuaScript:
       scriptPath: gid:e79bb92aa65ce608:scripts/ui/title.owlvs
       properties:
@@ -275,17 +337,17 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000014
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:ad375f9b16621aee:textures/ui/title.png
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [0.96, 0.24]
-      sizeUnit: [ScreenHeight, ScreenHeight]
       offset: [0.06, 0.05]
+      sizeUnit: [ScreenHeight, ScreenHeight]
       offsetUnit: [ScreenHeight, ScreenHeight]
-    UiImage:
-      tint: [1, 1, 1, 1]
-      texture: gid:ad375f9b16621aee:textures/ui/title.png
   - Entity: 7300000030968000016
     Tag:
       tag: BestText
@@ -302,22 +364,22 @@ Entities:
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [0.8, 0.05]
-      sizeUnit: [ScreenHeight, ScreenHeight]
       offset: [0.09, 0.31]
+      sizeUnit: [ScreenHeight, ScreenHeight]
       offsetUnit: [ScreenHeight, ScreenHeight]
     UiText:
-      outlineWidth: 2
-      outlineColor: [0.02, 0.03, 0.08, 1]
-      text: ''
+      text: ""
       color: [1, 0.72, 0.25, 1]
       fontSize: 26
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0
       wrap: false
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.02, 0.03, 0.08, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
   - Entity: 7300000030968000017
     Tag:
@@ -330,19 +392,17 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000014
+    UiPanel:
+      backgroundColor: [0.02, 0.03, 0.06, 0.72]
+      clipChildren: false
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [0.62, 0.5]
-      sizeUnit: [ScreenHeight, ScreenHeight]
       offset: [0.08, 0.4]
+      sizeUnit: [ScreenHeight, ScreenHeight]
       offsetUnit: [ScreenHeight, ScreenHeight]
-    UiPanel:
-      backgroundColor: [0.02, 0.03, 0.06, 0.72]
-      borderColor: [1, 0.72, 0.25, 0.45]
-      borderWidth: 2
-      clipChildren: false
     UiLayout:
       arrangement: Column
       crossAlign: Center
@@ -361,37 +421,41 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000017
-    UiRect:
-      anchorMin: [0, 0]
-      anchorMax: [0, 0]
-      pivot: [0, 0]
-      size: [0.92, 0.2]
-      sizeUnit: [ParentWidth, ParentHeight]
-      offset: [0, 0]
     UiButton:
       normalColor: [0.07, 0.08, 0.12, 1]
       hoverColor: [0.16, 0.18, 0.26, 1]
       pressedColor: [0.24, 0.27, 0.36, 1]
       disabledColor: [0.1, 0.1, 0.1, 0.5]
       onClickCallback: on_quit_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.92, 0.2]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
-      outlineColor: [0.02, 0.03, 0.08, 1]
-      text: '   QUIT'
+      text: "   QUIT"
       color: [0.9, 0.93, 1, 1]
       fontSize: 24
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0
       wrap: false
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.02, 0.03, 0.08, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
     UiFocus:
       focusable: true
       initial: false
-      onFocusCallback: ''
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
       highlightColor: [1, 0.72, 0.25, 1]
       highlightThickness: 2
   - Entity: 7300000030968000019
@@ -405,16 +469,16 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000018
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:d53aede94aae8467:textures/ui/frame.png
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [1, 1]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
-    UiImage:
-      tint: [1, 1, 1, 1]
-      texture: gid:d53aede94aae8467:textures/ui/frame.png
+      sizeUnit: [ParentWidth, ParentHeight]
   - Entity: 7300000030968000020
     Tag:
       tag: SettingsButton
@@ -426,37 +490,41 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000017
-    UiRect:
-      anchorMin: [0, 0]
-      anchorMax: [0, 0]
-      pivot: [0, 0]
-      size: [0.92, 0.2]
-      sizeUnit: [ParentWidth, ParentHeight]
-      offset: [0, 0]
     UiButton:
       normalColor: [0.07, 0.08, 0.12, 1]
       hoverColor: [0.16, 0.18, 0.26, 1]
       pressedColor: [0.24, 0.27, 0.36, 1]
       disabledColor: [0.1, 0.1, 0.1, 0.5]
       onClickCallback: on_settings_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.92, 0.2]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
-      outlineColor: [0.02, 0.03, 0.08, 1]
-      text: '   SETTINGS'
+      text: "   SETTINGS"
       color: [0.9, 0.93, 1, 1]
       fontSize: 24
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0
       wrap: false
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.02, 0.03, 0.08, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
     UiFocus:
       focusable: true
       initial: false
-      onFocusCallback: ''
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
       highlightColor: [1, 0.72, 0.25, 1]
       highlightThickness: 2
   - Entity: 7300000030968000021
@@ -470,16 +538,16 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000020
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:d53aede94aae8467:textures/ui/frame.png
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [1, 1]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
-    UiImage:
-      tint: [1, 1, 1, 1]
-      texture: gid:d53aede94aae8467:textures/ui/frame.png
+      sizeUnit: [ParentWidth, ParentHeight]
   - Entity: 7300000030968000022
     Tag:
       tag: HowToButton
@@ -491,37 +559,41 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000017
-    UiRect:
-      anchorMin: [0, 0]
-      anchorMax: [0, 0]
-      pivot: [0, 0]
-      size: [0.92, 0.2]
-      sizeUnit: [ParentWidth, ParentHeight]
-      offset: [0, 0]
     UiButton:
       normalColor: [0.07, 0.08, 0.12, 1]
       hoverColor: [0.16, 0.18, 0.26, 1]
       pressedColor: [0.24, 0.27, 0.36, 1]
       disabledColor: [0.1, 0.1, 0.1, 0.5]
       onClickCallback: on_how_to_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.92, 0.2]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
-      outlineColor: [0.02, 0.03, 0.08, 1]
-      text: '   HOW TO PLAY'
+      text: "   HOW TO PLAY"
       color: [0.9, 0.93, 1, 1]
       fontSize: 24
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0
       wrap: false
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.02, 0.03, 0.08, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
     UiFocus:
       focusable: true
       initial: false
-      onFocusCallback: ''
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
       highlightColor: [1, 0.72, 0.25, 1]
       highlightThickness: 2
   - Entity: 7300000030968000023
@@ -535,16 +607,16 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000022
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:d53aede94aae8467:textures/ui/frame.png
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [1, 1]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
-    UiImage:
-      tint: [1, 1, 1, 1]
-      texture: gid:d53aede94aae8467:textures/ui/frame.png
+      sizeUnit: [ParentWidth, ParentHeight]
   - Entity: 7300000030968000024
     Tag:
       tag: PlayButton
@@ -556,37 +628,41 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000017
-    UiRect:
-      anchorMin: [0, 0]
-      anchorMax: [0, 0]
-      pivot: [0, 0]
-      size: [0.92, 0.2]
-      sizeUnit: [ParentWidth, ParentHeight]
-      offset: [0, 0]
     UiButton:
       normalColor: [0.07, 0.08, 0.12, 1]
       hoverColor: [0.16, 0.18, 0.26, 1]
       pressedColor: [0.24, 0.27, 0.36, 1]
       disabledColor: [0.1, 0.1, 0.1, 0.5]
       onClickCallback: on_play_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.92, 0.2]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
-      outlineColor: [0.02, 0.03, 0.08, 1]
-      text: '   PLAY'
+      text: "   PLAY"
       color: [0.9, 0.93, 1, 1]
       fontSize: 24
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0
       wrap: false
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.02, 0.03, 0.08, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
     UiFocus:
       focusable: true
       initial: true
-      onFocusCallback: ''
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
       highlightColor: [1, 0.72, 0.25, 1]
       highlightThickness: 2
   - Entity: 7300000030968000025
@@ -600,16 +676,16 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000024
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:d53aede94aae8467:textures/ui/frame.png
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [1, 1]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
-    UiImage:
-      tint: [1, 1, 1, 1]
-      texture: gid:d53aede94aae8467:textures/ui/frame.png
+      sizeUnit: [ParentWidth, ParentHeight]
   - Entity: 7300000030968000026
     Tag:
       tag: HowToWindow
@@ -626,18 +702,8 @@ Entities:
       anchorMax: [0.5, 0.5]
       pivot: [0.5, 0.5]
       size: [1.3, 0.88]
-      sizeUnit: [ScreenHeight, ScreenHeight]
       offset: [0, 0]
-    UiWindow:
-      title: 'HOW TO PLAY'
-      titleBarHeight: 40
-      titleFontSize: 28
-      bodyColor: [0.04, 0.05, 0.08, 0.96]
-      titleColor: [0.14, 0.16, 0.24, 1]
-      titleTextColor: [0.9, 0.93, 1, 1]
-      draggable: false
-      closable: false
-      onCloseCallback: ''
+      sizeUnit: [ScreenHeight, ScreenHeight]
     UiLayout:
       arrangement: Column
       crossAlign: Center
@@ -645,6 +711,17 @@ Entities:
       padding: 12
       columns: 1
       cellSize: [0, 0]
+    UiWindow:
+      title: HOW TO PLAY
+      titleBarHeight: 40
+      titleFontSize: 28
+      bodyColor: [0.04, 0.05, 0.08, 0.96]
+      titleColor: [0.14, 0.16, 0.24, 1]
+      titleTextColor: [0.9, 0.93, 1, 1]
+      draggable: false
+      closable: false
+      modal: false
+      onCloseCallback: ""
   - Entity: 7300000030968000027
     Tag:
       tag: HowToBackButton
@@ -656,37 +733,41 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000026
-    UiRect:
-      anchorMin: [0, 0]
-      anchorMax: [0, 0]
-      pivot: [0, 0]
-      size: [0.4, 0.11]
-      sizeUnit: [ParentWidth, ParentHeight]
-      offset: [0, 0]
     UiButton:
       normalColor: [0.07, 0.08, 0.12, 1]
       hoverColor: [0.16, 0.18, 0.26, 1]
       pressedColor: [0.24, 0.27, 0.36, 1]
       disabledColor: [0.1, 0.1, 0.1, 0.5]
       onClickCallback: on_how_to_closed
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.4, 0.11]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
-      outlineColor: [0.02, 0.03, 0.08, 1]
-      text: '   BACK'
+      text: "   BACK"
       color: [0.9, 0.93, 1, 1]
       fontSize: 24
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0
       wrap: false
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.02, 0.03, 0.08, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
     UiFocus:
       focusable: true
       initial: false
-      onFocusCallback: ''
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
       highlightColor: [1, 0.72, 0.25, 1]
       highlightThickness: 2
   - Entity: 7300000030968000028
@@ -700,16 +781,16 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 7300000030968000027
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:d53aede94aae8467:textures/ui/frame.png
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [1, 1]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
-    UiImage:
-      tint: [1, 1, 1, 1]
-      texture: gid:d53aede94aae8467:textures/ui/frame.png
+      sizeUnit: [ParentWidth, ParentHeight]
   - Entity: 7300000030968000029
     Tag:
       tag: HowToControls
@@ -726,20 +807,21 @@ Entities:
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [0.94, 0.4]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
       text: "MAIN ENGINE   Space, left click, RT (or A)\nTILT          W A S D, left stick\nSIDE JETS     arrows, d-pad\nTURN VIEW     Q / E, R / F, right drag, right stick\nZOOM          Z / X, wheel, LB / RB\nPAUSE         Escape, P, Start"
       color: [1, 0.72, 0.25, 1]
       fontSize: 21
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0.25
       wrap: true
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0.25
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 2
       font: JetBrainsMono-Regular
   - Entity: 7300000030968000030
     Tag:
@@ -757,17 +839,18 @@ Entities:
       anchorMax: [0, 0]
       pivot: [0, 0]
       size: [0.94, 0.36]
-      sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
     UiText:
-      outlineWidth: 2
-      text: 'Bring the lander down on the lit pad, gently and upright. The main engine pushes along the lander, so tilt it to steer; the side jets slide it a little. The beads show where you are going and the red cross where you would hit the ground. Land too hard and a leg snaps; touch the ground with the hull, miss the pad or run dry in the air and the landing is lost. Five landings, from a hover to a descent from orbit: fuel left, precision and a soft touchdown make the score.'
+      text: "Bring the lander down on the lit pad, gently and upright. The main engine pushes along the lander, so tilt it to steer; the side jets slide it a little. The beads show where you are going and the red cross where you would hit the ground. Land too hard and a leg snaps; touch the ground with the hull, miss the pad or run dry in the air and the landing is lost. Five landings, from a hover to a descent from orbit: fuel left, precision and a soft touchdown make the score."
       color: [0.7, 0.75, 0.85, 1]
       fontSize: 22
       horizontalAlignment: Left
       verticalAlignment: Middle
-      kerning: 0
-      lineSpacing: 0.2
       wrap: true
       fit: Shrink
       minFontSize: 12
+      kerning: 0
+      lineSpacing: 0.2
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 2

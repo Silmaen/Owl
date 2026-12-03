@@ -137,31 +137,33 @@ steps:
   - expect: {gamestate: health, equals: 1}
 ```
 
-| Step      | Keys                                                                                          |
-|-----------|-----------------------------------------------------------------------------------------------|
-| `frames`  | Number of frames to play                                                                      |
-| `input`   | `key` / `keys` (`A`..`Z`, `D0`..`D9`, `Space`, `Enter`, `Escape`, `Tab`, arrows, `LeftShift`, |
-|           | `LeftControl` or a key code), `mouse` (`Left`, `Right`, `Middle`), `mouse_pos`, `frames` (1), |
-|           | `gamepad`: `{pad: 0, button: A, buttons: [...], left_x: 1.0}` (buttons `A`, `B`, `X`, `Y`,    |
-|           | `LeftBumper`, `RightBumper`, `Back`, `Start`, `Guide`, `LeftThumb`, `RightThumb`, `DpadUp`,   |
-|           | `DpadRight`, `DpadDown`, `DpadLeft`; axes `left_x`, `left_y`, `right_x`, `right_y`,           |
-|           | `left_trigger`, `right_trigger`): a connected pad in that slot                                |
-| `actions` | Hold actions of the project map (`input_actions.yml`, built-in ones otherwise) by name:       |
-|           | `{frames: 10, jump: true, move: [1, 0], zoom: 0.5}`: a button is `true`, an axis a number,    |
-|           | a vector `[x, y]`; the first binding that can produce the value is injected (gamepad axes     |
-|           | with the inverse of their dead zone and curve); `frames` defaults to 1                        |
-| `expect`  | `entity: <tag>` or `player: true` with fields `translation.*`, `rotation.z`, `scale.*`,       |
-|           | `exists`; or `gamestate: <key>`, or `setting: <key>` (a game setting). Each check is a value  |
-|           | or `equals` / `greater` / `less`, `tolerance` for a numeric `equals`; or `replay: synced` /   |
-|           | `finished` (no divergence so far / every recorded frame played), or `world_hash: 0x...`, or   |
-|           | `asset: <path>` with `provider: <extension id>` or `game` (the pack the asset is read from)   |
-| `command` | An editor command by name, its arguments under `args`:                                        |
-|           | `{command: entity.delete, args: {entity: Crate}}`; a vector or a colour is a list of numbers, |
-|           | a text argument may be a map (`component.set` values)                                         |
-|           | With `mods:`, the commands of the Owl Nest plugins of the mounted packs run too               |
-| `macro`   | A `.owlmacro` file (relative to the scenario) replayed as one undo step                       |
-| `undo`    | Number of commands to undo                                                                    |
-| `redo`    | Number of commands to redo                                                                    |
+| Step      | Keys                                                                                             |
+|-----------|--------------------------------------------------------------------------------------------------|
+| `frames`  | Number of frames to play                                                                         |
+| `input`   | `key` / `keys` (`A`..`Z`, `D0`..`D9`, `Space`, `Enter`, `Escape`, `Tab`, arrows, `LeftShift`,    |
+|           | `LeftControl` or a key code), `mouse` (`Left`, `Right`, `Middle`), `mouse_pos`, `frames` (1),    |
+|           | `gamepad`: `{pad: 0, button: A, buttons: [...], left_x: 1.0}` (buttons `A`, `B`, `X`, `Y`,       |
+|           | `LeftBumper`, `RightBumper`, `Back`, `Start`, `Guide`, `LeftThumb`, `RightThumb`, `DpadUp`,      |
+|           | `DpadRight`, `DpadDown`, `DpadLeft`; axes `left_x`, `left_y`, `right_x`, `right_y`,              |
+|           | `left_trigger`, `right_trigger`): a connected pad in that slot                                   |
+|           | `joystick`: `{slot: 0, axes: {2: 1.0}, buttons: [0]}`: a raw joystick, axes and buttons by index |
+|           | `touches`: `[[x, y], [x, y]]` fingers on the touch screen, the index is the slot (up to 10)      |
+| `actions` | Hold actions of the project map (`input_actions.yml`, built-in ones otherwise) by name:          |
+|           | `{frames: 10, jump: true, move: [1, 0], zoom: 0.5}`: a button is `true`, an axis a number,       |
+|           | a vector `[x, y]`; the first binding that can produce the value is injected (gamepad axes        |
+|           | with the inverse of their dead zone and curve); `frames` defaults to 1                           |
+| `expect`  | `entity: <tag>` or `player: true` with fields `translation.*`, `rotation.z`, `scale.*`,          |
+|           | `exists`; or `gamestate: <key>`, or `setting: <key>` (a game setting). Each check is a value     |
+|           | or `equals` / `greater` / `less`, `tolerance` for a numeric `equals`; or `replay: synced` /      |
+|           | `finished` (no divergence so far / every recorded frame played), or `world_hash: 0x...`, or      |
+|           | `asset: <path>` with `provider: <extension id>` or `game` (the pack the asset is read from)      |
+| `command` | An editor command by name, its arguments under `args`:                                           |
+|           | `{command: entity.delete, args: {entity: Crate}}`; a vector or a colour is a list of numbers,    |
+|           | a text argument may be a map (`component.set` values)                                            |
+|           | With `mods:`, the commands of the Owl Nest plugins of the mounted packs run too                  |
+| `macro`   | A `.owlmacro` file (relative to the scenario) replayed as one undo step                          |
+| `undo`    | Number of commands to undo                                                                       |
+| `redo`    | Number of commands to redo                                                                       |
 
 - Inputs go through the input layer's injection (`input::Input::injectKey`, …), on any window back-end: a key held
   over two consecutive `input` steps stays held (`test/unit/scenarios/platformer_jump.owltest`); a `gamepad` drives a

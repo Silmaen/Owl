@@ -42,6 +42,7 @@ OWL_DIAG_POP
 void valueRow(const char* iLabel, const std::string& iValue, const char* iTooltip = nullptr) {
 	gui::widgets::propertyLabel(iLabel, iTooltip);
 	ImGui::TextUnformatted(iValue.c_str());
+	std::ignore = gui::widgets::propertyReset(false);
 }
 
 }// namespace
@@ -96,6 +97,7 @@ void NetworkPanel::drawSession(app::EngineContext& ioContext) {
 		gui::widgets::propertyLabel("Address", "Address of the host to join.");
 		ImGui::SetNextItemWidth(-1.f);
 		ImGui::InputText("##netAddress", &m_joinAddress);
+		std::ignore = gui::widgets::propertyReset(false);
 		std::ignore = gui::widgets::propertyInt("Join Port", m_joinPort, 7777, 1, 65535, "%d", "Port of the host.");
 		gui::widgets::endProperties();
 	}

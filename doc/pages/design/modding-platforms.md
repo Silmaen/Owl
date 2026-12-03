@@ -30,7 +30,7 @@ exported game. Still to come:
 
 - Window lifecycle: the game pauses when the system takes its window (background, screen off) and resumes on the new
   one; today it closes
-- Touch input beyond the first finger ([Input](windowing-input.md)), gamepads
+- Gamepads on Android
 - The APK from Owl Nest itself on every host, release signing, see [Game export](game-export.md)
 - The network transport and the smoke test on the tablet
 
@@ -44,7 +44,6 @@ and its local server in Owl Nest ([Projects](../editor_projects.md)), WebSocket 
 ### Other
 
 - Cross-platform export and target selector, see [Game export](game-export.md)
-- Gamepad improvements, see [Windowing and input](windowing-input.md)
 - macOS (Metal backend), to be evaluated after 1.0
 
 ## Windows SDK compatible with MSVC {#platforms-msvc}

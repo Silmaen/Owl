@@ -236,6 +236,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Copy the fingers of a motion event into the device state, one slot per pointer id.
+	 * @param[in] iEvent The motion event.
+	 * @param[in] iAction The masked action of the event.
+	 */
+	void updateTouches(const AInputEvent* iEvent, int32_t iAction);
+
+	/**
+	 * @brief
 	 *  Run the pending activity commands and input events.
 	 * @param[in] iTimeoutMs Wait for the first one, in milliseconds (0: return at once).
 	 */
@@ -246,6 +254,14 @@ private:
 	 *  Read the size of the native window, send a resize event when it changed.
 	 */
 	void updateSize();
+
+	/**
+	 * @brief
+	 *  Size of the native window in the orientation the application is shown in: the buffer of a phone held in
+	 *  landscape is given in the natural (portrait) orientation of its screen, the input and the layout are not.
+	 * @return The size in pixels, wider than tall when the configuration is.
+	 */
+	[[nodiscard]] auto readLogicalSize() const -> math::vec2ui;
 
 	/**
 	 * @brief

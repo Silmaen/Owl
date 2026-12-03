@@ -32,6 +32,12 @@ CameraEditor::~CameraEditor() = default;
 
 void CameraEditor::onUpdate(const core::Timestep& iTimeStep) {
 	const math::vec2 mouse{input::Input::getMouseX(), input::Input::getMouseY()};
+	if (const auto gesture = input::Input::getGesture(); gesture.active) {
+		m_initialMousePosition = mouse;
+		m_dragTravel = 0.f;
+		onGesture(gesture);
+		return;
+	}
 	const math::vec2 pixels = mouse - m_initialMousePosition;
 	const math::vec2 delta = pixels * 0.003f;
 	// Track the cursor every frame so re-engaging a drag never produces a jump from a stale anchor.
@@ -79,6 +85,17 @@ void CameraEditor::onUpdate(const core::Timestep& iTimeStep) {
 		dragLeft(delta);
 	}
 	updateView();
+}
+
+void CameraEditor::onGesture(const input::GestureState& iGesture) {
+	if (!iGesture.active)
+		return;
+	if (iGesture.pinch > 1e-3f)
+		m_distance = std::max(1.f, m_distance / iGesture.pinch);
+	mousePan(iGesture.pan * 0.003f);
+	updateView();
+	if (m_projectionMode == Projection::Orthographic)
+		updateProjection();
 }
 
 void CameraEditor::dragLeft(const math::vec2& iDelta) {

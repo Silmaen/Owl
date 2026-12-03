@@ -221,21 +221,27 @@ back-end (GLFW or Null): scenarios, tests and tools simulate input with or witho
 Game code reads the scene's `input::InputFrame` (`Scene::getInputFrame()`), a plain-data pair of `InputState`
 samples (previous and current) built once per simulation tick inside the ticks and once per frame elsewhere:
 
-| Method                                 | Description                                |
-|----------------------------------------|--------------------------------------------|
-| `isKeyPressed(KeyCode)`                | Key held at the current sample             |
-| `isKeyJustPressed(KeyCode)`            | Key went down since the previous sample    |
-| `isKeyJustReleased(KeyCode)`           | Key went up since the previous sample      |
-| `isMouseButtonJustPressed(MouseCode)`  | Button went down since the previous sample |
-| `isMouseButtonJustReleased(MouseCode)` | Button went up since the previous sample   |
-| `getCursor()` / `getCursorDelta()`     | Cursor position and motion, in pixels      |
-| `getWheel()`                           | Wheel offset scrolled since the sample     |
-| `isGamepadConnected(pad)`              | Gamepad connected at the current sample    |
-| `isGamepadButtonPressed(pad, button)`  | Gamepad button held at the current sample  |
-| `isGamepadButtonJustPressed(pad, b)`   | Gamepad button went down since the sample  |
-| `isGamepadButtonJustReleased(pad, b)`  | Gamepad button went up since the sample    |
-| `getGamepadAxis(pad, axis)`            | Raw axis value at the current sample       |
-| `getGamepadStick(pad, stick, resp)`    | Stick through a dead zone and a curve      |
+| Method                                           | Description                                |
+|--------------------------------------------------|--------------------------------------------|
+| `isKeyPressed(KeyCode)`                          | Key held at the current sample             |
+| `isKeyJustPressed(KeyCode)`                      | Key went down since the previous sample    |
+| `isKeyJustReleased(KeyCode)`                     | Key went up since the previous sample      |
+| `isMouseButtonJustPressed(MouseCode)`            | Button went down since the previous sample |
+| `isMouseButtonJustReleased(MouseCode)`           | Button went up since the previous sample   |
+| `getCursor()` / `getCursorDelta()`               | Cursor position and motion, in pixels      |
+| `getWheel()`                                     | Wheel offset scrolled since the sample     |
+| `isGamepadConnected(pad)`                        | Gamepad connected at the current sample    |
+| `isGamepadButtonPressed(pad, button)`            | Gamepad button held at the current sample  |
+| `isGamepadButtonJustPressed(pad, b)`             | Gamepad button went down since the sample  |
+| `isGamepadButtonJustReleased(pad, b)`            | Gamepad button went up since the sample    |
+| `getGamepadAxis(pad, axis)`                      | Raw axis value at the current sample       |
+| `getGamepadStick(pad, stick, resp)`              | Stick through a dead zone and a curve      |
+| `isJoystickButtonPressed(slot, b)`               | Raw joystick button held at the sample     |
+| `getJoystickAxis(slot, axis)`                    | Raw joystick axis value at the sample      |
+| `isTouchActive(slot)` / `getTouchPosition(slot)` | Finger on the screen and where, in pixels  |
+| `isTouchJustPressed(slot)` / `...Released`       | Finger went down / up since the sample     |
+| `getTouchCount()`                                | Number of fingers on the screen            |
+| `getGesture()`                                   | Pinch and two-finger pan since the sample  |
 
 ```c++
 void tickDoor(scene::Scene& ioScene, const scene::SystemContext&) {
@@ -277,6 +283,49 @@ const auto move = frame.getGamepadStick(0, input::gamepad::Stick::Left,
 if (frame.isGamepadButtonJustPressed(0, input::gamepad::A))
     jump();
 ```
+
+### Raw joysticks
+
+`InputState::joysticks` holds 8 `JoystickState` slots (GLFW joystick ids 0 to 7, `input/Joystick.h`): `connected`, up
+to 16 axes in [-1, 1] and 32 buttons, as the device reports them, whatever its mapping: flight sticks, throttles and
+pedals with many axes read here, where a gamepad has six. The sampler follows the gamepad rules (buttons kept, axes
+the last frame) and `Input::injectJoystick` replaces a slot on any back-end. An action binds them with
+`joystick_axis` (shaped by a dead zone and a curve) and `joystick_button`, `pad` being the joystick slot.
+
+```lua
+local throttle = input.get_joystick_axis(0, 12)       -- raw, [-1, 1]
+if input.is_joystick_button_pressed(0, 4) then fire() end
+```
+
+### Touch screen
+
+`InputState::touches` holds 10 `TouchPoint`s indexed by the pointer id of the device: `active`, `position` and `origin`
+(where the finger went down), in window pixels. The first finger also moves the cursor and presses the left mouse
+button, so a tap clicks; the HUD of a game played by touch has no hover without a finger down and reaches an
+interactive widget within 48 pixels of its bounds, the nearest one winning.
+
+`Input::getGesture()` gives the pinch and the two-finger pan of the frame (`input::evaluateGesture` on two samples of
+the two lowest fingers held in both): `pinch` above 1 spreads, below 1 pinches, `pan` and `center` in pixels. The
+editor camera (`CameraEditor::onGesture`) and `CameraOrthoController` use it to zoom and move; scripts read it:
+
+```lua
+local count = input.get_touch_count()
+local x, y = input.get_touch(0)
+zoom = zoom * input.get_pinch()
+local pan_x, pan_y = input.get_pan()
+```
+
+An action binds a finger with `touch_drag` (a virtual stick: the drag from where the finger went down, 100 pixels for
+a full deflection, through a dead zone and a curve) and `touch_hold` (finger down), the slot being the pointer id.
+`Input::injectTouch` and `injectTouchRelease` drive fingers on any back-end; a scenario holds them with
+`touches: [[x, y], ...]`.
+
+### Vibration
+
+`Input::rumble(pad, strong, weak, durationMs)` (Lua `input.rumble`) asks a gamepad, or the phone itself, to vibrate. It
+returns whether the device did: GLFW has no vibration API, so a desktop gamepad does not, while Android performs a
+haptic pulse (a long press feedback for a strong request, a key tap for a weak one; no permission needed). The last
+request is kept in `Input::getLastRumble()` for tests.
 
 ## Actions {#actions}
 
@@ -327,13 +376,13 @@ actions:
 The map is edited in Owl Nest, with a "press a key" capture and a live reading of every action: see the
 [action map editor](editor_documents.md#editor-action-map).
 
-| Binding key                                                              | Meaning                                                                    |
-|--------------------------------------------------------------------------|----------------------------------------------------------------------------|
-| `key`, `mouse_button`, `gamepad_button`, `gamepad_axis`, `gamepad_stick` | The source, one per binding; names of `input/InputNames.h` or a code       |
-| `pad`                                                                    | Gamepad slot; any connected gamepad when left out                          |
-| `component`                                                              | `x` or `y`: the component of a `vector` a one-dimensional source feeds     |
-| `scale`                                                                  | Factor on the reading (`-1` reverses it)                                   |
-| `dead_zone`, `curve`, `exponent`                                         | Shaping of an axis or stick (`AxisResponse`: 0.15 and `linear` by default) |
+| Binding key                                                                                                                              | Meaning                                                                    |
+|------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
+| `key`, `mouse_button`, `gamepad_button`, `gamepad_axis`, `gamepad_stick`, `joystick_button`, `joystick_axis`, `touch_drag`, `touch_hold` | The source, one per binding; names of `input/InputNames.h` or a code       |
+| `pad`                                                                                                                                    | Gamepad or joystick slot; any connected one when left out                  |
+| `component`                                                                                                                              | `x` or `y`: the component of a `vector` a one-dimensional source feeds     |
+| `scale`                                                                                                                                  | Factor on the reading (`-1` reverses it)                                   |
+| `dead_zone`, `curve`, `exponent`                                                                                                         | Shaping of an axis or stick (`AxisResponse`: 0.15 and `linear` by default) |
 
 Bindings of an action add up, then the result is clamped. A file with an unknown key, type or name, a binding without
 a source or two actions of one name is refused whole, with the reason in the log.
@@ -388,6 +437,25 @@ end
 `is_key_just_*`, `is_mouse_button_pressed` and `is_mouse_button_just_*` stay but are **deprecated**: they hard-code a
 device that a gamepad player or a rebinding cannot reach.
 
+### Rebinding by the player
+
+A game lets its player change the inputs: `EngineContext::beginRebind(action, index, baseline)` waits for the next key,
+mouse button, gamepad or joystick input (an `input::BindingCapture`, the same as the action map editor; what is held
+at the start is ignored until released) and `ActionMap::rebind` replaces the binding, keeping its scale, component and
+response. Escape cancels. The new map is saved in the player's file, `input_actions.yml` of the game directory of the
+user directory (`setUserBindingsFile`), read again at the next start; `resetBindings()` gives back the map of the game.
+
+```lua
+for _, name in ipairs(input.get_action_names()) do
+    local label = input.get_binding_label(name, 1)        -- "Key Space", "Pad A", "Stick left"
+end
+input.start_rebind("jump", 1)                              -- the next input replaces the first one; 1 past the last adds
+if input.is_rebinding() then ... end                       -- input.cancel_rebind() stops it
+input.reset_bindings()
+```
+
+The Engine Demo settings menu has the controls row (`scripts/ui/settings_menu.lua`).
+
 ## CameraOrthoController
 
 `owl::renderer::CameraOrthoController` wraps a `CameraOrtho` with keyboard and
@@ -411,6 +479,7 @@ controller.onEvent(event);
 | W / A / S / D | Translate camera up / left / down / right                  |
 | Mouse scroll  | Zoom in / out (adjusts zoom level)                         |
 | Q / E         | Rotate counter-clockwise / clockwise (if rotation enabled) |
+| Two fingers   | Pinch zooms, dragging both pans (`onGesture`)              |
 
 ### Properties
 

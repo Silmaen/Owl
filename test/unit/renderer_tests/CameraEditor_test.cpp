@@ -394,3 +394,39 @@ TEST(CameraEditor, MoveByKeepsTheView) {
 	EXPECT_TRUE(near(cam.getFocalPoint(), {focal.x() - 300.f, focal.y() + 40.f, focal.z()}));
 	EXPECT_TRUE(near(cam.getForwardDirection(), forward));
 }
+
+TEST(CameraEditor, PinchChangesTheDistanceAndTwoFingersPan) {
+	CameraEditor cam;
+	owl::input::GestureState gesture;
+	gesture.active = true;
+	gesture.pinch = 2.f;
+	cam.onGesture(gesture);
+	EXPECT_FLOAT_EQ(cam.getDistance(), 5.f);
+	gesture.pinch = 0.5f;
+	cam.onGesture(gesture);
+	EXPECT_FLOAT_EQ(cam.getDistance(), 10.f);
+	const auto before = cam.getFocalPoint();
+	gesture.pinch = 1.f;
+	gesture.pan = {100.f, 0.f};
+	cam.onGesture(gesture);
+	EXPECT_LT(cam.getFocalPoint().x(), before.x());
+}
+
+TEST(CameraEditor, AnInactiveGestureChangesNothing) {
+	CameraEditor cam;
+	owl::input::GestureState gesture;
+	gesture.pinch = 4.f;
+	gesture.pan = {50.f, 50.f};
+	cam.onGesture(gesture);
+	EXPECT_FLOAT_EQ(cam.getDistance(), 10.f);
+	EXPECT_TRUE(cam.getFocalPoint() == owl::math::vec3({0.f, 0.f, 0.f}));
+}
+
+TEST(CameraEditor, PinchNeverGoesBelowTheMinimumDistance) {
+	CameraEditor cam;
+	owl::input::GestureState gesture;
+	gesture.active = true;
+	gesture.pinch = 1000.f;
+	cam.onGesture(gesture);
+	EXPECT_FLOAT_EQ(cam.getDistance(), 1.f);
+}

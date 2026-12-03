@@ -111,14 +111,14 @@ per target, Android and the Web.
 - ![In Progress][progress] Smoke test of every exported target in CI: the desktop ones, the AppImage, the Web game in a
   headless browser and the Android packages through the SDK tools are done, the tablet at night is left
   ([Game export](design/game-export.md#game-export-smoke-tests))
-- ![In Progress][progress] Android: window and input backend, Vulkan, signed APK
+- ![Done][done] Android: window and input backend, Vulkan, signed APK; played on a phone
   ([Platforms](design/modding-platforms.md#platforms-android))
-- ![Planned][planned] Touch screen input: taps and drags as pointer events, pinch and two-finger pan, the HUD and Owl
-  Nest usable by touch ([Input](design/windowing-input.md))
+- ![Done][done] Touch screen input: taps and drags as pointer events, pinch and two-finger pan, the HUD usable by touch,
+  `touch_drag` bindings; played on a phone ([Input](design/windowing-input.md#input-touch))
 - ![Done][done] Web export through a WebGPU Owl RHI backend, run in the browser from Owl Nest: the build, the tests,
   the runner, 2D and 3D rendering, the export and its local server ([Platforms](design/modding-platforms.md#platforms-web))
-- ![Planned][planned] Gamepad improvements: remapping UI, haptics, joysticks and throttles with many axes
-  ([Input](design/windowing-input.md))
+- ![Done][done] Gamepad improvements: rebinding by the player, haptics (Android), joysticks and throttles with many axes
+  ([Input](design/windowing-input.md#input-gamepad-extras))
 - ![In Progress][progress] Network transport layer (reliable UDP, authoritative server, connection management): done on
   desktop, Android left ([Networking](networking.md))
 - ![Done][done] Network transport in the browser: WebSocket to a native server, a Web client in every networked

@@ -9,6 +9,7 @@
 
 #include "scene/UiInputSystem.h"
 
+#include "input/Input.h"
 #include "scene/Entity.h"
 #include "scene/component/Canvas.h"
 #include "scene/component/Hierarchy.h"
@@ -196,7 +197,33 @@ struct Probe {
 	[[nodiscard]] auto consumes() const -> bool { return interactive != nullptr || window != nullptr; }
 };
 
-auto probeSurface(const Scene& iScene, const ui::HudLayout& iLayout, const math::vec2& iPoint) -> Probe {
+// Smallest side of the area that reaches a widget under a finger, in pixels.
+constexpr float g_touchTargetSize = 48.f;
+
+// The nearest interactive widget whose bounds, grown to the touch target size, hold the point.
+auto nearestTouchTarget(const Scene& iScene, const ui::HudLayout& iLayout, const math::vec2& iPoint)
+		-> const ui::HudNode* {
+	const ui::HudNode* nearest = nullptr;
+	float best = 0.f;
+	for (const auto& node: iLayout.getNodes()) {
+		if (!isInteractive(iScene, node.entity) || (node.clipped && !node.clip.contains(iPoint)))
+			continue;
+		const auto center = node.bounds.position + node.bounds.size * 0.5f;
+		const float halfX = std::max(node.bounds.size.x(), g_touchTargetSize) * 0.5f;
+		const float halfY = std::max(node.bounds.size.y(), g_touchTargetSize) * 0.5f;
+		const auto offset = iPoint - center;
+		if (std::abs(offset.x()) > halfX || std::abs(offset.y()) > halfY)
+			continue;
+		if (const float distance = offset.norm(); nearest == nullptr || distance < best) {
+			nearest = &node;
+			best = distance;
+		}
+	}
+	return nearest;
+}
+
+auto probeSurface(const Scene& iScene, const ui::HudLayout& iLayout, const math::vec2& iPoint, const bool iTouch)
+		-> Probe {
 	Probe result;
 	const auto nodes = iLayout.getNodes();
 	for (const auto& node: nodes | std::views::reverse) {
@@ -216,6 +243,12 @@ auto probeSurface(const Scene& iScene, const ui::HudLayout& iLayout, const math:
 			return result;
 		}
 	}
+	if (iTouch && result.interactive == nullptr)
+		if (const auto* target = nearestTouchTarget(iScene, iLayout, iPoint); target != nullptr) {
+			result.interactive = target;
+			if (target->window != ui::HudNode::noParent)
+				result.window = &nodes[target->window];
+		}
 	return result;
 }
 
@@ -1041,8 +1074,12 @@ void UiInputSystem::update(Scene* iScene, const math::vec2ui& iViewportSize, con
 		state.windowShown = false;
 		return;
 	}
+	const bool touch = input::Input::isTouchPointer();
+	iScene->getUiInputState().touchPointer = touch;
+	// A finger hovers nothing: the pointer is out of the screen until a finger is down.
+	const math::vec2 position = touch && !iMousePressed ? math::vec2{-1.e6f, -1.e6f} : iMousePos;
 	const auto pointer = iScene->routeUiPointer({.viewport = iViewportSize,
-												 .position = iMousePos,
+												 .position = position,
 												 .pressed = iMousePressed,
 												 .wheel = iWheel,
 												 .deltaTime = iDeltaTime});
@@ -1070,8 +1107,11 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 						  dragScrollBar(*scene, hud, iPointer.viewport, iPointer.position, iPointer.pressed);
 	const ui::HudLayout* hudLayout = hud != nullptr ? &layoutOf(*hud, iPointer.viewport) : nullptr;
 	const auto& layout = layoutOf(*scene, iPointer.viewport);
-	Probe hudProbe = hud != nullptr && !dragging ? probeSurface(*hud, *hudLayout, iPointer.position) : Probe{};
-	Probe sceneProbe = dragging || hudProbe.consumes() ? Probe{} : probeSurface(*scene, layout, iPointer.position);
+	Probe hudProbe = hud != nullptr && !dragging ? probeSurface(*hud, *hudLayout, iPointer.position, state.touchPointer)
+												 : Probe{};
+	Probe sceneProbe = dragging || hudProbe.consumes()
+							   ? Probe{}
+							   : probeSurface(*scene, layout, iPointer.position, state.touchPointer);
 	// A shown modal window takes the mouse: outside it, the click and the hover reach nothing.
 	const ui::HudNode* modal = hud != nullptr ? modalWindowOf(*hud, *hudLayout) : nullptr;
 	const bool modalInHud = modal != nullptr;

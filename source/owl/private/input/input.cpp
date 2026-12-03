@@ -19,8 +19,10 @@
 #include "input/android/Input.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -38,6 +40,12 @@ struct Injection {
 	math::vec2 pendingWheel{0.f, 0.f};
 	math::vec2 frameWheel{0.f, 0.f};
 	std::array<std::optional<GamepadState>, g_GamepadCount> gamepads;
+	std::array<std::optional<JoystickState>, g_JoystickCount> joysticks;
+	std::optional<RumbleRequest> lastRumble;
+	std::array<std::optional<TouchPoint>, g_TouchCount> touches;
+	TouchArray frameTouches{};
+	GestureState gesture;
+	bool touchPointer = false;
 };
 
 
@@ -132,6 +140,14 @@ auto Input::readState() -> InputState {
 	for (std::size_t pad = 0; pad < g_GamepadCount; ++pad)
 		if (const auto& injected = inj.gamepads[pad]; injected.has_value())
 			state.gamepads[pad] = *injected;
+	for (std::size_t slot = 0; slot < g_JoystickCount; ++slot)
+		if (const auto& injected = inj.joysticks[slot]; injected.has_value())
+			state.joysticks[slot] = *injected;
+	for (std::size_t slot = 0; slot < g_TouchCount; ++slot)
+		if (const auto& injected = inj.touches[slot]; injected.has_value()) {
+			state.touches[slot] = *injected;
+			state.touchPointer = true;
+		}
 	return state;
 }
 
@@ -179,7 +195,16 @@ void Input::beginFrame() {
 	auto& inj = injection();
 	inj.frameWheel = inj.pendingWheel;
 	inj.pendingWheel = {0.f, 0.f};
+	const auto previous = inj.frameTouches;
+	const auto state = readState();
+	inj.frameTouches = state.touches;
+	inj.touchPointer = state.touchPointer;
+	inj.gesture = evaluateGesture(previous, inj.frameTouches);
 }
+
+auto Input::isTouchPointer() -> bool { return injection().touchPointer; }
+
+auto Input::getGesture() -> GestureState { return injection().gesture; }
 
 void Input::addWheel(const math::vec2& iOffset) { injection().pendingWheel += iOffset; }
 
@@ -212,11 +237,43 @@ void Input::injectGamepad(const std::size_t iPad, const GamepadState& iState) {
 		injection().gamepads[iPad] = iState;
 }
 
+auto Input::rumble(const std::size_t iPad, const float iStrong, const float iWeak, const uint32_t iDurationMs) -> bool {
+	const RumbleRequest request{.pad = iPad,
+								.strong = std::clamp(iStrong, 0.f, 1.f),
+								.weak = std::clamp(iWeak, 0.f, 1.f),
+								.durationMs = iDurationMs};
+	injection().lastRumble = request;
+	return m_instance && m_instance->rumble_impl(request);
+}
+
+auto Input::getLastRumble() -> std::optional<RumbleRequest> { return injection().lastRumble; }
+
+void Input::injectJoystick(const std::size_t iSlot, const JoystickState& iState) {
+	if (iSlot < g_JoystickCount)
+		injection().joysticks[iSlot] = iState;
+}
+
+void Input::injectTouch(const std::size_t iSlot, const math::vec2& iPosition) {
+	if (iSlot >= g_TouchCount)
+		return;
+	auto& slot = injection().touches[iSlot];
+	const auto origin = slot.has_value() && slot->active ? slot->origin : iPosition;
+	slot = TouchPoint{true, iPosition, origin};
+}
+
+void Input::injectTouchRelease(const std::size_t iSlot) {
+	if (iSlot < g_TouchCount)
+		injection().touches[iSlot].reset();
+}
+
 void Input::resetInjection() {
 	auto& inj = injection();
 	inj.held = {};
 	inj.cursor.reset();
 	inj.gamepads = {};
+	inj.joysticks = {};
+	inj.touches = {};
+	inj.lastRumble.reset();
 }
 
 }// namespace owl::input

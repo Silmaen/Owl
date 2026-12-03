@@ -21,10 +21,12 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <system_error>
 #include <utility>
 
 namespace owl::input {
@@ -45,12 +47,16 @@ constexpr std::array<std::pair<ResponseCurve, std::string_view>, 4> g_curveNames
 		{ResponseCurve::Custom, "custom"},
 }};
 
-constexpr std::array<std::pair<BindingSource, std::string_view>, 5> g_sourceKeys{{
+constexpr std::array<std::pair<BindingSource, std::string_view>, 9> g_sourceKeys{{
 		{BindingSource::Key, "key"},
 		{BindingSource::MouseButton, "mouse_button"},
 		{BindingSource::GamepadButton, "gamepad_button"},
 		{BindingSource::GamepadAxis, "gamepad_axis"},
 		{BindingSource::GamepadStick, "gamepad_stick"},
+		{BindingSource::JoystickButton, "joystick_button"},
+		{BindingSource::JoystickAxis, "joystick_axis"},
+		{BindingSource::TouchDrag, "touch_drag"},
+		{BindingSource::TouchHold, "touch_hold"},
 }};
 
 auto kindName(const ActionKind iKind) -> std::string_view {
@@ -68,7 +74,8 @@ auto kindName(const ActionKind iKind) -> std::string_view {
 auto differs(const float iA, const float iB) -> bool { return std::abs(iA - iB) > 1e-6f; }
 
 auto isShaped(const BindingSource iSource) -> bool {
-	return iSource == BindingSource::GamepadAxis || iSource == BindingSource::GamepadStick;
+	return iSource == BindingSource::GamepadAxis || iSource == BindingSource::GamepadStick ||
+		   iSource == BindingSource::JoystickAxis || iSource == BindingSource::TouchDrag;
 }
 
 auto sourceCodeName(const ActionBinding& iBinding) -> std::string {
@@ -83,6 +90,35 @@ auto sourceCodeName(const ActionBinding& iBinding) -> std::string {
 			return names::gamepadAxisName(static_cast<GamepadAxis>(iBinding.code));
 		case BindingSource::GamepadStick:
 			return iBinding.code == 0 ? "left" : "right";
+		case BindingSource::JoystickButton:
+		case BindingSource::JoystickAxis:
+		case BindingSource::TouchDrag:
+		case BindingSource::TouchHold:
+			return std::to_string(iBinding.code);
+	}
+	return {};
+}
+
+auto sourceLabel(const BindingSource iSource) -> std::string_view {
+	switch (iSource) {
+		case BindingSource::Key:
+			return "Key";
+		case BindingSource::MouseButton:
+			return "Mouse";
+		case BindingSource::GamepadButton:
+			return "Pad";
+		case BindingSource::GamepadAxis:
+			return "Pad axis";
+		case BindingSource::GamepadStick:
+			return "Stick";
+		case BindingSource::JoystickButton:
+			return "Joystick button";
+		case BindingSource::JoystickAxis:
+			return "Joystick axis";
+		case BindingSource::TouchDrag:
+			return "Touch drag";
+		case BindingSource::TouchHold:
+			return "Touch";
 	}
 	return {};
 }
@@ -113,6 +149,14 @@ void emitBinding(YAML::Emitter& ioOut, const ActionBinding& iBinding) {
 			ioOut << YAML::Key << "exponent" << YAML::Value << iBinding.response.exponent;
 	}
 	ioOut << YAML::EndMap;
+}
+
+auto parseIndex(const std::string& iText, const std::size_t iCount) -> std::optional<uint16_t> {
+	std::size_t value = 0;
+	const auto [end, error] = std::from_chars(iText.data(), iText.data() + iText.size(), value);
+	if (error != std::errc{} || end != iText.data() + iText.size() || value >= iCount)
+		return std::nullopt;
+	return static_cast<uint16_t>(value);
 }
 
 auto parseSource(const YAML::Node& iNode, ActionBinding& oBinding) -> std::string {
@@ -146,22 +190,33 @@ auto parseSource(const YAML::Node& iNode, ActionBinding& oBinding) -> std::strin
 				else if (text == "right" || text == "1")
 					code = 1;
 				break;
+			case BindingSource::JoystickButton:
+				code = parseIndex(text, g_JoystickButtonCount);
+				break;
+			case BindingSource::JoystickAxis:
+				code = parseIndex(text, g_JoystickAxisCount);
+				break;
+			case BindingSource::TouchDrag:
+			case BindingSource::TouchHold:
+				code = parseIndex(text, g_TouchCount);
+				break;
 		}
 		if (!code)
 			return std::format("unknown {} '{}'", key, text);
 		oBinding.code = *code;
 	}
 	return found ? std::string{}
-				 : "a binding has no source (key, mouse_button, gamepad_button, gamepad_axis or "
-				   "gamepad_stick)";
+				 : "a binding has no source (key, mouse_button, gamepad_button, gamepad_axis, "
+				   "gamepad_stick, joystick_button, joystick_axis, touch_drag or touch_hold)";
 }
 
 auto parseBinding(const YAML::Node& iNode, ActionBinding& oBinding) -> std::string {
 	if (!iNode.IsMap())
 		return "a binding is a map";
-	constexpr std::array<std::string_view, 12> known{"key",           "mouse_button", "gamepad_button", "gamepad_axis",
-													 "gamepad_stick", "pad",          "component",      "scale",
-													 "dead_zone",     "curve",        "exponent",       "description"};
+	constexpr std::array<std::string_view, 16> known{
+			"key",           "mouse_button", "gamepad_button", "gamepad_axis", "gamepad_stick", "joystick_button",
+			"joystick_axis", "touch_drag",   "touch_hold",     "pad",          "component",     "scale",
+			"dead_zone",     "curve",        "exponent",       "description"};
 	for (const auto& item: iNode) {
 		if (const auto key = item.first.as<std::string>(); std::ranges::find(known, key) == known.end())
 			return std::format("unknown binding entry '{}'", key);
@@ -388,6 +443,35 @@ auto ActionMap::indexOf(const std::string_view iName) const -> std::optional<std
 auto ActionMap::find(const std::string_view iName) const -> const ActionDefinition* {
 	const auto index = indexOf(iName);
 	return index ? &m_actions[*index] : nullptr;
+}
+
+auto describeBinding(const ActionBinding& iBinding) -> std::string {
+	return std::format("{} {}", sourceLabel(iBinding.source), sourceCodeName(iBinding));
+}
+
+auto ActionMap::rebind(const std::string_view iName, const std::size_t iIndex, const ActionBinding& iCaptured) -> bool {
+	const auto index = indexOf(iName);
+	if (!index) {
+		OWL_CORE_WARN("ActionMap: Cannot rebind the unknown action '{}'.", iName)
+		return false;
+	}
+	auto& bindings = m_actions[*index].bindings;
+	if (iIndex > bindings.size()) {
+		OWL_CORE_WARN("ActionMap: Action '{}' has no binding {}.", iName, iIndex)
+		return false;
+	}
+	if (iIndex == bindings.size()) {
+		bindings.push_back(iCaptured);
+		return true;
+	}
+	auto replacement = iCaptured;
+	const auto& old = bindings[iIndex];
+	replacement.scale = old.scale;
+	replacement.component = old.component;
+	if (isShaped(replacement.source) && isShaped(old.source))
+		replacement.response = old.response;
+	bindings[iIndex] = replacement;
+	return true;
 }
 
 auto ActionMap::setAction(const ActionDefinition& iAction) -> bool {

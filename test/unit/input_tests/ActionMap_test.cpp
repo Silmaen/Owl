@@ -355,3 +355,40 @@ TEST_F(ActionMapTest, FrameLooksActionsUpByName) {
 	actions.update(nullptr, frame);
 	EXPECT_FALSE(actions.isHeld("jump"));
 }
+
+TEST(ActionMap, DescribeBindingGivesAShortLabel) {
+	EXPECT_EQ(describeBinding({.source = BindingSource::Key, .code = key::W}), "Key W");
+	EXPECT_EQ(describeBinding({.source = BindingSource::MouseButton, .code = mouse::ButtonLeft}), "Mouse Left");
+	EXPECT_EQ(describeBinding({.source = BindingSource::GamepadButton, .code = gamepad::A}), "Pad A");
+	EXPECT_EQ(describeBinding({.source = BindingSource::GamepadStick, .code = 1}), "Stick right");
+}
+
+TEST(ActionMap, RebindReplacesTheInputAndKeepsTheShape) {
+	ActionMap map;
+	ActionDefinition move{.name = "walk", .kind = ActionKind::Axis, .bindings = {}};
+	move.bindings.push_back({.source = BindingSource::Key, .code = key::D, .scale = -1.f});
+	move.bindings.push_back(
+			{.source = BindingSource::GamepadAxis, .code = gamepad::LeftX, .response = {.deadZone = 0.3f}});
+	ASSERT_TRUE(map.setAction(move));
+
+	ASSERT_TRUE(map.rebind("walk", 0, {.source = BindingSource::Key, .code = key::Q}));
+	const auto* walk = map.find("walk");
+	ASSERT_NE(walk, nullptr);
+	EXPECT_EQ(walk->bindings[0].code, key::Q);
+	EXPECT_FLOAT_EQ(walk->bindings[0].scale, -1.f);
+
+	ASSERT_TRUE(map.rebind("walk", 1, {.source = BindingSource::GamepadAxis, .code = gamepad::RightX}));
+	EXPECT_EQ(map.find("walk")->bindings[1].code, gamepad::RightX);
+	EXPECT_FLOAT_EQ(map.find("walk")->bindings[1].response.deadZone, 0.3f);
+}
+
+TEST(ActionMap, RebindAppendsPastTheLastAndRefusesTheRest) {
+	ActionMap map;
+	ActionDefinition jump{.name = "hop", .kind = ActionKind::Button, .bindings = {}};
+	jump.bindings.push_back({.source = BindingSource::Key, .code = key::Space});
+	ASSERT_TRUE(map.setAction(jump));
+	EXPECT_TRUE(map.rebind("hop", 1, {.source = BindingSource::GamepadButton, .code = gamepad::A}));
+	EXPECT_EQ(map.find("hop")->bindings.size(), 2u);
+	EXPECT_FALSE(map.rebind("hop", 3, {.source = BindingSource::Key, .code = key::E}));
+	EXPECT_FALSE(map.rebind("nothing", 0, {.source = BindingSource::Key, .code = key::E}));
+}

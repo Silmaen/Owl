@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Android: the log of each run is copied to `Download/Owl/Owl_<date>_<time>.log` (and the previous run, with the `FATAL: signal` and the call stack of a native crash, to `OwlPrevious_...log`), readable in the Files application without adb; the log level is Debug there ([Building](building.md#android-build)).
+- Touch screen: ten fingers in `InputState::touches` (Android fills them, `Input::injectTouch` drives them anywhere), `input::evaluateGesture` for the pinch and the two-finger pan, Lua `input.get_touch_count` / `get_touch` / `is_touch_active` / `is_touch_just_pressed` / `get_pinch` / `get_pan` ([Windowing and input](design/windowing-input.md#input-touch)).
+- Two fingers zoom and move `CameraEditor` and `CameraOrthoController`; the Engine Demo isometric town zooms by pinching (`iso_town_pinch.owltest`).
+- The HUD under a finger has no hover without a finger down and reaches a widget within 48 pixels of its bounds.
+- Action bindings `touch_drag` (virtual stick) and `touch_hold` (finger down); Lunar Lander tilts by dragging.
+- Raw joysticks: `InputState::joysticks` (8 slots, 16 axes, 32 buttons), bindings `joystick_axis` and `joystick_button`, Lua `input.get_joystick_axis` / `is_joystick_button_pressed` / `is_joystick_connected`, scenario `joystick:` ([Events and Input](event_input.md)).
+- `Input::rumble` and Lua `input.rumble`: a haptic pulse on Android, recorded on every back-end for tests.
+- Rebinding by the player: `ActionMap::rebind`, `EngineContext::beginRebind` saving the player's bindings file, Lua `input.start_rebind` / `get_binding_label` / `reset_bindings`, and a controls row in the Engine Demo settings menu ([Events and Input](event_input.md#actions)).
 - A desktop Linux game export writes a portable `<game>.tar.gz` beside the folder, a deterministic POSIX `ustar` built in C++ (zlib) from any host, shipped by both Pack Game and `OwlNest --export` (`nest::packaging::writeTarGz`) ([Game export](design/game-export.md#game-export-targets)).
 - A Linux export also writes `<game>-<arch>.AppImage`: a type 2 AppImage on the FUSE-free `OwlAppImageRuntime` of Owl (shipped in every Linux runner archive) followed by a zstd SquashFS image written in C++ and read back by 7-Zip, started from any desktop, any architecture ([Projects](editor_projects.md#editor-projects-distributables)).
 - Android App Bundle for Google Play: **Also write the App Bundle (.aab)** in Pack Game and `OwlNest --export --aab`, written in C++ without a JDK (manifest and resources in the aapt2 protocol buffer form, JAR signature) and accepted by bundletool ([Projects](editor_projects.md#editor-projects-distributables)).
@@ -98,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `BindingCapture`, the "press an input" capture of the action map editor, moves to the engine (`input::BindingCapture`) and also reads raw joysticks.
 - The Lua time budget counts the processor time of the script's thread, a call blocked in the engine being cut after four budgets: a loaded machine no longer interrupts a script that waited for a processor ([Scripting](scripting.md)).
 - The package jobs no longer run the tests the build jobs already run on the same preset.
 - The `.tar.gz` of an export is compressed at zlib level 6, four times faster than level 9 for an archive 0.5 % bigger.
@@ -135,6 +144,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A baked shader of a game is accepted by a runner built with another standard library: the `.hash` beside it is FNV-1a 64 instead of `std::hash`, which differs between libstdc++ and libc++ (an Android game found none of its baked shaders and drew nothing, as the runner has no shader compiler).
+- An Android game draws upright in the orientation of its window: the swapchain has an identity pre-transform and the logical extent, and the window size follows the configuration, so the picture is no longer stretched and the touches hit the widgets.
+- The Android crash log lets the system end the process after writing the signal; it looped on the fault before.
+- The Network, Extensions, Script Debug and Project Settings panels no longer unbalance the ImGui id stack (`PushID` / `PopID` mismatch reported by ImGui); a test per panel watches the ImGui error callback.
 - The Linux Owl Nest package carries its third-party shared libraries again: `importSharedLibs` reads them from the `RPATH` of the binary instead of the configuration's prefix paths, and its `ldd` check fails on a library still loaded from the package cache, so a package that would not start elsewhere no longer builds.
 - `PackageRunner` finds the runner again after `Package`: the CPack step restores the working directory (it left it in the build tree), so the game-runner archive of every target is written on the default branch.
 - The isometric-zoom script test links on Windows GCC: it compares against copies of `IsometricCamera::minZoomLevel` / `maxZoomLevel`, since MinGW does not export the `static constexpr` members of an `OWL_API` class.

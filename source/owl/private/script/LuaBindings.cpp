@@ -1017,6 +1017,152 @@ auto luaInputGetGamepadStick(lua_State* iState) -> int {
 	return 2;
 }
 
+auto luaInputGetActionNames(lua_State* iState) -> int {
+	const auto* context = contextOf(iState);
+	const auto map = context != nullptr ? context->getActionMap() : input::ActionMap::getDefault();
+	const auto& actions = map->getActions();
+	lua_createtable(iState, static_cast<int>(actions.size()), 0);
+	int index = 0;
+	for (const auto& action: actions) {
+		lua_pushlstring(iState, action.name.data(), action.name.size());
+		lua_rawseti(iState, -2, ++index);
+	}
+	return 1;
+}
+
+auto luaInputGetBindingCount(lua_State* iState) -> int {
+	const auto* context = contextOf(iState);
+	const auto map = context != nullptr ? context->getActionMap() : input::ActionMap::getDefault();
+	const auto* action = map->find(luaL_checkstring(iState, 1));
+	pushInteger(iState, action != nullptr ? static_cast<int64_t>(action->bindings.size()) : 0);
+	return 1;
+}
+
+auto luaInputGetBindingLabel(lua_State* iState) -> int {
+	const auto* context = contextOf(iState);
+	const auto map = context != nullptr ? context->getActionMap() : input::ActionMap::getDefault();
+	const auto* action = map->find(luaL_checkstring(iState, 1));
+	const auto index = checkInteger(iState, 2);
+	const auto label = action != nullptr && index >= 1 && index <= static_cast<int64_t>(action->bindings.size())
+							   ? input::describeBinding(action->bindings[static_cast<std::size_t>(index - 1)])
+							   : std::string{};
+	lua_pushlstring(iState, label.data(), label.size());
+	return 1;
+}
+
+auto luaInputStartRebind(lua_State* iState) -> int {
+	auto* context = contextOf(iState);
+	const std::string action = luaL_checkstring(iState, 1);
+	const auto index = checkInteger(iState, 2);
+	const bool started = context != nullptr && index >= 1 &&
+						 context->beginRebind(action, static_cast<std::size_t>(index - 1), inputStateOf(iState));
+	lua_pushboolean(iState, started ? 1 : 0);
+	return 1;
+}
+
+auto luaInputCancelRebind(lua_State* iState) -> int {
+	if (auto* context = contextOf(iState); context != nullptr)
+		context->cancelRebind();
+	return 0;
+}
+
+auto luaInputIsRebinding(lua_State* iState) -> int {
+	const auto* context = contextOf(iState);
+	lua_pushboolean(iState, context != nullptr && context->isRebinding() ? 1 : 0);
+	return 1;
+}
+
+auto luaInputResetBindings(lua_State* iState) -> int {
+	if (auto* context = contextOf(iState); context != nullptr)
+		context->resetBindings();
+	return 0;
+}
+
+auto luaInputRumble(lua_State* iState) -> int {
+	const auto pad = checkGamepadSlot(iState, 1);
+	const auto strong = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto weak = static_cast<float>(luaL_optnumber(iState, 3, static_cast<lua_Number>(strong)));
+	const auto duration = std::max<int64_t>(0, luaL_optinteger(iState, 4, 200));
+	lua_pushboolean(iState, input::Input::rumble(pad, strong, weak, static_cast<uint32_t>(duration)) ? 1 : 0);
+	return 1;
+}
+
+auto checkJoystickSlot(lua_State* iState, const int iIndex) -> std::size_t {
+	const auto slot = checkInteger(iState, iIndex);
+	return slot < 0 ? input::g_JoystickCount : static_cast<std::size_t>(slot);
+}
+
+auto luaInputIsJoystickConnected(lua_State* iState) -> int {
+	lua_pushboolean(iState, inputStateOf(iState).getJoystick(checkJoystickSlot(iState, 1)).connected ? 1 : 0);
+	return 1;
+}
+
+auto luaInputGetJoystickAxis(lua_State* iState) -> int {
+	const auto slot = checkJoystickSlot(iState, 1);
+	const auto axis = checkInteger(iState, 2);
+	const auto value = axis < 0 ? 0.f : inputStateOf(iState).getJoystick(slot).getAxis(static_cast<std::size_t>(axis));
+	lua_pushnumber(iState, static_cast<lua_Number>(value));
+	return 1;
+}
+
+auto luaInputIsJoystickButtonPressed(lua_State* iState) -> int {
+	const auto slot = checkJoystickSlot(iState, 1);
+	const auto button = checkInteger(iState, 2);
+	lua_pushboolean(iState, button >= 0 && inputStateOf(iState).getJoystick(slot).isButtonPressed(
+												   static_cast<std::size_t>(button))
+									? 1
+									: 0);
+	return 1;
+}
+
+auto checkTouchSlot(lua_State* iState, const int iIndex) -> std::size_t {
+	const auto slot = checkInteger(iState, iIndex);
+	return slot < 0 ? input::g_TouchCount : static_cast<std::size_t>(slot);
+}
+
+auto luaInputGetTouchCount(lua_State* iState) -> int {
+	pushInteger(iState, static_cast<int64_t>(input::countTouches(inputStateOf(iState).touches)));
+	return 1;
+}
+
+auto luaInputIsTouchActive(lua_State* iState) -> int {
+	const auto slot = checkTouchSlot(iState, 1);
+	lua_pushboolean(iState, slot < input::g_TouchCount && inputStateOf(iState).touches[slot].active ? 1 : 0);
+	return 1;
+}
+
+template<bool (input::InputFrame::*Edge)(std::size_t) const>
+auto luaInputTouchEdge(lua_State* iState) -> int {
+	const auto slot = checkTouchSlot(iState, 1);
+	const auto* frame = inputFrameOf(iState);
+	lua_pushboolean(iState, frame != nullptr && (frame->*Edge)(slot) ? 1 : 0);
+	return 1;
+}
+
+auto luaInputGetTouch(lua_State* iState) -> int {
+	const auto slot = checkTouchSlot(iState, 1);
+	const auto position = slot < input::g_TouchCount && inputStateOf(iState).touches[slot].active
+								  ? inputStateOf(iState).touches[slot].position
+								  : math::vec2{0.f, 0.f};
+	lua_pushnumber(iState, static_cast<lua_Number>(position.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(position.y()));
+	return 2;
+}
+
+auto luaInputGetPinch(lua_State* iState) -> int {
+	const auto* frame = inputFrameOf(iState);
+	lua_pushnumber(iState, frame != nullptr ? static_cast<lua_Number>(frame->getGesture().pinch) : 1.0);
+	return 1;
+}
+
+auto luaInputGetPan(lua_State* iState) -> int {
+	const auto* frame = inputFrameOf(iState);
+	const auto pan = frame != nullptr ? frame->getGesture().pan : math::vec2{0.f, 0.f};
+	lua_pushnumber(iState, static_cast<lua_Number>(pan.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(pan.y()));
+	return 2;
+}
+
 auto luaSoundPlay(lua_State* iState) -> int {
 	const auto assetPath = data::assets::toAssetPath(luaL_checkstring(iState, 1));
 	if (sound::SoundSystem::getState() != sound::SoundSystem::State::Running) {
@@ -4941,6 +5087,61 @@ auto declareBindings() -> std::vector<LuaBinding> {
 		{.table = "input", .name = "get_gamepad_stick", .function = guarded<luaInputGetGamepadStick>,
 		 .description = "Gamepad stick (0 = left, 1 = right) through a radial dead zone (0.15 by default), y down.",
 		 .params = {{"pad", Integer}, {"stick", Integer}, {"dead_zone", Number, true}},
+		 .returns = {{"x", Number}, {"y", Number}}},
+		{.table = "input", .name = "get_action_names", .function = guarded<luaInputGetActionNames>,
+		 .description = "Names of the actions of the game's input map.", .returns = {{"names", Table}}},
+		{.table = "input", .name = "get_binding_count", .function = guarded<luaInputGetBindingCount>,
+		 .description = "Number of inputs bound to an action.", .params = {{"action", String}},
+		 .returns = {{"count", Integer}}},
+		{.table = "input", .name = "get_binding_label", .function = guarded<luaInputGetBindingLabel>,
+		 .description = "Readable label of the input bound to an action (`Key W`, `Pad A`), empty past the last one.",
+		 .params = {{"action", String}, {"index", Integer}}, .returns = {{"label", String}}},
+		{.table = "input", .name = "start_rebind", .function = guarded<luaInputStartRebind>,
+		 .description = "Bind the next input of the player to an action: `index` (from 1) replaces that binding, one "
+						"past the last adds one; Escape cancels. The change is kept in the player's bindings file.",
+		 .params = {{"action", String}, {"index", Integer}}, .returns = {{"started", Boolean}}},
+		{.table = "input", .name = "cancel_rebind", .function = guarded<luaInputCancelRebind>,
+		 .description = "Stop waiting for the input of a rebinding."},
+		{.table = "input", .name = "is_rebinding", .function = guarded<luaInputIsRebinding>,
+		 .description = "Whether the next input is awaited to rebind an action.", .returns = {{"waiting", Boolean}}},
+		{.table = "input", .name = "reset_bindings", .function = guarded<luaInputResetBindings>,
+		 .description = "Give back the bindings of the game and forget the player's changes."},
+		{.table = "input", .name = "rumble", .function = guarded<luaInputRumble>,
+		 .description = "Vibrate a gamepad, or give a haptic pulse on a phone: strengths in [0, 1], duration in "
+						"milliseconds (200 by default). False when the device cannot vibrate (GLFW has no "
+						"vibration API: a desktop gamepad does not).",
+		 .params = {{"pad", Integer}, {"strong", Number}, {"weak", Number, true}, {"duration_ms", Integer, true}},
+		 .returns = {{"vibrated", Boolean}}},
+		{.table = "input", .name = "is_joystick_connected", .function = guarded<luaInputIsJoystickConnected>,
+		 .description = "Whether a raw joystick, throttle or pedal set is plugged in a slot (0 to 7).",
+		 .params = {{"slot", Integer}}, .returns = {{"connected", Boolean}}},
+		{.table = "input", .name = "get_joystick_axis", .function = guarded<luaInputGetJoystickAxis>,
+		 .description = "Raw value in [-1, 1] of an axis (0 to 15) of a joystick, whatever its mapping.",
+		 .params = {{"slot", Integer}, {"axis", Integer}}, .returns = {{"value", Number}}},
+		{.table = "input", .name = "is_joystick_button_pressed", .function = guarded<luaInputIsJoystickButtonPressed>,
+		 .description = "Whether a button (0 to 31) of a raw joystick is held.",
+		 .params = {{"slot", Integer}, {"button", Integer}}, .returns = {{"pressed", Boolean}}},
+		{.table = "input", .name = "get_touch_count", .function = guarded<luaInputGetTouchCount>,
+		 .description = "Number of fingers on the touch screen.", .returns = {{"count", Integer}}},
+		{.table = "input", .name = "is_touch_active", .function = guarded<luaInputIsTouchActive>,
+		 .description = "Whether a finger is on the touch screen in a slot (0 to 9).",
+		 .params = {{"slot", Integer}}, .returns = {{"active", Boolean}}},
+		{.table = "input", .name = "is_touch_just_pressed",
+		 .function = guarded<luaInputTouchEdge<&input::InputFrame::isTouchJustPressed>>,
+		 .description = "Whether a finger went down since the previous tick or frame.",
+		 .params = {{"slot", Integer}}, .returns = {{"pressed", Boolean}}},
+		{.table = "input", .name = "is_touch_just_released",
+		 .function = guarded<luaInputTouchEdge<&input::InputFrame::isTouchJustReleased>>,
+		 .description = "Whether a finger went up since the previous tick or frame.",
+		 .params = {{"slot", Integer}}, .returns = {{"released", Boolean}}},
+		{.table = "input", .name = "get_touch", .function = guarded<luaInputGetTouch>,
+		 .description = "Position in pixels of the finger of a slot, (0, 0) when none.",
+		 .params = {{"slot", Integer}}, .returns = {{"x", Number}, {"y", Number}}},
+		{.table = "input", .name = "get_pinch", .function = guarded<luaInputGetPinch>,
+		 .description = "Two-finger pinch since the previous tick or frame: above 1 spreads, below 1 pinches, 1 at rest.",
+		 .returns = {{"scale", Number}}},
+		{.table = "input", .name = "get_pan", .function = guarded<luaInputGetPan>,
+		 .description = "Motion in pixels of the middle of two fingers since the previous tick or frame.",
 		 .returns = {{"x", Number}, {"y", Number}}},
 		{.table = "sound", .name = "play", .function = blocking<luaSoundPlay>,
 		 .description = "Play a sound asset (loaded on first use); an invalid handle when sound is off or missing.",

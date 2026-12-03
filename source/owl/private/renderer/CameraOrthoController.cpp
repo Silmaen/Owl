@@ -10,6 +10,9 @@
 #include "input/Input.h"
 #include "renderer/CameraOrthoController.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace owl::renderer {
 
 namespace {
@@ -28,6 +31,7 @@ CameraOrthoController::CameraOrthoController(const float iAspectRatio, const boo
 void CameraOrthoController::onUpdate(const core::Timestep& iTimeStep) {
 	OWL_PROFILE_FUNCTION()
 
+	onGesture(input::Input::getGesture());
 	const auto delta = iTimeStep.getSeconds();
 	const auto angle = static_cast<double>(math::radians(m_cameraRotation));
 	if (input::Input::isKeyPressed(input::key::A)) {
@@ -85,7 +89,25 @@ auto CameraOrthoController::onWindowResized(const event::WindowResizeEvent& iEve
 	return false;
 }
 
+void CameraOrthoController::onGesture(const input::GestureState& iGesture) {
+	if (!iGesture.active)
+		return;
+	if (iGesture.pinch > 1e-3f)
+		m_zoomLevel = std::max(m_zoomLevel / iGesture.pinch, g_ZoomScroll);
+	if (m_viewportHeight > 0.f) {
+		const float worldPerPixel = 2.f * m_zoomLevel / m_viewportHeight;
+		const auto angle = static_cast<double>(math::radians(m_cameraRotation));
+		const float dx = -iGesture.pan.x() * worldPerPixel;
+		const float dy = iGesture.pan.y() * worldPerPixel;
+		m_cameraPosition.x() += dx * static_cast<float>(std::cos(angle)) + dy * static_cast<float>(std::sin(angle));
+		m_cameraPosition.y() += dx * static_cast<float>(std::sin(angle)) + dy * static_cast<float>(std::cos(angle));
+	}
+	m_camera.setPosition(m_cameraPosition);
+	m_camera.setProjection(-m_aspectRatio * m_zoomLevel, m_aspectRatio * m_zoomLevel, -m_zoomLevel, m_zoomLevel);
+}
+
 void CameraOrthoController::onResize(const math::vec2ui& iSize) {
+	m_viewportHeight = static_cast<float>(iSize.y());
 	m_aspectRatio = iSize.ratio();
 	m_camera.setProjection(-m_aspectRatio * m_zoomLevel, m_aspectRatio * m_zoomLevel, -m_zoomLevel, m_zoomLevel);
 }

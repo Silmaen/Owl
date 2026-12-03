@@ -10,6 +10,8 @@
 
 #include <input/ActionMap.h>
 #include <input/Gamepad.h>
+#include <input/Joystick.h>
+#include <input/Touch.h>
 #include <math/vectors.h>
 
 #include <cstddef>
@@ -29,6 +31,28 @@ struct HeldGamepad {
 	std::size_t pad{0};
 	/// Injected state: connected, buttons held, axis values.
 	input::GamepadState state;
+};
+
+/**
+ * @brief
+ *  Raw joystick state held by a scenario step or a bounded play.
+ */
+struct HeldJoystick {
+	/// Joystick slot.
+	std::size_t slot{0};
+	/// Injected state: connected, buttons held, axis values.
+	input::JoystickState state;
+};
+
+/**
+ * @brief
+ *  One finger held by a scenario step or a bounded play.
+ */
+struct HeldTouch {
+	/// Touch slot (0 to 9).
+	std::size_t slot{0};
+	/// Position in the window, in pixels.
+	math::vec2 position{0.f, 0.f};
 };
 
 /**
@@ -53,6 +77,10 @@ struct HeldInput {
 	std::vector<uint8_t> mouseButtons{};// NOLINT(readability-redundant-member-init) callers may omit it
 	/// Gamepad held, if any.
 	std::optional<HeldGamepad> gamepad{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Raw joystick held, if any.
+	std::optional<HeldJoystick> joystick{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Fingers held.
+	std::vector<HeldTouch> touches{};// NOLINT(readability-redundant-member-init) callers may omit it
 };
 
 /**

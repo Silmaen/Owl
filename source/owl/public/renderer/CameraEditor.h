@@ -12,6 +12,7 @@
 #include "core/Timestep.h"
 #include "event/Event.h"
 #include "event/MouseEvent.h"
+#include "input/Touch.h"
 
 #include <cstdint>
 #include <utility>
@@ -229,6 +230,13 @@ public:
 	 * @param[in,out] ioEvent The event to treat.
 	 */
 	void onEvent(event::Event& ioEvent);
+
+	/**
+	 * @brief
+	 *  Zoom and pan with a two-finger gesture: the pinch scales the distance, the pan moves the view with the fingers.
+	 * @param[in] iGesture The gesture of the frame.
+	 */
+	void onGesture(const input::GestureState& iGesture);
 
 	/**
 	 * @brief

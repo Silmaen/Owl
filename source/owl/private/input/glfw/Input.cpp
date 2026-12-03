@@ -47,6 +47,21 @@ auto readGamepad(const int iJoystick) -> GamepadState {
 	return state;
 }
 
+auto readJoystick(const int iJoystick) -> JoystickState {
+	if (glfwJoystickPresent(iJoystick) != GLFW_TRUE)
+		return {};
+	JoystickState state;
+	state.connected = true;
+	int axisCount = 0;
+	if (const float* axes = glfwGetJoystickAxes(iJoystick, &axisCount); axes != nullptr)
+		for (int axis = 0; axis < axisCount; ++axis) state.setAxis(static_cast<std::size_t>(axis), axes[axis]);
+	int buttonCount = 0;
+	if (const unsigned char* buttons = glfwGetJoystickButtons(iJoystick, &buttonCount); buttons != nullptr)
+		for (int button = 0; button < buttonCount; ++button)
+			state.setButton(static_cast<std::size_t>(button), buttons[button] == GLFW_PRESS);
+	return state;
+}
+
 }// namespace
 
 auto Input::isKeyPressed_impl(const KeyCode iKeycode) -> bool {
@@ -89,6 +104,8 @@ void Input::readDevices_impl(InputState& oState) {
 	glfwGetCursorPos(window, &xPos, &yPos);
 	oState.cursor = {static_cast<float>(xPos), static_cast<float>(yPos)};
 	for (std::size_t pad = 0; pad < g_GamepadCount; ++pad) oState.gamepads[pad] = readGamepad(static_cast<int>(pad));
+	for (std::size_t slot = 0; slot < g_JoystickCount; ++slot)
+		oState.joysticks[slot] = readJoystick(static_cast<int>(slot));
 }
 
 auto Input::getGamepadState_impl(const std::size_t iPad) -> GamepadState {

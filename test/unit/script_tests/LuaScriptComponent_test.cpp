@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <input/Input.h>
 #include <scene/Entity.h>
@@ -467,6 +468,156 @@ TEST(LuaScriptComponent, gamepadBindingsReadTheInjectedPad) {
 	EXPECT_EQ(comp.instance->getPropertyInt("presses").value_or(0), 1);
 	EXPECT_EQ(comp.instance->getPropertyInt("releases").value_or(0), 1);
 	EXPECT_FALSE(comp.instance->getPropertyBool("held").value_or(true));
+	scn->onEndRuntime();
+
+	input::Input::invalidate();
+	std::filesystem::remove_all(dir);
+	core::Log::invalidate();
+}
+
+TEST(LuaScriptComponent, touchBindingsReadTheInjectedFingers) {
+	core::Log::init(core::Log::Level::Off);
+	input::Input::init(window::Type::Null);
+	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_touch";
+	std::filesystem::remove_all(dir);
+	const auto path = writeTempScript(
+			dir, "touch.lua",
+			"count = 0\n"
+			"active = false\n"
+			"presses = 0\n"
+			"tx = 0\n"
+			"ty = 0\n"
+			"pinch = 0\n"
+			"pan_x = 0\n"
+			"function on_update(dt)\n"
+			"  count = input.get_touch_count()\n"
+			"  active = input.is_touch_active(0) and not input.is_touch_active(99) and not input.is_touch_active(-1)\n"
+			"  if input.is_touch_just_pressed(0) then presses = presses + 1 end\n"
+			"  tx, ty = input.get_touch(1)\n"
+			"  pinch = input.get_pinch()\n"
+			"  pan_x, _ = input.get_pan()\n"
+			"end\n");
+	auto scn = mkShared<Scene>();
+	auto entity = scn->createEntity("TouchEntity");
+	entity.addComponent<component::LuaScript>().scriptPath = path.string();
+	scn->onStartRuntime();
+	const auto& comp = entity.getComponent<component::LuaScript>();
+	ASSERT_TRUE(comp.instance && comp.instance->isValid());
+
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::milliseconds(16));
+	input::Input::injectTouch(0, {0.f, 0.f});
+	input::Input::injectTouch(1, {10.f, 0.f});
+	scn->onUpdateRuntime(ts, false);
+	EXPECT_EQ(comp.instance->getPropertyInt("count").value_or(0), 2);
+	EXPECT_TRUE(comp.instance->getPropertyBool("active").value_or(false));
+	EXPECT_EQ(comp.instance->getPropertyInt("presses").value_or(0), 1);
+	EXPECT_NEAR(comp.instance->getPropertyFloat("tx").value_or(0.f), 10.f, 1e-5f);
+	input::Input::injectTouch(0, {-5.f, 0.f});
+	input::Input::injectTouch(1, {15.f, 0.f});
+	input::Input::beginFrame();
+	scn->onUpdateRuntime(ts, false);
+	EXPECT_NEAR(comp.instance->getPropertyFloat("pinch").value_or(0.f), 2.f, 1e-5f);
+	scn->onEndRuntime();
+
+	input::Input::invalidate();
+	std::filesystem::remove_all(dir);
+	core::Log::invalidate();
+}
+
+TEST(LuaScriptComponent, rebindBindingsCaptureTheNextKey) {
+	core::Log::init(core::Log::Level::Off);
+	input::Input::init(window::Type::Null);
+	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_rebind";
+	std::filesystem::remove_all(dir);
+	const auto path = writeTempScript(dir, "rebind.lua",
+									  "names = 0\n"
+									  "count = 0\n"
+									  "label = ''\n"
+									  "started = false\n"
+									  "waiting = false\n"
+									  "function on_update(dt)\n"
+									  "  names = #input.get_action_names()\n"
+									  "  count = input.get_binding_count('jump')\n"
+									  "  label = input.get_binding_label('jump', 1)\n"
+									  "  waiting = input.is_rebinding()\n"
+									  "  if not started and not input.start_rebind('nothing', 1) then started = "
+									  "input.start_rebind('jump', 1) end\n"
+									  "end\n");
+	app::EngineContext context;
+	auto scn = mkShared<Scene>();
+	scn->setEngineContext(&context);
+	auto entity = scn->createEntity("RebindEntity");
+	entity.addComponent<component::LuaScript>().scriptPath = path.string();
+	scn->onStartRuntime();
+	const auto& comp = entity.getComponent<component::LuaScript>();
+	ASSERT_TRUE(comp.instance && comp.instance->isValid());
+
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::milliseconds(16));
+	scn->onUpdateRuntime(ts, false);
+	EXPECT_GT(comp.instance->getPropertyInt("names").value_or(0), 0);
+	EXPECT_GT(comp.instance->getPropertyInt("count").value_or(0), 0);
+	EXPECT_FALSE(comp.instance->getPropertyString("label").value_or("").empty());
+	EXPECT_TRUE(context.isRebinding());
+	input::Input::injectKey(input::key::J);
+	scn->onUpdateRuntime(ts, false);
+	EXPECT_FALSE(context.isRebinding());
+	EXPECT_EQ(context.getActionMap()->find("jump")->bindings[0].code, input::key::J);
+	scn->onUpdateRuntime(ts, false);
+	EXPECT_EQ(comp.instance->getPropertyString("label").value_or(""), "Key J");
+	scn->onEndRuntime();
+
+	input::Input::invalidate();
+	std::filesystem::remove_all(dir);
+	core::Log::invalidate();
+}
+
+TEST(LuaScriptComponent, joystickAndRumbleBindings) {
+	core::Log::init(core::Log::Level::Off);
+	input::Input::init(window::Type::Null);
+	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_joystick";
+	std::filesystem::remove_all(dir);
+	const auto path = writeTempScript(
+			dir, "joystick.lua",
+			"connected = false\n"
+			"absent = true\n"
+			"throttle = 0\n"
+			"fire = false\n"
+			"vibrated = true\n"
+			"function on_update(dt)\n"
+			"  connected = input.is_joystick_connected(2)\n"
+			"  absent = not input.is_joystick_connected(0) and not input.is_joystick_connected(99)\n"
+			"  throttle = input.get_joystick_axis(2, 12) + input.get_joystick_axis(2, 99) + input.get_joystick_axis(2, "
+			"-1)\n"
+			"  fire = input.is_joystick_button_pressed(2, 4) and not input.is_joystick_button_pressed(2, 99)\n"
+			"  vibrated = input.rumble(0, 0.5)\n"
+			"end\n");
+	auto scn = mkShared<Scene>();
+	auto entity = scn->createEntity("JoystickEntity");
+	entity.addComponent<component::LuaScript>().scriptPath = path.string();
+	scn->onStartRuntime();
+	const auto& comp = entity.getComponent<component::LuaScript>();
+	ASSERT_TRUE(comp.instance && comp.instance->isValid());
+
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::milliseconds(16));
+	input::JoystickState joystick;
+	joystick.connected = true;
+	joystick.setAxis(12, 0.5f);
+	joystick.setButton(4, true);
+	input::Input::injectJoystick(2, joystick);
+	scn->onUpdateRuntime(ts, false);
+	EXPECT_TRUE(comp.instance->getPropertyBool("connected").value_or(false));
+	EXPECT_TRUE(comp.instance->getPropertyBool("absent").value_or(false));
+	EXPECT_NEAR(comp.instance->getPropertyFloat("throttle").value_or(0.f), 0.5f, 1e-5f);
+	EXPECT_TRUE(comp.instance->getPropertyBool("fire").value_or(false));
+	EXPECT_FALSE(comp.instance->getPropertyBool("vibrated").value_or(true));
+	const auto rumble = input::Input::getLastRumble();
+	ASSERT_TRUE(rumble.has_value());
+	EXPECT_FLOAT_EQ(rumble->strong, 0.5f);
+	EXPECT_FLOAT_EQ(rumble->weak, 0.5f);
+	EXPECT_EQ(rumble->durationMs, 200u);
 	scn->onEndRuntime();
 
 	input::Input::invalidate();

@@ -225,20 +225,41 @@ flowchart LR
 - **Doors and pushwalls** carry `interactionAction` (a button action name, empty to disable) instead of a key code;
   an `interactionKey: 0` read from a file disables the built-in path.
 
-## Gamepad improvements (planned)
+## Raw joysticks, vibration and rebinding {#input-gamepad-extras}
 
-- Controller remapping UI, on the HUD widgets and the action map
-- Haptic feedback / vibration API (GLFW has none: to study)
-- Joysticks and throttles: raw GLFW joystick axes and buttons (`glfwGetJoystickAxes`) bound in the action map, beyond
-  the six axes of a gamepad
+- **Raw joysticks**: `InputState::joysticks` (8 slots, 16 axes, 32 buttons) read with `glfwGetJoystickAxes` and
+  `glfwGetJoystickButtons` for every plugged device, mapped or not, so a throttle or a flight stick has all its axes.
+  Actions bind them with `joystick_axis` and `joystick_button`; scenarios hold them with `joystick:`.
+- **Vibration**: `Input::rumble` records the request and asks the back-end. GLFW has no vibration API, so a desktop
+  gamepad does not vibrate; Android performs a haptic feedback of the window (`performHapticFeedback` over JNI, no
+  permission), a long press for a strong request and a key tap for a weak one.
+- **Rebinding**: `input::BindingCapture` (shared with the action map editor) waits for the next input,
+  `ActionMap::rebind` replaces a binding keeping its shape, `EngineContext` holds the wait and saves the player's map in
+  the game directory of the user directory; Lua `input.start_rebind` and friends drive it from a HUD.
 
-## Touch screen input (planned)
+## Touch screen input {#input-touch}
 
-Needed by the Web target and by touch screens (Raspberry Pi), where only keyboard and mouse work today.
+```mermaid
+flowchart LR
+    Android[Android motion events] --> State[InputState::touches]
+    Inject[injectTouch / injectTouchRelease] --> State
+    State --> Frames[frame and tick InputFrame]
+    Frames --> Gesture[evaluateGesture: pinch, pan]
+    Frames --> Actions[touch_drag, touch_hold bindings]
+    Gesture --> Cameras[CameraEditor, CameraOrthoController]
+    Gesture --> Lua[input.get_pinch, get_pan]
+```
 
-- Touch points as pointer events: a tap clicks, a drag moves, under GLFW (which reports touch as an emulated mouse at
-  best: to study, else a native path per platform)
-- Gestures: pinch to zoom and two-finger pan for the cameras (isometric, 2D, editor viewport)
-- HUD: buttons, sliders, lists and windows usable by touch (larger hit areas, no hover-only state)
-- Owl Nest usable on a touch screen for the common gestures (select, move, pan, zoom)
-- Scenario support: injected touch points in `.owltest` files, a scenario per gesture
+- **Points**: 10 `TouchPoint`s indexed by the pointer id (stable while the finger is down) with the position and the
+  origin of the drag. GLFW reports a touch screen as an emulated mouse, which is all a desktop needs; the Android window
+  fills every finger, and the first one also drives the cursor and the left button, so a tap clicks.
+- **Gestures**: `evaluateGesture(previous, current)` takes the two lowest fingers held in both samples and gives the
+  pinch ratio of their distance, the motion and the position of their middle. `Input::beginFrame` computes it once per
+  frame; the cameras and `input.get_pinch` / `get_pan` read it.
+- **HUD**: with a finger as the pointer, a widget has no hover without a finger down (the pointer is out of the screen
+  once the finger lifts) and an interactive widget is reached within 48 pixels of its bounds, the nearest centre
+  winning; exact hits keep priority.
+- **Actions**: `touch_drag` is a virtual stick (the drag since the finger went down, 100 pixels for a full
+  deflection) and `touch_hold` a button, so a game plays by touch with no script.
+- **Scenarios**: `touches: [[x, y], ...]` holds fingers, one scenario per gesture
+  (`iso_town_pinch.owltest`).

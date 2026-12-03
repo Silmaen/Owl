@@ -11,6 +11,7 @@
 #include "app/EngineContext.h"
 
 #include "data/assets/AssetSearchPaths.h"
+#include "input/KeyCodes.h"
 #include "network/GameSession.h"
 
 #include "renderer/MaterialLibrary.h"
@@ -22,9 +23,11 @@
 #include "scene/SettingsManager.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace owl::app {
@@ -69,6 +72,61 @@ auto EngineContext::loadActionMap(const std::filesystem::path& iProjectDirectory
 		return false;
 	setActionMap(*map);
 	return true;
+}
+
+void EngineContext::setUserBindingsFile(const std::filesystem::path& iFile) {
+	m_userBindingsFile = iFile;
+	if (iFile.empty() || !exists(iFile))
+		return;
+	if (auto map = input::ActionMap::loadFile(iFile))
+		m_actionMap = mkShared<const input::ActionMap>(map->withDefaults());
+	else
+		OWL_CORE_WARN("EngineContext: The player's bindings file '{}' is unreadable: {}.", iFile.string(), map.error())
+}
+
+auto EngineContext::beginRebind(const std::string& iAction, const std::size_t iBindingIndex,
+								const input::InputState& iBaseline) -> bool {
+	const auto* action = m_actionMap->find(iAction);
+	if (action == nullptr) {
+		OWL_CORE_WARN("EngineContext: Cannot rebind the unknown action '{}'.", iAction)
+		return false;
+	}
+	if (iBindingIndex > action->bindings.size()) {
+		OWL_CORE_WARN("EngineContext: Action '{}' has no binding {}.", iAction, iBindingIndex)
+		return false;
+	}
+	m_rebindAction = iAction;
+	m_rebindIndex = iBindingIndex;
+	m_rebindCapture.begin(iBaseline, action->kind);
+	return true;
+}
+
+auto EngineContext::updateRebind(const input::InputState& iState) -> bool {
+	if (!m_rebindCapture.isArmed())
+		return false;
+	if (iState.isKeyPressed(input::key::Escape)) {
+		m_rebindCapture.cancel();
+		return false;
+	}
+	const auto captured = m_rebindCapture.feed(iState);
+	if (!captured)
+		return false;
+	auto map = *m_actionMap;
+	if (!map.rebind(m_rebindAction, m_rebindIndex, *captured))
+		return false;
+	m_actionMap = mkShared<const input::ActionMap>(std::move(map));
+	if (!m_userBindingsFile.empty() && !m_actionMap->saveFile(m_userBindingsFile))
+		OWL_CORE_WARN("EngineContext: The player's bindings could not be saved in '{}'.", m_userBindingsFile.string())
+	return true;
+}
+
+void EngineContext::resetBindings() {
+	m_rebindCapture.cancel();
+	m_actionMap = m_baseActionMap;
+	if (m_userBindingsFile.empty())
+		return;
+	std::error_code errorCode;
+	std::filesystem::remove(m_userBindingsFile, errorCode);
 }
 
 void EngineContext::setLocalisation(data::localisation::Localisation iLocalisation) {

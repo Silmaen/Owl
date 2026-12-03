@@ -62,4 +62,4 @@ flowchart LR
 - `scene::Subtitles` keeps at most three lines, the same text renewed instead of repeated; `HudPass` draws them in
   Play, centred at the bottom of the screen over every canvas, the newest lowest, wrapped at 80 % of the width.
 
-Input remapping comes with the gamepad improvements ([Windowing and input](windowing-input.md)).
+A game lets its player rebind the actions ([Windowing and input](windowing-input.md#input-gamepad-extras)).

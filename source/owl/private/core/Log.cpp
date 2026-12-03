@@ -11,6 +11,9 @@
 #include "core/external/spdlog.h"
 #include "debug/LogSink.h"
 #include "platform/UserDirectory.h"
+#ifdef OWL_PLATFORM_ANDROID
+#include "platform/AndroidApp.h"
+#endif
 
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wweak-vtables")
@@ -28,17 +31,26 @@ OWL_DIAG_POP
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace owl::core {
 
 namespace {
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization)
 debug::LogBuffer g_logBuffer;
+
+// Warnings and above flush at once (a flush per line cost a disk write); an Android log is read after a crash: all.
+#ifdef OWL_PLATFORM_ANDROID
+constexpr auto g_flushLevel = spdlog::level::trace;
+#else
+constexpr auto g_flushLevel = spdlog::level::warn;
+#endif
 
 auto fromLevel(const Log::Level& iLevel) -> spdlog::level::level_enum {
 	switch (iLevel) {
@@ -136,7 +148,7 @@ auto Log::getDefaultLevel() -> Level {
 		std::fputs(std::format("Log: Unknown OWL_LOG_VERBOSITY '{}', the default level applies.\n", forced).c_str(),
 				   stderr);
 	}
-#ifdef OWL_DEBUG_BUILD
+#if defined(OWL_DEBUG_BUILD) || defined(OWL_PLATFORM_ANDROID)
 	return Level::Debug;
 #else
 	return Level::Info;
@@ -156,10 +168,20 @@ void Log::init(const Level& iLevel, const uint64_t iFrequency) {
 	logSinks.emplace_back(mkShared<spdlog::sinks::android_sink_mt>("Owl"));
 #endif
 	const auto logFile = platform::getUserDirectory() / "logs" / "Owl.log";
+#ifdef OWL_PLATFORM_ANDROID
+	const auto previousLog = logFile.parent_path() / "Owl.previous.log";
+	std::error_code renamed;
+	std::filesystem::rename(logFile, previousLog, renamed);
+#endif
 #ifdef SPDLOG_WCHAR_FILENAMES
 	logSinks.emplace_back(mkShared<spdlog::sinks::basic_file_sink_mt>(logFile.wstring(), true));
 #else
 	logSinks.emplace_back(mkShared<spdlog::sinks::basic_file_sink_mt>(logFile.string(), true));
+#endif
+
+#ifdef OWL_PLATFORM_ANDROID
+	platform::android::installCrashLog(logFile);
+	platform::android::startSharedLogExport(logFile, previousLog);
 #endif
 
 	logSinks.emplace_back(mkShared<EditorLogSink>(g_logBuffer));
@@ -179,14 +201,13 @@ void Log::init(const Level& iLevel, const uint64_t iFrequency) {
 
 void Log::setVerbosityLevel(const Level& iLevel) {
 	s_verbosity = iLevel;
-	// Synchronous flush only for warnings and above: flushing every shown message cost a disk write per log line.
 	if (g_CoreLogger) {
 		g_CoreLogger->set_level(fromLevel(s_verbosity));
-		g_CoreLogger->flush_on(spdlog::level::warn);
+		g_CoreLogger->flush_on(g_flushLevel);
 	}
 	if (g_ClientLogger) {
 		g_ClientLogger->set_level(fromLevel(s_verbosity));
-		g_ClientLogger->flush_on(spdlog::level::warn);
+		g_ClientLogger->flush_on(g_flushLevel);
 	}
 }
 

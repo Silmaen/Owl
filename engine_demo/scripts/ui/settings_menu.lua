@@ -3,7 +3,10 @@
 --               ui.set_text, ui.set_slider_value, ui.get_slider_value,
 --               ui.get_focus, UiFocus callback, input.is_action_just_pressed("ui_cancel"),
 --               the accessibility settings (color_blind_mode, reduced_motion, subtitles) and ui.show_subtitle,
---               scene.transition_to (engine-driven scene-load orchestration).
+--               scene.transition_to (engine-driven scene-load orchestration),
+--               the controls row: input.get_action_names / get_binding_count / get_binding_label / start_rebind /
+--               cancel_rebind / is_rebinding / reset_bindings (the player's bindings are kept between runs, Reset
+--               Defaults gives back the game's own).
 
 properties = {
     { name = "ui_scale_min", type = "float", default = 0.75, min = 0.1 },
@@ -19,6 +22,14 @@ local ui_scale_slider_id = 0
 local color_blind_id = 0
 local reduced_motion_id = 0
 local subtitles_id = 0
+
+local controls_action_id = 0
+local controls_input_id = 0
+local controls_next_id = 0
+local controls_actions = {}
+local controls_action = 1
+local controls_binding = 1
+local was_rebinding = false
 
 -- The colour vision corrections of the `color_blind_mode` built-in setting, in the order the button cycles them.
 local color_blind_modes = { "none", "protanopia", "deuteranopia", "tritanopia" }
@@ -73,6 +84,14 @@ end
 -- Interface size: the `ui_scale` built-in setting scales every HUD in game, 0.75 to 2 times.
 function on_create()
     log.info("Settings menu loaded")
+    controls_action_id = scene.find_entity("ControlsActionButton")
+    controls_input_id = scene.find_entity("ControlsInputButton")
+    controls_next_id = scene.find_entity("ControlsNextButton")
+    for _, name in ipairs(input.get_action_names()) do
+        if string.sub(name, 1, 3) ~= "ui_" then
+            controls_actions[#controls_actions + 1] = name
+        end
+    end
     ui.transition_fade_in(0.5)
 
     -- Find UI entities.
@@ -110,6 +129,66 @@ function on_create()
     update_labels()
 end
 
+-- Controls row: the action, one of its inputs (or a new one), the label of the rebind button.
+function update_controls_labels()
+    local action = controls_actions[controls_action]
+    if action == nil then
+        return
+    end
+    if controls_action_id ~= 0 then
+        ui.set_text(controls_action_id, string.format(tr("settings.controls_action"), action))
+    end
+    gamestate.set("controls_action", action)
+    gamestate.set("controls_input", input.get_binding_label(action, controls_binding))
+    if controls_input_id ~= 0 then
+        local count = input.get_binding_count(action)
+        if input.is_rebinding() then
+            ui.set_text(controls_input_id, tr("settings.controls_press"))
+        elseif controls_binding > count then
+            ui.set_text(controls_input_id, tr("settings.controls_new_input"))
+        else
+            ui.set_text(controls_input_id, string.format(tr("settings.controls_input"), controls_binding,
+                input.get_binding_label(action, controls_binding)))
+        end
+    end
+    if controls_next_id ~= 0 then
+        ui.set_text(controls_next_id, tr("settings.controls_next"))
+    end
+end
+
+-- Action button: the next action of the game, other than the menu ones.
+function on_controls_action_clicked()
+    input.cancel_rebind()
+    controls_action = controls_action % math.max(#controls_actions, 1) + 1
+    controls_binding = 1
+    update_controls_labels()
+end
+
+-- Next input button: the next input of the action, then one more to add.
+function on_controls_input_clicked()
+    local action = controls_actions[controls_action]
+    if action == nil then
+        return
+    end
+    input.cancel_rebind()
+    controls_binding = controls_binding % (input.get_binding_count(action) + 1) + 1
+    update_controls_labels()
+end
+
+-- Input button: the next key, mouse button or pad input given replaces the input shown; Escape cancels.
+function on_controls_rebind_clicked()
+    local action = controls_actions[controls_action]
+    if action == nil then
+        return
+    end
+    if input.is_rebinding() then
+        input.cancel_rebind()
+    else
+        input.start_rebind(action, controls_binding)
+    end
+    update_controls_labels()
+end
+
 function update_labels()
     local vol = settings.get("volume_master", 1.0)
     local speed = settings.get("player_speed", 8.0)
@@ -127,6 +206,7 @@ function update_labels()
         update_bus_label(bus)
     end
     update_accessibility_labels()
+    update_controls_labels()
 end
 
 -- Colours button: the next colour vision correction, applied to the whole frame at once.
@@ -165,9 +245,17 @@ end
 local leaving = false
 
 function on_update(dt)
+    -- The captured input shows in the row once the rebinding is over.
+    local rebinding = input.is_rebinding()
+    gamestate.set("controls_rebinding", rebinding)
+    local rebind_ended = was_rebinding and not rebinding
+    if rebind_ended then
+        update_controls_labels()
+    end
+    was_rebinding = rebinding
     -- Scene-to-scene handoffs are driven by `scene.transition_to`; the only
-    -- per-frame work is the gamepad / keyboard "back": ui_cancel (Esc, B).
-    if not leaving and input.is_action_just_pressed("ui_cancel") then
+    -- per-frame work is the gamepad / keyboard "back": ui_cancel (Esc, B), not the Esc that ends a rebinding.
+    if not leaving and not rebinding and not rebind_ended and input.is_action_just_pressed("ui_cancel") then
         leaving = true
         go_back()
     end
@@ -241,6 +329,8 @@ function on_reset_clicked()
     settings.reset_all()
     settings.load()
     settings.apply()
+    input.reset_bindings()
+    controls_binding = 1
 
     -- Re-read values and update sliders + labels.
     local vol = settings.get("volume_master", 1.0)

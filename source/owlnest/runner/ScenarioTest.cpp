@@ -54,6 +54,41 @@ namespace owl::nest::runner {
 
 namespace {
 
+auto parseJoystick(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
+	if (!iNode.IsMap())
+		return "`joystick` is a map (`slot`, `axes`, `buttons`)";
+	ScenarioJoystick joystick;
+	joystick.state.connected = true;
+	for (const auto& item: iNode) {
+		const auto key = item.first.as<std::string>();
+		if (key == "slot") {
+			joystick.slot = item.second.as<std::size_t>();
+			if (joystick.slot >= input::g_JoystickCount)
+				return std::format("joystick slot {} out of range", joystick.slot);
+		} else if (key == "axes") {
+			if (!item.second.IsMap())
+				return "`axes` is a map of axis index to value";
+			for (const auto& axis: item.second) {
+				const auto index = axis.first.as<std::size_t>();
+				if (index >= input::g_JoystickAxisCount)
+					return std::format("joystick axis {} out of range", index);
+				joystick.state.setAxis(index, axis.second.as<float>());
+			}
+		} else if (key == "buttons") {
+			for (const auto& button: item.second) {
+				const auto index = button.as<std::size_t>();
+				if (index >= input::g_JoystickButtonCount)
+					return std::format("joystick button {} out of range", index);
+				joystick.state.setButton(index, true);
+			}
+		} else {
+			return std::format("unknown joystick entry '{}'", key);
+		}
+	}
+	oStep.joystick = joystick;
+	return "";
+}
+
 auto parseGamepad(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	if (!iNode.IsMap())
 		return "`gamepad` is a map (`pad`, `button`, `buttons`, axes)";
@@ -208,6 +243,52 @@ auto parseActions(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	return oStep.frames == 0 ? "actions frames must be positive" : "";
 }
 
+auto parseTouches(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
+	if (!iNode.IsSequence() || iNode.size() > input::g_TouchCount)
+		return std::format("`touches` is a list of up to {} [x, y] positions", input::g_TouchCount);
+	for (std::size_t slot = 0; slot < iNode.size(); ++slot) {
+		const auto& point = iNode[slot];
+		if (!point.IsSequence() || point.size() != 2)
+			return "a touch is an [x, y] position";
+		oStep.touches.push_back({slot, math::vec2{point[0].as<float>(), point[1].as<float>()}});
+	}
+	return "";
+}
+
+auto parseInputStep(const YAML::Node& iInput, ScenarioStep& oStep) -> std::string {
+	oStep.frames = iInput["frames"] ? iInput["frames"].as<uint32_t>() : 1;
+	const auto addKey = [&oStep](const YAML::Node& iKey) -> bool {
+		const auto code = ScenarioTest::parseKey(iKey.as<std::string>());
+		if (code)
+			oStep.keys.push_back(*code);
+		return code.has_value();
+	};
+	if (const auto key = iInput["key"]; key && !addKey(key))
+		return std::format("unknown key '{}'", key.as<std::string>());
+	if (const auto keys = iInput["keys"]; keys)
+		for (const auto& key: keys)
+			if (!addKey(key))
+				return std::format("unknown key '{}'", key.as<std::string>());
+	if (const auto mouse = iInput["mouse"]; mouse) {
+		const auto button = input::names::parseMouseButton(mouse.as<std::string>());
+		if (!button)
+			return std::format("unknown mouse button '{}'", mouse.as<std::string>());
+		oStep.mouseButtons.push_back(*button);
+	}
+	if (const auto pos = iInput["mouse_pos"]; pos && pos.IsSequence() && pos.size() == 2)
+		oStep.mousePos = math::vec2{pos[0].as<float>(), pos[1].as<float>()};
+	if (const auto touches = iInput["touches"]; touches)
+		if (auto error = parseTouches(touches, oStep); !error.empty())
+			return error;
+	if (const auto joystick = iInput["joystick"]; joystick)
+		if (auto error = parseJoystick(joystick, oStep); !error.empty())
+			return error;
+	if (const auto gamepad = iInput["gamepad"]; gamepad)
+		if (auto error = parseGamepad(gamepad, oStep); !error.empty())
+			return error;
+	return oStep.frames == 0 ? "input frames must be positive" : "";
+}
+
 auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	oStep.line = iNode.Mark().line + 1;
 	if (const auto frames = iNode["frames"]; frames && !iNode["input"]) {
@@ -216,33 +297,8 @@ auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	}
 	if (const auto actions = iNode["actions"]; actions)
 		return parseActions(actions, oStep);
-	if (const auto input = iNode["input"]; input) {
-		oStep.frames = input["frames"] ? input["frames"].as<uint32_t>() : 1;
-		const auto addKey = [&oStep](const YAML::Node& iKey) -> bool {
-			const auto code = ScenarioTest::parseKey(iKey.as<std::string>());
-			if (code)
-				oStep.keys.push_back(*code);
-			return code.has_value();
-		};
-		if (const auto key = input["key"]; key && !addKey(key))
-			return std::format("unknown key '{}'", key.as<std::string>());
-		if (const auto keys = input["keys"]; keys)
-			for (const auto& key: keys)
-				if (!addKey(key))
-					return std::format("unknown key '{}'", key.as<std::string>());
-		if (const auto mouse = input["mouse"]; mouse) {
-			const auto button = input::names::parseMouseButton(mouse.as<std::string>());
-			if (!button)
-				return std::format("unknown mouse button '{}'", mouse.as<std::string>());
-			oStep.mouseButtons.push_back(*button);
-		}
-		if (const auto pos = input["mouse_pos"]; pos && pos.IsSequence() && pos.size() == 2)
-			oStep.mousePos = math::vec2{pos[0].as<float>(), pos[1].as<float>()};
-		if (const auto gamepad = input["gamepad"]; gamepad)
-			if (auto error = parseGamepad(gamepad, oStep); !error.empty())
-				return error;
-		return oStep.frames == 0 ? "input frames must be positive" : "";
-	}
+	if (const auto input = iNode["input"]; input)
+		return parseInputStep(input, oStep);
 	if (const auto undo = iNode["undo"]; undo) {
 		oStep.undo = undo.as<uint32_t>();
 		return oStep.undo == 0 ? "undo count must be positive" : "";
@@ -619,7 +675,11 @@ auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
 	if (m_index >= m_steps.size())
 		return true;
 	const auto& step = m_steps[m_index];
-	session::injectHeldInput({.keys = step.keys, .mouseButtons = step.mouseButtons, .gamepad = step.gamepad});
+	session::injectHeldInput({.keys = step.keys,
+							  .mouseButtons = step.mouseButtons,
+							  .gamepad = step.gamepad,
+							  .joystick = step.joystick,
+							  .touches = step.touches});
 	if (step.mousePos)
 		input::Input::injectMousePos(*step.mousePos);
 	m_framesLeft = step.frames;

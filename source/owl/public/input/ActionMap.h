@@ -13,6 +13,8 @@
 #include "core/Macros.h"
 #include "core/expected.h"
 #include "input/Gamepad.h"
+#include "input/Joystick.h"
+#include "input/Touch.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -43,7 +45,11 @@ enum struct BindingSource : uint8_t {
 	MouseButton,///< A mouse button (`MouseCode`).
 	GamepadButton,///< A gamepad button (`GamepadButton`).
 	GamepadAxis,///< A gamepad axis, through its dead zone and curve (`GamepadAxis`).
-	GamepadStick///< A gamepad stick (0 left, 1 right), through its radial dead zone and curve.
+	GamepadStick,///< A gamepad stick (0 left, 1 right), through its radial dead zone and curve.
+	JoystickButton,///< A button of a raw joystick (button index; `ActionBinding::pad` is the joystick slot).
+	JoystickAxis,///< An axis of a raw joystick, through its dead zone and curve (axis index).
+	TouchDrag,///< A finger as a virtual stick: its drag from where it went down, through the dead zone and curve (slot).
+	TouchHold///< A finger on the screen (slot).
 };
 
 /**
@@ -89,6 +95,14 @@ struct OWL_API ActionBinding {
 	auto operator==(const ActionBinding& iOther) const -> bool = default;
 	OWL_DIAG_POP
 };
+
+/**
+ * @brief
+ *  Short readable label of the physical input of a binding (`Key W`, `Mouse Left`, `Pad A`, `Stick Left`).
+ * @param[in] iBinding The binding.
+ * @return The label.
+ */
+OWL_API auto describeBinding(const ActionBinding& iBinding) -> std::string;
 
 /**
  * @brief
@@ -222,6 +236,18 @@ public:
 	 * @return True if stored.
 	 */
 	auto setAction(const ActionDefinition& iAction) -> bool;
+
+	/**
+	 * @brief
+	 *  Replace or append a binding of an action with the input just captured.
+	 *
+	 * A replaced binding keeps its scale, its component and, when both sources are analog, its response.
+	 * @param[in] iName The action.
+	 * @param[in] iIndex Index of the binding to replace; the binding count appends.
+	 * @param[in] iCaptured The new input.
+	 * @return False (logged) for an unknown action or an index past the end.
+	 */
+	auto rebind(std::string_view iName, std::size_t iIndex, const ActionBinding& iCaptured) -> bool;
 
 	/**
 	 * @brief

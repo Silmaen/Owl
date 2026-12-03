@@ -185,6 +185,15 @@ OWL_API auto shaderReflect(const std::string& iShaderName, const std::string& iR
 						   const std::string& iRendererApi, gpu::ShaderType iStage,
 						   const std::vector<uint32_t>& iShaderData) -> ShaderReflectionData;
 
+/**
+ * @brief
+ *  Hash of a shader cache key, kept beside a stored SPIR-V as `<file>.hash`.
+ *
+ * FNV-1a over 64 bits, so that the host that bakes a game and the runner that reads it agree whatever their standard
+ * library (`std::hash` differs between libstdc++ and libc++: Android, MinGW).
+ * @param[in] iSource The cache key (`getShaderCacheKey`).
+ * @return The hash, in decimal.
+ */
 OWL_API auto computeShaderHash(const std::string& iSource) -> std::string;
 
 /**

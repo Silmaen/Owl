@@ -26,6 +26,20 @@ auto endPad(const ActionBinding& iBinding) -> std::size_t {
 	return iBinding.pad < 0 ? g_GamepadCount : static_cast<std::size_t>(iBinding.pad) + 1;
 }
 
+auto endJoystick(const ActionBinding& iBinding) -> std::size_t {
+	return iBinding.pad < 0 ? g_JoystickCount : std::min(static_cast<std::size_t>(iBinding.pad) + 1, g_JoystickCount);
+}
+
+// Drag, in pixels, that gives a full deflection of a virtual stick.
+constexpr float g_touchStickRadius = 100.f;
+
+auto readTouchDrag(const ActionBinding& iBinding, const InputState& iState) -> math::vec2 {
+	if (iBinding.code >= g_TouchCount || !iState.touches[iBinding.code].active)
+		return {0.f, 0.f};
+	const auto& touch = iState.touches[iBinding.code];
+	return applyStickResponse((touch.position - touch.origin) * (1.f / g_touchStickRadius), iBinding.response);
+}
+
 auto readStick(const ActionBinding& iBinding, const InputState& iState) -> math::vec2 {
 	const auto stick = iBinding.code == 0 ? gamepad::Stick::Left : gamepad::Stick::Right;
 	math::vec2 strongest{0.f, 0.f};
@@ -69,6 +83,30 @@ auto readScalar(const ActionBinding& iBinding, const InputState& iState) -> floa
 			}
 		case BindingSource::GamepadStick:
 			return readStick(iBinding, iState).x();
+		case BindingSource::TouchDrag:
+			return readTouchDrag(iBinding, iState).x();
+		case BindingSource::TouchHold:
+			return iBinding.code < g_TouchCount && iState.touches[iBinding.code].active ? 1.f : 0.f;
+		case BindingSource::JoystickButton:
+			{
+				for (std::size_t slot = firstPad(iBinding); slot < endJoystick(iBinding); ++slot)
+					if (iState.getJoystick(slot).isButtonPressed(iBinding.code))
+						return 1.f;
+				return 0.f;
+			}
+		case BindingSource::JoystickAxis:
+			{
+				float strongest = 0.f;
+				for (std::size_t slot = firstPad(iBinding); slot < endJoystick(iBinding); ++slot) {
+					const auto state = iState.getJoystick(slot);
+					if (!state.connected)
+						continue;
+					const float value = applyAxisResponse(state.getAxis(iBinding.code), iBinding.response);
+					if (std::abs(value) > std::abs(strongest))
+						strongest = value;
+				}
+				return strongest;
+			}
 	}
 	return 0.f;
 }
@@ -80,8 +118,12 @@ auto sampleAction(const ActionDefinition& iAction, const InputState& iState) -> 
 	math::vec2 sum{0.f, 0.f};
 	bool anyDown = false;
 	for (const auto& binding: iAction.bindings) {
-		const bool stick = binding.source == BindingSource::GamepadStick;
-		const math::vec2 stickValue = stick ? readStick(binding, iState) * binding.scale : math::vec2{0.f, 0.f};
+		const bool stick = binding.source == BindingSource::GamepadStick || binding.source == BindingSource::TouchDrag;
+		const math::vec2 stickValue =
+				stick ? (binding.source == BindingSource::TouchDrag ? readTouchDrag(binding, iState)
+																	: readStick(binding, iState)) *
+								binding.scale
+					  : math::vec2{0.f, 0.f};
 		const float scalar = stick ? 0.f : readScalar(binding, iState) * binding.scale;
 		switch (iAction.kind) {
 			case ActionKind::Button:

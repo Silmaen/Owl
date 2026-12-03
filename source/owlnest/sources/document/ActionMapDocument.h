@@ -8,12 +8,12 @@
 
 #pragma once
 
-#include "BindingCapture.h"
 #include "Document.h"
 #include "UndoManager.h"
 
 #include <input/ActionFrame.h>
 #include <input/ActionMap.h>
+#include <input/BindingCapture.h>
 #include <input/InputFrame.h>
 
 #include <cstddef>
@@ -495,7 +495,7 @@ private:
 	/// Position of the selected action (past the end when none).
 	std::size_t m_selected{0};
 	/// Capture of the next input.
-	BindingCapture m_capture;
+	input::BindingCapture m_capture;
 	/// Action the capture fills.
 	std::size_t m_captureAction{0};
 	/// Binding the capture replaces.

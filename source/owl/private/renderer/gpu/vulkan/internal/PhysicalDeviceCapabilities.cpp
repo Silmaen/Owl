@@ -204,6 +204,15 @@ auto enumerateDevices(const VkInstance& iInstance) -> std::vector<PhysicalDevice
 void PhysicalDeviceCapabilities::updateSurfaceInformation() {
 	const auto* gc = dynamic_cast<GraphContext*>(app::Application::get().getWindow().getGraphContext());
 	vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, gc->getSurface(), &surfaceCapabilities);
+#ifdef OWL_PLATFORM_ANDROID
+	OWL_CORE_INFO(
+			"Vulkan: Surface current {}x{}, min {}x{}, max {}x{}, transform {:#x} (supported {:#x}), window {}x{}.",
+			surfaceCapabilities.currentExtent.width, surfaceCapabilities.currentExtent.height,
+			surfaceCapabilities.minImageExtent.width, surfaceCapabilities.minImageExtent.height,
+			surfaceCapabilities.maxImageExtent.width, surfaceCapabilities.maxImageExtent.height,
+			static_cast<uint32_t>(surfaceCapabilities.currentTransform), surfaceCapabilities.supportedTransforms,
+			app::Application::get().getWindow().getSize().x(), app::Application::get().getWindow().getSize().y())
+#endif
 	uint32_t formatCount = 0;
 	vkGetPhysicalDeviceSurfaceFormatsKHR(device, gc->getSurface(), &formatCount, nullptr);
 	if (formatCount != 0) {

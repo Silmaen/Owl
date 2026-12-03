@@ -164,6 +164,13 @@ TEST(ShaderFileUtils, ComputeShaderHashIsStable) {
 	core::Log::invalidate();
 }
 
+TEST(ShaderFileUtils, ComputeShaderHashDoesNotDependOnTheStandardLibrary) {
+	// FNV-1a 64: the hash a host writes beside a baked shader is the one an Android or a MinGW runner computes.
+	EXPECT_EQ(renderer::utils::computeShaderHash(""), "14695981039346656037");
+	EXPECT_EQ(renderer::utils::computeShaderHash("a"), "12638187200555641996");
+	EXPECT_EQ(renderer::utils::computeShaderHash("foobar"), "9625390261332436968");
+}
+
 TEST(ShaderFileUtils, WriteAndReadCachedShaderRoundTrip) {
 	core::Log::init(core::Log::Level::Off);
 	const auto file = std::filesystem::temp_directory_path() / "owl_test_shader_cache.spv";

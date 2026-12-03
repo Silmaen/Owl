@@ -59,6 +59,21 @@ strings:
   - key: settings.subtitles
     table: settings
     values: {en: 'Subtitles: %s', fr: 'Sous-titres : %s'}
+  - key: settings.controls_action
+    table: settings
+    values: {en: 'Action: %s', fr: 'Action : %s'}
+  - key: settings.controls_input
+    table: settings
+    values: {en: 'Input %d: %s', fr: 'Entrée %d : %s'}
+  - key: settings.controls_new_input
+    table: settings
+    values: {en: 'New input', fr: 'Nouvelle entrée'}
+  - key: settings.controls_press
+    table: settings
+    values: {en: 'Press an input...', fr: 'Appuyez sur une entrée...'}
+  - key: settings.controls_next
+    table: settings
+    values: {en: Next input, fr: Entrée suivante}
   - key: settings.on
     table: settings
     values: {en: 'On', fr: activé}

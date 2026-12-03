@@ -17,10 +17,14 @@
 #include <data/assets/pack/ExtensionManifest.h>
 #include <data/assets/pack/ExtensionPack.h>
 #include <data/assets/pack/ExtensionRegistry.h>
+#include <gui/UiLayer.h>
 #include <platform/FileUtils.h>
 #include <renderer/Material.h>
 #include <scene/Scene.h>
 #include <script/visual/VisualScript.h>
+
+#include <imgui.h>
+#include <imgui_internal.h>
 
 #include <gtest/gtest.h>
 
@@ -338,4 +342,40 @@ TEST_F(ExtensionCommandsTest, EngineDemoPluginsShareNodesAndTemplates) {
 	ASSERT_EQ(prefabs.size(), 1u);
 	EXPECT_EQ(prefabs.front().id, "demo.nodes");
 	std::ignore = m_app->setExtensionSources({});
+}
+
+namespace {
+
+// ImGui recovers from a PushID without PopID (and the other unbalanced calls) and reports it through this callback.
+void countImGuiError([[maybe_unused]] ImGuiContext* iContext, void* iUserData, [[maybe_unused]] const char* iMessage) {
+	++*static_cast<int*>(iUserData);
+}
+
+}// namespace
+
+TEST_F(ExtensionCommandsTest, PanelReportsNoImGuiErrorWhenItDrawsAPack) {
+	gui::UiLayer layer;
+	layer.disableApp();
+	layer.onAttach();
+	ImGui::GetIO().IniFilename = nullptr;
+	ImGui::GetIO().ConfigErrorRecoveryEnableAssert = false;
+	ImGui::GetIO().ConfigErrorRecoveryEnableTooltip = false;
+	int errors = 0;
+	ImGui::GetCurrentContext()->ErrorCallback = countImGuiError;
+	ImGui::GetCurrentContext()->ErrorCallbackUserData = &errors;
+
+	panel::ExtensionPanel panel;
+	panel.toggle();
+	panel.setCommandRegistry(&m_registry);
+	panel.setProjectDirectory(m_root);
+	panel.refresh();
+	ASSERT_TRUE(panel.run("extension.create", {{"id", std::string{"mod"}}, {"kind", std::string{"Script"}}}));
+	ASSERT_NE(panel.getSelected(), nullptr);
+	for (int frame = 0; frame < 3; ++frame) {
+		layer.begin();
+		panel.onImGuiRender();
+		layer.end();
+		EXPECT_EQ(errors, 0) << "frame " << frame;
+	}
+	layer.onDetach();
 }

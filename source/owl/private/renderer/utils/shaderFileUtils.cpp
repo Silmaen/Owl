@@ -168,8 +168,15 @@ auto shaderReflect(const std::string& iShaderName, const std::string& iRenderer,
 }
 
 auto computeShaderHash(const std::string& iSource) -> std::string {
-	const std::hash<std::string> hasher;
-	return std::to_string(hasher(iSource));
+	// FNV-1a, 64 bits: the same on every standard library (see the header).
+	constexpr uint64_t offsetBasis = 14695981039346656037ULL;
+	constexpr uint64_t prime = 1099511628211ULL;
+	uint64_t hash = offsetBasis;
+	for (const char character: iSource) {
+		hash ^= static_cast<uint8_t>(character);
+		hash *= prime;
+	}
+	return std::to_string(hash);
 }
 
 auto getShaderTargetFolder(const ShaderTarget iTarget) -> std::string {

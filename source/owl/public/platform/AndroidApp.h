@@ -67,5 +67,29 @@ OWL_API void finishActivity();
  */
 [[nodiscard]] OWL_API auto getDataDirectory() -> std::filesystem::path;
 
+/**
+ * @brief
+ *  Copy a log file to the `Download/Owl` folder of the shared storage, once a second while it grows, so that it can be
+ *  read from the Files application or a computer without adb (MediaStore, no permission needed).
+ *
+ * The log of the run is copied as `Owl_<date>_<time>.log`; the file of the previous run, when there is one and when
+ * it is not empty, as `OwlPrevious_<date>_<time>.log` (the time of its last line). Nothing is copied by a build that
+ * the system refuses to give a MediaStore entry.
+ * @param[in] iLive The log file of this run, already created by the logger.
+ * @param[in] iPrevious The log file of the previous run (may not exist).
+ */
+OWL_API void startSharedLogExport(const std::filesystem::path& iLive, const std::filesystem::path& iPrevious);
+
+/**
+ * @brief
+ *  Write the signal and the call stack of a native crash (SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP) at the
+ *  end of a log file, then let the system handle the crash as usual.
+ *
+ * The stack lists `<offset> <library> (<symbol>)`; the libraries of an APK are stripped, so the offset is resolved
+ * against the unstripped library of the build tree (`llvm-addr2line`).
+ * @param[in] iFile The log file, already created by the logger.
+ */
+OWL_API void installCrashLog(const std::filesystem::path& iFile);
+
 }// namespace owl::platform::android
 #endif
