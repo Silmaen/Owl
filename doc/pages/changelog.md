@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Engine Demo: the players of the pigeon loft play the hub as one match and see each other walk (`net_avatars.lua`, a replicated avatar per player); played between a phone and a desktop.
 - Android: the log of each run is copied to `Download/Owl/Owl_<date>_<time>.log` (and the previous run, with the `FATAL: signal` and the call stack of a native crash, to `OwlPrevious_...log`), readable in the Files application without adb; the log level is Debug there ([Building](building.md#android-build)).
 - Touch screen: ten fingers in `InputState::touches` (Android fills them, `Input::injectTouch` drives them anywhere), `input::evaluateGesture` for the pinch and the two-finger pan, Lua `input.get_touch_count` / `get_touch` / `is_touch_active` / `is_touch_just_pressed` / `get_pinch` / `get_pan` ([Windowing and input](design/windowing-input.md#input-touch)).
 - Two fingers zoom and move `CameraEditor` and `CameraOrthoController`; the Engine Demo isometric town zooms by pinching (`iso_town_pinch.owltest`).
@@ -106,9 +107,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Engine Demo on a touch screen: a finger dragged walks (`touch_drag`), a second finger interacts (`touch_hold`), played by `hub_pigeon_loft_touch.owltest`.
+- The Engine Demo pigeon loft joins the host named by its `address` property instead of hosting, so two machines (a phone and a desktop) share one session.
 - `BindingCapture`, the "press an input" capture of the action map editor, moves to the engine (`input::BindingCapture`) and also reads raw joysticks.
 - The Lua time budget counts the processor time of the script's thread, a call blocked in the engine being cut after four budgets: a loaded machine no longer interrupts a script that waited for a processor ([Scripting](scripting.md)).
 - The package jobs no longer run the tests the build jobs already run on the same preset.
+- clang-tidy and the static analyzer skip a translation unit whose preprocessed text, command and checks passed before, so a night analyses what changed instead of about 1100 units ([Continuous integration](continuous_integration.md)).
 - The `.tar.gz` of an export is compressed at zlib level 6, four times faster than level 9 for an archive 0.5 % bigger.
 - The image tests capture after 10 warmup frames, 60 for the scenes still moving then.
 - The CI jobs sit in the same stages in the nightly pipeline and in a merge request, `build`, `analysis`, `validation`, `package`, `smoke` and `release`, chained by `needs`. In a merge request one ▶ on `smoke-web`, `smoke-android` or `assemble-nest` starts the whole chain they need in a child pipeline, restoring the archives of the jobs that already ran on the commit (`OWL_CI_RESTORE`) instead of building them again; a package job writes its archives off `main` too (`OWL_CI_PACKAGE`), and `assemble-nest` is a rehearsal there that publishes nothing ([Continuous integration](continuous_integration.md)).
@@ -144,6 +148,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An ENet client joins a host on two interfaces of one network, which answers from another address than the one called.
+- The pigeon loft says when no loft answers its address, instead of staying on "Flying to the loft".
+- A game hosted in Owl Nest announces the version its export carries (the engine's when the project sets none), so its exported clients are no longer refused as another game.
+- A scenario finger held over consecutive `input` steps keeps where it went down, so a drag reaches `touch_drag` bindings.
+- Android games no longer abort at their first Basis texture with mipmaps: libktx copies its level index through the whole allocation, where FORTIFY bounded the copy by the one entry the member declares.
+- The Android crash log writes the whole stack of the faulting thread, then lets the system write its tombstone.
+- An Owl Nest built from the sources exports for Android and the other downloaded targets: **Import Runner...** installs a runner archive of its version, built locally or nightly, without `runners.json`.
 - A baked shader of a game is accepted by a runner built with another standard library: the `.hash` beside it is FNV-1a 64 instead of `std::hash`, which differs between libstdc++ and libc++ (an Android game found none of its baked shaders and drew nothing, as the runner has no shader compiler).
 - An Android game draws upright in the orientation of its window: the swapchain has an identity pre-transform and the logical extent, and the window size follows the configuration, so the picture is no longer stretched and the touches hit the widgets.
 - The Android crash log lets the system end the process after writing the signal; it looped on the fault before.

@@ -80,6 +80,8 @@ launch the runner).
 - Pin thresholds loosely (a gameplay tweak should not break them) and check one behaviour per file.
 - A scenario whose first line is `# slow` gets the label `slow`: every `BuildAndTest` job leaves it out
   (`--label_exclude=slow`), the nightly `slow-suite` job runs it.
+- A scenario that opens a network session has a `# network` line: those share a CTest `RESOURCE_LOCK`, since a second
+  one running alongside would join the first one's host.
 
 ## Content tests (`test/unit/content_tests.txt`, labels `content`, `content_<project>`)
 

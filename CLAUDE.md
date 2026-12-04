@@ -24,7 +24,7 @@ natively, never install a tool on the host; if a tool is missing from the image,
 ./docker_run.sh cmake --build output/build/linux-clang-release   # ~1 min full build on 32 cores
 ./docker_run.sh ctest --test-dir output/build/linux-clang-release --output-on-failure -j8
 ./docker_run.sh bash -c 'cd output/build/linux-clang-release && bin/owl_<cat>_tests_unit_test --gtest_filter="Suite.*"'
-./docker_run.sh --gui output/build/linux-clang-release/bin/OwlNest   # GPU + display + audio
+./docker_run.sh --gui output/build/linux-clang-release/bin/OwlNest   # GPU + display + audio + host network
 ./docker_run.sh --perf perf ...                                      # ptrace / perf events
 ```
 

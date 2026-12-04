@@ -12,6 +12,7 @@
 
 #include "core/external/enet.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -41,6 +42,23 @@ constexpr uint32_t g_TimeoutMaximumMs = 10000;
 // Identifier stored in an ENet peer's user data.
 auto peerIdOf(const ENetPeer* iPeer) -> PeerId { return static_cast<PeerId>(reinterpret_cast<uintptr_t>(iPeer->data)); }
 
+// A host on two interfaces may answer from another address than the one called: take its port's datagrams as its own.
+auto ENET_CALLBACK acceptOtherSourceAddress(ENetHost* ioHost, [[maybe_unused]] ENetEvent* oEvent) -> int {
+	auto& received = ioHost->receivedAddress;
+	const std::span peers{ioHost->peers, ioHost->peerCount};
+	if (std::ranges::any_of(peers, [&received](const ENetPeer& iPeer) -> bool {
+			return iPeer.state != ENET_PEER_STATE_DISCONNECTED && iPeer.address.host == received.host &&
+				   iPeer.address.port == received.port;
+		}))
+		return 0;
+	const auto match = std::ranges::find_if(peers, [&received](const ENetPeer& iPeer) -> bool {
+		return iPeer.state != ENET_PEER_STATE_DISCONNECTED && iPeer.address.port == received.port;
+	});
+	if (match != peers.end())
+		received.host = match->address.host;
+	return 0;
+}
+
 }// namespace
 
 EnetTransport::EnetTransport() : Transport{Type::Enet} {
@@ -62,6 +80,8 @@ auto EnetTransport::ensureHost(const uint32_t iMaxPeers) -> bool {
 	if (mp_host != nullptr)
 		return true;
 	mp_host = enet_host_create(nullptr, iMaxPeers, g_ChannelCount, 0, 0);
+	if (mp_host != nullptr)
+		mp_host->intercept = acceptOtherSourceAddress;
 	return mp_host != nullptr;
 }
 

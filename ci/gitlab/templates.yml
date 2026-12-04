@@ -87,6 +87,13 @@ default:
   paths: [output/cook_cache/]
   when: always
 
+# The fingerprints of the units clang-tidy or the analyzer passed (`ci/utils/analysis_cache.py`): an unchanged unit
+# is not analysed again. Kept even when the job fails, so the units that passed are not analysed twice.
+.analysis-cache: &analysis-cache
+  key: analysis-$TOOL
+  paths: [output/analysis_cache/]
+  when: always
+
 # --- What a job does --------------------------------------------------------------------------------------------
 
 .build-linux:
@@ -109,6 +116,7 @@ default:
 .analysis:
   extends: .linux
   stage: analysis
+  cache: [*linux-poetry-cache, *analysis-cache]
   variables:
     PRESET: linux-clang-tidy
     GIT_DEPTH: 0

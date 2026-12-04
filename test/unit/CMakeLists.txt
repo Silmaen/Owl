@@ -322,6 +322,12 @@ if (TARGET ${CMAKE_PROJECT_NAME}Runner)
                 "OWL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/scenario_users/.cache")
         set_tests_properties(${PROJECT_PREFIX_LOWER}_scenario_${scenarioName} PROPERTIES LABELS "${scenarioLabels}"
                 TIMEOUT ${${PROJECT_PREFIX}_TEST_TIMEOUT} ENVIRONMENT "${scenarioEnvironment}")
+        # A scenario with a `# network` line opens a session on a fixed port: two of them never run together, or the
+        # second one joins the first one's host.
+        file(STRINGS ${scenario} scenarioNetwork REGEX "^# network$" LIMIT_COUNT 1)
+        if (scenarioNetwork)
+            set_tests_properties(${PROJECT_PREFIX_LOWER}_scenario_${scenarioName} PROPERTIES RESOURCE_LOCK network_port)
+        endif ()
     endforeach ()
 endif ()
 

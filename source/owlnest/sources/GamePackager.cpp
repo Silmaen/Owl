@@ -11,6 +11,7 @@
 #include "packaging/GameArchive.h"
 #include "signing/AuthenticodeSigner.h"
 
+#include <core/Core.h>
 #include <data/assets/pack/GameExporter.h>
 #include <data/assets/pack/PackWriter.h>
 #include <gui/IconBank.h>
@@ -612,9 +613,17 @@ void GamePackager::renderRunnerState() {
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
 			ImGui::SetTooltip("Install %s, downloaded by hand from the revision page of the site.",
 							  archive->file.c_str());
-	} else {
-		ImGui::TextColored(gui::vec(theme.warning), "This Owl Nest lists no %s runner (no runners.json).",
+	} else if (!runners.hasManifest()) {
+		ImGui::TextColored(gui::vec(theme.warning), "Development build: no runners.json, import a %s runner archive.",
 						   name.c_str());
+		if (gui::widgets::button("importRunner", {.glyph = gui::icon::folderOpen, .label = "Import Runner..."}))
+			importRunner();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+			ImGui::SetTooltip("OwlGameRunner-%s-<hash>-%s.tar.gz, from `ci_action.py PackageRunner` or a nightly; "
+							  "installed unchecked.",
+							  getVersionString().c_str(), name.c_str());
+	} else {
+		ImGui::TextColored(gui::vec(theme.warning), "This Owl Nest lists no %s runner.", name.c_str());
 	}
 	if (!m_runnerMessage.empty())
 		ImGui::TextWrapped("%s", m_runnerMessage.c_str());

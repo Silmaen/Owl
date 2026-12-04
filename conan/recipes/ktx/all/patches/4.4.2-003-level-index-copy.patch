@@ -1,0 +1,37 @@
+--- a/lib/basis_transcode.cpp
++++ b/lib/basis_transcode.cpp
+@@ -361,7 +361,9 @@
+         This->supercompressionScheme = KTX_SS_NONE;
+         priv._requiredLevelAlignment = protoPriv._requiredLevelAlignment;
+         // Copy the levelIndex from the prototype to This.
+-        memcpy(priv._levelIndex, protoPriv._levelIndex,
++        // Through the whole allocation: FORTIFY bounds a member array by its declared size.
++        memcpy(reinterpret_cast<ktx_uint8_t*>(This->_private)
++               + offsetof(ktxTexture2_private, _levelIndex), protoPriv._levelIndex,
+                This->numLevels * sizeof(ktxLevelIndexEntry));
+         // Move the DFD and data from the prototype to This.
+         free(This->pDfd);
+--- a/lib/astc_codec.cpp
++++ b/lib/astc_codec.cpp
+@@ -507,7 +507,9 @@
+         This->supercompressionScheme = KTX_SS_NONE;
+         priv._requiredLevelAlignment = protoPriv._requiredLevelAlignment;
+         // Copy the levelIndex from the prototype to This.
+-        memcpy(priv._levelIndex, protoPriv._levelIndex,
++        // Through the whole allocation: FORTIFY bounds a member array by its declared size.
++        memcpy(reinterpret_cast<ktx_uint8_t*>(This->_private)
++               + offsetof(ktxTexture2_private, _levelIndex), protoPriv._levelIndex,
+                This->numLevels * sizeof(ktxLevelIndexEntry));
+         // Move the DFD and data from the prototype to This.
+         free(This->pDfd);
+@@ -1150,7 +1152,9 @@
+     This->supercompressionScheme = KTX_SS_NONE;
+     This->_private->_requiredLevelAlignment = protoPriv._requiredLevelAlignment;
+     // Copy the levelIndex from the prototype to This.
+-    memcpy(This->_private->_levelIndex, protoPriv._levelIndex,
++    // Through the whole allocation: FORTIFY bounds a member array by its declared size.
++    memcpy(reinterpret_cast<ktx_uint8_t*>(This->_private)
++               + offsetof(ktxTexture2_private, _levelIndex), protoPriv._levelIndex,
+            This->numLevels * sizeof(ktxLevelIndexEntry));
+     // Move the DFD and data from the prototype to This.
+     free(This->pDfd);

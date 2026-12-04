@@ -1056,7 +1056,7 @@ void EditorLayer::openProject(const std::filesystem::path& iDir) {
 	app::Application::get().getEngineContext().setSimulationSettings(m_project.simulation);
 	app::Application::get().getEngineContext().setNetworkRules(m_project.network);
 	app::Application::get().getEngineContext().setNetworkGame(m_project.name,
-															  network::getVersionNumber(m_project.version));
+															  network::getVersionNumber(m_project.getGameVersion()));
 	std::ignore = app::Application::get().getEngineContext().loadActionMap(m_project.projectDirectory);
 	std::ignore = app::Application::get().getEngineContext().loadLocalisation(m_project.projectDirectory);
 	app::Application::get().getEngineContext().setDefaultHud(m_project.defaultHud);
@@ -1159,7 +1159,7 @@ void EditorLayer::closeProject() {
 	m_project = {};
 	app.getEngineContext().setSimulationSettings(m_project.simulation);
 	app.getEngineContext().setNetworkRules(m_project.network);
-	app.getEngineContext().setNetworkGame(m_project.name, network::getVersionNumber(m_project.version));
+	app.getEngineContext().setNetworkGame(m_project.name, network::getVersionNumber(m_project.getGameVersion()));
 	std::ignore = app.getEngineContext().loadActionMap({});
 	app.getEngineContext().setLocalisation({});
 	app.getEngineContext().setDefaultHud(m_project.defaultHud);

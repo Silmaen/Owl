@@ -40,7 +40,10 @@ compiles it). On a merge request it analyses only the translation units the diff
 every `.cpp` whose include closure, from `clang-scan-deps`, or `ninja -t deps` in a built tree, contains a touched
 header, plus, when a CMake input changed, every unit whose compile command differs from the merge base's, configured
 in a temporary worktree); anywhere else, or whenever the narrowing is not trustworthy, it analyses all of them. Never make a doubtful
-case narrow the scope — falling back to the full run is the only acceptable direction. Details:
+case narrow the scope — falling back to the full run is the only acceptable direction. Inside the scope a unit
+whose fingerprint (preprocessed text with comments, macros and includes, compile command, checks, clang-tidy version,
+`.clang-tidy` files) passed before is skipped (`ci/utils/analysis_cache.py`, GitLab cache `output/analysis_cache/`);
+anything the verdict reads must stay in that fingerprint. Details:
 `doc/pages/continuous_integration.md#clang-tidy-scoping`.
 
 `CodeStyle` is the project's read-only style/doc gate. It **only inspects** —

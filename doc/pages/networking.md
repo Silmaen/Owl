@@ -330,13 +330,15 @@ network:
 
 ## Demo {#networking-demo}
 
-The Engine Demo hub has a pigeon loft (`scripts/hub/pigeon_loft.lua`): **E** opens a session, hosting on port 47770 or
-joining it when another runner hosts; **E** again flaps on every machine through `net.rpc_all`, and a replicated pigeon
-flies over the loft. The scenario `test/unit/scenarios/hub_pigeon_loft.owltest` hosts and sends one call.
-
-## Not yet
-
-- Android: the ENet backend built and run on the device.
+The Engine Demo hub has a pigeon loft (`scripts/hub/pigeon_loft.lua`): **E** (a second finger on a touch screen)
+opens a session, hosting on port 47770 or joining it when another runner of the machine hosts. Across two machines, set
+the loft's `address` script property to the host's address in the inspector: the loft then joins that host and never
+hosts itself. A player who joins is ready at once and the host starts the match on the hub (`net.start_match`): every
+machine reloads it, and `scripts/hub/net_avatars.lua` spawns one avatar per player (`engine_demo/prefabs/net_avatar.owlprefab`,
+`Replicated` with the `Owner` authority), moved by its owner with its hero and seen by the others. **E** again flaps
+on every machine through `net.rpc_all`, and a replicated pigeon flies over the loft. A join nobody answers says so on
+screen. The scenarios `test/unit/scenarios/hub_pigeon_loft.owltest` and `test/unit/scenarios/hub_pigeon_loft_touch.owltest` host and
+send one call.
 
 ## Message bytes {#networking-bytes}
 

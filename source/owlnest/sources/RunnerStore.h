@@ -173,6 +173,9 @@ public:
 	/**
 	 * @brief
 	 *  Check and install a runner archive downloaded by hand.
+	 *
+	 * A development Owl Nest, without `runners.json`, installs any runner archive of its version
+	 * (`PackageRunner` in a local build, or a nightly one) without checking it.
 	 * @param[in] iArchive The archive, named as the server names it.
 	 * @return The target installed, the error otherwise.
 	 */
@@ -186,7 +189,37 @@ public:
 	 */
 	auto removeOtherVersions() -> size_t;
 
+	/**
+	 * @brief
+	 *  Read the target of a runner archive from its name.
+	 * @param[in] iFileName The file name, `OwlGameRunner-<version>-<hash>-<target>.tar.gz`.
+	 * @param[in] iVersion The version the archive must have.
+	 * @return The target, nothing when the name is no runner archive of that version.
+	 */
+	[[nodiscard]] static auto getArchiveTarget(std::string_view iFileName, std::string_view iVersion)
+			-> std::optional<data::assets::pack::ExportTarget>;
+
 private:
+	/**
+	 * @brief
+	 *  Install a runner archive into a development Owl Nest, which has no checksum to check it against.
+	 * @param[in] iArchive The archive, named as `PackageRunner` names it.
+	 * @return The target installed, the error otherwise.
+	 */
+	auto importDevelopmentArchive(const std::filesystem::path& iArchive)
+			-> expected<data::assets::pack::ExportTarget, RunnerError>;
+
+	/**
+	 * @brief
+	 *  Unpack an archive into the target's cache folder and mark it installed.
+	 * @param[in] iTarget The export target.
+	 * @param[in] iArchive The archive on disk.
+	 * @param[in] iSha256 The checksum written in the mark.
+	 * @return Nothing on success, the error otherwise.
+	 */
+	[[nodiscard]] auto unpack(data::assets::pack::ExportTarget iTarget, const std::filesystem::path& iArchive,
+							  std::string_view iSha256) const -> expected<void, RunnerError>;
+
 	/**
 	 * @brief
 	 *  Check an archive against the manifest and unpack it into the target's cache folder.
@@ -201,9 +234,9 @@ private:
 	std::filesystem::path m_nestDirectory;
 	/// The folder of the downloaded runners.
 	std::filesystem::path m_cacheRoot;
-	/// The version of the release (`runners.json`).
+	/// The version of the release (`runners.json`), the engine's in a development Owl Nest.
 	std::string m_version;
-	/// The abbreviated commit of the release (`runners.json`).
+	/// The abbreviated commit of the release (`runners.json`), `dev` in a development Owl Nest.
 	std::string m_hash;
 	/// The archives of the release, by target name.
 	std::map<std::string, RunnerArchive, std::less<>> m_archives;

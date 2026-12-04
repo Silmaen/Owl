@@ -1107,8 +1107,8 @@ void EditorLayer::onImGuiRender(const core::Timestep& iTimeStep) {
 		m_project = m_projectSettings.consumeResult();
 		app::Application::get().getEngineContext().setSimulationSettings(m_project.simulation);
 		app::Application::get().getEngineContext().setNetworkRules(m_project.network);
-		app::Application::get().getEngineContext().setNetworkGame(m_project.name,
-																  network::getVersionNumber(m_project.version));
+		app::Application::get().getEngineContext().setNetworkGame(
+				m_project.name, network::getVersionNumber(m_project.getGameVersion()));
 		app::Application::get().getEngineContext().setDefaultHud(m_project.defaultHud);
 		app::Application::get().getEngineContext().setDefaultHudTheme(m_project.defaultHudTheme);
 		app::Application::get().getEngineContext().setModScreen(m_project.modScreen);

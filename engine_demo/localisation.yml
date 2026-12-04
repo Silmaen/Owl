@@ -187,10 +187,19 @@ strings:
     values: {en: 'Pigeon keeper', fr: 'Colombophile'}
   - key: loft.hosting
     table: hub
-    values: {en: 'The loft opens on port %d: start the demo again on this machine and press E here to join.', fr: 'Le pigeonnier ouvre sur le port %d : relance la démo sur cette machine et appuie sur E ici pour le rejoindre.'}
+    values: {en: 'The loft opens on port %d: another player joins it here, from this machine or from the address set on its loft.', fr: 'Le pigeonnier ouvre sur le port %d : un autre joueur le rejoint ici, depuis cette machine ou depuis l''adresse réglée sur son pigeonnier.'}
   - key: loft.joining
     table: hub
     values: {en: 'Flying to the loft of %s...', fr: 'Envol vers le pigeonnier de %s...'}
+  - key: loft.reached
+    table: hub
+    values: {en: 'The loft of %s answers: the match starts.', fr: 'Le pigeonnier de %s répond : la partie commence.'}
+  - key: loft.unreachable
+    table: hub
+    values: {en: 'No loft answers at %s:%d (%s).', fr: 'Aucun pigeonnier ne répond à %s:%d (%s).'}
+  - key: loft.match
+    table: hub
+    values: {en: '%d players walk the village together.', fr: '%d joueurs parcourent le village ensemble.'}
   - key: loft.offline
     table: hub
     values: {en: 'No network here: the pigeon stays home.', fr: 'Pas de réseau ici : le pigeon reste au nid.'}

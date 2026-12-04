@@ -15,10 +15,12 @@
 
 #include <core/expected.h>
 #include <input/Gamepad.h>
+#include <input/Touch.h>
 #include <owl.h>
 #include <scene/Replay.h>
 #include <scene/Scene.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -274,6 +276,8 @@ private:
 	size_t m_index{0};
 	/// Frames left in the current play step.
 	uint32_t m_framesLeft{0};
+	/// Where each finger of the last play step went down: a finger held over consecutive steps keeps it, so it drags.
+	std::array<std::optional<math::vec2>, input::g_TouchCount> m_touchOrigins{};
 	/// Expectations checked.
 	uint32_t m_checks{0};
 	/// Expectations failed.

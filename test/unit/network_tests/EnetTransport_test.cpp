@@ -79,6 +79,37 @@ TEST(EnetTransport, SessionOverLocalUdp) {
 	EXPECT_EQ(client.getTransport().getType(), Transport::Type::Enet);
 }
 
+// A host bound to every address may answer from another address of its machine than the one called (127.0.0.2 is
+// answered from 127.0.0.1 on Linux, a Wi-Fi address from the wired one): the client still joins.
+TEST(EnetTransport, JoinsAHostAnsweringFromAnotherAddress) {
+	auto serverTransport = makeEnet();
+	auto clientTransport = makeEnet();
+	if (!serverTransport || !clientTransport)
+		GTEST_SKIP() << "ENet is not built in";
+	const SessionConfig config{.gameId = "enet.test",
+							   .gameVersion = 1,
+							   .maxClients = 4,
+							   .handshakeTimeout = 5.f,
+							   .reconnectGrace = 5.f,
+							   .reconnectInterval = 1.f};
+	NetServer server{std::move(serverTransport), config};
+	ASSERT_TRUE(server.start(0));
+	NetClient client{std::move(clientTransport), config};
+	ASSERT_TRUE(client.connect("127.0.0.2", server.getPort()));
+
+	core::Timestep timestep;
+	bool joined = false;
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+	while (std::chrono::steady_clock::now() < deadline && !joined) {
+		timestep.update();
+		client.onUpdate(timestep);
+		for (const auto& event: client.getEvents()) joined = joined || event.kind == ClientEvent::Kind::Joined;
+		server.onUpdate(timestep);
+		std::this_thread::sleep_for(std::chrono::milliseconds{1});
+	}
+	EXPECT_TRUE(joined);
+}
+
 TEST(EnetTransport, Errors) {
 	auto transport = makeEnet();
 	if (!transport)

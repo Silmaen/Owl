@@ -135,7 +135,9 @@ with **Download**, from the **Runner Server** of the settings (`https://owl.arga
 answering the same paths), into the runners folder of the user directory, shared by every project. Without network,
 **Import Runner...** takes the archive downloaded by hand from the revision page of the site. Only the runners of the
 release of this Owl Nest are accepted: their size and SHA-256 come from the `runners.json` next to Owl Nest
-([Game export](design/game-export.md#game-export-templates)). The command line downloads a missing runner the same way:
+([Game export](design/game-export.md#game-export-templates)). An Owl Nest built from the sources has no `runners.json`:
+its **Import Runner...** takes any `OwlGameRunner-<version>-<hash>-<target>.tar.gz` of its own version, unchecked, such
+as the one `ci_action.py PackageRunner android-arm64` writes in the build tree, or a nightly one. The command line downloads a missing runner the same way:
 `OwlNest --export <project> <dir> --target windows-x64 [--runner-server <url>]`; `--target android --aab` also writes the App Bundle.
 
 ### Distributable files {#editor-projects-distributables}

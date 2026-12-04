@@ -10,6 +10,7 @@
 
 #include "RunnerStore.h"
 
+#include <core/Core.h>
 #include <httplib.h>
 #include <openssl/evp.h>
 #include <zlib.h>
@@ -220,6 +221,37 @@ TEST_F(RunnerStoreFixture, WithoutManifestNothingIsDownloaded) {
 	const auto downloaded = store->download(m_target, "http://127.0.0.1:1", {});
 	ASSERT_FALSE(downloaded.has_value());
 	EXPECT_EQ(downloaded.error(), RunnerError::NoManifest);
+}
+
+TEST_F(RunnerStoreFixture, ADevelopmentBuildImportsARunnerOfItsVersionUnchecked) {
+	std::filesystem::remove(m_root / "nest" / "runners.json");
+	const auto store = makeStore();
+	const auto local =
+			m_root / "archives" / std::format("OwlGameRunner-{}-0123abc-android-arm64.tar.gz", getVersionString());
+	writeTarGz(local, {{.name = "lib/arm64-v8a/libOwlGameRunner.so", .content = "RUNNER"}});
+	const auto imported = store->importArchive(local);
+	ASSERT_TRUE(imported.has_value());
+	EXPECT_EQ(*imported, ExportTarget::Android);
+	EXPECT_TRUE(store->isInstalled(ExportTarget::Android));
+	EXPECT_EQ(store->getRunnerDirectory(ExportTarget::Android),
+			  m_root / "cache" / std::format("{}-dev", getVersionString()) / "android-arm64");
+	EXPECT_TRUE(exists(store->getRunnerDirectory(ExportTarget::Android) / "lib" / "arm64-v8a" / "libOwlGameRunner.so"));
+
+	const auto older = m_root / "archives" / "OwlGameRunner-0.0.1-0123abc-android-arm64.tar.gz";
+	writeTarGz(older, {{.name = "lib/arm64-v8a/libOwlGameRunner.so", .content = "OLD"}});
+	const auto refused = store->importArchive(older);
+	ASSERT_FALSE(refused.has_value());
+	EXPECT_EQ(refused.error(), RunnerError::UnknownRunner);
+}
+
+TEST(RunnerStore, TheTargetOfAnArchiveIsReadFromItsName) {
+	EXPECT_EQ(RunnerStore::getArchiveTarget("OwlGameRunner-0.8.0-abcdef1-web.tar.gz", "0.8.0"), ExportTarget::Web);
+	EXPECT_EQ(RunnerStore::getArchiveTarget("OwlGameRunner-0.8.0-abcdef1-linux-arm64.tar.gz", "0.8.0"),
+			  ExportTarget::LinuxArm64);
+	EXPECT_FALSE(RunnerStore::getArchiveTarget("OwlGameRunner-0.8.0-abcdef1-web.zip", "0.8.0").has_value());
+	EXPECT_FALSE(RunnerStore::getArchiveTarget("OwlGameRunner-0.8.0-web.tar.gz", "0.8.0").has_value());
+	EXPECT_FALSE(RunnerStore::getArchiveTarget("OwlGameRunner-0.7.0-abcdef1-web.tar.gz", "0.8.0").has_value());
+	EXPECT_FALSE(RunnerStore::getArchiveTarget("Other-0.8.0-abcdef1-web.tar.gz", "0.8.0").has_value());
 }
 
 TEST_F(RunnerStoreFixture, ADownloadAsksTheServerAsOwlNest) {

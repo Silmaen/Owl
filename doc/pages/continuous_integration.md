@@ -323,6 +323,21 @@ mode. Any of these analyses everything:
 Every fallback is logged with its reason, so a run that looks unexpectedly long
 says why in the job log.
 
+### Units that passed before
+
+Inside the scope, full or narrowed, a unit is analysed only when its verdict can have changed
+(`ci/utils/analysis_cache.py`). Its fingerprint hashes:
+- the preprocessed text, which keeps its comments (`NOLINT`, `IWYU pragma`), its macro definitions and its
+  `#include` lines (`-E -C -dD -dI`, about 0.3 s per unit);
+- the compile command, the checks of the unit;
+- the clang-tidy version and every `.clang-tidy` file.
+
+A fingerprint found among the units that passed is reported `(unchanged, passed before)`. Any other unit, a
+unit with a finding included, is analysed. The fingerprints of each tool are kept in
+`output/analysis_cache/<report>.json`, a GitLab cache of the job, kept even when the job fails. A verdict unused for
+30 days is dropped. A job without its cache, on another runner, analyses everything: it only costs time. A night
+where only an editor panel changed analyses a handful of units instead of about 1100.
+
 ### Running it locally
 
 ```bash
@@ -333,8 +348,9 @@ poetry run python ci_action.py ClangTidy linux-clang-tidy  # full scope
 poetry run python ci_action.py ClangTidy linux-clang-tidy -- --diff_base=main --dry_run
 ```
 
-`--full` forces the full scope, `--jobs=N` caps the parallel clang-tidy
-processes (default: one per available core, from the scheduler affinity mask).
+`--full` forces the full scope, `--no_cache` analyses every unit of the scope even when it passed before,
+`--jobs=N` caps the parallel clang-tidy processes (default: one per available core, from the scheduler affinity
+mask).
 
 The findings are written as a GitLab Code Quality report (`output/code-quality/*.json`): the merge request lists the new ones, and a finding fails the job.
 

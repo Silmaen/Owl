@@ -35,6 +35,8 @@ hold.
   ([Modding and platforms](design/modding-platforms.md#modding-plugins))
 - ![To evaluate][evaluate] Linux Flatpak of a game: it needs the Flatpak toolchain and downloaded runtimes on the host,
   unlike the C++-native tar.gz, AppImage and APK, so it waits past 1.0 ([Game export](design/game-export.md#game-export-targets))
+- ![To evaluate][evaluate] The exported Android game played at night on a device of the CI, as soon as one runs Android
+  13 and Vulkan 1.3 (the tablet of the CI has Android 12L and Vulkan 1.1) ([Game export](design/game-export.md#game-export-smoke-tests))
 
 ## v1.0.0 -- Expected 2026-12-31
 
@@ -108,9 +110,8 @@ per target, Android and the Web.
   in C++ from any host, without an external tool ([Game export](design/game-export.md#game-export-targets))
 - ![Done][done] Export report: size per target, baked shaders, unused assets, warnings
   ([Game export](design/game-export.md#game-export-report))
-- ![In Progress][progress] Smoke test of every exported target in CI: the desktop ones, the AppImage, the Web game in a
-  headless browser and the Android packages through the SDK tools are done, the tablet at night is left
-  ([Game export](design/game-export.md#game-export-smoke-tests))
+- ![Done][done] Smoke test of every exported target in CI: the desktop ones, the AppImage, the Web game in a headless
+  browser and the Android packages through the SDK tools ([Game export](design/game-export.md#game-export-smoke-tests))
 - ![Done][done] Android: window and input backend, Vulkan, signed APK; played on a phone
   ([Platforms](design/modding-platforms.md#platforms-android))
 - ![Done][done] Touch screen input: taps and drags as pointer events, pinch and two-finger pan, the HUD usable by touch,
@@ -119,8 +120,8 @@ per target, Android and the Web.
   the runner, 2D and 3D rendering, the export and its local server ([Platforms](design/modding-platforms.md#platforms-web))
 - ![Done][done] Gamepad improvements: rebinding by the player, haptics (Android), joysticks and throttles with many axes
   ([Input](design/windowing-input.md#input-gamepad-extras))
-- ![In Progress][progress] Network transport layer (reliable UDP, authoritative server, connection management): done on
-  desktop, Android left ([Networking](networking.md))
+- ![Done][done] Network transport layer (reliable UDP, authoritative server, connection management), desktop and Android
+  ([Networking](networking.md))
 - ![Done][done] Network transport in the browser: WebSocket to a native server, a Web client in every networked
   game, a desktop server taking ENet and WebSocket clients at once ([Networking](design/simulation-networking.md#networking-multiplayer))
 - ![Done][done] Entity replication (replicated components, interpolation, prediction, authority)

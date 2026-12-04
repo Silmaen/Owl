@@ -785,6 +785,13 @@ Entities:
     texture: gid:0a809e82310f61c8:textures/atlases/town_atlas.png
   Oscillator: {enabled: true, offset: [2, 0.4, 0], period: 3, phase: 0, easing: Smooth}
   Replicated: {authority: Server, owner: 0, transform: true, interpolate: true, predict: false, relevance: 0, priority: 1, hitRadius: 0}
+- Entity: 2000000000000000905
+  Tag: {tag: NetAvatars}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  LuaScript: {scriptPath: scripts/hub/net_avatars.lua}
 - Entity: 2000000000000000120
   Tag: {tag: Lever}
   Transform:

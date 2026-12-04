@@ -38,6 +38,10 @@ using data::assets::pack::ExportTarget;
 constexpr std::string_view g_manifestName = "runners.json";
 // Written once an archive is unpacked: a folder without it is an interrupted install.
 constexpr std::string_view g_installedMark = ".installed";
+// The cache folder of the runners a development Owl Nest imports: they carry no checksum to check.
+constexpr std::string_view g_developmentHash = "dev";
+constexpr std::array g_targets{ExportTarget::LinuxX64, ExportTarget::LinuxArm64, ExportTarget::WindowsX64,
+							   ExportTarget::Android, ExportTarget::Web};
 
 auto sha256Of(const std::filesystem::path& iFile) -> std::string {
 	std::ifstream in(iFile, std::ios::binary);
@@ -60,7 +64,8 @@ auto sha256Of(const std::filesystem::path& iFile) -> std::string {
 }// namespace
 
 RunnerStore::RunnerStore(std::filesystem::path iNestDirectory, std::filesystem::path iCacheRoot)
-	: m_nestDirectory{std::move(iNestDirectory)}, m_cacheRoot{std::move(iCacheRoot)} {
+	: m_nestDirectory{std::move(iNestDirectory)}, m_cacheRoot{std::move(iCacheRoot)}, m_version{getVersionString()},
+	  m_hash{g_developmentHash} {
 	const auto manifestFile = m_nestDirectory / g_manifestName;
 	std::ifstream in(manifestFile);
 	if (!in)
@@ -70,7 +75,7 @@ RunnerStore::RunnerStore(std::filesystem::path iNestDirectory, std::filesystem::
 		OWL_CORE_WARN("RunnerStore: Cannot read '{}'.", manifestFile.string())
 		return;
 	}
-	m_version = manifest.value("version", "");
+	m_version = manifest.value("version", m_version);
 	m_hash = manifest.value("hash", "");
 	for (const auto& [target, entry]: manifest["runners"].items())
 		m_archives[target] = {.file = entry.value("file", ""),
@@ -133,7 +138,7 @@ auto RunnerStore::getRunnerDirectory(const ExportTarget iTarget) const -> std::f
 auto RunnerStore::isInstalled(const ExportTarget iTarget) const -> bool {
 	if (isBundled(iTarget))
 		return true;
-	return hasManifest() && exists(getRunnerDirectory(iTarget) / g_installedMark);
+	return exists(getRunnerDirectory(iTarget) / g_installedMark);
 }
 
 auto RunnerStore::getCacheDirectory() const -> std::filesystem::path {
@@ -197,13 +202,23 @@ auto RunnerStore::download(const ExportTarget iTarget, const std::string_view iS
 	return installed;
 }
 
-auto RunnerStore::importArchive(const std::filesystem::path& iArchive) -> expected<ExportTarget, RunnerError> {
-	if (!hasManifest()) {
-		OWL_CORE_WARN("RunnerStore: No runners.json next to Owl Nest.")
-		return unexpected{RunnerError::NoManifest};
+auto RunnerStore::getArchiveTarget(const std::string_view iFileName, const std::string_view iVersion)
+		-> std::optional<ExportTarget> {
+	const auto prefix = std::format("OwlGameRunner-{}-", iVersion);
+	if (!iFileName.starts_with(prefix))
+		return std::nullopt;
+	for (const auto target: g_targets) {
+		const auto suffix = std::format("-{}.tar.gz", getTargetName(target));
+		if (iFileName.size() > prefix.size() + suffix.size() && iFileName.ends_with(suffix))
+			return target;
 	}
-	for (const auto target: {ExportTarget::LinuxX64, ExportTarget::LinuxArm64, ExportTarget::WindowsX64,
-							 ExportTarget::Android, ExportTarget::Web}) {
+	return std::nullopt;
+}
+
+auto RunnerStore::importArchive(const std::filesystem::path& iArchive) -> expected<ExportTarget, RunnerError> {
+	if (!hasManifest())
+		return importDevelopmentArchive(iArchive);
+	for (const auto target: g_targets) {
 		const auto archive = getArchive(target);
 		if (!archive || archive->file != iArchive.filename().string())
 			continue;
@@ -214,6 +229,20 @@ auto RunnerStore::importArchive(const std::filesystem::path& iArchive) -> expect
 	}
 	OWL_CORE_WARN("RunnerStore: '{}' is no runner archive of this release.", iArchive.filename().string())
 	return unexpected{RunnerError::UnknownRunner};
+}
+
+auto RunnerStore::importDevelopmentArchive(const std::filesystem::path& iArchive)
+		-> expected<ExportTarget, RunnerError> {
+	const auto target = getArchiveTarget(iArchive.filename().string(), m_version);
+	if (!target) {
+		OWL_CORE_WARN("RunnerStore: '{}' is no runner archive of Owl {}.", iArchive.filename().string(), m_version)
+		return unexpected{RunnerError::UnknownRunner};
+	}
+	if (const auto unpacked = unpack(*target, iArchive, sha256Of(iArchive)); !unpacked)
+		return unexpected{unpacked.error()};
+	OWL_CORE_WARN("RunnerStore: Runner {} imported unchecked from '{}': this development Owl Nest has no runners.json.",
+				  getTargetName(*target), iArchive.string())
+	return *target;
 }
 
 auto RunnerStore::removeOtherVersions() -> size_t {
@@ -240,6 +269,12 @@ auto RunnerStore::install(const ExportTarget iTarget, const std::filesystem::pat
 					  getTargetName(iTarget))
 		return unexpected{RunnerError::Mismatch};
 	}
+	return unpack(iTarget, iArchive, archive->sha256);
+}
+
+auto RunnerStore::unpack(const ExportTarget iTarget, const std::filesystem::path& iArchive,
+						 const std::string_view iSha256) const -> expected<void, RunnerError> {
+	std::error_code ec;
 	const auto directory = getRunnerDirectory(iTarget);
 	std::filesystem::remove_all(directory, ec);
 	std::filesystem::create_directories(directory, ec);
@@ -248,7 +283,7 @@ auto RunnerStore::install(const ExportTarget iTarget, const std::filesystem::pat
 		std::filesystem::remove_all(directory, ec);
 		return unexpected{RunnerError::Extract};
 	}
-	std::ofstream{directory / g_installedMark} << archive->sha256 << "\n";
+	std::ofstream{directory / g_installedMark} << iSha256 << "\n";
 	return {};
 }
 

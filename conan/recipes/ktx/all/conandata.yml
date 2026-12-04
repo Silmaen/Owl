@@ -8,3 +8,6 @@ patches:
   - patch_file: patches/4.4.2-002-malloc-supercompression-global-data.patch
     patch_description: Allocate the BasisLZ global data with malloc, as ktxTexture2_Destroy frees it with free
     patch_type: bugfix
+  - patch_file: patches/4.4.2-003-level-index-copy.patch
+    patch_description: Copy the level index through the whole private allocation, as FORTIFY (Android) bounds the member array by its declared size
+    patch_type: bugfix

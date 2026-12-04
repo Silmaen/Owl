@@ -29,6 +29,10 @@ scope. A CMake change adds the translation units whose compile command it
 moves: the merge base is configured too and the two databases compared.
 Narrowing is an optimisation; missing a finding is not an acceptable failure
 mode.
+
+Within the scope, a unit whose preprocessed text, compile command, checks and
+configuration all match a run where it passed is not analysed again
+(`ci.utils.analysis_cache`): the verdict of clang-tidy depends on nothing else.
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ from pathlib import Path
 
 from ci import log, root
 from ci.actions.base.action import BaseAction, PresetConfig
+from ci.utils.analysis_cache import CACHE_DIR, VerdictCache, tool_salt
 from ci.utils.run import MODE_BY_COLOR, run_command
 
 # Suffixes clang-tidy is invoked on. Mirrors what `CMAKE_CXX_CLANG_TIDY` used
@@ -682,6 +687,38 @@ def _job_count(requested: str) -> int:
     return _available_cores()
 
 
+def _entries_by_source(build_dir: Path) -> dict[Path, dict]:
+    """
+    Read the compilation database as source → entry, the key `_load_translation_units` gives each source.
+
+    :param build_dir: Configured build directory.
+    :return: The entries; empty when the database cannot be read (no unit is then looked up in the cache).
+    """
+    try:
+        entries = json.loads((build_dir / "compile_commands.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {Path(entry.get("file", "")): entry for entry in entries}
+
+
+def _verdict_cache(parsed: dict[str, str], executable: str, tool: str) -> VerdictCache | None:
+    """
+    Open the verdict cache of a tool, unless `--no_cache` asks for every unit to be analysed.
+
+    :param parsed: Parsed extra arguments.
+    :param executable: The clang-tidy executable.
+    :param tool: ``tidy`` or ``analyzer``.
+    :return: The cache, or None when it is turned off or its fingerprint cannot be computed.
+    """
+    if parsed.get("no_cache", "").lower() == "true":
+        log.info("clang-tidy: --no_cache requested, analysing every selected unit.")
+        return None
+    salt = tool_salt(executable, TOOL_ARGS[tool])
+    if salt is None:
+        return None
+    return VerdictCache(CACHE_DIR / f"{REPORT_NAMES[tool]}.json", salt)
+
+
 def _analyse(executable: str, build_dir: Path, source: Path, tool_args: list[str]) -> tuple[Path, int, str]:
     """
     Run clang-tidy on a single translation unit.
@@ -734,6 +771,8 @@ class ClangTidy(BaseAction):
         error.
       * ``--dry_run`` — list the translation units that would be analysed and
         stop. Cheap way to check the scoping without paying for the analysis.
+      * ``--no_cache`` — analyse every selected unit, even one whose
+        preprocessed text passed before (`ci.utils.analysis_cache`).
     """
 
     def run(self, preset: PresetConfig, extra_args=None) -> int:
@@ -799,17 +838,28 @@ class ClangTidy(BaseAction):
             return 1
 
         jobs = _job_count(parsed.get("jobs", ""))
+        cache = _verdict_cache(parsed, executable, tool)
+        entries = _entries_by_source(build_dir) if cache is not None else {}
+
+        def check(source: Path) -> tuple[Path, int, str, bool]:
+            arguments = tool_arguments(tool, source)
+            fingerprint = None
+            if cache is not None and source in entries:
+                fingerprint = cache.fingerprint(entries[source], arguments)
+                if cache.passed(fingerprint):
+                    return source, 0, "", True
+            source, status, output = _analyse(executable, build_dir, source, arguments)
+            if cache is not None and status == 0 and not output.strip():
+                cache.record(fingerprint)
+            return source, status, output, False
 
         ordered = sorted(selected)
         log.info(f"Running {executable} on {len(ordered)} translation unit(s) with {jobs} parallel job(s).")
         failed: list[Path] = []
         findings: list[str] = []
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            results = pool.map(
-                lambda source: _analyse(executable, build_dir, source, tool_arguments(tool, source)), ordered
-            )
-            for index, (source, status, output) in enumerate(results, start=1):
-                log.info(f"[{index}/{len(ordered)}] {_rel(source)}")
+            for index, (source, status, output, unchanged) in enumerate(pool.map(check, ordered), start=1):
+                log.info(f"[{index}/{len(ordered)}] {_rel(source)}{' (unchanged, passed before)' if unchanged else ''}")
                 for line in output.splitlines():
                     if line.strip():
                         log.log(_log_level(line), line)
@@ -817,6 +867,9 @@ class ClangTidy(BaseAction):
                 if status != 0:
                     failed.append(source)
         write_report(REPORT_NAMES[tool], f"clang-{tool}", findings)
+        if cache is not None:
+            cache.save()
+            log.info(f"{TOOL_LABELS[tool]}: {cache.hits} of {len(ordered)} unit(s) unchanged since they passed.")
 
         if failed:
             log.error(

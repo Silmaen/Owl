@@ -1,0 +1,21 @@
+Prefab: NetAvatar
+Version: 1
+Entities:
+- Entity: 5200000000000000001
+  Tag: {tag: NetAvatar}
+  Transform:
+    translation: [0, 0, 0.5]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  AnimatedSpriteRenderer:
+    color: [0.6, 0.85, 1, 1]
+    texture: gid:0a809e82310f61c8:textures/atlases/town_atlas.png
+    columns: 12
+    rows: 38
+    firstFrame: 148
+    lastFrame: 148
+    frameDuration: 0.1
+    loop: false
+  Visibility: {gameVisible: true}
+  Hierarchy: {}
+  Replicated: {authority: Owner, owner: 0, transform: true, interpolate: true, predict: false, relevance: 0, priority: 1, hitRadius: 0}

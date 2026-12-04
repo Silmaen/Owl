@@ -1,5 +1,6 @@
 # The hub's pigeon loft: E next to it opens a network session (the runner hosts, ENet on its port), E again flaps its wings
 # through a remote call to every machine of the session, this one included.
+# network
 scene: ../../../engine_demo/scenes/world_map.owl
 steps:
   - frames: 30

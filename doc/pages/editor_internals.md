@@ -166,7 +166,8 @@ steps:
 | `redo`    | Number of commands to redo                                                                       |
 
 - Inputs go through the input layer's injection (`input::Input::injectKey`, …), on any window back-end: a key held
-  over two consecutive `input` steps stays held (`test/unit/scenarios/platformer_jump.owltest`); a `gamepad` drives a
+  over two consecutive `input` steps stays held (`test/unit/scenarios/platformer_jump.owltest`), and a finger keeps where
+  it went down, so moving it from one step to the next drags it (`test/unit/scenarios/hub_pigeon_loft_touch.owltest`); a `gamepad` drives a
   pad on the Null back-end (`test/unit/scenarios/platformer_gamepad.owltest`).
 - An `actions` step resolves its names against the action map when the file is read, so it survives a rebinding
   (`test/unit/scenarios/platformer_actions.owltest`).

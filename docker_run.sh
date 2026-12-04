@@ -2,7 +2,8 @@
 # Run a command inside the Owl build image, mirroring CLion's "Docker Owl" toolchain.
 #
 # Usage: ./docker_run.sh [--gui] [--gpu=auto|intel|nvidia] [--platform=auto|wayland|x11] [--perf] [--adb[=host:port]] [--] <command...>
-#   --gui       expose the GPU, X11/Wayland display, PulseAudio and the host desktop entries (run OwlNest, GPU tests).
+#   --gui       expose the GPU, X11/Wayland display, PulseAudio, the host desktop entries and the host network (run
+#               OwlNest, GPU tests, host a networked game for the LAN).
 #   --gpu=      on a hybrid laptop, pin Vulkan, EGL and GLX to one GPU (nvidia = PRIME render offload); implies --gui.
 #   --platform= windowing platform of the engine (sets OWL_WINDOW_PLATFORM); implies --gui.
 #   --perf      allow perf / gdb / valgrind / TSan (ptrace + perf events, no seccomp/AppArmor confinement).
@@ -90,7 +91,9 @@ for extra in ${OWL_DOCKER_MOUNTS:-}; do
 done
 
 if [[ ${gui} -eq 1 ]]; then
-	args+=(--device /dev/dri --group-add video --group-add audio
+	# The host network: a game hosted in Owl Nest or the runner is reached from a phone or another machine of the LAN.
+	args+=(--network host
+		--device /dev/dri --group-add video --group-add audio
 		-e DISPLAY="${DISPLAY:-:0}"
 		-v /tmp/.X11-unix:/tmp/.X11-unix
 		-e XDG_RUNTIME_DIR="/run/user/${uid}"

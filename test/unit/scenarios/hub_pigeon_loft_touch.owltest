@@ -1,0 +1,12 @@
+# The hub played on a touch screen: a finger dragged to the right walks to the pigeon loft, a second finger opens the
+# network session there.
+# network
+scene: ../../../engine_demo/scenes/world_map.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: net_online, equals: 0}
+  - input: {touches: [[400, 300]], frames: 1}
+  - input: {touches: [[520, 300]], frames: 40}
+  - input: {touches: [[520, 300], [700, 500]], frames: 3}
+  - frames: 5
+  - expect: {gamestate: net_online, equals: 1}

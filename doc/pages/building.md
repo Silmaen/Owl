@@ -373,7 +373,8 @@ Each of the 20 folders of `test/unit/` (`<category>_tests`: core, debug, event, 
 math, mesh, owlnest, physics, render, renderer, runner, scene, script, sound, voxel) builds one executable
 `owl_<category>_tests_unit_test`; each `test/unit/scenarios/*.owltest` is one more CTest (label `scenario`) played by
 `OwlRunner --scenario`; a scenario whose first line is `# slow` is labelled `slow` too (`ctest -LE slow` leaves those
-out); each scenario has a user directory of its own but they share one cache directory (`OWL_CACHE_DIR`), so a font
+out), and the scenarios with a `# network` line share a `RESOURCE_LOCK`: they open a session on the same port, so they
+never run in parallel; each scenario has a user directory of its own but they share one cache directory (`OWL_CACHE_DIR`), so a font
 atlas is generated once per run. The image tests are split into `OWL_RENDER_TEST_SHARDS` CTest entries (gtest shards,
 one X server each) that run in parallel; `export_tests` has one CTest entry per shipped project
 (`owl_export_tests_<project>`, the templates as `template_<name>`) and `owl_export_tests_UTests` for its other cases,
@@ -448,7 +449,7 @@ OWL_WINDOW_PLATFORM=x11 output/build/linux-clang-release/bin/OwlNest       # X11
 ./docker_run.sh --platform=x11 --gpu=nvidia output/build/linux-clang-release/bin/OwlRunner
 ```
 
-- `./docker_run.sh --gui` mounts the Wayland socket, the X11 socket and `/dev/dri`; `--gpu=intel|nvidia` pins Vulkan,
+- `./docker_run.sh --gui` mounts the Wayland socket, the X11 socket and `/dev/dri` and shares the host network (a game hosted in Owl Nest is reached from the LAN); `--gpu=intel|nvidia` pins Vulkan,
   EGL and GLX to one GPU of a hybrid laptop (`nvidia` turns PRIME render offload on), `--platform=` sets
   `OWL_WINDOW_PLATFORM`. It also lends the host cursor themes (read-only) with `XCURSOR_THEME` / `XCURSOR_SIZE`, so
   the window shows the desktop cursor.

@@ -7,6 +7,22 @@ actions:
     bindings:
       - {key: Escape}
       - {gamepad_button: Start}
+  # On a touch screen a finger drags as a stick and a second finger interacts.
+  - name: move
+    type: vector
+    bindings:
+      - {key: W, component: y, scale: -1}
+      - {key: S, component: y}
+      - {key: A, component: x, scale: -1}
+      - {key: D, component: x}
+      - {gamepad_stick: left}
+      - {touch_drag: 0}
+  - name: interact
+    type: button
+    bindings:
+      - {key: E}
+      - {gamepad_button: X}
+      - {touch_hold: 1}
   - name: orbit_jump
     type: button
     bindings:

@@ -675,6 +675,12 @@ auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
 	if (m_index >= m_steps.size())
 		return true;
 	const auto& step = m_steps[m_index];
+	std::array<std::optional<math::vec2>, input::g_TouchCount> origins{};
+	for (const auto& touch: step.touches) {
+		origins[touch.slot] = m_touchOrigins[touch.slot].value_or(touch.position);
+		input::Input::injectTouch(touch.slot, *origins[touch.slot]);
+	}
+	m_touchOrigins = origins;
 	session::injectHeldInput({.keys = step.keys,
 							  .mouseButtons = step.mouseButtons,
 							  .gamepad = step.gamepad,
