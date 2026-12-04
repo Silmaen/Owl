@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-04
+
 ### Added
 
 - Engine Demo: the players of the pigeon loft play the hub as one match and see each other walk (`net_avatars.lua`, a replicated avatar per player); played between a phone and a desktop.

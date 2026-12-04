@@ -81,7 +81,7 @@ needs, on an engine whose every public module served a full cycle; followed by t
 - ![Planned][planned] Test protocols and release checklists for the hardening phase
   ([Hardening](design/stable-release.md#stable-release-hardening))
 
-## v0.8.0 -- Expected 2026-12-06
+## v0.8.0 -- 2026-12-04
 
 **Goal:** Ship a game everywhere and play it together: every target exported from every Owl Nest host, Android and
 the Web as new platforms, networked multiplayer on the v0.7.0 deterministic simulation, mods and plugins on one
@@ -150,65 +150,6 @@ per target, Android and the Web.
 - ![Done][done] Every engine gap of the sample games closed (Lua voxel table, saved procedural chunks, voxel edits without
   a captured cursor, tilemap switch, saved raycast walls, isometric zoom, camera size and field of view, PCG graphs at
   run time), Sokoban on one scene, and the pool audited against the engine ([Gaps](design/sample-games.md#sample-games-gaps))
-
-## v0.7.0 -- 2026-11-15
-
-**Goal:** Physics, simulation and AI — 2D and 3D physics and AI as optional modules outside `Scene`, on a
-deterministic simulation with input replay and rewind; articulated bodies, gravity and time warp for worlds of any
-scale; material graphs compiled to Slang and the groundwork of typed scripting
-([details](design/gameplay-systems.md), [simulation](design/simulation-networking.md),
-[large worlds](design/large-worlds.md), [material graphs](design/material-graphs.md)). Critical path: the
-deterministic simulation and replay, Jolt, gravity fields.
-
-- ![Done][done] Deterministic simulation (seeded streams, cross-platform world-hash test) on the fixed tick
-  ([Simulation](design/simulation-networking.md#simulation-deterministic))
-- ![Done][done] Bit-exact simulation on every target, always on: no FMA contraction, deterministic maths,
-  deterministic Jolt physics, fixed Lua hash seed
-  ([Simulation](design/simulation-networking.md#simulation-cross-platform))
-- ![Done][done] Fair play: fixed tick whatever the frame rate, gameplay visibility never cut by quality settings,
-  bounded field of view ([Fair play](design/simulation-networking.md#networking-fairness))
-- ![Done][done] Input recording and frame-exact replay (replays double as regression tests)
-  ([Replay](design/simulation-networking.md#simulation-replay))
-- ![Done][done] Rewind in Play: the session simulated again from its recorded inputs
-  ([Simulation](design/simulation-networking.md#simulation-rewind))
-- ![Done][done] Full 2D physics on Jolt (plane-locked bodies): callbacks, queries, joints, on the shared physics
-  interface
-  ([Physics](design/physics-api.md))
-- ![Done][done] 3D physics with Jolt on the shared physics interface, built cross-platform deterministic
-  ([Physics API](design/physics-api.md))
-- ![Done][done] Articulated bodies: compound bodies rebuilt at runtime, breakable joints, mass recomputed,
-  sub-stepping ([Physics API](design/physics-api.md))
-- ![Done][done] Gravity fields (uniform, point, spherical) in 2D and 3D, with trajectory prediction
-  ([Large worlds](design/large-worlds.md))
-- ![Done][done] Time warp: scaled clock, bodies handed to analytic propagation and back
-  ([Large worlds](design/large-worlds.md))
-- ![Done][done] Simulation level of detail: far entities on a coarse model, on a slower tick
-  ([Large worlds](design/large-worlds.md))
-- ![Done][done] Navigation (NavMesh generation, A*, dynamic avoidance); on top of the tile-graph pathfinding
-  ([Pathfinding](pathfinding.md#pathfinding-navmesh))
-- ![Done][done] Behaviour trees with a visual editor (`.owlbt`) ([AI](ai.md#ai-trees))
-- ![Done][done] Steering behaviours and flocking, in 2D and in open 3D space (obstacle avoidance, formations)
-  ([AI](ai.md#ai-steering))
-- ![Done][done] Engine Demo: enemies demo on the AI modules ([AI](ai.md#ai-demo))
-- ![Done][done] Material graphs: Slang written as a graph on the surface of the PBR materials, pre-coded and
-  custom Slang nodes, material functions and parameters ([Material graphs](design/material-graphs.md))
-- ![Done][done] Material graph shaders baked by the export ([Material graphs](design/material-graphs.md))
-- ![Done][done] Custom Lua node in visual scripts (title, typed pins, Lua body) and annotated Lua functions as
-  nodes ([Visual scripting](design/visual-scripting.md#visual-scripting-custom-lua))
-- ![Done][done] Entities handed to Lua as handles (registry id) instead of 64-bit UUIDs
-  ([Visual scripting](design/visual-scripting.md#visual-scripting-luau))
-- ![Done][done] Luau in place of Lua 5.5: one VM, the bindings, the sandbox, the quotas and the debugger ported
-- ![Done][done] Luau types checked in the Owl Nest code editor, declarations generated from the binding registry
-  ([Visual scripting](design/visual-scripting.md#visual-scripting-luau))
-- ![Done][done] Sample games in visual scripts: the rules of the six earlier games moved to `.owlvs`
-  ([Visual scripts](design/sample-games.md#sample-games-visual-scripts))
-- ![Done][done] Wolfenstein combat: guards on behaviour trees, weapons, CC0 art
-  ([Wolfenstein combat](design/sample-games.md#sample-games-wolfenstein-combat))
-- ![Done][done] Lunar lander sample game ([Lunar lander](design/sample-games.md#sample-games-lunar-lander))
-- ![Done][done] Bridge builder sample game ([Bridge builder](design/sample-games.md#sample-games-bridge-builder))
-- ![Done][done] Asteroid field sample game ([Asteroid field](design/sample-games.md#sample-games-asteroid-field))
-- ![Done][done] One-room Zelda-like sample game ([Zelda-like](design/sample-games.md#sample-games-zelda-like))
-- ![Done][done] Tower defence, rail shooter and point-and-click on steering and NavMesh
 
 ## Earlier versions
 
