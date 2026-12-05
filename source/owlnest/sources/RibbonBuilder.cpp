@@ -389,7 +389,7 @@ void RibbonBuilder::buildSceneTab() {
 							  .tooltip = tipWithShortcut("Save Scene", "scene.save"),
 							  .isEnabled = [this]() -> bool {
 								  const auto* d = mp_editor->activeSceneDocument();
-								  return d != nullptr && !d->filePath().empty();
+								  return d != nullptr && !d->filePath().empty() && d->state() == State::Edit;
 							  },
 							  .onClick = [this]() -> void { mp_editor->saveCurrentScene(); },
 							  .size = Size::Large});
@@ -397,7 +397,10 @@ void RibbonBuilder::buildSceneTab() {
 					   Button{.iconName = "ribbon_save",
 							  .label = "Save As",
 							  .tooltip = tipWithShortcut("Save Scene As…", "scene.saveAs"),
-							  .isEnabled = [this]() -> bool { return mp_editor->activeSceneDocument() != nullptr; },
+							  .isEnabled = [this]() -> bool {
+								  const auto* d = mp_editor->activeSceneDocument();
+								  return d != nullptr && d->state() == State::Edit;
+							  },
 							  .onClick = [this]() -> void { mp_editor->saveSceneAs(); },
 							  .size = Size::Small});
 	m_ribbon.addButton(sceneTab, gScene,

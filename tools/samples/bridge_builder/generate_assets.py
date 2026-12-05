@@ -107,8 +107,9 @@ def _icon_run(draw: ImageDraw.ImageDraw, size: int) -> None:
     """A truck driving to the right."""
     u = size / 64
     draw.rectangle([6 * u, 20 * u, 40 * u, 42 * u], fill=(214, 70, 52, 255))
-    draw.polygon([(40 * u, 26 * u), (52 * u, 26 * u), (58 * u, 34 * u), (58 * u, 42 * u), (40 * u, 42 * u)],
-                 fill=(*CREAM, 255))
+    draw.polygon(
+        [(40 * u, 26 * u), (52 * u, 26 * u), (58 * u, 34 * u), (58 * u, 42 * u), (40 * u, 42 * u)], fill=(*CREAM, 255)
+    )
     for x in (16, 48):
         draw.ellipse([(x - 6) * u, 38 * u, (x + 6) * u, 50 * u], fill=(30, 28, 30, 255))
 

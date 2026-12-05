@@ -124,13 +124,15 @@ def sounds() -> None:
     _write("empty.wav", _tone(0.05, 2200.0, 1800.0, 80.0, 1), 0.35)
     # A short barked call: two falling notes, rough with noise.
     bark = _mix(_tone(0.18, 420.0, 340.0, 6.0, 5), [0.3 * v for v in _noise(0.18, 6, 6.0, 0.6)])
-    _write("alert.wav", bark + _mix(_tone(0.22, 360.0, 260.0, 7.0, 5), [0.3 * v for v in _noise(0.22, 7, 7.0, 0.6)]),
-           0.6)
+    _write(
+        "alert.wav", bark + _mix(_tone(0.22, 360.0, 260.0, 7.0, 5), [0.3 * v for v in _noise(0.22, 7, 7.0, 0.6)]), 0.6
+    )
     _write("guard_pain.wav", _mix(_tone(0.2, 300.0, 220.0, 9.0, 4), [0.4 * v for v in _noise(0.2, 8, 9.0, 0.5)]), 0.55)
     _write("guard_death.wav", _mix(_tone(0.7, 330.0, 120.0, 3.5, 4), [0.3 * v for v in _noise(0.7, 9, 3.0, 0.7)]), 0.6)
     _write("hurt.wav", _mix(_tone(0.16, 200.0, 140.0, 12.0, 3), [0.5 * v for v in _noise(0.16, 10, 12.0, 0.6)]), 0.6)
-    _write("player_death.wav", _mix(_tone(1.2, 220.0, 70.0, 2.0, 4), [0.3 * v for v in _noise(1.2, 11, 2.0, 0.8)]),
-           0.65)
+    _write(
+        "player_death.wav", _mix(_tone(1.2, 220.0, 70.0, 2.0, 4), [0.3 * v for v in _noise(1.2, 11, 2.0, 0.8)]), 0.65
+    )
     _write("ammo.wav", _mix(_tone(0.06, 900.0, 900.0, 40.0, 2), [0.0] * 600 + _tone(0.08, 700.0, 700.0, 35.0, 2)), 0.45)
     _write("health.wav", _tone(0.12, 520.0, 520.0, 10.0, 2) + _tone(0.2, 780.0, 780.0, 8.0, 2), 0.45)
     _write("weapon.wav", _mix(_noise(0.25, 12, 10.0, 0.3), [0.7 * v for v in _tone(0.25, 260.0, 260.0, 9.0, 4)]), 0.6)

@@ -28,11 +28,11 @@ namespace {
 // Peer slots beyond the client limit, so a full server can still answer `ServerFull`.
 constexpr uint32_t g_SpareSlots = 4;
 
-// A non-zero random reconnection token.
+// A non-zero reconnection token drawn from the OS entropy source: a seeded PRNG would let a client predict the others.
 auto makeToken() -> uint64_t {
-	static std::mt19937_64 generator{std::random_device{}()};
+	std::random_device device;
 	uint64_t token = 0;
-	while (token == 0) token = generator();
+	while (token == 0) token = (static_cast<uint64_t>(device()) << 32U) | static_cast<uint64_t>(device());
 	return token;
 }
 

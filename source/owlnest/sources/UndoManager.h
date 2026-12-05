@@ -267,6 +267,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Identify the current state, to mark it saved once an asynchronous write succeeds.
+	 * @return The generation of the current state.
+	 */
+	[[nodiscard]] auto savePoint() const -> uint64_t { return currentGeneration(); }
+
+	/**
+	 * @brief
+	 *  Mark the state identified by a past `savePoint()` as saved; edits made since then stay dirty.
+	 * @param[in] iGeneration The value returned by `savePoint()` when the content was serialized.
+	 */
+	void markSavedAt(const uint64_t iGeneration) { m_savedGeneration = iGeneration; }
+
+	/**
+	 * @brief
 	 *  Mark the current state as not saved (content replaced outside the undo history, e.g. by a recovery).
 	 */
 	void markUnsaved() { m_savedGeneration = m_nextGeneration++; }

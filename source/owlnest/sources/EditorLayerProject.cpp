@@ -940,11 +940,19 @@ void EditorLayer::saveSceneAs(const std::filesystem::path& iScenePath) {
 	auto* doc = activeSceneDocument();
 	if (doc == nullptr || !doc->getActiveScene())
 		return;
+	// In Play or Pause the active scene is the runtime copy: writing it would replace the authored scene.
+	if (doc->state() != SceneDocument::State::Edit) {
+		m_toasts.push(gui::widgets::ToastKind::Error, std::format("Cannot save {} while playing", doc->title()),
+					  "Stop the game first.");
+		return;
+	}
 
 	// Serialize to string on main thread (read-only, safe), write file on background thread.
 	const scene::SceneSerializer serializer(doc->getActiveScene());
 	auto yamlData = mkShared<std::string>(serializer.serializeToString());
 	doc->setScenePath(iScenePath);
+	// The document is clean again only when the file is written, and only up to the state serialized here.
+	const auto savePoint = doc->undoManager().savePoint();
 
 	auto state = mkShared<AsyncProgressState>();
 	state->setMessage("Saving scene...");
@@ -961,25 +969,35 @@ void EditorLayer::saveSceneAs(const std::filesystem::path& iScenePath) {
 				state->setMessage("Done!");
 				OWL_CORE_INFO("SceneDocument: Scene saved to '{}'.", path.string())
 			},
-			[state, isHud = doc->getActiveScene()->getDocumentKind() == scene::DocumentKind::Hud]() -> void {
+			[this, state, savePoint, docId = doc->id(), title = doc->title(), fileName = iScenePath.filename().string(),
+			 isHud = doc->getActiveScene()->getDocumentKind() == scene::DocumentKind::Hud]() -> void {
+				state->completed.store(true);
+				if (state->hasError.load()) {
+					m_toasts.push(gui::widgets::ToastKind::Error, std::format("Could not save {}", title),
+								  "See the Log for the reason.");
+					return;
+				}
 				// The scenes drawing this HUD read it again from the file just written.
 				if (isHud)
 					app::Application::get().getEngineContext().getHudLibrary().clear();
-				state->completed.store(true);
+				// The document may have been closed while the file was written.
+				if (auto* saved = dynamic_cast<SceneDocument*>(m_documents.find(docId)); saved != nullptr)
+					saved->undoManager().markSavedAt(savePoint);
+				m_toasts.push(gui::widgets::ToastKind::Success, std::format("Saved {}", title), fileName);
+				refreshWindowTitle();
 			}));
 	refreshWindowTitle();
 }
 
 void EditorLayer::saveCurrentScene() {
-	auto* doc = activeSceneDocument();
+	const auto* doc = activeSceneDocument();
 	if (doc == nullptr)
 		return;
-	const auto path = doc->filePath();
-	if (path.empty())
+	// Both paths mark the document saved when the write succeeds; a cancelled dialog leaves it dirty.
+	if (const auto path = doc->filePath(); path.empty())
 		saveSceneAs();
 	else
 		saveSceneAs(path);
-	doc->undoManager().markSaved();
 }
 
 void EditorLayer::saveActiveDocument() {
@@ -1002,15 +1020,9 @@ void EditorLayer::saveActiveDocument() {
 		return;
 	}
 	if (const auto* sceneDoc = dynamic_cast<SceneDocument*>(active); sceneDoc != nullptr) {
-		if (sceneDoc->filePath().empty())
-			return;
-		saveCurrentScene();
-		if (sceneDoc->isDirty())
-			m_toasts.push(gui::widgets::ToastKind::Error, std::format("Could not save {}", sceneDoc->title()),
-						  "See the Log for the reason.");
-		else
-			m_toasts.push(gui::widgets::ToastKind::Success, std::format("Saved {}", sceneDoc->title()),
-						  sceneDoc->filePath().filename().string());
+		// The toast is pushed when the asynchronous write ends.
+		if (!sceneDoc->filePath().empty())
+			saveCurrentScene();
 	}
 }
 

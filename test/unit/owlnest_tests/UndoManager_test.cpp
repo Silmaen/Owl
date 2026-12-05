@@ -254,6 +254,26 @@ TEST(UndoManager, DirtyFollowsSavePoint) {
 	EXPECT_FALSE(manager.isDirty());
 }
 
+TEST(UndoManager, MarkSavedAtKeepsLaterEditsDirty) {
+	UndoManager<Counter> manager;
+	Counter target;
+	manager.execute(mkUniq<AddCommand>(1), target);
+	const auto written = manager.savePoint();
+	manager.execute(mkUniq<AddCommand>(2), target);
+	manager.markSavedAt(written);
+	EXPECT_TRUE(manager.isDirty());
+	manager.undo(target);
+	EXPECT_FALSE(manager.isDirty());
+}
+
+TEST(UndoManager, SavePointUnmarkedStaysDirty) {
+	UndoManager<Counter> manager;
+	Counter target;
+	manager.execute(mkUniq<AddCommand>(1), target);
+	[[maybe_unused]] const auto written = manager.savePoint();
+	EXPECT_TRUE(manager.isDirty());
+}
+
 TEST(UndoManager, DirtyAfterEvictionBackToSavePoint) {
 	UndoManager<Counter> manager;
 	manager.setMaxDepth(2);

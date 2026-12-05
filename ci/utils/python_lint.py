@@ -17,6 +17,7 @@ from ci import root
 
 _RUFF_RE = re.compile(r"^(?P<path>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+): (?P<msg>.+)$")
 _RUFF_FORMAT_RE = re.compile(r"^Would reformat: (?P<path>.+)$")
+_RUFF_FORMAT_LOCATION_RE = re.compile(r"^\s*--> (?P<path>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+)$")
 _MYPY_RE = re.compile(r"^(?P<path>[^:\s][^:]*):(?P<line>\d+): error: (?P<msg>.+)$")
 _PYTEST_RE = re.compile(r"^FAILED (?P<path>[^:\s]+)::(?P<test>\S+)(?: - (?P<msg>.+))?$")
 
@@ -50,14 +51,21 @@ def parse_ruff_format(output: str) -> list[Finding]:
     """
     Read the files `ruff format --check` would rewrite.
 
+    Both outputs of ruff are read: the `Would reformat: <path>` lines, and the `unformatted:` diagnostics whose
+    `--> <path>:<line>:<col>` line locates the first change.
+
     :param output: The tool's standard output.
-    :return: One whole-file finding per file.
+    :return: One finding per file.
     """
-    return [
-        Finding("ruff-format", m["path"], 1, 1, "file is not formatted (run `poetry run ruff format`)")
-        for m in map(_RUFF_FORMAT_RE.match, output.splitlines())
-        if m
+    message = "file is not formatted (run `poetry run ruff format`)"
+    findings = [
+        Finding("ruff-format", m["path"], 1, 1, message) for m in map(_RUFF_FORMAT_RE.match, output.splitlines()) if m
     ]
+    lines = output.splitlines()
+    for previous, line in zip(lines, lines[1:], strict=False):
+        if previous.startswith("unformatted:") and (m := _RUFF_FORMAT_LOCATION_RE.match(line)):
+            findings.append(Finding("ruff-format", m["path"], int(m["line"]), int(m["col"]), message))
+    return findings
 
 
 def parse_mypy(output: str) -> list[Finding]:
@@ -86,19 +94,45 @@ def parse_pytest(output: str) -> list[Finding]:
     ]
 
 
-def _run(args: list[str]) -> str:
+def unexplained_exit(tool: str, code: int, findings: list[Finding], output: str) -> list[Finding]:
+    """
+    Turn a failing tool run that produced no parsable finding into one finding.
+
+    A crash, a missing module, a pytest collection error or an empty test run exits non-zero without a line the
+    parsers read: the gate must fail on it anyway.
+
+    :param tool: Name of the tool, as in the findings.
+    :param code: Exit code of the tool.
+    :param findings: Findings already parsed from its output.
+    :param output: Its standard output and error, the last line of which is quoted.
+    :return: The parsed findings, or one finding naming the exit code when the run failed without any.
+    """
+    if code == 0 or findings:
+        return findings
+    lines = [line for line in output.splitlines() if line.strip()]
+    detail = f": {lines[-1].strip()}" if lines else ""
+    return [Finding(tool, "pyproject.toml", 1, 1, f"`{tool}` exited with code {code}{detail}")]
+
+
+def _run(args: list[str]) -> tuple[int, str]:
     result = subprocess.run([sys.executable, "-m", *args], cwd=str(root), capture_output=True, text=True)
-    return result.stdout or ""
+    return result.returncode, (result.stdout or "") + (result.stderr or "")
 
 
 def lint_python() -> list[Finding]:
     """
     Run the four tools over the CI code.
 
-    :return: Every finding, empty when the code is clean.
+    :return: Every finding, empty when the code is clean; a tool failing without a parsable finding is one finding.
     """
-    findings = parse_ruff(_run(["ruff", "check", "--output-format=concise", "--no-fix"]))
-    findings += parse_ruff_format(_run(["ruff", "format", "--check"]))
-    findings += parse_mypy(_run(["mypy", "--no-error-summary"]))
-    findings += parse_pytest(_run(["pytest", "-q", "-rf", "-p", "no:cacheprovider"]))
+    checks = (
+        ("ruff", ["ruff", "check", "--output-format=concise", "--no-fix"], parse_ruff),
+        ("ruff-format", ["ruff", "format", "--check"], parse_ruff_format),
+        ("mypy", ["mypy", "--no-error-summary"], parse_mypy),
+        ("pytest", ["pytest", "-q", "-rf", "-p", "no:cacheprovider"], parse_pytest),
+    )
+    findings: list[Finding] = []
+    for tool, args, parse in checks:
+        code, output = _run(args)
+        findings += unexplained_exit(tool, code, parse(output), output)
     return findings

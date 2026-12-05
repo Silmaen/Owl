@@ -171,8 +171,10 @@ def place(number: int) -> None:
     guards, gear = FLOORS[number]
     out.entity(
         "Arsenal",
-        [levels.visible(), levels.script("scripts/game/arsenal.owlvs", [("floor_scene", "string",
-                                                                          f"scenes/level_{number}.owl")])],
+        [
+            levels.visible(),
+            levels.script("scripts/game/arsenal.owlvs", [("floor_scene", "string", f"scenes/level_{number}.owl")]),
+        ],
     )
     for guard in guards:
         guard_entity(out, guard)

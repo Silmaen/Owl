@@ -1,6 +1,6 @@
 """Parsing of the ruff and mypy outputs by the `CodeStyle` python sub-check."""
 
-from ci.utils.python_lint import Finding, parse_mypy, parse_pytest, parse_ruff, parse_ruff_format
+from ci.utils.python_lint import Finding, parse_mypy, parse_pytest, parse_ruff, parse_ruff_format, unexplained_exit
 
 
 def test_ruff_diagnostics_are_read_and_the_summary_ignored() -> None:
@@ -16,6 +16,21 @@ def test_every_file_to_reformat_is_a_finding() -> None:
     output = "Would reformat: ci/a.py\nWould reformat: ci_action.py\n2 files would be reformatted\n"
 
     assert [f.path for f in parse_ruff_format(output)] == ["ci/a.py", "ci_action.py"]
+
+
+def test_ruff_unformatted_diagnostics_are_findings() -> None:
+    output = (
+        "unformatted: File would be reformatted\n"
+        "   --> tools/doc/capture_nest.py:134:16\n"
+        "    |\n"
+        "1 file would be reformatted, 179 files already formatted\n"
+    )
+
+    assert parse_ruff_format(output) == [
+        Finding(
+            "ruff-format", "tools/doc/capture_nest.py", 134, 16, "file is not formatted (run `poetry run ruff format`)"
+        )
+    ]
 
 
 def test_only_mypy_errors_are_findings() -> None:
@@ -40,3 +55,24 @@ def test_failed_pytest_cases_are_findings() -> None:
         Finding("pytest", "ci/tests/test_a.py", 1, 1, "test_one failed: assert 1 == 2"),
         Finding("pytest", "ci/tests/test_b.py", 1, 1, "test_two failed"),
     ]
+
+
+def test_a_failing_run_without_parsable_finding_is_a_finding() -> None:
+    output = "ImportError while importing test module 'ci/tests/test_a.py'.\nERROR ci/tests/test_a.py\n"
+
+    assert unexplained_exit("pytest", 2, [], output) == [
+        Finding("pytest", "pyproject.toml", 1, 1, "`pytest` exited with code 2: ERROR ci/tests/test_a.py")
+    ]
+
+
+def test_an_empty_test_run_fails_the_gate() -> None:
+    assert unexplained_exit("pytest", 5, [], "") == [
+        Finding("pytest", "pyproject.toml", 1, 1, "`pytest` exited with code 5")
+    ]
+
+
+def test_parsed_findings_and_clean_runs_are_kept_as_they_are() -> None:
+    found = [Finding("ruff", "ci/a.py", 3, 5, "F401")]
+
+    assert unexplained_exit("ruff", 1, found, "") == found
+    assert unexplained_exit("mypy", 0, [], "Success") == []
