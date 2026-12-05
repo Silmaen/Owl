@@ -200,6 +200,8 @@ void renderNavigation(const BackstageContext& iContext, const gui::Theme& theme,
 			runAction(ioAct, iContext.newProject);
 		if (navItem("ribbon_open", "Open project"))
 			runAction(ioAct, iContext.openProject);
+		if (navItem("ribbon_import", "Online sample games"))
+			runAction(ioAct, iContext.onlineSamples);
 		ImGui::Separator();
 		if (navItem("ribbon_save", "Save project", hasProject))
 			runAction(ioAct, iContext.saveProject);
@@ -306,8 +308,15 @@ void renderHome(const BackstageContext& iContext, const gui::Theme& theme, const
 			}
 		}
 
+		sectionTitle("SAMPLE GAMES");
+		if (gui::widgets::button("onlineSamples",
+								 {.glyph = gui::icon::download,
+								  .label = "Browse the online sample games...",
+								  .tooltip =
+										  "The sample games of this version on the delivery site: their sources as a "
+										  "new project, or the game built for any platform."}))
+			runAction(ioAct, iContext.onlineSamples);
 		if (!iContext.sampleGames.empty()) {
-			sectionTitle("SAMPLE GAMES");
 			// A sample game may also be a recent project: each list gets its own ID scope.
 			ImGui::PushID("sample_games");
 			for (const auto& game: iContext.sampleGames) {

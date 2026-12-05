@@ -271,10 +271,5 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/engine_demo/
         DESTINATION engine_demo
         COMPONENT Nest
 )
-# The sample games, beside the Engine Demo (one project folder each), listed by the File screen.
-if (EXISTS ${CMAKE_SOURCE_DIR}/samples)
-    install(DIRECTORY ${CMAKE_SOURCE_DIR}/samples/
-            DESTINATION samples
-            COMPONENT Nest
-    )
-endif ()
+# The sample games are not installed: Owl Nest downloads them from the catalog of the delivery site
+# (`PackageSamples`, `doc/pages/design/sample-catalog.md`).

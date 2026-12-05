@@ -75,8 +75,25 @@ the editor** closes it.
 | Close project, Exit           | Close the project (its documents and assets), quit                                             |
 
 The cards: **New project**, **Open project**, **Getting started** (the [tour](getting_started.md)) and **Engine
-Demo** when the demo sits beside the editor; below, the **Sample games** and the **Recent projects** (up to ten; a
-click opens one, the cross forgets it).
+Demo** when the demo sits beside the editor; below, the **Sample games** (listed only by an Owl Nest run from the
+source tree) with the **Browse the online sample games...** button, and the **Recent projects** (up to ten; a click
+opens one, the cross forgets it). The **Online sample games** entry of the left column opens the same dialog.
+
+### Online sample games
+
+The **Online Sample Games** dialog (File screen, or **Online Sample Games** in the command palette) fetches the
+catalog of the sample games published for this version of Owl Nest from the runner server of the
+[editor settings](editor_settings.md) (`runnerServer`). A card per sample shows its thumbnail, name, level and number
+of platforms; the details column shows its description and two sections:
+
+- **Sources**: **Download and Open** downloads the sample, checks its size and SHA-256, unpacks it as a new project
+  folder and opens it. A sample made for a newer Owl, or outside the release line of this one, is refused.
+- **Built games**: one row per platform with its size and **Download...**, which saves the checked game in a folder
+  you pick.
+
+A progress bar with **Cancel** follows a download; an offline server, a missing catalog for this version, a newer
+catalog format, a checksum mismatch or a destination that is not empty show a notice; **Retry** fetches the catalog
+again.
 
 ## The status bar
 

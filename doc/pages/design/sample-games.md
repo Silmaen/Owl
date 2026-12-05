@@ -56,8 +56,10 @@ test/unit/scenarios/*.owltest         scenario tests
   `GameExportCoverage.EverySampleGameHasAScenario` fails for a sample whose scenes no scenario plays.
 - Export: `GameExportEndToEnd.PlaysFromItsExportFolder` (`test/unit/export_tests/GameExport_test.cpp`) exports every
   sample and plays it headless ([Game export](game-export.md)).
-- Install: `source/owlnest/CMakeLists.txt` installs `engine_demo/` and `samples/` (component `Nest`) side by side.
-- Owl Nest: the File screen lists the sample games under **Sample games** (`panel::findSampleGames`).
+- Install: `source/owlnest/CMakeLists.txt` installs `engine_demo/` (component `Nest`); the packages ship no sample.
+- Owl Nest: the **Online Sample Games** dialog downloads the samples from the catalog of the runner server
+  ([Sample catalog](sample-catalog.md)); a source-tree Owl Nest also lists them under **Sample games** on the File
+  screen (`panel::findSampleGames`).
 - CI checks: `samples/` is in `_CODE_ROOTS` of `ci/utils/doc_identifiers.py`; `SampleHudLayout`
   (`DemoHudLayout_test.cpp`) applies the demo HUD rules ([HUD system](hud-system.md)) to every `.owlhud` of
   `samples/` and to every sample scene holding a `Canvas`.

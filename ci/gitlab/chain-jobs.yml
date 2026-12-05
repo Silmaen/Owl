@@ -44,3 +44,6 @@
 
 .chain-assemble-nest:
   extends: [.chain, .night-assemble-nest]
+
+.chain-sample-catalog:
+  extends: [.chain, .night-sample-catalog]

@@ -8,14 +8,13 @@
 
 #include "RunnerStore.h"
 
+#include "packaging/Download.h"
 #include "packaging/TarGz.h"
 
 #include <core/Core.h>
 #include <core/Log.h>
 
-#include <httplib.h>
 #include <nlohmann/json.hpp>
-#include <openssl/evp.h>
 
 #include <algorithm>
 #include <array>
@@ -42,24 +41,6 @@ constexpr std::string_view g_installedMark = ".installed";
 constexpr std::string_view g_developmentHash = "dev";
 constexpr std::array g_targets{ExportTarget::LinuxX64, ExportTarget::LinuxArm64, ExportTarget::WindowsX64,
 							   ExportTarget::Android, ExportTarget::Web};
-
-auto sha256Of(const std::filesystem::path& iFile) -> std::string {
-	std::ifstream in(iFile, std::ios::binary);
-	if (!in)
-		return {};
-	auto* context = EVP_MD_CTX_new();
-	EVP_DigestInit_ex(context, EVP_sha256(), nullptr);
-	std::vector<char> buffer(size_t{1} << 16u);
-	while (in.read(buffer.data(), static_cast<std::streamsize>(buffer.size())) || in.gcount() > 0)
-		EVP_DigestUpdate(context, buffer.data(), static_cast<size_t>(in.gcount()));
-	std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
-	unsigned int length = 0;
-	EVP_DigestFinal_ex(context, digest.data(), &length);
-	EVP_MD_CTX_free(context);
-	std::string hex;
-	for (unsigned int i = 0; i < length; ++i) hex += std::format("{:02x}", digest[i]);
-	return hex;
-}
 
 }// namespace
 
@@ -166,37 +147,14 @@ auto RunnerStore::download(const ExportTarget iTarget, const std::string_view iS
 		return unexpected{RunnerError::UnknownRunner};
 	}
 	const auto url = getDownloadUrl(iTarget, iServer);
-	const auto schemeEnd = url.find("://");
-	const auto pathStart = url.find('/', schemeEnd == std::string::npos ? 0 : schemeEnd + 3);
-	httplib::Client client{url.substr(0, pathStart)};
-	client.set_follow_location(true);
-	client.set_default_headers({{"User-Agent", "OwlNest/" + getVersionString()}});
-	std::error_code ec;
-	std::filesystem::create_directories(m_cacheRoot, ec);
-	const auto partial = m_cacheRoot / (archive->file + ".part");
-	bool written = true;
-	{
-		std::ofstream out(partial, std::ios::binary);
-		const auto result = client.Get(
-				url.substr(pathStart),
-				[&out, &written](const char* iData, const size_t iLength) -> bool {
-					out.write(iData, static_cast<std::streamsize>(iLength));
-					written = out.good();
-					return written;
-				},
-				[&iProgress](const size_t iReceived, const size_t iTotal) -> bool {
-					return !iProgress || iProgress(iReceived, iTotal);
-				});
-		if (!result || result->status != 200 || !written) {
-			OWL_CORE_WARN("RunnerStore: Cannot download '{}' ({}).", url,
-						  result ? std::format("HTTP {}", result->status) : httplib::to_string(result.error()))
-			out.close();
-			std::filesystem::remove(partial, ec);
-			return unexpected{RunnerError::Download};
-		}
+	const auto file = m_cacheRoot / archive->file;
+	if (const auto downloaded = packaging::downloadToFile(url, file, iProgress); !downloaded) {
+		OWL_CORE_WARN("RunnerStore: Cannot download '{}' ({}).", url, packaging::getErrorMessage(downloaded.error()))
+		return unexpected{RunnerError::Download};
 	}
-	auto installed = install(iTarget, partial);
-	std::filesystem::remove(partial, ec);
+	std::error_code ec;
+	auto installed = install(iTarget, file);
+	std::filesystem::remove(file, ec);
 	if (installed)
 		OWL_CORE_INFO("RunnerStore: Runner {} downloaded from '{}'.", getTargetName(iTarget), url)
 	return installed;
@@ -238,7 +196,7 @@ auto RunnerStore::importDevelopmentArchive(const std::filesystem::path& iArchive
 		OWL_CORE_WARN("RunnerStore: '{}' is no runner archive of Owl {}.", iArchive.filename().string(), m_version)
 		return unexpected{RunnerError::UnknownRunner};
 	}
-	if (const auto unpacked = unpack(*target, iArchive, sha256Of(iArchive)); !unpacked)
+	if (const auto unpacked = unpack(*target, iArchive, packaging::sha256OfFile(iArchive)); !unpacked)
 		return unexpected{unpacked.error()};
 	OWL_CORE_WARN("RunnerStore: Runner {} imported unchecked from '{}': this development Owl Nest has no runners.json.",
 				  getTargetName(*target), iArchive.string())
@@ -264,7 +222,8 @@ auto RunnerStore::install(const ExportTarget iTarget, const std::filesystem::pat
 	if (!archive)
 		return unexpected{RunnerError::UnknownRunner};
 	std::error_code ec;
-	if (std::filesystem::file_size(iArchive, ec) != archive->size || ec || sha256Of(iArchive) != archive->sha256) {
+	if (std::filesystem::file_size(iArchive, ec) != archive->size || ec ||
+		packaging::sha256OfFile(iArchive) != archive->sha256) {
 		OWL_CORE_WARN("RunnerStore: '{}' differs from the {} runner of this release.", iArchive.string(),
 					  getTargetName(iTarget))
 		return unexpected{RunnerError::Mismatch};

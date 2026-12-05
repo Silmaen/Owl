@@ -66,3 +66,6 @@ smoke-android:
 
 assemble-nest:
   extends: .night-assemble-nest
+
+sample-catalog:
+  extends: .night-sample-catalog

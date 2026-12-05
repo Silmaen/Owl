@@ -9,8 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Owl Nest **Online Sample Games** dialog: browses the sample catalog of the runner server, downloads a sample's sources as a new project and opens it, or a built game for a platform, each checked by size and SHA-256 ([Sample catalog](design/sample-catalog.md)).
+- The File screen reaches it from the **Online sample games** entry, the **Browse the online sample games...** button and the command palette action `file.onlineSamples`.
+- `PackageSamples` and `PublishSamples` CI actions: every sample as a source archive and as a game exported by the Linux Owl Nest for each target, a `catalog.json` and its bundle, pushed to the delivery server ([Continuous integration](continuous_integration.md)).
+- Nightly job `sample-catalog` and its chain from merge requests (a rehearsal off `main`, nothing published).
+
 ### Changed
 
+- The Owl Nest packages no longer ship `samples/`: the samples are downloaded from the online catalog, and a source-tree Owl Nest still lists them on the File screen.
 - Compiler warnings stop the build in CI only: `OWL_WARNINGS_AS_ERRORS` is ON when the `CI` environment variable is set, OFF in a local build, `-Weverything` kept everywhere.
 - The `chrome` profiler no longer flushes its file at every scope, only at the end of the session.
 - A mermaid diagram the help renderer cannot draw shows an error image in the help instead of failing the configure; the new CodeStyle `mermaid` check names its page and line.

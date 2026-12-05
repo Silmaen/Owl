@@ -289,10 +289,10 @@ nightly:
 
 # Every nightly job but `clang-tidy` and `bench`, which merge requests run already (scoped to their diff): under its own
 # name, in its own stage, waiting for its ▶ and never blocking. The package and runner jobs are single jobs. The jobs
-# that read their archives (`smoke-web`, `smoke-android`, `assemble-nest`) start the whole chain they need, in a child
-# pipeline (`ci/gitlab/chain-*.yml`): what already ran on this commit, played by hand or by an earlier chain, is put
-# back, not built again. Off `main` `assemble-nest` is a rehearsal, nothing is published. The package jobs write their
-# archives wherever they run (`OWL_CI_PACKAGE`).
+# that read their archives (`smoke-web`, `smoke-android`, `assemble-nest`, `sample-catalog`) start the whole chain they
+# need, in a child pipeline (`ci/gitlab/chain-*.yml`): what already ran on this commit, played by hand or by an earlier
+# chain, is put back, not built again. Off `main` `assemble-nest` and `sample-catalog` are rehearsals, nothing is
+# published. The package jobs write their archives wherever they run (`OWL_CI_PACKAGE`).
 .nightly-on-demand:
   needs: []
   rules:
@@ -358,6 +358,18 @@ smoke-android:
   needs: []
   trigger:
     include: ci/gitlab/chain-smoke-android.yml
+    strategy: depend
+    # The file has the YAML variables of its own includes: forwarded, they would be expanded in this trigger job, which
+    # has no `CI_PROJECT_DIR`.
+    forward:
+      yaml_variables: false
+
+sample-catalog:
+  extends: .on-demand
+  stage: release
+  needs: []
+  trigger:
+    include: ci/gitlab/chain-sample-catalog.yml
     strategy: depend
     # The file has the YAML variables of its own includes: forwarded, they would be expanded in this trigger job, which
     # has no `CI_PROJECT_DIR`.

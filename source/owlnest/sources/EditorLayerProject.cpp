@@ -32,6 +32,7 @@
 #include <app/EngineContext.h>
 #include <gui/FontPreviewCache.h>
 #include <platform/AtomicFile.h>
+#include <platform/UserDirectory.h>
 #include <scene/Accessibility.h>
 #include <scene/HudLibrary.h>
 #include <scene/HudThemeLibrary.h>
@@ -1038,6 +1039,13 @@ void EditorLayer::newProject() {
 	m_newProjectDialog.open(listProjectTemplates(templatesRoot), parent);
 }
 
+
+void EditorLayer::openSampleCatalog() {
+	const auto parent = m_settings.recentProjects.empty()
+								? app::Application::get().getWorkingDirectory()
+								: std::filesystem::path{m_settings.recentProjects.front()}.parent_path();
+	m_sampleCatalogDialog.open(m_settings.runnerServer, parent, platform::getUserDirectory() / "sample_catalog");
+}
 
 void EditorLayer::openProject() {
 	const auto dir = platform::FileDialog::pickFolder();

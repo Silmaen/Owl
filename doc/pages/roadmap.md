@@ -82,6 +82,8 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   ([Debt](design/technical-debt.md#technical-debt-build))
 - ![Planned][planned] Debt: the prose of the help pages checked against Owl Nest
   ([Debt](design/technical-debt.md#technical-debt-docs))
+- ![Done][done] Sample games out of the Owl Nest package, published on the site and browsed from Owl Nest
+  ([Sample catalog](design/sample-catalog.md))
 - ![Planned][planned] Public API frozen under semantic versioning, with its deprecation policy and an ABI check in CI
 - ![Planned][planned] Versioned scene and save formats with tested migrations
 - ![Planned][planned] Project upgrade assistant: a project of an earlier version migrated after a backup

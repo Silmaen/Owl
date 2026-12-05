@@ -11,7 +11,7 @@ looking at, and **Pack Game** turns the project into a game folder you can hand 
 ## Start here
 
 1. **Open something.** Without a project the **File** screen shows: **New project** (from a template), **Open
-   project**, the **Engine Demo** and the sample games. Open the Engine Demo first: every engine feature is in it.
+   project**, the **Engine Demo** and the online sample games. Open the Engine Demo first: every engine feature is in it.
 2. **Look around a scene.** Double-click a scene (`.owl`) in the Content Browser at the bottom. Right drag in the
    viewport looks around (with `W` `A` `S` `D` to fly), the middle button pans, the wheel zooms, `F` frames the
    selection; a click selects an entity. The **Orbit**, **Fly** and **Pan** buttons at the top right of the viewport

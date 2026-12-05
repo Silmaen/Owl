@@ -44,6 +44,7 @@
 #include "panel/PluginUiRenderer.h"
 #include "panel/ProjectSettings.h"
 #include "panel/RecoveryPrompt.h"
+#include "panel/SampleCatalogDialog.h"
 #include "panel/SceneHierarchy.h"
 #include "panel/SceneSettings.h"
 #include "panel/ScriptDebugPanel.h"
@@ -536,6 +537,12 @@ public:
 	 *  New project.
 	 */
 	void newProject();
+
+	/**
+	 * @brief
+	 *  Open the online sample games: the catalog of the delivery site, their sources and built games.
+	 */
+	void openSampleCatalog();
 
 	/**
 	 * @brief
@@ -1340,6 +1347,8 @@ private:
 	panel::SettingsImportPrompt m_settingsImportPrompt;
 	/// Modal asking for the name, the folder and the template of a new project.
 	panel::NewProjectDialog m_newProjectDialog;
+	/// Modal listing the sample games of the delivery site, downloading their sources or built games.
+	panel::SampleCatalogDialog m_sampleCatalogDialog;
 
 	/**
 	 * @brief

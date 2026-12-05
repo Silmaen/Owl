@@ -74,6 +74,7 @@ flowchart TD
 | `package-linux-x64`, `-linux-arm64`, `-windows-x64`                                          | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `smoke-web`, `smoke-android`                                                                 | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `assemble-nest`                                                                              | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `sample-catalog`                                                                             | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 
 - ▶: the job shows, waiting for its ▶ (`when: manual`, `allow_failure: true`); left alone, it blocks neither the
   pipeline nor the merge. —: the job is not in that pipeline.
@@ -115,6 +116,12 @@ flowchart TD
   scene of the pack), and the APK and the App Bundle are read by `apksigner`, `aapt2` and `bundletool`, which also
   rebuilds the universal APK ([Game export](design/game-export.md#game-export-smoke-tests)). `assemble-nest` (stage
   `release`) waits for both: an Owl Nest that cannot export is not published.
+  `sample-catalog` (stage `release`) waits for every package and runner job and both smoke tests: `PackageSamples`
+  has the Linux x64 Owl Nest export each sample on every target (`--input` the package archives, `--url` the runners
+  of the delivery server) and writes the source archives, the games, `catalog.json` and its bundle; `PublishSamples`
+  checks every file against the catalog and pushes them as revisions of type `s`, the bundle last. On `main` the
+  runners come from the server and the files are published; elsewhere a `--partial` rehearsal publishes nothing
+  ([Sample catalog](design/sample-catalog.md)).
 - **Stages and chains**: the same stages in a merge request and in the nightly pipeline. `style` holds Code Style;
   `build` the compilations that run their tests (the Clang Debug one measures its coverage, the arm64 one runs under
   qemu-user); `analysis` clang-tidy, the static analyzer, the include check, the
@@ -125,7 +132,7 @@ flowchart TD
   publishes them.
 - **Nightly jobs in a merge request**: every nightly job but `clang-tidy` and `bench` (already in the merge request,
   scoped to its diff) waits for its ▶ in its own stage, under its own name, never blocking. The package and runner jobs
-  are single jobs, playable alone. The ones that read their archives, `smoke-web`, `smoke-android` and `assemble-nest`,
+  are single jobs, playable alone. The ones that read their archives, `smoke-web`, `smoke-android`, `assemble-nest` and `sample-catalog`,
   start **the whole chain they need** in a child pipeline (`ci/gitlab/chain-*.yml`): one ▶ on `smoke-web` runs
   `package-linux-x64`, `web-release`, then the smoke test. A job of the chain whose work already ran on this very commit,
   played by hand in the merge request or by an earlier chain, puts its archives back instead of building them

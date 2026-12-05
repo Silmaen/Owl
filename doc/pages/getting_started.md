@@ -56,14 +56,14 @@ flowchart LR
 
 ## Engine Demo and Sample Games
 
-Both ship next to `bin/` in the Owl Nest archive and open from the File screen:
+The Engine Demo ships next to `bin/` in the Owl Nest archive; the sample games are downloaded from the File screen:
 
 - **Engine Demo** (`engine_demo/`, the **Engine Demo** card): the all-in-one showcase, an RPG hub leading to a
   platformer, a raycast level, an isometric town and a voxel terrain. Play any scene to see how Lua scripts, HUDs,
   sound and triggers fit together.
-- **Sample games** (`samples/`, the **Sample games** list): Breakout, Sokoban, a Wolfenstein mini, a tower defence
-  and a rail shooter, small complete games of a readable size to start a project from, described in
-  [Sample Games](samples.md).
+- **Sample games** (`samples/` in the sources, **Online sample games** in Owl Nest): Breakout, Sokoban, a Wolfenstein
+  mini, a tower defence and a rail shooter, small complete games of a readable size to start a project from,
+  described in [Sample Games](samples.md).
 
 ![The File screen: the Engine Demo card, the sample games and the recent projects](../images/nest/file_screen.png)
 

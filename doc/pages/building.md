@@ -151,8 +151,7 @@ is linked, and the engine shaders are baked again
 `cpack` works in any build tree and writes one archive per component: `OwlEngine-<version>-<hash>-<platform>` (the
 SDK: `lib/`, `include/`, `assets/`, `lib/cmake/OwlEngine/`) and, when the editor is built, `OwlNest-…` (Owl Nest, the
 runner, their shared libraries and assets in `bin/<platform>_<arch>/`, the editor SVG icons in
-`bin/<platform>_<arch>/assets/icons/`, the Engine Demo in `engine_demo/` and the sample games in
-`samples/`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one. The CI packages the release tree it has just
+`bin/<platform>_<arch>/assets/icons/`, the Engine Demo in `engine_demo/`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one. The CI packages the release tree it has just
 tested (`linux-clang-release`, `windows-clang-release`, `linux-cross-arm64`: the presets with `package: true`), so the
 archive holds the tested binaries.
 
@@ -183,7 +182,7 @@ time, `source/shader_compiler/CMakeLists.txt` adds the Slang standard modules, a
 never loaded by the engine).
 
 A package holds `assets/` (fonts, shaders, project templates, logo, help and, for Owl Nest, the editor sounds, trigger
-icons and SVG icons, rasterized at run time in the theme's colours), `engine_demo/` and `samples/`; generators and test
+icons and SVG icons, rasterized at run time in the theme's colours), and `engine_demo/`; generators and test
 fixtures are not installed. Nor is anything the tested tree's runs wrote next to the binaries (logs, settings, ImGui
 layouts, caches, recovery autosaves): `cmake/InstallRuntime.cmake` installs only the third-party shared libraries and
 the Slang standard modules found in the build's `bin/`.

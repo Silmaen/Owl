@@ -3,7 +3,7 @@
 Small but complete games made with Owl Engine, one project folder each, beside the [Engine Demo](../engine_demo/README.md).
 Breakout, Sokoban, Wolfenstein mini, Tower defence, Ring Runner (a rail shooter), The Moon Lantern (a
 point-and-click fairy tale), Lunar Lander, Bridge Builder, Asteroid Field and The Sunken Shrine (a Zelda-like).
-Open one from the **Sample games** list of the Owl Nest File screen, or with **Open project**. The plan and the rules
+Open one with **Open project**, or download it from **Online sample games** on the Owl Nest File screen. The plan and the rules
 of the samples are in [Sample games](../doc/pages/design/sample-games.md).
 
 - One self-contained project per folder (`owl_project.yml`, its own `name` and a title scene as `firstScene`): what a

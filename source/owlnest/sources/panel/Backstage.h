@@ -30,10 +30,12 @@ struct BackstageContext {
 	std::vector<std::string> recentProjects;
 	/// Folder of the Engine Demo shipped with the editor; empty when it is not found.
 	std::filesystem::path sampleProject;
-	/// Folders of the sample games shipped with the editor (`samples/<game>/`), in name order.
+	/// Folders of the sample games beside the Engine Demo (`samples/<game>/` of a source tree), in name order.
 	std::vector<std::filesystem::path> sampleGames;
 	/// Create a project.
 	std::function<void()> newProject;
+	/// Browse the sample games of the delivery site.
+	std::function<void()> onlineSamples;
 	/// Pick and open a project.
 	std::function<void()> openProject;
 	/// Open a project folder.
@@ -75,7 +77,8 @@ struct BackstageContext {
 
 /**
  * @brief
- *  Find the sample games shipped beside the Engine Demo: every `samples/<game>/owl_project.yml` next to its folder.
+ *  Find the sample games beside the Engine Demo: every `samples/<game>/owl_project.yml` next to its folder (a source
+ *  tree; the packages do not ship them, the online catalog offers them).
  * @param[in] iSampleProject Folder of the Engine Demo (from findSampleProject); empty finds nothing.
  * @return The folders of the sample games, sorted by name.
  */

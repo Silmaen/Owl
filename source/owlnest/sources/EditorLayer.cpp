@@ -771,6 +771,8 @@ void EditorLayer::onAttach() {
 									[this]() -> void { applyLayoutPreset(LayoutPreset::HierarchyLeft); });
 	m_actionRegistry.registerAction("view.toggleRibbon", "Collapse / Expand the Ribbon", {input::key::F1, Modifiers::Ctrl},
 									[this]() -> void { m_ribbonBuilder.toggleCollapsed(); });
+	m_actionRegistry.registerAction("file.onlineSamples", "Online Sample Games", {},
+									[this]() -> void { openSampleCatalog(); });
 	m_actionRegistry.registerAction("view.resetLayout", "Reset Layout", {},
 									[this]() -> void { applyLayoutPreset(m_dockLayout.getPreset()); });
 	m_actionRegistry.registerAction("view.commandPalette", "Command Palette", {},
@@ -1085,6 +1087,8 @@ void EditorLayer::onImGuiRender(const core::Timestep& iTimeStep) {
 		importSettings();
 	if (const auto request = m_newProjectDialog.onImGuiRender(); request)
 		createProject(*request);
+	if (const auto sample = m_sampleCatalogDialog.onImGuiRender(); sample)
+		requestProjectSwitch(*sample);
 	//=============================================================
 	m_sceneHierarchy.onImGuiRender();
 	// The last window to appear takes the focus, which picks the tab shown in its group.
@@ -1236,6 +1240,7 @@ void EditorLayer::renderBackstage() {
 			.sampleProject = m_sampleProject,
 			.sampleGames = m_sampleGames,
 			.newProject = [this]() -> void { newProject(); },
+			.onlineSamples = [this]() -> void { openSampleCatalog(); },
 			.openProject = [this]() -> void { openProject(); },
 			.openRecent = [this](const std::filesystem::path& iPath) -> void { requestProjectSwitch(iPath); },
 			.forgetRecent = [this](const std::filesystem::path& iPath) -> void {

@@ -127,7 +127,7 @@ The folder is described in [Projects and export](editor_projects.md#exporting-a-
 ## Where next
 
 - Open the **Engine Demo** from the File screen and play its scenes: every feature is in it.
-- Read the sample games of the **Sample games** list of the File screen: small and complete.
+- Download a sample game from **Online sample games** of the File screen and read it: small and complete.
 - Learn the editor: [Owl Nest Help](nest_help.md), then [The Owl Nest window](editor.md).
 - Learn the components: [Scene and components](scene.md); add a tilemap, sound or physics from the
   [game maker pages](guide_game_maker.md).

@@ -32,6 +32,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [Accessibility](accessibility.md)                     | UI scale, colour-blind modes, subtitles            |
 | [Crash reporter](crash-reporter.md)                   | Local crash reports, nothing sent automatically    |
 | [Sample games](sample-games.md)                       | The sample games                                   |
+| [Sample catalog](sample-catalog.md)                   | The sample games published apart from Owl Nest     |
 | [Owl Nest UI](nest-ui.md)                             | The editor user interface                          |
 | [Owl Nest style guide](nest-style-guide.md)           | Rules every editor panel follows                   |
 | [Editor reach](editor-reach.md)                       | Everything a game uses is authorable in the editor |
@@ -65,6 +66,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: owl-rhi.md -->
 <!-- subpage: skeletal-animation.md -->
 <!-- subpage: physics-api.md -->
+<!-- subpage: sample-catalog.md -->
 <!-- subpage: sample-games.md -->
 <!-- subpage: simulation-networking.md -->
 <!-- subpage: stable-release.md -->

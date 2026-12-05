@@ -74,7 +74,7 @@ def _jobs(pipeline: dict) -> dict:
     return {name: job for name, job in pipeline.items() if not name.startswith(".") and name not in _GLOBALS}
 
 
-_CHAINS = ("smoke-web", "smoke-android", "assemble-nest")
+_CHAINS = ("smoke-web", "smoke-android", "assemble-nest", "sample-catalog")
 """The jobs that read archives: ▶ on one starts the whole chain it needs, in a child pipeline."""
 
 

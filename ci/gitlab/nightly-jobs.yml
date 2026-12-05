@@ -272,3 +272,33 @@
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
       poetry run python3 ci_action.py AssembleNest linux-clang-release -- --input=output/build --output=output/assembled $SOURCE
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --folder=output/assembled --components=OwlNest'
+
+# The sample games, published apart from the Owl Nest packages: per sample its sources and its game exported for every
+# target by the Owl Nest of the Linux x64 package, plus the catalog Owl Nest browses (`PackageSamples`,
+# `doc/pages/design/sample-catalog.md`). On `main` the runners come from the delivery server and everything is
+# published, the catalog last; elsewhere it is a rehearsal on the runners the jobs kept (Web, Android), published
+# nowhere. Only the catalog stays as an artifact: the games weigh hundreds of MB.
+.night-sample-catalog:
+  extends: .linux
+  stage: release
+  needs:
+    - job: package-linux-x64
+    - job: package-linux-arm64
+    - job: package-windows-x64
+    - job: android-arm64
+    - job: web-release
+    - job: smoke-web
+      artifacts: false
+    - job: smoke-android
+      artifacts: false
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - output/samples/catalog.json
+      - output/samples/OwlSamples-*
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
+      poetry run python3 ci_action.py PackageSamples linux-clang-release -- --input=output/build $SOURCE
+    - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishSamples linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN"'

@@ -5,8 +5,8 @@
 **Level:** Beginner. **Read first:** [Getting Started](getting_started.md).
 
 Ten small but complete games made with Owl Engine, one project folder each under `samples/`, beside the Engine
-Demo. Open one from the **Sample games** list of the Owl Nest File screen, or with **Open project**, and play its
-`scenes/title.owl`; every one can be packaged with **Package the game**.
+Demo. Download one from **Online sample games** on the Owl Nest File screen (the Owl Nest packages ship none), or
+open its folder with **Open project** from the sources, and play its `scenes/title.owl`; every one can be packaged with **Package the game**.
 
 Each project is self-contained (its own `owl_project.yml` and a title scene as `firstScene`): what a sample reuses
 from the Engine Demo is copied, never pointed at. The rules are Lua scripts or visual scripts, the art and the

@@ -63,6 +63,8 @@ natively, never install a tool on the host; if a tool is missing from the image,
 | `PackageRunner`                                    | Game runner archive of a preset with a runner target (vendor `runner`).                        |
 | `AssembleNest`                                     | Adds `runners.json` and the Web runner to the Owl Nest archives of a release.                  |
 | `SmokeExport`                                      | Exports a template with the Linux Owl Nest on the Web or Android runner, plays or checks it.   |
+| `PackageSamples`                                   | Source archives and exported games of every sample, `catalog.json`, its bundle.                |
+| `PublishSamples`                                   | Checks the sample files against the catalog and uploads them to the delivery server.           |
 | `Package`, `Clean`, `PublishDoc`, `PublishPackage` | As named; also `Help`.                                                                         |
 
 Run `CodeStyle` (and `ClangTidy linux-clang-tidy -- --diff_base=main` after a `linux-clang-tidy` build when C++
