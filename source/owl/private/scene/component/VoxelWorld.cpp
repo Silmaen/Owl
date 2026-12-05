@@ -181,6 +181,46 @@ void VoxelWorld::serialize(const core::Serializer& iOut) const {
 	emitter << YAML::EndMap;// VoxelWorld
 }
 
+namespace {
+
+void readBlocks(const core::YamlNode& iBlocks, data::voxel::BlockRegistry& ioRegistry) {
+	if (!iBlocks || !iBlocks.isSequence())
+		return;
+	for (const auto blockNode: iBlocks) {
+		data::voxel::BlockType block;
+		if (blockNode["name"])
+			block.name = blockNode["name"].as<std::string>();
+		block.renderKind = blockNode["render"] ? renderKindFrom(blockNode["render"].as<std::string>())
+											   : data::voxel::BlockRenderKind::Opaque;
+		block.solid = blockNode["solid"] ? blockNode["solid"].as<bool>() : true;
+		if (const auto faces = blockNode["faces"]; faces && faces.isSequence()) {
+			for (size_t f = 0; f < data::voxel::g_FaceCount && f < faces.size(); ++f)
+				block.faceTextures[f] = faces[f].as<uint16_t>();
+		}
+		block.surface = readSurface(blockNode["surface"]);
+		(void) ioRegistry.registerBlock(block);
+	}
+}
+
+void readChunks(const core::YamlNode& iChunks, VoxelWorld& ioWorld) {
+	if (!iChunks || !iChunks.isSequence())
+		return;
+	for (const auto chunkNode: iChunks) {
+		const auto coordNode = chunkNode["Coord"];
+		if (!coordNode || !coordNode.isSequence() || coordNode.size() < 3)
+			continue;
+		const math::vec3i coord{coordNode[0].as<int32_t>(), coordNode[1].as<int32_t>(), coordNode[2].as<int32_t>()};
+		const auto chunk = ioWorld.world.getOrCreateChunk(coord);
+		if (chunkNode["Data"])
+			(void) chunk->decode(chunkNode["Data"].as<std::string>());
+		chunk->markClean();
+		if (ioWorld.proceduralTerrain)
+			ioWorld.editedChunks.insert(VoxelWorld::chunkKey(coord));
+	}
+}
+
+}// namespace
+
 void VoxelWorld::deserialize(const core::Serializer& iNode) {
 	const auto& node = iNode.getImpl()->node;
 	if (const auto sun = node["SunDirection"]; sun && sun.isSequence() && sun.size() >= 3)
@@ -192,22 +232,7 @@ void VoxelWorld::deserialize(const core::Serializer& iNode) {
 	if (const auto ts = node["Tileset"]; ts)
 		tilesetPath = data::assets::toAssetPath(ts.as<std::string>());
 	registry = data::voxel::BlockRegistry{};
-	if (const auto blocks = node["Blocks"]; blocks && blocks.isSequence()) {
-		for (const auto blockNode: blocks) {
-			data::voxel::BlockType block;
-			if (blockNode["name"])
-				block.name = blockNode["name"].as<std::string>();
-			block.renderKind = blockNode["render"] ? renderKindFrom(blockNode["render"].as<std::string>())
-												   : data::voxel::BlockRenderKind::Opaque;
-			block.solid = blockNode["solid"] ? blockNode["solid"].as<bool>() : true;
-			if (const auto faces = blockNode["faces"]; faces && faces.isSequence()) {
-				for (size_t f = 0; f < data::voxel::g_FaceCount && f < faces.size(); ++f)
-					block.faceTextures[f] = faces[f].as<uint16_t>();
-			}
-			block.surface = readSurface(blockNode["surface"]);
-			(void) registry.registerBlock(block);
-		}
-	}
+	readBlocks(node["Blocks"], registry);
 	proceduralTerrain = node["ProceduralTerrain"] ? node["ProceduralTerrain"].as<bool>() : false;
 	if (const auto sr = node["StreamRadius"]; sr)
 		streamRadius = sr.as<int32_t>();
@@ -225,20 +250,7 @@ void VoxelWorld::deserialize(const core::Serializer& iNode) {
 	world.clear();
 	editedChunks.clear();
 	pendingChunks.clear();
-	if (const auto chunks = node["Chunks"]; chunks && chunks.isSequence()) {
-		for (const auto chunkNode: chunks) {
-			const auto coordNode = chunkNode["Coord"];
-			if (!coordNode || !coordNode.isSequence() || coordNode.size() < 3)
-				continue;
-			const math::vec3i coord{coordNode[0].as<int32_t>(), coordNode[1].as<int32_t>(), coordNode[2].as<int32_t>()};
-			const auto chunk = world.getOrCreateChunk(coord);
-			if (chunkNode["Data"])
-				(void) chunk->decode(chunkNode["Data"].as<std::string>());
-			chunk->markClean();
-			if (proceduralTerrain)
-				editedChunks.insert(chunkKey(coord));
-		}
-	}
+	readChunks(node["Chunks"], *this);
 }
 
 auto VoxelWorld::chunkKey(const math::vec3i& iCoord) -> uint64_t {

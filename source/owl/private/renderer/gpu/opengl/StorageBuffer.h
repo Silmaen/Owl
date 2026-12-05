@@ -38,10 +38,6 @@ public:
 	 */
 	StorageBuffer(uint32_t iSize, uint32_t iBinding);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~StorageBuffer() override;
 
 	/**

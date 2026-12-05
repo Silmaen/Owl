@@ -124,38 +124,16 @@ struct OWL_API AllocationInfo {
  *  Result structure of allocation state.
  */
 struct OWL_API AllocationState {
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~AllocationState();
 
 	AllocationState() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	AllocationState(const AllocationState&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	AllocationState(AllocationState&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const AllocationState&) -> AllocationState& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(AllocationState&&) -> AllocationState& = default;
 	/// Amount of allocated memory.
 	std::size_t allocatedMemory{0};
@@ -248,10 +226,6 @@ public:
 	 */
 	ScopeUntrack();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScopeUntrack();
 
 	ScopeUntrack(const ScopeUntrack&) = delete;
@@ -274,10 +248,6 @@ public:
 	 */
 	ScopeTrack();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScopeTrack();
 
 	ScopeTrack(const ScopeTrack&) = delete;

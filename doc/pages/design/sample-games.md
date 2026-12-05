@@ -124,10 +124,9 @@ function.
 
 - One `.owltilemap` per level: layer 0 floor and walls, 1 goals, 2 crates and the hero tile of the start; the rules
   read the cells with `isometric.get_cell` and keep the undo stack in a Lua table.
-- Level editing in Owl Nest: paint the three layers in the tilemap editor; for a new level, duplicate a level scene,
-  point its `Level` at a new tilemap, set the `level` property of its `Game` script, then add its row (scene, name) to
-  `tables/levels.owltable`: the title, the level select, the victory screen and the level before it follow the table.
-  `sokoban.owlvs` warns when crates and goals do not match.
+- Level editing in Owl Nest: paint the three layers in the tilemap editor, save the tilemap and add its row (tilemap,
+  name) to `tables/levels.owltable`: the one `level.owl` scene, the title, the level select, the victory screen and the
+  level before it follow the table. `sokoban.owlvs` warns when crates and goals do not match.
 - `tools/tests/test_sokoban_levels.py` replays a stored solution of each level text of `tools/samples/sokoban/`.
 
 ### Wolfenstein mini {#sample-games-wolfenstein-combat}

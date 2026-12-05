@@ -38,16 +38,8 @@ namespace owl::renderer {
  */
 class OWL_API RenderGraph {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	RenderGraph() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RenderGraph() = default;
 
 	/**
@@ -56,10 +48,6 @@ public:
 	 */
 	RenderGraph(const RenderGraph&) = delete;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	RenderGraph(RenderGraph&&) = default;
 
 	/**
@@ -69,11 +57,6 @@ public:
 	 */
 	auto operator=(const RenderGraph&) -> RenderGraph& = delete;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This graph.
-	 */
 	auto operator=(RenderGraph&&) -> RenderGraph& = default;
 
 	/**
@@ -350,6 +333,42 @@ private:
 	 * @param[in] iFramebuffer The framebuffer.
 	 */
 	void release(const gpu::Framebuffer* iFramebuffer);
+
+	/**
+	 * @brief
+	 *  Check that every pass writes a valid target and reads only targets written before.
+	 * @return False when a pass is invalid.
+	 */
+	[[nodiscard]] auto validatePasses() -> bool;
+
+	/**
+	 * @brief
+	 *  Keep the passes that write a target a kept pass or the frame needs.
+	 */
+	void markKeptPasses();
+
+	/**
+	 * @brief
+	 *  Build the pass dependency edges of the kept passes.
+	 */
+	void buildDependencies();
+
+	/**
+	 * @brief
+	 *  Order the kept passes (Kahn's sort, smallest declaration index first) and fill the run order.
+	 */
+	void sortPasses();
+
+	/**
+	 * @brief
+	 *  Run one pass: bind its target, execute it and release the targets no longer used.
+	 * @param[in] iPosition Position of the pass in the run order.
+	 * @param[in] iSize Size of the frame.
+	 * @param[in] iContext The pass context.
+	 * @param[in,out] ioBound The framebuffer currently bound.
+	 */
+	void runPass(uint32_t iPosition, const math::vec2ui& iSize, const PassContext& iContext,
+				 gpu::Framebuffer*& ioBound);
 
 	/// Targets, the first `m_targetCount` belong to the frame.
 	std::vector<Target> m_targets;

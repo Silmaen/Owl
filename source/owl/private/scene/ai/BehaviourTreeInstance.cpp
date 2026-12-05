@@ -404,6 +404,62 @@ struct BehaviourTreeInstance::Impl {
 		return result;
 	}
 
+	static auto inverted(const NodeStatus iResult) -> NodeStatus {
+		if (iResult == NodeStatus::Running)
+			return iResult;
+		return iResult == NodeStatus::Success ? NodeStatus::Failure : NodeStatus::Success;
+	}
+
+	static auto succeeded(const NodeStatus iResult) -> NodeStatus {
+		return iResult == NodeStatus::Running ? iResult : NodeStatus::Success;
+	}
+
+	static auto repeated(const Compiled& iNode, State& ioState, const NodeStatus iResult) -> NodeStatus {
+		const NodeStatus again = iNode.op == Op::Repeat ? NodeStatus::Success : NodeStatus::Failure;
+		if (iResult == NodeStatus::Running || iResult != again)
+			return iResult;
+		++ioState.count;
+		return iNode.count > 0 && ioState.count >= iNode.count ? iResult : NodeStatus::Running;
+	}
+
+	[[nodiscard]] auto cooledDown(const Compiled& iNode, State& ioState, const NodeStatus iResult) const -> NodeStatus {
+		if (iResult != NodeStatus::Running)
+			ioState.readyAt = time + iNode.number;
+		return iResult;
+	}
+
+	[[nodiscard]] auto checkDistance(const Compiled& iNode) const -> NodeStatus {
+		const auto point = pointOf(iNode.key);
+		if (!point.has_value())
+			return NodeStatus::Failure;
+		math::vec3 offset = *point - worldPosition(*entity.getScene(), entity);
+		if (iNode.text == "ground")
+			offset.y() = 0.f;
+		else if (iNode.text == "plane")
+			offset.z() = 0.f;
+		const float distance = offset.norm();
+		const bool closer = distance < iNode.number;
+		return closer == (iNode.choice != "farther than") ? NodeStatus::Success : NodeStatus::Failure;
+	}
+
+	auto setValue(const Compiled& iNode) -> NodeStatus {
+		const auto* key = tree->findKey(iNode.key);
+		const auto type = key != nullptr ? getBlackboardType(key->value) : BlackboardType::String;
+		const auto parsed = parseValue(type, iNode.text);
+		if (!parsed.has_value())
+			return NodeStatus::Failure;
+		blackboard[iNode.key] = *parsed;
+		return NodeStatus::Success;
+	}
+
+	auto storePlayer(const Compiled& iNode) -> NodeStatus {
+		if (const Entity player = findPlayer(*entity.getScene()); player) {
+			blackboard[iNode.key] = player.getUUID();
+			return NodeStatus::Success;
+		}
+		return NodeStatus::Failure;
+	}
+
 	// NOLINTNEXTLINE(misc-no-recursion) A tree is walked from its root.
 	auto execute(const uint32_t iIndex) -> NodeStatus {
 		const auto& node = nodes[iIndex];
@@ -433,38 +489,18 @@ struct BehaviourTreeInstance::Impl {
 			case Op::Parallel:
 				return runParallel(iIndex);
 			case Op::Inverter:
-				{
-					const auto result = childCount == 0 ? NodeStatus::Failure : run(node.children.front());
-					if (result == NodeStatus::Running)
-						return result;
-					return result == NodeStatus::Success ? NodeStatus::Failure : NodeStatus::Success;
-				}
+				return inverted(childCount == 0 ? NodeStatus::Failure : run(node.children.front()));
 			case Op::Succeeder:
-				{
-					const auto result = childCount == 0 ? NodeStatus::Success : run(node.children.front());
-					return result == NodeStatus::Running ? result : NodeStatus::Success;
-				}
+				return succeeded(childCount == 0 ? NodeStatus::Success : run(node.children.front()));
 			case Op::Repeat:
 			case Op::Retry:
-				{
-					if (childCount == 0)
-						return NodeStatus::Failure;
-					const NodeStatus again = node.op == Op::Repeat ? NodeStatus::Success : NodeStatus::Failure;
-					const auto result = run(node.children.front());
-					if (result == NodeStatus::Running || result != again)
-						return result;
-					++state.count;
-					return node.count > 0 && state.count >= node.count ? result : NodeStatus::Running;
-				}
+				if (childCount == 0)
+					return NodeStatus::Failure;
+				return repeated(node, state, run(node.children.front()));
 			case Op::Cooldown:
-				{
-					if (time < state.readyAt || childCount == 0)
-						return NodeStatus::Failure;
-					const auto result = run(node.children.front());
-					if (result != NodeStatus::Running)
-						state.readyAt = time + node.number;
-					return result;
-				}
+				if (time < state.readyAt || childCount == 0)
+					return NodeStatus::Failure;
+				return cooledDown(node, state, run(node.children.front()));
 			case Op::Timeout:
 				state.timer += seconds;
 				if (childCount == 0)
@@ -483,21 +519,30 @@ struct BehaviourTreeInstance::Impl {
 				}
 				return run(node.children.front());
 			case Op::Compare:
+			case Op::Distance:
+			case Op::Chance:
+			case Op::LuaCondition:
+			case Op::LuaAction:
+			case Op::Wait:
+			case Op::Set:
+			case Op::MoveTo:
+			case Op::Steer:
+			case Op::FindPlayer:
+			case Op::Log:
+			case Op::Unknown:
+				return executeLeaf(iIndex);
+		}
+		return NodeStatus::Failure;
+	}
+
+	auto executeLeaf(const uint32_t iIndex) -> NodeStatus {
+		const auto& node = nodes[iIndex];
+		auto& state = states[iIndex];
+		switch (node.op) {
+			case Op::Compare:
 				return compare(valueOf(node.key), node.choice, node.text) ? NodeStatus::Success : NodeStatus::Failure;
 			case Op::Distance:
-				{
-					const auto point = pointOf(node.key);
-					if (!point.has_value())
-						return NodeStatus::Failure;
-					math::vec3 offset = *point - worldPosition(*entity.getScene(), entity);
-					if (node.text == "ground")
-						offset.y() = 0.f;
-					else if (node.text == "plane")
-						offset.z() = 0.f;
-					const float distance = offset.norm();
-					const bool closer = distance < node.number;
-					return closer == (node.choice != "farther than") ? NodeStatus::Success : NodeStatus::Failure;
-				}
+				return checkDistance(node);
 			case Op::Chance:
 				return random().nextFloat() < node.number ? NodeStatus::Success : NodeStatus::Failure;
 			case Op::LuaCondition:
@@ -507,28 +552,28 @@ struct BehaviourTreeInstance::Impl {
 				state.timer += seconds;
 				return state.timer >= state.duration ? NodeStatus::Success : NodeStatus::Running;
 			case Op::Set:
-				{
-					const auto* key = tree->findKey(node.key);
-					const auto type = key != nullptr ? getBlackboardType(key->value) : BlackboardType::String;
-					const auto parsed = parseValue(type, node.text);
-					if (!parsed.has_value())
-						return NodeStatus::Failure;
-					blackboard[node.key] = *parsed;
-					return NodeStatus::Success;
-				}
+				return setValue(node);
 			case Op::MoveTo:
 				return moveTo(iIndex);
 			case Op::Steer:
 				return steer(node);
 			case Op::FindPlayer:
-				if (const Entity player = findPlayer(*entity.getScene()); player) {
-					blackboard[node.key] = player.getUUID();
-					return NodeStatus::Success;
-				}
-				return NodeStatus::Failure;
+				return storePlayer(node);
 			case Op::Log:
 				OWL_CORE_INFO("BehaviourTree: {} says: {}.", entity.getName(), node.text)
 				return NodeStatus::Success;
+			case Op::Root:
+			case Op::Sequence:
+			case Op::Selector:
+			case Op::Random:
+			case Op::Parallel:
+			case Op::Inverter:
+			case Op::Succeeder:
+			case Op::Repeat:
+			case Op::Retry:
+			case Op::Cooldown:
+			case Op::Timeout:
+			case Op::Guard:
 			case Op::Unknown:
 				break;
 		}

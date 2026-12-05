@@ -53,10 +53,6 @@ public:
 	 */
 	BehaviourTreeInstance(shared<const BehaviourTree> iTree, std::span<const BlackboardKey> iOverrides);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~BehaviourTreeInstance();
 
 	BehaviourTreeInstance(const BehaviourTreeInstance&) = delete;

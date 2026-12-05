@@ -123,10 +123,6 @@ public:
 
 	auto operator=(RaycastDDAPass&&) -> RaycastDDAPass& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RaycastDDAPass() = default;
 
 	/**

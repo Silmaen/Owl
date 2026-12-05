@@ -41,42 +41,16 @@ public:
 	/// Time the line of a sound stays once the sound stopped or went out of hearing, to be read to the end.
 	static constexpr float g_lingerSeconds = 1.5f;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	Subtitles() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Subtitles() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Subtitles(const Subtitles&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Subtitles(Subtitles&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This queue.
-	 */
 	auto operator=(const Subtitles&) -> Subtitles& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This queue.
-	 */
 	auto operator=(Subtitles&&) -> Subtitles& = default;
 
 	/**

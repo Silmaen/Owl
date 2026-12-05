@@ -87,30 +87,12 @@ struct OWL_API IsometricConfig {
  */
 class OWL_API IsometricCamera final : public Camera {
 public:
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	IsometricCamera(const IsometricCamera&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	IsometricCamera(IsometricCamera&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const IsometricCamera&) -> IsometricCamera& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(IsometricCamera&&) -> IsometricCamera& = default;
 
 	/**
@@ -126,10 +108,6 @@ public:
 	 */
 	explicit IsometricCamera(const IsometricConfig& iConfig);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~IsometricCamera() override;
 
 	/// Smallest zoom level (zoom = 2^level, a sixteenth).

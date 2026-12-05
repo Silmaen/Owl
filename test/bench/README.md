@@ -173,4 +173,22 @@ Pick the device with the driver's own variables: `VK_ICD_FILENAMES=/etc/vulkan/i
 `/usr/share/vulkan/icd.d/intel_icd.json`, `lvp_icd.json`) for Vulkan,
 `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia` or `__GLX_VENDOR_LIBRARY_NAME=mesa
 MESA_LOADER_DRIVER_OVERRIDE=iris` for OpenGL. The `device` field of the report says which one actually ran.
-Baseline and protocol: `doc/audit/20-mesures.md`, section 8.
+
+## Measurement protocol
+
+A comparison between two builds holds only on the same machine, pinned, at low load, and cites the load average: at a
+load average of 64 to 164 the CPU times are 1.5 to 4 times longer.
+
+- `owl_bench`: `linux-clang-release` with `-DOWL_BENCHMARK=ON`, the whole process on one performance-core thread
+  (`taskset -c 6`), the default 2 warm-up and 15 measured samples; two campaigns of the same build differ by 0.5 % at
+  the median, 10 % at most.
+- Frame bench: the whole process on the performance cores (`taskset -c 2-7`), vsync off, 3 to 5 runs of 1 000 frames per
+  configuration, then the median of the per-run medians (`summary.<series>.median` of each report). Compare
+  `cpu_total_ms`, `gpu_busy_ms`, `gpu_span_ms`, `queue_wait_idle` and `device_wait_idle`; the `gpu_busy_ms` of the two
+  backends do not compare (pure GPU work on Vulkan, an upper bound waiting on the driver on OpenGL).
+
+```bash
+./docker_run.sh --gui env VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json taskset -c 2-7 \
+    output/build/linux-clang-release/bin/OwlRunner --frame-bench engine_demo/scenes/platformer_house.owl \
+    --backend vulkan --frames 1000 --warmup 120 --out output/frame-bench/platformer_house.vulkan.nvidia.json
+```

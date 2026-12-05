@@ -76,36 +76,14 @@ public:
 	 */
 	SimulationClock();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SimulationClock() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	SimulationClock(const SimulationClock&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	SimulationClock(SimulationClock&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This clock.
-	 */
 	auto operator=(const SimulationClock&) -> SimulationClock& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This clock.
-	 */
 	auto operator=(SimulationClock&&) -> SimulationClock& = default;
 
 	/**

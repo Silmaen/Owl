@@ -840,9 +840,8 @@ void scanDataFields(const YAML::Node& iEntity, const std::string& iSceneName, st
 			scanDataFile(node[field].as<std::string>(), kind, iSceneName, ioAssets, ioWarnings);
 }
 
-void scanEntity(const YAML::Node& iEntity,// NOLINT(misc-no-recursion)
-				const std::string& iSceneName, std::set<std::string>& ioVisitedScenes,
-				std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
+void scanEntityTextures(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
+						std::vector<std::string>* ioWarnings) {
 	const auto addTextureField = [&](const YAML::Node& iComponent, const char* iField = "texture") -> void {
 		if (auto tex = iComponent[iField]; tex) {
 			const auto val = tex.as<std::string>();
@@ -863,6 +862,38 @@ void scanEntity(const YAML::Node& iEntity,// NOLINT(misc-no-recursion)
 										  std::pair{"HudMarker", "icon"}, std::pair{"HudMarker", "arrow"}})
 		if (auto node = iEntity[component]; node)
 			addTextureField(node, field);
+}
+
+void scanEntityPaths(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
+					 std::vector<std::string>* ioWarnings) {
+	if (auto tilemap = iEntity["Tilemap"]; tilemap)
+		if (auto path = tilemap["tilemapPath"]; path)
+			scanTilemap(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	if (auto object = iEntity["IsometricObject"]; object)
+		if (auto path = object["atlasPath"]; path)
+			scanObjectSheet(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	for (const char* component: {"RaycastDoor", "RaycastPushWall"})
+		if (auto node = iEntity[component]; node)
+			if (auto path = node["tilesetPath"]; path)
+				scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	if (auto voxel = iEntity["VoxelWorld"]; voxel)
+		if (auto path = voxel["Tileset"]; path)
+			scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	if (auto planet = iEntity["Planet"]; planet)
+		if (auto graph = planet["graph"]; graph && graph.IsScalar() && !graph.as<std::string>().empty()) {
+			if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {
+				if (!hasAsset(ioAssets, ref->packPath))
+					ioAssets.push_back(*ref);
+			} else {
+				pushWarning(ioWarnings, "Planet graph", graph.as<std::string>(), iSceneName);
+			}
+		}
+}
+
+void scanEntity(const YAML::Node& iEntity,// NOLINT(misc-no-recursion)
+				const std::string& iSceneName, std::set<std::string>& ioVisitedScenes,
+				std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
+	scanEntityTextures(iEntity, iSceneName, ioAssets, ioWarnings);
 	scanWidgetBoxes(iEntity, iSceneName, ioAssets, ioWarnings);
 	scanFontsAndSounds(iEntity, iSceneName, ioAssets, ioWarnings);
 	if (auto meshRenderer = iEntity["MeshRenderer"]; meshRenderer)
@@ -894,28 +925,7 @@ void scanEntity(const YAML::Node& iEntity,// NOLINT(misc-no-recursion)
 					pushWarning(ioWarnings, "Trigger scene", name, iSceneName);
 			}
 		}
-	if (auto tilemap = iEntity["Tilemap"]; tilemap)
-		if (auto path = tilemap["tilemapPath"]; path)
-			scanTilemap(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-	if (auto object = iEntity["IsometricObject"]; object)
-		if (auto path = object["atlasPath"]; path)
-			scanObjectSheet(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-	for (const char* component: {"RaycastDoor", "RaycastPushWall"})
-		if (auto node = iEntity[component]; node)
-			if (auto path = node["tilesetPath"]; path)
-				scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-	if (auto voxel = iEntity["VoxelWorld"]; voxel)
-		if (auto path = voxel["Tileset"]; path)
-			scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-	if (auto planet = iEntity["Planet"]; planet)
-		if (auto graph = planet["graph"]; graph && graph.IsScalar() && !graph.as<std::string>().empty()) {
-			if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {
-				if (!hasAsset(ioAssets, ref->packPath))
-					ioAssets.push_back(*ref);
-			} else {
-				pushWarning(ioWarnings, "Planet graph", graph.as<std::string>(), iSceneName);
-			}
-		}
+	scanEntityPaths(iEntity, iSceneName, ioAssets, ioWarnings);
 }
 
 // NOLINTNEXTLINE(misc-no-recursion) a HUD is scanned like a scene, and its scripts can name scenes

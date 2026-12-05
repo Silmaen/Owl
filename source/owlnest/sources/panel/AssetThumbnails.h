@@ -118,10 +118,6 @@ public:
 	 */
 	AssetThumbnails();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~AssetThumbnails();
 
 	/**
@@ -226,6 +222,22 @@ private:
 	 *  Count a rendered frame of the job and store its preview once it has rendered long enough.
 	 */
 	void finishJob();
+
+	/**
+	 * @brief
+	 *  Queue a file for a render unless it is already pending or rendering.
+	 * @param[in] iPath The file.
+	 */
+	void queueRender(const std::filesystem::path& iPath);
+
+	/**
+	 * @brief
+	 *  Read the preview of a file of a kind read in place, within the budget of the frame.
+	 * @param[in] iKind The kind of the file.
+	 * @param[in] iPath The file.
+	 * @param[in,out] ioEntry The entry receiving the preview.
+	 */
+	void readPreview(Kind iKind, const std::filesystem::path& iPath, Entry& ioEntry);
 
 	/**
 	 * @brief

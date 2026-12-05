@@ -72,6 +72,61 @@ void readSlopeSets(const YAML::Node& iNode, std::vector<SlopeSet>& oSets) {
 	}
 }
 
+auto readTileMeta(const YAML::Node& iEntry) -> TileMeta {
+	TileMeta meta;
+	if (iEntry["collidable"])
+		meta.collidable = iEntry["collidable"].as<bool>();
+	if (iEntry["name"])
+		meta.name = iEntry["name"].as<std::string>();
+	if (iEntry["wallHeight"])
+		meta.wallHeight = std::clamp(iEntry["wallHeight"].as<float>(), 0.f, 8.f);
+	if (iEntry["transparent"])
+		meta.transparent = iEntry["transparent"].as<bool>();
+	if (const auto connections = iEntry["connections"]; connections && connections.IsSequence()) {
+		uint8_t mask = 0;
+		for (const auto& side: connections) {
+			if (const auto direction = nav::parseDirection(side.as<std::string>()); direction.has_value())
+				mask = static_cast<uint8_t>(mask | nav::directionBit(*direction));
+		}
+		meta.connections = mask;
+	}
+	return meta;
+}
+
+void readTileMetas(const YAML::Node& iTiles, std::vector<TileMeta>& ioTiles) {
+	if (!iTiles || !iTiles.IsSequence())
+		return;
+	for (const auto& entry: iTiles) {
+		if (!entry.IsMap() || !entry["index"])
+			continue;
+		const auto idx = entry["index"].as<uint32_t>();
+		if (idx >= ioTiles.size())
+			continue;
+		ioTiles[idx] = readTileMeta(entry);
+	}
+}
+
+void readTextures(const YAML::Node& iRoot, Tileset& ioTileset) {
+	for (auto [key, map]:
+		 {std::pair{"texture", &ioTileset.texture}, std::pair{"normalTexture", &ioTileset.normalTexture},
+		  std::pair{"roughnessTexture", &ioTileset.roughnessTexture},
+		  std::pair{"opacityTexture", &ioTileset.opacityTexture}}) {
+		if (iRoot[key])
+			*map = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iRoot[key].as<std::string>());
+	}
+}
+
+void readGrid(const YAML::Node& iRoot, Tileset& ioTileset) {
+	if (iRoot["tileWidth"])
+		ioTileset.tileWidth = std::max(1u, iRoot["tileWidth"].as<uint32_t>());
+	if (iRoot["tileHeight"])
+		ioTileset.tileHeight = std::max(1u, iRoot["tileHeight"].as<uint32_t>());
+	if (iRoot["columns"])
+		ioTileset.columns = std::max(1u, iRoot["columns"].as<uint32_t>());
+	if (iRoot["rows"])
+		ioTileset.rows = std::max(1u, iRoot["rows"].as<uint32_t>());
+}
+
 }// namespace
 
 auto Tileset::format() -> const core::DocumentFormat& { return g_tilesetFormat; }
@@ -278,49 +333,11 @@ auto Tileset::deserializeFromString(const std::string_view iYaml) -> bool {
 									.value_or(renderer::gpu::FilterMode::Linear);
 	if (const auto kindNode = root["kind"]; kindNode && kindNode.IsScalar())
 		parsed.kind = kindNode.as<std::string>() == "Isometric" ? Kind::Isometric : Kind::Orthogonal;
-	for (auto [key, map]: {std::pair{"texture", &parsed.texture}, std::pair{"normalTexture", &parsed.normalTexture},
-						   std::pair{"roughnessTexture", &parsed.roughnessTexture},
-						   std::pair{"opacityTexture", &parsed.opacityTexture}}) {
-		if (root[key])
-			*map = renderer::gpu::Texture2D::createFromSerializedForDeserialize(root[key].as<std::string>());
-	}
-	if (root["tileWidth"])
-		parsed.tileWidth = std::max(1u, root["tileWidth"].as<uint32_t>());
-	if (root["tileHeight"])
-		parsed.tileHeight = std::max(1u, root["tileHeight"].as<uint32_t>());
-	if (root["columns"])
-		parsed.columns = std::max(1u, root["columns"].as<uint32_t>());
-	if (root["rows"])
-		parsed.rows = std::max(1u, root["rows"].as<uint32_t>());
+	readTextures(root, parsed);
+	readGrid(root, parsed);
 	parsed.applyFilterMode();
 	parsed.tiles.assign(static_cast<size_t>(parsed.columns) * parsed.rows, TileMeta{});
-	if (const auto tilesNode = root["tiles"]; tilesNode && tilesNode.IsSequence()) {
-		for (const auto& entry: tilesNode) {
-			if (!entry.IsMap() || !entry["index"])
-				continue;
-			const auto idx = entry["index"].as<uint32_t>();
-			if (idx >= parsed.tiles.size())
-				continue;
-			TileMeta meta;
-			if (entry["collidable"])
-				meta.collidable = entry["collidable"].as<bool>();
-			if (entry["name"])
-				meta.name = entry["name"].as<std::string>();
-			if (entry["wallHeight"])
-				meta.wallHeight = std::clamp(entry["wallHeight"].as<float>(), 0.f, 8.f);
-			if (entry["transparent"])
-				meta.transparent = entry["transparent"].as<bool>();
-			if (const auto connections = entry["connections"]; connections && connections.IsSequence()) {
-				uint8_t mask = 0;
-				for (const auto& side: connections) {
-					if (const auto direction = nav::parseDirection(side.as<std::string>()); direction.has_value())
-						mask = static_cast<uint8_t>(mask | nav::directionBit(*direction));
-				}
-				meta.connections = mask;
-			}
-			parsed.tiles[idx] = std::move(meta);
-		}
-	}
+	readTileMetas(root["tiles"], parsed.tiles);
 	readSlopeSets(root["slopes"], parsed.slopeSets);
 	*this = std::move(parsed);
 	return true;

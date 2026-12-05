@@ -83,36 +83,14 @@ public:
 	 */
 	SplineCurve() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SplineCurve() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	SplineCurve(const SplineCurve&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	SplineCurve(SplineCurve&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This curve.
-	 */
 	auto operator=(const SplineCurve&) -> SplineCurve& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This curve.
-	 */
 	auto operator=(SplineCurve&&) noexcept -> SplineCurve& = default;
 
 	/**

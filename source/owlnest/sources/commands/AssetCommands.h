@@ -27,16 +27,8 @@ class CommandRegistry;
  */
 class SetImportSettingsCommand final : public SceneUndoCommand {
 public:
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	SetImportSettingsCommand(const SetImportSettingsCommand&) = delete;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SetImportSettingsCommand(SetImportSettingsCommand&&) = default;
 
 	/**
@@ -61,10 +53,6 @@ public:
 	 */
 	SetImportSettingsCommand(std::vector<data::assets::AssetMeta> iBefore, std::vector<data::assets::AssetMeta> iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetImportSettingsCommand() override;
 
 	/**

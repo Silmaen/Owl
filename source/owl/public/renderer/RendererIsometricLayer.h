@@ -75,10 +75,6 @@ public:
 	 */
 	explicit RendererIsometricLayer(std::string iName);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RendererIsometricLayer() override;
 
 	/**

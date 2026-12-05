@@ -49,22 +49,10 @@ public:
 	 */
 	explicit Timer(TimerParam iParam);
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Timer();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	Timer(const Timer&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	Timer(Timer&&) = default;
 
 	/**

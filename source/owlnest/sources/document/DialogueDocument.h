@@ -95,10 +95,6 @@ public:
 	 */
 	DialogueDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DialogueDocument() override;
 
 	// --- Document interface --------------------------------------------------

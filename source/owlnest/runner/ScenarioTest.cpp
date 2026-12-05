@@ -289,33 +289,7 @@ auto parseInputStep(const YAML::Node& iInput, ScenarioStep& oStep) -> std::strin
 	return oStep.frames == 0 ? "input frames must be positive" : "";
 }
 
-auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
-	oStep.line = iNode.Mark().line + 1;
-	if (const auto frames = iNode["frames"]; frames && !iNode["input"]) {
-		oStep.frames = frames.as<uint32_t>();
-		return oStep.frames == 0 ? "frames must be positive" : "";
-	}
-	if (const auto actions = iNode["actions"]; actions)
-		return parseActions(actions, oStep);
-	if (const auto input = iNode["input"]; input)
-		return parseInputStep(input, oStep);
-	if (const auto undo = iNode["undo"]; undo) {
-		oStep.undo = undo.as<uint32_t>();
-		return oStep.undo == 0 ? "undo count must be positive" : "";
-	}
-	if (const auto redo = iNode["redo"]; redo) {
-		oStep.redo = redo.as<uint32_t>();
-		return oStep.redo == 0 ? "redo count must be positive" : "";
-	}
-	if (iNode["command"])
-		return parseCommand(iNode, oStep);
-	if (const auto macro = iNode["macro"]; macro) {
-		oStep.macro = macro.as<std::string>();
-		return oStep.macro.empty() ? "`macro` names a .owlmacro file" : "";
-	}
-	const auto expect = iNode["expect"];
-	if (!expect || !expect.IsMap())
-		return "a step is `frames`, `input`, `expect`, `command`, `macro`, `undo` or `redo`";
+auto parseExpect(const YAML::Node& expect, ScenarioStep& oStep) -> std::string {
 	if (const auto replay = expect["replay"]; replay) {
 		oStep.replay = replay.as<std::string>();
 		return oStep.replay == "synced" || oStep.replay == "finished" ? "" : "`replay` is `synced` or `finished`";
@@ -361,6 +335,36 @@ auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 		oStep.checks.push_back(std::move(check));
 	}
 	return oStep.checks.empty() ? "an expectation without any check" : "";
+}
+
+auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
+	oStep.line = iNode.Mark().line + 1;
+	if (const auto frames = iNode["frames"]; frames && !iNode["input"]) {
+		oStep.frames = frames.as<uint32_t>();
+		return oStep.frames == 0 ? "frames must be positive" : "";
+	}
+	if (const auto actions = iNode["actions"]; actions)
+		return parseActions(actions, oStep);
+	if (const auto input = iNode["input"]; input)
+		return parseInputStep(input, oStep);
+	if (const auto undo = iNode["undo"]; undo) {
+		oStep.undo = undo.as<uint32_t>();
+		return oStep.undo == 0 ? "undo count must be positive" : "";
+	}
+	if (const auto redo = iNode["redo"]; redo) {
+		oStep.redo = redo.as<uint32_t>();
+		return oStep.redo == 0 ? "redo count must be positive" : "";
+	}
+	if (iNode["command"])
+		return parseCommand(iNode, oStep);
+	if (const auto macro = iNode["macro"]; macro) {
+		oStep.macro = macro.as<std::string>();
+		return oStep.macro.empty() ? "`macro` names a .owlmacro file" : "";
+	}
+	const auto expect = iNode["expect"];
+	if (!expect || !expect.IsMap())
+		return "a step is `frames`, `input`, `expect`, `command`, `macro`, `undo` or `redo`";
+	return parseExpect(expect, oStep);
 }
 
 auto findEntity(const ScenarioStep& iStep, const scene::Scene& iScene) -> scene::Entity {
@@ -455,6 +459,54 @@ auto resolveActions(ScenarioStep& ioStep, const input::ActionMap& iMap) -> std::
 	ioStep.gamepad = held.gamepad;
 	return error;
 }
+auto loadAssetFolders(const YAML::Node& iNode, const std::filesystem::path& iFolder,
+					  std::vector<std::filesystem::path>& oAssets) -> std::string {
+	const auto addFolder = [&](const std::string& iName) -> bool {
+		oAssets.push_back(weakly_canonical(iFolder / iName));
+		return exists(oAssets.back());
+	};
+	const bool found =
+			iNode.IsSequence()
+					? std::all_of(iNode.begin(), iNode.end(),
+								  [&](const YAML::Node& iItem) -> bool { return addFolder(iItem.as<std::string>()); })
+					: addFolder(iNode.as<std::string>());
+	return found ? "" : std::format("assets folder {} not found", oAssets.back().string());
+}
+
+auto loadModFolders(const YAML::Node& iNode, const std::filesystem::path& iFolder,
+					std::vector<std::filesystem::path>& oMods) -> std::string {
+	std::vector<std::string> mods;
+	if (iNode.IsSequence())
+		for (const auto& item: iNode) mods.push_back(item.as<std::string>());
+	else
+		mods.push_back(iNode.as<std::string>());
+	for (const auto& mod: mods) {
+		oMods.push_back(weakly_canonical(iFolder / mod));
+		if (!exists(oMods.back()))
+			return std::format("mod {} not found", oMods.back().string());
+	}
+	return "";
+}
+
+auto loadSteps(const YAML::Node& iSteps, const input::ActionMap& iActionMap, const std::filesystem::path& iFolder,
+			   const bool iHasMods, std::vector<ScenarioStep>& oSteps) -> std::string {
+	for (const auto& node: iSteps) {
+		ScenarioStep step;
+		if (const auto error = parseStep(node, step); !error.empty())
+			return std::format("line {}: {}", step.line, error);
+		if (step.pluginCommand && !iHasMods)
+			return std::format("line {}: unknown command `{}`", step.line, step.command);
+		if (const auto error = resolveActions(step, iActionMap); !error.empty())
+			return std::format("line {}: {}", step.line, error);
+		if (!step.macro.empty()) {
+			step.macro = weakly_canonical(iFolder / step.macro);
+			if (!exists(step.macro))
+				return std::format("line {}: macro {} not found", step.line, step.macro.string());
+		}
+		oSteps.push_back(std::move(step));
+	}
+	return "";
+}
 }// namespace
 
 auto ScenarioTest::parseKey(const std::string& iName) -> std::optional<uint16_t> {
@@ -479,32 +531,12 @@ auto ScenarioTest::load(const std::filesystem::path& iFile) -> expected<Scenario
 		} else {
 			scenario.m_project = session::findProjectDirectory(scenario.m_scene);
 		}
-		if (const auto assetsNode = root["assets"]; assetsNode) {
-			const auto addFolder = [&](const std::string& iFolder) -> bool {
-				scenario.m_assets.push_back(weakly_canonical(folder / iFolder));
-				return exists(scenario.m_assets.back());
-			};
-			const bool found = assetsNode.IsSequence() ? std::all_of(assetsNode.begin(), assetsNode.end(),
-																	 [&](const YAML::Node& iNode) -> bool {
-																		 return addFolder(iNode.as<std::string>());
-																	 })
-													   : addFolder(assetsNode.as<std::string>());
-			if (!found)
-				return unexpected<std::string>{
-						std::format("assets folder {} not found", scenario.m_assets.back().string())};
-		}
-		if (const auto modsNode = root["mods"]; modsNode) {
-			std::vector<std::string> mods;
-			if (modsNode.IsSequence())
-				for (const auto& item: modsNode) mods.push_back(item.as<std::string>());
-			else
-				mods.push_back(modsNode.as<std::string>());
-			for (const auto& mod: mods) {
-				scenario.m_mods.push_back(weakly_canonical(folder / mod));
-				if (!exists(scenario.m_mods.back()))
-					return unexpected<std::string>{std::format("mod {} not found", scenario.m_mods.back().string())};
-			}
-		}
+		if (const auto assetsNode = root["assets"]; assetsNode)
+			if (auto error = loadAssetFolders(assetsNode, folder, scenario.m_assets); !error.empty())
+				return unexpected<std::string>{std::move(error)};
+		if (const auto modsNode = root["mods"]; modsNode)
+			if (auto error = loadModFolders(modsNode, folder, scenario.m_mods); !error.empty())
+				return unexpected<std::string>{std::move(error)};
 		if (const auto replayNode = root["replay"]; replayNode) {
 			auto replay = scene::Replay::loadFile(weakly_canonical(folder / replayNode.as<std::string>()));
 			if (!replay)
@@ -527,22 +559,9 @@ auto ScenarioTest::load(const std::filesystem::path& iFile) -> expected<Scenario
 		}
 		if (!steps || !steps.IsSequence() || steps.size() == 0)
 			return unexpected<std::string>{"no `steps`"};
-		for (const auto& node: steps) {
-			ScenarioStep step;
-			if (const auto error = parseStep(node, step); !error.empty())
-				return unexpected<std::string>{std::format("line {}: {}", step.line, error)};
-			if (step.pluginCommand && scenario.m_mods.empty())
-				return unexpected<std::string>{std::format("line {}: unknown command `{}`", step.line, step.command)};
-			if (const auto error = resolveActions(step, actionMap); !error.empty())
-				return unexpected<std::string>{std::format("line {}: {}", step.line, error)};
-			if (!step.macro.empty()) {
-				step.macro = weakly_canonical(absolute(iFile).parent_path() / step.macro);
-				if (!exists(step.macro))
-					return unexpected<std::string>{
-							std::format("line {}: macro {} not found", step.line, step.macro.string())};
-			}
-			scenario.m_steps.push_back(std::move(step));
-		}
+		if (auto error = loadSteps(steps, actionMap, folder, !scenario.m_mods.empty(), scenario.m_steps);
+			!error.empty())
+			return unexpected<std::string>{std::move(error)};
 	} catch (const std::exception& iEx) { return unexpected<std::string>{iEx.what()}; }
 	return scenario;
 }

@@ -6398,8 +6398,8 @@ auto generateLuaReference() -> std::vector<LuaReferenceFile> {
 			"the new pages to `lua-api/` in its working directory (the failure names the folder): copy "
 			"them over `doc/pages/`. See [Lua scripting](scripting.md) for the callbacks, the properties "
 			"and the sandbox.\n\n"
-			"An `entity` is the integer UUID of an entity (`entity_id` in its own script, "
-			"`scene.find_entity` for the others); `[name: type]` is optional.\n\n## Pages\n\n";
+			"An `entity` is the handle of an entity, a whole number valid during the Play session (`entity_id` in its "
+			"own script, `scene.find_entity` for the others); `[name: type]` is optional.\n\n## Pages\n\n";
 	std::vector<std::array<std::string, 3>> indexRows{{"Page", "Table", "Content"}};
 	files.push_back({.name = "lua-api.md", .content = {}});
 	for (const auto& page: getLuaReferencePages()) {

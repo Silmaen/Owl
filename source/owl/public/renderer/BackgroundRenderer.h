@@ -33,10 +33,6 @@ public:
 
 	auto operator=(BackgroundRenderer&&) -> BackgroundRenderer& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~BackgroundRenderer() = default;
 
 	/**

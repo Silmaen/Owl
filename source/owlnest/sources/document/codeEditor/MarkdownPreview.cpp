@@ -188,6 +188,91 @@ void collectCodeBlocks(const std::vector<MdBlock>& iBlocks, size_t& ioCount) {
 }
 // NOLINTEND(misc-no-recursion)
 
+
+auto placeWord(const bool iFirstOnLine, const float iGap, const float iWordWidth, float& oGapLeft) -> bool {
+	if (iFirstOnLine)
+		return false;
+	const float prevRight = ImGui::GetItemRectMax().x;
+	const float panelRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+	if (panelRight - (prevRight + iGap) < iWordWidth)
+		return false;
+	ImGui::SameLine(0.0f, iGap);
+	oGapLeft = prevRight;
+	return true;
+}
+
+void drawWord(const std::string_view iWord, const bool iIsCode, const ImVec2& iWordSize, const bool iStrike) {
+	auto* drawList = ImGui::GetWindowDrawList();
+	if (iIsCode) {
+		// Inline code: a flat tinted span, not a widget, so it carries no click affordance.
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const ImU32 background = ImGui::GetColorU32(ImGuiCol_FrameBg);
+		const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+		drawList->AddRectFilled(origin, ImVec2{origin.x + iWordSize.x, origin.y + iWordSize.y}, background, 3.0f);
+		drawList->AddText(ImVec2{origin.x + kInlineCodePadX, origin.y}, textColor, iWord.data(),
+						  iWord.data() + iWord.size());
+		ImGui::Dummy(iWordSize);
+	} else {
+		ImGui::TextUnformatted(iWord.data(), iWord.data() + iWord.size());
+	}
+	if (iStrike) {
+		const ImVec2 itemMin = ImGui::GetItemRectMin();
+		const ImVec2 itemMax = ImGui::GetItemRectMax();
+		const float y = (itemMin.y + itemMax.y) * 0.5f;
+		drawList->AddLine(ImVec2{itemMin.x, y}, ImVec2{itemMax.x, y}, ImGui::GetColorU32(ImGuiCol_Text), 1.0f);
+	}
+}
+
+auto skipSpaces(std::string_view& ioText) -> bool {
+	bool skipped = false;
+	while (!ioText.empty() && std::isspace(static_cast<unsigned char>(ioText.front())) != 0) {
+		ioText.remove_prefix(1);
+		skipped = true;
+	}
+	return skipped;
+}
+
+auto wordLength(const std::string_view iText) -> size_t {
+	size_t end = 0;
+	while (end < iText.size() && std::isspace(static_cast<unsigned char>(iText[end])) == 0) ++end;
+	return end;
+}
+
+auto trackInlineDepth(const InlineKind iKind, int& ioStrong, int& ioEmphasis, int& ioStrike) -> bool {
+	const auto leave = [](int& ioDepth) -> void {
+		if (ioDepth > 0)
+			--ioDepth;
+	};
+	switch (iKind) {
+		case InlineKind::StrongStart:
+			++ioStrong;
+			return true;
+		case InlineKind::StrongEnd:
+			leave(ioStrong);
+			return true;
+		case InlineKind::EmphasisStart:
+			++ioEmphasis;
+			return true;
+		case InlineKind::EmphasisEnd:
+			leave(ioEmphasis);
+			return true;
+		case InlineKind::StrikeStart:
+			++ioStrike;
+			return true;
+		case InlineKind::StrikeEnd:
+			leave(ioStrike);
+			return true;
+		case InlineKind::Text:
+		case InlineKind::Code:
+		case InlineKind::LinkStart:
+		case InlineKind::LinkEnd:
+		case InlineKind::ImageInline:
+		case InlineKind::LineBreak:
+			return false;
+	}
+	return false;
+}
+
 }// namespace
 
 MarkdownPreview::MarkdownPreview() = default;
@@ -383,38 +468,11 @@ void MarkdownPreview::renderInlineSpans(const std::vector<MdInline>& iSpans) {
 		ImVec2 wordSize = ImGui::CalcTextSize(iWord.data(), iWord.data() + iWord.size());
 		if (iIsCode)
 			wordSize.x += 2.0f * kInlineCodePadX;
-		bool sameLine = false;
 		float gapLeft = 0.0f;
-		if (!firstOnLine) {
-			const float prevRight = ImGui::GetItemRectMax().x;
-			const float panelRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-			if (panelRight - (prevRight + gap) >= wordSize.x) {
-				ImGui::SameLine(0.0f, gap);
-				sameLine = true;
-				gapLeft = prevRight;
-			}
-		}
+		const bool sameLine = placeWord(firstOnLine, gap, wordSize.x, gapLeft);
 
 		pushStyle();
-		auto* drawList = ImGui::GetWindowDrawList();
-		if (iIsCode) {
-			// Inline code: a flat tinted span, not a widget, so it carries no click affordance.
-			const ImVec2 origin = ImGui::GetCursorScreenPos();
-			const ImU32 background = ImGui::GetColorU32(ImGuiCol_FrameBg);
-			const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
-			drawList->AddRectFilled(origin, ImVec2{origin.x + wordSize.x, origin.y + wordSize.y}, background, 3.0f);
-			drawList->AddText(ImVec2{origin.x + kInlineCodePadX, origin.y}, textColor, iWord.data(),
-							  iWord.data() + iWord.size());
-			ImGui::Dummy(wordSize);
-		} else {
-			ImGui::TextUnformatted(iWord.data(), iWord.data() + iWord.size());
-		}
-		const ImVec2 itemMin = ImGui::GetItemRectMin();
-		const ImVec2 itemMax = ImGui::GetItemRectMax();
-		if (strikeDepth > 0) {
-			const float y = (itemMin.y + itemMax.y) * 0.5f;
-			drawList->AddLine(ImVec2{itemMin.x, y}, ImVec2{itemMax.x, y}, ImGui::GetColorU32(ImGuiCol_Text), 1.0f);
-		}
+		drawWord(iWord, iIsCode, wordSize, strikeDepth > 0);
 		popStyle();
 		if (linkOpen)
 			decorateLinkItem(linkId, linkExternal, linkHref,
@@ -427,14 +485,11 @@ void MarkdownPreview::renderInlineSpans(const std::vector<MdInline>& iSpans) {
 	const auto emitTextRun = [&](std::string_view iText) -> void {
 		// Split on whitespace for word-level wrapping.
 		while (!iText.empty()) {
-			while (!iText.empty() && std::isspace(static_cast<unsigned char>(iText.front())) != 0) {
-				iText.remove_prefix(1);
+			if (skipSpaces(iText))
 				spaceBefore = true;
-			}
 			if (iText.empty())
 				break;
-			size_t end = 0;
-			while (end < iText.size() && std::isspace(static_cast<unsigned char>(iText[end])) == 0) ++end;
+			const size_t end = wordLength(iText);
 
 			emitWord(iText.substr(0, end), false, spaceWidth());
 			spaceBefore = false;
@@ -443,6 +498,8 @@ void MarkdownPreview::renderInlineSpans(const std::vector<MdInline>& iSpans) {
 	};
 
 	for (const auto& span: iSpans) {
+		if (trackInlineDepth(span.kind, strongDepth, emDepth, strikeDepth))
+			continue;
 		switch (span.kind) {
 			case InlineKind::Text:
 
@@ -454,25 +511,11 @@ void MarkdownPreview::renderInlineSpans(const std::vector<MdInline>& iSpans) {
 				spaceBefore = false;
 				break;
 			case InlineKind::StrongStart:
-				++strongDepth;
-				break;
 			case InlineKind::StrongEnd:
-				if (strongDepth > 0)
-					--strongDepth;
-				break;
 			case InlineKind::EmphasisStart:
-				++emDepth;
-				break;
 			case InlineKind::EmphasisEnd:
-				if (emDepth > 0)
-					--emDepth;
-				break;
 			case InlineKind::StrikeStart:
-				++strikeDepth;
-				break;
 			case InlineKind::StrikeEnd:
-				if (strikeDepth > 0)
-					--strikeDepth;
 				break;
 			case InlineKind::LinkStart:
 				linkOpen = true;

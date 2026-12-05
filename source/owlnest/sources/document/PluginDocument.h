@@ -43,10 +43,6 @@ public:
 	 */
 	explicit PluginDocument(std::string iType);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PluginDocument() override;
 
 	/**

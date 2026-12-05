@@ -72,10 +72,6 @@ public:
 	 */
 	BehaviourTreeDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~BehaviourTreeDocument() override;
 
 	/**

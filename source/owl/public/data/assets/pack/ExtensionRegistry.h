@@ -98,27 +98,14 @@ public:
 	 */
 	ExtensionRegistry() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ExtensionRegistry();
 
 	ExtensionRegistry(const ExtensionRegistry&) = delete;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	ExtensionRegistry(ExtensionRegistry&&) noexcept = default;
 
 	auto operator=(const ExtensionRegistry&) -> ExtensionRegistry& = delete;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(ExtensionRegistry&&) noexcept -> ExtensionRegistry& = default;
 
 	/**

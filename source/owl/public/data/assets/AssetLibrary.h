@@ -47,28 +47,12 @@ public:
 	/// Asset type held by the library.
 	using AssetType = Asset<DataType>;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	AssetLibrary() = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~AssetLibrary() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	AssetLibrary(const AssetLibrary&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	AssetLibrary(AssetLibrary&&) = default;
 
 	/**

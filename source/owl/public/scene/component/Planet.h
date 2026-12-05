@@ -34,10 +34,6 @@ struct OWL_API PlanetRuntime {
 	 */
 	PlanetRuntime() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PlanetRuntime() = default;
 
 	/**
@@ -46,10 +42,6 @@ struct OWL_API PlanetRuntime {
 	 */
 	PlanetRuntime(const PlanetRuntime& /*iOther*/) {}
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	PlanetRuntime(PlanetRuntime&&) = default;
 
 	/**
@@ -67,11 +59,6 @@ struct OWL_API PlanetRuntime {
 		return *this;
 	}
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This runtime.
-	 */
 	auto operator=(PlanetRuntime&&) -> PlanetRuntime& = default;
 };
 

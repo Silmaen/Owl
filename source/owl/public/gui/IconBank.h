@@ -52,10 +52,6 @@ public:
 		math::vec2 uv1{1, 0};
 	};
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	IconBank() = default;
 
 	/**

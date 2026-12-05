@@ -22,42 +22,16 @@ class CommandRegistry;
  */
 class DialogueEditor {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	DialogueEditor() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	DialogueEditor(const DialogueEditor&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	DialogueEditor(DialogueEditor&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This editor.
-	 */
 	auto operator=(const DialogueEditor&) -> DialogueEditor& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This editor.
-	 */
 	auto operator=(DialogueEditor&&) -> DialogueEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~DialogueEditor();
 
 	/**

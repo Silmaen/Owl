@@ -65,10 +65,6 @@ public:
 	Shader(const std::string& iShaderName, const std::string& iRenderer,
 		   const std::vector<std::filesystem::path>& iSources);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Shader() override;
 
 	/**

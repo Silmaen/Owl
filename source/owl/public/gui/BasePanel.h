@@ -28,22 +28,10 @@ public:
 	 */
 	explicit BasePanel(std::string&& iName);
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	virtual ~BasePanel();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	BasePanel(const BasePanel&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	BasePanel(BasePanel&&) = default;
 
 	/**

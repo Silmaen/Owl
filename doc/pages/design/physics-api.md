@@ -2,7 +2,8 @@
 
 [TOC]
 
-Design of the physics. Current behaviour is documented in [Physics](../physics.md).
+Design of the physics. Every feature (fixed step, events, queries, shapes, joints, gravity fields, time warp) is
+documented in [Physics](../physics.md).
 
 ## Principle: one engine, one API, determinism first
 
@@ -32,19 +33,6 @@ a simulation result.
 | Threads             | Jolt's job system on the Taskflow solver executor; results independent of the worker count                                     |
 | Rewind and network  | Jolt `SaveState` / `RestoreState` for the snapshots of rewind and rollback                                                     |
 | Check               | Frozen world hash of a Jolt scene, the same value on x86_64 and arm64, with 1 and several workers                              |
-
-## Features
-
-- Fixed-step simulation: accumulator, bounded steps per frame, interpolated transforms, per-scene settings
-- Bodies destroyed with their entity, no ghost collider
-- Collision callbacks with the other entity: `on_collision`, `on_collision_exit`, `on_trigger_enter`,
-  `on_trigger_exit`; collision layers and masks, sensors
-- Queries: raycast, circle, box and sphere casts with a layer mask, overlaps; Lua `physics.raycast`; line-of-sight and
-  ground detection for gameplay
-- 3D shapes: box, sphere, capsule, cylinder, convex hull, mesh
-- Joints: fixed, distance, hinge, slider, limits, motors; a visual joint editor in Owl Nest (viewport overlay and
-  inspector)
-- Gravity fields, trajectory prediction, time warp on rails ([Large worlds](large-worlds.md#large-worlds-gravity))
 
 ## Articulated bodies {#physics-api-articulated-bodies}
 

@@ -259,30 +259,12 @@ public:
 
 	~BlockRegistry() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	BlockRegistry(const BlockRegistry&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	BlockRegistry(BlockRegistry&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const BlockRegistry&) -> BlockRegistry& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(BlockRegistry&&) -> BlockRegistry& = default;
 
 	/**

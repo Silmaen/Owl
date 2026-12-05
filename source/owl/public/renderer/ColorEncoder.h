@@ -44,16 +44,8 @@ struct EncodePost {
  */
 class OWL_API ColorEncoder {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	ColorEncoder() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ColorEncoder() = default;
 
 	/**

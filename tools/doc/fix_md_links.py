@@ -12,6 +12,10 @@ tree comes from `doc/help.yml`, the order of the help panel: the README (main pa
 group, the first page of a group the other pages of its group; the markers attach the pages outside the help (the
 design pages).
 
+In a C++ header, a destructor and a defaulted or deleted constructor or assignment that carry no comment get a generated
+one-line brief (with its `@param` and `@return`) on their own line, so the line numbers of the warnings hold: the
+sources do not repeat "Default constructor." above each of them.
+
 Usage in Doxyfile:
     FILTER_PATTERNS = *.md="python3 /path/to/fix_md_links.py"
 
@@ -129,6 +133,60 @@ def fix_links(content: str, source: Path | None = None, toc: Path = _TOC, images
     return content
 
 
+_SPECIAL_MEMBER = re.compile(
+    r"^(?P<indent>\s*)(?:(?:virtual|constexpr|explicit|inline)\s+)*"
+    r"(?:(?P<dtor>~\w+\s*\(\s*\))"
+    r"|(?:auto\s+)?(?P<assign>operator=)\s*\((?P<aparams>[^)]*)\)[^;]*?=\s*(?:default|delete)"
+    r"|(?P<ctor>\w+)\s*\((?P<cparams>[^)]*)\)\s*(?:noexcept)?\s*=\s*(?:default|delete))"
+    r"[^;]*;"
+)
+
+
+def _param_doc(params: str) -> str:
+    """The `@param` of the one named parameter of a special member, if it is named."""
+    match = re.search(r"(?P<name>\b(?:i|o|io)[A-Z]\w*)\s*$", params.strip())
+    if not match:
+        return ""
+    name = match["name"]
+    direction = "in,out" if name.startswith("io") else "out" if name.startswith("o") else "in"
+    return f" @param[{direction}] {name} The other instance."
+
+
+def _documented(lines: list[str], index: int) -> bool:
+    """Whether a comment ends right above the line, or follows it on the line."""
+    if "///" in lines[index] or "/*" in lines[index]:
+        return True
+    previous = index - 1
+    while previous >= 0 and lines[previous].strip().startswith(("template", "[[")):
+        previous -= 1
+    if previous < 0:
+        return False
+    above = lines[previous].strip()
+    return above.endswith("*/") or above.startswith("///")
+
+
+def document_special_members(content: str) -> str:
+    """Prefix each undocumented destructor and defaulted or deleted special member with a generated brief."""
+    lines = content.split("\n")
+    for index, line in enumerate(lines):
+        match = _SPECIAL_MEMBER.match(line)
+        if not match or _documented(lines, index):
+            continue
+        if match["dtor"]:
+            doc = "Destructor."
+        elif match["assign"]:
+            kind = "Move" if "&&" in match["aparams"] else "Copy"
+            doc = f"{kind} assignment.{_param_doc(match['aparams'])} @return This instance."
+        else:
+            params = match["cparams"].strip()
+            kind = "Default" if not params else "Move" if "&&" in params else "Copy" if "&" in params else ""
+            if not kind:
+                continue
+            doc = f"{kind} constructor.{_param_doc(params)}"
+        lines[index] = f"{match['indent']}/** @brief {doc} */ {line.lstrip()}"
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit("Usage: fix_md_links.py <input-file>")
@@ -136,4 +194,6 @@ if __name__ == "__main__":
     with src.open(encoding="utf-8") as f:
         content = f.read()
     # Doxygen reads UTF-8; on Windows sys.stdout uses the locale codepage, which cannot encode ✅ / ❌.
+    if src.suffix in {".h", ".hpp"}:
+        content = document_special_members(content)
     sys.stdout.buffer.write(fix_links(content, src).encode("utf-8"))

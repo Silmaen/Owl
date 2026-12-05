@@ -64,10 +64,6 @@ public:
 	 */
 	SoundDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SoundDocument() override;
 
 	// --- Document interface --------------------------------------------------

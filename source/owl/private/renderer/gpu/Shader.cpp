@@ -47,42 +47,51 @@ auto Shader::create(const Specification& iShaderName) -> shared<Shader> {
 	return create(shaderDir);
 }
 
+namespace {
+
+auto collectShaderSources(const std::filesystem::path& iFile, const std::string& iName, const std::string& iShaderName,
+						  std::vector<std::filesystem::path>& oSources) -> bool {
+	// Try to find as a .slang file first
+	const auto slangPath = std::filesystem::path(iFile.string() + ".slang");
+	if ((exists(slangPath) && is_regular_file(slangPath)) || data::assets::isPackedAsset(slangPath)) {
+		oSources = {slangPath};
+	} else if (exists(iFile) && is_regular_file(iFile)) {
+		oSources = {iFile};
+	} else if (is_directory(iFile)) {
+		for (const auto& f: std::filesystem::directory_iterator(iFile)) {
+			if (f.path().stem() != iName)
+				continue;
+			oSources.push_back(f);
+		}
+		if (oSources.empty()) {
+			OWL_CORE_ERROR("Shader: Cannot find shader '{}' in directory '{}'.", iShaderName, iFile.string())
+			return false;
+		}
+	} else {
+		if (exists(iFile.parent_path())) {
+			for (const auto& f: std::filesystem::directory_iterator(iFile.parent_path())) {
+				if (f.path().stem() != iName)
+					continue;
+				oSources.push_back(f);
+			}
+		}
+		if (oSources.empty()) {
+			OWL_CORE_ERROR("Shader: Cannot find shader '{}' for '{}'.", iShaderName, iFile.string())
+			return false;
+		}
+	}
+	return true;
+}
+
+}// namespace
+
 auto Shader::create(const std::filesystem::path& iFile) -> shared<Shader> {
 	std::vector<std::filesystem::path> sources;
 	auto name = iFile.stem().string();
 	auto renderer = iFile.parent_path().filename().string();
 	auto shad = composeName({.name = name, .renderer = renderer});
-	if (RenderCommand::requireInit()) {
-		// Try to find as a .slang file first
-		const auto slangPath = std::filesystem::path(iFile.string() + ".slang");
-		if ((exists(slangPath) && is_regular_file(slangPath)) || data::assets::isPackedAsset(slangPath)) {
-			sources = {slangPath};
-		} else if (exists(iFile) && is_regular_file(iFile)) {
-			sources = {iFile};
-		} else if (is_directory(iFile)) {
-			for (const auto& f: std::filesystem::directory_iterator(iFile)) {
-				if (f.path().stem() != name)
-					continue;
-				sources.push_back(f);
-			}
-			if (sources.empty()) {
-				OWL_CORE_ERROR("Shader: Cannot find shader '{}' in directory '{}'.", shad, iFile.string())
-				return nullptr;
-			}
-		} else {
-			if (exists(iFile.parent_path())) {
-				for (const auto& f: std::filesystem::directory_iterator(iFile.parent_path())) {
-					if (f.path().stem() != name)
-						continue;
-					sources.push_back(f);
-				}
-			}
-			if (sources.empty()) {
-				OWL_CORE_ERROR("Shader: Cannot find shader '{}' for '{}'.", shad, iFile.string())
-				return nullptr;
-			}
-		}
-	}
+	if (RenderCommand::requireInit() && !collectShaderSources(iFile, name, shad, sources))
+		return nullptr;
 	OWL_CORE_TRACE("Shader: Creating shader '{}' for renderer '{}' ({} API).", name, renderer,
 				   magic_enum::enum_name(RenderCommand::getApi()))
 	shared<Shader> shader = nullptr;

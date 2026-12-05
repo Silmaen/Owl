@@ -34,22 +34,10 @@ public:
 	 */
 	constexpr Vector() noexcept { std::fill(m_data.begin(), m_data.end(), BaseType{}); }
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	constexpr Vector(const Vector&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	constexpr Vector(Vector&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default Destructor.
-	 */
 	constexpr ~Vector() noexcept = default;
 
 	/**

@@ -48,10 +48,6 @@ public:
 	 */
 	MeshDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MeshDocument() override;
 
 	/**

@@ -232,38 +232,16 @@ private:
  */
 class OWL_API VertexBuffer {
 public:
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	VertexBuffer(const VertexBuffer&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	VertexBuffer(VertexBuffer&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const VertexBuffer&) -> VertexBuffer& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(VertexBuffer&&) -> VertexBuffer& = default;
 
 	VertexBuffer() = default;// ---UNCOVER---
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~VertexBuffer();
 
 	/**
@@ -310,42 +288,16 @@ private:
  */
 class OWL_API IndexBuffer {
 public:
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	IndexBuffer(const IndexBuffer&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	IndexBuffer(IndexBuffer&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const IndexBuffer&) -> IndexBuffer& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(IndexBuffer&&) -> IndexBuffer& = default;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	IndexBuffer() = default;// ---UNCOVER---
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~IndexBuffer();
 
 	/**

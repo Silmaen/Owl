@@ -32,10 +32,6 @@ public:
 	 */
 	explicit Task(const std::function<void()>& iExec, const std::function<void()>& iEnds = []() -> void {});
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Task();
 
 	/**

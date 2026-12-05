@@ -72,10 +72,6 @@ public:
 	 */
 	VisualScriptDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VisualScriptDocument() override;
 
 	/**
@@ -612,11 +608,59 @@ private:
 
 	/**
 	 * @brief
+	 *  Pin part of the context menu: split, recombine and break the links of the pin.
+	 * @param[in] iPin The pin under the cursor.
+	 */
+	void renderPinContextMenu(const VisualScriptPinRef& iPin);
+
+	/**
+	 * @brief
+	 *  Group part of the context menu: title, colour, ungroup and delete.
+	 * @param[in] iGroup The group under the cursor.
+	 */
+	void renderGroupContextMenu(const script::visual::GraphGroup& iGroup);
+
+	/**
+	 * @brief
+	 *  Node part of the context menu: duplicate, copy, breakpoint, group, function and delete.
+	 * @param[in] iNode The node under the cursor.
+	 */
+	void renderNodeContextMenu(const script::visual::GraphNode& iNode);
+
+	/**
+	 * @brief
 	 *  Nodes by group, with the search field.
 	 * @param[in] iPopup Whether it is the right-click palette (click adds at the cursor) or the library panel
 	 * (click adds in the view, drag drops).
 	 */
 	void renderNodeList(bool iPopup);
+
+	/**
+	 * @brief
+	 *  Draw the title, the search field and the paste entry of the palette.
+	 * @param[in] iPopup Whether it is the right-click palette.
+	 * @return True when the palette was closed by the paste entry.
+	 */
+	[[nodiscard]] auto renderPaletteHeader(bool iPopup) -> bool;
+
+	/**
+	 * @brief
+	 *  Whether a node type has a pin the pending link can connect to.
+	 * @param[in] iType The node type.
+	 * @return True when there is no pending link or a compatible pin exists.
+	 */
+	[[nodiscard]] auto acceptsPendingLink(const script::visual::NodeType& iType) const -> bool;
+
+	/**
+	 * @brief
+	 *  Draw one entry of the palette: glyph, label, click to add, drag source and tooltip.
+	 * @param[in] iKey Key of the node type to add.
+	 * @param[in] iLabel Label shown.
+	 * @param[in] iType The node type.
+	 * @param[in] iPopup Whether it is the right-click palette.
+	 */
+	void renderPaletteItem(const std::string& iKey, const std::string& iLabel, const script::visual::NodeType& iType,
+						   bool iPopup);
 
 	/// Entry of the palette: its key (node type, or `func.call|name`), its label and its node type.
 	using PaletteEntry = std::function<void(const std::string&, const std::string&, const script::visual::NodeType&)>;
@@ -641,6 +685,19 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw the property grid of a variable: name, type, default, bounds and exposure.
+	 * @param[in] iIndex Index of the variable.
+	 */
+	void renderVariableProperties(size_t iIndex);
+
+	/**
+	 * @brief
+	 *  Draw the button that adds a variable.
+	 */
+	void renderAddVariable();
+
+	/**
+	 * @brief
 	 *  Min, max and step rows of a numeric variable: an empty field leaves it unbounded.
 	 * @param[in] iIndex Index of the variable.
 	 */
@@ -654,6 +711,50 @@ private:
 
 	/**
 	 * @brief
+	 *  Select the entry node of a function and focus the view on it.
+	 * @param[in] iName Name of the function.
+	 */
+	void focusFunctionEntry(const std::string& iName);
+
+	/**
+	 * @brief
+	 *  Draw the menu of a function: go to its entry, move it to a library, remove it.
+	 * @param[in] iFunction The function.
+	 * @param[in,out] ioRemoved Set to the name of the function when the menu removes it.
+	 */
+	void renderFunctionMenu(const script::visual::GraphFunction& iFunction, std::optional<std::string>& ioRemoved);
+
+	/**
+	 * @brief
+	 *  Draw the property grid of a function and its signature.
+	 * @param[in] iFunction The function.
+	 */
+	void renderFunctionProperties(const script::visual::GraphFunction& iFunction);
+
+	/**
+	 * @brief
+	 *  Draw the buttons that add a function or a macro.
+	 */
+	void renderAddFunctionButtons();
+
+	/**
+	 * @brief
+	 *  Draw the parameters or the results of a function, with their add button.
+	 * @param[in] iFunction The function.
+	 * @param[in] iTitle Title of the list.
+	 * @param[in] iOutputs True for the results, false for the parameters.
+	 */
+	void renderParameterList(const script::visual::GraphFunction& iFunction, const char* iTitle, bool iOutputs);
+
+	/**
+	 * @brief
+	 *  Draw the exits of a macro, with their add button.
+	 * @param[in] iFunction The macro.
+	 */
+	void renderExits(const script::visual::GraphFunction& iFunction);
+
+	/**
+	 * @brief
 	 *  Editors of the parameters, results or exits of a function.
 	 * @param[in] iFunction The function.
 	 */
@@ -664,6 +765,13 @@ private:
 	 *  Custom node list: name, title, pins, kind and Lua body of each.
 	 */
 	void renderCustomNodes();
+
+	/**
+	 * @brief
+	 *  Draw the property grid of a custom node: name, title, pins and Lua body.
+	 * @param[in] iCustom The custom node.
+	 */
+	void renderCustomNodeProperties(const script::visual::CustomNode& iCustom);
 
 	/**
 	 * @brief
@@ -715,6 +823,21 @@ private:
 	 * @param[in] iType Its type.
 	 */
 	void renderNodeHeader(const script::visual::GraphNode& iNode, const script::visual::NodeType& iType);
+
+	/**
+	 * @brief
+	 *  Draw the exit chooser of a function return node.
+	 * @param[in] iNode The return node.
+	 */
+	void renderExitSelector(const script::visual::GraphNode& iNode);
+
+	/**
+	 * @brief
+	 *  Draw the variable or function name settings of a variable or custom event node.
+	 * @param[in] iNode The node.
+	 * @param[in] iType Its type.
+	 */
+	void renderNodeSettings(const script::visual::GraphNode& iNode, const script::visual::NodeType& iType);
 
 	/**
 	 * @brief

@@ -46,10 +46,6 @@ public:
 
 	auto operator=(SoundCueEditor&&) -> SoundCueEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~SoundCueEditor();
 
 	/**
@@ -128,10 +124,6 @@ public:
 
 	auto operator=(LocalisationEditor&&) -> LocalisationEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~LocalisationEditor();
 
 	/**
@@ -247,10 +239,6 @@ public:
 
 	auto operator=(DocumentHost&&) -> DocumentHost& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~DocumentHost();
 
 	/**

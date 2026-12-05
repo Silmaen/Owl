@@ -30,38 +30,14 @@ public:
 	 */
 	TriangleUVCoordinate();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 * @param[in] iDataToCopy Source data to copy.
-	 */
 	TriangleUVCoordinate(const TriangleUVCoordinate& iDataToCopy) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	TriangleUVCoordinate(TriangleUVCoordinate&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~TriangleUVCoordinate() override;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @param[in] iDataToCopy Source data to copy.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const TriangleUVCoordinate& iDataToCopy) -> TriangleUVCoordinate& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(TriangleUVCoordinate&&) noexcept -> TriangleUVCoordinate& = default;
 
 	/**

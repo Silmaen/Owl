@@ -47,22 +47,10 @@ public:
 	 */
 	explicit Font(std::filesystem::path iPath, bool iIsDefault = false, FontSettings iSettings = {});
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Font();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	Font(const Font&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	Font(Font&&) = default;
 
 	/**

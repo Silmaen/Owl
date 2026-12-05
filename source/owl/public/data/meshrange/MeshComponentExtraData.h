@@ -45,10 +45,6 @@ struct OWL_API ReadMeshExtraData {
 	/// Component reading it.
 	using ComponentType = MeshExtraDataReader<TExtraData, ElementType>;
 
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	ReadMeshExtraData() = default;
 
 	/**
@@ -169,35 +165,14 @@ public:
 			reset(iIndex);
 	}
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	MeshExtraDataReader(const MeshExtraDataReader&) = default;
 
-	/**
-	 * @brief
-	 *  Assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const MeshExtraDataReader&) -> MeshExtraDataReader& = default;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	MeshExtraDataReader(MeshExtraDataReader&&) noexcept = delete;
 
-	/**
-	 * @brief
-	 *  Deleted assignment operator.
-	 */
 	auto operator=(MeshExtraDataReader&&) noexcept -> MeshExtraDataReader& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor
-	 */
 	~MeshExtraDataReader() = default;
 
 	/**
@@ -393,27 +368,14 @@ public:
 			reset(iIndex);
 	}
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	MeshExtraDataReaderPid(const MeshExtraDataReaderPid&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const MeshExtraDataReaderPid&) -> MeshExtraDataReaderPid& = default;
 
 	MeshExtraDataReaderPid(MeshExtraDataReaderPid&&) noexcept = delete;
 
 	auto operator=(MeshExtraDataReaderPid&&) noexcept -> MeshExtraDataReaderPid& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor
-	 */
 	~MeshExtraDataReaderPid() = default;
 
 	/**

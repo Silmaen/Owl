@@ -38,10 +38,6 @@ public:
 
 	auto operator=(HudThemeLibrary&&) -> HudThemeLibrary& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~HudThemeLibrary();
 
 	/**

@@ -47,10 +47,6 @@ public:
 	 */
 	LensFlare() = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~LensFlare() = default;
 
 	/**

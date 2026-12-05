@@ -78,10 +78,6 @@ public:
 	 */
 	RunnerStore(std::filesystem::path iNestDirectory, std::filesystem::path iCacheRoot);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RunnerStore() = default;
 
 	/// The runner server of the release builds; a mirror answering the same paths replaces it in the settings.

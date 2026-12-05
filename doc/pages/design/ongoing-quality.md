@@ -35,7 +35,8 @@ baseline on these axes; each release is expected to move the needle forward. The
 
 ## Performance
 
-- Profile before optimizing — measure with Tracy, the frame bench or the `test/bench/` harness
+- Profile before optimizing — measure with the in-editor profiler, `OWL_PROFILE_SCOPE` (Tracy), the frame bench or
+  the `test/bench/` harness
 - Watch for regressions in hot paths (renderer, physics step, scene update, script tick)
 - Prefer algorithmic wins over micro-optimizations; document non-obvious perf tradeoffs
 - Memory: avoid per-frame allocations, reuse buffers, stream large assets
@@ -47,9 +48,11 @@ baseline on these axes; each release is expected to move the needle forward. The
 
 ## Documentation quality
 
-- Every public class, method, enum value, and struct field has a `@brief` / `///` comment, trivial special
-  members included
-  — enforced: Doxygen extracts the public API only (`EXTRACT_ALL=NO`, `EXTRACT_PRIVATE=NO`) and the `documentation` target fails on any undocumented element
+- Every public class, method, enum value, and struct field has a `@brief` / `///` comment; destructors and
+  defaulted or deleted special members get theirs from the Doxygen filter
+  — enforced: Doxygen extracts the public API only (`EXTRACT_ALL=NO`, `EXTRACT_PRIVATE=NO`) and the `documentation`
+  target fails on any undocumented element
+- Function parameters are documented with `@param[in]` / `@param[out]` / `@param[in,out]`, return values with `@return`
 - Private members get at least a `///` one-liner
 - Keep `doc/pages/*.md` in sync with behaviour — update pages in the same PR as the feature
 - Prefer mermaid diagrams over ASCII art or external images for architecture/flow/sequence

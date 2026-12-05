@@ -48,10 +48,6 @@ public:
 
 	auto operator=(VulkanHandler&&) -> VulkanHandler& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VulkanHandler();
 
 	/**

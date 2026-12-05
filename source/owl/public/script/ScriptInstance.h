@@ -43,10 +43,6 @@ public:
 	 */
 	ScriptInstance();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScriptInstance();
 
 	ScriptInstance(const ScriptInstance&) = delete;

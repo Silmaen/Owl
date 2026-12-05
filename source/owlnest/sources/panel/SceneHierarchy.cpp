@@ -52,12 +52,14 @@
 #include <scene/component/ReverbZone.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -159,114 +161,117 @@ struct EntityKind {
 	uint32_t color;
 };
 
+struct KindRule {
+	bool (*matches)(const scene::Entity&);
+	const char* glyph;
+	uint32_t color;
+};
+
+template<typename... Components>
+auto hasAny(const scene::Entity& iEntity) -> bool {
+	return (iEntity.hasComponent<Components>() || ...);
+}
+
+auto findKind(const std::span<const KindRule> iRules, const scene::Entity& iEntity) -> std::optional<EntityKind> {
+	const auto found =
+			std::ranges::find_if(iRules, [&iEntity](const KindRule& iRule) -> bool { return iRule.matches(iEntity); });
+	if (found == iRules.end())
+		return std::nullopt;
+	return EntityKind{found->glyph, found->color};
+}
+
+const std::array<KindRule, 4> g_kindsBeforeLight{{
+		{&hasAny<Camera, FlyCamera>, gui::icon::video, 0x7fb4ff},
+		{&hasAny<SpriteRenderer, AnimatedSpriteRenderer, BackgroundTexture>, gui::icon::image, 0xf08ab0},
+		{&hasAny<CircleRenderer>, gui::icon::circle, 0xf2a65a},
+		{&hasAny<MeshRenderer>, gui::icon::package, 0x7fb83e},
+}};
+
+const std::array<KindRule, 6> g_kindsBeforeLight2D{{
+		{&hasAny<ReflectionProbe>, gui::icon::scan, 0x73d9ff},
+		{&hasAny<ParticleEmitter>, gui::icon::sparkles, 0xffa94d},
+		{&hasAny<ReverbZone>, gui::icon::audioLines, 0x9fd36b},
+		{&hasAny<AdaptiveMusic>, gui::icon::music, 0x9fd36b},
+		{&hasAny<Planet>, gui::icon::globe, 0x6fb3ff},
+		{&hasAny<StreamingSource>, gui::icon::route, 0x8ce99a},
+}};
+
+const std::array<KindRule, 28> g_kindsAfterLight2D{{
+		{&hasAny<Environment>, gui::icon::globe, 0x5ec8e8},
+		{&hasAny<Text, UiText>, gui::icon::type, 0xc7a6ff},
+		{&hasAny<UiButton>, gui::icon::mousePointerClick, 0x6fd6c0},
+		{&hasAny<UiImage>, gui::icon::image, 0x6fd6c0},
+		{&hasAny<UiWindow>, gui::icon::appWindow, 0x6fd6c0},
+		{&hasAny<UiLayout>, gui::icon::layoutGrid, 0x6fd6c0},
+		{&hasAny<UiList>, gui::icon::list, 0x6fd6c0},
+		{&hasAny<UiScrollView>, gui::icon::scrollText, 0x6fd6c0},
+		{&hasAny<UiToolCursor>, gui::icon::mousePointer2, 0x6fd6c0},
+		{&hasAny<UiPanel>, gui::icon::panelsTopLeft, 0x6fd6c0},
+		{&hasAny<Canvas>, gui::icon::appWindow, 0x6fd6c0},
+		{&hasAny<Tilemap>, gui::icon::grid3x3, 0xd65fb8},
+		{&hasAny<IsometricObject>, gui::icon::house, 0xd65fb8},
+		{&hasAny<Spline>, gui::icon::route, 0x4cd98a},
+		{&hasAny<WalkArea>, gui::icon::squareDashed, 0x4cd98a},
+		{&hasAny<NavMeshVolume>, gui::icon::boxes, 0x4cd98a},
+		{&hasAny<NavLink>, gui::icon::signpost, 0xe066d1},
+		{&hasAny<NavObstacle>, gui::icon::box, 0xffa94d},
+		{&hasAny<NavAgent>, gui::icon::user, 0xf2d24b},
+		{&hasAny<BehaviourTreeAgent>, gui::icon::workflow, 0xf2d24b},
+		{&hasAny<SteeringAgent>, gui::icon::rabbit, 0xf2d24b},
+		{&hasAny<VoxelWorld>, gui::icon::cuboid, 0xe8c15a},
+		{&hasAny<Player, VoxelPlayer>, gui::icon::userRound, 0xe8c15a},
+		{&hasAny<Trigger>, gui::icon::zap, 0xef8a3c},
+		{&hasAny<HudMarker>, gui::icon::flag, 0x6fd6c0},
+		{&hasAny<SoundSource>, gui::icon::volume2, 0x3faa72},
+		{&hasAny<LuaScript>, gui::icon::fileCode2, 0x2fb5a0},
+		{&hasAny<PhysicBody>, gui::icon::box, 0x8a929e},
+}};
+
+auto lightKind(const Light& iLight) -> std::optional<EntityKind> {
+	const uint32_t colour = iLight.enabled ? 0xffd75e : 0x7a7a7a;
+	switch (iLight.type) {
+		case Light::Type::Directional:
+			return EntityKind{gui::icon::sun, colour};
+		case Light::Type::Point:
+			return EntityKind{gui::icon::lightbulb, colour};
+		case Light::Type::Spot:
+			return EntityKind{gui::icon::flashlight, colour};
+		case Light::Type::Rectangle:
+			return EntityKind{gui::icon::square, colour};
+		case Light::Type::Disc:
+			return EntityKind{gui::icon::circleDot, colour};
+		case Light::Type::Sphere:
+			return EntityKind{gui::icon::globe, colour};
+	}
+	return std::nullopt;
+}
+
+auto light2DKind(const Light2D& iLight) -> std::optional<EntityKind> {
+	const uint32_t colour = iLight.enabled ? 0xffb347 : 0x7a7a7a;
+	switch (iLight.type) {
+		case Light2D::Type::Ambient:
+			return EntityKind{gui::icon::sun, colour};
+		case Light2D::Type::Point:
+			return EntityKind{gui::icon::lightbulb, colour};
+		case Light2D::Type::Spot:
+			return EntityKind{gui::icon::flashlight, colour};
+	}
+	return std::nullopt;
+}
+
 auto entityKind(const scene::Entity& iEntity, const bool iHasChildren) -> EntityKind {
-	if (iEntity.hasComponent<Camera>() || iEntity.hasComponent<FlyCamera>())
-		return {gui::icon::video, 0x7fb4ff};
-	if (iEntity.hasComponent<SpriteRenderer>() || iEntity.hasComponent<AnimatedSpriteRenderer>() ||
-		iEntity.hasComponent<BackgroundTexture>())
-		return {gui::icon::image, 0xf08ab0};
-	if (iEntity.hasComponent<CircleRenderer>())
-		return {gui::icon::circle, 0xf2a65a};
-	if (iEntity.hasComponent<MeshRenderer>())
-		return {gui::icon::package, 0x7fb83e};
-	if (iEntity.hasComponent<Light>()) {
-		const auto& light = iEntity.getComponent<Light>();
-		const uint32_t colour = light.enabled ? 0xffd75e : 0x7a7a7a;
-		switch (light.type) {
-			case Light::Type::Directional:
-				return {gui::icon::sun, colour};
-			case Light::Type::Point:
-				return {gui::icon::lightbulb, colour};
-			case Light::Type::Spot:
-				return {gui::icon::flashlight, colour};
-			case Light::Type::Rectangle:
-				return {gui::icon::square, colour};
-			case Light::Type::Disc:
-				return {gui::icon::circleDot, colour};
-			case Light::Type::Sphere:
-				return {gui::icon::globe, colour};
-		}
-	}
-	if (iEntity.hasComponent<ReflectionProbe>())
-		return {gui::icon::scan, 0x73d9ff};
-	if (iEntity.hasComponent<ParticleEmitter>())
-		return {gui::icon::sparkles, 0xffa94d};
-	if (iEntity.hasComponent<ReverbZone>())
-		return {gui::icon::audioLines, 0x9fd36b};
-	if (iEntity.hasComponent<AdaptiveMusic>())
-		return {gui::icon::music, 0x9fd36b};
-	if (iEntity.hasComponent<Planet>())
-		return {gui::icon::globe, 0x6fb3ff};
-	if (iEntity.hasComponent<StreamingSource>())
-		return {gui::icon::route, 0x8ce99a};
-	if (iEntity.hasComponent<Light2D>()) {
-		const auto& light = iEntity.getComponent<Light2D>();
-		const uint32_t colour = light.enabled ? 0xffb347 : 0x7a7a7a;
-		switch (light.type) {
-			case Light2D::Type::Ambient:
-				return {gui::icon::sun, colour};
-			case Light2D::Type::Point:
-				return {gui::icon::lightbulb, colour};
-			case Light2D::Type::Spot:
-				return {gui::icon::flashlight, colour};
-		}
-	}
-	if (iEntity.hasComponent<Environment>())
-		return {gui::icon::globe, 0x5ec8e8};
-	if (iEntity.hasComponent<Text>() || iEntity.hasComponent<UiText>())
-		return {gui::icon::type, 0xc7a6ff};
-	if (iEntity.hasComponent<UiButton>())
-		return {gui::icon::mousePointerClick, 0x6fd6c0};
-	if (iEntity.hasComponent<UiImage>())
-		return {gui::icon::image, 0x6fd6c0};
-	if (iEntity.hasComponent<UiWindow>())
-		return {gui::icon::appWindow, 0x6fd6c0};
-	if (iEntity.hasComponent<UiLayout>())
-		return {gui::icon::layoutGrid, 0x6fd6c0};
-	if (iEntity.hasComponent<UiList>())
-		return {gui::icon::list, 0x6fd6c0};
-	if (iEntity.hasComponent<UiScrollView>())
-		return {gui::icon::scrollText, 0x6fd6c0};
-	if (iEntity.hasComponent<UiToolCursor>())
-		return {gui::icon::mousePointer2, 0x6fd6c0};
-	if (iEntity.hasComponent<UiPanel>())
-		return {gui::icon::panelsTopLeft, 0x6fd6c0};
-	if (iEntity.hasComponent<Canvas>())
-		return {gui::icon::appWindow, 0x6fd6c0};
-	if (iEntity.hasComponent<Tilemap>())
-		return {gui::icon::grid3x3, 0xd65fb8};
-	if (iEntity.hasComponent<IsometricObject>())
-		return {gui::icon::house, 0xd65fb8};
-	if (iEntity.hasComponent<Spline>())
-		return {gui::icon::route, 0x4cd98a};
-	if (iEntity.hasComponent<WalkArea>())
-		return {gui::icon::squareDashed, 0x4cd98a};
-	if (iEntity.hasComponent<NavMeshVolume>())
-		return {gui::icon::boxes, 0x4cd98a};
-	if (iEntity.hasComponent<NavLink>())
-		return {gui::icon::signpost, 0xe066d1};
-	if (iEntity.hasComponent<NavObstacle>())
-		return {gui::icon::box, 0xffa94d};
-	if (iEntity.hasComponent<NavAgent>())
-		return {gui::icon::user, 0xf2d24b};
-	if (iEntity.hasComponent<BehaviourTreeAgent>())
-		return {gui::icon::workflow, 0xf2d24b};
-	if (iEntity.hasComponent<SteeringAgent>())
-		return {gui::icon::rabbit, 0xf2d24b};
-	if (iEntity.hasComponent<VoxelWorld>())
-		return {gui::icon::cuboid, 0xe8c15a};
-	if (iEntity.hasComponent<Player>() || iEntity.hasComponent<VoxelPlayer>())
-		return {gui::icon::userRound, 0xe8c15a};
-	if (iEntity.hasComponent<Trigger>())
-		return {gui::icon::zap, 0xef8a3c};
-	if (iEntity.hasComponent<HudMarker>())
-		return {gui::icon::flag, 0x6fd6c0};
-	if (iEntity.hasComponent<SoundSource>())
-		return {gui::icon::volume2, 0x3faa72};
-	if (iEntity.hasComponent<LuaScript>())
-		return {gui::icon::fileCode2, 0x2fb5a0};
-	if (iEntity.hasComponent<PhysicBody>())
-		return {gui::icon::box, 0x8a929e};
+	if (const auto kind = findKind(g_kindsBeforeLight, iEntity))
+		return *kind;
+	if (iEntity.hasComponent<Light>())
+		if (const auto kind = lightKind(iEntity.getComponent<Light>()))
+			return *kind;
+	if (const auto kind = findKind(g_kindsBeforeLight2D, iEntity))
+		return *kind;
+	if (iEntity.hasComponent<Light2D>())
+		if (const auto kind = light2DKind(iEntity.getComponent<Light2D>()))
+			return *kind;
+	if (const auto kind = findKind(g_kindsAfterLight2D, iEntity))
+		return *kind;
 	return {iHasChildren ? gui::icon::folder : gui::icon::box, 0};
 }
 
@@ -548,6 +553,68 @@ void SceneHierarchy::renderSearchResults() {
 											   "Check the spelling, or clear the search to see the whole scene.");
 }
 
+namespace {
+
+auto effectiveLayerName(const scene::Entity& iEntity, const std::string& iFirstLayerName) -> std::string {
+	if (!iEntity.hasComponent<RendererTag>())
+		return iFirstLayerName;
+	const auto& name = iEntity.getComponent<RendererTag>().rendererName;
+	return name.empty() ? iFirstLayerName : name;
+}
+
+}// namespace
+
+void SceneHierarchy::dropEntityOnLayer(const std::string& iName) {
+	if (ImGui::BeginDragDropTarget()) {
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("HIERARCHY_ENTITY")) {
+			const uint64_t droppedUuid = *static_cast<const uint64_t*>(payload->Data);
+			if (auto e = m_context->findEntityByUUID(core::UUID{droppedUuid}); e) {
+				auto before = EntitySnapshot::capture(e);
+				if (e.getComponent<Hierarchy>().parentId != core::UUID{0})
+					m_context->unparent(e);
+				auto& tag =
+						e.hasComponent<RendererTag>() ? e.getComponent<RendererTag>() : e.addComponent<RendererTag>();
+				tag.rendererName = iName;
+				auto overrides = recordOverrides(e, before.yamlData);
+				if (mp_undoManager != nullptr) {
+					auto cmd = mkUniq<commands::ModifyEntityCommand>(e.getUUID(), std::move(before),
+																	 std::format("Route to layer '{}'", iName));
+					cmd->captureAfter(e);
+					cmd->setPrefabOverrides(std::move(overrides));
+					mp_undoManager->push(std::move(cmd));
+				}
+			}
+		}
+
+		ImGui::EndDragDropTarget();
+	}
+}
+
+void SceneHierarchy::renderUnroutedEntities(const std::vector<scene::Entity>& iUnrouted) {
+	ImGui::PushID("__unrouted__");
+
+	const std::string countText = std::format("{}", iUnrouted.size());
+	const bool open = gui::widgets::treeRow("##layer_unrouted", {.label = "(iUnrouted)",
+																 .glyph = gui::icon::triangleAlert,
+																 .glyphColor = gui::UiLayer::getTheme().warning,
+																 .trailing = countText.c_str(),
+																 .labelColor = gui::UiLayer::getTheme().warning,
+																 .hasChildren = true,
+																 .defaultOpen = true})
+							  .open;
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay))
+
+		ImGui::SetTooltip("These root entities have a RendererTag whose name does not match\n"
+						  "any active layer — they will be skipped at render time.");
+	if (open) {
+		for (auto entity: iUnrouted) drawEntityNode(entity);
+
+		gui::widgets::endTreeRow();
+	}
+
+	ImGui::PopID();
+}
+
 void SceneHierarchy::renderRootEntities() {
 	const auto& stack = renderer::Renderer::getRenderStack();
 	const auto& layers = stack.getLayers();
@@ -562,13 +629,7 @@ void SceneHierarchy::renderRootEntities() {
 	std::unordered_map<std::string, std::vector<scene::Entity>> bucketed;
 	std::vector<scene::Entity> unrouted;
 	for (auto entity: roots) {
-		std::string effective;
-		if (entity.hasComponent<RendererTag>()) {
-			const auto& name = entity.getComponent<RendererTag>().rendererName;
-			effective = name.empty() ? firstLayerName : name;
-		} else {
-			effective = firstLayerName;
-		}
+		const std::string effective = effectiveLayerName(entity, firstLayerName);
 		const bool known =
 				std::ranges::any_of(layers, [&](const auto& l) -> bool { return l->getName() == effective; });
 		if (known)
@@ -589,29 +650,7 @@ void SceneHierarchy::renderRootEntities() {
 															.hasChildren = true,
 															.defaultOpen = true})
 								  .open;
-		if (ImGui::BeginDragDropTarget()) {
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("HIERARCHY_ENTITY")) {
-				const uint64_t droppedUuid = *static_cast<const uint64_t*>(payload->Data);
-				if (auto e = m_context->findEntityByUUID(core::UUID{droppedUuid}); e) {
-					auto before = EntitySnapshot::capture(e);
-					if (e.getComponent<Hierarchy>().parentId != core::UUID{0})
-						m_context->unparent(e);
-					auto& tag = e.hasComponent<RendererTag>() ? e.getComponent<RendererTag>()
-															  : e.addComponent<RendererTag>();
-					tag.rendererName = name;
-					auto overrides = recordOverrides(e, before.yamlData);
-					if (mp_undoManager != nullptr) {
-						auto cmd = mkUniq<commands::ModifyEntityCommand>(e.getUUID(), std::move(before),
-																		 std::format("Route to layer '{}'", name));
-						cmd->captureAfter(e);
-						cmd->setPrefabOverrides(std::move(overrides));
-						mp_undoManager->push(std::move(cmd));
-					}
-				}
-			}
-
-			ImGui::EndDragDropTarget();
-		}
+		dropEntityOnLayer(name);
 		if (open) {
 			if (const auto it = bucketed.find(name); it != bucketed.end()) {
 				for (auto entity: it->second) drawEntityNode(entity);
@@ -623,30 +662,8 @@ void SceneHierarchy::renderRootEntities() {
 		ImGui::PopID();
 	}
 
-	if (!unrouted.empty()) {
-		ImGui::PushID("__unrouted__");
-
-		const std::string countText = std::format("{}", unrouted.size());
-		const bool open = gui::widgets::treeRow("##layer_unrouted", {.label = "(unrouted)",
-																	 .glyph = gui::icon::triangleAlert,
-																	 .glyphColor = gui::UiLayer::getTheme().warning,
-																	 .trailing = countText.c_str(),
-																	 .labelColor = gui::UiLayer::getTheme().warning,
-																	 .hasChildren = true,
-																	 .defaultOpen = true})
-								  .open;
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay))
-
-			ImGui::SetTooltip("These root entities have a RendererTag whose name does not match\n"
-							  "any active layer — they will be skipped at render time.");
-		if (open) {
-			for (auto entity: unrouted) drawEntityNode(entity);
-
-			gui::widgets::endTreeRow();
-		}
-
-		ImGui::PopID();
-	}
+	if (!unrouted.empty())
+		renderUnroutedEntities(unrouted);
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)

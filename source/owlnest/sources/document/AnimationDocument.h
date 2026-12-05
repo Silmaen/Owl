@@ -53,10 +53,6 @@ public:
 	 */
 	AnimationDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~AnimationDocument() override;
 
 	// --- Document interface --------------------------------------------------

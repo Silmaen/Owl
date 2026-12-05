@@ -9,7 +9,7 @@ Windows x64 (MinGW).
 Detailed, path-scoped rules load automatically from `.claude/rules/` when you touch matching files
 (C++ style, CMake, tests, renderer, Slang, scene, editor, script, task system, dependencies, Python CI,
 docs, module layout). User documentation lives in `doc/pages/*.md` — read the relevant page before
-changing a subsystem. The repository audit (opened 2026-10-05, last reviewed 2026-11-12) lives in `doc/audit/` (entry point: `AUDIT.md`).
+changing a subsystem. The known technical debt, fixed first in v1.0.0, is listed in `doc/pages/design/technical-debt.md`.
 
 ## Build, test, run — Docker only
 

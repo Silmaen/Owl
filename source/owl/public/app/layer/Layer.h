@@ -40,10 +40,6 @@ public:
 	 */
 	explicit Layer(std::string iDebugName = "Layer") : m_debugName(std::move(iDebugName)) {}
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Layer();
 
 	/**

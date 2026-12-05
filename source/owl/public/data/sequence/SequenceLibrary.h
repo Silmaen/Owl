@@ -31,10 +31,6 @@ public:
 	 */
 	SequenceLibrary() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SequenceLibrary() = default;
 
 	SequenceLibrary(const SequenceLibrary&) = delete;

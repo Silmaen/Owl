@@ -199,53 +199,18 @@ auto AssetThumbnails::get(const std::filesystem::path& iPath) -> const Preview* 
 	}
 	switch (kind) {
 		case Kind::Image:
-			if (m_readBudget > 0) {
-				--m_readBudget;
-				entry.preview = Preview{.texture = renderer::gpu::Texture2D::create(iPath),
-										.framebuffer = {},
-										.waveform = {},
-										.mesh = {}};
-				entry.failed = !entry.preview->texture;
-			}
-			break;
 		case Kind::Sound:
-			if (m_readBudget > 0) {
-				--m_readBudget;
-				auto waveform = sound::readWaveform(iPath, waveformBuckets);
-				entry.failed = waveform.empty();
-				if (!entry.failed)
-					entry.preview =
-							Preview{.texture = {}, .framebuffer = {}, .waveform = std::move(waveform), .mesh = {}};
-			}
-			break;
 		case Kind::Tileset:
-			if (m_readBudget > 0) {
-				--m_readBudget;
-				scene::Tileset tileset;
-				entry.failed = !tileset.loadFromFile(iPath) || !tileset.texture;
-				if (!entry.failed)
-					entry.preview = Preview{.texture = tileset.texture, .framebuffer = {}, .waveform = {}, .mesh = {}};
-			}
+			readPreview(kind, iPath, entry);
 			break;
 		case Kind::Material:
-			if (std::ranges::find(m_pending, iPath) == m_pending.end() && (!m_job.has_value() || m_job->path != iPath))
-				m_pending.push_back(iPath);
+			queueRender(iPath);
 			break;
 		case Kind::Mesh:
-			if (m_meshStyle != MeshStyle::Flat) {
-				if (std::ranges::find(m_pending, iPath) == m_pending.end() &&
-					(!m_job.has_value() || m_job->path != iPath))
-					m_pending.push_back(iPath);
-			} else if (m_readBudget > 0) {
-				// A mesh file is the heaviest read: it takes the whole budget of the frame.
-				m_readBudget = 0;
-				const auto mesh = data::geometry::MeshLoader::loadStaticMesh(iPath);
-				auto triangles = mesh ? projectMesh(*mesh) : std::vector<MeshTriangle>{};
-				entry.failed = triangles.empty();
-				if (!entry.failed)
-					entry.preview =
-							Preview{.texture = {}, .framebuffer = {}, .waveform = {}, .mesh = std::move(triangles)};
-			}
+			if (m_meshStyle != MeshStyle::Flat)
+				queueRender(iPath);
+			else
+				readPreview(kind, iPath, entry);
 			break;
 		case Kind::Scene:
 		case Kind::Prefab:
@@ -259,6 +224,64 @@ auto AssetThumbnails::get(const std::filesystem::path& iPath) -> const Preview* 
 			break;
 	}
 	return entry.preview.has_value() ? &*entry.preview : nullptr;
+}
+
+void AssetThumbnails::queueRender(const std::filesystem::path& iPath) {
+	if (std::ranges::find(m_pending, iPath) == m_pending.end() && (!m_job.has_value() || m_job->path != iPath))
+		m_pending.push_back(iPath);
+}
+
+void AssetThumbnails::readPreview(const Kind iKind, const std::filesystem::path& iPath, Entry& ioEntry) {
+	switch (iKind) {
+		case Kind::Image:
+			if (m_readBudget > 0) {
+				--m_readBudget;
+				ioEntry.preview = Preview{.texture = renderer::gpu::Texture2D::create(iPath),
+										  .framebuffer = {},
+										  .waveform = {},
+										  .mesh = {}};
+				ioEntry.failed = !ioEntry.preview->texture;
+			}
+			break;
+		case Kind::Sound:
+			if (m_readBudget > 0) {
+				--m_readBudget;
+				auto waveform = sound::readWaveform(iPath, waveformBuckets);
+				ioEntry.failed = waveform.empty();
+				if (!ioEntry.failed)
+					ioEntry.preview =
+							Preview{.texture = {}, .framebuffer = {}, .waveform = std::move(waveform), .mesh = {}};
+			}
+			break;
+		case Kind::Tileset:
+			if (m_readBudget > 0) {
+				--m_readBudget;
+				scene::Tileset tileset;
+				ioEntry.failed = !tileset.loadFromFile(iPath) || !tileset.texture;
+				if (!ioEntry.failed)
+					ioEntry.preview =
+							Preview{.texture = tileset.texture, .framebuffer = {}, .waveform = {}, .mesh = {}};
+			}
+			break;
+		case Kind::Mesh:
+			if (m_readBudget > 0) {
+				// A mesh file is the heaviest read: it takes the whole budget of the frame.
+				m_readBudget = 0;
+				const auto mesh = data::geometry::MeshLoader::loadStaticMesh(iPath);
+				auto triangles = mesh ? projectMesh(*mesh) : std::vector<MeshTriangle>{};
+				ioEntry.failed = triangles.empty();
+				if (!ioEntry.failed)
+					ioEntry.preview =
+							Preview{.texture = {}, .framebuffer = {}, .waveform = {}, .mesh = std::move(triangles)};
+			}
+			break;
+		case Kind::Material:
+		case Kind::Scene:
+		case Kind::Prefab:
+		case Kind::Hud:
+		case Kind::None:
+			break;
+	}
 }
 
 auto AssetThumbnails::takeFramebuffer() -> shared<renderer::gpu::Framebuffer> {

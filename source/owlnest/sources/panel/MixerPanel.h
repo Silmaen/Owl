@@ -35,16 +35,8 @@ public:
 
 	auto operator=(MixerPanel&&) -> MixerPanel& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	MixerPanel() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MixerPanel() = default;
 
 	/**

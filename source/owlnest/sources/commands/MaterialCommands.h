@@ -40,10 +40,6 @@ public:
 
 	auto operator=(MaterialEditor&&) -> MaterialEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~MaterialEditor();
 
 	/**

@@ -10,7 +10,7 @@ detail and time warp in [Large worlds](large-worlds.md).
 ## AI
 
 - Navigation: navigation mesh baked from the scene geometry, A* on the mesh, dynamic obstacle avoidance; tile-graph
-  pathfinding beside it ([2D complete](2d-complete.md))
+  pathfinding and walkable areas beside it ([Pathfinding](../pathfinding.md))
 - Behaviour trees: `.owlbt` assets edited on the node graph canvas of Owl Nest; sequence, selector, parallel,
   decorator, condition and action nodes; Lua leaves for custom actions and conditions
 - Steering behaviours: seek, flee, arrive, wander, pursue, evade; flocking (separation, alignment, cohesion);

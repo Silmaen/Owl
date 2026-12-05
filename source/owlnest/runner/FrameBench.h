@@ -132,10 +132,6 @@ public:
 	 */
 	explicit FrameBench(FrameBenchOptions iOptions);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~FrameBench() = default;
 
 	/**

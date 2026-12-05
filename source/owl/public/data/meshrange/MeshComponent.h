@@ -104,23 +104,10 @@ public:
 	 */
 	MeshVertexCoordinate(Coordinate, CursorType& iCursor, size_t iIndex = 0, bool iReset = true);
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	MeshVertexCoordinate(const MeshVertexCoordinate&) = default;
 
-	/**
-	 * @brief
-	 *  Assignment operator.
-	 * @return Current MeshVertexCoordinate.
-	 */
 	auto operator=(const MeshVertexCoordinate&) -> MeshVertexCoordinate& = default;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	MeshVertexCoordinate(MeshVertexCoordinate&&) noexcept = delete;
 
 	/**
@@ -129,10 +116,6 @@ public:
 	 */
 	auto operator=(MeshVertexCoordinate&&) noexcept -> MeshVertexCoordinate& = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~MeshVertexCoordinate() = default;
 
 	/**

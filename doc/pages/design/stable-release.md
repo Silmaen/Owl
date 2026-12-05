@@ -2,8 +2,7 @@
 
 [TOC]
 
-Criteria of the 1.0.0 release. No new feature: the release only closes these criteria, each verified by CI or by a
-shipped artefact.
+Criteria of the 1.0.0 release: it ships when every one holds, each verified by CI or by a shipped artefact.
 
 ## Criteria
 
@@ -18,6 +17,9 @@ shipped artefact.
     - `find_package(OwlEngine)` pulls one or two public dependencies (EnTT, and imgui only through `Owl::Gui`)
     - OwlEngine published as a Conan package (`conan create`, `test/package/`)
     - A consumer test project builds and runs against the installed Conan package in CI
+    - An Engine SDK per target, Android and the Web included: the night publishes the Android and Web SDK archives
+      once the consumer test builds against each (NDK, Emscripten); the Android archive (about 150 MB) loses what a
+      consumer does not link against
 - Two showcase games authored only in the editor
     - One 2D game and one 3D game, built in Owl Nest without engine-side C++ (Lua and visual scripting only), each
       mixing at least two rendering styles
@@ -35,11 +37,12 @@ shipped artefact.
     - Tutorials from an empty project to a packaged game, for each rendering style
     - Complete Lua API reference and visual-scripting node reference, generated from the binding registry
 
-## Hardening phase (0.9.x) {#stable-release-hardening}
+## Hardening phase {#stable-release-hardening}
 
 - Test protocols and release checklists: export per target, editor tour, sample games, upgrade from a previous
   version, documentation; the maintainer runs them.
-- Exit to 1.0: CI green everywhere (every configuration, every target smoke test) and the test protocols pass.
+- Before 1.0.0 is tagged, once the criteria above are implemented: CI green everywhere (every configuration, every
+  target smoke test) and the test protocols pass.
 
 ## Project upgrade assistant {#stable-release-upgrade}
 

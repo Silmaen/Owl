@@ -54,10 +54,6 @@ public:
 	 */
 	McpResources(const session::EditorSession& iSession, std::filesystem::path iHelpRoot);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~McpResources() = default;
 
 	/**

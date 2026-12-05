@@ -35,10 +35,6 @@ struct OWL_API LuaScript {
 	LuaScript(const LuaScript& iOther)
 		: scriptPath{iOther.scriptPath}, properties{iOther.properties}, instance{nullptr} {}
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	LuaScript(LuaScript&&) noexcept = default;
 
 	/**
@@ -56,17 +52,8 @@ struct OWL_API LuaScript {
 		return *this;
 	}
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return A reference to this component.
-	 */
 	auto operator=(LuaScript&&) noexcept -> LuaScript& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~LuaScript() = default;
 
 	/// Path to the .lua script file (relative to assets).

@@ -51,10 +51,6 @@ public:
 	 */
 	HudEditor();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~HudEditor();
 
 	/**

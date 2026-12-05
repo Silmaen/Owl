@@ -92,10 +92,6 @@ public:
 
 	~NavMap();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	NavMap(const NavMap&) = delete;
 
 	/**
@@ -104,11 +100,6 @@ public:
 	 */
 	NavMap(NavMap&&) noexcept;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const NavMap&) -> NavMap& = delete;
 
 	/**

@@ -131,7 +131,7 @@ function(owl_bundle_help_assets)
     # ---- Python passes: mermaid fences -> SVG files, then links and badges ----
     # The help panel has no JavaScript: every ```mermaid fence becomes an image reference to
     # `images/mermaid/<sha>.svg`, drawn by the repository's own renderer (plain SVG for lunasvg). A diagram the
-    # renderer cannot draw fails the configure.
+    # renderer cannot draw becomes an error image with a warning; CodeStyle (`mermaid`) is the check that fails.
     foreach (_SCRIPT mermaid_svg help_bundle)
         set(_SCRIPT_PATH "${CMAKE_SOURCE_DIR}/tools/doc/${_SCRIPT}.py")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_SCRIPT_PATH}")

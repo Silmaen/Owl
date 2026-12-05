@@ -38,10 +38,6 @@ public:
 	 */
 	UniformBuffer(uint32_t iSize, uint32_t iBinding, const std::string& iRenderer);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~UniformBuffer() override;
 
 	/**

@@ -104,6 +104,20 @@ void readKey(const YAML::Node& iConfig, const char* iKey, T& oValue) {
 		oValue = iConfig[iKey].as<T>();
 }
 
+// Read `iKey` into `oValue` clamped to the range, when the file has it.
+template<typename T>
+void readClamped(const YAML::Node& iConfig, const char* iKey, T& oValue, const T iMin, const T iMax) {
+	if (iConfig[iKey])
+		oValue = std::clamp(iConfig[iKey].as<T>(), iMin, iMax);
+}
+
+// Read `iKey` into `oValue` raised to `iMin`, when the file has it.
+template<typename T>
+void readAtLeast(const YAML::Node& iConfig, const char* iKey, T& oValue, const T iMin) {
+	if (iConfig[iKey])
+		oValue = std::max(iMin, iConfig[iKey].as<T>());
+}
+
 }// namespace
 
 void EditorSettings::loadFromFile(const std::filesystem::path& iFile) {
@@ -121,19 +135,13 @@ void EditorSettings::loadFromFile(const std::filesystem::path& iFile) {
 					themePreset = name;
 			}
 		}
-		if (config["codeEditorFontSize"])
-			codeEditorFontSize = std::clamp(config["codeEditorFontSize"].as<int>(), 8, 48);
-		if (config["uiFontSize"])
-			uiFontSize = std::clamp(config["uiFontSize"].as<int>(), 14, 24);
-		if (config["textScalePercent"])
-			textScalePercent = std::clamp(config["textScalePercent"].as<int>(), 75, 150);
+		readClamped(config, "codeEditorFontSize", codeEditorFontSize, 8, 48);
+		readClamped(config, "uiFontSize", uiFontSize, 14, 24);
+		readClamped(config, "textScalePercent", textScalePercent, 75, 150);
 		readKey(config, "snapEnabled", snapEnabled);
-		if (config["snapStep"])
-			snapStep = std::max(0.0001f, config["snapStep"].as<float>());
-		if (config["snapMultiplier"])
-			snapMultiplier = std::max(0.0001f, config["snapMultiplier"].as<float>());
-		if (config["snapRotationDegrees"])
-			snapRotationDegrees = std::clamp(config["snapRotationDegrees"].as<float>(), 0.1f, 180.f);
+		readAtLeast(config, "snapStep", snapStep, 0.0001f);
+		readAtLeast(config, "snapMultiplier", snapMultiplier, 0.0001f);
+		readClamped(config, "snapRotationDegrees", snapRotationDegrees, 0.1f, 180.f);
 		readKey(config, "snapAutoFromTilemap", snapAutoFromTilemap);
 		readKey(config, "showCameraGizmos", showCameraGizmos);
 		readKey(config, "graphSnap", graphSnap);
@@ -142,38 +150,27 @@ void EditorSettings::loadFromFile(const std::filesystem::path& iFile) {
 		readKey(config, "showNetworkChip", showNetworkChip);
 		readKey(config, "showGrid", showGrid);
 		readKey(config, "showHud", showHud);
-		if (config["editorAmbient"])
-			editorAmbient = std::clamp(config["editorAmbient"].as<float>(), 0.f, 2.f);
+		readClamped(config, "editorAmbient", editorAmbient, 0.f, 2.f);
 		readKey(config, "gridOnGround", gridOnGround);
 		readKey(config, "showNavGraph", showNavGraph);
 		readKey(config, "showTriggerIcons", showTriggerIcons);
 		readKey(config, "playControlsCollapsed", playControlsCollapsed);
 		readKey(config, "gizmoWorldSpace", gizmoWorldSpace);
-		if (config["cameraRotatePercent"])
-			cameraRotatePercent = std::clamp(config["cameraRotatePercent"].as<int>(), 10, 300);
-		if (config["cameraPanPercent"])
-			cameraPanPercent = std::clamp(config["cameraPanPercent"].as<int>(), 10, 300);
-		if (config["cameraZoomPercent"])
-			cameraZoomPercent = std::clamp(config["cameraZoomPercent"].as<int>(), 10, 300);
+		readClamped(config, "cameraRotatePercent", cameraRotatePercent, 10, 300);
+		readClamped(config, "cameraPanPercent", cameraPanPercent, 10, 300);
+		readClamped(config, "cameraZoomPercent", cameraZoomPercent, 10, 300);
 		readKey(config, "cameraInvertY", cameraInvertY);
-		if (config["cameraDeadZone"])
-			cameraDeadZone = std::clamp(config["cameraDeadZone"].as<int>(), 0, 20);
-		if (config["cameraFlySpeed"])
-			cameraFlySpeed = std::clamp(config["cameraFlySpeed"].as<float>(), 0.1f, 100.f);
+		readClamped(config, "cameraDeadZone", cameraDeadZone, 0, 20);
+		readClamped(config, "cameraFlySpeed", cameraFlySpeed, 0.1f, 100.f);
 		if (config["viewNavigation"])
 			viewNavigation = panel::parseViewNavigationMode(config["viewNavigation"].as<std::string>())
 									 .value_or(panel::ViewNavigationMode::Standard);
-		if (config["autosaveIntervalSeconds"])
-			autosaveIntervalSeconds = std::clamp(config["autosaveIntervalSeconds"].as<int>(), 0, 3600);
-		if (config["frameRateLimit"])
-			frameRateLimit = std::clamp(config["frameRateLimit"].as<int>(), 0, 1000);
-		if (config["backgroundFrameRateLimit"])
-			backgroundFrameRateLimit = std::clamp(config["backgroundFrameRateLimit"].as<int>(), 0, 1000);
-		if (config["idleWaitMs"])
-			idleWaitMs = std::clamp(config["idleWaitMs"].as<int>(), 0, 1000);
+		readClamped(config, "autosaveIntervalSeconds", autosaveIntervalSeconds, 0, 3600);
+		readClamped(config, "frameRateLimit", frameRateLimit, 0, 1000);
+		readClamped(config, "backgroundFrameRateLimit", backgroundFrameRateLimit, 0, 1000);
+		readClamped(config, "idleWaitMs", idleWaitMs, 0, 1000);
 		readKey(config, "mcpEnabled", mcpEnabled);
-		if (config["mcpPort"])
-			mcpPort = std::clamp(config["mcpPort"].as<int>(), 1024, 65535);
+		readClamped(config, "mcpPort", mcpPort, 1024, 65535);
 		readKey(config, "runnerServer", runnerServer);
 		readKey(config, "signWindowsPfx", signWindowsPfx);
 		readKey(config, "signWindowsCommand", signWindowsCommand);

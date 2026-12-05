@@ -4,8 +4,8 @@
 
 Design of the asset pipeline: GUIDs, the cook and its cache, the binary scene format. Animation is in
 [Skeletal animation](skeletal-animation.md), effects in [Effects](gpu-effects.md), the world-authoring bricks (double
-positions, splines, data tables) in [Large worlds](large-worlds.md); visual scripting and procedural graphs have their
-own pages: [Visual scripting](visual-scripting.md), [PCG graphs](pcg-graphs.md).
+positions, splines, data tables) in [Large worlds](large-worlds.md); visual scripting has its
+own page: [Visual scripting](visual-scripting.md); procedural graphs are in [PCG graphs](../pcg_graphs.md).
 
 ## Offline asset pipeline (cooking) {#content-pipeline-cook}
 

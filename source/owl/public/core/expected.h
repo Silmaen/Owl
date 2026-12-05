@@ -232,10 +232,6 @@ public:
 	 */
 	constexpr expected(unexpected<E>&& u) : m_error(std::move(u.error())), m_has_value(false) {}
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~expected() { destroy(); }
 
 	/**

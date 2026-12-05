@@ -26,16 +26,8 @@ class Scene;
  */
 class OWL_API NetworkHook {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	NetworkHook() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~NetworkHook();
 
 	/**

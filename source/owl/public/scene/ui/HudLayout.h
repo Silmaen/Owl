@@ -152,36 +152,14 @@ public:
 	 */
 	HudLayout() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	HudLayout(const HudLayout&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	HudLayout(HudLayout&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This layout.
-	 */
 	auto operator=(const HudLayout&) -> HudLayout& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This layout.
-	 */
 	auto operator=(HudLayout&&) -> HudLayout& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~HudLayout() = default;
 
 	/**

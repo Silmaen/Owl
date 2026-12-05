@@ -73,10 +73,6 @@ public:
 	 */
 	MarkdownPreview();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MarkdownPreview();
 
 	MarkdownPreview(const MarkdownPreview&) = delete;

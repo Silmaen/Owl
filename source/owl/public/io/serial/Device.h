@@ -38,16 +38,8 @@ public:
 	 */
 	Device();
 
-	/**
-	 * @brief
-	 *  Copy Constructor.
-	 */
 	Device(const Device&) = default;
 
-	/**
-	 * @brief
-	 *  Move Constructor.
-	 */
 	Device(Device&&) = default;
 
 	/**
@@ -73,10 +65,6 @@ public:
 	 */
 	Device(std::string iPort, std::string iName, std::string iBusInfo);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Device();
 
 	/**

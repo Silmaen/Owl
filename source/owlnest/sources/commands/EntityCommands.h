@@ -39,10 +39,6 @@ public:
 	 */
 	explicit CreateEntityCommand(const scene::Entity& iEntity);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~CreateEntityCommand() override;
 
 	/**
@@ -96,10 +92,6 @@ public:
 	 */
 	DeleteEntityCommand(const scene::Entity& iEntity, const scene::Scene& iScene);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DeleteEntityCommand() override;
 
 	/**
@@ -159,10 +151,6 @@ public:
 	 */
 	DeleteSubtreeCommand(const scene::Entity& iEntity, const scene::Scene& iScene);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DeleteSubtreeCommand() override;
 
 	/**
@@ -218,10 +206,6 @@ public:
 	 */
 	DuplicateEntityCommand(const scene::Entity& iOriginal, const scene::Entity& iDuplicate);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DuplicateEntityCommand() override;
 
 	/**
@@ -277,10 +261,6 @@ public:
 	DuplicateSubtreeCommand(const scene::Entity& iOriginal, const scene::Entity& iDuplicateRoot,
 							const scene::Scene& iScene);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DuplicateSubtreeCommand() override;
 
 	/**

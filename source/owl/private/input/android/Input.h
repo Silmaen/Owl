@@ -42,16 +42,8 @@ public:
 
 	auto operator=(Input&&) -> Input& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	Input() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Input() override = default;
 
 	/**

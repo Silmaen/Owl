@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -429,6 +430,44 @@ auto YamlDocument::toBinary() const -> std::string {
 	return out;
 }
 
+namespace {
+
+using BinaryParents = std::vector<std::pair<ryml::id_type, uint32_t>>;
+
+void appendBinaryNode(ryml::Tree& ioTree, BinaryReader& ioReader, BinaryParents& ioParents, const uint32_t iNodeCount,
+					  const uint32_t iIndex, const std::function<ryml::csubstr(uint32_t)>& iText) {
+	while (!ioParents.empty() && ioParents.back().second == 0) ioParents.pop_back();
+	if (iIndex > 0 && ioParents.empty())
+		ioReader.fail("inconsistent");
+	const auto flags = ioReader.u8();
+	const ryml::id_type id = ioParents.empty() ? ioTree.root_id() : ioTree.append_child(ioParents.back().first);
+	if (!ioParents.empty())
+		--ioParents.back().second;
+	const ryml::csubstr key = has(flags, BinaryNode::Key) ? iText(ioReader.u32()) : ryml::csubstr{};
+	const bool hasKey = has(flags, BinaryNode::Key);
+	if (has(flags, BinaryNode::Map) || has(flags, BinaryNode::Seq)) {
+		const bool isMap = has(flags, BinaryNode::Map);
+		if (hasKey)
+			isMap ? ioTree.to_map(id, key) : ioTree.to_seq(id, key);
+		else
+			isMap ? ioTree.to_map(id) : ioTree.to_seq(id);
+		const auto children = ioReader.u32();
+		if (children > iNodeCount)
+			ioReader.fail("inconsistent");
+		ioParents.emplace_back(id, children);
+		return;
+	}
+	const ryml::csubstr val =
+			has(flags, BinaryNode::Null) || !has(flags, BinaryNode::Val) ? ryml::csubstr{} : iText(ioReader.u32());
+	const ryml::type_bits style = has(flags, BinaryNode::Quoted) ? ryml::VAL_SQUO : ryml::type_bits{0};
+	if (hasKey)
+		ioTree.to_keyval(id, key, val, style);
+	else
+		ioTree.to_val(id, val, style);
+}
+
+}// namespace
+
 void YamlDocument::loadBinary(const std::string_view iBytes, const std::string_view iSourceName) {
 	BinaryReader reader{iBytes, iSourceName};
 	std::ignore = reader.bytes(g_BinaryYamlMagic.size());
@@ -452,44 +491,17 @@ void YamlDocument::loadBinary(const std::string_view iBytes, const std::string_v
 	m_tree.reserve(static_cast<ryml::id_type>(nodeCount) + 1);
 	m_tree.reserve_arena(blobSize);
 	const auto arena = m_tree.copy_to_arena(ryml::csubstr{blob.data(), blob.size()});
-	const auto text = [&reader, &ranges, &arena](const uint32_t iIndex) -> ryml::csubstr {
+	const std::function<ryml::csubstr(uint32_t)> text = [&reader, &ranges,
+														 &arena](const uint32_t iIndex) -> ryml::csubstr {
 		if (iIndex >= ranges.size())
 			reader.fail("inconsistent");
 		return {arena.str + ranges[iIndex].first, ranges[iIndex].second};
 	};
 
 	// Containers being filled, with the number of children still to read.
-	std::vector<std::pair<ryml::id_type, uint32_t>> parents;
-	for (uint32_t index = 0; index < nodeCount; ++index) {
-		while (!parents.empty() && parents.back().second == 0) parents.pop_back();
-		if (index > 0 && parents.empty())
-			reader.fail("inconsistent");
-		const auto flags = reader.u8();
-		const ryml::id_type id = parents.empty() ? m_tree.root_id() : m_tree.append_child(parents.back().first);
-		if (!parents.empty())
-			--parents.back().second;
-		const ryml::csubstr key = has(flags, BinaryNode::Key) ? text(reader.u32()) : ryml::csubstr{};
-		const bool hasKey = has(flags, BinaryNode::Key);
-		if (has(flags, BinaryNode::Map) || has(flags, BinaryNode::Seq)) {
-			const bool isMap = has(flags, BinaryNode::Map);
-			if (hasKey)
-				isMap ? m_tree.to_map(id, key) : m_tree.to_seq(id, key);
-			else
-				isMap ? m_tree.to_map(id) : m_tree.to_seq(id);
-			const auto children = reader.u32();
-			if (children > nodeCount)
-				reader.fail("inconsistent");
-			parents.emplace_back(id, children);
-			continue;
-		}
-		const ryml::csubstr val =
-				has(flags, BinaryNode::Null) || !has(flags, BinaryNode::Val) ? ryml::csubstr{} : text(reader.u32());
-		const ryml::type_bits style = has(flags, BinaryNode::Quoted) ? ryml::VAL_SQUO : ryml::type_bits{0};
-		if (hasKey)
-			m_tree.to_keyval(id, key, val, style);
-		else
-			m_tree.to_val(id, val, style);
-	}
+	BinaryParents parents;
+	for (uint32_t index = 0; index < nodeCount; ++index)
+		appendBinaryNode(m_tree, reader, parents, nodeCount, index, text);
 	m_root = nodeCount == 0 ? ryml::NONE : m_tree.root_id();
 }
 

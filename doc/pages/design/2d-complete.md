@@ -38,15 +38,10 @@ depth first, then type (quads, circles, lines, text), then submission order. `Sc
 circles and text, the HUD pass the window rank. There is no authored layer on the components: z is the only way to
 order a scene.
 
-## Tile-graph pathfinding
+## Pathfinding and walkable areas
 
-User guide in [Pathfinding](../pathfinding.md). Vehicles of a Transport Tycoon-like game follow a graph of tiles and
-tracks, not a navigation mesh.
-
-- A* on a tile grid or on a graph built from tilemap overlays (tracks, roads), with per-edge costs and one-way edges
-- Hierarchical search over the 32×32 chunks of the tilemap storage, so 1024² maps stay cheap
-- Incremental update when a tile changes; queries spread over ticks on the task system
-- Lua API and an editor overlay drawing the graph and a test path
+Tile graphs for vehicles and free walking on a 2D floor (`WalkArea`, `WalkBehind`, `WalkAgent`) are described in
+[Pathfinding](../pathfinding.md) and [Walkable areas](../pathfinding.md#pathfinding-walk-areas).
 
 ## Mipmapped pixel-art atlases {#pixel-art-atlases}
 
@@ -82,22 +77,5 @@ User guide: [Renderer](../renderer.md), [Voxel Engine](../voxel.md).
   indices stay stable; extending the columns is not offered.
 - Every gesture is one undo step.
 
-The seeded generation of a tilemap region runs a [PCG graph](pcg-graphs.md) from a seed, undoable, from the
+The seeded generation of a tilemap region runs a [PCG graph](../pcg_graphs.md) from a seed, undoable, from the
 **Procedural** section of the tilemap editor.
-
-## Walkable areas {#walkable-areas-2d}
-
-Free walking on a 2D floor for point-and-click and top-down games, beside the tile graphs above
-([Walkable areas](../pathfinding.md#pathfinding-walk-areas)):
-
-- `WalkArea`: polygons with holes on the plane of its entity, cut into triangles; the shortest path across them is A*
-  over the triangles, then the corridor pulled tight (funnel)
-- A scale by depth: two scales at two heights of the plane, and the Z of the agents from their height
-- `WalkBehind` masks: a sprite of the backdrop takes the Z of its baseline and hides the actors walking behind it, 2D
-  sprites and meshes alike
-- One depth per actor: a mesh actor of a depth-sorted area is drawn flat at the depth of its feet, so a mask or
-  another actor hides all of it or none of it, never a leg in front and the body behind
-  ([Static meshes](../renderer.md#renderer-meshes))
-- `WalkAgent` walks the path, turns and drives the speed of its `Animator`; Lua `walk.*`; the navigation overlay draws
-  the floors and the paths; the vertices and holes are edited in the Owl Nest viewport (select-many, move, insert,
-  delete, add a hole or a floor), each gesture a `walk.*` command

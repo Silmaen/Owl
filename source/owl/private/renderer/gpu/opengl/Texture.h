@@ -59,10 +59,6 @@ public:
 	 */
 	void setBorrowed(uint32_t iTextureId, const math::vec2ui& iSize);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Texture2D() override;
 
 	/**
@@ -157,10 +153,6 @@ public:
 	 */
 	explicit TextureCube(const Specification& iSpecs);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TextureCube() override;
 
 	/**

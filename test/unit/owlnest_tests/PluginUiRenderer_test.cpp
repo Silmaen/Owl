@@ -13,6 +13,7 @@
 
 #include <gui/UiLayer.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <cstdint>
 #include <functional>
@@ -28,6 +29,11 @@ using session::PluginWidgetKind;
 
 namespace {
 
+// ImGui recovers from unbalanced calls (a PopID taking the ID of an open table) and reports them through this callback.
+void countError([[maybe_unused]] ImGuiContext* iContext, void* iUserData, [[maybe_unused]] const char* iMessage) {
+	++*static_cast<int*>(iUserData);
+}
+
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wweak-vtables")
 /**
@@ -40,6 +46,10 @@ protected:
 		NestTest::SetUp();
 		m_layer.disableApp();
 		m_layer.onAttach();
+		ImGui::GetIO().ConfigErrorRecoveryEnableAssert = false;
+		ImGui::GetIO().ConfigErrorRecoveryEnableTooltip = false;
+		ImGui::GetCurrentContext()->ErrorCallback = countError;
+		ImGui::GetCurrentContext()->ErrorCallbackUserData = &m_errors;
 	}
 
 	void TearDown() override {
@@ -64,6 +74,8 @@ protected:
 	gui::UiLayer m_layer;
 	/// The renderer under test.
 	panel::PluginUiRenderer m_ui;
+	/// Errors ImGui recovered from.
+	int m_errors = 0;
 };
 OWL_DIAG_POP
 
@@ -106,6 +118,7 @@ TEST_F(PluginUiRendererTest, EveryWidgetIsDrawnAndKeepsItsValue) {
 						}
 					},
 					nested);
+			EXPECT_EQ(m_errors, 0) << (nested ? "nested" : "panel") << " pass " << pass;
 		}
 	}
 }

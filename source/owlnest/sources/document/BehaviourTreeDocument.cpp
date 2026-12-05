@@ -200,6 +200,68 @@ auto namesFile(const std::string& iAsset, const std::filesystem::path& iFile) ->
 	return file == asset || (file.ends_with(asset) && file[file.size() - asset.size() - 1] == '/');
 }
 
+void parameterChoiceField(const scene::ai::ParamSpec& iParam, const std::string& iValue, const std::string& iLabel,
+						  const scene::ai::BehaviourTree& iTree,
+						  const std::function<void(const std::string&, bool)>& iSet) {
+	gui::widgets::propertyLabel(iLabel.c_str(), iParam.description.c_str());
+	const bool isKey = iParam.type == scene::ai::ParamType::Key;
+	const char* shown = iValue.empty() ? "(none)" : iValue.c_str();
+	if (gui::widgets::beginCombo(std::format("##{}", iParam.name).c_str(), shown)) {
+		if (isKey) {
+			if (iParam.name != "key" && ImGui::Selectable("(none)", iValue.empty()))
+				iSet("", false);
+			for (const auto& key: iTree.blackboard)
+				if (ImGui::Selectable(key.name.c_str(), key.name == iValue))
+					iSet(key.name, false);
+		} else {
+			for (const auto& choice: iParam.choices)
+				if (ImGui::Selectable(choice.c_str(), choice == iValue))
+					iSet(choice, false);
+		}
+		ImGui::EndCombo();
+	}
+	if (gui::widgets::propertyReset(iValue != iParam.defaultValue))
+		iSet(iParam.defaultValue, false);
+}
+
+auto pickBlackboardType(const char* const iId, const scene::ai::BlackboardType iCurrent)
+		-> std::vector<scene::ai::BlackboardType> {
+	std::vector<scene::ai::BlackboardType> picked;
+	if (gui::widgets::beginCombo(iId, std::string{scene::ai::getBlackboardTypeName(iCurrent)}.c_str())) {
+		for (const auto option: scene::ai::g_BlackboardTypes)
+			if (ImGui::Selectable(std::string{scene::ai::getBlackboardTypeName(option)}.c_str(), option == iCurrent))
+				picked.push_back(option);
+		ImGui::EndCombo();
+	}
+	return picked;
+}
+
+auto editBlackboardValue(scene::ai::BlackboardValue& ioCurrent) -> bool {
+	bool changed = false;
+	switch (scene::ai::getBlackboardType(ioCurrent)) {
+		case scene::ai::BlackboardType::Bool:
+			changed = gui::widgets::propertyBool("Value", std::get<bool>(ioCurrent), false);
+			break;
+		case scene::ai::BlackboardType::Number:
+			{
+				auto number = static_cast<float>(std::get<double>(ioCurrent));
+				changed = gui::widgets::propertyFloat("Value", number, 0.f, 0.05f);
+				ioCurrent = static_cast<double>(number);
+				break;
+			}
+		case scene::ai::BlackboardType::String:
+			changed = gui::widgets::propertyText("Value", std::get<std::string>(ioCurrent));
+			break;
+		case scene::ai::BlackboardType::Entity:
+			ImGui::TextDisabled("Entity: set on the agent or by Lua");
+			break;
+		case scene::ai::BlackboardType::Vector:
+			changed = gui::widgets::propertyVec3("Value", std::get<math::vec3>(ioCurrent), {0.f, 0.f, 0.f});
+			break;
+	}
+	return changed;
+}
+
 // The field editing one parameter of a node: `iSet` sends the new value (merged while typing or dragging).
 void parameterField(const scene::ai::ParamSpec& iParam, const std::string& iValue, const std::string& iLabel,
 					const scene::ai::BehaviourTree& iTree, const std::function<void(const std::string&, bool)>& iSet) {
@@ -239,25 +301,7 @@ void parameterField(const scene::ai::ParamSpec& iParam, const std::string& iValu
 		case scene::ai::ParamType::Choice:
 		case scene::ai::ParamType::Key:
 			{
-				gui::widgets::propertyLabel(iLabel.c_str(), iParam.description.c_str());
-				const bool isKey = iParam.type == scene::ai::ParamType::Key;
-				const char* shown = iValue.empty() ? "(none)" : iValue.c_str();
-				if (gui::widgets::beginCombo(std::format("##{}", iParam.name).c_str(), shown)) {
-					if (isKey) {
-						if (iParam.name != "key" && ImGui::Selectable("(none)", iValue.empty()))
-							iSet("", false);
-						for (const auto& key: iTree.blackboard)
-							if (ImGui::Selectable(key.name.c_str(), key.name == iValue))
-								iSet(key.name, false);
-					} else {
-						for (const auto& choice: iParam.choices)
-							if (ImGui::Selectable(choice.c_str(), choice == iValue))
-								iSet(choice, false);
-					}
-					ImGui::EndCombo();
-				}
-				if (gui::widgets::propertyReset(iValue != iParam.defaultValue))
-					iSet(iParam.defaultValue, false);
+				parameterChoiceField(iParam, iValue, iLabel, iTree, iSet);
 				break;
 			}
 	}
@@ -852,39 +896,13 @@ void BehaviourTreeDocument::renderBlackboard() {
 				!name.empty())
 				std::ignore = sendCommand("bt.set_key", {{"name", key.name}, {"rename", name}, {"merge", true}});
 			gui::widgets::propertyLabel("Type", "Kind of the value.");
-			if (gui::widgets::beginCombo("##type", std::string{scene::ai::getBlackboardTypeName(type)}.c_str())) {
-				for (const auto option: scene::ai::g_BlackboardTypes)
-					if (ImGui::Selectable(std::string{scene::ai::getBlackboardTypeName(option)}.c_str(),
-										  option == type))
-						std::ignore = sendCommand(
-								"bt.set_key",
-								{{"name", name}, {"type", std::string{scene::ai::getBlackboardTypeName(option)}}});
-				ImGui::EndCombo();
-			}
+			for (const auto option: pickBlackboardType("##type", type))
+				std::ignore =
+						sendCommand("bt.set_key",
+									{{"name", name}, {"type", std::string{scene::ai::getBlackboardTypeName(option)}}});
 			std::ignore = gui::widgets::propertyReset(false);
 			auto current = m_tree.findKey(name) != nullptr ? m_tree.findKey(name)->value : key.value;
-			bool changed = false;
-			switch (scene::ai::getBlackboardType(current)) {
-				case scene::ai::BlackboardType::Bool:
-					changed = gui::widgets::propertyBool("Value", std::get<bool>(current), false);
-					break;
-				case scene::ai::BlackboardType::Number:
-					{
-						auto number = static_cast<float>(std::get<double>(current));
-						changed = gui::widgets::propertyFloat("Value", number, 0.f, 0.05f);
-						current = static_cast<double>(number);
-						break;
-					}
-				case scene::ai::BlackboardType::String:
-					changed = gui::widgets::propertyText("Value", std::get<std::string>(current));
-					break;
-				case scene::ai::BlackboardType::Entity:
-					ImGui::TextDisabled("Entity: set on the agent or by Lua");
-					break;
-				case scene::ai::BlackboardType::Vector:
-					changed = gui::widgets::propertyVec3("Value", std::get<math::vec3>(current), {0.f, 0.f, 0.f});
-					break;
-			}
+			const bool changed = editBlackboardValue(current);
 			if (changed)
 				std::ignore = sendCommand("bt.set_key",
 										  {{"name", name}, {"value", scene::ai::toText(current)}, {"merge", true}});

@@ -58,10 +58,6 @@ public:
 	 */
 	ActionMapDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ActionMapDocument() override;
 
 	// --- Document interface --------------------------------------------------
@@ -466,6 +462,21 @@ private:
 	 *  Draw the details of the selected action: name, kind, bindings, live reading.
 	 */
 	void renderActionDetails();
+
+	/**
+	 * @brief
+	 *  Draw the name and the kind of an action.
+	 * @param[in] iIndex Index of the action.
+	 * @param[in] iAction Copy of the action as it is now.
+	 */
+	void renderActionProperties(std::size_t iIndex, const input::ActionDefinition& iAction);
+
+	/**
+	 * @brief
+	 *  Draw the bindings of an action and the buttons that add one.
+	 * @param[in] iIndex Index of the action.
+	 */
+	void renderBindings(std::size_t iIndex);
 
 	/**
 	 * @brief

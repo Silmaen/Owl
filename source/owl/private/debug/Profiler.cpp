@@ -122,7 +122,6 @@ void Profiler::writeProfile(const ProfileResult& iResult) {
 	const std::lock_guard<std::mutex> lock(m_profilerMutex);
 	if (m_currentSession) {
 		m_outputStream << json.str();
-		m_outputStream.flush();
 	}
 }
 

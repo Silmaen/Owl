@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace owl::nest {
 
@@ -32,16 +33,8 @@ namespace owl::nest::panel {
  */
 class SceneHierarchy final {
 public:
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	SceneHierarchy(const SceneHierarchy&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SceneHierarchy(SceneHierarchy&&) = default;
 
 	/**
@@ -58,16 +51,8 @@ public:
 	 */
 	auto operator=(SceneHierarchy&&) -> SceneHierarchy& = default;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	SceneHierarchy() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SceneHierarchy() = default;
 
 	/**
@@ -198,6 +183,20 @@ private:
 	 * `RendererTag` — untagged ones land under the first layer).
 	 */
 	void renderRootEntities();
+
+	/**
+	 * @brief
+	 *  Accept an entity dropped on a layer row and route it to that layer, undoable.
+	 * @param[in] iName Name of the layer.
+	 */
+	void dropEntityOnLayer(const std::string& iName);
+
+	/**
+	 * @brief
+	 *  Draw the row of the root entities whose renderer tag matches no layer.
+	 * @param[in] iUnrouted The unrouted root entities.
+	 */
+	void renderUnroutedEntities(const std::vector<scene::Entity>& iUnrouted);
 
 	/**
 	 * @brief

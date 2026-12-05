@@ -27,22 +27,10 @@ public:
 	 */
 	explicit BaseDrawPanel(std::string&& iName);
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	virtual ~BaseDrawPanel();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	BaseDrawPanel(const BaseDrawPanel&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	BaseDrawPanel(BaseDrawPanel&&) = default;
 
 	/**

@@ -106,7 +106,7 @@ set_target_properties(${ENGINE_NAME} PROPERTIES FOLDER "Engine")
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/core/BuildInfo.h
         CONTENT "#pragma once\n#define ${PROJECT_PREFIX}_GIT_COMMIT \"${${PROJECT_PREFIX}_GIT_HASH}\"\n" @ONLY)
 target_include_directories(${ENGINE_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-# Owl_Base carries the project's own warnings (-Werror -Weverything...) and build settings: in-tree consumers
+# Owl_Base carries the project's own warnings (-Weverything, -Werror in CI...) and build settings: in-tree consumers
 # (editor, tests) inherit them, the installed package does not. It only exports what the public headers need.
 target_link_libraries(${ENGINE_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_PROJECT_NAME}_Base>)
 target_compile_features(${ENGINE_NAME} PUBLIC cxx_std_23)

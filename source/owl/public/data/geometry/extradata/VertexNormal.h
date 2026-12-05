@@ -32,38 +32,14 @@ public:
 	 */
 	VertexNormal();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 * @param[in] iDataToCopy Source data to copy.
-	 */
 	VertexNormal(const VertexNormal& iDataToCopy) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	VertexNormal(VertexNormal&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~VertexNormal() override;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @param[in] iDataToCopy Source data to copy.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const VertexNormal& iDataToCopy) -> VertexNormal& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(VertexNormal&&) noexcept -> VertexNormal& = default;
 
 	/**

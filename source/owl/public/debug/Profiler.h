@@ -234,10 +234,6 @@ public:
 
 	auto operator=(ProfileTimer&&) -> ProfileTimer& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ProfileTimer();
 
 	/**

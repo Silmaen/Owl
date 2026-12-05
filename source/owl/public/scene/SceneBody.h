@@ -26,22 +26,10 @@ public:
 	 */
 	SceneBody();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SceneBody() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	SceneBody(const SceneBody&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SceneBody(SceneBody&&) = default;
 
 	/**

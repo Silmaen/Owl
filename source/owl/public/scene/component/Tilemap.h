@@ -199,10 +199,6 @@ struct OWL_API TilemapLayer {
 	 */
 	TilemapLayer() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TilemapLayer() = default;
 
 	/**
@@ -218,11 +214,6 @@ struct OWL_API TilemapLayer {
 	 */
 	TilemapLayer(TilemapLayer&& ioOther) noexcept;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const TilemapLayer&) -> TilemapLayer& = default;
 
 	/**

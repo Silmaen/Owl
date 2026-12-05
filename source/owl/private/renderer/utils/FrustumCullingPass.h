@@ -90,10 +90,6 @@ public:
 
 	auto operator=(FrustumCullingPass&&) -> FrustumCullingPass& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~FrustumCullingPass() = default;
 
 	/**

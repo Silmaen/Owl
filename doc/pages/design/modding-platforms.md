@@ -2,7 +2,7 @@
 
 [TOC]
 
-Design of the planned modding support, the new platforms and the plugins. The networking is in
+Design of the modding support, the Android, Web and MSVC platforms and the plugins. The networking is in
 [Simulation and networking](simulation-networking.md), the export of games in [Game export](game-export.md).
 
 ## API freeze
@@ -12,13 +12,12 @@ Design of the planned modding support, the new platforms and the plugins. The ne
 
 ## Modding
 
-- Mod loading and the extension pack format (manifest, dependencies, load order, asset overrides): done, see
+- Mod loading and the extension pack format (manifest, dependencies, load order, asset overrides): see
   [Mods and extension packs](../mods.md)
 - Lua mod API: custom components registered from Lua on the component registry, hooks into game events
-  (`on_scene_load`, `on_entity_spawn`...), sandboxed execution on the Lua quotas (no filesystem access); done, see
+  (`on_scene_load`, `on_entity_spawn`...), sandboxed execution on the Lua quotas (no filesystem access): see
   [Entry script and game events](../mods.md#mods-script)
-- In-game mod manager: enable, disable and reorder mods, conflict detection; done, see
-  [Mod manager](../mods.md#mods-manager)
+- In-game mod manager: enable, disable and reorder mods, conflict detection: see [Mod manager](../mods.md#mods-manager)
 
 ## Platforms
 
@@ -26,13 +25,12 @@ Design of the planned modding support, the new platforms and the plugins. The ne
 
 Built by the `android-arm64` preset, see [Building](../building.md#android-build): Vulkan on the system loader,
 OpenAL Soft, the native activity window and input next to GLFW and Null, a debug-signed APK of the runner and an
-exported game. Still to come:
+exported game; the Owl Nest APK writer and the signing are in [Game export](game-export.md). Still to come:
 
 - Window lifecycle: the game pauses when the system takes its window (background, screen off) and resumes on the new
   one; today it closes
 - Gamepads on Android
-- The APK from Owl Nest itself on every host, release signing, see [Game export](game-export.md)
-- The network transport and the smoke test on the tablet
+- The smoke test of the exported game on a device of the CI, see [Game export](game-export.md#game-export-smoke-tests)
 
 ### Web {#platforms-web}
 
@@ -57,16 +55,16 @@ Besides MinGW (kept), a Windows build with the MSVC ABI so the SDK links from Vi
 
 Plugins extend the engine and Owl Nest; teams of developers and designers share them. Mods and plugins are one
 mechanism: an extension pack (manifest, version, dependencies, load order) that a game loads as a mod, a project or
-Owl Nest as a plugin ([Mods and extension packs](../mods.md)). Data and script plugins are done
-([Plugins](../mods.md#mods-plugins)), Owl Nest plugins too ([Owl Nest plugins](../mods.md#mods-nest-plugins)); native
+Owl Nest as a plugin ([Mods and extension packs](../mods.md)). Data and script plugins are described in
+[Plugins](../mods.md#mods-plugins), Owl Nest plugins in [Owl Nest plugins](../mods.md#mods-nest-plugins); native
 plugins are to be evaluated after 1.0.
 
 | Kind     | What it adds                                                                     | Targets                          |
 |----------|----------------------------------------------------------------------------------|----------------------------------|
-| Data     | Material nodes (done), script nodes (done), templates (done), assets             | Every target                     |
-| Script   | Game rules, domain functions, components, in the scripting language (done)       | Every target                     |
+| Data     | Material nodes, script nodes, templates, assets                                  | Every target                     |
+| Script   | Game rules, domain functions, components, in the scripting language              | Every target                     |
 | Native   | Engine functions, render layers, renderers, backends, in C++                     | The binaries its authors provide |
-| Owl Nest | Panels, commands, inspector drawers, document types, importers, in Lua (done)    | The editor hosts                 |
+| Owl Nest | Panels, commands, inspector drawers, document types, importers, in Lua           | The editor hosts                 |
 
 - A native plugin ships built for each platform by its authors, never built from its sources by Owl; a target without
   its binary runs without it

@@ -32,10 +32,6 @@ public:
 	 */
 	explicit GraphContext(void* ioWindow);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~GraphContext() override = default;
 
 	/**

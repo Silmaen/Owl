@@ -304,10 +304,6 @@ public:
 	 * @param[in] iPath Where the particles are simulated.
 	 */
 	explicit ParticleSystem(Path iPath = Path::Cpu);
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ParticleSystem();
 	/**
 	 * @brief

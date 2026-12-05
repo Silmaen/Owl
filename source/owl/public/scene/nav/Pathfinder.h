@@ -88,30 +88,12 @@ public:
 
 	~Pathfinder();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Pathfinder(const Pathfinder&) = delete;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Pathfinder(Pathfinder&&) = delete;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const Pathfinder&) -> Pathfinder& = delete;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(Pathfinder&&) -> Pathfinder& = delete;
 
 	/**

@@ -47,10 +47,6 @@ public:
 	 */
 	StaticMesh();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~StaticMesh();
 
 	/**

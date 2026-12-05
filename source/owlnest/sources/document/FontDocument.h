@@ -72,10 +72,6 @@ public:
 	 */
 	FontDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~FontDocument() override;
 
 	/**

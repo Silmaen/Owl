@@ -154,6 +154,50 @@ auto writeFileContent(gzFile iFile, const std::filesystem::path& iPath, const ui
 	return true;
 }
 
+// Write one entry of an archive under `iTarget`: a directory, a symbolic link or a regular file.
+auto extractEntry(const char iType, const std::filesystem::path& iTarget, const std::string& iLink,
+				  const std::string& iContent, const std::string_view iHeader, const std::string& iArchive) -> bool {
+	std::error_code ec;
+	if (iType == '5') {
+		std::filesystem::create_directories(iTarget, ec);
+		return true;
+	}
+	std::filesystem::create_directories(iTarget.parent_path(), ec);
+	std::filesystem::remove(iTarget, ec);
+	if (iType == '2') {
+		if (!safePath(iLink)) {
+			OWL_CORE_WARN("Packaging: Unsafe link '{}' in '{}'.", iLink, iArchive)
+			return false;
+		}
+		std::filesystem::create_symlink(iLink, iTarget, ec);
+		if (ec) {
+			// A Windows account without the symbolic link privilege: the link becomes a copy of its target.
+			std::filesystem::copy_file(iTarget.parent_path() / iLink, iTarget, ec);
+		}
+		return true;
+	}
+	if (iType != '0' && iType != '\0')
+		return true;
+	std::ofstream out(iTarget, std::ios::binary);
+	out.write(iContent.data(), static_cast<std::streamsize>(iContent.size()));
+	const bool ok = out.good();
+	if (const auto mode = octal(iHeader.substr(100, 8)); ok && (mode & 0111u) != 0)
+		std::filesystem::permissions(iTarget,
+									 std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec |
+											 std::filesystem::perms::others_exec,
+									 std::filesystem::perm_options::add, ec);
+	return ok;
+}
+
+// The path of the entry: the extended header's, else the prefix and name fields.
+auto entryName(const std::string_view iHeader, const std::string& iLongName) -> std::string {
+	if (!iLongName.empty())
+		return iLongName;
+	const auto prefix = field(iHeader, 345, 155);
+	const auto base = field(iHeader, 0, 100);
+	return prefix.empty() ? base : std::format("{}/{}", prefix, base);
+}
+
 }// namespace
 
 auto writeTarGz(const std::filesystem::path& iSourceDir, const std::filesystem::path& iOutputFile) -> bool {
@@ -237,12 +281,7 @@ auto extractTarGz(const std::filesystem::path& iArchive, const std::filesystem::
 		}
 		if (type == 'g')
 			continue;
-		std::string name = longName;
-		if (name.empty()) {
-			const auto prefix = field(view, 345, 155);
-			const auto base = field(view, 0, 100);
-			name = prefix.empty() ? base : std::format("{}/{}", prefix, base);
-		}
+		const std::string name = entryName(view, longName);
 		const auto link = longLink.empty() ? field(view, 157, 100) : longLink;
 		longName.clear();
 		longLink.clear();
@@ -251,37 +290,7 @@ auto extractTarGz(const std::filesystem::path& iArchive, const std::filesystem::
 			ok = false;
 			break;
 		}
-		const auto target = iDestination / name;
-		std::error_code ec;
-		if (type == '5') {
-			std::filesystem::create_directories(target, ec);
-			continue;
-		}
-		std::filesystem::create_directories(target.parent_path(), ec);
-		std::filesystem::remove(target, ec);
-		if (type == '2') {
-			if (!safePath(link)) {
-				OWL_CORE_WARN("Packaging: Unsafe link '{}' in '{}'.", link, iArchive.string())
-				ok = false;
-				break;
-			}
-			std::filesystem::create_symlink(link, target, ec);
-			if (ec) {
-				// A Windows account without the symbolic link privilege: the link becomes a copy of its target.
-				std::filesystem::copy_file(target.parent_path() / link, target, ec);
-			}
-			continue;
-		}
-		if (type == '0' || type == '\0') {
-			std::ofstream out(target, std::ios::binary);
-			out.write(content.data(), static_cast<std::streamsize>(content.size()));
-			ok = out.good();
-			if (const auto mode = octal(view.substr(100, 8)); ok && (mode & 0111u) != 0)
-				std::filesystem::permissions(target,
-											 std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec |
-													 std::filesystem::perms::others_exec,
-											 std::filesystem::perm_options::add, ec);
-		}
+		ok = extractEntry(type, iDestination / name, link, content, view, iArchive.string());
 	}
 	gzclose(file);
 	return ok;

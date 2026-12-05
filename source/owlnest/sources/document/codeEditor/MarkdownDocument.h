@@ -176,10 +176,6 @@ public:
 	 */
 	MarkdownDocument() = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~MarkdownDocument() = default;
 
 	MarkdownDocument(const MarkdownDocument&) = delete;

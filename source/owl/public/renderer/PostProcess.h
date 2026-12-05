@@ -26,16 +26,8 @@ namespace owl::renderer {
  */
 class OWL_API PostProcess {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	PostProcess() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PostProcess() = default;
 
 	/**

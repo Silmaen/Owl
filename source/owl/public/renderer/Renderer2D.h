@@ -314,10 +314,6 @@ public:
 
 	auto operator=(Renderer2D&&) -> Renderer2D& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Renderer2D() = default;
 
 	/**

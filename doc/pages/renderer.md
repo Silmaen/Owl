@@ -1075,13 +1075,14 @@ component under `camera.postProcess`.
 
 The Owl RHI is the render hardware interface every renderer draws through: the interfaces of
 `owl::renderer::gpu` (`source/owl/public/renderer/gpu/`) and one implementation per backend under
-`source/owl/private/renderer/gpu/{vulkan,opengl,null}`. The backend is chosen at startup by `RenderCommand::create(Type)`.
+`source/owl/private/renderer/gpu/{vulkan,opengl,webgpu,null}`. The backend is chosen at startup by `RenderCommand::create(Type)`.
 Design and roadmap: [Owl RHI](design/owl-rhi.md).
 
 | Backend  | API         | Role                                                                  |
 |----------|-------------|-----------------------------------------------------------------------|
 | `Vulkan` | Vulkan 1.3+ | Reference backend: every feature lands here first                     |
 | `OpenGL` | OpenGL 4.5  | Fallback, tested; SPIR-V shaders, GLSL without `gl_spirv`             |
+| `WebGpu` | WebGPU      | Web preset only (`emdawnwebgpu`), shaders baked to WGSL               |
 | `Null`   | None        | Headless tests and benchmarks; records the state of each draw         |
 
 A draw is fully described by two explicit objects, so no draw inherits state from the one before:
@@ -1109,7 +1110,7 @@ A draw is fully described by two explicit objects, so no draw inherits state fro
 | `beginBatch()` / `endBatch()`       | Render pass scope on the bound framebuffer (opened lazily by any draw)  |
 | `getRenderCounters`, GPU timestamps | Profiling (`OwlRunner --frame-bench`)                                   |
 
-**Adding a backend** (WebGPU is on the [roadmap](roadmap.md)): implement `RenderAPI`, `GraphContext`, `DrawData`, `Shader`,
+**Adding a backend**: implement `RenderAPI`, `GraphContext`, `DrawData`, `Shader`,
 `ComputeShader`, `Texture2D`, `Framebuffer`, `UniformBuffer`, `StorageBuffer`, `VertexBuffer` / `IndexBuffer` under
 `private/renderer/gpu/<backend>/`, add the `RenderAPI::Type` enumerator, a case to each `create` factory and a
 `RendererDescriptors` branch. Renderers only see `DrawData`, `PipelineState`, the blocks and `RenderCommand`; Slang

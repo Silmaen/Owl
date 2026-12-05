@@ -99,10 +99,6 @@ public:
 	 */
 	EditorLayer();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~EditorLayer() override = default;
 
 	/**
@@ -784,6 +780,31 @@ public:
 	 *  Register the camera actions of the active viewport: reset, frame scene, axis views and camera viewpoint.
 	 */
 	void registerCameraActions();
+
+	/**
+	 * @brief
+	 *  Register the gizmo actions of the active viewport: none, translate, rotate, scale and all.
+	 */
+	void registerGuizmoActions();
+
+	/**
+	 * @brief
+	 *  Make the next or the previous open document the active one.
+	 * @param[in] iForward True for the next document, false for the previous one.
+	 */
+	void cycleDocument(bool iForward);
+
+	/**
+	 * @brief
+	 *  Register the actions that cycle through the open documents (Ctrl+Tab, Ctrl+Shift+Tab).
+	 */
+	void registerDocumentCycleActions();
+
+	/**
+	 * @brief
+	 *  Give the content browser and the inspector the handlers that open, create, place and run assets.
+	 */
+	void bindContentBrowserCallbacks();
 
 	/**
 	 * @brief

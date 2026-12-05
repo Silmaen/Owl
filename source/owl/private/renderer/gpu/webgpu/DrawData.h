@@ -33,10 +33,6 @@ public:
 	auto operator=(const DrawData&) -> DrawData& = delete;
 	auto operator=(DrawData&&) -> DrawData& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DrawData() override = default;
 
 	/**

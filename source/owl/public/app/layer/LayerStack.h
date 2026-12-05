@@ -36,16 +36,8 @@ public:
 
 	auto operator=(LayerStack&&) -> LayerStack& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	LayerStack() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~LayerStack();
 
 	/**

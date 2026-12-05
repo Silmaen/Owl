@@ -40,10 +40,6 @@ public:
 
 	auto operator=(FrameProfiler&&) -> FrameProfiler& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~FrameProfiler() = default;
 
 	/**
@@ -165,10 +161,6 @@ public:
 	void release();
 
 private:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	FrameProfiler() = default;
 
 	/**

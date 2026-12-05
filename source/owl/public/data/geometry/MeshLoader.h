@@ -245,16 +245,8 @@ using MeshFileReader = std::function<std::optional<std::vector<uint8_t>>(const s
  */
 class OWL_API MeshLoader {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	MeshLoader() = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~MeshLoader() = delete;
 
 	MeshLoader(const MeshLoader&) = delete;

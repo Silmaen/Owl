@@ -31,16 +31,8 @@ public:
 	auto operator=(const NetworkPanel&) -> NetworkPanel& = delete;
 	auto operator=(NetworkPanel&&) -> NetworkPanel& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	NetworkPanel() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~NetworkPanel() = default;
 
 	/**

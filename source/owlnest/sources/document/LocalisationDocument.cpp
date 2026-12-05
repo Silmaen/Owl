@@ -808,57 +808,64 @@ void LocalisationDocument::renderStrings() {
 								wide ? ImGui::GetFontSize() * 15.f : 0.f);
 	ImGui::TableHeadersRow();
 	const auto warning = ImGui::GetColorU32(gui::vec(gui::Theme::withAlpha(gui::UiLayer::getTheme().warning, 0.18f)));
-	std::optional<std::pair<size_t, std::string>> renamed;
-	std::optional<std::pair<size_t, std::string>> moved;
-	std::optional<std::tuple<size_t, std::string, std::string>> edited;
-	for (size_t i = 0; i < m_localisation.strings.size(); ++i) {
-		const auto& entry = m_localisation.strings[i];
-		if (!isStringShown(i))
-			continue;
-		ImGui::PushID(static_cast<int>(i));
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn();
-		const bool selected = std::ranges::contains(m_selection, i);
-		if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowOverlap, {12.f, 0.f}))
-			clickRow(i);
-		ImGui::SameLine();
-		auto key = entry.key;
-		ImGui::SetNextItemWidth(-1.f);
-		if (ImGui::InputText("##key", &key, ImGuiInputTextFlags_EnterReturnsTrue))
-			renamed = {i, key};
-		if (ImGui::IsItemActivated() && !selected)
-			setSelection({i});
-		if (tableColumn) {
-			ImGui::TableNextColumn();
-			auto table = entry.table;
-			ImGui::SetNextItemWidth(-1.f);
-			if (ImGui::InputText("##table", &table, ImGuiInputTextFlags_EnterReturnsTrue))
-				moved = {i, table};
-		}
-		for (const auto* languagePtr: languages) {
-			const auto& language = *languagePtr;
-			ImGui::TableNextColumn();
-			const auto found = entry.values.find(language.code);
-			auto value = found != entry.values.end() ? found->second : std::string{};
-			if (value.empty())
-				ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, warning);
-			ImGui::SetNextItemWidth(-1.f);
-			if (ImGui::InputTextWithHint(std::format("##{}", language.code).c_str(),
-										 std::string{m_localisation.translate(entry.key, language.code)}.c_str(),
-										 &value))
-				edited = {i, language.code, value};
-		}
-		ImGui::PopID();
-	}
+	StringEdits edits;
+	for (size_t i = 0; i < m_localisation.strings.size(); ++i)
+		renderStringRow(i, languages, tableColumn, warning, edits);
 	ImGui::EndTable();
-	if (renamed.has_value())
-		std::ignore = runCommand("locale.rename_key",
-								 {{"key", m_localisation.strings[renamed->first].key}, {"new_key", renamed->second}});
-	if (moved.has_value())
-		std::ignore = runCommand("locale.set_table",
-								 {{"keys", m_localisation.strings[moved->first].key}, {"table", moved->second}});
-	if (edited.has_value()) {
-		const auto& [index, code, value] = *edited;
+	applyStringEdits(edits);
+	handleStringShortcuts();
+}
+
+void LocalisationDocument::renderStringRow(const size_t iIndex,
+										   const std::vector<const data::localisation::Language*>& iLanguages,
+										   const bool iTableColumn, const uint32_t iWarning, StringEdits& ioEdits) {
+	const auto& entry = m_localisation.strings[iIndex];
+	if (!isStringShown(iIndex))
+		return;
+	ImGui::PushID(static_cast<int>(iIndex));
+	ImGui::TableNextRow();
+	ImGui::TableNextColumn();
+	const bool selected = std::ranges::contains(m_selection, iIndex);
+	if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowOverlap, {12.f, 0.f}))
+		clickRow(iIndex);
+	ImGui::SameLine();
+	auto key = entry.key;
+	ImGui::SetNextItemWidth(-1.f);
+	if (ImGui::InputText("##key", &key, ImGuiInputTextFlags_EnterReturnsTrue))
+		ioEdits.renamed = {iIndex, key};
+	if (ImGui::IsItemActivated() && !selected)
+		setSelection({iIndex});
+	if (iTableColumn) {
+		ImGui::TableNextColumn();
+		auto table = entry.table;
+		ImGui::SetNextItemWidth(-1.f);
+		if (ImGui::InputText("##table", &table, ImGuiInputTextFlags_EnterReturnsTrue))
+			ioEdits.moved = {iIndex, table};
+	}
+	for (const auto* languagePtr: iLanguages) {
+		const auto& language = *languagePtr;
+		ImGui::TableNextColumn();
+		const auto found = entry.values.find(language.code);
+		auto value = found != entry.values.end() ? found->second : std::string{};
+		if (value.empty())
+			ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, iWarning);
+		ImGui::SetNextItemWidth(-1.f);
+		if (ImGui::InputTextWithHint(std::format("##{}", language.code).c_str(),
+									 std::string{m_localisation.translate(entry.key, language.code)}.c_str(), &value))
+			ioEdits.edited = {iIndex, language.code, value};
+	}
+	ImGui::PopID();
+}
+
+void LocalisationDocument::applyStringEdits(const StringEdits& iEdits) {
+	if (iEdits.renamed.has_value())
+		std::ignore = runCommand("locale.rename_key", {{"key", m_localisation.strings[iEdits.renamed->first].key},
+													   {"new_key", iEdits.renamed->second}});
+	if (iEdits.moved.has_value())
+		std::ignore = runCommand("locale.set_table", {{"keys", m_localisation.strings[iEdits.moved->first].key},
+													  {"table", iEdits.moved->second}});
+	if (iEdits.edited.has_value()) {
+		const auto& [index, code, value] = *iEdits.edited;
 		auto next = m_localisation;
 		if (value.empty())
 			next.strings[index].values.erase(code);
@@ -866,19 +873,22 @@ void LocalisationDocument::renderStrings() {
 			next.strings[index].values[code] = value;
 		preview(std::move(next));
 	}
+}
+
+void LocalisationDocument::handleStringShortcuts() {
 	const auto& io = ImGui::GetIO();
-	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput) {
-		if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
-			std::ignore = runCommand("locale.remove_strings", {{"keys", getKeys(m_selection)}});
-		if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
-			std::ignore = runCommand("locale.duplicate_strings", {{"keys", getKeys(m_selection)}});
-		if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
-			std::vector<size_t> all;
-			for (size_t i = 0; i < m_localisation.strings.size(); ++i)
-				if (isStringShown(i))
-					all.push_back(i);
-			setSelection(std::move(all));
-		}
+	if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || io.WantTextInput)
+		return;
+	if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+		std::ignore = runCommand("locale.remove_strings", {{"keys", getKeys(m_selection)}});
+	if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
+		std::ignore = runCommand("locale.duplicate_strings", {{"keys", getKeys(m_selection)}});
+	if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+		std::vector<size_t> all;
+		for (size_t i = 0; i < m_localisation.strings.size(); ++i)
+			if (isStringShown(i))
+				all.push_back(i);
+		setSelection(std::move(all));
 	}
 }
 

@@ -105,6 +105,36 @@ auto snapUnit(const float iValue, const std::initializer_list<float> iStops, con
 	return iValue;
 }
 
+auto isNear(const math::vec2& iPoint, const math::vec2& iHandle, const float iTolerance) -> bool {
+	return std::hypot(iPoint.x() - iHandle.x(), iPoint.y() - iHandle.y()) <= iTolerance;
+}
+
+// The corner, edge or body of a rectangle under a point.
+auto hitBoxHandle(const scene::component::UiRect::Bounds& iBounds, const math::vec2& iPoint, const float iTolerance)
+		-> HudHandle {
+	const math::vec2 topLeft = iBounds.position;
+	const math::vec2 topRight{iBounds.position.x() + iBounds.size.x(), iBounds.position.y()};
+	const math::vec2 bottomLeft{iBounds.position.x(), iBounds.position.y() + iBounds.size.y()};
+	const math::vec2 bottomRight = iBounds.position + iBounds.size;
+	if (isNear(iPoint, topLeft, iTolerance))
+		return HudHandle::TopLeft;
+	if (isNear(iPoint, topRight, iTolerance))
+		return HudHandle::TopRight;
+	if (isNear(iPoint, bottomLeft, iTolerance))
+		return HudHandle::BottomLeft;
+	if (isNear(iPoint, bottomRight, iTolerance))
+		return HudHandle::BottomRight;
+	if (distanceToSegment(iPoint, topLeft, topRight) <= iTolerance)
+		return HudHandle::Top;
+	if (distanceToSegment(iPoint, bottomLeft, bottomRight) <= iTolerance)
+		return HudHandle::Bottom;
+	if (distanceToSegment(iPoint, topLeft, bottomLeft) <= iTolerance)
+		return HudHandle::Left;
+	if (distanceToSegment(iPoint, topRight, bottomRight) <= iTolerance)
+		return HudHandle::Right;
+	return iBounds.contains(iPoint) ? HudHandle::Body : HudHandle::None;
+}
+
 }// namespace
 
 auto snapToCandidates(const std::span<const float> iValues, const std::span<const float> iCandidates,
@@ -240,7 +270,7 @@ auto HudDocument::hitHandle(const scene::Scene& iScene, const math::vec2& iPoint
 	if (!gizmo)
 		return HudHandle::None;
 	const auto near = [&iPoint, iTolerance](const math::vec2& iHandle) -> bool {
-		return std::hypot(iPoint.x() - iHandle.x(), iPoint.y() - iHandle.y()) <= iTolerance;
+		return isNear(iPoint, iHandle, iTolerance);
 	};
 	const auto& b = gizmo->bounds;
 	const auto usable = [&](const math::vec2& iHandle) -> bool {
@@ -265,27 +295,7 @@ auto HudDocument::hitHandle(const scene::Scene& iScene, const math::vec2& iPoint
 	const HudHandle second = iGrab == HudGrabMode::Anchors ? pivotHandle() : anchorHandle();
 	if (second != HudHandle::None)
 		return second;
-	const math::vec2 topLeft = b.position;
-	const math::vec2 topRight{b.position.x() + b.size.x(), b.position.y()};
-	const math::vec2 bottomLeft{b.position.x(), b.position.y() + b.size.y()};
-	const math::vec2 bottomRight = b.position + b.size;
-	if (near(topLeft))
-		return HudHandle::TopLeft;
-	if (near(topRight))
-		return HudHandle::TopRight;
-	if (near(bottomLeft))
-		return HudHandle::BottomLeft;
-	if (near(bottomRight))
-		return HudHandle::BottomRight;
-	if (distanceToSegment(iPoint, topLeft, topRight) <= iTolerance)
-		return HudHandle::Top;
-	if (distanceToSegment(iPoint, bottomLeft, bottomRight) <= iTolerance)
-		return HudHandle::Bottom;
-	if (distanceToSegment(iPoint, topLeft, bottomLeft) <= iTolerance)
-		return HudHandle::Left;
-	if (distanceToSegment(iPoint, topRight, bottomRight) <= iTolerance)
-		return HudHandle::Right;
-	return b.contains(iPoint) ? HudHandle::Body : HudHandle::None;
+	return hitBoxHandle(b, iPoint, iTolerance);
 }
 
 void HudDocument::collectCandidates(const scene::Scene& iScene, Drag& ioDrag) const {

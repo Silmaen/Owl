@@ -90,10 +90,6 @@ public:
 
 	auto operator=(PluginUi&&) -> PluginUi& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~PluginUi();
 
 	/**

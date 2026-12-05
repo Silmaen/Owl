@@ -1311,6 +1311,36 @@ void VisualScriptCanvas::drawCompactNode(const Frame& iFrame, const size_t iInde
 				  IM_COL32(255, 255, 255, 255), name.c_str());
 }
 
+namespace {
+
+// The colour of the first link of an exec pin that has one.
+auto findExecLinkColor(const std::vector<vs::GraphLink>& iLinks, const core::UUID iNode, const std::string& iPin,
+					   const bool iOutput) -> std::optional<math::vec4> {
+	for (const auto& link: iLinks) {
+		const bool touchesPin = (link.fromNode == iNode && link.fromPin == iPin && iOutput) ||
+								(link.toNode == iNode && link.toPin == iPin && !iOutput);
+		if (!touchesPin)
+			continue;
+		if (const auto color = gui::widgets::findLinkColor(link.color); color.has_value())
+			return color;
+	}
+	return std::nullopt;
+}
+
+auto makeFieldEdit(const vs::VisualScript& iScript, const core::UUID iNode, const std::string& iPin,
+				   const std::string& iValue) -> VisualScriptEdit {
+	auto next = iScript;
+	if (auto* target = next.findNode(iNode); target != nullptr) {
+		if (iValue.empty())
+			target->values.erase(iPin);
+		else
+			target->values[iPin] = iValue;
+	}
+	return VisualScriptEdit{.script = std::move(next), .description = "Edit Node Value", .merge = true};
+}
+
+}// namespace
+
 void VisualScriptCanvas::drawNodePins(Frame& ioFrame, const size_t iIndex) const {
 	auto* draw = ioFrame.draw;
 	const float zoom = m_zoom;
@@ -1330,13 +1360,7 @@ void VisualScriptCanvas::drawNodePins(Frame& ioFrame, const size_t iIndex) const
 							   ioFrame.hoveredPin->pin == iPin.name && ioFrame.hoveredPin->output == iOutput;
 		auto pinColor = getPinColor(iPin.type);
 		if (iPin.type == vs::PinType::Exec && linked)
-			for (const auto& link: ioFrame.script.links)
-				if (((link.fromNode == node.id && link.fromPin == iPin.name && iOutput) ||
-					 (link.toNode == node.id && link.toPin == iPin.name && !iOutput)))
-					if (const auto color = gui::widgets::findLinkColor(link.color); color.has_value()) {
-						pinColor = *color;
-						break;
-					}
+			pinColor = findExecLinkColor(ioFrame.script.links, node.id, iPin.name, iOutput).value_or(pinColor);
 		if (isHovered) {
 			draw->AddCircleFilled(iAt, g_pinRadius * 2.2f * zoom, toU32(pinColor, 0.25f));
 			pinColor = lighter(pinColor, 0.3f);
@@ -1385,17 +1409,8 @@ void VisualScriptCanvas::drawNodePins(Frame& ioFrame, const size_t iIndex) const
 		ImGui::PopStyleVar(2);
 		ImGui::PopFont();
 		ImGui::PopID();
-		if (edited.has_value()) {
-			auto next = ioFrame.script;
-			if (auto* target = next.findNode(node.id); target != nullptr) {
-				if (edited->empty())
-					target->values.erase(pin.name);
-				else
-					target->values[pin.name] = *edited;
-			}
-			ioFrame.result.edit =
-					VisualScriptEdit{.script = std::move(next), .description = "Edit Node Value", .merge = true};
-		}
+		if (edited.has_value())
+			ioFrame.result.edit = makeFieldEdit(ioFrame.script, node.id, pin.name, *edited);
 	}
 }
 
@@ -1583,55 +1598,59 @@ void VisualScriptCanvas::pressLeft(Frame& ioFrame, const std::array<float, 2>& i
 	}
 }
 
+void VisualScriptCanvas::releaseMove(Frame& ioFrame) {
+	if (std::abs(m_moveOffset[0]) + std::abs(m_moveOffset[1]) > g_dragThreshold / m_zoom) {
+		auto next = ioFrame.script;
+		const auto isSelected = [&](const core::UUID iId) -> bool {
+			return std::ranges::find(m_selection, iId) != m_selection.end();
+		};
+		// With the grid snap the offset already lands the pressed node on the grid; else positions round to g_snap.
+		const auto round = [this](const float iValue) -> float {
+			return m_snap ? iValue : std::round(iValue / g_snap) * g_snap;
+		};
+		const std::array snapped{round(m_moveOffset[0]), round(m_moveOffset[1])};
+		for (auto& node: next.nodes)
+			if (isSelected(node.id))
+				node.position = {round(node.position[0] + m_moveOffset[0]), round(node.position[1] + m_moveOffset[1])};
+		for (auto& link: next.links)
+			if (isSelected(link.fromNode) && isSelected(link.toNode))
+				for (auto& [x, y]: link.waypoints) {
+					x += snapped[0];
+					y += snapped[1];
+				}
+		std::string description = m_selection.size() > 1 ? "Move Nodes" : "Move Node";
+		for (auto& group: next.groups)
+			if (group.id == m_group) {
+				group.position = {round(group.position[0] + m_moveOffset[0]),
+								  round(group.position[1] + m_moveOffset[1])};
+				description = "Move Group";
+			}
+		ioFrame.result.edit = VisualScriptEdit{.script = std::move(next), .description = description, .merge = false};
+	} else if (m_pressedNode.has_value()) {
+		m_selection = {*m_pressedNode};
+	}
+}
+
+void VisualScriptCanvas::releaseSelect(const Frame& iFrame, const std::array<float, 2>& iMouse) {
+	const std::array lo{std::min(m_gestureStart[0], iMouse[0]), std::min(m_gestureStart[1], iMouse[1])};
+	const std::array hi{std::max(m_gestureStart[0], iMouse[0]), std::max(m_gestureStart[1], iMouse[1])};
+	for (const auto& view: iFrame.nodes) {
+		const auto& position = view.node->position;
+		const bool inside = position[0] < hi[0] && position[0] + view.layout.size[0] > lo[0] && position[1] < hi[1] &&
+							position[1] + view.layout.size[1] > lo[1];
+		if (inside && std::ranges::find(m_selection, view.node->id) == m_selection.end())
+			m_selection.push_back(view.node->id);
+	}
+}
+
 void VisualScriptCanvas::releaseLeft(Frame& ioFrame, const std::array<float, 2>& iMouse) {
 	const auto& mouse = iMouse;
 	switch (m_gesture) {
 		case Gesture::Move:
-			if (std::abs(m_moveOffset[0]) + std::abs(m_moveOffset[1]) > g_dragThreshold / m_zoom) {
-				auto next = ioFrame.script;
-				const auto isSelected = [&](const core::UUID iId) -> bool {
-					return std::ranges::find(m_selection, iId) != m_selection.end();
-				};
-				// With the grid snap the offset already lands the pressed node on the grid; else positions round to g_snap.
-				const auto round = [this](const float iValue) -> float {
-					return m_snap ? iValue : std::round(iValue / g_snap) * g_snap;
-				};
-				const std::array snapped{round(m_moveOffset[0]), round(m_moveOffset[1])};
-				for (auto& node: next.nodes)
-					if (isSelected(node.id))
-						node.position = {round(node.position[0] + m_moveOffset[0]),
-										 round(node.position[1] + m_moveOffset[1])};
-				for (auto& link: next.links)
-					if (isSelected(link.fromNode) && isSelected(link.toNode))
-						for (auto& [x, y]: link.waypoints) {
-							x += snapped[0];
-							y += snapped[1];
-						}
-				std::string description = m_selection.size() > 1 ? "Move Nodes" : "Move Node";
-				for (auto& group: next.groups)
-					if (group.id == m_group) {
-						group.position = {round(group.position[0] + m_moveOffset[0]),
-										  round(group.position[1] + m_moveOffset[1])};
-						description = "Move Group";
-					}
-				ioFrame.result.edit =
-						VisualScriptEdit{.script = std::move(next), .description = description, .merge = false};
-			} else if (m_pressedNode.has_value()) {
-				m_selection = {*m_pressedNode};
-			}
+			releaseMove(ioFrame);
 			break;
 		case Gesture::Select:
-			{
-				const std::array lo{std::min(m_gestureStart[0], mouse[0]), std::min(m_gestureStart[1], mouse[1])};
-				const std::array hi{std::max(m_gestureStart[0], mouse[0]), std::max(m_gestureStart[1], mouse[1])};
-				for (const auto& view: ioFrame.nodes) {
-					const auto& position = view.node->position;
-					const bool inside = position[0] < hi[0] && position[0] + view.layout.size[0] > lo[0] &&
-										position[1] < hi[1] && position[1] + view.layout.size[1] > lo[1];
-					if (inside && std::ranges::find(m_selection, view.node->id) == m_selection.end())
-						m_selection.push_back(view.node->id);
-				}
-			}
+			releaseSelect(ioFrame, mouse);
 			break;
 		case Gesture::Link:
 			if (ioFrame.hoveredPin.has_value())

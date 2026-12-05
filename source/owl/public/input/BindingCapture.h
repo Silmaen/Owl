@@ -37,46 +37,16 @@ public:
 	/// Deflection under which a gamepad axis held at the start counts as released.
 	static constexpr float axisRelease = 0.3f;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 * @param[in] iOther Capture to copy.
-	 */
 	BindingCapture(const BindingCapture& iOther) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 * @param[in] iOther Capture to move from.
-	 */
 	BindingCapture(BindingCapture&& iOther) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @param[in] iOther Capture to copy.
-	 * @return This capture.
-	 */
 	auto operator=(const BindingCapture& iOther) -> BindingCapture& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @param[in] iOther Capture to move from.
-	 * @return This capture.
-	 */
 	auto operator=(BindingCapture&& iOther) -> BindingCapture& = default;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	BindingCapture() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~BindingCapture() = default;
 
 	/**
@@ -109,6 +79,40 @@ public:
 	[[nodiscard]] auto feed(const InputState& iState) -> std::optional<ActionBinding>;
 
 private:
+	/**
+	 * @brief
+	 *  Stop ignoring the inputs released since the last frame.
+	 * @param[in] iState Device state of this frame.
+	 */
+	void releaseIgnored(const InputState& iState);
+
+	/**
+	 * @brief
+	 *  First new input of a gamepad.
+	 * @param[in] iPad Slot of the gamepad.
+	 * @param[in] iState State of the gamepad.
+	 * @return The binding, or nothing.
+	 */
+	[[nodiscard]] auto scanGamepad(std::size_t iPad, const GamepadState& iState) const -> std::optional<ActionBinding>;
+
+	/**
+	 * @brief
+	 *  First new input of a raw joystick.
+	 * @param[in] iSlot Slot of the joystick.
+	 * @param[in] iState State of the joystick.
+	 * @return The binding, or nothing.
+	 */
+	[[nodiscard]] auto scanJoystick(std::size_t iSlot, const JoystickState& iState) const
+			-> std::optional<ActionBinding>;
+
+	/**
+	 * @brief
+	 *  First new input of any device.
+	 * @param[in] iState Device state of this frame.
+	 * @return The binding, or nothing.
+	 */
+	[[nodiscard]] auto scan(const InputState& iState) const -> std::optional<ActionBinding>;
+
 	/// Whether an input is awaited.
 	bool m_armed{false};
 	/// Kind of the action the binding is for.

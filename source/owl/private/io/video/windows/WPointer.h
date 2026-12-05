@@ -22,10 +22,6 @@ namespace owl::io::video::windows {
 template<class Ptr>
 class WPointer final {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	WPointer() = default;
 
 	/**

@@ -13,6 +13,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [Dependencies](dependencies.md)                    | Dependencies through Conan 2                       |
 | [Ongoing quality](ongoing-quality.md)                 | Cross-cutting quality commitments                  |
 | [Stable release](stable-release.md)                   | Criteria of v1.0.0                                 |
+| [Technical debt](technical-debt.md)                   | The known defects, fixed first in v1.0.0           |
 | [Owl RHI](owl-rhi.md)                                 | The render hardware interface                      |
 | [2D complete](2d-complete.md)                         | The 2D renderer                                    |
 | [3D core](3d-core.md)                                 | The 3D core                                        |
@@ -25,7 +26,6 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [Modding and platforms](modding-platforms.md)         | Modding and new platforms                          |
 | [Content pipeline](content-pipeline.md)               | Assets, animation, effects                         |
 | [Skeletal animation](skeletal-animation.md)           | Skinning, state machines, mesh LODs and sockets    |
-| [PCG graphs](pcg-graphs.md)                           | Procedural generation graphs                       |
 | [HUD system](hud-system.md)                           | The HUD and its text                               |
 | [Game export](game-export.md)                         | Exporting a game from Owl Nest                     |
 | [Localisation](localisation.md)                       | String tables and languages                        |
@@ -39,6 +39,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [MCP server](mcp-server.md)                           | The editor command API and MCP                     |
 | [Visual scripting](visual-scripting.md)               | Blueprints-style visual scripting                  |
 | [Material graphs](material-graphs.md)                 | Materials written as Slang graphs                  |
+| [GPU effects](gpu-effects.md)                         | GPU particles, trails, emissive effects and flares |
 
 <!-- subpage: 2d-complete.md -->
 <!-- subpage: 3d-core.md -->
@@ -49,6 +50,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: editor-reach.md -->
 <!-- subpage: editor-scripting.md -->
 <!-- subpage: game-export.md -->
+<!-- subpage: gpu-effects.md -->
 <!-- subpage: gameplay-systems.md -->
 <!-- subpage: hud-system.md -->
 <!-- subpage: isometric.md -->
@@ -61,11 +63,11 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: nest-ui.md -->
 <!-- subpage: ongoing-quality.md -->
 <!-- subpage: owl-rhi.md -->
-<!-- subpage: pcg-graphs.md -->
 <!-- subpage: skeletal-animation.md -->
 <!-- subpage: physics-api.md -->
 <!-- subpage: sample-games.md -->
 <!-- subpage: simulation-networking.md -->
 <!-- subpage: stable-release.md -->
+<!-- subpage: technical-debt.md -->
 <!-- subpage: visual-scripting.md -->
 <!-- subpage: windowing-input.md -->

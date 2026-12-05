@@ -59,27 +59,9 @@ public:
 		uint32_t hits = 0;
 	};
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	LooseOctree(const LooseOctree&) = default;
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	LooseOctree(LooseOctree&&) = default;
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This tree.
-	 */
 	auto operator=(const LooseOctree&) -> LooseOctree& = default;
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This tree.
-	 */
 	auto operator=(LooseOctree&&) -> LooseOctree& = default;
 	/**
 	 * @brief
@@ -92,10 +74,6 @@ public:
 	 * @param[in] iConfig Starting shape.
 	 */
 	explicit LooseOctree(const Config& iConfig);
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~LooseOctree() = default;
 
 	/**

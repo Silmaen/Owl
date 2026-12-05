@@ -24,6 +24,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -71,10 +72,6 @@ public:
 	 */
 	MaterialDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MaterialDocument() override;
 
 	// --- Document interface --------------------------------------------------
@@ -572,15 +569,39 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw one parameter of the graph: its section, drag source, menu and properties.
+	 * @param[in] iIndex Index of the parameter.
+	 * @param[in] iParameter The parameter (a copy: an edit replaces the graph).
+	 */
+	void renderParameter(size_t iIndex, const renderer::MaterialGraphParameter& iParameter);
+
+	/**
+	 * @brief
 	 *  Draw the custom nodes of the graph.
 	 */
 	void renderCustomNodes();
 
 	/**
 	 * @brief
+	 *  Draw one custom node of the graph: its section, drag source, menu, properties, pins and code.
+	 * @param[in] iIndex Index of the custom node.
+	 * @param[in] iCustom The custom node (a copy: an edit replaces the graph).
+	 */
+	void renderCustomNode(size_t iIndex, const renderer::MaterialCustomNode& iCustom);
+
+	/**
+	 * @brief
 	 *  Draw the functions of the graph.
 	 */
 	void renderFunctions();
+
+	/**
+	 * @brief
+	 *  Draw one function of the graph: its section, drag source, menu, name, pins and body button.
+	 * @param[in] iIndex Index of the function.
+	 * @param[in] iFunction The function (a copy: an edit replaces the graph).
+	 */
+	void renderFunction(size_t iIndex, const renderer::MaterialFunction& iFunction);
 
 	/**
 	 * @brief

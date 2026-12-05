@@ -30,16 +30,8 @@ namespace owl::renderer {
  */
 class OWL_API MaterialLibrary final {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	MaterialLibrary() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MaterialLibrary() = default;
 
 	/**

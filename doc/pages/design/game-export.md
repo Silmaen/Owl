@@ -101,7 +101,7 @@ same name) is compiled by the export for Vulkan and OpenGL; the game compiles no
 | Failure | A shader that does not compile stops the export (`ExportError::CookFailed`)                               |
 | Report  | `ExportReport::shadersBaked`                                                                              |
 
-## Export to every target (planned)
+## Export to every target
 
 Design of the export for the five targets; the platforms themselves are in
 [Modding and platforms](modding-platforms.md).
@@ -160,7 +160,7 @@ Design of the export for the five targets; the platforms themselves are in
   manifest: the Nest package is the trust anchor.
 - Runners are cached in the user data folder (`runners/<version>-<hash>/<target>/`), shared by every project; the Nest lists
   them with their size and removes the versions no Nest uses any more.
-- Offline: the runner archives are published on their own next to the Nest packages; **Import runner…** takes a
+- Offline: the runner archives are published on their own next to the Nest packages; **Import Runner...** takes a
   downloaded archive, checked against `runners.json` like a download. No "full" Nest package with every runner.
 - Server API, plain HTTPS `GET` with the user agent `OwlNest/X.Y.Z`, a static file tree is enough:
   `<server>/runners/<version>/<hash>/OwlGameRunner-<version>-<hash>-<target>.tar.gz`, `<hash>` the commit of

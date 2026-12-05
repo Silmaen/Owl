@@ -71,10 +71,6 @@ public:
 	 */
 	NodeGraphDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~NodeGraphDocument() override;
 
 	// --- Document interface --------------------------------------------------

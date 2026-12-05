@@ -85,10 +85,6 @@ public:
 
 	auto operator=(Descriptors&&) -> Descriptors& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Descriptors();
 
 	/**

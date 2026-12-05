@@ -304,6 +304,55 @@ auto readPrimitiveSkin(const tinygltf::Model& iModel, const tinygltf::Primitive&
 	return skin;
 }
 
+static void importChannel(const tinygltf::Model& iModel, const SkinImport& iSkin, const tinygltf::Animation& iAnimation,
+						  const tinygltf::AnimationChannel& iChannel, animation::SkeletalClip& ioClip) {
+	if (iChannel.target_node < 0 || static_cast<size_t>(iChannel.target_node) >= iSkin.nodeToBone.size() ||
+		iChannel.sampler < 0 || static_cast<size_t>(iChannel.sampler) >= iAnimation.samplers.size())
+		return;
+	const int32_t bone = iSkin.nodeToBone[static_cast<size_t>(iChannel.target_node)];
+	if (bone < 0)
+		return;
+	const auto& sampler = iAnimation.samplers[static_cast<size_t>(iChannel.sampler)];
+	const auto times = readComponents<1>(iModel, sampler.input, false);
+	if (times.empty())
+		return;
+	const bool cubic = sampler.interpolation == "CUBICSPLINE";
+	const auto interpolation =
+			sampler.interpolation == "STEP" ? animation::Interpolation::Step : animation::Interpolation::Linear;
+	const size_t stride = cubic ? 3 : 1;
+	auto track = std::ranges::find(ioClip.tracks, static_cast<uint32_t>(bone), &animation::BoneTrack::bone);
+	if (track == ioClip.tracks.end()) {
+		ioClip.tracks.push_back({.bone = static_cast<uint32_t>(bone), .translation = {}, .rotation = {}, .scale = {}});
+		track = std::prev(ioClip.tracks.end());
+	}
+	std::vector<float> keyTimes;
+	keyTimes.reserve(times.size());
+	for (const auto& time: times) keyTimes.push_back(time[0]);
+	ioClip.duration = std::max(ioClip.duration, keyTimes.back());
+	if (iChannel.target_path == "rotation") {
+		const auto values = readComponents<4>(iModel, sampler.output, true);
+		if (values.size() < keyTimes.size() * stride)
+			return;
+		track->rotation.times = keyTimes;
+		track->rotation.interpolation = interpolation;
+		for (size_t key = 0; key < keyTimes.size(); ++key) {
+			const auto& v = values[key * stride + (cubic ? 1 : 0)];
+			track->rotation.values.push_back(math::quat{v[3], v[0], v[1], v[2]}.normalized());
+		}
+	} else if (iChannel.target_path == "translation" || iChannel.target_path == "scale") {
+		const auto values = readComponents<3>(iModel, sampler.output, false);
+		if (values.size() < keyTimes.size() * stride)
+			return;
+		auto& vectorTrack = iChannel.target_path == "translation" ? track->translation : track->scale;
+		vectorTrack.times = keyTimes;
+		vectorTrack.interpolation = interpolation;
+		for (size_t key = 0; key < keyTimes.size(); ++key) {
+			const auto& v = values[key * stride + (cubic ? 1 : 0)];
+			vectorTrack.values.emplace_back(v[0], v[1], v[2]);
+		}
+	}
+}
+
 auto importClips(const tinygltf::Model& iModel, const SkinImport& iSkin, const std::string& iName)
 		-> std::vector<animation::SkeletalClip> {
 	std::vector<animation::SkeletalClip> clips;
@@ -313,54 +362,7 @@ auto importClips(const tinygltf::Model& iModel, const SkinImport& iSkin, const s
 		const auto& animation = iModel.animations[index];
 		animation::SkeletalClip clip;
 		clip.name = animation.name.empty() ? std::format("animation_{}", index) : animation.name;
-		for (const auto& channel: animation.channels) {
-			if (channel.target_node < 0 || static_cast<size_t>(channel.target_node) >= iSkin.nodeToBone.size() ||
-				channel.sampler < 0 || static_cast<size_t>(channel.sampler) >= animation.samplers.size())
-				continue;
-			const int32_t bone = iSkin.nodeToBone[static_cast<size_t>(channel.target_node)];
-			if (bone < 0)
-				continue;
-			const auto& sampler = animation.samplers[static_cast<size_t>(channel.sampler)];
-			const auto times = readComponents<1>(iModel, sampler.input, false);
-			if (times.empty())
-				continue;
-			const bool cubic = sampler.interpolation == "CUBICSPLINE";
-			const auto interpolation =
-					sampler.interpolation == "STEP" ? animation::Interpolation::Step : animation::Interpolation::Linear;
-			const size_t stride = cubic ? 3 : 1;
-			auto track = std::ranges::find(clip.tracks, static_cast<uint32_t>(bone), &animation::BoneTrack::bone);
-			if (track == clip.tracks.end()) {
-				clip.tracks.push_back(
-						{.bone = static_cast<uint32_t>(bone), .translation = {}, .rotation = {}, .scale = {}});
-				track = std::prev(clip.tracks.end());
-			}
-			std::vector<float> keyTimes;
-			keyTimes.reserve(times.size());
-			for (const auto& time: times) keyTimes.push_back(time[0]);
-			clip.duration = std::max(clip.duration, keyTimes.back());
-			if (channel.target_path == "rotation") {
-				const auto values = readComponents<4>(iModel, sampler.output, true);
-				if (values.size() < keyTimes.size() * stride)
-					continue;
-				track->rotation.times = keyTimes;
-				track->rotation.interpolation = interpolation;
-				for (size_t key = 0; key < keyTimes.size(); ++key) {
-					const auto& v = values[key * stride + (cubic ? 1 : 0)];
-					track->rotation.values.push_back(math::quat{v[3], v[0], v[1], v[2]}.normalized());
-				}
-			} else if (channel.target_path == "translation" || channel.target_path == "scale") {
-				const auto values = readComponents<3>(iModel, sampler.output, false);
-				if (values.size() < keyTimes.size() * stride)
-					continue;
-				auto& vectorTrack = channel.target_path == "translation" ? track->translation : track->scale;
-				vectorTrack.times = keyTimes;
-				vectorTrack.interpolation = interpolation;
-				for (size_t key = 0; key < keyTimes.size(); ++key) {
-					const auto& v = values[key * stride + (cubic ? 1 : 0)];
-					vectorTrack.values.emplace_back(v[0], v[1], v[2]);
-				}
-			}
-		}
+		for (const auto& channel: animation.channels) importChannel(iModel, iSkin, animation, channel, clip);
 		if (clip.tracks.empty()) {
 			OWL_CORE_WARN("MeshLoader: Animation '{}' of '{}' moves no bone, ignored.", clip.name, iName)
 			continue;

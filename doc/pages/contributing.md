@@ -68,7 +68,8 @@ Use `enum struct` (scoped enumerations) with an explicit underlying type for all
 
 Every element of a public header (types, functions, special members, fields, enum values, typedefs, macros) has a
 Doxygen doc-comment: `/** ... */` blocks with `@brief`, `@param` and `@return`, `///<` for a one-line field or enum
-value. The `documentation` target extracts the public API only and fails on a missing one. Implementation files
+value. The `documentation` target extracts the public API only and fails on a missing one. A destructor and a defaulted
+or deleted constructor or assignment carry no comment: the Doxygen filter gives them their brief. Implementation files
 carry only their file header.
 
 The user documentation lives in `doc/pages/` and changes in the same pull request as the code it describes:

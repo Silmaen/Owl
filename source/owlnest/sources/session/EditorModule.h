@@ -81,10 +81,6 @@ public:
 	 */
 	EditorModule(script::ScriptConsole& ioLua, const commands::CommandRegistry& iRegistry, Executor iExecutor);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~EditorModule() = default;
 
 	EditorModule(const EditorModule&) = delete;

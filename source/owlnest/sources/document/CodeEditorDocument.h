@@ -64,10 +64,6 @@ public:
 	 */
 	CodeEditorDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~CodeEditorDocument() override;
 
 	// --- Document interface --------------------------------------------------
@@ -321,6 +317,21 @@ private:
 	 *  Draw the status line: language, cursor, and the problem count that unfolds the problem list.
 	 */
 	void renderStatusLine();
+
+	/**
+	 * @brief
+	 *  Draw the editor, its preview and the status line inside the open window.
+	 */
+	void renderBody();
+
+	/**
+	 * @brief
+	 *  Draw the splitter and the preview pane next to the editor.
+	 * @param[in] iAvailWidth Width available to the editor and the preview.
+	 * @param[in] iPreviewWidth Width of the preview.
+	 * @param[in] iBodyHeight Height of the body.
+	 */
+	void renderPreview(float iAvailWidth, float iPreviewWidth, float iBodyHeight);
 
 	/**
 	 * @brief

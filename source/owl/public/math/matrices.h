@@ -35,22 +35,10 @@ public:
 	 */
 	constexpr Matrix() noexcept { std::fill(m_data.begin(), m_data.end(), BaseType{}); }
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	constexpr Matrix(const Matrix&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	constexpr Matrix(Matrix&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default Destructor.
-	 */
 	constexpr ~Matrix() noexcept = default;
 
 	/**

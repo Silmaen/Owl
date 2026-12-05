@@ -42,36 +42,14 @@ public:
 	 */
 	TilesetAtlas(const math::vec2ui& iTile, uint32_t iColumns, uint32_t iRows);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TilesetAtlas() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	TilesetAtlas(const TilesetAtlas&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	TilesetAtlas(TilesetAtlas&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const TilesetAtlas&) -> TilesetAtlas& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(TilesetAtlas&&) -> TilesetAtlas& = default;
 
 	/**

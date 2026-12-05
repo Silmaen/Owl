@@ -34,22 +34,10 @@ public:
 	 */
 	Scheduler();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Scheduler();
 
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	Scheduler(const Scheduler&) = delete;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	Scheduler(Scheduler&&) = delete;
 
 	/**

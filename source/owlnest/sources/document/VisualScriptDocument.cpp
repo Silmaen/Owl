@@ -943,30 +943,7 @@ void VisualScriptDocument::renderContextMenu() {
 		return;
 	}
 	if (m_contextPin.has_value()) {
-		const auto& pin = *m_contextPin;
-		const auto* node = m_script.findNode(pin.node);
-		const auto pins = node == nullptr ? vs::NodePins{} : vs::getNodePins(m_script, *node);
-		const auto& side = pin.output ? pins.outputs : pins.inputs;
-		const auto spec = std::ranges::find(side, pin.pin, &vs::PinSpec::name);
-		gui::widgets::menuHeader(pin.pin.c_str(), "Pin");
-		if (spec != side.end() && !spec->group.empty()) {
-			if (spec->group == spec->name) {
-				if (gui::widgets::menuItem({.glyph = gui::icon::split, .label = "Split Pin"}))
-					setPinSplit(pin.node, spec->group, true);
-			} else if (gui::widgets::menuItem({.glyph = gui::icon::merge,
-											   .label = std::format("Recombine as {}", spec->group).c_str()})) {
-				setPinSplit(pin.node, spec->group, false);
-			}
-		}
-		if (isLinked(m_script, pin.node, pin.pin, pin.output) &&
-			gui::widgets::menuItem({.glyph = gui::icon::unlink, .label = "Break Links", .shortcut = "Alt+Click"})) {
-			auto next = m_script;
-			std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-				return pin.output ? iLink.fromNode == pin.node && iLink.fromPin == pin.pin
-								  : iLink.toNode == pin.node && iLink.toPin == pin.pin;
-			});
-			commit(std::move(next), "Break Links");
-		}
+		renderPinContextMenu(*m_contextPin);
 		ImGui::EndPopup();
 		return;
 	}
@@ -974,19 +951,7 @@ void VisualScriptDocument::renderContextMenu() {
 								   ? std::ranges::find(m_script.groups, *m_contextGroup, &vs::GraphGroup::id)
 								   : m_script.groups.end();
 		group != m_script.groups.end()) {
-		auto edited = *group;
-		gui::widgets::menuHeader(group->title.empty() ? "Group" : group->title.c_str(), "Group");
-		ImGui::SetNextItemWidth(220.f);
-		if (ImGui::InputText("##groupTitle", &edited.title))
-			setGroup(edited);
-		if (const auto chosen = gui::widgets::linkColorSwatches(group->color); chosen.has_value()) {
-			edited.color = *chosen;
-			setGroup(edited);
-		}
-		if (gui::widgets::menuItem({.glyph = gui::icon::squareDashed, .label = "Ungroup"}))
-			removeGroup(group->id, false);
-		if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Delete with Its Nodes", .danger = true}))
-			removeGroup(group->id, true);
+		renderGroupContextMenu(*group);
 		ImGui::EndPopup();
 		return;
 	}
@@ -996,6 +961,55 @@ void VisualScriptDocument::renderContextMenu() {
 		ImGui::EndPopup();
 		return;
 	}
+	renderNodeContextMenu(*node);
+	ImGui::EndPopup();
+}
+
+void VisualScriptDocument::renderPinContextMenu(const VisualScriptPinRef& iPin) {
+	const auto& pin = iPin;
+	const auto* node = m_script.findNode(pin.node);
+	const auto pins = node == nullptr ? vs::NodePins{} : vs::getNodePins(m_script, *node);
+	const auto& side = pin.output ? pins.outputs : pins.inputs;
+	const auto spec = std::ranges::find(side, pin.pin, &vs::PinSpec::name);
+	gui::widgets::menuHeader(pin.pin.c_str(), "Pin");
+	if (spec != side.end() && !spec->group.empty()) {
+		if (spec->group == spec->name) {
+			if (gui::widgets::menuItem({.glyph = gui::icon::split, .label = "Split Pin"}))
+				setPinSplit(pin.node, spec->group, true);
+		} else if (gui::widgets::menuItem(
+						   {.glyph = gui::icon::merge, .label = std::format("Recombine as {}", spec->group).c_str()})) {
+			setPinSplit(pin.node, spec->group, false);
+		}
+	}
+	if (isLinked(m_script, pin.node, pin.pin, pin.output) &&
+		gui::widgets::menuItem({.glyph = gui::icon::unlink, .label = "Break Links", .shortcut = "Alt+Click"})) {
+		auto next = m_script;
+		std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
+			return pin.output ? iLink.fromNode == pin.node && iLink.fromPin == pin.pin
+							  : iLink.toNode == pin.node && iLink.toPin == pin.pin;
+		});
+		commit(std::move(next), "Break Links");
+	}
+}
+
+void VisualScriptDocument::renderGroupContextMenu(const vs::GraphGroup& iGroup) {
+	auto edited = iGroup;
+	gui::widgets::menuHeader(iGroup.title.empty() ? "Group" : iGroup.title.c_str(), "Group");
+	ImGui::SetNextItemWidth(220.f);
+	if (ImGui::InputText("##groupTitle", &edited.title))
+		setGroup(edited);
+	if (const auto chosen = gui::widgets::linkColorSwatches(iGroup.color); chosen.has_value()) {
+		edited.color = *chosen;
+		setGroup(edited);
+	}
+	if (gui::widgets::menuItem({.glyph = gui::icon::squareDashed, .label = "Ungroup"}))
+		removeGroup(iGroup.id, false);
+	if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Delete with Its Nodes", .danger = true}))
+		removeGroup(iGroup.id, true);
+}
+
+void VisualScriptDocument::renderNodeContextMenu(const vs::GraphNode& iNode) {
+	const auto* node = &iNode;
 	auto selection = m_view.getSelection();
 	if (!isSelected(selection, node->id))
 		selection = {node->id};
@@ -1017,7 +1031,6 @@ void VisualScriptDocument::renderContextMenu() {
 		std::ignore = collapseToFunction(selection);
 	if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Delete", .shortcut = "Delete", .danger = true}))
 		deleteNodes(selection);
-	ImGui::EndPopup();
 }
 
 void VisualScriptDocument::renderNodeSearch(const std::span<const vs::NodeType* const> iHeads,
@@ -1055,7 +1068,26 @@ void VisualScriptDocument::renderNodeSearch(const std::span<const vs::NodeType* 
 	}
 }
 
-void VisualScriptDocument::renderNodeList(const bool iPopup) {
+namespace {
+
+auto collectCategoryHeads(const std::vector<vs::NodeType>& iTypes) -> std::vector<const vs::NodeType*> {
+	const auto isFunctionNode = [](const vs::NodeType& iType) -> bool {
+		return iType.category == "Functions" || iType.category == "Custom" || iType.category == "Lua";
+	};
+	std::vector<const vs::NodeType*> heads;
+	for (const auto& type: iTypes)
+		if (!isFunctionNode(type) && std::ranges::none_of(heads, [&](const vs::NodeType* iHead) -> bool {
+				return iHead->category == type.category;
+			}))
+			heads.push_back(&type);
+	std::ranges::stable_sort(heads, {},
+							 [](const vs::NodeType* iHead) -> size_t { return categoryRank(iHead->category); });
+	return heads;
+}
+
+}// namespace
+
+auto VisualScriptDocument::renderPaletteHeader(const bool iPopup) -> bool {
 	if (iPopup) {
 		gui::widgets::menuHeader(m_pendingLink.has_value() ? "Add Linked Node" : "Add Node", "Palette");
 		if (ImGui::IsWindowAppearing()) {
@@ -1074,68 +1106,71 @@ void VisualScriptDocument::renderNodeList(const bool iPopup) {
 						pasteNodes(m_paletteClipboard, {m_paletteTarget[0] - first[0], m_paletteTarget[1] - first[1]});
 			}
 			ImGui::CloseCurrentPopup();
-			return;
+			return true;
 		}
 	} else {
 		std::ignore = gui::widgets::searchField("##librarySearch", m_paletteFilter, "Search nodes");
 	}
+	return false;
+}
+
+auto VisualScriptDocument::acceptsPendingLink(const vs::NodeType& iType) const -> bool {
+	if (!m_pendingLink.has_value())
+		return true;
+	const vs::GraphNode probe{.id = core::UUID{0}, .type = iType.id, .position = {0.f, 0.f}, .values = {}};
+	const auto pins = vs::getNodePins(m_script, probe);
+	return findCompatiblePin(m_pendingLink->output ? pins.inputs : pins.outputs, *m_pendingLink) != nullptr;
+}
+
+void VisualScriptDocument::renderPaletteItem(const std::string& iKey, const std::string& iLabel,
+											 const vs::NodeType& iType, const bool iPopup) {
+	ImGui::PushID(iKey.c_str());
+	const vs::GraphNode probe{.id = core::UUID{0}, .type = iType.id, .position = {0.f, 0.f}, .values = {}};
+	const auto color = getNodeColor(m_script, probe, iType);
+	ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(gui::Theme::mix(color, {1.f, 1.f, 1.f, 1.f}, 0.45f)));
+	ImGui::TextUnformatted(getNodeGlyph(iType));
+	ImGui::PopStyleColor();
+	ImGui::SameLine();
+	if (ImGui::Selectable(iLabel.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick)) {
+		if (iPopup) {
+			std::ignore = addNode(iKey, m_paletteTarget, m_pendingLink);
+			m_pendingLink.reset();
+			ImGui::CloseCurrentPopup();
+		} else {
+			const auto center = m_view.getViewCenter();
+			std::ignore = addNode(iKey, {center[0] - 60.f, center[1] - 30.f});
+		}
+	}
+	if (!iPopup && ImGui::BeginDragDropSource()) {
+		ImGui::SetDragDropPayload(g_VisualScriptNodePayload, iKey.data(), iKey.size());
+		ImGui::Text("%s %s", getNodeGlyph(iType), iLabel.c_str());
+		ImGui::EndDragDropSource();
+	}
+	if (ImGui::IsItemHovered() && !iType.description.empty())
+		ImGui::SetTooltip("%s\n%s", iType.title.c_str(), iType.description.c_str());
+	ImGui::PopID();
+}
+
+void VisualScriptDocument::renderNodeList(const bool iPopup) {
+	if (renderPaletteHeader(iPopup))
+		return;
 	const bool child = iPopup ? ImGui::BeginChild("##paletteList", {320.f, 380.f})
 							  : ImGui::BeginChild("##libraryList", {0.f, 0.f});
 	if (!child) {
 		ImGui::EndChild();
 		return;
 	}
-	const auto accepts = [this](const vs::NodeType& iType) -> bool {
-		if (!m_pendingLink.has_value())
-			return true;
-		const vs::GraphNode probe{.id = core::UUID{0}, .type = iType.id, .position = {0.f, 0.f}, .values = {}};
-		const auto pins = vs::getNodePins(m_script, probe);
-		return findCompatiblePin(m_pendingLink->output ? pins.inputs : pins.outputs, *m_pendingLink) != nullptr;
-	};
+	const auto accepts = [this](const vs::NodeType& iType) -> bool { return acceptsPendingLink(iType); };
 	const auto keyedItem = [&](const std::string& iKey, const std::string& iLabel, const vs::NodeType& iType) -> void {
-		ImGui::PushID(iKey.c_str());
-		const vs::GraphNode probe{.id = core::UUID{0}, .type = iType.id, .position = {0.f, 0.f}, .values = {}};
-		const auto color = getNodeColor(m_script, probe, iType);
-		ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(gui::Theme::mix(color, {1.f, 1.f, 1.f, 1.f}, 0.45f)));
-		ImGui::TextUnformatted(getNodeGlyph(iType));
-		ImGui::PopStyleColor();
-		ImGui::SameLine();
-		if (ImGui::Selectable(iLabel.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick)) {
-			if (iPopup) {
-				std::ignore = addNode(iKey, m_paletteTarget, m_pendingLink);
-				m_pendingLink.reset();
-				ImGui::CloseCurrentPopup();
-			} else {
-				const auto center = m_view.getViewCenter();
-				std::ignore = addNode(iKey, {center[0] - 60.f, center[1] - 30.f});
-			}
-		}
-		if (!iPopup && ImGui::BeginDragDropSource()) {
-			ImGui::SetDragDropPayload(g_VisualScriptNodePayload, iKey.data(), iKey.size());
-			ImGui::Text("%s %s", getNodeGlyph(iType), iLabel.c_str());
-			ImGui::EndDragDropSource();
-		}
-		if (ImGui::IsItemHovered() && !iType.description.empty())
-			ImGui::SetTooltip("%s\n%s", iType.title.c_str(), iType.description.c_str());
-		ImGui::PopID();
+		renderPaletteItem(iKey, iLabel, iType, iPopup);
 	};
 	const auto item = [&](const vs::NodeType& iType) -> void {
 		const vs::GraphNode probe{.id = core::UUID{0}, .type = iType.id, .position = {0.f, 0.f}, .values = {}};
 		keyedItem(iType.id, iType.kind == vs::NodeKind::Call ? getNodeTitle(probe, iType) : iType.title, iType);
 	};
-	const auto isFunctionNode = [](const vs::NodeType& iType) -> bool {
-		return iType.category == "Functions" || iType.category == "Custom" || iType.category == "Lua";
-	};
 	refreshLibraries();
 	const auto& types = vs::getNodeTypes();
-	std::vector<const vs::NodeType*> heads;
-	for (const auto& type: types)
-		if (!isFunctionNode(type) && std::ranges::none_of(heads, [&](const vs::NodeType* iHead) -> bool {
-				return iHead->category == type.category;
-			}))
-			heads.push_back(&type);
-	std::ranges::stable_sort(heads, {},
-							 [](const vs::NodeType* iHead) -> size_t { return categoryRank(iHead->category); });
+	const auto heads = collectCategoryHeads(types);
 	const auto categoryLabel = [](const std::string& iCategory) -> std::string {
 		return std::format("{}  {}", getCategoryGlyph(iCategory), iCategory);
 	};
@@ -1236,60 +1271,8 @@ void VisualScriptDocument::renderVariables() {
 				removed = i;
 			ImGui::EndPopup();
 		}
-		if (section.open) {
-			if (gui::widgets::beginProperties("##variable")) {
-				auto name = variable.name;
-				gui::widgets::propertyLabel("Name", "Lua name of the property; renaming updates its nodes.");
-				if (ImGui::InputText("##name", &name)) {
-					auto next = m_script;
-					for (auto& node: next.nodes)
-						if (const auto it = node.values.find("variable");
-							it != node.values.end() && it->second == variable.name)
-							it->second = name;
-					next.variables[i].name = name;
-					commit(std::move(next), "Rename Variable", true);
-				}
-				if (!vs::isValidName(name) && ImGui::IsItemHovered())
-					ImGui::SetTooltip("Not a usable Lua name.");
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::propertyLabel("Type");
-				std::vector<TypedItem> types;
-				std::optional<size_t> currentType;
-				for (const auto type: g_variableTypes) {
-					if (type == variable.type)
-						currentType = types.size();
-					types.push_back({.label = std::string{script::ScriptEngine::propertyTypeName(type)},
-									 .type = vs::getVariablePinType(type)});
-				}
-				if (const auto picked = typedCombo("##type", types, currentType);
-					picked.has_value() && g_variableTypes[*picked] != variable.type) {
-					auto next = m_script;
-					next.variables[i].type = g_variableTypes[*picked];
-					next.variables[i].defaultValue.clear();
-					commit(std::move(next), "Change Variable Type");
-				}
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::propertyLabel("Default", "Value of the property until the inspector sets another.");
-				const auto value = valueField("##default", pinType, vs::getPinComponents(pinType).size(),
-											  variable.defaultValue, {});
-				if (gui::widgets::propertyReset(!variable.defaultValue.empty()) || value.has_value()) {
-					auto next = m_script;
-					next.variables[i].defaultValue = value.value_or(std::string{});
-					commit(std::move(next), "Edit Variable Default", true);
-				}
-				if (pinType == vs::PinType::Number || pinType == vs::PinType::Integer)
-					drawVariableBounds(i);
-				if (auto exposed = variable.exposed; gui::widgets::propertyBool(
-							"Exposed", exposed, true,
-							"A property the inspector shows; otherwise internal state of the script.")) {
-					auto next = m_script;
-					next.variables[i].exposed = exposed;
-					commit(std::move(next), "Expose Variable");
-				}
-				gui::widgets::endProperties();
-			}
-			gui::widgets::endSection();
-		}
+		if (section.open)
+			renderVariableProperties(i);
 		ImGui::PopID();
 	}
 	if (removed.has_value()) {
@@ -1301,6 +1284,67 @@ void VisualScriptDocument::renderVariables() {
 		std::ignore = gui::widgets::emptyState(gui::icon::variable, "No variable",
 											   "Variables are script properties, set per entity in the inspector.");
 	ImGui::Spacing();
+	renderAddVariable();
+}
+
+void VisualScriptDocument::renderVariableProperties(const size_t iIndex) {
+	const auto& variable = m_script.variables[iIndex];
+	const auto pinType = vs::getVariablePinType(variable.type);
+	if (gui::widgets::beginProperties("##variable")) {
+		auto name = variable.name;
+		gui::widgets::propertyLabel("Name", "Lua name of the property; renaming updates its nodes.");
+		if (ImGui::InputText("##name", &name)) {
+			auto next = m_script;
+			for (auto& node: next.nodes)
+				if (const auto it = node.values.find("variable");
+					it != node.values.end() && it->second == variable.name)
+					it->second = name;
+			next.variables[iIndex].name = name;
+			commit(std::move(next), "Rename Variable", true);
+		}
+		if (!vs::isValidName(name) && ImGui::IsItemHovered())
+			ImGui::SetTooltip("Not a usable Lua name.");
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::propertyLabel("Type");
+		std::vector<TypedItem> types;
+		std::optional<size_t> currentType;
+		for (const auto type: g_variableTypes) {
+			if (type == variable.type)
+				currentType = types.size();
+			types.push_back({.label = std::string{script::ScriptEngine::propertyTypeName(type)},
+							 .type = vs::getVariablePinType(type)});
+		}
+		if (const auto picked = typedCombo("##type", types, currentType);
+			picked.has_value() && g_variableTypes[*picked] != variable.type) {
+			auto next = m_script;
+			next.variables[iIndex].type = g_variableTypes[*picked];
+			next.variables[iIndex].defaultValue.clear();
+			commit(std::move(next), "Change Variable Type");
+		}
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::propertyLabel("Default", "Value of the property until the inspector sets another.");
+		const auto value =
+				valueField("##default", pinType, vs::getPinComponents(pinType).size(), variable.defaultValue, {});
+		if (gui::widgets::propertyReset(!variable.defaultValue.empty()) || value.has_value()) {
+			auto next = m_script;
+			next.variables[iIndex].defaultValue = value.value_or(std::string{});
+			commit(std::move(next), "Edit Variable Default", true);
+		}
+		if (pinType == vs::PinType::Number || pinType == vs::PinType::Integer)
+			drawVariableBounds(iIndex);
+		if (auto exposed = variable.exposed;
+			gui::widgets::propertyBool("Exposed", exposed, true,
+									   "A property the inspector shows; otherwise internal state of the script.")) {
+			auto next = m_script;
+			next.variables[iIndex].exposed = exposed;
+			commit(std::move(next), "Expose Variable");
+		}
+		gui::widgets::endProperties();
+	}
+	gui::widgets::endSection();
+}
+
+void VisualScriptDocument::renderAddVariable() {
 	if (gui::widgets::button("##addVariable",
 							 {.glyph = gui::icon::plus,
 							  .label = "Add Variable",
@@ -1383,9 +1427,6 @@ void VisualScriptDocument::renderNodeHeader(const vs::GraphNode& iNode, const vs
 	const auto* node = &iNode;
 	const auto* type = &iType;
 	const auto id = iNode.id;
-	const auto setValue = [this, id](const std::string& iKey, const std::string& iValue) -> void {
-		setNodeValue(id, iKey, iValue);
-	};
 	if (gui::widgets::sectionHeader(getNodeTitle(*node, *type).c_str(), getNodeIcon(*type), false).open) {
 		ImGui::PushTextWrapPos();
 		ImGui::TextDisabled("%s", type->title.c_str());
@@ -1394,21 +1435,8 @@ void VisualScriptDocument::renderNodeHeader(const vs::GraphNode& iNode, const vs
 		for (const auto& diagnostic: m_diagnostics)
 			if (diagnostic.node == id)
 				gui::widgets::notice(diagnostic.message.c_str(), gui::widgets::BadgeKind::Error);
-		if (type->kind == vs::NodeKind::FunctionReturn) {
-			const auto* function = vs::findNodeFunction(m_script, *node);
-			if (function != nullptr && function->exits.size() > 1 && gui::widgets::beginProperties("##exit")) {
-				gui::widgets::propertyLabel("Exit", "Execution output of the macro call this return continues by.");
-				const auto current = valueOf(*node, "exit");
-				if (gui::widgets::beginCombo("##exitCombo", current.c_str())) {
-					for (const auto& exit: function->exits)
-						if (ImGui::Selectable(exit.c_str(), exit == current))
-							setValue("exit", exit);
-					ImGui::EndCombo();
-				}
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::endProperties();
-			}
-		}
+		if (type->kind == vs::NodeKind::FunctionReturn)
+			renderExitSelector(*node);
 		if (const auto library = node->values.find("library");
 			library != node->values.end() && !library->second.empty())
 			ImGui::TextDisabled("%s Library %s", gui::icon::bookOpen, library->second.c_str());
@@ -1421,32 +1449,59 @@ void VisualScriptDocument::renderNodeHeader(const vs::GraphNode& iNode, const vs
 			std::ignore = gui::widgets::propertyReset(false);
 			gui::widgets::endProperties();
 		}
-		const bool variableNode = type->kind == vs::NodeKind::GetVariable || type->kind == vs::NodeKind::SetVariable;
-		if ((variableNode || type->kind == vs::NodeKind::CustomEvent) && gui::widgets::beginProperties("##settings")) {
-			if (variableNode) {
-				const auto current = valueOf(*node, "variable");
-				gui::widgets::propertyLabel("Variable");
-				std::vector<TypedItem> variables;
-				std::optional<size_t> currentVariable;
-				for (const auto& variable: m_script.variables) {
-					if (variable.name == current)
-						currentVariable = variables.size();
-					variables.push_back({.label = variable.name, .type = vs::getVariablePinType(variable.type)});
-				}
-				if (const auto picked = typedCombo("##variable", variables, currentVariable); picked.has_value())
-					setValue("variable", m_script.variables[*picked].name);
-				std::ignore = gui::widgets::propertyReset(false);
-			} else {
-				auto function = valueOf(*node, "function");
-				gui::widgets::propertyLabel("Function", "Lua name the engine calls, e.g. a trigger CallbackName.");
-				if (ImGui::InputText("##function", &function))
-					setValue("function", function);
-				std::ignore = gui::widgets::propertyReset(false);
-			}
-			gui::widgets::endProperties();
-		}
+		renderNodeSettings(*node, *type);
 		gui::widgets::endSection();
 	}
+}
+
+void VisualScriptDocument::renderExitSelector(const vs::GraphNode& iNode) {
+	const auto* function = vs::findNodeFunction(m_script, iNode);
+	if (function == nullptr || function->exits.size() <= 1 || !gui::widgets::beginProperties("##exit"))
+		return;
+	gui::widgets::propertyLabel("Exit", "Execution output of the macro call this return continues by.");
+	const auto current = valueOf(iNode, "exit");
+	if (gui::widgets::beginCombo("##exitCombo", current.c_str())) {
+		for (const auto& exit: function->exits)
+			if (ImGui::Selectable(exit.c_str(), exit == current))
+				setNodeValue(iNode.id, "exit", exit);
+		ImGui::EndCombo();
+	}
+	std::ignore = gui::widgets::propertyReset(false);
+	gui::widgets::endProperties();
+}
+
+void VisualScriptDocument::renderNodeSettings(const vs::GraphNode& iNode, const vs::NodeType& iType) {
+	const auto* node = &iNode;
+	const auto* type = &iType;
+	const auto id = iNode.id;
+	const auto setValue = [this, id](const std::string& iKey, const std::string& iValue) -> void {
+		setNodeValue(id, iKey, iValue);
+	};
+	const bool variableNode = type->kind == vs::NodeKind::GetVariable || type->kind == vs::NodeKind::SetVariable;
+	const bool hasSettings = variableNode || type->kind == vs::NodeKind::CustomEvent;
+	if (!hasSettings || !gui::widgets::beginProperties("##settings"))
+		return;
+	if (variableNode) {
+		const auto current = valueOf(*node, "variable");
+		gui::widgets::propertyLabel("Variable");
+		std::vector<TypedItem> variables;
+		std::optional<size_t> currentVariable;
+		for (const auto& variable: m_script.variables) {
+			if (variable.name == current)
+				currentVariable = variables.size();
+			variables.push_back({.label = variable.name, .type = vs::getVariablePinType(variable.type)});
+		}
+		if (const auto picked = typedCombo("##variable", variables, currentVariable); picked.has_value())
+			setValue("variable", m_script.variables[*picked].name);
+		std::ignore = gui::widgets::propertyReset(false);
+	} else {
+		auto function = valueOf(*node, "function");
+		gui::widgets::propertyLabel("Function", "Lua name the engine calls, e.g. a trigger CallbackName.");
+		if (ImGui::InputText("##function", &function))
+			setValue("function", function);
+		std::ignore = gui::widgets::propertyReset(false);
+	}
+	gui::widgets::endProperties();
 }
 
 void VisualScriptDocument::renderGroupedPins(const vs::GraphNode& iNode) {
@@ -1612,6 +1667,47 @@ void VisualScriptDocument::renameFunction(const std::string& iName, const std::s
 	commit(std::move(next), "Rename Function", true);
 }
 
+namespace {
+
+void renameFunctionLinks(vs::VisualScript& ioScript, const std::string& iName,
+						 const std::map<std::string, std::string>& iInputs,
+						 const std::map<std::string, std::string>& iOutputs) {
+	for (auto& link: ioScript.links) {
+		const auto* from = ioScript.findNode(link.fromNode);
+		const auto* to = ioScript.findNode(link.toNode);
+		const auto named = [&iName](const vs::GraphNode* iNode, const char* iType) -> bool {
+			return iNode != nullptr && iNode->type == iType && valueOf(*iNode, "function") == iName &&
+				   valueOf(*iNode, "library").empty();
+		};
+		if (((named(from, "func.call") || named(from, "func.pure")) && iOutputs.contains(link.fromPin)))
+			link.fromPin = iOutputs.at(link.fromPin);
+		if ((named(from, "func.entry") && iInputs.contains(link.fromPin)))
+			link.fromPin = iInputs.at(link.fromPin);
+		if (((named(to, "func.call") || named(to, "func.pure")) && iInputs.contains(link.toPin)))
+			link.toPin = iInputs.at(link.toPin);
+		if ((named(to, "func.return") && iOutputs.contains(link.toPin)))
+			link.toPin = iOutputs.at(link.toPin);
+	}
+}
+
+void eraseDanglingFunctionLinks(vs::VisualScript& ioScript) {
+	std::erase_if(ioScript.links, [&ioScript](const vs::GraphLink& iLink) -> bool {
+		for (const auto& [nodeId, pinName, output]:
+			 {std::tuple{iLink.fromNode, iLink.fromPin, true}, std::tuple{iLink.toNode, iLink.toPin, false}}) {
+			const auto* node = ioScript.findNode(nodeId);
+			if (node == nullptr || !node->type.starts_with("func."))
+				continue;
+			const auto pins = vs::getNodePins(ioScript, *node);
+			const auto& side = output ? pins.outputs : pins.inputs;
+			if (std::ranges::find(side, pinName, &vs::PinSpec::name) == side.end())
+				return true;
+		}
+		return false;
+	});
+}
+
+}// namespace
+
 void VisualScriptDocument::setFunction(const std::string& iName, vs::GraphFunction iFunction, const bool iMerge) {
 	auto next = m_script;
 	const auto found = std::ranges::find(next.functions, iName, &vs::GraphFunction::name);
@@ -1636,39 +1732,12 @@ void VisualScriptDocument::setFunction(const std::string& iName, vs::GraphFuncti
 	renames(found->inputs, iFunction.inputs, parameterName, inputs);
 	renames(found->outputs, iFunction.outputs, parameterName, outputs);
 	renames(found->exits, iFunction.exits, exitName, outputs);
-	for (auto& link: next.links) {
-		const auto* from = next.findNode(link.fromNode);
-		const auto* to = next.findNode(link.toNode);
-		const auto named = [&iName](const vs::GraphNode* iNode, const char* iType) -> bool {
-			return iNode != nullptr && iNode->type == iType && valueOf(*iNode, "function") == iName &&
-				   valueOf(*iNode, "library").empty();
-		};
-		if (((named(from, "func.call") || named(from, "func.pure")) && outputs.contains(link.fromPin)))
-			link.fromPin = outputs.at(link.fromPin);
-		if ((named(from, "func.entry") && inputs.contains(link.fromPin)))
-			link.fromPin = inputs.at(link.fromPin);
-		if (((named(to, "func.call") || named(to, "func.pure")) && inputs.contains(link.toPin)))
-			link.toPin = inputs.at(link.toPin);
-		if ((named(to, "func.return") && outputs.contains(link.toPin)))
-			link.toPin = outputs.at(link.toPin);
-	}
+	renameFunctionLinks(next, iName, inputs, outputs);
 	for (auto& node: next.nodes)
 		if (node.type == "func.return" && valueOf(node, "function") == iName && outputs.contains(valueOf(node, "exit")))
 			node.values["exit"] = outputs.at(valueOf(node, "exit"));
 	*found = std::move(iFunction);
-	std::erase_if(next.links, [&next](const vs::GraphLink& iLink) -> bool {
-		for (const auto& [nodeId, pinName, output]:
-			 {std::tuple{iLink.fromNode, iLink.fromPin, true}, std::tuple{iLink.toNode, iLink.toPin, false}}) {
-			const auto* node = next.findNode(nodeId);
-			if (node == nullptr || !node->type.starts_with("func."))
-				continue;
-			const auto pins = vs::getNodePins(next, *node);
-			const auto& side = output ? pins.outputs : pins.inputs;
-			if (std::ranges::find(side, pinName, &vs::PinSpec::name) == side.end())
-				return true;
-		}
-		return false;
-	});
+	eraseDanglingFunctionLinks(next);
 	for (auto& node: next.nodes)
 		if (node.type == "func.return" && valueOf(node, "function") == iName && found->exits.size() > 1 &&
 			!std::ranges::contains(found->exits, valueOf(node, "exit")))
@@ -1772,6 +1841,51 @@ void VisualScriptDocument::setCustomNode(const std::string& iName, vs::CustomNod
 	commit(std::move(next), "Edit Custom Node", iMerge);
 }
 
+void VisualScriptDocument::renderCustomNodeProperties(const vs::CustomNode& iCustom) {
+	if (gui::widgets::beginProperties("##custom")) {
+		auto name = iCustom.name;
+		gui::widgets::propertyLabel("Name", "Lua name of the function; renaming updates its nodes.");
+		if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && vs::isValidName(name))
+			renameCustomNode(iCustom.name, name);
+		std::ignore = gui::widgets::propertyReset(false);
+		auto edited = iCustom;
+		gui::widgets::propertyLabel("Title", "Title shown on the node.");
+		if (ImGui::InputText("##title", &edited.title))
+			setCustomNode(iCustom.name, edited, true);
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::propertyLabel("Pure", "No execution pins: runs where its outputs are read.");
+		if (gui::widgets::toggle("##pure", &edited.pure))
+			setCustomNode(iCustom.name, edited);
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::endProperties();
+	}
+	ImGui::PushID("inputs");
+	if (auto inputs = renderParameters("Inputs", iCustom.inputs, "value", "Add Input"); inputs.has_value()) {
+		auto edited = iCustom;
+		edited.inputs = std::move(*inputs);
+		setCustomNode(iCustom.name, edited);
+	}
+	ImGui::PopID();
+	ImGui::PushID("outputs");
+	if (auto outputs = renderParameters("Outputs", iCustom.outputs, "result", "Add Output"); outputs.has_value()) {
+		auto edited = iCustom;
+		edited.outputs = std::move(*outputs);
+		setCustomNode(iCustom.name, edited);
+	}
+	ImGui::PopID();
+	if (gui::widgets::subHeader("Lua", true)) {
+		auto edited = iCustom;
+		gui::UiLayer::pushTextStyle(gui::TextStyle::Code);
+		if (ImGui::InputTextMultiline("##code", &edited.code,
+									  {ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight() * 10.f},
+									  ImGuiInputTextFlags_AllowTabInput))
+			setCustomNode(iCustom.name, edited, true);
+		gui::UiLayer::popTextStyle();
+		ImGui::TextDisabled("The inputs are its parameters; return the outputs in order.");
+	}
+	gui::widgets::endSection();
+}
+
 void VisualScriptDocument::renderCustomNodes() {
 	std::optional<std::string> removed;
 	for (size_t i = 0; i < m_script.customNodes.size(); ++i) {
@@ -1793,51 +1907,8 @@ void VisualScriptDocument::renderCustomNodes() {
 				removed = custom.name;
 			ImGui::EndPopup();
 		}
-		if (section.open) {
-			if (gui::widgets::beginProperties("##custom")) {
-				auto name = custom.name;
-				gui::widgets::propertyLabel("Name", "Lua name of the function; renaming updates its nodes.");
-				if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && vs::isValidName(name))
-					renameCustomNode(custom.name, name);
-				std::ignore = gui::widgets::propertyReset(false);
-				auto edited = custom;
-				gui::widgets::propertyLabel("Title", "Title shown on the node.");
-				if (ImGui::InputText("##title", &edited.title))
-					setCustomNode(custom.name, edited, true);
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::propertyLabel("Pure", "No execution pins: runs where its outputs are read.");
-				if (gui::widgets::toggle("##pure", &edited.pure))
-					setCustomNode(custom.name, edited);
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::endProperties();
-			}
-			ImGui::PushID("inputs");
-			if (auto inputs = renderParameters("Inputs", custom.inputs, "value", "Add Input"); inputs.has_value()) {
-				auto edited = custom;
-				edited.inputs = std::move(*inputs);
-				setCustomNode(custom.name, edited);
-			}
-			ImGui::PopID();
-			ImGui::PushID("outputs");
-			if (auto outputs = renderParameters("Outputs", custom.outputs, "result", "Add Output");
-				outputs.has_value()) {
-				auto edited = custom;
-				edited.outputs = std::move(*outputs);
-				setCustomNode(custom.name, edited);
-			}
-			ImGui::PopID();
-			if (gui::widgets::subHeader("Lua", true)) {
-				auto edited = custom;
-				gui::UiLayer::pushTextStyle(gui::TextStyle::Code);
-				if (ImGui::InputTextMultiline("##code", &edited.code,
-											  {ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight() * 10.f},
-											  ImGuiInputTextFlags_AllowTabInput))
-					setCustomNode(custom.name, edited, true);
-				gui::UiLayer::popTextStyle();
-				ImGui::TextDisabled("The inputs are its parameters; return the outputs in order.");
-			}
-			gui::widgets::endSection();
-		}
+		if (section.open)
+			renderCustomNodeProperties(custom);
 		ImGui::PopID();
 	}
 	if (removed.has_value())
@@ -2285,45 +2356,74 @@ void VisualScriptDocument::removeGroup(const core::UUID iGroup, const bool iWith
 	commit(std::move(next), iWithNodes ? "Delete Group" : "Ungroup");
 }
 
+namespace {
+
+using ExecPin = std::pair<uint64_t, std::string>;
+
+// Whether the nodes can go into a function, and whether all of them are pure; empty when one cannot.
+auto collapsePurity(const vs::VisualScript& iScript, const std::span<const core::UUID> iNodes) -> std::optional<bool> {
+	bool pure = true;
+	for (const auto id: iNodes) {
+		const auto* node = iScript.findNode(id);
+		const auto* type = node == nullptr ? nullptr : vs::findNodeType(node->type);
+		if (type == nullptr || type->kind == vs::NodeKind::Event || type->kind == vs::NodeKind::CustomEvent ||
+			type->kind == vs::NodeKind::FunctionEntry || type->kind == vs::NodeKind::FunctionReturn) {
+			OWL_WARN("VisualScriptDocument: Events and function entries or returns cannot go into a function.")
+			return std::nullopt;
+		}
+		pure = pure && type->pure;
+	}
+	return pure;
+}
+
+auto pinTypeOf(const vs::VisualScript& iScript, const core::UUID iNode, const std::string& iPin, const bool iOutput)
+		-> vs::PinType {
+	const auto* node = iScript.findNode(iNode);
+	if (node == nullptr)
+		return vs::PinType::Any;
+	const auto pins = vs::getNodePins(iScript, *node);
+	const auto& side = iOutput ? pins.outputs : pins.inputs;
+	const auto found = std::ranges::find(side, iPin, &vs::PinSpec::name);
+	return found == side.end() ? vs::PinType::Any : found->type;
+}
+
+// The execution pins entering the selection and the ones leaving it.
+auto findExecBoundary(const vs::VisualScript& iScript, const std::set<uint64_t>& iInside, const auto& iPinType)
+		-> std::pair<std::set<ExecPin>, std::set<ExecPin>> {
+	std::set<ExecPin> execTargets;
+	std::set<ExecPin> execSources;
+	for (const auto& link: iScript.links) {
+		if (iPinType(link.fromNode, link.fromPin, true) != vs::PinType::Exec)
+			continue;
+		const bool fromInside = iInside.contains(static_cast<uint64_t>(link.fromNode));
+		const bool toInside = iInside.contains(static_cast<uint64_t>(link.toNode));
+		if (!fromInside && toInside)
+			execTargets.emplace(static_cast<uint64_t>(link.toNode), link.toPin);
+		if (fromInside && !toInside)
+			execSources.emplace(static_cast<uint64_t>(link.fromNode), link.fromPin);
+	}
+	return {std::move(execTargets), std::move(execSources)};
+}
+
+}// namespace
+
 auto VisualScriptDocument::collapseToFunction(const std::span<const core::UUID> iNodes) -> std::string {
 	const std::set<uint64_t> inside(iNodes.begin(), iNodes.end());
 	const auto isInside = [&inside](const core::UUID iNode) -> bool {
 		return inside.contains(static_cast<uint64_t>(iNode));
 	};
-	bool pure = true;
-	for (const auto id: iNodes) {
-		const auto* node = m_script.findNode(id);
-		const auto* type = node == nullptr ? nullptr : vs::findNodeType(node->type);
-		if (type == nullptr || type->kind == vs::NodeKind::Event || type->kind == vs::NodeKind::CustomEvent ||
-			type->kind == vs::NodeKind::FunctionEntry || type->kind == vs::NodeKind::FunctionReturn) {
-			OWL_WARN("VisualScriptDocument: Events and function entries or returns cannot go into a function.")
-			return {};
-		}
-		pure = pure && type->pure;
-	}
+	const auto purity = collapsePurity(m_script, iNodes);
+	if (!purity.has_value())
+		return {};
+	const bool pure = *purity;
 	const auto box = boundsOf(m_script, iNodes);
 	if (!box.has_value())
 		return {};
 	const auto pinType = [this](const core::UUID iNode, const std::string& iPin, const bool iOutput) -> vs::PinType {
-		const auto* node = m_script.findNode(iNode);
-		if (node == nullptr)
-			return vs::PinType::Any;
-		const auto pins = vs::getNodePins(m_script, *node);
-		const auto& side = iOutput ? pins.outputs : pins.inputs;
-		const auto found = std::ranges::find(side, iPin, &vs::PinSpec::name);
-		return found == side.end() ? vs::PinType::Any : found->type;
+		return pinTypeOf(m_script, iNode, iPin, iOutput);
 	};
 	using Pin = std::pair<uint64_t, std::string>;
-	std::set<Pin> execTargets;
-	std::set<Pin> execSources;
-	for (const auto& link: m_script.links) {
-		if (pinType(link.fromNode, link.fromPin, true) != vs::PinType::Exec)
-			continue;
-		if (!isInside(link.fromNode) && isInside(link.toNode))
-			execTargets.emplace(static_cast<uint64_t>(link.toNode), link.toPin);
-		if (isInside(link.fromNode) && !isInside(link.toNode))
-			execSources.emplace(static_cast<uint64_t>(link.fromNode), link.fromPin);
-	}
+	const auto [execTargets, execSources] = findExecBoundary(m_script, inside, pinType);
 	if ((!pure && execTargets.size() != 1) || execSources.size() > 1) {
 		OWL_WARN("VisualScriptDocument: A function needs one execution entry and one exit at most.")
 		return {};
@@ -2426,6 +2526,34 @@ auto VisualScriptDocument::collapseToFunction(const std::span<const core::UUID> 
 	return name;
 }
 
+namespace {
+
+// The body of a function: what its entry reaches, and the pure nodes that feed it.
+auto findFunctionBody(const vs::VisualScript& iScript, const std::string& iName) -> std::set<uint64_t> {
+	std::set<uint64_t> body;
+	std::vector<core::UUID> pending;
+	for (const auto& node: iScript.nodes)
+		if (node.type == "func.entry" && valueOf(node, "function") == iName)
+			pending.push_back(node.id);
+	while (!pending.empty()) {
+		const auto id = pending.back();
+		pending.pop_back();
+		if (!body.insert(static_cast<uint64_t>(id)).second)
+			continue;
+		for (const auto& link: iScript.links) {
+			if (link.fromNode == id)
+				pending.push_back(link.toNode);
+			if (link.toNode == id)
+				if (const auto* from = iScript.findNode(link.fromNode); from != nullptr)
+					if (const auto* type = vs::findNodeType(from->type); type != nullptr && type->pure)
+						pending.push_back(link.fromNode);
+		}
+	}
+	return body;
+}
+
+}// namespace
+
 auto VisualScriptDocument::moveFunctionToLibrary(const std::string& iName, const std::filesystem::path& iAssetDirectory,
 												 const std::string& iLibrary) -> bool {
 	const auto* function = m_script.findFunction(iName);
@@ -2443,26 +2571,7 @@ auto VisualScriptDocument::moveFunctionToLibrary(const std::string& iName, const
 		}
 		library = std::move(*read);
 	}
-	// The body: what the entry reaches, and the pure nodes that feed it.
-	std::set<uint64_t> body;
-	std::vector<core::UUID> pending;
-	for (const auto& node: m_script.nodes)
-		if (node.type == "func.entry" && valueOf(node, "function") == iName)
-			pending.push_back(node.id);
-	while (!pending.empty()) {
-		const auto id = pending.back();
-		pending.pop_back();
-		if (!body.insert(static_cast<uint64_t>(id)).second)
-			continue;
-		for (const auto& link: m_script.links) {
-			if (link.fromNode == id)
-				pending.push_back(link.toNode);
-			if (link.toNode == id)
-				if (const auto* from = m_script.findNode(link.fromNode); from != nullptr)
-					if (const auto* type = vs::findNodeType(from->type); type != nullptr && type->pure)
-						pending.push_back(link.fromNode);
-		}
-	}
+	const auto body = findFunctionBody(m_script, iName);
 	const auto inBody = [&body](const core::UUID iNode) -> bool { return body.contains(static_cast<uint64_t>(iNode)); };
 	auto next = m_script;
 	library.functions.push_back(*function);
@@ -2491,6 +2600,87 @@ auto VisualScriptDocument::moveFunctionToLibrary(const std::string& iName, const
 	m_libraryScanFrame = -1000;
 	commit(std::move(next), "Move Function to Library");
 	return true;
+}
+
+void VisualScriptDocument::focusFunctionEntry(const std::string& iName) {
+	for (const auto& node: m_script.nodes)
+		if (node.type == "func.entry" && valueOf(node, "function") == iName) {
+			m_view.setSelection({node.id});
+			m_view.requestFocus(node.id);
+		}
+}
+
+void VisualScriptDocument::renderFunctionMenu(const vs::GraphFunction& iFunction,
+											  std::optional<std::string>& ioRemoved) {
+	gui::widgets::menuHeader(iFunction.name.c_str(), iFunction.macro ? "Macro" : "Function");
+	if (gui::widgets::menuItem({.glyph = gui::icon::focus, .label = "Go to Entry"}))
+		focusFunctionEntry(iFunction.name);
+	if (!iFunction.macro && app::Application::instanced() && !app::Application::get().getAssetDirectories().empty() &&
+		ImGui::BeginMenu(std::format("{} Move to Library", gui::icon::bookOpen).c_str())) {
+		if (m_libraryTarget.empty())
+			m_libraryTarget = std::format("scripts/lib/{}.owlvs", m_path.stem().string() + "_lib");
+		ImGui::SetNextItemWidth(260.f);
+		ImGui::InputText("##libraryPath", &m_libraryTarget);
+		ImGui::TextDisabled("Asset path of the library graph; any graph calls its functions.");
+		if (gui::widgets::button("##moveLibrary", {.glyph = gui::icon::bookOpen, .label = "Move", .width = -1.f}) &&
+			moveFunctionToLibrary(iFunction.name, assetDirectoryOf(m_path), m_libraryTarget))
+			ImGui::CloseCurrentPopup();
+		ImGui::EndMenu();
+	}
+	if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
+		ioRemoved = iFunction.name;
+}
+
+void VisualScriptDocument::renderFunctionProperties(const vs::GraphFunction& iFunction) {
+	if (gui::widgets::beginProperties("##function")) {
+		auto name = iFunction.name;
+		gui::widgets::propertyLabel("Name", "Name of the function; renaming updates its nodes.");
+		if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && vs::isValidName(name))
+			renameFunction(iFunction.name, name);
+		std::ignore = gui::widgets::propertyReset(false);
+		if (auto exported = iFunction.exported;
+			!iFunction.macro &&
+			gui::widgets::propertyBool("Exported", exported, false,
+									   "A global function the engine calls by its name and reads the "
+									   "results of: a dialogue condition, a HUD callback.")) {
+			auto edited = iFunction;
+			edited.exported = exported;
+			setFunction(iFunction.name, edited);
+		}
+		if (auto pure = iFunction.pure;
+			!iFunction.macro && gui::widgets::propertyBool("Pure", pure, false,
+														   "Called without execution pins, where its results "
+														   "are read: its body changes nothing."))
+			setFunctionPure(iFunction.name, pure);
+		auto category = iFunction.category;
+		gui::widgets::propertyLabel("Category", "Folder of the function in this panel and in the palette.");
+		if (ImGui::InputText("##category", &category, ImGuiInputTextFlags_EnterReturnsTrue)) {
+			auto edited = iFunction;
+			edited.category = category;
+			setFunction(iFunction.name, edited);
+		}
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::endProperties();
+	}
+	renderSignature(iFunction);
+	gui::widgets::endSection();
+}
+
+void VisualScriptDocument::renderAddFunctionButtons() {
+	const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+	if (gui::widgets::button("##addFunction", {.glyph = gui::icon::plus,
+											   .label = "Add Function",
+											   .tooltip = "Add Function",
+											   .description = "Parameters in, results out, one execution output.",
+											   .width = half}))
+		std::ignore = addFunction(false);
+	ImGui::SameLine();
+	if (gui::widgets::button("##addMacro", {.glyph = gui::icon::plus,
+											.label = "Add Macro",
+											.tooltip = "Add Macro",
+											.description = "Like a function, with several execution outputs.",
+											.width = half}))
+		std::ignore = addFunction(true);
 }
 
 void VisualScriptDocument::renderFunctions() {
@@ -2522,65 +2712,11 @@ void VisualScriptDocument::renderFunctions() {
 		if (section.menuClicked)
 			ImGui::OpenPopup("##functionMenu");
 		if (ImGui::BeginPopup("##functionMenu")) {
-			gui::widgets::menuHeader(function.name.c_str(), function.macro ? "Macro" : "Function");
-			if (gui::widgets::menuItem({.glyph = gui::icon::focus, .label = "Go to Entry"}))
-				for (const auto& node: m_script.nodes)
-					if (node.type == "func.entry" && valueOf(node, "function") == function.name) {
-						m_view.setSelection({node.id});
-						m_view.requestFocus(node.id);
-					}
-			if (!function.macro && app::Application::instanced() &&
-				!app::Application::get().getAssetDirectories().empty() &&
-				ImGui::BeginMenu(std::format("{} Move to Library", gui::icon::bookOpen).c_str())) {
-				if (m_libraryTarget.empty())
-					m_libraryTarget = std::format("scripts/lib/{}.owlvs", m_path.stem().string() + "_lib");
-				ImGui::SetNextItemWidth(260.f);
-				ImGui::InputText("##libraryPath", &m_libraryTarget);
-				ImGui::TextDisabled("Asset path of the library graph; any graph calls its functions.");
-				if (gui::widgets::button("##moveLibrary",
-										 {.glyph = gui::icon::bookOpen, .label = "Move", .width = -1.f}) &&
-					moveFunctionToLibrary(function.name, assetDirectoryOf(m_path), m_libraryTarget))
-					ImGui::CloseCurrentPopup();
-				ImGui::EndMenu();
-			}
-			if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
-				removed = function.name;
+			renderFunctionMenu(function, removed);
 			ImGui::EndPopup();
 		}
-		if (section.open) {
-			if (gui::widgets::beginProperties("##function")) {
-				auto name = function.name;
-				gui::widgets::propertyLabel("Name", "Name of the function; renaming updates its nodes.");
-				if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && vs::isValidName(name))
-					renameFunction(function.name, name);
-				std::ignore = gui::widgets::propertyReset(false);
-				if (auto exported = function.exported;
-					!function.macro &&
-					gui::widgets::propertyBool("Exported", exported, false,
-											   "A global function the engine calls by its name and reads the "
-											   "results of: a dialogue condition, a HUD callback.")) {
-					auto edited = function;
-					edited.exported = exported;
-					setFunction(function.name, edited);
-				}
-				if (auto pure = function.pure;
-					!function.macro && gui::widgets::propertyBool("Pure", pure, false,
-																  "Called without execution pins, where its results "
-																  "are read: its body changes nothing."))
-					setFunctionPure(function.name, pure);
-				auto category = function.category;
-				gui::widgets::propertyLabel("Category", "Folder of the function in this panel and in the palette.");
-				if (ImGui::InputText("##category", &category, ImGuiInputTextFlags_EnterReturnsTrue)) {
-					auto edited = function;
-					edited.category = category;
-					setFunction(function.name, edited);
-				}
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::endProperties();
-			}
-			renderSignature(function);
-			gui::widgets::endSection();
-		}
+		if (section.open)
+			renderFunctionProperties(function);
 		ImGui::PopID();
 	}
 	if (removed.has_value())
@@ -2590,84 +2726,65 @@ void VisualScriptDocument::renderFunctions() {
 				gui::widgets::emptyState(gui::icon::component, "No function",
 										 "A function or a macro groups nodes reused by several events or graphs.");
 	ImGui::Spacing();
-	const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-	if (gui::widgets::button("##addFunction", {.glyph = gui::icon::plus,
-											   .label = "Add Function",
-											   .tooltip = "Add Function",
-											   .description = "Parameters in, results out, one execution output.",
-											   .width = half}))
-		std::ignore = addFunction(false);
-	ImGui::SameLine();
-	if (gui::widgets::button("##addMacro", {.glyph = gui::icon::plus,
-											.label = "Add Macro",
-											.tooltip = "Add Macro",
-											.description = "Like a function, with several execution outputs.",
-											.width = half}))
-		std::ignore = addFunction(true);
+	renderAddFunctionButtons();
 }
 
-void VisualScriptDocument::renderSignature(const vs::GraphFunction& iFunction) {
+void VisualScriptDocument::renderParameterList(const vs::GraphFunction& iFunction, const char* iTitle,
+											   const bool iOutputs) {
 	static constexpr std::array g_parameterTypes{vs::PinType::Number,    vs::PinType::Integer, vs::PinType::Boolean,
 												 vs::PinType::String,    vs::PinType::Entity,  vs::PinType::Vector2,
 												 vs::PinType::Vector3,   vs::PinType::Color,   vs::PinType::Table,
 												 vs::PinType::Transform, vs::PinType::Matrix,  vs::PinType::Any};
-	const auto list = [&](const char* iTitle, const bool iOutputs) -> void {
-		if (!gui::widgets::subHeader(iTitle, true))
-			return;
-		const auto& parameters = iOutputs ? iFunction.outputs : iFunction.inputs;
-		std::optional<size_t> erased;
-		for (size_t i = 0; i < parameters.size(); ++i) {
-			ImGui::PushID(static_cast<int>(i));
-			auto edited = iFunction;
-			auto& parameter = (iOutputs ? edited.outputs : edited.inputs)[i];
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-			if (ImGui::InputText("##name", &parameter.name, ImGuiInputTextFlags_EnterReturnsTrue) &&
-				vs::isValidName(parameter.name))
-				setFunction(iFunction.name, edited);
-			ImGui::SameLine();
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - 4.f);
-			std::vector<TypedItem> types;
-			std::optional<size_t> current;
-			for (const auto type: g_parameterTypes) {
-				if (type == parameters[i].type)
-					current = types.size();
-				types.push_back({.label = std::string{getPinTypeName(type)}, .type = type});
-			}
-			if (const auto picked = typedCombo("##type", types, current); picked.has_value()) {
-				parameter.type = g_parameterTypes[*picked];
-				setFunction(iFunction.name, edited);
-			}
-			ImGui::SameLine();
-			if (gui::widgets::iconButton("##remove", {.glyph = gui::icon::x, .tooltip = "Remove"}))
-				erased = i;
-			ImGui::PopID();
-		}
-		if (erased.has_value()) {
-			auto edited = iFunction;
-			auto& side = iOutputs ? edited.outputs : edited.inputs;
-			side.erase(side.begin() + static_cast<std::ptrdiff_t>(*erased));
-			setFunction(iFunction.name, edited);
-		}
-		if (gui::widgets::button(iOutputs ? "##addOutput" : "##addInput",
-								 {.glyph = gui::icon::plus, .label = iOutputs ? "Add Result" : "Add Parameter"})) {
-			auto edited = iFunction;
-			auto& side = iOutputs ? edited.outputs : edited.inputs;
-			std::string name = iOutputs ? "result" : "value";
-			const std::string base = name;
-			for (uint32_t counter = 2; std::ranges::contains(side, name, &vs::GraphParameter::name); ++counter)
-				name = std::format("{}_{}", base, counter);
-			side.push_back({.name = name, .type = vs::PinType::Number});
-			setFunction(iFunction.name, edited);
-		}
-	};
-	ImGui::PushID("inputs");
-	list("Parameters", false);
-	ImGui::PopID();
-	ImGui::PushID("outputs");
-	list("Results", true);
-	ImGui::PopID();
-	if (!iFunction.macro || !gui::widgets::subHeader("Exits", true))
+	if (!gui::widgets::subHeader(iTitle, true))
 		return;
+	const auto& parameters = iOutputs ? iFunction.outputs : iFunction.inputs;
+	std::optional<size_t> erased;
+	for (size_t i = 0; i < parameters.size(); ++i) {
+		ImGui::PushID(static_cast<int>(i));
+		auto edited = iFunction;
+		auto& parameter = (iOutputs ? edited.outputs : edited.inputs)[i];
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+		if (ImGui::InputText("##name", &parameter.name, ImGuiInputTextFlags_EnterReturnsTrue) &&
+			vs::isValidName(parameter.name))
+			setFunction(iFunction.name, edited);
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - 4.f);
+		std::vector<TypedItem> types;
+		std::optional<size_t> current;
+		for (const auto type: g_parameterTypes) {
+			if (type == parameters[i].type)
+				current = types.size();
+			types.push_back({.label = std::string{getPinTypeName(type)}, .type = type});
+		}
+		if (const auto picked = typedCombo("##type", types, current); picked.has_value()) {
+			parameter.type = g_parameterTypes[*picked];
+			setFunction(iFunction.name, edited);
+		}
+		ImGui::SameLine();
+		if (gui::widgets::iconButton("##remove", {.glyph = gui::icon::x, .tooltip = "Remove"}))
+			erased = i;
+		ImGui::PopID();
+	}
+	if (erased.has_value()) {
+		auto edited = iFunction;
+		auto& side = iOutputs ? edited.outputs : edited.inputs;
+		side.erase(side.begin() + static_cast<std::ptrdiff_t>(*erased));
+		setFunction(iFunction.name, edited);
+	}
+	if (gui::widgets::button(iOutputs ? "##addOutput" : "##addInput",
+							 {.glyph = gui::icon::plus, .label = iOutputs ? "Add Result" : "Add Parameter"})) {
+		auto edited = iFunction;
+		auto& side = iOutputs ? edited.outputs : edited.inputs;
+		std::string name = iOutputs ? "result" : "value";
+		const std::string base = name;
+		for (uint32_t counter = 2; std::ranges::contains(side, name, &vs::GraphParameter::name); ++counter)
+			name = std::format("{}_{}", base, counter);
+		side.push_back({.name = name, .type = vs::PinType::Number});
+		setFunction(iFunction.name, edited);
+	}
+}
+
+void VisualScriptDocument::renderExits(const vs::GraphFunction& iFunction) {
 	std::optional<size_t> erased;
 	for (size_t i = 0; i < iFunction.exits.size(); ++i) {
 		ImGui::PushID(static_cast<int>(i));
@@ -2692,6 +2809,18 @@ void VisualScriptDocument::renderSignature(const vs::GraphFunction& iFunction) {
 		edited.exits.push_back(std::format("Exit{}", edited.exits.size() + 1));
 		setFunction(iFunction.name, edited);
 	}
+}
+
+void VisualScriptDocument::renderSignature(const vs::GraphFunction& iFunction) {
+	ImGui::PushID("inputs");
+	renderParameterList(iFunction, "Parameters", false);
+	ImGui::PopID();
+	ImGui::PushID("outputs");
+	renderParameterList(iFunction, "Results", true);
+	ImGui::PopID();
+	if (!iFunction.macro || !gui::widgets::subHeader("Exits", true))
+		return;
+	renderExits(iFunction);
 }
 
 void VisualScriptDocument::renderLua() {

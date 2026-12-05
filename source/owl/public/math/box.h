@@ -27,34 +27,12 @@ class Box {
 public:
 	constexpr Box() noexcept = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 * @param[in] iOther The object to copy.
-	 */
 	constexpr Box(const Box& iOther) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 * @param[in,out] ioOther The object to move.
-	 */
 	constexpr Box(Box&& ioOther) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @param[in] iOther The object to copy.
-	 * @return A reference to this object.
-	 */
 	constexpr auto operator=(const Box& iOther) noexcept -> Box& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @param[in,out] ioOther The object to move.
-	 * @return A reference to this object.
-	 */
 	constexpr auto operator=(Box&& ioOther) noexcept -> Box& = default;
 
 	constexpr ~Box() = default;

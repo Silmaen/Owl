@@ -78,10 +78,6 @@ public:
 	 */
 	SequenceDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SequenceDocument() override;
 
 	// --- Document interface --------------------------------------------------

@@ -119,6 +119,39 @@ void MeshDocument::updatePose(const float iSeconds) {
 	skeleton.computeSkinMatrices(m_boneMatrices, m_skinMatrices);
 }
 
+namespace {
+
+template<typename ToScreen, typename Selected>
+void drawBones(ImDrawList* ioDraw, const data::animation::Skeleton& iSkeleton, const std::vector<math::mat4>& iMatrices,
+			   const Selected& iSelectedBone, const ToScreen& iToScreen) {
+	const ImU32 boneColor = IM_COL32(120, 200, 255, 220);
+	const ImU32 selectedColor = IM_COL32(255, 200, 60, 255);
+	const auto& bones = iSkeleton.getBones();
+	for (size_t index = 0; index < bones.size(); ++index) {
+		const auto tip = iToScreen(iMatrices[index]);
+		if (!tip)
+			continue;
+		const bool selected = iSelectedBone == index;
+		ioDraw->AddCircleFilled(*tip, selected ? 5.f : 3.f, selected ? selectedColor : boneColor);
+		if (bones[index].parent < 0)
+			continue;
+		if (const auto root = iToScreen(iMatrices[static_cast<size_t>(bones[index].parent)]); root)
+			ioDraw->AddLine(*root, *tip, selected ? selectedColor : boneColor, selected ? 3.f : 2.f);
+	}
+}
+
+auto socketMatrix(const shared<const data::animation::Skeleton>& iSkeleton, const std::vector<math::mat4>& iMatrices,
+				  const data::geometry::MeshSocket& iSocket) -> math::mat4 {
+	math::mat4 matrix = iSocket.offset;
+	if (iSkeleton && !iSocket.bone.empty()) {
+		if (const auto bone = iSkeleton->findBone(iSocket.bone); bone && *bone < iMatrices.size())
+			matrix = iMatrices[*bone] * iSocket.offset;
+	}
+	return matrix;
+}
+
+}// namespace
+
 void MeshDocument::drawSkeletonOverlay(const math::vec2& iMin, const math::vec2& iSize) const {
 	if (!m_showSkeleton || !m_mesh)
 		return;
@@ -134,28 +167,10 @@ void MeshDocument::drawSkeletonOverlay(const math::vec2& iMin, const math::vec2&
 			return std::nullopt;
 		return ImVec2{iMin.x() + point->x(), iMin.y() + point->y()};
 	};
-	const ImU32 boneColor = IM_COL32(120, 200, 255, 220);
-	const ImU32 selectedColor = IM_COL32(255, 200, 60, 255);
-	if (const auto skeleton = m_mesh->getSkeleton(); skeleton && m_boneMatrices.size() == skeleton->getBoneCount()) {
-		const auto& bones = skeleton->getBones();
-		for (size_t index = 0; index < bones.size(); ++index) {
-			const auto tip = toScreen(m_boneMatrices[index]);
-			if (!tip)
-				continue;
-			const bool selected = m_selectedBone == index;
-			draw->AddCircleFilled(*tip, selected ? 5.f : 3.f, selected ? selectedColor : boneColor);
-			if (bones[index].parent < 0)
-				continue;
-			if (const auto root = toScreen(m_boneMatrices[static_cast<size_t>(bones[index].parent)]); root)
-				draw->AddLine(*root, *tip, selected ? selectedColor : boneColor, selected ? 3.f : 2.f);
-		}
-	}
+	if (const auto skeleton = m_mesh->getSkeleton(); skeleton && m_boneMatrices.size() == skeleton->getBoneCount())
+		drawBones(draw, *skeleton, m_boneMatrices, m_selectedBone, toScreen);
 	for (const auto& socket: m_mesh->getSockets()) {
-		math::mat4 matrix = socket.offset;
-		if (const auto skeleton = m_mesh->getSkeleton(); skeleton && !socket.bone.empty()) {
-			if (const auto bone = skeleton->findBone(socket.bone); bone && *bone < m_boneMatrices.size())
-				matrix = m_boneMatrices[*bone] * socket.offset;
-		}
+		const auto matrix = socketMatrix(m_mesh->getSkeleton(), m_boneMatrices, socket);
 		if (const auto at = toScreen(matrix); at) {
 			draw->AddRect({at->x - 4.f, at->y - 4.f}, {at->x + 4.f, at->y + 4.f}, IM_COL32(120, 255, 140, 255));
 			draw->AddText({at->x + 6.f, at->y - 7.f}, IM_COL32(120, 255, 140, 255), socket.name.c_str());

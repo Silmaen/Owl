@@ -336,6 +336,20 @@ auto parameterValueField(const char* iId, const MaterialParameterType iType, std
 	return false;
 }
 
+auto nodeErrors(const std::vector<renderer::MaterialGraphDiagnostic>& iDiagnostics)
+		-> std::map<core::UUID, std::string> {
+	std::map<core::UUID, std::string> errors;
+	for (const auto& diagnostic: iDiagnostics) {
+		if (diagnostic.node == core::UUID{0})
+			continue;
+		auto& text = errors[diagnostic.node];
+		text += text.empty() ? diagnostic.message : "\n" + diagnostic.message;
+	}
+	return errors;
+}
+
+constexpr std::array g_parameterTypeNames{"Float", "Vector", "Color", "Texture"};
+
 }// namespace
 
 auto MaterialDocument::setScope(const std::string& iFunction) -> bool {
@@ -434,13 +448,7 @@ void MaterialDocument::rebuildCanvas() {
 	const auto* links = commands::getMaterialScopeLinks(graph, m_scope);
 	if (nodes == nullptr || links == nullptr)
 		return;
-	std::map<core::UUID, std::string> errors;
-	for (const auto& diagnostic: m_program.diagnostics) {
-		if (diagnostic.node == core::UUID{0})
-			continue;
-		auto& text = errors[diagnostic.node];
-		text += text.empty() ? diagnostic.message : "\n" + diagnostic.message;
-	}
+	const auto errors = nodeErrors(m_program.diagnostics);
 	for (const auto& node: *nodes) {
 		const auto* type = renderer::findMaterialNodeType(node.type);
 		const auto pins = renderer::getMaterialNodePins(graph, node, function);
@@ -707,6 +715,62 @@ void MaterialDocument::addPaletteNode(const std::string_view iEntry, const std::
 	}
 }
 
+namespace {
+
+void renderPaletteItem(const PaletteEntry& iEntry, const bool iPopup, std::optional<std::string>& ioClicked) {
+	ImGui::PushID(iEntry.entry.c_str());
+	const auto row = gui::widgets::treeRow(
+			"##entry", {.label = iEntry.label.c_str(),
+						.glyph = categoryGlyph(iEntry.category),
+						.glyphColor = gui::Theme::mix(categoryColor(iEntry.category), {1.f, 1.f, 1.f, 1.f}, 0.45f)});
+	if (row.clicked)
+		ioClicked = iEntry.entry;
+	if (!iPopup && ImGui::BeginDragDropSource()) {
+		ImGui::SetDragDropPayload(g_MaterialNodePayload, iEntry.entry.data(), iEntry.entry.size());
+		ImGui::Text("%s %s", categoryGlyph(iEntry.category), iEntry.label.c_str());
+		ImGui::EndDragDropSource();
+	}
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("%s\n%s", iEntry.label.c_str(), iEntry.description.c_str());
+	if (row.open)
+		gui::widgets::endTreeRow();
+	ImGui::PopID();
+}
+
+void renderFilteredPalette(const std::vector<PaletteEntry>& iEntries, const std::string& iFilter, const bool iPopup,
+						   std::optional<std::string>& ioClicked) {
+	for (const auto& entry: iEntries)
+		if (gui::widgets::matchesFilter(entry.label, iFilter) ||
+			gui::widgets::matchesFilter(entry.description, iFilter) ||
+			gui::widgets::matchesFilter(entry.category, iFilter))
+			renderPaletteItem(entry, iPopup, ioClicked);
+}
+
+void renderCategorizedPalette(const std::vector<PaletteEntry>& iEntries, const bool iPopup,
+							  std::optional<std::string>& ioClicked) {
+	std::vector<std::string> categories;
+	for (const auto& entry: iEntries)
+		if (!std::ranges::contains(categories, entry.category))
+			categories.push_back(entry.category);
+	for (const auto& category: categories) {
+		ImGui::PushID(category.c_str());
+		const auto row = gui::widgets::treeRow("##category", {.label = category.c_str(),
+															  .glyph = categoryGlyph(category),
+															  .glyphColor = categoryColor(category),
+															  .hasChildren = true,
+															  .defaultOpen = iPopup});
+		if (row.open) {
+			for (const auto& entry: iEntries)
+				if (entry.category == category)
+					renderPaletteItem(entry, iPopup, ioClicked);
+			gui::widgets::endTreeRow();
+		}
+		ImGui::PopID();
+	}
+}
+
+}// namespace
+
 void MaterialDocument::renderPalette(const std::array<float, 2> iPosition, const bool iPopup) {
 	if (!isGraph())
 		return;
@@ -716,52 +780,10 @@ void MaterialDocument::renderPalette(const std::array<float, 2> iPosition, const
 											"Search nodes");
 	const auto entries = paletteEntries(*m_asset.graph, m_scope);
 	std::optional<std::string> clicked;
-	const auto item = [&](const PaletteEntry& iEntry) -> void {
-		ImGui::PushID(iEntry.entry.c_str());
-		const auto row = gui::widgets::treeRow("##entry", {.label = iEntry.label.c_str(),
-														   .glyph = categoryGlyph(iEntry.category),
-														   .glyphColor = gui::Theme::mix(categoryColor(iEntry.category),
-																						 {1.f, 1.f, 1.f, 1.f}, 0.45f)});
-		if (row.clicked)
-			clicked = iEntry.entry;
-		if (!iPopup && ImGui::BeginDragDropSource()) {
-			ImGui::SetDragDropPayload(g_MaterialNodePayload, iEntry.entry.data(), iEntry.entry.size());
-			ImGui::Text("%s %s", categoryGlyph(iEntry.category), iEntry.label.c_str());
-			ImGui::EndDragDropSource();
-		}
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("%s\n%s", iEntry.label.c_str(), iEntry.description.c_str());
-		if (row.open)
-			gui::widgets::endTreeRow();
-		ImGui::PopID();
-	};
-	if (!m_paletteFilter.empty()) {
-		for (const auto& entry: entries)
-			if (gui::widgets::matchesFilter(entry.label, m_paletteFilter) ||
-				gui::widgets::matchesFilter(entry.description, m_paletteFilter) ||
-				gui::widgets::matchesFilter(entry.category, m_paletteFilter))
-				item(entry);
-	} else {
-		std::vector<std::string> categories;
-		for (const auto& entry: entries)
-			if (!std::ranges::contains(categories, entry.category))
-				categories.push_back(entry.category);
-		for (const auto& category: categories) {
-			ImGui::PushID(category.c_str());
-			const auto row = gui::widgets::treeRow("##category", {.label = category.c_str(),
-																  .glyph = categoryGlyph(category),
-																  .glyphColor = categoryColor(category),
-																  .hasChildren = true,
-																  .defaultOpen = iPopup});
-			if (row.open) {
-				for (const auto& entry: entries)
-					if (entry.category == category)
-						item(entry);
-				gui::widgets::endTreeRow();
-			}
-			ImGui::PopID();
-		}
-	}
+	if (!m_paletteFilter.empty())
+		renderFilteredPalette(entries, m_paletteFilter, iPopup, clicked);
+	else
+		renderCategorizedPalette(entries, iPopup, clicked);
 	if (clicked.has_value()) {
 		addPaletteNode(*clicked, iPosition);
 		if (iPopup)
@@ -896,6 +918,51 @@ void MaterialDocument::renderPropertiesPanel() {
 	renderNodeInspector();
 }
 
+void MaterialDocument::renderParameter(const size_t iIndex, const renderer::MaterialGraphParameter& iParameter) {
+	ImGui::PushID(static_cast<int>(iIndex));
+	const auto section = gui::widgets::sectionHeader(iParameter.name.c_str(), gui::icon::slidersHorizontal, true);
+	if (ImGui::BeginDragDropSource()) {
+		const auto payload =
+				std::format("{}|{}", iParameter.type == MaterialParameterType::Texture ? "texture.sample" : "param.get",
+							iParameter.name);
+		ImGui::SetDragDropPayload(g_MaterialNodePayload, payload.data(), payload.size());
+		ImGui::Text("%s %s", gui::icon::slidersHorizontal, iParameter.name.c_str());
+		ImGui::EndDragDropSource();
+	}
+	if (section.menuClicked)
+		ImGui::OpenPopup("##parameterMenu");
+	if (ImGui::BeginPopup("##parameterMenu")) {
+		gui::widgets::menuHeader(iParameter.name.c_str(), "Parameter");
+		if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
+			std::ignore = runCommand("material.remove_parameter", {{"name", iParameter.name}});
+		ImGui::EndPopup();
+	}
+	if (section.open) {
+		if (gui::widgets::beginProperties("##parameter")) {
+			auto name = iParameter.name;
+			gui::widgets::propertyLabel("Name", "Slang name of the parameter; its nodes follow a rename.");
+			if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && name != iParameter.name)
+				std::ignore = runCommand("material.set_parameter", {{"name", iParameter.name}, {"new_name", name}});
+			std::ignore = gui::widgets::propertyReset(false);
+			gui::widgets::propertyLabel("Type", "Kind of value; a change resets the default.");
+			if (const auto picked = enumCombo("##type", g_parameterTypeNames, static_cast<size_t>(iParameter.type)))
+				std::ignore =
+						runCommand("material.set_parameter",
+								   {{"name", iParameter.name}, {"type", std::string{g_parameterTypeNames[*picked]}}});
+			std::ignore = gui::widgets::propertyReset(false);
+			auto value = iParameter.defaultValue;
+			gui::widgets::propertyLabel("Default", "Value of the material; a child material overrides it.");
+			if (parameterValueField("##default", iParameter.type, value))
+				std::ignore = runCommand("material.set_parameter",
+										 {{"name", iParameter.name}, {"default", value}, {"merge", isDragging()}});
+			std::ignore = gui::widgets::propertyReset(false);
+			gui::widgets::endProperties();
+		}
+		gui::widgets::endSection();
+	}
+	ImGui::PopID();
+}
+
 void MaterialDocument::renderGraphParameters() {
 	const auto& parameters = m_asset.graph->parameters;
 	size_t numbers = 0;
@@ -903,51 +970,7 @@ void MaterialDocument::renderGraphParameters() {
 	for (const auto& parameter: parameters) ++(parameter.type == MaterialParameterType::Texture ? textures : numbers);
 	ImGui::TextDisabled("%zu / %zu numbers, %zu / %zu textures", numbers, renderer::g_materialGraphValueCount, textures,
 						renderer::g_materialGraphTextureCount);
-	static constexpr std::array g_typeNames{"Float", "Vector", "Color", "Texture"};
-	for (size_t index = 0; index < parameters.size(); ++index) {
-		const auto parameter = parameters[index];
-		ImGui::PushID(static_cast<int>(index));
-		const auto section = gui::widgets::sectionHeader(parameter.name.c_str(), gui::icon::slidersHorizontal, true);
-		if (ImGui::BeginDragDropSource()) {
-			const auto payload = std::format(
-					"{}|{}", parameter.type == MaterialParameterType::Texture ? "texture.sample" : "param.get",
-					parameter.name);
-			ImGui::SetDragDropPayload(g_MaterialNodePayload, payload.data(), payload.size());
-			ImGui::Text("%s %s", gui::icon::slidersHorizontal, parameter.name.c_str());
-			ImGui::EndDragDropSource();
-		}
-		if (section.menuClicked)
-			ImGui::OpenPopup("##parameterMenu");
-		if (ImGui::BeginPopup("##parameterMenu")) {
-			gui::widgets::menuHeader(parameter.name.c_str(), "Parameter");
-			if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
-				std::ignore = runCommand("material.remove_parameter", {{"name", parameter.name}});
-			ImGui::EndPopup();
-		}
-		if (section.open) {
-			if (gui::widgets::beginProperties("##parameter")) {
-				auto name = parameter.name;
-				gui::widgets::propertyLabel("Name", "Slang name of the parameter; its nodes follow a rename.");
-				if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && name != parameter.name)
-					std::ignore = runCommand("material.set_parameter", {{"name", parameter.name}, {"new_name", name}});
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::propertyLabel("Type", "Kind of value; a change resets the default.");
-				if (const auto picked = enumCombo("##type", g_typeNames, static_cast<size_t>(parameter.type)))
-					std::ignore = runCommand("material.set_parameter",
-											 {{"name", parameter.name}, {"type", std::string{g_typeNames[*picked]}}});
-				std::ignore = gui::widgets::propertyReset(false);
-				auto value = parameter.defaultValue;
-				gui::widgets::propertyLabel("Default", "Value of the material; a child material overrides it.");
-				if (parameterValueField("##default", parameter.type, value))
-					std::ignore = runCommand("material.set_parameter",
-											 {{"name", parameter.name}, {"default", value}, {"merge", isDragging()}});
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::endProperties();
-			}
-			gui::widgets::endSection();
-		}
-		ImGui::PopID();
-	}
+	for (size_t index = 0; index < parameters.size(); ++index) { renderParameter(index, parameters[index]); }
 	if (parameters.empty())
 		std::ignore =
 				gui::widgets::emptyState(gui::icon::slidersHorizontal, "No parameter",
@@ -961,11 +984,11 @@ void MaterialDocument::renderGraphParameters() {
 		ImGui::OpenPopup("##addParameterMenu");
 	if (ImGui::BeginPopup("##addParameterMenu")) {
 		for (const auto type: g_parameterTypes)
-			if (gui::widgets::menuItem({.label = g_typeNames[static_cast<size_t>(type)]}))
+			if (gui::widgets::menuItem({.label = g_parameterTypeNames[static_cast<size_t>(type)]}))
 				std::ignore =
 						runCommand("material.add_parameter",
 								   {{"name", std::string{type == MaterialParameterType::Texture ? "map" : "value"}},
-									{"type", std::string{g_typeNames[static_cast<size_t>(type)]}}});
+									{"type", std::string{g_parameterTypeNames[static_cast<size_t>(type)]}}});
 		ImGui::EndPopup();
 	}
 }
@@ -1017,67 +1040,68 @@ auto MaterialDocument::renderPins(const char* iTitle, const std::vector<Material
 	return result;
 }
 
+void MaterialDocument::renderCustomNode(const size_t iIndex, const renderer::MaterialCustomNode& iCustom) {
+	ImGui::PushID(static_cast<int>(iIndex));
+	const auto section = gui::widgets::sectionHeader(
+			iCustom.title.empty() ? iCustom.name.c_str() : iCustom.title.c_str(), gui::icon::code, true, false);
+	if (ImGui::BeginDragDropSource()) {
+		const auto payload = std::format("custom|{}", iCustom.name);
+		ImGui::SetDragDropPayload(g_MaterialNodePayload, payload.data(), payload.size());
+		ImGui::Text("%s %s", gui::icon::code, iCustom.name.c_str());
+		ImGui::EndDragDropSource();
+	}
+	if (section.menuClicked)
+		ImGui::OpenPopup("##customMenu");
+	if (ImGui::BeginPopup("##customMenu")) {
+		gui::widgets::menuHeader(iCustom.name.c_str(), "Custom Node");
+		if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
+			std::ignore = runCommand("material.remove_custom_node", {{"name", iCustom.name}});
+		ImGui::EndPopup();
+	}
+	if (section.open) {
+		if (gui::widgets::beginProperties("##custom")) {
+			auto name = iCustom.name;
+			gui::widgets::propertyLabel("Name", "Slang name of the node; its nodes follow a rename.");
+			if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && name != iCustom.name)
+				std::ignore = runCommand("material.set_custom_node", {{"name", iCustom.name}, {"new_name", name}});
+			std::ignore = gui::widgets::propertyReset(false);
+			auto title = iCustom.title;
+			gui::widgets::propertyLabel("Title", "Title shown on the node.");
+			if (ImGui::InputText("##title", &title))
+				std::ignore = runCommand("material.set_custom_node",
+										 {{"name", iCustom.name}, {"title", title}, {"merge", true}});
+			std::ignore = gui::widgets::propertyReset(false);
+			gui::widgets::endProperties();
+		}
+		ImGui::PushID("inputs");
+		if (const auto inputs = renderPins("Inputs", iCustom.inputs, "value"); inputs.has_value())
+			std::ignore = runCommand("material.set_custom_node",
+									 {{"name", iCustom.name}, {"inputs", commands::formatMaterialPins(*inputs)}});
+		ImGui::PopID();
+		ImGui::PushID("outputs");
+		if (const auto outputs = renderPins("Outputs", iCustom.outputs, "result"); outputs.has_value())
+			std::ignore = runCommand("material.set_custom_node",
+									 {{"name", iCustom.name}, {"outputs", commands::formatMaterialPins(*outputs)}});
+		ImGui::PopID();
+		if (gui::widgets::subHeader("Slang", true)) {
+			auto code = iCustom.code;
+			gui::UiLayer::pushTextStyle(gui::TextStyle::Code);
+			if (ImGui::InputTextMultiline("##code", &code,
+										  {ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight() * 10.f},
+										  ImGuiInputTextFlags_AllowTabInput))
+				std::ignore = runCommand("material.set_custom_node",
+										 {{"name", iCustom.name}, {"code", code}, {"merge", true}});
+			gui::UiLayer::popTextStyle();
+			ImGui::TextDisabled("The inputs are variables of the body; assign every output.");
+		}
+		gui::widgets::endSection();
+	}
+	ImGui::PopID();
+}
+
 void MaterialDocument::renderCustomNodes() {
 	const auto customs = m_asset.graph->customNodes;
-	for (size_t index = 0; index < customs.size(); ++index) {
-		const auto& custom = customs[index];
-		ImGui::PushID(static_cast<int>(index));
-		const auto section = gui::widgets::sectionHeader(
-				custom.title.empty() ? custom.name.c_str() : custom.title.c_str(), gui::icon::code, true, false);
-		if (ImGui::BeginDragDropSource()) {
-			const auto payload = std::format("custom|{}", custom.name);
-			ImGui::SetDragDropPayload(g_MaterialNodePayload, payload.data(), payload.size());
-			ImGui::Text("%s %s", gui::icon::code, custom.name.c_str());
-			ImGui::EndDragDropSource();
-		}
-		if (section.menuClicked)
-			ImGui::OpenPopup("##customMenu");
-		if (ImGui::BeginPopup("##customMenu")) {
-			gui::widgets::menuHeader(custom.name.c_str(), "Custom Node");
-			if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
-				std::ignore = runCommand("material.remove_custom_node", {{"name", custom.name}});
-			ImGui::EndPopup();
-		}
-		if (section.open) {
-			if (gui::widgets::beginProperties("##custom")) {
-				auto name = custom.name;
-				gui::widgets::propertyLabel("Name", "Slang name of the node; its nodes follow a rename.");
-				if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && name != custom.name)
-					std::ignore = runCommand("material.set_custom_node", {{"name", custom.name}, {"new_name", name}});
-				std::ignore = gui::widgets::propertyReset(false);
-				auto title = custom.title;
-				gui::widgets::propertyLabel("Title", "Title shown on the node.");
-				if (ImGui::InputText("##title", &title))
-					std::ignore = runCommand("material.set_custom_node",
-											 {{"name", custom.name}, {"title", title}, {"merge", true}});
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::endProperties();
-			}
-			ImGui::PushID("inputs");
-			if (const auto inputs = renderPins("Inputs", custom.inputs, "value"); inputs.has_value())
-				std::ignore = runCommand("material.set_custom_node",
-										 {{"name", custom.name}, {"inputs", commands::formatMaterialPins(*inputs)}});
-			ImGui::PopID();
-			ImGui::PushID("outputs");
-			if (const auto outputs = renderPins("Outputs", custom.outputs, "result"); outputs.has_value())
-				std::ignore = runCommand("material.set_custom_node",
-										 {{"name", custom.name}, {"outputs", commands::formatMaterialPins(*outputs)}});
-			ImGui::PopID();
-			if (gui::widgets::subHeader("Slang", true)) {
-				auto code = custom.code;
-				gui::UiLayer::pushTextStyle(gui::TextStyle::Code);
-				if (ImGui::InputTextMultiline("##code", &code,
-											  {ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight() * 10.f},
-											  ImGuiInputTextFlags_AllowTabInput))
-					std::ignore = runCommand("material.set_custom_node",
-											 {{"name", custom.name}, {"code", code}, {"merge", true}});
-				gui::UiLayer::popTextStyle();
-				ImGui::TextDisabled("The inputs are variables of the body; assign every output.");
-			}
-			gui::widgets::endSection();
-		}
-		ImGui::PopID();
-	}
+	for (size_t index = 0; index < customs.size(); ++index) { renderCustomNode(index, customs[index]); }
 	if (customs.empty())
 		std::ignore = gui::widgets::emptyState(gui::icon::code, "No custom node",
 											   "A custom node runs Slang you write, with the pins you give it.");
@@ -1090,61 +1114,61 @@ void MaterialDocument::renderCustomNodes() {
 		std::ignore = runCommand("material.add_custom_node", {});
 }
 
+void MaterialDocument::renderFunction(const size_t iIndex, const renderer::MaterialFunction& iFunction) {
+	ImGui::PushID(static_cast<int>(iIndex));
+	const auto section = gui::widgets::sectionHeader(iFunction.name.c_str(), gui::icon::squareFunction, true, false);
+	if (ImGui::BeginDragDropSource()) {
+		const auto payload = std::format("iFunction.call|{}", iFunction.name);
+		ImGui::SetDragDropPayload(g_MaterialNodePayload, payload.data(), payload.size());
+		ImGui::Text("%s %s", gui::icon::squareFunction, iFunction.name.c_str());
+		ImGui::EndDragDropSource();
+	}
+	if (section.menuClicked)
+		ImGui::OpenPopup("##functionMenu");
+	if (ImGui::BeginPopup("##functionMenu")) {
+		gui::widgets::menuHeader(iFunction.name.c_str(), "Function");
+		if (gui::widgets::menuItem({.glyph = gui::icon::workflow, .label = "Edit Body"}))
+			std::ignore = setScope(iFunction.name);
+		if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
+			std::ignore = runCommand("material.remove_function", {{"name", iFunction.name}});
+		ImGui::EndPopup();
+	}
+	if (section.open) {
+		if (gui::widgets::beginProperties("##function")) {
+			auto name = iFunction.name;
+			gui::widgets::propertyLabel("Name", "Slang name of the function; its calls follow a rename.");
+			if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && name != iFunction.name) {
+				const bool shown = m_scope == iFunction.name;
+				if (runCommand("material.set_function", {{"name", iFunction.name}, {"new_name", name}}) && shown)
+					std::ignore = setScope(name);
+			}
+			std::ignore = gui::widgets::propertyReset(false);
+			gui::widgets::endProperties();
+		}
+		ImGui::PushID("inputs");
+		if (const auto inputs = renderPins("Inputs", iFunction.inputs, "value"); inputs.has_value())
+			std::ignore = runCommand("material.set_function",
+									 {{"name", iFunction.name}, {"inputs", commands::formatMaterialPins(*inputs)}});
+		ImGui::PopID();
+		ImGui::PushID("outputs");
+		if (const auto outputs = renderPins("Outputs", iFunction.outputs, "result"); outputs.has_value())
+			std::ignore = runCommand("material.set_function",
+									 {{"name", iFunction.name}, {"outputs", commands::formatMaterialPins(*outputs)}});
+		ImGui::PopID();
+		if (gui::widgets::button("##editBody", {.glyph = gui::icon::workflow,
+												.label = m_scope == iFunction.name ? "Body Shown" : "Edit Body",
+												.tooltip = "Edit Body",
+												.description = "Show the nodes of the function on the canvas.",
+												.disabled = m_scope == iFunction.name}))
+			std::ignore = setScope(iFunction.name);
+		gui::widgets::endSection();
+	}
+	ImGui::PopID();
+}
+
 void MaterialDocument::renderFunctions() {
 	const auto functions = m_asset.graph->functions;
-	for (size_t index = 0; index < functions.size(); ++index) {
-		const auto& function = functions[index];
-		ImGui::PushID(static_cast<int>(index));
-		const auto section = gui::widgets::sectionHeader(function.name.c_str(), gui::icon::squareFunction, true, false);
-		if (ImGui::BeginDragDropSource()) {
-			const auto payload = std::format("function.call|{}", function.name);
-			ImGui::SetDragDropPayload(g_MaterialNodePayload, payload.data(), payload.size());
-			ImGui::Text("%s %s", gui::icon::squareFunction, function.name.c_str());
-			ImGui::EndDragDropSource();
-		}
-		if (section.menuClicked)
-			ImGui::OpenPopup("##functionMenu");
-		if (ImGui::BeginPopup("##functionMenu")) {
-			gui::widgets::menuHeader(function.name.c_str(), "Function");
-			if (gui::widgets::menuItem({.glyph = gui::icon::workflow, .label = "Edit Body"}))
-				std::ignore = setScope(function.name);
-			if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Remove", .danger = true}))
-				std::ignore = runCommand("material.remove_function", {{"name", function.name}});
-			ImGui::EndPopup();
-		}
-		if (section.open) {
-			if (gui::widgets::beginProperties("##function")) {
-				auto name = function.name;
-				gui::widgets::propertyLabel("Name", "Slang name of the function; its calls follow a rename.");
-				if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && name != function.name) {
-					const bool shown = m_scope == function.name;
-					if (runCommand("material.set_function", {{"name", function.name}, {"new_name", name}}) && shown)
-						std::ignore = setScope(name);
-				}
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::endProperties();
-			}
-			ImGui::PushID("inputs");
-			if (const auto inputs = renderPins("Inputs", function.inputs, "value"); inputs.has_value())
-				std::ignore = runCommand("material.set_function",
-										 {{"name", function.name}, {"inputs", commands::formatMaterialPins(*inputs)}});
-			ImGui::PopID();
-			ImGui::PushID("outputs");
-			if (const auto outputs = renderPins("Outputs", function.outputs, "result"); outputs.has_value())
-				std::ignore =
-						runCommand("material.set_function",
-								   {{"name", function.name}, {"outputs", commands::formatMaterialPins(*outputs)}});
-			ImGui::PopID();
-			if (gui::widgets::button("##editBody", {.glyph = gui::icon::workflow,
-													.label = m_scope == function.name ? "Body Shown" : "Edit Body",
-													.tooltip = "Edit Body",
-													.description = "Show the nodes of the function on the canvas.",
-													.disabled = m_scope == function.name}))
-				std::ignore = setScope(function.name);
-			gui::widgets::endSection();
-		}
-		ImGui::PopID();
-	}
+	for (size_t index = 0; index < functions.size(); ++index) { renderFunction(index, functions[index]); }
 	if (functions.empty())
 		std::ignore = gui::widgets::emptyState(gui::icon::squareFunction, "No function",
 											   "A function is a sub-graph used as one node, in this graph only.");
@@ -1247,6 +1271,27 @@ void MaterialDocument::setNodeValue(const core::UUID iNode, const std::string& i
 	std::ignore = runCommand("material.set_node_value", scoped(std::move(args), m_scope));
 }
 
+namespace {
+
+auto settingNames(const MaterialGraph& iGraph, const std::string& iSetting, const std::string& iScope)
+		-> std::vector<std::string> {
+	std::vector<std::string> names;
+	if (iSetting == "parameter" || iSetting == "texture") {
+		for (const auto& parameter: iGraph.parameters)
+			if ((parameter.type == MaterialParameterType::Texture) == (iSetting == "texture"))
+				names.push_back(parameter.name);
+	} else if (iSetting == "custom") {
+		for (const auto& custom: iGraph.customNodes) names.push_back(custom.name);
+	} else if (iSetting == "function") {
+		for (const auto& candidate: iGraph.functions)
+			if (candidate.name != iScope)
+				names.push_back(candidate.name);
+	}
+	return names;
+}
+
+}// namespace
+
 void MaterialDocument::renderNodeSetting(const MaterialGraphNode& iNode,
 										 const renderer::MaterialSettingSpec& iSetting) {
 	const auto& node = iNode;
@@ -1292,18 +1337,7 @@ void MaterialDocument::renderNodeSetting(const MaterialGraphNode& iNode,
 			break;
 		case MaterialValueType::Name:
 			{
-				std::vector<std::string> names;
-				if (setting.name == "parameter" || setting.name == "texture") {
-					for (const auto& parameter: graph.parameters)
-						if ((parameter.type == MaterialParameterType::Texture) == (setting.name == "texture"))
-							names.push_back(parameter.name);
-				} else if (setting.name == "custom") {
-					for (const auto& custom: graph.customNodes) names.push_back(custom.name);
-				} else if (setting.name == "function") {
-					for (const auto& candidate: graph.functions)
-						if (candidate.name != m_scope)
-							names.push_back(candidate.name);
-				}
+				const auto names = settingNames(graph, setting.name, m_scope);
 				if (gui::widgets::beginCombo("##value", value.empty() ? "(none)" : value.c_str())) {
 					for (const auto& name: names)
 						if (ImGui::Selectable(name.c_str(), name == value))

@@ -50,10 +50,6 @@ public:
 	 */
 	HudThemeDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~HudThemeDocument() override;
 
 	/**

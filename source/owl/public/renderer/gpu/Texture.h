@@ -109,36 +109,14 @@ class OWL_API Texture {
 public:
 	Texture() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Texture(const Texture&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Texture(Texture&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const Texture&) -> Texture& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(Texture&&) -> Texture& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Texture();
 
 	/**
@@ -486,16 +464,8 @@ public:
 	/// Number of faces of a cube.
 	static constexpr uint32_t g_faceCount = 6;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	TextureCube(const TextureCube&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	TextureCube(TextureCube&&) = default;
 
 	/**
@@ -512,10 +482,6 @@ public:
 	 */
 	auto operator=(TextureCube&&) -> TextureCube& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TextureCube() override;
 
 	/**

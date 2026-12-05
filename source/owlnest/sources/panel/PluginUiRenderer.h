@@ -28,16 +28,8 @@ namespace owl::nest::panel {
  */
 class PluginUiRenderer final : public session::PluginUi {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	PluginUiRenderer() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PluginUiRenderer() override;
 
 	PluginUiRenderer(const PluginUiRenderer&) = default;

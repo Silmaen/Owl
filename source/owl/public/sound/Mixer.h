@@ -141,10 +141,6 @@ public:
 
 	auto operator=(Mixer&&) -> Mixer& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Mixer();
 
 	/**

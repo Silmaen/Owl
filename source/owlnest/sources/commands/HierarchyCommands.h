@@ -41,10 +41,6 @@ public:
 	 */
 	ReparentCommand(const scene::Entity& iChild, core::UUID iNewParentUuid, const scene::Scene& iScene);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ReparentCommand() override;
 
 	/**
@@ -104,10 +100,6 @@ public:
 	 */
 	UnparentCommand(const scene::Entity& iChild, const scene::Scene& iScene);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~UnparentCommand() override;
 
 	/**
@@ -168,10 +160,6 @@ public:
 	 */
 	SocketCommand(const scene::Entity& iEntity, core::UUID iOwnerUuid, std::string iSocket, const scene::Scene& iScene);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SocketCommand() override;
 
 	/**

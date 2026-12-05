@@ -64,10 +64,6 @@ public:
 
 	auto operator=(Renderer&&) -> Renderer& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Renderer() = default;
 
 	/**

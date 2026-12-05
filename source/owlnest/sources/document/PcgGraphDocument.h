@@ -90,10 +90,6 @@ public:
 	 */
 	PcgGraphDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PcgGraphDocument() override;
 
 	/**

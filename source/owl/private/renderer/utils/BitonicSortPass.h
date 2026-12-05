@@ -59,10 +59,6 @@ public:
 
 	auto operator=(BitonicSortPass&&) -> BitonicSortPass& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~BitonicSortPass() = default;
 
 	/**

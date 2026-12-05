@@ -36,6 +36,7 @@
 #include <script/visual/VisualScript.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -673,49 +674,117 @@ void ContentBrowser::openEntry(const std::filesystem::directory_entry& iEntry) {
 	if (iEntry.is_directory()) {
 		m_currentPath /= path.filename();
 		m_searchFilter.clear();
-	} else if ((path.extension() == ".owl" || path.extension() == ".owlhud" || path.extension() == ".owlprefab") &&
-			   m_sceneOpenCallback) {
-		m_sceneOpenCallback(path);
-	} else if ((path.extension() == ".owlflow" || path.extension() == ".owlvs" || path.extension() == ".owlpcg" ||
-				path.extension() == ".owlbt") &&
-			   m_nodeGraphOpenCallback) {
-		m_nodeGraphOpenCallback(path);
-	} else if (path.extension() == ".owlanim" && m_animationOpenCallback) {
-		m_animationOpenCallback(path);
-	} else if (path.extension() == ".owltilemap" && m_tilemapOpenCallback) {
-		m_tilemapOpenCallback(path);
-	} else if (path.extension() == ".owltileset" && m_tilesetOpenCallback) {
-		m_tilesetOpenCallback(path);
-	} else if ((path.extension() == ".ttf" || path.extension() == ".otf" || path.extension() == ".owlfont") &&
-			   m_fontOpenCallback) {
-		m_fontOpenCallback(path);
-	} else if (classifyAsset(path) == AssetKind::Image && m_imageOpenCallback) {
-		m_imageOpenCallback(path);
-	} else if (path.filename() == input::ActionMap::fileName && m_actionMapOpenCallback) {
-		m_actionMapOpenCallback(path);
-	} else if (path.extension() == ".owlmat" && m_materialOpenCallback) {
-		m_materialOpenCallback(path);
-	} else if ((path.extension() == ".owlsound" || classifyAsset(path) == AssetKind::Audio) && m_soundOpenCallback) {
-		m_soundOpenCallback(path);
-	} else if (path.extension() == ".owltable" && m_dataTableOpenCallback) {
-		m_dataTableOpenCallback(path);
-	} else if (path.extension() == ".owlhudtheme" && m_hudThemeOpenCallback) {
-		m_hudThemeOpenCallback(path);
-	} else if (path.extension() == ".owldlg" && m_dialogueOpenCallback) {
-		m_dialogueOpenCallback(path);
-	} else if (path.extension() == ".owlseq" && m_sequenceOpenCallback) {
-		m_sequenceOpenCallback(path);
-	} else if (path.filename() == data::localisation::Localisation::fileName && m_localisationOpenCallback) {
-		m_localisationOpenCallback(path);
-	} else if (path.extension() == ".owlmacro" && m_macroRunCallback) {
-		m_macroRunCallback(path);
-	} else if (path.extension() == ".owlreplay" && m_replayPlayCallback) {
-		m_replayPlayCallback(path);
-	} else if (classifyAsset(path) == AssetKind::Mesh && m_meshPlaceCallback) {
-		m_meshPlaceCallback(path);
-	} else if (m_codeOpenCallback && classifyAsset(path) == AssetKind::Code) {
-		m_codeOpenCallback(path);
+		return;
 	}
+	using Callback = std::function<void(const std::filesystem::path&)>;
+	struct Route {
+		bool matches;
+		const Callback& callback;
+	};
+	const auto extension = path.extension();
+	const auto filename = path.filename();
+	const auto kind = classifyAsset(path);
+	const auto hasExtension = [&extension](const std::initializer_list<const char*> iExtensions) -> bool {
+		return std::ranges::any_of(iExtensions,
+								   [&extension](const char* iExtension) -> bool { return extension == iExtension; });
+	};
+	const std::array<Route, 19> routes{{
+			{hasExtension({".owl", ".owlhud", ".owlprefab"}), m_sceneOpenCallback},
+			{hasExtension({".owlflow", ".owlvs", ".owlpcg", ".owlbt"}), m_nodeGraphOpenCallback},
+			{hasExtension({".owlanim"}), m_animationOpenCallback},
+			{hasExtension({".owltilemap"}), m_tilemapOpenCallback},
+			{hasExtension({".owltileset"}), m_tilesetOpenCallback},
+			{hasExtension({".ttf", ".otf", ".owlfont"}), m_fontOpenCallback},
+			{kind == AssetKind::Image, m_imageOpenCallback},
+			{filename == input::ActionMap::fileName, m_actionMapOpenCallback},
+			{hasExtension({".owlmat"}), m_materialOpenCallback},
+			{hasExtension({".owlsound"}) || kind == AssetKind::Audio, m_soundOpenCallback},
+			{hasExtension({".owltable"}), m_dataTableOpenCallback},
+			{hasExtension({".owlhudtheme"}), m_hudThemeOpenCallback},
+			{hasExtension({".owldlg"}), m_dialogueOpenCallback},
+			{hasExtension({".owlseq"}), m_sequenceOpenCallback},
+			{filename == data::localisation::Localisation::fileName, m_localisationOpenCallback},
+			{hasExtension({".owlmacro"}), m_macroRunCallback},
+			{hasExtension({".owlreplay"}), m_replayPlayCallback},
+			{kind == AssetKind::Mesh, m_meshPlaceCallback},
+			{kind == AssetKind::Code, m_codeOpenCallback},
+	}};
+	for (const auto& route: routes) {
+		if (route.matches && route.callback) {
+			route.callback(path);
+			return;
+		}
+	}
+}
+
+void ContentBrowser::renderTile(const std::filesystem::directory_entry& iEntry, const float iTileWidth,
+								const float iTileHeight, ImDrawList* ioDraw, bool& ioOpenContextMenu) {
+	const auto& path = iEntry.path();
+	const auto relativePath = relative(path, m_currentRootPath);
+	const std::string name = path.filename().string();
+	ImGui::PushID(name.c_str());
+	const bool clicked = ImGui::InvisibleButton("##tile", {iTileWidth, iTileHeight});
+	const bool hovered = ImGui::IsItemHovered();
+	const auto min = ImGui::GetItemRectMin();
+	const ImVec2 max{min.x + iTileWidth, min.y + iTileHeight};
+	const bool selected = path == m_selectedPath;
+	if (clicked)
+		m_selectedPath = path;
+	if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+		m_selectedPath = path;
+		m_renaming = false;
+		ioOpenContextMenu = true;
+	}
+	if (ImGui::BeginDragDropSource()) {
+		ImGui::SetDragDropPayload("CONTENT_BROWSER_ITEM", relativePath.string().c_str(),
+								  relativePath.string().size() + 1);
+		gui::widgets::dragPreview(iEntry.is_directory() ? gui::icon::folder : gui::icon::file, name.c_str(),
+								  describeKind(path, iEntry.is_directory()).label);
+		ImGui::EndDragDropSource();
+	}
+	if (iEntry.is_directory() && ImGui::BeginDragDropTarget()) {
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM")) {
+			const std::filesystem::path sourcePath = m_currentRootPath / static_cast<const char*>(payload->Data);
+			if (exists(sourcePath) && sourcePath != path)
+				moveItem(sourcePath, path);
+		}
+		ImGui::EndDragDropTarget();
+	}
+	if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		openEntry(iEntry);
+
+	drawTile(ioDraw, {.path = path,
+					  .name = name,
+					  .directory = iEntry.is_directory(),
+					  .preview = iEntry.is_directory() ? nullptr : m_previews.get(path),
+					  .min = min,
+					  .max = max,
+					  .width = iTileWidth,
+					  .height = iTileHeight,
+					  .thumbSize = m_tileSize,
+					  .list = m_listView,
+					  .hovered = hovered,
+					  .selected = selected});
+	const auto kind = describeKind(path, iEntry.is_directory());
+	gui::widgets::itemTooltip(name.c_str(), nullptr, kind.label);
+	ImGui::PopID();
+}
+
+void ContentBrowser::renderContentBackground(const size_t iShown, bool& ioOpenContextMenu) {
+	if (iShown == 0)
+		std::ignore = gui::widgets::emptyState(m_searchFilter.empty() ? gui::icon::folderOpen : gui::icon::search,
+											   m_searchFilter.empty() ? "This folder is empty" : "Nothing matches",
+											   m_searchFilter.empty()
+													   ? "Drop files from your file manager, or right-click to import."
+													   : "Check the spelling, or clear the search.");
+
+	if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+		m_selectedPath.clear();
+		m_renaming = false;
+		ioOpenContextMenu = true;
+	}
+	if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		m_selectedPath.clear();
 }
 
 void ContentBrowser::renderContent() {
@@ -734,7 +803,6 @@ void ContentBrowser::renderContent() {
 	auto* draw = ImGui::GetWindowDrawList();
 	for (const auto& directoryEntry: m_cachedEntries) {
 		const auto& path = directoryEntry.path();
-		const auto relativePath = relative(path, m_currentRootPath);
 		const std::string name = path.filename().string();
 		if (!gui::widgets::matchesFilter(name, m_searchFilter))
 			continue;
@@ -743,68 +811,10 @@ void ContentBrowser::renderContent() {
 		++shown;
 		if (column > 0)
 			ImGui::SameLine(0.f, spacing);
-		ImGui::PushID(name.c_str());
-		const bool clicked = ImGui::InvisibleButton("##tile", {tileWidth, tileHeight});
-		const bool hovered = ImGui::IsItemHovered();
-		const auto min = ImGui::GetItemRectMin();
-		const ImVec2 max{min.x + tileWidth, min.y + tileHeight};
-		const bool selected = path == m_selectedPath;
-		if (clicked)
-			m_selectedPath = path;
-		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-			m_selectedPath = path;
-			m_renaming = false;
-			openContextMenu = true;
-		}
-		if (ImGui::BeginDragDropSource()) {
-			ImGui::SetDragDropPayload("CONTENT_BROWSER_ITEM", relativePath.string().c_str(),
-									  relativePath.string().size() + 1);
-			gui::widgets::dragPreview(directoryEntry.is_directory() ? gui::icon::folder : gui::icon::file, name.c_str(),
-									  describeKind(path, directoryEntry.is_directory()).label);
-			ImGui::EndDragDropSource();
-		}
-		if (directoryEntry.is_directory() && ImGui::BeginDragDropTarget()) {
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM")) {
-				const std::filesystem::path sourcePath = m_currentRootPath / static_cast<const char*>(payload->Data);
-				if (exists(sourcePath) && sourcePath != path)
-					moveItem(sourcePath, path);
-			}
-			ImGui::EndDragDropTarget();
-		}
-		if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-			openEntry(directoryEntry);
-
-		drawTile(draw, {.path = path,
-						.name = name,
-						.directory = directoryEntry.is_directory(),
-						.preview = directoryEntry.is_directory() ? nullptr : m_previews.get(path),
-						.min = min,
-						.max = max,
-						.width = tileWidth,
-						.height = tileHeight,
-						.thumbSize = m_tileSize,
-						.list = m_listView,
-						.hovered = hovered,
-						.selected = selected});
-		const auto kind = describeKind(path, directoryEntry.is_directory());
-		gui::widgets::itemTooltip(name.c_str(), nullptr, kind.label);
-		ImGui::PopID();
+		renderTile(directoryEntry, tileWidth, tileHeight, draw, openContextMenu);
 		column = (column + 1) % columns;
 	}
-	if (shown == 0)
-		std::ignore = gui::widgets::emptyState(m_searchFilter.empty() ? gui::icon::folderOpen : gui::icon::search,
-											   m_searchFilter.empty() ? "This folder is empty" : "Nothing matches",
-											   m_searchFilter.empty()
-													   ? "Drop files from your file manager, or right-click to import."
-													   : "Check the spelling, or clear the search.");
-
-	if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-		m_selectedPath.clear();
-		m_renaming = false;
-		openContextMenu = true;
-	}
-	if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-		m_selectedPath.clear();
+	renderContentBackground(shown, openContextMenu);
 	ImGui::EndChild();
 	if (openContextMenu)
 		ImGui::OpenPopup("ContentBrowserContextMenu");
@@ -852,6 +862,37 @@ void ContentBrowser::renderCreateItems() {
 		importFolder();
 }
 
+void ContentBrowser::renderItemActions(const bool iIsDir) {
+	if (m_selectedPath.extension() == ".owlreplay" && m_codeOpenCallback &&
+		gui::widgets::menuItem({.glyph = gui::icon::fileCode2, .label = "Edit as Text"}))
+		m_codeOpenCallback(m_selectedPath);
+	if (m_selectedPath.extension() == ".owlmacro" && m_codeOpenCallback &&
+		gui::widgets::menuItem({.glyph = gui::icon::fileCode2, .label = "Edit as Text"}))
+		m_codeOpenCallback(m_selectedPath);
+	if (m_selectedPath.extension() == ".owlmacro" && m_macroExportCallback &&
+		gui::widgets::menuItem({.glyph = gui::icon::code, .label = "Export to Lua"}))
+		m_macroExportCallback(m_selectedPath);
+	if (m_selectedPath.extension() == ".lua" && m_editorScriptRunCallback &&
+		std::ranges::contains(m_selectedPath.parent_path(), std::filesystem::path{"editor"}) &&
+		gui::widgets::menuItem({.glyph = gui::icon::play, .label = "Run as Editor Script"}))
+		m_editorScriptRunCallback(m_selectedPath);
+	if (const auto importer = !iIsDir && m_pluginImporterLookup && m_pluginImportCallback
+									  ? m_pluginImporterLookup(m_selectedPath)
+									  : std::string{};
+		!importer.empty() &&
+		gui::widgets::menuItem({.glyph = gui::icon::puzzle, .label = std::format("Import: {}", importer).c_str()}))
+		m_pluginImportCallback(m_selectedPath);
+	if (const auto importer = iIsDir ? std::nullopt : data::assets::importerOf(m_selectedPath);
+		(importer == data::assets::Importer::Texture || importer == data::assets::Importer::Mesh) &&
+		m_importSettingsCallback &&
+		gui::widgets::menuItem({.glyph = gui::icon::slidersHorizontal, .label = "Import Settings"}))
+		m_importSettingsCallback(m_selectedPath);
+	if (data::assets::importerOf(m_selectedPath) || iIsDir) {
+		if (gui::widgets::menuItem({.glyph = gui::icon::package, .label = iIsDir ? "Cook Folder" : "Cook"}))
+			std::ignore = runCommand("asset.cook", {{"path", m_selectedPath.string()}});
+	}
+}
+
 void ContentBrowser::renderContextMenu() {
 	if (!ImGui::BeginPopup("ContentBrowserContextMenu"))
 		return;
@@ -873,34 +914,7 @@ void ContentBrowser::renderContextMenu() {
 		if (isMesh && m_meshPlaceCallback &&
 			gui::widgets::menuItem({.glyph = gui::icon::plus, .label = "Place in Scene"}))
 			m_meshPlaceCallback(m_selectedPath);
-		if (m_selectedPath.extension() == ".owlreplay" && m_codeOpenCallback &&
-			gui::widgets::menuItem({.glyph = gui::icon::fileCode2, .label = "Edit as Text"}))
-			m_codeOpenCallback(m_selectedPath);
-		if (m_selectedPath.extension() == ".owlmacro" && m_codeOpenCallback &&
-			gui::widgets::menuItem({.glyph = gui::icon::fileCode2, .label = "Edit as Text"}))
-			m_codeOpenCallback(m_selectedPath);
-		if (m_selectedPath.extension() == ".owlmacro" && m_macroExportCallback &&
-			gui::widgets::menuItem({.glyph = gui::icon::code, .label = "Export to Lua"}))
-			m_macroExportCallback(m_selectedPath);
-		if (m_selectedPath.extension() == ".lua" && m_editorScriptRunCallback &&
-			std::ranges::contains(m_selectedPath.parent_path(), std::filesystem::path{"editor"}) &&
-			gui::widgets::menuItem({.glyph = gui::icon::play, .label = "Run as Editor Script"}))
-			m_editorScriptRunCallback(m_selectedPath);
-		if (const auto importer = !isDir && m_pluginImporterLookup && m_pluginImportCallback
-										  ? m_pluginImporterLookup(m_selectedPath)
-										  : std::string{};
-			!importer.empty() &&
-			gui::widgets::menuItem({.glyph = gui::icon::puzzle, .label = std::format("Import: {}", importer).c_str()}))
-			m_pluginImportCallback(m_selectedPath);
-		if (const auto importer = isDir ? std::nullopt : data::assets::importerOf(m_selectedPath);
-			(importer == data::assets::Importer::Texture || importer == data::assets::Importer::Mesh) &&
-			m_importSettingsCallback &&
-			gui::widgets::menuItem({.glyph = gui::icon::slidersHorizontal, .label = "Import Settings"}))
-			m_importSettingsCallback(m_selectedPath);
-		if (data::assets::importerOf(m_selectedPath) || isDir) {
-			if (gui::widgets::menuItem({.glyph = gui::icon::package, .label = isDir ? "Cook Folder" : "Cook"}))
-				std::ignore = runCommand("asset.cook", {{"path", m_selectedPath.string()}});
-		}
+		renderItemActions(isDir);
 		if (gui::widgets::menuItem({.glyph = gui::icon::pencil, .label = "Rename"})) {
 			m_renaming = true;
 			m_renameBuffer = itemName;

@@ -58,10 +58,6 @@ public:
 	 */
 	UiLayer();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~UiLayer() override;
 
 	/**

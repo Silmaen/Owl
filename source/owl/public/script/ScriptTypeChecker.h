@@ -67,10 +67,6 @@ public:
 	 */
 	ScriptTypeChecker();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScriptTypeChecker();
 
 	/**

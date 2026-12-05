@@ -28,16 +28,8 @@ namespace owl::nest::panel {
  */
 class AssetImport final {
 public:
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	AssetImport(const AssetImport&) = delete;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	AssetImport(AssetImport&&) = delete;
 
 	/**
@@ -54,16 +46,8 @@ public:
 	 */
 	auto operator=(AssetImport&&) -> AssetImport& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	AssetImport() = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~AssetImport() = default;
 
 	/**

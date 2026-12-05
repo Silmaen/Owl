@@ -373,87 +373,83 @@ auto WalkMesh::getBorderEdges() const -> std::vector<std::array<uint32_t, 2>> {
 	return edges;
 }
 
-auto WalkMesh::findPath(const math::vec2& iFrom, const math::vec2& iTo, std::vector<math::vec2>& oPath) const -> bool {
-	oPath.clear();
-	math::vec2 from = iFrom;
-	math::vec2 to = iTo;
-	const auto start = locate(from);
-	const auto goal = locate(to);
-	if (!start || !goal) {
-		OWL_CORE_WARN("WalkMesh: No floor to find a path on.")
-		return false;
-	}
-	if (*start == *goal) {
-		oPath = {from, to};
-		return true;
-	}
-	// A* over the triangles, entered at the middle of an edge.
-	const size_t count = m_triangles.size();
+namespace {
+
+using Portal = std::pair<math::vec2, math::vec2>;
+
+// A* over the triangles, entered at the middle of an edge; fills the parent of each reached triangle.
+auto searchTriangles(const std::vector<math::vec2>& iVertices, const std::vector<WalkMesh::Triangle>& iTriangles,
+					 const uint32_t iStart, const uint32_t iGoal, const math::vec2& iFrom, const math::vec2& iTo,
+					 std::vector<int32_t>& oParent) -> bool {
+	const size_t count = iTriangles.size();
 	std::vector<float> cost(count, std::numeric_limits<float>::max());
-	std::vector<int32_t> parent(count, -1);
-	std::vector<math::vec2> entry(count, from);
+	oParent.assign(count, -1);
+	std::vector<math::vec2> entry(count, iFrom);
 	std::vector<bool> closed(count, false);
 	using Node = std::pair<float, uint32_t>;
 	std::priority_queue<Node, std::vector<Node>, std::greater<>> open;
-	cost[*start] = 0.f;
-	open.emplace((to - from).norm(), *start);
+	cost[iStart] = 0.f;
+	open.emplace((iTo - iFrom).norm(), iStart);
 	while (!open.empty()) {
 		const auto current = open.top().second;
 		open.pop();
 		if (closed[current])
 			continue;
 		closed[current] = true;
-		if (current == *goal)
+		if (current == iGoal)
 			break;
-		const auto& triangle = m_triangles[current];
+		const auto& triangle = iTriangles[current];
 		for (uint32_t edge = 0; edge < 3; ++edge) {
 			const int32_t neighbour = triangle.neighbours[edge];
 			if (neighbour < 0 || closed[static_cast<size_t>(neighbour)])
 				continue;
 			const math::vec2 middle =
-					(m_vertices[triangle.vertices[edge]] + m_vertices[triangle.vertices[(edge + 1) % 3]]) * 0.5f;
+					(iVertices[triangle.vertices[edge]] + iVertices[triangle.vertices[(edge + 1) % 3]]) * 0.5f;
 			const float reached = cost[current] + (middle - entry[current]).norm();
 			const auto next = static_cast<size_t>(neighbour);
 			if (reached >= cost[next])
 				continue;
 			cost[next] = reached;
 			entry[next] = middle;
-			parent[next] = static_cast<int32_t>(current);
-			open.emplace(reached + (to - middle).norm(), static_cast<uint32_t>(neighbour));
+			oParent[next] = static_cast<int32_t>(current);
+			open.emplace(reached + (iTo - middle).norm(), static_cast<uint32_t>(neighbour));
 		}
 	}
-	if (!closed[*goal]) {
-		OWL_CORE_TRACE("WalkMesh: The goal lies on a floor the start does not reach.")
-		return false;
-	}
-	std::vector<uint32_t> corridor;
-	for (auto triangle = static_cast<int32_t>(*goal); triangle >= 0; triangle = parent[static_cast<size_t>(triangle)])
-		corridor.push_back(static_cast<uint32_t>(triangle));
-	std::ranges::reverse(corridor);
-	// Portals as (left, right) seen when walking along the corridor.
-	std::vector<std::pair<math::vec2, math::vec2>> portals;
-	portals.reserve(corridor.size() + 1);
-	portals.emplace_back(from, from);
-	for (size_t index = 0; index + 1 < corridor.size(); ++index) {
-		const auto& triangle = m_triangles[corridor[index]];
+	return closed[iGoal];
+}
+
+// Portals as (left, right) seen when walking along the corridor.
+auto buildPortals(const std::vector<math::vec2>& iVertices, const std::vector<WalkMesh::Triangle>& iTriangles,
+				  const std::vector<uint32_t>& iCorridor, const math::vec2& iFrom, const math::vec2& iTo)
+		-> std::vector<Portal> {
+	std::vector<Portal> portals;
+	portals.reserve(iCorridor.size() + 1);
+	portals.emplace_back(iFrom, iFrom);
+	for (size_t index = 0; index + 1 < iCorridor.size(); ++index) {
+		const auto& triangle = iTriangles[iCorridor[index]];
 		for (uint32_t edge = 0; edge < 3; ++edge) {
-			if (triangle.neighbours[edge] != static_cast<int32_t>(corridor[index + 1]))
+			if (triangle.neighbours[edge] != static_cast<int32_t>(iCorridor[index + 1]))
 				continue;
-			portals.emplace_back(m_vertices[triangle.vertices[(edge + 1) % 3]], m_vertices[triangle.vertices[edge]]);
+			portals.emplace_back(iVertices[triangle.vertices[(edge + 1) % 3]], iVertices[triangle.vertices[edge]]);
 			break;
 		}
 	}
-	portals.emplace_back(to, to);
-	// Funnel: tighten the left and right sides from the apex, a corner each time they cross.
-	oPath.push_back(from);
-	math::vec2 apex = from;
-	math::vec2 left = from;
-	math::vec2 right = from;
+	portals.emplace_back(iTo, iTo);
+	return portals;
+}
+
+// Funnel: tighten the left and right sides from the apex, a corner each time they cross.
+void funnelPortals(const std::vector<Portal>& iPortals, const math::vec2& iFrom, const math::vec2& iTo,
+				   std::vector<math::vec2>& oPath) {
+	oPath.push_back(iFrom);
+	math::vec2 apex = iFrom;
+	math::vec2 left = iFrom;
+	math::vec2 right = iFrom;
 	size_t apexIndex = 0;
 	size_t leftIndex = 0;
 	size_t rightIndex = 0;
-	for (size_t index = 1; index < portals.size(); ++index) {
-		const auto& [portalLeft, portalRight] = portals[index];
+	for (size_t index = 1; index < iPortals.size(); ++index) {
+		const auto& [portalLeft, portalRight] = iPortals[index];
 		// The apex on the portal itself (a start on the edge of two triangles) gives no direction: skip it.
 		if (!isSame(apex, portalLeft) && !isSame(apex, portalRight) && isOnSegment(portalLeft, portalRight, apex))
 			continue;
@@ -488,8 +484,36 @@ auto WalkMesh::findPath(const math::vec2& iFrom, const math::vec2& iTo, std::vec
 			}
 		}
 	}
-	if (!isSame(oPath.back(), to))
-		oPath.push_back(to);
+	if (!isSame(oPath.back(), iTo))
+		oPath.push_back(iTo);
+}
+
+}// namespace
+
+auto WalkMesh::findPath(const math::vec2& iFrom, const math::vec2& iTo, std::vector<math::vec2>& oPath) const -> bool {
+	oPath.clear();
+	math::vec2 from = iFrom;
+	math::vec2 to = iTo;
+	const auto start = locate(from);
+	const auto goal = locate(to);
+	if (!start || !goal) {
+		OWL_CORE_WARN("WalkMesh: No floor to find a path on.")
+		return false;
+	}
+	if (*start == *goal) {
+		oPath = {from, to};
+		return true;
+	}
+	std::vector<int32_t> parent;
+	if (!searchTriangles(m_vertices, m_triangles, *start, *goal, from, to, parent)) {
+		OWL_CORE_TRACE("WalkMesh: The goal lies on a floor the start does not reach.")
+		return false;
+	}
+	std::vector<uint32_t> corridor;
+	for (auto triangle = static_cast<int32_t>(*goal); triangle >= 0; triangle = parent[static_cast<size_t>(triangle)])
+		corridor.push_back(static_cast<uint32_t>(triangle));
+	std::ranges::reverse(corridor);
+	funnelPortals(buildPortals(m_vertices, m_triangles, corridor, from, to), from, to, oPath);
 	return true;
 }
 

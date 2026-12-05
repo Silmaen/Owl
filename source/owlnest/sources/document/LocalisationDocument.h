@@ -16,11 +16,13 @@
 #include <data/localisation/Localisation.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -50,10 +52,6 @@ public:
 	 */
 	LocalisationDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~LocalisationDocument() override;
 
 	// --- Document interface --------------------------------------------------
@@ -565,6 +563,41 @@ private:
 	 *  Draw the grid of the strings.
 	 */
 	void renderStrings();
+
+	/// Edits made in the grid during a frame, applied once the table is closed.
+	struct StringEdits {
+		/// Index and new key of a renamed string.
+		std::optional<std::pair<size_t, std::string>> renamed;
+		/// Index and new table of a moved string.
+		std::optional<std::pair<size_t, std::string>> moved;
+		/// Index, language code and new text of an edited value.
+		std::optional<std::tuple<size_t, std::string, std::string>> edited;
+	};
+
+	/**
+	 * @brief
+	 *  Draw one row of the grid of the strings.
+	 * @param[in] iIndex Index of the string.
+	 * @param[in] iLanguages The languages shown.
+	 * @param[in] iTableColumn True when the table column is shown.
+	 * @param[in] iWarning Cell colour of the missing translations.
+	 * @param[in,out] ioEdits The edits of the frame.
+	 */
+	void renderStringRow(size_t iIndex, const std::vector<const data::localisation::Language*>& iLanguages,
+						 bool iTableColumn, uint32_t iWarning, StringEdits& ioEdits);
+
+	/**
+	 * @brief
+	 *  Run the commands of the edits made in the grid.
+	 * @param[in] iEdits The edits of the frame.
+	 */
+	void applyStringEdits(const StringEdits& iEdits);
+
+	/**
+	 * @brief
+	 *  Handle the keyboard shortcuts of the grid: remove, duplicate, select all.
+	 */
+	void handleStringShortcuts();
 
 	/**
 	 * @brief

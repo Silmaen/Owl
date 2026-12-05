@@ -27,22 +27,10 @@ public:
 	 */
 	SceneTrigger();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SceneTrigger();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	SceneTrigger(const SceneTrigger&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SceneTrigger(SceneTrigger&&) = default;
 
 	/**

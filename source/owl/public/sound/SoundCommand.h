@@ -23,10 +23,6 @@ namespace owl::sound {
  */
 class OWL_API SoundCommand {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	SoundCommand() = default;
 
 	SoundCommand(const SoundCommand&) = delete;
@@ -37,10 +33,6 @@ public:
 
 	auto operator=(SoundCommand&&) -> SoundCommand& = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SoundCommand() = default;
 
 	/**

@@ -46,10 +46,6 @@ public:
 
 	auto operator=(RenderAPI&&) -> RenderAPI& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RenderAPI() override;
 
 	/**

@@ -42,10 +42,6 @@ public:
 	 */
 	VertexBuffer(const float* iVertices, uint32_t iSize);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VertexBuffer() override;
 
 	/**
@@ -94,10 +90,6 @@ public:
 	 */
 	IndexBuffer(const uint32_t* iIndices, uint32_t iCount);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~IndexBuffer() override;
 
 	/**

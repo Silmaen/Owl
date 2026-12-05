@@ -54,10 +54,6 @@ public:
 	 */
 	ContentBrowser();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ContentBrowser() = default;
 
 	/**
@@ -579,6 +575,33 @@ private:
 	 *  Render the file/folder grid content.
 	 */
 	void renderContent();
+
+	/**
+	 * @brief
+	 *  Draw one tile or row of the content grid with its selection, drag and drop and tooltip.
+	 * @param[in] iEntry The directory entry.
+	 * @param[in] iTileWidth Width of the tile.
+	 * @param[in] iTileHeight Height of the tile.
+	 * @param[in,out] ioDraw The draw list of the grid.
+	 * @param[in,out] ioOpenContextMenu Set when the tile asks for the context menu.
+	 */
+	void renderTile(const std::filesystem::directory_entry& iEntry, float iTileWidth, float iTileHeight,
+					ImDrawList* ioDraw, bool& ioOpenContextMenu);
+
+	/**
+	 * @brief
+	 *  Draw the empty state and handle the clicks on the background of the grid.
+	 * @param[in] iShown Number of tiles shown.
+	 * @param[in,out] ioOpenContextMenu Set when the background asks for the context menu.
+	 */
+	void renderContentBackground(size_t iShown, bool& ioOpenContextMenu);
+
+	/**
+	 * @brief
+	 *  Context-menu entries of the selected item: edit as text, export, run, import and cook.
+	 * @param[in] iIsDir Whether the selected item is a directory.
+	 */
+	void renderItemActions(bool iIsDir);
 
 	/**
 	 * @brief

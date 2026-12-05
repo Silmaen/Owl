@@ -27,22 +27,10 @@ public:
 	 */
 	MeshVertex();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	virtual ~MeshVertex();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	MeshVertex(const MeshVertex&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	MeshVertex(MeshVertex&&) = default;
 
 	/**

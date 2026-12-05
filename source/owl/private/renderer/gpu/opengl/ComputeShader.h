@@ -44,10 +44,6 @@ public:
 	 */
 	ComputeShader(const std::string& iShaderName, const std::string& iRenderer);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ComputeShader() override;
 
 	/**

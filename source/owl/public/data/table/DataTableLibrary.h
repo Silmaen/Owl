@@ -34,10 +34,6 @@ public:
 	 */
 	DataTableLibrary() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DataTableLibrary() = default;
 
 	DataTableLibrary(const DataTableLibrary&) = delete;

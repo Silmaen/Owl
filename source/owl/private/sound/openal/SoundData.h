@@ -26,22 +26,10 @@ public:
 	 */
 	explicit SoundData(const Specification& iSpecifications);
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SoundData() override;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	SoundData(const SoundData&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SoundData(SoundData&&) = default;
 
 	/**

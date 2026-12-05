@@ -41,38 +41,16 @@ struct ButtonData : WidgetData {
  */
 class OWL_API Button final : public Widget<ButtonData> {
 public:
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Button() override;
 
 	Button() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Button(const Button&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Button(Button&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const Button&) -> Button& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(Button&&) -> Button& = default;
 
 private:

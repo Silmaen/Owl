@@ -117,6 +117,16 @@ struct VoxelStreamState {
 
 namespace {
 
+template<typename T, typename Pred>
+auto anyInView(const entt::registry& iRegistry, Pred&& iPredicate) -> bool {
+	return std::ranges::any_of(iRegistry.view<T>(), [&](const entt::entity e) -> bool { return iPredicate(e); });
+}
+
+auto isWorldLayerType(const std::string_view iType) -> bool {
+	return iType == "RendererVoxel" || iType == "RendererMesh" || iType == "RendererParticles" ||
+		   iType == "RendererPlanet";
+}
+
 // Clear a shadow target between two faces drawn into it: depth to the far plane, no entity.
 void clearShadowFace(renderer::gpu::Framebuffer& ioTarget) {
 	const math::vec4 clearColor = renderer::gpu::RenderCommand::getClearColor();
@@ -1160,50 +1170,28 @@ auto Scene::layerHasContent(const std::string& iLayerName, const bool iIsFirst) 
 			return iIsFirst;
 		return ent.getComponent<component::RendererTag>().rendererName == iLayerName;
 	};
+	const auto matchesEffect = [&](const entt::entity e) -> bool {
+		const Entity ent{e, self};
+		return isEffectivelyVisible(ent, /*iEditorMode=*/false) && isEffectOfLayer(ent, iLayerName);
+	};
+	const auto matchesPlanet = [&](const entt::entity e) -> bool {
+		const Entity ent{e, self};
+		return isEffectivelyVisible(ent, /*iEditorMode=*/false) && isPlanetOfLayer(ent, iLayerName);
+	};
 	const auto scan = [&]() -> bool {
-		for (const auto e: registry.view<component::Tilemap>())
-			if (matches(e))
-				return true;
-		for (const auto e: registry.view<component::SpriteRenderer>())
-			if (matches(e))
-				return true;
-		for (const auto e: registry.view<component::AnimatedSpriteRenderer>())
-			if (matches(e))
-				return true;
-		for (const auto e: registry.view<component::CircleRenderer>())
-			if (matches(e))
-				return true;
-		for (const auto e: registry.view<component::Text>())
-			if (matches(e))
-				return true;
-		for (const auto e: registry.view<component::VoxelWorld>())
-			if (matches(e))
-				return true;
-		for (const auto e: registry.view<component::MeshRenderer>())
-			if (matches(e))
-				return true;
-		const auto matchesEffect = [&](const entt::entity e) -> bool {
-			const Entity ent{e, self};
-			return isEffectivelyVisible(ent, /*iEditorMode=*/false) && isEffectOfLayer(ent, iLayerName);
-		};
-		for (const auto e: registry.view<component::ParticleEmitter>())
-			if (matchesEffect(e))
-				return true;
-		for (const auto e: registry.view<component::Trail>())
-			if (matchesEffect(e))
-				return true;
-		for (const auto e: registry.view<component::Planet>()) {
-			const Entity ent{e, self};
-			if (isEffectivelyVisible(ent, /*iEditorMode=*/false) && isPlanetOfLayer(ent, iLayerName))
-				return true;
-		}
+		if (anyInView<component::Tilemap>(registry, matches) ||
+			anyInView<component::SpriteRenderer>(registry, matches) ||
+			anyInView<component::AnimatedSpriteRenderer>(registry, matches) ||
+			anyInView<component::CircleRenderer>(registry, matches) || anyInView<component::Text>(registry, matches) ||
+			anyInView<component::VoxelWorld>(registry, matches) ||
+			anyInView<component::MeshRenderer>(registry, matches))
+			return true;
+		if (anyInView<component::ParticleEmitter>(registry, matchesEffect) ||
+			anyInView<component::Trail>(registry, matchesEffect) ||
+			anyInView<component::Planet>(registry, matchesPlanet))
+			return true;
 		// Backgrounds always sit behind every layer — they only contribute to the first one.
-		if (iIsFirst) {
-			for (const auto e: registry.view<component::BackgroundTexture>())
-				if (matches(e))
-					return true;
-		}
-		return false;
+		return iIsFirst && anyInView<component::BackgroundTexture>(registry, matches);
 	};
 	const bool result = scan();
 	if (m_inUpdatePass)
@@ -1847,89 +1835,170 @@ void Scene::readShadowTargets(renderer::RenderGraph::PassBuilder& ioBuilder) con
 	for (const auto& target: m_pointFaceTargets) ioBuilder.read(target);
 }
 
-void Scene::recordReflectionProbePasses(renderer::RenderGraph& ioGraph) {
+namespace {
+
+struct ProbeCandidate {
+	entt::entity handle;
+	math::vec3 position;
+	float distance;
+};
+
+}// namespace
+
+struct Scene::ProbePassRecorder {
 	using Graph = renderer::RenderGraph;
-	m_probeData.clear();
-	m_probeCaptures.clear();
-	std::erase_if(m_probeStates, [this](const auto& iEntry) -> bool {
-		return !registry.valid(iEntry.first) || !registry.all_of<component::ReflectionProbe>(iEntry.first);
-	});
-	if (!renderer::ReflectionProbes::isReady())
-		return;
-	const auto& layers = renderer::Renderer::getRenderStack().getLayers();
-	bool drawsThreeD = false;
-	for (size_t index = 0; index < layers.size() && !drawsThreeD; ++index) {
-		const std::string_view type{layers[index]->getTypeKey()};
-		drawsThreeD = (type == "RendererVoxel" || type == "RendererMesh") &&
-					  layerHasContent(layers[index]->getName(), index == 0);
-	}
-	if (!drawsThreeD)
-		return;
-	const bool editorMode = status == Status::Editing;
-	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	const math::vec3 eye{eye4.x(), eye4.y(), eye4.z()};
-	struct Candidate {
-		entt::entity handle;
-		math::vec3 position;
-		float distance;
-	};
-	std::vector<Candidate> candidates;
-	for (const auto [handle, probe]: registry.view<component::ReflectionProbe>().each()) {
-		const Entity entity{handle, this};
-		if (!isEffectivelyVisible(entity, editorMode))
-			continue;
-		const math::vec3 position = getWorldTransform(entity).translation();
-		candidates.push_back(
-				{.handle = handle, .position = position, .distance = distanceToProbe(eye, position, probe)});
-	}
-	const auto kept = std::min<size_t>(candidates.size(), renderer::getLocalShadowBudget().point);
-	std::ranges::partial_sort(candidates, candidates.begin() + static_cast<std::ptrdiff_t>(kept),
-							  [](const Candidate& iFirst, const Candidate& iSecond) -> bool {
-								  return std::tuple{iFirst.distance, iFirst.handle} <
-										 std::tuple{iSecond.distance, iSecond.handle};
-							  });
-	candidates.resize(kept);
-	++m_probeFrame;
-	const float exposure = renderer::Renderer3D::getExposure();
-	std::vector<entt::entity> captured;
-	entt::entity realtime = entt::null;
-	uint64_t realtimeFrame = std::numeric_limits<uint64_t>::max();
-	for (const auto& candidate: candidates) {
-		const auto& probe = registry.get<component::ReflectionProbe>(candidate.handle);
-		auto& state = m_probeStates[candidate.handle];
-		const uint32_t levels = renderer::getProbeLevelCount(probe.resolution);
-		if (!state.cube || state.cube->getFaceSize(0) != probe.resolution || state.cube->getLevelCount() != levels) {
-			const renderer::gpu::Texture::Specification spec{.size = {probe.resolution, probe.resolution},
-															 .format = renderer::gpu::ImageFormat::Rgba16F,
-															 .levelCount = levels};
-			state.cube = renderer::gpu::TextureCube::create(spec);
-			state.capture = renderer::gpu::TextureCube::create(spec);
-			state.captured = false;
+
+	Scene& scene;
+	Graph& graph;
+	std::vector<ProbeCandidate> candidates;
+
+	[[nodiscard]] auto drawsThreeD() const -> bool {
+		const auto& layers = renderer::Renderer::getRenderStack().getLayers();
+		bool drawsThreeD = false;
+		for (size_t index = 0; index < layers.size() && !drawsThreeD; ++index) {
+			const std::string_view type{layers[index]->getTypeKey()};
+			drawsThreeD = (type == "RendererVoxel" || type == "RendererMesh") &&
+						  scene.layerHasContent(layers[index]->getName(), index == 0);
 		}
-		if (!state.cube || !state.capture)
-			continue;
-		const bool stale = !state.captured || (state.position - candidate.position).normSq() > 1e-8f ||
-						   state.generation != m_probeGeneration || state.request != probe.captureRequest;
-		if (stale)
-			captured.push_back(candidate.handle);
-		else if (probe.realtime && state.frame < realtimeFrame) {
-			realtime = candidate.handle;
-			realtimeFrame = state.frame;
-		}
+		return drawsThreeD;
 	}
-	if (realtime != entt::null)
-		captured.push_back(realtime);
-	for (const auto handle: captured) {
-		const auto& probe = registry.get<component::ReflectionProbe>(handle);
-		auto& state = m_probeStates[handle];
-		const auto found = std::ranges::find(candidates, handle, &Candidate::handle);
+
+	void collectCandidates() {
+		const bool editorMode = scene.status == Status::Editing;
+		const math::vec4 eye4 = inverse(scene.mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+		const math::vec3 eye{eye4.x(), eye4.y(), eye4.z()};
+		for (const auto [handle, probe]: scene.registry.view<component::ReflectionProbe>().each()) {
+			const Entity entity{handle, &scene};
+			if (!scene.isEffectivelyVisible(entity, editorMode))
+				continue;
+			const math::vec3 position = scene.getWorldTransform(entity).translation();
+			candidates.push_back(
+					{.handle = handle, .position = position, .distance = distanceToProbe(eye, position, probe)});
+		}
+		const auto kept = std::min<size_t>(candidates.size(), renderer::getLocalShadowBudget().point);
+		std::ranges::partial_sort(candidates, candidates.begin() + static_cast<std::ptrdiff_t>(kept),
+								  [](const ProbeCandidate& iFirst, const ProbeCandidate& iSecond) -> bool {
+									  return std::tuple{iFirst.distance, iFirst.handle} <
+											 std::tuple{iSecond.distance, iSecond.handle};
+								  });
+		candidates.resize(kept);
+	}
+
+	// Create the cube of a probe when missing or of another size.
+	static void ensureCubes(ProbeState& ioState, const component::ReflectionProbe& iProbe) {
+		const uint32_t levels = renderer::getProbeLevelCount(iProbe.resolution);
+		if (ioState.cube && ioState.cube->getFaceSize(0) == iProbe.resolution &&
+			ioState.cube->getLevelCount() == levels)
+			return;
+		const renderer::gpu::Texture::Specification spec{.size = {iProbe.resolution, iProbe.resolution},
+														 .format = renderer::gpu::ImageFormat::Rgba16F,
+														 .levelCount = levels};
+		ioState.cube = renderer::gpu::TextureCube::create(spec);
+		ioState.capture = renderer::gpu::TextureCube::create(spec);
+		ioState.captured = false;
+	}
+
+	// Handles of the probes to capture this frame: the stale ones, plus the realtime one captured the longest ago.
+	[[nodiscard]] auto chooseCaptures() -> std::vector<entt::entity> {
+		std::vector<entt::entity> captured;
+		entt::entity realtime = entt::null;
+		uint64_t realtimeFrame = std::numeric_limits<uint64_t>::max();
+		for (const auto& candidate: candidates) {
+			const auto& probe = scene.registry.get<component::ReflectionProbe>(candidate.handle);
+			auto& state = scene.m_probeStates[candidate.handle];
+			ensureCubes(state, probe);
+			if (!state.cube || !state.capture)
+				continue;
+			const bool stale = !state.captured || (state.position - candidate.position).normSq() > 1e-8f ||
+							   state.generation != scene.m_probeGeneration || state.request != probe.captureRequest;
+			if (stale)
+				captured.push_back(candidate.handle);
+			else if (probe.realtime && state.frame < realtimeFrame) {
+				realtime = candidate.handle;
+				realtimeFrame = state.frame;
+			}
+		}
+		if (realtime != entt::null)
+			captured.push_back(realtime);
+		return captured;
+	}
+
+	void addCapturePass(const size_t iIndex) {
+		Scene* const self = &scene;
+		graph.addPass(
+				"probe capture",
+				[self, iIndex](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.write(self->m_probeCaptures[iIndex].chainTargets.front());
+					self->readShadowTargets(ioBuilder);
+				},
+				[self, iIndex](const Graph::PassContext& iContext) -> void {
+					const auto& probeCapture = self->m_probeCaptures[iIndex];
+					auto* const face = iContext.getFramebuffer(probeCapture.chainTargets.front());
+					if (face == nullptr)
+						return;
+					self->useShadowMaps(iContext);
+					renderer::Renderer3D::setReflectionProbes({});
+					const uint32_t size = probeCapture.cube->getFaceSize(0);
+					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
+						clearProbeFace(*face);
+						self->renderProbeFace(probeCapture.faces.cameras[side], size);
+						static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.capture, side, 0));
+						static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.cube, side, 0));
+					}
+				});
+	}
+
+	void addChainPass(const size_t iIndex, const uint32_t iLevel) {
+		Scene* const self = &scene;
+		graph.addPass(
+				"probe chain",
+				[self, iIndex, iLevel](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.write(self->m_probeCaptures[iIndex].chainTargets[iLevel]);
+					ioBuilder.read(self->m_probeCaptures[iIndex].chainTargets[iLevel - 1]);
+				},
+				[self, iIndex, iLevel](const Graph::PassContext& iContext) -> void {
+					const auto& probeCapture = self->m_probeCaptures[iIndex];
+					auto* const face = iContext.getFramebuffer(probeCapture.chainTargets[iLevel]);
+					if (face == nullptr)
+						return;
+					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
+						renderer::ReflectionProbes::drawDownsampledFace(probeCapture.capture, side, iLevel);
+						static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.capture, side, iLevel));
+					}
+				});
+	}
+
+	void addFilterPass(const size_t iIndex, const uint32_t iLevel) {
+		Scene* const self = &scene;
+		graph.addPass(
+				"probe filter",
+				[self, iIndex, iLevel](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.write(self->m_probeCaptures[iIndex].filterTargets[iLevel - 1]);
+					ioBuilder.read(self->m_probeCaptures[iIndex].chainTargets.back());
+				},
+				[self, iIndex, iLevel](const Graph::PassContext& iContext) -> void {
+					const auto& probeCapture = self->m_probeCaptures[iIndex];
+					auto* const face = iContext.getFramebuffer(probeCapture.filterTargets[iLevel - 1]);
+					if (face == nullptr)
+						return;
+					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
+						renderer::ReflectionProbes::drawFilteredFace(probeCapture.capture, side, iLevel);
+						static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.cube, side, iLevel));
+					}
+				});
+	}
+
+	void recordCapture(const entt::entity iHandle, const float iExposure) {
+		const auto& probe = scene.registry.get<component::ReflectionProbe>(iHandle);
+		auto& state = scene.m_probeStates[iHandle];
+		const auto found = std::ranges::find(candidates, iHandle, &ProbeCandidate::handle);
 		state.position = found->position;
-		state.captureExposure = exposure;
-		state.generation = m_probeGeneration;
+		state.captureExposure = iExposure;
+		state.generation = scene.m_probeGeneration;
 		state.request = probe.captureRequest;
-		state.frame = m_probeFrame;
+		state.frame = scene.m_probeFrame;
 		state.captured = true;
-		++m_probeCaptureCount;
+		++scene.m_probeCaptureCount;
 		ProbeCapture capture{.cube = state.cube,
 							 .capture = state.capture,
 							 .faces = renderer::computePointShadowFaces(state.position, g_probeFar),
@@ -1938,87 +2007,54 @@ void Scene::recordReflectionProbePasses(renderer::RenderGraph& ioGraph) {
 		const uint32_t levels = state.cube->getLevelCount();
 		for (uint32_t level = 0; level < levels; ++level) {
 			const uint32_t size = state.cube->getFaceSize(level);
-			capture.chainTargets.push_back(ioGraph.createTarget(level == 0 ? "probe capture" : "probe chain",
-																Graph::TargetFormat::Linear, {size, size}));
+			capture.chainTargets.push_back(graph.createTarget(level == 0 ? "probe capture" : "probe chain",
+															  Graph::TargetFormat::Linear, {size, size}));
 			if (level > 0)
 				capture.filterTargets.push_back(
-						ioGraph.createTarget("probe filter", Graph::TargetFormat::Linear, {size, size}));
+						graph.createTarget("probe filter", Graph::TargetFormat::Linear, {size, size}));
 		}
-		m_probeCaptures.push_back(std::move(capture));
-		const size_t index = m_probeCaptures.size() - 1;
-		ioGraph.addPass(
-				"probe capture",
-				[this, index](Graph::PassBuilder& ioBuilder) -> void {
-					ioBuilder.write(m_probeCaptures[index].chainTargets.front());
-					readShadowTargets(ioBuilder);
-				},
-				[this, index](const Graph::PassContext& iContext) -> void {
-					const auto& probeCapture = m_probeCaptures[index];
-					auto* const face = iContext.getFramebuffer(probeCapture.chainTargets.front());
-					if (face == nullptr)
-						return;
-					useShadowMaps(iContext);
-					renderer::Renderer3D::setReflectionProbes({});
-					const uint32_t size = probeCapture.cube->getFaceSize(0);
-					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
-						clearProbeFace(*face);
-						renderProbeFace(probeCapture.faces.cameras[side], size);
-						static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.capture, side, 0));
-						static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.cube, side, 0));
-					}
-				});
-		for (uint32_t level = 1; level < levels; ++level) {
-			ioGraph.addPass(
-					"probe chain",
-					[this, index, level](Graph::PassBuilder& ioBuilder) -> void {
-						ioBuilder.write(m_probeCaptures[index].chainTargets[level]);
-						ioBuilder.read(m_probeCaptures[index].chainTargets[level - 1]);
-					},
-					[this, index, level](const Graph::PassContext& iContext) -> void {
-						const auto& probeCapture = m_probeCaptures[index];
-						auto* const face = iContext.getFramebuffer(probeCapture.chainTargets[level]);
-						if (face == nullptr)
-							return;
-						for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
-							renderer::ReflectionProbes::drawDownsampledFace(probeCapture.capture, side, level);
-							static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.capture, side, level));
-						}
-					});
-		}
-		for (uint32_t level = 1; level < levels; ++level) {
-			ioGraph.addPass(
-					"probe filter",
-					[this, index, level](Graph::PassBuilder& ioBuilder) -> void {
-						ioBuilder.write(m_probeCaptures[index].filterTargets[level - 1]);
-						ioBuilder.read(m_probeCaptures[index].chainTargets.back());
-					},
-					[this, index, level](const Graph::PassContext& iContext) -> void {
-						const auto& probeCapture = m_probeCaptures[index];
-						auto* const face = iContext.getFramebuffer(probeCapture.filterTargets[level - 1]);
-						if (face == nullptr)
-							return;
-						for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
-							renderer::ReflectionProbes::drawFilteredFace(probeCapture.capture, side, level);
-							static_cast<void>(face->copyAttachmentToCube(0, *probeCapture.cube, side, level));
-						}
-					});
+		scene.m_probeCaptures.push_back(std::move(capture));
+		const size_t index = scene.m_probeCaptures.size() - 1;
+		addCapturePass(index);
+		for (uint32_t level = 1; level < levels; ++level) addChainPass(index, level);
+		for (uint32_t level = 1; level < levels; ++level) addFilterPass(index, level);
+	}
+
+	void publishProbeData() {
+		for (const auto& candidate: candidates) {
+			const auto& probe = scene.registry.get<component::ReflectionProbe>(candidate.handle);
+			const auto& state = scene.m_probeStates[candidate.handle];
+			if (!state.cube || !state.captured)
+				continue;
+			const bool sphere = probe.shape == component::ReflectionProbe::Shape::Sphere;
+			scene.m_probeData.push_back({.position = state.position,
+										 .extents = probe.extents,
+										 .sphereRadius = sphere ? std::max(probe.radius, 0.01f) : 0.f,
+										 .blendDistance = probe.blendDistance,
+										 .parallax = probe.parallax,
+										 .intensity = probe.intensity,
+										 .captureExposure = state.captureExposure,
+										 .cube = state.cube});
 		}
 	}
-	for (const auto& candidate: candidates) {
-		const auto& probe = registry.get<component::ReflectionProbe>(candidate.handle);
-		const auto& state = m_probeStates[candidate.handle];
-		if (!state.cube || !state.captured)
-			continue;
-		const bool sphere = probe.shape == component::ReflectionProbe::Shape::Sphere;
-		m_probeData.push_back({.position = state.position,
-							   .extents = probe.extents,
-							   .sphereRadius = sphere ? std::max(probe.radius, 0.01f) : 0.f,
-							   .blendDistance = probe.blendDistance,
-							   .parallax = probe.parallax,
-							   .intensity = probe.intensity,
-							   .captureExposure = state.captureExposure,
-							   .cube = state.cube});
-	}
+};
+
+void Scene::recordReflectionProbePasses(renderer::RenderGraph& ioGraph) {
+	m_probeData.clear();
+	m_probeCaptures.clear();
+	std::erase_if(m_probeStates, [this](const auto& iEntry) -> bool {
+		return !registry.valid(iEntry.first) || !registry.all_of<component::ReflectionProbe>(iEntry.first);
+	});
+	if (!renderer::ReflectionProbes::isReady())
+		return;
+	ProbePassRecorder recorder{.scene = *this, .graph = ioGraph, .candidates = {}};
+	if (!recorder.drawsThreeD())
+		return;
+	recorder.collectCandidates();
+	++m_probeFrame;
+	const float exposure = renderer::Renderer3D::getExposure();
+	for (const auto handle: recorder.chooseCaptures()) recorder.recordCapture(handle, exposure);
+	recorder.publishProbeData();
 }
 
 void Scene::renderProbeFace(const renderer::Camera& iCamera, const uint32_t iFaceSize) {
@@ -2371,9 +2407,7 @@ void Scene::recordWorldPasses(renderer::RenderGraph& ioGraph, const renderer::Re
 		for (size_t index = 0; index < layers.size(); ++index) {
 			const auto& layer = layers[index];
 			const std::string_view type{layer->getTypeKey()};
-			if ((type != "RendererVoxel" && type != "RendererMesh" && type != "RendererParticles" &&
-				 type != "RendererPlanet") ||
-				!layerHasContent(layer->getName(), index == 0))
+			if (!isWorldLayerType(type) || !layerHasContent(layer->getName(), index == 0))
 				continue;
 			ioGraph.addPass(
 					layer->getName(), writeSceneReadShadows, [this, index](const Graph::PassContext& iContext) -> void {
@@ -2653,10 +2687,201 @@ void Scene::render() {
 	render2D(editorMode);
 }
 
+struct Scene::Render2DContext {
+	Scene& scene;
+	bool editorMode;
+	bool turned;
+	bool viewSorted;
+	renderer::utils::BillboardFrame facing;
+
+	// Sort key of a 2D primitive: its world z (larger is nearer); equal keys keep the submission order.
+	[[nodiscard]] auto sortDepthOf(const Entity& iEntity, const int32_t iWorldIndex) const -> float {
+		const math::vec3 position = iWorldIndex >= 0
+											? math::vec3{scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](0, 3),
+														 scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](1, 3),
+														 scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](2, 3)}
+											: scene.getWorldTransform(iEntity).translation();
+		return viewSorted ? renderer::utils::viewSortKey(facing, position) : position.z();
+	}
+
+	// The world transform of a primitive of a turned layer faces the camera, keeping its size and its own z rotation.
+	[[nodiscard]] auto turnedTransform(const Entity& iEntity) const -> math::Transform {
+		const math::Transform world = scene.getWorldTransform(iEntity);
+		return math::Transform{renderer::utils::billboardMatrix(
+				facing, world.translation(), world.scale(),
+				iEntity.getComponent<component::Transform>().transform.rotation().z())};
+	}
+
+	// A primitive drawn from the GPU world matrices takes an empty transform; the others give theirs.
+	[[nodiscard]] auto drawTransform(const Entity& iEntity, const int32_t iWorldIndex) const -> math::Transform {
+		if (turned)
+			return turnedTransform(iEntity);
+		return iWorldIndex < 0 ? scene.getWorldTransform(iEntity) : math::Transform{};
+	}
+
+	[[nodiscard]] auto worldIndexOf(const Entity& iEntity) const -> int32_t {
+		return turned ? -1 : static_cast<int32_t>(scene.getWorldIndex(iEntity));
+	}
+
+	[[nodiscard]] auto accepts(const Entity& iEntity) const -> bool {
+		return scene.isEffectivelyVisible(iEntity, editorMode) && scene.layerAccepts(iEntity);
+	}
+
+	void drawSprites() const {
+		for (const auto group = scene.registry.group<component::Transform>(entt::get<component::SpriteRenderer>);
+			 auto entity: group) {
+			if (!isMarkedVisible(scene.m_spriteVisible, entity))
+				continue;
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, sprite] = group.get<component::Transform, component::SpriteRenderer>(entity);
+			const auto worldIndex = worldIndexOf(ent);
+
+			renderer::Renderer2D::drawQuad({.transform = drawTransform(ent, worldIndex),
+											.worldIndex = worldIndex,
+											.color = sprite.color,
+											.texture = sprite.texture,
+											.tilingFactor = sprite.tilingFactor,
+											.entityId = static_cast<int>(entity),
+											.depth = sortDepthOf(ent, worldIndex),
+											.normalMap = sprite.normalMap,
+											.lit = sprite.lit,
+											.shadowCaster = sprite.castShadows});
+		}
+	}
+
+	void drawAnimatedSprites() const {
+		for (const auto view = scene.registry.view<component::Transform, component::AnimatedSpriteRenderer>();
+			 auto entity: view) {
+			if (!isMarkedVisible(scene.m_spriteVisible, entity))
+				continue;
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, anim] = view.get<component::Transform, component::AnimatedSpriteRenderer>(entity);
+			const auto worldIndex = worldIndexOf(ent);
+			const uint32_t safeCols = std::max(anim.columns, 1u);
+			const uint32_t safeRows = std::max(anim.rows, 1u);
+			const uint32_t frame = std::clamp(anim.m_currentFrame, anim.firstFrame, anim.lastFrame);
+			const uint32_t col = frame % safeCols;
+			const uint32_t row = frame / safeCols;
+			const float uMin = static_cast<float>(col) / static_cast<float>(safeCols);
+			const float uMax = static_cast<float>(col + 1) / static_cast<float>(safeCols);
+			const float vMax = 1.0f - static_cast<float>(row) / static_cast<float>(safeRows);
+			const float vMin = 1.0f - static_cast<float>(row + 1) / static_cast<float>(safeRows);
+
+			renderer::Renderer2D::drawQuad({.transform = drawTransform(ent, worldIndex),
+											.worldIndex = worldIndex,
+											.color = anim.color,
+											.texture = anim.texture,
+											.textureCoords = {math::vec2{uMin, vMin}, math::vec2{uMax, vMin},
+															  math::vec2{uMax, vMax}, math::vec2{uMin, vMax}},
+											.entityId = static_cast<int>(entity),
+											.depth = sortDepthOf(ent, worldIndex),
+											.lit = anim.lit});
+		}
+	}
+
+	void drawCircles() const {
+		for (const auto view = scene.registry.view<component::Transform, component::CircleRenderer>();
+			 auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, circle] = view.get<component::Transform, component::CircleRenderer>(entity);
+			const auto worldIndex = worldIndexOf(ent);
+
+			renderer::Renderer2D::drawCircle({.transform = drawTransform(ent, worldIndex),
+											  .worldIndex = worldIndex,
+											  .color = circle.color,
+											  .thickness = circle.thickness,
+											  .fade = circle.fade,
+											  .entityId = static_cast<int>(entity),
+											  .depth = sortDepthOf(ent, worldIndex)});
+		}
+	}
+
+	// drawString always uses the transient buffer (per-glyph local matrices), so worldIndex is left default.
+	void drawTexts() const {
+		for (const auto view = scene.registry.view<component::Transform, component::Text>(); auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, text] = view.get<component::Transform, component::Text>(entity);
+			const math::Transform worldTransform = turned ? turnedTransform(ent) : scene.getWorldTransform(ent);
+
+			renderer::Renderer2D::drawString(
+					{.transform = uniformTextTransform(worldTransform),
+					 .text = text.text,
+					 .font = text.font,
+					 .color = text.color,
+					 .layout = {.kerning = text.kerning, .lineSpacing = text.lineSpacing},
+					 .entityId = static_cast<int>(entity),
+					 .depth = viewSorted ? renderer::utils::viewSortKey(facing, worldTransform.translation())
+										 : worldTransform.translation().z(),
+					 .outlineColor = text.outlineColor,
+					 .outlineWidth = text.outlineWidth,
+					 .backgroundColor = text.backgroundColor,
+					 .backgroundPadding = text.backgroundPadding});
+		}
+	}
+
+	// Pushwall plates override the entity's scale to a 1-cell square, so the cached world matrix doesn't match.
+	void drawPushWalls() const {
+		for (const auto view = scene.registry.view<component::Transform, component::RaycastPushWall>();
+			 auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			const auto& push = view.get<component::RaycastPushWall>(entity);
+			if (!push.tileset || !push.tileset->texture)
+				continue;
+			math::Transform worldTransform = scene.getWorldTransform(ent);
+			worldTransform.scale().x() = 1.f;
+			worldTransform.scale().y() = 1.f;
+			const auto corners = push.tileset->getTileUv(push.tileIndex);
+			renderer::Renderer2D::drawQuad({.transform = worldTransform,
+											.color = math::vec4{1.f, 1.f, 1.f, 1.f},
+											.texture = push.tileset->texture,
+											.textureCoords = corners,
+											.entityId = static_cast<int>(entity)});
+		}
+	}
+
+	// Door plates use a non-uniform scale baked in CPU-side, so they keep the transient path.
+	void drawDoors() const {
+		for (const auto view = scene.registry.view<component::Transform, component::RaycastDoor>(); auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			const auto& door = view.get<component::RaycastDoor>(entity);
+			if (!door.tileset || !door.tileset->texture)
+				continue;
+			const auto worldTransform = scene.getWorldTransform(ent);
+			const float cx = worldTransform.translation().x();
+			const float cy = worldTransform.translation().y();
+			const float cz = worldTransform.translation().z();
+			using OD = component::RaycastDoor::OpeningDirection;
+			const bool slideAlongY = (door.openingDirection == OD::North || door.openingDirection == OD::South);
+			constexpr float kPlateSpriteThickness = 0.18f;
+			math::Transform plateTr;
+			plateTr.translation() = math::vec3{cx, cy, cz};
+			plateTr.scale() = math::vec3{slideAlongY ? kPlateSpriteThickness : 1.f,
+										 slideAlongY ? 1.f : kPlateSpriteThickness, 1.f};
+			const auto corners = door.tileset->getTileUv(door.faceTileIndex);
+			renderer::Renderer2D::drawQuad({.transform = plateTr,
+											.color = math::vec4{1.f, 1.f, 1.f, 1.f},
+											.texture = door.tileset->texture,
+											.textureCoords = corners,
+											.entityId = static_cast<int>(entity)});
+		}
+	}
+};
+
 void Scene::render2D(const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
-	const bool editorMode = iEditorMode;
 	const auto* const layer2D = dynamic_cast<const renderer::Renderer2DLayer*>(mp_currentLayer);
 	const auto billboard = layer2D != nullptr && layer2D->getSpace() == renderer::Renderer2DLayer::Space::World
 								   ? layer2D->getBillboard()
@@ -2667,178 +2892,18 @@ void Scene::render2D(const bool iEditorMode) {
 	const renderer::utils::BillboardFrame facing =
 			layer2D != nullptr ? renderer::utils::makeBillboardFrame(billboard, layer2D->getCameraWorld())
 							   : renderer::utils::BillboardFrame{};
-	applyLighting2D(editorMode, {.groundPlane = turned, .inScene3D = viewSorted});
-	// Sort key of a 2D primitive: its world z (larger is nearer); equal keys keep the submission order.
-	const auto sortDepthOf = [this, viewSorted, &facing](const Entity& iEntity, const int32_t iWorldIndex) -> float {
-		const math::vec3 position = iWorldIndex >= 0
-											? math::vec3{m_worldMatrices[static_cast<size_t>(iWorldIndex)](0, 3),
-														 m_worldMatrices[static_cast<size_t>(iWorldIndex)](1, 3),
-														 m_worldMatrices[static_cast<size_t>(iWorldIndex)](2, 3)}
-											: getWorldTransform(iEntity).translation();
-		return viewSorted ? renderer::utils::viewSortKey(facing, position) : position.z();
-	};
-	// The world transform of a primitive of a turned layer faces the camera, keeping its size and its own z rotation.
-	const auto turnedTransform = [this, &facing](const Entity& iEntity) -> math::Transform {
-		const math::Transform world = getWorldTransform(iEntity);
-		return math::Transform{renderer::utils::billboardMatrix(
-				facing, world.translation(), world.scale(),
-				iEntity.getComponent<component::Transform>().transform.rotation().z())};
-	};
-	// A primitive drawn from the GPU world matrices takes an empty transform; the others give theirs.
-	const auto drawTransform = [&](const Entity& iEntity, const int32_t iWorldIndex) -> math::Transform {
-		if (turned)
-			return turnedTransform(iEntity);
-		return iWorldIndex < 0 ? getWorldTransform(iEntity) : math::Transform{};
-	};
+	applyLighting2D(iEditorMode, {.groundPlane = turned, .inScene3D = viewSorted});
+	const Render2DContext context{*this, iEditorMode, turned, viewSorted, facing};
 	m_cullingStats.spritesInFrustum =
 			markVisible(m_spriteIndex, renderer::Renderer2D::getViewProjection(), m_spriteVisible);
 	// Draw sprites; the first owning group sorts the `Transform` pool, which the world slots follow.
 	m_worldLayoutDirty = m_worldLayoutDirty || !registry.owned<component::Transform>();
-	for (const auto group = registry.group<component::Transform>(entt::get<component::SpriteRenderer>);
-		 auto entity: group) {
-		if (!isMarkedVisible(m_spriteVisible, entity))
-			continue;
-		const Entity ent{entity, this};
-		if (!isEffectivelyVisible(ent, editorMode))
-			continue;
-		if (!layerAccepts(ent))
-			continue;
-		auto [transform, sprite] = group.get<component::Transform, component::SpriteRenderer>(entity);
-		const auto worldIndex = turned ? -1 : static_cast<int32_t>(getWorldIndex(ent));
-
-		renderer::Renderer2D::drawQuad({.transform = drawTransform(ent, worldIndex),
-										.worldIndex = worldIndex,
-										.color = sprite.color,
-										.texture = sprite.texture,
-										.tilingFactor = sprite.tilingFactor,
-										.entityId = static_cast<int>(entity),
-										.depth = sortDepthOf(ent, worldIndex),
-										.normalMap = sprite.normalMap,
-										.lit = sprite.lit,
-										.shadowCaster = sprite.castShadows});
-	}
-	// Draw animated sprites
-	for (const auto view = registry.view<component::Transform, component::AnimatedSpriteRenderer>();
-		 auto entity: view) {
-		if (!isMarkedVisible(m_spriteVisible, entity))
-			continue;
-		const Entity ent{entity, this};
-		if (!isEffectivelyVisible(ent, editorMode))
-			continue;
-		if (!layerAccepts(ent))
-			continue;
-		auto [transform, anim] = view.get<component::Transform, component::AnimatedSpriteRenderer>(entity);
-		const auto worldIndex = turned ? -1 : static_cast<int32_t>(getWorldIndex(ent));
-		const uint32_t safeCols = std::max(anim.columns, 1u);
-		const uint32_t safeRows = std::max(anim.rows, 1u);
-		const uint32_t frame = std::clamp(anim.m_currentFrame, anim.firstFrame, anim.lastFrame);
-		const uint32_t col = frame % safeCols;
-		const uint32_t row = frame / safeCols;
-		const float uMin = static_cast<float>(col) / static_cast<float>(safeCols);
-		const float uMax = static_cast<float>(col + 1) / static_cast<float>(safeCols);
-		const float vMax = 1.0f - static_cast<float>(row) / static_cast<float>(safeRows);
-		const float vMin = 1.0f - static_cast<float>(row + 1) / static_cast<float>(safeRows);
-
-		renderer::Renderer2D::drawQuad({.transform = drawTransform(ent, worldIndex),
-										.worldIndex = worldIndex,
-										.color = anim.color,
-										.texture = anim.texture,
-										.textureCoords = {math::vec2{uMin, vMin}, math::vec2{uMax, vMin},
-														  math::vec2{uMax, vMax}, math::vec2{uMin, vMax}},
-										.entityId = static_cast<int>(entity),
-										.depth = sortDepthOf(ent, worldIndex),
-										.lit = anim.lit});
-	}
-	// Draw circles
-	for (const auto view = registry.view<component::Transform, component::CircleRenderer>(); auto entity: view) {
-		const Entity ent{entity, this};
-		if (!isEffectivelyVisible(ent, editorMode))
-			continue;
-		if (!layerAccepts(ent))
-			continue;
-		auto [transform, circle] = view.get<component::Transform, component::CircleRenderer>(entity);
-		const auto worldIndex = turned ? -1 : static_cast<int32_t>(getWorldIndex(ent));
-
-		renderer::Renderer2D::drawCircle({.transform = drawTransform(ent, worldIndex),
-										  .worldIndex = worldIndex,
-										  .color = circle.color,
-										  .thickness = circle.thickness,
-										  .fade = circle.fade,
-										  .entityId = static_cast<int>(entity),
-										  .depth = sortDepthOf(ent, worldIndex)});
-	}
-	// drawString always uses the transient buffer (per-glyph local matrices), so worldIndex is left default.
-	for (const auto view = registry.view<component::Transform, component::Text>(); auto entity: view) {
-		const Entity ent{entity, this};
-		if (!isEffectivelyVisible(ent, editorMode))
-			continue;
-		if (!layerAccepts(ent))
-			continue;
-		auto [transform, text] = view.get<component::Transform, component::Text>(entity);
-		const math::Transform worldTransform = turned ? turnedTransform(ent) : getWorldTransform(ent);
-
-		renderer::Renderer2D::drawString(
-				{.transform = uniformTextTransform(worldTransform),
-				 .text = text.text,
-				 .font = text.font,
-				 .color = text.color,
-				 .layout = {.kerning = text.kerning, .lineSpacing = text.lineSpacing},
-				 .entityId = static_cast<int>(entity),
-				 .depth = viewSorted ? renderer::utils::viewSortKey(facing, worldTransform.translation())
-									 : worldTransform.translation().z(),
-				 .outlineColor = text.outlineColor,
-				 .outlineWidth = text.outlineWidth,
-				 .backgroundColor = text.backgroundColor,
-				 .backgroundPadding = text.backgroundPadding});
-	}
-	// Pushwall plates override the entity's scale to a 1-cell square, so the cached world matrix doesn't match.
-	for (const auto view = registry.view<component::Transform, component::RaycastPushWall>(); auto entity: view) {
-		const Entity ent{entity, this};
-		if (!isEffectivelyVisible(ent, editorMode))
-			continue;
-		if (!layerAccepts(ent))
-			continue;
-		const auto& push = view.get<component::RaycastPushWall>(entity);
-		if (!push.tileset || !push.tileset->texture)
-			continue;
-		math::Transform worldTransform = getWorldTransform(ent);
-		worldTransform.scale().x() = 1.f;
-		worldTransform.scale().y() = 1.f;
-		const auto corners = push.tileset->getTileUv(push.tileIndex);
-		renderer::Renderer2D::drawQuad({.transform = worldTransform,
-										.color = math::vec4{1.f, 1.f, 1.f, 1.f},
-										.texture = push.tileset->texture,
-										.textureCoords = corners,
-										.entityId = static_cast<int>(entity)});
-	}
-	// Door plates use a non-uniform scale baked in CPU-side, so they keep the transient path.
-	for (const auto view = registry.view<component::Transform, component::RaycastDoor>(); auto entity: view) {
-		const Entity ent{entity, this};
-		if (!isEffectivelyVisible(ent, editorMode))
-			continue;
-		if (!layerAccepts(ent))
-			continue;
-		const auto& door = view.get<component::RaycastDoor>(entity);
-		if (!door.tileset || !door.tileset->texture)
-			continue;
-		const auto worldTransform = getWorldTransform(ent);
-		const float cx = worldTransform.translation().x();
-		const float cy = worldTransform.translation().y();
-		const float cz = worldTransform.translation().z();
-		using OD = component::RaycastDoor::OpeningDirection;
-		const bool slideAlongY = (door.openingDirection == OD::North || door.openingDirection == OD::South);
-		constexpr float kPlateSpriteThickness = 0.18f;
-		math::Transform plateTr;
-		plateTr.translation() = math::vec3{cx, cy, cz};
-		plateTr.scale() =
-				math::vec3{slideAlongY ? kPlateSpriteThickness : 1.f, slideAlongY ? 1.f : kPlateSpriteThickness, 1.f};
-		const auto corners = door.tileset->getTileUv(door.faceTileIndex);
-		renderer::Renderer2D::drawQuad({.transform = plateTr,
-										.color = math::vec4{1.f, 1.f, 1.f, 1.f},
-										.texture = door.tileset->texture,
-										.textureCoords = corners,
-										.entityId = static_cast<int>(entity)});
-	}
+	context.drawSprites();
+	context.drawAnimatedSprites();
+	context.drawCircles();
+	context.drawTexts();
+	context.drawPushWalls();
+	context.drawDoors();
 }
 
 void Scene::prepareTilemapRenderData() {
@@ -3146,92 +3211,107 @@ void Scene::renderVoxelWorlds(const bool iEditorMode) {
 	}
 }
 
-void Scene::updateVoxelStreaming(const math::vec3& iCameraWorldPos) {
-	OWL_PROFILE_FUNCTION()
+namespace {
 
-	bool anyProcedural = false;
-	for (const auto view = registry.view<component::VoxelWorld>(); const auto entity: view) {
-		if (view.get<component::VoxelWorld>(entity).proceduralTerrain) {
-			anyProcedural = true;
-			break;
-		}
-	}
-	if (!anyProcedural)
-		return;
-	if (!m_voxelStream)
-		m_voxelStream = mkShared<VoxelStreamState>();
-	auto& stream = *m_voxelStream;
+auto hasProceduralVoxelWorld(const entt::registry& iRegistry) -> bool {
+	return std::ranges::any_of(iRegistry.view<component::VoxelWorld>(), [&](const entt::entity iEntity) -> bool {
+		return iRegistry.get<component::VoxelWorld>(iEntity).proceduralTerrain;
+	});
+}
+
+// Install chunks finished on worker threads (main thread; the worlds are only mutated here).
+void installFinishedVoxelChunks(entt::registry& ioRegistry, VoxelStreamState& ioStream) {
 	const auto key = &component::VoxelWorld::chunkKey;
-
-	// Install chunks finished on worker threads (main thread; the worlds are only mutated here).
 	std::vector<CompletedVoxelChunk> done;
 	{
-		const std::lock_guard<std::mutex> lock{stream.mutex};
-		done.swap(stream.completed);
+		const std::lock_guard<std::mutex> lock{ioStream.mutex};
+		done.swap(ioStream.completed);
 	}
 	for (auto& finished: done) {
 		const auto entity = static_cast<entt::entity>(finished.entityId);
-		if (!registry.valid(entity) || !registry.any_of<component::VoxelWorld>(entity))
+		if (!ioRegistry.valid(entity) || !ioRegistry.any_of<component::VoxelWorld>(entity))
 			continue;
-		auto& vw = registry.get<component::VoxelWorld>(entity);
+		auto& vw = ioRegistry.get<component::VoxelWorld>(entity);
 		// Not pending any more (streamed out or regenerated) or generated with older parameters: stale, drop it.
 		if (vw.pendingChunks.erase(key(finished.coord)) == 0 || !vw.proceduralTerrain || !finished.chunk ||
 			finished.params != vw.terrain)
 			continue;
 		vw.world.insertChunk(finished.coord, std::move(*finished.chunk));
 	}
+}
+
+// Queue missing chunks for async generation (budgeted; pendingChunks avoids re-queuing in-flight ones).
+void queueMissingVoxelChunks(component::VoxelWorld& ioWorld, const int iEntityId, const math::vec3i& iCamChunk,
+							 const int32_t iRadius, const int32_t iHeight, int32_t& ioBudget,
+							 const shared<VoxelStreamState>& iSink) {
+	const auto key = &component::VoxelWorld::chunkKey;
+	auto& scheduler = app::Application::get().getTaskScheduler();
+	for (int32_t dy = -iHeight; dy <= iHeight && ioBudget > 0; ++dy) {
+		for (int32_t dz = -iRadius; dz <= iRadius && ioBudget > 0; ++dz) {
+			for (int32_t dx = -iRadius; dx <= iRadius && ioBudget > 0; ++dx) {
+				const math::vec3i coord{iCamChunk.x() + dx, iCamChunk.y() + dy, iCamChunk.z() + dz};
+				const uint64_t k = key(coord);
+				if (ioWorld.world.getChunk(coord) || ioWorld.pendingChunks.contains(k))
+					continue;
+				ioWorld.pendingChunks.insert(k);
+				--ioBudget;
+				const data::voxel::TerrainParams params = ioWorld.terrain;
+				scheduler.pushTask(core::task::Task{[params, coord, sink = iSink, iEntityId]() -> void {
+					auto chunk = mkShared<data::voxel::Chunk>(coord);
+					data::voxel::TerrainGenerator{params}.generateChunk(*chunk, coord);
+					const std::lock_guard<std::mutex> lock{sink->mutex};
+					sink->completed.push_back(CompletedVoxelChunk{.entityId = iEntityId,
+																  .coord = coord,
+																  .params = params,
+																  .chunk = chunk});
+				}});
+			}
+		}
+	}
+}
+
+// Unload chunks (and forget pending ones) that drifted outside the radius (+1 chunk of hysteresis), edited ones kept.
+void unloadFarVoxelChunks(component::VoxelWorld& ioWorld, const math::vec3i& iCamChunk, const int32_t iRadius,
+						  const int32_t iHeight) {
+	const auto key = &component::VoxelWorld::chunkKey;
+	const auto outside = [&](const math::vec3i& iCoord) -> bool {
+		return std::abs(iCoord.x() - iCamChunk.x()) > iRadius + 1 ||
+			   std::abs(iCoord.z() - iCamChunk.z()) > iRadius + 1 || std::abs(iCoord.y() - iCamChunk.y()) > iHeight + 1;
+	};
+	for (const auto& coord: ioWorld.world.chunkCoordinates()) {
+		if (outside(coord) && !ioWorld.editedChunks.contains(key(coord)))
+			ioWorld.world.removeChunk(coord);
+	}
+	std::erase_if(ioWorld.pendingChunks,
+				  [&](const uint64_t iKey) -> bool { return outside(component::VoxelWorld::chunkCoordinate(iKey)); });
+}
+
+}// namespace
+
+void Scene::updateVoxelStreaming(const math::vec3& iCameraWorldPos) {
+	OWL_PROFILE_FUNCTION()
+
+	if (!hasProceduralVoxelWorld(registry))
+		return;
+	if (!m_voxelStream)
+		m_voxelStream = mkShared<VoxelStreamState>();
+	installFinishedVoxelChunks(registry, *m_voxelStream);
 
 	constexpr int32_t kMaxPushPerFrame = 16;
 	int32_t budget = kMaxPushPerFrame;
 	const math::vec3i camBlock{static_cast<int32_t>(std::floor(iCameraWorldPos.x())),
 							   static_cast<int32_t>(std::floor(iCameraWorldPos.y())),
 							   static_cast<int32_t>(std::floor(iCameraWorldPos.z()))};
-	auto& scheduler = app::Application::get().getTaskScheduler();
 	for (const auto view = registry.view<component::VoxelWorld>(); const auto entity: view) {
 		auto& vw = view.get<component::VoxelWorld>(entity);
 		if (!vw.proceduralTerrain)
 			continue;
-		const int entityId = static_cast<int>(entity);
 		const bool editorMode = status == Status::Editing;
 		const int32_t r = std::max(0, editorMode ? vw.editorStreamRadius : vw.streamRadius);
 		const int32_t h = std::max(0, editorMode ? vw.editorStreamHeight : vw.streamHeight);
 		const math::vec3i camChunk = data::voxel::worldToChunk(camBlock);
-		// Queue missing chunks for async generation (budgeted; pendingChunks avoids re-queuing in-flight ones).
-		for (int32_t dy = -h; dy <= h && budget > 0; ++dy) {
-			for (int32_t dz = -r; dz <= r && budget > 0; ++dz) {
-				for (int32_t dx = -r; dx <= r && budget > 0; ++dx) {
-					const math::vec3i coord{camChunk.x() + dx, camChunk.y() + dy, camChunk.z() + dz};
-					const uint64_t k = key(coord);
-					if (vw.world.getChunk(coord) || vw.pendingChunks.contains(k))
-						continue;
-					vw.pendingChunks.insert(k);
-					--budget;
-					const data::voxel::TerrainParams params = vw.terrain;
-					auto sink = m_voxelStream;
-					scheduler.pushTask(core::task::Task{[params, coord, sink, entityId]() -> void {
-						auto chunk = mkShared<data::voxel::Chunk>(coord);
-						data::voxel::TerrainGenerator{params}.generateChunk(*chunk, coord);
-						const std::lock_guard<std::mutex> lock{sink->mutex};
-						sink->completed.push_back(CompletedVoxelChunk{.entityId = entityId,
-																	  .coord = coord,
-																	  .params = params,
-																	  .chunk = chunk});
-					}});
-				}
-			}
-		}
-		// Unload chunks (and forget pending ones) that drifted outside the radius (+1 chunk of hysteresis), edited ones kept.
-		const auto outside = [&](const math::vec3i& iCoord) -> bool {
-			return std::abs(iCoord.x() - camChunk.x()) > r + 1 || std::abs(iCoord.z() - camChunk.z()) > r + 1 ||
-				   std::abs(iCoord.y() - camChunk.y()) > h + 1;
-		};
-		for (const auto& coord: vw.world.chunkCoordinates()) {
-			if (outside(coord) && !vw.editedChunks.contains(key(coord)))
-				vw.world.removeChunk(coord);
-		}
-		std::erase_if(vw.pendingChunks, [&](const uint64_t iKey) -> bool {
-			return outside(component::VoxelWorld::chunkCoordinate(iKey));
-		});
+		queueMissingVoxelChunks(vw, static_cast<int>(entity), camChunk, r, h, budget, m_voxelStream);
+		unloadFarVoxelChunks(vw, camChunk, r, h);
 	}
 }
 
@@ -3527,61 +3607,32 @@ auto Scene::setTilemapAsset(const Entity& iEntity, const std::filesystem::path& 
 	return true;
 }
 
-void Scene::resolveAllTilemapAssets() {
-	const auto hasPendingObject = [this]() -> bool {
-		return std::ranges::any_of(registry.view<component::IsometricObject>(), [this](const auto iEntity) -> bool {
-			const auto& object = registry.get<component::IsometricObject>(iEntity);
-			return !object.atlas && !object.atlasPath.empty();
-		});
-	};
-	if (!m_tilemapAssetsDirty && !hasPendingObject())
-		return;
-	if (!app::Application::instanced())
-		return;
-	const auto& app = app::Application::get();
-	const auto& assetDirs = app.getAssetDirectories();
+namespace {
+
+class TilemapAssetResolver {
+public:
+	explicit TilemapAssetResolver(const app::Application& iApp) : m_app{iApp} {}
 
 	// Try the open pack first (packaged games have no loose files on disk), then the asset directories.
-	const auto loadAsset = [&](const std::filesystem::path& iRelative, const auto& iFromBytes,
-							   const auto& iFromFile) -> bool {
-		if (const std::string rel = iRelative.generic_string(); app.hasPackedAssets() && app.packContains(rel)) {
-			if (const auto data = app.loadFromPack(rel)) {
-				if (const std::string text(data->begin(), data->end()); iFromBytes(text))
-					return true;
-			}
-		}
-		for (const auto& [title, assetsPath]: assetDirs) {
+	template<typename FromBytes, typename FromFile>
+	[[nodiscard]] auto loadAsset(const std::filesystem::path& iRelative, const FromBytes& iFromBytes,
+								 const FromFile& iFromFile) const -> bool {
+		if (loadPacked(iRelative, iFromBytes))
+			return true;
+		for (const auto& [title, assetsPath]: m_app.getAssetDirectories()) {
 			if (const auto fullPath = assetsPath / iRelative; exists(fullPath)) {
 				if (iFromFile(fullPath))
 					return true;
 			}
 		}
 		return exists(iRelative) && iFromFile(iRelative);
-	};
-
-	for (const auto view = registry.view<component::Tilemap>(); const auto entity: view) {
-		auto& tilemap = view.get<component::Tilemap>(entity);
-		const auto& tilemapPath = tilemap.tilemapPath;
-		if (tilemap.asset || tilemapPath.empty())
-			continue;
-		auto resolved = mkShared<TilemapAsset>();
-		const bool loaded = loadAsset(
-				tilemapPath,
-				[&](const std::string_view iYaml) -> bool { return resolved->deserializeFromString(iYaml); },
-				[&](const std::filesystem::path& iPath) -> bool { return resolved->loadFromFile(iPath); });
-		if (!loaded) {
-			OWL_CORE_WARN("Scene: Tilemap '{}' not found.", tilemapPath.generic_string())
-			continue;
-		}
-		tilemap.asset = std::move(resolved);
 	}
 
-	std::unordered_map<std::string, shared<Tileset>> tilesetCache;
-	const auto resolveTileset = [&](const std::filesystem::path& iPath) -> shared<Tileset> {
+	[[nodiscard]] auto resolveTileset(const std::filesystem::path& iPath) -> shared<Tileset> {
 		if (iPath.empty())
 			return nullptr;
 		const std::string key = iPath.generic_string();
-		if (const auto cached = tilesetCache.find(key); cached != tilesetCache.end())
+		if (const auto cached = m_tilesetCache.find(key); cached != m_tilesetCache.end())
 			return cached->second;
 		auto fresh = mkShared<Tileset>();
 		const bool loaded = loadAsset(
@@ -3589,23 +3640,16 @@ void Scene::resolveAllTilemapAssets() {
 				[&](const std::filesystem::path& iFullPath) -> bool { return fresh->loadFromFile(iFullPath); });
 		if (!loaded) {
 			OWL_CORE_WARN("Scene: Tileset '{}' not found.", key)
-			tilesetCache.emplace(key, nullptr);
+			m_tilesetCache.emplace(key, nullptr);
 			return nullptr;
 		}
-		tilesetCache.emplace(key, fresh);
+		m_tilesetCache.emplace(key, fresh);
 		return fresh;
-	};
-	for (const auto view = registry.view<component::Tilemap>(); auto entity: view) {
-		auto& tilemap = view.get<component::Tilemap>(entity);
-		if (!tilemap.asset || tilemap.asset->tileset || tilemap.asset->tilesetPath.empty())
-			continue;
-		if (auto resolved = resolveTileset(tilemap.asset->tilesetPath); resolved)
-			tilemap.asset->tileset = std::move(resolved);
 	}
-	std::unordered_map<std::string, shared<renderer::IsometricObjectSet>> objectSetCache;
-	const auto resolveObjectSet = [&](const std::filesystem::path& iPath) -> shared<renderer::IsometricObjectSet> {
+
+	[[nodiscard]] auto resolveObjectSet(const std::filesystem::path& iPath) -> shared<renderer::IsometricObjectSet> {
 		const std::string key = iPath.generic_string();
-		if (const auto cached = objectSetCache.find(key); cached != objectSetCache.end())
+		if (const auto cached = m_objectSetCache.find(key); cached != m_objectSetCache.end())
 			return cached->second;
 		auto fresh = mkShared<renderer::IsometricObjectSet>();
 		const auto parse = [&fresh](const std::string_view iText) -> bool {
@@ -3625,35 +3669,96 @@ void Scene::resolveAllTilemapAssets() {
 			fresh->setTexture(renderer::gpu::Texture2D::createFromSerializedForDeserialize(
 					(texturePath.is_absolute() ? "pat:" : "nam:") + texturePath.generic_string()));
 		}
-		objectSetCache.emplace(key, fresh);
+		m_objectSetCache.emplace(key, fresh);
 		return fresh;
+	}
+
+	void resolveTilemaps(entt::registry& ioRegistry) const {
+		for (const auto view = ioRegistry.view<component::Tilemap>(); const auto entity: view) {
+			auto& tilemap = view.get<component::Tilemap>(entity);
+			const auto& tilemapPath = tilemap.tilemapPath;
+			if (tilemap.asset || tilemapPath.empty())
+				continue;
+			auto resolved = mkShared<TilemapAsset>();
+			const bool loaded = loadAsset(
+					tilemapPath,
+					[&](const std::string_view iYaml) -> bool { return resolved->deserializeFromString(iYaml); },
+					[&](const std::filesystem::path& iPath) -> bool { return resolved->loadFromFile(iPath); });
+			if (!loaded) {
+				OWL_CORE_WARN("Scene: Tilemap '{}' not found.", tilemapPath.generic_string())
+				continue;
+			}
+			tilemap.asset = std::move(resolved);
+		}
+	}
+
+	void resolveTilemapTilesets(entt::registry& ioRegistry) {
+		for (const auto view = ioRegistry.view<component::Tilemap>(); auto entity: view) {
+			auto& tilemap = view.get<component::Tilemap>(entity);
+			if (!tilemap.asset || tilemap.asset->tileset || tilemap.asset->tilesetPath.empty())
+				continue;
+			if (auto resolved = resolveTileset(tilemap.asset->tilesetPath); resolved)
+				tilemap.asset->tileset = std::move(resolved);
+		}
+	}
+
+	void resolveIsometricObjects(entt::registry& ioRegistry) {
+		for (const auto view = ioRegistry.view<component::IsometricObject>(); const auto entity: view) {
+			auto& object = view.get<component::IsometricObject>(entity);
+			if (!object.atlas && !object.atlasPath.empty())
+				object.atlas = resolveObjectSet(object.atlasPath);
+		}
+	}
+
+	template<typename Component>
+	void resolveOwnTilesets(entt::registry& ioRegistry) {
+		for (const auto view = ioRegistry.view<Component>(); auto entity: view) {
+			auto& owner = view.template get<Component>(entity);
+			if (owner.tileset || owner.tilesetPath.empty())
+				continue;
+			if (auto resolved = resolveTileset(owner.tilesetPath); resolved)
+				owner.tileset = std::move(resolved);
+		}
+	}
+
+private:
+	template<typename FromBytes>
+	[[nodiscard]] auto loadPacked(const std::filesystem::path& iRelative, const FromBytes& iFromBytes) const -> bool {
+		const std::string rel = iRelative.generic_string();
+		if (!m_app.hasPackedAssets() || !m_app.packContains(rel))
+			return false;
+		const auto data = m_app.loadFromPack(rel);
+		if (!data)
+			return false;
+		const std::string text(data->begin(), data->end());
+		return iFromBytes(text);
+	}
+
+	const app::Application& m_app;
+	std::unordered_map<std::string, shared<Tileset>> m_tilesetCache;
+	std::unordered_map<std::string, shared<renderer::IsometricObjectSet>> m_objectSetCache;
+};
+
+}// namespace
+
+void Scene::resolveAllTilemapAssets() {
+	const auto hasPendingObject = [this]() -> bool {
+		return std::ranges::any_of(registry.view<component::IsometricObject>(), [this](const auto iEntity) -> bool {
+			const auto& object = registry.get<component::IsometricObject>(iEntity);
+			return !object.atlas && !object.atlasPath.empty();
+		});
 	};
-	for (const auto view = registry.view<component::IsometricObject>(); const auto entity: view) {
-		auto& object = view.get<component::IsometricObject>(entity);
-		if (!object.atlas && !object.atlasPath.empty())
-			object.atlas = resolveObjectSet(object.atlasPath);
-	}
-	for (const auto view = registry.view<component::RaycastDoor>(); auto entity: view) {
-		auto& door = view.get<component::RaycastDoor>(entity);
-		if (door.tileset || door.tilesetPath.empty())
-			continue;
-		if (auto resolved = resolveTileset(door.tilesetPath); resolved)
-			door.tileset = std::move(resolved);
-	}
-	for (const auto view = registry.view<component::RaycastPushWall>(); auto entity: view) {
-		auto& push = view.get<component::RaycastPushWall>(entity);
-		if (push.tileset || push.tilesetPath.empty())
-			continue;
-		if (auto resolved = resolveTileset(push.tilesetPath); resolved)
-			push.tileset = std::move(resolved);
-	}
-	for (const auto view = registry.view<component::VoxelWorld>(); auto entity: view) {
-		auto& voxel = view.get<component::VoxelWorld>(entity);
-		if (voxel.tileset || voxel.tilesetPath.empty())
-			continue;
-		if (auto resolved = resolveTileset(voxel.tilesetPath); resolved)
-			voxel.tileset = std::move(resolved);
-	}
+	if (!m_tilemapAssetsDirty && !hasPendingObject())
+		return;
+	if (!app::Application::instanced())
+		return;
+	TilemapAssetResolver resolver{app::Application::get()};
+	resolver.resolveTilemaps(registry);
+	resolver.resolveTilemapTilesets(registry);
+	resolver.resolveIsometricObjects(registry);
+	resolver.resolveOwnTilesets<component::RaycastDoor>(registry);
+	resolver.resolveOwnTilesets<component::RaycastPushWall>(registry);
+	resolver.resolveOwnTilesets<component::VoxelWorld>(registry);
 
 	m_tilemapAssetsDirty = false;
 }

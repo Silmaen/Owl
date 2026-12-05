@@ -69,30 +69,12 @@ public:
 
 	~NavWorld();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	NavWorld(const NavWorld&) = delete;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	NavWorld(NavWorld&&) = delete;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const NavWorld&) -> NavWorld& = delete;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(NavWorld&&) -> NavWorld& = delete;
 
 	/**

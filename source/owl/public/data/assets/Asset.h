@@ -54,28 +54,12 @@ concept assetDataType = requires {
 template<assetDataType DataType>
 class Asset final {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	Asset() = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Asset() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	Asset(const Asset&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	Asset(Asset&&) = default;
 
 	/**

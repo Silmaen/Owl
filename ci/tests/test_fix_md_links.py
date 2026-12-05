@@ -88,3 +88,33 @@ def test_markdown_image_of_the_doc_images_is_named_bare(tmp_path: Path) -> None:
 def test_doc_images_have_unique_names() -> None:
     names = [image.name for image in fix_md_links._IMAGES.rglob("*") if image.is_file()]
     assert len(names) == len(set(names))
+
+
+def test_undocumented_special_members_get_a_brief() -> None:
+    header = "\n".join(
+        [
+            "class Foo {",
+            "public:",
+            "\tFoo() = default;",
+            "\t~Foo() override;",
+            "\tFoo(const Foo&) = delete;",
+            "\tFoo(Foo&& iOther) noexcept = default;",
+            "\tauto operator=(const Foo&) -> Foo& = delete;",
+            "\tauto operator=(Foo&&) noexcept -> Foo& = default;",
+            "};",
+        ]
+    )
+    out = fix_md_links.document_special_members(header).split("\n")
+    assert out[2] == "\t/** @brief Default constructor. */ Foo() = default;"
+    assert out[3] == "\t/** @brief Destructor. */ ~Foo() override;"
+    assert out[4].startswith("\t/** @brief Copy constructor. */ ")
+    assert "@param[in] iOther The other instance." in out[5]
+    assert out[6].startswith("\t/** @brief Copy assignment. @return This instance. */ ")
+    assert out[7].startswith("\t/** @brief Move assignment. @return This instance. */ ")
+    assert len(out) == 9
+
+
+def test_documented_special_members_and_other_functions_are_left_alone() -> None:
+    header = "\t/**\n\t * @brief\n\t *  Builds from a path.\n\t */\n\tFoo() = default;\n"
+    header += "\tFoo(int iValue);\n\tvoid run();"
+    assert fix_md_links.document_special_members(header) == header

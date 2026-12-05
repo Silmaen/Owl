@@ -32,10 +32,6 @@ public:
 
 	auto operator=(Manager&&) -> Manager& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Manager();
 
 	/**

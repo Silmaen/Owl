@@ -2,7 +2,7 @@
 
 [TOC]
 
-A crash in Owl Nest or an exported game leaves a report the user can pass on; nothing leaves the machine by itself. Planned.
+A crash in Owl Nest or an exported game leaves a report the user can pass on; nothing leaves the machine by itself.
 
 ## Design
 

@@ -36,16 +36,8 @@ namespace owl::nest::panel {
  */
 class ExtensionPanel final {
 public:
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	ExtensionPanel(const ExtensionPanel&) = delete;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	ExtensionPanel(ExtensionPanel&&) = delete;
 
 	/**
@@ -62,16 +54,8 @@ public:
 	 */
 	auto operator=(ExtensionPanel&&) -> ExtensionPanel& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	ExtensionPanel() = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~ExtensionPanel() = default;
 
 	/**

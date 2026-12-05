@@ -495,8 +495,8 @@ auto findTooltipWidget(const Scene& iScene, const ui::HudLayout& iLayout, const 
 	return entt::null;
 }
 
-void trackTooltip(Scene::UiInputState& ioState, const entt::entity iWidget, const bool iInHud, const bool iPressed,
-				  const float iDeltaTime) {
+void trackTooltip(Scene::Scene::UiInputState& ioState, const entt::entity iWidget, const bool iInHud,
+				  const bool iPressed, const float iDeltaTime) {
 	if (iWidget != ioState.tooltipWidget || iInHud != ioState.tooltipInHud) {
 		ioState.tooltipWidget = iWidget;
 		ioState.tooltipInHud = iInHud;
@@ -553,7 +553,7 @@ struct NavInput {
 	[[nodiscard]] auto startsNavigation() const -> bool { return direction != Direction::None || accept; }
 };
 
-auto readNavInput(Scene::UiInputState& ioState, const input::ActionFrame& iActions, const float iDeltaTime)
+auto readNavInput(Scene::Scene::UiInputState& ioState, const input::ActionFrame& iActions, const float iDeltaTime)
 		-> NavInput {
 	const auto pressed = [&iActions](const std::string_view iName) -> bool {
 		return iActions.has(iName) && iActions.isJustPressed(iName);
@@ -1087,6 +1087,83 @@ void UiInputSystem::update(Scene* iScene, const math::vec2ui& iViewportSize, con
 		updatePointer(*iScene, *pointer);
 }
 
+namespace {
+
+// What `updatePointer` knows of one pointer frame, the HUD asset being the optional second surface.
+struct PointerFrame {
+	Scene* scene;
+	Scene* hud;
+	const ReplayPointer* pointer;
+	const ui::HudLayout* hudLayout;
+	const ui::HudLayout* layout;
+	Probe hudProbe;
+	Probe sceneProbe;
+	bool dragging;
+	bool clicked;
+	bool mouseMoved;
+};
+
+void clickSurfaces(const PointerFrame& iFrame) {
+	if (!iFrame.clicked || iFrame.dragging)
+		return;
+	const auto& position = iFrame.pointer->position;
+	if (iFrame.hudProbe.window != nullptr)
+		clickWindow(*iFrame.hud, *iFrame.scene, true, iFrame.hudProbe, position);
+	else if (iFrame.sceneProbe.window != nullptr)
+		clickWindow(*iFrame.scene, *iFrame.scene, false, iFrame.sceneProbe, position);
+	const bool inHud = iFrame.hudProbe.interactive != nullptr;
+	const Probe& probe = inHud ? iFrame.hudProbe : iFrame.sceneProbe;
+	Scene* const surface = inHud ? iFrame.hud : iFrame.scene;
+	const auto& surfaceLayout = inHud ? *iFrame.hudLayout : *iFrame.layout;
+	if (const auto* scroll = probe.interactive != nullptr ? scrollOf(surfaceLayout, *probe.interactive) : nullptr;
+		scroll != nullptr)
+		clickScroll(*surface, *iFrame.scene, inHud, *scroll, position);
+}
+
+void wheelAndFocus(const PointerFrame& iFrame) {
+	const auto& wheel = iFrame.pointer->wheel;
+	if (wheel.x() != 0.f || wheel.y() != 0.f) {
+		const bool scrolled =
+				iFrame.hud != nullptr && scrollWithWheel(*iFrame.hud, *iFrame.hudLayout, iFrame.hudProbe.top, wheel);
+		if (!scrolled && !iFrame.hudProbe.consumes())
+			scrollWithWheel(*iFrame.scene, *iFrame.layout, iFrame.sceneProbe.top, wheel);
+	}
+	if ((iFrame.mouseMoved || iFrame.clicked) && !iFrame.dragging) {
+		if (iFrame.hudProbe.interactive != nullptr)
+			focusUnderMouse(*iFrame.scene, {.surface = iFrame.hud, .node = iFrame.hudProbe.interactive, .inHud = true});
+		else if (iFrame.sceneProbe.interactive != nullptr)
+			focusUnderMouse(*iFrame.scene,
+							{.surface = iFrame.scene, .node = iFrame.sceneProbe.interactive, .inHud = false});
+	}
+}
+
+void updateSurfaceWidgets(const PointerFrame& iFrame, const Scene::UiInputState& iState) {
+	const auto& pointer = *iFrame.pointer;
+	const auto shownFocus = [&iState](const bool iInHud) -> entt::entity {
+		return iState.focusVisible && iState.focusInHud == iInHud ? iState.focus : entt::null;
+	};
+	updateWidgets(*iFrame.scene, iFrame.scene, *iFrame.layout, iFrame.sceneProbe.interactive, shownFocus(false),
+				  pointer.position, pointer.pressed, iFrame.clicked);
+	if (iFrame.hud != nullptr)
+		updateWidgets(*iFrame.hud, iFrame.scene, *iFrame.hudLayout, iFrame.hudProbe.interactive, shownFocus(true),
+					  pointer.position, pointer.pressed, iFrame.clicked);
+}
+
+void updateTooltip(const PointerFrame& iFrame, Scene::UiInputState& ioState) {
+	entt::entity tooltip = entt::null;
+	bool tooltipInHud = false;
+	if (!iFrame.dragging) {
+		if (iFrame.hud != nullptr)
+			tooltip = findTooltipWidget(*iFrame.hud, *iFrame.hudLayout, iFrame.hudProbe.top);
+		tooltipInHud = tooltip != entt::null;
+		if (!tooltipInHud)
+			tooltip = findTooltipWidget(*iFrame.scene, *iFrame.layout, iFrame.sceneProbe.top);
+	}
+	trackTooltip(ioState, tooltip, tooltipInHud, iFrame.pointer->pressed, iFrame.pointer->deltaTime);
+}
+
+}// namespace
+
 void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer) {
 	Scene* const scene = &ioScene;
 	auto& state = scene->getUiInputState();
@@ -1122,56 +1199,25 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 		hudProbe = Probe{};
 		sceneProbe = Probe{};
 	}
-	if (clicked && !dragging) {
-		if (hudProbe.window != nullptr)
-			clickWindow(*hud, *scene, true, hudProbe, iPointer.position);
-		else if (sceneProbe.window != nullptr)
-			clickWindow(*scene, *scene, false, sceneProbe, iPointer.position);
-	}
-	if (clicked && !dragging) {
-		const bool inHud = hudProbe.interactive != nullptr;
-		const Probe& probe = inHud ? hudProbe : sceneProbe;
-		Scene* const surface = inHud ? hud : scene;
-		const auto& surfaceLayout = inHud ? *hudLayout : layout;
-		if (const auto* scroll = probe.interactive != nullptr ? scrollOf(surfaceLayout, *probe.interactive) : nullptr;
-			scroll != nullptr)
-			clickScroll(*surface, *scene, inHud, *scroll, iPointer.position);
-	}
-	if (iPointer.wheel.x() != 0.f || iPointer.wheel.y() != 0.f) {
-		const bool scrolled = hud != nullptr && scrollWithWheel(*hud, *hudLayout, hudProbe.top, iPointer.wheel);
-		if (!scrolled && !hudProbe.consumes())
-			scrollWithWheel(*scene, layout, sceneProbe.top, iPointer.wheel);
-	}
-	if ((mouseMoved || clicked) && !dragging) {
-		if (hudProbe.interactive != nullptr)
-			focusUnderMouse(*scene, {.surface = hud, .node = hudProbe.interactive, .inHud = true});
-		else if (sceneProbe.interactive != nullptr)
-			focusUnderMouse(*scene, {.surface = scene, .node = sceneProbe.interactive, .inHud = false});
-	}
+	const PointerFrame frame{.scene = scene,
+							 .hud = hud,
+							 .pointer = &iPointer,
+							 .hudLayout = hudLayout,
+							 .layout = &layout,
+							 .hudProbe = hudProbe,
+							 .sceneProbe = sceneProbe,
+							 .dragging = dragging,
+							 .clicked = clicked,
+							 .mouseMoved = mouseMoved};
+	clickSurfaces(frame);
+	wheelAndFocus(frame);
 	navigateFrame(*scene, iPointer.viewport, scene->getActions(), iPointer.deltaTime);
-	const auto shownFocus = [&state](const bool iInHud) -> entt::entity {
-		return state.focusVisible && state.focusInHud == iInHud ? state.focus : entt::null;
-	};
-	updateWidgets(*scene, scene, layout, sceneProbe.interactive, shownFocus(false), iPointer.position, iPointer.pressed,
-				  clicked);
-	if (hud != nullptr)
-		updateWidgets(*hud, scene, *hudLayout, hudProbe.interactive, shownFocus(true), iPointer.position,
-					  iPointer.pressed, clicked);
+	updateSurfaceWidgets(frame, state);
 	state.consuming = dragging || blockedByModal || hudProbe.consumes() || sceneProbe.consumes();
 	bindVisibleRows(*scene, scene, layout);
 	if (hud != nullptr)
 		bindVisibleRows(*hud, scene, *hudLayout);
-
-	entt::entity tooltip = entt::null;
-	bool tooltipInHud = false;
-	if (!dragging) {
-		if (hud != nullptr)
-			tooltip = findTooltipWidget(*hud, *hudLayout, hudProbe.top);
-		tooltipInHud = tooltip != entt::null;
-		if (!tooltipInHud)
-			tooltip = findTooltipWidget(*scene, layout, sceneProbe.top);
-	}
-	trackTooltip(state, tooltip, tooltipInHud, iPointer.pressed, iPointer.deltaTime);
+	updateTooltip(frame, state);
 
 	// Drawing lays the HUD out again: the next update reuses that layout, or recomputes one when no frame was drawn.
 	scene->getHudLayout().invalidate();

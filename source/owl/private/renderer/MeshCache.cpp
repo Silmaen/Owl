@@ -150,6 +150,43 @@ auto lodSettingsOf(const std::filesystem::path& iFile) -> data::geometry::LodSet
 			.screenSize = meta->mesh.lodScreenSize};
 }
 
+struct FaceCorners {
+	std::array<math::vec3, 3> positions{};
+	std::array<uint8_t, 3> ids{0, 1, 2};
+	std::array<size_t, 3> tris{};
+};
+
+auto gatherFaceCorners(const auto& iTriangles, const std::span<const uint32_t> iCorners, const size_t iFace,
+					   const size_t iTri) -> FaceCorners {
+	FaceCorners face;
+	face.tris = {iTri, iTri, iTri};
+	if (!iCorners.empty()) {
+		for (uint8_t corner = 0; corner < 3; ++corner) {
+			const size_t ref = iCorners[iFace * 3 + corner];
+			face.tris[corner] = std::min(ref / 3, iTriangles.size() - 1);
+			face.ids[corner] = static_cast<uint8_t>(ref % 3);
+		}
+	}
+	for (uint8_t corner = 0; corner < 3; ++corner)
+		face.positions[corner] = iTriangles[face.tris[corner]].getVertex(face.ids[corner])->getPosition();
+	return face;
+}
+
+auto cornerNormal(const auto& iNormals, const size_t iSourceTri, const uint8_t iCorner, const math::vec3& iFlat)
+		-> math::vec3 {
+	if (iSourceTri < iNormals.size() && iNormals[iSourceTri]) {
+		if (const auto& given = iNormals[iSourceTri]->getNormal(iCorner); given.normSq() > 1e-12f)
+			return given;
+	}
+	return iFlat;
+}
+
+auto cornerUv(const auto& iUvs, const size_t iSourceTri, const uint8_t iCorner) -> math::vec2 {
+	if (iSourceTri < iUvs.size() && iUvs[iSourceTri])
+		return iUvs[iSourceTri]->getUvCoord(iCorner);
+	return math::vec2{0.f, 0.f};
+}
+
 }// namespace
 
 auto MeshGeometry::fromStaticMesh(const data::geometry::StaticMesh& iMesh) -> MeshGeometry {
@@ -181,30 +218,14 @@ auto MeshGeometry::fromCorners(const data::geometry::StaticMesh& iMesh,
 		const size_t tri = firstCorner / 3;
 		if (tri >= triangles.size())
 			continue;
-		std::array<math::vec3, 3> corners{};
-		std::array<uint8_t, 3> cornerIds{0, 1, 2};
-		std::array<size_t, 3> cornerTris{tri, tri, tri};
-		if (!iCorners.empty()) {
-			for (uint8_t corner = 0; corner < 3; ++corner) {
-				const size_t ref = iCorners[face * 3 + corner];
-				cornerTris[corner] = std::min(ref / 3, triangles.size() - 1);
-				cornerIds[corner] = static_cast<uint8_t>(ref % 3);
-			}
-		}
-		for (uint8_t corner = 0; corner < 3; ++corner)
-			corners[corner] = triangles[cornerTris[corner]].getVertex(cornerIds[corner])->getPosition();
+		const auto faceCorners = gatherFaceCorners(triangles, iCorners, face, tri);
+		const auto& corners = faceCorners.positions;
 		const math::vec3 flat = faceNormal(corners[0], corners[1], corners[2]);
 		for (uint8_t slot = 0; slot < 3; ++slot) {
-			const size_t sourceTri = cornerTris[slot];
-			const uint8_t corner = cornerIds[slot];
-			math::vec3 normal = flat;
-			if (sourceTri < normals.size() && normals[sourceTri]) {
-				if (const auto& given = normals[sourceTri]->getNormal(corner); given.normSq() > 1e-12f)
-					normal = given;
-			}
-			math::vec2 uv{0.f, 0.f};
-			if (sourceTri < uvs.size() && uvs[sourceTri])
-				uv = uvs[sourceTri]->getUvCoord(corner);
+			const size_t sourceTri = faceCorners.tris[slot];
+			const uint8_t corner = faceCorners.ids[slot];
+			const math::vec3 normal = cornerNormal(normals, sourceTri, corner, flat);
+			const math::vec2 uv = cornerUv(uvs, sourceTri, corner);
 			const math::vec3& position = corners[slot];
 			const auto [found, inserted] =
 					seen.try_emplace(makeKey(position, normal, uv), static_cast<uint32_t>(geometry.vertices.size()));

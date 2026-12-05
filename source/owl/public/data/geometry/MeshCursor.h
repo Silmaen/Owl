@@ -221,16 +221,8 @@ public:
 	}
 	OWL_DIAG_POP
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	MeshCursor(MeshCursor&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MeshCursor() = default;
 
 	/**
@@ -252,11 +244,6 @@ public:
 		return *this;
 	}
 
-	/**
-	 * @brief
-	 *  Assignment operator.
-	 * @return Current cursor.
-	 */
 	auto operator=(MeshCursor&&) noexcept -> MeshCursor& = default;
 
 	/**

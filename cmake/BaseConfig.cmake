@@ -95,7 +95,7 @@ if (${CMAKE_CXX_COMPILER_ID} MATCHES "GNU")
         message(WARNING "${CMAKE_CXX_COMPILER_ID} compiler version too old: ${CMAKE_CXX_COMPILER_VERSION}, need ${${PROJECT_PREFIX}_GNU_MINIMAL}")
     endif ()
     target_compile_options(${CMAKE_PROJECT_NAME}_Base INTERFACE
-            -Werror -Wall -Wextra -pedantic
+            $<$<BOOL:${${PROJECT_PREFIX}_WARNINGS_AS_ERRORS}>:-Werror> -Wall -Wextra -pedantic
             -Wdeprecated
             -Wdeprecated-declarations
             -Wcast-align
@@ -114,7 +114,7 @@ elseif (${CMAKE_CXX_COMPILER_ID} MATCHES "Clang")
         message(WARNING "${CMAKE_CXX_COMPILER_ID} compiler version too old: ${CMAKE_CXX_COMPILER_VERSION}, need ${${PROJECT_PREFIX}_CLANG_MINIMAL}")
     endif ()
     target_compile_options(${CMAKE_PROJECT_NAME}_Base INTERFACE
-            -Werror -Weverything -pedantic
+            $<$<BOOL:${${PROJECT_PREFIX}_WARNINGS_AS_ERRORS}>:-Werror> -Weverything -pedantic
             -Wno-c++98-compat
             -Wno-c++98-compat-pedantic
             -Wno-c++20-compat
@@ -204,7 +204,7 @@ if (${PROJECT_PREFIX}_PLATFORM_WINDOWS)
     if (MINGW)
         cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH COMPILER_PATH)
         message(STATUS "MinGW environment detected: add dependence to dlls from ${COMPILER_PATH}")
-        set(REQUIRED_LIBS libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll libpng16-16.dll)
+        set(REQUIRED_LIBS libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
         foreach (lib IN ITEMS ${REQUIRED_LIBS})
             if (NOT EXISTS ${COMPILER_PATH}/${lib})
                 message(WARNING "Required Dll not found: ${COMPILER_PATH}/${lib}")

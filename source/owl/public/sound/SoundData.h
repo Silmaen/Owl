@@ -52,22 +52,10 @@ public:
 	 */
 	explicit SoundData(Specification&& iSpec);
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	virtual ~SoundData();
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	SoundData(const SoundData&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SoundData(SoundData&&) = default;
 
 	/**

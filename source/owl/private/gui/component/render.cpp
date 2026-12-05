@@ -673,6 +673,47 @@ void drawVec3Control(const std::string& iLabel, math::vec3& iValues, const float
 	});
 }
 
+auto drawTilePickerGrid(const shared<scene::Tileset>& iTileset, uint32_t& ioTileIndex) -> bool {
+	bool changed = false;
+	constexpr float kPickerThumb = 32.f;
+	constexpr uint32_t kColumns = 8;
+	const auto tileCount = iTileset->tileCount();
+	for (uint32_t i = 0; i < tileCount; ++i) {
+		ImGui::PushID(static_cast<int>(i));
+		const bool highlighted = i == ioTileIndex;
+		if (highlighted) {
+			ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 200, 60, 255));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.f);
+		}
+		const auto uvs = iTileset->getTileUv(i);
+		const ImVec2 uv0 = gui::vec(uvs[3]);
+		const ImVec2 uv1 = gui::vec(uvs[1]);
+		if (ImGui::ImageButton("##tile", static_cast<ImTextureID>(iTileset->texture->getRendererId()),
+							   ImVec2(kPickerThumb, kPickerThumb), uv0, uv1)) {
+			if (i != ioTileIndex) {
+				ioTileIndex = i;
+				changed = true;
+			}
+			ImGui::CloseCurrentPopup();
+		}
+		if (ImGui::IsItemHovered()) {
+			const auto& meta = iTileset->getTileMeta(i);
+			if (meta.name.empty())
+				ImGui::SetTooltip("#%u", i);
+			else
+				ImGui::SetTooltip("#%u %s", i, meta.name.c_str());
+		}
+		if (highlighted) {
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor();
+		}
+		ImGui::PopID();
+		if ((i + 1) % kColumns != 0 && (i + 1) < tileCount)
+			ImGui::SameLine();
+	}
+	return changed;
+}
+
 auto tilePickField(const char* iLabel, const shared<scene::Tileset>& iTileset, uint32_t& ioTileIndex) -> bool {
 	ImGui::PushID(iLabel);
 	ImGui::TextUnformatted(iLabel);
@@ -698,42 +739,8 @@ auto tilePickField(const char* iLabel, const shared<scene::Tileset>& iTileset, u
 		if (!iTileset || !iTileset->texture || !iTileset->texture->isLoaded()) {
 			ImGui::TextDisabled("(no tileset assigned)");
 		} else {
-			constexpr float kPickerThumb = 32.f;
-			constexpr uint32_t kColumns = 8;
-			const auto tileCount = iTileset->tileCount();
-			for (uint32_t i = 0; i < tileCount; ++i) {
-				ImGui::PushID(static_cast<int>(i));
-				const bool highlighted = i == ioTileIndex;
-				if (highlighted) {
-					ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 200, 60, 255));
-					ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.f);
-				}
-				const auto uvs = iTileset->getTileUv(i);
-				const ImVec2 uv0 = gui::vec(uvs[3]);
-				const ImVec2 uv1 = gui::vec(uvs[1]);
-				if (ImGui::ImageButton("##tile", static_cast<ImTextureID>(iTileset->texture->getRendererId()),
-									   ImVec2(kPickerThumb, kPickerThumb), uv0, uv1)) {
-					if (i != ioTileIndex) {
-						ioTileIndex = i;
-						changed = true;
-					}
-					ImGui::CloseCurrentPopup();
-				}
-				if (ImGui::IsItemHovered()) {
-					const auto& meta = iTileset->getTileMeta(i);
-					if (meta.name.empty())
-						ImGui::SetTooltip("#%u", i);
-					else
-						ImGui::SetTooltip("#%u %s", i, meta.name.c_str());
-				}
-				if (highlighted) {
-					ImGui::PopStyleVar();
-					ImGui::PopStyleColor();
-				}
-				ImGui::PopID();
-				if ((i + 1) % kColumns != 0 && (i + 1) < tileCount)
-					ImGui::SameLine();
-			}
+			if (drawTilePickerGrid(iTileset, ioTileIndex))
+				changed = true;
 		}
 		ImGui::EndPopup();
 	}
@@ -1323,6 +1330,38 @@ void renderProps(Light2D& ioComponent) {
 	fieldTooltip("Width of the penumbra: 0 hard, 1 to 3 soft.");
 }
 
+namespace {
+
+void renderLightShape(Light& ioComponent, const Light& iDefaults) {
+	if (ioComponent.type == Light::Type::Rectangle) {
+		resettable("Size", ioComponent.size, iDefaults.size, [](const char* iId, math::vec2& ioField) -> bool {
+			if (!prop::DragFloat2(iId, &ioField.x(), 0.01f, g_minAreaSize, 1000.f))
+				return false;
+			ioField = {std::max(ioField.x(), g_minAreaSize), std::max(ioField.y(), g_minAreaSize)};
+			return true;
+		});
+		fieldTooltip(
+				"Width (along X) and height (along Y) of the emitting rectangle, in world units: the power spreads "
+				"over it, a larger panel gives softer highlights and shadows.");
+	}
+	if (ioComponent.type == Light::Type::Disc || ioComponent.type == Light::Type::Sphere) {
+		resetFloat("Radius", ioComponent.radius, iDefaults.radius, 0.005f, g_minAreaSize, 1000.f);
+		fieldTooltip("Radius of the emitting disc or sphere, in world units: larger gives softer highlights and "
+					 "shadows.");
+	}
+	if (ioComponent.type == Light::Type::Spot) {
+		constexpr float maxAngle = 89.f;
+		if (resetDegrees("Inner Angle", ioComponent.innerAngle, iDefaults.innerAngle, 0.f, maxAngle))
+			ioComponent.outerAngle = std::max(ioComponent.outerAngle, ioComponent.innerAngle);
+		fieldTooltip("Half angle of the cone at full intensity, in degrees.");
+		if (resetDegrees("Outer Angle", ioComponent.outerAngle, iDefaults.outerAngle, 0.f, maxAngle))
+			ioComponent.innerAngle = std::min(ioComponent.innerAngle, ioComponent.outerAngle);
+		fieldTooltip("Half angle of the cone where the light reaches zero, in degrees.");
+	}
+}
+
+}// namespace
+
 void renderProps(Light& ioComponent) {
 	const Light defaults;
 	resetCheckbox("Enabled", ioComponent.enabled, defaults.enabled);
@@ -1355,31 +1394,7 @@ void renderProps(Light& ioComponent) {
 		resetFloat("Range", ioComponent.range, defaults.range, 0.1f, 0.01f, 100000.0f);
 		fieldTooltip("Distance where the light is cut off smoothly, in world units (metres).");
 	}
-	if (ioComponent.type == Light::Type::Rectangle) {
-		resettable("Size", ioComponent.size, defaults.size, [](const char* iId, math::vec2& ioField) -> bool {
-			if (!prop::DragFloat2(iId, &ioField.x(), 0.01f, g_minAreaSize, 1000.f))
-				return false;
-			ioField = {std::max(ioField.x(), g_minAreaSize), std::max(ioField.y(), g_minAreaSize)};
-			return true;
-		});
-		fieldTooltip(
-				"Width (along X) and height (along Y) of the emitting rectangle, in world units: the power spreads "
-				"over it, a larger panel gives softer highlights and shadows.");
-	}
-	if (ioComponent.type == Light::Type::Disc || ioComponent.type == Light::Type::Sphere) {
-		resetFloat("Radius", ioComponent.radius, defaults.radius, 0.005f, g_minAreaSize, 1000.f);
-		fieldTooltip("Radius of the emitting disc or sphere, in world units: larger gives softer highlights and "
-					 "shadows.");
-	}
-	if (ioComponent.type == Light::Type::Spot) {
-		constexpr float maxAngle = 89.f;
-		if (resetDegrees("Inner Angle", ioComponent.innerAngle, defaults.innerAngle, 0.f, maxAngle))
-			ioComponent.outerAngle = std::max(ioComponent.outerAngle, ioComponent.innerAngle);
-		fieldTooltip("Half angle of the cone at full intensity, in degrees.");
-		if (resetDegrees("Outer Angle", ioComponent.outerAngle, defaults.outerAngle, 0.f, maxAngle))
-			ioComponent.innerAngle = std::min(ioComponent.innerAngle, ioComponent.outerAngle);
-		fieldTooltip("Half angle of the cone where the light reaches zero, in degrees.");
-	}
+	renderLightShape(ioComponent, defaults);
 	if (directional) {
 		resettable("Angular Radius", ioComponent.angularRadius, defaults.angularRadius,
 				   [](const char* iId, float& ioField) -> bool {
@@ -2178,6 +2193,99 @@ auto stringFieldHeight(const std::string& iText, const float iWidth) -> float {
 	return std::clamp(textHeight, lineHeight, lineHeight * maxLines) + style.FramePadding.y * 2.f;
 }
 
+struct ScriptPropertyRange {
+	float step = 0.1f;
+	bool ranged = false;
+	float min = 0.f;
+	float max = 0.f;
+};
+
+auto drawScriptPropertyField(script::ScriptProperty& ioProperty, const char* iId, const float iFieldWidth,
+							 const ScriptPropertyRange& iRange) -> bool {
+	using Type = script::ScriptPropertyType;
+	const auto [step, ranged, rangeMin, rangeMax] = iRange;
+	const float fieldWidth = iFieldWidth;
+	bool addRequested = false;
+	switch (ioProperty.type) {
+		case Type::Float:
+			{
+				auto value = std::get<float>(ioProperty.value);
+				if (ImGui::DragFloat(iId, &value, step, rangeMin, rangeMax))
+					ioProperty.value = value;
+				break;
+			}
+		case Type::Int:
+			{
+				auto value = static_cast<int>(std::get<int64_t>(ioProperty.value));
+				const auto minInt = ranged ? static_cast<int>(ioProperty.min.value_or(-1e9f)) : 0;
+				const auto maxInt = ranged ? static_cast<int>(ioProperty.max.value_or(1e9f)) : 0;
+				if (ImGui::DragInt(iId, &value, ioProperty.step.value_or(1.f), minInt, maxInt))
+					ioProperty.value = static_cast<int64_t>(value);
+				break;
+			}
+		case Type::String:
+			{
+				auto value = std::get<std::string>(ioProperty.value);
+				if (ImGui::InputTextMultiline(iId, &value, {fieldWidth, stringFieldHeight(value, fieldWidth)},
+											  ImGuiInputTextFlags_WordWrap))
+					ioProperty.value = value;
+				break;
+			}
+		case Type::Bool:
+			{
+				auto value = std::get<bool>(ioProperty.value);
+				if (widgets::toggle(iId, &value))
+					ioProperty.value = value;
+				break;
+			}
+		case Type::Color:
+			{
+				auto value = std::get<std::array<float, 4>>(ioProperty.value);
+				if (ImGui::ColorEdit4(iId, value.data()))
+					ioProperty.value = value;
+				break;
+			}
+		case Type::Vec2:
+			{
+				auto value = std::get<std::array<float, 2>>(ioProperty.value);
+				if (widgets::vectorField(iId, value, step, "%.2f", fieldWidth)) {
+					for (auto& component: value) component = clampToRange(component, ioProperty);
+					ioProperty.value = value;
+				}
+				break;
+			}
+		case Type::Vec3:
+			{
+				auto value = std::get<std::array<float, 3>>(ioProperty.value);
+				if (widgets::vectorField(iId, value, step, "%.2f", fieldWidth)) {
+					for (auto& component: value) component = clampToRange(component, ioProperty);
+					ioProperty.value = value;
+				}
+				break;
+			}
+		case Type::Entity:
+			{
+				auto value = std::get<uint64_t>(ioProperty.value);
+				if (scriptEntityPicker(value, fieldWidth))
+					ioProperty.value = value;
+				break;
+			}
+		case Type::Numbers:
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("%zu items", std::get<std::vector<double>>(ioProperty.value).size());
+			ImGui::SameLine();
+			addRequested = widgets::iconButton("##add", {.glyph = icon::plus, .tooltip = "Add an item"});
+			break;
+		case Type::Strings:
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("%zu items", std::get<std::vector<std::string>>(ioProperty.value).size());
+			ImGui::SameLine();
+			addRequested = widgets::iconButton("##add", {.glyph = icon::plus, .tooltip = "Add an item"});
+			break;
+	}
+	return addRequested;
+}
+
 // Inspector row of one script property: the editor of its type, then a reset button to the value the script declares.
 void drawScriptProperty(script::ScriptProperty& ioProperty) {
 	using Type = script::ScriptPropertyType;
@@ -2193,83 +2301,7 @@ void drawScriptProperty(script::ScriptProperty& ioProperty) {
 		const float fieldWidth =
 				std::max(side, std::floor(ImGui::GetContentRegionAvail().x) - side - ImGui::GetStyle().ItemSpacing.x);
 		ImGui::SetNextItemWidth(fieldWidth);
-		switch (ioProperty.type) {
-			case Type::Float:
-				{
-					auto value = std::get<float>(ioProperty.value);
-					if (ImGui::DragFloat(iId, &value, step, rangeMin, rangeMax))
-						ioProperty.value = value;
-					break;
-				}
-			case Type::Int:
-				{
-					auto value = static_cast<int>(std::get<int64_t>(ioProperty.value));
-					const auto minInt = ranged ? static_cast<int>(ioProperty.min.value_or(-1e9f)) : 0;
-					const auto maxInt = ranged ? static_cast<int>(ioProperty.max.value_or(1e9f)) : 0;
-					if (ImGui::DragInt(iId, &value, ioProperty.step.value_or(1.f), minInt, maxInt))
-						ioProperty.value = static_cast<int64_t>(value);
-					break;
-				}
-			case Type::String:
-				{
-					auto value = std::get<std::string>(ioProperty.value);
-					if (ImGui::InputTextMultiline(iId, &value, {fieldWidth, stringFieldHeight(value, fieldWidth)},
-												  ImGuiInputTextFlags_WordWrap))
-						ioProperty.value = value;
-					break;
-				}
-			case Type::Bool:
-				{
-					auto value = std::get<bool>(ioProperty.value);
-					if (widgets::toggle(iId, &value))
-						ioProperty.value = value;
-					break;
-				}
-			case Type::Color:
-				{
-					auto value = std::get<std::array<float, 4>>(ioProperty.value);
-					if (ImGui::ColorEdit4(iId, value.data()))
-						ioProperty.value = value;
-					break;
-				}
-			case Type::Vec2:
-				{
-					auto value = std::get<std::array<float, 2>>(ioProperty.value);
-					if (widgets::vectorField(iId, value, step, "%.2f", fieldWidth)) {
-						for (auto& component: value) component = clampToRange(component, ioProperty);
-						ioProperty.value = value;
-					}
-					break;
-				}
-			case Type::Vec3:
-				{
-					auto value = std::get<std::array<float, 3>>(ioProperty.value);
-					if (widgets::vectorField(iId, value, step, "%.2f", fieldWidth)) {
-						for (auto& component: value) component = clampToRange(component, ioProperty);
-						ioProperty.value = value;
-					}
-					break;
-				}
-			case Type::Entity:
-				{
-					auto value = std::get<uint64_t>(ioProperty.value);
-					if (scriptEntityPicker(value, fieldWidth))
-						ioProperty.value = value;
-					break;
-				}
-			case Type::Numbers:
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("%zu items", std::get<std::vector<double>>(ioProperty.value).size());
-				ImGui::SameLine();
-				addRequested = widgets::iconButton("##add", {.glyph = icon::plus, .tooltip = "Add an item"});
-				break;
-			case Type::Strings:
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("%zu items", std::get<std::vector<std::string>>(ioProperty.value).size());
-				ImGui::SameLine();
-				addRequested = widgets::iconButton("##add", {.glyph = icon::plus, .tooltip = "Add an item"});
-				break;
-		}
+		addRequested = drawScriptPropertyField(ioProperty, iId, fieldWidth, {step, ranged, rangeMin, rangeMax});
 		ImGui::SameLine();
 		const auto description =
 				std::format("Back to {}, the default of the script.", describeValue(ioProperty.defaultValue));
@@ -3093,22 +3125,8 @@ auto navModeLabel(const scene::nav::NavMode iMode) -> const char* {
 	return "";
 }
 
-void renderNavigation(scene::nav::NavProfile& ioProfile, const scene::TilemapAsset* const iAsset) {
-	ImGui::Separator();
-	if (!ImGui::TreeNodeEx("Navigation", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth))
-		return;
+void renderNavigationSources(scene::nav::NavProfile& ioProfile, const scene::TilemapAsset* const iAsset) {
 	using scene::nav::NavMode;
-	const bool legacy = ioProfile.mode == NavMode::Rules;
-	if (legacy && ioProfile.rules.empty()) {
-		ImGui::TextDisabled("No navigation graph: vehicles and characters cannot look for a path on this tilemap.");
-		if (ImGui::Button("Enable navigation"))
-			ioProfile.mode = NavMode::Connections;
-		fieldTooltip("Build a graph from the roads of the tilemap, as the tileset describes them (Tileset Editor, "
-					 "tile connections).");
-		ImGui::TreePop();
-		return;
-	}
-	// --- Where the graph is read from ------------------------------------------------------
 	const char* layerName = "(no such layer)";
 	if (iAsset != nullptr && ioProfile.layer < iAsset->layers.size())
 		layerName = iAsset->layers[ioProfile.layer].name.c_str();
@@ -3142,15 +3160,9 @@ void renderNavigation(scene::nav::NavProfile& ioProfile, const scene::TilemapAss
 	}
 	fieldTooltip("Tileset connections: a tile is a road when the tileset gives it connections. Any non-empty cell: "
 				 "every cell with a tile can be walked on, in the four directions.");
-	if (legacy) {
-		ImGui::TextWrapped("This profile still lists explicit rules for %zu tile(s).", ioProfile.rules.size());
-		if (ImGui::Button("Use the tileset connections instead")) {
-			ioProfile.mode = NavMode::Connections;
-			ioProfile.rules.clear();
-		}
-		fieldTooltip("Drops the rules: the roads are read from the connections of the tileset.");
-	}
-	// --- Slopes ---------------------------------------------------------------------------
+}
+
+void renderNavigationSlopes(scene::nav::NavProfile& ioProfile) {
 	auto rise = static_cast<int>(ioProfile.maxRise);
 	if (prop::DragInt("Max slope rise", &rise, 1.f, 0, scene::nav::NavProfile::maxRiseLimit))
 		ioProfile.maxRise = static_cast<uint8_t>(std::clamp(rise, 0, int{scene::nav::NavProfile::maxRiseLimit}));
@@ -3159,6 +3171,33 @@ void renderNavigation(scene::nav::NavProfile& ioProfile, const scene::TilemapAss
 	fieldTooltip("Extra cost, in cells, of climbing one height step.");
 	prop::Checkbox("Allow steep slopes", &ioProfile.allowSteep);
 	fieldTooltip("Whether a cell on a steep slope (a corner two steps above the lowest) can be crossed.");
+}
+
+void renderNavigation(scene::nav::NavProfile& ioProfile, const scene::TilemapAsset* const iAsset) {
+	ImGui::Separator();
+	if (!ImGui::TreeNodeEx("Navigation", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth))
+		return;
+	using scene::nav::NavMode;
+	const bool legacy = ioProfile.mode == NavMode::Rules;
+	if (legacy && ioProfile.rules.empty()) {
+		ImGui::TextDisabled("No navigation graph: vehicles and characters cannot look for a path on this tilemap.");
+		if (ImGui::Button("Enable navigation"))
+			ioProfile.mode = NavMode::Connections;
+		fieldTooltip("Build a graph from the roads of the tilemap, as the tileset describes them (Tileset Editor, "
+					 "tile connections).");
+		ImGui::TreePop();
+		return;
+	}
+	renderNavigationSources(ioProfile, iAsset);
+	if (legacy) {
+		ImGui::TextWrapped("This profile still lists explicit rules for %zu tile(s).", ioProfile.rules.size());
+		if (ImGui::Button("Use the tileset connections instead")) {
+			ioProfile.mode = NavMode::Connections;
+			ioProfile.rules.clear();
+		}
+		fieldTooltip("Drops the rules: the roads are read from the connections of the tileset.");
+	}
+	renderNavigationSlopes(ioProfile);
 	// --- Overlay and exceptions -----------------------------------------------------------
 	if (g_navigationGraphSwitch.isShown && g_navigationGraphSwitch.setShown) {
 		const bool shown = g_navigationGraphSwitch.isShown();

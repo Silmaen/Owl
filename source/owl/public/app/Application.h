@@ -202,10 +202,6 @@ public:
 	 */
 	static auto instanced() -> bool { return s_instance != nullptr; }
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Application();
 
 	/**

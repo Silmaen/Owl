@@ -42,10 +42,6 @@ public:
 	 */
 	FontLibrary();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~FontLibrary();
 
 	FontLibrary(const FontLibrary&) = delete;

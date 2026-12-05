@@ -41,10 +41,6 @@ public:
 	 */
 	explicit Window(const Properties& iProps);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Window() override;
 
 	/**

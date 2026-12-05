@@ -27,42 +27,16 @@ namespace owl::nest::packaging {
  */
 class SquashFsBuilder final {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	SquashFsBuilder() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	SquashFsBuilder(const SquashFsBuilder&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	SquashFsBuilder(SquashFsBuilder&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This builder.
-	 */
 	auto operator=(const SquashFsBuilder&) -> SquashFsBuilder& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This builder.
-	 */
 	auto operator=(SquashFsBuilder&&) -> SquashFsBuilder& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SquashFsBuilder() = default;
 
 	/**

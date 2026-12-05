@@ -786,7 +786,7 @@ void emitCustomNodes(YAML::Emitter& ioOut, const std::vector<CustomNode>& iNodes
 	ioOut << YAML::EndSeq;
 }
 
-void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
+void emitVariables(YAML::Emitter& ioOut, const VisualScript& iScript) {
 	ioOut << YAML::Key << "variables" << YAML::Value << YAML::BeginSeq;
 	for (const auto& variable: iScript.variables) {
 		ioOut << YAML::Flow << YAML::BeginMap;
@@ -802,6 +802,9 @@ void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
 		ioOut << YAML::EndMap;
 	}
 	ioOut << YAML::EndSeq;
+}
+
+void emitFunctions(YAML::Emitter& ioOut, const VisualScript& iScript) {
 	if (!iScript.functions.empty()) {
 		ioOut << YAML::Key << "functions" << YAML::Value << YAML::BeginSeq;
 		for (const auto& function: iScript.functions) {
@@ -823,7 +826,9 @@ void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
 		}
 		ioOut << YAML::EndSeq;
 	}
-	emitCustomNodes(ioOut, iScript.customNodes);
+}
+
+void emitNodes(YAML::Emitter& ioOut, const VisualScript& iScript) {
 	ioOut << YAML::Key << "nodes" << YAML::Value << YAML::BeginSeq;
 	for (const auto& node: iScript.nodes) {
 		ioOut << YAML::BeginMap;
@@ -839,6 +844,9 @@ void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
 		ioOut << YAML::EndMap;
 	}
 	ioOut << YAML::EndSeq;
+}
+
+void emitLinks(YAML::Emitter& ioOut, const VisualScript& iScript) {
 	ioOut << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
 	for (const auto& link: iScript.links) {
 		ioOut << YAML::Flow << YAML::BeginMap;
@@ -856,6 +864,14 @@ void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
 		ioOut << YAML::EndMap;
 	}
 	ioOut << YAML::EndSeq;
+}
+
+void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
+	emitVariables(ioOut, iScript);
+	emitFunctions(ioOut, iScript);
+	emitCustomNodes(ioOut, iScript.customNodes);
+	emitNodes(ioOut, iScript);
+	emitLinks(ioOut, iScript);
 	if (iScript.groups.empty())
 		return;
 	ioOut << YAML::Key << "groups" << YAML::Value << YAML::BeginSeq;
@@ -1317,6 +1333,48 @@ auto getNodeLua(const NodeType& iType, const GraphNode& iNode) -> std::string {
 
 namespace {
 
+void appendFunctionPins(NodePins& ioPins, const NodeType& iType, const GraphFunction& iFunction) {
+	const auto toPins = [](const std::vector<GraphParameter>& iParameters) -> std::vector<PinSpec> {
+		std::vector<PinSpec> out;
+		out.reserve(iParameters.size());
+		for (const auto& parameter: iParameters) out.push_back(pin(parameter.name, parameter.type));
+		return out;
+	};
+	if (iType.kind == NodeKind::FunctionEntry) {
+		for (auto& spec: toPins(iFunction.inputs)) ioPins.outputs.push_back(std::move(spec));
+	} else if (iType.kind == NodeKind::FunctionReturn) {
+		for (auto& spec: toPins(iFunction.outputs)) ioPins.inputs.push_back(std::move(spec));
+	} else {
+		for (auto& spec: toPins(iFunction.inputs)) ioPins.inputs.push_back(std::move(spec));
+		if (!iType.pure)
+			for (const auto& exit: iFunction.exits) ioPins.outputs.push_back(execOut(exit));
+		for (auto& spec: toPins(iFunction.outputs)) ioPins.outputs.push_back(std::move(spec));
+	}
+}
+
+void appendListPins(NodePins& ioPins, const GraphNode& iNode) {
+	const auto count = getListItemCount(iNode);
+	for (size_t i = 0; i < count; ++i) {
+		const std::string name(1, static_cast<char>('A' + i));
+		if (iNode.type == "table.make_list")
+			ioPins.inputs.push_back(pin(name, PinType::Any, {}, true));
+		else
+			ioPins.outputs.push_back(pin(name, PinType::Any));
+	}
+}
+
+void retypeVariablePins(NodePins& ioPins, const VisualScript& iScript, const GraphNode& iNode) {
+	const auto name = iNode.values.find("variable");
+	const auto* variable = name == iNode.values.end() ? nullptr : iScript.findVariable(name->second);
+	const auto pinType = variable == nullptr ? PinType::Any : getVariablePinType(variable->type);
+	for (auto& pin: ioPins.inputs)
+		if (pin.type != PinType::Exec)
+			pin.type = pinType;
+	for (auto& pin: ioPins.outputs)
+		if (pin.type != PinType::Exec)
+			pin.type = pinType;
+}
+
 // The pins of a node, a reroute output left as `Any`: the type of a reroute comes from these pins of its source.
 auto typedPins(const VisualScript& iScript, const GraphNode& iNode) -> NodePins {
 	const auto* type = findNodeType(iNode.type);
@@ -1324,14 +1382,7 @@ auto typedPins(const VisualScript& iScript, const GraphNode& iNode) -> NodePins 
 		return {};
 	NodePins pins{.inputs = type->inputs, .outputs = type->outputs};
 	if (iNode.type == "table.make_list" || iNode.type == "table.break_list") {
-		const auto count = getListItemCount(iNode);
-		for (size_t i = 0; i < count; ++i) {
-			const std::string name(1, static_cast<char>('A' + i));
-			if (iNode.type == "table.make_list")
-				pins.inputs.push_back(pin(name, PinType::Any, {}, true));
-			else
-				pins.outputs.push_back(pin(name, PinType::Any));
-		}
+		appendListPins(pins, iNode);
 		return pins;
 	}
 	if (type->kind == NodeKind::Call) {
@@ -1352,34 +1403,11 @@ auto typedPins(const VisualScript& iScript, const GraphNode& iNode) -> NodePins 
 		const auto* function = findNodeFunction(iScript, iNode);
 		if (function == nullptr)
 			return pins;
-		const auto toPins = [](const std::vector<GraphParameter>& iParameters) -> std::vector<PinSpec> {
-			std::vector<PinSpec> out;
-			out.reserve(iParameters.size());
-			for (const auto& parameter: iParameters) out.push_back(pin(parameter.name, parameter.type));
-			return out;
-		};
-		if (type->kind == NodeKind::FunctionEntry) {
-			for (auto& spec: toPins(function->inputs)) pins.outputs.push_back(std::move(spec));
-		} else if (type->kind == NodeKind::FunctionReturn) {
-			for (auto& spec: toPins(function->outputs)) pins.inputs.push_back(std::move(spec));
-		} else {
-			for (auto& spec: toPins(function->inputs)) pins.inputs.push_back(std::move(spec));
-			if (!type->pure)
-				for (const auto& exit: function->exits) pins.outputs.push_back(execOut(exit));
-			for (auto& spec: toPins(function->outputs)) pins.outputs.push_back(std::move(spec));
-		}
+		appendFunctionPins(pins, *type, *function);
 		return pins;
 	}
 	if (type->kind == NodeKind::GetVariable || type->kind == NodeKind::SetVariable) {
-		const auto name = iNode.values.find("variable");
-		const auto* variable = name == iNode.values.end() ? nullptr : iScript.findVariable(name->second);
-		const auto pinType = variable == nullptr ? PinType::Any : getVariablePinType(variable->type);
-		for (auto& pin: pins.inputs)
-			if (pin.type != PinType::Exec)
-				pin.type = pinType;
-		for (auto& pin: pins.outputs)
-			if (pin.type != PinType::Exec)
-				pin.type = pinType;
+		retypeVariablePins(pins, iScript, iNode);
 	}
 	return pins;
 }

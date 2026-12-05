@@ -64,7 +64,7 @@ If an SVG already exists, keep it alongside the mermaid version for Doxygen comp
   SECURITY, the sample READMEs, `.claude/rules/`, `CLAUDE.md`) describes the current state: no "since v0.x",
   "formerly", "(new)"; a future version is a link to the roadmap or a design page. Design pages hold the design that
   exists and a short specification of each item still on the roadmap: no plan history, no status tables, no superseded
-  options; a page whose work is done and documented elsewhere is deleted. `doc/audit/` is a dated audit, kept apart.
+  options; a page whose work is done and documented elsewhere is deleted.
 
 ### Root files (`ROADMAP.md`, `CHANGELOG.md`)
 

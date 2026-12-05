@@ -111,10 +111,6 @@ public:
 	 */
 	explicit McpDispatcher(session::EditorSession& ioSession, const McpOptions& iOptions = {});
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~McpDispatcher() = default;
 
 	/**

@@ -55,16 +55,8 @@ class CommandRegistry;
  */
 class SetExtensionManifestCommand final : public SceneUndoCommand {
 public:
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	SetExtensionManifestCommand(const SetExtensionManifestCommand&) = delete;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SetExtensionManifestCommand(SetExtensionManifestCommand&&) = default;
 
 	/**
@@ -90,10 +82,6 @@ public:
 	 */
 	SetExtensionManifestCommand(std::filesystem::path iFile, std::string iBefore, std::string iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetExtensionManifestCommand() override;
 
 	/**

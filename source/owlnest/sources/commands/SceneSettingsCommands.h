@@ -58,10 +58,6 @@ public:
 	 */
 	ModifyEnabledRenderersCommand(std::string iBeforeYaml, std::string iAfterYaml);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ModifyEnabledRenderersCommand() override;
 
 	/**
@@ -147,10 +143,6 @@ public:
 	 */
 	ModifyPhysicsSettingsCommand(const scene::PhysicsSettings& iBefore, const scene::PhysicsSettings& iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ModifyPhysicsSettingsCommand() override;
 
 	/**
@@ -222,10 +214,6 @@ public:
 	 */
 	SetMixCommand(const sound::MixSettings& iBefore, const sound::MixSettings& iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetMixCommand() override;
 
 	/**
@@ -298,10 +286,6 @@ public:
 	SetWorldPartitionCommand(scene::WorldPartitionSettings iBefore, scene::WorldPartitionSettings iAfter,
 							 std::string iDescription);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetWorldPartitionCommand() override;
 
 	/**
@@ -373,10 +357,6 @@ public:
 	 */
 	SetFloatingOriginCommand(const scene::FloatingOriginSettings& iBefore, const scene::FloatingOriginSettings& iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetFloatingOriginCommand() override;
 
 	/**
@@ -448,10 +428,6 @@ public:
 	 */
 	SetWorldOriginCommand(const math::vec3d& iBefore, const math::vec3d& iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetWorldOriginCommand() override;
 
 	/**
@@ -506,10 +482,6 @@ public:
 	 */
 	SetRandomSeedCommand(uint64_t iBefore, uint64_t iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetRandomSeedCommand() override;
 
 	/**
@@ -562,10 +534,6 @@ public:
 	 */
 	SetSceneHudCommand(std::optional<std::string> iBefore, std::optional<std::string> iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetSceneHudCommand() override;
 
 	/**
@@ -625,10 +593,6 @@ public:
 	 */
 	SetSceneHudThemeCommand(std::optional<std::string> iBefore, std::optional<std::string> iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetSceneHudThemeCommand() override;
 
 	/**
@@ -690,10 +654,6 @@ public:
 	 */
 	SetSceneScriptCommand(std::string iBefore, std::string iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SetSceneScriptCommand() override;
 
 	/**

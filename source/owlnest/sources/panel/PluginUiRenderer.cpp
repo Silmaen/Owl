@@ -179,23 +179,32 @@ auto PluginUiRenderer::drawRow(const session::PluginWidget& iWidget) -> session:
 
 auto PluginUiRenderer::draw(const session::PluginWidget& iWidget) -> session::PluginWidgetResult {
 	using Kind = session::PluginWidgetKind;
-	ImGui::PushID(m_count++);
+	const int index = m_count++;
 	session::PluginWidgetResult result{.value = iWidget.value, .changed = false};
+	// Sections and grids span widgets and ImGui checks their ID on close: they stay outside a widget's ID scope.
+	if (iWidget.kind == Kind::Section) {
+		closeGrid();
+		if (m_sectionOpen)
+			gui::widgets::endSection();
+		m_sectionOpen = false;
+		if (m_nested) {
+			result.changed = gui::widgets::subHeader(iWidget.label.c_str(), true);
+		} else {
+			m_sectionOpen = gui::widgets::sectionHeader(iWidget.label.c_str(), gui::icon::puzzle, false).open;
+			result.changed = m_sectionOpen;
+		}
+		return result;
+	}
+	const bool row = iWidget.kind != Kind::Text && iWidget.kind != Kind::Button;
+	if (!row)
+		closeGrid();
+	else if (!openGrid())
+		return result;
+	ImGui::PushID(index);
 	switch (iWidget.kind) {
 		case Kind::Section:
-			closeGrid();
-			if (m_sectionOpen)
-				gui::widgets::endSection();
-			m_sectionOpen = false;
-			if (m_nested) {
-				result.changed = gui::widgets::subHeader(iWidget.label.c_str(), true);
-			} else {
-				m_sectionOpen = gui::widgets::sectionHeader(iWidget.label.c_str(), gui::icon::puzzle, false).open;
-				result.changed = m_sectionOpen;
-			}
 			break;
 		case Kind::Text:
-			closeGrid();
 			if (iWidget.emphasis)
 				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 			ImGui::TextWrapped("%s", iWidget.label.c_str());
@@ -203,7 +212,6 @@ auto PluginUiRenderer::draw(const session::PluginWidget& iWidget) -> session::Pl
 				ImGui::PopStyleColor();
 			break;
 		case Kind::Button:
-			closeGrid();
 			result.changed = gui::widgets::button(
 					"##button",
 					{.label = iWidget.label.c_str(), .tooltip = tooltipOf(iWidget), .primary = iWidget.emphasis});
@@ -216,8 +224,7 @@ auto PluginUiRenderer::draw(const session::PluginWidget& iWidget) -> session::Pl
 		case Kind::Vec3:
 		case Kind::Color:
 		case Kind::Choice:
-			if (openGrid())
-				result = drawRow(iWidget);
+			result = drawRow(iWidget);
 			break;
 	}
 	ImGui::PopID();

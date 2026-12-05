@@ -81,10 +81,6 @@ public:
 	 */
 	TilemapDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TilemapDocument() override;
 
 	// --- Document interface --------------------------------------------------

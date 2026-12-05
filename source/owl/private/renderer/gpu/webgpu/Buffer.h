@@ -57,10 +57,6 @@ public:
 	 */
 	explicit VertexBuffer(uint32_t iSize);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VertexBuffer() override = default;
 
 	/**
@@ -114,10 +110,6 @@ public:
 	 */
 	IndexBuffer(const uint32_t* iIndices, uint32_t iCount);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~IndexBuffer() override;
 
 	/**
@@ -173,10 +165,6 @@ public:
 	 */
 	UniformBuffer(uint32_t iSize, uint32_t iBinding, std::string iRenderer);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~UniformBuffer() override = default;
 
 	/**
@@ -223,10 +211,6 @@ public:
 	 */
 	StorageBuffer(uint32_t iSize, uint32_t iBinding, std::string iRenderer);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~StorageBuffer() override = default;
 
 	/**

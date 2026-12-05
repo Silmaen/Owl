@@ -102,14 +102,11 @@ cross-platform deterministic simulation (management games, strategy), with desyn
 desktop and Android; in the browser, which opens no UDP socket, a WebSocket transport joins a native server.
 
 The transport, the sessions, the lobby, the remote calls, both models, replication, interest management, the fair
-play checks and the debugging tools exist ([Networking](../networking.md)): the lobby and match start
+play checks and the debugging tools are documented in [Networking](../networking.md): the lobby and match start
 ([game session](../networking.md#networking-game-session)), Lua `rpc_server`, `rpc_client` and `rpc_all`
 ([remote calls](../networking.md#networking-rpc)), lockstep with desync detection
 ([lockstep](../networking.md#networking-lockstep)), the `Replicated` component with interpolation and prediction
 ([replication](../networking.md#networking-replication)), relevance and priorities
 ([interest management](../networking.md#networking-interest)) and the Network panel
-([debugging](../networking.md#networking-debugging)). To do:
-
-- Android: the ENet backend built and run on the device
-- Web transport: the same messages over a WebSocket, a server on desktop accepting UDP and WebSocket clients in one
-  session; the Web client never hosts
+([debugging](../networking.md#networking-debugging)). The Web client never hosts: a server on desktop accepts UDP and
+WebSocket clients in one session.

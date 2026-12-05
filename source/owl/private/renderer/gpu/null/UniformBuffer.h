@@ -36,10 +36,6 @@ public:
 	 */
 	UniformBuffer(uint32_t iSize, uint32_t iBinding);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~UniformBuffer() override;
 
 	/**

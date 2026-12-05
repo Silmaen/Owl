@@ -38,10 +38,6 @@ public:
 	 */
 	DialogueLibrary() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DialogueLibrary() = default;
 
 	DialogueLibrary(const DialogueLibrary&) = delete;

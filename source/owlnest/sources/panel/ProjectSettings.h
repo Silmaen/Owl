@@ -88,6 +88,18 @@ private:
 	 */
 	void renderWindowTab();
 
+	/**
+	 * @brief
+	 *  Draw the Input tab: gamepad mappings and the button that opens the input actions.
+	 */
+	void renderInputTab();
+
+	/**
+	 * @brief
+	 *  Draw the OK and Cancel buttons; OK copies the edited buffers into the project.
+	 */
+	void renderFooter();
+
 	/// Local working copy.
 	Project m_localProject;
 	/// Name buffer for ImGui input.

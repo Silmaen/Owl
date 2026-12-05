@@ -12,8 +12,8 @@ Only the inline code spans that look like an identifier are checked, fenced bloc
 * a Lua call (`scene.find_entity`) must name a word of the code (the bindings register their names as strings).
 
 Words of the code are read from the sources, the tests, the assets, the build files and the CI. The changelog is
-history, the roadmap and the design pages name code that does not exist yet: none of them is checked. `doc/audit`
-lies outside `doc/pages`. `EXCEPTIONS` lists the few names that live outside the repository, each with its reason.
+history, the roadmap and the design pages name code that does not exist yet: none of them is checked.
+`EXCEPTIONS` lists the few names that live outside the repository, each with its reason.
 """
 
 from __future__ import annotations

@@ -126,36 +126,14 @@ public:
 	/// Function starting a sound (the asset, its parameters), returning its handle.
 	using PlayFunction = std::function<SoundHandle(const std::string& iAsset, const PlayParams& iParams)>;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	AdaptiveMusicPlayer() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	AdaptiveMusicPlayer(const AdaptiveMusicPlayer&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	AdaptiveMusicPlayer(AdaptiveMusicPlayer&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This player.
-	 */
 	auto operator=(const AdaptiveMusicPlayer&) -> AdaptiveMusicPlayer& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This player.
-	 */
 	auto operator=(AdaptiveMusicPlayer&&) -> AdaptiveMusicPlayer& = default;
 
 	/**

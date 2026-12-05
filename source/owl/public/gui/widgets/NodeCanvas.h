@@ -132,10 +132,6 @@ public:
 	 */
 	NodeCanvas();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~NodeCanvas();
 
 	// --- Topology ------------------------------------------------------------

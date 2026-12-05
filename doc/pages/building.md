@@ -392,8 +392,7 @@ with a fixed time step and no user input, and reports the CPU time per phase and
     --frame-bench engine_demo/scenes/platformer_house.owl --backend opengl --frames 1000 --out fb.json
 ```
 
-Options, output format and device selection: `test/bench/README.md`. The measurement protocol of the audit lives in
-`doc/audit/20-mesures.md`.
+Options, output format, device selection and the measurement protocol: `test/bench/README.md`.
 
 ## CI System
 
@@ -494,6 +493,7 @@ it nothing.
 | `OWL_BUILD_SHARED`                         | ON      | Build engine as shared library                                                                      |
 | `OWL_BUILD_NEST`                           | ON      | Build Owl Nest editor                                                                               |
 | `OWL_TESTING`                              | ON      | Enable unit tests                                                                                   |
+| `OWL_WARNINGS_AS_ERRORS`                   | CI only | Turn compiler warnings into errors: ON when the `CI` environment variable is set, OFF otherwise     |
 | `OWL_ENABLE_COVERAGE`                      | OFF     | Code coverage (auto-enabled in debug presets)                                                       |
 | `OWL_ENABLE_STACKTRACE`                    | OFF     | Memory tracker stacktrace (performance impact)                                                      |
 | `OWL_ENABLE_PROFILING`                     | OFF     | Deprecated: same as `OWL_PROFILER=chrome`                                                           |

@@ -32,16 +32,8 @@ public:
 	 */
 	explicit PhysicalDeviceCapabilities(const VkPhysicalDevice& iDev = nullptr);
 
-	/**
-	 * @brief
-	 *  Copy Constructor.
-	 */
 	PhysicalDeviceCapabilities(const PhysicalDeviceCapabilities&) = default;
 
-	/**
-	 * @brief
-	 *  Move Constructor.
-	 */
 	PhysicalDeviceCapabilities(PhysicalDeviceCapabilities&&) = default;
 
 	/**
@@ -56,10 +48,6 @@ public:
 	 */
 	auto operator=(PhysicalDeviceCapabilities&&) -> PhysicalDeviceCapabilities& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PhysicalDeviceCapabilities();
 
 	/**

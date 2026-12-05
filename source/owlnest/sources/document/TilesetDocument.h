@@ -14,6 +14,7 @@
 #include <scene/Tileset.h>
 #include <scene/TilesetAtlas.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -70,10 +71,6 @@ public:
 	 */
 	TilesetDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TilesetDocument() override;
 
 	// --- Document interface --------------------------------------------------
@@ -421,6 +418,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Render one terrain of the slope table: its row, menu, id, slope tiles and foundations.
+	 * @param[in] iIndex Index of the terrain in the slope table.
+	 * @param[in,out] ioErase Set to the index of the terrain when the user asks to delete it.
+	 */
+	void renderSlopeSet(size_t iIndex, std::optional<size_t>& ioErase);
+
+	/**
+	 * @brief
 	 *  Navigation section of the Tile Properties: the road connections of the inspected tile, one arrow per side.
 	 */
 	void renderConnectionsSection();
@@ -430,6 +435,15 @@ private:
 	 *  Render the atlas preview canvas (full texture + grid overlay + click-to-select).
 	 */
 	void renderCanvas();
+
+	/**
+	 * @brief
+	 *  Handle an asset dropped on the atlas: an image or a folder composes the atlas from the slot, any other asset
+	 *  opens as a document tab.
+	 * @param[in] iResolved The resolved path of the asset.
+	 * @param[in] iSlot The slot under the mouse, if any.
+	 */
+	void dropAsset(const std::filesystem::path& iResolved, std::optional<uint32_t> iSlot);
 
 	/**
 	 * @brief

@@ -35,10 +35,6 @@ public:
 	/// The actual entity.
 	Entity entity;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScriptableEntity();
 
 	/**

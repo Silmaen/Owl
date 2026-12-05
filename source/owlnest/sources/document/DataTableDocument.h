@@ -51,10 +51,6 @@ public:
 	 */
 	DataTableDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DataTableDocument() override;
 
 	// --- Document interface --------------------------------------------------

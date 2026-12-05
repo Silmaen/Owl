@@ -42,10 +42,6 @@ public:
 	 */
 	explicit Texture2D(const Specification& iSpecs);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Texture2D() override;
 
 	/**
@@ -121,10 +117,6 @@ public:
 	 */
 	explicit TextureCube(const Specification& iSpecs);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TextureCube() override;
 
 	/**

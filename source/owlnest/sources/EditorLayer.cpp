@@ -557,180 +557,54 @@ void EditorLayer::bindSequenceCallbacks() {
 	});
 }
 
-void EditorLayer::onAttach() {
-	OWL_PROFILE_FUNCTION()
-
-	app::Application::get().enableDocking();
-	app::Application::get().setFrameTimingsEnabled(true);
-	renderer::gpu::RenderCommand::setGpuTimestampsEnabled(renderer::gpu::RenderCommand::hasGpuTimestamps());
-	m_hotReloadListener = app::Application::get().getHotReload().addListener(
-			[this](const std::filesystem::path& iFile) -> void { onAssetFileChanged(iFile); });
-
-	if (const auto f = platform::getUserDirectory() / "OwlNest_settings.yml"; exists(f))
-		m_settings.loadFromFile(f);
-	else
-		m_settingsImportPrompt.open();
-	utils::applyTheme(gui::Theme::fromPreset(gui::Theme::presetFromName(m_settings.themePreset)));
-	core::Log::setVerbosityLevel(panel::getLogLevelSetting(m_settings.logLevel));
-
-	m_dockLayout.setPreset(DockLayout::presetFromName(m_settings.layoutPreset));
-	gui::component::setNavigationGraphSwitch(
-			{.isShown = [this]() -> bool { return m_settings.showNavGraph; },
-			 .setShown = [this](const bool iShown) -> void { m_settings.showNavGraph = iShown; }});
-
-	// Create the initial scene document. Its onAttach() initialises its own Viewport.
-	auto& initialDoc = ensureActiveSceneDocument();
-	m_sceneHierarchy.setUndoManager(&initialDoc.undoManager());
-	m_sceneHierarchy.setCommandRegistry(&m_commands);
-	m_commands.setJournal(&getJournal());
-	m_consolePanel.getConsole().setHistory(m_settings.consoleHistory);
-
-	utils::buildIconBank();
-	{
-		std::vector<std::filesystem::path> assetDirectories;
-		for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories())
-			assetDirectories.push_back(assetsPath);
-		m_sampleProject = panel::findSampleProject(assetDirectories).value_or(std::filesystem::path{});
-		m_sampleGames = panel::findSampleGames(m_sampleProject);
+void EditorLayer::registerGuizmoActions() {
+	struct GuizmoAction {
+		const char* id;
+		const char* label;
+		input::KeyCode key;
+		gui::Guizmo::Type type;
+	};
+	const std::array<GuizmoAction, 5> actions{
+			{{"guizmo.none", "Gizmo: None", input::key::Q, gui::Guizmo::Type::None},
+			 {"guizmo.translate", "Gizmo: Translate", input::key::W, gui::Guizmo::Type::Translation},
+			 {"guizmo.rotate", "Gizmo: Rotate", input::key::E, gui::Guizmo::Type::Rotation},
+			 {"guizmo.scale", "Gizmo: Scale", input::key::R, gui::Guizmo::Type::Scale},
+			 {"guizmo.all", "Gizmo: All", input::key::T, gui::Guizmo::Type::All}}};
+	for (const auto& action: actions) {
+		m_actionRegistry.registerAction(action.id, action.label, {action.key, Modifiers::None},
+										[this, type = action.type]() -> void {
+											auto* vp = activeViewport();
+											if (vp != nullptr && getState() == State::Edit &&
+												(vp->isFocused() || vp->isHovered()) && !gui::Guizmo::isUsing())
+												vp->setGuizmoType(type);
+										});
 	}
+}
 
-	utils::loadTriggerTextures();
+void EditorLayer::cycleDocument(const bool iForward) {
+	const auto& docs = m_documents.list();
+	if (docs.size() < 2)
+		return;
+	auto* current = m_documents.getActive();
+	for (size_t i = 0; i < docs.size(); ++i) {
+		if (docs[i].get() != current)
+			continue;
+		m_documents.setActive(docs[(i + (iForward ? 1 : docs.size() - 1)) % docs.size()].get());
 
-	utils::loadSounds();
+		syncActiveDocumentPanels();
+		return;
+	}
+}
 
-	// clang-format off
-	m_actionRegistry.registerAction("scene.new", "New Scene", {input::key::N, Modifiers::Ctrl}, [this]() -> void {
-		if (getState() == State::Edit)
-			newScene();
-	});
-	m_actionRegistry.registerAction("scene.open", "Open Scene", {input::key::O, Modifiers::Ctrl}, [this]() -> void {
-		if (getState() == State::Edit)
-			openScene();
-	});
-	m_actionRegistry.registerAction("scene.save", "Save Document", {input::key::S, Modifiers::Ctrl},
-									[this]() -> void { saveActiveDocument(); });
-	m_actionRegistry.registerAction("scene.saveAs", "Save Scene As",
-									{input::key::S, Modifiers::Ctrl | Modifiers::Shift}, [this]() -> void {
-										if (getState() == State::Edit)
-											saveSceneAs();
-									});
-	m_actionRegistry.registerAction("entity.duplicate", "Duplicate Entity", {input::key::D, Modifiers::Ctrl},
-									[this]() -> void {
-										if (getState() == State::Edit)
-											onDuplicateEntity();
-									});
-	m_actionRegistry.registerAction("guizmo.none", "Gizmo: None", {input::key::Q, Modifiers::None}, [this]() -> void {
-		if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
-										 (vp->isFocused() || vp->isHovered()) && !gui::Guizmo::isUsing())
-			vp->setGuizmoType(gui::Guizmo::Type::None);
-	});
-	m_actionRegistry.registerAction(
-			"guizmo.translate", "Gizmo: Translate", {input::key::W, Modifiers::None}, [this]() -> void {
-				if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
-												 (vp->isFocused() || vp->isHovered()) && !gui::Guizmo::isUsing())
-					vp->setGuizmoType(gui::Guizmo::Type::Translation);
-			});
-	m_actionRegistry.registerAction(
-			"guizmo.rotate", "Gizmo: Rotate", {input::key::E, Modifiers::None}, [this]() -> void {
-				if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
-												 (vp->isFocused() || vp->isHovered()) && !gui::Guizmo::isUsing())
-					vp->setGuizmoType(gui::Guizmo::Type::Rotation);
-			});
-	m_actionRegistry.registerAction(
-			"guizmo.scale", "Gizmo: Scale", {input::key::R, Modifiers::None}, [this]() -> void {
-				if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
-												 (vp->isFocused() || vp->isHovered()) && !gui::Guizmo::isUsing())
-					vp->setGuizmoType(gui::Guizmo::Type::Scale);
-			});
-	m_actionRegistry.registerAction("guizmo.all", "Gizmo: All", {input::key::T, Modifiers::None}, [this]() -> void {
-		if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
-										 (vp->isFocused() || vp->isHovered()) && !gui::Guizmo::isUsing())
-			vp->setGuizmoType(gui::Guizmo::Type::All);
-	});
-	registerTextScaleActions();
-	m_actionRegistry.registerAction(
-			"view.frameSelection", "Frame Selection", {input::key::F, Modifiers::None}, [this]() -> void {
-				if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
-												 (vp->isFocused() || vp->isHovered()))
-					vp->frameSelection();
-			});
-	registerCameraActions();
-	m_actionRegistry.registerAction("view.toggleProjection", "Toggle 2D / 3D View", {}, [this]() -> void {
-		if (auto* vp = activeViewport(); vp != nullptr) {
-			using Projection = renderer::CameraEditor::Projection;
-			vp->setViewProjection(vp->getViewProjection() == Projection::Orthographic ? Projection::Perspective
-																					  : Projection::Orthographic);
-		}
-	});
-	registerPlaybackActions();
-	// Entity actions
-	m_actionRegistry.registerAction("entity.delete", "Delete Entity", {input::key::Delete, Modifiers::None},
-									[this]() -> void { deleteSelection(); });
-	// Undo/Redo
-	m_actionRegistry.registerAction("edit.undo", "Undo", {input::key::Z, Modifiers::Ctrl},
-									[this]() -> void { performUndo(); });
-	m_actionRegistry.registerAction("edit.redo", "Redo", {input::key::Y, Modifiers::Ctrl},
-									[this]() -> void { performRedo(); });
-	// Document-level shortcuts
-	m_actionRegistry.registerAction("doc.close", "Close Document", {input::key::W, Modifiers::Ctrl},
-									[this]() -> void { requestCloseActiveDocument(); });
-	m_actionRegistry.registerAction("doc.next", "Next Document", {input::key::Tab, Modifiers::Ctrl}, [this]() -> void {
-		const auto& docs = m_documents.list();
-		if (docs.size() < 2)
-			return;
-		auto* current = m_documents.getActive();
-		for (size_t i = 0; i < docs.size(); ++i) {
-			if (docs[i].get() == current) {
-				m_documents.setActive(docs[(i + 1) % docs.size()].get());
-
-				syncActiveDocumentPanels();
-				return;
-			}
-		}
-	});
+void EditorLayer::registerDocumentCycleActions() {
+	m_actionRegistry.registerAction("doc.next", "Next Document", {input::key::Tab, Modifiers::Ctrl},
+									[this]() -> void { cycleDocument(true); });
 	m_actionRegistry.registerAction("doc.prev", "Previous Document",
-									{input::key::Tab, Modifiers::Ctrl | Modifiers::Shift}, [this]() -> void {
-										const auto& docs = m_documents.list();
-										if (docs.size() < 2)
-											return;
-										auto* current = m_documents.getActive();
-										for (size_t i = 0; i < docs.size(); ++i) {
-											if (docs[i].get() == current) {
-												m_documents.setActive(docs[(i + docs.size() - 1) % docs.size()].get());
+									{input::key::Tab, Modifiers::Ctrl | Modifiers::Shift},
+									[this]() -> void { cycleDocument(false); });
+}
 
-												syncActiveDocumentPanels();
-												return;
-											}
-										}
-									});
-	m_actionRegistry.registerAction("help.context", "Help", {input::key::F1, Modifiers::None},
-									[this]() -> void { onContextualHelp(); });
-	m_actionRegistry.registerAction("view.layoutDefault", "Layout: Default", {input::key::D1, Modifiers::Alt},
-									[this]() -> void { applyLayoutPreset(LayoutPreset::Default); });
-	m_actionRegistry.registerAction("view.layoutHierarchyLeft", "Layout: Hierarchy Left", {input::key::D2, Modifiers::Alt},
-									[this]() -> void { applyLayoutPreset(LayoutPreset::HierarchyLeft); });
-	m_actionRegistry.registerAction("view.toggleRibbon", "Collapse / Expand the Ribbon", {input::key::F1, Modifiers::Ctrl},
-									[this]() -> void { m_ribbonBuilder.toggleCollapsed(); });
-	m_actionRegistry.registerAction("view.resetLayout", "Reset Layout", {},
-									[this]() -> void { applyLayoutPreset(m_dockLayout.getPreset()); });
-	m_actionRegistry.registerAction("view.commandPalette", "Command Palette", {},
-									[this]() -> void { m_commandPalette.open(); });
-	m_actionRegistry.registerAction("view.console", "Console", {input::key::GraveAccent, Modifiers::Ctrl},
-									[]() -> void { ImGui::SetWindowFocus(panelWindow::console); });
-	// clang-format on
-
-	// Apply saved keybinding overrides
-	m_actionRegistry.loadOverrides(m_settings.keybindingOverrides);
-
-	m_ribbonBuilder.build();
-	if (auto ui = app::Application::get().getImGuiLayer(); ui != nullptr) {
-		ui->setTopBarCallback([this]() -> void { m_ribbonBuilder.onRender(); });
-		ui->setBottomBarCallback([this]() -> void { renderStatusBar(); });
-		ui->setDockLayoutCallback([this](const uint32_t iDockSpaceId) -> void {
-			std::ignore = m_dockLayout.onDockSpace(iDockSpaceId, m_settings.layoutVersion);
-		});
-	}
-
+void EditorLayer::bindContentBrowserCallbacks() {
 	m_contentBrowser.attach();
 	gui::component::setOpenAssetHandler(
 			[this](const std::filesystem::path& iPath) -> void { openAssetFromInspector(iPath); });
@@ -796,6 +670,128 @@ void EditorLayer::onAttach() {
 	});
 	m_contentBrowser.setImportSettingsCallback(
 			[this](const std::filesystem::path& iPath) -> void { m_assetImport.show(iPath); });
+}
+
+void EditorLayer::onAttach() {
+	OWL_PROFILE_FUNCTION()
+
+	app::Application::get().enableDocking();
+	app::Application::get().setFrameTimingsEnabled(true);
+	renderer::gpu::RenderCommand::setGpuTimestampsEnabled(renderer::gpu::RenderCommand::hasGpuTimestamps());
+	m_hotReloadListener = app::Application::get().getHotReload().addListener(
+			[this](const std::filesystem::path& iFile) -> void { onAssetFileChanged(iFile); });
+
+	if (const auto f = platform::getUserDirectory() / "OwlNest_settings.yml"; exists(f))
+		m_settings.loadFromFile(f);
+	else
+		m_settingsImportPrompt.open();
+	utils::applyTheme(gui::Theme::fromPreset(gui::Theme::presetFromName(m_settings.themePreset)));
+	core::Log::setVerbosityLevel(panel::getLogLevelSetting(m_settings.logLevel));
+
+	m_dockLayout.setPreset(DockLayout::presetFromName(m_settings.layoutPreset));
+	gui::component::setNavigationGraphSwitch(
+			{.isShown = [this]() -> bool { return m_settings.showNavGraph; },
+			 .setShown = [this](const bool iShown) -> void { m_settings.showNavGraph = iShown; }});
+
+	// Create the initial scene document. Its onAttach() initialises its own Viewport.
+	auto& initialDoc = ensureActiveSceneDocument();
+	m_sceneHierarchy.setUndoManager(&initialDoc.undoManager());
+	m_sceneHierarchy.setCommandRegistry(&m_commands);
+	m_commands.setJournal(&getJournal());
+	m_consolePanel.getConsole().setHistory(m_settings.consoleHistory);
+
+	utils::buildIconBank();
+	{
+		std::vector<std::filesystem::path> assetDirectories;
+		for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories())
+			assetDirectories.push_back(assetsPath);
+		m_sampleProject = panel::findSampleProject(assetDirectories).value_or(std::filesystem::path{});
+		m_sampleGames = panel::findSampleGames(m_sampleProject);
+	}
+
+	utils::loadTriggerTextures();
+
+	utils::loadSounds();
+
+	// clang-format off
+	m_actionRegistry.registerAction("scene.new", "New Scene", {input::key::N, Modifiers::Ctrl}, [this]() -> void {
+		if (getState() == State::Edit)
+			newScene();
+	});
+	m_actionRegistry.registerAction("scene.open", "Open Scene", {input::key::O, Modifiers::Ctrl}, [this]() -> void {
+		if (getState() == State::Edit)
+			openScene();
+	});
+	m_actionRegistry.registerAction("scene.save", "Save Document", {input::key::S, Modifiers::Ctrl},
+									[this]() -> void { saveActiveDocument(); });
+	m_actionRegistry.registerAction("scene.saveAs", "Save Scene As",
+									{input::key::S, Modifiers::Ctrl | Modifiers::Shift}, [this]() -> void {
+										if (getState() == State::Edit)
+											saveSceneAs();
+									});
+	m_actionRegistry.registerAction("entity.duplicate", "Duplicate Entity", {input::key::D, Modifiers::Ctrl},
+									[this]() -> void {
+										if (getState() == State::Edit)
+											onDuplicateEntity();
+									});
+	registerGuizmoActions();
+	registerTextScaleActions();
+	m_actionRegistry.registerAction(
+			"view.frameSelection", "Frame Selection", {input::key::F, Modifiers::None}, [this]() -> void {
+				if (auto* vp = activeViewport(); vp != nullptr && getState() == State::Edit &&
+												 (vp->isFocused() || vp->isHovered()))
+					vp->frameSelection();
+			});
+	registerCameraActions();
+	m_actionRegistry.registerAction("view.toggleProjection", "Toggle 2D / 3D View", {}, [this]() -> void {
+		if (auto* vp = activeViewport(); vp != nullptr) {
+			using Projection = renderer::CameraEditor::Projection;
+			vp->setViewProjection(vp->getViewProjection() == Projection::Orthographic ? Projection::Perspective
+																					  : Projection::Orthographic);
+		}
+	});
+	registerPlaybackActions();
+	// Entity actions
+	m_actionRegistry.registerAction("entity.delete", "Delete Entity", {input::key::Delete, Modifiers::None},
+									[this]() -> void { deleteSelection(); });
+	// Undo/Redo
+	m_actionRegistry.registerAction("edit.undo", "Undo", {input::key::Z, Modifiers::Ctrl},
+									[this]() -> void { performUndo(); });
+	m_actionRegistry.registerAction("edit.redo", "Redo", {input::key::Y, Modifiers::Ctrl},
+									[this]() -> void { performRedo(); });
+	// Document-level shortcuts
+	m_actionRegistry.registerAction("doc.close", "Close Document", {input::key::W, Modifiers::Ctrl},
+									[this]() -> void { requestCloseActiveDocument(); });
+	registerDocumentCycleActions();
+	m_actionRegistry.registerAction("help.context", "Help", {input::key::F1, Modifiers::None},
+									[this]() -> void { onContextualHelp(); });
+	m_actionRegistry.registerAction("view.layoutDefault", "Layout: Default", {input::key::D1, Modifiers::Alt},
+									[this]() -> void { applyLayoutPreset(LayoutPreset::Default); });
+	m_actionRegistry.registerAction("view.layoutHierarchyLeft", "Layout: Hierarchy Left", {input::key::D2, Modifiers::Alt},
+									[this]() -> void { applyLayoutPreset(LayoutPreset::HierarchyLeft); });
+	m_actionRegistry.registerAction("view.toggleRibbon", "Collapse / Expand the Ribbon", {input::key::F1, Modifiers::Ctrl},
+									[this]() -> void { m_ribbonBuilder.toggleCollapsed(); });
+	m_actionRegistry.registerAction("view.resetLayout", "Reset Layout", {},
+									[this]() -> void { applyLayoutPreset(m_dockLayout.getPreset()); });
+	m_actionRegistry.registerAction("view.commandPalette", "Command Palette", {},
+									[this]() -> void { m_commandPalette.open(); });
+	m_actionRegistry.registerAction("view.console", "Console", {input::key::GraveAccent, Modifiers::Ctrl},
+									[]() -> void { ImGui::SetWindowFocus(panelWindow::console); });
+	// clang-format on
+
+	// Apply saved keybinding overrides
+	m_actionRegistry.loadOverrides(m_settings.keybindingOverrides);
+
+	m_ribbonBuilder.build();
+	if (auto ui = app::Application::get().getImGuiLayer(); ui != nullptr) {
+		ui->setTopBarCallback([this]() -> void { m_ribbonBuilder.onRender(); });
+		ui->setBottomBarCallback([this]() -> void { renderStatusBar(); });
+		ui->setDockLayoutCallback([this](const uint32_t iDockSpaceId) -> void {
+			std::ignore = m_dockLayout.onDockSpace(iDockSpaceId, m_settings.layoutVersion);
+		});
+	}
+
+	bindContentBrowserCallbacks();
 
 	mp_mcp = mkUniq<mcp::McpServer>(
 			*this, mcp::McpServerOptions{

@@ -111,10 +111,6 @@ public:
 	 */
 	InstantiatePrefabCommand(const scene::Entity& iInstanceRoot, const scene::Scene& iScene, std::string iPrefabName);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~InstantiatePrefabCommand() override;
 
 	/**
@@ -171,10 +167,6 @@ public:
 	 */
 	ApplyPrefabCommand(SubtreeSnapshot iBefore, SubtreeSnapshot iAfter, std::string iDescription);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ApplyPrefabCommand() override;
 
 	/**

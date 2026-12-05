@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 4.4)
 set(PROJECT_PREFIX OWL)
 set(PROJECT_PREFIX_LOWER owl)
 set(ENGINE_NAME OwlEngine)
-project(Owl VERSION 0.8.0 LANGUAGES C CXX)
+project(Owl VERSION 1.0.0 LANGUAGES C CXX)
 if (WIN32)
     # Icon and version information of the executables (owl_windows_application).
     enable_language(RC)
@@ -20,6 +20,13 @@ option(${PROJECT_PREFIX}_ENABLE_VULKAN_LAYERS "Copy vulkan layers in the binary 
 option(${PROJECT_PREFIX}_BUILD_NEST "If wanted to generate Owl Nest" ON)
 
 option(${PROJECT_PREFIX}_TESTING "Enable the unit tests" ON)
+# A new compiler adds warnings: they stop the CI (GitLab sets CI), not a local build.
+if (DEFINED ENV{CI})
+    set(${PROJECT_PREFIX}_WARNINGS_AS_ERRORS_DEFAULT ON)
+else ()
+    set(${PROJECT_PREFIX}_WARNINGS_AS_ERRORS_DEFAULT OFF)
+endif ()
+option(${PROJECT_PREFIX}_WARNINGS_AS_ERRORS "Turn the compiler warnings into errors" ${${PROJECT_PREFIX}_WARNINGS_AS_ERRORS_DEFAULT})
 option(${PROJECT_PREFIX}_ENABLE_COVERAGE "Run code coverage during test run" OFF)
 option(${PROJECT_PREFIX}_ENABLE_MEMORY_TRACKER "Install the global new/delete overrides so TrackerAPI records every allocation (off by default in every build type: it doubles the live allocation set and skews Debug timings)" OFF)
 option(${PROJECT_PREFIX}_ENABLE_STACKTRACE "Use stacktrace within the memory tracker (slow down the code)" OFF)

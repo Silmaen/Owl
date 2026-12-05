@@ -189,6 +189,108 @@ auto alFormatName(const ALenum iFormat) -> std::string {
 			return "unknown";
 	}
 }
+
+struct BlockAlign {
+	ALint byteBlock = 0;
+	ALint sampleBlock = 0;
+};
+
+auto readBlockAlign(SNDFILE* const iFile, const SF_INFO& iInfo, SoundDataType& ioFormat, BlockAlign& oAlign) -> bool {
+	if (ioFormat != SoundDataType::Ima4 && ioFormat != SoundDataType::MsAdpcm)
+		return true;
+	if (iInfo.channels > 2) {
+		OWL_CORE_WARN("SoundData: Unable to load the {} format, two channels at most.", magic_enum::enum_name(ioFormat))
+		return false;
+	}
+
+	SF_CHUNK_INFO inf = {"fmt ", 4, 0, nullptr};
+	const SF_CHUNK_ITERATOR* iter = sf_get_chunk_iterator(iFile, &inf);
+	if (iter == nullptr || sf_get_chunk_size(iter, &inf) != SF_ERR_NO_ERROR || inf.datalen < 14) {
+		ioFormat = SoundDataType::Int16;
+		return true;
+	}
+	std::vector<ALubyte> buffer(inf.datalen);
+	inf.data = buffer.data();
+	if (sf_get_chunk_data(iter, &inf) != SF_ERR_NO_ERROR) {
+		ioFormat = SoundDataType::Int16;
+		return true;
+	}
+	oAlign.byteBlock = buffer[12] | buffer[13] << 8;
+	if (ioFormat == SoundDataType::Ima4) {
+		oAlign.sampleBlock = (oAlign.byteBlock / iInfo.channels - 4) / 4 * 8 + 1;
+		if (oAlign.sampleBlock < 1 || ((oAlign.sampleBlock - 1) / 2 + 4) * iInfo.channels != oAlign.byteBlock)
+			ioFormat = SoundDataType::Int16;
+	} else {
+		oAlign.sampleBlock = (oAlign.byteBlock / iInfo.channels - 7) * 2 + 2;
+		if (oAlign.sampleBlock < 2 || ((oAlign.sampleBlock - 2) / 2 + 7) * iInfo.channels != oAlign.byteBlock)
+			ioFormat = SoundDataType::Int16;
+	}
+	return true;
+}
+
+auto selectBFormat(SNDFILE* const iFile, const SoundDataType iSampleFormat, const ALenum iInt16, const ALenum iFloat)
+		-> ALenum {
+	if (sf_command(iFile, SFC_WAVEX_GET_AMBISONIC, nullptr, 0) != SF_AMBISONIC_B_FORMAT)
+		return AL_NONE;
+	if (iSampleFormat == SoundDataType::Int16)
+		return iInt16;
+	if (iSampleFormat == SoundDataType::Float)
+		return iFloat;
+	return AL_NONE;
+}
+
+auto selectAlFormat(SNDFILE* const iFile, const int iChannels, const SoundDataType iSampleFormat) -> ALenum {
+	struct Formats {
+		ALenum int16;
+		ALenum floating;
+		ALenum ima4;
+		ALenum msAdpcm;
+	};
+	constexpr Formats mono{AL_FORMAT_MONO16, AL_FORMAT_MONO_FLOAT32, AL_FORMAT_MONO_IMA4, AL_FORMAT_MONO_MSADPCM_SOFT};
+	constexpr Formats stereo{AL_FORMAT_STEREO16, AL_FORMAT_STEREO_FLOAT32, AL_FORMAT_STEREO_IMA4,
+							 AL_FORMAT_STEREO_MSADPCM_SOFT};
+	if (iChannels == 3)
+		return selectBFormat(iFile, iSampleFormat, AL_FORMAT_BFORMAT2D_16, AL_FORMAT_BFORMAT2D_FLOAT32);
+	if (iChannels == 4)
+		return selectBFormat(iFile, iSampleFormat, AL_FORMAT_BFORMAT3D_16, AL_FORMAT_BFORMAT3D_FLOAT32);
+	if (iChannels != 1 && iChannels != 2)
+		return AL_NONE;
+	const auto& formats = iChannels == 1 ? mono : stereo;
+	switch (iSampleFormat) {
+		case SoundDataType::Int16:
+			return formats.int16;
+		case SoundDataType::Float:
+			return formats.floating;
+		case SoundDataType::Ima4:
+			return formats.ima4;
+		case SoundDataType::MsAdpcm:
+			return formats.msAdpcm;
+		case SoundDataType::Unsupported:
+			break;
+	}
+	return AL_NONE;
+}
+
+auto readSamples(SNDFILE* const iFile, const SoundDataType iSampleFormat, const sf_count_t iFrameCount,
+				 const BlockAlign& iAlign, std::vector<char>& oBuffer) -> sf_count_t {
+	sf_count_t numFrames = 0;
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG19("-Wunsafe-buffer-usage")
+	if (iSampleFormat == SoundDataType::Int16)
+		numFrames = sf_readf_short(iFile, reinterpret_cast<int16_t*>(oBuffer.data()), iFrameCount);
+	else if (iSampleFormat == SoundDataType::Float)
+		numFrames = sf_readf_float(iFile, reinterpret_cast<float*>(oBuffer.data()), iFrameCount);
+	else {
+		const sf_count_t count = iFrameCount / iAlign.sampleBlock * iAlign.byteBlock;
+		numFrames = sf_read_raw(iFile, oBuffer.data(), count);
+		if (numFrames > 0)
+			numFrames = numFrames / iAlign.byteBlock * iAlign.sampleBlock;
+	}
+	OWL_DIAG_POP
+
+	return numFrames;
+}
 }// namespace
 
 SoundData::SoundData(const Specification& iSpecifications) : sound::SoundData{iSpecifications} {
@@ -227,40 +329,13 @@ SoundData::SoundData(const Specification& iSpecifications) : sound::SoundData{iS
 		return;
 	}
 	const auto [firstFrame, frameCount] = *played;
-	// Compute block align
-	ALint byteblockalign = 0;
-	ALint splblockalign = 0;
-	if (sampleFormat == SoundDataType::Ima4 || sampleFormat == SoundDataType::MsAdpcm) {
-		if (sfInfo.channels > 2) {
-			OWL_CORE_WARN("SoundData: Unable to load the {} format, two channels at most.",
-						  magic_enum::enum_name(sampleFormat))
-			sf_close(file);
-			return;
-		}
-
-		SF_CHUNK_INFO inf = {"fmt ", 4, 0, nullptr};
-		if (const SF_CHUNK_ITERATOR* iter = sf_get_chunk_iterator(file, &inf);
-			iter == nullptr || sf_get_chunk_size(iter, &inf) != SF_ERR_NO_ERROR || inf.datalen < 14)
-			sampleFormat = SoundDataType::Int16;
-		else {
-			std::vector<ALubyte> buffer(inf.datalen);
-			inf.data = buffer.data();
-			if (sf_get_chunk_data(iter, &inf) != SF_ERR_NO_ERROR)
-				sampleFormat = SoundDataType::Int16;
-			else {
-				byteblockalign = buffer[12] | buffer[13] << 8;
-				if (sampleFormat == SoundDataType::Ima4) {
-					splblockalign = (byteblockalign / sfInfo.channels - 4) / 4 * 8 + 1;
-					if (splblockalign < 1 || ((splblockalign - 1) / 2 + 4) * sfInfo.channels != byteblockalign)
-						sampleFormat = SoundDataType::Int16;
-				} else {
-					splblockalign = (byteblockalign / sfInfo.channels - 7) * 2 + 2;
-					if (splblockalign < 2 || ((splblockalign - 2) / 2 + 7) * sfInfo.channels != byteblockalign)
-						sampleFormat = SoundDataType::Int16;
-				}
-			}
-		}
+	BlockAlign align;
+	if (!readBlockAlign(file, sfInfo, sampleFormat, align)) {
+		sf_close(file);
+		return;
 	}
+	ALint& byteblockalign = align.byteBlock;
+	ALint& splblockalign = align.sampleBlock;
 	if (sampleFormat == SoundDataType::Int16) {
 		splblockalign = 1;
 		byteblockalign = sfInfo.channels * 2;
@@ -268,41 +343,7 @@ SoundData::SoundData(const Specification& iSpecifications) : sound::SoundData{iS
 		splblockalign = 1;
 		byteblockalign = sfInfo.channels * 4;
 	}
-	// Determine OpenAL Format
-	ALenum format = AL_NONE;
-	if (sfInfo.channels == 1) {
-		if (sampleFormat == SoundDataType::Int16)
-			format = AL_FORMAT_MONO16;
-		else if (sampleFormat == SoundDataType::Float)
-			format = AL_FORMAT_MONO_FLOAT32;
-		else if (sampleFormat == SoundDataType::Ima4)
-			format = AL_FORMAT_MONO_IMA4;
-		else if (sampleFormat == SoundDataType::MsAdpcm)
-			format = AL_FORMAT_MONO_MSADPCM_SOFT;
-	} else if (sfInfo.channels == 2) {
-		if (sampleFormat == SoundDataType::Int16)
-			format = AL_FORMAT_STEREO16;
-		else if (sampleFormat == SoundDataType::Float)
-			format = AL_FORMAT_STEREO_FLOAT32;
-		else if (sampleFormat == SoundDataType::Ima4)
-			format = AL_FORMAT_STEREO_IMA4;
-		else if (sampleFormat == SoundDataType::MsAdpcm)
-			format = AL_FORMAT_STEREO_MSADPCM_SOFT;
-	} else if (sfInfo.channels == 3) {
-		if (sf_command(file, SFC_WAVEX_GET_AMBISONIC, nullptr, 0) == SF_AMBISONIC_B_FORMAT) {
-			if (sampleFormat == SoundDataType::Int16)
-				format = AL_FORMAT_BFORMAT2D_16;
-			else if (sampleFormat == SoundDataType::Float)
-				format = AL_FORMAT_BFORMAT2D_FLOAT32;
-		}
-	} else if (sfInfo.channels == 4) {
-		if (sf_command(file, SFC_WAVEX_GET_AMBISONIC, nullptr, 0) == SF_AMBISONIC_B_FORMAT) {
-			if (sampleFormat == SoundDataType::Int16)
-				format = AL_FORMAT_BFORMAT3D_16;
-			else if (sampleFormat == SoundDataType::Float)
-				format = AL_FORMAT_BFORMAT3D_FLOAT32;
-		}
-	}
+	const ALenum format = selectAlFormat(file, sfInfo.channels, sampleFormat);
 	if (format == AL_NONE) {
 		OWL_CORE_WARN("SoundData: Unsupported OpenAL format.")
 		sf_close(file);
@@ -316,21 +357,7 @@ SoundData::SoundData(const Specification& iSpecifications) : sound::SoundData{iS
 
 	/* Decode the whole audio file to a buffer. */
 	std::vector<char> buffer(static_cast<size_t>(frameCount / splblockalign * byteblockalign));
-	sf_count_t numFrames = 0;
-
-	OWL_DIAG_PUSH
-	OWL_DIAG_DISABLE_CLANG19("-Wunsafe-buffer-usage")
-	if (sampleFormat == SoundDataType::Int16)
-		numFrames = sf_readf_short(file, reinterpret_cast<int16_t*>(buffer.data()), frameCount);
-	else if (sampleFormat == SoundDataType::Float)
-		numFrames = sf_readf_float(file, reinterpret_cast<float*>(buffer.data()), frameCount);
-	else {
-		const sf_count_t count = frameCount / splblockalign * byteblockalign;
-		numFrames = sf_read_raw(file, buffer.data(), count);
-		if (numFrames > 0)
-			numFrames = numFrames / byteblockalign * splblockalign;
-	}
-	OWL_DIAG_POP
+	const sf_count_t numFrames = readSamples(file, sampleFormat, frameCount, align, buffer);
 
 	if (numFrames < 1) {
 		sf_close(file);

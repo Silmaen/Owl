@@ -100,10 +100,6 @@ private:
  */
 class OWL_API WindowCloseEvent final : public Event {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	WindowCloseEvent() = default;
 
 	/**
@@ -148,10 +144,6 @@ public:
  */
 class OWL_API AppTickEvent final : public Event {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	AppTickEvent() = default;
 
 	/**
@@ -196,10 +188,6 @@ public:
  */
 class OWL_API AppUpdateEvent final : public Event {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	AppUpdateEvent() = default;
 
 	/**
@@ -244,10 +232,6 @@ public:
  */
 class OWL_API AppRenderEvent final : public Event {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	AppRenderEvent() = default;
 
 	/**

@@ -33,10 +33,6 @@ public:
 
 	auto operator=(RenderCommand&&) -> RenderCommand& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RenderCommand() = default;
 
 	/**

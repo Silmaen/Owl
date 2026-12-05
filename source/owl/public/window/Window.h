@@ -206,10 +206,6 @@ public:
 
 	auto operator=(Window&&) -> Window& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Window();
 
 	/**

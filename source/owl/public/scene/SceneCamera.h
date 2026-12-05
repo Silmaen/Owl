@@ -27,36 +27,14 @@ public:
 	 */
 	SceneCamera();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	SceneCamera(const SceneCamera&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	SceneCamera(SceneCamera&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const SceneCamera&) -> SceneCamera& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(SceneCamera&&) -> SceneCamera& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SceneCamera() override;
 
 	/**

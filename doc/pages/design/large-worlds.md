@@ -139,8 +139,3 @@ User reference: [Cutscene sequences](../sequences.md), [SequencePlayer](../scene
 | The export packs the `.owlseq` of every `SequencePlayer`                                                                      | A cutscene ships with the game                                        |
 | The Sequencer runs `sequence.*` commands on its own undo history; **Key from view** is a `sequence.set_key` or `add_key`      | Every edit is undoable and reachable from the console, macros and MCP |
 | The Sequencer docks under the scene and previews on one of its `SequencePlayer`s; the scene keeps the viewport and Hierarchy  | Keys are placed in 3D, in the space they play in                      |
-
-## Interest management
-
-Planned: relevance areas and priorities for replication, so a client receives only what is near it
-([Networking](simulation-networking.md)).

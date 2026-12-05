@@ -43,10 +43,6 @@ public:
 
 	auto operator=(SoundAPI&&) -> SoundAPI& = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	virtual ~SoundAPI();
 
 	/**

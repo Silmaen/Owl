@@ -74,27 +74,14 @@ public:
 	 */
 	ExtensionPack() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ExtensionPack();
 
 	ExtensionPack(const ExtensionPack&) = delete;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	ExtensionPack(ExtensionPack&&) noexcept = default;
 
 	auto operator=(const ExtensionPack&) -> ExtensionPack& = delete;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(ExtensionPack&&) noexcept -> ExtensionPack& = default;
 
 	/**

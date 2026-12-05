@@ -37,10 +37,6 @@ public:
 	 */
 	explicit Framebuffer(FramebufferSpecification iSpec);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Framebuffer() override;
 
 	/**

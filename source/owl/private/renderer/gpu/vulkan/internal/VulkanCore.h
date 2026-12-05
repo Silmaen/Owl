@@ -106,10 +106,6 @@ public:
 
 	auto operator=(VulkanCore&&) -> VulkanCore& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VulkanCore();
 
 	/**

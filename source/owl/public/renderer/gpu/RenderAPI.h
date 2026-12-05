@@ -102,10 +102,6 @@ public:
 
 	auto operator=(RenderAPI&&) -> RenderAPI& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~RenderAPI();
 
 	/**

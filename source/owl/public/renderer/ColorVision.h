@@ -90,16 +90,8 @@ OWL_API auto colorDeficiencyFromName(std::string_view iName) -> std::optional<Co
  */
 class OWL_API ColorVision final {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	ColorVision() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ColorVision() = default;
 
 	/**

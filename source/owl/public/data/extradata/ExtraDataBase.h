@@ -30,30 +30,12 @@ public:
 
 	virtual ~ExtraDataBase() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	ExtraDataBase(const ExtraDataBase&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	ExtraDataBase(ExtraDataBase&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const ExtraDataBase&) -> ExtraDataBase& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(ExtraDataBase&&) -> ExtraDataBase& = default;
 
 	/**

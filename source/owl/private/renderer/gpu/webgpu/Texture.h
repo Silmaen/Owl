@@ -49,10 +49,6 @@ public:
 	 */
 	Texture2D(wgpu::Texture iTexture, const Specification& iSpecs);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Texture2D() override = default;
 
 	/**
@@ -176,10 +172,6 @@ public:
 	 */
 	explicit TextureCube(const Specification& iSpecs);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~TextureCube() override = default;
 
 	/**

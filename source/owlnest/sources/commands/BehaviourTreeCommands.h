@@ -22,42 +22,16 @@ class CommandRegistry;
  */
 class BehaviourTreeEditor {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	BehaviourTreeEditor() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	BehaviourTreeEditor(const BehaviourTreeEditor&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	BehaviourTreeEditor(BehaviourTreeEditor&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This editor.
-	 */
 	auto operator=(const BehaviourTreeEditor&) -> BehaviourTreeEditor& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This editor.
-	 */
 	auto operator=(BehaviourTreeEditor&&) -> BehaviourTreeEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~BehaviourTreeEditor();
 
 	/**

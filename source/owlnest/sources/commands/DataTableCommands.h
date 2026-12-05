@@ -34,10 +34,6 @@ public:
 
 	auto operator=(DataTableEditor&&) -> DataTableEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~DataTableEditor();
 
 	/**

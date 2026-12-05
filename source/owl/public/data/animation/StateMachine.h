@@ -148,42 +148,16 @@ struct OWL_API StateMachine {
  */
 class OWL_API StateMachinePlayer final {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	StateMachinePlayer() = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~StateMachinePlayer() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	StateMachinePlayer(const StateMachinePlayer&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	StateMachinePlayer(StateMachinePlayer&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default copy assignment.
-	 * @return This player.
-	 */
 	auto operator=(const StateMachinePlayer&) -> StateMachinePlayer& = default;
 
-	/**
-	 * @brief
-	 *  Default move assignment.
-	 * @return This player.
-	 */
 	auto operator=(StateMachinePlayer&&) noexcept -> StateMachinePlayer& = default;
 
 	/**

@@ -40,42 +40,16 @@ concept derivedFromWidgetData = std::derived_from<DataType, WidgetData>;
 template<derivedFromWidgetData DataType = WidgetData>
 class OWL_API Widget {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
 	Widget() = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	virtual ~Widget() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Widget(const Widget&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Widget(Widget&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const Widget&) -> Widget& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(Widget&&) -> Widget& = default;
 
 	/**

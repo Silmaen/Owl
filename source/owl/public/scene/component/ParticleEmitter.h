@@ -19,25 +19,13 @@ namespace owl::scene::component {
 struct OWL_API ParticleSystemSlot {
 	/// The system, created when the emitter first runs.
 	shared<renderer::ParticleSystem> system;
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	ParticleSystemSlot() = default;
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ParticleSystemSlot() = default;
 	/**
 	 * @brief
 	 *  Copy constructor: the copy has no system.
 	 */
 	ParticleSystemSlot(const ParticleSystemSlot& /*iOther*/) {}
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	ParticleSystemSlot(ParticleSystemSlot&&) = default;
 	/**
 	 * @brief
@@ -50,11 +38,6 @@ struct OWL_API ParticleSystemSlot {
 			system.reset();
 		return *this;
 	}
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This slot.
-	 */
 	auto operator=(ParticleSystemSlot&&) -> ParticleSystemSlot& = default;
 };
 

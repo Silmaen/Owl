@@ -132,49 +132,58 @@ auto getCellCenter(const TilemapAsset& iAsset, const math::vec3& iOrigin, const 
 	return iOrigin + math::vec3{static_cast<float>(iX) + 0.5f, static_cast<float>(iY) + 0.5f, height + 0.06f};
 }
 
+namespace {
+
+// One edge of the graph from a cell towards `iDirection`; true when a line was drawn.
+auto drawGraphEdge(const TilemapAsset& iAsset, const math::vec3& iOrigin, const NavMap& iMap, const uint32_t iX,
+				   const uint32_t iY, const Direction iDirection) -> bool {
+	const uint32_t nx = iX + static_cast<uint32_t>(offsetX(iDirection));
+	const uint32_t ny = iY + static_cast<uint32_t>(offsetY(iDirection));
+	const bool forward = iMap.getEdgeCost(iX, iY, iDirection) != 0;
+	const bool backward = iMap.getEdgeCost(nx, ny, opposite(iDirection)) != 0;
+	const bool edited = isEdgeEdited(iMap.getProfile(), iX, iY, iDirection);
+	if (!forward && !backward) {
+		// A side an exception closed: the tiles join, the cross says nobody goes through.
+		if (edited && iMap.isWalkable(nx, ny)) {
+			const auto from = getCellCenter(iAsset, iOrigin, iX, iY);
+			const auto to = getCellCenter(iAsset, iOrigin, nx, ny);
+			drawCross((from + to) * 0.5f, 0.12f, g_closed);
+		}
+		return false;
+	}
+	const auto from = getCellCenter(iAsset, iOrigin, iX, iY);
+	const auto to = getCellCenter(iAsset, iOrigin, nx, ny);
+	const auto& oneWayColor = edited ? g_edited : g_oneWay;
+	renderer::Renderer2D::drawLine(
+			{.point1 = from, .point2 = to, .color = forward && backward ? g_twoWay : oneWayColor});
+	if (forward != backward)
+		drawArrowHead(forward ? from : to, forward ? to : from, oneWayColor);
+	return true;
+}
+
+}// namespace
+
 void drawNavigationGraph(Scene& ioScene) {
 	size_t drawn = 0;
-	forEachNavigationMap(
-			ioScene, [&](const TilemapAsset& iAsset, const math::vec3& iOrigin, NavWorld::Entry& iEntry) -> void {
-				const auto& map = iEntry.map;
-				const auto& profile = map.getProfile();
-				const auto& size = map.getSize();
-				for (uint32_t y = 0; y < size.y() && drawn < g_maxEdges; ++y) {
-					for (uint32_t x = 0; x < size.x() && drawn < g_maxEdges; ++x) {
-						if (!map.isWalkable(x, y))
-							continue;
-						for (const auto direction: {Direction::East, Direction::South}) {
-							const uint32_t nx = x + static_cast<uint32_t>(offsetX(direction));
-							const uint32_t ny = y + static_cast<uint32_t>(offsetY(direction));
-							const bool forward = map.getEdgeCost(x, y, direction) != 0;
-							const bool backward = map.getEdgeCost(nx, ny, opposite(direction)) != 0;
-							const bool edited = isEdgeEdited(profile, x, y, direction);
-							if (!forward && !backward) {
-								// A side an exception closed: the tiles join, the cross says nobody goes through.
-								if (edited && map.isWalkable(nx, ny)) {
-									const auto from = getCellCenter(iAsset, iOrigin, x, y);
-									const auto to = getCellCenter(iAsset, iOrigin, nx, ny);
-									drawCross((from + to) * 0.5f, 0.12f, g_closed);
-								}
-								continue;
-							}
-							const auto from = getCellCenter(iAsset, iOrigin, x, y);
-							const auto to = getCellCenter(iAsset, iOrigin, nx, ny);
-							const auto& oneWayColor = edited ? g_edited : g_oneWay;
-							renderer::Renderer2D::drawLine({.point1 = from,
-															.point2 = to,
-															.color = forward && backward ? g_twoWay : oneWayColor});
-							if (forward != backward)
-								drawArrowHead(forward ? from : to, forward ? to : from, oneWayColor);
-							++drawn;
-						}
-					}
-				}
-				for (const auto& entry: profile.overrides) {
-					if (entry.cost > 0.f && map.isWalkable(entry.x, entry.y))
-						drawRing(getCellCenter(iAsset, iOrigin, entry.x, entry.y), 0.2f, g_cost);
-				}
-			});
+	forEachNavigationMap(ioScene,
+						 [&](const TilemapAsset& iAsset, const math::vec3& iOrigin, NavWorld::Entry& iEntry) -> void {
+							 const auto& map = iEntry.map;
+							 const auto& profile = map.getProfile();
+							 const auto& size = map.getSize();
+							 for (uint32_t y = 0; y < size.y() && drawn < g_maxEdges; ++y) {
+								 for (uint32_t x = 0; x < size.x() && drawn < g_maxEdges; ++x) {
+									 if (!map.isWalkable(x, y))
+										 continue;
+									 for (const auto direction: {Direction::East, Direction::South})
+										 if (drawGraphEdge(iAsset, iOrigin, map, x, y, direction))
+											 ++drawn;
+								 }
+							 }
+							 for (const auto& entry: profile.overrides) {
+								 if (entry.cost > 0.f && map.isWalkable(entry.x, entry.y))
+									 drawRing(getCellCenter(iAsset, iOrigin, entry.x, entry.y), 0.2f, g_cost);
+							 }
+						 });
 }
 
 void drawNavigationCellEditor(Scene& ioScene, const uint64_t iEntityKey, const uint32_t iX, const uint32_t iY,

@@ -35,6 +35,8 @@ side: [Building](../building.md).
 
 - `conan/profiles/linux-clang` and `conan/profiles/linux-gcc` (`linux-clang-armv8` for the arm64 cross build):
   compiler detected from the toolchain, libstdc++, C++23, Ninja. The compiler picks the profile; there is no profile per build type or per sanitizer.
+- `conan/profiles/android-clang-armv8` (NDK Clang, libc++, API 33) and `conan/profiles/emscripten-clang` (Web) are the host
+  profiles of the Android and Web builds, see [Building](../building.md).
 - Third parties are always Release (`OWL_USE_RELEASE_THIRD_PARTY`, ON by default): a Debug preset
   maps them through `CMAKE_MAP_IMPORTED_CONFIG_DEBUG`, which keeps an empty entry so CMake's configuration-less
   targets (FindOpenGL) still resolve. With the option OFF, `conan install` asks for the preset's build type.

@@ -29,36 +29,14 @@ public:
 	/// Internal state of the generator.
 	using State = std::array<uint64_t, 4>;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	RandomStream(const RandomStream&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	RandomStream(RandomStream&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const RandomStream&) -> RandomStream& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(RandomStream&&) -> RandomStream& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RandomStream() = default;
 
 	/**

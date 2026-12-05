@@ -36,6 +36,8 @@ Sub-checks (all on by default):
   --list-checks`; static-analyzer checks always count), so no suppression is dead weight (`ci/utils/nolint.py`).
 * **doc-identifiers** — every symbol, file or `OWL_*` option cited between backticks in `doc/pages` exists in the
   repository (the changelog, the roadmap and the design pages excepted; `ci/utils/doc_identifiers.py`).
+* **mermaid** — every ```mermaid diagram of `doc/`, `README.md` and `CONTRIBUTING.md` is one the help renderer
+  draws (`tools/doc/mermaid_svg.py`); the help bundle shows an error image in place of any other.
 * **python** — `ruff check`, `ruff format --check`, `mypy` and the `ci/tests/` pytest suite on the CI's own
   code (`ci/`, `ci_action.py`),
   configured in `pyproject.toml` (see `ci/utils/python_lint.py`).
@@ -50,7 +52,7 @@ Doxygen is **deliberately not** run here — the project already has a separate
 Each sub-check can be disabled with extra args (`-- --no-<name>=true`):
 `--no-format`, `--no-typos`, `--no-comment-quality`, `--no-doc-audit`,
 `--no-cpp-style`, `--no-structural`, `--no-std-includes`, `--no-module-deps`, `--no-test-assertions`, `--no-nolint`,
-`--no-doc-identifiers`, `--no-python`, `--no-secrets`.
+`--no-doc-identifiers`, `--no-mermaid`, `--no-python`, `--no-secrets`.
 
 Every finding is reported through `_diag()` as a GNU/clang-style diagnostic —
 `<repo-relative path>:<line>:<column>: error: <check>: <message>` — including
@@ -298,8 +300,7 @@ def _check_typos() -> int:
             targets.append(str(p))
     if not targets:
         return 0
-    # The audit under doc/audit/ is written in French: an English typo list does not apply to it.
-    cmd = [*base_cmd, "--quiet-level=2", f"--skip={docs_dir / 'audit'}"]
+    cmd = [*base_cmd, "--quiet-level=2"]
     ignore_words = root / "ci" / "codespell-ignore-words.txt"
     if ignore_words.exists():
         cmd += [f"--ignore-words={ignore_words}"]
@@ -1455,6 +1456,22 @@ def _check_doc_identifiers() -> int:
     return len(found)
 
 
+def _check_mermaid() -> int:
+    """
+    Flag the mermaid diagrams of the documentation that the help renderer cannot draw.
+
+    :return: The number of diagrams that cannot be drawn.
+    """
+    from tools.doc.mermaid_svg import check_pages
+
+    log.info("code-style: mermaid diagrams of the documentation...")
+    pages = [*sorted((root / "doc").rglob("*.md")), root / "README.md", root / "CONTRIBUTING.md"]
+    found = check_pages([page for page in pages if page.is_file()])
+    for entry in found:
+        _diag(entry.path, entry.line, "mermaid", f"the help renderer cannot draw this diagram: {entry.message}")
+    return len(found)
+
+
 def _check_python() -> int:
     """
     Lint and type-check the CI code with ruff and mypy (configuration in `pyproject.toml`).
@@ -1488,6 +1505,7 @@ class CodeStyle(BaseAction):
         --no-test-assertions=true   skip the test-without-assertion audit
         --no-nolint=true            skip the dead NOLINT audit
         --no-doc-identifiers=true   skip the check of the identifiers cited in doc/pages
+        --no-mermaid=true           skip the check of the mermaid diagrams of the documentation
         --no-python=true            skip ruff / mypy on the CI code
         --no-secrets=true           skip committed-secret scan
     """
@@ -1516,6 +1534,7 @@ class CodeStyle(BaseAction):
             "test-assertions": opts.get("no-test-assertions", "false") == "true",
             "nolint": opts.get("no-nolint", "false") == "true",
             "doc-identifiers": opts.get("no-doc-identifiers", "false") == "true",
+            "mermaid": opts.get("no-mermaid", "false") == "true",
             "python": opts.get("no-python", "false") == "true",
             "secrets": opts.get("no-secrets", "false") == "true",
         }
@@ -1546,6 +1565,8 @@ class CodeStyle(BaseAction):
             results.append(("nolint", _check_nolint()))
         if not skip["doc-identifiers"]:
             results.append(("doc-identifiers", _check_doc_identifiers()))
+        if not skip["mermaid"]:
+            results.append(("mermaid", _check_mermaid()))
         if not skip["python"]:
             results.append(("python (ruff, mypy, pytest)", _check_python()))
         if not skip["secrets"]:

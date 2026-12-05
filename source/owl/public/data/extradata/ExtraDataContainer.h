@@ -31,10 +31,6 @@ public:
 
 	ExtraDataContainer() = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ExtraDataContainer();
 
 	/**

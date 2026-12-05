@@ -36,10 +36,6 @@ public:
 
 	auto operator=(Device&&) -> Device& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Device();
 
 	/**

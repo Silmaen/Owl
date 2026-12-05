@@ -63,10 +63,6 @@ public:
 	 */
 	HudRectsCommand(std::vector<HudRectChange> iChanges, std::string iDescription);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~HudRectsCommand() override;
 
 	/**
@@ -137,10 +133,6 @@ public:
 	HudReparentCommand(const HudRectChange& iChange, const HierarchySlot& iOldSlot, const HierarchySlot& iNewSlot,
 					   std::string iName);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~HudReparentCommand() override;
 
 	/**

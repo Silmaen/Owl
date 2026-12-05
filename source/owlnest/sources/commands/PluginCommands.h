@@ -33,10 +33,6 @@ public:
 
 	auto operator=(PluginDocumentEditor&&) -> PluginDocumentEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~PluginDocumentEditor();
 
 	/**
@@ -65,16 +61,8 @@ public:
  */
 class WriteTextFileCommand final : public SceneUndoCommand {
 public:
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	WriteTextFileCommand(const WriteTextFileCommand&) = delete;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	WriteTextFileCommand(WriteTextFileCommand&&) = default;
 
 	/**
@@ -100,10 +88,6 @@ public:
 	 */
 	WriteTextFileCommand(std::filesystem::path iFile, std::optional<std::string> iBefore, std::string iAfter);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~WriteTextFileCommand() override;
 
 	/**

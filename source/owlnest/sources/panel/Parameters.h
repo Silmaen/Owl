@@ -17,16 +17,8 @@ namespace owl::nest::panel {
  */
 class Parameters final {
 public:
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	Parameters(const Parameters&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	Parameters(Parameters&&) = default;
 
 	/**
@@ -43,16 +35,8 @@ public:
 	 */
 	auto operator=(Parameters&&) -> Parameters& = default;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	Parameters() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Parameters() = default;
 
 	/**

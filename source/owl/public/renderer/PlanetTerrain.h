@@ -379,10 +379,6 @@ public:
 	 */
 	PlanetTerrain();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~PlanetTerrain();
 
 	/**

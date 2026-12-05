@@ -61,16 +61,8 @@ public:
 	 */
 	~CookCache();
 
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	CookCache(const CookCache&) = delete;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	CookCache(CookCache&&) = delete;
 
 	/**

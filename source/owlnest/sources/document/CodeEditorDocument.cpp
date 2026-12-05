@@ -139,62 +139,67 @@ void CodeEditorDocument::onImGuiRender() {
 		mp_editorLayer->renderDocumentTabMenu(*this);
 	if (wantFocus)
 		ImGui::SetWindowFocus();
-	if (open) {
-		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (windowFocused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-			if (ImGui::GetIO().KeyShift) {
-				// Save As not implemented here — let the EditorLayer handle via action registry.
-			} else {
-				std::ignore = save();
-			}
-		}
-		const auto avail = ImGui::GetContentRegionAvail();
-		const float bodyH = std::max(0.f, avail.y - ImGui::GetFrameHeightWithSpacing());
-		const bool showPreview = m_previewVisible && canShowPreview();
-		const float editorW = showPreview ? std::max(60.f, avail.x * m_splitRatio) : avail.x;
-		const float previewW = showPreview ? std::max(60.f, avail.x - editorW - 6.f) : 0.f;
-
-		if (m_language == codeEditor::Language::Lua) {
-			m_breakpoints = script::ScriptDebugger::getBreakpoints(m_path.string());
-			if (windowFocused && ImGui::IsKeyPressed(ImGuiKey_F9, false))
-				toggleBreakpoint(static_cast<int>(mp_editor->GetMainCursorPosition().line) + 1);
-		}
-		const ImVec2 editorMin = ImGui::GetCursorScreenPos();
-		mp_editor->Render("##text_editor", ImVec2{editorW, bodyH});
-		if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
-			ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-			ImGui::IsMouseHoveringRect(editorMin, ImVec2{editorMin.x + editorW, editorMin.y + bodyH}))
-			openReferenceUnderCursor();
-		// Accept Content Browser drag-drops on the editor area (same dispatch as the Viewport).
-		if (mp_editorLayer != nullptr && ImGui::BeginDragDropTarget()) {
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM")) {
-				const auto* path = static_cast<const char*>(payload->Data);
-				mp_editorLayer->handleContentBrowserDrop(std::filesystem::path{path});
-			}
-			ImGui::EndDragDropTarget();
-		}
-		if (showPreview) {
-			ImGui::SameLine(0.f, 0.f);
-			// Draggable splitter: a 6px-wide invisible button between editor and preview.
-			ImGui::Button("##split", ImVec2{6.f, bodyH});
-			if (ImGui::IsItemActive()) {
-				const float dx = ImGui::GetIO().MouseDelta.x;
-				if (avail.x > 0.f)
-					m_splitRatio = std::clamp(m_splitRatio + dx / avail.x, 0.1f, 0.9f);
-			}
-			if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-			ImGui::SameLine(0.f, 0.f);
-			if (m_language == codeEditor::Language::Markdown)
-				m_mdPreview.render(ImVec2{previewW, bodyH});
-			else if (m_language == codeEditor::Language::Xml)
-				m_svgPreview.render(ImVec2{previewW, bodyH});
-		}
-		renderStatusLine();
-	}
+	if (open)
+		renderBody();
 	ImGui::End();
 	if (codeFont != nullptr)
 		ImGui::PopFont();
+}
+
+void CodeEditorDocument::renderBody() {
+	const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+	if (windowFocused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+		if (ImGui::GetIO().KeyShift) {
+			// Save As not implemented here — let the EditorLayer handle via action registry.
+		} else {
+			std::ignore = save();
+		}
+	}
+	const auto avail = ImGui::GetContentRegionAvail();
+	const float bodyH = std::max(0.f, avail.y - ImGui::GetFrameHeightWithSpacing());
+	const bool showPreview = m_previewVisible && canShowPreview();
+	const float editorW = showPreview ? std::max(60.f, avail.x * m_splitRatio) : avail.x;
+	const float previewW = showPreview ? std::max(60.f, avail.x - editorW - 6.f) : 0.f;
+
+	if (m_language == codeEditor::Language::Lua) {
+		m_breakpoints = script::ScriptDebugger::getBreakpoints(m_path.string());
+		if (windowFocused && ImGui::IsKeyPressed(ImGuiKey_F9, false))
+			toggleBreakpoint(static_cast<int>(mp_editor->GetMainCursorPosition().line) + 1);
+	}
+	const ImVec2 editorMin = ImGui::GetCursorScreenPos();
+	mp_editor->Render("##text_editor", ImVec2{editorW, bodyH});
+	if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+		ImGui::IsMouseHoveringRect(editorMin, ImVec2{editorMin.x + editorW, editorMin.y + bodyH}))
+		openReferenceUnderCursor();
+	// Accept Content Browser drag-drops on the editor area (same dispatch as the Viewport).
+	if (mp_editorLayer != nullptr && ImGui::BeginDragDropTarget()) {
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM")) {
+			const auto* path = static_cast<const char*>(payload->Data);
+			mp_editorLayer->handleContentBrowserDrop(std::filesystem::path{path});
+		}
+		ImGui::EndDragDropTarget();
+	}
+	if (showPreview)
+		renderPreview(avail.x, previewW, bodyH);
+	renderStatusLine();
+}
+
+void CodeEditorDocument::renderPreview(const float iAvailWidth, const float iPreviewWidth, const float iBodyHeight) {
+	ImGui::SameLine(0.f, 0.f);
+	// Draggable splitter: a 6px-wide invisible button between editor and preview.
+	ImGui::Button("##split", ImVec2{6.f, iBodyHeight});
+	if (ImGui::IsItemActive()) {
+		const float dx = ImGui::GetIO().MouseDelta.x;
+		if (iAvailWidth > 0.f)
+			m_splitRatio = std::clamp(m_splitRatio + dx / iAvailWidth, 0.1f, 0.9f);
+	}
+	if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+	ImGui::SameLine(0.f, 0.f);
+	if (m_language == codeEditor::Language::Markdown)
+		m_mdPreview.render(ImVec2{iPreviewWidth, iBodyHeight});
+	else if (m_language == codeEditor::Language::Xml)
+		m_svgPreview.render(ImVec2{iPreviewWidth, iBodyHeight});
 }
 
 void CodeEditorDocument::renderStatusLine() {

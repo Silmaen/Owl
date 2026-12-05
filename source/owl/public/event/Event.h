@@ -70,38 +70,16 @@ enum Category : uint8_t {
  */
 class OWL_API Event {
 public:
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Event(const Event&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Event(Event&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const Event&) -> Event& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(Event&&) -> Event& = default;
 
 	Event() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Event();
 
 	/**

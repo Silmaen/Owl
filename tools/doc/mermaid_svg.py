@@ -5,12 +5,14 @@ The in-editor help panel rasterises SVG with lunasvg, which has neither a browse
 support: the output is plain shapes and `<text>` only (the editor registers a font face for the text).
 Supported diagrams: `flowchart` / `graph` (nodes, subgraphs, edge labels, `classDef`), `stateDiagram-v2`
 (composite states are drawn as a group), `sequenceDiagram` (participants, messages, notes, loop / alt /
-opt / par blocks) and `classDiagram` (members, relations). Anything else raises `MermaidError`, so a
-diagram the renderer cannot draw fails the help bundle instead of silently disappearing.
+opt / par blocks) and `classDiagram` (members, relations). Anything else raises `MermaidError`. In a help
+bundle such a diagram becomes an image saying it could not be drawn; `check` reports it (CodeStyle runs it on the
+documentation), so it never silently disappears.
 
 Usage:
     mermaid_svg.py render <input.mmd> <output.svg>
     mermaid_svg.py bundle <help_dir>      # rewrites every ```mermaid fence of <help_dir>/*.md in place
+    mermaid_svg.py check <page.md>...     # exits with 1 when a diagram of the pages cannot be drawn
 """
 
 from __future__ import annotations
@@ -1251,8 +1253,27 @@ _FENCE_RE = re.compile(
 )
 
 
-def rewrite_markdown(text: str, out_dir: Path, prefix: str = "images/mermaid") -> str:
-    """Replace every mermaid fence by an image reference and write the SVG files into `out_dir`."""
+def error_svg(message: str) -> str:
+    """A plain SVG standing for a diagram the renderer cannot draw, naming the cause."""
+    first = message.split("\n", 1)[0]
+    text = html.escape(first if len(first) <= 90 else first[:87] + "...")
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="64" viewBox="0 0 640 64">'
+        '<rect x="1" y="1" width="638" height="62" fill="#fff4f4" stroke="#c03030" stroke-width="2"/>'
+        '<text x="16" y="26" font-size="14" fill="#c03030">Diagram not drawn by the help renderer</text>'
+        f'<text x="16" y="48" font-size="12" fill="#602020">{text}</text></svg>'
+    )
+
+
+def rewrite_markdown(
+    text: str, out_dir: Path, prefix: str = "images/mermaid", failures: list[str] | None = None
+) -> str:
+    """
+    Replace every mermaid fence by an image reference and write the SVG files into `out_dir`.
+
+    Without `failures` a diagram the renderer cannot draw raises `MermaidError`; with it, the diagram becomes an
+    error image and its message is appended to `failures`.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
 
     def replace(match: re.Match[str]) -> str:
@@ -1264,7 +1285,10 @@ def rewrite_markdown(text: str, out_dir: Path, prefix: str = "images/mermaid") -
         try:
             svg = render(body)
         except MermaidError as error:
-            raise MermaidError(f"{error}\n--- diagram ---\n{body}") from error
+            if failures is None:
+                raise MermaidError(f"{error}\n--- diagram ---\n{body}") from error
+            failures.append(str(error))
+            svg = error_svg(str(error))
         stem = diagram_hash(body)
         (out_dir / f"{stem}.svg").write_text(svg, encoding="utf-8")
         return f"{indent}![{diagram_kind(body)}]({prefix}/{stem}.svg)"
@@ -1273,7 +1297,11 @@ def rewrite_markdown(text: str, out_dir: Path, prefix: str = "images/mermaid") -
 
 
 def bundle(help_dir: Path) -> int:
-    """Rewrite the mermaid fences of every `*.md` of a help bundle; returns the number of diagrams."""
+    """
+    Rewrite the mermaid fences of every `*.md` of a help bundle; returns the number of diagrams.
+
+    A diagram the renderer cannot draw becomes an error image and a warning on stderr: the bundle never fails.
+    """
     out_dir = help_dir / "images" / "mermaid"
     if out_dir.is_dir():
         for stale in out_dir.glob("*.svg"):
@@ -1283,13 +1311,45 @@ def bundle(help_dir: Path) -> int:
         original = page.read_text(encoding="utf-8")
         if "```mermaid" not in original:
             continue
-        try:
-            rewritten = rewrite_markdown(original, out_dir)
-        except MermaidError as error:
-            raise MermaidError(f"{page.name}: {error}") from error
+        failures: list[str] = []
+        rewritten = rewrite_markdown(original, out_dir, failures=failures)
+        for failure in failures:
+            print(f"mermaid_svg: warning: {page.name}: {failure}", file=sys.stderr)
         count += len(_FENCE_RE.findall(original))
         page.write_text(rewritten, encoding="utf-8")
     return count
+
+
+@dataclass
+class DiagramFailure:
+    """A diagram of a page the renderer cannot draw."""
+
+    path: Path
+    line: int
+    message: str
+
+
+def check_pages(pages: list[Path]) -> list[DiagramFailure]:
+    """
+    Render every mermaid fence of the pages.
+
+    :param pages: The Markdown files to read.
+    :return: One failure per diagram that cannot be drawn, with the line of its fence.
+    """
+    found: list[DiagramFailure] = []
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        for match in _FENCE_RE.finditer(text):
+            indent = match.group("indent")
+            body = "\n".join(
+                line[len(indent) :] if line.startswith(indent) else line
+                for line in match.group("body").replace("\r\n", "\n").split("\n")
+            )
+            try:
+                render(body)
+            except MermaidError as error:
+                found.append(DiagramFailure(page, text.count("\n", 0, match.start()) + 1, str(error)))
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1301,7 +1361,14 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("output", type=Path)
     many = sub.add_parser("bundle", help="rewrite the mermaid fences of a help bundle in place")
     many.add_argument("help_dir", type=Path)
+    check = sub.add_parser("check", help="report the diagrams of some pages that cannot be drawn")
+    check.add_argument("pages", type=Path, nargs="+")
     args = parser.parse_args(argv)
+    if args.command == "check":
+        failures = check_pages(args.pages)
+        for failure in failures:
+            print(f"{failure.path}:{failure.line}: {failure.message}", file=sys.stderr)
+        return 1 if failures else 0
     try:
         if args.command == "render":
             args.output.write_text(render(args.input.read_text(encoding="utf-8")), encoding="utf-8")

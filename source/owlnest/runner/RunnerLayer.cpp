@@ -792,71 +792,76 @@ void RunnerLayer::onUpdate(const core::Timestep& iTimeStep) {
 	};
 	const core::Timestep& timeStep = fixedStep();
 	const ScopedCaptureTarget captureScope{m_captureTarget};
-	// resize
-	if (m_activeScene != nullptr) {
-		{
-
-			OWL_PROFILE_SCOPE("Render Preparation")
-			renderer::gpu::RenderCommand::setClearColor({0.1f, 0.1f, 0.1f, 1});
-
-			renderer::gpu::RenderCommand::clear();
-			if (m_captureTarget && m_frameBench && !m_frameBench->getOptions().picks.empty())
-				m_captureTarget->clearAttachment(1, -1);
-			m_activeScene->onViewportResize(m_viewportSize);
-			if (m_activeScene->status == scene::Scene::Status::Editing) {
-				armReplay();
-				m_activeScene->onStartRuntime();
-				applyPendingTeleport();
-			} else {
-				if (m_transition) {
-					app::Application::get().getEngineContext().getScreenTransition().update(timeStep.getSeconds());
-					app::Application::get().getEngineContext().getScreenTransition().render(
-							static_cast<float>(m_viewportSize.x()), static_cast<float>(m_viewportSize.y()));
-					handleTeleportRequest();
-				} else {
-					// The HUD and the window mouse are both Y-down pixels from the top left.
-					scene::UiInputSystem::update(m_activeScene.get(), m_viewportSize, input::Input::getMousePos(),
-												 input::Input::isMouseButtonPressed(input::mouse::ButtonLeft),
-												 timeStep.getSeconds(), input::Input::readState().wheel);
-					updateSceneRuntime(timeStep);
-					samplePicks();
-					// Handle quit request from Lua (scene.quit()).
-					if (m_activeScene->quitRequested) {
-						saveRecording();
-						m_activeScene->onEndRuntime();
-						if (m_smokeTest.frames > 0) {
-							m_activeScene->quitRequested = false;
-							m_smokeFrame = m_smokeTest.frames;
-							return;
-						}
-						app::Application::get().close();
-						return;
-					}
-					if (const auto pending =
-								app::Application::get().getEngineContext().getScreenTransition().pendingLoadPath();
-						pending) {
-						m_activeScene->teleportRequest.pending = true;
-						m_activeScene->teleportRequest.levelName = *pending;
-						m_activeScene->teleportRequest.targetName.clear();
-						m_activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
-						m_activeScene->teleportRequest.rotationDelta = 0.f;
-					}
-					handleTeleportRequest();
-					if (m_activeScene && m_activeScene->saveLoadRequest.pending) {
-						const auto slr = m_activeScene->saveLoadRequest;
-						m_activeScene->saveLoadRequest.pending = false;
-						if (!slr.isLoad)
-							std::ignore = scene::SaveManager::save(slr.slot, m_activeScene, "");
-						else if (auto loaded = scene::LevelTransition::loadSavedGame(slr.slot, *m_activeScene,
-																					 m_viewportSize))
-							m_activeScene = std::move(loaded);
-					}
-				}
-			}
-		}
-	} else {
+	if (m_activeScene != nullptr)
+		updateActiveScene(timeStep);
+	else
 		// check for finish.
 		app::Application::get().close();
+}
+
+void RunnerLayer::updateActiveScene(const core::Timestep& iTimeStep) {
+	OWL_PROFILE_SCOPE("Render Preparation")
+	renderer::gpu::RenderCommand::setClearColor({0.1f, 0.1f, 0.1f, 1});
+
+	renderer::gpu::RenderCommand::clear();
+	if (m_captureTarget && m_frameBench && !m_frameBench->getOptions().picks.empty())
+		m_captureTarget->clearAttachment(1, -1);
+	m_activeScene->onViewportResize(m_viewportSize);
+	if (m_activeScene->status == scene::Scene::Status::Editing) {
+		armReplay();
+		m_activeScene->onStartRuntime();
+		applyPendingTeleport();
+		return;
+	}
+	updateStartedScene(iTimeStep);
+}
+
+void RunnerLayer::updateStartedScene(const core::Timestep& iTimeStep) {
+	if (!m_transition) {
+		updateGameFrame(iTimeStep);
+		return;
+	}
+	app::Application::get().getEngineContext().getScreenTransition().update(iTimeStep.getSeconds());
+	app::Application::get().getEngineContext().getScreenTransition().render(static_cast<float>(m_viewportSize.x()),
+																			static_cast<float>(m_viewportSize.y()));
+	handleTeleportRequest();
+}
+
+void RunnerLayer::updateGameFrame(const core::Timestep& iTimeStep) {
+	// The HUD and the window mouse are both Y-down pixels from the top left.
+	scene::UiInputSystem::update(m_activeScene.get(), m_viewportSize, input::Input::getMousePos(),
+								 input::Input::isMouseButtonPressed(input::mouse::ButtonLeft), iTimeStep.getSeconds(),
+								 input::Input::readState().wheel);
+	updateSceneRuntime(iTimeStep);
+	samplePicks();
+	// Handle quit request from Lua (scene.quit()).
+	if (m_activeScene->quitRequested) {
+		saveRecording();
+		m_activeScene->onEndRuntime();
+		if (m_smokeTest.frames > 0) {
+			m_activeScene->quitRequested = false;
+			m_smokeFrame = m_smokeTest.frames;
+			return;
+		}
+		app::Application::get().close();
+		return;
+	}
+	if (const auto pending = app::Application::get().getEngineContext().getScreenTransition().pendingLoadPath();
+		pending) {
+		m_activeScene->teleportRequest.pending = true;
+		m_activeScene->teleportRequest.levelName = *pending;
+		m_activeScene->teleportRequest.targetName.clear();
+		m_activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
+		m_activeScene->teleportRequest.rotationDelta = 0.f;
+	}
+	handleTeleportRequest();
+	if (m_activeScene && m_activeScene->saveLoadRequest.pending) {
+		const auto slr = m_activeScene->saveLoadRequest;
+		m_activeScene->saveLoadRequest.pending = false;
+		if (!slr.isLoad)
+			std::ignore = scene::SaveManager::save(slr.slot, m_activeScene, "");
+		else if (auto loaded = scene::LevelTransition::loadSavedGame(slr.slot, *m_activeScene, m_viewportSize))
+			m_activeScene = std::move(loaded);
 	}
 }
 

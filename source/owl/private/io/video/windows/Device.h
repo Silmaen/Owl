@@ -42,10 +42,6 @@ public:
 	 */
 	explicit Device(WPointer<IMFActivate>& iMfa);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Device() override;
 
 	Device(const Device&) = delete;

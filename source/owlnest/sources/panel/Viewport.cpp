@@ -282,24 +282,7 @@ void Viewport::onUpdate(const core::Timestep& iTimeStep) {
 		pickNavigationCells();
 		handleNavigationTool(activeScene);
 	} else if (mp_document->state() == SceneDocument::State::Edit) {
-		if (m_parent != nullptr) {
-			const auto& settings = m_parent->getSettings();
-			m_editorCamera.setNavigation({.rotate = static_cast<float>(settings.cameraRotatePercent) / 100.f,
-										  .pan = static_cast<float>(settings.cameraPanPercent) / 100.f,
-										  .zoom = static_cast<float>(settings.cameraZoomPercent) / 100.f,
-										  .invertY = settings.cameraInvertY,
-										  .deadZone = static_cast<float>(settings.cameraDeadZone),
-										  .mouseLook = !m_parent->getVoxelBrush().active,
-										  .leftDrag = m_viewNav.getActiveLeftDrag()});
-			m_editorCamera.setFlySpeed(settings.cameraFlySpeed);
-		}
-		if (const bool sequenceView = updateSequenceView(activeScene); !sequenceView && m_pilot.isActive())
-			updatePilot(activeScene, iTimeStep);
-		else if (!sequenceView && isHovered())
-			m_editorCamera.onUpdate(iTimeStep);
-		// The wheel sets the fly speed during a flight: the setting follows it.
-		if (m_parent != nullptr)
-			m_parent->getSettings().cameraFlySpeed = m_editorCamera.getFlySpeed();
+		updateEditorCamera(activeScene, iTimeStep);
 	}
 
 	// A viewport hidden behind another tab draws nothing; a running scene still steps.
@@ -329,14 +312,8 @@ void Viewport::onUpdate(const core::Timestep& iTimeStep) {
 	// Clear our entity ID attachment to -1
 	m_framebuffer->clearAttachment(1, -1);
 
-	// Never leave the cursor captured or hidden outside Play (e.g. after Stop), or it would be stuck in the editor.
-	if (mp_document->state() != SceneDocument::State::Play) {
-		m_cursorCapture.reset();
-		if (app::Application::get().getWindow().getCursorMode() != window::CursorMode::Normal) {
-			app::Application::get().getWindow().setCursorMode(window::CursorMode::Normal);
-			ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
-		}
-	}
+	if (mp_document->state() != SceneDocument::State::Play)
+		releaseStrandedCursor();
 
 	activeScene->setColorVisionPreview(
 			{.deficiency = m_colorVisionPreview, .mode = renderer::ColorVisionMode::Simulate, .strength = 1.f});
@@ -355,39 +332,8 @@ void Viewport::onUpdate(const core::Timestep& iTimeStep) {
 				break;
 			}
 		case SceneDocument::State::Play:
-			{
-				// Click to capture the cursor (hidden/locked), Esc to free; no focus/hover release (the captured cursor's unbounded virtual position would read as "left the viewport" and cancel capture every frame). NoMouseCursorChange stops ImGui from re-showing the cursor while captured.
-				auto& window = app::Application::get().getWindow();
-				const auto cursorMode = window.getCursorMode();
-				// Capture ends when the scene stops wanting it; the game cursor hides the system one on the game only.
-				const auto nextMode = m_cursorCapture.next(cursorMode, activeScene->wantsCursorCapture(),
-														   m_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left),
-														   input::Input::isKeyPressed(input::key::Escape),
-														   m_hovered && activeScene->wantsCursorHidden());
-				if (nextMode != cursorMode) {
-					window.setCursorMode(nextMode);
-					if (nextMode != window::CursorMode::Normal)
-						ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-					else
-						ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
-				}
-				// The HUD is Y-down from the top left: undo the OpenGL flip of the picking coordinates.
-				const bool flipped = renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL;
-				const math::vec2 vpMouse = {mx, flipped ? viewportSizeInternal.y() - my : my};
-				// A press reaches the game only when it starts on the game: not on an overlay control, not on another panel.
-				const bool captured = window.getCursorMode() == window::CursorMode::Disabled;
-				const bool overOverlay =
-						anyContains(m_overlayRects, m_overlayCount, ImGui::GetMousePos().x, ImGui::GetMousePos().y);
-				const bool mousePressed = m_playGate.filter(ImGui::IsMouseDown(ImGuiMouseButton_Left),
-															captured || m_hovered, !captured && overOverlay);
-				const math::vec2 wheel = m_hovered ? math::vec2{ImGui::GetIO().MouseWheelH, ImGui::GetIO().MouseWheel}
-												   : math::vec2{0.f, 0.f};
-				scene::UiInputSystem::update(activeScene.get(), m_framebuffer->getSpecification().size, vpMouse,
-											 mousePressed, iTimeStep.getSeconds(), wheel);
-				activeScene->onUpdateRuntime(iTimeStep);
-				handleRuntimeRequests(activeScene);
-				break;
-			}
+			updatePlay(activeScene, iTimeStep, {mx, my}, viewportSizeInternal);
+			break;
 		case SceneDocument::State::Pause:
 			{
 				if (mp_document->isSeeking()) {
@@ -418,6 +364,74 @@ void Viewport::onUpdate(const core::Timestep& iTimeStep) {
 
 	m_framebuffer->unbind();
 	renderCameraPreview(activeScene);
+}
+
+void Viewport::updateEditorCamera(const shared<scene::Scene>& iScene, const core::Timestep& iTimeStep) {
+	if (m_parent != nullptr) {
+		const auto& settings = m_parent->getSettings();
+		m_editorCamera.setNavigation({.rotate = static_cast<float>(settings.cameraRotatePercent) / 100.f,
+									  .pan = static_cast<float>(settings.cameraPanPercent) / 100.f,
+									  .zoom = static_cast<float>(settings.cameraZoomPercent) / 100.f,
+									  .invertY = settings.cameraInvertY,
+									  .deadZone = static_cast<float>(settings.cameraDeadZone),
+									  .mouseLook = !m_parent->getVoxelBrush().active,
+									  .leftDrag = m_viewNav.getActiveLeftDrag()});
+		m_editorCamera.setFlySpeed(settings.cameraFlySpeed);
+	}
+	if (const bool sequenceView = updateSequenceView(iScene); !sequenceView && m_pilot.isActive())
+		updatePilot(iScene, iTimeStep);
+	else if (!sequenceView && isHovered())
+		m_editorCamera.onUpdate(iTimeStep);
+	// The wheel sets the fly speed during a flight: the setting follows it.
+	if (m_parent != nullptr)
+		m_parent->getSettings().cameraFlySpeed = m_editorCamera.getFlySpeed();
+}
+
+void Viewport::releaseStrandedCursor() {
+	// Never leave the cursor captured or hidden outside Play (e.g. after Stop), or it would be stuck in the editor.
+	if (mp_document->state() != SceneDocument::State::Play) {
+		m_cursorCapture.reset();
+		if (app::Application::get().getWindow().getCursorMode() != window::CursorMode::Normal) {
+			app::Application::get().getWindow().setCursorMode(window::CursorMode::Normal);
+			ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+		}
+	}
+}
+
+void Viewport::updatePlay(const shared<scene::Scene>& iScene, const core::Timestep& iTimeStep, const math::vec2& iMouse,
+						  const math::vec2& iViewportSize) {
+	const float mx = iMouse.x();
+	const float my = iMouse.y();
+	const auto& viewportSizeInternal = iViewportSize;
+	// Click to capture the cursor (hidden/locked), Esc to free; no focus/hover release (the captured cursor's unbounded virtual position would read as "left the viewport" and cancel capture every frame). NoMouseCursorChange stops ImGui from re-showing the cursor while captured.
+	auto& window = app::Application::get().getWindow();
+	const auto cursorMode = window.getCursorMode();
+	// Capture ends when the scene stops wanting it; the game cursor hides the system one on the game only.
+	const auto nextMode = m_cursorCapture.next(
+			cursorMode, iScene->wantsCursorCapture(), m_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left),
+			input::Input::isKeyPressed(input::key::Escape), m_hovered && iScene->wantsCursorHidden());
+	if (nextMode != cursorMode) {
+		window.setCursorMode(nextMode);
+		if (nextMode != window::CursorMode::Normal)
+			ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+		else
+			ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+	}
+	// The HUD is Y-down from the top left: undo the OpenGL flip of the picking coordinates.
+	const bool flipped = renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL;
+	const math::vec2 vpMouse = {mx, flipped ? viewportSizeInternal.y() - my : my};
+	// A press reaches the game only when it starts on the game: not on an overlay control, not on another panel.
+	const bool captured = window.getCursorMode() == window::CursorMode::Disabled;
+	const bool overOverlay =
+			anyContains(m_overlayRects, m_overlayCount, ImGui::GetMousePos().x, ImGui::GetMousePos().y);
+	const bool mousePressed = m_playGate.filter(ImGui::IsMouseDown(ImGuiMouseButton_Left), captured || m_hovered,
+												!captured && overOverlay);
+	const math::vec2 wheel =
+			m_hovered ? math::vec2{ImGui::GetIO().MouseWheelH, ImGui::GetIO().MouseWheel} : math::vec2{0.f, 0.f};
+	scene::UiInputSystem::update(iScene.get(), m_framebuffer->getSpecification().size, vpMouse, mousePressed,
+								 iTimeStep.getSeconds(), wheel);
+	iScene->onUpdateRuntime(iTimeStep);
+	handleRuntimeRequests(iScene);
 }
 
 void Viewport::handleRuntimeRequests(const shared<scene::Scene>& iScene) {
@@ -498,6 +512,61 @@ void Viewport::onRenderInternal() {
 	renderContextMenu();
 }
 
+void Viewport::renderEntityContextMenu(const scene::Entity& iSelected) {
+	gui::widgets::menuHeader(iSelected.getName().c_str(), "Entity");
+	const auto frameKey = m_parent->getActionShortcut("view.frameSelection");
+	if (gui::widgets::menuItem({.glyph = gui::icon::focus, .label = "Frame", .shortcut = frameKey.c_str()}))
+		frameSelection();
+	if (canGoToCameraViewpoint() && gui::widgets::menuItem({.glyph = gui::icon::video, .label = "Camera Viewpoint"}))
+		goToCameraViewpoint();
+	if (isPiloted(iSelected)) {
+		if (gui::widgets::menuItem({.glyph = gui::icon::logOut, .label = "Stop Piloting"}))
+			stopPiloting();
+	} else if (canPilotSelectedCamera() &&
+			   gui::widgets::menuItem({.glyph = gui::icon::move3d, .label = "Pilot Camera"})) {
+		pilotSelectedCamera();
+	}
+	const auto duplicateKey = m_parent->getActionShortcut("entity.duplicate");
+	if (gui::widgets::menuItem({.glyph = gui::icon::copy, .label = "Duplicate", .shortcut = duplicateKey.c_str()}))
+		std::ignore = m_parent->runAction("entity.duplicate");
+	if (iSelected.hasComponent<scene::component::Visibility>()) {
+		auto& visibility = iSelected.getComponent<scene::component::Visibility>();
+		if (gui::widgets::menuItem({.glyph = visibility.editorVisible ? gui::icon::eyeOff : gui::icon::eye,
+									.label = visibility.editorVisible ? "Hide in the Editor" : "Show in the Editor"}))
+			visibility.editorVisible = !visibility.editorVisible;
+	}
+	ImGui::Separator();
+	const auto deleteKey = m_parent->getActionShortcut("entity.delete");
+	if (gui::widgets::menuItem(
+				{.glyph = gui::icon::trash2, .label = "Delete", .shortcut = deleteKey.c_str(), .danger = true}))
+		std::ignore = m_parent->runAction("entity.delete");
+}
+
+void Viewport::renderSceneContextMenu() {
+	using Projection = renderer::CameraEditor::Projection;
+	gui::widgets::menuHeader(mp_document->title().c_str(), "Scene");
+	const bool ortho = getViewProjection() == Projection::Orthographic;
+	if (m_isometric) {
+		std::ignore = gui::widgets::menuItem({.glyph = gui::icon::check, .label = "Isometric", .enabled = false});
+	} else {
+		if (gui::widgets::menuItem({.glyph = ortho ? gui::icon::check : nullptr, .label = "2D Orthographic"}))
+			setViewProjection(Projection::Orthographic);
+		if (gui::widgets::menuItem({.glyph = ortho ? nullptr : gui::icon::check, .label = "3D Perspective"}))
+			setViewProjection(Projection::Perspective);
+	}
+	ImGui::Separator();
+	auto& settings = m_parent->getSettings();
+	if (gui::widgets::menuItem({.glyph = settings.showGrid ? gui::icon::check : nullptr, .label = "Grid"}))
+		settings.showGrid = !settings.showGrid;
+	if (gui::widgets::menuItem(
+				{.glyph = settings.gridOnGround ? gui::icon::check : nullptr, .label = "Grid on the Ground"}))
+		settings.gridOnGround = !settings.gridOnGround;
+	if (gui::widgets::menuItem({.glyph = gui::icon::house, .label = "Reset View"}))
+		resetView();
+	if (gui::widgets::menuItem({.glyph = gui::icon::scan, .label = "Frame Scene"}))
+		frameScene();
+}
+
 void Viewport::renderContextMenu() {
 	if (mp_document == nullptr || m_parent == nullptr || mp_document->state() != SceneDocument::State::Edit)
 		return;
@@ -514,58 +583,9 @@ void Viewport::renderContextMenu() {
 	if (!ImGui::BeginPopup("##viewportMenu"))
 		return;
 	if (const scene::Entity selected = m_parent->getSelectedEntity(); selected) {
-		gui::widgets::menuHeader(selected.getName().c_str(), "Entity");
-		const auto frameKey = m_parent->getActionShortcut("view.frameSelection");
-		if (gui::widgets::menuItem({.glyph = gui::icon::focus, .label = "Frame", .shortcut = frameKey.c_str()}))
-			frameSelection();
-		if (canGoToCameraViewpoint() &&
-			gui::widgets::menuItem({.glyph = gui::icon::video, .label = "Camera Viewpoint"}))
-			goToCameraViewpoint();
-		if (isPiloted(selected)) {
-			if (gui::widgets::menuItem({.glyph = gui::icon::logOut, .label = "Stop Piloting"}))
-				stopPiloting();
-		} else if (canPilotSelectedCamera() &&
-				   gui::widgets::menuItem({.glyph = gui::icon::move3d, .label = "Pilot Camera"})) {
-			pilotSelectedCamera();
-		}
-		const auto duplicateKey = m_parent->getActionShortcut("entity.duplicate");
-		if (gui::widgets::menuItem({.glyph = gui::icon::copy, .label = "Duplicate", .shortcut = duplicateKey.c_str()}))
-			std::ignore = m_parent->runAction("entity.duplicate");
-		if (selected.hasComponent<scene::component::Visibility>()) {
-			auto& visibility = selected.getComponent<scene::component::Visibility>();
-			if (gui::widgets::menuItem(
-						{.glyph = visibility.editorVisible ? gui::icon::eyeOff : gui::icon::eye,
-						 .label = visibility.editorVisible ? "Hide in the Editor" : "Show in the Editor"}))
-				visibility.editorVisible = !visibility.editorVisible;
-		}
-		ImGui::Separator();
-		const auto deleteKey = m_parent->getActionShortcut("entity.delete");
-		if (gui::widgets::menuItem(
-					{.glyph = gui::icon::trash2, .label = "Delete", .shortcut = deleteKey.c_str(), .danger = true}))
-			std::ignore = m_parent->runAction("entity.delete");
+		renderEntityContextMenu(selected);
 	} else {
-		using Projection = renderer::CameraEditor::Projection;
-		gui::widgets::menuHeader(mp_document->title().c_str(), "Scene");
-		const bool ortho = getViewProjection() == Projection::Orthographic;
-		if (m_isometric) {
-			std::ignore = gui::widgets::menuItem({.glyph = gui::icon::check, .label = "Isometric", .enabled = false});
-		} else {
-			if (gui::widgets::menuItem({.glyph = ortho ? gui::icon::check : nullptr, .label = "2D Orthographic"}))
-				setViewProjection(Projection::Orthographic);
-			if (gui::widgets::menuItem({.glyph = ortho ? nullptr : gui::icon::check, .label = "3D Perspective"}))
-				setViewProjection(Projection::Perspective);
-		}
-		ImGui::Separator();
-		auto& settings = m_parent->getSettings();
-		if (gui::widgets::menuItem({.glyph = settings.showGrid ? gui::icon::check : nullptr, .label = "Grid"}))
-			settings.showGrid = !settings.showGrid;
-		if (gui::widgets::menuItem(
-					{.glyph = settings.gridOnGround ? gui::icon::check : nullptr, .label = "Grid on the Ground"}))
-			settings.gridOnGround = !settings.gridOnGround;
-		if (gui::widgets::menuItem({.glyph = gui::icon::house, .label = "Reset View"}))
-			resetView();
-		if (gui::widgets::menuItem({.glyph = gui::icon::scan, .label = "Frame Scene"}))
-			frameScene();
+		renderSceneContextMenu();
 	}
 	ImGui::EndPopup();
 }
@@ -716,6 +736,128 @@ void Viewport::renderCameraMenu() {
 			viewAlong(axis);
 }
 
+namespace {
+
+void drawTriggerIcons(const shared<scene::Scene>& iScene) {
+	auto& textureLibrary = renderer::Renderer::getTextureLibrary();
+	for (const auto view = iScene->registry.view<scene::component::Trigger, scene::component::Transform>();
+		 const auto entity: view) {
+		auto [trigger, tc] = view.get<scene::component::Trigger, scene::component::Transform>(entity);
+		std::string iconName;
+		switch (trigger.trigger.type) {
+			case scene::SceneTrigger::TriggerType::Victory:
+				iconName = "icons/triggers/victory";
+				break;
+			case scene::SceneTrigger::TriggerType::Death:
+				iconName = "icons/triggers/death";
+				break;
+			case scene::SceneTrigger::TriggerType::Target:
+				iconName = "icons/triggers/target";
+				break;
+			case scene::SceneTrigger::TriggerType::Teleport:
+				iconName = "icons/triggers/teleport";
+				break;
+			case scene::SceneTrigger::TriggerType::Timer:
+				iconName = "icons/triggers/timer";
+				break;
+			case scene::SceneTrigger::TriggerType::Interaction:
+				iconName = "icons/triggers/interaction";
+				break;
+			case scene::SceneTrigger::TriggerType::LuaCallback:
+				iconName = "icons/triggers/lua_callback";
+				break;
+		}
+		if (!iconName.empty()) {
+			if (const auto icon = textureLibrary.get(iconName); icon != nullptr) {
+				const scene::Entity ent{entity, iScene.get()};
+				math::Transform iconTransform = iScene->getWorldTransform(ent);
+				iconTransform.translation().z() += 0.01f;
+				iconTransform.scale() = {0.5f, 0.5f, 1.f};
+				renderer::Renderer2D::drawQuad({.transform = iconTransform,
+												.color = {1.f, 1.f, 1.f, 0.7f},
+												.texture = icon,
+												.entityId = static_cast<int>(entity)});
+			}
+		}
+	}
+}
+
+void drawPushWallOverlay(const shared<scene::Scene>& iScene, const scene::Entity& iSelected) {
+	constexpr math::vec4 kPushwallOutline{0.25f, 0.85f, 0.35f, 1.f};
+	constexpr math::vec4 kDestinationLine{0.95f, 0.85f, 0.25f, 1.f};
+	// 1. Green outline around every pushwall.
+	for (const auto view = iScene->registry.view<scene::component::RaycastPushWall, scene::component::Transform>();
+		 const auto entity: view) {
+		const scene::Entity ent{entity, iScene.get()};
+		math::Transform worldTransform = iScene->getWorldTransform(ent);
+		worldTransform.scale().x() = 1.f;
+		worldTransform.scale().y() = 1.f;
+		renderer::Renderer2D::drawRect(
+				{.transform = worldTransform, .color = kPushwallOutline, .entityId = static_cast<int>(entity)});
+	}
+	// 2. Destination guide for the selected pushwall.
+	if (iSelected && iSelected.hasComponent<scene::component::RaycastPushWall>()) {
+		const auto& push = iSelected.getComponent<scene::component::RaycastPushWall>();
+		const math::Transform wt = iScene->getWorldTransform(iSelected);
+		const math::vec3 origin{wt.translation().x(), wt.translation().y(), wt.translation().z() + 0.03f};
+		const math::vec3 dest{origin.x() + push.slideDirection.x() * push.slideDistance,
+							  origin.y() + push.slideDirection.y() * push.slideDistance, origin.z()};
+		renderer::Renderer2D::drawLine({.point1 = origin,
+										.point2 = dest,
+										.color = kDestinationLine,
+										.entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
+		math::Transform circleTr;
+		circleTr.translation() = dest;
+		circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
+		renderer::Renderer2D::drawCircle({.transform = circleTr,
+										  .color = kDestinationLine,
+										  .thickness = 0.5f,
+										  .fade = 0.01f,
+										  .entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
+	}
+}
+
+void drawDoorOverlay(const shared<scene::Scene>& iScene, const scene::Entity& iSelected) {
+	constexpr math::vec4 kDestinationLine{0.95f, 0.85f, 0.25f, 1.f};
+	if (iSelected && iSelected.hasComponent<scene::component::RaycastDoor>()) {
+		const auto& door = iSelected.getComponent<scene::component::RaycastDoor>();
+		using OD = scene::component::RaycastDoor::OpeningDirection;
+		float dx = 0.f;
+		float dy = 0.f;
+		switch (door.openingDirection) {
+			case OD::East:
+				dx = 1.f;
+				break;
+			case OD::West:
+				dx = -1.f;
+				break;
+			case OD::North:
+				dy = 1.f;
+				break;
+			case OD::South:
+				dy = -1.f;
+				break;
+		}
+		const math::Transform wt = iScene->getWorldTransform(iSelected);
+		const math::vec3 origin{wt.translation().x(), wt.translation().y(), wt.translation().z() + 0.03f};
+		const math::vec3 dest{origin.x() + dx, origin.y() + dy, origin.z()};
+		renderer::Renderer2D::drawLine({.point1 = origin,
+										.point2 = dest,
+										.color = kDestinationLine,
+										.entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
+		math::Transform circleTr;
+		circleTr.translation() = dest;
+		circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
+		renderer::Renderer2D::drawCircle({.transform = circleTr,
+										  .color = kDestinationLine,
+										  .thickness = 0.5f,
+										  .fade = 0.01f,
+										  .entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
+	}
+}
+
+}// namespace
+
 void Viewport::renderOverlay() const {
 	OWL_PROFILE_FUNCTION()
 
@@ -769,51 +911,8 @@ void Viewport::renderOverlay() const {
 			renderNavigationOverlay(activeScene);
 		}
 
-		// Draw trigger type icons
-		auto& textureLibrary = renderer::Renderer::getTextureLibrary();
-		const bool showTriggers = m_parent == nullptr || m_parent->getSettings().showTriggerIcons;
-		for (const auto view = activeScene->registry.view<scene::component::Trigger, scene::component::Transform>();
-			 const auto entity: view) {
-			if (!showTriggers)
-				break;
-			auto [trigger, tc] = view.get<scene::component::Trigger, scene::component::Transform>(entity);
-			std::string iconName;
-			switch (trigger.trigger.type) {
-				case scene::SceneTrigger::TriggerType::Victory:
-					iconName = "icons/triggers/victory";
-					break;
-				case scene::SceneTrigger::TriggerType::Death:
-					iconName = "icons/triggers/death";
-					break;
-				case scene::SceneTrigger::TriggerType::Target:
-					iconName = "icons/triggers/target";
-					break;
-				case scene::SceneTrigger::TriggerType::Teleport:
-					iconName = "icons/triggers/teleport";
-					break;
-				case scene::SceneTrigger::TriggerType::Timer:
-					iconName = "icons/triggers/timer";
-					break;
-				case scene::SceneTrigger::TriggerType::Interaction:
-					iconName = "icons/triggers/interaction";
-					break;
-				case scene::SceneTrigger::TriggerType::LuaCallback:
-					iconName = "icons/triggers/lua_callback";
-					break;
-			}
-			if (!iconName.empty()) {
-				if (const auto icon = textureLibrary.get(iconName); icon != nullptr) {
-					const scene::Entity ent{entity, activeScene.get()};
-					math::Transform iconTransform = activeScene->getWorldTransform(ent);
-					iconTransform.translation().z() += 0.01f;
-					iconTransform.scale() = {0.5f, 0.5f, 1.f};
-					renderer::Renderer2D::drawQuad({.transform = iconTransform,
-													.color = {1.f, 1.f, 1.f, 0.7f},
-													.texture = icon,
-													.entityId = static_cast<int>(entity)});
-				}
-			}
-		}
+		if (m_parent == nullptr || m_parent->getSettings().showTriggerIcons)
+			drawTriggerIcons(activeScene);
 
 		if (m_parent != nullptr && m_parent->getSettings().showCameraGizmos)
 			renderCameraMarkers(activeScene);
@@ -833,74 +932,8 @@ void Viewport::renderOverlay() const {
 		const scene::Entity selectedForGizmo = m_parent != nullptr ? m_parent->getSelectedEntity() : scene::Entity{};
 		drawReverbZoneMarkers(activeScene, selectedForGizmo);
 		drawNavMarkers(activeScene, selectedForGizmo);
-		constexpr math::vec4 kPushwallOutline{0.25f, 0.85f, 0.35f, 1.f};
-		constexpr math::vec4 kDestinationLine{0.95f, 0.85f, 0.25f, 1.f};
-		// 1. Green outline around every pushwall.
-		for (const auto view =
-					 activeScene->registry.view<scene::component::RaycastPushWall, scene::component::Transform>();
-			 const auto entity: view) {
-			const scene::Entity ent{entity, activeScene.get()};
-			math::Transform worldTransform = activeScene->getWorldTransform(ent);
-			worldTransform.scale().x() = 1.f;
-			worldTransform.scale().y() = 1.f;
-			renderer::Renderer2D::drawRect(
-					{.transform = worldTransform, .color = kPushwallOutline, .entityId = static_cast<int>(entity)});
-		}
-		// 2. Destination guide for the selected pushwall.
-		if (selectedForGizmo && selectedForGizmo.hasComponent<scene::component::RaycastPushWall>()) {
-			const auto& push = selectedForGizmo.getComponent<scene::component::RaycastPushWall>();
-			const math::Transform wt = activeScene->getWorldTransform(selectedForGizmo);
-			const math::vec3 origin{wt.translation().x(), wt.translation().y(), wt.translation().z() + 0.03f};
-			const math::vec3 dest{origin.x() + push.slideDirection.x() * push.slideDistance,
-								  origin.y() + push.slideDirection.y() * push.slideDistance, origin.z()};
-			renderer::Renderer2D::drawLine({.point1 = origin,
-											.point2 = dest,
-											.color = kDestinationLine,
-											.entityId = static_cast<int>(static_cast<uint32_t>(selectedForGizmo))});
-			math::Transform circleTr;
-			circleTr.translation() = dest;
-			circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
-			renderer::Renderer2D::drawCircle({.transform = circleTr,
-											  .color = kDestinationLine,
-											  .thickness = 0.5f,
-											  .fade = 0.01f,
-											  .entityId = static_cast<int>(static_cast<uint32_t>(selectedForGizmo))});
-		}
-		if (selectedForGizmo && selectedForGizmo.hasComponent<scene::component::RaycastDoor>()) {
-			const auto& door = selectedForGizmo.getComponent<scene::component::RaycastDoor>();
-			using OD = scene::component::RaycastDoor::OpeningDirection;
-			float dx = 0.f;
-			float dy = 0.f;
-			switch (door.openingDirection) {
-				case OD::East:
-					dx = 1.f;
-					break;
-				case OD::West:
-					dx = -1.f;
-					break;
-				case OD::North:
-					dy = 1.f;
-					break;
-				case OD::South:
-					dy = -1.f;
-					break;
-			}
-			const math::Transform wt = activeScene->getWorldTransform(selectedForGizmo);
-			const math::vec3 origin{wt.translation().x(), wt.translation().y(), wt.translation().z() + 0.03f};
-			const math::vec3 dest{origin.x() + dx, origin.y() + dy, origin.z()};
-			renderer::Renderer2D::drawLine({.point1 = origin,
-											.point2 = dest,
-											.color = kDestinationLine,
-											.entityId = static_cast<int>(static_cast<uint32_t>(selectedForGizmo))});
-			math::Transform circleTr;
-			circleTr.translation() = dest;
-			circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
-			renderer::Renderer2D::drawCircle({.transform = circleTr,
-											  .color = kDestinationLine,
-											  .thickness = 0.5f,
-											  .fade = 0.01f,
-											  .entityId = static_cast<int>(static_cast<uint32_t>(selectedForGizmo))});
-		}
+		drawPushWallOverlay(activeScene, selectedForGizmo);
+		drawDoorOverlay(activeScene, selectedForGizmo);
 	}
 
 	renderer::Renderer2D::endScene();
@@ -1272,119 +1305,87 @@ void Viewport::followWorldOrigin(const scene::Scene& iScene) {
 	m_lastWorldOrigin = origin;
 }
 
-void Viewport::renderOverlayToolbar() {
-	if (mp_document == nullptr || m_parent == nullptr)
-		return;
+void Viewport::renderToolsOverlay(const uint64_t iId, const float iMargin) {
 	using gui::widgets::iconButton;
-	const auto& theme = gui::UiLayer::getTheme();
-	const auto state = mp_document->state();
-	const bool editing = state == SceneDocument::State::Edit;
-	const auto id = static_cast<uint64_t>(mp_document->id());
-	const float margin = 8.f;
 	auto& settings = m_parent->getSettings();
 	const auto shortcut = [this](const char* iAction) -> std::string { return m_parent->getActionShortcut(iAction); };
-
-	m_overlayCount = 0;
-	m_playBanner.update(toPhase(state), ImGui::GetIO().DeltaTime);
-	if (!editing)
-		ImGui::GetWindowDrawList()->AddRect({m_lower.x() + 1.f, m_lower.y() + 1.f},
-											{m_upper.x() - 1.f, m_upper.y() - 1.f},
-											ImGui::GetColorU32(gui::vec(theme.play)), 0.f, 2.f);
-
-	// Tools: gizmo mode and snap.
-	if (editing) {
-		if (beginOverlay(std::format("##vpTools{:x}", id), {m_lower.x() + margin, m_lower.y() + margin}, {0.f, 0.f})) {
-			struct Tool {
-				gui::Guizmo::Type type;
-				const char* glyph;
-				const char* name;
-				const char* action;
-				const char* description;
-			};
-			constexpr std::array tools{Tool{gui::Guizmo::Type::None, gui::icon::mousePointer2, "Select", "guizmo.none",
-											"Click an entity to select it; no gizmo."},
-									   Tool{gui::Guizmo::Type::Translation, gui::icon::move, "Move", "guizmo.translate",
-											"Drag an axis to move the selection. Hold Ctrl to snap."},
-									   Tool{gui::Guizmo::Type::Rotation, gui::icon::rotate3d, "Rotate", "guizmo.rotate",
-											"Drag a ring to rotate the selection."},
-									   Tool{gui::Guizmo::Type::Scale, gui::icon::scale3d, "Scale", "guizmo.scale",
-											"Drag an axis to scale the selection."}};
-			for (const auto& tool: tools) {
-				const auto key = shortcut(tool.action);
-				if (iconButton(tool.name, {.glyph = tool.glyph,
-										   .tooltip = tool.name,
-										   .shortcut = key.c_str(),
-										   .description = tool.description,
-										   .selected = m_gizmoType == tool.type}))
-					setGuizmoType(tool.type);
-				ImGui::SameLine();
-			}
-			overlaySeparator();
-			if (iconButton("space", {.glyph = settings.gizmoWorldSpace ? gui::icon::globe : gui::icon::box,
-									 .tooltip = settings.gizmoWorldSpace ? "World axes" : "Local axes",
-									 .description = "Move along the world axes, or along the axes of the selection."}))
-				settings.gizmoWorldSpace = !settings.gizmoWorldSpace;
+	if (beginOverlay(std::format("##vpTools{:x}", iId), {m_lower.x() + iMargin, m_lower.y() + iMargin}, {0.f, 0.f})) {
+		struct Tool {
+			gui::Guizmo::Type type;
+			const char* glyph;
+			const char* name;
+			const char* action;
+			const char* description;
+		};
+		constexpr std::array tools{Tool{gui::Guizmo::Type::None, gui::icon::mousePointer2, "Select", "guizmo.none",
+										"Click an entity to select it; no gizmo."},
+								   Tool{gui::Guizmo::Type::Translation, gui::icon::move, "Move", "guizmo.translate",
+										"Drag an axis to move the selection. Hold Ctrl to snap."},
+								   Tool{gui::Guizmo::Type::Rotation, gui::icon::rotate3d, "Rotate", "guizmo.rotate",
+										"Drag a ring to rotate the selection."},
+								   Tool{gui::Guizmo::Type::Scale, gui::icon::scale3d, "Scale", "guizmo.scale",
+										"Drag an axis to scale the selection."}};
+		for (const auto& tool: tools) {
+			const auto key = shortcut(tool.action);
+			if (iconButton(tool.name, {.glyph = tool.glyph,
+									   .tooltip = tool.name,
+									   .shortcut = key.c_str(),
+									   .description = tool.description,
+									   .selected = m_gizmoType == tool.type}))
+				setGuizmoType(tool.type);
 			ImGui::SameLine();
-			if (iconButton("snap", {.glyph = gui::icon::magnet,
-									.tooltip = "Snap to grid",
-									.description = "Moves snap to the grid step; Ctrl snaps while dragging anyway.",
-									.selected = settings.snapEnabled}))
-				settings.snapEnabled = !settings.snapEnabled;
-			ImGui::SameLine();
-			const auto& scene = mp_document->getActiveScene();
-			const float step =
-					resolveTranslationSnapStep(settings, findFirstTilemapInfo(scene ? scene.get() : nullptr));
-			const auto stepText = std::format("{:g}", step);
-			if (gui::widgets::button(
-						"snapStep",
-						{.label = stepText.c_str(),
-						 .tooltip = "Snap step",
-						 .description = "Presets from the tilemap cell when there is one, else world units."}))
-				ImGui::OpenPopup("##snapStep");
-			if (ImGui::BeginPopup("##snapStep")) {
-				m_parent->renderSnapStepPopup();
-				ImGui::EndPopup();
-			}
-			auto* previewSequence = findPreviewSequence();
-			if (const auto selected = m_parent->getSelectedEntity();
-				previewSequence != nullptr || (selected && selected.hasComponent<scene::component::SequencePlayer>())) {
-				overlaySeparator();
-				if (previewSequence != nullptr &&
-					iconButton("lookThrough",
-							   {.glyph = gui::icon::eye,
-								.tooltip = "Look through the sequence",
-								.description = "Show the sequence camera at the playhead of the Sequencer; turned off, "
-											   "the view stays there to be moved and keyed.",
-								.selected = previewSequence->isLookingThrough()}))
-					previewSequence->setLookingThrough(!previewSequence->isLookingThrough());
-				if (iconButton("keyFromView",
-							   {.glyph = gui::icon::camera,
-								.tooltip = "Key from view",
-								.description = "Write the pose of this view as a key at the playhead of the "
-											   "Sequencer, on its selected camera track.",
-								.disabled = m_sequenceView}))
-					std::ignore = addSequenceKeyFromView();
-			}
 		}
-		endOverlay();
+		overlaySeparator();
+		if (iconButton("space", {.glyph = settings.gizmoWorldSpace ? gui::icon::globe : gui::icon::box,
+								 .tooltip = settings.gizmoWorldSpace ? "World axes" : "Local axes",
+								 .description = "Move along the world axes, or along the axes of the selection."}))
+			settings.gizmoWorldSpace = !settings.gizmoWorldSpace;
+		ImGui::SameLine();
+		if (iconButton("snap", {.glyph = gui::icon::magnet,
+								.tooltip = "Snap to grid",
+								.description = "Moves snap to the grid step; Ctrl snaps while dragging anyway.",
+								.selected = settings.snapEnabled}))
+			settings.snapEnabled = !settings.snapEnabled;
+		ImGui::SameLine();
+		const auto& scene = mp_document->getActiveScene();
+		const float step = resolveTranslationSnapStep(settings, findFirstTilemapInfo(scene ? scene.get() : nullptr));
+		const auto stepText = std::format("{:g}", step);
+		if (gui::widgets::button("snapStep",
+								 {.label = stepText.c_str(),
+								  .tooltip = "Snap step",
+								  .description = "Presets from the tilemap cell when there is one, else world units."}))
+			ImGui::OpenPopup("##snapStep");
+		if (ImGui::BeginPopup("##snapStep")) {
+			m_parent->renderSnapStepPopup();
+			ImGui::EndPopup();
+		}
+		auto* previewSequence = findPreviewSequence();
+		if (const auto selected = m_parent->getSelectedEntity();
+			previewSequence != nullptr || (selected && selected.hasComponent<scene::component::SequencePlayer>())) {
+			overlaySeparator();
+			if (previewSequence != nullptr &&
+				iconButton("lookThrough",
+						   {.glyph = gui::icon::eye,
+							.tooltip = "Look through the sequence",
+							.description = "Show the sequence camera at the playhead of the Sequencer; turned off, "
+										   "the view stays there to be moved and keyed.",
+							.selected = previewSequence->isLookingThrough()}))
+				previewSequence->setLookingThrough(!previewSequence->isLookingThrough());
+			if (iconButton("keyFromView", {.glyph = gui::icon::camera,
+										   .tooltip = "Key from view",
+										   .description = "Write the pose of this view as a key at the playhead of the "
+														  "Sequencer, on its selected camera track.",
+										   .disabled = m_sequenceView}))
+				std::ignore = addSequenceKeyFromView();
+		}
 	}
+	endOverlay();
+}
 
-	// Playback, centred; while the scene runs it folds into a handle in the top-right corner.
-	const bool collapsed = !editing && settings.playControlsCollapsed;
-	renderPlayControls(collapsed);
-
-	// View options, top-right.
-	if (editing) {
-		renderViewOverlay();
-		renderPilotBanner();
-		renderNavigationPopup();
-	} else
-		renderPlayBanner(collapsed);
-
-	// Frame time chip, bottom-left (hidden from the Show menu or its own right-click menu).
-	const bool frameChip = settings.showFrameChip;
-	if (frameChip &&
-		beginOverlay(std::format("##vpFps{:x}", id), {m_lower.x() + margin, m_upper.y() - margin}, {0.f, 1.f})) {
+void Viewport::renderFrameChip(const uint64_t iId, const float iMargin) {
+	const auto& theme = gui::UiLayer::getTheme();
+	auto& settings = m_parent->getSettings();
+	if (beginOverlay(std::format("##vpFps{:x}", iId), {m_lower.x() + iMargin, m_upper.y() - iMargin}, {0.f, 1.f})) {
 		const auto& meter = m_parent->getFrameMeter();
 		const auto gpu = meter.getGpuMs();
 		gui::UiLayer::pushTextStyle(gui::TextStyle::Value);
@@ -1412,25 +1413,67 @@ void Viewport::renderOverlayToolbar() {
 						.c_str());
 		addOverlayRect(currentOverlayRect());
 	}
+	endOverlay();
+}
+
+void Viewport::renderPlayNavigationToggle(const uint64_t iId, const float iMargin) {
+	auto& settings = m_parent->getSettings();
+	if (beginOverlay(std::format("##vpPlayShow{:x}", iId), {m_upper.x() - iMargin, m_upper.y() - iMargin},
+					 {1.f, 1.f})) {
+		if (gui::widgets::iconButton("playShow", {.glyph = gui::icon::eye,
+												  .tooltip = "Navigation graph and routes",
+												  .description = "Draw the road graph and the route of each "
+																 "vehicle over the running scene.",
+												  .selected = settings.showNavGraph}))
+			settings.showNavGraph = !settings.showNavGraph;
+		addOverlayRect(currentOverlayRect());
+	}
+	endOverlay();
+}
+
+void Viewport::renderOverlayToolbar() {
+	if (mp_document == nullptr || m_parent == nullptr)
+		return;
+	using gui::widgets::iconButton;
+	const auto& theme = gui::UiLayer::getTheme();
+	const auto state = mp_document->state();
+	const bool editing = state == SceneDocument::State::Edit;
+	const auto id = static_cast<uint64_t>(mp_document->id());
+	const float margin = 8.f;
+	auto& settings = m_parent->getSettings();
+	m_overlayCount = 0;
+	m_playBanner.update(toPhase(state), ImGui::GetIO().DeltaTime);
+	if (!editing)
+		ImGui::GetWindowDrawList()->AddRect({m_lower.x() + 1.f, m_lower.y() + 1.f},
+											{m_upper.x() - 1.f, m_upper.y() - 1.f},
+											ImGui::GetColorU32(gui::vec(theme.play)), 0.f, 2.f);
+
+	// Tools: gizmo mode and snap.
+	if (editing)
+		renderToolsOverlay(id, margin);
+
+	// Playback, centred; while the scene runs it folds into a handle in the top-right corner.
+	const bool collapsed = !editing && settings.playControlsCollapsed;
+	renderPlayControls(collapsed);
+
+	// View options, top-right.
+	if (editing) {
+		renderViewOverlay();
+		renderPilotBanner();
+		renderNavigationPopup();
+	} else
+		renderPlayBanner(collapsed);
+
+	// Frame time chip, bottom-left (hidden from the Show menu or its own right-click menu).
+	const bool frameChip = settings.showFrameChip;
 	if (frameChip)
-		endOverlay();
+		renderFrameChip(id, margin);
 	if (!editing && settings.showNetworkChip)
 		renderNetworkChip(frameChip ? ImGui::GetFrameHeight() + 6.f : 0.f);
 
 	// While the scene runs, the navigation overlay (graph and routes of the vehicles) is one toggle, bottom-right.
-	if (!editing && m_isometric) {
-		if (beginOverlay(std::format("##vpPlayShow{:x}", id), {m_upper.x() - margin, m_upper.y() - margin},
-						 {1.f, 1.f})) {
-			if (gui::widgets::iconButton("playShow", {.glyph = gui::icon::eye,
-													  .tooltip = "Navigation graph and routes",
-													  .description = "Draw the road graph and the route of each "
-																	 "vehicle over the running scene.",
-													  .selected = settings.showNavGraph}))
-				settings.showNavGraph = !settings.showNavGraph;
-			addOverlayRect(currentOverlayRect());
-		}
-		endOverlay();
-	}
+	if (!editing && m_isometric)
+		renderPlayNavigationToggle(id, margin);
 }
 
 void Viewport::renderPlayControls(const bool iCollapsed) {
@@ -1871,39 +1914,81 @@ void Viewport::renderPilotBanner() {
 	endOverlay();
 }
 
+void Viewport::renderProjectionButton() {
+	using Projection = renderer::CameraEditor::Projection;
+	const bool ortho = getViewProjection() == Projection::Orthographic;
+	if (m_isometric) {
+		std::ignore = gui::widgets::button(
+				"projection",
+				{.glyph = gui::icon::grid3x3,
+				 .label = "Iso",
+				 .tooltip = "Isometric view",
+				 .description = "The scene draws an isometric layer: the 2:1 dimetric view is locked. "
+								"Pan with the middle or right drag (or the left drag outside the Standard "
+								"mode), zoom by powers of two with the wheel.",
+				 .disabled = true});
+	} else if (gui::widgets::button("projection",
+									{.glyph = ortho ? gui::icon::square : gui::icon::cuboid,
+									 .label = ortho ? "2D" : "3D",
+									 .tooltip = "View",
+									 .description = "2D: orthographic front view of the scene plane. 3D: "
+													"perspective, orbit with Ctrl + left drag or the Orbit "
+													"mode."}))
+		ImGui::OpenPopup("##projection");
+	if (ImGui::BeginPopup("##projection")) {
+		if (gui::widgets::menuItem({.glyph = ortho ? gui::icon::check : nullptr, .label = "2D Orthographic"}))
+			setViewProjection(Projection::Orthographic);
+		if (gui::widgets::menuItem({.glyph = ortho ? nullptr : gui::icon::check, .label = "3D Perspective"}))
+			setViewProjection(Projection::Perspective);
+		ImGui::EndPopup();
+	}
+}
+
+void Viewport::renderShowMenu(EditorSettings& ioSettings) {
+	if (!ImGui::BeginPopup("##show"))
+		return;
+	const auto option = [](const char* iLabel, bool& ioFlag) -> void {
+		if (gui::widgets::menuItem({.glyph = ioFlag ? gui::icon::check : nullptr, .label = iLabel}))
+			ioFlag = !ioFlag;
+	};
+	gui::widgets::menuHeader("Show");
+	option("Grid", ioSettings.showGrid);
+	option("Grid on the ground (3D)", ioSettings.gridOnGround);
+	option("Camera markers", ioSettings.showCameraGizmos);
+	option("Camera preview", ioSettings.showCameraPreview);
+	option("Trigger icons", ioSettings.showTriggerIcons);
+	option("HUD", ioSettings.showHud);
+	option("Frame stats", ioSettings.showFrameChip);
+	option("Network stats (networked Play)", ioSettings.showNetworkChip);
+	if (m_isometric)
+		option("Navigation graph and routes", ioSettings.showNavGraph);
+	ImGui::Separator();
+	gui::widgets::menuHeader("Colour vision preview");
+	for (const auto& [deficiency, label]:
+		 {std::pair{renderer::ColorDeficiency::None, "Typical vision"},
+		  std::pair{renderer::ColorDeficiency::Protanopia, "Protanopia (no red cones)"},
+		  std::pair{renderer::ColorDeficiency::Deuteranopia, "Deuteranopia (no green cones)"},
+		  std::pair{renderer::ColorDeficiency::Tritanopia, "Tritanopia (no blue cones)"}}) {
+		if (gui::widgets::menuItem(
+					{.glyph = m_colorVisionPreview == deficiency ? gui::icon::check : nullptr, .label = label}))
+			m_colorVisionPreview = deficiency;
+	}
+	ImGui::Separator();
+	ImGui::SetNextItemWidth(160.f);
+	ImGui::SliderFloat("Editor ambient", &ioSettings.editorAmbient, 0.f, 2.f, "%.2f");
+	gui::widgets::itemTooltip("Editor ambient", nullptr,
+							  "Grey light added to every lit 3D surface in Edit mode only, to work in dark "
+							  "places; Play shows the scene's own lighting.");
+	ImGui::EndPopup();
+}
+
 void Viewport::renderViewOverlay() {
 	using gui::widgets::iconButton;
-	using Projection = renderer::CameraEditor::Projection;
 	const auto id = static_cast<uint64_t>(mp_document->id());
 	constexpr float margin = 8.f;
 	auto& settings = m_parent->getSettings();
 	if (beginOverlay(std::format("##vpView{:x}", id), {m_upper.x() - margin, m_lower.y() + margin}, {1.f, 0.f})) {
-		const bool ortho = getViewProjection() == Projection::Orthographic;
-		if (m_isometric) {
-			std::ignore = gui::widgets::button(
-					"projection",
-					{.glyph = gui::icon::grid3x3,
-					 .label = "Iso",
-					 .tooltip = "Isometric view",
-					 .description = "The scene draws an isometric layer: the 2:1 dimetric view is locked. "
-									"Pan with the middle or right drag (or the left drag outside the Standard "
-									"mode), zoom by powers of two with the wheel.",
-					 .disabled = true});
-		} else if (gui::widgets::button("projection",
-										{.glyph = ortho ? gui::icon::square : gui::icon::cuboid,
-										 .label = ortho ? "2D" : "3D",
-										 .tooltip = "View",
-										 .description = "2D: orthographic front view of the scene plane. 3D: "
-														"perspective, orbit with Ctrl + left drag or the Orbit "
-														"mode."}))
-			ImGui::OpenPopup("##projection");
-		if (ImGui::BeginPopup("##projection")) {
-			if (gui::widgets::menuItem({.glyph = ortho ? gui::icon::check : nullptr, .label = "2D Orthographic"}))
-				setViewProjection(Projection::Orthographic);
-			if (gui::widgets::menuItem({.glyph = ortho ? nullptr : gui::icon::check, .label = "3D Perspective"}))
-				setViewProjection(Projection::Perspective);
-			ImGui::EndPopup();
-		}
+		renderProjectionButton();
 		ImGui::SameLine();
 		renderNavigationButtons(settings);
 		ImGui::SameLine();
@@ -1914,41 +1999,7 @@ void Viewport::renderViewOverlay() {
 								"Grid, camera markers, trigger icons, the HUD, the colour vision preview and the "
 								"editor ambient light."}))
 			ImGui::OpenPopup("##show");
-		if (ImGui::BeginPopup("##show")) {
-			const auto option = [](const char* iLabel, bool& ioFlag) -> void {
-				if (gui::widgets::menuItem({.glyph = ioFlag ? gui::icon::check : nullptr, .label = iLabel}))
-					ioFlag = !ioFlag;
-			};
-			gui::widgets::menuHeader("Show");
-			option("Grid", settings.showGrid);
-			option("Grid on the ground (3D)", settings.gridOnGround);
-			option("Camera markers", settings.showCameraGizmos);
-			option("Camera preview", settings.showCameraPreview);
-			option("Trigger icons", settings.showTriggerIcons);
-			option("HUD", settings.showHud);
-			option("Frame stats", settings.showFrameChip);
-			option("Network stats (networked Play)", settings.showNetworkChip);
-			if (m_isometric)
-				option("Navigation graph and routes", settings.showNavGraph);
-			ImGui::Separator();
-			gui::widgets::menuHeader("Colour vision preview");
-			for (const auto& [deficiency, label]:
-				 {std::pair{renderer::ColorDeficiency::None, "Typical vision"},
-				  std::pair{renderer::ColorDeficiency::Protanopia, "Protanopia (no red cones)"},
-				  std::pair{renderer::ColorDeficiency::Deuteranopia, "Deuteranopia (no green cones)"},
-				  std::pair{renderer::ColorDeficiency::Tritanopia, "Tritanopia (no blue cones)"}}) {
-				if (gui::widgets::menuItem(
-							{.glyph = m_colorVisionPreview == deficiency ? gui::icon::check : nullptr, .label = label}))
-					m_colorVisionPreview = deficiency;
-			}
-			ImGui::Separator();
-			ImGui::SetNextItemWidth(160.f);
-			ImGui::SliderFloat("Editor ambient", &settings.editorAmbient, 0.f, 2.f, "%.2f");
-			gui::widgets::itemTooltip("Editor ambient", nullptr,
-									  "Grey light added to every lit 3D surface in Edit mode only, to work in dark "
-									  "places; Play shows the scene's own lighting.");
-			ImGui::EndPopup();
-		}
+		renderShowMenu(settings);
 		if (m_isometric) {
 			ImGui::SameLine();
 			if (iconButton("navTool",
@@ -2328,6 +2379,35 @@ auto Viewport::getGuizmoType() const -> gui::Guizmo::Type { return m_gizmoType; 
 
 auto Viewport::getGuizmoTypeI() const -> uint16_t { return static_cast<uint16_t>(m_gizmoType); }
 
+namespace {
+
+auto toParentSpace(const shared<scene::Scene>& iScene, const scene::Entity& iEntity, const math::mat4& iWorld)
+		-> math::mat4 {
+	const auto& hierarchy = iEntity.getComponent<scene::component::Hierarchy>();
+	if (hierarchy.parentId == core::UUID{0})
+		return iWorld;
+	if (const auto parent = iScene->findEntityByUUID(hierarchy.parentId); parent) {
+		const math::mat4 parentWorldInv = math::inverse(iScene->getWorldTransform(parent)());
+		return parentWorldInv * iWorld;
+	}
+	return iWorld;
+}
+
+void snapToTilemapAfterDrag(const shared<scene::Scene>& iScene, const scene::Entity& iEntity,
+							scene::component::Transform& ioTransform, const auto& iTilemapInfo,
+							const EditorSettings& iSettings) {
+	const math::Transform worldT = iScene->getWorldTransform(iEntity);
+	const float effectiveStep = std::max(0.0001f, iTilemapInfo.cellSize * iSettings.snapMultiplier);
+	const math::vec3 snappedWorld = snapToTilemapCellCenter(worldT.translation(), iTilemapInfo, effectiveStep);
+	if (snappedWorld == worldT.translation())
+		return;
+	const math::Transform targetWorld{snappedWorld, worldT.rotation(), worldT.scale()};
+	const math::Transform newLocal{toParentSpace(iScene, iEntity, targetWorld())};
+	ioTransform.transform.translation() = newLocal.translation();
+}
+
+}// namespace
+
 void Viewport::renderGizmo() {
 	// Gizmos
 	if (mp_document == nullptr || m_parent == nullptr)
@@ -2376,14 +2456,7 @@ void Viewport::renderGizmo() {
 			m_gizmoBeforeYaml = scene::SceneSerializer::serializeEntityToString(selectedEntity);
 
 		if (isUsing) {
-			const auto& hierarchy = selectedEntity.getComponent<scene::component::Hierarchy>();
-			math::mat4 localMat = transform;
-			if (hierarchy.parentId != core::UUID{0}) {
-				if (const auto parent = activeScene->findEntityByUUID(hierarchy.parentId); parent) {
-					const math::mat4 parentWorldInv = math::inverse(activeScene->getWorldTransform(parent)());
-					localMat = parentWorldInv * transform;
-				}
-			}
+			const math::mat4 localMat = toParentSpace(activeScene, selectedEntity, transform);
 			const math::Transform newLocal{localMat};
 			const math::vec3 deltaRotation = newLocal.rotation() - tc.transform.rotation();
 			tc.transform.translation() = newLocal.translation();
@@ -2392,25 +2465,8 @@ void Viewport::renderGizmo() {
 		}
 
 		if (!isUsing && m_gizmoWasUsing && snap && (m_gizmoType == gui::Guizmo::Type::Translation) &&
-			tilemapInfo.has_value() && m_parent != nullptr && m_parent->getSettings().snapAutoFromTilemap) {
-			const math::Transform worldT = activeScene->getWorldTransform(selectedEntity);
-			const float effectiveStep =
-					std::max(0.0001f, tilemapInfo->cellSize * m_parent->getSettings().snapMultiplier);
-			const math::vec3 snappedWorld = snapToTilemapCellCenter(worldT.translation(), *tilemapInfo, effectiveStep);
-			if (snappedWorld != worldT.translation()) {
-				const math::Transform targetWorld{snappedWorld, worldT.rotation(), worldT.scale()};
-				math::mat4 newLocalMat = targetWorld();
-				const auto& hierarchy = selectedEntity.getComponent<scene::component::Hierarchy>();
-				if (hierarchy.parentId != core::UUID{0}) {
-					if (const auto parent = activeScene->findEntityByUUID(hierarchy.parentId); parent) {
-						const math::mat4 parentWorldInv = math::inverse(activeScene->getWorldTransform(parent)());
-						newLocalMat = parentWorldInv * targetWorld();
-					}
-				}
-				const math::Transform newLocal{newLocalMat};
-				tc.transform.translation() = newLocal.translation();
-			}
-		}
+			tilemapInfo.has_value() && m_parent != nullptr && m_parent->getSettings().snapAutoFromTilemap)
+			snapToTilemapAfterDrag(activeScene, selectedEntity, tc, *tilemapInfo, m_parent->getSettings());
 
 		if (!isUsing && m_gizmoWasUsing && mp_undoManager != nullptr && !m_gizmoBeforeYaml.empty()) {
 			commitTransformEdit(selectedEntity, activeScene, m_gizmoBeforeYaml);
@@ -2939,6 +2995,61 @@ void Viewport::renderSkeletonMarkers(const shared<scene::Scene>& iScene) const {
 	}
 }
 
+namespace {
+
+struct LightMarkerFrame {
+	math::vec3 position;
+	math::vec3 direction;
+	math::vec3 u;
+	math::vec3 v;
+	float radius;
+	math::vec4 color;
+	math::vec4 dim;
+	int id;
+	bool isSelected;
+};
+
+void drawDirectionalLightMarker(const LightMarkerFrame& iFrame) {
+	const auto& [position, direction, u, v, radius, color, dim, id, isSelected] = iFrame;
+	// A sun disc with rays, and the arrow of the light direction.
+	drawLightCircle(position, u, v, radius, color, id);
+	constexpr int rays = 8;
+	for (int ray = 0; ray < rays; ++ray) {
+		const float angle = 2.f * std::numbers::pi_v<float> * static_cast<float>(ray) / rays;
+		const math::vec3 out = u * std::cos(angle) + v * std::sin(angle);
+		renderer::Renderer2D::drawLine({.point1 = position + out * (radius * 1.3f),
+										.point2 = position + out * (radius * 1.8f),
+										.color = color,
+										.entityId = id});
+	}
+	drawLightArrow(position, direction, radius * 5.f, u, v, radius * 0.4f, color, id);
+	// Selected: parallel rays around it.
+	if (isSelected) {
+		for (const math::vec3& side: {u, v, u * -1.f, v * -1.f})
+			drawLightArrow(position + side * (radius * 2.5f), direction, radius * 8.f, u, v, radius * 0.4f, dim, id);
+	}
+}
+
+void drawSpotLightMarker(const scene::component::Light& iLight, const LightMarkerFrame& iFrame) {
+	const auto& [position, direction, u, v, radius, color, dim, id, isSelected] = iFrame;
+	const auto& light = iLight;
+	// A small cone of the outer angle; selected, the cones down to the range.
+	const float length = isSelected ? light.range : radius * 4.f;
+	const math::vec3 center = position + direction * length;
+	drawLightCircle(position, u, v, radius * 0.3f, color, id);
+	for (const auto& [angle, coneColor]: {std::pair{light.outerAngle, color}, std::pair{light.innerAngle, dim}}) {
+		if (!isSelected && coneColor.w() < color.w())
+			continue;
+		const float coneRadius = length * std::tan(angle);
+		drawLightCircle(center, u, v, coneRadius, coneColor, id);
+		for (const math::vec3& side: {u, v, u * -1.f, v * -1.f})
+			renderer::Renderer2D::drawLine(
+					{.point1 = position, .point2 = center + side * coneRadius, .color = coneColor, .entityId = id});
+	}
+}
+
+}// namespace
+
 void Viewport::renderLightMarkers(const shared<scene::Scene>& iScene) const {
 	using LightType = scene::component::Light::Type;
 	const scene::Entity selected = m_parent != nullptr ? m_parent->getSelectedEntity() : scene::Entity{};
@@ -2960,27 +3071,8 @@ void Viewport::renderLightMarkers(const shared<scene::Scene>& iScene) const {
 		const bool isSelected = selected && static_cast<uint32_t>(ent) == static_cast<uint32_t>(selected);
 		switch (light.type) {
 			case LightType::Directional:
-				{
-					// A sun disc with rays, and the arrow of the light direction.
-					drawLightCircle(position, u, v, radius, color, id);
-					constexpr int rays = 8;
-					for (int ray = 0; ray < rays; ++ray) {
-						const float angle = 2.f * std::numbers::pi_v<float> * static_cast<float>(ray) / rays;
-						const math::vec3 out = u * std::cos(angle) + v * std::sin(angle);
-						renderer::Renderer2D::drawLine({.point1 = position + out * (radius * 1.3f),
-														.point2 = position + out * (radius * 1.8f),
-														.color = color,
-														.entityId = id});
-					}
-					drawLightArrow(position, direction, radius * 5.f, u, v, radius * 0.4f, color, id);
-					// Selected: parallel rays around it.
-					if (isSelected) {
-						for (const math::vec3& side: {u, v, u * -1.f, v * -1.f})
-							drawLightArrow(position + side * (radius * 2.5f), direction, radius * 8.f, u, v,
-										   radius * 0.4f, dim, id);
-					}
-					break;
-				}
+				drawDirectionalLightMarker({position, direction, u, v, radius, color, dim, id, isSelected});
+				break;
 			case LightType::Point:
 				{
 					// A bulb sprite facing the camera, lit or switched off; selected, the range sphere.
@@ -2991,25 +3083,8 @@ void Viewport::renderLightMarkers(const shared<scene::Scene>& iScene) const {
 					break;
 				}
 			case LightType::Spot:
-				{
-					// A small cone of the outer angle; selected, the cones down to the range.
-					const float length = isSelected ? light.range : radius * 4.f;
-					const math::vec3 center = position + direction * length;
-					drawLightCircle(position, u, v, radius * 0.3f, color, id);
-					for (const auto& [angle, coneColor]:
-						 {std::pair{light.outerAngle, color}, std::pair{light.innerAngle, dim}}) {
-						if (!isSelected && coneColor.w() < color.w())
-							continue;
-						const float coneRadius = length * std::tan(angle);
-						drawLightCircle(center, u, v, coneRadius, coneColor, id);
-						for (const math::vec3& side: {u, v, u * -1.f, v * -1.f})
-							renderer::Renderer2D::drawLine({.point1 = position,
-															.point2 = center + side * coneRadius,
-															.color = coneColor,
-															.entityId = id});
-					}
-					break;
-				}
+				drawSpotLightMarker(light, {position, direction, u, v, radius, color, dim, id, isSelected});
+				break;
 			case LightType::Rectangle:
 				{
 					// The emitting rectangle in the XY plane of the entity and the arrow of its face; selected, the range.

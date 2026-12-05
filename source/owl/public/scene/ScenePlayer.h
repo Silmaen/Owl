@@ -25,22 +25,10 @@ public:
 	 */
 	ScenePlayer();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~ScenePlayer() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	ScenePlayer(const ScenePlayer&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	ScenePlayer(ScenePlayer&&) = default;
 
 	/**

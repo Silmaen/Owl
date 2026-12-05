@@ -175,6 +175,160 @@ auto findSampleGames(const std::filesystem::path& iSampleProject) -> std::vector
 	return games;
 }
 
+namespace {
+
+void runAction(bool& ioAct, const std::function<void()>& iAction) {
+	call(iAction);
+	ioAct = true;
+}
+
+void renderNavigation(const BackstageContext& iContext, const gui::Theme& theme, const bool hasProject, bool& ioOpen,
+					  bool& ioAct) {
+	const float navWidth = ImGui::GetFontSize() * 14.f;
+	ImGui::PushStyleColor(ImGuiCol_ChildBg, gui::vec(theme.surface0));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f, 12.f});
+	ImGui::BeginChild("##backstageNav", {navWidth, 0.f}, ImGuiChildFlags_AlwaysUseWindowPadding);
+	{
+		gui::UiLayer::pushTextStyle(gui::TextStyle::Strong);
+		ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(theme.accent));
+		if (navItem("ribbon_back", "Back to the editor"))
+			ioOpen = false;
+		ImGui::PopStyleColor();
+		gui::UiLayer::popTextStyle();
+		ImGui::Spacing();
+		if (navItem("ribbon_folder_new", "New project"))
+			runAction(ioAct, iContext.newProject);
+		if (navItem("ribbon_open", "Open project"))
+			runAction(ioAct, iContext.openProject);
+		ImGui::Separator();
+		if (navItem("ribbon_save", "Save project", hasProject))
+			runAction(ioAct, iContext.saveProject);
+		if (navItem("ribbon_save", "Save project as...", hasProject))
+			runAction(ioAct, iContext.saveProjectAs);
+		if (navItem("ribbon_pack", "Package the game", hasProject))
+			runAction(ioAct, iContext.packGame);
+		ImGui::Separator();
+		if (navItem("ribbon_settings", "Editor settings"))
+			runAction(ioAct, iContext.editorSettings);
+		if (navItem("ribbon_tune", "Project settings", hasProject))
+			runAction(ioAct, iContext.projectSettings);
+		if (navItem("ribbon_stats", "Engine parameters"))
+			runAction(ioAct, iContext.engineSettings);
+		if (navItem("ribbon_import", "Import settings..."))
+			runAction(ioAct, iContext.importSettings);
+		if (navItem("ribbon_help", "Help", true, "F1")) {
+			if (iContext.help)
+				iContext.help({});
+			ioAct = true;
+		}
+		ImGui::Separator();
+		if (navItem("ribbon_close", "Close project", hasProject))
+			runAction(ioAct, iContext.closeProject);
+		if (navItem("ribbon_exit", "Exit"))
+			runAction(ioAct, iContext.exit);
+		const auto version = std::format("Owl Engine {}", getVersionFullString());
+		const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
+		if (ImGui::GetContentRegionAvail().y > lineHeight)
+			ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetContentRegionAvail().y - lineHeight);
+		ImGui::TextColored(gui::vec(theme.textDisabled), "%s", version.c_str());
+	}
+	ImGui::EndChild();
+	ImGui::PopStyleVar();
+	ImGui::PopStyleColor();
+}
+
+void renderRecentProjects(const BackstageContext& iContext, const gui::Theme& theme, const float maxWidth,
+						  bool& ioAct) {
+	if (iContext.recentProjects.empty()) {
+		ImGui::TextColored(gui::vec(theme.textMuted), "No recent project yet.");
+		return;
+	}
+	std::filesystem::path toForget;
+	for (const auto& recent: iContext.recentProjects) {
+		const std::filesystem::path path{recent};
+		switch (projectRow(path.filename().string(), recent, maxWidth, true)) {
+			case RowAction::Open:
+				if (iContext.openRecent)
+					iContext.openRecent(path);
+				ioAct = true;
+				break;
+			case RowAction::Forget:
+				toForget = path;
+				break;
+			case RowAction::None:
+				break;
+		}
+	}
+	if (!toForget.empty() && iContext.forgetRecent)
+		iContext.forgetRecent(toForget);
+}
+
+void renderHome(const BackstageContext& iContext, const gui::Theme& theme, const bool hasProject, bool& ioAct) {
+	ImGui::SameLine(0.f, 0.f);
+	const float pad = ImGui::GetFontSize() * 2.f;
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, pad});
+	ImGui::BeginChild("##backstageHome", {0.f, 0.f}, ImGuiChildFlags_AlwaysUseWindowPadding);
+	{
+		gui::UiLayer::pushTextStyle(gui::TextStyle::Title);
+		ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.5f);
+		ImGui::TextUnformatted(hasProject ? iContext.projectName.c_str() : "Welcome to Owl Nest");
+		ImGui::PopFont();
+		gui::UiLayer::popTextStyle();
+		ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(theme.textMuted));
+		if (hasProject)
+			ImGui::TextUnformatted(iContext.projectDirectory.string().c_str());
+		else
+			ImGui::TextUnformatted("Create a project or open one to start.");
+		ImGui::PopStyleColor();
+		ImGui::Dummy({0.f, ImGui::GetFontSize()});
+
+		const float maxWidth = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 54.f);
+		const float spacing = ImGui::GetStyle().ItemSpacing.x * 1.5f;
+		const float cards = iContext.sampleProject.empty() ? 3.f : 4.f;
+		const float cardWidth = std::floor((maxWidth - (cards - 1.f) * spacing) / cards);
+		if (card("ribbon_folder_new", "New project", "A template for every rendering style.", cardWidth))
+			runAction(ioAct, iContext.newProject);
+		ImGui::SameLine(0.f, spacing);
+		if (card("ribbon_open", "Open project", "An owl_project.yml or its folder.", cardWidth))
+			runAction(ioAct, iContext.openProject);
+		ImGui::SameLine(0.f, spacing);
+		if (card("ribbon_book", "Getting started", "A short tour of the editor.", cardWidth)) {
+			if (iContext.help)
+				iContext.help("getting_started");
+			ioAct = true;
+		}
+		if (!iContext.sampleProject.empty()) {
+			ImGui::SameLine(0.f, spacing);
+			if (card("ribbon_play", "Engine Demo", "Every engine feature in one demo.", cardWidth) &&
+				iContext.openRecent) {
+				iContext.openRecent(iContext.sampleProject);
+				ioAct = true;
+			}
+		}
+
+		if (!iContext.sampleGames.empty()) {
+			sectionTitle("SAMPLE GAMES");
+			// A sample game may also be a recent project: each list gets its own ID scope.
+			ImGui::PushID("sample_games");
+			for (const auto& game: iContext.sampleGames) {
+				if (projectRow(game.filename().string(), game.string(), maxWidth, false) == RowAction::Open) {
+					if (iContext.openRecent)
+						iContext.openRecent(game);
+					ioAct = true;
+				}
+			}
+			ImGui::PopID();
+		}
+
+		sectionTitle("RECENT PROJECTS");
+		renderRecentProjects(iContext, theme, maxWidth, ioAct);
+	}
+	ImGui::EndChild();
+	ImGui::PopStyleVar();
+}
+
+}// namespace
+
 void Backstage::onImGuiRender(const BackstageContext& iContext) {
 	if (!m_open)
 		return;
@@ -200,147 +354,10 @@ void Backstage::onImGuiRender(const BackstageContext& iContext) {
 		m_open = false;
 	const bool hasProject = !iContext.projectName.empty();
 	bool act = false;
-	const auto run = [&act](const std::function<void()>& iAction) -> void {
-		call(iAction);
-		act = true;
-	};
 
-	// Navigation column.
-	const float navWidth = ImGui::GetFontSize() * 14.f;
-	ImGui::PushStyleColor(ImGuiCol_ChildBg, gui::vec(theme.surface0));
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f, 12.f});
-	ImGui::BeginChild("##backstageNav", {navWidth, 0.f}, ImGuiChildFlags_AlwaysUseWindowPadding);
-	{
-		gui::UiLayer::pushTextStyle(gui::TextStyle::Strong);
-		ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(theme.accent));
-		if (navItem("ribbon_back", "Back to the editor"))
-			m_open = false;
-		ImGui::PopStyleColor();
-		gui::UiLayer::popTextStyle();
-		ImGui::Spacing();
-		if (navItem("ribbon_folder_new", "New project"))
-			run(iContext.newProject);
-		if (navItem("ribbon_open", "Open project"))
-			run(iContext.openProject);
-		ImGui::Separator();
-		if (navItem("ribbon_save", "Save project", hasProject))
-			run(iContext.saveProject);
-		if (navItem("ribbon_save", "Save project as...", hasProject))
-			run(iContext.saveProjectAs);
-		if (navItem("ribbon_pack", "Package the game", hasProject))
-			run(iContext.packGame);
-		ImGui::Separator();
-		if (navItem("ribbon_settings", "Editor settings"))
-			run(iContext.editorSettings);
-		if (navItem("ribbon_tune", "Project settings", hasProject))
-			run(iContext.projectSettings);
-		if (navItem("ribbon_stats", "Engine parameters"))
-			run(iContext.engineSettings);
-		if (navItem("ribbon_import", "Import settings..."))
-			run(iContext.importSettings);
-		if (navItem("ribbon_help", "Help", true, "F1")) {
-			if (iContext.help)
-				iContext.help({});
-			act = true;
-		}
-		ImGui::Separator();
-		if (navItem("ribbon_close", "Close project", hasProject))
-			run(iContext.closeProject);
-		if (navItem("ribbon_exit", "Exit"))
-			run(iContext.exit);
-		const auto version = std::format("Owl Engine {}", getVersionFullString());
-		const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
-		if (ImGui::GetContentRegionAvail().y > lineHeight)
-			ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetContentRegionAvail().y - lineHeight);
-		ImGui::TextColored(gui::vec(theme.textDisabled), "%s", version.c_str());
-	}
-	ImGui::EndChild();
-	ImGui::PopStyleVar();
-	ImGui::PopStyleColor();
+	renderNavigation(iContext, theme, hasProject, m_open, act);
 
-	// Home: project, start cards and recent projects.
-	ImGui::SameLine(0.f, 0.f);
-	const float pad = ImGui::GetFontSize() * 2.f;
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, pad});
-	ImGui::BeginChild("##backstageHome", {0.f, 0.f}, ImGuiChildFlags_AlwaysUseWindowPadding);
-	{
-		gui::UiLayer::pushTextStyle(gui::TextStyle::Title);
-		ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.5f);
-		ImGui::TextUnformatted(hasProject ? iContext.projectName.c_str() : "Welcome to Owl Nest");
-		ImGui::PopFont();
-		gui::UiLayer::popTextStyle();
-		ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(theme.textMuted));
-		if (hasProject)
-			ImGui::TextUnformatted(iContext.projectDirectory.string().c_str());
-		else
-			ImGui::TextUnformatted("Create a project or open one to start.");
-		ImGui::PopStyleColor();
-		ImGui::Dummy({0.f, ImGui::GetFontSize()});
-
-		const float maxWidth = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 54.f);
-		const float spacing = ImGui::GetStyle().ItemSpacing.x * 1.5f;
-		const float cards = iContext.sampleProject.empty() ? 3.f : 4.f;
-		const float cardWidth = std::floor((maxWidth - (cards - 1.f) * spacing) / cards);
-		if (card("ribbon_folder_new", "New project", "A template for every rendering style.", cardWidth))
-			run(iContext.newProject);
-		ImGui::SameLine(0.f, spacing);
-		if (card("ribbon_open", "Open project", "An owl_project.yml or its folder.", cardWidth))
-			run(iContext.openProject);
-		ImGui::SameLine(0.f, spacing);
-		if (card("ribbon_book", "Getting started", "A short tour of the editor.", cardWidth)) {
-			if (iContext.help)
-				iContext.help("getting_started");
-			act = true;
-		}
-		if (!iContext.sampleProject.empty()) {
-			ImGui::SameLine(0.f, spacing);
-			if (card("ribbon_play", "Engine Demo", "Every engine feature in one demo.", cardWidth) &&
-				iContext.openRecent) {
-				iContext.openRecent(iContext.sampleProject);
-				act = true;
-			}
-		}
-
-		if (!iContext.sampleGames.empty()) {
-			sectionTitle("SAMPLE GAMES");
-			// A sample game may also be a recent project: each list gets its own ID scope.
-			ImGui::PushID("sample_games");
-			for (const auto& game: iContext.sampleGames) {
-				if (projectRow(game.filename().string(), game.string(), maxWidth, false) == RowAction::Open) {
-					if (iContext.openRecent)
-						iContext.openRecent(game);
-					act = true;
-				}
-			}
-			ImGui::PopID();
-		}
-
-		sectionTitle("RECENT PROJECTS");
-		if (iContext.recentProjects.empty()) {
-			ImGui::TextColored(gui::vec(theme.textMuted), "No recent project yet.");
-		} else {
-			std::filesystem::path toForget;
-			for (const auto& recent: iContext.recentProjects) {
-				const std::filesystem::path path{recent};
-				switch (projectRow(path.filename().string(), recent, maxWidth, true)) {
-					case RowAction::Open:
-						if (iContext.openRecent)
-							iContext.openRecent(path);
-						act = true;
-						break;
-					case RowAction::Forget:
-						toForget = path;
-						break;
-					case RowAction::None:
-						break;
-				}
-			}
-			if (!toForget.empty() && iContext.forgetRecent)
-				iContext.forgetRecent(toForget);
-		}
-	}
-	ImGui::EndChild();
-	ImGui::PopStyleVar();
+	renderHome(iContext, theme, hasProject, act);
 	ImGui::End();
 	if (act)
 		m_open = false;

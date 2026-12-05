@@ -49,10 +49,6 @@ public:
 		}
 	}
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~UndoGroupCommand() override = default;
 
 	/**

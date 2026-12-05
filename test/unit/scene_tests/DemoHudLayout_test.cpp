@@ -23,6 +23,7 @@
 #include <fstream>
 #include <ostream>
 #include <set>
+#include <span>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -80,21 +81,74 @@ protected:
 	void TearDown() override { core::Log::invalidate(); }
 };
 
-// Rules of the overlap check: doc/pages/design/hud-system.md, "Demo HUD rules".
-void checkLayout(const shared<scene::Scene>& iScene, const std::string& iName) {
-	const auto& scn = iScene;
+/// The windows hidden at load (popups) and, among them, the modal ones.
+struct PopupSets {
+	/// Windows hidden at load.
 	std::set<entt::entity> popups;
+	/// Popups that are modal.
 	std::set<entt::entity> modals;
-	for (const auto entity: scn->registry.view<scene::component::Visibility>()) {
-		auto& visibility = scn->registry.get<scene::component::Visibility>(entity);
-		if (const auto* window = scn->registry.try_get<scene::component::UiWindow>(entity);
+};
+
+/// Show every widget, noting the popups and modals first.
+auto showEverything(scene::Scene& ioScene) -> PopupSets {
+	PopupSets sets;
+	for (const auto entity: ioScene.registry.view<scene::component::Visibility>()) {
+		auto& visibility = ioScene.registry.get<scene::component::Visibility>(entity);
+		if (const auto* window = ioScene.registry.try_get<scene::component::UiWindow>(entity);
 			!visibility.gameVisible && window != nullptr) {
-			popups.insert(entity);
+			sets.popups.insert(entity);
 			if (window->modal)
-				modals.insert(entity);
+				sets.modals.insert(entity);
 		}
 		visibility.gameVisible = true;
 	}
+	return sets;
+}
+
+/// Check every widget stays in its layout container and every top-level one in the screen; return the top-level ones.
+auto checkContainment(const scene::Scene& iScene, const std::span<const HudNode> iNodes, const UiRect::Bounds& iScreen,
+					  const std::string& iWhere) -> std::vector<const HudNode*> {
+	std::vector<const HudNode*> topLevel;
+	for (const auto& node: iNodes) {
+		if (node.parent == HudNode::noParent && node.bounds.size.x() > 0.f && node.bounds.size.y() > 0.f)
+			topLevel.push_back(&node);
+		if (node.parent == HudNode::noParent)
+			continue;
+		const auto& parent = iNodes[node.parent];
+		if (!iScene.registry.all_of<scene::component::UiLayout>(parent.entity) ||
+			iScene.registry.all_of<scene::component::UiScrollView>(parent.entity))
+			continue;
+		EXPECT_TRUE(contains(parent.content, node.bounds))
+				<< iWhere << ": " << describe(iScene, node) << " leaves its layout container "
+				<< describe(iScene, parent);
+	}
+	for (const auto* node: topLevel)
+		EXPECT_TRUE(contains(iScreen, node->bounds))
+				<< iWhere << ": " << describe(iScene, *node) << " leaves the viewport";
+	return topLevel;
+}
+
+void checkNoOverlap(const scene::Scene& iScene, const std::vector<const HudNode*>& iTopLevel, const PopupSets& iSets,
+					const std::string& iWhere) {
+	for (size_t i = 0; i < iTopLevel.size(); ++i) {
+		for (size_t j = i + 1; j < iTopLevel.size(); ++j) {
+			if (iSets.popups.contains(iTopLevel[i]->entity) != iSets.popups.contains(iTopLevel[j]->entity))
+				continue;
+			// A modal popup is a dialog: while shown it takes the mouse and the focus from every other window,
+			// so it may lie over another popup; two non-modal popups, or anything else, still may not overlap.
+			if (iSets.modals.contains(iTopLevel[i]->entity) || iSets.modals.contains(iTopLevel[j]->entity))
+				continue;
+			EXPECT_FALSE(overlaps(iTopLevel[i]->bounds, iTopLevel[j]->bounds))
+					<< iWhere << ": " << describe(iScene, *iTopLevel[i]) << " overlaps "
+					<< describe(iScene, *iTopLevel[j]);
+		}
+	}
+}
+
+// Rules of the overlap check: doc/pages/design/hud-system.md, "Demo HUD rules".
+void checkLayout(const shared<scene::Scene>& iScene, const std::string& iName) {
+	const auto& scn = iScene;
+	const auto sets = showEverything(*scn);
 
 	app::EngineContext context;
 	scn->setEngineContext(&context);
@@ -106,40 +160,11 @@ void checkLayout(const shared<scene::Scene>& iScene, const std::string& iName) {
 					std::format("{} at {}x{}, ui_scale {}", iName, viewport.x(), viewport.y(), uiScale);
 			auto& layout = scn->getHudLayout();
 			layout.compute(*scn, viewport, false);
-			const auto nodes = layout.getNodes();
 			const UiRect::Bounds screen{.position = {0.f, 0.f},
 										.size = {static_cast<float>(viewport.x()), static_cast<float>(viewport.y())}};
-			std::vector<const HudNode*> topLevel;
-			for (const auto& node: nodes) {
-				if (node.parent == HudNode::noParent && node.bounds.size.x() > 0.f && node.bounds.size.y() > 0.f)
-					topLevel.push_back(&node);
-				if (node.parent == HudNode::noParent)
-					continue;
-				const auto& parent = nodes[node.parent];
-				if (!scn->registry.all_of<scene::component::UiLayout>(parent.entity) ||
-					scn->registry.all_of<scene::component::UiScrollView>(parent.entity))
-					continue;
-				EXPECT_TRUE(contains(parent.content, node.bounds))
-						<< where << ": " << describe(*scn, node) << " leaves its layout container "
-						<< describe(*scn, parent);
-			}
+			const auto topLevel = checkContainment(*scn, layout.getNodes(), screen, where);
 			topLevelSeen += topLevel.size();
-			for (const auto* node: topLevel)
-				EXPECT_TRUE(contains(screen, node->bounds))
-						<< where << ": " << describe(*scn, *node) << " leaves the viewport";
-			for (size_t i = 0; i < topLevel.size(); ++i) {
-				for (size_t j = i + 1; j < topLevel.size(); ++j) {
-					if (popups.contains(topLevel[i]->entity) != popups.contains(topLevel[j]->entity))
-						continue;
-					// A modal popup is a dialog: while shown it takes the mouse and the focus from every other window,
-					// so it may lie over another popup; two non-modal popups, or anything else, still may not overlap.
-					if (modals.contains(topLevel[i]->entity) || modals.contains(topLevel[j]->entity))
-						continue;
-					EXPECT_FALSE(overlaps(topLevel[i]->bounds, topLevel[j]->bounds))
-							<< where << ": " << describe(*scn, *topLevel[i]) << " overlaps "
-							<< describe(*scn, *topLevel[j]);
-				}
-			}
+			checkNoOverlap(*scn, topLevel, sets, where);
 		}
 	}
 	EXPECT_GT(topLevelSeen, 0u) << "nothing was laid out for " << iName;

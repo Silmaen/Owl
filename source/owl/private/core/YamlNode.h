@@ -45,10 +45,6 @@ public:
 	 */
 	explicit YamlError(const std::string& iMessage) : std::runtime_error{iMessage} {}
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~YamlError() override;
 };
 
@@ -347,10 +343,6 @@ public:
 	 */
 	explicit YamlDocument(std::string_view iYaml, std::string_view iSourceName = {});
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~YamlDocument() = default;
 
 	/**

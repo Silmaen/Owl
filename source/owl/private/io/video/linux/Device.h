@@ -49,10 +49,6 @@ public:
 
 	auto operator=(const Device&) -> Device& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Device() override;
 
 	/**

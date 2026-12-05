@@ -53,10 +53,6 @@ public:
 
 	auto operator=(ComputeShader&&) -> ComputeShader& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~ComputeShader();
 
 	/**

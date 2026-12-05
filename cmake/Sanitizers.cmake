@@ -41,6 +41,7 @@ if (${PROJECT_PREFIX}_ENABLE_ADDRESS_SANITIZER)
     target_link_options(${CMAKE_PROJECT_NAME}_Base INTERFACE -fsanitize=address)
     target_compile_definitions(${CMAKE_PROJECT_NAME}_Base INTERFACE ${PROJECT_PREFIX}_SANITIZER)
     target_compile_definitions(${CMAKE_PROJECT_NAME}_Base INTERFACE ${PROJECT_PREFIX}_ADDRESS_SANITIZER)
+    # The sanitizer replaces operator new: the tests that count allocations through it skip themselves.
     target_compile_definitions(${CMAKE_PROJECT_NAME}_Base INTERFACE ${PROJECT_PREFIX}_SANITIZER_CUSTOM_ALLOCATOR)
 endif ()
 
@@ -53,6 +54,7 @@ if (${PROJECT_PREFIX}_ENABLE_THREAD_SANITIZER)
     target_link_options(${CMAKE_PROJECT_NAME}_Base INTERFACE -fsanitize=thread)
     target_compile_definitions(${CMAKE_PROJECT_NAME}_Base INTERFACE ${PROJECT_PREFIX}_SANITIZER)
     target_compile_definitions(${CMAKE_PROJECT_NAME}_Base INTERFACE ${PROJECT_PREFIX}_THREAD_SANITIZER)
+    # Same as ASan: the allocation-counting tests skip themselves.
     target_compile_definitions(${CMAKE_PROJECT_NAME}_Base INTERFACE ${PROJECT_PREFIX}_SANITIZER_CUSTOM_ALLOCATOR)
 endif ()
 

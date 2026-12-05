@@ -68,22 +68,10 @@ public:
 	 */
 	AssetRegistry();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~AssetRegistry();
 
-	/**
-	 * @brief
-	 *  Deleted copy constructor.
-	 */
 	AssetRegistry(const AssetRegistry&) = delete;
 
-	/**
-	 * @brief
-	 *  Deleted move constructor.
-	 */
 	AssetRegistry(AssetRegistry&&) = delete;
 
 	/**

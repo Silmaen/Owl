@@ -359,48 +359,55 @@ public:
 		unlinkBlocked();
 	}
 
+	struct Sweep {
+		int32_t id = 0;
+		int32_t neighbour = 0;
+		int32_t samples = 0;
+	};
+
+	static constexpr int32_t g_mixedNeighbour = -1;
+
+	// Label the spans of row `iZ` by sweep and note, per sweep, the region it touches in the previous row.
+	void labelSweeps(const int32_t iZ, std::vector<Sweep>& ioSweeps, std::vector<int32_t>& ioPreviousCount) {
+		int32_t rowId = 1;
+		for (int32_t x = 0; x < m_cells.width; ++x) {
+			const auto [first, count] = columnOf(x, iZ);
+			for (int32_t index = first; index < first + count; ++index) {
+				auto& span = m_spans[static_cast<size_t>(index)];
+				if (!span.walkable)
+					continue;
+				int32_t sweep = 0;
+				if (const int32_t left = span.links[0]; left != g_noSpan)
+					sweep = m_spans[static_cast<size_t>(left)].region;
+				if (sweep == 0) {
+					sweep = rowId++;
+					ioSweeps.push_back({});
+				}
+				if (const int32_t below = span.links[3]; below != g_noSpan) {
+					const int32_t belowRegion = m_spans[static_cast<size_t>(below)].region;
+					auto& current = ioSweeps[static_cast<size_t>(sweep)];
+					if (belowRegion != 0 && (current.neighbour == 0 || current.neighbour == belowRegion)) {
+						current.neighbour = belowRegion;
+						++current.samples;
+						++ioPreviousCount[static_cast<size_t>(belowRegion)];
+					} else if (belowRegion != 0) {
+						current.neighbour = g_mixedNeighbour;
+					}
+				}
+				span.region = sweep;
+			}
+		}
+	}
+
 	// Rows swept along X: a sweep joins the region of the previous row only when it is its single neighbour there.
 	void buildMonotoneRegions() {
-		struct Sweep {
-			int32_t id = 0;
-			int32_t neighbour = 0;
-			int32_t samples = 0;
-		};
-		constexpr int32_t mixed = -1;
 		int32_t nextId = 1;
 		std::vector<Sweep> sweeps;
 		std::vector<int32_t> previousCount;
 		for (int32_t z = 0; z < m_cells.depth; ++z) {
 			sweeps.assign(1, {});
 			previousCount.assign(static_cast<size_t>(nextId) + 1, 0);
-			int32_t rowId = 1;
-			for (int32_t x = 0; x < m_cells.width; ++x) {
-				const auto [first, count] = columnOf(x, z);
-				for (int32_t index = first; index < first + count; ++index) {
-					auto& span = m_spans[static_cast<size_t>(index)];
-					if (!span.walkable)
-						continue;
-					int32_t sweep = 0;
-					if (const int32_t left = span.links[0]; left != g_noSpan)
-						sweep = m_spans[static_cast<size_t>(left)].region;
-					if (sweep == 0) {
-						sweep = rowId++;
-						sweeps.push_back({});
-					}
-					if (const int32_t below = span.links[3]; below != g_noSpan) {
-						const int32_t belowRegion = m_spans[static_cast<size_t>(below)].region;
-						auto& current = sweeps[static_cast<size_t>(sweep)];
-						if (belowRegion != 0 && (current.neighbour == 0 || current.neighbour == belowRegion)) {
-							current.neighbour = belowRegion;
-							++current.samples;
-							++previousCount[static_cast<size_t>(belowRegion)];
-						} else if (belowRegion != 0) {
-							current.neighbour = mixed;
-						}
-					}
-					span.region = sweep;
-				}
-			}
+			labelSweeps(z, sweeps, previousCount);
 			for (size_t sweep = 1; sweep < sweeps.size(); ++sweep) {
 				auto& current = sweeps[sweep];
 				if (current.neighbour > 0 && previousCount[static_cast<size_t>(current.neighbour)] == current.samples) {
@@ -563,18 +570,16 @@ private:
 		}
 	}
 
-	// Keep the corners where the neighbouring region changes, then add wall points until the walls are within error.
-	[[nodiscard]] static auto simplify(const std::vector<ContourPoint>& iRaw, const float iMaxError)
-			-> std::vector<std::array<int32_t, 3>> {
-		struct Kept {
-			int32_t x;
-			int32_t y;
-			int32_t z;
-			size_t raw;
-		};
+	struct Kept {
+		int32_t x;
+		int32_t y;
+		int32_t z;
+		size_t raw;
+	};
+
+	// The corners where the neighbouring region changes; a contour on a single region keeps its two extreme points.
+	[[nodiscard]] static auto initialCorners(const std::vector<ContourPoint>& iRaw) -> std::vector<Kept> {
 		const size_t count = iRaw.size();
-		if (count < 3)
-			return {};
 		std::vector<Kept> kept;
 		if (std::ranges::any_of(iRaw, [](const ContourPoint& iPoint) -> bool { return iPoint.region != g_noRegion; })) {
 			for (size_t index = 0; index < count; ++index) {
@@ -582,19 +587,63 @@ private:
 					kept.push_back({iRaw[index].x, iRaw[index].y, iRaw[index].z, index});
 			}
 		}
-		if (kept.empty()) {
-			size_t lowest = 0;
-			size_t highest = 0;
-			for (size_t index = 1; index < count; ++index) {
-				const auto& point = iRaw[index];
-				if (point.x < iRaw[lowest].x || (point.x == iRaw[lowest].x && point.z < iRaw[lowest].z))
-					lowest = index;
-				if (point.x > iRaw[highest].x || (point.x == iRaw[highest].x && point.z > iRaw[highest].z))
-					highest = index;
-			}
-			kept.push_back({iRaw[lowest].x, iRaw[lowest].y, iRaw[lowest].z, lowest});
-			kept.push_back({iRaw[highest].x, iRaw[highest].y, iRaw[highest].z, highest});
+		if (!kept.empty())
+			return kept;
+		size_t lowest = 0;
+		size_t highest = 0;
+		for (size_t index = 1; index < count; ++index) {
+			const auto& point = iRaw[index];
+			if (point.x < iRaw[lowest].x || (point.x == iRaw[lowest].x && point.z < iRaw[lowest].z))
+				lowest = index;
+			if (point.x > iRaw[highest].x || (point.x == iRaw[highest].x && point.z > iRaw[highest].z))
+				highest = index;
 		}
+		kept.push_back({iRaw[lowest].x, iRaw[lowest].y, iRaw[lowest].z, lowest});
+		kept.push_back({iRaw[highest].x, iRaw[highest].y, iRaw[highest].z, highest});
+		return kept;
+	}
+
+	// The raw point of the open wall segment from `iCurrent` to `iLast` farthest from the segment (a,b), with its distance.
+	[[nodiscard]] static auto worstWallPoint(const std::vector<ContourPoint>& iRaw, size_t iCurrent, const size_t iLast,
+											 const size_t iStep, const int32_t iAx, const int32_t iAz,
+											 const int32_t iBx, const int32_t iBz) -> std::pair<float, size_t> {
+		const size_t count = iRaw.size();
+		float worst = 0.f;
+		size_t worstRaw = count;
+		if (iRaw[iCurrent].region != g_noRegion)
+			return {worst, worstRaw};
+		while (iCurrent != iLast) {
+			const float distance = distanceToSegmentSq(iRaw[iCurrent], iAx, iAz, iBx, iBz);
+			if (distance > worst) {
+				worst = distance;
+				worstRaw = iCurrent;
+			}
+			iCurrent = (iCurrent + iStep) % count;
+		}
+		return {worst, worstRaw};
+	}
+
+	// Drop the points repeating the previous one (or the first one) on the ground plane.
+	[[nodiscard]] static auto dedupeCorners(const std::vector<Kept>& iKept) -> std::vector<std::array<int32_t, 3>> {
+		std::vector<std::array<int32_t, 3>> result;
+		result.reserve(iKept.size());
+		for (const auto& point: iKept) {
+			if (!result.empty() && result.back()[0] == point.x && result.back()[2] == point.z)
+				continue;
+			result.push_back({point.x, point.y, point.z});
+		}
+		while (result.size() > 1 && result.back()[0] == result.front()[0] && result.back()[2] == result.front()[2])
+			result.pop_back();
+		return result;
+	}
+
+	// Keep the corners where the neighbouring region changes, then add wall points until the walls are within error.
+	[[nodiscard]] static auto simplify(const std::vector<ContourPoint>& iRaw, const float iMaxError)
+			-> std::vector<std::array<int32_t, 3>> {
+		const size_t count = iRaw.size();
+		if (count < 3)
+			return {};
+		std::vector<Kept> kept = initialCorners(iRaw);
 		const float maxErrorSq = iMaxError * iMaxError;
 		for (size_t index = 0; index < kept.size();) {
 			const size_t nextIndex = (index + 1) % kept.size();
@@ -615,18 +664,7 @@ private:
 				std::swap(ax, bx);
 				std::swap(az, bz);
 			}
-			float worst = 0.f;
-			size_t worstRaw = count;
-			if (iRaw[current].region == g_noRegion) {
-				while (current != last) {
-					const float distance = distanceToSegmentSq(iRaw[current], ax, az, bx, bz);
-					if (distance > worst) {
-						worst = distance;
-						worstRaw = current;
-					}
-					current = (current + step) % count;
-				}
-			}
+			const auto [worst, worstRaw] = worstWallPoint(iRaw, current, last, step, ax, az, bx, bz);
 			if (worstRaw != count && worst > maxErrorSq) {
 				const auto& point = iRaw[worstRaw];
 				kept.insert(kept.begin() + static_cast<std::ptrdiff_t>(index + 1),
@@ -635,16 +673,7 @@ private:
 				++index;
 			}
 		}
-		std::vector<std::array<int32_t, 3>> result;
-		result.reserve(kept.size());
-		for (const auto& point: kept) {
-			if (!result.empty() && result.back()[0] == point.x && result.back()[2] == point.z)
-				continue;
-			result.push_back({point.x, point.y, point.z});
-		}
-		while (result.size() > 1 && result.back()[0] == result.front()[0] && result.back()[2] == result.front()[2])
-			result.pop_back();
-		return result;
+		return dedupeCorners(kept);
 	}
 
 	[[nodiscard]] static auto distanceToSegmentSq(const ContourPoint& iPoint, const int32_t iAx, const int32_t iAz,

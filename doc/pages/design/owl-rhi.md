@@ -7,7 +7,7 @@ Design of the engine's render hardware interface.
 ## Decision
 
 Owl Engine keeps its own render layer, **named and presented as the Owl RHI**: the interfaces of `owl::renderer::gpu`
-and their backends in `source/owl/private/renderer/gpu/{vulkan,opengl,null}` (user documentation: the *Owl RHI*
+and their backends in `source/owl/private/renderer/gpu/{vulkan,opengl,webgpu,null}` (user documentation: the *Owl RHI*
 section of [Renderer](../renderer.md), with the list of classes a backend implements, so a further backend can be added
 without touching the renderers). The in-house layer gives control and carries the renderer stack.
 
@@ -16,15 +16,15 @@ without touching the renderers). The in-house layer gives control and carries th
 | Vulkan  | Reference backend: every feature lands here first         |
 | OpenGL  | Compatibility / fallback backend, tested                  |
 | Null    | Headless tests and benchmarks                             |
-| WebGPU  | Planned: browser target, so a game is playable on the Web |
+| WebGPU  | Browser target (emscripten, `emdawnwebgpu`), baked WGSL   |
 
 - Real frames in flight, no `vkQueueWaitIdle` on the hot path; image transitions recorded inside the frame, the right
   `loadOp` between batches; a swapchain image written only after its acquire semaphore
 - Per-frame uniform ring, so several `drawMesh` and several cameras per frame are correct; VMA sub-allocation;
   per-frame descriptor pools
 - Image-comparison render tests on lavapipe (Vulkan) and llvmpipe (OpenGL)
-- Planned: a WebGPU backend (Dawn or wgpu through `webgpu.h`), the Web target
-  ([Modding and platforms](modding-platforms.md)); Metal and D3D12 are to be evaluated after 1.0
+- The WebGPU backend is built only by the Web preset and reads shaders baked to WGSL
+  ([Modding and platforms](modding-platforms.md#platforms-web)); Metal is to be evaluated after 1.0
 
 ## OpenGL as the fallback
 

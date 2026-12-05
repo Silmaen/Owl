@@ -20,10 +20,6 @@ namespace owl::math {
  */
 class OWL_API Transform {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
- 	 */
 	constexpr Transform() = default;
 
 	/**
@@ -43,36 +39,14 @@ public:
 	 */
 	Transform(const vec3& iTranslation, const vec3& iRotation);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	constexpr ~Transform() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	constexpr Transform(const Transform&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This object.
-	 */
 	constexpr auto operator=(const Transform&) -> Transform& = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	constexpr Transform(Transform&&) = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This object.
-	 */
 	constexpr auto operator=(Transform&&) -> Transform& = default;
 
 	// NOLINTBEGIN(google-explicit-constructor)

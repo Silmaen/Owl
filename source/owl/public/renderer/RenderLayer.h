@@ -87,10 +87,6 @@ public:
 
 	auto operator=(RenderLayer&&) -> RenderLayer& = delete;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	RenderLayer() = default;
 
 	/**

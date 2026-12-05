@@ -94,10 +94,6 @@ public:
 	/// Most bones a skinned draw reads.
 	static constexpr size_t g_maxBones = 256;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	Skeleton() = default;
 
 	/**
@@ -107,36 +103,14 @@ public:
 	 */
 	explicit Skeleton(std::vector<Bone> iBones);
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~Skeleton() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	Skeleton(const Skeleton&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	Skeleton(Skeleton&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default copy assignment.
-	 * @return This skeleton.
-	 */
 	auto operator=(const Skeleton&) -> Skeleton& = default;
 
-	/**
-	 * @brief
-	 *  Default move assignment.
-	 * @return This skeleton.
-	 */
 	auto operator=(Skeleton&&) noexcept -> Skeleton& = default;
 
 	/**

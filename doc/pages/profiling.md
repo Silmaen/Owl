@@ -61,12 +61,12 @@ Tracy comes from ConanCenter (`tracy/0.13.1`, conanfile option `tracy`, set by `
    listens on TCP port 8086.
 2. Connect a Tracy profiler **of the same version** (0.13.x): the GUI (`tracy-profiler`) or the command-line
    `tracy-capture -o capture.tracy -a 127.0.0.1`, from a host build or a release of
-   <https://github.com/wolfpld/tracy>. From the Docker image, run the program with `./docker_run.sh --gui` (host network
-   is not shared: publish the port, or run the profiler in the same container).
+   <https://github.com/wolfpld/tracy>. From the Docker image, run the program with `./docker_run.sh --gui`: it shares the
+   host network, so a profiler on the host reaches port 8086 directly.
 3. The Owl Nest *Stats* panel shows `Profiler: Tracy (connected)` once attached.
 
-The build image has neither `tracy-profiler` nor `tracy-capture` (see `doc/audit/00-cadrage.md`, section 11.3): the CI
-checks that the client builds and answers a capture handshake, not a full capture.
+The build image has neither `tracy-profiler` nor `tracy-capture`: the CI checks that the client builds and answers a
+capture handshake, not a full capture.
 
 ## What the timeline shows
 

@@ -33,22 +33,10 @@ public:
 	 */
 	constexpr Quaternion() { std::fill(m_data.begin(), m_data.end(), BaseType{}); }
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	constexpr Quaternion(const Quaternion&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	constexpr Quaternion(Quaternion&&) = default;
 
-	/**
-	 * @brief
-	 *  Default Destructor.
-	 */
 	~Quaternion() = default;
 
 	/**

@@ -130,24 +130,10 @@ public:
 	}
 
 protected:
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 * @param[in] iOther The object to copy.
-	 */
 	MeshCursorBase(const MeshCursorBase& iOther) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	MeshCursorBase(MeshCursorBase&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Assignment operator.
-	 * @return A reference on the current cursor.
-	 */
 	auto operator=(const MeshCursorBase&) -> MeshCursorBase& = default;
 
 	/**

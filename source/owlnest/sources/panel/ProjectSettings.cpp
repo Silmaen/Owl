@@ -297,6 +297,48 @@ void ProjectSettings::renderWindowTab() {
 	}
 }
 
+void ProjectSettings::renderInputTab() {
+	if (gui::widgets::beginProperties("##input")) {
+		std::ignore = gui::widgets::propertyText(
+				"Gamepad Mappings", m_gamepadMappingsBuffer, "gamecontrollerdb.txt",
+				"Optional SDL_GameControllerDB file, relative to the project: extra or corrected gamepad "
+				"mappings, packed with the game.");
+		gui::widgets::endProperties();
+	}
+	if (gui::widgets::button("##editActions", {.glyph = gui::icon::gamepad2,
+											   .label = "Edit Input Actions",
+											   .tooltip = "Open input_actions.yml: actions and their bindings",
+											   .description = "Closes this dialog without applying its changes."})) {
+		m_actionMapRequested = true;
+		ImGui::CloseCurrentPopup();
+	}
+}
+
+void ProjectSettings::renderFooter() {
+	const float buttonWidth = ImGui::CalcTextSize("Cancel").x + ImGui::GetFontSize() +
+							  ImGui::GetStyle().ItemInnerSpacing.x + ImGui::GetStyle().FramePadding.x * 2.0f;
+	const float totalWidth = buttonWidth * 2.0f + ImGui::GetStyle().ItemSpacing.x;
+	ImGui::SetCursorPosX((ImGui::GetWindowSize().x - totalWidth) * 0.5f);
+	if (gui::widgets::button("OK##projSettings",
+							 {.glyph = gui::icon::check, .label = "OK", .primary = true, .width = buttonWidth})) {
+		m_localProject.name = m_nameBuffer;
+		m_localProject.firstScene =
+				m_selectedSceneIndex >= 0 ? m_availableScenes[static_cast<size_t>(m_selectedSceneIndex)] : "";
+		m_localProject.version = m_versionBuffer;
+		m_localProject.author = m_authorBuffer;
+		m_localProject.androidPackage = m_androidPackageBuffer;
+		m_localProject.description = m_descriptionBuffer;
+		m_localProject.icon = m_iconBuffer;
+		m_localProject.gamepadMappings = m_gamepadMappingsBuffer;
+		m_hasResult = true;
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::SameLine();
+	if (gui::widgets::button("Cancel", {.glyph = gui::icon::x, .label = "Cancel", .width = buttonWidth})) {
+		ImGui::CloseCurrentPopup();
+	}
+}
+
 void ProjectSettings::onImGuiRender() {
 	if (m_pendingOpen) {
 		ImGui::OpenPopup(g_popupName);
@@ -319,21 +361,7 @@ void ProjectSettings::onImGuiRender() {
 				ImGui::EndTabItem();
 			}
 			if (ImGui::BeginTabItem(std::format("{}  Input###input", gui::icon::gamepad2).c_str())) {
-				if (gui::widgets::beginProperties("##input")) {
-					std::ignore = gui::widgets::propertyText(
-							"Gamepad Mappings", m_gamepadMappingsBuffer, "gamecontrollerdb.txt",
-							"Optional SDL_GameControllerDB file, relative to the project: extra or corrected gamepad "
-							"mappings, packed with the game.");
-					gui::widgets::endProperties();
-				}
-				if (gui::widgets::button("##editActions",
-										 {.glyph = gui::icon::gamepad2,
-										  .label = "Edit Input Actions",
-										  .tooltip = "Open input_actions.yml: actions and their bindings",
-										  .description = "Closes this dialog without applying its changes."})) {
-					m_actionMapRequested = true;
-					ImGui::CloseCurrentPopup();
-				}
+				renderInputTab();
 				ImGui::EndTabItem();
 			}
 			if (ImGui::BeginTabItem(std::format("{}  Simulation###simulation", gui::icon::timer).c_str())) {
@@ -358,28 +386,7 @@ void ProjectSettings::onImGuiRender() {
 		}
 		ImGui::EndChild();
 		ImGui::Separator();
-		const float buttonWidth = ImGui::CalcTextSize("Cancel").x + ImGui::GetFontSize() +
-								  ImGui::GetStyle().ItemInnerSpacing.x + ImGui::GetStyle().FramePadding.x * 2.0f;
-		const float totalWidth = buttonWidth * 2.0f + ImGui::GetStyle().ItemSpacing.x;
-		ImGui::SetCursorPosX((ImGui::GetWindowSize().x - totalWidth) * 0.5f);
-		if (gui::widgets::button("OK##projSettings",
-								 {.glyph = gui::icon::check, .label = "OK", .primary = true, .width = buttonWidth})) {
-			m_localProject.name = m_nameBuffer;
-			m_localProject.firstScene =
-					m_selectedSceneIndex >= 0 ? m_availableScenes[static_cast<size_t>(m_selectedSceneIndex)] : "";
-			m_localProject.version = m_versionBuffer;
-			m_localProject.author = m_authorBuffer;
-			m_localProject.androidPackage = m_androidPackageBuffer;
-			m_localProject.description = m_descriptionBuffer;
-			m_localProject.icon = m_iconBuffer;
-			m_localProject.gamepadMappings = m_gamepadMappingsBuffer;
-			m_hasResult = true;
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::SameLine();
-		if (gui::widgets::button("Cancel", {.glyph = gui::icon::x, .label = "Cancel", .width = buttonWidth})) {
-			ImGui::CloseCurrentPopup();
-		}
+		renderFooter();
 
 		ImGui::EndPopup();
 	}

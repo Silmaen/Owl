@@ -342,6 +342,53 @@ struct NodeCanvas::Impl final {
 			m_onLinkDeleted(id);
 	}
 
+	void drawNodeTitle(ImDrawList* ioDraw, const Node& iNode, const ImVec2& iMin, ImFont* iFont, ImFont* iStrong,
+					   const float iFontSize) const {
+		const float titleY = iMin.y + (g_headerHeight * m_zoom - iFontSize) * 0.5f;
+		float titleX = iMin.x + g_padding * m_zoom;
+		if (!iNode.glyph.empty()) {
+			ioDraw->AddText(iFont, iFontSize, {titleX, titleY}, toU32(iNode.glyphColor), iNode.glyph.c_str());
+			titleX += iFont->CalcTextSizeA(iFontSize, FLT_MAX, 0.f, iNode.glyph.c_str()).x + g_padding * 0.5f * m_zoom;
+		}
+		if (!iNode.title.empty())
+			ioDraw->AddText(iStrong, iFontSize, {titleX, titleY}, toU32(iNode.titleColor), iNode.title.c_str());
+	}
+
+	[[nodiscard]] auto pinColor(const NodePin& iPin) const -> math::vec4 {
+		auto color = iPin.labelColor;
+		for (const auto& link: m_owner.m_links)
+			if (link.fromPin == iPin.id || link.toPin == iPin.id)
+				if (const auto linkColor = findLinkColor(link.color); linkColor.has_value()) {
+					color = *linkColor;
+					break;
+				}
+		return color;
+	}
+
+	void drawPin(ImDrawList* ioDraw, const NodePin& iPin, ImFont* iFont, const float iFontSize) const {
+		const auto& view = m_pins.at(static_cast<uint64_t>(iPin.id));
+		const bool linked = std::ranges::any_of(m_owner.m_links, [&](const Link& iLink) -> bool {
+			return iLink.fromPin == iPin.id || iLink.toPin == iPin.id;
+		});
+		auto color = pinColor(iPin);
+		if (iPin.id == m_hoveredPin) {
+			ioDraw->AddCircleFilled(toIm(view.position), g_pinRadius * 2.2f * m_zoom,
+									toU32({color.x(), color.y(), color.z(), 0.25f}));
+			color = lighter(color, 0.3f);
+		}
+		if (iPin.exec)
+			drawExecPin(ioDraw, view.position, g_pinRadius * 1.15f * m_zoom, color, linked);
+		else
+			drawDataPin(ioDraw, view.position, g_pinRadius * m_zoom, color, linked);
+		if (!shouldDrawPinLabels(m_zoom) || iPin.label.empty())
+			return;
+		const auto size = iFont->CalcTextSizeA(iFontSize, FLT_MAX, 0.f, iPin.label.c_str());
+		const float offset = (g_pinRadius + 8.f) * m_zoom;
+		const float x = view.output ? view.position.x() - offset - size.x : view.position.x() + offset;
+		ioDraw->AddText(iFont, iFontSize, {x, view.position.y() - size.y * 0.5f}, IM_COL32(225, 228, 232, 255),
+						iPin.label.c_str());
+	}
+
 	void drawNodes(ImDrawList* ioDraw) const {
 		ImFont* font = ImGui::GetFont();
 		const float fontSize = ImGui::GetFontSize() * m_zoom;
@@ -358,50 +405,10 @@ struct NodeCanvas::Impl final {
 						   .hovered = m_hoveredNode == index,
 						   .faulty = node.faulty},
 						  m_zoom);
-			if (shouldDrawNodeTitles(m_zoom)) {
-				const float titleY = min.y + (g_headerHeight * m_zoom - fontSize) * 0.5f;
-				float titleX = min.x + g_padding * m_zoom;
-				if (!node.glyph.empty()) {
-					ioDraw->AddText(font, fontSize, {titleX, titleY}, toU32(node.glyphColor), node.glyph.c_str());
-					titleX += font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, node.glyph.c_str()).x +
-							  g_padding * 0.5f * m_zoom;
-				}
-				if (!node.title.empty())
-					ioDraw->AddText(strong, fontSize, {titleX, titleY}, toU32(node.titleColor), node.title.c_str());
-			}
-			const auto drawPins = [&](const std::vector<NodePin>& iPins) -> void {
-				for (const auto& pin: iPins) {
-					const auto& view = m_pins.at(static_cast<uint64_t>(pin.id));
-					const bool linked = std::ranges::any_of(m_owner.m_links, [&](const Link& iLink) -> bool {
-						return iLink.fromPin == pin.id || iLink.toPin == pin.id;
-					});
-					auto color = pin.labelColor;
-					for (const auto& link: m_owner.m_links)
-						if (link.fromPin == pin.id || link.toPin == pin.id)
-							if (const auto linkColor = findLinkColor(link.color); linkColor.has_value()) {
-								color = *linkColor;
-								break;
-							}
-					if (pin.id == m_hoveredPin) {
-						ioDraw->AddCircleFilled(toIm(view.position), g_pinRadius * 2.2f * m_zoom,
-												toU32({color.x(), color.y(), color.z(), 0.25f}));
-						color = lighter(color, 0.3f);
-					}
-					if (pin.exec)
-						drawExecPin(ioDraw, view.position, g_pinRadius * 1.15f * m_zoom, color, linked);
-					else
-						drawDataPin(ioDraw, view.position, g_pinRadius * m_zoom, color, linked);
-					if (!shouldDrawPinLabels(m_zoom) || pin.label.empty())
-						continue;
-					const auto size = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, pin.label.c_str());
-					const float offset = (g_pinRadius + 8.f) * m_zoom;
-					const float x = view.output ? view.position.x() - offset - size.x : view.position.x() + offset;
-					ioDraw->AddText(font, fontSize, {x, view.position.y() - size.y * 0.5f},
-									IM_COL32(225, 228, 232, 255), pin.label.c_str());
-				}
-			};
-			drawPins(node.inputs);
-			drawPins(node.outputs);
+			if (shouldDrawNodeTitles(m_zoom))
+				drawNodeTitle(ioDraw, node, min, font, strong, fontSize);
+			for (const auto& pin: node.inputs) drawPin(ioDraw, pin, font, fontSize);
+			for (const auto& pin: node.outputs) drawPin(ioDraw, pin, font, fontSize);
 			drawFooter(node, min, max);
 		}
 	}

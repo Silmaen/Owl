@@ -38,10 +38,6 @@ public:
 
 	auto operator=(SoundAPI&&) -> SoundAPI& = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SoundAPI() override;
 
 	/**

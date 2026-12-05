@@ -138,10 +138,6 @@ public:
 	 */
 	explicit RunnerLayer(ScenarioTest iScenario);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RunnerLayer() override = default;
 
 	/**
@@ -260,6 +256,24 @@ private:
 	 *  Place the player at the teleport target of a freshly started scene, with the stored velocity rotated.
 	 */
 	void applyPendingTeleport();
+	/**
+	 * @brief
+	 *  Clear the frame, size the active scene and run it: start it when edited, else play it or its transition.
+	 * @param[in] iTimeStep The frame time step.
+	 */
+	void updateActiveScene(const core::Timestep& iTimeStep);
+	/**
+	 * @brief
+	 *  Advance the started scene: the screen transition when one is in flight, else a frame of the game.
+	 * @param[in] iTimeStep The frame time step.
+	 */
+	void updateStartedScene(const core::Timestep& iTimeStep);
+	/**
+	 * @brief
+	 *  Run one frame of the game: inputs, scene update, quit, level change and save or load requests.
+	 * @param[in] iTimeStep The frame time step.
+	 */
+	void updateGameFrame(const core::Timestep& iTimeStep);
 
 	/**
 	 * @brief

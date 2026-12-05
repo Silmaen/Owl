@@ -1237,6 +1237,123 @@ auto drawSpritesGpu(std::span<const RaycastSpriteData> iSprites, std::span<const
 
 }// namespace
 
+namespace {
+
+struct ProjectedSprite {
+	size_t spriteIdx;
+	float transformX;
+	float transformY;
+};
+
+void projectSprites(std::span<const RaycastSpriteData> iSprites, const float iInvDet,
+					std::vector<ProjectedSprite>& oVisible) {
+	const math::vec2& dir = g_state->cameraDir2D;
+	const math::vec2& plane = g_state->cameraPlane2D;
+	const float maxDistance = std::max(1.f, g_state->config.maxDistance);
+	for (size_t i = 0; i < iSprites.size(); ++i) {
+		const auto& sprite = iSprites[i];
+		if (!sprite.texture)
+			continue;
+		const float dx = sprite.worldPosition.x() - g_state->cameraPos2D.x();
+		const float dy = sprite.worldPosition.y() - g_state->cameraPos2D.y();
+		const float transformX = iInvDet * (dir.y() * dx - dir.x() * dy);
+		const float transformY = iInvDet * (-plane.y() * dx + plane.x() * dy);
+		if (transformY <= g_MinPerpDist)
+			continue;
+		if (transformY > maxDistance)
+			continue;
+		oVisible.push_back({i, transformX, transformY});
+	}
+}
+
+auto columnDepth(const std::vector<float>& iZBuffer, const int iCol) -> float {
+	return static_cast<size_t>(iCol) < iZBuffer.size() ? iZBuffer[static_cast<size_t>(iCol)]
+													   : std::numeric_limits<float>::infinity();
+}
+
+auto countSpriteStripes(const std::vector<float>& iZBuffer, const ProjectedSprite& iProjected, const int iColStart,
+						const int iColEnd) -> bool {
+	bool anyColumn = false;
+	for (int col = iColStart; col < iColEnd; ++col) {
+		if (iProjected.transformY >= columnDepth(iZBuffer, col)) {
+			g_state->stats.spriteOccludedCount++;
+			continue;
+		}
+		g_state->stats.spriteStripeCount++;
+		anyColumn = true;
+	}
+	return anyColumn;
+}
+
+void placeSprites(std::span<const RaycastSpriteData> iSprites, const std::vector<ProjectedSprite>& iVisible,
+				  const uint32_t iNumRays, const float iStripePxWidth, std::vector<PlacedSprite>& oPlaced) {
+	const math::vec2 vp{static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
+	const float horizonY = computeHorizonY();
+	const auto& zBuffer = g_state->zBufferPerColumn;
+	for (const auto& projected: iVisible) {
+		const auto& sprite = iSprites[projected.spriteIdx];
+		const float invTy = 1.f / projected.transformY;
+		const float spriteH = std::max(0.f, sprite.worldSize.y()) * vp.y() * invTy;
+		const float spriteW = std::max(0.f, sprite.worldSize.x()) * vp.y() * invTy;
+		if (spriteH < 1.f || spriteW < 1.f)
+			continue;
+		const float screenCenterX = vp.x() * 0.5f * (1.f + projected.transformX * invTy);
+		const float screenLeft = screenCenterX - spriteW * 0.5f;
+		const float screenRight = screenCenterX + spriteW * 0.5f;
+		const int colStart = std::max(0, static_cast<int>(std::floor(screenLeft / iStripePxWidth)));
+		const int colEnd =
+				std::min(static_cast<int>(iNumRays), static_cast<int>(std::ceil(screenRight / iStripePxWidth)));
+		if (colStart >= colEnd)
+			continue;
+		const auto& tc = sprite.textureCoords;
+		const auto texSize = sprite.texture->getSize();
+		const float halfU = texSize.x() > 0 ? 0.5f / static_cast<float>(texSize.x()) : 0.f;
+		const float halfV = texSize.y() > 0 ? 0.5f / static_cast<float>(texSize.y()) : 0.f;
+		if (!countSpriteStripes(zBuffer, projected, colStart, colEnd))
+			continue;
+		g_state->stats.spriteCount++;
+		oPlaced.push_back({.spriteIdx = projected.spriteIdx,
+						   .depth = projected.transformY,
+						   .left = screenLeft,
+						   .right = screenRight,
+						   .centerY = horizonY + sprite.worldZOffset * vp.y() * invTy,
+						   .height = spriteH,
+						   .uv = {tc[0].x() + halfU, tc[1].x() - halfU, tc[0].y() + halfV, tc[3].y() - halfV},
+						   .colStart = colStart,
+						   .colEnd = colEnd});
+	}
+}
+
+void drawPlacedSprite(const RaycastSpriteData& iSource, const PlacedSprite& iSprite, const float iStripePxWidth,
+					  const std::vector<float>& iZBuffer) {
+	const float spriteW = iSprite.right - iSprite.left;
+	// Sprites take the same fog tint as the walls / backdrop at their depth.
+	const math::vec4 spriteTint = applyFog(iSource.tint, computeFogFactor(iSprite.depth));
+	for (int col = iSprite.colStart; col < iSprite.colEnd; ++col) {
+		if (iSprite.depth >= columnDepth(iZBuffer, col))
+			continue;
+		const float colCenterX = (static_cast<float>(col) + 0.5f) * iStripePxWidth;
+		const float u = std::clamp((colCenterX - iSprite.left) / spriteW, 0.f, 1.f);
+		const float uHit = iSprite.uv[0] + u * (iSprite.uv[1] - iSprite.uv[0]);
+		math::Transform stripeTr;
+		stripeTr.translation() = math::vec3{colCenterX, iSprite.centerY, 0.f};
+		stripeTr.scale() = math::vec3{iStripePxWidth, iSprite.height, 1.f};
+		const std::array<math::vec2, 4> stripeUv{
+				math::vec2{uHit, iSprite.uv[2]},
+				math::vec2{uHit, iSprite.uv[2]},
+				math::vec2{uHit, iSprite.uv[3]},
+				math::vec2{uHit, iSprite.uv[3]},
+		};
+		Renderer2D::drawQuad({.transform = stripeTr,
+							  .color = spriteTint,
+							  .texture = iSource.texture,
+							  .textureCoords = stripeUv,
+							  .entityId = iSource.entityId});
+	}
+}
+
+}// namespace
+
 void RendererRaycast::drawSprites(std::span<const RaycastSpriteData> iSprites) {
 	OWL_PROFILE_FUNCTION()
 
@@ -1255,87 +1372,22 @@ void RendererRaycast::drawSprites(std::span<const RaycastSpriteData> iSprites) {
 		return;
 	const float invDet = 1.f / det;
 
-	struct Projected {
-		size_t spriteIdx;///< Index into the input span.
-		float transformX;///< Lateral camera-space offset.
-		float transformY;///< Forward camera-space distance (always > 0 after culling).
-	};
-	thread_local std::vector<Projected> visible;
+	thread_local std::vector<ProjectedSprite> visible;
 	visible.clear();
 	visible.reserve(iSprites.size());
-
-	const float maxDistance = std::max(1.f, g_state->config.maxDistance);
-	for (size_t i = 0; i < iSprites.size(); ++i) {
-		const auto& sprite = iSprites[i];
-		if (!sprite.texture)
-			continue;
-		const float dx = sprite.worldPosition.x() - g_state->cameraPos2D.x();
-		const float dy = sprite.worldPosition.y() - g_state->cameraPos2D.y();
-		const float transformX = invDet * (dir.y() * dx - dir.x() * dy);
-		const float transformY = invDet * (-plane.y() * dx + plane.x() * dy);
-		if (transformY <= g_MinPerpDist)
-			continue;
-		if (transformY > maxDistance)
-			continue;
-		visible.push_back({i, transformX, transformY});
-	}
+	projectSprites(iSprites, invDet, visible);
 	if (visible.empty())
 		return;
 
-	const math::vec2 vp{static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
 	const uint32_t numRays = (g_state->config.numRays > 0) ? g_state->config.numRays : g_state->viewport.x();
 	if (numRays == 0)
 		return;
-	const float stripePxWidth = vp.x() / static_cast<float>(numRays);
-	const float horizonY = computeHorizonY();
+	const float stripePxWidth = static_cast<float>(g_state->viewport.x()) / static_cast<float>(numRays);
 	const auto& zBuffer = g_state->zBufferPerColumn;
 
 	thread_local std::vector<PlacedSprite> placed;
 	placed.clear();
-	for (const auto& projected: visible) {
-		const auto& sprite = iSprites[projected.spriteIdx];
-		const float invTy = 1.f / projected.transformY;
-		const float spriteH = std::max(0.f, sprite.worldSize.y()) * vp.y() * invTy;
-		const float spriteW = std::max(0.f, sprite.worldSize.x()) * vp.y() * invTy;
-		if (spriteH < 1.f || spriteW < 1.f)
-			continue;
-		const float screenCenterX = vp.x() * 0.5f * (1.f + projected.transformX * invTy);
-		const float screenLeft = screenCenterX - spriteW * 0.5f;
-		const float screenRight = screenCenterX + spriteW * 0.5f;
-		const int colStart = std::max(0, static_cast<int>(std::floor(screenLeft / stripePxWidth)));
-		const int colEnd =
-				std::min(static_cast<int>(numRays), static_cast<int>(std::ceil(screenRight / stripePxWidth)));
-		if (colStart >= colEnd)
-			continue;
-		const auto& tc = sprite.textureCoords;
-		const auto texSize = sprite.texture->getSize();
-		const float halfU = texSize.x() > 0 ? 0.5f / static_cast<float>(texSize.x()) : 0.f;
-		const float halfV = texSize.y() > 0 ? 0.5f / static_cast<float>(texSize.y()) : 0.f;
-		bool anyColumn = false;
-		for (int col = colStart; col < colEnd; ++col) {
-			const float wallDepth = (static_cast<size_t>(col) < zBuffer.size())
-											? zBuffer[static_cast<size_t>(col)]
-											: std::numeric_limits<float>::infinity();
-			if (projected.transformY >= wallDepth) {
-				g_state->stats.spriteOccludedCount++;
-				continue;
-			}
-			g_state->stats.spriteStripeCount++;
-			anyColumn = true;
-		}
-		if (!anyColumn)
-			continue;
-		g_state->stats.spriteCount++;
-		placed.push_back({.spriteIdx = projected.spriteIdx,
-						  .depth = projected.transformY,
-						  .left = screenLeft,
-						  .right = screenRight,
-						  .centerY = horizonY + sprite.worldZOffset * vp.y() * invTy,
-						  .height = spriteH,
-						  .uv = {tc[0].x() + halfU, tc[1].x() - halfU, tc[0].y() + halfV, tc[3].y() - halfV},
-						  .colStart = colStart,
-						  .colEnd = colEnd});
-	}
+	placeSprites(iSprites, visible, numRays, stripePxWidth, placed);
 	if (placed.empty())
 		return;
 
@@ -1345,36 +1397,7 @@ void RendererRaycast::drawSprites(std::span<const RaycastSpriteData> iSprites) {
 	// Painter's order: farther sprites first so closer sprites overdraw them.
 	std::ranges::sort(
 			placed, [](const PlacedSprite& iLhs, const PlacedSprite& iRhs) -> bool { return iLhs.depth > iRhs.depth; });
-	for (const auto& sprite: placed) {
-		const auto& source = iSprites[sprite.spriteIdx];
-		const float spriteW = sprite.right - sprite.left;
-		// Sprites take the same fog tint as the walls / backdrop at their depth.
-		const math::vec4 spriteTint = applyFog(source.tint, computeFogFactor(sprite.depth));
-		for (int col = sprite.colStart; col < sprite.colEnd; ++col) {
-			const float wallDepth = (static_cast<size_t>(col) < zBuffer.size())
-											? zBuffer[static_cast<size_t>(col)]
-											: std::numeric_limits<float>::infinity();
-			if (sprite.depth >= wallDepth)
-				continue;
-			const float colCenterX = (static_cast<float>(col) + 0.5f) * stripePxWidth;
-			const float u = std::clamp((colCenterX - sprite.left) / spriteW, 0.f, 1.f);
-			const float uHit = sprite.uv[0] + u * (sprite.uv[1] - sprite.uv[0]);
-			math::Transform stripeTr;
-			stripeTr.translation() = math::vec3{colCenterX, sprite.centerY, 0.f};
-			stripeTr.scale() = math::vec3{stripePxWidth, sprite.height, 1.f};
-			const std::array<math::vec2, 4> stripeUv{
-					math::vec2{uHit, sprite.uv[2]},
-					math::vec2{uHit, sprite.uv[2]},
-					math::vec2{uHit, sprite.uv[3]},
-					math::vec2{uHit, sprite.uv[3]},
-			};
-			Renderer2D::drawQuad({.transform = stripeTr,
-								  .color = spriteTint,
-								  .texture = source.texture,
-								  .textureCoords = stripeUv,
-								  .entityId = source.entityId});
-		}
-	}
+	for (const auto& sprite: placed) drawPlacedSprite(iSprites[sprite.spriteIdx], sprite, stripePxWidth, zBuffer);
 }
 
 void RendererRaycast::endScene() {

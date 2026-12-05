@@ -42,10 +42,6 @@ public:
 	 */
 	AddComponentCommand(EntitySnapshot iBefore, EntitySnapshot iAfter, std::string iComponentName);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~AddComponentCommand() override;
 
 	/**
@@ -111,10 +107,6 @@ public:
 	 */
 	RemoveComponentCommand(EntitySnapshot iBefore, EntitySnapshot iAfter, std::string iComponentName);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RemoveComponentCommand() override;
 
 	/**
@@ -181,10 +173,6 @@ public:
 	 */
 	ModifyEntityCommand(core::UUID iEntityUuid, EntitySnapshot iBefore, std::string iDescription);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ModifyEntityCommand() override;
 
 	/**

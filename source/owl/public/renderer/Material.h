@@ -300,36 +300,14 @@ public:
 	 */
 	Material(MaterialParameters iParameters, const std::array<shared<gpu::Texture2D>, g_materialMapCount>& iTextures);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Material() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	Material(const Material&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	Material(Material&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This material.
-	 */
 	auto operator=(const Material&) -> Material& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This material.
-	 */
 	auto operator=(Material&&) -> Material& = default;
 
 	/**

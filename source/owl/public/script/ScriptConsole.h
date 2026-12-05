@@ -84,10 +84,6 @@ public:
 	 */
 	ScriptConsole();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScriptConsole();
 
 	ScriptConsole(const ScriptConsole&) = delete;

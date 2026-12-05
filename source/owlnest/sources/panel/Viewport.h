@@ -71,10 +71,6 @@ public:
 	 */
 	Viewport();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Viewport() override;
 
 	/**
@@ -782,6 +778,81 @@ private:
 	 * @param[in] iScene The running scene.
 	 */
 	void handleRuntimeRequests(const shared<scene::Scene>& iScene);
+
+	/**
+	 * @brief
+	 *  The 2D / 3D projection button of the view overlay and its menu.
+	 */
+	void renderProjectionButton();
+
+	/**
+	 * @brief
+	 *  The Show menu of the view overlay: overlays to draw, colour vision preview and editor ambient light.
+	 * @param[in,out] ioSettings The editor settings the entries toggle.
+	 */
+	void renderShowMenu(EditorSettings& ioSettings);
+
+	/**
+	 * @brief
+	 *  The overlay of the editing tools: gizmo mode, axes, snap and the sequence helpers.
+	 * @param[in] iId Document id used to name the overlay window.
+	 * @param[in] iMargin Distance to the viewport corner.
+	 */
+	void renderToolsOverlay(uint64_t iId, float iMargin);
+
+	/**
+	 * @brief
+	 *  The frame time chip, bottom-left of the viewport.
+	 * @param[in] iId Document id used to name the overlay window.
+	 * @param[in] iMargin Distance to the viewport corner.
+	 */
+	void renderFrameChip(uint64_t iId, float iMargin);
+
+	/**
+	 * @brief
+	 *  The toggle of the navigation graph and routes over a running scene, bottom-right of the viewport.
+	 * @param[in] iId Document id used to name the overlay window.
+	 * @param[in] iMargin Distance to the viewport corner.
+	 */
+	void renderPlayNavigationToggle(uint64_t iId, float iMargin);
+
+	/**
+	 * @brief
+	 *  The entries of the viewport context menu for the selected entity.
+	 * @param[in] iSelected The selected entity.
+	 */
+	void renderEntityContextMenu(const scene::Entity& iSelected);
+
+	/**
+	 * @brief
+	 *  The entries of the viewport context menu when no entity is selected.
+	 */
+	void renderSceneContextMenu();
+
+	/**
+	 * @brief
+	 *  Apply the editor camera settings of the application and move it, or the piloted camera, for this frame.
+	 * @param[in] iScene The edited scene.
+	 * @param[in] iTimeStep Time since the last frame.
+	 */
+	void updateEditorCamera(const shared<scene::Scene>& iScene, const core::Timestep& iTimeStep);
+
+	/**
+	 * @brief
+	 *  Give the cursor back to the editor: forget the capture and restore the normal cursor.
+	 */
+	void releaseStrandedCursor();
+
+	/**
+	 * @brief
+	 *  One frame of the Play state: cursor capture, UI input, runtime update and its requests.
+	 * @param[in] iScene The running scene.
+	 * @param[in] iTimeStep Time since the last frame.
+	 * @param[in] iMouse Mouse position in the viewport, in picking coordinates.
+	 * @param[in] iViewportSize Size of the viewport area.
+	 */
+	void updatePlay(const shared<scene::Scene>& iScene, const core::Timestep& iTimeStep, const math::vec2& iMouse,
+					const math::vec2& iViewportSize);
 
 	/**
 	 * @brief

@@ -225,9 +225,10 @@ The Doxygen format used across the codebase:
 
 - **Block style**: always `/** ... */` for any multi-line comment, function, class, struct, or enum.
 - **`///`** is reserved for **single-line comments on a member variable or an enum value**, e.g. `bool m_dirty = false;///< True when unsaved changes exist.`
-- **Every element of a public header gets a `@brief`** (or `///<` for a field or an enum value), defaulted and
-  deleted special members and destructors included: the `documentation` target extracts the public API only and
-  fails on a missing one (`EXTRACT_ALL=NO`, `WARN_AS_ERROR`).
+- **Every element of a public header gets a `@brief`** (or `///<` for a field or an enum value): the
+  `documentation` target extracts the public API only and fails on a missing one (`EXTRACT_ALL=NO`, `WARN_AS_ERROR`).
+  A destructor and a defaulted or deleted constructor or assignment take **no** comment: the Doxygen filter
+  (`tools/doc/fix_md_links.py`) gives them their brief; a hand-written constructor is documented as any function.
 - `@brief` **must be on its own line**, with the description on the **next line indented by one extra space** after the `*`:
   ```c++
   /**
@@ -381,7 +382,8 @@ void MyClass::onUpdate() {
 - Lambdas get a trailing return type too (`[]() -> void { … }`, `-> bool` for predicates).
 - Reverse iteration: `std::views::reverse`, not `rbegin()`/`rend()`.
 - `-Wswitch-enum`: list every enumerator, never rely on `default`.
-- Cognitive complexity above the threshold (typically a growing `deserialize`): extract a free helper.
+- Cognitive complexity above the threshold (40, `.clang-tidy`; typically a growing `deserialize` or an ImGui panel):
+  extract a free helper.
 - `const auto x = static_cast<T>(…)` for cast initializations.
 
 ## Patterns

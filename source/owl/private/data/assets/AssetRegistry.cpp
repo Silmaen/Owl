@@ -479,47 +479,72 @@ auto AssetRegistry::toAssetReference(const std::string_view iPath) const -> std:
 	return formatReference(*guid, entry ? entry->path : std::string{iPath});
 }
 
-auto AssetRegistry::rewriteReferences(const std::string_view iText) const -> std::string {
-	const auto rewriteValue = [this](const std::string_view iValue) -> std::string {
-		const auto value = trimmedRight(iValue);
-		const bool quoted =
-				value.size() >= 2 && (value.front() == '\'' || value.front() == '"') && value.back() == value.front();
-		const auto bare = quoted ? value.substr(1, value.size() - 2) : value;
-		std::string reference;
-		if (bare.starts_with(g_TextureNamePrefix))
-			reference = toAssetReference(bare.substr(g_TextureNamePrefix.size()));
-		else if (bare.starts_with("pat:"))
-			reference = toAssetReference(bare.substr(4));
-		else if (!bare.starts_with(g_GuidReferencePrefix))
-			reference = toAssetReference(bare);
-		if (!reference.starts_with(g_GuidReferencePrefix))
-			return {};
-		const auto quote = quoted ? std::string(1, value.front()) : std::string{};
-		return std::format("{}{}{}{}", quote, reference, quote, iValue.substr(value.size()));
-	};
-	const auto rewriteFlowMap = [&rewriteValue](const std::string_view iEntries) -> std::string {
-		std::string out;
-		bool changed = false;
-		size_t cursor = 0;
-		while (cursor <= iEntries.size()) {
-			const auto comma = std::min(iEntries.size(), findUnquoted(iEntries, ',', cursor));
-			const auto entry = iEntries.substr(cursor, comma - cursor);
-			const auto separator = entry.find(": ");
-			std::string rewritten;
-			if (separator != std::string_view::npos) {
-				const auto key = entry.substr(0, separator);
-				if (isReferenceKey(key.substr(std::min(key.size(), key.find_first_not_of(' ')))))
-					rewritten = rewriteValue(entry.substr(separator + 2));
-			}
-			changed |= !rewritten.empty();
-			out += rewritten.empty() ? std::string{entry}
-									 : std::format("{}{}", entry.substr(0, separator + 2), rewritten);
-			if (comma < iEntries.size())
-				out += ',';
-			cursor = comma + 1;
+namespace {
+
+auto rewriteReferenceValue(const AssetRegistry& iRegistry, const std::string_view iValue) -> std::string {
+	const auto value = trimmedRight(iValue);
+	const bool quoted =
+			value.size() >= 2 && (value.front() == '\'' || value.front() == '"') && value.back() == value.front();
+	const auto bare = quoted ? value.substr(1, value.size() - 2) : value;
+	std::string reference;
+	if (bare.starts_with(g_TextureNamePrefix))
+		reference = iRegistry.toAssetReference(bare.substr(g_TextureNamePrefix.size()));
+	else if (bare.starts_with("pat:"))
+		reference = iRegistry.toAssetReference(bare.substr(4));
+	else if (!bare.starts_with(g_GuidReferencePrefix))
+		reference = iRegistry.toAssetReference(bare);
+	if (!reference.starts_with(g_GuidReferencePrefix))
+		return {};
+	const auto quote = quoted ? std::string(1, value.front()) : std::string{};
+	return std::format("{}{}{}{}", quote, reference, quote, iValue.substr(value.size()));
+}
+
+auto rewriteReferenceFlowMap(const AssetRegistry& iRegistry, const std::string_view iEntries) -> std::string {
+	std::string out;
+	bool changed = false;
+	size_t cursor = 0;
+	while (cursor <= iEntries.size()) {
+		const auto comma = std::min(iEntries.size(), findUnquoted(iEntries, ',', cursor));
+		const auto entry = iEntries.substr(cursor, comma - cursor);
+		const auto separator = entry.find(": ");
+		std::string rewritten;
+		if (separator != std::string_view::npos) {
+			const auto key = entry.substr(0, separator);
+			if (isReferenceKey(key.substr(std::min(key.size(), key.find_first_not_of(' ')))))
+				rewritten = rewriteReferenceValue(iRegistry, entry.substr(separator + 2));
 		}
-		return changed ? out : std::string{};
-	};
+		changed |= !rewritten.empty();
+		out += rewritten.empty() ? std::string{entry} : std::format("{}{}", entry.substr(0, separator + 2), rewritten);
+		if (comma < iEntries.size())
+			out += ',';
+		cursor = comma + 1;
+	}
+	return changed ? out : std::string{};
+}
+
+auto rewriteReferenceLine(const AssetRegistry& iRegistry, const std::string_view iLine) -> std::string {
+	const auto separator = iLine.find(": ");
+	auto keyStart = iLine.find_first_not_of(' ');
+	if (keyStart != std::string_view::npos && iLine.substr(keyStart).starts_with("- "))
+		keyStart += 2;
+	const auto content = trimmedRight(iLine);
+	std::string rewritten;
+	if (keyStart < content.size() && content[keyStart] == '{' && content.ends_with('}')) {
+		if (const auto entries =
+					rewriteReferenceFlowMap(iRegistry, content.substr(keyStart + 1, content.size() - keyStart - 2));
+			!entries.empty())
+			rewritten = std::format("{}{}{}", iLine.substr(0, keyStart + 1), entries, iLine.substr(content.size() - 1));
+	} else if (separator != std::string_view::npos && keyStart != std::string_view::npos && keyStart < separator &&
+			   isReferenceKey(iLine.substr(keyStart, separator - keyStart))) {
+		if (const auto value = rewriteReferenceValue(iRegistry, iLine.substr(separator + 2)); !value.empty())
+			rewritten = std::format("{}{}", iLine.substr(0, separator + 2), value);
+	}
+	return rewritten.empty() ? std::string{iLine} : rewritten;
+}
+
+}// namespace
+
+auto AssetRegistry::rewriteReferences(const std::string_view iText) const -> std::string {
 	const auto headerEnd = std::min(iText.size(), iText.find("\n...\n"));
 	std::string out;
 	out.reserve(iText.size());
@@ -528,23 +553,7 @@ auto AssetRegistry::rewriteReferences(const std::string_view iText) const -> std
 		const auto lineEnd = std::min(headerEnd, iText.find('\n', cursor));
 		const auto line = iText.substr(cursor, lineEnd - cursor);
 		cursor = lineEnd == headerEnd ? headerEnd : lineEnd + 1;
-		const auto separator = line.find(": ");
-		auto keyStart = line.find_first_not_of(' ');
-		if (keyStart != std::string_view::npos && line.substr(keyStart).starts_with("- "))
-			keyStart += 2;
-		const auto content = trimmedRight(line);
-		std::string rewritten;
-		if (keyStart < content.size() && content[keyStart] == '{' && content.ends_with('}')) {
-			if (const auto entries = rewriteFlowMap(content.substr(keyStart + 1, content.size() - keyStart - 2));
-				!entries.empty())
-				rewritten =
-						std::format("{}{}{}", line.substr(0, keyStart + 1), entries, line.substr(content.size() - 1));
-		} else if (separator != std::string_view::npos && keyStart != std::string_view::npos && keyStart < separator &&
-				   isReferenceKey(line.substr(keyStart, separator - keyStart))) {
-			if (const auto value = rewriteValue(line.substr(separator + 2)); !value.empty())
-				rewritten = std::format("{}{}", line.substr(0, separator + 2), value);
-		}
-		out += rewritten.empty() ? std::string{line} : rewritten;
+		out += rewriteReferenceLine(*this, line);
 		if (lineEnd != headerEnd)
 			out += '\n';
 	}

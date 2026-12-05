@@ -38,10 +38,6 @@ public:
 	using VertexBuffers = std::vector<VertexBuf>;
 	using IndexBuf = shared<IndexBuffer>;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VertexArray();
 
 	/**

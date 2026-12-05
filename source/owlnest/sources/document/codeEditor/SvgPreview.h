@@ -40,10 +40,6 @@ public:
 	 */
 	SvgPreview();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~SvgPreview();
 
 	SvgPreview(const SvgPreview&) = delete;

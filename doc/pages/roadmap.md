@@ -35,51 +35,73 @@ hold.
   ([Modding and platforms](design/modding-platforms.md#modding-plugins))
 - ![To evaluate][evaluate] Linux Flatpak of a game: it needs the Flatpak toolchain and downloaded runtimes on the host,
   unlike the C++-native tar.gz, AppImage and APK, so it waits past 1.0 ([Game export](design/game-export.md#game-export-targets))
+- ![To evaluate][evaluate] Android window lifecycle: the game pauses when the system takes its window (background,
+  screen off) and resumes on the new one ([Platforms](design/modding-platforms.md#platforms-android))
+- ![To evaluate][evaluate] Gamepads on Android ([Platforms](design/modding-platforms.md#platforms-android))
 - ![To evaluate][evaluate] The exported Android game played at night on a device of the CI, as soon as one runs Android
   13 and Vulkan 1.3 (the tablet of the CI has Android 12L and Vulkan 1.1) ([Game export](design/game-export.md#game-export-smoke-tests))
 
 ## v1.0.0 -- Expected 2026-12-31
 
-**Goal:** A stable engine a third party can rely on. No new feature: 1.0.0 is a 0.9.x that held every criterion
-below, validated and proven through the hardening phase ([details](design/stable-release.md)).
+**Goal:** A stable engine a third party can rely on: the freeze of the API and of the formats, the SDK and everything
+a third party needs, on an engine whose every public module served a full cycle, validated and proven through the
+hardening phase ([stable release](design/stable-release.md)). The known technical debt is fixed first, before the
+freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, the freezes, the SDK.
 
-- ![Planned][planned] CI green everywhere: every configuration and the smoke test of every exported target
-- ![Planned][planned] Test protocols and release checklists passed
-  ([Hardening](design/stable-release.md#stable-release-hardening))
-- ![Planned][planned] Public API frozen under semantic versioning, with its deprecation policy
-- ![Planned][planned] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles, picked
-  from the sample games
-- ![Planned][planned] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
-- ![Planned][planned] Zero known crash
-- ![Planned][planned] Performance budgets held on every target platform
-- ![Planned][planned] Every game of the sample-game pool possible with the engine, built or not
-  ([Pool](design/sample-games.md#sample-games-pool))
-
-## v0.9.0 -- Expected 2026-12-15
-
-**Goal:** The 1.0 release candidate: the freeze of the API and of the formats, the SDK and everything a third party
-needs, on an engine whose every public module served a full cycle; followed by the 0.9.x hardening phase
-([stable release](design/stable-release.md)). Critical path: the freezes, the SDK.
-
-- ![Planned][planned] Public API freeze, semantic versioning and deprecation policy, ABI check in CI — release candidate
-- ![Planned][planned] Crash reporter: a local report to attach to a GitHub issue, nothing sent
-  ([Crash reporter](design/crash-reporter.md))
+- ![Planned][planned] Debt: `Scene` split, its rendering passes to the renderer-stack layers and the demo rules to the
+  game ([Debt](design/technical-debt.md#technical-debt-scene))
+- ![Planned][planned] Debt: one declaration per component, the bindings, inspector and editor aggregators split per
+  module ([Debt](design/technical-debt.md#technical-debt-components))
+- ![Planned][planned] Debt: renderer, sound and input in an injected `EngineContext`, no Vulkan notion in the public API
+  ([Debt](design/technical-debt.md#technical-debt-context))
+- ![Planned][planned] Debt: one YAML library, a fast writer, saves without a re-parse, a binary world hash
+  ([Debt](design/technical-debt.md#technical-debt-yaml))
+- ![Planned][planned] Debt: checksummed packs, versioned prefabs, links without a name fallback, one level loader
+  ([Debt](design/technical-debt.md#technical-debt-data))
+- ![Planned][planned] Debt: multi-selection and copy and paste of entities, per-component undo, every gesture a command
+  ([Debt](design/technical-debt.md#technical-debt-editor))
+- ![Planned][planned] Debt: targeted Vulkan barriers, indirect raycast draw, swapchain recreation, OpenGL count draws
+  ([Debt](design/technical-debt.md#technical-debt-rendering))
+- ![Planned][planned] Debt: flock grid, dense 2D physics, `Trigger` as a sensor, shared executor, task errors, Luau
+  state size ([Debt](design/technical-debt.md#technical-debt-simulation))
+- ![Planned][planned] Debt: pooled OpenAL sources and streamed sounds
+  ([Debt](design/technical-debt.md#technical-debt-audio))
+- ![Planned][planned] Debt: compact voxel chunks and vertices, uniform chunks meshed at once
+  ([Debt](design/technical-debt.md#technical-debt-voxel))
+- ![Planned][planned] Debt: memory tracker and `chrome` profiler replaced or fixed, profiling tools in the build image
+  ([Debt](design/technical-debt.md#technical-debt-tools))
+- ![Planned][planned] Debt: backend and editor coverage published, faster merge requests, pinned image, nightly triage,
+  CI seen from GitHub ([Debt](design/technical-debt.md#technical-debt-ci))
+- ![Planned][planned] Debt: Windows runtime DLLs through `$<TARGET_RUNTIME_DLLS>` alone
+  ([Debt](design/technical-debt.md#technical-debt-build))
+- ![Planned][planned] Debt: the prose of the help pages checked against Owl Nest
+  ([Debt](design/technical-debt.md#technical-debt-docs))
+- ![Planned][planned] Public API frozen under semantic versioning, with its deprecation policy and an ABI check in CI
 - ![Planned][planned] Versioned scene and save formats with tested migrations
 - ![Planned][planned] Project upgrade assistant: a project of an earlier version migrated after a backup
   ([Stable release](design/stable-release.md#stable-release-upgrade))
 - ![Planned][planned] Consumable SDK: OwlEngine Conan package, `find_package(OwlEngine)` with 1–2 public dependencies,
   consumer test in CI
+- ![Planned][planned] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
+  builds against each with the NDK and Emscripten; the Android archive slimmed down
+  ([Stable release](design/stable-release.md))
 - ![Planned][planned] Windows SDK compatible with MSVC (clang-cl), next to MinGW
   ([Platforms](design/modding-platforms.md#platforms-msvc))
 - ![Planned][planned] Owl Nest and the runners signed for Windows with a Certum open-source code-signing certificate
   ([Game export](design/game-export.md#game-export-signing))
-- ![To evaluate][evaluate] Sample games from the pool, picked once the features of the release are done
-  ([Pool](design/sample-games.md#sample-games-pool))
-- ![Planned][planned] Fuzzers on every file loader
-- ![Planned][planned] Performance budgets verified in CI on every target platform
+- ![Planned][planned] Crash reporter: a local report to attach to a GitHub issue, nothing sent
+  ([Crash reporter](design/crash-reporter.md))
+- ![Planned][planned] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
+- ![Planned][planned] CI green everywhere: every configuration and the smoke test of every exported target
+- ![Planned][planned] Zero known crash; fuzzers on every file loader
+- ![Planned][planned] Performance budgets verified in CI and held on every target platform
 - ![Planned][planned] Complete user documentation: tutorials, Lua and visual-scripting references
-- ![Planned][planned] Test protocols and release checklists for the hardening phase
+- ![Planned][planned] Test protocols and release checklists written for the hardening phase, then passed
   ([Hardening](design/stable-release.md#stable-release-hardening))
+- ![Planned][planned] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles, picked
+  from the sample games
+- ![Planned][planned] Every game of the sample-game pool possible with the engine, built or not
+  ([Pool](design/sample-games.md#sample-games-pool))
 
 ## v0.8.0 -- 2026-12-04
 

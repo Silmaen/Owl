@@ -135,3 +135,24 @@ def test_bundle_rewrites_pages_in_place(tmp_path: Path) -> None:
     assert m.bundle(tmp_path) == 1
     assert "```mermaid" not in (tmp_path / "page.md").read_text(encoding="utf-8")
     assert len(list((tmp_path / "images" / "mermaid").glob("*.svg"))) == 1
+
+
+def test_bundle_draws_an_error_image_for_a_diagram_it_cannot_draw(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "page.md").write_text("# T\n\n```mermaid\npie\n a: 1\n```\n", encoding="utf-8")
+    assert m.bundle(tmp_path) == 1
+    assert "```mermaid" not in (tmp_path / "page.md").read_text(encoding="utf-8")
+    (svg,) = list((tmp_path / "images" / "mermaid").glob("*.svg"))
+    ET.fromstring(svg.read_text(encoding="utf-8"))
+    assert "Diagram not drawn" in svg.read_text(encoding="utf-8")
+    assert "page.md" in capsys.readouterr().err
+
+
+def test_check_reports_the_line_of_each_broken_diagram(tmp_path: Path) -> None:
+    page = tmp_path / "page.md"
+    page.write_text("# T\n\n```mermaid\nflowchart LR\n A --> B\n```\n\n```mermaid\npie\n a: 1\n```\n", encoding="utf-8")
+    (failure,) = m.check_pages([page])
+    assert failure.path == page
+    assert failure.line == 8
+    assert m.main(["check", str(page)]) == 1

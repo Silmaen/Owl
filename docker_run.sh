@@ -20,7 +20,8 @@
 #   ./docker_run.sh --adb adb install -r output/build/android-arm64/bin/OwlGameRunner.apk
 #
 # Environment overrides:
-#   OWL_DOCKER_IMAGE  image to use (default: the CI builder image).
+#   OWL_DOCKER_IMAGE  image to use (default: the development image devel-ubuntu2604, the Android image with --adb;
+#                     the CI builds on builder-ubuntu2604).
 #   OWL_DOCKER_HOME   host directory mounted as $HOME (poetry venv, conan cache, ccache).
 #   OWL_DOCKER_MOUNTS extra host directories (space separated), mounted at the same path (e.g. a scratch dir), or
 #                     at another one as host:container (the documentation screenshots mount the repo at a neutral path).

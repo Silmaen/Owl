@@ -139,13 +139,9 @@ auto RenderGraph::beginPass(const std::string_view iName, Execute iExecute) -> u
 	return m_passCount++;
 }
 
-auto RenderGraph::compile() -> bool {
-	OWL_PROFILE_FUNCTION()
-
-	m_order.clear();
+auto RenderGraph::validatePasses() -> bool {
 	const uint32_t passCount = m_passCount;
 	const size_t targetCount = m_targetCount;
-	// The work arrays keep their capacity from frame to frame: compiling allocates nothing once warm.
 	auto& scratch = m_scratch;
 	scratch.written.assign(targetCount, 0);
 	for (const auto& pass: std::span{m_passes}.first(passCount)) {
@@ -162,8 +158,13 @@ auto RenderGraph::compile() -> bool {
 		}
 		scratch.written[pass.write.index] = 1;
 	}
+	return true;
+}
 
-	// A pass is kept when it writes a target a kept pass (or the frame) needs: walk back from the imported targets.
+void RenderGraph::markKeptPasses() {
+	const uint32_t passCount = m_passCount;
+	const size_t targetCount = m_targetCount;
+	auto& scratch = m_scratch;
 	scratch.needed.assign(targetCount, 0);
 	for (size_t i = 0; i < targetCount; ++i) scratch.needed[i] = m_targets[i].imported ? 1 : 0;
 	scratch.kept.assign(passCount, 0);
@@ -174,8 +175,12 @@ auto RenderGraph::compile() -> bool {
 		scratch.kept[index] = 1;
 		for (const uint32_t read: pass.reads) scratch.needed[read] = 1;
 	}
+}
 
-	// Dependencies: read after write, write after write, write after read; ties keep the declaration order.
+void RenderGraph::buildDependencies() {
+	const uint32_t passCount = m_passCount;
+	const size_t targetCount = m_targetCount;
+	auto& scratch = m_scratch;
 	const auto resetLists = [](std::vector<std::vector<uint32_t>>& ioLists, const size_t iCount) -> void {
 		if (ioLists.size() < iCount)
 			ioLists.resize(iCount);
@@ -208,7 +213,11 @@ auto RenderGraph::compile() -> bool {
 		scratch.readersSinceWrite[write].clear();
 		scratch.lastWriter[write] = index;
 	}
-	// Kahn's sort, the ready pass with the smallest declaration index first (a frame has a few dozen passes).
+}
+
+void RenderGraph::sortPasses() {
+	const uint32_t passCount = m_passCount;
+	auto& scratch = m_scratch;
 	auto& ready = scratch.ready;
 	ready.clear();
 	for (uint32_t index = 0; index < passCount; ++index) {
@@ -225,14 +234,56 @@ auto RenderGraph::compile() -> bool {
 				ready.push_back(next);
 		}
 	}
+}
 
-	for (auto& target: std::span{m_targets}.first(targetCount)) target.lastUse = 0;
+auto RenderGraph::compile() -> bool {
+	OWL_PROFILE_FUNCTION()
+
+	m_order.clear();
+	// The work arrays keep their capacity from frame to frame: compiling allocates nothing once warm.
+	if (!validatePasses())
+		return false;
+	// A pass is kept when it writes a target a kept pass (or the frame) needs: walk back from the imported targets.
+	markKeptPasses();
+	// Dependencies: read after write, write after write, write after read; ties keep the declaration order.
+	buildDependencies();
+	// Kahn's sort, the ready pass with the smallest declaration index first (a frame has a few dozen passes).
+	sortPasses();
+
+	for (auto& target: std::span{m_targets}.first(m_targetCount)) target.lastUse = 0;
 	for (uint32_t position = 0; position < m_order.size(); ++position) {
 		const auto& pass = m_passes[m_order[position]];
 		m_targets[pass.write.index].lastUse = position;
 		for (const uint32_t read: pass.reads) m_targets[read].lastUse = position;
 	}
 	return true;
+}
+
+void RenderGraph::runPass(const uint32_t iPosition, const math::vec2ui& iSize, const PassContext& iContext,
+						  gpu::Framebuffer*& ioBound) {
+	const auto targets = std::span{m_targets}.first(m_targetCount);
+	auto& pass = m_passes[m_order[iPosition]];
+	auto& target = m_targets[pass.write.index];
+	if (!target.imported && target.framebuffer == nullptr)
+		target.framebuffer = acquire(target.format, target.size.x() == 0 || target.size.y() == 0 ? iSize : target.size);
+	if (target.framebuffer != ioBound) {
+		if (ioBound != nullptr)
+			ioBound->unbind();
+		if (target.framebuffer != nullptr)
+			target.framebuffer->bind();
+		ioBound = target.framebuffer;
+	}
+	if (!target.imported && !target.written && target.framebuffer != nullptr)
+		clearTarget(target.format, *target.framebuffer);
+	target.written = true;
+	if (pass.execute)
+		pass.execute(iContext);
+	for (auto& used: targets) {
+		if (!used.imported && used.framebuffer != nullptr && used.lastUse == iPosition && &used != &target)
+			release(used.framebuffer);
+	}
+	if (!target.imported && target.lastUse == iPosition)
+		release(target.framebuffer);
 }
 
 void RenderGraph::execute(const math::vec2ui& iSize) {
@@ -255,31 +306,7 @@ void RenderGraph::execute(const math::vec2ui& iSize) {
 	}
 	gpu::Framebuffer* bound = imported;
 	const PassContext context{*this};
-	for (uint32_t position = 0; position < m_order.size(); ++position) {
-		auto& pass = m_passes[m_order[position]];
-		auto& target = m_targets[pass.write.index];
-		if (!target.imported && target.framebuffer == nullptr)
-			target.framebuffer =
-					acquire(target.format, target.size.x() == 0 || target.size.y() == 0 ? iSize : target.size);
-		if (target.framebuffer != bound) {
-			if (bound != nullptr)
-				bound->unbind();
-			if (target.framebuffer != nullptr)
-				target.framebuffer->bind();
-			bound = target.framebuffer;
-		}
-		if (!target.imported && !target.written && target.framebuffer != nullptr)
-			clearTarget(target.format, *target.framebuffer);
-		target.written = true;
-		if (pass.execute)
-			pass.execute(context);
-		for (auto& used: targets) {
-			if (!used.imported && used.framebuffer != nullptr && used.lastUse == position && &used != &target)
-				release(used.framebuffer);
-		}
-		if (!target.imported && target.lastUse == position)
-			release(target.framebuffer);
-	}
+	for (uint32_t position = 0; position < m_order.size(); ++position) runPass(position, iSize, context, bound);
 	if (bound != imported) {
 		if (bound != nullptr)
 			bound->unbind();

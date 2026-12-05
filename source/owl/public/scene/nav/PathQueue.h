@@ -45,10 +45,6 @@ public:
 
 	~PathQueue();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	PathQueue(const PathQueue&) = delete;
 
 	/**
@@ -57,11 +53,6 @@ public:
 	 */
 	PathQueue(PathQueue&&) noexcept;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const PathQueue&) -> PathQueue& = delete;
 
 	/**

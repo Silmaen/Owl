@@ -28,10 +28,6 @@ public:
 	/// Library of the loaded sounds.
 	using SoundLibrary = data::assets::AssetLibrary<SoundData>;
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	SoundSystem() = default;
 
 	SoundSystem(const SoundSystem&) = delete;
@@ -42,10 +38,6 @@ public:
 
 	auto operator=(SoundSystem&&) -> SoundSystem& = delete;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SoundSystem() = default;
 
 	/**

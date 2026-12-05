@@ -78,10 +78,6 @@ public:
 		uint32_t baseInstance = 0;
 	};
 
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	MeshCullingPass() = default;
 	/**
 	 * @brief
@@ -105,10 +101,6 @@ public:
 	 * @return This pass.
 	 */
 	auto operator=(MeshCullingPass&&) -> MeshCullingPass& = delete;
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~MeshCullingPass() = default;
 
 	/**

@@ -285,10 +285,6 @@ public:
 
 	auto operator=(EditorSession&&) -> EditorSession& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~EditorSession();
 
 	/**

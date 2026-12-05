@@ -32,10 +32,6 @@ public:
 
 	auto operator=(HudThemeEditor&&) -> HudThemeEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~HudThemeEditor();
 
 	/**

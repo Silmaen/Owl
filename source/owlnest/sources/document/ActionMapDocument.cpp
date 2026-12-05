@@ -770,6 +770,54 @@ void ActionMapDocument::renderActionList() {
 	}
 }
 
+void ActionMapDocument::renderActionProperties(const std::size_t iIndex, const input::ActionDefinition& iAction) {
+	if (gui::widgets::beginProperties("##action")) {
+		if (m_nameBufferOf != std::optional{iIndex} || (!ImGui::IsAnyItemActive() && m_nameBuffer != iAction.name)) {
+			m_nameBuffer = iAction.name;
+			m_nameBufferOf = iIndex;
+		}
+		gui::widgets::propertyLabel("Name", "The name scripts and systems read the action by.");
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+		ImGui::InputText("##name", &m_nameBuffer);
+		if (ImGui::IsItemDeactivatedAfterEdit() && !renameAction(iIndex, m_nameBuffer))
+			m_nameBuffer = iAction.name;
+		if (!isNameAvailable(m_nameBuffer, iIndex))
+			ImGui::TextColored(ImVec4{0.9f, 0.4f, 0.3f, 1.f}, "Taken or empty: not applied.");
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::propertyLabel("Kind", "Button: on or off. Axis: one value in [-1, 1]. Vector: two values in "
+											"the unit disc.");
+		if (gui::widgets::beginCombo("##kind", kindLabel(iAction.kind))) {
+			for (const auto kind: {input::ActionKind::Button, input::ActionKind::Axis, input::ActionKind::Vector}) {
+				if (ImGui::Selectable(kindLabel(kind), iAction.kind == kind))
+					std::ignore = setActionKind(iIndex, kind);
+			}
+			ImGui::EndCombo();
+		}
+		std::ignore = gui::widgets::propertyReset(false);
+		gui::widgets::endProperties();
+	}
+}
+
+void ActionMapDocument::renderBindings(const std::size_t iIndex) {
+	for (std::size_t i = 0; i < m_map.getActions()[iIndex].bindings.size(); ++i) {
+		const auto before = m_map.getActions()[iIndex].bindings.size();
+		renderBinding(iIndex, i);
+		if (m_map.getActions()[iIndex].bindings.size() != before)
+			break;
+	}
+	const bool capturingNew = isCapturing() && !m_captureReplaced;
+	if (capturingNew)
+		ImGui::TextColored(ImVec4{0.95f, 0.8f, 0.3f, 1.f},
+						   "Press a key, a mouse button or a gamepad input... (Esc cancels)");
+	else if (gui::widgets::button("##captureNew", {.glyph = gui::icon::keyboard,
+												   .label = "Add by pressing an input",
+												   .tooltip = "Capture the next key, mouse button or gamepad input"}))
+		startCapture(iIndex, std::nullopt, input::Input::readState());
+	ImGui::SameLine();
+	if (gui::widgets::button("##addEmpty", {.glyph = gui::icon::plus, .label = "Add binding"}))
+		std::ignore = addBinding(iIndex, input::ActionBinding{});
+}
+
 void ActionMapDocument::renderActionDetails() {
 	const auto selected = selectedAction();
 	if (!selected) {
@@ -779,31 +827,7 @@ void ActionMapDocument::renderActionDetails() {
 	const auto index = *selected;
 	const auto action = m_map.getActions()[index];
 	if (gui::widgets::sectionHeader("Action", gui::icon::gamepad2, false).open) {
-		if (gui::widgets::beginProperties("##action")) {
-			if (m_nameBufferOf != std::optional{index} || (!ImGui::IsAnyItemActive() && m_nameBuffer != action.name)) {
-				m_nameBuffer = action.name;
-				m_nameBufferOf = index;
-			}
-			gui::widgets::propertyLabel("Name", "The name scripts and systems read the action by.");
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-			ImGui::InputText("##name", &m_nameBuffer);
-			if (ImGui::IsItemDeactivatedAfterEdit() && !renameAction(index, m_nameBuffer))
-				m_nameBuffer = action.name;
-			if (!isNameAvailable(m_nameBuffer, index))
-				ImGui::TextColored(ImVec4{0.9f, 0.4f, 0.3f, 1.f}, "Taken or empty: not applied.");
-			std::ignore = gui::widgets::propertyReset(false);
-			gui::widgets::propertyLabel("Kind", "Button: on or off. Axis: one value in [-1, 1]. Vector: two values in "
-												"the unit disc.");
-			if (gui::widgets::beginCombo("##kind", kindLabel(action.kind))) {
-				for (const auto kind: {input::ActionKind::Button, input::ActionKind::Axis, input::ActionKind::Vector}) {
-					if (ImGui::Selectable(kindLabel(kind), action.kind == kind))
-						std::ignore = setActionKind(index, kind);
-				}
-				ImGui::EndCombo();
-			}
-			std::ignore = gui::widgets::propertyReset(false);
-			gui::widgets::endProperties();
-		}
+		renderActionProperties(index, action);
 		gui::widgets::endSection();
 	}
 	if (gui::widgets::sectionHeader("Live reading", gui::icon::gauge, false).open) {
@@ -811,24 +835,7 @@ void ActionMapDocument::renderActionDetails() {
 		gui::widgets::endSection();
 	}
 	if (gui::widgets::sectionHeader("Bindings", gui::icon::keyboard, false).open) {
-		for (std::size_t i = 0; i < m_map.getActions()[index].bindings.size(); ++i) {
-			const auto before = m_map.getActions()[index].bindings.size();
-			renderBinding(index, i);
-			if (m_map.getActions()[index].bindings.size() != before)
-				break;
-		}
-		const bool capturingNew = isCapturing() && !m_captureReplaced;
-		if (capturingNew)
-			ImGui::TextColored(ImVec4{0.95f, 0.8f, 0.3f, 1.f},
-							   "Press a key, a mouse button or a gamepad input... (Esc cancels)");
-		else if (gui::widgets::button("##captureNew",
-									  {.glyph = gui::icon::keyboard,
-									   .label = "Add by pressing an input",
-									   .tooltip = "Capture the next key, mouse button or gamepad input"}))
-			startCapture(index, std::nullopt, input::Input::readState());
-		ImGui::SameLine();
-		if (gui::widgets::button("##addEmpty", {.glyph = gui::icon::plus, .label = "Add binding"}))
-			std::ignore = addBinding(index, input::ActionBinding{});
+		renderBindings(index);
 		gui::widgets::endSection();
 	}
 }

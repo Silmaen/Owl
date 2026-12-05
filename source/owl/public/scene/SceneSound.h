@@ -30,22 +30,10 @@ public:
 	 */
 	SceneSound();
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~SceneSound() = default;
 
-	/**
-	 * @brief
-	 *  Default copy constructor.
-	 */
 	SceneSound(const SceneSound&) = default;
 
-	/**
-	 * @brief
-	 *  Default move constructor.
-	 */
 	SceneSound(SceneSound&&) = default;
 
 	/**

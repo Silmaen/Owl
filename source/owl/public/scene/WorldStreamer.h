@@ -83,10 +83,6 @@ public:
 	 */
 	WorldStreamer();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~WorldStreamer();
 
 	/**

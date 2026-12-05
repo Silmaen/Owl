@@ -72,10 +72,6 @@ public:
 	 */
 	ImageDocument();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ImageDocument() override;
 
 	/**

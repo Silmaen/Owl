@@ -22,42 +22,16 @@ class CommandRegistry;
  */
 class SequenceEditor {
 public:
-	/**
-	 * @brief
-	 *  Default constructor.
-	 */
 	SequenceEditor() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	SequenceEditor(const SequenceEditor&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	SequenceEditor(SequenceEditor&&) = default;
 
-	/**
-	 * @brief
-	 *  Copy assignment.
-	 * @return This editor.
-	 */
 	auto operator=(const SequenceEditor&) -> SequenceEditor& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment.
-	 * @return This editor.
-	 */
 	auto operator=(SequenceEditor&&) -> SequenceEditor& = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~SequenceEditor();
 
 	/**

@@ -1790,6 +1790,12 @@ public:
 	[[nodiscard]] static auto hasDepthTested2DLayer() -> bool;
 
 private:
+	/// Per-frame state and draw steps of `render2D`, defined with it.
+	struct Render2DContext;
+
+	/// Candidates and passes of `recordReflectionProbePasses`, defined with it.
+	struct ProbePassRecorder;
+
 	/**
 	 * @brief
 	 *  Draw the 2D entities routed to the 2D layer being drawn: sprites, animated sprites, circles, texts and raycast

@@ -51,10 +51,6 @@ public:
 	 */
 	RendererParticles() = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~RendererParticles() = default;
 
 	/**

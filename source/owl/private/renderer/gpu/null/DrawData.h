@@ -30,10 +30,6 @@ public:
 
 	DrawData() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~DrawData() override;
 
 	/**

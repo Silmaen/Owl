@@ -89,10 +89,6 @@ public:
 
 	Document() = default;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~Document();
 
 	/**

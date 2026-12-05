@@ -307,6 +307,85 @@ auto renderParticlesOverrides(YAML::Node& ioOverrides) -> bool {
 	return changed;
 }
 
+
+auto render2DOverrides(YAML::Node& ioOverrides) -> bool {
+	bool changed = false;
+	const std::string space =
+			ioOverrides["Space"] ? ioOverrides["Space"].as<std::string>("World") : std::string{"World"};
+	gui::widgets::propertyLabel("Space", "World draws with the scene camera, Screen in viewport pixels.");
+	if (gui::widgets::beginCombo("##space", space.c_str())) {
+		for (const auto* candidate: {"World", "Screen"}) {
+			const bool selected = (space == candidate);
+			if (ImGui::Selectable(candidate, selected) && !selected) {
+				ioOverrides["Space"] = std::string{candidate};
+				changed = true;
+			}
+			if (selected)
+				ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndCombo();
+	}
+	std::ignore = gui::widgets::propertyReset(false);
+	float referenceHeight = ioOverrides["ReferenceHeight"] ? ioOverrides["ReferenceHeight"].as<float>(0.f) : 0.f;
+	if (gui::widgets::propertyFloat("Reference Height", referenceHeight, 0.f, 1.f,
+									referenceHeight <= 0.f ? "pixels" : "%.0f units",
+									"Screen space: height of the screen in units, so the overlay scales with the "
+									"resolution (720 for a 1280x720 layout); 0 keeps one unit per pixel.")) {
+		ioOverrides["ReferenceHeight"] = std::clamp(referenceHeight, 0.f, 16384.f);
+		changed = true;
+	}
+	const std::string billboard =
+			ioOverrides["Billboard"] ? ioOverrides["Billboard"].as<std::string>("None") : std::string{"None"};
+	gui::widgets::propertyLabel("Billboard",
+								"World space in a 3D scene: Upright turns the sprites around the world Y axis to "
+								"the camera, Full lays them in the screen plane; their 2D lights then sit on the "
+								"ground plane (x, z).");
+	if (gui::widgets::beginCombo("##billboard", billboard.c_str())) {
+		for (const auto* candidate: {"None", "Upright", "Full"}) {
+			const bool selected = (billboard == candidate);
+			if (ImGui::Selectable(candidate, selected) && !selected) {
+				ioOverrides["Billboard"] = std::string{candidate};
+				changed = true;
+			}
+			if (selected)
+				ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndCombo();
+	}
+	std::ignore = gui::widgets::propertyReset(false);
+	bool depthTest = ioOverrides["DepthTest"] ? ioOverrides["DepthTest"].as<bool>(false) : false;
+	if (gui::widgets::propertyBool("Depth Test", depthTest, false,
+								   "Hide the sprites behind the meshes and voxels drawn by the layers before this "
+								   "one, and draw them back to front.")) {
+		ioOverrides["DepthTest"] = depthTest;
+		changed = true;
+	}
+	return changed;
+}
+
+auto renderMeshOverrides(YAML::Node& ioOverrides) -> bool {
+	bool changed = false;
+	const renderer::MeshLayerConfig defaults;
+	bool occlusion = ioOverrides["OcclusionCulling"] ? ioOverrides["OcclusionCulling"].as<bool>(false) : false;
+	if (gui::widgets::propertyBool("Occlusion Culling", occlusion, defaults.occlusionCulling,
+								   "Skip the opaque meshes hidden behind others: a depth of the meshes and voxel "
+								   "worlds is drawn first, then each mesh is tested against it on the GPU.")) {
+		ioOverrides["OcclusionCulling"] = occlusion;
+		changed = true;
+	}
+	float scale =
+			ioOverrides["OcclusionScale"] ? ioOverrides["OcclusionScale"].as<float>(1.f) : defaults.occlusionScale;
+	if (gui::widgets::propertyFloat("Occluder Resolution", scale, defaults.occlusionScale, 0.01f, "%.2f x frame",
+									"Resolution of the occluder depth: 1 is exact, lower is cheaper but a mesh "
+									"seen through a gap narrower than a texel may be skipped.")) {
+		ioOverrides["OcclusionScale"] = std::clamp(scale, 0.125f, 1.f);
+		changed = true;
+	}
+	changed |= renderLightingOverrides<renderer::MeshLayerConfig>(ioOverrides);
+	changed |= renderPixelArtOverrides(ioOverrides);
+	return changed;
+}
+
 }// namespace
 
 auto SceneSettings::renderLayerOverridesEditor(const std::string& iTypeKey, YAML::Node& ioOverrides) -> bool {
@@ -321,77 +400,11 @@ auto SceneSettings::renderLayerOverridesEditor(const std::string& iTypeKey, YAML
 	if (!gui::widgets::beginProperties("##overrides"))
 		return false;
 	if (iTypeKey == "Renderer2D") {
-		const std::string space =
-				ioOverrides["Space"] ? ioOverrides["Space"].as<std::string>("World") : std::string{"World"};
-		gui::widgets::propertyLabel("Space", "World draws with the scene camera, Screen in viewport pixels.");
-		if (gui::widgets::beginCombo("##space", space.c_str())) {
-			for (const auto* candidate: {"World", "Screen"}) {
-				const bool selected = (space == candidate);
-				if (ImGui::Selectable(candidate, selected) && !selected) {
-					ioOverrides["Space"] = std::string{candidate};
-					changed = true;
-				}
-				if (selected)
-					ImGui::SetItemDefaultFocus();
-			}
-			ImGui::EndCombo();
-		}
-		std::ignore = gui::widgets::propertyReset(false);
-		float referenceHeight = ioOverrides["ReferenceHeight"] ? ioOverrides["ReferenceHeight"].as<float>(0.f) : 0.f;
-		if (gui::widgets::propertyFloat("Reference Height", referenceHeight, 0.f, 1.f,
-										referenceHeight <= 0.f ? "pixels" : "%.0f units",
-										"Screen space: height of the screen in units, so the overlay scales with the "
-										"resolution (720 for a 1280x720 layout); 0 keeps one unit per pixel.")) {
-			ioOverrides["ReferenceHeight"] = std::clamp(referenceHeight, 0.f, 16384.f);
-			changed = true;
-		}
-		const std::string billboard =
-				ioOverrides["Billboard"] ? ioOverrides["Billboard"].as<std::string>("None") : std::string{"None"};
-		gui::widgets::propertyLabel("Billboard",
-									"World space in a 3D scene: Upright turns the sprites around the world Y axis to "
-									"the camera, Full lays them in the screen plane; their 2D lights then sit on the "
-									"ground plane (x, z).");
-		if (gui::widgets::beginCombo("##billboard", billboard.c_str())) {
-			for (const auto* candidate: {"None", "Upright", "Full"}) {
-				const bool selected = (billboard == candidate);
-				if (ImGui::Selectable(candidate, selected) && !selected) {
-					ioOverrides["Billboard"] = std::string{candidate};
-					changed = true;
-				}
-				if (selected)
-					ImGui::SetItemDefaultFocus();
-			}
-			ImGui::EndCombo();
-		}
-		std::ignore = gui::widgets::propertyReset(false);
-		bool depthTest = ioOverrides["DepthTest"] ? ioOverrides["DepthTest"].as<bool>(false) : false;
-		if (gui::widgets::propertyBool("Depth Test", depthTest, false,
-									   "Hide the sprites behind the meshes and voxels drawn by the layers before this "
-									   "one, and draw them back to front.")) {
-			ioOverrides["DepthTest"] = depthTest;
-			changed = true;
-		}
+		changed = render2DOverrides(ioOverrides);
 	} else if (iTypeKey == "RendererIsometric") {
 		changed = renderIsometricOverrides(ioOverrides);
 	} else if (iTypeKey == "RendererMesh") {
-		const renderer::MeshLayerConfig defaults;
-		bool occlusion = ioOverrides["OcclusionCulling"] ? ioOverrides["OcclusionCulling"].as<bool>(false) : false;
-		if (gui::widgets::propertyBool("Occlusion Culling", occlusion, defaults.occlusionCulling,
-									   "Skip the opaque meshes hidden behind others: a depth of the meshes and voxel "
-									   "worlds is drawn first, then each mesh is tested against it on the GPU.")) {
-			ioOverrides["OcclusionCulling"] = occlusion;
-			changed = true;
-		}
-		float scale =
-				ioOverrides["OcclusionScale"] ? ioOverrides["OcclusionScale"].as<float>(1.f) : defaults.occlusionScale;
-		if (gui::widgets::propertyFloat("Occluder Resolution", scale, defaults.occlusionScale, 0.01f, "%.2f x frame",
-										"Resolution of the occluder depth: 1 is exact, lower is cheaper but a mesh "
-										"seen through a gap narrower than a texel may be skipped.")) {
-			ioOverrides["OcclusionScale"] = std::clamp(scale, 0.125f, 1.f);
-			changed = true;
-		}
-		changed |= renderLightingOverrides<renderer::MeshLayerConfig>(ioOverrides);
-		changed |= renderPixelArtOverrides(ioOverrides);
+		changed = renderMeshOverrides(ioOverrides);
 	} else if (iTypeKey == "RendererVoxel") {
 		changed = renderLightingOverrides<renderer::VoxelConfig>(ioOverrides);
 	} else if (iTypeKey == "RendererParticles") {
@@ -660,15 +673,10 @@ auto cellVector(const std::array<int32_t, 3>& iCell) -> math::vec3 {
 	return {static_cast<float>(iCell[0]), static_cast<float>(iCell[1]), static_cast<float>(iCell[2])};
 }
 
-}// namespace
 
-void SceneSettings::renderWorldPartitionSection() {
-	if (m_scene->getDocumentKind() != scene::DocumentKind::Scene)
-		return;
-	if (!gui::widgets::sectionHeader("World Partition", gui::icon::grid3x3, false).open)
-		return;
+auto worldPartitionArgs(const scene::WorldPartitionSettings& iSettings) -> commands::CommandArgs {
 	const scene::WorldPartitionSettings defaults;
-	const auto& settings = m_scene->getWorldPartitionSettings();
+	const auto& settings = iSettings;
 	bool enabled = settings.enabled;
 	auto cellSize = static_cast<float>(settings.cellSize);
 	auto load = static_cast<float>(settings.loadRadius);
@@ -690,13 +698,15 @@ void SceneSettings::renderWorldPartitionSection() {
 			args.set("unload_radius", std::max(static_cast<double>(unload), 0.0));
 		gui::widgets::endProperties();
 	}
-	if (!args.getValues().empty())
-		std::ignore = runCommand("scene.set_world_partition", args);
-	std::erase_if(m_selectedCells,
-				  [&](const math::vec3i& iCell) -> bool { return settings.findCell(iCell) == nullptr; });
-	const bool streamed = m_scene->hasWorldStreamer();
-	std::optional<std::pair<math::vec3i, std::string>> changedScene;
-	std::optional<math::vec3i> removed;
+	return args;
+}
+
+void renderWorldCellTable(scene::Scene& ioScene, const scene::WorldPartitionSettings& iSettings,
+						  std::vector<math::vec3i>& ioSelectedCells,
+						  std::optional<std::pair<math::vec3i, std::string>>& oChangedScene,
+						  std::optional<math::vec3i>& oRemoved) {
+	const auto& settings = iSettings;
+	const bool streamed = ioScene.hasWorldStreamer();
 	constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
 										   ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY;
 	const float height =
@@ -712,24 +722,24 @@ void SceneSettings::renderWorldPartitionSection() {
 			ImGui::PushID(std::format("{} {} {}", cell.coords.x(), cell.coords.y(), cell.coords.z()).c_str());
 			ImGui::TableNextRow();
 			ImGui::TableNextColumn();
-			const auto selected = std::ranges::find(m_selectedCells, cell.coords);
-			const bool isSelected = selected != m_selectedCells.end();
+			const auto selected = std::ranges::find(ioSelectedCells, cell.coords);
+			const bool isSelected = selected != ioSelectedCells.end();
 			const auto label = std::format("{} {} {}", cell.coords.x(), cell.coords.y(), cell.coords.z());
 			if (ImGui::Selectable(label.c_str(), isSelected,
 								  ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
 				if (!ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift)
-					m_selectedCells.clear();
+					ioSelectedCells.clear();
 				if (isSelected && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift))
-					std::erase(m_selectedCells, cell.coords);
+					std::erase(ioSelectedCells, cell.coords);
 				else
-					m_selectedCells.push_back(cell.coords);
+					ioSelectedCells.push_back(cell.coords);
 			}
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted(cell.scene.c_str());
 			if (std::filesystem::path dropped; gui::widgets::assetDropTarget(gui::widgets::AssetKind::Scene, dropped))
-				changedScene = std::pair{cell.coords, dropped.generic_string()};
+				oChangedScene = std::pair{cell.coords, dropped.generic_string()};
 			ImGui::TableNextColumn();
-			ImGui::TextDisabled("%s", streamed ? stateLabel(m_scene->getWorldStreamer().getState(cell.coords)) : "-");
+			ImGui::TextDisabled("%s", streamed ? stateLabel(ioScene.getWorldStreamer().getState(cell.coords)) : "-");
 			ImGui::TableNextColumn();
 			if (gui::widgets::iconButton("##open", {.glyph = gui::icon::externalLink,
 													.tooltip = "Open",
@@ -737,11 +747,29 @@ void SceneSettings::renderWorldPartitionSection() {
 				std::ignore = gui::component::openAsset(cell.scene);
 			ImGui::SameLine();
 			if (gui::widgets::iconButton("##remove", {.glyph = gui::icon::trash2, .tooltip = "Remove the cell"}))
-				removed = cell.coords;
+				oRemoved = cell.coords;
 			ImGui::PopID();
 		}
 		ImGui::EndTable();
 	}
+}
+
+}// namespace
+
+void SceneSettings::renderWorldPartitionSection() {
+	if (m_scene->getDocumentKind() != scene::DocumentKind::Scene)
+		return;
+	if (!gui::widgets::sectionHeader("World Partition", gui::icon::grid3x3, false).open)
+		return;
+	const auto& settings = m_scene->getWorldPartitionSettings();
+	const auto args = worldPartitionArgs(settings);
+	if (!args.getValues().empty())
+		std::ignore = runCommand("scene.set_world_partition", args);
+	std::erase_if(m_selectedCells,
+				  [&](const math::vec3i& iCell) -> bool { return settings.findCell(iCell) == nullptr; });
+	std::optional<std::pair<math::vec3i, std::string>> changedScene;
+	std::optional<math::vec3i> removed;
+	renderWorldCellTable(*m_scene, settings, m_selectedCells, changedScene, removed);
 	if (changedScene)
 		std::ignore = runCommand(
 				"scene.set_world_cell_scene",

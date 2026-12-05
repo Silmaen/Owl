@@ -244,10 +244,6 @@ public:
 	 */
 	VisualScriptCanvas();
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~VisualScriptCanvas();
 
 	/**
@@ -417,6 +413,21 @@ private:
 	 * @param[in] iMouse Canvas position of the mouse.
 	 */
 	void releaseLeft(Frame& ioFrame, const std::array<float, 2>& iMouse);
+
+	/**
+	 * @brief
+	 *  End of a node move: the edit moving the selection and the grabbed group, or a plain click selecting the node.
+	 * @param[in,out] ioFrame The frame.
+	 */
+	void releaseMove(Frame& ioFrame);
+
+	/**
+	 * @brief
+	 *  End of a rubber-band selection: add the nodes inside the rectangle to the selection.
+	 * @param[in] iFrame The frame.
+	 * @param[in] iMouse Canvas position of the mouse.
+	 */
+	void releaseSelect(const Frame& iFrame, const std::array<float, 2>& iMouse);
 
 	/**
 	 * @brief

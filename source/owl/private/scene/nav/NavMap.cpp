@@ -90,6 +90,33 @@ constexpr auto entersOfConnections(const uint8_t iConnections) -> uint8_t {
 	return enters;
 }
 
+auto readCellRise(const TilemapAsset& iAsset, const NavProfile& iProfile, const uint32_t iX, const uint32_t iY,
+				  int32_t& oRiseX, int32_t& oRiseY) -> bool {
+	if (!iProfile.allowSteep && terrain::isSteepSlope(iAsset.getCellSlope(iX, iY)))
+		return false;
+	const auto corners = iAsset.getCellCorners(iX, iY);
+	oRiseX = (corners[1] + corners[2]) - (corners[0] + corners[3]);
+	oRiseY = (corners[3] + corners[2]) - (corners[0] + corners[1]);
+	return true;
+}
+
+void applyCellOverride(const NavProfile& iProfile, const std::unordered_map<uint64_t, size_t>& iOverrideOfCell,
+					   const uint32_t iX, const uint32_t iY, uint8_t& ioExits, uint8_t& ioEnters, float& ioCost) {
+	if (iOverrideOfCell.empty())
+		return;
+	const auto entry = iOverrideOfCell.find(cellKey(iX, iY));
+	if (entry == iOverrideOfCell.end())
+		return;
+	const auto& exception = iProfile.overrides[entry->second];
+	ioExits = static_cast<uint8_t>(ioExits & ~exception.noExit);
+	for (const auto side: directions) {
+		if ((exception.noEnter & directionBit(side)) != 0)
+			ioEnters = static_cast<uint8_t>(ioEnters & ~directionBit(opposite(side)));
+	}
+	if (exception.cost > 0.f)
+		ioCost = exception.cost;
+}
+
 }// namespace
 
 NavMap::NavMap() = default;
@@ -277,13 +304,8 @@ void NavMap::rebuildChunk(const TilemapAsset& iAsset, const uint32_t iChunkX, co
 			const auto& rule = *found;
 			int32_t riseX = 0;
 			int32_t riseY = 0;
-			if (heights) {
-				if (!m_profile.allowSteep && terrain::isSteepSlope(iAsset.getCellSlope(x, y)))
-					continue;
-				const auto corners = iAsset.getCellCorners(x, y);
-				riseX = (corners[1] + corners[2]) - (corners[0] + corners[3]);
-				riseY = (corners[3] + corners[2]) - (corners[0] + corners[1]);
-			}
+			if (heights && !readCellRise(iAsset, m_profile, x, y, riseX, riseY))
+				continue;
 			uint8_t slopeOk = allDirections;
 			if (std::abs(riseX) > riseLimit)
 				slopeOk = static_cast<uint8_t>(slopeOk &
@@ -296,18 +318,7 @@ void NavMap::rebuildChunk(const TilemapAsset& iAsset, const uint32_t iChunkX, co
 			auto exits = static_cast<uint8_t>(rule.exits & slopeOk & allDirections);
 			auto enters = static_cast<uint8_t>(rule.enters & slopeOk & allDirections);
 			float cost = rule.cost;
-			if (!m_overrideOfCell.empty()) {
-				if (const auto entry = m_overrideOfCell.find(cellKey(x, y)); entry != m_overrideOfCell.end()) {
-					const auto& exception = m_profile.overrides[entry->second];
-					exits = static_cast<uint8_t>(exits & ~exception.noExit);
-					for (const auto side: directions) {
-						if ((exception.noEnter & directionBit(side)) != 0)
-							enters = static_cast<uint8_t>(enters & ~directionBit(opposite(side)));
-					}
-					if (exception.cost > 0.f)
-						cost = exception.cost;
-				}
-			}
+			applyCellOverride(m_profile, m_overrideOfCell, x, y, exits, enters, cost);
 			built->cost[local] = toCostUnits(cost);
 			built->exits[local] = exits;
 			built->enters[local] = enters;

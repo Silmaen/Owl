@@ -30,38 +30,14 @@ public:
 	 */
 	TriangleNormals();
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 * @param[in] iDataToCopy Source data to copy.
-	 */
 	TriangleNormals(const TriangleNormals& iDataToCopy) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	TriangleNormals(TriangleNormals&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~TriangleNormals() override;
 
-	/**
-	 * @brief
-	 *  Copy assignment operator.
-	 * @param[in] iDataToCopy Source data to copy.
-	 * @return A reference to this object.
-	 */
 	auto operator=(const TriangleNormals& iDataToCopy) -> TriangleNormals& = default;
 
-	/**
-	 * @brief
-	 *  Move assignment operator.
-	 * @return A reference to this object.
-	 */
 	auto operator=(TriangleNormals&&) noexcept -> TriangleNormals& = default;
 
 	/**

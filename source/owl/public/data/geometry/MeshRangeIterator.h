@@ -92,29 +92,12 @@ public:
 		: m_components(std::make_optional<std::tuple<Components...>>(std::forward<Components2>(iComponents)...)),
 		  m_cursor(iMesh, iPointIndex, *m_components) {}
 
-	/**
-	 * @brief
-	 *  Default destructor.
-	 */
 	~MeshRangeIterator() = default;
 
-	/**
-	 * @brief
-	 *  Copy constructor.
-	 */
 	MeshRangeIterator(const MeshRangeIterator&) = default;
 
-	/**
-	 * @brief
-	 *  Move constructor.
-	 */
 	MeshRangeIterator(MeshRangeIterator&&) noexcept = default;
 
-	/**
-	 * @brief
-	 *  Assignment operator.
-	 * @return The iterator copied.
-	 */
 	auto operator=(const MeshRangeIterator&) -> MeshRangeIterator& = default;
 
 	/**

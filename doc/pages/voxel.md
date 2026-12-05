@@ -246,8 +246,7 @@ Two camera components drive a voxel world in Play (both saved and editable in th
 ### Asynchronous Meshing
 
 Meshing a surface chunk costs about 350 µs (a frame meshing every new chunk spiked to 9-14 ms): the main thread only
-captures, uploads and draws, under 0.6 ms per frame while terrain streams in (`test/bench/` group `voxel/streaming`,
-`doc/audit/20-mesures.md` §3.10):
+captures, uploads and draws, under 0.6 ms per frame while terrain streams in (`test/bench/` group `voxel/streaming`):
 
 ```mermaid
 sequenceDiagram

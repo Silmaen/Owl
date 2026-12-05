@@ -50,10 +50,6 @@ public:
 	 */
 	ScenarioWatchdog(clock::duration iLimit, size_t iStepCount, clock::time_point iStart);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~ScenarioWatchdog() = default;
 
 	/**

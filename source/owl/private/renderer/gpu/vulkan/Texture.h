@@ -62,10 +62,6 @@ public:
 	 */
 	void setBorrowed(VkImageView iView, VkSampler iSampler, const math::vec2ui& iSize);
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	~Texture2D() override;
 
 	/**

@@ -27,10 +27,6 @@ public:
 
 	auto operator=(GraphContext&&) -> GraphContext& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor.
-	 */
 	virtual ~GraphContext();
 
 	/**

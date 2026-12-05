@@ -233,6 +233,71 @@ auto toTitleCase(const std::string_view iName) -> std::string {
 	return label;
 }
 
+struct AtlasView {
+	ImVec2 canvasOrigin;
+	ImVec2 canvasSize;
+	ImVec2 atlasTopLeft;
+	ImVec2 atlasBottomRight;
+	float cellW;
+	float cellH;
+	bool hasTexture;
+};
+
+struct AtlasSelection {
+	const std::vector<uint32_t>& selected;
+	int32_t inspected;
+	std::optional<uint32_t> dragFrom;
+	std::optional<uint32_t> hovered;
+};
+
+// Draw the atlas, its grid, the collidable cells, the selection and the hovered cell.
+void drawAtlas(const scene::Tileset& iTileset, const AtlasView& iView, const AtlasSelection& iSelection) {
+	auto* drawList = ImGui::GetWindowDrawList();
+	const auto& [canvasOrigin, canvasSize, atlasTopLeft, atlasBottomRight, cellW, cellH, hasTexture] = iView;
+	drawList->PushClipRect(canvasOrigin, ImVec2{canvasOrigin.x + canvasSize.x, canvasOrigin.y + canvasSize.y}, true);
+	drawList->AddRectFilled(atlasTopLeft, atlasBottomRight, IM_COL32(40, 40, 50, 255));
+	if (hasTexture)
+		drawList->AddImage(static_cast<ImTextureID>(iTileset.texture->getRendererId()), atlasTopLeft, atlasBottomRight,
+						   {0.f, 1.f}, {1.f, 0.f});
+	const ImU32 gridColor = IM_COL32(120, 120, 140, 160);
+	for (uint32_t c = 0; c <= iTileset.columns; ++c) {
+		const float x = atlasTopLeft.x + static_cast<float>(c) * cellW;
+		drawList->AddLine({x, atlasTopLeft.y}, {x, atlasBottomRight.y}, gridColor);
+	}
+	for (uint32_t r = 0; r <= iTileset.rows; ++r) {
+		const float y = atlasTopLeft.y + static_cast<float>(r) * cellH;
+		drawList->AddLine({atlasTopLeft.x, y}, {atlasBottomRight.x, y}, gridColor);
+	}
+	const auto cellRect = [&](const uint32_t iIndex) -> std::pair<ImVec2, ImVec2> {
+		const uint32_t column = iIndex % iTileset.columns;
+		const uint32_t row = iIndex / iTileset.columns;
+		const ImVec2 min{atlasTopLeft.x + static_cast<float>(column) * cellW,
+						 atlasTopLeft.y + static_cast<float>(row) * cellH};
+		return {min, ImVec2{min.x + cellW, min.y + cellH}};
+	};
+	for (uint32_t idx = 0; idx < std::min<uint32_t>(iTileset.tileCount(), static_cast<uint32_t>(iTileset.tiles.size()));
+		 ++idx) {
+		if (iTileset.tiles[idx].collidable) {
+			const auto [min, max] = cellRect(idx);
+			drawList->AddRectFilled(min, max, IM_COL32(255, 90, 90, 60));
+		}
+	}
+	for (const auto idx: iSelection.selected) {
+		const auto [min, max] = cellRect(idx);
+		drawList->AddRectFilled(min, max, IM_COL32(255, 195, 38, 40));
+		drawList->AddRect(min, max, IM_COL32(255, 195, 38, 255), 0.f,
+						  static_cast<int32_t>(idx) == iSelection.inspected ? 3.f : 1.5f);
+	}
+	if (iSelection.hovered) {
+		const auto [min, max] = cellRect(*iSelection.hovered);
+		drawList->AddRect(min, max, IM_COL32(150, 220, 255, 200), 0.f, 1.5f);
+		if (iSelection.dragFrom && ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
+			*iSelection.hovered != *iSelection.dragFrom)
+			drawList->AddRectFilled(min, max, IM_COL32(150, 220, 255, 60));
+	}
+	drawList->PopClipRect();
+}
+
 }// namespace
 
 TilesetDocument::TilesetDocument() = default;
@@ -704,6 +769,65 @@ void TilesetDocument::renderHierarchyPanel() {
 		renderSlopeSection();
 }
 
+void TilesetDocument::renderSlopeSet(const size_t iIndex, std::optional<size_t>& ioErase) {
+	const int lastTile = static_cast<int>(m_tileset.tileCount()) - 1;
+	ImGui::PushID(static_cast<int>(iIndex));
+	const auto& set = m_tileset.slopeSets[iIndex];
+	const auto label = std::format("Terrain {}", set.id);
+	const auto* flat = set.id >= 0 && std::cmp_less(set.id, m_tileset.tiles.size())
+							   ? &m_tileset.tiles[static_cast<size_t>(set.id)].name
+							   : nullptr;
+	const auto row = gui::widgets::treeRow("##set", {.label = label.c_str(),
+													 .iconName = "comp_voxel_world",
+													 .trailing = flat != nullptr ? flat->c_str() : nullptr,
+													 .hasChildren = true});
+	if (ImGui::BeginPopupContextItem("##setMenu")) {
+		gui::widgets::menuHeader(label.c_str(), "Terrain");
+		if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Delete Terrain", .danger = true}))
+			ioErase = iIndex;
+		ImGui::EndPopup();
+	}
+	if (row.open) {
+		if (gui::widgets::beginProperties("##slopeSet")) {
+			int id = set.id;
+			if (gui::widgets::propertyInt("Id", id, 0, 0, scene::component::g_MaxTileIndex, "%d",
+										  "Terrain or overlay id stored in the cells."))
+				pushTilesetEdit(m_tileset, m_undoManager, "Set slope table id",
+								[this, iIndex, id]() -> void { m_tileset.slopeSets[iIndex].id = id; });
+			gui::widgets::endProperties();
+		}
+		if (gui::widgets::subHeader("Slope Tiles", true) && gui::widgets::beginProperties("##slopeTiles")) {
+			for (uint8_t slope = 0; slope < scene::terrain::slopeCount; ++slope) {
+				const auto name = toTitleCase(scene::terrain::getSlopeName(slope));
+				int tile = set.tiles[slope];
+				if (gui::widgets::propertyInt(name.c_str(), tile, -1, -1, lastTile, "%d",
+											  "Tile index on this slope (-1: the flat tile)."))
+					pushTilesetEdit(m_tileset, m_undoManager, "Set slope tile", [this, iIndex, slope, tile]() -> void {
+						m_tileset.slopeSets[iIndex].tiles[slope] = tile;
+					});
+			}
+			gui::widgets::endProperties();
+		}
+		if (gui::widgets::subHeader("Foundations") && gui::widgets::beginProperties("##foundations")) {
+			for (uint8_t slope = 0; slope < scene::terrain::slopeCount; ++slope) {
+				const auto name = toTitleCase(scene::terrain::getSlopeName(slope));
+				int tile = set.foundations[slope];
+				if (gui::widgets::propertyInt(name.c_str(), tile, -1, -1, lastTile, "%d",
+											  "Foundation tile on this slope (-1: none)."))
+					pushTilesetEdit(m_tileset, m_undoManager, "Set foundation tile",
+									[this, iIndex, slope, tile]() -> void {
+										m_tileset.slopeSets[iIndex].foundations[slope] = tile;
+									});
+			}
+			gui::widgets::endProperties();
+		}
+		if (gui::widgets::button("##deleteSet", {.glyph = gui::icon::trash2, .label = "Delete Terrain"}))
+			ioErase = iIndex;
+		gui::widgets::endTreeRow();
+	}
+	ImGui::PopID();
+}
+
 void TilesetDocument::renderSlopeSection() {
 	if (!gui::widgets::sectionHeader("Slopes", "comp_voxel_world", false).open)
 		return;
@@ -720,64 +844,8 @@ void TilesetDocument::renderSlopeSection() {
 			m_tileset.slopeSets.push_back(set);
 		});
 	}
-	const int lastTile = static_cast<int>(m_tileset.tileCount()) - 1;
 	std::optional<size_t> eraseIndex;
-	for (size_t i = 0; i < m_tileset.slopeSets.size(); ++i) {
-		ImGui::PushID(static_cast<int>(i));
-		const auto& set = m_tileset.slopeSets[i];
-		const auto label = std::format("Terrain {}", set.id);
-		const auto* flat = set.id >= 0 && std::cmp_less(set.id, m_tileset.tiles.size())
-								   ? &m_tileset.tiles[static_cast<size_t>(set.id)].name
-								   : nullptr;
-		const auto row = gui::widgets::treeRow("##set", {.label = label.c_str(),
-														 .iconName = "comp_voxel_world",
-														 .trailing = flat != nullptr ? flat->c_str() : nullptr,
-														 .hasChildren = true});
-		if (ImGui::BeginPopupContextItem("##setMenu")) {
-			gui::widgets::menuHeader(label.c_str(), "Terrain");
-			if (gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Delete Terrain", .danger = true}))
-				eraseIndex = i;
-			ImGui::EndPopup();
-		}
-		if (row.open) {
-			if (gui::widgets::beginProperties("##slopeSet")) {
-				int id = set.id;
-				if (gui::widgets::propertyInt("Id", id, 0, 0, scene::component::g_MaxTileIndex, "%d",
-											  "Terrain or overlay id stored in the cells."))
-					pushTilesetEdit(m_tileset, m_undoManager, "Set slope table id",
-									[this, i, id]() -> void { m_tileset.slopeSets[i].id = id; });
-				gui::widgets::endProperties();
-			}
-			if (gui::widgets::subHeader("Slope Tiles", true) && gui::widgets::beginProperties("##slopeTiles")) {
-				for (uint8_t slope = 0; slope < scene::terrain::slopeCount; ++slope) {
-					const auto name = toTitleCase(scene::terrain::getSlopeName(slope));
-					int tile = set.tiles[slope];
-					if (gui::widgets::propertyInt(name.c_str(), tile, -1, -1, lastTile, "%d",
-												  "Tile index on this slope (-1: the flat tile)."))
-						pushTilesetEdit(m_tileset, m_undoManager, "Set slope tile", [this, i, slope, tile]() -> void {
-							m_tileset.slopeSets[i].tiles[slope] = tile;
-						});
-				}
-				gui::widgets::endProperties();
-			}
-			if (gui::widgets::subHeader("Foundations") && gui::widgets::beginProperties("##foundations")) {
-				for (uint8_t slope = 0; slope < scene::terrain::slopeCount; ++slope) {
-					const auto name = toTitleCase(scene::terrain::getSlopeName(slope));
-					int tile = set.foundations[slope];
-					if (gui::widgets::propertyInt(name.c_str(), tile, -1, -1, lastTile, "%d",
-												  "Foundation tile on this slope (-1: none)."))
-						pushTilesetEdit(
-								m_tileset, m_undoManager, "Set foundation tile",
-								[this, i, slope, tile]() -> void { m_tileset.slopeSets[i].foundations[slope] = tile; });
-				}
-				gui::widgets::endProperties();
-			}
-			if (gui::widgets::button("##deleteSet", {.glyph = gui::icon::trash2, .label = "Delete Terrain"}))
-				eraseIndex = i;
-			gui::widgets::endTreeRow();
-		}
-		ImGui::PopID();
-	}
+	for (size_t i = 0; i < m_tileset.slopeSets.size(); ++i) { renderSlopeSet(i, eraseIndex); }
 	if (eraseIndex)
 		pushTilesetEdit(m_tileset, m_undoManager, "Delete slope table", [this, eraseIndex]() -> void {
 			m_tileset.slopeSets.erase(m_tileset.slopeSets.begin() + static_cast<ptrdiff_t>(*eraseIndex));
@@ -905,6 +973,13 @@ void TilesetDocument::renderConnectionsSection() {
 	}
 }
 
+void TilesetDocument::dropAsset(const std::filesystem::path& iResolved, const std::optional<uint32_t> iSlot) {
+	if (std::error_code error; iSlot && (isImageFile(iResolved) || std::filesystem::is_directory(iResolved, error)))
+		std::ignore = insertTileImages(*iSlot, {iResolved});
+	else if (mp_editorLayer != nullptr && exists(iResolved))
+		mp_editorLayer->requestDeferredOpen(iResolved);
+}
+
 void TilesetDocument::renderCanvas() {
 	const auto availSize = ImGui::GetContentRegionAvail();
 	if (availSize.x <= 0.f || availSize.y <= 0.f)
@@ -916,7 +991,6 @@ void TilesetDocument::renderCanvas() {
 	const auto canvasOrigin = ImGui::GetCursorScreenPos();
 	const auto canvasAvail = ImGui::GetContentRegionAvail();
 	const ImVec2 canvasSize{std::max(1.f, canvasAvail.x), std::max(1.f, canvasAvail.y)};
-	auto* drawList = ImGui::GetWindowDrawList();
 	const float texW = static_cast<float>(m_tileset.columns * std::max(1u, m_tileset.tileWidth));
 	const float texH = static_cast<float>(m_tileset.rows * std::max(1u, m_tileset.tileHeight));
 	const ImVec2 atlasTopLeft{canvasOrigin.x + m_panOffset.x(), canvasOrigin.y + m_panOffset.y()};
@@ -940,13 +1014,7 @@ void TilesetDocument::renderCanvas() {
 		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM")) {
 			const auto* data = static_cast<const char*>(payload->Data);
 			const auto length = ::strnlen(data, static_cast<size_t>(payload->DataSize));
-			const auto resolved = resolveAssetPath(std::filesystem::path{std::string(data, length)});
-			const auto slot = cellAt(io.MousePos);
-			if (std::error_code error;
-				slot && (isImageFile(resolved) || std::filesystem::is_directory(resolved, error)))
-				std::ignore = insertTileImages(*slot, {resolved});
-			else if (mp_editorLayer != nullptr && exists(resolved))
-				mp_editorLayer->requestDeferredOpen(resolved);
+			dropAsset(resolveAssetPath(std::filesystem::path{std::string(data, length)}), cellAt(io.MousePos));
 		}
 		ImGui::EndDragDropTarget();
 	}
@@ -993,47 +1061,18 @@ void TilesetDocument::renderCanvas() {
 	}
 	renderCanvasMenu();
 
-	drawList->PushClipRect(canvasOrigin, ImVec2{canvasOrigin.x + canvasSize.x, canvasOrigin.y + canvasSize.y}, true);
-	drawList->AddRectFilled(atlasTopLeft, atlasBottomRight, IM_COL32(40, 40, 50, 255));
-	if (hasTexture)
-		drawList->AddImage(static_cast<ImTextureID>(m_tileset.texture->getRendererId()), atlasTopLeft, atlasBottomRight,
-						   {0.f, 1.f}, {1.f, 0.f});
-	const ImU32 gridColor = IM_COL32(120, 120, 140, 160);
-	for (uint32_t c = 0; c <= m_tileset.columns; ++c) {
-		const float x = atlasTopLeft.x + static_cast<float>(c) * cellW;
-		drawList->AddLine({x, atlasTopLeft.y}, {x, atlasBottomRight.y}, gridColor);
-	}
-	for (uint32_t r = 0; r <= m_tileset.rows; ++r) {
-		const float y = atlasTopLeft.y + static_cast<float>(r) * cellH;
-		drawList->AddLine({atlasTopLeft.x, y}, {atlasBottomRight.x, y}, gridColor);
-	}
-	const auto cellRect = [&](const uint32_t iIndex) -> std::pair<ImVec2, ImVec2> {
-		const uint32_t column = iIndex % m_tileset.columns;
-		const uint32_t row = iIndex / m_tileset.columns;
-		const ImVec2 min{atlasTopLeft.x + static_cast<float>(column) * cellW,
-						 atlasTopLeft.y + static_cast<float>(row) * cellH};
-		return {min, ImVec2{min.x + cellW, min.y + cellH}};
-	};
-	for (uint32_t idx = 0;
-		 idx < std::min<uint32_t>(m_tileset.tileCount(), static_cast<uint32_t>(m_tileset.tiles.size())); ++idx) {
-		if (m_tileset.tiles[idx].collidable) {
-			const auto [min, max] = cellRect(idx);
-			drawList->AddRectFilled(min, max, IM_COL32(255, 90, 90, 60));
-		}
-	}
-	for (const auto idx: m_selectedTiles) {
-		const auto [min, max] = cellRect(idx);
-		drawList->AddRectFilled(min, max, IM_COL32(255, 195, 38, 40));
-		drawList->AddRect(min, max, IM_COL32(255, 195, 38, 255), 0.f,
-						  static_cast<int32_t>(idx) == m_inspectedTile ? 3.f : 1.5f);
-	}
-	if (hoveredCell) {
-		const auto [min, max] = cellRect(*hoveredCell);
-		drawList->AddRect(min, max, IM_COL32(150, 220, 255, 200), 0.f, 1.5f);
-		if (m_dragFrom && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && *hoveredCell != *m_dragFrom)
-			drawList->AddRectFilled(min, max, IM_COL32(150, 220, 255, 60));
-	}
-	drawList->PopClipRect();
+	drawAtlas(m_tileset,
+			  {.canvasOrigin = canvasOrigin,
+			   .canvasSize = canvasSize,
+			   .atlasTopLeft = atlasTopLeft,
+			   .atlasBottomRight = atlasBottomRight,
+			   .cellW = cellW,
+			   .cellH = cellH,
+			   .hasTexture = hasTexture},
+			  {.selected = m_selectedTiles,
+			   .inspected = m_inspectedTile,
+			   .dragFrom = m_dragFrom,
+			   .hovered = hoveredCell});
 }
 
 void TilesetDocument::renderCanvasMenu() {

@@ -43,6 +43,55 @@ void renderBackendCombo(const char* iId, Type& ioValue, const Type iHidden) {
 	ImGui::EndCombo();
 }
 
+
+void renderWindowSection(auto& ioLocal, const auto& iParams) {
+	if (gui::widgets::sectionHeader("Window", gui::icon::appWindow, false).open) {
+		if (gui::widgets::beginProperties("##window")) {
+			auto width = static_cast<int>(ioLocal.width);
+			auto height = static_cast<int>(ioLocal.height);
+			if (gui::widgets::propertyInt("Width", width, static_cast<int>(iParams.width), 1, 16384, "%d px"))
+				ioLocal.width = static_cast<uint32_t>(width);
+			if (gui::widgets::propertyInt("Height", height, static_cast<int>(iParams.height), 1, 16384, "%d px"))
+				ioLocal.height = static_cast<uint32_t>(height);
+			gui::widgets::endProperties();
+		}
+		gui::widgets::endSection();
+	}
+}
+
+void renderBackendsSection(auto& ioLocal, const auto& iParams) {
+	if (gui::widgets::sectionHeader("Backends", gui::icon::cuboid, false).open) {
+		if (gui::widgets::beginProperties("##backends")) {
+			gui::widgets::propertyLabel("Renderer", "Graphics backend; takes effect after a restart.");
+			renderBackendCombo("##Renderer", ioLocal.renderer, renderer::gpu::RenderAPI::Type::Null);
+			std::ignore = gui::widgets::propertyReset(false);
+			gui::widgets::propertyLabel("Sound", "Audio backend; takes effect after a restart.");
+			renderBackendCombo("##Sound", ioLocal.sound, sound::SoundAPI::Type::Null);
+			std::ignore = gui::widgets::propertyReset(false);
+			std::ignore = gui::widgets::propertyBool(
+					"Low-Latency Present", ioLocal.lowLatencyPresent, iParams.lowLatencyPresent,
+					"Vulkan: present in MAILBOX mode for a lower input latency. Frames are then no longer paced by "
+					"the display and the GPU draws as many as it can. Takes effect after a restart.");
+			gui::widgets::endProperties();
+		}
+		gui::widgets::endSection();
+	}
+}
+
+void renderDebugSection(auto& ioLocal, const auto& iParams) {
+	if (gui::widgets::sectionHeader("Debug", gui::icon::terminal, false).open) {
+		if (gui::widgets::beginProperties("##debug")) {
+			std::ignore = gui::widgets::propertyBool("Use Debugging", ioLocal.useDebugging, iParams.useDebugging,
+													 "Enable the graphics debug layers.");
+			std::ignore = gui::widgets::propertyBool(
+					"Hot Reload", ioLocal.hotReload, iParams.hotReload,
+					"Reload textures, shaders, scenes, tilesets and scripts when their file changes.");
+			gui::widgets::endProperties();
+		}
+		gui::widgets::endSection();
+	}
+}
+
 }// namespace
 
 void Parameters::open() {
@@ -82,45 +131,9 @@ void Parameters::onImGuiRender() {
 		// The grids stretch: this sets the width of the dialog.
 		ImGui::Dummy({ImGui::GetFontSize() * 28.f, 0.f});
 		const auto params = m_localParams;
-		if (gui::widgets::sectionHeader("Window", gui::icon::appWindow, false).open) {
-			if (gui::widgets::beginProperties("##window")) {
-				auto width = static_cast<int>(m_localParams.width);
-				auto height = static_cast<int>(m_localParams.height);
-				if (gui::widgets::propertyInt("Width", width, static_cast<int>(params.width), 1, 16384, "%d px"))
-					m_localParams.width = static_cast<uint32_t>(width);
-				if (gui::widgets::propertyInt("Height", height, static_cast<int>(params.height), 1, 16384, "%d px"))
-					m_localParams.height = static_cast<uint32_t>(height);
-				gui::widgets::endProperties();
-			}
-			gui::widgets::endSection();
-		}
-		if (gui::widgets::sectionHeader("Backends", gui::icon::cuboid, false).open) {
-			if (gui::widgets::beginProperties("##backends")) {
-				gui::widgets::propertyLabel("Renderer", "Graphics backend; takes effect after a restart.");
-				renderBackendCombo("##Renderer", m_localParams.renderer, renderer::gpu::RenderAPI::Type::Null);
-				std::ignore = gui::widgets::propertyReset(false);
-				gui::widgets::propertyLabel("Sound", "Audio backend; takes effect after a restart.");
-				renderBackendCombo("##Sound", m_localParams.sound, sound::SoundAPI::Type::Null);
-				std::ignore = gui::widgets::propertyReset(false);
-				std::ignore = gui::widgets::propertyBool(
-						"Low-Latency Present", m_localParams.lowLatencyPresent, params.lowLatencyPresent,
-						"Vulkan: present in MAILBOX mode for a lower input latency. Frames are then no longer paced by "
-						"the display and the GPU draws as many as it can. Takes effect after a restart.");
-				gui::widgets::endProperties();
-			}
-			gui::widgets::endSection();
-		}
-		if (gui::widgets::sectionHeader("Debug", gui::icon::terminal, false).open) {
-			if (gui::widgets::beginProperties("##debug")) {
-				std::ignore = gui::widgets::propertyBool("Use Debugging", m_localParams.useDebugging,
-														 params.useDebugging, "Enable the graphics debug layers.");
-				std::ignore = gui::widgets::propertyBool(
-						"Hot Reload", m_localParams.hotReload, params.hotReload,
-						"Reload textures, shaders, scenes, tilesets and scripts when their file changes.");
-				gui::widgets::endProperties();
-			}
-			gui::widgets::endSection();
-		}
+		renderWindowSection(m_localParams, params);
+		renderBackendsSection(m_localParams, params);
+		renderDebugSection(m_localParams, params);
 
 		ImGui::Separator();
 
