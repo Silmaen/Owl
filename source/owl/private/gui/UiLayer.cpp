@@ -383,7 +383,7 @@ void UiLayer::onAttach() {
 			OWL_CORE_WARN("UiLayer: Cannot load JetBrainsMono-Regular.ttf, the code editor falls back to the UI font.")
 	}
 	if (g_bodyFont == nullptr)
-		g_bodyFont = io.Fonts->AddFontDefault();
+		g_bodyFont = io.Fonts->AddFontDefaultVector();
 	if (g_strongFont == nullptr)
 		g_strongFont = g_bodyFont;
 	mp_codeFont = g_monoFont;

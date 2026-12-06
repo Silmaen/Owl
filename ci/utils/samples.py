@@ -46,6 +46,20 @@ EXTENSIONS: dict[str, str] = {
 }
 """The format of each file of a sample: what the export writes (zip, apk, the portable Linux tar.gz) or a tar.gz."""
 
+SITE_CATALOG_MAX_BYTES = 4 * 1024 * 1024
+"""The largest `catalog.json` the delivery site accepts."""
+
+SITE_BUNDLE_MAX_BYTES = 64 * 1024 * 1024
+"""The most bytes the members of a catalog bundle may hold on the delivery site."""
+
+SITE_BUNDLE_MAX_MEMBERS = 1000
+"""The most members a catalog bundle may have on the delivery site."""
+
+SITE_IMAGE_MAX_SIDE = 4096
+"""The largest side, in pixels, of an image the delivery site re-encodes."""
+
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
 EXCLUDED_NAMES = frozenset({".cache", "cache", "__pycache__", ".owl_cache", ".DS_Store"})
 """Folders and files of a project never put in its source archive (caches the editor rebuilds)."""
 
@@ -53,6 +67,7 @@ _IMAGE = re.compile(r"!\[[^\]]*\]\((\.\./images/[^)\s]+\.png)\)")
 # The delivery site accepts these ids and image names only (`doc/specs/sample-catalog.md` of OwlDelivery).
 SAMPLE_ID = re.compile(r"^[a-z0-9_-]{1,32}$")
 IMAGE_NAME = re.compile(r"^[a-z0-9_-]+\.png$")
+_IMAGE_MEMBER = re.compile(r"^images/[a-z0-9_-]{1,32}/[a-z0-9_-]+\.png$")
 _LEVEL = re.compile(r"\*\*Level:\*\*\s*([A-Za-z ]+?)\.")
 
 
@@ -307,3 +322,106 @@ def read_catalog(folder: Path) -> dict[str, Any] | None:
     if not isinstance(catalog, dict) or catalog.get("schema") != CATALOG_SCHEMA:
         return None
     return catalog
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    """
+    The size of a PNG image, read from its header.
+
+    :param path: The image.
+    :return: (width, height), None when the file is not a PNG.
+    """
+    with open(path, "rb") as stream:
+        header = stream.read(24)
+    if len(header) < 24 or not header.startswith(_PNG_SIGNATURE) or header[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+
+
+def _bundle_errors(bundle: Path) -> tuple[list[str], set[str]]:
+    """
+    The checks the delivery site makes on the members of a catalog bundle before it extracts them.
+
+    :param bundle: The catalog bundle.
+    :return: The errors, and the image members of the bundle.
+    """
+    with tarfile.open(bundle) as tar:
+        members = tar.getmembers()
+    if len(members) > SITE_BUNDLE_MAX_MEMBERS:
+        return [f"{bundle.name} has {len(members)} members, the site takes at most {SITE_BUNDLE_MAX_MEMBERS}"], set()
+    errors: list[str] = []
+    images: set[str] = set()
+    total = 0
+    for member in members:
+        if not member.isreg() or not (member.name == CATALOG_NAME or _IMAGE_MEMBER.match(member.name)):
+            errors.append(f"{bundle.name}: unexpected member {member.name!r}")
+            continue
+        if member.name == CATALOG_NAME and member.size > SITE_CATALOG_MAX_BYTES:
+            errors.append(f"{CATALOG_NAME} is {member.size} bytes, the site takes at most {SITE_CATALOG_MAX_BYTES}")
+        if member.name != CATALOG_NAME:
+            images.add(member.name)
+        total += member.size
+    if total > SITE_BUNDLE_MAX_BYTES:
+        errors.append(f"{bundle.name} holds {total} bytes, the site takes at most {SITE_BUNDLE_MAX_BYTES}")
+    return errors, images
+
+
+def _sample_errors(folder: Path, sample: dict[str, Any], images: set[str]) -> list[str]:
+    """
+    The checks the delivery site makes on one sample of the catalog, files aside.
+
+    :param folder: The folder `PackageSamples` wrote.
+    :param sample: The catalog entry of the sample.
+    :param images: The image members of the bundle.
+    :return: The errors.
+    """
+    sample_id = sample.get("id", "")
+    errors: list[str] = []
+    if not isinstance(sample.get("name"), str) or not sample["name"].strip():
+        errors.append(f"{sample_id}: the site needs a non-empty name")
+    for key in ("level", "description"):
+        if not isinstance(sample.get(key, ""), str):
+            errors.append(f"{sample_id}: {key} is not a text")
+    named = ([sample["thumbnail"]] if "thumbnail" in sample else []) + list(sample.get("screenshots", []))
+    for image in named:
+        if image not in images:
+            errors.append(f"{sample_id}: image {image!r} is not in the bundle")
+            continue
+        size = png_size(folder / image)
+        if size is None:
+            errors.append(f"{sample_id}: {image} is not a PNG")
+        elif max(size) > SITE_IMAGE_MAX_SIDE:
+            errors.append(f"{sample_id}: {image} is {size[0]}x{size[1]}, the site takes {SITE_IMAGE_MAX_SIDE} per side")
+    for target in sample.get("platforms", {}):
+        if target == SOURCE_TARGET or target not in EXTENSIONS:
+            errors.append(f"{sample_id}: unknown platform {target!r}")
+    return errors
+
+
+def site_errors(folder: Path, catalog: dict[str, Any]) -> list[str]:
+    """
+    The reasons the delivery site would refuse this catalog at its switch, files aside (checked by size and SHA-256).
+
+    Mirrors the rules of `doc/specs/sample-catalog.md` and `samples_utils.py` of OwlDelivery, so that a catalog is
+    refused by the CI that writes it, not after its files are uploaded.
+
+    :param folder: The folder `PackageSamples` wrote.
+    :param catalog: Its catalog.
+    :return: The errors, empty when the site would publish it.
+    """
+    bundle = folder / catalog_bundle_name(catalog.get("engineVersion", ""), catalog.get("hash", ""))
+    if not bundle.is_file():
+        return [f"no {bundle.name} in {folder}"]
+    errors, images = _bundle_errors(bundle)
+    seen: set[str] = set()
+    for sample in catalog.get("samples", []):
+        sample_id = sample.get("id")
+        if not isinstance(sample_id, str) or not SAMPLE_ID.match(sample_id):
+            errors.append(f"invalid sample id {sample_id!r}")
+            continue
+        if sample_id in seen:
+            errors.append(f"{sample_id}: id listed twice")
+            continue
+        seen.add(sample_id)
+        errors += _sample_errors(folder, sample, images)
+    return errors

@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "GltfModel.h"
 #include "GltfSkin.h"
 #include "data/geometry/MeshLoader.h"
 #include "data/geometry/MeshLod.h"
@@ -16,11 +17,8 @@
 #include "data/geometry/extradata/TriangleUVCoordinate.h"
 #include "renderer/TextureDecoder.h"
 
-// TinyGLTF + implementation
-#define TINYGLTF_IMPLEMENTATION
-#include <tiny_gltf.h>
-#undef TINYGLTF_IMPLEMENTATION
-
+#include <nlohmann/json.hpp>
+#include <stb_image.h>
 #include <ufbx.h>
 
 #include <algorithm>
@@ -51,7 +49,6 @@ namespace {
 
 using CornerUvs = std::vector<std::array<vec2, 3>>;
 using CornerNormals = std::vector<std::array<vec3, 3>>;
-using size_type = std::vector<tinygltf::Accessor>::size_type;
 
 // Attach the per-corner UVs and normals (one entry per triangle, or empty when the file has none) to the mesh.
 void attachCornerData(StaticMesh& ioMesh, const CornerUvs& iUvs, const CornerNormals& iNormals) {
@@ -80,9 +77,6 @@ void logCompleteness(const std::string& iLoader, const std::string& iName, const
 			!iHasUv || iMesh.isExtraDataDefinedOnAllTriangles<TriangleUVCoordinate>() ? "complete" : "incomplete",
 			!iHasNormals || iMesh.isExtraDataDefinedOnAllTriangles<TriangleNormals>() ? "complete" : "incomplete")
 }
-
-// Marks a glTF image holding the KTX2 bytes of a cooked image instead of pixels.
-constexpr std::string_view g_ktx2MimeType{"image/ktx2"};
 
 // Decode an encoded image to RGBA8, bottom row first like every engine texture.
 auto decodeImageBytes(const std::span<const uint8_t> iBytes, const std::string& iName) -> std::optional<MeshImage> {
@@ -310,72 +304,37 @@ auto parseObj(const std::span<const uint8_t> iData, const std::string& iName,
 	return loaded;
 }
 
-// Decode a glTF image to RGBA8, bottom row first like every engine texture.
-auto decodeGltfImage(tinygltf::Image* oImage, [[maybe_unused]] const int iImageIndex, std::string* oError,
-					 [[maybe_unused]] std::string* oWarning, [[maybe_unused]] const int iRequestedWidth,
-					 [[maybe_unused]] const int iRequestedHeight, const unsigned char* iBytes, const int iSize,
-					 [[maybe_unused]] void* iUserData) -> bool {
-	const std::span<const uint8_t> bytes{iBytes, static_cast<size_t>(std::max(iSize, 0))};
-	if (renderer::isKtx2(bytes)) {
-		// A cooked image keeps its KTX2 bytes: the renderer transcodes them for its GPU.
-		const auto size = renderer::peekImageSize(bytes);
-		if (!size)
-			return false;
-		oImage->image.assign(bytes.begin(), bytes.end());
-		oImage->mimeType = std::string{g_ktx2MimeType};
-		oImage->width = static_cast<int>(size->x());
-		oImage->height = static_cast<int>(size->y());
-		return true;
-	}
-	int width = 0;
-	int height = 0;
-	int channels = 0;
-	stbi_set_flip_vertically_on_load_thread(1);
-	stbi_uc* pixels = stbi_load_from_memory(iBytes, iSize, &width, &height, &channels, 4);
-	stbi_set_flip_vertically_on_load_thread(0);
-	if (pixels == nullptr) {
-		if (oError != nullptr)
-			*oError += std::format("cannot decode image {}: {}", oImage->name, stbi_failure_reason());
-		return false;
-	}
-	const auto byteCount = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
-	oImage->image.assign(pixels, pixels + byteCount);
-	stbi_image_free(pixels);
-	oImage->width = width;
-	oImage->height = height;
-	oImage->component = 4;
-	oImage->bits = 8;
-	oImage->pixel_type = TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE;
-	return true;
-}
-
 // Float elements of an accessor, its byte stride honoured; empty when it is missing or not made of floats.
 template<size_t N>
-auto readFloats(const tinygltf::Model& iModel, const int iAccessor) -> std::vector<std::array<float, N>> {
-	if (iAccessor < 0)
+auto readFloats(const tg3_model& iModel, const int32_t iAccessor) -> std::vector<std::array<float, N>> {
+	if (iAccessor < 0 || static_cast<size_t>(iAccessor) >= iModel.accessors_count)
 		return {};
-	const auto& accessor = iModel.accessors.at(static_cast<size_type>(iAccessor));
-	if (accessor.componentType != TINYGLTF_COMPONENT_TYPE_FLOAT || accessor.bufferView < 0) {
+	const auto& accessor = iModel.accessors[static_cast<size_t>(iAccessor)];
+	if (accessor.component_type != TG3_COMPONENT_TYPE_FLOAT || accessor.buffer_view < 0 ||
+		static_cast<size_t>(accessor.buffer_view) >= iModel.buffer_views_count) {
 		OWL_CORE_WARN("MeshLoader: glTF accessor {} is not made of floats, ignored.", iAccessor)
 		return {};
 	}
-	const auto& view = iModel.bufferViews.at(static_cast<size_type>(accessor.bufferView));
-	const auto& buffer = iModel.buffers.at(static_cast<size_type>(view.buffer));
-	const int stride = accessor.ByteStride(view);
-	const size_t start = view.byteOffset + accessor.byteOffset;
-	if (stride <= 0 ||
-		start + static_cast<size_t>(stride) * (accessor.count - 1) + N * sizeof(float) > buffer.data.size()) {
+	const auto& view = iModel.buffer_views[static_cast<size_t>(accessor.buffer_view)];
+	if (view.buffer < 0 || static_cast<size_t>(view.buffer) >= iModel.buffers_count)
+		return {};
+	const auto& data = iModel.buffers[static_cast<size_t>(view.buffer)].data;
+	const auto buffer = gltf::items(data.data, data.count);
+	const int32_t stride = tg3_accessor_byte_stride(&accessor, &view);
+	const size_t start = view.byte_offset + accessor.byte_offset;
+	if (stride <= 0 || accessor.count == 0 ||
+		start + static_cast<size_t>(stride) * (accessor.count - 1) + N * sizeof(float) > buffer.size()) {
 		OWL_CORE_WARN("MeshLoader: glTF accessor {} overflows its buffer, ignored.", iAccessor)
 		return {};
 	}
 	std::vector<std::array<float, N>> values(accessor.count);
 	for (size_t i = 0; i < accessor.count; ++i)
-		std::memcpy(values[i].data(), &buffer.data[start + i * static_cast<size_t>(stride)], N * sizeof(float));
+		std::memcpy(values[i].data(), &buffer[start + i * static_cast<size_t>(stride)], N * sizeof(float));
 	return values;
 }
 
 // Indices of a triangle primitive: read from its accessor, or 0..n-1 for a non-indexed one.
-auto readIndices(const tinygltf::Model& iModel, const tinygltf::Primitive& iPrimitive, const size_t iVertexCount)
+auto readIndices(const tg3_model& iModel, const tg3_primitive& iPrimitive, const size_t iVertexCount)
 		-> std::optional<std::vector<uint32_t>> {
 	std::vector<uint32_t> indices;
 	if (iPrimitive.indices < 0) {
@@ -383,32 +342,36 @@ auto readIndices(const tinygltf::Model& iModel, const tinygltf::Primitive& iPrim
 		for (size_t i = 0; i < iVertexCount; ++i) indices[i] = static_cast<uint32_t>(i);
 		return indices;
 	}
-	const auto& accessor = iModel.accessors.at(static_cast<size_type>(iPrimitive.indices));
-	if (accessor.bufferView < 0)
+	if (static_cast<size_t>(iPrimitive.indices) >= iModel.accessors_count)
 		return std::nullopt;
-	const auto& view = iModel.bufferViews.at(static_cast<size_type>(accessor.bufferView));
-	const auto& buffer = iModel.buffers.at(static_cast<size_type>(view.buffer));
-	const size_t start = view.byteOffset + accessor.byteOffset;
-	const auto componentSize =
-			static_cast<size_t>(tinygltf::GetComponentSizeInBytes(static_cast<uint32_t>(accessor.componentType)));
-	if (start + componentSize * accessor.count > buffer.data.size())
+	const auto& accessor = iModel.accessors[static_cast<size_t>(iPrimitive.indices)];
+	if (accessor.buffer_view < 0 || static_cast<size_t>(accessor.buffer_view) >= iModel.buffer_views_count)
+		return std::nullopt;
+	const auto& view = iModel.buffer_views[static_cast<size_t>(accessor.buffer_view)];
+	if (view.buffer < 0 || static_cast<size_t>(view.buffer) >= iModel.buffers_count)
+		return std::nullopt;
+	const auto& data = iModel.buffers[static_cast<size_t>(view.buffer)].data;
+	const auto buffer = gltf::items(data.data, data.count);
+	const size_t start = view.byte_offset + accessor.byte_offset;
+	const int32_t componentSize = tg3_component_size(accessor.component_type);
+	if (componentSize <= 0 || start + static_cast<size_t>(componentSize) * accessor.count > buffer.size())
 		return std::nullopt;
 	indices.resize(accessor.count);
-	const unsigned char* data = &buffer.data[start];
+	const uint8_t* bytes = buffer.data() + start;
 	for (size_t i = 0; i < accessor.count; ++i) {
-		switch (accessor.componentType) {
-			case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:
-				indices[i] = data[i];
+		switch (accessor.component_type) {
+			case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
+				indices[i] = bytes[i];
 				break;
-			case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT:
+			case TG3_COMPONENT_TYPE_UNSIGNED_SHORT:
 				{
 					uint16_t value = 0;
-					std::memcpy(&value, data + i * sizeof(uint16_t), sizeof(uint16_t));
+					std::memcpy(&value, bytes + i * sizeof(uint16_t), sizeof(uint16_t));
 					indices[i] = value;
 					break;
 				}
-			case TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT:
-				std::memcpy(&indices[i], data + i * sizeof(uint32_t), sizeof(uint32_t));
+			case TG3_COMPONENT_TYPE_UNSIGNED_INT:
+				std::memcpy(&indices[i], bytes + i * sizeof(uint32_t), sizeof(uint32_t));
 				break;
 			default:
 				return std::nullopt;
@@ -417,94 +380,152 @@ auto readIndices(const tinygltf::Model& iModel, const tinygltf::Primitive& iPrim
 	return indices;
 }
 
-// Image a glTF texture refers to, decoded; empty when the texture is absent or could not be decoded.
-auto readGltfImage(const tinygltf::Model& iModel, const int iTextureIndex) -> MeshImage {
-	if (iTextureIndex < 0 || static_cast<size_t>(iTextureIndex) >= iModel.textures.size())
-		return {};
-	const int source = iModel.textures[static_cast<size_type>(iTextureIndex)].source;
-	if (source < 0 || static_cast<size_t>(source) >= iModel.images.size())
-		return {};
-	const auto& image = iModel.images[static_cast<size_type>(source)];
-	MeshImage result;
-	result.name = image.uri.empty() ? image.name : image.uri;
-	if (image.mimeType == g_ktx2MimeType) {
-		result.size = {static_cast<uint32_t>(image.width), static_cast<uint32_t>(image.height)};
-		result.cooked = image.image;
-		return result;
+// Bytes of a base64 `data:` URI; nothing when it is not base64 or malformed.
+auto decodeDataUri(const std::string_view iUri) -> std::optional<std::vector<uint8_t>> {
+	const auto comma = iUri.find(',');
+	if (comma == std::string_view::npos || !iUri.substr(0, comma).ends_with(";base64"))
+		return std::nullopt;
+	const auto sextet = [](const char iChar) -> int {
+		if (iChar >= 'A' && iChar <= 'Z')
+			return iChar - 'A';
+		if (iChar >= 'a' && iChar <= 'z')
+			return iChar - 'a' + 26;
+		if (iChar >= '0' && iChar <= '9')
+			return iChar - '0' + 52;
+		if (iChar == '+' || iChar == '-')
+			return 62;
+		if (iChar == '/' || iChar == '_')
+			return 63;
+		return -1;
+	};
+	std::vector<uint8_t> bytes;
+	uint32_t accumulator = 0;
+	int bits = 0;
+	for (const char character: iUri.substr(comma + 1)) {
+		if (character == '=')
+			break;
+		const int value = sextet(character);
+		if (value < 0)
+			return std::nullopt;
+		accumulator = (accumulator << 6u) | static_cast<uint32_t>(value);
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			bytes.push_back(static_cast<uint8_t>((accumulator >> static_cast<uint32_t>(bits)) & 0xffu));
+		}
 	}
-	if (image.width <= 0 || image.height <= 0 || image.component != 4 || image.bits != 8 ||
-		image.image.size() != static_cast<size_t>(image.width) * static_cast<size_t>(image.height) * 4u) {
-		OWL_CORE_WARN("MeshLoader: glTF image '{}' could not be decoded, ignored.", result.name)
-		return result;
-	}
-	result.size = {static_cast<uint32_t>(image.width), static_cast<uint32_t>(image.height)};
-	result.pixels = image.image;
-	return result;
+	return bytes;
 }
 
-auto extensionNumber(const tinygltf::Value& iExtension, const char* iKey, const float iDefault) -> float {
-	if (!iExtension.Has(iKey))
-		return iDefault;
-	const auto& value = iExtension.Get(iKey);
-	return value.IsNumber() ? static_cast<float>(value.GetNumberAsDouble()) : iDefault;
+// Encoded bytes of a glTF image: a buffer view, a `data:` URI or a file next to the glTF one.
+auto readGltfImageBytes(const tg3_model& iModel, const tg3_image& iImage, const std::filesystem::path& iBaseDirectory,
+						const MeshFileReader& iReadFile) -> std::optional<std::vector<uint8_t>> {
+	if (iImage.buffer_view >= 0) {
+		if (static_cast<size_t>(iImage.buffer_view) >= iModel.buffer_views_count)
+			return std::nullopt;
+		const auto& view = iModel.buffer_views[static_cast<size_t>(iImage.buffer_view)];
+		if (view.buffer < 0 || static_cast<size_t>(view.buffer) >= iModel.buffers_count)
+			return std::nullopt;
+		const auto& data = iModel.buffers[static_cast<size_t>(view.buffer)].data;
+		const auto buffer = gltf::items(data.data, data.count);
+		if (view.byte_offset > buffer.size() || view.byte_length > buffer.size() - view.byte_offset)
+			return std::nullopt;
+		const auto bytes = buffer.subspan(view.byte_offset, view.byte_length);
+		return std::vector<uint8_t>{bytes.begin(), bytes.end()};
+	}
+	const auto uri = gltf::text(iImage.uri);
+	if (uri.empty())
+		return std::nullopt;
+	if (uri.starts_with("data:"))
+		return decodeDataUri(uri);
+	return readSiblingFile(iBaseDirectory, iReadFile, std::string{uri});
 }
 
-auto extensionColor(const tinygltf::Value& iExtension, const char* iKey) -> vec3 {
+// Every image of a glTF file decoded, in the order of the file; an empty image for one that cannot be read.
+auto decodeGltfImages(const tg3_model& iModel, const std::filesystem::path& iBaseDirectory,
+					  const MeshFileReader& iReadFile) -> std::vector<MeshImage> {
+	std::vector<MeshImage> images;
+	for (const auto& source: gltf::items(iModel.images, iModel.images_count)) {
+		const auto uri = gltf::text(source.uri);
+		const std::string name{uri.empty() || uri.starts_with("data:") ? gltf::text(source.name) : uri};
+		const auto bytes = readGltfImageBytes(iModel, source, iBaseDirectory, iReadFile);
+		std::optional<MeshImage> image;
+		if (bytes)
+			image = decodeImageBytes(*bytes, name);
+		else
+			OWL_CORE_WARN("MeshLoader: glTF image '{}' could not be read, ignored.", name)
+		images.push_back(image ? std::move(*image)
+							   : MeshImage{.size = {0, 0}, .pixels = {}, .name = name, .cooked = {}});
+	}
+	return images;
+}
+
+// Image a glTF texture refers to; empty when the texture is absent or could not be decoded.
+auto readGltfImage(const tg3_model& iModel, const std::vector<MeshImage>& iImages, const int32_t iTextureIndex)
+		-> MeshImage {
+	if (iTextureIndex < 0 || static_cast<size_t>(iTextureIndex) >= iModel.textures_count)
+		return {};
+	const int32_t source = iModel.textures[static_cast<size_t>(iTextureIndex)].source;
+	if (source < 0 || static_cast<size_t>(source) >= iImages.size())
+		return {};
+	return iImages[static_cast<size_t>(source)];
+}
+
+auto extensionNumber(const tg3_value& iExtension, const std::string_view iKey, const float iDefault) -> float {
+	const auto value = gltf::number(gltf::member(iExtension, iKey));
+	return value ? static_cast<float>(*value) : iDefault;
+}
+
+auto extensionColor(const tg3_value& iExtension, const std::string_view iKey) -> vec3 {
 	vec3 color{0.f, 0.f, 0.f};
-	if (!iExtension.Has(iKey))
+	const auto* value = gltf::member(iExtension, iKey);
+	if (value == nullptr || value->type != TG3_VALUE_ARRAY || value->array_count < 3)
 		return color;
-	const auto& value = iExtension.Get(iKey);
-	if (!value.IsArray() || value.ArrayLen() < 3)
-		return color;
-	for (size_t i = 0; i < 3; ++i) {
-		const auto& component = value.Get(i);
-		color[i] = component.IsNumber() ? static_cast<float>(component.GetNumberAsDouble()) : 0.f;
-	}
+	const auto components = gltf::items(value->array_data, value->array_count);
+	for (size_t i = 0; i < 3; ++i) color[i] = static_cast<float>(gltf::number(&components[i]).value_or(0.));
 	return color;
 }
 
-auto convertGltfMaterial(const tinygltf::Model& iModel, const tinygltf::Material& iSource) -> MeshMaterial {
+auto convertGltfMaterial(const tg3_model& iModel, const std::vector<MeshImage>& iImages, const tg3_material& iSource)
+		-> MeshMaterial {
 	MeshMaterial material;
-	material.name = iSource.name;
-	const auto& pbr = iSource.pbrMetallicRoughness;
-	if (pbr.baseColorFactor.size() == 4)
-		material.baseColorFactor =
-				vec4{static_cast<float>(pbr.baseColorFactor[0]), static_cast<float>(pbr.baseColorFactor[1]),
-					 static_cast<float>(pbr.baseColorFactor[2]), static_cast<float>(pbr.baseColorFactor[3])};
-	material.metallicFactor = static_cast<float>(pbr.metallicFactor);
-	material.roughnessFactor = static_cast<float>(pbr.roughnessFactor);
-	if (iSource.emissiveFactor.size() == 3)
-		material.emissiveFactor =
-				vec3{static_cast<float>(iSource.emissiveFactor[0]), static_cast<float>(iSource.emissiveFactor[1]),
-					 static_cast<float>(iSource.emissiveFactor[2])};
-	material.normalScale = static_cast<float>(iSource.normalTexture.scale);
-	material.occlusionStrength = static_cast<float>(iSource.occlusionTexture.strength);
-	if (iSource.alphaMode == "MASK")
+	material.name = std::string{gltf::text(iSource.name)};
+	const auto& pbr = iSource.pbr_metallic_roughness;
+	material.baseColorFactor =
+			vec4{static_cast<float>(pbr.base_color_factor[0]), static_cast<float>(pbr.base_color_factor[1]),
+				 static_cast<float>(pbr.base_color_factor[2]), static_cast<float>(pbr.base_color_factor[3])};
+	material.metallicFactor = static_cast<float>(pbr.metallic_factor);
+	material.roughnessFactor = static_cast<float>(pbr.roughness_factor);
+	material.emissiveFactor =
+			vec3{static_cast<float>(iSource.emissive_factor[0]), static_cast<float>(iSource.emissive_factor[1]),
+				 static_cast<float>(iSource.emissive_factor[2])};
+	material.normalScale = static_cast<float>(iSource.normal_texture.scale);
+	material.occlusionStrength = static_cast<float>(iSource.occlusion_texture.strength);
+	if (const auto alphaMode = gltf::text(iSource.alpha_mode); alphaMode == "MASK")
 		material.alphaMode = MeshMaterial::AlphaMode::Mask;
-	else if (iSource.alphaMode == "BLEND")
+	else if (alphaMode == "BLEND")
 		material.alphaMode = MeshMaterial::AlphaMode::Blend;
-	material.alphaCutoff = static_cast<float>(iSource.alphaCutoff);
-	material.doubleSided = iSource.doubleSided;
-	if (const auto found = iSource.extensions.find("KHR_materials_emissive_strength");
-		found != iSource.extensions.end())
-		material.emissiveStrength = extensionNumber(found->second, "emissiveStrength", 1.f);
-	if (const auto found = iSource.extensions.find("KHR_materials_clearcoat"); found != iSource.extensions.end()) {
-		material.clearcoat = extensionNumber(found->second, "clearcoatFactor", 0.f);
-		material.clearcoatRoughness = extensionNumber(found->second, "clearcoatRoughnessFactor", 0.f);
+	material.alphaCutoff = static_cast<float>(iSource.alpha_cutoff);
+	material.doubleSided = iSource.double_sided != 0;
+	if (const auto* found = gltf::extension(iSource.ext, "KHR_materials_emissive_strength"); found != nullptr)
+		material.emissiveStrength = extensionNumber(*found, "emissiveStrength", 1.f);
+	if (const auto* found = gltf::extension(iSource.ext, "KHR_materials_clearcoat"); found != nullptr) {
+		material.clearcoat = extensionNumber(*found, "clearcoatFactor", 0.f);
+		material.clearcoatRoughness = extensionNumber(*found, "clearcoatRoughnessFactor", 0.f);
 	}
-	if (const auto found = iSource.extensions.find("KHR_materials_sheen"); found != iSource.extensions.end()) {
-		material.sheenColor = extensionColor(found->second, "sheenColorFactor");
-		material.sheenRoughness = extensionNumber(found->second, "sheenRoughnessFactor", 0.f);
+	if (const auto* found = gltf::extension(iSource.ext, "KHR_materials_sheen"); found != nullptr) {
+		material.sheenColor = extensionColor(*found, "sheenColorFactor");
+		material.sheenRoughness = extensionNumber(*found, "sheenRoughnessFactor", 0.f);
 	}
-	if (const auto found = iSource.extensions.find("KHR_materials_anisotropy"); found != iSource.extensions.end()) {
-		material.anisotropy = extensionNumber(found->second, "anisotropyStrength", 0.f);
-		material.anisotropyRotation = extensionNumber(found->second, "anisotropyRotation", 0.f);
+	if (const auto* found = gltf::extension(iSource.ext, "KHR_materials_anisotropy"); found != nullptr) {
+		material.anisotropy = extensionNumber(*found, "anisotropyStrength", 0.f);
+		material.anisotropyRotation = extensionNumber(*found, "anisotropyRotation", 0.f);
 	}
-	material.baseColor = readGltfImage(iModel, pbr.baseColorTexture.index);
-	material.metallicRoughness = readGltfImage(iModel, pbr.metallicRoughnessTexture.index);
-	material.normal = readGltfImage(iModel, iSource.normalTexture.index);
-	material.occlusion = readGltfImage(iModel, iSource.occlusionTexture.index);
-	material.emissive = readGltfImage(iModel, iSource.emissiveTexture.index);
+	material.baseColor = readGltfImage(iModel, iImages, pbr.base_color_texture.index);
+	material.metallicRoughness = readGltfImage(iModel, iImages, pbr.metallic_roughness_texture.index);
+	material.normal = readGltfImage(iModel, iImages, iSource.normal_texture.index);
+	material.occlusion = readGltfImage(iModel, iImages, iSource.occlusion_texture.index);
+	material.emissive = readGltfImage(iModel, iImages, iSource.emissive_texture.index);
 	return material;
 }
 
@@ -522,26 +543,26 @@ auto multiply(const NodeMatrix& iA, const NodeMatrix& iB) -> NodeMatrix {
 }
 
 // Local transform of a node: its matrix, or translation * rotation * scale.
-auto localMatrix(const tinygltf::Node& iNode) -> NodeMatrix {
-	if (iNode.matrix.size() == 16) {
+auto localMatrix(const tg3_node& iNode) -> NodeMatrix {
+	if (iNode.has_matrix != 0) {
 		NodeMatrix matrix{};
 		std::ranges::copy(iNode.matrix, matrix.begin());
 		return matrix;
 	}
 	const auto& t = iNode.translation;
-	const auto& r = iNode.rotation;
-	const auto& sc = iNode.scale;
-	const double x = r.size() == 4 ? r[0] : 0.;
-	const double y = r.size() == 4 ? r[1] : 0.;
-	const double z = r.size() == 4 ? r[2] : 0.;
-	const double w = r.size() == 4 ? r[3] : 1.;
-	const double sx = sc.size() == 3 ? sc[0] : 1.;
-	const double sy = sc.size() == 3 ? sc[1] : 1.;
-	const double sz = sc.size() == 3 ? sc[2] : 1.;
+	const double x = iNode.rotation[0];
+	const double y = iNode.rotation[1];
+	const double z = iNode.rotation[2];
+	const double w = iNode.rotation[3];
+	const double sx = iNode.scale[0];
+	const double sy = iNode.scale[1];
+	const double sz = iNode.scale[2];
+	// clang-format off
 	return {(1. - 2. * (y * y + z * z)) * sx, 2. * (x * y + z * w) * sx,        2. * (x * z - y * w) * sx,        0.,
 			2. * (x * y - z * w) * sy,        (1. - 2. * (x * x + z * z)) * sy, 2. * (y * z + x * w) * sy,        0.,
 			2. * (x * z + y * w) * sz,        2. * (y * z - x * w) * sz,        (1. - 2. * (x * x + y * y)) * sz, 0.,
-			t.size() == 3 ? t[0] : 0.,        t.size() == 3 ? t[1] : 0.,        t.size() == 3 ? t[2] : 0.,        1.};
+			t[0],                             t[1],                             t[2],                             1.};
+	// clang-format on
 }
 
 // A mesh of the file placed by the node chain leading to it.
@@ -549,34 +570,36 @@ struct MeshInstance {
 	size_t mesh = 0;
 	NodeMatrix transform = g_identityMatrix;
 	// Skin of the node, -1 for a static mesh.
-	int skin = -1;
+	int32_t skin = -1;
 };
 
 // NOLINTNEXTLINE(misc-no-recursion): the depth is bounded by the node count of the file.
-void collectInstances(const tinygltf::Model& iModel, const int iNode, const NodeMatrix& iParent, const size_t iDepth,
+void collectInstances(const tg3_model& iModel, const int32_t iNode, const NodeMatrix& iParent, const size_t iDepth,
 					  std::vector<MeshInstance>& ioInstances) {
-	if (iNode < 0 || static_cast<size_t>(iNode) >= iModel.nodes.size() || iDepth > iModel.nodes.size())
+	if (iNode < 0 || static_cast<size_t>(iNode) >= iModel.nodes_count || iDepth > iModel.nodes_count)
 		return;
 	const auto& node = iModel.nodes[static_cast<size_t>(iNode)];
 	const NodeMatrix transform = multiply(iParent, localMatrix(node));
-	if (node.mesh >= 0 && static_cast<size_t>(node.mesh) < iModel.meshes.size())
+	if (node.mesh >= 0 && static_cast<size_t>(node.mesh) < iModel.meshes_count)
 		ioInstances.push_back({.mesh = static_cast<size_t>(node.mesh), .transform = transform, .skin = node.skin});
-	for (const int child: node.children) collectInstances(iModel, child, transform, iDepth + 1, ioInstances);
+	for (const int32_t child: gltf::items(node.children, node.children_count))
+		collectInstances(iModel, child, transform, iDepth + 1, ioInstances);
 }
 
 // Every mesh the default scene places, with its world transform; every mesh once without a scene.
-auto meshInstances(const tinygltf::Model& iModel) -> std::vector<MeshInstance> {
+auto meshInstances(const tg3_model& iModel) -> std::vector<MeshInstance> {
 	std::vector<MeshInstance> instances;
-	if (!iModel.scenes.empty()) {
+	if (iModel.scenes_count > 0) {
 		const auto sceneIndex =
-				iModel.defaultScene >= 0 && static_cast<size_t>(iModel.defaultScene) < iModel.scenes.size()
-						? static_cast<size_t>(iModel.defaultScene)
+				iModel.default_scene >= 0 && static_cast<size_t>(iModel.default_scene) < iModel.scenes_count
+						? static_cast<size_t>(iModel.default_scene)
 						: size_t{0};
-		for (const int root: iModel.scenes[sceneIndex].nodes)
+		const auto& scene = iModel.scenes[sceneIndex];
+		for (const int32_t root: gltf::items(scene.nodes, scene.nodes_count))
 			collectInstances(iModel, root, g_identityMatrix, 0, instances);
 	}
 	if (instances.empty()) {
-		for (size_t mesh = 0; mesh < iModel.meshes.size(); ++mesh) instances.push_back({.mesh = mesh});
+		for (size_t mesh = 0; mesh < iModel.meshes_count; ++mesh) instances.push_back({.mesh = mesh});
 	}
 	return instances;
 }
@@ -627,7 +650,7 @@ auto transformNormal(const std::array<double, 9>& iCofactor, const std::array<fl
 // State of a glTF file being turned into one mesh.
 struct GltfBuild {
 	LoadedMesh& loaded;
-	const tinygltf::Model& model;
+	const tg3_model& model;
 	const std::string& name;
 	CornerUvs uvCoords;
 	CornerNormals normals;
@@ -640,8 +663,8 @@ struct GltfBuild {
 	bool skinned = false;
 };
 
-auto materialSlot(GltfBuild& ioBuild, const tinygltf::Primitive& iPrimitive) -> uint32_t {
-	if (iPrimitive.material >= 0 && static_cast<size_t>(iPrimitive.material) < ioBuild.model.materials.size())
+auto materialSlot(GltfBuild& ioBuild, const tg3_primitive& iPrimitive) -> uint32_t {
+	if (iPrimitive.material >= 0 && static_cast<size_t>(iPrimitive.material) < ioBuild.model.materials_count)
 		return static_cast<uint32_t>(iPrimitive.material);
 	if (!ioBuild.defaultSlot) {
 		ioBuild.defaultSlot = static_cast<uint32_t>(ioBuild.loaded.materials.size());
@@ -650,25 +673,21 @@ auto materialSlot(GltfBuild& ioBuild, const tinygltf::Primitive& iPrimitive) -> 
 	return *ioBuild.defaultSlot;
 }
 
-void appendPrimitive(GltfBuild& ioBuild, const tinygltf::Primitive& iPrimitive, const NodeMatrix& iTransform,
+void appendPrimitive(GltfBuild& ioBuild, const tg3_primitive& iPrimitive, const NodeMatrix& iTransform,
 					 const bool iSkinned) {
 	const auto& model = ioBuild.model;
-	if (iPrimitive.mode != TINYGLTF_MODE_TRIANGLES && iPrimitive.mode != -1) {
+	if (iPrimitive.mode != TG3_MODE_TRIANGLES && iPrimitive.mode != -1) {
 		OWL_CORE_WARN("MeshLoader: Primitive of mode {} in '{}' is not made of triangles, skipped.", iPrimitive.mode,
 					  ioBuild.name)
 		return;
 	}
-	const auto attribute = [&iPrimitive](const char* iKey) -> int {
-		const auto found = iPrimitive.attributes.find(iKey);
-		return found == iPrimitive.attributes.end() ? -1 : found->second;
-	};
-	const auto positions = readFloats<3>(model, attribute("POSITION"));
+	const auto positions = readFloats<3>(model, gltf::attribute(iPrimitive, "POSITION"));
 	if (positions.empty()) {
 		OWL_CORE_WARN("MeshLoader: No POSITION attribute in a primitive of '{}', skipped.", ioBuild.name)
 		return;
 	}
-	const auto uvs = readFloats<2>(model, attribute("TEXCOORD_0"));
-	const auto vertexNormals = readFloats<3>(model, attribute("NORMAL"));
+	const auto uvs = readFloats<2>(model, gltf::attribute(iPrimitive, "TEXCOORD_0"));
+	const auto vertexNormals = readFloats<3>(model, gltf::attribute(iPrimitive, "NORMAL"));
 	const auto indices = readIndices(model, iPrimitive, positions.size());
 	if (!indices) {
 		OWL_CORE_WARN("MeshLoader: Unreadable indices in a primitive of '{}', skipped.", ioBuild.name)
@@ -722,28 +741,39 @@ void appendPrimitive(GltfBuild& ioBuild, const tinygltf::Primitive& iPrimitive, 
 											.materialIndex = slot});
 }
 
-auto buildGltf(const tinygltf::Model& iModel, const std::string& iName) -> LoadedMesh {
+// A parsed glTF file and its images, decoded.
+struct ParsedGltf {
+	gltf::Model model;
+	std::vector<MeshImage> images;
+};
+
+auto buildGltf(const ParsedGltf& iParsed, const std::string& iName) -> LoadedMesh {
+	const tg3_model& model = *iParsed.model.get();
 	LoadedMesh loaded;
 	loaded.mesh = mkShared<StaticMesh>();
-	if (iModel.meshes.empty()) {
+	const auto meshes = gltf::items(model.meshes, model.meshes_count);
+	if (meshes.empty()) {
 		OWL_CORE_ERROR("MeshLoader: No mesh found in '{}'.", iName)
 		return loaded;
 	}
 	loaded.materials.clear();
-	for (const auto& source: iModel.materials) loaded.materials.push_back(convertGltfMaterial(iModel, source));
-	const auto instances = meshInstances(iModel);
+	for (const auto& source: gltf::items(model.materials, model.materials_count))
+		loaded.materials.push_back(convertGltfMaterial(model, iParsed.images, source));
+	const auto instances = meshInstances(model);
 	// Triangles point at their vertices: every vertex is reserved before the first triangle is added.
 	size_t vertexCount = 0;
 	for (const auto& instance: instances) {
-		for (const auto& primitive: iModel.meshes[instance.mesh].primitives) {
-			if (const auto found = primitive.attributes.find("POSITION"); found != primitive.attributes.end())
-				vertexCount += iModel.accessors.at(static_cast<size_type>(found->second)).count;
+		for (const auto& primitive:
+			 gltf::items(meshes[instance.mesh].primitives, meshes[instance.mesh].primitives_count)) {
+			if (const int32_t position = gltf::attribute(primitive, "POSITION");
+				position >= 0 && static_cast<size_t>(position) < model.accessors_count)
+				vertexCount += model.accessors[static_cast<size_t>(position)].count;
 		}
 	}
 	loaded.mesh->reserveVertices(vertexCount);
-	const auto skinImport = gltf::importSkin(iModel, iName);
+	const auto skinImport = gltf::importSkin(model, iName);
 	GltfBuild build{.loaded = loaded,
-					.model = iModel,
+					.model = model,
 					.name = iName,
 					.uvCoords = {},
 					.normals = {},
@@ -760,15 +790,16 @@ auto buildGltf(const tinygltf::Model& iModel, const std::string& iName) -> Loade
 		if (instance.skin > 0 && !skinned)
 			OWL_CORE_WARN("MeshLoader: Mesh of '{}' bound to skin {} drawn static (first skin only).", iName,
 						  instance.skin)
-		for (const auto& primitive: iModel.meshes[instance.mesh].primitives)
+		for (const auto& primitive:
+			 gltf::items(meshes[instance.mesh].primitives, meshes[instance.mesh].primitives_count))
 			appendPrimitive(build, primitive, skinned ? g_identityMatrix : instance.transform, skinned);
 	}
 	if (build.skinned) {
 		loaded.skeleton = skinImport.skeleton;
 		loaded.skin = std::move(build.skin);
-		loaded.clips = gltf::importClips(iModel, skinImport, iName);
+		loaded.clips = gltf::importClips(model, skinImport, iName);
 	}
-	loaded.sockets = gltf::importSockets(iModel, skinImport);
+	loaded.sockets = gltf::importSockets(model, skinImport);
 	attachCornerData(*loaded.mesh, build.hasUv ? build.uvCoords : CornerUvs{},
 					 build.hasNormals ? build.normals : CornerNormals{});
 	logCompleteness("glTF", iName, *loaded.mesh, build.hasUv, build.hasNormals);
@@ -777,59 +808,72 @@ auto buildGltf(const tinygltf::Model& iModel, const std::string& iName) -> Loade
 	return loaded;
 }
 
-// File callbacks of tinygltf reading through a mesh file reader (an asset pack) instead of the disk.
-auto makeFsCallbacks(const MeshFileReader& iReadFile) -> tinygltf::FsCallbacks {
-	return {.FileExists = [&iReadFile](const std::string& iPath, void*) -> bool {
-				return iReadFile(iPath).has_value();
-			},
-			.ExpandFilePath = [](const std::string& iPath, void*) -> std::string { return iPath; },
-			.ReadWholeFile = [&iReadFile](std::vector<unsigned char>* oData, std::string* oError,
-										  const std::string& iPath, void*) -> bool {
-				auto data = iReadFile(iPath);
-				if (!data) {
-					if (oError != nullptr)
-						*oError += std::format("file {} not found", iPath);
-					return false;
-				}
-				*oData = std::move(*data);
-				return true;
-			},
-			.WriteWholeFile = [](std::string*, const std::string&, const std::vector<unsigned char>&, void*) -> bool {
-				return false;
-			},
-			.GetFileSizeInBytes = [&iReadFile](size_t* oSize, std::string*, const std::string& iPath, void*) -> bool {
-				const auto data = iReadFile(iPath);
-				if (!data)
-					return false;
-				*oSize = data->size();
-				return true;
-			},
-			.user_data = nullptr};
+auto readFileBytes(const std::filesystem::path& iFilePath) -> std::optional<std::vector<uint8_t>> {
+	std::ifstream file(iFilePath, std::ios::binary);
+	if (!file) {
+		OWL_CORE_ERROR("MeshLoader: Cannot open '{}'.", iFilePath.string())
+		return std::nullopt;
+	}
+	return std::vector<uint8_t>{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+// The external buffers of a `.gltf`, read through the mesh file reader (an asset pack) or from the disk.
+struct GltfFiles {
+	const MeshFileReader& reader;
+};
+
+auto readGltfFile(uint8_t** oData, uint64_t* oSize, const char* iPath, const uint32_t iPathLength, void* iUserData)
+		-> int32_t {
+	const auto* files = static_cast<const GltfFiles*>(iUserData);
+	const std::string path{iPath, iPathLength};
+	auto bytes = files->reader ? files->reader(path) : readFileBytes(path);
+	if (!bytes)
+		return 0;
+	// NOLINTNEXTLINE(cppcoreguidelines-owning-memory): TinyGLTF hands the buffer back to freeGltfFile.
+	auto* data = new uint8_t[std::max<size_t>(bytes->size(), 1)];
+	std::ranges::copy(*bytes, data);
+	*oData = data;
+	*oSize = bytes->size();
+	return 1;
+}
+
+// NOLINTNEXTLINE(readability-non-const-parameter): the signature of the C callback `tg3_fs_callbacks::free_file`.
+void freeGltfFile(uint8_t* iData, [[maybe_unused]] const uint64_t iSize, [[maybe_unused]] void* iUserData) {
+	// NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the buffer readGltfFile allocated.
+	delete[] iData;
 }
 
 auto parseGltf(const std::span<const uint8_t> iData, const bool iBinary, const std::string& iName,
 			   const std::filesystem::path& iBaseDirectory, const MeshFileReader& iReadFile = {})
-		-> std::optional<tinygltf::Model> {
-	tinygltf::Model model;
-	tinygltf::TinyGLTF loader;
-	loader.SetImageLoader(decodeGltfImage, nullptr);
-	if (iReadFile)
-		std::ignore = loader.SetFsCallbacks(makeFsCallbacks(iReadFile));
-	std::string warn;
-	std::string err;
-	const auto size = static_cast<unsigned int>(iData.size());
+		-> std::optional<ParsedGltf> {
+	GltfFiles files{.reader = iReadFile};
+	tg3_parse_options options;
+	tg3_parse_options_init(&options);
+	options.fs.read_file = &readGltfFile;
+	options.fs.free_file = &freeGltfFile;
+	options.fs.user_data = &files;
+	options.images_as_is = 1;
+	tinygltf3::ErrorStack errors;
+	ParsedGltf parsed;
 	const auto baseDirectory = iBaseDirectory.generic_string();
-	const bool loaded =
-			iBinary ? loader.LoadBinaryFromMemory(&model, &err, &warn, iData.data(), size, baseDirectory)
-					: loader.LoadASCIIFromString(&model, &err, &warn, reinterpret_cast<const char*>(iData.data()), size,
-												 baseDirectory);
-	if (!warn.empty())
-		OWL_CORE_WARN("MeshLoader: The glTF loader warns: {}.", warn)
-	if (!loaded) {
-		OWL_CORE_ERROR("MeshLoader: Failed to load glTF '{}': {}.", iName, err)
+	const auto parse = iBinary ? &tg3_parse_glb : &tg3_parse;
+	const tg3_error_code code = parse(parsed.model.get(), errors.get(), iData.data(), iData.size(),
+									  baseDirectory.c_str(), static_cast<uint32_t>(baseDirectory.size()), &options);
+	std::string failure;
+	for (uint32_t index = 0; index < errors.count(); ++index) {
+		const auto* entry = errors.entry(index);
+		const std::string_view message = entry->message != nullptr ? entry->message : "unknown error";
+		if (entry->severity == TG3_SEVERITY_ERROR)
+			failure += std::format("{}{}", failure.empty() ? "" : "; ", message);
+		else
+			OWL_CORE_WARN("MeshLoader: The glTF loader warns about '{}': {}.", iName, message)
+	}
+	if (code != TG3_OK) {
+		OWL_CORE_ERROR("MeshLoader: Failed to load glTF '{}': {}.", iName, failure.empty() ? "parse error" : failure)
 		return std::nullopt;
 	}
-	return model;
+	parsed.images = decodeGltfImages(*parsed.model.get(), iBaseDirectory, iReadFile);
+	return parsed;
 }
 
 auto areLodsValid(const std::vector<MeshLodLevel>& iLods, const LoadedMesh& iMesh) -> bool {
@@ -844,14 +888,6 @@ auto areLodsValid(const std::vector<MeshLodLevel>& iLods, const LoadedMesh& iMes
 	});
 }
 
-auto readFileBytes(const std::filesystem::path& iFilePath) -> std::optional<std::vector<uint8_t>> {
-	std::ifstream file(iFilePath, std::ios::binary);
-	if (!file) {
-		OWL_CORE_ERROR("MeshLoader: Cannot open '{}'.", iFilePath.string())
-		return std::nullopt;
-	}
-	return std::vector<uint8_t>{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
 
 }// namespace
 

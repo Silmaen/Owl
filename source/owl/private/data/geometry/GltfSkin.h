@@ -10,9 +10,8 @@
 
 #include "data/animation/SkeletalClip.h"
 #include "data/animation/Skeleton.h"
+#include "data/geometry/GltfModel.h"
 #include "data/geometry/MeshLoader.h"
-
-#include <tiny_gltf.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -58,7 +57,7 @@ struct SkinImport {
  * @param[in] iName Name of the file, for the logs.
  * @return The skeleton and the joint mapping; an empty import without skin.
  */
-auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> SkinImport;
+auto importSkin(const tg3_model& iModel, const std::string& iName) -> SkinImport;
 
 /**
  * @brief
@@ -69,7 +68,7 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
  * @param[in] iVertexCount Number of vertices of the primitive.
  * @return One entry per vertex (zero weights where the file gives none).
  */
-auto readPrimitiveSkin(const tinygltf::Model& iModel, const tinygltf::Primitive& iPrimitive, const SkinImport& iSkin,
+auto readPrimitiveSkin(const tg3_model& iModel, const tg3_primitive& iPrimitive, const SkinImport& iSkin,
 					   size_t iVertexCount) -> std::vector<VertexSkin>;
 
 /**
@@ -80,7 +79,7 @@ auto readPrimitiveSkin(const tinygltf::Model& iModel, const tinygltf::Primitive&
  * @param[in] iName Name of the file, for the logs.
  * @return The clips.
  */
-auto importClips(const tinygltf::Model& iModel, const SkinImport& iSkin, const std::string& iName)
+auto importClips(const tg3_model& iModel, const SkinImport& iSkin, const std::string& iName)
 		-> std::vector<animation::SkeletalClip>;
 
 /**
@@ -90,6 +89,6 @@ auto importClips(const tinygltf::Model& iModel, const SkinImport& iSkin, const s
  * @param[in] iSkin The skin import (sockets below a bone follow it).
  * @return The sockets.
  */
-auto importSockets(const tinygltf::Model& iModel, const SkinImport& iSkin) -> std::vector<MeshSocket>;
+auto importSockets(const tg3_model& iModel, const SkinImport& iSkin) -> std::vector<MeshSocket>;
 
 }// namespace owl::data::geometry::gltf

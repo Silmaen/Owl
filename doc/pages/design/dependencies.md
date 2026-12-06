@@ -21,8 +21,8 @@ side: [Building](../building.md).
   test requirement), `nest` (`OWL_BUILD_NEST`, the editor-only packages), `tracy` (`OWL_PROFILER=tracy`, the Tracy
   client built `on_demand`, see [Profiling](../profiling.md)) and one per engine module (`render`, `physics`, `audio`,
   `script`, `gui`, the `OWL_MODULE_*` options).
-- `owl_target_link_libraries()` stays the only entry point: it maps the two names that differ (`stb_image` →
-  `stb::stb`, `TinyGLTF` → `TinyGLTF::TinyGLTF`) and builds the imgui backends.
+- `owl_target_link_libraries()` stays the only entry point: it maps the name that differs (`stb_image` →
+  `stb::stb`) and builds the imgui backends.
 - ConanCenter's imgui ships its backends and `imgui_stdlib` as sources (`res/bindings`, `res/misc/cpp`):
   `owl_imgui_bindings` compiles them (GLFW, OpenGL 2/3, Vulkan) with the headers staged under `backends/`. They are
   linked through `$<BUILD_INTERFACE:…>`: compiled into the engine, never exported.
@@ -43,7 +43,7 @@ side: [Building](../building.md).
 - One binary set per compiler: Release, Debug, coverage, clang-tidy and the sanitizers of one compiler share it.
 
 Every profile replaces the build tools the recipes ask in their own ranges by one version, the highest resolved
-(`[replace_tool_requires]`: `cmake/4.4.4`, `pkgconf/2.5.1`), so each agent builds and caches one copy of each. CMake 4
+(`[replace_tool_requires]`: `cmake/4.5.1`, `pkgconf/3.0.7`, `meson/1.12.1`), so each agent builds and caches one copy of each. CMake 4
 refuses a `cmake_minimum_required` below 3.5, still declared by a few upstream projects: the profiles set
 `CMAKE_POLICY_VERSION_MINIMUM=3.5` in `[buildenv]`.
 
@@ -155,43 +155,43 @@ The `DependencyReport` CI action lists what lags behind ConanCenter or upstream.
 | cpptrace              | 1.0.4           | ConanCenter           | static  | Pulls libdwarf 2.1.0                                                           |
 | enet                  | 1.3.18          | ConanCenter           | static  | `network` module: reliable UDP of `network::Transport`, behind its interface   |
 | entt                  | 4.0.0           | ConanCenter           | header  | Header-only, public (the only one)                                             |
-| fast_float            | 8.2.10          | ConanCenter           | header  | Pulled by rapidyaml, pinned directly                                           |
+| fast_float            | 8.4.0           | ConanCenter           | header  | Pulled by rapidyaml, forced over the 8.2.10 c4core pins                        |
 | freetype              | 2.15.0          | ConanCenter           | static  | Transitive, pinned by the msdfgen recipe; no brotli, no bzip2                  |
 | glad                  | 2.0.8           | ConanCenter           | static  | Generated at build time: GL 4.6 compatibility                                  |
 | glfw                  | 3.5.1           | local recipe          | shared  | ConanCenter: X11 only, or its own libwayland; both backends, system Wayland    |
 | googletest            | 1.18.0          | ConanCenter (`gtest`) | static  |                                                                                |
-| imgui                 | 1.92.9b-docking | ConanCenter           | shared  | Backends compiled by Owl (see above)                                           |
+| imgui                 | 1.93.1-docking  | ConanCenter           | shared  | Backends compiled by Owl (see above)                                           |
 | imgui_color_text_edit | 1.93.0          | local recipe          | static  | Absent; upstream tag, `DocPos` cursor API                                      |
 | imguizmo              | 1.10            | local recipe          | static  | ConanCenter's cci.20231114 does not build with imgui 1.92                      |
 | joltphysics           | 5.7.0           | local recipe          | static  | Latest upstream; cross-platform deterministic, SSE4.2 on x86_64, no FMA        |
 | ktx                   | 4.4.2           | local recipe          | static  | KTX2 of the cook: Basis Universal, BC7 / ASTC transcode; tools off             |
 | libpng                | 1.6.59          | ConanCenter           | static  | Transitive (msdf-atlas-gen)                                                    |
 | libsndfile            | 1.2.2           | ConanCenter           | shared  | LGPL: kept shared; flac 1.5.0 and libalsa 1.2.16.1 forced (override)           |
-| luau                  | 0.747           | local recipe          | static  | ConanCenter stops at 0.700; Lua errors as C++ exceptions                       |
+| luau                  | 0.749           | local recipe          | static  | ConanCenter stops at 0.748; Lua errors as C++ exceptions                       |
 | lunasvg               | 3.5.0           | ConanCenter           | static  | Pulls plutovg 1.3.3                                                            |
-| magic_enum            | 0.9.8           | ConanCenter           | header  |                                                                                |
+| magic_enum            | 0.10.0          | ConanCenter           | header  |                                                                                |
 | md4c                  | 0.6.0           | ConanCenter           | static  |                                                                                |
 | msdf-atlas-gen        | 1.4             | local recipe          | static  | ConanCenter packages the tool only; this one builds the library                |
 | msdfgen               | 1.13.1          | local recipe          | static  | ConanCenter stops at 1.12: its recipe, unchanged                               |
 | nfd (extended)        | 1.4.1           | local recipe          | static  | Absent from ConanCenter; `portal` on Linux: D-Bus + wayland-client (system)    |
-| nlohmann_json         | 3.12.0          | ConanCenter           | header  | Owl Nest (`nest`): MCP dispatcher; tinygltf pulls the same version             |
+| nlohmann_json         | 3.12.0          | ConanCenter           | header  | Owl Nest (`nest`): MCP dispatcher                                              |
 | openal                | 1.25.2          | local recipe          | shared  | `openal-soft`, ConanCenter stops at 1.24.3; LGPL: shared                       |
-| openssl               | 4.1.0           | ConanCenter           | static  | Owl Nest (`nest`): HTTPS of the runner downloads, SHA-256 of the archives      |
+| openssl               | 4.1.1           | ConanCenter           | static  | Owl Nest (`nest`): HTTPS of the runner downloads, SHA-256 of the archives      |
 | rapidyaml             | 0.15.2          | ConanCenter           | static  | Read side of scenes, prefabs and snapshots; pulls c4core and fast_float        |
-| slang                 | 2026.22         | local recipe          | shared  | Upstream release binaries                                                      |
+| slang                 | 2026.23.1       | local recipe          | shared  | Upstream release binaries                                                      |
 | spdlog                | 1.17.0          | ConanCenter           | static  | `use_std_fmt`: no fmt dependency                                               |
 | spirv-cross           | 1.4.357.0       | ConanCenter           | static  | Only the core/glsl/cpp/reflect components                                      |
-| stb_image             | cci.20261021    | ConanCenter (`stb`)   | header  | Newer than the one tinygltf pins (force)                                       |
+| stb_image             | cci.20261021    | ConanCenter (`stb`)   | header  | Every image decode (textures, glTF and OBJ materials)                          |
 | taskflow              | 4.1.0           | local recipe          | header  | ConanCenter stops at 4.0.0; its recipe, unchanged                              |
-| tinygltf              | 2.9.7           | ConanCenter           | header  | Pulls nlohmann_json; read only, no stb_image_write                             |
-| tracy                 | 0.14.1          | ConanCenter           | static  | Optional (`tracy` option), `on_demand`                                         |
-| ufbx                  | 0.23.1          | local recipe          | static  | Absent from ConanCenter (single source file); FBX and OBJ                      |
+| tinygltf              | 3.1.0           | ConanCenter           | static  | C API (`tiny_gltf_v3.h`); images and external files read by `MeshLoader`       |
+| tracy                 | 0.15.0          | ConanCenter           | static  | Optional (`tracy` option), `on_demand`                                         |
+| ufbx                  | 0.23.2          | local recipe          | static  | Absent from ConanCenter (single source file); FBX and OBJ                      |
 | vulkan                | 1.4.357.0       | ConanCenter           | shared  | vulkan-headers, vulkan-loader, vulkan-utility-libraries                        |
 | vulkan-memory-alloc.  | 3.3.0           | ConanCenter           | header  | VMA: every Vulkan buffer and image is a sub-allocation                         |
 | xxhash                | 0.8.4           | ConanCenter           | static  | XXH3-128 keys of the asset cook cache                                          |
 | yaml-cpp              | 0.9.0           | local recipe          | static  | ConanCenter's recipe, doubles written right on 32-bit targets (patch)          |
 | zlib                  | 1.4             | ConanCenter           | static  | Owl Nest (`nest`): unpacks the runner archives (tar.gz); also transitive       |
-| zstd                  | 1.5.7           | ConanCenter           | static  |                                                                                |
+| zstd                  | 1.6.0           | ConanCenter           | static  | Forced over the `~1.5` libdwarf (cpptrace) asks                                |
 
 ## Local recipes (`conan/recipes/`)
 
@@ -203,15 +203,15 @@ ConanCenter as is.
 
 | Recipe                            | Why it is local                                                                                                                                                                                                                                         |
 |-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `slang` 2026.22                   | Absent; building it pulls LLVM-sized dependencies, so the recipe repackages the upstream release binaries                                                                                                                                               |
-| `ufbx` 0.23.1                     | Absent; one `.c` file, upstream ships no build system                                                                                                                                                                                                   |
+| `slang` 2026.23.1                 | Absent; building it pulls LLVM-sized dependencies, so the recipe repackages the upstream release binaries                                                                                                                                               |
+| `ufbx` 0.23.2                     | Absent; one `.c` file, upstream ships no build system                                                                                                                                                                                                   |
 | `imgui-color-text-edit` 1.93.0    | Absent (goossens fork); the upstream release tag                                                                                                                                                                                                        |
 | `imguizmo` 1.10                   | ConanCenter's only recent version (cci.20231114) calls `BeginChildFrame`, removed in imgui 1.92; the recipe also puts the thickness before the flags in the AddRect / AddPolyline calls of ImCurveEdit, GraphEditor and ImGradient (imgui 1.92.8 order) |
 | `nativefiledialog-extended` 1.4.1 | Absent; the GitHub archive lacks the `wayland-protocols` submodule, fetched as a second source                                                                                                                                                          |
 | `msdf-atlas-gen` 1.4              | ConanCenter's recipe packages the command-line tool only; this one builds the library on ConanCenter's msdfgen                                                                                                                                          |
 | `libmp3lame` 3.100                | ConanCenter's recipe, except MinGW Clang builds with autotools: upstream takes every Windows Clang for clang-cl                                                                                                                                         |
 | `taskflow` 4.1.0                  | ConanCenter stops at 4.0.0: its recipe, unchanged                                                                                                                                                                                                       |
-| `luau` 0.747                      | ConanCenter stops at 0.700: a build of the upstream CMake, Lua errors raised as C++ exceptions (no `LUA_USE_LONGJMP`): an error unwinding a binding runs its destructors                                                                                |
+| `luau` 0.749                      | ConanCenter stops at 0.748: a build of the upstream CMake, Lua errors raised as C++ exceptions (no `LUA_USE_LONGJMP`): an error unwinding a binding runs its destructors                                                                                |
 | `openal-soft` 1.25.2              | ConanCenter stops at 1.24.3: its recipe on libalsa 1.2.16.1, `-Werror=function-effects` off (libstdc++)                                                                                                                                                 |
 | `msdfgen` 1.13.1                  | ConanCenter stops at 1.12 (needed by msdf-atlas-gen 1.4): its recipe, on freetype 2.15.0 and tinyxml2 11.0.0                                                                                                                                            |
 | `joltphysics` 5.7.0               | ConanCenter's recipe turns cross-platform determinism off and pushes `-mavx2 -mfma` to its consumers: deterministic, SSE4.2 on x86_64, no FMA, RTTI on, exceptions on the Web                                                                           |

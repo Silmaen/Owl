@@ -12,7 +12,7 @@ User-facing reference: `doc/pages/scripting.md` (guide), `doc/pages/lua-api.md` 
 
 - Public: `ScriptEngine` (static: quotas, property extraction; no scene, no Lua state), `ScriptInstance` (one isolated `lua_State` per entity),
   `ScriptProperty`. Private: `LuaEngine` (raw `lua_State*` wrapper), `LuaBindings`.
-- Luau 0.746 (local Conan recipe, without `LUA_USE_LONGJMP`: a Lua error is a C++ exception, internal to Luau, so it
+- Luau 0.749 (local Conan recipe, without `LUA_USE_LONGJMP`: a Lua error is a C++ exception, internal to Luau, so it
   runs the destructors of the binding frames it unwinds). Headers only through
   `source/owl/private/core/external/lua.h` (diagnostic suppression, two-argument `lua_pushcfunction` /
   `lua_pushcclosure`, `lua_pushglobaltable`).

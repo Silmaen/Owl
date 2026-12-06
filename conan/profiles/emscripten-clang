@@ -33,5 +33,6 @@ AR=emar
 RANLIB=emranlib
 
 [replace_tool_requires]
-cmake/*: cmake/4.4.4
-pkgconf/*: pkgconf/2.5.1
+cmake/*: cmake/4.5.1
+pkgconf/*: pkgconf/3.0.7
+meson/*: meson/1.12.1

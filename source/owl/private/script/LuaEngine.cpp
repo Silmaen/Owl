@@ -261,7 +261,8 @@ void syncBreakpoints(lua_State* iState, LuaEngine::Quota& ioQuota) {
 // Compiles a chunk and pushes its function, or an error message; the function is kept for its breakpoints.
 auto loadChunk(lua_State* iState, const std::string_view iSource, const std::string& iChunkName) -> int {
 	lua_CompileOptions options{};
-	options.optimizationLevel = 1;
+	// Under the debugger nothing is folded: Luau drops the constant locals at level 1, even at debug level 2.
+	options.optimizationLevel = ScriptDebugger::isEnabled() ? 0 : 1;
 	options.debugLevel = ScriptDebugger::isEnabled() ? 2 : 1;
 	size_t size = 0;
 	char* bytecode = luau_compile(iSource.data(), iSource.size(), &options, &size);

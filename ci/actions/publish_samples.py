@@ -13,7 +13,7 @@ from ci import log
 from ci.actions.base.action import BaseAction, PresetConfig
 from ci.actions.package_samples import DEFAULT_OUTPUT
 from ci.utils.publish import DEPLOY_PASSWORD_ENV, Revision, normalize_server_url, push_revision
-from ci.utils.samples import SOURCE_TARGET, catalog_bundle_name, read_catalog, sha256_of
+from ci.utils.samples import SOURCE_TARGET, catalog_bundle_name, read_catalog, sha256_of, site_errors
 from ci.utils.secrets import get_secret, reject_secret_args
 
 SAMPLE_REVISION_TYPE = "s"
@@ -31,8 +31,13 @@ def catalog_revisions(folder: Path, catalog: dict[str, Any], date: str) -> list[
     :param folder: The folder `PackageSamples` wrote.
     :param catalog: Its catalog.
     :param date: The ISO date of the publication.
-    :return: The revisions, None (logged) when a file is missing or differs from the catalog.
+    :return: The revisions, None (logged) when the site would refuse the catalog, or a file is missing or differs
+        from it.
     """
+    if errors := site_errors(folder, catalog):
+        for error in errors:
+            log.error(f"PublishSamples: the delivery site would refuse the catalog: {error}.")
+        return None
     version, git_hash = catalog["engineVersion"], catalog["hash"]
     revisions: list[Revision] = []
     for sample in catalog["samples"]:

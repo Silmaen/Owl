@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The File screen reaches it from the **Online sample games** entry, the **Browse the online sample games...** button and the command palette action `file.onlineSamples`.
 - `PackageSamples` and `PublishSamples` CI actions: every sample as a source archive and as a game exported by the Linux Owl Nest for each target, a `catalog.json` and its bundle, pushed to the delivery server ([Continuous integration](continuous_integration.md)).
 - Nightly job `sample-catalog` and its chain from merge requests (a rehearsal off `main`, nothing published).
+- `PackageSamples` and `PublishSamples` refuse a catalog the delivery site would refuse (names, images, bundle limits), before any upload.
+- The delivery site serves the sample catalog (OwlDelivery 0.5.2): [Sample catalog](design/sample-catalog.md) lists its rules on names, levels, images and deletion.
 
 ### Changed
 
@@ -26,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Destructors and defaulted or deleted special members carry no comment in the headers: the Doxygen filter writes their brief, 657 filler comments removed.
 - The Lua reference describes an `entity` as the handle it is, not as a UUID.
 - The design pages describe the code as it is: shipped plans dropped, the PCG page merged into the user guide, the 0.1.1 changelog flattened to one line per change.
+- Dependencies updated: fast_float 8.4.0, imgui 1.93.1, Luau 0.749, magic_enum 0.10.0, OpenSSL 4.1.1, Slang 2026.23.1, Tracy 0.15.0, ufbx 0.23.2, zstd 1.6.0 ([Dependencies](design/dependencies.md)).
+- Build tools of the Conan profiles: CMake 4.5.1, pkgconf 3.0.7, Meson 1.12.1.
+- TinyGLTF 3.1.0 and its C API: `MeshLoader` reads the glTF images and external buffers itself (pack reader or disk), the parser bounds-checks every index and byte range.
+- Python tools: Conan 2.35, ruff 0.17, mypy 2.4.1, gcovr 8.9, pytest 9.2, Pillow 13, Rich 15 and their dependencies.
 
 ### Removed
 
@@ -38,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Python check of `CodeStyle` fails when ruff, mypy or pytest exit in error without a finding, and reads the current ruff format output.
 - Network reconnection tokens come from the system entropy source, no longer predictable from a 32-bit seed.
 - A plugin panel with a section or a property grid no longer trips ImGui's ID stack check (*Mismatching PushID/PopID*).
+
+### Security
+
+- stb_image is built without its GIF reader (unfixed CVE-2026-5185 and CVE-2026-5313); no asset uses GIF.
 
 ## [0.8.0] - 2026-12-04
 

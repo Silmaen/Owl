@@ -387,7 +387,6 @@ endif ()
 # Packages whose CMake name or target differs from the module name used in the CMakeLists.
 set(${PROJECT_PREFIX}_CONAN_PACKAGE_stb_image stb)
 set(${PROJECT_PREFIX}_CONAN_TARGET_stb_image stb::stb)
-set(${PROJECT_PREFIX}_CONAN_TARGET_TinyGLTF TinyGLTF::TinyGLTF)
 # lunasvg: ConanCenter exports `include/`, the engine includes the headers as if `include/lunasvg/` were exported.
 set(${PROJECT_PREFIX}_CONAN_INCLUDE_SUBDIR_lunasvg lunasvg)
 

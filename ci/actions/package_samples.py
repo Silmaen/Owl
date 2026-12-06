@@ -25,6 +25,7 @@ from ci.utils.samples import (
     list_samples,
     make_catalog,
     sample_metadata,
+    site_errors,
     write_catalog,
     write_folder_archive,
     write_source_archive,
@@ -124,6 +125,10 @@ class PackageSamples(BaseAction):
                 entries.append(entry)
         catalog = make_catalog(version, git_hash, datetime.now().isoformat(timespec="seconds"), entries)
         bundle = write_catalog(output, catalog, images)
+        if errors := site_errors(output, catalog):
+            for error in errors:
+                log.error(f"PackageSamples: the delivery site would refuse the catalog: {error}.")
+            return 1
         log.info(f"PackageSamples: {len(entries)} samples, {len(runners)} targets, catalog in {bundle.name}.")
         return 0
 

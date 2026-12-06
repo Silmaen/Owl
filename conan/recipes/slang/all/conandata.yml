@@ -1,13 +1,13 @@
 sources:
-  "2026.22":
+  "2026.23.1":
     Linux:
       x86_64:
-        url: "https://github.com/shader-slang/slang/releases/download/v2026.22/slang-2026.22-linux-x86_64-glibc-2.28.tar.gz"
-        sha256: "35c765d20b69f6217b02848cdb82a5216bf03990044a8991ceb0b89a198a80fb"
+        url: "https://github.com/shader-slang/slang/releases/download/v2026.23.1/slang-2026.23.1-linux-x86_64-glibc-2.28.tar.gz"
+        sha256: "1027518f8cb6930142f5dd6323bb22151c6cf0faa24dd0cd83c80f3ee8522f42"
       armv8:
-        url: "https://github.com/shader-slang/slang/releases/download/v2026.22/slang-2026.22-linux-aarch64-glibc-2.28.tar.gz"
-        sha256: "08a9690c41a7624cf9f091ab1e5d5f02fa8a6891c57a635b5698386581e8e826"
+        url: "https://github.com/shader-slang/slang/releases/download/v2026.23.1/slang-2026.23.1-linux-aarch64-glibc-2.28.tar.gz"
+        sha256: "49fe1da81ff0b18050644c0cf353150ed5cdd7403c047a22b59f3f54b950a547"
     Windows:
       x86_64:
-        url: "https://github.com/shader-slang/slang/releases/download/v2026.22/slang-2026.22-windows-x86_64.zip"
-        sha256: "dd0c4a86bd44cdb7e9cf712af0c8ebf2fff1bba19fa5e3c128ff87384e8ff17b"
+        url: "https://github.com/shader-slang/slang/releases/download/v2026.23.1/slang-2026.23.1-windows-x86_64.zip"
+        sha256: "88957ecbd51e0c45f6eab1c884138dc8a8f77a7f6b8963c9f01931a12e2eca43"

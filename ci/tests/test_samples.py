@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -25,9 +26,11 @@ from ci.utils.samples import (
     file_entry,
     list_samples,
     make_catalog,
+    png_size,
     read_catalog,
     sample_metadata,
     sha256_of,
+    site_errors,
     write_catalog,
     write_source_archive,
 )
@@ -41,6 +44,12 @@ def _project(folder: Path) -> Path:
     (folder / "scenes" / "title.owl").write_text("Scene: Title\n")
     (folder / "cache" / "cooked.bin").write_bytes(b"\0" * 8)
     return folder
+
+
+def _png(width: int, height: int) -> bytes:
+    """The signature and the `IHDR` chunk of a PNG image, all `png_size` reads."""
+    ihdr = width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes([8, 6, 0, 0, 0])
+    return b"\x89PNG\r\n\x1a\n" + len(ihdr).to_bytes(4, "big") + b"IHDR" + ihdr + b"\0\0\0\0"
 
 
 def test_every_sample_of_the_repository_is_listed() -> None:
@@ -129,7 +138,7 @@ def _catalog_folder(tmp_path: Path) -> tuple[Path, dict]:
     web = folder / "abcdef1" / artifact_name("tiny", "0.8.0", "abcdef1", "web")
     web.write_bytes(b"web game")
     image = tmp_path / "shot.png"
-    image.write_bytes(b"\x89PNG")
+    image.write_bytes(_png(1280, 720))
     sample = {
         "id": "tiny",
         "name": "Tiny",
@@ -149,7 +158,7 @@ def test_the_catalog_and_its_bundle(tmp_path: Path) -> None:
     folder, catalog = _catalog_folder(tmp_path)
     assert read_catalog(folder) == catalog
     assert catalog["schema"] == CATALOG_SCHEMA
-    assert (folder / "images" / "tiny" / "shot.png").read_bytes() == b"\x89PNG"
+    assert png_size(folder / "images" / "tiny" / "shot.png") == (1280, 720)
     entry = catalog["samples"][0]["platforms"]["web"]
     assert entry["size"] == len(b"web game")
     assert entry["sha256"] == sha256_of(folder / entry["url"])
@@ -208,3 +217,53 @@ def test_publish_samples_dry_run_needs_no_password(tmp_path: Path, monkeypatch: 
     monkeypatch.delenv(DEPLOY_PASSWORD_ENV, raising=False)
     code = PublishSamples().run(None, ["--url=delivery.example.org", "--login=ci", f"--folder={folder}", "--dry-run"])  # type: ignore[arg-type]
     assert code == 0
+
+
+def test_the_catalog_written_by_the_ci_passes_the_site_checks(tmp_path: Path) -> None:
+    folder, catalog = _catalog_folder(tmp_path)
+    assert site_errors(folder, catalog) == []
+
+
+def test_the_screenshots_of_the_repository_pass_the_site_checks() -> None:
+    for sample in list_samples(root):
+        for image in sample_metadata(root, sample)["images"]:
+            size = png_size(image)
+            assert size is not None and max(size) <= 4096, f"{image.name}: {size}"
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        (lambda s: s.update(name=" "), "non-empty name"),
+        (lambda s: s.update(level=None), "level is not a text"),
+        (lambda s: s.update(thumbnail="images/tiny/missing.png"), "not in the bundle"),
+        (lambda s: s["platforms"].update(ios={}), "unknown platform"),
+        (lambda s: s.update(id="Tiny"), "invalid sample id"),
+    ],
+)
+def test_a_catalog_the_site_would_refuse_is_not_published(tmp_path: Path, change: Any, reason: str) -> None:
+    folder, catalog = _catalog_folder(tmp_path)
+    change(catalog["samples"][0])
+    errors = site_errors(folder, catalog)
+    assert any(reason in error for error in errors), errors
+    assert catalog_revisions(folder, catalog, "2026-12-05") is None
+
+
+def test_an_image_larger_than_the_site_takes_is_refused(tmp_path: Path) -> None:
+    folder, catalog = _catalog_folder(tmp_path)
+    (folder / "images" / "tiny" / "shot.png").write_bytes(_png(4097, 720))
+    assert any("4097x720" in error for error in site_errors(folder, catalog))
+
+
+def test_a_sample_listed_twice_is_refused(tmp_path: Path) -> None:
+    folder, catalog = _catalog_folder(tmp_path)
+    catalog["samples"].append(dict(catalog["samples"][0]))
+    assert any("listed twice" in error for error in site_errors(folder, catalog))
+
+
+def test_a_bundle_member_the_site_does_not_take_is_refused(tmp_path: Path) -> None:
+    folder, catalog = _catalog_folder(tmp_path)
+    image = tmp_path / "Shot.png"
+    image.write_bytes(_png(10, 10))
+    write_catalog(folder, catalog, {"images/tiny/shot.png": tmp_path / "shot.png", "images/tiny/Shot.png": image})
+    assert any("unexpected member 'images/tiny/Shot.png'" in error for error in site_errors(folder, catalog))

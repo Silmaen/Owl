@@ -10,5 +10,7 @@
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize("no-expensive-optimizations")
 #endif
+// No GIF reader: no asset uses one and its decoder has unfixed heap overflows (CVE-2026-5185, CVE-2026-5313).
+#define STBI_NO_GIF
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>

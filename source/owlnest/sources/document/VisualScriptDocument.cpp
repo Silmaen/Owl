@@ -195,7 +195,7 @@ void typedLabel(const TypedItem& iItem) {
 auto typedCombo(const char* iId, const std::vector<TypedItem>& iItems, const std::optional<size_t> iCurrent)
 		-> std::optional<size_t> {
 	std::optional<size_t> picked;
-	if (gui::widgets::beginCombo(iId, "", ImGuiComboFlags_CustomPreview)) {
+	if (gui::widgets::beginCombo(iId, "", ImGuiComboFlags_None)) {
 		for (size_t i = 0; i < iItems.size(); ++i) {
 			ImGui::PushID(static_cast<int>(i));
 			const bool selected = iCurrent == i;

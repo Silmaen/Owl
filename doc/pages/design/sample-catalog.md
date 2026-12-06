@@ -8,8 +8,8 @@ The [sample games](sample-games.md) are not in the Owl Nest packages: the CI pub
 (`owl.argawaen.net`, the server of the packages and the runners), and Owl Nest browses them in its **Online Sample
 Games** dialog. Each sample is offered twice: its sources, unpacked as a new project, and its game built for every
 target. This page holds the contract between the three parties: the CI that writes and uploads the files, the site
-that stores and serves them, and Owl Nest that reads them. The client side and the CI exist; the site implements
-its side from `doc/specs/sample-catalog.md` of the OwlDelivery repository, which adds its security rules.
+that stores and serves them, and Owl Nest that reads them. All three exist; the site side is specified in
+`doc/specs/sample-catalog.md` of the OwlDelivery repository (OwlDelivery 0.5.2), which adds its security rules.
 
 ```mermaid
 flowchart LR
@@ -30,6 +30,7 @@ flowchart LR
 | Client    | `nest::fetchSampleCatalog`, `nest::installSampleSource`, `nest::downloadSampleFile` (`SampleCatalog.h`)                    |
 | Download  | `nest::packaging::downloadToFile` (`packaging/Download.h`): `http://`, `https://` and `file://`, shared with `RunnerStore` |
 | Dialog    | `panel::SampleCatalogDialog`, opened from the File screen and the `file.onlineSamples` action                              |
+| Site      | OwlDelivery: type `s` revisions, catalog switch, `/samples/` files (nginx) and pages (`samples_utils.py`)                  |
 
 ## Files of a sample
 
@@ -106,6 +107,8 @@ Everything of an engine version lives under `/samples/<version>/`, which the CI 
 | `schema`                | `1`. Owl Nest reads up to `g_sampleCatalogSchema` (1) and refuses a newer one; the site accepts only 1 |
 | `engineVersion`, `hash` | The version and abbreviated commit of the build, equal to the `branch` and `hash` of the push          |
 | `samples[].id`          | Unique, `^[a-z0-9_-]{1,32}$` (the sample folder); `PackageSamples` leaves out a folder that is not     |
+| `name`                  | A non-empty text: the page title, else the project name                                                |
+| `level`, `description`  | Texts, empty for a sample without a documentation page; the site shows all three as plain text         |
 | `thumbnail`             | Absent when the sample has no image; otherwise, as `screenshots`, images of the bundle                 |
 | `source`, `platforms.*` | `url`, `file` (the pushed name), `size` and a 64-digit `sha256`; a file missing one is left out        |
 | `platforms` keys        | `linux-x64`, `linux-arm64`, `windows-x64`, `android-arm64`, `web`                                      |
@@ -137,7 +140,10 @@ to the `https://` URL, `/api` below 100 MB and `/upload` (nginx upload module, f
 - The catalog bundle (`catalog.json` and `images/`) is pushed last. The site checks it and every file it names, then
   switches the published catalog at once; a failed check keeps the previous catalog and answers `406` with the missing
   or differing files.
-- `PublishSamples` checks each file against the catalog before sending anything.
+- `PackageSamples` after writing the catalog, and `PublishSamples` before sending anything, apply the checks of the
+  site (`site_errors` in `ci/utils/samples.py`): ids, names, texts, platforms, bundle members, at most 1 000 members
+  and 64 MB, a 4 MB catalog, PNG images at most 4096 pixels a side. `PublishSamples` also checks each file against the
+  catalog by size and SHA-256.
 
 ## Site side {#sample-catalog-site}
 
@@ -150,6 +156,8 @@ guard, nginx locations, web pages, clean-up and security rules. What the engine 
   `catalog.json` `no-cache`; the Owl Nest checks size and SHA-256 itself.
 - **Web page**: one card per sample with a download button per platform and one for the sources, the SHA-256 under
   each. No **Play** button: a playable Web build needs its own origin first, never the site's.
+- **Deletion**: a file named by the published catalog cannot be deleted; deleting the catalog revision withdraws the
+  catalog of its version and frees its files.
 - Requests of Owl Nest carry the user agent `OwlNest/X.Y.Z`; a mirror fetching with a script authenticates.
 
 ## Compatibility rules {#sample-catalog-compatibility}

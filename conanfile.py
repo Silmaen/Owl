@@ -24,7 +24,7 @@ from conan.tools.files import load
 required_conan_version = ">=2.0"
 
 # Also read by cmake/Conan.cmake on the Web, where Slang is not a package: its version keys the baked shaders.
-SLANG_VERSION = "2026.22"
+SLANG_VERSION = "2026.23.1"
 
 
 class OwlEngineConan(ConanFile):
@@ -84,8 +84,6 @@ class OwlEngineConan(ConanFile):
         # The fonts are TrueType / OpenType: no WOFF2 (brotli) nor compressed PCF (bzip2) to read.
         "freetype/*:with_brotli": False,
         "freetype/*:with_bzip2": False,
-        # glTF files are read, never written.
-        "tinygltf/*:stb_image_write": False,
         # glibc's getaddrinfo_a helper threads escape ThreadSanitizer (crash); the MCP server only binds 127.0.0.1.
         "cpp-httplib/*:use_non_blocking_getaddrinfo": False,
         "spirv-cross/*:build_executable": False,
@@ -142,7 +140,7 @@ class OwlEngineConan(ConanFile):
         if self.settings.os != "Emscripten":
             self.requires("cpptrace/1.0.4")
         self.requires("ktx/4.4.2")
-        self.requires("magic_enum/0.9.8")
+        self.requires("magic_enum/0.10.0")
         self.requires("msdf-atlas-gen/1.4")
         # Android: no file dialogue, no GLFW nor OpenGL 4.5, the system Vulkan loader, shaders baked by the host.
         android = self.settings.os == "Android"
@@ -150,17 +148,20 @@ class OwlEngineConan(ConanFile):
         if not android and not web:
             self.requires("nativefiledialog-extended/1.4.1")
         self.requires("spdlog/1.17.0")
-        # Newer than the one tinygltf pins.
-        self.requires("stb/cci.20261021", force=True)
+        self.requires("stb/cci.20261021")
         self.requires("taskflow/4.1.0")
-        self.requires("tinygltf/2.9.7")
-        self.requires("ufbx/0.23.1")
+        self.requires("tinygltf/3.1.0")
+        # External files of a glTF (MeshLoader::getExternalFiles) and the MCP dispatcher (JSON-RPC) of Owl Nest.
+        self.requires("nlohmann_json/3.12.0")
+        self.requires("ufbx/0.23.2")
         self.requires("rapidyaml/0.15.2")
-        # c4core (rapidyaml) includes fast_float in its headers; linked directly so every target finds them (arm64).
-        self.requires("fast_float/8.2.10")
+        # c4core (rapidyaml) includes fast_float in its headers; linked directly so every target finds them (arm64),
+        # forced over the 8.2.10 that c4core pins.
+        self.requires("fast_float/8.4.0", force=True)
         self.requires("xxhash/0.8.4")
         self.requires("yaml-cpp/0.9.0")
-        self.requires("zstd/1.5.7")
+        # libdwarf (cpptrace) asks zstd ~1.5; its zstd calls are unchanged in 1.6.
+        self.requires("zstd/1.6.0", force=True)
         if self.options.render and web:
             # WebGPU (emdawnwebgpu) and GLFW (the browser's) come with emsdk; the runner reads baked WGSL only.
             self.requires("lunasvg/3.5.0")
@@ -189,21 +190,19 @@ class OwlEngineConan(ConanFile):
             # A page has no UDP socket: the Web build plays over WebSocket only.
             self.requires("enet/1.3.18")
         if self.options.script:
-            self.requires("luau/0.747")
+            self.requires("luau/0.749")
         if self.options.gui:
-            self.requires("imgui/1.92.9b-docking", transitive_headers=True, force=True)
+            self.requires("imgui/1.93.1-docking", transitive_headers=True, force=True)
             self.requires("imguizmo/1.10")
         if self.options.tracy:
-            self.requires("tracy/0.14.1")
+            self.requires("tracy/0.15.0")
         # Owl Nest only.
         if self.options.nest:
             self.requires("imgui-color-text-edit/1.93.0")
             self.requires("md4c/0.6.0")
-            # MCP dispatcher (JSON-RPC); tinygltf pulls the same version.
-            self.requires("nlohmann_json/3.12.0")
             # TLS of the runner downloads (`CPPHTTPLIB_OPENSSL_SUPPORT` on the Nest targets only, the engine and the
             # game runners stay without it).
-            self.requires("openssl/4.1.0")
+            self.requires("openssl/4.1.1")
             # The runner archives are tar.gz, unpacked by Owl Nest.
             self.requires("zlib/1.4")
         # MCP HTTP transport on loopback and WebSocket server of the network module, header-only, built without TLS (the

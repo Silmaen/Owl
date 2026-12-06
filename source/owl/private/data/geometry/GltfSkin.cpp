@@ -19,6 +19,7 @@
 #include <format>
 #include <iterator>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,10 +29,9 @@ namespace owl::data::geometry::gltf {
 
 namespace {
 
-using size_type = std::vector<tinygltf::Accessor>::size_type;
 constexpr std::string_view g_socketPrefix{"socket_"};
 
-auto toMatrix(const std::vector<double>& iColumnMajor) -> math::mat4 {
+auto toMatrix(const std::span<const double, 16> iColumnMajor) -> math::mat4 {
 	math::mat4 matrix;
 	for (size_t col = 0; col < 4; ++col)
 		for (size_t row = 0; row < 4; ++row) matrix(row, col) = static_cast<float>(iColumnMajor[col * 4 + row]);
@@ -58,9 +58,9 @@ auto toQuaternion(const math::mat4& iM) -> math::quat {
 	return q.normalized();
 }
 
-auto localTransform(const tinygltf::Node& iNode) -> animation::BoneTransform {
+auto localTransform(const tg3_node& iNode) -> animation::BoneTransform {
 	animation::BoneTransform result;
-	if (iNode.matrix.size() == 16) {
+	if (iNode.has_matrix != 0) {
 		math::mat4 matrix = toMatrix(iNode.matrix);
 		result.translation = {matrix(0, 3), matrix(1, 3), matrix(2, 3)};
 		for (size_t col = 0; col < 3; ++col) {
@@ -74,22 +74,20 @@ auto localTransform(const tinygltf::Node& iNode) -> animation::BoneTransform {
 		result.rotation = toQuaternion(matrix);
 		return result;
 	}
-	if (iNode.translation.size() == 3)
-		result.translation = {static_cast<float>(iNode.translation[0]), static_cast<float>(iNode.translation[1]),
-							  static_cast<float>(iNode.translation[2])};
-	if (iNode.rotation.size() == 4)
-		result.rotation = math::quat{static_cast<float>(iNode.rotation[3]), static_cast<float>(iNode.rotation[0]),
-									 static_cast<float>(iNode.rotation[1]), static_cast<float>(iNode.rotation[2])};
-	if (iNode.scale.size() == 3)
-		result.scale = {static_cast<float>(iNode.scale[0]), static_cast<float>(iNode.scale[1]),
-						static_cast<float>(iNode.scale[2])};
+	result.translation = {static_cast<float>(iNode.translation[0]), static_cast<float>(iNode.translation[1]),
+						  static_cast<float>(iNode.translation[2])};
+	result.rotation = math::quat{static_cast<float>(iNode.rotation[3]), static_cast<float>(iNode.rotation[0]),
+								 static_cast<float>(iNode.rotation[1]), static_cast<float>(iNode.rotation[2])};
+	result.scale = {static_cast<float>(iNode.scale[0]), static_cast<float>(iNode.scale[1]),
+					static_cast<float>(iNode.scale[2])};
 	return result;
 }
 
-auto parentsOf(const tinygltf::Model& iModel) -> std::vector<int32_t> {
-	std::vector<int32_t> parents(iModel.nodes.size(), -1);
-	for (size_t node = 0; node < iModel.nodes.size(); ++node) {
-		for (const int child: iModel.nodes[node].children) {
+auto parentsOf(const tg3_model& iModel) -> std::vector<int32_t> {
+	const auto nodes = items(iModel.nodes, iModel.nodes_count);
+	std::vector<int32_t> parents(nodes.size(), -1);
+	for (size_t node = 0; node < nodes.size(); ++node) {
+		for (const int32_t child: items(nodes[node].children, nodes[node].children_count)) {
 			if (child >= 0 && static_cast<size_t>(child) < parents.size())
 				parents[static_cast<size_t>(child)] = static_cast<int32_t>(node);
 		}
@@ -98,12 +96,12 @@ auto parentsOf(const tinygltf::Model& iModel) -> std::vector<int32_t> {
 }
 
 // World matrix of a node: the chain of the local matrices from its root, the depth bounded by the node count.
-auto worldMatrix(const tinygltf::Model& iModel, const std::vector<int32_t>& iParents, const int32_t iNode)
-		-> math::mat4 {
+auto worldMatrix(const tg3_model& iModel, const std::vector<int32_t>& iParents, const int32_t iNode) -> math::mat4 {
+	const auto nodes = items(iModel.nodes, iModel.nodes_count);
 	math::mat4 world = math::identity<float, 4>();
 	int32_t node = iNode;
-	for (size_t depth = 0; node >= 0 && depth <= iModel.nodes.size(); ++depth) {
-		world = localTransform(iModel.nodes[static_cast<size_t>(node)]).toMatrix() * world;
+	for (size_t depth = 0; node >= 0 && depth <= nodes.size(); ++depth) {
+		world = localTransform(nodes[static_cast<size_t>(node)]).toMatrix() * world;
 		node = iParents[static_cast<size_t>(node)];
 	}
 	return world;
@@ -111,40 +109,41 @@ auto worldMatrix(const tinygltf::Model& iModel, const std::vector<int32_t>& iPar
 
 // Elements of an accessor as floats: float components as is, integer ones normalized or not.
 template<size_t N>
-auto readComponents(const tinygltf::Model& iModel, const int iAccessor, const bool iNormalize)
+auto readComponents(const tg3_model& iModel, const int32_t iAccessor, const bool iNormalize)
 		-> std::vector<std::array<float, N>> {
-	if (iAccessor < 0 || static_cast<size_t>(iAccessor) >= iModel.accessors.size())
+	if (iAccessor < 0 || static_cast<size_t>(iAccessor) >= iModel.accessors_count)
 		return {};
-	const auto& accessor = iModel.accessors[static_cast<size_type>(iAccessor)];
-	if (accessor.bufferView < 0 || static_cast<size_t>(accessor.bufferView) >= iModel.bufferViews.size())
+	const auto& accessor = iModel.accessors[static_cast<size_t>(iAccessor)];
+	if (accessor.buffer_view < 0 || static_cast<size_t>(accessor.buffer_view) >= iModel.buffer_views_count)
 		return {};
-	const auto& view = iModel.bufferViews[static_cast<size_type>(accessor.bufferView)];
-	if (view.buffer < 0 || static_cast<size_t>(view.buffer) >= iModel.buffers.size())
+	const auto& view = iModel.buffer_views[static_cast<size_t>(accessor.buffer_view)];
+	if (view.buffer < 0 || static_cast<size_t>(view.buffer) >= iModel.buffers_count)
 		return {};
-	const auto& buffer = iModel.buffers[static_cast<size_type>(view.buffer)];
-	const int componentSize = tinygltf::GetComponentSizeInBytes(static_cast<uint32_t>(accessor.componentType));
-	const int stride = accessor.ByteStride(view);
-	const size_t start = view.byteOffset + accessor.byteOffset;
+	const auto& data = iModel.buffers[static_cast<size_t>(view.buffer)].data;
+	const auto buffer = items(data.data, data.count);
+	const int32_t componentSize = tg3_component_size(accessor.component_type);
+	const int32_t stride = tg3_accessor_byte_stride(&accessor, &view);
+	const size_t start = view.byte_offset + accessor.byte_offset;
 	if (componentSize <= 0 || stride <= 0 || accessor.count == 0 ||
 		start + static_cast<size_t>(stride) * (accessor.count - 1) + N * static_cast<size_t>(componentSize) >
-				buffer.data.size()) {
+				buffer.size()) {
 		OWL_CORE_WARN("MeshLoader: glTF accessor {} overflows its buffer, ignored.", iAccessor)
 		return {};
 	}
 	std::vector<std::array<float, N>> values(accessor.count);
 	for (size_t i = 0; i < accessor.count; ++i) {
-		const unsigned char* element = &buffer.data[start + i * static_cast<size_t>(stride)];
+		const uint8_t* element = &buffer[start + i * static_cast<size_t>(stride)];
 		for (size_t c = 0; c < N; ++c) {
-			const unsigned char* at = element + c * static_cast<size_t>(componentSize);
+			const uint8_t* at = element + c * static_cast<size_t>(componentSize);
 			float value = 0.f;
-			switch (accessor.componentType) {
-				case TINYGLTF_COMPONENT_TYPE_FLOAT:
+			switch (accessor.component_type) {
+				case TG3_COMPONENT_TYPE_FLOAT:
 					std::memcpy(&value, at, sizeof(float));
 					break;
-				case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:
+				case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
 					value = static_cast<float>(*at) / (iNormalize ? 255.f : 1.f);
 					break;
-				case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT:
+				case TG3_COMPONENT_TYPE_UNSIGNED_SHORT:
 					{
 						uint16_t raw = 0;
 						std::memcpy(&raw, at, sizeof(uint16_t));
@@ -184,15 +183,18 @@ void orderBones(const std::vector<int32_t>& iJoints, const std::vector<int32_t>&
 
 }// namespace
 
-auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> SkinImport {
+auto importSkin(const tg3_model& iModel, const std::string& iName) -> SkinImport {
 	SkinImport result;
-	result.nodeToBone.assign(iModel.nodes.size(), -1);
-	if (iModel.skins.empty())
+	const auto nodes = items(iModel.nodes, iModel.nodes_count);
+	const auto skins = items(iModel.skins, iModel.skins_count);
+	result.nodeToBone.assign(nodes.size(), -1);
+	if (skins.empty())
 		return result;
-	const auto& skin = iModel.skins.front();
+	const auto& skin = skins.front();
+	const auto skinJoints = items(skin.joints, skin.joints_count);
 	std::vector<int32_t> joints;
-	for (const int joint: skin.joints) {
-		if (joint < 0 || static_cast<size_t>(joint) >= iModel.nodes.size()) {
+	for (const int32_t joint: skinJoints) {
+		if (joint < 0 || static_cast<size_t>(joint) >= nodes.size()) {
 			OWL_CORE_WARN("MeshLoader: Skin of '{}' names an unknown node, skin ignored.", iName)
 			return result;
 		}
@@ -204,7 +206,7 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
 		return result;
 	}
 	const auto parents = parentsOf(iModel);
-	std::vector<int32_t> nodeToJoint(iModel.nodes.size(), -1);
+	std::vector<int32_t> nodeToJoint(nodes.size(), -1);
 	for (size_t joint = 0; joint < joints.size(); ++joint)
 		nodeToJoint[static_cast<size_t>(joints[joint])] = static_cast<int32_t>(joint);
 	// The parent bone of a joint is its nearest ancestor that is a joint; the nodes in between are its anchor.
@@ -213,7 +215,7 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
 	for (size_t joint = 0; joint < joints.size(); ++joint) {
 		int32_t node = parents[static_cast<size_t>(joints[joint])];
 		anchorNode[joint] = node;
-		for (size_t depth = 0; node >= 0 && depth <= iModel.nodes.size(); ++depth) {
+		for (size_t depth = 0; node >= 0 && depth <= nodes.size(); ++depth) {
 			if (nodeToJoint[static_cast<size_t>(node)] >= 0) {
 				parentJoint[joint] = nodeToJoint[static_cast<size_t>(node)];
 				break;
@@ -227,16 +229,16 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
 		OWL_CORE_WARN("MeshLoader: Skin of '{}' is not a tree, skin ignored.", iName)
 		return result;
 	}
-	const auto inverseBinds = readComponents<16>(iModel, skin.inverseBindMatrices, false);
+	const auto inverseBinds = readComponents<16>(iModel, skin.inverse_bind_matrices, false);
 	// The other skins: the same joints in the same order with the same inverse binds share the skeleton.
-	result.sameAsFirst.assign(iModel.skins.size(), false);
+	result.sameAsFirst.assign(skins.size(), false);
 	result.sameAsFirst.front() = true;
 	size_t different = 0;
-	for (size_t other = 1; other < iModel.skins.size(); ++other) {
-		const auto& candidate = iModel.skins[other];
-		bool same = candidate.joints == skin.joints;
+	for (size_t other = 1; other < skins.size(); ++other) {
+		const auto& candidate = skins[other];
+		bool same = std::ranges::equal(items(candidate.joints, candidate.joints_count), skinJoints);
 		if (same) {
-			const auto binds = readComponents<16>(iModel, candidate.inverseBindMatrices, false);
+			const auto binds = readComponents<16>(iModel, candidate.inverse_bind_matrices, false);
 			same = binds.size() == inverseBinds.size();
 			for (size_t joint = 0; same && joint < binds.size(); ++joint) {
 				for (size_t value = 0; same && value < 16; ++value)
@@ -254,9 +256,9 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
 	std::vector<animation::Bone> bones;
 	bones.reserve(order.size());
 	for (const size_t joint: order) {
-		const auto& node = iModel.nodes[static_cast<size_t>(joints[joint])];
+		const auto& node = nodes[static_cast<size_t>(joints[joint])];
 		animation::Bone bone;
-		bone.name = node.name.empty() ? std::format("bone_{}", joints[joint]) : node.name;
+		bone.name = node.name.len == 0 ? std::format("bone_{}", joints[joint]) : std::string{text(node.name)};
 		bone.rest = localTransform(node);
 		if (parentJoint[joint] >= 0) {
 			bone.parent = result.jointToBone[static_cast<size_t>(parentJoint[joint])];
@@ -265,7 +267,8 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
 			bone.anchor = worldMatrix(iModel, parents, anchorNode[joint]);
 		}
 		if (joint < inverseBinds.size()) {
-			const std::vector<double> values(inverseBinds[joint].begin(), inverseBinds[joint].end());
+			std::array<double, 16> values{};
+			std::ranges::copy(inverseBinds[joint], values.begin());
 			bone.inverseBind = toMatrix(values);
 		}
 		result.nodeToBone[static_cast<size_t>(joints[joint])] = static_cast<int32_t>(bones.size());
@@ -275,17 +278,13 @@ auto importSkin(const tinygltf::Model& iModel, const std::string& iName) -> Skin
 	return result;
 }
 
-auto readPrimitiveSkin(const tinygltf::Model& iModel, const tinygltf::Primitive& iPrimitive, const SkinImport& iSkin,
+auto readPrimitiveSkin(const tg3_model& iModel, const tg3_primitive& iPrimitive, const SkinImport& iSkin,
 					   const size_t iVertexCount) -> std::vector<VertexSkin> {
 	std::vector<VertexSkin> skin(iVertexCount);
-	const auto attribute = [&iPrimitive](const char* iKey) -> int {
-		const auto found = iPrimitive.attributes.find(iKey);
-		return found == iPrimitive.attributes.end() ? -1 : found->second;
-	};
-	if (attribute("JOINTS_1") >= 0)
+	if (attribute(iPrimitive, "JOINTS_1") >= 0)
 		OWL_CORE_WARN("MeshLoader: glTF attribute JOINTS_1 ignored, four joints per vertex at most.")
-	const auto joints = readComponents<4>(iModel, attribute("JOINTS_0"), false);
-	const auto weights = readComponents<4>(iModel, attribute("WEIGHTS_0"), true);
+	const auto joints = readComponents<4>(iModel, attribute(iPrimitive, "JOINTS_0"), false);
+	const auto weights = readComponents<4>(iModel, attribute(iPrimitive, "WEIGHTS_0"), true);
 	const size_t count = std::min({iVertexCount, joints.size(), weights.size()});
 	for (size_t vertex = 0; vertex < count; ++vertex) {
 		float sum = 0.f;
@@ -304,21 +303,24 @@ auto readPrimitiveSkin(const tinygltf::Model& iModel, const tinygltf::Primitive&
 	return skin;
 }
 
-static void importChannel(const tinygltf::Model& iModel, const SkinImport& iSkin, const tinygltf::Animation& iAnimation,
-						  const tinygltf::AnimationChannel& iChannel, animation::SkeletalClip& ioClip) {
-	if (iChannel.target_node < 0 || static_cast<size_t>(iChannel.target_node) >= iSkin.nodeToBone.size() ||
-		iChannel.sampler < 0 || static_cast<size_t>(iChannel.sampler) >= iAnimation.samplers.size())
+static void importChannel(const tg3_model& iModel, const SkinImport& iSkin, const tg3_animation& iAnimation,
+						  const tg3_animation_channel& iChannel, animation::SkeletalClip& ioClip) {
+	const int32_t targetNode = iChannel.target.node;
+	if (targetNode < 0 || static_cast<size_t>(targetNode) >= iSkin.nodeToBone.size() || iChannel.sampler < 0 ||
+		static_cast<size_t>(iChannel.sampler) >= iAnimation.samplers_count)
 		return;
-	const int32_t bone = iSkin.nodeToBone[static_cast<size_t>(iChannel.target_node)];
+	const int32_t bone = iSkin.nodeToBone[static_cast<size_t>(targetNode)];
 	if (bone < 0)
 		return;
 	const auto& sampler = iAnimation.samplers[static_cast<size_t>(iChannel.sampler)];
 	const auto times = readComponents<1>(iModel, sampler.input, false);
 	if (times.empty())
 		return;
-	const bool cubic = sampler.interpolation == "CUBICSPLINE";
+	const auto samplerInterpolation = text(sampler.interpolation);
+	const bool cubic = samplerInterpolation == "CUBICSPLINE";
 	const auto interpolation =
-			sampler.interpolation == "STEP" ? animation::Interpolation::Step : animation::Interpolation::Linear;
+			samplerInterpolation == "STEP" ? animation::Interpolation::Step : animation::Interpolation::Linear;
+	const auto targetPath = text(iChannel.target.path);
 	const size_t stride = cubic ? 3 : 1;
 	auto track = std::ranges::find(ioClip.tracks, static_cast<uint32_t>(bone), &animation::BoneTrack::bone);
 	if (track == ioClip.tracks.end()) {
@@ -329,7 +331,7 @@ static void importChannel(const tinygltf::Model& iModel, const SkinImport& iSkin
 	keyTimes.reserve(times.size());
 	for (const auto& time: times) keyTimes.push_back(time[0]);
 	ioClip.duration = std::max(ioClip.duration, keyTimes.back());
-	if (iChannel.target_path == "rotation") {
+	if (targetPath == "rotation") {
 		const auto values = readComponents<4>(iModel, sampler.output, true);
 		if (values.size() < keyTimes.size() * stride)
 			return;
@@ -339,11 +341,11 @@ static void importChannel(const tinygltf::Model& iModel, const SkinImport& iSkin
 			const auto& v = values[key * stride + (cubic ? 1 : 0)];
 			track->rotation.values.push_back(math::quat{v[3], v[0], v[1], v[2]}.normalized());
 		}
-	} else if (iChannel.target_path == "translation" || iChannel.target_path == "scale") {
+	} else if (targetPath == "translation" || targetPath == "scale") {
 		const auto values = readComponents<3>(iModel, sampler.output, false);
 		if (values.size() < keyTimes.size() * stride)
 			return;
-		auto& vectorTrack = iChannel.target_path == "translation" ? track->translation : track->scale;
+		auto& vectorTrack = targetPath == "translation" ? track->translation : track->scale;
 		vectorTrack.times = keyTimes;
 		vectorTrack.interpolation = interpolation;
 		for (size_t key = 0; key < keyTimes.size(); ++key) {
@@ -353,16 +355,18 @@ static void importChannel(const tinygltf::Model& iModel, const SkinImport& iSkin
 	}
 }
 
-auto importClips(const tinygltf::Model& iModel, const SkinImport& iSkin, const std::string& iName)
+auto importClips(const tg3_model& iModel, const SkinImport& iSkin, const std::string& iName)
 		-> std::vector<animation::SkeletalClip> {
 	std::vector<animation::SkeletalClip> clips;
 	if (!iSkin.skeleton)
 		return clips;
-	for (size_t index = 0; index < iModel.animations.size(); ++index) {
-		const auto& animation = iModel.animations[index];
+	const auto animations = items(iModel.animations, iModel.animations_count);
+	for (size_t index = 0; index < animations.size(); ++index) {
+		const auto& animation = animations[index];
 		animation::SkeletalClip clip;
-		clip.name = animation.name.empty() ? std::format("animation_{}", index) : animation.name;
-		for (const auto& channel: animation.channels) importChannel(iModel, iSkin, animation, channel, clip);
+		clip.name = animation.name.len == 0 ? std::format("animation_{}", index) : std::string{text(animation.name)};
+		for (const auto& channel: items(animation.channels, animation.channels_count))
+			importChannel(iModel, iSkin, animation, channel, clip);
 		if (clip.tracks.empty()) {
 			OWL_CORE_WARN("MeshLoader: Animation '{}' of '{}' moves no bone, ignored.", clip.name, iName)
 			continue;
@@ -372,27 +376,28 @@ auto importClips(const tinygltf::Model& iModel, const SkinImport& iSkin, const s
 	return clips;
 }
 
-auto importSockets(const tinygltf::Model& iModel, const SkinImport& iSkin) -> std::vector<MeshSocket> {
+auto importSockets(const tg3_model& iModel, const SkinImport& iSkin) -> std::vector<MeshSocket> {
 	std::vector<MeshSocket> sockets;
+	const auto nodes = items(iModel.nodes, iModel.nodes_count);
 	const auto parents = parentsOf(iModel);
-	for (size_t node = 0; node < iModel.nodes.size(); ++node) {
-		const auto& name = iModel.nodes[node].name;
+	for (size_t node = 0; node < nodes.size(); ++node) {
+		const auto name = text(nodes[node].name);
 		if (name.size() <= g_socketPrefix.size() ||
-			!std::ranges::equal(std::string_view{name}.substr(0, g_socketPrefix.size()), g_socketPrefix,
+			!std::ranges::equal(name.substr(0, g_socketPrefix.size()), g_socketPrefix,
 								[](const char iA, const char iB) -> bool {
 									return std::tolower(static_cast<unsigned char>(iA)) == iB;
 								}))
 			continue;
 		MeshSocket socket;
-		socket.name = name.substr(g_socketPrefix.size());
+		socket.name = std::string{name.substr(g_socketPrefix.size())};
 		math::mat4 offset = math::identity<float, 4>();
 		auto current = static_cast<int32_t>(node);
-		for (size_t depth = 0; current >= 0 && depth <= iModel.nodes.size(); ++depth) {
+		for (size_t depth = 0; current >= 0 && depth <= nodes.size(); ++depth) {
 			if (const int32_t bone = iSkin.nodeToBone[static_cast<size_t>(current)]; bone >= 0 && iSkin.skeleton) {
 				socket.bone = iSkin.skeleton->getBones()[static_cast<size_t>(bone)].name;
 				break;
 			}
-			offset = localTransform(iModel.nodes[static_cast<size_t>(current)]).toMatrix() * offset;
+			offset = localTransform(nodes[static_cast<size_t>(current)]).toMatrix() * offset;
 			current = parents[static_cast<size_t>(current)];
 		}
 		socket.offset = offset;
