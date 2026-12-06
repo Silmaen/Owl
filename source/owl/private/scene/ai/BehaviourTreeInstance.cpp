@@ -328,10 +328,11 @@ struct BehaviourTreeInstance::Impl {
 		return index;
 	}
 
-	[[nodiscard]] auto valueOf(const std::string& iKey) const -> BlackboardValue {
+	[[nodiscard]] auto valueOf(const std::string& iKey) const -> const BlackboardValue& {
+		static const BlackboardValue s_unset{0.0};
 		if (const auto found = blackboard.find(iKey); found != blackboard.end())
 			return found->second;
-		return 0.0;
+		return s_unset;
 	}
 
 	// The point held by a key: the position of its entity, or the vector.

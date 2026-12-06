@@ -321,14 +321,16 @@ auto readFloats(const tg3_model& iModel, const int32_t iAccessor) -> std::vector
 	const auto& data = iModel.buffers[static_cast<size_t>(view.buffer)].data;
 	const auto buffer = gltf::items(data.data, data.count);
 	const int32_t stride = tg3_accessor_byte_stride(&accessor, &view);
-	const size_t start = view.byte_offset + accessor.byte_offset;
+	const uint64_t offset = view.byte_offset + accessor.byte_offset;
 	if (stride <= 0 || accessor.count == 0 ||
-		start + static_cast<size_t>(stride) * (accessor.count - 1) + N * sizeof(float) > buffer.size()) {
+		offset + static_cast<uint64_t>(stride) * (accessor.count - 1) + N * sizeof(float) > buffer.size()) {
 		OWL_CORE_WARN("MeshLoader: glTF accessor {} overflows its buffer, ignored.", iAccessor)
 		return {};
 	}
-	std::vector<std::array<float, N>> values(accessor.count);
-	for (size_t i = 0; i < accessor.count; ++i)
+	const auto start = static_cast<size_t>(offset);
+	const auto count = static_cast<size_t>(accessor.count);
+	std::vector<std::array<float, N>> values(count);
+	for (size_t i = 0; i < count; ++i)
 		std::memcpy(values[i].data(), &buffer[start + i * static_cast<size_t>(stride)], N * sizeof(float));
 	return values;
 }
@@ -352,13 +354,14 @@ auto readIndices(const tg3_model& iModel, const tg3_primitive& iPrimitive, const
 		return std::nullopt;
 	const auto& data = iModel.buffers[static_cast<size_t>(view.buffer)].data;
 	const auto buffer = gltf::items(data.data, data.count);
-	const size_t start = view.byte_offset + accessor.byte_offset;
+	const uint64_t offset = view.byte_offset + accessor.byte_offset;
 	const int32_t componentSize = tg3_component_size(accessor.component_type);
-	if (componentSize <= 0 || start + static_cast<size_t>(componentSize) * accessor.count > buffer.size())
+	if (componentSize <= 0 || offset + static_cast<uint64_t>(componentSize) * accessor.count > buffer.size())
 		return std::nullopt;
-	indices.resize(accessor.count);
-	const uint8_t* bytes = buffer.data() + start;
-	for (size_t i = 0; i < accessor.count; ++i) {
+	const auto count = static_cast<size_t>(accessor.count);
+	indices.resize(count);
+	const uint8_t* bytes = buffer.data() + static_cast<size_t>(offset);
+	for (size_t i = 0; i < count; ++i) {
 		switch (accessor.component_type) {
 			case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
 				indices[i] = bytes[i];
@@ -430,7 +433,7 @@ auto readGltfImageBytes(const tg3_model& iModel, const tg3_image& iImage, const 
 		const auto buffer = gltf::items(data.data, data.count);
 		if (view.byte_offset > buffer.size() || view.byte_length > buffer.size() - view.byte_offset)
 			return std::nullopt;
-		const auto bytes = buffer.subspan(view.byte_offset, view.byte_length);
+		const auto bytes = buffer.subspan(static_cast<size_t>(view.byte_offset), static_cast<size_t>(view.byte_length));
 		return std::vector<uint8_t>{bytes.begin(), bytes.end()};
 	}
 	const auto uri = gltf::text(iImage.uri);

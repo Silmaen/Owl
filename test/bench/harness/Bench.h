@@ -47,8 +47,10 @@ inline void clobberMemory() { asm volatile("" : : : "memory"); }
 struct Options {
 	/// Number of timed samples per benchmark.
 	uint32_t samples = 15;
-	/// Number of untimed warm-up samples per benchmark.
+	/// Minimum number of untimed warm-up samples per benchmark.
 	uint32_t warmup = 2;
+	/// Minimum duration of the warm-up, long enough for the core to reach its full frequency.
+	double warmupMs = 50.0;
 	/// Target duration of one sample, used to calibrate the batch size of fast bodies.
 	double minSampleMs = 10.0;
 	/// Upper bound of the calibrated batch size.
@@ -147,14 +149,16 @@ public:
 		if (!wants(iName))
 			return;
 		const uint64_t batch = calibrate(iBody);
+		warmUp([&]() -> void {
+			for (uint64_t i = 0; i < batch; ++i) iBody();
+		});
 		std::vector<double> samples;
 		samples.reserve(m_options.samples);
-		for (uint32_t s = 0; s < m_options.warmup + m_options.samples; ++s) {
+		for (uint32_t s = 0; s < m_options.samples; ++s) {
 			const auto start = Clock::now();
 			for (uint64_t i = 0; i < batch; ++i) iBody();
 			const auto stop = Clock::now();
-			if (s >= m_options.warmup)
-				samples.push_back(nanoseconds(stop - start) / static_cast<double>(batch));
+			samples.push_back(nanoseconds(stop - start) / static_cast<double>(batch));
 		}
 		record(iName, iItems, batch, samples);
 	}
@@ -173,15 +177,18 @@ public:
 	void measureWithSetup(const std::string& iName, const uint64_t iItems, Setup&& iSetup, Fn&& iBody) {
 		if (!wants(iName))
 			return;
+		warmUp([&]() -> void {
+			iSetup();
+			iBody();
+		});
 		std::vector<double> samples;
 		samples.reserve(m_options.samples);
-		for (uint32_t s = 0; s < m_options.warmup + m_options.samples; ++s) {
+		for (uint32_t s = 0; s < m_options.samples; ++s) {
 			iSetup();
 			const auto start = Clock::now();
 			iBody();
 			const auto stop = Clock::now();
-			if (s >= m_options.warmup)
-				samples.push_back(nanoseconds(stop - start));
+			samples.push_back(nanoseconds(stop - start));
 		}
 		record(iName, iItems, 1, samples);
 	}
@@ -237,6 +244,19 @@ private:
 	 */
 	static auto nanoseconds(const Clock::duration iDuration) -> double {
 		return std::chrono::duration<double, std::nano>(iDuration).count();
+	}
+
+	/**
+	 * @brief
+	 *  Run untimed samples until both the warm-up count and the warm-up duration are reached.
+	 * @tparam Fn Callable type.
+	 * @param[in] iSample One untimed sample.
+	 */
+	template<typename Fn>
+	void warmUp(Fn&& iSample) const {
+		const auto end = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+												std::chrono::duration<double, std::milli>(m_options.warmupMs));
+		for (uint32_t s = 0; s < m_options.warmup || Clock::now() < end; ++s) iSample();
 	}
 
 	/**

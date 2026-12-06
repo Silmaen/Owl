@@ -107,9 +107,9 @@ void Runner::writeReports() const {
 		std::ofstream json(m_options.jsonPath);
 		json << "{\n  \"context\": {";
 		json << std::format("\"load_start\": \"{}\", \"load_end\": \"{}\", \"samples\": {}, \"warmup\": {}, "
-							"\"min_sample_ms\": {}",
+							"\"warmup_ms\": {}, \"min_sample_ms\": {}",
 							jsonEscape(m_loadAtStart), jsonEscape(loadAverage()), m_options.samples, m_options.warmup,
-							m_options.minSampleMs);
+							m_options.warmupMs, m_options.minSampleMs);
 		json << "},\n  \"results\": [\n";
 		for (size_t i = 0; i < m_results.size(); ++i) {
 			const auto& res = m_results[i];

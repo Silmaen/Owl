@@ -42,6 +42,8 @@ auto parseOptions(const int iArgc, char** iArgv) -> owl::bench::Options {
 			options.samples = static_cast<uint32_t>(std::stoul(*s));
 		else if (const auto w = value("--warmup="))
 			options.warmup = static_cast<uint32_t>(std::stoul(*w));
+		else if (const auto wm = value("--warmup-ms="))
+			options.warmupMs = std::stod(*wm);
 		else if (const auto m = value("--min-sample-ms="))
 			options.minSampleMs = std::stod(*m);
 		else if (const auto c = value("--csv="))
@@ -77,8 +79,9 @@ auto main(const int iArgc, char** iArgv) -> int {
 #else
 	constexpr const char* buildType = "debug";
 #endif
-	std::println("owl_bench: cpu [{}] threads [{}] compiler [{}] build [{}] samples [{}] warmup [{}]", cpuModel(),
-				 std::thread::hardware_concurrency(), __VERSION__, buildType, options.samples, options.warmup);
+	std::println("owl_bench: cpu [{}] threads [{}] compiler [{}] build [{}] samples [{}] warmup [{}, {} ms]",
+				 cpuModel(), std::thread::hardware_concurrency(), __VERSION__, buildType, options.samples,
+				 options.warmup, options.warmupMs);
 	owl::core::Log::init(options.verbose ? owl::core::Log::Level::Warning : owl::core::Log::Level::Off);
 	{
 		owl::bench::Runner runner(options);

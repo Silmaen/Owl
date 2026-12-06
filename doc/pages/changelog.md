@@ -39,11 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Bench: every case warms up for at least 50 ms (`--warmup-ms`), so a short case no longer lands on a core still ramping up its frequency.
 - Owl Nest refuses to save a scene in Play or Pause, which wrote the running copy over the scene file.
 - A scene is marked saved only once its file is written, up to the state written: a cancelled Save As or a failed write keeps it dirty.
 - The Python check of `CodeStyle` fails when ruff, mypy or pytest exit in error without a finding, and reads the current ruff format output.
 - Network reconnection tokens come from the system entropy source, no longer predictable from a 32-bit seed.
 - A plugin panel with a section or a property grid no longer trips ImGui's ID stack check (*Mismatching PushID/PopID*).
+- glTF accessors check their 64-bit offsets before indexing, so the Web build (32-bit `size_t`) compiles and rejects a buffer overflow.
 
 ### Security
 

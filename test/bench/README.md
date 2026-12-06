@@ -31,7 +31,8 @@ cd output/build/linux-clang-release-bench/bin
 | `--filter=<text>`   | (all)   | Run only the benchmarks whose name contains `<text>`. |
 | `--exclude=<text>`  | (none)  | Skip the benchmarks whose name contains `<text>`.     |
 | `--samples=<n>`     | 15      | Timed samples per benchmark.                          |
-| `--warmup=<n>`      | 2       | Untimed samples before the timed ones.                |
+| `--warmup=<n>`      | 2       | Minimum untimed samples before the timed ones.        |
+| `--warmup-ms=x`     | 50      | Minimum duration of the untimed samples.              |
 | `--min-sample-ms=x` | 10      | Minimum duration of one sample (sets the batch size). |
 | `--csv=<file>`      | (none)  | Write the results as CSV.                             |
 | `--json=<file>`     | (none)  | Write the results, metrics and load average as JSON.  |
@@ -117,7 +118,7 @@ and end is printed: a loaded machine makes the numbers unreliable.
 
 ```bash
 ../../../../docker_run.sh valgrind --tool=callgrind --toggle-collect='*Scene::onUpdateEditor*' \
-    ./owl_bench --samples=1 --warmup=0 --min-sample-ms=1 --filter=frame/editor_update/flat10000
+    ./owl_bench --samples=1 --warmup=0 --warmup-ms=0 --min-sample-ms=1 --filter=frame/editor_update/flat10000
 ```
 
 ## Frame bench (GPU, real runner)

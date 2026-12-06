@@ -123,15 +123,18 @@ auto readComponents(const tg3_model& iModel, const int32_t iAccessor, const bool
 	const auto buffer = items(data.data, data.count);
 	const int32_t componentSize = tg3_component_size(accessor.component_type);
 	const int32_t stride = tg3_accessor_byte_stride(&accessor, &view);
-	const size_t start = view.byte_offset + accessor.byte_offset;
+	// Offsets and counts are 64-bit in the file: checked as such, so that a 32-bit size_t (Web) cannot wrap.
+	const uint64_t offset = view.byte_offset + accessor.byte_offset;
 	if (componentSize <= 0 || stride <= 0 || accessor.count == 0 ||
-		start + static_cast<size_t>(stride) * (accessor.count - 1) + N * static_cast<size_t>(componentSize) >
+		offset + static_cast<uint64_t>(stride) * (accessor.count - 1) + N * static_cast<uint64_t>(componentSize) >
 				buffer.size()) {
 		OWL_CORE_WARN("MeshLoader: glTF accessor {} overflows its buffer, ignored.", iAccessor)
 		return {};
 	}
-	std::vector<std::array<float, N>> values(accessor.count);
-	for (size_t i = 0; i < accessor.count; ++i) {
+	const auto start = static_cast<size_t>(offset);
+	const auto count = static_cast<size_t>(accessor.count);
+	std::vector<std::array<float, N>> values(count);
+	for (size_t i = 0; i < count; ++i) {
 		const uint8_t* element = &buffer[start + i * static_cast<size_t>(stride)];
 		for (size_t c = 0; c < N; ++c) {
 			const uint8_t* at = element + c * static_cast<size_t>(componentSize);
