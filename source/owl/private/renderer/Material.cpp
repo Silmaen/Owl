@@ -8,13 +8,14 @@
 
 #include "owlpch.h"
 
+#include "app/Application.h"
 #include "data/assets/AssetReference.h"
 #include "renderer/Material.h"
 
 #include "MaterialGraphYaml.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "math/YamlSerializers.h"
 #include "platform/AtomicFile.h"
 #include "platform/FileUtils.h"
@@ -44,8 +45,8 @@ struct FieldCodec {
 	MaterialField field;
 	std::string_view key;
 	std::function<void(MaterialParameters&, const MaterialParameters&)> copy;
-	std::function<void(YAML::Emitter&, const MaterialParameters&)> emit;
-	std::function<void(MaterialParameters&, const YAML::Node&)> read;
+	std::function<void(core::YamlEmitter&, const MaterialParameters&)> emit;
+	std::function<void(MaterialParameters&, const core::YamlNode&)> read;
 	std::function<bool(const MaterialParameters&, const MaterialParameters&)> equal;
 };
 
@@ -56,13 +57,13 @@ auto member(const MaterialField iField, const std::string_view iKey, T MaterialP
 			.copy = [iMember](MaterialParameters& ioTo, const MaterialParameters& iFrom) -> void {
 				ioTo.*iMember = iFrom.*iMember;
 			},
-			.emit = [iMember](YAML::Emitter& ioOut, const MaterialParameters& iValues) -> void {
+			.emit = [iMember](core::YamlEmitter& ioOut, const MaterialParameters& iValues) -> void {
 				if constexpr (std::is_enum_v<T>)
 					ioOut << std::string{magic_enum::enum_name(iValues.*iMember)};
 				else
 					ioOut << iValues.*iMember;
 			},
-			.read = [iMember](MaterialParameters& ioTo, const YAML::Node& iNode) -> void {
+			.read = [iMember](MaterialParameters& ioTo, const core::YamlNode& iNode) -> void {
 				if constexpr (std::is_enum_v<T>) {
 					if (const auto parsed = magic_enum::enum_cast<T>(iNode.as<std::string>()); parsed)
 						ioTo.*iMember = *parsed;
@@ -83,10 +84,10 @@ auto mapCodec(const MaterialMap iMap, const std::string_view iKey) -> FieldCodec
 			.copy = [index](MaterialParameters& ioTo, const MaterialParameters& iFrom) -> void {
 				ioTo.maps[index] = iFrom.maps[index];
 			},
-			.emit = [index](YAML::Emitter& ioOut, const MaterialParameters& iValues) -> void {
+			.emit = [index](core::YamlEmitter& ioOut, const MaterialParameters& iValues) -> void {
 				ioOut << data::assets::toTextureReference(iValues.maps[index]);
 			},
-			.read = [index](MaterialParameters& ioTo, const YAML::Node& iNode) -> void {
+			.read = [index](MaterialParameters& ioTo, const core::YamlNode& iNode) -> void {
 				ioTo.maps[index] = data::assets::fromTextureReference(iNode.as<std::string>());
 			},
 			.equal = [index](const MaterialParameters& iA, const MaterialParameters& iB) -> bool {
@@ -133,18 +134,18 @@ auto codecs() -> const std::vector<FieldCodec>& {
 	return s_codecs;
 }
 
-void emitFields(YAML::Emitter& ioOut, const MaterialParameters& iValues, const uint32_t iFields) {
+void emitFields(core::YamlEmitter& ioOut, const MaterialParameters& iValues, const uint32_t iFields) {
 	for (const auto& codec: codecs()) {
 		if ((iFields & static_cast<uint32_t>(codec.field)) == 0)
 			continue;
-		ioOut << YAML::Key << std::string{codec.key} << YAML::Value;
+		ioOut << core::yaml::Key << std::string{codec.key} << core::yaml::Value;
 		codec.emit(ioOut, iValues);
 	}
 }
 
-auto readFields(const YAML::Node& iNode, MaterialParameters& ioValues) -> uint32_t {
+auto readFields(const core::YamlNode& iNode, MaterialParameters& ioValues) -> uint32_t {
 	uint32_t fields = 0;
-	if (!iNode || !iNode.IsMap())
+	if (!iNode || !iNode.isMap())
 		return fields;
 	for (const auto& codec: codecs()) {
 		const auto value = iNode[std::string{codec.key}];
@@ -153,7 +154,7 @@ auto readFields(const YAML::Node& iNode, MaterialParameters& ioValues) -> uint32
 		try {
 			codec.read(ioValues, value);
 			fields |= static_cast<uint32_t>(codec.field);
-		} catch (const YAML::Exception& iError) {
+		} catch (const core::YamlError& iError) {
 			OWL_CORE_WARN("Material: Field '{}' ignored ({}).", codec.key, iError.what())
 		}
 	}
@@ -161,9 +162,9 @@ auto readFields(const YAML::Node& iNode, MaterialParameters& ioValues) -> uint32
 }
 
 auto resolveTexture(const std::string& iName) -> shared<gpu::Texture2D> {
-	if (iName.empty())
+	if (iName.empty() || !app::Application::instanced())
 		return nullptr;
-	return gpu::Texture2D::createFromSerializedForDeserialize(iName);
+	return gpu::Texture2D::createFromSerializedForDeserialize(app::Application::get().getRenderer(), iName);
 }
 
 }// namespace
@@ -194,11 +195,11 @@ void MaterialOverrides::set(const MaterialField iField, const bool iOverridden) 
 auto MaterialOverrides::toYaml() const -> std::string {
 	if (fields == 0)
 		return {};
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	emitFields(out, values, fields);
-	out << YAML::EndMap;
-	return out.c_str();
+	out << core::yaml::EndMap;
+	return out.str();
 }
 
 auto MaterialOverrides::fromYaml(const std::string& iYaml) -> MaterialOverrides {
@@ -206,8 +207,9 @@ auto MaterialOverrides::fromYaml(const std::string& iYaml) -> MaterialOverrides 
 	if (iYaml.empty())
 		return overrides;
 	try {
-		overrides.fields = readFields(YAML::Load(iYaml), overrides.values);
-	} catch (const YAML::Exception& iError) { OWL_CORE_WARN("Material: Overrides ignored ({}).", iError.what()) }
+		const core::YamlDocument document{iYaml};
+		overrides.fields = readFields(document.getRoot(), overrides.values);
+	} catch (const core::YamlError& iError) { OWL_CORE_WARN("Material: Overrides ignored ({}).", iError.what()) }
 	return overrides;
 }
 
@@ -273,36 +275,38 @@ auto Material::withGraph(const shared<const MaterialGraph>& iGraph, const shared
 }
 
 auto MaterialAsset::toYaml() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Material" << YAML::Value << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "Material" << core::yaml::Value << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_materialFormat);
 	if (!parent.empty())
-		out << YAML::Key << "parent" << YAML::Value << data::assets::toAssetReference(parent.generic_string());
+		out << core::yaml::Key << "parent" << core::yaml::Value
+			<< data::assets::toAssetReference(parent.generic_string());
 	emitFields(out, values, parent.empty() ? g_allMaterialFields : overrides);
 	if (graph.has_value() && parent.empty()) {
-		out << YAML::Key << "graph" << YAML::Value;
+		out << core::yaml::Key << "graph" << core::yaml::Value;
 		emitMaterialGraph(out, *graph);
 	}
 	if (!graphValues.empty()) {
-		out << YAML::Key << "graphValues" << YAML::Value << YAML::BeginMap;
-		for (const auto& [name, value]: graphValues) out << YAML::Key << name << YAML::Value << value;
-		out << YAML::EndMap;
+		out << core::yaml::Key << "graphValues" << core::yaml::Value << core::yaml::BeginMap;
+		for (const auto& [name, value]: graphValues) out << core::yaml::Key << name << core::yaml::Value << value;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndMap << YAML::EndMap;
-	return out.c_str();
+	out << core::yaml::EndMap << core::yaml::EndMap;
+	return out.str();
 }
 
 auto MaterialAsset::fromYaml(const std::string& iYaml) -> std::optional<MaterialAsset> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(iYaml);
-	} catch (const YAML::Exception& iError) {
+		rootDocument = mkUniq<core::YamlDocument>(iYaml);
+	} catch (const core::YamlError& iError) {
 		OWL_CORE_WARN("Material: Invalid YAML ({}).", iError.what())
 		return std::nullopt;
 	}
-	auto node = root && root.IsMap() ? root["Material"] : YAML::Node{};
-	if (!node || !node.IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	const auto node = root.isMap() ? root["Material"] : core::YamlRef{};
+	if (!node || !node.isMap()) {
 		OWL_CORE_WARN("Material: The document is not a material.")
 		return std::nullopt;
 	}
@@ -311,18 +315,17 @@ auto MaterialAsset::fromYaml(const std::string& iYaml) -> std::optional<Material
 		return std::nullopt;
 	}
 	MaterialAsset asset;
-	if (const auto parent = node["parent"]; parent && parent.IsScalar())
+	if (const auto parent = node["parent"]; parent && parent.isScalar())
 		asset.parent = data::assets::toAssetPath(parent.as<std::string>());
 	const uint32_t fields = readFields(node, asset.values);
 	asset.overrides = asset.parent.empty() ? g_allMaterialFields : fields;
 	try {
-		if (const auto graph = node["graph"]; graph && graph.IsMap() && asset.parent.empty())
+		if (const auto graph = node["graph"]; graph && graph.isMap() && asset.parent.empty())
 			asset.graph = parseMaterialGraph(graph);
-		if (const auto values = node["graphValues"]; values && values.IsMap()) {
-			for (const auto& item: values)
-				asset.graphValues[item.first.as<std::string>()] = item.second.as<std::string>();
+		if (const auto values = node["graphValues"]; values && values.isMap()) {
+			for (const auto item: values) asset.graphValues[std::string{item.getKey()}] = item.as<std::string>();
 		}
-	} catch (const YAML::Exception& iError) {
+	} catch (const core::YamlError& iError) {
 		OWL_CORE_WARN("Material: Invalid graph ({}).", iError.what())
 		return std::nullopt;
 	}

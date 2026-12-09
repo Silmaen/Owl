@@ -51,7 +51,7 @@ No global state nor call-order convention:
 | Depth state  | `PipelineState` given to `DrawData::init`, applied by every draw       |
 | Topology     | `PipelineState::topology`, one `drawData` / `drawDataInstanced`        |
 | Blend, cull  | `PipelineState::blendMode` and `cullMode` in the Vulkan pipeline key   |
-| Textures     | `RenderCommand::bindTextures(span)` per block; `Texture2D::bind(slot)` |
+| Textures     | `RenderDevice::bindTextures(span)` per block; `Texture2D::bind(slot)`  |
 | OpenGL state | `opengl::BindingTable` per block, re-applied when another block drew   |
 
 The renderer block (`RendererDescriptors` + `ScopedActive`) is the bind group: Vulkan writes it into a descriptor set
@@ -60,5 +60,6 @@ both backends. Culling follows one convention (front faces counter-clockwise, Vu
 `VK_FRONT_FACE_COUNTER_CLOCKWISE` with the flipped projection); the planet layer culls, the other renderers draw both
 faces.
 
-The shader reflection (computed by spirv-cross) does not build the layouts, which `RendererDescriptors::declare` lists
-by hand; `beginBatch` / `endBatch` / `nextSubpass` stay public for the editor's ImGui pass.
+The shader reflection (computed by spirv-cross) does not build the layouts, which `RendererDescriptors::declare(device, …)` lists
+by hand. The render pass and its subpasses stay private (`private/renderer/gpu/RenderPass.h`), as does the ImGui
+renderer backend (`ImGuiBackend.h`), which `UiLayer` calls without knowing the graphics API.

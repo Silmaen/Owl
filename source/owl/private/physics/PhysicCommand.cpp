@@ -14,6 +14,7 @@
 #include "physics/PhysicCommand.h"
 #include "renderer/MeshCache.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/TilemapAsset.h"
 #include "scene/Tileset.h"
 #include "scene/component/components.h"
@@ -298,30 +299,33 @@ public:
 		}
 		// Roots are written in parallel; a child reads its parent's world transform, so children get a serial pass.
 		std::atomic<bool> hasChildren{false};
-		taskPool->parallelFor(synced.size(), parallelSyncMinRange,
-							  [&ioScene, &hasChildren, iAlpha, this](const size_t iBegin, const size_t iEnd) -> void {
-								  for (size_t i = iBegin; i < iEnd; ++i) {
-									  const auto& tracked = synced[i];
-									  if (ioScene.registry.get<scene::component::Hierarchy>(tracked.entity).parentId !=
-										  core::UUID{0}) {
-										  hasChildren.store(true, std::memory_order_relaxed);
-										  continue;
-									  }
-									  if (auto* transform =
-												  ioScene.registry.try_get<scene::component::Transform>(tracked.entity);
-										  transform != nullptr)
-										  writeRoot(transform->transform, tracked, iAlpha);
-								  }
-							  });
+		taskPool->parallelFor(
+				synced.size(), parallelSyncMinRange,
+				[&ioScene, &hasChildren, iAlpha, this](const size_t iBegin, const size_t iEnd) -> void {
+					for (size_t i = iBegin; i < iEnd; ++i) {
+						const auto& tracked = synced[i];
+						if (scene::RegistryAccess::get(ioScene)
+									.get<scene::component::Hierarchy>(tracked.entity)
+									.parentId != core::UUID{0}) {
+							hasChildren.store(true, std::memory_order_relaxed);
+							continue;
+						}
+						if (auto* transform = scene::RegistryAccess::get(ioScene).try_get<scene::component::Transform>(
+									tracked.entity);
+							transform != nullptr)
+							writeRoot(transform->transform, tracked, iAlpha);
+					}
+				});
 		if (!hasChildren.load(std::memory_order_relaxed))
 			return;
 		for (const auto& tracked: synced)
-			if (ioScene.registry.get<scene::component::Hierarchy>(tracked.entity).parentId != core::UUID{0})
+			if (scene::RegistryAccess::get(ioScene).get<scene::component::Hierarchy>(tracked.entity).parentId !=
+				core::UUID{0})
 				writeTransform(ioScene, tracked, iAlpha);
 	}
 
 	static void writeTransform(scene::Scene& ioScene, const SyncedBody& iTracked, const float iAlpha) {
-		auto* transform = ioScene.registry.try_get<scene::component::Transform>(iTracked.entity);
+		auto* transform = scene::RegistryAccess::get(ioScene).try_get<scene::component::Transform>(iTracked.entity);
 		if (transform == nullptr)
 			return;
 		if (iTracked.space)
@@ -350,7 +354,7 @@ public:
 
 	static void writeWorldSpacePose(scene::Scene& ioScene, const entt::entity iEntity, math::Transform& ioTransform,
 									const SpacePose& iPose) {
-		const auto& hierarchy = ioScene.registry.get<scene::component::Hierarchy>(iEntity);
+		const auto& hierarchy = scene::RegistryAccess::get(ioScene).get<scene::component::Hierarchy>(iEntity);
 		if (hierarchy.parentId != core::UUID{0}) {
 			if (const scene::Entity parent = ioScene.findEntityByUUID(hierarchy.parentId); parent) {
 				const math::Transform parentWorld = ioScene.getWorldTransform(parent);
@@ -389,7 +393,7 @@ public:
 
 	static void writeWorldPose(scene::Scene& ioScene, const entt::entity iEntity, math::Transform& ioTransform,
 							   const BodyPose& iPose) {
-		const auto& hierarchy = ioScene.registry.get<scene::component::Hierarchy>(iEntity);
+		const auto& hierarchy = scene::RegistryAccess::get(ioScene).get<scene::component::Hierarchy>(iEntity);
 		if (hierarchy.parentId != core::UUID{0}) {
 			if (const scene::Entity parent = ioScene.findEntityByUUID(hierarchy.parentId); parent) {
 				const math::Transform parentWorld = ioScene.getWorldTransform(parent);
@@ -556,8 +560,8 @@ public:
 			const scene::Entity parent = iScene.findEntityByUUID(parentId);
 			if (!parent)
 				return std::nullopt;
-			if (const auto* body =
-						iScene.registry.try_get<scene::component::PhysicBody>(static_cast<entt::entity>(parent));
+			if (const auto* body = scene::RegistryAccess::get(iScene).try_get<scene::component::PhysicBody>(
+						static_cast<entt::entity>(parent));
 				body != nullptr && !body->body.part)
 				return body->body.dimension == dimension ? std::optional{static_cast<entt::entity>(parent)}
 														 : std::nullopt;
@@ -575,7 +579,7 @@ public:
 		};
 		// Parts in UUID order, so the collider is the same whatever order they joined in.
 		parts.insert(std::ranges::upper_bound(parts, uuidOf(iPart), {}, uuidOf), iPart);
-		if (ioScene.registry.get<scene::component::PhysicBody>(iRoot).body.bodyId != 0)
+		if (scene::RegistryAccess::get(ioScene).get<scene::component::PhysicBody>(iRoot).body.bodyId != 0)
 			rebuildAssembly(ioScene, iRoot);
 	}
 
@@ -591,7 +595,7 @@ public:
 			if (parts->second.empty())
 				partsOf.erase(parts);
 		}
-		const auto* rootBody = ioScene.registry.try_get<scene::component::PhysicBody>(root);
+		const auto* rootBody = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(root);
 		const auto rootJolt = rootBody != nullptr ? find(rootBody->body.bodyId) : std::nullopt;
 		if (rootJolt)
 			rebuildAssembly(ioScene, root);
@@ -648,14 +652,14 @@ public:
 	[[nodiscard]] auto bodyOf(const scene::Scene& iScene, const entt::entity iEntity) const -> std::optional<uint32_t> {
 		const auto it = partRoot.find(iEntity);
 		const entt::entity owner = it != partRoot.end() ? it->second : iEntity;
-		const auto* body = iScene.registry.try_get<scene::component::PhysicBody>(owner);
+		const auto* body = scene::RegistryAccess::get(iScene).try_get<scene::component::PhysicBody>(owner);
 		return body != nullptr ? find(body->body.bodyId) : std::nullopt;
 	}
 
 	// Measures the load of the breakable joints after a step; a joint over its threshold breaks.
 	void breakOverloadedJoints(scene::Scene& ioScene, const float iSubStepSeconds) {
 		for (auto it = breakableJoints.begin(); it != breakableJoints.end();) {
-			auto* component = ioScene.registry.try_get<scene::component::PhysicJoint>(it->second);
+			auto* component = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicJoint>(it->second);
 			if (component == nullptr || component->joint.jointId != it->first) {
 				it = breakableJoints.erase(it);
 				continue;
@@ -706,8 +710,8 @@ public:
 			return;
 		std::vector<entt::entity> waiting;
 		for (const auto entity: std::exchange(pendingJoints, {})) {
-			auto* joint = ioScene.registry.try_get<scene::component::PhysicJoint>(entity);
-			const auto* body = ioScene.registry.try_get<scene::component::PhysicBody>(entity);
+			auto* joint = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicJoint>(entity);
+			const auto* body = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(entity);
 			if (joint == nullptr || joint->joint.jointId != 0)
 				continue;
 			if (body == nullptr) {
@@ -850,16 +854,18 @@ public:
 	// Created a frame late, once the entity is set up; the bodies before the parts that merge into them.
 	void createPendingBodies(scene::Scene& ioScene) {
 		for (const auto root: std::exchange(reshapedRoots, {}))
-			if (ioScene.registry.valid(root) && ioScene.registry.all_of<scene::component::PhysicBody>(root))
+			if (ioScene.isValid(root) && scene::RegistryAccess::get(ioScene).all_of<scene::component::PhysicBody>(root))
 				rebuildAssembly(ioScene, root);
 		std::erase_if(partsOf, [](const auto& iEntry) -> bool { return iEntry.second.empty(); });
 		const auto pending = std::exchange(pendingBodies, {});
 		for (const bool parts: {false, true})
 			for (const auto entity: pending) {
-				const auto* physicBody = ioScene.registry.try_get<scene::component::PhysicBody>(entity);
+				const auto* physicBody =
+						scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(entity);
 				if (physicBody != nullptr && physicBody->body.part == parts && physicBody->body.bodyId == 0 &&
 					!partRoot.contains(entity) &&
-					ioScene.registry.all_of<scene::component::Transform, scene::component::Hierarchy>(entity))
+					scene::RegistryAccess::get(ioScene)
+							.all_of<scene::component::Transform, scene::component::Hierarchy>(entity))
 					createPhysicBody(ioScene, entity);
 			}
 		createPendingJoints(ioScene);
@@ -962,7 +968,7 @@ public:
 
 	// A dynamic body Owl simulates: awake, not held by the simulation level of detail.
 	[[nodiscard]] auto isFree(const scene::Scene& iScene, const SyncedBody& iTracked) const -> const scene::SceneBody* {
-		const auto& sbody = iScene.registry.get<scene::component::PhysicBody>(iTracked.entity).body;
+		const auto& sbody = scene::RegistryAccess::get(iScene).get<scene::component::PhysicBody>(iTracked.entity).body;
 		if (sbody.type != scene::SceneBody::BodyType::Dynamic || heldBodies.contains(iTracked.body) ||
 			!jolt->isAwake(iTracked.body))
 			return nullptr;
@@ -1213,7 +1219,7 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	ioScene.m_physicsWorld = world;
 	world->settings = ioScene.getPhysicsSettings().clamped();
 	uint32_t dynamicBodies = 0;
-	for (const auto [e, body]: ioScene.registry.view<scene::component::PhysicBody>().each())
+	for (const auto [e, body]: ioScene.view<scene::component::PhysicBody>().each())
 		if (body.body.type == scene::SceneBody::BodyType::Dynamic)
 			++dynamicBodies;
 	if (const uint32_t workers = world->settings.getEffectiveWorkerCount(dynamicBodies); workers > 1)
@@ -1223,11 +1229,11 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	world->jolt->setSolverIterations(world->settings.velocitySteps, world->settings.positionSteps);
 	OWL_CORE_DEBUG("Physics: World created ({} workers).", getWorkerCount(ioScene))
 
-	for (const auto e: ioScene.registry.view<scene::component::PhysicBody, scene::component::Transform>())
+	for (const auto e: ioScene.view<scene::component::PhysicBody, scene::component::Transform>())
 		world->createPhysicBody(ioScene, e);
-	for (const auto e: ioScene.registry.view<scene::component::Tilemap, scene::component::Transform>())
+	for (const auto e: ioScene.view<scene::component::Tilemap, scene::component::Transform>())
 		world->createTilemapBody(ioScene, e);
-	for (const auto view = ioScene.registry.view<scene::component::RaycastDoor, scene::component::Transform>();
+	for (const auto view = ioScene.view<scene::component::RaycastDoor, scene::component::Transform>();
 		 const auto e: view) {
 		const scene::Entity entity{e, &ioScene};
 		if (entity.hasComponent<scene::component::PhysicBody>())
@@ -1244,7 +1250,7 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 		plate.translation().y() += axis.y() * door.currentOffset;
 		door.bodyId = world->create(PhysicsWorld::movedBlock(plate, half), entity);
 	}
-	for (const auto view = ioScene.registry.view<scene::component::RaycastPushWall, scene::component::Transform>();
+	for (const auto view = ioScene.view<scene::component::RaycastPushWall, scene::component::Transform>();
 		 const auto e: view) {
 		const scene::Entity entity{e, &ioScene};
 		if (entity.hasComponent<scene::component::PhysicBody>())
@@ -1253,17 +1259,17 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 		view.get<scene::component::RaycastPushWall>(e).bodyId =
 				world->create(PhysicsWorld::movedBlock(ioScene.getWorldTransform(entity), {0.5f, 0.5f}), entity);
 	}
-	for (const auto e: ioScene.registry.view<scene::component::PhysicJoint>()) world->pendingJoints.push_back(e);
+	for (const auto e: ioScene.view<scene::component::PhysicJoint>()) world->pendingJoints.push_back(e);
 	world->createPendingJoints(ioScene);
 	// Bodies follow their components from now on: added ones are created, removed ones destroyed.
-	world->connect(ioScene.registry);
+	world->connect(scene::RegistryAccess::get(ioScene));
 }
 
 void PhysicCommand::destroy(scene::Scene& ioScene) {
 	const auto world = std::exchange(ioScene.m_physicsWorld, nullptr);
 	if (!world)
 		return;
-	world->disconnect(ioScene.registry);
+	world->disconnect(scene::RegistryAccess::get(ioScene));
 	world->jolt.reset();
 	world->bodies.clear();
 }
@@ -1459,7 +1465,7 @@ void PhysicCommand::destroyBody(const scene::Entity& iEntity) {
 	auto* const world = worldOf(iEntity);
 	if (world == nullptr)
 		return;
-	auto& registry = iEntity.getScene()->registry;
+	auto& registry = scene::RegistryAccess::get(*iEntity.getScene());
 	const auto handle = static_cast<entt::entity>(iEntity);
 	if (iEntity.hasComponent<scene::component::PhysicBody>())
 		world->onPhysicBodyRemoved(registry, handle);
@@ -1477,7 +1483,7 @@ void PhysicCommand::rebuildTilemapBody(const scene::Entity& iEntity) {
 	if (world == nullptr || !iEntity.hasComponent<scene::component::Tilemap>())
 		return;
 	const auto handle = static_cast<entt::entity>(iEntity);
-	world->onTilemapRemoved(iEntity.getScene()->registry, handle);
+	world->onTilemapRemoved(scene::RegistryAccess::get(*iEntity.getScene()), handle);
 	world->createTilemapBody(*iEntity.getScene(), handle);
 }
 
@@ -1850,9 +1856,10 @@ auto pushedBody(const scene::Entity& iEntity, const char* iFunc) -> std::optiona
 	if (!body)
 		return std::nullopt;
 	const auto it = world->partRoot.find(static_cast<entt::entity>(iEntity));
-	const auto& owner = it != world->partRoot.end()
-								? iEntity.getScene()->registry.get<scene::component::PhysicBody>(it->second).body
-								: iEntity.getComponent<scene::component::PhysicBody>().body;
+	const auto& owner =
+			it != world->partRoot.end()
+					? scene::RegistryAccess::get(*iEntity.getScene()).get<scene::component::PhysicBody>(it->second).body
+					: iEntity.getComponent<scene::component::PhysicBody>().body;
 	if (owner.type == scene::SceneBody::BodyType::Static)
 		return std::nullopt;
 	return std::pair{world, *body};
@@ -1861,7 +1868,7 @@ auto pushedBody(const scene::Entity& iEntity, const char* iFunc) -> std::optiona
 // The joints on an entity or linked to it are built again, on the body it moves now.
 void rebindJoints(PhysicsWorld& ioWorld, scene::Scene& ioScene, const scene::Entity& iEntity) {
 	const core::UUID uuid = iEntity.getUUID();
-	for (const auto [handle, component]: ioScene.registry.view<scene::component::PhysicJoint>().each()) {
+	for (const auto [handle, component]: ioScene.view<scene::component::PhysicJoint>().each()) {
 		if (handle != static_cast<entt::entity>(iEntity) && component.joint.connected != uuid)
 			continue;
 		if (component.joint.jointId != 0) {

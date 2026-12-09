@@ -9,7 +9,7 @@
 
 #include "renderer/IsometricObjects.h"
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -23,8 +23,8 @@ namespace owl::renderer {
 
 namespace {
 
-auto readTileWidth(const YAML::Node& iZoom) -> float {
-	if (!iZoom || !iZoom.IsScalar())
+auto readTileWidth(const core::YamlNode& iZoom) -> float {
+	if (!iZoom || !iZoom.isScalar())
 		return 64.f;
 	const auto text = iZoom.as<std::string>();
 	if (text == "half")
@@ -34,37 +34,37 @@ auto readTileWidth(const YAML::Node& iZoom) -> float {
 	} catch (const std::exception&) { return 64.f; }
 }
 
-auto readSlice(const YAML::Node& iNode, IsometricSlice& oSlice) -> bool {
+auto readSlice(const core::YamlNode& iNode, IsometricSlice& oSlice) -> bool {
 	const auto cell = iNode["cell"];
 	const auto rect = iNode["rect"];
 	const auto anchor = iNode["anchor"];
 	const auto box = iNode["box"];
-	if (!cell || !cell.IsSequence() || cell.size() != 2 || !rect || !rect.IsSequence() || rect.size() != 4 || !anchor ||
-		!anchor.IsSequence() || anchor.size() != 2 || !box || !box["min"] || !box["max"])
+	if (!cell || !cell.isSequence() || cell.size() != 2 || !rect || !rect.isSequence() || rect.size() != 4 || !anchor ||
+		!anchor.isSequence() || anchor.size() != 2 || !box || !box["min"] || !box["max"])
 		return false;
 	oSlice.cell = {cell[0].as<uint32_t>(), cell[1].as<uint32_t>()};
 	oSlice.rect = {rect[0].as<float>(), rect[1].as<float>(), rect[2].as<float>(), rect[3].as<float>()};
 	oSlice.anchor = {anchor[0].as<float>(), anchor[1].as<float>()};
 	const auto lo = box["min"];
 	const auto hi = box["max"];
-	if (!lo.IsSequence() || lo.size() != 3 || !hi.IsSequence() || hi.size() != 3)
+	if (!lo.isSequence() || lo.size() != 3 || !hi.isSequence() || hi.size() != 3)
 		return false;
 	oSlice.boxMin = {lo[0].as<float>(), lo[1].as<float>(), lo[2].as<float>()};
 	oSlice.boxMax = {hi[0].as<float>(), hi[1].as<float>(), hi[2].as<float>()};
 	return oSlice.rect.z() > 0.f && oSlice.rect.w() > 0.f;
 }
 
-auto readObject(const std::string& iName, const YAML::Node& iNode, IsometricObjectDef& oObject) -> bool {
+auto readObject(const std::string& iName, const core::YamlNode& iNode, IsometricObjectDef& oObject) -> bool {
 	const auto footprint = iNode["footprint"];
 	const auto slices = iNode["slices"];
-	if (!footprint || !footprint.IsSequence() || footprint.size() != 2 || !slices || !slices.IsSequence() ||
+	if (!footprint || !footprint.isSequence() || footprint.size() != 2 || !slices || !slices.isSequence() ||
 		slices.size() == 0)
 		return false;
 	oObject.name = iName;
 	oObject.footprint = {footprint[0].as<uint32_t>(), footprint[1].as<uint32_t>()};
 	if (oObject.footprint.x() == 0 || oObject.footprint.y() == 0)
 		return false;
-	for (const auto& sliceNode: slices) {
+	for (const auto sliceNode: slices) {
 		IsometricSlice slice;
 		if (!readSlice(sliceNode, slice))
 			return false;
@@ -77,34 +77,35 @@ auto readObject(const std::string& iName, const YAML::Node& iNode, IsometricObje
 
 auto IsometricObjectSet::parse(const std::string_view iText)
 		-> owl::expected<IsometricObjectSet, IsometricObjectError> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
-	} catch (const YAML::Exception& error) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
+	} catch (const core::YamlError& error) {
 		OWL_CORE_WARN("IsometricObjectSet: Invalid document ({}).", error.what())
 		return owl::unexpected{IsometricObjectError::InvalidDocument};
 	}
-	if (!root || !root.IsMap()) {
+	const auto root = rootDocument->getRoot();
+	if (!root || !root.isMap()) {
 		OWL_CORE_WARN("IsometricObjectSet: The document is not a map.")
 		return owl::unexpected{IsometricObjectError::InvalidDocument};
 	}
 	const auto buildings = root["buildings"];
-	if (!buildings || !buildings.IsMap() || buildings.size() == 0) {
+	if (!buildings || !buildings.isMap() || buildings.size() == 0) {
 		OWL_CORE_WARN("IsometricObjectSet: The document has no objects.")
 		return owl::unexpected{IsometricObjectError::NoObjects};
 	}
 	IsometricObjectSet set;
 	set.m_tileWidth = readTileWidth(root["zoom"]);
 	try {
-		for (const auto& entry: buildings) {
+		for (const auto entry: buildings) {
 			IsometricObjectDef object;
-			if (const auto name = entry.first.as<std::string>(); !readObject(name, entry.second, object)) {
+			if (const auto name = std::string{entry.getKey()}; !readObject(name, entry, object)) {
 				OWL_CORE_WARN("IsometricObjectSet: Object '{}' is malformed.", name)
 				return owl::unexpected{IsometricObjectError::InvalidObject};
 			}
 			set.m_objects.push_back(std::move(object));
 		}
-	} catch (const YAML::Exception& error) {
+	} catch (const core::YamlError& error) {
 		OWL_CORE_WARN("IsometricObjectSet: Malformed value ({}).", error.what())
 		return owl::unexpected{IsometricObjectError::InvalidObject};
 	}

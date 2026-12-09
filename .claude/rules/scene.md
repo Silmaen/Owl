@@ -9,6 +9,29 @@ paths:
 
 User-facing reference: `doc/pages/scene.md`. Keep it in sync when behaviour changes.
 
+## Engine context
+
+- `Scene::getRenderer()` and `getSound()` give the instances of the engine context (null without one). Component
+  deserializers read textures through the serializer's engine context (`core::Serializer::setEngineContext`,
+  `ComponentRegistry` `bindEngineContext`); a YAML reader without a context goes through the private
+  `scene::loadApplicationTexture` (the application's renderer).
+- A component is declared by `scene::component::ComponentTraits` and listed once in `EngineComponents` (`components.h`);
+  its entity references are declared by `entityRefs()` and remapped by `ComponentRegistry` (`remapEntityRefs`).
+
+## Data, rendering and the registry
+
+- `Scene` keeps the data, the hierarchy and the simulation; the frame passes and their state live in the private
+  `scene::render::SceneRenderer` (`private/scene/render/`), a friend of `Scene` that reads it through its API, the
+  world-transform cache and the spatial index. A new pass goes there, never back into `Scene.cpp`; `Scene` methods
+  are split by theme (`SceneWorld.cpp`: world transforms and spatial index, `SceneTilemapAssets.cpp`,
+  `SceneComponentHooks.cpp`).
+- The `entt::registry` is private (`m_registry`): the editor, the games and the tests iterate with
+  `Scene::view<...>()` and reach one entity through `Entity`; engine code that needs groups, storages or signals
+  uses the private `scene::RegistryAccess::get(scene)`.
+- `Scene` gives no meaning to the end of a session: `Scene::endPlay(PlayOutcome)` sets `Status::Ended` and an
+  outcome (`name` for the game, `message` drawn by `owl.game_over`), cleared by `onEndRuntime`.
+- `core/Core.h` and `core/Assert.h` do not include the logger: a header that logs includes `core/Log.h`.
+
 ## File formats (versioning and writes)
 
 - **Every file format the engine writes is versioned**: a root `FormatVersion` integer written through
@@ -30,9 +53,10 @@ Runtime gameplay goes into a system (engine ones: `private/scene/systems/`, name
 ## Components
 
 `scene::ComponentRegistry` drives serialization, copies (`Scene::copy`, duplication), prefabs and the editor
-commands: never iterate `SerializableComponents` / `CopiableComponents` / `OptionalComponents` for those again (the
-tuples only seed the engine entries, in serialization order). A new engine component goes into the tuples and
-gets its `onComponentAdded` specialisation declared at the end of `Scene.h`.
+commands: never iterate the component types for those again. `component::EngineComponents` (`components.h`) is the one
+list of engine components, in serialization order; each component declares its `ComponentTraits` (`serializable`,
+`optional`, `copiable`) as a `static constexpr traits` member when it differs from the defaults. A new engine component
+goes into that list and gets its `onComponentAdded` specialisation declared at the end of `Scene.h`.
 
 ## Hierarchy
 

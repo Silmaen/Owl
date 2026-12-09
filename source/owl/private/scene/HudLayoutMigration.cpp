@@ -22,19 +22,19 @@ namespace owl::scene {
 
 namespace {
 
-auto readFloat(const YAML::Node& iNode, const char* iKey, const float iDefault) -> float {
+auto readFloat(const core::YamlNode& iNode, const char* iKey, const float iDefault) -> float {
 	return iNode[iKey] ? iNode[iKey].as<float>() : iDefault;
 }
 
-auto makePair(const float iX, const float iY) -> YAML::Node {
-	YAML::Node pair(YAML::NodeType::Sequence);
-	pair.push_back(iX);
-	pair.push_back(iY);
-	pair.SetStyle(YAML::EmitterStyle::Flow);
-	return pair;
+void setPair(const core::YamlRef& ioMap, const char* iKey, const float iX, const float iY) {
+	const auto pair = ioMap.getOrAdd(iKey);
+	pair.setSequence();
+	pair.append().set(iX);
+	pair.append().set(iY);
+	pair.setFlow();
 }
 
-void convertRect(YAML::Node& ioRect) {
+void convertRect(const core::YamlRef& ioRect) {
 	using component::UiRect;
 	const auto anchor = ioRect["anchor"] ? magic_enum::enum_cast<UiRect::Anchor>(ioRect["anchor"].as<std::string>())
 												   .value_or(UiRect::Anchor::Center)
@@ -47,31 +47,31 @@ void convertRect(YAML::Node& ioRect) {
 	const float offsetX = readFloat(ioRect, "offsetX", 0.f);
 	const float offsetY = readFloat(ioRect, "offsetY", 0.f);
 	for (const char* key: {"anchor", "pivotX", "pivotY", "sizeX", "sizeY", "offsetX", "offsetY"}) ioRect.remove(key);
-	ioRect["anchorMin"] = makePair(point.x(), point.y());
-	ioRect["anchorMax"] = makePair(point.x(), point.y());
-	ioRect["pivot"] = makePair(pivotX, 1.f - pivotY);
-	ioRect["size"] = makePair(sizeX, sizeY);
-	ioRect["offset"] = makePair(offsetX, -offsetY);
+	setPair(ioRect, "anchorMin", point.x(), point.y());
+	setPair(ioRect, "anchorMax", point.x(), point.y());
+	setPair(ioRect, "pivot", pivotX, 1.f - pivotY);
+	setPair(ioRect, "size", sizeX, sizeY);
+	setPair(ioRect, "offset", offsetX, -offsetY);
 }
 
-auto isLegacyRect(const YAML::Node& iRect) -> bool { return iRect.IsMap() && !iRect["anchorMin"]; }
+auto isLegacyRect(const core::YamlNode& iRect) -> bool { return iRect.isMap() && !iRect["anchorMin"]; }
 
-auto isLegacyCanvas(const YAML::Node& iCanvas) -> bool { return iCanvas.IsMap() && !iCanvas["scaleMode"]; }
+auto isLegacyCanvas(const core::YamlNode& iCanvas) -> bool { return iCanvas.isMap() && !iCanvas["scaleMode"]; }
 
 }// namespace
 
 auto convertLegacyHudLayout(const core::Serializer& ioDocument) -> bool {
 	const auto entities = ioDocument.getImpl()->document["Entities"];
-	if (!entities || !entities.IsSequence())
+	if (!entities.isSequence())
 		return true;
-	for (auto entity: entities) {
-		if (!entity.IsMap())
+	for (const auto& entity: entities.children()) {
+		if (!entity.isMap())
 			continue;
-		if (auto rect = entity["UiRect"]; rect && isLegacyRect(rect))
+		if (const auto rect = entity["UiRect"]; isLegacyRect(rect))
 			convertRect(rect);
-		if (auto canvas = entity["Canvas"]; canvas && isLegacyCanvas(canvas)) {
-			canvas["referenceResolution"] = makePair(1280.f, 720.f);
-			canvas["scaleMode"] = std::string{magic_enum::enum_name(component::Canvas::ScaleMode::ConstantPixels)};
+		if (const auto canvas = entity["Canvas"]; isLegacyCanvas(canvas)) {
+			setPair(canvas, "referenceResolution", 1280.f, 720.f);
+			canvas.getOrAdd("scaleMode").set(magic_enum::enum_name(component::Canvas::ScaleMode::ConstantPixels));
 		}
 	}
 	return true;

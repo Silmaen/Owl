@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <core/Log.h>
 #include <core/SerializerImpl.h>
 #include <scene/ComponentRegistry.h>
@@ -32,9 +34,9 @@ struct Score {
 	static auto key() -> const char* { return "TestScore"; }
 	static auto name() -> const char* { return "Test Score"; }
 	void serialize(const core::Serializer& iOut) const {
-		iOut.getImpl()->emitter << YAML::Key << key() << YAML::Value << YAML::BeginMap;
-		iOut.getImpl()->emitter << YAML::Key << "points" << YAML::Value << points;
-		iOut.getImpl()->emitter << YAML::EndMap;
+		iOut.getImpl()->emitter << core::yaml::Key << key() << core::yaml::Value << core::yaml::BeginMap;
+		iOut.getImpl()->emitter << core::yaml::Key << "points" << core::yaml::Value << points;
+		iOut.getImpl()->emitter << core::yaml::EndMap;
 	}
 	void deserialize(const core::Serializer& iNode) {
 		if (const auto node = iNode.getImpl()->node["points"]; node)
@@ -55,8 +57,14 @@ protected:
 };
 
 template<typename... Components>
-auto keysOf(const std::tuple<Components...>& /*iList*/) -> std::vector<std::string> {
-	return {Components::key()...};
+auto serializedKeysOf(const std::tuple<Components...>& /*iList*/) -> std::vector<std::string> {
+	std::vector<std::string> keys;
+	const auto addOne = [&keys]<typename Component>() -> void {
+		if constexpr (component::traitsOf<Component>().serializable)
+			keys.emplace_back(Component::key());
+	};
+	(addOne.template operator()<Components>(), ...);
+	return keys;
 }
 
 }// namespace
@@ -66,7 +74,7 @@ TEST(ComponentRegistry, EngineComponentsComeFirstInSerializationOrder) {
 	for (const auto& desc: ComponentRegistry::getAll())
 		if (desc.builtin)
 			keys.push_back(desc.key);
-	EXPECT_EQ(keys, keysOf(component::SerializableComponents{}));
+	EXPECT_EQ(keys, serializedKeysOf(component::EngineComponents{}));
 	const auto* tag = ComponentRegistry::find("Tag");
 	ASSERT_NE(tag, nullptr);
 	EXPECT_FALSE(tag->optional);
@@ -149,4 +157,17 @@ TEST_F(ComponentRegistryTest, DescriptorAddsAndRemoves) {
 	desc->remove(entity);
 	EXPECT_FALSE(desc->has(entity));
 	desc->remove(entity);
+}
+
+TEST(ComponentRegistry, TraitsComeFromTheComponentDeclaration) {
+	static_assert(!component::traitsOf<component::ID>().serializable);
+	static_assert(!component::traitsOf<component::NativeScript>().serializable);
+	static_assert(component::traitsOf<component::CircleRenderer>().optional);
+	EXPECT_EQ(ComponentRegistry::find("NativeScript"), nullptr);
+	for (const auto* key: {"Hierarchy", "Visibility"}) {
+		const auto* desc = ComponentRegistry::find(key);
+		ASSERT_NE(desc, nullptr) << key;
+		EXPECT_FALSE(desc->optional) << key;
+		EXPECT_TRUE(desc->copiable) << key;
+	}
 }

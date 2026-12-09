@@ -17,32 +17,32 @@ namespace owl::scene::component {
 
 void ShipController::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// ShipController
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "thrust" << YAML::Value << thrust;
-	out << YAML::Key << "strafeThrust" << YAML::Value << strafeThrust;
-	out << YAML::Key << "maxSpeed" << YAML::Value << maxSpeed;
-	out << YAML::Key << "turnRate" << YAML::Value << turnRate;
-	out << YAML::Key << "rollRate" << YAML::Value << rollRate;
-	out << YAML::Key << "mouseSensitivity" << YAML::Value << mouseSensitivity;
-	out << YAML::Key << "angularResponse" << YAML::Value << angularResponse;
-	out << YAML::Key << "assistDamping" << YAML::Value << assistDamping;
-	out << YAML::Key << "flightAssist" << YAML::Value << flightAssist;
-	out << YAML::Key << "captureCursor" << YAML::Value << captureCursor;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// ShipController
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "thrust" << core::yaml::Value << thrust;
+	out << core::yaml::Key << "strafeThrust" << core::yaml::Value << strafeThrust;
+	out << core::yaml::Key << "maxSpeed" << core::yaml::Value << maxSpeed;
+	out << core::yaml::Key << "turnRate" << core::yaml::Value << turnRate;
+	out << core::yaml::Key << "rollRate" << core::yaml::Value << rollRate;
+	out << core::yaml::Key << "mouseSensitivity" << core::yaml::Value << mouseSensitivity;
+	out << core::yaml::Key << "angularResponse" << core::yaml::Value << angularResponse;
+	out << core::yaml::Key << "assistDamping" << core::yaml::Value << assistDamping;
+	out << core::yaml::Key << "flightAssist" << core::yaml::Value << flightAssist;
+	out << core::yaml::Key << "captureCursor" << core::yaml::Value << captureCursor;
 	if (!mouseSteer)
-		out << YAML::Key << "mouseSteer" << YAML::Value << mouseSteer;
+		out << core::yaml::Key << "mouseSteer" << core::yaml::Value << mouseSteer;
 	if (invertPitch)
-		out << YAML::Key << "invertPitch" << YAML::Value << invertPitch;
+		out << core::yaml::Key << "invertPitch" << core::yaml::Value << invertPitch;
 	if (levelRate > 0.f)
-		out << YAML::Key << "levelRate" << YAML::Value << levelRate;
+		out << core::yaml::Key << "levelRate" << core::yaml::Value << levelRate;
 	if (maxPitch > 0.f)
-		out << YAML::Key << "maxPitch" << YAML::Value << maxPitch;
+		out << core::yaml::Key << "maxPitch" << core::yaml::Value << maxPitch;
 	if (throttleRate > 0.f) {
-		out << YAML::Key << "throttleRate" << YAML::Value << throttleRate;
-		out << YAML::Key << "minThrottle" << YAML::Value << minThrottle;
+		out << core::yaml::Key << "throttleRate" << core::yaml::Value << throttleRate;
+		out << core::yaml::Key << "minThrottle" << core::yaml::Value << minThrottle;
 	}
-	out << YAML::EndMap;// ShipController
+	out << core::yaml::EndMap;// ShipController
 }
 
 void ShipController::deserialize(const core::Serializer& iNode) {

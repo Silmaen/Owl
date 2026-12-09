@@ -159,7 +159,6 @@ class OwlEngineConan(ConanFile):
         # forced over the 8.2.10 that c4core pins.
         self.requires("fast_float/8.4.0", force=True)
         self.requires("xxhash/0.8.4")
-        self.requires("yaml-cpp/0.9.0")
         # libdwarf (cpptrace) asks zstd ~1.5; its zstd calls are unchanged in 1.6.
         self.requires("zstd/1.6.0", force=True)
         if self.options.render and web:

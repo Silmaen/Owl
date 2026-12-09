@@ -431,10 +431,11 @@ TEST_F(ExtensionAssetSource, setExtensionSourcesReloadsTheOverriddenTextures) {
 	};
 	writePng(m_dir / "game" / "textures" / "kit.png", 2);
 	writePng(m_dir / "mod" / "textures" / "kit.png", 4);
-	auto texture = renderer::gpu::Texture2D::create(std::filesystem::path{"textures/kit.png"});
+	auto texture = renderer::gpu::Texture2D::create(m_app->getRenderer().getDevice(),
+													std::filesystem::path{"textures/kit.png"});
 	ASSERT_NE(texture, nullptr);
 	EXPECT_EQ(texture->getSize(), (math::vec2ui{2, 2}));
-	renderer::Renderer::getTextureLibrary().add("nam:textures/kit.png", texture);
+	m_app->getRenderer().getTextureLibrary().add("nam:textures/kit.png", texture);
 	EXPECT_EQ(m_app->setExtensionSources({m_dir / "mod"}), 1u);
 	EXPECT_EQ(texture->getSize(), (math::vec2ui{4, 4}));
 	EXPECT_EQ(m_app->getHotReload().getLastReport().reloaded, 1u);
@@ -443,9 +444,10 @@ TEST_F(ExtensionAssetSource, setExtensionSourcesReloadsTheOverriddenTextures) {
 	EXPECT_EQ(texture->getSize(), (math::vec2ui{2, 2}));
 	std::filesystem::remove(m_dir / "game" / "textures" / "kit.png");
 	EXPECT_FALSE(texture->reloadFromAssets());
-	const auto unnamed = renderer::gpu::Texture2D::create(renderer::gpu::Texture::Specification{.size = {1, 1}});
+	const auto unnamed = renderer::gpu::Texture2D::create(m_app->getRenderer().getDevice(),
+														  renderer::gpu::Texture::Specification{.size = {1, 1}});
 	ASSERT_NE(unnamed, nullptr);
 	EXPECT_FALSE(unnamed->reloadFromAssets());
-	std::ignore = renderer::Renderer::getTextureLibrary().remove("nam:textures/kit.png");
+	std::ignore = m_app->getRenderer().getTextureLibrary().remove("nam:textures/kit.png");
 	EXPECT_EQ(m_app->getHotReload().reloadAssets({}).reloaded, 0u);
 }

@@ -47,39 +47,39 @@ auto GameState::empty() const noexcept -> bool { return m_data.empty(); }
 auto GameState::size() const noexcept -> size_t { return m_data.size(); }
 
 void GameState::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << "GameState" << YAML::Value << YAML::BeginSeq;
+	iOut.getImpl()->emitter << core::yaml::Key << "GameState" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& [key, value]: m_data) {
-		iOut.getImpl()->emitter << YAML::BeginMap;
-		iOut.getImpl()->emitter << YAML::Key << "key" << YAML::Value << key;
+		iOut.getImpl()->emitter << core::yaml::BeginMap;
+		iOut.getImpl()->emitter << core::yaml::Key << "key" << core::yaml::Value << key;
 		std::visit(
 				[&](const auto& iVal) -> void {
 					using T = std::decay_t<decltype(iVal)>;
 					if constexpr (std::is_same_v<T, int64_t>) {
-						iOut.getImpl()->emitter << YAML::Key << "type" << YAML::Value << "int";
-						iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << iVal;
+						iOut.getImpl()->emitter << core::yaml::Key << "type" << core::yaml::Value << "int";
+						iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << iVal;
 					} else if constexpr (std::is_same_v<T, float>) {
-						iOut.getImpl()->emitter << YAML::Key << "type" << YAML::Value << "float";
-						iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << iVal;
+						iOut.getImpl()->emitter << core::yaml::Key << "type" << core::yaml::Value << "float";
+						iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << iVal;
 					} else if constexpr (std::is_same_v<T, std::string>) {
-						iOut.getImpl()->emitter << YAML::Key << "type" << YAML::Value << "string";
-						iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << iVal;
+						iOut.getImpl()->emitter << core::yaml::Key << "type" << core::yaml::Value << "string";
+						iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << iVal;
 					} else if constexpr (std::is_same_v<T, bool>) {
-						iOut.getImpl()->emitter << YAML::Key << "type" << YAML::Value << "bool";
-						iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << iVal;
+						iOut.getImpl()->emitter << core::yaml::Key << "type" << core::yaml::Value << "bool";
+						iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << iVal;
 					}
 				},
 				value);
-		iOut.getImpl()->emitter << YAML::EndMap;
+		iOut.getImpl()->emitter << core::yaml::EndMap;
 	}
-	iOut.getImpl()->emitter << YAML::EndSeq;
+	iOut.getImpl()->emitter << core::yaml::EndSeq;
 }
 
 void GameState::deserialize(const core::Serializer& iNode) {
 	m_data.clear();
-	const auto gsNode = iNode.getImpl()->document["GameState"];
-	if (!gsNode || !gsNode.IsSequence())
+	const auto gsNode = iNode.getImpl()->node["GameState"];
+	if (!gsNode.isSequence())
 		return;
-	for (const auto& entry: gsNode) {
+	for (const auto entry: gsNode) {
 		if (!entry["key"] || !entry["type"] || !entry["value"])
 			continue;
 		const auto key = entry["key"].as<std::string>();

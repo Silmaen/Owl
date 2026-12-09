@@ -12,10 +12,12 @@
 #include "math/Transform.h"
 #include "math/trigonometry.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/Renderer.h"
 #include "renderer/Renderer2D.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/StorageBuffer.h"
 #include "renderer/gpu/Texture.h"
@@ -39,15 +41,15 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_rendererraycast {
 // Identifier of this renderer's descriptor block, resolved once.
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId("RendererRaycast");
 	return sId;
 }
 
 // std140 layout — must match `StripeParams` in `raycast_stripe.slang`.
-auto spriteBlockId() -> gpu::RendererId {
+static auto spriteBlockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId("RendererRaycastSprites");
 	return sId;
 }
@@ -94,6 +96,10 @@ static_assert(sizeof(StripeParamsUbo) == 112, "StripeParamsUbo must match shader
 
 // Per-pass state shared between `beginScene`, the `drawTilemap*` calls, and `endScene`.
 struct State {
+	// The renderer owning this state, its engine renderer and its device.
+	RendererRaycast* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	// Camera world position (XY plane).
 	math::vec2 cameraPos2D{0.f, 0.f};
 	// Camera forward direction (XY plane, unit length).
@@ -139,7 +145,6 @@ struct State {
 	bool spriteBlockReady = false;
 };
 
-shared<State> g_state;
 
 // Side darkening factor applied to walls hit on a Y-cell-edge (gives a cheap "lighting" cue).
 constexpr float g_YSideDarken = 0.7f;
@@ -153,7 +158,7 @@ constexpr float g_NoWallDepth = 1e30f;
 // Squared-length floor used when picking a fallback for degenerate camera vectors.
 constexpr float g_DirEpsilonSq = 1e-8f;
 
-auto pickActiveLayerIndex(const scene::TilemapAsset& iTilemap) -> size_t {
+static auto pickActiveLayerIndex(const scene::TilemapAsset& iTilemap) -> size_t {
 	for (size_t i = 0; i < iTilemap.layers.size(); ++i) {
 		const auto& layer = iTilemap.layers[i];
 		if (!layer.visible)
@@ -193,7 +198,8 @@ struct CpuColumnHit {
 };
 
 // One-column CPU DDA — mirrors the GPU `raycast_dda.slang` algorithm so the Null-backend fallback matches.
-auto cpuWalkColumn(const WallStripeContext& iCtx, const uint32_t iCol, std::vector<CpuColumnHit>& ioHits) -> void {
+static auto cpuWalkColumn(const WallStripeContext& iCtx, const uint32_t iCol, std::vector<CpuColumnHit>& ioHits)
+		-> void {
 	constexpr size_t kMaxTransparentHits = 8;
 	const float cameraX = 2.f * (static_cast<float>(iCol) + 0.5f) / static_cast<float>(iCtx.numRays) - 1.f;
 	const math::vec2 rayDir{iCtx.camCellDir.x() + iCtx.camCellPlane.x() * cameraX,
@@ -250,10 +256,11 @@ auto cpuWalkColumn(const WallStripeContext& iCtx, const uint32_t iCol, std::vect
 }
 
 // Emit one column's CPU-walked stripe stack as Renderer2D drawcalls. Updates stats + the renderer zBuffer.
-auto cpuEmitColumn(const WallStripeContext& iCtx, const uint32_t iCol, const std::vector<CpuColumnHit>& iHits) -> void {
-	g_state->stats.stripeCount++;
+static auto cpuEmitColumn(State& ioData, const WallStripeContext& iCtx, const uint32_t iCol,
+						  const std::vector<CpuColumnHit>& iHits) -> void {
+	ioData.stats.stripeCount++;
 	if (iHits.empty()) {
-		g_state->stats.missCount++;
+		ioData.stats.missCount++;
 		return;
 	}
 	float opaqueDepth = std::numeric_limits<float>::infinity();
@@ -263,12 +270,12 @@ auto cpuEmitColumn(const WallStripeContext& iCtx, const uint32_t iCol, const std
 			break;
 		}
 	}
-	if (iCol < g_state->zBufferPerColumn.size())
-		g_state->zBufferPerColumn[iCol] = opaqueDepth;
+	if (iCol < ioData.zBufferPerColumn.size())
+		ioData.zBufferPerColumn[iCol] = opaqueDepth;
 
 	const float stripeX = (static_cast<float>(iCol) + 0.5f) * iCtx.stripePxWidth;
 	for (const auto& wallHit: std::ranges::reverse_view(iHits)) {
-		g_state->stats.hitCount++;
+		ioData.stats.hitCount++;
 		const float lineHeightUnit = std::floor((iCtx.viewport.y() / wallHit.perpDist) * 0.5f) * 2.f;
 		const float lineHeight = lineHeightUnit * wallHit.wallHeight;
 		const float screenCenterY = iCtx.horizonY + lineHeightUnit * (wallHit.wallHeight - 1.f) * 0.5f;
@@ -289,32 +296,34 @@ auto cpuEmitColumn(const WallStripeContext& iCtx, const uint32_t iCol, const std
 				math::vec2{uHit, uvTop},
 				math::vec2{uHit, uvTop},
 		};
-		Renderer2D::drawQuad({.transform = stripeTr,
-							  .color = tint,
-							  .texture = iCtx.atlas,
-							  .textureCoords = stripeUv,
-							  .entityId = iCtx.entityId});
+		(*ioData.renderer)
+				.get2D()
+				.drawQuad({.transform = stripeTr,
+						   .color = tint,
+						   .texture = iCtx.atlas,
+						   .textureCoords = stripeUv,
+						   .entityId = iCtx.entityId});
 	}
 }
 
 // CPU-side fallback that drives `Renderer2D::drawQuad` emission for every visible column.
-void emitWallStripesCpu(const WallStripeContext& iCtx) {
+static void emitWallStripesCpu(State& ioData, const WallStripeContext& iCtx) {
 	thread_local std::vector<CpuColumnHit> hits;
 	for (uint32_t col = 0; col < iCtx.numRays; ++col) {
 		cpuWalkColumn(iCtx, col, hits);
-		cpuEmitColumn(iCtx, col, hits);
+		cpuEmitColumn(ioData, iCtx, col, hits);
 	}
 }
 
 // GPU stripe-emission path — consumes `RaycastDDAPass` output via the `raycast_stripe` shader. Returns false on failure.
-auto emitWallStripesGpu(const WallStripeContext& iCtx) -> bool {
-	if (!g_state->stripeDrawData || !g_state->stripeParams || !g_state->tileUvRectsSsbo)
+static auto emitWallStripesGpu(State& ioData, const WallStripeContext& iCtx) -> bool {
+	if (!ioData.stripeDrawData || !ioData.stripeParams || !ioData.tileUvRectsSsbo)
 		return false;
 
-	Renderer2D::nextBatch();
+	(*ioData.renderer).get2D().nextBatch();
 
 	StripeParamsUbo ubo{};
-	ubo.viewProjection = g_state->viewProjection;
+	ubo.viewProjection = ioData.viewProjection;
 	ubo.floats = math::vec4{iCtx.viewport.y(), iCtx.horizonY, iCtx.stripePxWidth, g_YSideDarken};
 	ubo.numRays = iCtx.numRays;
 	ubo.maxHits = utils::RaycastDDAPass::kMaxHitsPerColumn;
@@ -324,46 +333,45 @@ auto emitWallStripesGpu(const WallStripeContext& iCtx) -> bool {
 
 	// Column depths (occlusion) and stats from a CPU walk: a read-back of the GPU pass drains the frame.
 	thread_local std::vector<CpuColumnHit> hits;
-	g_state->zBufferPerColumn.resize(iCtx.numRays);
+	ioData.zBufferPerColumn.resize(iCtx.numRays);
 	for (uint32_t col = 0; col < iCtx.numRays; ++col) {
 		cpuWalkColumn(iCtx, col, hits);
-		g_state->stats.stripeCount++;
+		ioData.stats.stripeCount++;
 		if (hits.empty())
-			g_state->stats.missCount++;
+			ioData.stats.missCount++;
 		else
-			g_state->stats.hitCount += static_cast<uint32_t>(hits.size());
+			ioData.stats.hitCount += static_cast<uint32_t>(hits.size());
 		const auto opaque =
 				std::ranges::find_if(hits, [](const CpuColumnHit& iHit) -> bool { return !iHit.transparent; });
-		g_state->zBufferPerColumn[col] = opaque == hits.end() ? g_NoWallDepth : opaque->perpDist;
+		ioData.zBufferPerColumn[col] = opaque == hits.end() ? g_NoWallDepth : opaque->perpDist;
 	}
 
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_state->stripeParams->setData(&ubo, static_cast<uint32_t>(sizeof(StripeParamsUbo)), 0);
-	g_state->stripeParams->bind();
+	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, blockId()};
+	ioData.stripeParams->setData(&ubo, static_cast<uint32_t>(sizeof(StripeParamsUbo)), 0);
+	ioData.stripeParams->bind();
 
-	if (const auto& hitBuf = g_state->ddaPass->getHitCountBuffer())
+	if (const auto& hitBuf = ioData.ddaPass->getHitCountBuffer())
 		hitBuf->bind(/*iBinding=*/2u);
-	if (const auto& colBuf = g_state->ddaPass->getColumnHitBuffer())
+	if (const auto& colBuf = ioData.ddaPass->getColumnHitBuffer())
 		colBuf->bind(/*iBinding=*/3u);
-	g_state->tileUvRectsSsbo->bind(/*iBinding=*/4u);
+	ioData.tileUvRectsSsbo->bind(/*iBinding=*/4u);
 
-	gpu::RenderCommand::beginBatch();
+	gpu::beginRenderPass(*ioData.device);
 	const auto atlas = std::dynamic_pointer_cast<gpu::Texture2D>(iCtx.atlas);
 	const std::array textures{atlas, iCtx.opacity ? iCtx.opacity : atlas};
-	gpu::RenderCommand::bindTextures(textures);
+	ioData.device->bindTextures(textures);
 
 	const uint32_t instanceCount = iCtx.numRays * utils::RaycastDDAPass::kMaxHitsPerColumn;
-	gpu::RenderCommand::drawDataInstanced(g_state->stripeDrawData, /*iIndexCount=*/6u, instanceCount);
-	gpu::RenderCommand::endBatch();
+	ioData.device->drawDataInstanced(ioData.stripeDrawData, /*iIndexCount=*/6u, instanceCount);
 	return true;
 }
 
-}// namespace
+}// namespace detail_rendererraycast
 
-namespace {
+inline namespace detail_rendererraycast {
 
-void initSpritePath() {
-	if (gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::Null)
+static void initSpritePath(State& ioData) {
+	if (ioData.device->getApi() == gpu::RenderAPI::Type::Null)
 		return;
 	const std::array<gpu::BindingDecl, 5> bindings{
 			gpu::BindingDecl{.binding = 0,
@@ -387,31 +395,40 @@ void initSpritePath() {
 							 .count = 1,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare("RendererRaycastSprites", bindings);
-	g_state->spriteBlockReady = true;
-	const gpu::RendererDescriptors::ScopedActive scoped{spriteBlockId()};
-	g_state->spriteParams =
-			gpu::UniformBuffer::create(static_cast<uint32_t>(sizeof(SpriteParamsUbo)), 0, "RendererRaycastSprites");
-	g_state->spriteDrawData = gpu::DrawData::create();
+	gpu::RendererDescriptors::declare(*ioData.device, "RendererRaycastSprites", bindings);
+	ioData.spriteBlockReady = true;
+	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, spriteBlockId()};
+	ioData.spriteParams = gpu::UniformBuffer::create(*ioData.device, static_cast<uint32_t>(sizeof(SpriteParamsUbo)), 0,
+													 "RendererRaycastSprites");
+	ioData.spriteDrawData = gpu::DrawData::create(*ioData.device);
 	std::vector<uint32_t> indices = {0, 1, 2, 2, 3, 0};
-	g_state->spriteDrawData->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, "raycast_sprite", indices,
-								  "raycast_sprite", {.blendMode = gpu::BlendMode::Alpha});
+	ioData.spriteDrawData->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, "raycast_sprite", indices,
+								"raycast_sprite", {.blendMode = gpu::BlendMode::Alpha});
 	constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
-	g_state->spriteDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
-	g_state->spriteSort = mkUniq<utils::BitonicSortPass>();
-	g_state->spriteSort->init();
+	ioData.spriteDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
+	ioData.spriteSort = mkUniq<utils::BitonicSortPass>();
+	ioData.spriteSort->init(*ioData.device);
 }
 
-}// namespace
+}// namespace detail_rendererraycast
+
+struct RendererRaycast::Data : State {};
+
+RendererRaycast::RendererRaycast(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+RendererRaycast::~RendererRaycast() = default;
 
 void RendererRaycast::init() {
-	if (g_state) {
+	if (mp_data) {
 		OWL_CORE_WARN("RendererRaycast: Already initiated.")
-		g_state.reset();
+		mp_data.reset();
 	}
-	g_state = mkShared<State>();
-	g_state->ddaPass = mkUniq<utils::RaycastDDAPass>();
-	g_state->ddaPass->init();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
+	mp_data->ddaPass = mkUniq<utils::RaycastDDAPass>();
+	mp_data->ddaPass->init(m_renderer.getDevice());
 
 	{
 		const std::array<gpu::BindingDecl, 5> bindings{
@@ -436,50 +453,50 @@ void RendererRaycast::init() {
 								 .count = 1,
 								 .stages = gpu::ShaderStage::Vertex},
 		};
-		gpu::RendererDescriptors::declare("RendererRaycast", bindings);
-		g_state->descriptorBlockReady = true;
+		gpu::RendererDescriptors::declare(m_renderer.getDevice(), "RendererRaycast", bindings);
+		mp_data->descriptorBlockReady = true;
 	}
 
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	g_state->stripeParams =
-			gpu::UniformBuffer::create(static_cast<uint32_t>(sizeof(StripeParamsUbo)), 0, "RendererRaycast");
+	mp_data->stripeParams = gpu::UniformBuffer::create(
+			m_renderer.getDevice(), static_cast<uint32_t>(sizeof(StripeParamsUbo)), 0, "RendererRaycast");
 	// Pre-allocated UV table — 4 KiB covers every realistic tileset (columns × rows; typical 8×8 or 16×16).
 	constexpr uint32_t kTileUvCapacity = 4096u;
-	g_state->tileUvRectsSsbo = gpu::StorageBuffer::create(kTileUvCapacity * static_cast<uint32_t>(sizeof(math::vec4)),
-														  4, "RendererRaycast");
-	g_state->tileUvRectsCpu.reserve(kTileUvCapacity);
+	mp_data->tileUvRectsSsbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), kTileUvCapacity * static_cast<uint32_t>(sizeof(math::vec4)), 4, "RendererRaycast");
+	mp_data->tileUvRectsCpu.reserve(kTileUvCapacity);
 
-	g_state->stripeDrawData = gpu::DrawData::create();
+	mp_data->stripeDrawData = gpu::DrawData::create(m_renderer.getDevice());
 	{
 		std::vector<uint32_t> indices = {0, 1, 2, 2, 3, 0};
-		g_state->stripeDrawData->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, "raycast_stripe", indices,
+		mp_data->stripeDrawData->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, "raycast_stripe", indices,
 									  "raycast_stripe", {});
 		constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
-		g_state->stripeDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
+		mp_data->stripeDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
 	}
-	initSpritePath();
+	initSpritePath(*mp_data);
 }
 
 void RendererRaycast::shutdown() {
-	if (!g_state)
+	if (!mp_data)
 		return;
-	if (g_state->ddaPass)
-		g_state->ddaPass->shutdown();
-	g_state->stripeParams.reset();
-	g_state->tileUvRectsSsbo.reset();
-	g_state->stripeDrawData.reset();
-	g_state->tileUvRectsCpu.clear();
-	g_state->tileUvRectsCpu.shrink_to_fit();
-	if (g_state->spriteSort)
-		g_state->spriteSort->shutdown();
-	g_state->spriteDrawData.reset();
-	g_state->spriteParams.reset();
-	g_state->spritesSsbo.reset();
-	g_state->columnDepthsSsbo.reset();
-	const bool wasReady = g_state->descriptorBlockReady;
-	const bool spritesReady = g_state->spriteBlockReady;
-	g_state.reset();
+	if (mp_data->ddaPass)
+		mp_data->ddaPass->shutdown();
+	mp_data->stripeParams.reset();
+	mp_data->tileUvRectsSsbo.reset();
+	mp_data->stripeDrawData.reset();
+	mp_data->tileUvRectsCpu.clear();
+	mp_data->tileUvRectsCpu.shrink_to_fit();
+	if (mp_data->spriteSort)
+		mp_data->spriteSort->shutdown();
+	mp_data->spriteDrawData.reset();
+	mp_data->spriteParams.reset();
+	mp_data->spritesSsbo.reset();
+	mp_data->columnDepthsSsbo.reset();
+	const bool wasReady = mp_data->descriptorBlockReady;
+	const bool spritesReady = mp_data->spriteBlockReady;
+	mp_data.reset();
 	if (wasReady)
 		gpu::RendererDescriptors::release("RendererRaycast");
 	if (spritesReady)
@@ -489,28 +506,28 @@ void RendererRaycast::shutdown() {
 void RendererRaycast::beginScene(const Camera& iCamera, const math::vec2ui& iViewport, const RaycastConfig& iConfig) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_state) {
+	if (!mp_data) {
 		OWL_CORE_ERROR_ONCE("RendererRaycast: beginScene called before init.")
 		return;
 	}
-	g_state->viewport = (iViewport.x() == 0 || iViewport.y() == 0) ? math::vec2ui{1, 1} : iViewport;
-	g_state->config = iConfig;
+	mp_data->viewport = (iViewport.x() == 0 || iViewport.y() == 0) ? math::vec2ui{1, 1} : iViewport;
+	mp_data->config = iConfig;
 	// Stripes are pixel-space, like Renderer2D's raycast layer setup — match its ortho instead of the world VP.
-	const CameraOrtho ortho(0.f, static_cast<float>(g_state->viewport.x()), 0.f,
-							static_cast<float>(g_state->viewport.y()));
-	g_state->viewProjection = ortho.getViewProjection();
+	const CameraOrtho ortho(0.f, static_cast<float>(mp_data->viewport.x()), 0.f,
+							static_cast<float>(mp_data->viewport.y()));
+	mp_data->viewProjection = ortho.getViewProjection();
 
 	const math::mat4 invView = inverse(iCamera.getView());
 	const math::vec4 worldPos = invView * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec4 worldFwd = invView * math::vec4{0.f, 1.f, 0.f, 0.f};
 	const math::vec4 worldRight = invView * math::vec4{1.f, 0.f, 0.f, 0.f};
 
-	g_state->cameraPos2D = math::vec2{worldPos.x(), worldPos.y()};
+	mp_data->cameraPos2D = math::vec2{worldPos.x(), worldPos.y()};
 
 	math::vec2 dir2D{worldFwd.x(), worldFwd.y()};
 	if (dir2D.normSq() < g_DirEpsilonSq)
 		dir2D = math::vec2{0.f, 1.f};
-	g_state->cameraDir2D = dir2D.normalized();
+	mp_data->cameraDir2D = dir2D.normalized();
 
 	math::vec2 right2D{worldRight.x(), worldRight.y()};
 	if (right2D.normSq() < g_DirEpsilonSq)
@@ -518,50 +535,46 @@ void RendererRaycast::beginScene(const Camera& iCamera, const math::vec2ui& iVie
 	right2D.normalize();
 
 	const float halfFovTan = std::tan(math::radians(iConfig.fovDegrees) * 0.5f);
-	g_state->cameraPlane2D = right2D * halfFovTan;
+	mp_data->cameraPlane2D = right2D * halfFovTan;
 
-	g_state->sceneOpen = true;
-	g_state->backdropEmitted = false;
-	const uint32_t numRaysActive = (iConfig.numRays > 0) ? iConfig.numRays : g_state->viewport.x();
-	g_state->zBufferPerColumn.assign(numRaysActive, std::numeric_limits<float>::infinity());
+	mp_data->sceneOpen = true;
+	mp_data->backdropEmitted = false;
+	const uint32_t numRaysActive = (iConfig.numRays > 0) ? iConfig.numRays : mp_data->viewport.x();
+	mp_data->zBufferPerColumn.assign(numRaysActive, std::numeric_limits<float>::infinity());
 }
 
-namespace {
-auto computeHorizonY() -> float {
-	if (!g_state)
-		return 0.f;
-	return std::floor(static_cast<float>(g_state->viewport.y()) * 0.5f);
+inline namespace detail_rendererraycast {
+static auto computeHorizonY(State& ioData) -> float {
+	return std::floor(static_cast<float>(ioData.viewport.y()) * 0.5f);
 }
 
-auto computeFogFactor(const float iPerpDist) -> float {
-	if (!g_state)
-		return 0.f;
-	const float fogStart = g_state->config.fogStart;
-	const float fogEnd = g_state->config.fogEnd;
+static auto computeFogFactor(State& ioData, const float iPerpDist) -> float {
+	const float fogStart = ioData.config.fogStart;
+	const float fogEnd = ioData.config.fogEnd;
 	if (fogEnd <= fogStart)
 		return 0.f;
 	return std::clamp((iPerpDist - fogStart) / (fogEnd - fogStart), 0.f, 1.f);
 }
 
-// Lerp `iColor` toward `g_state->config.fogColor` by `iFogFactor`.
-auto applyFog(const math::vec4& iColor, const float iFogFactor) -> math::vec4 {
-	if (iFogFactor <= 0.f || !g_state)
+// Lerp `iColor` toward `ioData.config.fogColor` by `iFogFactor`.
+static auto applyFog(State& ioData, const math::vec4& iColor, const float iFogFactor) -> math::vec4 {
+	if (iFogFactor <= 0.f)
 		return iColor;
-	const auto& fog = g_state->config.fogColor;
+	const auto& fog = ioData.config.fogColor;
 	const float k = iFogFactor;
 	const float inv = 1.f - k;
 	return math::vec4{iColor.x() * inv + fog.x() * k, iColor.y() * inv + fog.y() * k, iColor.z() * inv + fog.z() * k,
 					  iColor.w()};
 }
 
-void emitTexturedBackdrop() {
-	const math::vec2 vp{static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
-	const float horizonY = computeHorizonY();
+static void emitTexturedBackdrop(State& ioData) {
+	const math::vec2 vp{static_cast<float>(ioData.viewport.x()), static_cast<float>(ioData.viewport.y())};
+	const float horizonY = computeHorizonY(ioData);
 	const float halfH = std::max(1.f, horizonY);// pixel "height" of the camera above the floor
-	const auto& cfg = g_state->config;
-	const math::vec2& camPos = g_state->cameraPos2D;
-	const math::vec2& camDir = g_state->cameraDir2D;
-	const math::vec2& camPlane = g_state->cameraPlane2D;
+	const auto& cfg = ioData.config;
+	const math::vec2& camPos = ioData.cameraPos2D;
+	const math::vec2& camDir = ioData.cameraDir2D;
+	const math::vec2& camPlane = ioData.cameraPlane2D;
 
 	// --- Floor scanlines ------------------------------------------------------
 	if (cfg.floorTexture && cfg.floorTexture->isLoaded()) {
@@ -593,18 +606,20 @@ void emitTexturedBackdrop() {
 			math::Transform tr;
 			tr.translation() = math::vec3{vp.x() * 0.5f, static_cast<float>(row) + 0.5f, 0.f};
 			tr.scale() = math::vec3{vp.x(), 1.f, 1.f};
-			const float fogFactor = computeFogFactor(floorDist);
-			const math::vec4 tint = applyFog(math::vec4{1.f, 1.f, 1.f, 1.f}, fogFactor);
+			const float fogFactor = computeFogFactor(ioData, floorDist);
+			const math::vec4 tint = applyFog(ioData, math::vec4{1.f, 1.f, 1.f, 1.f}, fogFactor);
 			// Per-vertex UV order = BL, BR, TR, TL (matches `Quad2DData`).
 			const std::array<math::vec2, 4> rowUv{uvL, uvR, uvR, uvL};
-			Renderer2D::drawQuad({.transform = tr, .color = tint, .texture = cfg.floorTexture, .textureCoords = rowUv});
-			g_state->stats.backdropScanlineCount++;
+			(*ioData.renderer)
+					.get2D()
+					.drawQuad({.transform = tr, .color = tint, .texture = cfg.floorTexture, .textureCoords = rowUv});
+			ioData.stats.backdropScanlineCount++;
 		}
 	} else {
 		math::Transform floorTransform;
 		floorTransform.translation() = math::vec3{vp.x() * 0.5f, horizonY * 0.5f, 0.f};
 		floorTransform.scale() = math::vec3{vp.x(), horizonY, 1.f};
-		Renderer2D::drawQuad({.transform = floorTransform, .color = cfg.floorColor});
+		(*ioData.renderer).get2D().drawQuad({.transform = floorTransform, .color = cfg.floorColor});
 	}
 
 	// --- Ceiling scanlines ----------------------------------------------------
@@ -635,37 +650,38 @@ void emitTexturedBackdrop() {
 			math::Transform tr;
 			tr.translation() = math::vec3{vp.x() * 0.5f, static_cast<float>(row) + 0.5f, 0.f};
 			tr.scale() = math::vec3{vp.x(), 1.f, 1.f};
-			const float fogFactor = computeFogFactor(ceilDist);
-			const math::vec4 tint = applyFog(math::vec4{1.f, 1.f, 1.f, 1.f}, fogFactor);
+			const float fogFactor = computeFogFactor(ioData, ceilDist);
+			const math::vec4 tint = applyFog(ioData, math::vec4{1.f, 1.f, 1.f, 1.f}, fogFactor);
 			const std::array<math::vec2, 4> rowUv{uvL, uvR, uvR, uvL};
-			Renderer2D::drawQuad(
-					{.transform = tr, .color = tint, .texture = cfg.ceilingTexture, .textureCoords = rowUv});
-			g_state->stats.backdropScanlineCount++;
+			(*ioData.renderer)
+					.get2D()
+					.drawQuad({.transform = tr, .color = tint, .texture = cfg.ceilingTexture, .textureCoords = rowUv});
+			ioData.stats.backdropScanlineCount++;
 		}
 	} else {
 		math::Transform skyTransform;
 		const float skyHeight = vp.y() - horizonY;
 		skyTransform.translation() = math::vec3{vp.x() * 0.5f, horizonY + skyHeight * 0.5f, 0.f};
 		skyTransform.scale() = math::vec3{vp.x(), skyHeight, 1.f};
-		Renderer2D::drawQuad({.transform = skyTransform, .color = cfg.ceilingColor});
+		(*ioData.renderer).get2D().drawQuad({.transform = skyTransform, .color = cfg.ceilingColor});
 	}
 }
 
-void emitBackdropIfNeeded() {
-	if (!g_state || g_state->backdropEmitted)
+static void emitBackdropIfNeeded(State& ioData) {
+	if (ioData.backdropEmitted)
 		return;
-	emitTexturedBackdrop();
-	g_state->backdropEmitted = true;
+	emitTexturedBackdrop(ioData);
+	ioData.backdropEmitted = true;
 }
 
-}// namespace
+}// namespace detail_rendererraycast
 
 void RendererRaycast::drawTilemapWalls(const scene::TilemapAsset& iTilemap,
 									   [[maybe_unused]] const math::Transform& iTilemapWorldTransform,
 									   const int iEntityId) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_state || !g_state->sceneOpen) {
+	if (!mp_data || !mp_data->sceneOpen) {
 		OWL_CORE_WARN_ONCE("RendererRaycast: drawTilemapWalls called outside beginScene/endScene.")
 		return;
 	}
@@ -686,36 +702,36 @@ void RendererRaycast::drawTilemapWalls(const scene::TilemapAsset& iTilemap,
 		return;
 	}
 
-	g_state->stats.drawCalls++;
+	mp_data->stats.drawCalls++;
 
-	emitBackdropIfNeeded();
+	emitBackdropIfNeeded(*mp_data);
 
 	const float cellSize = (iTilemap.cellSize > 0.f) ? iTilemap.cellSize : 1.f;
 	const float invCellSize = 1.f / cellSize;
 	const float halfW = static_cast<float>(iTilemap.width) * 0.5f;
 	const float halfH = static_cast<float>(iTilemap.height) * 0.5f;
 	const math::vec2 camCellPos{
-			g_state->cameraPos2D.x() * invCellSize + halfW,
-			halfH - g_state->cameraPos2D.y() * invCellSize,
+			mp_data->cameraPos2D.x() * invCellSize + halfW,
+			halfH - mp_data->cameraPos2D.y() * invCellSize,
 	};
 	// Likewise, the ray direction's Y component is negated when expressed in cell space.
-	const math::vec2 camCellDir{g_state->cameraDir2D.x(), -g_state->cameraDir2D.y()};
-	const math::vec2 camCellPlane{g_state->cameraPlane2D.x(), -g_state->cameraPlane2D.y()};
-	const uint32_t numRays = (g_state->config.numRays > 0) ? g_state->config.numRays : g_state->viewport.x();
+	const math::vec2 camCellDir{mp_data->cameraDir2D.x(), -mp_data->cameraDir2D.y()};
+	const math::vec2 camCellPlane{mp_data->cameraPlane2D.x(), -mp_data->cameraPlane2D.y()};
+	const uint32_t numRays = (mp_data->config.numRays > 0) ? mp_data->config.numRays : mp_data->viewport.x();
 	if (numRays == 0)
 		return;
-	const math::vec2 vp = {static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
+	const math::vec2 vp = {static_cast<float>(mp_data->viewport.x()), static_cast<float>(mp_data->viewport.y())};
 	const float stripePxWidth = vp.x() / static_cast<float>(numRays);
-	const float maxDistCells = std::max(1.f, g_state->config.maxDistance);
+	const float maxDistCells = std::max(1.f, mp_data->config.maxDistance);
 	// DDA needs an integer cell budget large enough to reach maxDistance even on near-axis rays.
 	const int maxSteps = static_cast<int>(std::ceil(maxDistCells * 2.f));
-	const float horizonY = computeHorizonY();
+	const float horizonY = computeHorizonY(*mp_data);
 	const auto& tileset = *iTilemap.tileset;
 	const auto& atlasTex = tileset.texture;
 
 	// Cache-miss upload of the tilemap grid + tile metadata + per-tile UV rects (typically once per scene).
-	if (g_state->ddaPass && (&iTilemap != g_state->cachedTilemap || &tileset != g_state->cachedTileset ||
-							 layerIdx != g_state->cachedLayerIdx)) {
+	if (mp_data->ddaPass && (&iTilemap != mp_data->cachedTilemap || &tileset != mp_data->cachedTileset ||
+							 layerIdx != mp_data->cachedLayerIdx)) {
 		thread_local std::vector<int32_t> flatGrid;
 		thread_local std::vector<utils::RaycastDDAPass::TileMeta> tileMeta;
 		const uint32_t cellCount = iTilemap.width * iTilemap.height;
@@ -730,22 +746,22 @@ void RendererRaycast::drawTilemapWalls(const scene::TilemapAsset& iTilemap,
 			tileMeta[i].wallHeight = std::max(0.f, metaTable[i].wallHeight);
 			tileMeta[i].transparent = metaTable[i].transparent ? 1u : 0u;
 		}
-		g_state->ddaPass->update(flatGrid, iTilemap.width, iTilemap.height, tileMeta);
+		mp_data->ddaPass->update(flatGrid, iTilemap.width, iTilemap.height, tileMeta);
 
-		if (g_state->tileUvRectsSsbo) {
+		if (mp_data->tileUvRectsSsbo) {
 			const uint32_t tileCount = std::max<uint32_t>(1u, tileset.tileCount());
-			g_state->tileUvRectsCpu.resize(tileCount);
+			mp_data->tileUvRectsCpu.resize(tileCount);
 			for (uint32_t i = 0; i < tileCount; ++i) {
 				const auto uv = tileset.getTileUv(i);
-				g_state->tileUvRectsCpu[i] = math::vec4{uv[0].x(), uv[0].y(), uv[1].x(), uv[3].y()};
+				mp_data->tileUvRectsCpu[i] = math::vec4{uv[0].x(), uv[0].y(), uv[1].x(), uv[3].y()};
 			}
-			g_state->tileUvRectsSsbo->setData(g_state->tileUvRectsCpu.data(),
+			mp_data->tileUvRectsSsbo->setData(mp_data->tileUvRectsCpu.data(),
 											  tileCount * static_cast<uint32_t>(sizeof(math::vec4)), 0);
 		}
 
-		g_state->cachedTilemap = &iTilemap;
-		g_state->cachedTileset = &tileset;
-		g_state->cachedLayerIdx = layerIdx;
+		mp_data->cachedTilemap = &iTilemap;
+		mp_data->cachedTileset = &tileset;
+		mp_data->cachedLayerIdx = layerIdx;
 	}
 
 	// GPU DDA dispatch — fills hitCount/zBuffer/columnHits SSBOs consumed by the stripe shader on real backends.
@@ -758,7 +774,7 @@ void RendererRaycast::drawTilemapWalls(const scene::TilemapAsset& iTilemap,
 	params.gridWidth = iTilemap.width;
 	params.gridHeight = iTilemap.height;
 	params.minPerpDist = g_MinPerpDist;
-	g_state->ddaPass->dispatch(params);
+	mp_data->ddaPass->dispatch(params);
 
 	const WallStripeContext ctx{.tilemap = iTilemap,
 								.tileset = tileset,
@@ -775,13 +791,13 @@ void RendererRaycast::drawTilemapWalls(const scene::TilemapAsset& iTilemap,
 								.camCellPlane = camCellPlane,
 								.viewport = vp};
 
-	const bool isNullBackend = (gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::Null);
-	if (!isNullBackend && emitWallStripesGpu(ctx))
+	const bool isNullBackend = (m_renderer.getDevice().getApi() == gpu::RenderAPI::Type::Null);
+	if (!isNullBackend && emitWallStripesGpu(*mp_data, ctx))
 		return;
-	emitWallStripesCpu(ctx);
+	emitWallStripesCpu(*mp_data, ctx);
 }
 
-namespace {
+inline namespace detail_rendererraycast {
 
 // Slab-method intersection result for a single ray against an AABB.
 struct SlabHit {
@@ -792,17 +808,18 @@ struct SlabHit {
 };
 
 // Run the slab method on one AABB for one ray. Used by both `drawDynamicWalls` and `drawDoors`.
-auto castRayAabb(const math::vec2& iRayDir, float iMinX, float iMaxX, float iMinY, float iMaxY) -> SlabHit {
+static auto castRayAabb(State& ioData, const math::vec2& iRayDir, float iMinX, float iMaxX, float iMinY, float iMaxY)
+		-> SlabHit {
 	const float invDx = (std::abs(iRayDir.x()) < 1e-6f) ? std::copysign(1e30f, iRayDir.x() == 0.f ? 1.f : iRayDir.x())
 														: 1.f / iRayDir.x();
 	const float invDy = (std::abs(iRayDir.y()) < 1e-6f) ? std::copysign(1e30f, iRayDir.y() == 0.f ? 1.f : iRayDir.y())
 														: 1.f / iRayDir.y();
-	const float tx1 = (iMinX - g_state->cameraPos2D.x()) * invDx;
-	const float tx2 = (iMaxX - g_state->cameraPos2D.x()) * invDx;
+	const float tx1 = (iMinX - ioData.cameraPos2D.x()) * invDx;
+	const float tx2 = (iMaxX - ioData.cameraPos2D.x()) * invDx;
 	const float tEnterX = std::min(tx1, tx2);
 	const float tExitX = std::max(tx1, tx2);
-	const float ty1 = (iMinY - g_state->cameraPos2D.y()) * invDy;
-	const float ty2 = (iMaxY - g_state->cameraPos2D.y()) * invDy;
+	const float ty1 = (iMinY - ioData.cameraPos2D.y()) * invDy;
+	const float ty2 = (iMaxY - ioData.cameraPos2D.y()) * invDy;
 	const float tEnterY = std::min(ty1, ty2);
 	const float tExitY = std::max(ty1, ty2);
 	const float tNear = std::max(tEnterX, tEnterY);
@@ -813,12 +830,12 @@ auto castRayAabb(const math::vec2& iRayDir, float iMinX, float iMaxX, float iMin
 	const int side = (tEnterX > tEnterY) ? 0 : 1;
 	float wallU = 0.f;
 	if (side == 0) {
-		const float hitY = g_state->cameraPos2D.y() + perpDist * iRayDir.y();
+		const float hitY = ioData.cameraPos2D.y() + perpDist * iRayDir.y();
 		wallU = (hitY - iMinY) / (iMaxY - iMinY);
 		if (iRayDir.x() > 0.f)
 			wallU = 1.f - wallU;
 	} else {
-		const float hitX = g_state->cameraPos2D.x() + perpDist * iRayDir.x();
+		const float hitX = ioData.cameraPos2D.x() + perpDist * iRayDir.x();
 		wallU = (hitX - iMinX) / (iMaxX - iMinX);
 		if (iRayDir.y() < 0.f)
 			wallU = 1.f - wallU;
@@ -827,9 +844,10 @@ auto castRayAabb(const math::vec2& iRayDir, float iMinX, float iMaxX, float iMin
 	return {.perpDist = perpDist, .side = side, .wallU = wallU, .valid = true};
 }
 
-void emitStripe(uint32_t iCol, float iStripeX, float iStripePxWidth, float iHorizonY, const math::vec2& iVp,
-				float iPerpDist, int iSide, float iWallU, float iWallHeight, const shared<gpu::Texture>& iTexture,
-				const math::vec4& iUvRect, const math::vec4& iTint, int iEntityId) {
+static void emitStripe(State& ioData, uint32_t iCol, float iStripeX, float iStripePxWidth, float iHorizonY,
+					   const math::vec2& iVp, float iPerpDist, int iSide, float iWallU, float iWallHeight,
+					   const shared<gpu::Texture>& iTexture, const math::vec4& iUvRect, const math::vec4& iTint,
+					   int iEntityId) {
 	const float lineHeightUnit = std::floor((iVp.y() / iPerpDist) * 0.5f) * 2.f;
 	const float lineHeight = lineHeightUnit * iWallHeight;
 	const float screenCenterY = iHorizonY + lineHeightUnit * (iWallHeight - 1.f) * 0.5f;
@@ -853,44 +871,46 @@ void emitStripe(uint32_t iCol, float iStripeX, float iStripePxWidth, float iHori
 		tint.y() *= g_YSideDarken;
 		tint.z() *= g_YSideDarken;
 	}
-	tint = applyFog(tint, computeFogFactor(iPerpDist));
+	tint = applyFog(ioData, tint, computeFogFactor(ioData, iPerpDist));
 	const std::array<math::vec2, 4> stripeUv{
 			math::vec2{uHit, vBottom},
 			math::vec2{uHit, vBottom},
 			math::vec2{uHit, vTop},
 			math::vec2{uHit, vTop},
 	};
-	Renderer2D::drawQuad({.transform = stripeTr,
-						  .color = tint,
-						  .texture = iTexture,
-						  .textureCoords = stripeUv,
-						  .entityId = iEntityId});
-	if (iCol < g_state->zBufferPerColumn.size())
-		g_state->zBufferPerColumn[iCol] = iPerpDist;
+	(*ioData.renderer)
+			.get2D()
+			.drawQuad({.transform = stripeTr,
+					   .color = tint,
+					   .texture = iTexture,
+					   .textureCoords = stripeUv,
+					   .entityId = iEntityId});
+	if (iCol < ioData.zBufferPerColumn.size())
+		ioData.zBufferPerColumn[iCol] = iPerpDist;
 }
 
-}// namespace
+}// namespace detail_rendererraycast
 
 void RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData> iWalls) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_state || !g_state->sceneOpen) {
+	if (!mp_data || !mp_data->sceneOpen) {
 		OWL_CORE_WARN_ONCE("RendererRaycast: drawDynamicWalls called outside beginScene/endScene.")
 		return;
 	}
 	if (iWalls.empty())
 		return;
-	emitBackdropIfNeeded();
+	emitBackdropIfNeeded(*mp_data);
 
-	const math::vec2 vp{static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
-	const uint32_t numRays = (g_state->config.numRays > 0) ? g_state->config.numRays : g_state->viewport.x();
+	const math::vec2 vp{static_cast<float>(mp_data->viewport.x()), static_cast<float>(mp_data->viewport.y())};
+	const uint32_t numRays = (mp_data->config.numRays > 0) ? mp_data->config.numRays : mp_data->viewport.x();
 	if (numRays == 0)
 		return;
 	const float stripePxWidth = vp.x() / static_cast<float>(numRays);
-	const float horizonY = computeHorizonY();
-	const float maxDistance = std::max(1.f, g_state->config.maxDistance);
-	const math::vec2& dir = g_state->cameraDir2D;
-	const math::vec2& plane = g_state->cameraPlane2D;
+	const float horizonY = computeHorizonY(*mp_data);
+	const float maxDistance = std::max(1.f, mp_data->config.maxDistance);
+	const math::vec2& dir = mp_data->cameraDir2D;
+	const math::vec2& plane = mp_data->cameraPlane2D;
 
 	for (const auto& wall: iWalls) {
 		if (!wall.texture)
@@ -906,27 +926,27 @@ void RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData> i
 		for (uint32_t col = 0; col < numRays; ++col) {
 			const float cameraX = 2.f * (static_cast<float>(col) + 0.5f) / static_cast<float>(numRays) - 1.f;
 			const math::vec2 rayDir{dir.x() + plane.x() * cameraX, dir.y() + plane.y() * cameraX};
-			const auto hit = castRayAabb(rayDir, minX, maxX, minY, maxY);
+			const auto hit = castRayAabb(*mp_data, rayDir, minX, maxX, minY, maxY);
 			if (!hit.valid)
 				continue;
 			if (hit.perpDist > maxDistance)
 				continue;
-			const float currentZ = (col < g_state->zBufferPerColumn.size()) ? g_state->zBufferPerColumn[col]
+			const float currentZ = (col < mp_data->zBufferPerColumn.size()) ? mp_data->zBufferPerColumn[col]
 																			: std::numeric_limits<float>::infinity();
 			if (hit.perpDist >= currentZ)
 				continue;
 			const float stripeX = (static_cast<float>(col) + 0.5f) * stripePxWidth;
-			emitStripe(col, stripeX, stripePxWidth, horizonY, vp, hit.perpDist, hit.side, hit.wallU, wallHeightScale,
-					   wall.texture, wall.uvRect, wall.tint, wall.entityId);
-			g_state->stats.dynamicWallStripeCount++;
+			emitStripe(*mp_data, col, stripeX, stripePxWidth, horizonY, vp, hit.perpDist, hit.side, hit.wallU,
+					   wallHeightScale, wall.texture, wall.uvRect, wall.tint, wall.entityId);
+			mp_data->stats.dynamicWallStripeCount++;
 			wallEmittedAny = true;
 		}
 		if (wallEmittedAny)
-			g_state->stats.dynamicWallCount++;
+			mp_data->stats.dynamicWallCount++;
 	}
 }
 
-namespace {
+inline namespace detail_rendererraycast {
 
 struct DoorGeom {
 	float cellMinX;///< Cube left edge in world cells.
@@ -948,16 +968,16 @@ struct CubeHit {
 	bool valid;///< False when the ray misses the cube or the exit is behind the camera.
 };
 
-auto castCubeAabb(const math::vec2& iRayDir, const DoorGeom& iGeom) -> CubeHit {
+static auto castCubeAabb(State& ioData, const math::vec2& iRayDir, const DoorGeom& iGeom) -> CubeHit {
 	const float invDx = (std::abs(iRayDir.x()) < 1e-6f) ? std::copysign(1e30f, iRayDir.x() == 0.f ? 1.f : iRayDir.x())
 														: 1.f / iRayDir.x();
 	const float invDy = (std::abs(iRayDir.y()) < 1e-6f) ? std::copysign(1e30f, iRayDir.y() == 0.f ? 1.f : iRayDir.y())
 														: 1.f / iRayDir.y();
-	const float tx1 = (iGeom.cellMinX - g_state->cameraPos2D.x()) * invDx;
-	const float tx2 = (iGeom.cellMaxX - g_state->cameraPos2D.x()) * invDx;
+	const float tx1 = (iGeom.cellMinX - ioData.cameraPos2D.x()) * invDx;
+	const float tx2 = (iGeom.cellMaxX - ioData.cameraPos2D.x()) * invDx;
 	const float tExitX = std::max(tx1, tx2);
-	const float ty1 = (iGeom.cellMinY - g_state->cameraPos2D.y()) * invDy;
-	const float ty2 = (iGeom.cellMaxY - g_state->cameraPos2D.y()) * invDy;
+	const float ty1 = (iGeom.cellMinY - ioData.cameraPos2D.y()) * invDy;
+	const float ty2 = (iGeom.cellMaxY - ioData.cameraPos2D.y()) * invDy;
 	const float tExitY = std::max(ty1, ty2);
 	const float tNear = std::max(std::min(tx1, tx2), std::min(ty1, ty2));
 	const float tFar = std::min(tExitX, tExitY);
@@ -973,18 +993,18 @@ struct PlateHit {
 	bool valid;
 };
 
-auto tryPlateHit(const math::vec2& iRayDir, const DoorGeom& iGeom, const CubeHit& iCube, const RaycastDoorData& iDoor)
-		-> PlateHit {
+static auto tryPlateHit(State& ioData, const math::vec2& iRayDir, const DoorGeom& iGeom, const CubeHit& iCube,
+						const RaycastDoorData& iDoor) -> PlateHit {
 	if (!iDoor.faceTexture)
 		return {.t = 0.f, .pixelU = 0.f, .valid = false};
 	if (iGeom.slideAlongY) {
 		// N/S opening: plate at x = cx, extends along Y.
 		if (std::abs(iRayDir.x()) <= 1e-6f)
 			return {.t = 0.f, .pixelU = 0.f, .valid = false};
-		const float t = (iDoor.cellCenter.x() - g_state->cameraPos2D.x()) * iCube.invDx;
+		const float t = (iDoor.cellCenter.x() - ioData.cameraPos2D.x()) * iCube.invDx;
 		if (t < iCube.tNear || t > iCube.tFar || t <= 0.f)
 			return {.t = 0.f, .pixelU = 0.f, .valid = false};
-		const float hitY = g_state->cameraPos2D.y() + t * iRayDir.y();
+		const float hitY = ioData.cameraPos2D.y() + t * iRayDir.y();
 		const float plateCenterY = iDoor.cellCenter.y() + iGeom.plateAlongSlide;
 		const float plateMinY = plateCenterY - 0.5f;
 		const float plateMaxY = plateCenterY + 0.5f;
@@ -995,10 +1015,10 @@ auto tryPlateHit(const math::vec2& iRayDir, const DoorGeom& iGeom, const CubeHit
 	// E/W opening: plate at y = cy, extends along X.
 	if (std::abs(iRayDir.y()) <= 1e-6f)
 		return {.t = 0.f, .pixelU = 0.f, .valid = false};
-	const float t = (iDoor.cellCenter.y() - g_state->cameraPos2D.y()) * iCube.invDy;
+	const float t = (iDoor.cellCenter.y() - ioData.cameraPos2D.y()) * iCube.invDy;
 	if (t < iCube.tNear || t > iCube.tFar || t <= 0.f)
 		return {.t = 0.f, .pixelU = 0.f, .valid = false};
-	const float hitX = g_state->cameraPos2D.x() + t * iRayDir.x();
+	const float hitX = ioData.cameraPos2D.x() + t * iRayDir.x();
 	const float plateCenterX = iDoor.cellCenter.x() + iGeom.plateAlongSlide;
 	const float plateMinX = plateCenterX - 0.5f;
 	const float plateMaxX = plateCenterX + 0.5f;
@@ -1015,8 +1035,8 @@ struct LateralHit {
 	bool valid;
 };
 
-auto tryLateralHit(const math::vec2& iRayDir, const DoorGeom& iGeom, const CubeHit& iCube, const RaycastDoorData& iDoor)
-		-> LateralHit {
+static auto tryLateralHit(State& ioData, const math::vec2& iRayDir, const DoorGeom& iGeom, const CubeHit& iCube,
+						  const RaycastDoorData& iDoor) -> LateralHit {
 	if (!iDoor.lateralTexture || iCube.tFar <= 0.f)
 		return {.t = 0.f, .wallU = 0.f, .side = 0, .valid = false};
 	const bool exitOnSlideAxis = iGeom.slideAlongY ? (iCube.exitAxis == 1) : (iCube.exitAxis == 0);
@@ -1027,13 +1047,13 @@ auto tryLateralHit(const math::vec2& iRayDir, const DoorGeom& iGeom, const CubeH
 	float wallU = 0.f;
 	int side = 0;
 	if (iGeom.slideAlongY) {
-		const float hitX = g_state->cameraPos2D.x() + iCube.tFar * iRayDir.x();
+		const float hitX = ioData.cameraPos2D.x() + iCube.tFar * iRayDir.x();
 		wallU = hitX - iGeom.cellMinX;
 		side = 1;// match standard Y-slab darkening
 		if (iRayDir.y() < 0.f)
 			wallU = 1.f - wallU;
 	} else {
-		const float hitY = g_state->cameraPos2D.y() + iCube.tFar * iRayDir.y();
+		const float hitY = ioData.cameraPos2D.y() + iCube.tFar * iRayDir.y();
 		wallU = hitY - iGeom.cellMinY;
 		side = 0;
 		if (iRayDir.x() > 0.f)
@@ -1049,9 +1069,10 @@ struct DoorColumnCtx {
 	float maxDistance;
 };
 
-auto renderDoorColumn(uint32_t iCol, float iStripeX, float iStripePxWidth, float iHorizonY, const math::vec2& iVp,
-					  float iWallHeightScale, const DoorGeom& iGeom, const PlateHit& iPlate, const LateralHit& iLateral,
-					  const DoorColumnCtx& iCtx, const RaycastDoorData& iDoor) -> bool {
+static auto renderDoorColumn(State& ioData, uint32_t iCol, float iStripeX, float iStripePxWidth, float iHorizonY,
+							 const math::vec2& iVp, float iWallHeightScale, const DoorGeom& iGeom,
+							 const PlateHit& iPlate, const LateralHit& iLateral, const DoorColumnCtx& iCtx,
+							 const RaycastDoorData& iDoor) -> bool {
 	float bestT = std::numeric_limits<float>::infinity();
 	float bestU = 0.f;
 	int bestSide = 0;
@@ -1076,12 +1097,12 @@ auto renderDoorColumn(uint32_t iCol, float iStripeX, float iStripePxWidth, float
 	}
 	if (bestTex == nullptr || !*bestTex || bestUvRect == nullptr)
 		return false;
-	emitStripe(iCol, iStripeX, iStripePxWidth, iHorizonY, iVp, bestT, bestSide, bestU, iWallHeightScale, *bestTex,
-			   *bestUvRect, iDoor.tint, iDoor.entityId);
+	emitStripe(ioData, iCol, iStripeX, iStripePxWidth, iHorizonY, iVp, bestT, bestSide, bestU, iWallHeightScale,
+			   *bestTex, *bestUvRect, iDoor.tint, iDoor.entityId);
 	return true;
 }
 
-auto buildDoorGeom(const RaycastDoorData& iDoor) -> DoorGeom {
+static auto buildDoorGeom(const RaycastDoorData& iDoor) -> DoorGeom {
 	constexpr float kPlatePixelMargin = 1.f / 64.f;
 	const bool slideAlongY = iDoor.openingDirection <= 1;
 	const float slideSign = (iDoor.openingDirection == 0 || iDoor.openingDirection == 2) ? 1.f : -1.f;
@@ -1095,28 +1116,28 @@ auto buildDoorGeom(const RaycastDoorData& iDoor) -> DoorGeom {
 			.slideAlongY = slideAlongY};
 }
 
-}// namespace
+}// namespace detail_rendererraycast
 
 void RendererRaycast::drawDoors(std::span<const RaycastDoorData> iDoors) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_state || !g_state->sceneOpen) {
+	if (!mp_data || !mp_data->sceneOpen) {
 		OWL_CORE_WARN_ONCE("RendererRaycast: drawDoors called outside beginScene/endScene.")
 		return;
 	}
 	if (iDoors.empty())
 		return;
-	emitBackdropIfNeeded();
+	emitBackdropIfNeeded(*mp_data);
 
-	const math::vec2 vp{static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
-	const uint32_t numRays = (g_state->config.numRays > 0) ? g_state->config.numRays : g_state->viewport.x();
+	const math::vec2 vp{static_cast<float>(mp_data->viewport.x()), static_cast<float>(mp_data->viewport.y())};
+	const uint32_t numRays = (mp_data->config.numRays > 0) ? mp_data->config.numRays : mp_data->viewport.x();
 	if (numRays == 0)
 		return;
 	const float stripePxWidth = vp.x() / static_cast<float>(numRays);
-	const float horizonY = computeHorizonY();
-	const float maxDistance = std::max(1.f, g_state->config.maxDistance);
-	const math::vec2& dir = g_state->cameraDir2D;
-	const math::vec2& plane = g_state->cameraPlane2D;
+	const float horizonY = computeHorizonY(*mp_data);
+	const float maxDistance = std::max(1.f, mp_data->config.maxDistance);
+	const math::vec2& dir = mp_data->cameraDir2D;
+	const math::vec2& plane = mp_data->cameraPlane2D;
 
 	for (const auto& door: iDoors) {
 		if (!door.faceTexture && !door.lateralTexture)
@@ -1127,27 +1148,27 @@ void RendererRaycast::drawDoors(std::span<const RaycastDoorData> iDoors) {
 		for (uint32_t col = 0; col < numRays; ++col) {
 			const float cameraX = 2.f * (static_cast<float>(col) + 0.5f) / static_cast<float>(numRays) - 1.f;
 			const math::vec2 rayDir{dir.x() + plane.x() * cameraX, dir.y() + plane.y() * cameraX};
-			const CubeHit cube = castCubeAabb(rayDir, geom);
+			const CubeHit cube = castCubeAabb(*mp_data, rayDir, geom);
 			if (!cube.valid)
 				continue;
-			const PlateHit plate = tryPlateHit(rayDir, geom, cube, door);
-			const LateralHit lateral = tryLateralHit(rayDir, geom, cube, door);
-			const float currentZ = (col < g_state->zBufferPerColumn.size()) ? g_state->zBufferPerColumn[col]
+			const PlateHit plate = tryPlateHit(*mp_data, rayDir, geom, cube, door);
+			const LateralHit lateral = tryLateralHit(*mp_data, rayDir, geom, cube, door);
+			const float currentZ = (col < mp_data->zBufferPerColumn.size()) ? mp_data->zBufferPerColumn[col]
 																			: std::numeric_limits<float>::infinity();
 			const DoorColumnCtx ctx{.rayDir = rayDir, .currentZ = currentZ, .maxDistance = maxDistance};
 			const float stripeX = (static_cast<float>(col) + 0.5f) * stripePxWidth;
-			if (renderDoorColumn(col, stripeX, stripePxWidth, horizonY, vp, wallHeightScale, geom, plate, lateral, ctx,
-								 door)) {
-				g_state->stats.doorStripeCount++;
+			if (renderDoorColumn(*mp_data, col, stripeX, stripePxWidth, horizonY, vp, wallHeightScale, geom, plate,
+								 lateral, ctx, door)) {
+				mp_data->stats.doorStripeCount++;
 				doorEmittedAny = true;
 			}
 		}
 		if (doorEmittedAny)
-			g_state->stats.doorCount++;
+			mp_data->stats.doorCount++;
 	}
 }
 
-namespace {
+inline namespace detail_rendererraycast {
 
 // Screen span of a visible sprite, shared by the GPU and the CPU sprite paths.
 struct PlacedSprite {
@@ -1163,9 +1184,10 @@ struct PlacedSprite {
 };
 
 // One instanced draw of the sprites sorted far to near on the GPU; false when the CPU stripes must draw them.
-auto drawSpritesGpu(std::span<const RaycastSpriteData> iSprites, std::span<const PlacedSprite> iPlaced,
-					const uint32_t iNumRays, const float iStripePxWidth) -> bool {
-	auto& state = *g_state;
+static auto drawSpritesGpu(State& ioData, std::span<const RaycastSpriteData> iSprites,
+						   std::span<const PlacedSprite> iPlaced, const uint32_t iNumRays, const float iStripePxWidth)
+		-> bool {
+	auto& state = ioData;
 	if (!state.spriteDrawData || !state.spriteParams || !state.spriteSort ||
 		iPlaced.size() > utils::BitonicSortPass::kSortSize)
 		return false;
@@ -1190,7 +1212,7 @@ auto drawSpritesGpu(std::span<const RaycastSpriteData> iSprites, std::span<const
 		order.push_back({.key = -placed.depth, .value = static_cast<uint32_t>(sprites.size())});
 		sprites.push_back({.rect = math::vec4{placed.left, placed.centerY, placed.right, placed.height},
 						   .uv = math::vec4{placed.uv[0], placed.uv[1], placed.uv[2], placed.uv[3]},
-						   .color = applyFog(source.tint, computeFogFactor(placed.depth)),
+						   .color = applyFog(ioData, source.tint, computeFogFactor(ioData, placed.depth)),
 						   .depth = placed.depth,
 						   .textureSlot = static_cast<int32_t>(std::distance(textures.begin(), slot)),
 						   .entityId = source.entityId});
@@ -1198,12 +1220,14 @@ auto drawSpritesGpu(std::span<const RaycastSpriteData> iSprites, std::span<const
 	const auto count = static_cast<uint32_t>(sprites.size());
 	if (count > state.spriteCapacity || !state.spritesSsbo) {
 		state.spriteCapacity = std::max(count, std::max(state.spriteCapacity * 2, 64u));
-		state.spritesSsbo = gpu::StorageBuffer::create(state.spriteCapacity * static_cast<uint32_t>(sizeof(GpuSprite)),
+		state.spritesSsbo = gpu::StorageBuffer::create((*ioData.device),
+													   state.spriteCapacity * static_cast<uint32_t>(sizeof(GpuSprite)),
 													   2, "RendererRaycastSprites");
 	}
 	if (iNumRays > state.columnCapacity || !state.columnDepthsSsbo) {
 		state.columnCapacity = std::max(iNumRays, 256u);
-		state.columnDepthsSsbo = gpu::StorageBuffer::create(state.columnCapacity * static_cast<uint32_t>(sizeof(float)),
+		state.columnDepthsSsbo = gpu::StorageBuffer::create((*ioData.device),
+															state.columnCapacity * static_cast<uint32_t>(sizeof(float)),
 															4, "RendererRaycastSprites");
 	}
 	if (!state.spritesSsbo || !state.columnDepthsSsbo)
@@ -1213,8 +1237,8 @@ auto drawSpritesGpu(std::span<const RaycastSpriteData> iSprites, std::span<const
 	state.spriteSort->sort(order);
 	if (!state.spriteSort->getBuffer())
 		return false;
-	Renderer2D::nextBatch();
-	const gpu::RendererDescriptors::ScopedActive scoped{spriteBlockId()};
+	(*ioData.renderer).get2D().nextBatch();
+	const gpu::RendererDescriptors::ScopedActive scoped{(*ioData.device), spriteBlockId()};
 	SpriteParamsUbo ubo{.viewProjection = state.viewProjection,
 						.floats = math::vec4{iStripePxWidth, static_cast<float>(iNumRays), 0.f, 0.f},
 						.spriteCount = count,
@@ -1226,18 +1250,17 @@ auto drawSpritesGpu(std::span<const RaycastSpriteData> iSprites, std::span<const
 	state.spritesSsbo->bind(2u);
 	state.spriteSort->getBuffer()->bind(3u);
 	state.columnDepthsSsbo->bind(4u);
-	gpu::RenderCommand::beginBatch();
-	gpu::RenderCommand::bindTextures(textures);
-	gpu::RenderCommand::drawDataInstanced(state.spriteDrawData, /*iIndexCount=*/6u, count);
-	gpu::RenderCommand::endBatch();
+	gpu::beginRenderPass((*ioData.device));
+	(*ioData.device).bindTextures(textures);
+	(*ioData.device).drawDataInstanced(state.spriteDrawData, /*iIndexCount=*/6u, count);
 	// The scratch list must not keep the textures alive past their owners (nor past the device).
 	textures.clear();
 	return true;
 }
 
-}// namespace
+}// namespace detail_rendererraycast
 
-namespace {
+inline namespace detail_rendererraycast {
 
 struct ProjectedSprite {
 	size_t spriteIdx;
@@ -1245,17 +1268,17 @@ struct ProjectedSprite {
 	float transformY;
 };
 
-void projectSprites(std::span<const RaycastSpriteData> iSprites, const float iInvDet,
-					std::vector<ProjectedSprite>& oVisible) {
-	const math::vec2& dir = g_state->cameraDir2D;
-	const math::vec2& plane = g_state->cameraPlane2D;
-	const float maxDistance = std::max(1.f, g_state->config.maxDistance);
+static void projectSprites(State& ioData, std::span<const RaycastSpriteData> iSprites, const float iInvDet,
+						   std::vector<ProjectedSprite>& oVisible) {
+	const math::vec2& dir = ioData.cameraDir2D;
+	const math::vec2& plane = ioData.cameraPlane2D;
+	const float maxDistance = std::max(1.f, ioData.config.maxDistance);
 	for (size_t i = 0; i < iSprites.size(); ++i) {
 		const auto& sprite = iSprites[i];
 		if (!sprite.texture)
 			continue;
-		const float dx = sprite.worldPosition.x() - g_state->cameraPos2D.x();
-		const float dy = sprite.worldPosition.y() - g_state->cameraPos2D.y();
+		const float dx = sprite.worldPosition.x() - ioData.cameraPos2D.x();
+		const float dy = sprite.worldPosition.y() - ioData.cameraPos2D.y();
 		const float transformX = iInvDet * (dir.y() * dx - dir.x() * dy);
 		const float transformY = iInvDet * (-plane.y() * dx + plane.x() * dy);
 		if (transformY <= g_MinPerpDist)
@@ -1266,30 +1289,31 @@ void projectSprites(std::span<const RaycastSpriteData> iSprites, const float iIn
 	}
 }
 
-auto columnDepth(const std::vector<float>& iZBuffer, const int iCol) -> float {
+static auto columnDepth(const std::vector<float>& iZBuffer, const int iCol) -> float {
 	return static_cast<size_t>(iCol) < iZBuffer.size() ? iZBuffer[static_cast<size_t>(iCol)]
 													   : std::numeric_limits<float>::infinity();
 }
 
-auto countSpriteStripes(const std::vector<float>& iZBuffer, const ProjectedSprite& iProjected, const int iColStart,
-						const int iColEnd) -> bool {
+static auto countSpriteStripes(State& ioData, const std::vector<float>& iZBuffer, const ProjectedSprite& iProjected,
+							   const int iColStart, const int iColEnd) -> bool {
 	bool anyColumn = false;
 	for (int col = iColStart; col < iColEnd; ++col) {
 		if (iProjected.transformY >= columnDepth(iZBuffer, col)) {
-			g_state->stats.spriteOccludedCount++;
+			ioData.stats.spriteOccludedCount++;
 			continue;
 		}
-		g_state->stats.spriteStripeCount++;
+		ioData.stats.spriteStripeCount++;
 		anyColumn = true;
 	}
 	return anyColumn;
 }
 
-void placeSprites(std::span<const RaycastSpriteData> iSprites, const std::vector<ProjectedSprite>& iVisible,
-				  const uint32_t iNumRays, const float iStripePxWidth, std::vector<PlacedSprite>& oPlaced) {
-	const math::vec2 vp{static_cast<float>(g_state->viewport.x()), static_cast<float>(g_state->viewport.y())};
-	const float horizonY = computeHorizonY();
-	const auto& zBuffer = g_state->zBufferPerColumn;
+static void placeSprites(State& ioData, std::span<const RaycastSpriteData> iSprites,
+						 const std::vector<ProjectedSprite>& iVisible, const uint32_t iNumRays,
+						 const float iStripePxWidth, std::vector<PlacedSprite>& oPlaced) {
+	const math::vec2 vp{static_cast<float>(ioData.viewport.x()), static_cast<float>(ioData.viewport.y())};
+	const float horizonY = computeHorizonY(ioData);
+	const auto& zBuffer = ioData.zBufferPerColumn;
 	for (const auto& projected: iVisible) {
 		const auto& sprite = iSprites[projected.spriteIdx];
 		const float invTy = 1.f / projected.transformY;
@@ -1309,9 +1333,9 @@ void placeSprites(std::span<const RaycastSpriteData> iSprites, const std::vector
 		const auto texSize = sprite.texture->getSize();
 		const float halfU = texSize.x() > 0 ? 0.5f / static_cast<float>(texSize.x()) : 0.f;
 		const float halfV = texSize.y() > 0 ? 0.5f / static_cast<float>(texSize.y()) : 0.f;
-		if (!countSpriteStripes(zBuffer, projected, colStart, colEnd))
+		if (!countSpriteStripes(ioData, zBuffer, projected, colStart, colEnd))
 			continue;
-		g_state->stats.spriteCount++;
+		ioData.stats.spriteCount++;
 		oPlaced.push_back({.spriteIdx = projected.spriteIdx,
 						   .depth = projected.transformY,
 						   .left = screenLeft,
@@ -1324,11 +1348,11 @@ void placeSprites(std::span<const RaycastSpriteData> iSprites, const std::vector
 	}
 }
 
-void drawPlacedSprite(const RaycastSpriteData& iSource, const PlacedSprite& iSprite, const float iStripePxWidth,
-					  const std::vector<float>& iZBuffer) {
+static void drawPlacedSprite(State& ioData, const RaycastSpriteData& iSource, const PlacedSprite& iSprite,
+							 const float iStripePxWidth, const std::vector<float>& iZBuffer) {
 	const float spriteW = iSprite.right - iSprite.left;
 	// Sprites take the same fog tint as the walls / backdrop at their depth.
-	const math::vec4 spriteTint = applyFog(iSource.tint, computeFogFactor(iSprite.depth));
+	const math::vec4 spriteTint = applyFog(ioData, iSource.tint, computeFogFactor(ioData, iSprite.depth));
 	for (int col = iSprite.colStart; col < iSprite.colEnd; ++col) {
 		if (iSprite.depth >= columnDepth(iZBuffer, col))
 			continue;
@@ -1344,29 +1368,31 @@ void drawPlacedSprite(const RaycastSpriteData& iSource, const PlacedSprite& iSpr
 				math::vec2{uHit, iSprite.uv[3]},
 				math::vec2{uHit, iSprite.uv[3]},
 		};
-		Renderer2D::drawQuad({.transform = stripeTr,
-							  .color = spriteTint,
-							  .texture = iSource.texture,
-							  .textureCoords = stripeUv,
-							  .entityId = iSource.entityId});
+		(*ioData.renderer)
+				.get2D()
+				.drawQuad({.transform = stripeTr,
+						   .color = spriteTint,
+						   .texture = iSource.texture,
+						   .textureCoords = stripeUv,
+						   .entityId = iSource.entityId});
 	}
 }
 
-}// namespace
+}// namespace detail_rendererraycast
 
 void RendererRaycast::drawSprites(std::span<const RaycastSpriteData> iSprites) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_state || !g_state->sceneOpen) {
+	if (!mp_data || !mp_data->sceneOpen) {
 		OWL_CORE_WARN_ONCE("RendererRaycast: drawSprites called outside beginScene/endScene.")
 		return;
 	}
 	if (iSprites.empty())
 		return;
-	emitBackdropIfNeeded();
+	emitBackdropIfNeeded(*mp_data);
 
-	const math::vec2& dir = g_state->cameraDir2D;
-	const math::vec2& plane = g_state->cameraPlane2D;
+	const math::vec2& dir = mp_data->cameraDir2D;
+	const math::vec2& plane = mp_data->cameraPlane2D;
 	const float det = plane.x() * dir.y() - dir.x() * plane.y();
 	if (std::abs(det) < 1e-8f)
 		return;
@@ -1375,48 +1401,49 @@ void RendererRaycast::drawSprites(std::span<const RaycastSpriteData> iSprites) {
 	thread_local std::vector<ProjectedSprite> visible;
 	visible.clear();
 	visible.reserve(iSprites.size());
-	projectSprites(iSprites, invDet, visible);
+	projectSprites(*mp_data, iSprites, invDet, visible);
 	if (visible.empty())
 		return;
 
-	const uint32_t numRays = (g_state->config.numRays > 0) ? g_state->config.numRays : g_state->viewport.x();
+	const uint32_t numRays = (mp_data->config.numRays > 0) ? mp_data->config.numRays : mp_data->viewport.x();
 	if (numRays == 0)
 		return;
-	const float stripePxWidth = static_cast<float>(g_state->viewport.x()) / static_cast<float>(numRays);
-	const auto& zBuffer = g_state->zBufferPerColumn;
+	const float stripePxWidth = static_cast<float>(mp_data->viewport.x()) / static_cast<float>(numRays);
+	const auto& zBuffer = mp_data->zBufferPerColumn;
 
 	thread_local std::vector<PlacedSprite> placed;
 	placed.clear();
-	placeSprites(iSprites, visible, numRays, stripePxWidth, placed);
+	placeSprites(*mp_data, iSprites, visible, numRays, stripePxWidth, placed);
 	if (placed.empty())
 		return;
 
-	if (drawSpritesGpu(iSprites, placed, numRays, stripePxWidth))
+	if (drawSpritesGpu(*mp_data, iSprites, placed, numRays, stripePxWidth))
 		return;
 
 	// Painter's order: farther sprites first so closer sprites overdraw them.
 	std::ranges::sort(
 			placed, [](const PlacedSprite& iLhs, const PlacedSprite& iRhs) -> bool { return iLhs.depth > iRhs.depth; });
-	for (const auto& sprite: placed) drawPlacedSprite(iSprites[sprite.spriteIdx], sprite, stripePxWidth, zBuffer);
+	for (const auto& sprite: placed)
+		drawPlacedSprite(*mp_data, iSprites[sprite.spriteIdx], sprite, stripePxWidth, zBuffer);
 }
 
 void RendererRaycast::endScene() {
-	if (!g_state)
+	if (!mp_data)
 		return;
-	g_state->sceneOpen = false;
+	mp_data->sceneOpen = false;
 	// Renderer2D batch is flushed by the layer's onEndFrame — nothing to do here.
 }
 
 void RendererRaycast::resetStats() {
-	if (!g_state)
+	if (!mp_data)
 		return;
-	g_state->stats = Statistics{};
+	mp_data->stats = Statistics{};
 }
 
 auto RendererRaycast::getStats() -> Statistics {
-	if (!g_state)
+	if (!mp_data)
 		return Statistics{};
-	return g_state->stats;
+	return mp_data->stats;
 }
 
 }// namespace owl::renderer

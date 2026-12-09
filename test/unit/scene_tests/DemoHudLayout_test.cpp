@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "scene/RegistryAccess.h"
 #include "testHelper.h"
 
 #include <app/EngineContext.h>
@@ -92,9 +93,9 @@ struct PopupSets {
 /// Show every widget, noting the popups and modals first.
 auto showEverything(scene::Scene& ioScene) -> PopupSets {
 	PopupSets sets;
-	for (const auto entity: ioScene.registry.view<scene::component::Visibility>()) {
-		auto& visibility = ioScene.registry.get<scene::component::Visibility>(entity);
-		if (const auto* window = ioScene.registry.try_get<scene::component::UiWindow>(entity);
+	for (const auto entity: ioScene.view<scene::component::Visibility>()) {
+		auto& visibility = scene::RegistryAccess::get(ioScene).get<scene::component::Visibility>(entity);
+		if (const auto* window = scene::RegistryAccess::get(ioScene).try_get<scene::component::UiWindow>(entity);
 			!visibility.gameVisible && window != nullptr) {
 			sets.popups.insert(entity);
 			if (window->modal)
@@ -115,8 +116,8 @@ auto checkContainment(const scene::Scene& iScene, const std::span<const HudNode>
 		if (node.parent == HudNode::noParent)
 			continue;
 		const auto& parent = iNodes[node.parent];
-		if (!iScene.registry.all_of<scene::component::UiLayout>(parent.entity) ||
-			iScene.registry.all_of<scene::component::UiScrollView>(parent.entity))
+		if (!scene::RegistryAccess::get(iScene).all_of<scene::component::UiLayout>(parent.entity) ||
+			scene::RegistryAccess::get(iScene).all_of<scene::component::UiScrollView>(parent.entity))
 			continue;
 		EXPECT_TRUE(contains(parent.content, node.bounds))
 				<< iWhere << ": " << describe(iScene, node) << " leaves its layout container "
@@ -201,7 +202,7 @@ TEST(SampleHudLayout, noTwoTopLevelWidgetsOverlapInAnySampleGame) {
 			continue;
 		const auto scn = loadDocument(file);
 		ASSERT_NE(scn, nullptr) << file;
-		if (file.extension() == ".owl" && scn->registry.view<scene::component::Canvas>().empty())
+		if (file.extension() == ".owl" && scn->view<scene::component::Canvas>().empty())
 			continue;
 		checkLayout(scn, file.lexically_relative(samples).generic_string());
 	}

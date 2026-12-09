@@ -14,10 +14,12 @@
 #include "app/EngineContext.h"
 #include "data/fonts/TextLayout.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/Renderer.h"
 #include "renderer/Renderer2D.h"
 #include "renderer/gpu/Framebuffer.h"
 #include "scene/Entity.h"
 #include "scene/HudTheme.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
 #include "scene/ui/HudMarkerPlacement.h"
@@ -78,14 +80,14 @@ auto hudDepth(const float iRank, const HudLayer iLayer) -> float { return iRank 
 // Painter's order of the shapes of a window across the quad and box buffers (design: hud-system.md#hud-themes).
 class ShapeOrder {
 public:
-	explicit ShapeOrder(const bool iBoxed) : m_boxed{iBoxed} {}
+	ShapeOrder(renderer::Renderer& ioRenderer, const bool iBoxed) : mp_renderer{&ioRenderer}, m_boxed{iBoxed} {}
 
 	// A flat shape of the canvas: a square box in a boxed canvas (an untiled quad), else a quad.
 	void drawShape(renderer::Quad2DData&& ioQuad, const float iRank) {
 		if (m_boxed && isUntiled(ioQuad)) {
 			const auto& low = ioQuad.textureCoords[0];
 			const auto& high = ioQuad.textureCoords[2];
-			renderer::Renderer2D::drawBox(
+			mp_renderer->get2D().drawBox(
 					{.transform = ioQuad.transform,
 					 .size = {std::abs(ioQuad.transform.scale().x()), std::abs(ioQuad.transform.scale().y())},
 					 .topColor = ioQuad.color,
@@ -97,7 +99,7 @@ public:
 			return;
 		}
 		ioQuad.depth = depth(iRank, false);
-		renderer::Renderer2D::drawQuad(ioQuad);
+		mp_renderer->get2D().drawQuad(ioQuad);
 	}
 
 	auto depth(const float iRank, const bool iBox) -> float {
@@ -122,6 +124,8 @@ private:
 			   std::abs(iQuad.tilingFactor.y() - 1.f) < 1e-6f;
 	}
 
+	// The engine renderer drawing the shapes.
+	renderer::Renderer* mp_renderer;
 	bool m_boxed = false;
 	float m_rank = -1.f;
 	float m_depth = 0.f;
@@ -130,9 +134,9 @@ private:
 };
 
 // The box of a widget at `iTransform` (Y-up pixels): a flat quad for a plain box, else the rounded-box shader.
-void drawStyledBox(const math::Transform& iTransform, const math::vec4& iColor, const component::UiBox& iBox,
-				   const BoxPart iPart, const float iScale, const int iEntityId, const float iRank,
-				   ShapeOrder& ioOrder) {
+void drawStyledBox(renderer::Renderer& ioRenderer, const math::Transform& iTransform, const math::vec4& iColor,
+				   const component::UiBox& iBox, const BoxPart iPart, const float iScale, const int iEntityId,
+				   const float iRank, ShapeOrder& ioOrder) {
 	if (iBox.isPlain()) {
 		ioOrder.drawShape({.transform = iTransform, .color = iColor, .entityId = iEntityId}, iRank);
 		return;
@@ -144,7 +148,7 @@ void drawStyledBox(const math::Transform& iTransform, const math::vec4& iColor, 
 	}
 	data.box.entityId = iEntityId;
 	data.box.depth = ioOrder.depth(iRank, true);
-	renderer::Renderer2D::drawBox(data.box);
+	ioRenderer.get2D().drawBox(data.box);
 }
 
 // Smallest em height, in screen pixels, a scale mode may shrink a HUD text to: below it the glyphs turn to mush.
@@ -158,54 +162,54 @@ auto legibleTextScale(const float iScale, const float iFontSize) -> float {
 }
 
 // A text laid out in a rectangle of the pixel layout, its font size given in reference pixels.
-void drawBoxedText(const component::UiRect::Bounds& iBox, const float iScale, const float iHeight,
-				   const std::string& iText, const math::vec4& iColor, const float iFontSize,
+void drawBoxedText(renderer::Renderer& ioRenderer, const component::UiRect::Bounds& iBox, const float iScale,
+				   const float iHeight, const std::string& iText, const math::vec4& iColor, const float iFontSize,
 				   const data::fonts::HorizontalAlignment iHorizontal, const int iEntityId, const float iRank) {
 	math::Transform transform = pixelTransform(iBox, iHeight);
 	const float scale = legibleTextScale(iScale, iFontSize);
 	transform.scale() = {scale, scale, 1.f};
-	renderer::Renderer2D::drawString({.transform = transform,
-									  .text = iText,
-									  .font = fontOrDefault(nullptr),
-									  .color = iColor,
-									  .layout = {.fontSize = iFontSize,
-												 .boxSize = iBox.size / scale,
-												 .horizontal = iHorizontal,
-												 .vertical = data::fonts::VerticalAlignment::Middle},
-									  .entityId = iEntityId,
-									  .depth = hudDepth(iRank, HudLayer::Text)});
+	ioRenderer.get2D().drawString({.transform = transform,
+								   .text = iText,
+								   .font = fontOrDefault(nullptr),
+								   .color = iColor,
+								   .layout = {.fontSize = iFontSize,
+											  .boxSize = iBox.size / scale,
+											  .horizontal = iHorizontal,
+											  .vertical = data::fonts::VerticalAlignment::Middle},
+								   .entityId = iEntityId,
+								   .depth = hudDepth(iRank, HudLayer::Text)});
 }
 
-void drawWindow(const component::UiWindow& iWindow, const HudNode& iNode, const float iHeight, const int iEntityId,
-				const float iRank, ShapeOrder& ioOrder) {
+void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWindow, const HudNode& iNode,
+				const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
 	static constexpr math::vec4 closeColor{0.65f, 0.18f, 0.18f, 1.f};
-	drawStyledBox(pixelTransform(iNode.bounds, iHeight), iWindow.bodyColor, iWindow.box, BoxPart::Whole, iNode.scale,
-				  iEntityId, iRank, ioOrder);
+	drawStyledBox(ioRenderer, pixelTransform(iNode.bounds, iHeight), iWindow.bodyColor, iWindow.box, BoxPart::Whole,
+				  iNode.scale, iEntityId, iRank, ioOrder);
 	const component::UiRect::Bounds bar{
 			.position = iNode.bounds.position,
 			.size = {iNode.bounds.size.x(), std::min(iWindow.titleBarHeight * iNode.scale, iNode.bounds.size.y())}};
-	drawStyledBox(pixelTransform(bar, iHeight), iWindow.titleColor, iWindow.box, BoxPart::Inner, iNode.scale, iEntityId,
-				  iRank, ioOrder);
+	drawStyledBox(ioRenderer, pixelTransform(bar, iHeight), iWindow.titleColor, iWindow.box, BoxPart::Inner,
+				  iNode.scale, iEntityId, iRank, ioOrder);
 	const float margin = 6.f * iNode.scale;
 	const float buttonSize = iWindow.closable ? bar.size.y() : 0.f;
 	const component::UiRect::Bounds titleBox{
 			.position = {bar.position.x() + margin, bar.position.y()},
 			.size = {std::max(0.f, bar.size.x() - buttonSize - 2.f * margin), bar.size.y()}};
-	drawBoxedText(titleBox, iNode.scale, iHeight, iWindow.title, iWindow.titleTextColor, iWindow.titleFontSize,
-				  data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
+	drawBoxedText(ioRenderer, titleBox, iNode.scale, iHeight, iWindow.title, iWindow.titleTextColor,
+				  iWindow.titleFontSize, data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
 	if (!iWindow.closable)
 		return;
 	const component::UiRect::Bounds button{.position = {bar.position.x() + bar.size.x() - buttonSize, bar.position.y()},
 										   .size = {buttonSize, buttonSize}};
-	drawStyledBox(pixelTransform(button, iHeight), closeColor, iWindow.box, BoxPart::Inner, iNode.scale, iEntityId,
-				  iRank, ioOrder);
+	drawStyledBox(ioRenderer, pixelTransform(button, iHeight), closeColor, iWindow.box, BoxPart::Inner, iNode.scale,
+				  iEntityId, iRank, ioOrder);
 	// U+00D7 MULTIPLICATION SIGN, in the Latin-1 range of the default charset.
-	drawBoxedText(button, iNode.scale, iHeight, "\xC3\x97", iWindow.titleTextColor, iWindow.titleFontSize * 1.3f,
-				  data::fonts::HorizontalAlignment::Center, iEntityId, iRank);
+	drawBoxedText(ioRenderer, button, iNode.scale, iHeight, "\xC3\x97", iWindow.titleTextColor,
+				  iWindow.titleFontSize * 1.3f, data::fonts::HorizontalAlignment::Center, iEntityId, iRank);
 }
 
-void drawText(const Entity& iEntity, const HudNode& iNode, const math::Transform& iTransform, const int iEntityId,
-			  const float iRank) {
+void drawText(renderer::Renderer& ioRenderer, const Entity& iEntity, const HudNode& iNode,
+			  const math::Transform& iTransform, const int iEntityId, const float iRank) {
 	const auto& uiText = iEntity.getComponent<component::UiText>();
 	shared<data::fonts::Font> font = uiText.font;
 	std::string_view shown = uiText.text;
@@ -223,33 +227,35 @@ void drawText(const Entity& iEntity, const HudNode& iNode, const math::Transform
 	const float scale = legibleTextScale(iNode.scale, uiText.fontSize);
 	textTransform.scale() = {scale, scale, 1.f};
 
-	renderer::Renderer2D::drawString({.transform = textTransform,
-									  .text = std::string{shown},
-									  .font = font,
-									  .color = uiText.color,
-									  .layout = uiText.getLayout(iNode.bounds.size / scale),
-									  .entityId = iEntityId,
-									  .depth = hudDepth(iRank, HudLayer::Text),
-									  .outlineColor = uiText.outlineColor,
-									  .outlineWidth = uiText.outlineWidth * iNode.scale / scale,
-									  .backgroundColor = uiText.backgroundColor,
-									  .backgroundPadding = uiText.backgroundPadding * iNode.scale / scale});
+	ioRenderer.get2D().drawString({.transform = textTransform,
+								   .text = std::string{shown},
+								   .font = font,
+								   .color = uiText.color,
+								   .layout = uiText.getLayout(iNode.bounds.size / scale),
+								   .entityId = iEntityId,
+								   .depth = hudDepth(iRank, HudLayer::Text),
+								   .outlineColor = uiText.outlineColor,
+								   .outlineWidth = uiText.outlineWidth * iNode.scale / scale,
+								   .backgroundColor = uiText.backgroundColor,
+								   .backgroundPadding = uiText.backgroundPadding * iNode.scale / scale});
 }
 
-void drawSlider(const component::UiSlider& iSlider, const math::Transform& iTransform, const float iScale,
-				const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
-	drawStyledBox(iTransform, iSlider.trackColor, iSlider.box, BoxPart::Whole, iScale, iEntityId, iRank, ioOrder);
+void drawSlider(renderer::Renderer& ioRenderer, const component::UiSlider& iSlider, const math::Transform& iTransform,
+				const float iScale, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+	drawStyledBox(ioRenderer, iTransform, iSlider.trackColor, iSlider.box, BoxPart::Whole, iScale, iEntityId, iRank,
+				  ioOrder);
 	const float norm = iSlider.getNormalized();
 	if (norm > 0.f)
-		drawStyledBox(leftFill(iTransform, norm), iSlider.fillColor, iSlider.box, BoxPart::Inner, iScale, iEntityId,
-					  iRank, ioOrder);
+		drawStyledBox(ioRenderer, leftFill(iTransform, norm), iSlider.fillColor, iSlider.box, BoxPart::Inner, iScale,
+					  iEntityId, iRank, ioOrder);
 	const float width = iTransform.scale().x();
 	const float height = iTransform.scale().y();
 	math::Transform handle = iTransform;
 	handle.scale() = {height, height, 1.f};
 	handle.translation().x() = iTransform.translation().x() - width * 0.5f + norm * width;
 
-	drawStyledBox(handle, iSlider.handleColor, iSlider.box, BoxPart::NoShadow, iScale, iEntityId, iRank, ioOrder);
+	drawStyledBox(ioRenderer, handle, iSlider.handleColor, iSlider.box, BoxPart::NoShadow, iScale, iEntityId, iRank,
+				  ioOrder);
 }
 
 // One bar: its track and, when the content overflows, its thumb.
@@ -273,16 +279,17 @@ void drawScrollBars(const HudScroll& iScroll, const float iHeight, const int iEn
 }
 
 // The background and the texts of the rows in view; the others are never touched.
-void drawListRow(const component::UiList& iList, const size_t iRow, const component::UiRect::Bounds& iRowBox,
-				 const float iScale, const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList, const size_t iRow,
+				 const component::UiRect::Bounds& iRowBox, const float iScale, const float iHeight, const int iEntityId,
+				 const float iRank, ShapeOrder& ioOrder) {
 	const auto index = static_cast<int32_t>(iRow);
 	math::vec4 background = iRow % 2 == 0 ? iList.rowColor : iList.rowAltColor;
 	if (index == iList.selectedIndex)
 		background = iList.selectedColor;
 	else if (index == iList.hoverIndex)
 		background = iList.hoverColor;
-	drawStyledBox(pixelTransform(iRowBox, iHeight), background, iList.box, BoxPart::NoShadow, iScale, iEntityId, iRank,
-				  ioOrder);
+	drawStyledBox(ioRenderer, pixelTransform(iRowBox, iHeight), background, iList.box, BoxPart::NoShadow, iScale,
+				  iEntityId, iRank, ioOrder);
 	const auto* row = iList.findRow(iRow);
 	const float margin = 6.f * iScale;
 	float left = iRowBox.position.x() + margin;
@@ -301,15 +308,16 @@ void drawListRow(const component::UiList& iList, const size_t iRow, const compon
 	const component::UiRect::Bounds textBox{.position = {left, iRowBox.position.y()},
 											.size = {std::max(0.f, right - left), iRowBox.size.y()}};
 	const std::string text = row != nullptr ? row->text : std::format("Item {}", iRow + 1);
-	drawBoxedText(textBox, iScale, iHeight, text, iList.textColor, iList.fontSize,
+	drawBoxedText(ioRenderer, textBox, iScale, iHeight, text, iList.textColor, iList.fontSize,
 				  data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
 	if (row != nullptr && !row->detail.empty())
-		drawBoxedText(textBox, iScale, iHeight, row->detail, iList.textColor, iList.fontSize,
+		drawBoxedText(ioRenderer, textBox, iScale, iHeight, row->detail, iList.textColor, iList.fontSize,
 					  data::fonts::HorizontalAlignment::Right, iEntityId, iRank);
 }
 
-void drawList(const component::UiList& iList, const HudNode& iNode, const HudScroll& iScroll, const float iHeight,
-			  const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+void drawList(renderer::Renderer& ioRenderer, const component::UiList& iList, const HudNode& iNode,
+			  const HudScroll& iScroll, const float iHeight, const int iEntityId, const float iRank,
+			  ShapeOrder& ioOrder) {
 	const auto& viewport = iScroll.geometry.viewport;
 	const float pitch = iScroll.rowHeight + iScroll.rowSpacing;
 	const auto [first, end] =
@@ -319,7 +327,7 @@ void drawList(const component::UiList& iList, const HudNode& iNode, const HudScr
 				.position = {viewport.position.x(),
 							 viewport.position.y() + static_cast<float>(row) * pitch - iScroll.offset.y()},
 				.size = {viewport.size.x(), iScroll.rowHeight}};
-		drawListRow(iList, row, box, iNode.scale, iHeight, iEntityId, iRank, ioOrder);
+		drawListRow(ioRenderer, iList, row, box, iNode.scale, iHeight, iEntityId, iRank, ioOrder);
 	}
 }
 
@@ -335,11 +343,12 @@ void setRenderTargetImage(renderer::Quad2DData& ioQuad, const Scene& iWorld, con
 							math::vec2{high.x(), low.y()}, math::vec2{low.x(), low.y()}};
 }
 
-void drawWidget(const Scene& iWorld, const Entity& iEntity, const HudNode& iNode, const math::Transform& iTransform,
-				const float iHeight, const HudScroll* iScroll, const float iRank, ShapeOrder& ioOrder) {
+void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entity& iEntity, const HudNode& iNode,
+				const math::Transform& iTransform, const float iHeight, const HudScroll* iScroll, const float iRank,
+				ShapeOrder& ioOrder) {
 	const int entityId = static_cast<int>(static_cast<entt::entity>(iEntity));
 	if (iEntity.hasComponent<component::UiWindow>())
-		drawWindow(iEntity.getComponent<component::UiWindow>(), iNode, iHeight, entityId, iRank, ioOrder);
+		drawWindow(ioRenderer, iEntity.getComponent<component::UiWindow>(), iNode, iHeight, entityId, iRank, ioOrder);
 	if (iEntity.hasComponent<component::SpriteRenderer>()) {
 		const auto& sprite = iEntity.getComponent<component::SpriteRenderer>();
 		ioOrder.drawShape({.transform = iTransform,
@@ -351,31 +360,31 @@ void drawWidget(const Scene& iWorld, const Entity& iEntity, const HudNode& iNode
 	}
 	if (iEntity.hasComponent<component::Text>()) {
 		const auto& text = iEntity.getComponent<component::Text>();
-		renderer::Renderer2D::drawString({.transform = uniformTextTransform(iTransform),
-										  .text = text.text,
-										  .font = text.font,
-										  .color = text.color,
-										  .layout = {.kerning = text.kerning, .lineSpacing = text.lineSpacing},
-										  .entityId = entityId,
-										  .depth = hudDepth(iRank, HudLayer::Text),
-										  .outlineColor = text.outlineColor,
-										  .outlineWidth = text.outlineWidth,
-										  .backgroundColor = text.backgroundColor,
-										  .backgroundPadding = text.backgroundPadding});
+		ioRenderer.get2D().drawString({.transform = uniformTextTransform(iTransform),
+									   .text = text.text,
+									   .font = text.font,
+									   .color = text.color,
+									   .layout = {.kerning = text.kerning, .lineSpacing = text.lineSpacing},
+									   .entityId = entityId,
+									   .depth = hudDepth(iRank, HudLayer::Text),
+									   .outlineColor = text.outlineColor,
+									   .outlineWidth = text.outlineWidth,
+									   .backgroundColor = text.backgroundColor,
+									   .backgroundPadding = text.backgroundPadding});
 	}
 	if (iEntity.hasComponent<component::CircleRenderer>()) {
 		const auto& [color, thickness, fade] = iEntity.getComponent<component::CircleRenderer>();
-		renderer::Renderer2D::drawCircle({.transform = iTransform,
-										  .color = color,
-										  .thickness = thickness,
-										  .fade = fade,
-										  .entityId = entityId,
-										  .depth = hudDepth(iRank, HudLayer::Circle)});
+		ioRenderer.get2D().drawCircle({.transform = iTransform,
+									   .color = color,
+									   .thickness = thickness,
+									   .fade = fade,
+									   .entityId = entityId,
+									   .depth = hudDepth(iRank, HudLayer::Circle)});
 	}
 	if (iEntity.hasComponent<component::UiPanel>()) {
 		const auto& panel = iEntity.getComponent<component::UiPanel>();
-		drawStyledBox(iTransform, panel.backgroundColor, panel.box, BoxPart::Whole, iNode.scale, entityId, iRank,
-					  ioOrder);
+		drawStyledBox(ioRenderer, iTransform, panel.backgroundColor, panel.box, BoxPart::Whole, iNode.scale, entityId,
+					  iRank, ioOrder);
 	}
 	if (iEntity.hasComponent<component::UiImage>()) {
 		const auto& image = iEntity.getComponent<component::UiImage>();
@@ -389,23 +398,26 @@ void drawWidget(const Scene& iWorld, const Entity& iEntity, const HudNode& iNode
 		ioOrder.drawShape(std::move(quad), iRank);
 	}
 	if (iEntity.hasComponent<component::UiText>())
-		drawText(iEntity, iNode, iTransform, entityId, iRank);
+		drawText(ioRenderer, iEntity, iNode, iTransform, entityId, iRank);
 	if (iEntity.hasComponent<component::UiButton>()) {
 		const auto& button = iEntity.getComponent<component::UiButton>();
-		drawStyledBox(iTransform, button.getCurrentColor(), button.box, BoxPart::Whole, iNode.scale, entityId, iRank,
-					  ioOrder);
+		drawStyledBox(ioRenderer, iTransform, button.getCurrentColor(), button.box, BoxPart::Whole, iNode.scale,
+					  entityId, iRank, ioOrder);
 	}
 	if (iEntity.hasComponent<component::UiProgressBar>()) {
 		const auto& bar = iEntity.getComponent<component::UiProgressBar>();
-		drawStyledBox(iTransform, bar.backgroundColor, bar.box, BoxPart::Whole, iNode.scale, entityId, iRank, ioOrder);
+		drawStyledBox(ioRenderer, iTransform, bar.backgroundColor, bar.box, BoxPart::Whole, iNode.scale, entityId,
+					  iRank, ioOrder);
 		if (const float fraction = std::clamp(bar.value, 0.f, 1.f); fraction > 0.f)
-			drawStyledBox(leftFill(iTransform, fraction), bar.fillColor, bar.box, BoxPart::Inner, iNode.scale, entityId,
-						  iRank, ioOrder);
+			drawStyledBox(ioRenderer, leftFill(iTransform, fraction), bar.fillColor, bar.box, BoxPart::Inner,
+						  iNode.scale, entityId, iRank, ioOrder);
 	}
 	if (iEntity.hasComponent<component::UiSlider>())
-		drawSlider(iEntity.getComponent<component::UiSlider>(), iTransform, iNode.scale, entityId, iRank, ioOrder);
+		drawSlider(ioRenderer, iEntity.getComponent<component::UiSlider>(), iTransform, iNode.scale, entityId, iRank,
+				   ioOrder);
 	if (iScroll != nullptr && iScroll->isList) {
-		drawList(iEntity.getComponent<component::UiList>(), iNode, *iScroll, iHeight, entityId, iRank, ioOrder);
+		drawList(ioRenderer, iEntity.getComponent<component::UiList>(), iNode, *iScroll, iHeight, entityId, iRank,
+				 ioOrder);
 		drawScrollBars(*iScroll, iHeight, entityId, iRank, ioOrder);
 	}
 }
@@ -429,7 +441,7 @@ auto pixelCamera(const math::vec2ui& iViewport) -> renderer::CameraOrtho {
 // Whether a widget of the scene draws a rounded box (corners, gradient, border, shadow or nine-slice).
 auto hasRoundedBox(const Scene& iScene) -> bool {
 	const auto any = [&iScene]<typename Widget>() -> bool {
-		const auto view = iScene.registry.view<const Widget>();
+		const auto view = iScene.view<const Widget>();
 		return std::ranges::any_of(view, [&view](const entt::entity iEntity) -> bool {
 			return !view.template get<const Widget>(iEntity).box.isPlain();
 		});
@@ -439,7 +451,8 @@ auto hasRoundedBox(const Scene& iScene) -> bool {
 		   any.template operator()<component::UiList>() || any.template operator()<component::UiWindow>();
 }
 
-void drawCanvases(Scene& ioScene, const Scene& iWorld, const math::vec2ui& iViewport, const bool iEditorMode) {
+void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& iWorld, const math::vec2ui& iViewport,
+				  const bool iEditorMode) {
 	if (const auto theme = ioScene.getHudTheme(); theme)
 		applyHudTheme(ioScene, *theme);
 	auto& layout = ioScene.getHudLayout();
@@ -448,23 +461,24 @@ void drawCanvases(Scene& ioScene, const Scene& iWorld, const math::vec2ui& iView
 		return;
 	const auto height = static_cast<float>(iViewport.y());
 	// Renderer2D draws Y-up: the Y-down layout is flipped here, so the glyphs keep their orientation.
-	renderer::Renderer2D::beginScene(pixelCamera(iViewport));
+	ioRenderer.get2D().beginScene(pixelCamera(iViewport));
 	// A window covers those under it through its rank in the sort key; a clip is a scissor.
 	size_t window = HudNode::noParent;
 	float rank = 0.f;
 	std::optional<component::UiRect::Bounds> clip;
-	ShapeOrder order{hasRoundedBox(ioScene)};
+	ShapeOrder order{ioRenderer, hasRoundedBox(ioScene)};
 	const auto nodes = layout.getNodes();
 	const auto scrolls = layout.getScrolls();
-	const auto setClip = [&clip, &iViewport](const std::optional<component::UiRect::Bounds>& iWanted) -> bool {
+	const auto setClip = [&clip, &iViewport,
+						  &ioRenderer](const std::optional<component::UiRect::Bounds>& iWanted) -> bool {
 		const bool changed = iWanted.has_value() != clip.has_value() ||
 							 (iWanted && (iWanted->position != clip->position || iWanted->size != clip->size));
 		if (!changed)
 			return false;
 		if (iWanted)
-			renderer::Renderer2D::setScissor(scissorOf(*iWanted, iViewport));
+			ioRenderer.get2D().setScissor(scissorOf(*iWanted, iViewport));
 		else
-			renderer::Renderer2D::clearScissor();
+			ioRenderer.get2D().clearScissor();
 		clip = iWanted;
 		return true;
 	};
@@ -498,21 +512,21 @@ void drawCanvases(Scene& ioScene, const Scene& iWorld, const math::vec2ui& iView
 			rank += 1.f;
 			window = node.window;
 		}
-		drawWidget(iWorld, Entity{node.entity, &ioScene}, node, pixelTransform(node.bounds, height), height, scroll,
-				   rank, order);
+		drawWidget(ioRenderer, iWorld, Entity{node.entity, &ioScene}, node, pixelTransform(node.bounds, height), height,
+				   scroll, rank, order);
 		if (scroll != nullptr && !scroll->isList)
 			pendingBars.push_back(index);
 	}
 	flushBars(nodes.size());
-	renderer::Renderer2D::endScene();
+	ioRenderer.get2D().endScene();
 }
 
 // Scale of the canvas above an entity (1 when it hangs under none).
 auto canvasScaleOf(const Scene& iScene, entt::entity iEntity, const math::vec2& iScreen) -> float {
 	while (iEntity != entt::null) {
-		if (const auto* canvas = iScene.registry.try_get<component::Canvas>(iEntity))
+		if (const auto* canvas = scene::RegistryAccess::get(iScene).try_get<component::Canvas>(iEntity))
 			return canvas->getScale(iScreen) * HudLayout::getUserScale(iScene);
-		const auto* hierarchy = iScene.registry.try_get<component::Hierarchy>(iEntity);
+		const auto* hierarchy = scene::RegistryAccess::get(iScene).try_get<component::Hierarchy>(iEntity);
 		if (hierarchy == nullptr || hierarchy->parentId == core::UUID{0})
 			break;
 		iEntity = static_cast<entt::entity>(iScene.findEntityByUUID(hierarchy->parentId));
@@ -520,10 +534,11 @@ auto canvasScaleOf(const Scene& iScene, entt::entity iEntity, const math::vec2& 
 	return 1.f;
 }
 
-void drawTooltip(Scene& ioSurface, const Scene::UiInputState& iState, const math::vec2ui& iViewport) {
-	if (!ioSurface.registry.valid(iState.tooltipWidget))
+void drawTooltip(renderer::Renderer& ioRenderer, Scene& ioSurface, const Scene::UiInputState& iState,
+				 const math::vec2ui& iViewport) {
+	if (!ioSurface.isValid(iState.tooltipWidget))
 		return;
-	const auto* tooltip = ioSurface.registry.try_get<component::UiTooltip>(iState.tooltipWidget);
+	const auto* tooltip = scene::RegistryAccess::get(ioSurface).try_get<component::UiTooltip>(iState.tooltipWidget);
 	const auto* node = ioSurface.getHudLayout().findNode(iState.tooltipWidget);
 	if (tooltip == nullptr || node == nullptr || tooltip->text.empty() || iState.hoverTime < tooltip->delay)
 		return;
@@ -544,45 +559,48 @@ void drawTooltip(Scene& ioSurface, const Scene::UiInputState& iState, const math
 	const component::UiRect::Bounds box{.position = {std::clamp(wanted.x(), 0.f, std::max(0.f, screen.x() - size.x())),
 													 std::clamp(wanted.y(), 0.f, std::max(0.f, screen.y() - size.y()))},
 										.size = size};
-	renderer::Renderer2D::drawQuad(
+	ioRenderer.get2D().drawQuad(
 			{.transform = pixelTransform(box, height), .color = tooltip->backgroundColor, .entityId = -1});
 	const component::UiRect::Bounds textBox{.position = box.position +
 														math::vec2{tooltip->padding, tooltip->padding} * scale,
 											.size = text * scale};
-	drawBoxedText(textBox, scale, height, tooltip->text, tooltip->textColor, tooltip->fontSize,
+	drawBoxedText(ioRenderer, textBox, scale, height, tooltip->text, tooltip->textColor, tooltip->fontSize,
 				  data::fonts::HorizontalAlignment::Left, -1, 0.f);
 }
 
 // A frame just outside the focused widget, in the colour and thickness of its `UiFocus`.
-void drawFocusFrame(Scene& ioSurface, const Scene::UiInputState& iState, const math::vec2ui& iViewport) {
-	if (!ioSurface.registry.valid(iState.focus))
+void drawFocusFrame(renderer::Renderer& ioRenderer, Scene& ioSurface, const Scene::UiInputState& iState,
+					const math::vec2ui& iViewport) {
+	if (!ioSurface.isValid(iState.focus))
 		return;
 	const auto* node = ioSurface.getHudLayout().findNode(iState.focus);
 	if (node == nullptr)
 		return;
 	const component::UiFocus defaults;
-	const auto* authored = ioSurface.registry.try_get<component::UiFocus>(iState.focus);
+	const auto* authored = scene::RegistryAccess::get(ioSurface).try_get<component::UiFocus>(iState.focus);
 	const auto& focus = authored != nullptr ? *authored : defaults;
 	const float thickness = std::max(1.f, focus.highlightThickness * node->scale);
 	const auto height = static_cast<float>(iViewport.y());
 	const auto& [position, size] = node->bounds;
 	// A rounded widget gets a rounded frame, following its corners at the frame's distance.
 	float radius = 0.f;
-	if (const auto* button = ioSurface.registry.try_get<component::UiButton>(iState.focus); button != nullptr)
+	if (const auto* button = scene::RegistryAccess::get(ioSurface).try_get<component::UiButton>(iState.focus);
+		button != nullptr)
 		radius = button->box.cornerRadius;
-	else if (const auto* slider = ioSurface.registry.try_get<component::UiSlider>(iState.focus); slider != nullptr)
+	else if (const auto* slider = scene::RegistryAccess::get(ioSurface).try_get<component::UiSlider>(iState.focus);
+			 slider != nullptr)
 		radius = slider->box.cornerRadius;
 	if (radius > 0.f) {
 		const component::UiRect::Bounds frame{.position = position - math::vec2{thickness, thickness},
 											  .size = size + math::vec2{2.f * thickness, 2.f * thickness}};
-		renderer::Renderer2D::drawBox({.transform = pixelTransform(frame, height),
-									   .size = frame.size,
-									   .topColor = {0.f, 0.f, 0.f, 0.f},
-									   .bottomColor = {0.f, 0.f, 0.f, 0.f},
-									   .cornerRadius = radius * node->scale + thickness,
-									   .borderWidth = thickness,
-									   .borderColor = focus.highlightColor,
-									   .entityId = -1});
+		ioRenderer.get2D().drawBox({.transform = pixelTransform(frame, height),
+									.size = frame.size,
+									.topColor = {0.f, 0.f, 0.f, 0.f},
+									.bottomColor = {0.f, 0.f, 0.f, 0.f},
+									.cornerRadius = radius * node->scale + thickness,
+									.borderWidth = thickness,
+									.borderColor = focus.highlightColor,
+									.entityId = -1});
 		return;
 	}
 	const std::array<component::UiRect::Bounds, 4> bars{{
@@ -594,13 +612,13 @@ void drawFocusFrame(Scene& ioSurface, const Scene::UiInputState& iState, const m
 			{.position = {position.x() + size.x(), position.y()}, .size = {thickness, size.y()}},
 	}};
 	for (const auto& bar: bars)
-		renderer::Renderer2D::drawQuad(
+		ioRenderer.get2D().drawQuad(
 				{.transform = pixelTransform(bar, height), .color = focus.highlightColor, .entityId = -1});
 }
 
 // The first active, visible tool cursor of a surface.
 auto findToolCursor(Scene& ioSurface, const bool iEditorMode) -> entt::entity {
-	for (const auto view = ioSurface.registry.view<component::UiToolCursor>(); const auto entity: view) {
+	for (const auto view = ioSurface.view<component::UiToolCursor>(); const auto entity: view) {
 		if (view.get<component::UiToolCursor>(entity).active &&
 			ioSurface.isEffectivelyVisible(Entity{entity, &ioSurface}, iEditorMode))
 			return entity;
@@ -608,19 +626,19 @@ auto findToolCursor(Scene& ioSurface, const bool iEditorMode) -> entt::entity {
 	return entt::null;
 }
 
-void drawToolCursor(const Scene& iSurface, const entt::entity iEntity, const Scene::UiInputState& iState,
-					const math::vec2ui& iViewport) {
-	const auto& cursor = iSurface.registry.get<component::UiToolCursor>(iEntity);
+void drawToolCursor(renderer::Renderer& ioRenderer, const Scene& iSurface, const entt::entity iEntity,
+					const Scene::UiInputState& iState, const math::vec2ui& iViewport) {
+	const auto& cursor = scene::RegistryAccess::get(iSurface).get<component::UiToolCursor>(iEntity);
 	const math::vec2 screen{static_cast<float>(iViewport.x()), static_cast<float>(iViewport.y())};
 	const float scale = canvasScaleOf(iSurface, iEntity, screen);
 	const component::UiRect::Bounds box{
 			.position = iState.mousePosition -
 						math::vec2{cursor.hotspot.x() * cursor.size.x(), cursor.hotspot.y() * cursor.size.y()} * scale,
 			.size = cursor.size * scale};
-	renderer::Renderer2D::drawQuad({.transform = pixelTransform(box, screen.y()),
-									.color = cursor.tint,
-									.texture = cursor.texture,
-									.entityId = -1});
+	ioRenderer.get2D().drawQuad({.transform = pixelTransform(box, screen.y()),
+								 .color = cursor.tint,
+								 .texture = cursor.texture,
+								 .entityId = -1});
 }
 
 // A quad of `iSize` pixels centred on a point of the Y-down layout, turned by `iAngle` (radians, Y down).
@@ -634,16 +652,17 @@ auto turnedQuad(const math::vec2& iCentre, const math::vec2& iSize, const float 
 }
 
 // The arrow of an edge marker, between the icon and the border, pointing at the entity.
-void drawMarkerArrow(const component::HudMarker& iMarker, const HudMarkerPlacement& iPlacement, const float iIconSize,
-					 const float iHeight, const int iEntityId) {
+void drawMarkerArrow(renderer::Renderer& ioRenderer, const component::HudMarker& iMarker,
+					 const HudMarkerPlacement& iPlacement, const float iIconSize, const float iHeight,
+					 const int iEntityId) {
 	const float length = iIconSize * 0.6f;
 	const math::vec2 direction{math::cos(iPlacement.angle), math::sin(iPlacement.angle)};
 	const math::vec2 centre = iPlacement.position + direction * (iIconSize * 0.5f + length * 0.6f);
 	if (iMarker.arrow) {
-		renderer::Renderer2D::drawQuad({.transform = turnedQuad(centre, {length, length}, iPlacement.angle, iHeight),
-										.color = iMarker.color,
-										.texture = iMarker.arrow,
-										.entityId = iEntityId});
+		ioRenderer.get2D().drawQuad({.transform = turnedQuad(centre, {length, length}, iPlacement.angle, iHeight),
+									 .color = iMarker.color,
+									 .texture = iMarker.arrow,
+									 .entityId = iEntityId});
 		return;
 	}
 	// A chevron: two bars meeting at the tip, each turned 135 degrees back from the direction.
@@ -652,7 +671,7 @@ void drawMarkerArrow(const component::HudMarker& iMarker, const HudMarkerPlaceme
 	for (const float side: {-1.f, 1.f}) {
 		const float angle = iPlacement.angle + side * std::numbers::pi_v<float> * 0.75f;
 		const math::vec2 back{math::cos(angle), math::sin(angle)};
-		renderer::Renderer2D::drawQuad(
+		ioRenderer.get2D().drawQuad(
 				{.transform = turnedQuad(tip + back * (arm * 0.5f), {arm, length * 0.22f}, angle, iHeight),
 				 .color = iMarker.color,
 				 .entityId = iEntityId});
@@ -660,22 +679,22 @@ void drawMarkerArrow(const component::HudMarker& iMarker, const HudMarkerPlaceme
 }
 
 // One marker: its icon (a diamond without one), its edge arrow when off-screen, its label under the icon.
-void drawMarker(const component::HudMarker& iMarker, const HudMarkerPlacement& iPlacement, const std::string& iLabel,
-				const float iScale, const float iHeight, const int iEntityId) {
+void drawMarker(renderer::Renderer& ioRenderer, const component::HudMarker& iMarker,
+				const HudMarkerPlacement& iPlacement, const std::string& iLabel, const float iScale,
+				const float iHeight, const int iEntityId) {
 	const math::vec2 size = iMarker.size * iScale;
 	if (iMarker.icon)
-		renderer::Renderer2D::drawQuad({.transform = turnedQuad(iPlacement.position, size, 0.f, iHeight),
-										.color = iMarker.color,
-										.texture = iMarker.icon,
-										.entityId = iEntityId});
+		ioRenderer.get2D().drawQuad({.transform = turnedQuad(iPlacement.position, size, 0.f, iHeight),
+									 .color = iMarker.color,
+									 .texture = iMarker.icon,
+									 .entityId = iEntityId});
 	else
-		renderer::Renderer2D::drawQuad(
-				{.transform = turnedQuad(iPlacement.position, size / std::numbers::sqrt2_v<float>,
-										 std::numbers::pi_v<float> * 0.25f, iHeight),
-				 .color = iMarker.color,
-				 .entityId = iEntityId});
+		ioRenderer.get2D().drawQuad({.transform = turnedQuad(iPlacement.position, size / std::numbers::sqrt2_v<float>,
+															 std::numbers::pi_v<float> * 0.25f, iHeight),
+									 .color = iMarker.color,
+									 .entityId = iEntityId});
 	if (!iPlacement.onScreen)
-		drawMarkerArrow(iMarker, iPlacement, std::max(size.x(), size.y()), iHeight, iEntityId);
+		drawMarkerArrow(ioRenderer, iMarker, iPlacement, std::max(size.x(), size.y()), iHeight, iEntityId);
 	if (iLabel.empty())
 		return;
 	const float lineHeight = iMarker.fontSize * 1.4f * legibleTextScale(iScale, iMarker.fontSize);
@@ -684,14 +703,15 @@ void drawMarker(const component::HudMarker& iMarker, const HudMarkerPlacement& i
 	float top = iPlacement.position.y() + size.y() * 0.5f;
 	if (top + lineHeight > iHeight)
 		top = iPlacement.position.y() - size.y() * 0.5f - lineHeight;
-	drawBoxedText({.position = {iPlacement.position.x() - width * 0.5f, top}, .size = {width, lineHeight}}, iScale,
-				  iHeight, iLabel, iMarker.labelColor, iMarker.fontSize, data::fonts::HorizontalAlignment::Center,
-				  iEntityId, 0.f);
+	drawBoxedText(ioRenderer, {.position = {iPlacement.position.x() - width * 0.5f, top}, .size = {width, lineHeight}},
+				  iScale, iHeight, iLabel, iMarker.labelColor, iMarker.fontSize,
+				  data::fonts::HorizontalAlignment::Center, iEntityId, 0.f);
 }
 
 // The markers of the world entities, under every canvas: projected through the layer of their entity.
-void drawMarkers(Scene& ioScene, const math::vec2ui& iViewport, const bool iEditorMode) {
-	const auto view = ioScene.registry.view<component::HudMarker>();
+void drawMarkers(renderer::Renderer& ioRenderer, Scene& ioScene, const math::vec2ui& iViewport,
+				 const bool iEditorMode) {
+	const auto view = ioScene.view<component::HudMarker>();
 	if (view.empty())
 		return;
 	const math::vec2 screen{static_cast<float>(iViewport.x()), static_cast<float>(iViewport.y())};
@@ -714,23 +734,24 @@ void drawMarkers(Scene& ioScene, const math::vec2ui& iViewport, const bool iEdit
 		if (!placement.onScreen && !marker.offscreenIndicator)
 			continue;
 		if (!open) {
-			renderer::Renderer2D::beginScene(pixelCamera(iViewport));
+			ioRenderer.get2D().beginScene(pixelCamera(iViewport));
 			open = true;
 		}
 		std::string label = marker.label;
 		if (marker.showDistance && viewer)
 			label = std::format("{}{}{}m", label, label.empty() ? "" : " ", std::lround(distance));
-		drawMarker(marker, placement, label, scale, screen.y(), static_cast<int>(static_cast<uint32_t>(entity)));
+		drawMarker(ioRenderer, marker, placement, label, scale, screen.y(),
+				   static_cast<int>(static_cast<uint32_t>(entity)));
 	}
 	if (open)
-		renderer::Renderer2D::endScene();
+		ioRenderer.get2D().endScene();
 }
 
 // Em height of a subtitle in reference pixels, before the HUD and subtitle scales.
 constexpr float g_subtitleFontSize = 28.f;
 
 // The subtitles in Play, centred at the bottom of the screen over every canvas, the newest line lowest.
-void drawSubtitles(const Scene& iScene, const math::vec2ui& iViewport) {
+void drawSubtitles(renderer::Renderer& ioRenderer, const Scene& iScene, const math::vec2ui& iViewport) {
 	const auto lines = iScene.getSubtitles().getLines();
 	if (lines.empty() || iScene.status == Scene::Status::Editing)
 		return;
@@ -745,30 +766,31 @@ void drawSubtitles(const Scene& iScene, const math::vec2ui& iViewport) {
 										 .boxSize = {screen.x() * 0.8f / scale, 0.f},
 										 .wrap = true};
 	float bottom = screen.y() * 0.06f;
-	renderer::Renderer2D::beginScene(pixelCamera(iViewport));
+	ioRenderer.get2D().beginScene(pixelCamera(iViewport));
 	for (const auto& line: std::views::reverse(lines)) {
 		const float height = font ? measureTextLayout(*font, line.text, layout).diagonal().y() : g_subtitleFontSize;
 		const float boxHeight = (height + 2.f * padding) * scale;
 		math::Transform transform;
 		transform.translation() = {screen.x() * 0.5f, bottom + boxHeight * 0.5f, 0.f};
 		transform.scale() = {scale, scale, 1.f};
-		renderer::Renderer2D::drawString({.transform = transform,
-										  .text = line.text,
-										  .font = font,
-										  .color = math::vec4{1.f, 1.f, 1.f, 1.f},
-										  .layout = layout,
-										  .entityId = -1,
-										  .outlineColor = math::vec4{0.f, 0.f, 0.f, 1.f},
-										  .outlineWidth = g_subtitleFontSize * 0.06f,
-										  .backgroundColor = math::vec4{0.f, 0.f, 0.f, settings.subtitleBackground},
-										  .backgroundPadding = padding});
+		ioRenderer.get2D().drawString({.transform = transform,
+									   .text = line.text,
+									   .font = font,
+									   .color = math::vec4{1.f, 1.f, 1.f, 1.f},
+									   .layout = layout,
+									   .entityId = -1,
+									   .outlineColor = math::vec4{0.f, 0.f, 0.f, 1.f},
+									   .outlineWidth = g_subtitleFontSize * 0.06f,
+									   .backgroundColor = math::vec4{0.f, 0.f, 0.f, settings.subtitleBackground},
+									   .backgroundPadding = padding});
 		bottom += boxHeight + padding * scale;
 	}
-	renderer::Renderer2D::endScene();
+	ioRenderer.get2D().endScene();
 }
 
 // The tooltip then the tool cursor, over every window of the scene and of its HUD.
-void drawOverlays(Scene& ioScene, Scene* iHud, const math::vec2ui& iViewport, const bool iEditorMode) {
+void drawOverlays(renderer::Renderer& ioRenderer, Scene& ioScene, Scene* iHud, const math::vec2ui& iViewport,
+				  const bool iEditorMode) {
 	const auto& state = ioScene.getUiInputState();
 	if (ioScene.status != Scene::Status::Playing || !state.hasMouse)
 		return;
@@ -784,14 +806,14 @@ void drawOverlays(Scene& ioScene, Scene* iHud, const math::vec2ui& iViewport, co
 	const bool focusFrame = state.focusVisible && state.focus != entt::null;
 	if (!tooltip && !focusFrame && cursorSurface == nullptr)
 		return;
-	renderer::Renderer2D::beginScene(pixelCamera(iViewport));
+	ioRenderer.get2D().beginScene(pixelCamera(iViewport));
 	if (focusFrame)
-		drawFocusFrame(state.focusInHud && iHud != nullptr ? *iHud : ioScene, state, iViewport);
+		drawFocusFrame(ioRenderer, state.focusInHud && iHud != nullptr ? *iHud : ioScene, state, iViewport);
 	if (tooltip)
-		drawTooltip(state.tooltipInHud && iHud != nullptr ? *iHud : ioScene, state, iViewport);
+		drawTooltip(ioRenderer, state.tooltipInHud && iHud != nullptr ? *iHud : ioScene, state, iViewport);
 	if (cursorSurface != nullptr)
-		drawToolCursor(*cursorSurface, cursor, state, iViewport);
-	renderer::Renderer2D::endScene();
+		drawToolCursor(ioRenderer, *cursorSurface, cursor, state, iViewport);
+	ioRenderer.get2D().endScene();
 }
 
 }// namespace
@@ -839,15 +861,19 @@ auto makeWidgetBox(const math::Transform& iTransform, const math::vec4& iColor, 
 void HudPass::render(Scene& ioScene, const math::vec2ui& iViewport, const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
-	drawMarkers(ioScene, iViewport, iEditorMode);
-	drawCanvases(ioScene, ioScene, iViewport, iEditorMode);
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
+	drawMarkers(ioRenderer, ioScene, iViewport, iEditorMode);
+	drawCanvases(ioRenderer, ioScene, ioScene, iViewport, iEditorMode);
 	const auto hud = ioScene.getHud();
 	Scene* const hudScene = hud && hud.get() != &ioScene ? hud.get() : nullptr;
 	if (hudScene != nullptr)
-		drawCanvases(*hudScene, ioScene, iViewport, iEditorMode);
+		drawCanvases(ioRenderer, *hudScene, ioScene, iViewport, iEditorMode);
 	if (!iEditorMode)
-		drawSubtitles(ioScene, iViewport);
-	drawOverlays(ioScene, hudScene, iViewport, iEditorMode);
+		drawSubtitles(ioRenderer, ioScene, iViewport);
+	drawOverlays(ioRenderer, ioScene, hudScene, iViewport, iEditorMode);
 }
 
 }// namespace owl::scene::ui

@@ -17,18 +17,18 @@ namespace owl::scene::component {
 
 void UiFocus::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "focusable" << YAML::Value << focusable;
-	emitter << YAML::Key << "initial" << YAML::Value << initial;
-	emitter << YAML::Key << "up" << YAML::Value << static_cast<uint64_t>(up);
-	emitter << YAML::Key << "down" << YAML::Value << static_cast<uint64_t>(down);
-	emitter << YAML::Key << "left" << YAML::Value << static_cast<uint64_t>(left);
-	emitter << YAML::Key << "right" << YAML::Value << static_cast<uint64_t>(right);
-	emitter << YAML::Key << "onFocusCallback" << YAML::Value << onFocusCallback;
-	emitter << YAML::Key << "highlightColor" << YAML::Value << highlightColor;
-	emitter << YAML::Key << "highlightThickness" << YAML::Value << highlightThickness;
-	emitter << YAML::EndMap;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "focusable" << core::yaml::Value << focusable;
+	emitter << core::yaml::Key << "initial" << core::yaml::Value << initial;
+	emitter << core::yaml::Key << "up" << core::yaml::Value << static_cast<uint64_t>(up);
+	emitter << core::yaml::Key << "down" << core::yaml::Value << static_cast<uint64_t>(down);
+	emitter << core::yaml::Key << "left" << core::yaml::Value << static_cast<uint64_t>(left);
+	emitter << core::yaml::Key << "right" << core::yaml::Value << static_cast<uint64_t>(right);
+	emitter << core::yaml::Key << "onFocusCallback" << core::yaml::Value << onFocusCallback;
+	emitter << core::yaml::Key << "highlightColor" << core::yaml::Value << highlightColor;
+	emitter << core::yaml::Key << "highlightThickness" << core::yaml::Value << highlightThickness;
+	emitter << core::yaml::EndMap;
 }
 
 void UiFocus::deserialize(const core::Serializer& iNode) {

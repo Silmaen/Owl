@@ -12,7 +12,7 @@
 
 #include "core/Core.h"
 #include "core/Environment.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "core/utils/StringUtils.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "data/assets/pack/PackReader.h"
@@ -22,7 +22,7 @@
 #include "platform/UserDirectory.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererVoxel.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "scene/HudLibrary.h"
 #include "scene/ScriptedComponents.h"
 #include "sound/SoundSystem.h"
@@ -173,9 +173,9 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 	// Create the renderer
 	{
 
-		renderer::gpu::RenderCommand::create(m_initParams.renderer);
+		mp_engineContext->setRenderer(mkUniq<renderer::Renderer>(m_initParams.renderer));
 		// check renderer creation
-		if (renderer::gpu::RenderCommand::getState() != renderer::gpu::RenderAPI::State::Created) {
+		if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Created) {
 			OWL_CORE_ERROR("Application: Cannot create the renderer.")
 			m_state = State::Error;
 			return;
@@ -188,9 +188,9 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 
 	// initialize the renderer context (no shader compilation yet)
 	{
-		renderer::Renderer::initContext();
+		getRenderer().initContext();
 		// check renderer initialization
-		if (renderer::gpu::RenderCommand::getState() != renderer::gpu::RenderAPI::State::Ready && !fallBackRenderer()) {
+		if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Ready && !fallBackRenderer()) {
 			OWL_CORE_ERROR("Application: Cannot initialize the renderer.")
 			m_state = State::Error;
 			return;
@@ -231,20 +231,19 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 	{
 		const auto requestedSound = m_initParams.isDummy ? sound::SoundAPI::Type::Null : m_initParams.sound;
 
-		sound::SoundCommand::create(requestedSound);
-		bool soundReady = sound::SoundCommand::getState() == sound::SoundAPI::State::Created;
-		if (soundReady) {
-			sound::SoundSystem::init();
-			soundReady = sound::SoundCommand::getState() == sound::SoundAPI::State::Ready;
-		}
+		const auto openSound = [this](const sound::SoundAPI::Type iType) -> bool {
+			auto audio = mkUniq<sound::SoundSystem>(iType);
+			if (audio->getApiState() != sound::SoundAPI::State::Created)
+				return false;
+			audio->init();
+			const bool ready = audio->getApiState() == sound::SoundAPI::State::Ready;
+			mp_engineContext->setSound(std::move(audio));
+			return ready;
+		};
+		bool soundReady = openSound(requestedSound);
 		if (!soundReady && requestedSound != sound::SoundAPI::Type::Null) {
 			OWL_CORE_WARN("Application: Sound backend unavailable, falling back to the Null backend (audio disabled).")
-			sound::SoundSystem::shutdown();
-
-			sound::SoundCommand::create(sound::SoundAPI::Type::Null);
-
-			sound::SoundSystem::init();
-			soundReady = sound::SoundCommand::getState() == sound::SoundAPI::State::Ready;
+			soundReady = openSound(sound::SoundAPI::Type::Null);
 		}
 		if (!soundReady) {
 			OWL_CORE_ERROR("Application: Cannot initialize the sound system.")
@@ -260,13 +259,14 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 	// Compile renderer shaders with an ImGui loading screen.
 	{
 #if OWL_WITH_GUI
-		renderer::Renderer::initShaders(
+		getRenderer().initShaders(
 				[this](const uint32_t iCurrent, const uint32_t iTotal, const std::string& iName) -> void {
 					OWL_CORE_TRACE("Application: Compiling shader {}/{}, '{}'.", iCurrent + 1, iTotal, iName)
 					// Render a loading frame if ImGui is available.
 					if (mp_imGuiLayer && mp_appWindow && !m_minimized) {
-						renderer::gpu::RenderCommand::beginFrame();
-						if (renderer::gpu::RenderCommand::getState() == renderer::gpu::RenderAPI::State::Ready) {
+						auto& device = getRenderer().getDevice();
+						device.beginFrame();
+						if (device.getState() == renderer::gpu::RenderAPI::State::Ready) {
 							mp_imGuiLayer->begin();
 							const auto* viewport = ImGui::GetMainViewport();
 							ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -283,13 +283,13 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 							ImGui::End();
 							mp_imGuiLayer->end();
 						}
-						renderer::gpu::RenderCommand::endFrame();
+						device.endFrame();
 						mp_appWindow->onUpdate();
 					}
 				},
 				m_initParams.renderers);
 #else
-		renderer::Renderer::initShaders(
+		getRenderer().initShaders(
 				[]([[maybe_unused]] const uint32_t iCurrent, [[maybe_unused]] const uint32_t iTotal,
 				   [[maybe_unused]] const std::string& iName) -> void {
 					OWL_CORE_TRACE("Application: Compiling shader {}/{}, '{}'.", iCurrent + 1, iTotal, iName)
@@ -303,7 +303,7 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 
 	// update the state here. (required for font initialization)
 	m_state = State::Running;
-	m_fontLibrary.init();
+	m_fontLibrary.init(getRenderer().getDevice());
 	// wait for all asynchronous tasks
 	m_scheduler.waitEmptyQueue();
 
@@ -312,21 +312,24 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 	OWL_CORE_DEBUG("Application: Creation done.")
 }
 
+auto Application::getRenderer() -> renderer::Renderer& { return mp_engineContext->getRenderer(); }
+
 void Application::createMainWindow() {
 	mp_appWindow = window::Window::create({
 			.winType = m_initParams.isDummy ? window::Type::Null : window::g_NativeType,
 			.title = m_initParams.name,
 			.iconPath = m_initParams.icon.empty()
 								? ""
-								: renderer::Renderer::getTextureLibrary().find(m_initParams.icon).value_or("").string(),
+								: renderer::Renderer::TextureLibrary::find(m_initParams.icon).value_or("").string(),
 			.width = m_initParams.width,
 			.height = m_initParams.height,
 			.platform = requestedWindowPlatform(m_initParams.windowPlatform),
 			.appId = m_initParams.appId,
 			.installDesktopEntry = m_initParams.installDesktopEntry,
+			.device = &getRenderer().getDevice(),
 	});
 
-	input::Input::init(mp_appWindow->getType());
+	mp_engineContext->setInput(mkUniq<input::Input>(mp_appWindow->getType(), mp_appWindow->getNativeWindow()));
 	if (m_initParams.lowLatencyPresent)
 		mp_appWindow->setLowLatencyPresent(true);
 	if (!m_initParams.vSync)
@@ -337,30 +340,29 @@ void Application::createMainWindow() {
 }
 
 auto Application::fallBackRenderer() -> bool {
-	const auto failed = renderer::gpu::RenderCommand::getApi();
+	const auto failed = getRenderer().getDevice().getApi();
 	const auto fallback = renderer::gpu::RenderAPI::getFallback(failed);
 	if (m_initParams.isDummy || !fallback.has_value())
 		return false;
-	m_rendererFallbackReason = renderer::gpu::RenderCommand::getFailureReason();
+	m_rendererFallbackReason = getRenderer().getDevice().getFailureReason();
 	if (!m_rendererFallbackReason.empty())
 		OWL_CORE_WARN("Application: {}", m_rendererFallbackReason)
 	OWL_CORE_WARN("Application: The {} renderer could not start, falling back to {}.", magic_enum::enum_name(failed),
 				  magic_enum::enum_name(*fallback))
 	OWL_CORE_WARN("Application: Set 'renderer: {}' in 'config.yml' to skip the attempt.",
 				  magic_enum::enum_name(*fallback))
-	input::Input::invalidate();
-	renderer::gpu::RenderCommand::invalidate();
+	mp_engineContext->setInput(nullptr);
 	// Closed after the new window exists: closing the last window ends GLFW, and a new glfwInit leaks X11 tables.
 	auto failedWindow = std::move(mp_appWindow);
-	renderer::gpu::RenderCommand::create(*fallback);
-	if (renderer::gpu::RenderCommand::getState() != renderer::gpu::RenderAPI::State::Created) {
+	mp_engineContext->setRenderer(mkUniq<renderer::Renderer>(*fallback));
+	if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Created) {
 		OWL_CORE_ERROR("Application: The {} fallback renderer could not be created.", magic_enum::enum_name(*fallback))
 		return false;
 	}
 	createMainWindow();
 	failedWindow.reset();
-	renderer::Renderer::initContext();
-	if (renderer::gpu::RenderCommand::getState() != renderer::gpu::RenderAPI::State::Ready) {
+	getRenderer().initContext();
+	if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Ready) {
 		OWL_CORE_ERROR("Application: The {} fallback renderer could not start either.",
 					   magic_enum::enum_name(*fallback))
 		return false;
@@ -388,24 +390,14 @@ Application::~Application() {
 
 	m_hotReload.setEnabled(false);
 	m_fontLibrary.destroy();
-	if (renderer::gpu::RenderCommand::getState() != renderer::gpu::RenderAPI::State::Error) {
+	if (mp_engineContext && getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Error) {
 		// Ensure the GPU is idle before tearing anything down.
 		if (mp_appWindow && mp_appWindow->getGraphContext() != nullptr)
 			mp_appWindow->getGraphContext()->waitIdle();
 		// 1. Release layers first — they may own GPU resources (e.g. ImGui Vulkan backend).
 		m_layerStack.clear();
-		// Its voxel meshes are GPU buffers: released while the device is still alive.
+		// 2. The context releases its GPU resources, then the renderers, then the device (it owns the renderer).
 		mp_engineContext.reset();
-
-		input::Input::invalidate();
-		// 2. Release Renderer2D / BackgroundRenderer resources (only if shaders were initialized).
-		if (renderer::Renderer::getState() == renderer::Renderer::State::Running) {
-			renderer::Renderer::shutdown();
-		} else {
-			renderer::Renderer::reset();
-		}
-
-		renderer::gpu::RenderCommand::invalidate();
 
 		OWL_CORE_DEBUG("Application: Renderer shut down.")
 		// 4. Finally tear down the window (destroys GLFW window / terminates GLFW).
@@ -415,13 +407,7 @@ Application::~Application() {
 		}
 		mp_appWindow.reset();
 	}
-	if (sound::SoundCommand::getState() != sound::SoundAPI::State::Error) {
-		sound::SoundSystem::shutdown();
-
-		sound::SoundCommand::invalidate();
-
-		OWL_CORE_DEBUG("Application: Sound system shut down.")
-	}
+	OWL_CORE_DEBUG("Application: Sound system shut down with the engine context.")
 	if (!m_initParams.isDummy) {
 		std::signal(SIGINT, SIG_DFL);
 		std::signal(SIGTERM, SIG_DFL);
@@ -458,11 +444,11 @@ auto Application::unloadAssetsFrom(const std::filesystem::path& iDirectory) -> s
 
 	if (iDirectory.empty())
 		return 0;
-	size_t count = renderer::Renderer::getTextureLibrary().removeIf(
+	size_t count = getRenderer().getTextureLibrary().removeIf(
 			[&iDirectory](const std::string&, const shared<renderer::gpu::Texture2D>& iTexture) -> bool {
 				return iTexture != nullptr && data::assets::isInDirectory(iTexture->getPath(), iDirectory);
 			});
-	count += sound::SoundSystem::getSoundLibrary().removeIf(
+	count += mp_engineContext->getSound().getSoundLibrary().removeIf(
 			[&iDirectory](const std::string&, const shared<sound::SoundData>& iSound) -> bool {
 				return iSound != nullptr && data::assets::isInDirectory(iSound->getFile(), iDirectory);
 			});
@@ -563,15 +549,15 @@ auto Application::runFrame() -> bool {
 	auto tLayers = tStart;
 	auto tGui = tStart;
 	auto tEnd = tStart;
-	const double paceWaitStart = timed ? renderer::gpu::RenderCommand::getRenderCounters().paceWaitMs : 0.0;
+	const double paceWaitStart = timed ? getRenderer().getDevice().getRenderCounters().paceWaitMs : 0.0;
 	m_stepper.update();
-	input::Input::beginFrame();
+	mp_engineContext->getInput().beginFrame();
 
 	// Graphics part.
 	if (!m_minimized) {
-		renderer::gpu::RenderCommand::beginFrame();
+		getRenderer().getDevice().beginFrame();
 		tBegin = now();
-		if (renderer::gpu::RenderCommand::getState() != renderer::gpu::RenderAPI::State::Ready) {
+		if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Ready) {
 			m_state = State::Error;
 			return false;
 		}
@@ -592,15 +578,16 @@ auto Application::runFrame() -> bool {
 #endif
 		tGui = now();
 
-		renderer::gpu::RenderCommand::endFrame();
+		getRenderer().getDevice().endFrame();
 		tEnd = now();
 	}
 
 	// sound part
 	{
 
-		sound::SoundCommand::frame(m_stepper);
-		if (sound::SoundCommand::getState() != sound::SoundAPI::State::Ready) {
+		auto& audio = mp_engineContext->getSound();
+		audio.frame(m_stepper);
+		if (audio.getApiState() != sound::SoundAPI::State::Ready) {
 			m_state = State::Error;
 			return false;
 		}
@@ -612,7 +599,7 @@ auto Application::runFrame() -> bool {
 	m_scheduler.frame(m_stepper);
 	if (timed) {
 		const auto tDone = clock::now();
-		const double paceWait = renderer::gpu::RenderCommand::getRenderCounters().paceWaitMs - paceWaitStart;
+		const double paceWait = getRenderer().getDevice().getRenderCounters().paceWaitMs - paceWaitStart;
 		m_lastFrameTimings = {.beginFrameMs = elapsedMs(tStart, tBegin),
 							  .layersMs = elapsedMs(tBegin, tLayers),
 							  .guiMs = elapsedMs(tLayers, tGui),
@@ -651,8 +638,8 @@ void Application::onEvent(event::Event& ioEvent) {
 			[this]<typename T0>(T0&& ioPh1) -> bool { return onWindowClosed(std::forward<T0>(ioPh1)); });
 	dispatcher.dispatch<event::WindowResizeEvent>(
 			[this]<typename T0>(T0&& ioPh1) -> bool { return onWindowResized(std::forward<T0>(ioPh1)); });
-	dispatcher.dispatch<event::MouseScrolledEvent>([](const event::MouseScrolledEvent& iEvent) -> bool {
-		input::Input::addWheel({iEvent.getXOff(), iEvent.getYOff()});
+	dispatcher.dispatch<event::MouseScrolledEvent>([this](const event::MouseScrolledEvent& iEvent) -> bool {
+		mp_engineContext->getInput().addWheel({iEvent.getXOff(), iEvent.getYOff()});
 		return false;
 	});
 	dispatcher.dispatch<event::GamepadConnectedEvent>([](const event::GamepadConnectedEvent& iEvent) -> bool {
@@ -691,14 +678,14 @@ auto Application::onWindowResized(const event::WindowResizeEvent& iEvent) -> boo
 		return false;
 	}
 	m_minimized = false;
-	renderer::Renderer::onWindowResized(iEvent.getWidth(), iEvent.getHeight());
+	getRenderer().onWindowResized(iEvent.getWidth(), iEvent.getHeight());
 	return false;
 }
 
 void Application::pushLayer(shared<app::layer::Layer>&& iLayer) {
 	OWL_PROFILE_FUNCTION()
 
-	if (renderer::gpu::RenderCommand::getState() == renderer::gpu::RenderAPI::State::Error)
+	if (getRenderer().getDevice().getState() == renderer::gpu::RenderAPI::State::Error)
 		return;
 	m_layerStack.pushLayer(std::move(iLayer));
 }
@@ -706,7 +693,7 @@ void Application::pushLayer(shared<app::layer::Layer>&& iLayer) {
 void Application::pushOverlay(shared<app::layer::Layer>&& iOverlay) {
 	OWL_PROFILE_FUNCTION()
 
-	if (renderer::gpu::RenderCommand::getState() == renderer::gpu::RenderAPI::State::Error)
+	if (getRenderer().getDevice().getState() == renderer::gpu::RenderAPI::State::Error)
 		return;
 	m_layerStack.pushOverlay(std::move(iOverlay));
 }
@@ -728,7 +715,8 @@ auto Application::searchAssets(const std::string& iPattern) const -> std::option
 }
 
 void AppParams::loadFromFile(const std::filesystem::path& iFile) {
-	YAML::Node data = YAML::LoadFile(iFile.string());
+	const auto dataDocument = core::YamlDocument::fromFile(iFile);
+	const auto data = dataDocument->getRoot();
 	if (const auto appConfig = data["AppConfig"]; appConfig) {
 		get(appConfig, "width", width);
 		get(appConfig, "height", height);
@@ -766,27 +754,28 @@ void AppParams::loadFromFile(const std::filesystem::path& iFile) {
 }
 
 void AppParams::saveToFile(const std::filesystem::path& iFile) const {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "AppConfig" << YAML::Value << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "AppConfig" << core::yaml::Value << core::yaml::BeginMap;
 
-	out << YAML::Key << "width" << YAML::Value << width;
-	out << YAML::Key << "height" << YAML::Value << height;
-	out << YAML::Key << "renderer" << YAML::Value << std::string(magic_enum::enum_name(renderer));
-	out << YAML::Key << "sound" << YAML::Value << std::string(magic_enum::enum_name(sound));
-	out << YAML::Key << "hasGui" << YAML::Value << hasGui;
-	out << YAML::Key << "useDebugging" << YAML::Value << useDebugging;
-	out << YAML::Key << "frameLogFrequency" << YAML::Value << frameLogFrequency;
-	out << YAML::Key << "windowPlatform" << YAML::Value << std::string(window::platformName(windowPlatform));
-	out << YAML::Key << "installDesktopEntry" << YAML::Value << installDesktopEntry;
-	out << YAML::Key << "hotReload" << YAML::Value << hotReload;
-	out << YAML::Key << "lowLatencyPresent" << YAML::Value << lowLatencyPresent;
-	out << YAML::Key << "frameRateLimit" << YAML::Value << frameRateLimit;
+	out << core::yaml::Key << "width" << core::yaml::Value << width;
+	out << core::yaml::Key << "height" << core::yaml::Value << height;
+	out << core::yaml::Key << "renderer" << core::yaml::Value << std::string(magic_enum::enum_name(renderer));
+	out << core::yaml::Key << "sound" << core::yaml::Value << std::string(magic_enum::enum_name(sound));
+	out << core::yaml::Key << "hasGui" << core::yaml::Value << hasGui;
+	out << core::yaml::Key << "useDebugging" << core::yaml::Value << useDebugging;
+	out << core::yaml::Key << "frameLogFrequency" << core::yaml::Value << frameLogFrequency;
+	out << core::yaml::Key << "windowPlatform" << core::yaml::Value
+		<< std::string(window::platformName(windowPlatform));
+	out << core::yaml::Key << "installDesktopEntry" << core::yaml::Value << installDesktopEntry;
+	out << core::yaml::Key << "hotReload" << core::yaml::Value << hotReload;
+	out << core::yaml::Key << "lowLatencyPresent" << core::yaml::Value << lowLatencyPresent;
+	out << core::yaml::Key << "frameRateLimit" << core::yaml::Value << frameRateLimit;
 
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
 	std::ofstream fileOut(iFile);
-	fileOut << out.c_str();
+	fileOut << out.str();
 	fileOut.close();
 }
 

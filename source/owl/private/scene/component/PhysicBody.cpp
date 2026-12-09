@@ -16,36 +16,37 @@
 namespace owl::scene::component {
 
 void PhysicBody::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "type" << YAML::Value << std::string(magic_enum::enum_name(body.type));
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "type" << core::yaml::Value
+							<< std::string(magic_enum::enum_name(body.type));
 	// A 2D box, the default, writes neither key.
 	if (body.dimension != SceneBody::Dimension::Plane)
-		iOut.getImpl()->emitter << YAML::Key << "dimension" << YAML::Value
+		iOut.getImpl()->emitter << core::yaml::Key << "dimension" << core::yaml::Value
 								<< std::string(magic_enum::enum_name(body.dimension));
 	if (body.shape != SceneBody::Shape::Box)
-		iOut.getImpl()->emitter << YAML::Key << "shape" << YAML::Value
+		iOut.getImpl()->emitter << core::yaml::Key << "shape" << core::yaml::Value
 								<< std::string(magic_enum::enum_name(body.shape));
-	iOut.getImpl()->emitter << YAML::Key << "fixedRotation" << YAML::Value << body.fixedRotation;
+	iOut.getImpl()->emitter << core::yaml::Key << "fixedRotation" << core::yaml::Value << body.fixedRotation;
 	// The defaults (a solid body on layer 0 meeting every layer) write no key.
 	if (body.sensor)
-		iOut.getImpl()->emitter << YAML::Key << "sensor" << YAML::Value << body.sensor;
+		iOut.getImpl()->emitter << core::yaml::Key << "sensor" << core::yaml::Value << body.sensor;
 	if (body.layer != 0)
-		iOut.getImpl()->emitter << YAML::Key << "layer" << YAML::Value << static_cast<uint32_t>(body.layer);
+		iOut.getImpl()->emitter << core::yaml::Key << "layer" << core::yaml::Value << static_cast<uint32_t>(body.layer);
 	if (body.mask != SceneBody::allLayers)
-		iOut.getImpl()->emitter << YAML::Key << "mask" << YAML::Value << static_cast<uint32_t>(body.mask);
-	iOut.getImpl()->emitter << YAML::Key << "colliderSize" << YAML::Value << body.colliderSize;
-	iOut.getImpl()->emitter << YAML::Key << "density" << YAML::Value << body.density;
-	iOut.getImpl()->emitter << YAML::Key << "restitution" << YAML::Value << body.restitution;
-	iOut.getImpl()->emitter << YAML::Key << "friction" << YAML::Value << body.friction;
+		iOut.getImpl()->emitter << core::yaml::Key << "mask" << core::yaml::Value << static_cast<uint32_t>(body.mask);
+	iOut.getImpl()->emitter << core::yaml::Key << "colliderSize" << core::yaml::Value << body.colliderSize;
+	iOut.getImpl()->emitter << core::yaml::Key << "density" << core::yaml::Value << body.density;
+	iOut.getImpl()->emitter << core::yaml::Key << "restitution" << core::yaml::Value << body.restitution;
+	iOut.getImpl()->emitter << core::yaml::Key << "friction" << core::yaml::Value << body.friction;
 	// Full gravity, fields included, writes neither key.
 	if (body.gravityScale < 1.f || body.gravityScale > 1.f)
-		iOut.getImpl()->emitter << YAML::Key << "gravityScale" << YAML::Value << body.gravityScale;
+		iOut.getImpl()->emitter << core::yaml::Key << "gravityScale" << core::yaml::Value << body.gravityScale;
 	if (!body.gravityFields)
-		iOut.getImpl()->emitter << YAML::Key << "gravityFields" << YAML::Value << body.gravityFields;
+		iOut.getImpl()->emitter << core::yaml::Key << "gravityFields" << core::yaml::Value << body.gravityFields;
 	if (body.part)
-		iOut.getImpl()->emitter << YAML::Key << "part" << YAML::Value << body.part;
-	iOut.getImpl()->emitter << YAML::EndMap;
+		iOut.getImpl()->emitter << core::yaml::Key << "part" << core::yaml::Value << body.part;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void PhysicBody::deserialize(const core::Serializer& iNode) {

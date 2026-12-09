@@ -10,6 +10,7 @@
 
 #include "../commands/NodeGraphCommands.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <gui/IconFont.h>
 #include <gui/widgets/IconButton.h>

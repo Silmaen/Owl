@@ -33,7 +33,7 @@ flowchart LR
 - An implicit last pass of the frame, in pixel space, after the renderer stack and the overlays, before the toasts and
   the screen transition (`HudPass`); it cannot be misordered, whatever the layers underneath draw, in Play
   as in the editor viewport (where a click on a widget selects it). The voxel highlight and crosshair are
-  `Scene::renderOverlays`; `RendererTag` does not route a canvas, so the `ui` layer of the templates stays empty.
+  `SceneRenderer::renderOverlays`; `RendererTag` does not route a canvas, so the `ui` layer of the templates stays empty.
 - `HudLayout` lays the canvases out once per frame (in ascending `sortOrder`,
   depth first, a parent before its children) and `UiInputSystem` hit-tests that same layout, so a click lands on the
   rectangle that was drawn; the topmost button or slider under the mouse takes it, labels and panels over it do not.

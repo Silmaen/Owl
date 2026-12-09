@@ -9,16 +9,12 @@
 #include "EditorSettings.h"
 
 #include <algorithm>
+#include <core/YamlEmitter.h>
 #include <cstdint>
 #include <fstream>
 #include <optional>
 #include <string>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 namespace owl::nest {
 
@@ -31,10 +27,10 @@ auto projectKey(const std::filesystem::path& iProjectDir) -> std::string {
 	return normal.generic_string();
 }
 
-auto readSession(const YAML::Node& iNode) -> ProjectSession {
+auto readSession(const core::YamlNode& iNode) -> ProjectSession {
 	ProjectSession session;
-	if (const auto docs = iNode["documents"]; docs && docs.IsSequence()) {
-		for (const auto& doc: docs) session.documents.push_back(doc.as<std::string>());
+	if (const auto docs = iNode["documents"]; docs && docs.isSequence()) {
+		for (const auto doc: docs) session.documents.push_back(doc.as<std::string>());
 	}
 	session.activeDocument = iNode["active"].as<std::string>("");
 	session.selectedEntity = iNode["selectedEntity"].as<uint64_t>(0);
@@ -86,11 +82,11 @@ void EditorSettings::removeRecentProject(const std::filesystem::path& iProjectDi
 
 namespace {
 
-void readStrings(const YAML::Node& iNode, std::vector<std::string>& oStrings) {
-	if (!iNode || !iNode.IsSequence())
+void readStrings(const core::YamlNode& iNode, std::vector<std::string>& oStrings) {
+	if (!iNode || !iNode.isSequence())
 		return;
 	oStrings.clear();
-	for (const auto& entry: iNode) oStrings.push_back(entry.as<std::string>());
+	for (const auto entry: iNode) oStrings.push_back(entry.as<std::string>());
 }
 
 }// namespace
@@ -99,21 +95,21 @@ namespace {
 
 // Read `iKey` into `oValue` when the file has it, else leave the default.
 template<typename T>
-void readKey(const YAML::Node& iConfig, const char* iKey, T& oValue) {
+void readKey(const core::YamlNode& iConfig, const char* iKey, T& oValue) {
 	if (iConfig[iKey])
 		oValue = iConfig[iKey].as<T>();
 }
 
 // Read `iKey` into `oValue` clamped to the range, when the file has it.
 template<typename T>
-void readClamped(const YAML::Node& iConfig, const char* iKey, T& oValue, const T iMin, const T iMax) {
+void readClamped(const core::YamlNode& iConfig, const char* iKey, T& oValue, const T iMin, const T iMax) {
 	if (iConfig[iKey])
 		oValue = std::clamp(iConfig[iKey].as<T>(), iMin, iMax);
 }
 
 // Read `iKey` into `oValue` raised to `iMin`, when the file has it.
 template<typename T>
-void readAtLeast(const YAML::Node& iConfig, const char* iKey, T& oValue, const T iMin) {
+void readAtLeast(const core::YamlNode& iConfig, const char* iKey, T& oValue, const T iMin) {
 	if (iConfig[iKey])
 		oValue = std::max(iMin, iConfig[iKey].as<T>());
 }
@@ -123,7 +119,8 @@ void readAtLeast(const YAML::Node& iConfig, const char* iKey, T& oValue, const T
 void EditorSettings::loadFromFile(const std::filesystem::path& iFile) {
 	if (!exists(iFile))
 		return;
-	YAML::Node data = YAML::LoadFile(iFile.string());
+	const auto dataDocument = core::YamlDocument::fromFile(iFile);
+	const auto data = dataDocument->getRoot();
 	if (auto config = data["EditorSettings"]; config) {
 		readKey(config, "showStats", showStats);
 		readKey(config, "showAllFiles", showAllFiles);
@@ -177,16 +174,15 @@ void EditorSettings::loadFromFile(const std::filesystem::path& iFile) {
 		readKey(config, "signAndroidKeystore", signAndroidKeystore);
 		readKey(config, "layoutPreset", layoutPreset);
 		readKey(config, "layoutVersion", layoutVersion);
-		if (const auto bindings = config["keybindings"]; bindings && bindings.IsMap()) {
+		if (const auto bindings = config["keybindings"]; bindings && bindings.isMap()) {
 			keybindingOverrides.clear();
-			for (const auto& pair: bindings)
-				keybindingOverrides[pair.first.as<std::string>()] = pair.second.as<std::string>();
+			for (const auto pair: bindings) keybindingOverrides[std::string{pair.getKey()}] = pair.as<std::string>();
 		}
 		readStrings(config["consoleHistory"], consoleHistory);
 		readStrings(config["recentProjects"], recentProjects);
-		if (const auto sessions = config["projectSessions"]; sessions && sessions.IsSequence()) {
+		if (const auto sessions = config["projectSessions"]; sessions && sessions.isSequence()) {
 			projectSessions.clear();
-			for (const auto& session: sessions) {
+			for (const auto session: sessions) {
 				if (const auto project = session["project"].as<std::string>(""); !project.empty())
 					projectSessions[project] = readSession(session);
 			}
@@ -195,93 +191,94 @@ void EditorSettings::loadFromFile(const std::filesystem::path& iFile) {
 }
 
 void EditorSettings::saveToFile(const std::filesystem::path& iFile) const {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "EditorSettings" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "showStats" << YAML::Value << showStats;
-	out << YAML::Key << "showAllFiles" << YAML::Value << showAllFiles;
-	out << YAML::Key << "logLevel" << YAML::Value << logLevel;
-	out << YAML::Key << "themePreset" << YAML::Value << themePreset;
-	out << YAML::Key << "codeEditorFontSize" << YAML::Value << codeEditorFontSize;
-	out << YAML::Key << "uiFontSize" << YAML::Value << uiFontSize;
-	out << YAML::Key << "textScalePercent" << YAML::Value << textScalePercent;
-	out << YAML::Key << "snapEnabled" << YAML::Value << snapEnabled;
-	out << YAML::Key << "snapStep" << YAML::Value << snapStep;
-	out << YAML::Key << "snapMultiplier" << YAML::Value << snapMultiplier;
-	out << YAML::Key << "snapRotationDegrees" << YAML::Value << snapRotationDegrees;
-	out << YAML::Key << "snapAutoFromTilemap" << YAML::Value << snapAutoFromTilemap;
-	out << YAML::Key << "showCameraGizmos" << YAML::Value << showCameraGizmos;
-	out << YAML::Key << "graphSnap" << YAML::Value << graphSnap;
-	out << YAML::Key << "showCameraPreview" << YAML::Value << showCameraPreview;
-	out << YAML::Key << "showFrameChip" << YAML::Value << showFrameChip;
-	out << YAML::Key << "showNetworkChip" << YAML::Value << showNetworkChip;
-	out << YAML::Key << "showGrid" << YAML::Value << showGrid;
-	out << YAML::Key << "showHud" << YAML::Value << showHud;
-	out << YAML::Key << "editorAmbient" << YAML::Value << editorAmbient;
-	out << YAML::Key << "gridOnGround" << YAML::Value << gridOnGround;
-	out << YAML::Key << "showNavGraph" << YAML::Value << showNavGraph;
-	out << YAML::Key << "showTriggerIcons" << YAML::Value << showTriggerIcons;
-	out << YAML::Key << "playControlsCollapsed" << YAML::Value << playControlsCollapsed;
-	out << YAML::Key << "gizmoWorldSpace" << YAML::Value << gizmoWorldSpace;
-	out << YAML::Key << "cameraRotatePercent" << YAML::Value << cameraRotatePercent;
-	out << YAML::Key << "cameraPanPercent" << YAML::Value << cameraPanPercent;
-	out << YAML::Key << "cameraZoomPercent" << YAML::Value << cameraZoomPercent;
-	out << YAML::Key << "cameraInvertY" << YAML::Value << cameraInvertY;
-	out << YAML::Key << "cameraDeadZone" << YAML::Value << cameraDeadZone;
-	out << YAML::Key << "cameraFlySpeed" << YAML::Value << cameraFlySpeed;
-	out << YAML::Key << "viewNavigation" << YAML::Value << std::string{panel::getName(viewNavigation)};
-	out << YAML::Key << "autosaveIntervalSeconds" << YAML::Value << autosaveIntervalSeconds;
-	out << YAML::Key << "frameRateLimit" << YAML::Value << frameRateLimit;
-	out << YAML::Key << "backgroundFrameRateLimit" << YAML::Value << backgroundFrameRateLimit;
-	out << YAML::Key << "idleWaitMs" << YAML::Value << idleWaitMs;
-	out << YAML::Key << "mcpEnabled" << YAML::Value << mcpEnabled;
-	out << YAML::Key << "mcpPort" << YAML::Value << mcpPort;
-	out << YAML::Key << "runnerServer" << YAML::Value << runnerServer;
-	out << YAML::Key << "signWindowsPfx" << YAML::Value << signWindowsPfx;
-	out << YAML::Key << "signWindowsCommand" << YAML::Value << signWindowsCommand;
-	out << YAML::Key << "signAndroidKeystore" << YAML::Value << signAndroidKeystore;
-	out << YAML::Key << "layoutPreset" << YAML::Value << layoutPreset;
-	out << YAML::Key << "layoutVersion" << YAML::Value << layoutVersion;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "EditorSettings" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "showStats" << core::yaml::Value << showStats;
+	out << core::yaml::Key << "showAllFiles" << core::yaml::Value << showAllFiles;
+	out << core::yaml::Key << "logLevel" << core::yaml::Value << logLevel;
+	out << core::yaml::Key << "themePreset" << core::yaml::Value << themePreset;
+	out << core::yaml::Key << "codeEditorFontSize" << core::yaml::Value << codeEditorFontSize;
+	out << core::yaml::Key << "uiFontSize" << core::yaml::Value << uiFontSize;
+	out << core::yaml::Key << "textScalePercent" << core::yaml::Value << textScalePercent;
+	out << core::yaml::Key << "snapEnabled" << core::yaml::Value << snapEnabled;
+	out << core::yaml::Key << "snapStep" << core::yaml::Value << snapStep;
+	out << core::yaml::Key << "snapMultiplier" << core::yaml::Value << snapMultiplier;
+	out << core::yaml::Key << "snapRotationDegrees" << core::yaml::Value << snapRotationDegrees;
+	out << core::yaml::Key << "snapAutoFromTilemap" << core::yaml::Value << snapAutoFromTilemap;
+	out << core::yaml::Key << "showCameraGizmos" << core::yaml::Value << showCameraGizmos;
+	out << core::yaml::Key << "graphSnap" << core::yaml::Value << graphSnap;
+	out << core::yaml::Key << "showCameraPreview" << core::yaml::Value << showCameraPreview;
+	out << core::yaml::Key << "showFrameChip" << core::yaml::Value << showFrameChip;
+	out << core::yaml::Key << "showNetworkChip" << core::yaml::Value << showNetworkChip;
+	out << core::yaml::Key << "showGrid" << core::yaml::Value << showGrid;
+	out << core::yaml::Key << "showHud" << core::yaml::Value << showHud;
+	out << core::yaml::Key << "editorAmbient" << core::yaml::Value << editorAmbient;
+	out << core::yaml::Key << "gridOnGround" << core::yaml::Value << gridOnGround;
+	out << core::yaml::Key << "showNavGraph" << core::yaml::Value << showNavGraph;
+	out << core::yaml::Key << "showTriggerIcons" << core::yaml::Value << showTriggerIcons;
+	out << core::yaml::Key << "playControlsCollapsed" << core::yaml::Value << playControlsCollapsed;
+	out << core::yaml::Key << "gizmoWorldSpace" << core::yaml::Value << gizmoWorldSpace;
+	out << core::yaml::Key << "cameraRotatePercent" << core::yaml::Value << cameraRotatePercent;
+	out << core::yaml::Key << "cameraPanPercent" << core::yaml::Value << cameraPanPercent;
+	out << core::yaml::Key << "cameraZoomPercent" << core::yaml::Value << cameraZoomPercent;
+	out << core::yaml::Key << "cameraInvertY" << core::yaml::Value << cameraInvertY;
+	out << core::yaml::Key << "cameraDeadZone" << core::yaml::Value << cameraDeadZone;
+	out << core::yaml::Key << "cameraFlySpeed" << core::yaml::Value << cameraFlySpeed;
+	out << core::yaml::Key << "viewNavigation" << core::yaml::Value << std::string{panel::getName(viewNavigation)};
+	out << core::yaml::Key << "autosaveIntervalSeconds" << core::yaml::Value << autosaveIntervalSeconds;
+	out << core::yaml::Key << "frameRateLimit" << core::yaml::Value << frameRateLimit;
+	out << core::yaml::Key << "backgroundFrameRateLimit" << core::yaml::Value << backgroundFrameRateLimit;
+	out << core::yaml::Key << "idleWaitMs" << core::yaml::Value << idleWaitMs;
+	out << core::yaml::Key << "mcpEnabled" << core::yaml::Value << mcpEnabled;
+	out << core::yaml::Key << "mcpPort" << core::yaml::Value << mcpPort;
+	out << core::yaml::Key << "runnerServer" << core::yaml::Value << runnerServer;
+	out << core::yaml::Key << "signWindowsPfx" << core::yaml::Value << signWindowsPfx;
+	out << core::yaml::Key << "signWindowsCommand" << core::yaml::Value << signWindowsCommand;
+	out << core::yaml::Key << "signAndroidKeystore" << core::yaml::Value << signAndroidKeystore;
+	out << core::yaml::Key << "layoutPreset" << core::yaml::Value << layoutPreset;
+	out << core::yaml::Key << "layoutVersion" << core::yaml::Value << layoutVersion;
 	if (!keybindingOverrides.empty()) {
-		out << YAML::Key << "keybindings" << YAML::Value << YAML::BeginMap;
-		for (const auto& [id, shortcut]: keybindingOverrides) out << YAML::Key << id << YAML::Value << shortcut;
-		out << YAML::EndMap;
+		out << core::yaml::Key << "keybindings" << core::yaml::Value << core::yaml::BeginMap;
+		for (const auto& [id, shortcut]: keybindingOverrides)
+			out << core::yaml::Key << id << core::yaml::Value << shortcut;
+		out << core::yaml::EndMap;
 	}
 	if (!consoleHistory.empty()) {
-		out << YAML::Key << "consoleHistory" << YAML::Value << YAML::BeginSeq;
-		for (const auto& line: consoleHistory) out << YAML::DoubleQuoted << line;
-		out << YAML::EndSeq;
+		out << core::yaml::Key << "consoleHistory" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& line: consoleHistory) out << core::yaml::DoubleQuoted << line;
+		out << core::yaml::EndSeq;
 	}
 	if (!recentProjects.empty()) {
-		out << YAML::Key << "recentProjects" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "recentProjects" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& path: recentProjects) out << path;
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
 	// Sessions of projects that left the recent list are dropped, which bounds the file.
 	if (std::ranges::any_of(recentProjects, [this](const std::string& iProject) -> bool {
 			return projectSessions.contains(iProject);
 		})) {
-		out << YAML::Key << "projectSessions" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "projectSessions" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& project: recentProjects) {
 			const auto it = projectSessions.find(project);
 			if (it == projectSessions.end())
 				continue;
-			out << YAML::BeginMap;
-			out << YAML::Key << "project" << YAML::Value << project;
-			out << YAML::Key << "documents" << YAML::Value << YAML::BeginSeq;
+			out << core::yaml::BeginMap;
+			out << core::yaml::Key << "project" << core::yaml::Value << project;
+			out << core::yaml::Key << "documents" << core::yaml::Value << core::yaml::BeginSeq;
 			for (const auto& doc: it->second.documents) out << doc;
-			out << YAML::EndSeq;
-			out << YAML::Key << "active" << YAML::Value << it->second.activeDocument;
-			out << YAML::Key << "selectedEntity" << YAML::Value << it->second.selectedEntity;
-			out << YAML::EndMap;
+			out << core::yaml::EndSeq;
+			out << core::yaml::Key << "active" << core::yaml::Value << it->second.activeDocument;
+			out << core::yaml::Key << "selectedEntity" << core::yaml::Value << it->second.selectedEntity;
+			out << core::yaml::EndMap;
 		}
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
 
 	std::ofstream fileOut(iFile);
-	fileOut << out.c_str();
+	fileOut << out.str();
 	fileOut.close();
 }
 

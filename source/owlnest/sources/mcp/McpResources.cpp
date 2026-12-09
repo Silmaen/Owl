@@ -13,7 +13,7 @@
 #include <scene/Entity.h>
 #include <scene/SceneSerializer.h>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 #include <algorithm>
 #include <cctype>
@@ -104,10 +104,11 @@ void McpResources::loadHelpIndex() {
 		return;
 	}
 	try {
-		const auto pages = YAML::LoadFile(indexFile.string())["Help"]["Pages"];
-		if (!pages || !pages.IsSequence())
+		const auto pagesDocument = core::YamlDocument::fromFile(indexFile);
+		const auto pages = pagesDocument->getRoot()["Help"]["Pages"];
+		if (!pages || !pages.isSequence())
 			return;
-		for (const auto& entry: pages) {
+		for (const auto entry: pages) {
 			HelpPage page{.id = entry["id"].as<std::string>(""),
 						  .title = entry["title"].as<std::string>(""),
 						  .path = entry["path"].as<std::string>("")};

@@ -12,6 +12,10 @@
 #include "commands/WalkAreaCommands.h"
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
+#include <app/Application.h>
+#include <app/EngineContext.h>
 #include <core/SerializerImpl.h>
 #include <renderer/Material.h>
 #include <renderer/RenderLayerFactory.h>
@@ -36,8 +40,8 @@
 #include <scene/component/UiScrollView.h>
 #include <scene/component/UiText.h>
 #include <scene/nav/NavProfile.h>
-#include <sound/SoundCommand.h>
 #include <sound/SoundCue.h>
+#include <sound/SoundSystem.h>
 
 #include <gtest/gtest.h>
 
@@ -75,7 +79,7 @@ protected:
 		return static_cast<int64_t>(static_cast<uint64_t>(iEntity.getUUID()));
 	}
 
-	[[nodiscard]] auto count() const -> size_t { return m_scene->registry.view<scene::component::Tag>().size(); }
+	[[nodiscard]] auto count() const -> size_t { return m_scene->view<scene::component::Tag>().size(); }
 
 	/// Registry under test.
 	CommandRegistry m_registry;
@@ -85,6 +89,34 @@ protected:
 	SceneUndoManager m_undo;
 };
 OWL_DIAG_POP
+
+/// A dummy application: its engine context owns the sound the editor commands drive.
+struct DummyApp {
+	DummyApp() {
+		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
+														   .frameLogFrequency = 0,
+														   .name = "commandRegistryTest",
+														   .assetsPattern = "",
+														   .icon = "",
+														   .width = 0,
+														   .height = 0,
+														   .argCount = 0,
+														   .renderer = renderer::gpu::RenderAPI::Type::Null,
+														   .hasGui = false,
+														   .useDebugging = false,
+														   .isDummy = true});
+	}
+	DummyApp(const DummyApp&) = delete;
+	auto operator=(const DummyApp&) -> DummyApp& = delete;
+	~DummyApp() {
+		app::Application::invalidate();
+		mp_app.reset();
+	}
+	/// The sound of the application.
+	[[nodiscard]] auto sound() const -> sound::SoundSystem& { return mp_app->getEngineContext().getSound(); }
+
+	shared<app::Application> mp_app;
+};
 
 }// namespace
 
@@ -222,9 +254,9 @@ struct GameHealth {
 	static auto key() -> const char* { return "GameHealth"; }
 	static auto name() -> const char* { return "Game Health"; }
 	void serialize(const core::Serializer& iOut) const {
-		iOut.getImpl()->emitter << YAML::Key << key() << YAML::Value << YAML::BeginMap;
-		iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << value;
-		iOut.getImpl()->emitter << YAML::EndMap;
+		iOut.getImpl()->emitter << core::yaml::Key << key() << core::yaml::Value << core::yaml::BeginMap;
+		iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << value;
+		iOut.getImpl()->emitter << core::yaml::EndMap;
 	}
 	void deserialize(const core::Serializer& iNode) {
 		if (const auto node = iNode.getImpl()->node["value"]; node)
@@ -605,7 +637,7 @@ TEST_F(HudCommandsTest, DeclaresTheHudCommands) {
 TEST_F(HudCommandsTest, AddWidgetCreatesTheCanvasWhenTheSceneHasNone) {
 	const auto button = addWidget("button", {{"name", std::string{"Play"}}});
 	ASSERT_TRUE(button);
-	EXPECT_EQ(m_scene->registry.view<scene::component::Canvas>().size(), 1u);
+	EXPECT_EQ(m_scene->view<scene::component::Canvas>().size(), 1u);
 	EXPECT_TRUE(button.hasComponent<scene::component::UiButton>());
 	EXPECT_TRUE(button.hasComponent<scene::component::UiText>());
 	EXPECT_EQ(button.getName(), "Play");
@@ -638,7 +670,7 @@ TEST_F(HudCommandsTest, AddWidgetUsesTheGivenParentAnchorAndOffset) {
 	EXPECT_EQ(rectOf(label).getAnchor(), scene::component::UiRect::Anchor::TopLeft);
 	EXPECT_FLOAT_EQ(rectOf(label).anchorOffset.x(), 30.f);
 	EXPECT_FLOAT_EQ(rectOf(label).size.y(), 20.f);
-	EXPECT_EQ(m_scene->registry.view<scene::component::Canvas>().size(), 1u);
+	EXPECT_EQ(m_scene->view<scene::component::Canvas>().size(), 1u);
 	EXPECT_EQ(panel.getComponent<scene::component::Hierarchy>().childrenIds.size(), 1u);
 }
 
@@ -1014,7 +1046,7 @@ TEST_F(HudCommandsTest, ExtractCanvasWritesTheHudRemovesTheCanvasAndUndoesIt) {
 	ASSERT_TRUE(done.has_value()) << done.error().message;
 	EXPECT_EQ(std::get<std::string>(done->data.at("hud")), "huds/extracted.owlhud");
 	EXPECT_EQ(m_scene->getHudPath(), std::optional<std::string>{"huds/extracted.owlhud"});
-	EXPECT_EQ(m_scene->registry.view<scene::component::Canvas>().size(), 0u);
+	EXPECT_EQ(m_scene->view<scene::component::Canvas>().size(), 0u);
 	EXPECT_FALSE(m_scene->findEntityByUUID(buttonId));
 	EXPECT_TRUE(m_scene->findEntityByUUID(otherId));
 
@@ -1023,14 +1055,14 @@ TEST_F(HudCommandsTest, ExtractCanvasWritesTheHudRemovesTheCanvasAndUndoesIt) {
 	const auto loadedButton = hud->findEntityByUUID(buttonId);
 	ASSERT_TRUE(loadedButton);
 	EXPECT_TRUE(loadedButton.hasComponent<scene::component::UiButton>());
-	EXPECT_EQ(hud->registry.view<scene::component::Canvas>().size(), 1u);
+	EXPECT_EQ(hud->view<scene::component::Canvas>().size(), 1u);
 
 	m_undo.undo(*m_scene);
-	EXPECT_EQ(m_scene->registry.view<scene::component::Canvas>().size(), 1u);
+	EXPECT_EQ(m_scene->view<scene::component::Canvas>().size(), 1u);
 	EXPECT_TRUE(m_scene->findEntityByUUID(buttonId));
 	EXPECT_EQ(m_scene->getHudPath(), std::nullopt);
 	m_undo.redo(*m_scene);
-	EXPECT_EQ(m_scene->registry.view<scene::component::Canvas>().size(), 0u);
+	EXPECT_EQ(m_scene->view<scene::component::Canvas>().size(), 0u);
 	EXPECT_EQ(m_scene->getHudPath(), std::optional<std::string>{"huds/extracted.owlhud"});
 	std::filesystem::remove_all(dir);
 }
@@ -1053,7 +1085,7 @@ TEST_F(HudCommandsTest, ExtractCanvasRefusesWhatIsNotAHudSource) {
 	ASSERT_FALSE(noAssetFolder.has_value());
 	EXPECT_EQ(noAssetFolder.error().error, CommandError::InvalidArgument);
 	EXPECT_FALSE(std::filesystem::exists(path));
-	EXPECT_EQ(m_scene->registry.view<scene::component::Canvas>().size(), 1u);
+	EXPECT_EQ(m_scene->view<scene::component::Canvas>().size(), 1u);
 }
 
 TEST_F(CommandRegistryTest, NavigationExceptionsAreUndoableCommands) {
@@ -1279,12 +1311,12 @@ TEST_F(CommandRegistryTest, CreatesAReverbZoneAndAnAdaptiveMusic) {
 }
 
 TEST_F(CommandRegistryTest, EditsTheSceneMixWithUndo) {
-	sound::SoundCommand::create(sound::SoundAPI::Type::Null);
+	const DummyApp application;
 	const auto volume = run("scene.set_mixer", {{"bus", std::string{"Music"}}, {"volume", 0.5}, {"muted", true}});
 	ASSERT_TRUE(volume) << volume.error().message;
 	EXPECT_FLOAT_EQ(m_scene->getMixSettings().getBus(sound::Bus::Music).volume, 0.5f);
 	EXPECT_TRUE(m_scene->getMixSettings().getBus(sound::Bus::Music).muted);
-	EXPECT_FLOAT_EQ(sound::SoundCommand::getMixer()->getBusVolume(sound::Bus::Music), 0.5f);
+	EXPECT_FLOAT_EQ(application.sound().getMixer()->getBusVolume(sound::Bus::Music), 0.5f);
 	EXPECT_TRUE(run("scene.set_mixer", {{"doppler_factor", 2.0}}).has_value());
 	EXPECT_FLOAT_EQ(m_scene->getMixSettings().dopplerFactor, 2.f);
 	EXPECT_FALSE(run("scene.set_mixer", {{"volume", 0.2}}).has_value());
@@ -1296,12 +1328,11 @@ TEST_F(CommandRegistryTest, EditsTheSceneMixWithUndo) {
 	EXPECT_TRUE(m_scene->getMixSettings().getBus(sound::Bus::Music).muted);
 	ASSERT_TRUE(run("edit.undo", {}));
 	EXPECT_EQ(m_scene->getMixSettings(), sound::MixSettings{});
-	EXPECT_FLOAT_EQ(sound::SoundCommand::getMixer()->getBusVolume(sound::Bus::Music), 1.f);
-	sound::SoundCommand::invalidate();
+	EXPECT_FLOAT_EQ(application.sound().getMixer()->getBusVolume(sound::Bus::Music), 1.f);
 }
 
 TEST_F(CommandRegistryTest, MergesMixEditsOfTheSameBusOnly) {
-	sound::SoundCommand::create(sound::SoundAPI::Type::Null);
+	const DummyApp application;
 	ASSERT_TRUE(run("scene.set_mixer", {{"bus", std::string{"Music"}}, {"volume", 0.5}}));
 	ASSERT_TRUE(run("scene.set_mixer", {{"bus", std::string{"Music"}}, {"volume", 0.3}}));
 	ASSERT_TRUE(run("scene.set_mixer", {{"bus", std::string{"SFX"}}, {"volume", 0.4}}));
@@ -1311,22 +1342,22 @@ TEST_F(CommandRegistryTest, MergesMixEditsOfTheSameBusOnly) {
 	ASSERT_TRUE(run("edit.undo", {}));
 	EXPECT_EQ(m_scene->getMixSettings(), sound::MixSettings{});
 	EXPECT_FALSE(m_undo.canUndo());
-	sound::SoundCommand::invalidate();
 }
 
 TEST_F(CommandRegistryTest, ChangesTheLiveMixerWithoutAnUndoEntry) {
+	const DummyApp application;
+	application.sound().shutdown();
 	EXPECT_FALSE(run("sound.set_live_bus", {{"bus", std::string{"SFX"}}, {"muted", true}}).has_value());
-	sound::SoundCommand::create(sound::SoundAPI::Type::Null);
+	application.mp_app->getEngineContext().setSound(mkUniq<sound::SoundSystem>(sound::SoundAPI::Type::Null));
 	const auto result = run("sound.set_live_bus", {{"bus", std::string{"SFX"}}, {"muted", true}, {"volume", 0.5}});
 	ASSERT_TRUE(result) << result.error().message;
-	auto* mixer = sound::SoundCommand::getMixer();
+	auto* mixer = application.sound().getMixer();
 	EXPECT_TRUE(mixer->isBusMuted(sound::Bus::SFX));
 	EXPECT_FLOAT_EQ(mixer->getBusVolume(sound::Bus::SFX), 0.5f);
 	EXPECT_FALSE(m_undo.canUndo());
 	EXPECT_TRUE(run("sound.set_live_bus", {{"bus", std::string{"Voice"}}, {"solo", true}}).has_value());
 	EXPECT_FLOAT_EQ(mixer->getBusGain(sound::Bus::Music), 0.f);
 	EXPECT_EQ(m_scene->getMixSettings(), sound::MixSettings{});
-	sound::SoundCommand::invalidate();
 }
 
 TEST_F(CommandRegistryTest, WalkAreaCommandsEditTheFloorsAndUndo) {

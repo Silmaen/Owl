@@ -15,7 +15,8 @@ User-facing reference: `doc/pages/architecture.md`, `doc/pages/voxel.md`.
 - A pack is untrusted input: `tryOpen` bounds offsets/sizes by the file size and `g_maxTocSize` /
   `g_maxEntrySize`, rejects unsafe paths (`isSafeEntryPath`), never throws; extraction goes through
   `extractPack` / `writeEntryFile` (confined, write failures reported). Fuzz target: `test/fuzz/` (`OWL_FUZZING`).
-- Format: 40-byte header (magic `OWLP`), zstd-compressed blocks, XOR-obfuscated TOC at the end.
+- Format 2: 40-byte header (magic `OWLP`), zstd-compressed blocks, XOR-obfuscated TOC at the end; each TOC entry
+  carries the XXH3-64 of its stored bytes (`hashEntryData`), checked by `readEntry`. `extractPack` is private.
 - `AssetScanner` walks scene YAML for `nam:` / `pat:` textures, fonts and teleport scene references
   (recursive).
 - `SceneSerializer::deserializeFromBuffer()` loads a scene from memory (pack or network).

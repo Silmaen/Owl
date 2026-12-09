@@ -568,8 +568,8 @@ and fire events. The engine provides 7 trigger types:
 
 | Type            | Behaviour                                                       |
 |-----------------|-----------------------------------------------------------------|
-| **Victory**     | Sets scene status to Victory (game won)                         |
-| **Death**       | Sets scene status to Death (game over)                          |
+| **Victory**     | Ends Play with the outcome `victory` (game won)                 |
+| **Death**       | Ends Play with the outcome `death` (game over)                  |
 | **Target**      | Passive position marker (no action on overlap)                  |
 | **Teleport**    | Teleports the player to a target entity, optionally cross-level |
 | **Timer**       | Fires a Lua callback after a configurable duration              |

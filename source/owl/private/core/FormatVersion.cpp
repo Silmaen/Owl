@@ -22,27 +22,25 @@ namespace {
 constexpr const char* g_versionKey = "FormatVersion";
 static_assert(std::string_view{g_versionKey} == g_FormatVersionKey);
 
-auto readVersionNode(const YAML::Node& iRoot) -> expected<uint32_t, FormatError> {
-	if (!iRoot.IsMap() || !iRoot[g_versionKey])
+auto readVersionNode(const YamlNode& iRoot) -> expected<uint32_t, FormatError> {
+	if (!iRoot.isMap() || !iRoot[g_versionKey])
 		return g_UnversionedFormat;
 	const auto node = iRoot[g_versionKey];
 	int64_t value = 0;
-	if (!node.IsScalar() || !YAML::convert<int64_t>::decode(node, value) || value < 1 ||
+	if (!node.isScalar() || !YamlRead<int64_t>::decode(node, value) || value < 1 ||
 		value > std::numeric_limits<uint32_t>::max()) {
 		OWL_CORE_ERROR("FormatVersion: Invalid '{}' value '{}'.", g_FormatVersionKey,
-					   node.IsScalar() ? node.Scalar() : std::string{"<not a scalar>"})
+					   node.isScalar() ? node.getScalar() : std::string_view{"<not a scalar>"})
 		return unexpected{FormatError::InvalidVersion};
 	}
 	return static_cast<uint32_t>(value);
 }
 
-auto runStep(const MigrationStep iStep, YAML::Node& ioRoot) -> bool {
+auto runStep(const MigrationStep iStep, const YamlRef& ioRoot) -> bool {
 	try {
 		const Serializer document;
-		document.getImpl()->document.reset(ioRoot);
-		const bool done = iStep(document);
-		ioRoot.reset(document.getImpl()->document);
-		return done;
+		document.getImpl()->document = ioRoot;
+		return iStep(document);
 	} catch (const std::exception& iEx) {
 		OWL_CORE_ERROR("FormatVersion: Migration step threw: {}.", iEx.what())
 		return false;
@@ -66,15 +64,16 @@ auto describe(const FormatError iError) -> std::string_view {
 	return "unknown error";
 }
 
-void emitFormatVersion(YAML::Emitter& ioEmitter, const DocumentFormat& iFormat) {
-	ioEmitter << YAML::Key << g_versionKey << YAML::Value << iFormat.currentVersion();
+void emitFormatVersion(core::YamlEmitter& ioEmitter, const DocumentFormat& iFormat) {
+	ioEmitter << yaml::Key << g_versionKey << yaml::Value << iFormat.currentVersion();
 }
 
 auto readFormatVersion(const Serializer& iDocument) -> expected<uint32_t, FormatError> {
-	return readVersionNode(iDocument.getImpl()->document);
+	const auto& impl = *iDocument.getImpl();
+	return readVersionNode(impl.document ? impl.document.view() : impl.node);
 }
 
-auto upgradeYamlDocument(const DocumentFormat& iFormat, YAML::Node& ioRoot, const std::string_view iSourceName)
+auto upgradeYamlDocument(const DocumentFormat& iFormat, const YamlRef& ioRoot, const std::string_view iSourceName)
 		-> expected<uint32_t, FormatError> {
 	const auto version = readVersionNode(ioRoot);
 	if (!version) {
@@ -96,7 +95,7 @@ auto upgradeYamlDocument(const DocumentFormat& iFormat, YAML::Node& ioRoot, cons
 		}
 	}
 	if (*version < current) {
-		ioRoot[g_versionKey] = current;
+		ioRoot.getOrAdd(g_versionKey).set(current);
 		OWL_CORE_INFO("FormatVersion: {} '{}' migrated from format {} to {}.", iFormat.name, iSourceName, *version,
 					  current)
 	}
@@ -110,19 +109,16 @@ auto upgradeDocument(const DocumentFormat& iFormat, const Serializer& ioDocument
 
 auto upgradeDocumentText(const DocumentFormat& iFormat, std::string& ioYaml, const std::string_view iSourceName)
 		-> expected<uint32_t, FormatError> {
-	YAML::Node root;
+	uniq<YamlDocument> document;
 	try {
-		root = YAML::Load(ioYaml);
+		document = mkUniq<YamlDocument>(ioYaml, iSourceName);
 	} catch (const std::exception& iEx) {
 		OWL_CORE_ERROR("FormatVersion: {} '{}' is not valid YAML: {}.", iFormat.name, iSourceName, iEx.what())
 		return unexpected{FormatError::InvalidVersion};
 	}
-	const auto version = upgradeYamlDocument(iFormat, root, iSourceName);
-	if (version && *version < iFormat.currentVersion()) {
-		YAML::Emitter out;
-		out << root;
-		ioYaml = out.c_str();
-	}
+	const auto version = upgradeYamlDocument(iFormat, document->getEditableRoot(), iSourceName);
+	if (version && *version < iFormat.currentVersion())
+		ioYaml = document->emit();
 	return version;
 }
 

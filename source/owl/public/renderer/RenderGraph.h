@@ -22,6 +22,10 @@
 #include <utility>
 #include <vector>
 
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::renderer {
 
 /**
@@ -38,7 +42,12 @@ namespace owl::renderer {
  */
 class OWL_API RenderGraph {
 public:
-	RenderGraph() = default;
+	/**
+	 * @brief
+	 *  Create the graph of a device.
+	 * @param[in,out] ioDevice The device the passes record on.
+	 */
+	explicit RenderGraph(gpu::RenderDevice& ioDevice);
 
 	~RenderGraph() = default;
 
@@ -406,6 +415,8 @@ private:
 	};
 	/// Work arrays of `compile`.
 	CompileScratch m_scratch;
+	/// The device the passes record on.
+	gpu::RenderDevice* mp_device = nullptr;
 };
 
 }// namespace owl::renderer

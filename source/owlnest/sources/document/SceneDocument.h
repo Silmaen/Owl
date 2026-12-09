@@ -13,6 +13,7 @@
 #include "panel/HudEditor.h"
 #include "panel/Viewport.h"
 
+#include <scene/LevelLoader.h>
 #include <scene/Replay.h>
 
 #include <chrono>
@@ -401,6 +402,9 @@ public:
 	/**
 	 * @brief
 	 *  Process any pending teleport request posted by Lua on the active scene.
+	 *
+	 * The level is read and parsed on a worker (`scene::LevelLoader`); a later call swaps it in once it is ready.
+	 * @param[in] iViewportSize Size of the viewport the new level renders into.
 	 */
 	void handleTeleportRequest(const math::vec2ui& iViewportSize);
 
@@ -532,6 +536,8 @@ private:
 	/// True for one frame after `requestStop()`; consumed by the runtime loop.
 	bool m_stopRequested = false;
 
+	/// Asynchronous load of the level a teleport asks for.
+	scene::LevelLoader m_levelLoader;
 	/// Teleport: `m_teleportVelocity` should be re-applied after the next scene load.
 	bool m_pendingTeleportVelocity = false;
 	/// Velocity in m/s to re-apply to the player after the deferred teleport.

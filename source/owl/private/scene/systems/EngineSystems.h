@@ -350,7 +350,7 @@ void updateAnimatedSprites(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
- *  Draw the end-of-game message ("Victory!" / "You loose!") once the game is won or lost (`owl.game_over`).
+ *  Draw the message of the outcome the Play session ended with (`Scene::getPlayOutcome`, `owl.game_over`).
  * @param[in,out] ioScene The scene.
  * @param[in] iContext The frame context.
  */

@@ -103,13 +103,13 @@ auto HotReload::reloadFile(const std::filesystem::path& iFile) -> Report {
 			++report.failed;
 	};
 	if (isImage(extension)) {
-		renderer::Renderer::getTextureLibrary().forEach(
+		app::Application::get().getRenderer().getTextureLibrary().forEach(
 				[&iFile, &count](const std::string&, const shared<renderer::gpu::Texture2D>& iTexture) -> void {
 					if (iTexture && !iTexture->getPath().empty() && platform::isSameFile(iTexture->getPath(), iFile))
 						count(iTexture->reloadFromFile());
 				});
 	} else if (extension == ".slang") {
-		renderer::Renderer::getShaderLibrary().forEach(
+		app::Application::get().getRenderer().getShaderLibrary().forEach(
 				[&iFile, &count](const std::string&, const shared<renderer::gpu::Shader>& iShader) -> void {
 					if (iShader && !iShader->getSourcePath().empty() &&
 						platform::isSameFile(iShader->getSourcePath(), iFile))
@@ -137,7 +137,7 @@ auto HotReload::reloadAssets(const std::vector<std::string>& iAssetPaths) -> Rep
 	if (iAssetPaths.empty())
 		return report;
 	const std::unordered_set<std::string> paths{iAssetPaths.begin(), iAssetPaths.end()};
-	renderer::Renderer::getTextureLibrary().forEach(
+	app::Application::get().getRenderer().getTextureLibrary().forEach(
 			[&paths, &report](const std::string&, const shared<renderer::gpu::Texture2D>& iTexture) -> void {
 				if (!iTexture || !paths.contains(iTexture->getName()))
 					return;

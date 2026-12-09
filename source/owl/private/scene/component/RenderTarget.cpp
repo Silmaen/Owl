@@ -20,18 +20,19 @@ namespace owl::scene::component {
 
 void RenderTarget::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// RenderTarget
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "targetName" << YAML::Value << targetName;
-	out << YAML::Key << "size" << YAML::Value << YAML::Flow << YAML::BeginSeq << size.x() << size.y() << YAML::EndSeq;
-	out << YAML::Key << "clearColor" << YAML::Value << clearColor;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// RenderTarget
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "targetName" << core::yaml::Value << targetName;
+	out << core::yaml::Key << "size" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq << size.x()
+		<< size.y() << core::yaml::EndSeq;
+	out << core::yaml::Key << "clearColor" << core::yaml::Value << clearColor;
 	if (!hiddenLayers.empty()) {
-		out << YAML::Key << "hiddenLayers" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+		out << core::yaml::Key << "hiddenLayers" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto& layer: hiddenLayers) out << layer;
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;// RenderTarget
+	out << core::yaml::EndMap;// RenderTarget
 }
 
 void RenderTarget::deserialize(const core::Serializer& iNode) {

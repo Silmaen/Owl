@@ -8,12 +8,14 @@
 
 #include "FrameBench.h"
 
+#include "AppContext.h"
 #include "FrameBenchStats.h"
+#include "core/Log.h"
 #include "session/HeadlessSession.h"
 
 #include <core/Core.h>
 #include <renderer/RendererVoxel.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <algorithm>
 #include <charconv>
@@ -271,18 +273,19 @@ void FrameBench::onEngineReady() {
 void FrameBench::start() {
 	auto& app = app::Application::get();
 	app.setFrameTimingsEnabled(true);
-	renderer::gpu::RenderCommand::setGpuTimestampsEnabled(true);
-	m_gpuTimed = renderer::gpu::RenderCommand::hasGpuTimestamps();
-	m_device = renderer::gpu::RenderCommand::getDeviceName();
+	appRenderer().getDevice().setGpuTimestampsEnabled(true);
+	m_gpuTimed = appRenderer().getDevice().hasGpuTimestamps();
+	m_device = appRenderer().getDevice().getDeviceName();
 	// The backend that runs, which differs from the requested one after a fallback (Vulkan to OpenGL).
-	m_options.backend = renderer::gpu::RenderCommand::getApi();
-	m_presentMode = renderer::gpu::RenderCommand::getPresentMode();
+	m_options.backend = appRenderer().getDevice().getApi();
+	m_presentMode = appRenderer().getDevice().getPresentMode();
 	m_windowSize = app.getWindow().getSize();
 	// A capture is compared to a reference image: mesh every voxel chunk in its frame, as a fixed frame count needs.
 	if (!m_options.capture.empty()) {
-		auto meshing = renderer::RendererVoxel::getMeshingConfig();
+		auto& voxelCache = app.getEngineContext().getVoxelMeshCache();
+		auto meshing = appRenderer().getVoxel().getMeshingConfig(voxelCache);
 		meshing.async = false;
-		renderer::RendererVoxel::setMeshingConfig(meshing);
+		appRenderer().getVoxel().setMeshingConfig(voxelCache, meshing);
 	}
 	OWL_INFO("FrameBench: '{}' on {} ({}, present {}), {} warm-up and {} measured frames.",
 			 m_options.scene.filename().string(), backendName(m_options.backend), m_device, m_presentMode,
@@ -293,7 +296,7 @@ void FrameBench::onFrameStart() {
 	const auto now = core::Timestep::clock::now();
 	if (m_calls == 0 && m_options.processStart != core::Timestep::time_point{})
 		m_startupFirstFrameMs = std::chrono::duration<double, std::milli>(now - m_options.processStart).count();
-	const auto counters = renderer::gpu::RenderCommand::getRenderCounters();
+	const auto counters = appRenderer().getDevice().getRenderCounters();
 	if (m_current.has_value()) {
 		auto& sample = m_samples[*m_current];
 		sample.cpuTotalMs = std::chrono::duration<double, std::milli>(now - m_frameStart).count();
@@ -314,7 +317,7 @@ void FrameBench::onFrameStart() {
 	const uint64_t index = m_calls++;
 	if (index >= m_options.warmup && index < static_cast<uint64_t>(m_options.warmup) + m_options.frames) {
 		FrameSample sample;
-		sample.gpuFrameId = renderer::gpu::RenderCommand::getGpuFrameId();
+		sample.gpuFrameId = appRenderer().getDevice().getGpuFrameId();
 		m_samples.push_back(sample);
 		m_current = m_samples.size() - 1;
 		return;
@@ -334,7 +337,7 @@ void FrameBench::onSceneUpdated(const scene::RuntimeTimings& iTimings) {
 }
 
 void FrameBench::collectGpuTimings() {
-	for (const auto& timing: renderer::gpu::RenderCommand::popGpuFrameTimings()) m_gpuPending[timing.frameId] = timing;
+	for (const auto& timing: appRenderer().getDevice().popGpuFrameTimings()) m_gpuPending[timing.frameId] = timing;
 	if (m_gpuPending.empty())
 		return;
 	for (auto& sample: m_samples) {
@@ -359,7 +362,7 @@ auto FrameBench::finish(const bool iInterrupted) -> int {
 		m_current.reset();
 	}
 	app::Application::get().setFrameTimingsEnabled(false);
-	renderer::gpu::RenderCommand::setGpuTimestampsEnabled(false);
+	appRenderer().getDevice().setGpuTimestampsEnabled(false);
 	// Not std::println: on MinGW its console path lives in libstdc++exp, which nothing links.
 	std::fputs(std::format("{}\n", toText()).c_str(), stdout);
 	int code = iInterrupted ? 3 : 0;

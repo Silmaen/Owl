@@ -10,7 +10,7 @@
 #include "TilemapCodec.h"
 #include "core/FormatVersionYaml.h"
 #include "core/SerializerImpl.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
 #include "platform/AtomicFile.h"
 #include "scene/TilemapAsset.h"
@@ -40,17 +40,17 @@ constexpr auto g_payloadBytesKey = "payloadBytes";
 
 // Format 1 kept one dense `tiles` string per layer: it becomes a `terrain` text plane, read once, never written.
 auto migrateDenseTilesToTerrainText(const core::Serializer& ioDocument) -> bool {
-	auto layers = ioDocument.getImpl()->document["layers"];
+	const auto layers = ioDocument.getImpl()->document["layers"];
 	if (!layers)
 		return true;
-	if (!layers.IsSequence()) {
+	if (!layers.isSequence()) {
 		OWL_CORE_WARN("TilemapAsset: Layers of a format 1 tilemap are not a sequence.")
 		return false;
 	}
-	for (auto layer: layers) {
-		if (!layer.IsMap() || !layer[g_tilesKeyV1])
+	for (const auto& layer: layers.children()) {
+		if (!layer.isMap() || !layer[g_tilesKeyV1])
 			continue;
-		layer[g_terrainTextKey] = layer[g_tilesKeyV1].as<std::string>();
+		layer.getOrAdd(g_terrainTextKey).set(layer[g_tilesKeyV1].as<std::string>());
 		layer.remove(g_tilesKeyV1);
 	}
 	return true;
@@ -63,25 +63,25 @@ constexpr std::array<core::MigrationStep, 2> g_tilemapMigrations{&migrateDenseTi
 																 &migrateHeaderToHeights};
 constexpr core::DocumentFormat g_tilemapFormat{.name = "Tilemap", .migrations = g_tilemapMigrations};
 
-void emitLayerHeader(YAML::Emitter& ioEmitter, const component::TilemapLayer& iLayer) {
-	ioEmitter << YAML::BeginMap;
-	ioEmitter << YAML::Key << "name" << YAML::Value << iLayer.name;
+void emitLayerHeader(core::YamlEmitter& ioEmitter, const component::TilemapLayer& iLayer) {
+	ioEmitter << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "name" << core::yaml::Value << iLayer.name;
 	if (!iLayer.visible)
-		ioEmitter << YAML::Key << "visible" << YAML::Value << iLayer.visible;
+		ioEmitter << core::yaml::Key << "visible" << core::yaml::Value << iLayer.visible;
 	if (iLayer.parallax.x() != 1.f || iLayer.parallax.y() != 1.f) {
-		ioEmitter << YAML::Key << "parallax" << YAML::Value << YAML::Flow << YAML::BeginSeq << iLayer.parallax.x()
-				  << iLayer.parallax.y() << YAML::EndSeq;
+		ioEmitter << core::yaml::Key << "parallax" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+				  << iLayer.parallax.x() << iLayer.parallax.y() << core::yaml::EndSeq;
 	}
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::EndMap;
 }
 
-auto readLayerHeader(const YAML::Node& iNode, const math::vec2ui& iGridSize) -> component::TilemapLayer {
+auto readLayerHeader(const core::YamlNode& iNode, const math::vec2ui& iGridSize) -> component::TilemapLayer {
 	component::TilemapLayer layer;
 	if (iNode["name"])
 		layer.name = iNode["name"].as<std::string>();
 	if (iNode["visible"])
 		layer.visible = iNode["visible"].as<bool>();
-	if (const auto px = iNode["parallax"]; px && px.IsSequence() && px.size() >= 2)
+	if (const auto px = iNode["parallax"]; px && px.isSequence() && px.size() >= 2)
 		layer.parallax = math::vec2{px[0].as<float>(), px[1].as<float>()};
 	if (const auto text = iNode[g_terrainTextKey]; text) {
 		const size_t expected = static_cast<size_t>(iGridSize.x()) * iGridSize.y();
@@ -92,7 +92,7 @@ auto readLayerHeader(const YAML::Node& iNode, const math::vec2ui& iGridSize) -> 
 	return layer;
 }
 
-auto readPayload(const YAML::Node& iRoot, const codec::TilemapFileParts& iParts, const uint32_t iVersion,
+auto readPayload(const core::YamlNode& iRoot, const codec::TilemapFileParts& iParts, const uint32_t iVersion,
 				 TilemapAsset& ioParsed) -> bool {
 	if (!iRoot[g_payloadBytesKey]) {
 		OWL_CORE_ERROR("TilemapAsset: Header has no '{}' (truncated file).", g_payloadBytesKey)
@@ -115,7 +115,7 @@ auto readPayload(const YAML::Node& iRoot, const codec::TilemapFileParts& iParts,
 	return ioParsed.setCornerHeights(std::move(heights));
 }
 
-auto parseHeader(const YAML::Node& iRoot, TilemapAsset& oParsed) -> bool {
+auto parseHeader(const core::YamlNode& iRoot, TilemapAsset& oParsed) -> bool {
 	if (iRoot["tilesetPath"])
 		oParsed.tilesetPath = data::assets::toAssetPath(iRoot["tilesetPath"].as<std::string>());
 	if (iRoot["width"])
@@ -130,39 +130,39 @@ auto parseHeader(const YAML::Node& iRoot, TilemapAsset& oParsed) -> bool {
 		return false;
 	}
 	if (const auto layerNodes = iRoot["layers"]; layerNodes) {
-		if (!layerNodes.IsSequence()) {
+		if (!layerNodes.isSequence()) {
 			OWL_CORE_ERROR("TilemapAsset: 'layers' is not a sequence.")
 			return false;
 		}
 		const math::vec2ui gridSize{oParsed.width, oParsed.height};
-		for (const auto& layerNode: layerNodes) oParsed.layers.push_back(readLayerHeader(layerNode, gridSize));
+		for (const auto layerNode: layerNodes) oParsed.layers.push_back(readLayerHeader(layerNode, gridSize));
 	}
-	if (const auto node = iRoot["generator"]; node && node.IsMap()) {
+	if (const auto node = iRoot["generator"]; node && node.isMap()) {
 		TilemapGenerator generator;
 		if (node["graph"])
 			generator.graphPath = data::assets::toAssetPath(node["graph"].as<std::string>());
 		generator.seed = node["seed"].as<uint64_t>(0);
 		generator.layer = node["layer"].as<uint32_t>(0);
-		if (const auto origin = node["origin"]; origin && origin.IsSequence() && origin.size() == 2)
+		if (const auto origin = node["origin"]; origin && origin.isSequence() && origin.size() == 2)
 			generator.origin = {origin[0].as<uint32_t>(), origin[1].as<uint32_t>()};
-		if (const auto size = node["size"]; size && size.IsSequence() && size.size() == 2)
+		if (const auto size = node["size"]; size && size.isSequence() && size.size() == 2)
 			generator.size = {size[0].as<uint32_t>(), size[1].as<uint32_t>()};
 		oParsed.generator = std::move(generator);
 	}
 	return true;
 }
 
-void emitGenerator(YAML::Emitter& ioEmitter, const TilemapGenerator& iGenerator) {
-	ioEmitter << YAML::Key << "generator" << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "graph" << YAML::Value
+void emitGenerator(core::YamlEmitter& ioEmitter, const TilemapGenerator& iGenerator) {
+	ioEmitter << core::yaml::Key << "generator" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "graph" << core::yaml::Value
 			  << data::assets::toAssetReference(iGenerator.graphPath.generic_string());
-	ioEmitter << YAML::Key << "seed" << YAML::Value << iGenerator.seed;
-	ioEmitter << YAML::Key << "layer" << YAML::Value << iGenerator.layer;
-	ioEmitter << YAML::Key << "origin" << YAML::Value << YAML::Flow << YAML::BeginSeq << iGenerator.origin.x()
-			  << iGenerator.origin.y() << YAML::EndSeq;
-	ioEmitter << YAML::Key << "size" << YAML::Value << YAML::Flow << YAML::BeginSeq << iGenerator.size.x()
-			  << iGenerator.size.y() << YAML::EndSeq;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::Key << "seed" << core::yaml::Value << iGenerator.seed;
+	ioEmitter << core::yaml::Key << "layer" << core::yaml::Value << iGenerator.layer;
+	ioEmitter << core::yaml::Key << "origin" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << iGenerator.origin.x() << iGenerator.origin.y() << core::yaml::EndSeq;
+	ioEmitter << core::yaml::Key << "size" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << iGenerator.size.x() << iGenerator.size.y() << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndMap;
 }
 
 }// namespace
@@ -456,24 +456,24 @@ auto TilemapAsset::hasSameContent(const TilemapAsset& iOther) const -> bool {
 
 auto TilemapAsset::serializeToString(const std::string_view iName) const -> std::string {
 	const auto payload = codec::encodePayload(layers, m_cornerHeights);
-	YAML::Emitter emitter;
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "Tilemap" << YAML::Value << std::string{iName};
+	core::YamlEmitter emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "Tilemap" << core::yaml::Value << std::string{iName};
 	core::emitFormatVersion(emitter, g_tilemapFormat);
 	if (!tilesetPath.empty())
-		emitter << YAML::Key << "tilesetPath" << YAML::Value
+		emitter << core::yaml::Key << "tilesetPath" << core::yaml::Value
 				<< data::assets::toAssetReference(tilesetPath.generic_string());
-	emitter << YAML::Key << "width" << YAML::Value << width;
-	emitter << YAML::Key << "height" << YAML::Value << height;
-	emitter << YAML::Key << "cellSize" << YAML::Value << cellSize;
-	emitter << YAML::Key << "layers" << YAML::Value << YAML::BeginSeq;
+	emitter << core::yaml::Key << "width" << core::yaml::Value << width;
+	emitter << core::yaml::Key << "height" << core::yaml::Value << height;
+	emitter << core::yaml::Key << "cellSize" << core::yaml::Value << cellSize;
+	emitter << core::yaml::Key << "layers" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& layer: layers) emitLayerHeader(emitter, layer);
-	emitter << YAML::EndSeq;
+	emitter << core::yaml::EndSeq;
 	if (generator)
 		emitGenerator(emitter, *generator);
-	emitter << YAML::Key << g_payloadBytesKey << YAML::Value << static_cast<uint64_t>(payload.size());
-	emitter << YAML::EndMap;
-	std::string out{emitter.c_str()};
+	emitter << core::yaml::Key << g_payloadBytesKey << core::yaml::Value << static_cast<uint64_t>(payload.size());
+	emitter << core::yaml::EndMap;
+	std::string out{emitter.str()};
 	out.append(codec::g_PayloadSeparator);
 	out.append(payload);
 	return out;
@@ -481,14 +481,15 @@ auto TilemapAsset::serializeToString(const std::string_view iName) const -> std:
 
 auto TilemapAsset::deserializeFromString(const std::string_view iText) -> bool {
 	const auto parts = codec::splitFile(iText);
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{parts.header});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{parts.header});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("TilemapAsset: Failed to parse YAML: {}.", e.what())
 		return false;
 	}
-	if (!root || !root.IsMap() || !root["Tilemap"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["Tilemap"]) {
 		OWL_CORE_WARN("TilemapAsset: Document is not a tilemap.")
 		return false;
 	}
@@ -501,7 +502,7 @@ auto TilemapAsset::deserializeFromString(const std::string_view iText) -> bool {
 	try {
 		if (!parseHeader(root, parsed))
 			return false;
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("TilemapAsset: Invalid header value: {}.", e.what())
 		return false;
 	}

@@ -8,9 +8,11 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <app/Application.h>
 #include <app/EngineContext.h>
-#include <core/external/yaml.h>
+#include <core/YamlEmitter.h>
 #include <data/assets/AssetMeta.h>
 #include <data/assets/AssetRegistry.h>
 #include <data/assets/AssetSearchPaths.h>
@@ -244,12 +246,13 @@ TEST_F(GameExporterFixture, RelocateAbsolutePaths) {
 }
 
 TEST_F(GameExporterFixture, TextureInsideAssetDirectorySerializesByName) {
-	const auto texture = renderer::gpu::Texture2D::create(m_project / "textures" / "a.png");
+	const auto texture =
+			renderer::gpu::Texture2D::create(s_app->getRenderer().getDevice(), m_project / "textures" / "a.png");
 	ASSERT_NE(texture, nullptr);
 	EXPECT_EQ(texture->getSerializeString(), "nam:textures/a.png");
 	const auto outside = m_root / "outside.png";
 	writeFile(outside, "PNG");
-	const auto other = renderer::gpu::Texture2D::create(outside);
+	const auto other = renderer::gpu::Texture2D::create(s_app->getRenderer().getDevice(), outside);
 	ASSERT_NE(other, nullptr);
 	EXPECT_EQ(other->getSerializeString(), "pat:" + outside.string());
 }
@@ -325,7 +328,8 @@ TEST_F(GameExporterFixture, ExportWritesAPlayableFolder) {
 			  std::filesystem::perms::none);
 #endif
 
-	const auto config = YAML::LoadFile((gameDir / "runner.yml").string())["RunnerConfig"];
+	const auto configDocument = core::YamlDocument::fromFile(gameDir / "runner.yml");
+	const auto config = configDocument->getRoot()["RunnerConfig"];
 	ASSERT_TRUE(config);
 	EXPECT_EQ(config["GameName"].as<std::string>(), "My Game: Deluxe");
 	EXPECT_EQ(config["FirstScene"].as<std::string>(), "scenes/level.owl");
@@ -335,7 +339,8 @@ TEST_F(GameExporterFixture, ExportWritesAPlayableFolder) {
 	EXPECT_EQ(config["WindowWidth"].as<uint32_t>(), 800u);
 	EXPECT_FLOAT_EQ(config["TickRate"].as<float>(), settings.tickRate);
 	EXPECT_EQ(config["MaxTicksPerFrame"].as<uint32_t>(), settings.maxTicksPerFrame);
-	const auto info = YAML::LoadFile((gameDir / "game_info.yml").string())["GameInfo"];
+	const auto infoDocument = core::YamlDocument::fromFile(gameDir / "game_info.yml");
+	const auto info = infoDocument->getRoot()["GameInfo"];
 	ASSERT_TRUE(info);
 	EXPECT_EQ(info["Description"].as<std::string>(), "A # tricky: description");
 
@@ -426,10 +431,11 @@ TEST_F(GameExporterFixture, ExportPacksOnlyTheEngineFilesOfTheGame) {
 		EXPECT_FALSE(hasPrefix(flatEntries, absent)) << absent;
 	EXPECT_TRUE(hasPrefix(flatEntries, "fonts/OpenSans-Regular.ttf"));
 	EXPECT_TRUE(exists(flat->gameDirectory / "logo" / "logo_owl_low.png"));
-	const auto flatConfig = YAML::LoadFile((flat->gameDirectory / "runner.yml").string())["RunnerConfig"];
+	const auto flatConfigDocument = core::YamlDocument::fromFile(flat->gameDirectory / "runner.yml");
+	const auto flatConfig = flatConfigDocument->getRoot()["RunnerConfig"];
 	EXPECT_FALSE(flatConfig["ImGui"].as<bool>());
 	EXPECT_EQ(flatConfig["Icon"].as<std::string>(), "logo/logo_owl_low.png");
-	EXPECT_TRUE(flatConfig["Renderers"].IsSequence());
+	EXPECT_TRUE(flatConfig["Renderers"].isSequence());
 	EXPECT_EQ(flatConfig["Renderers"].size(), 0u);
 
 	settings.rendererStackYaml = "- Type: Renderer2D\n  Name: world\n- Type: RendererMesh\n  Name: meshes\n";
@@ -441,7 +447,8 @@ TEST_F(GameExporterFixture, ExportPacksOnlyTheEngineFilesOfTheGame) {
 	for (const auto* present: {"shaders/renderer3D/", "shaders/mesh_culling/", "fonts/lucide.ttf"})
 		EXPECT_TRUE(hasPrefix(meshEntries, present)) << present;
 	EXPECT_FALSE(hasPrefix(meshEntries, "shaders/raycast_dda/"));
-	const auto meshConfig = YAML::LoadFile((meshes->gameDirectory / "runner.yml").string())["RunnerConfig"];
+	const auto meshConfigDocument = core::YamlDocument::fromFile(meshes->gameDirectory / "runner.yml");
+	const auto meshConfig = meshConfigDocument->getRoot()["RunnerConfig"];
 	EXPECT_TRUE(meshConfig["ImGui"].as<bool>());
 	EXPECT_EQ(meshConfig["Renderers"].as<std::vector<std::string>>(), std::vector<std::string>{"Renderer3D"});
 }
@@ -491,7 +498,8 @@ TEST_F(GameExporterFixture, ExportForAndroidWritesTheApkAssets) {
 	EXPECT_FALSE(exists(gameDir / "launch.sh"));
 	EXPECT_TRUE(exists(result->packFile));
 	EXPECT_TRUE(exists(gameDir / "runner.yml"));
-	const auto info = YAML::LoadFile((gameDir / "game_info.yml").string())["GameInfo"];
+	const auto infoDocument = core::YamlDocument::fromFile(gameDir / "game_info.yml");
+	const auto info = infoDocument->getRoot()["GameInfo"];
 	ASSERT_TRUE(info);
 	EXPECT_EQ(info["Platform"].as<std::string>(), "android-arm64");
 }
@@ -535,7 +543,8 @@ TEST_F(GameExporterFixture, ExportForAnotherDesktopTakesItsRunner) {
 	EXPECT_EQ(readFile(result->executable), "OTHER-RUNNER");
 	EXPECT_TRUE(exists(result->gameDirectory / (windows ? "OwlEngine.dll" : "libOwlEngine.so")));
 	EXPECT_EQ(exists(result->gameDirectory / "launch.sh"), !windows);
-	const auto info = YAML::LoadFile((result->gameDirectory / "game_info.yml").string())["GameInfo"];
+	const auto infoDocument = core::YamlDocument::fromFile(result->gameDirectory / "game_info.yml");
+	const auto info = infoDocument->getRoot()["GameInfo"];
 	ASSERT_TRUE(info);
 	EXPECT_EQ(info["Platform"].as<std::string>(), windows ? "windows-x64" : "linux-x64");
 }
@@ -570,13 +579,15 @@ TEST_F(GameExporterFixture, ExportForWebWritesThePage) {
 	EXPECT_FALSE(exists(gameDir / "libfake.so"));
 	EXPECT_FALSE(exists(gameDir / "launch.sh"));
 	// files.json: the game files the page fetches, not the page nor the runner.
-	const auto files = YAML::LoadFile((gameDir / "files.json").string()).as<std::vector<std::string>>();
+	const auto filesDocument = core::YamlDocument::fromFile(gameDir / "files.json");
+	const auto files = filesDocument->getRoot().as<std::vector<std::string>>();
 	EXPECT_NE(std::ranges::find(files, "runner.yml"), files.end());
 	EXPECT_NE(std::ranges::find(files, result->packFile.filename().string()), files.end());
 	EXPECT_NE(std::ranges::find(files, "logo/icon.png"), files.end());
 	for (const auto* runnerFile: {"index.html", "files.json", "OwlGameRunner.js", "OwlGameRunner.wasm"})
 		EXPECT_EQ(std::ranges::find(files, runnerFile), files.end()) << runnerFile;
-	const auto info = YAML::LoadFile((gameDir / "game_info.yml").string())["GameInfo"];
+	const auto infoDocument = core::YamlDocument::fromFile(gameDir / "game_info.yml");
+	const auto info = infoDocument->getRoot()["GameInfo"];
 	ASSERT_TRUE(info);
 	EXPECT_EQ(info["Platform"].as<std::string>(), "web-wasm32");
 }
@@ -702,7 +713,8 @@ TEST_F(GameExporterFixture, ExportPacksTheHudsAndTheirAssets) {
 	for (const auto* entry: {"huds/own.owlhud", "huds/default.owlhud", "textures/a.png", "textures/b.png"})
 		EXPECT_TRUE(reader.contains(entry)) << entry;
 	reader.close();
-	const auto config = YAML::LoadFile((result->gameDirectory / "runner.yml").string())["RunnerConfig"];
+	const auto configDocument = core::YamlDocument::fromFile(result->gameDirectory / "runner.yml");
+	const auto config = configDocument->getRoot()["RunnerConfig"];
 	EXPECT_EQ(config["DefaultHud"].as<std::string>(), "huds/default.owlhud");
 	settings.defaultHud = "huds/missing.owlhud";
 	EXPECT_EQ(GameExporter::validate(settings, assets).size(), 1u);
@@ -751,7 +763,8 @@ TEST_F(GameExporterFixture, ExportWritesItsReport) {
 #endif
 	const auto file = result->gameDirectory / g_exportReportFile;
 	ASSERT_TRUE(exists(file));
-	const auto root = YAML::LoadFile(file.string())["ExportReport"];
+	const auto rootDocument = core::YamlDocument::fromFile(file);
+	const auto root = rootDocument->getRoot()["ExportReport"];
 	ASSERT_TRUE(root);
 	EXPECT_EQ(root["Sizes"]["Total"].as<uintmax_t>(), result->sizes.getTotal());
 	EXPECT_EQ(root["Assets"]["Packed"].as<size_t>(), result->assetCount);

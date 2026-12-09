@@ -24,8 +24,10 @@ namespace owl::renderer::gpu {
 
 DrawData::~DrawData() = default;
 
-auto DrawData::create() -> shared<DrawData> {
-	const auto api = RenderCommand::getApi();
+namespace {
+
+auto makeDrawData(const RenderDevice& iDevice) -> shared<DrawData> {
+	const auto api = iDevice.getApi();
 	switch (api) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:
@@ -53,6 +55,15 @@ auto DrawData::create() -> shared<DrawData> {
 	}
 	OWL_CORE_ERROR("DrawData: Unknown render API ({}).", static_cast<int>(api))
 	return nullptr;
+}
+
+}// namespace
+
+auto DrawData::create(const RenderDevice& iDevice) -> shared<DrawData> {
+	auto data = makeDrawData(iDevice);
+	if (data)
+		data->mp_device = &iDevice;
+	return data;
 }
 
 }// namespace owl::renderer::gpu

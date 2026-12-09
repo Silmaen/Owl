@@ -8,10 +8,12 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <math/linAlgebra.h>
 #include <renderer/LocalShadows.h>
 #include <renderer/Renderer3D.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <algorithm>
 #include <array>
@@ -67,11 +69,10 @@ TEST(LocalShadows, OpenGlBudgetFitsThirtyTwoSamplers) {
 
 TEST(LocalShadows, NullBackendHasTheVulkanBudget) {
 	core::Log::init(core::Log::Level::Off);
-	gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
-	const auto budget = getLocalShadowBudget();
+	owl::renderer::Renderer renderer{gpu::RenderAPI::Type::Null};
+	const auto budget = getLocalShadowBudget(renderer.getDevice());
 	EXPECT_EQ(budget.spot, g_vulkanLocalShadowBudget.spot);
 	EXPECT_EQ(budget.point, g_vulkanLocalShadowBudget.point);
-	gpu::RenderCommand::invalidate();
 	core::Log::invalidate();
 }
 
@@ -104,7 +105,7 @@ TEST(LocalShadows, PointFaceDepthIsRebuiltFromTheAxisDistance) {
 
 TEST(LocalShadows, SpotCameraCoversTheOuterCone) {
 	core::Log::init(core::Log::Level::Off);
-	gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
+	const owl::renderer::Renderer renderer{gpu::RenderAPI::Type::Null};
 	const math::vec3 light{0.f, 3.f, 0.f};
 	const float outer = 0.5f;
 	const auto camera = computeSpotShadowCamera(light, {0.f, -2.f, 0.f}, outer, 6.f);
@@ -119,7 +120,6 @@ TEST(LocalShadows, SpotCameraCoversTheOuterCone) {
 	EXPECT_NEAR(std::min(std::abs(edge.x()), std::abs(edge.y())), 0.f, 1e-4f);
 	const auto vertical = computeSpotShadowCamera(light, {0.f, 1.f, 0.f}, 0.f, 6.f);
 	EXPECT_GT(project(vertical, {0.f, 5.f, 0.f}).z(), 0.f);
-	gpu::RenderCommand::invalidate();
 	core::Log::invalidate();
 }
 
@@ -147,31 +147,30 @@ TEST(LocalShadows, DistanceToLightRangeIsZeroInside) {
 
 TEST(LocalShadows, Renderer3DGivesEachShadowedLightItsEntry) {
 	core::Log::init(core::Log::Level::Off);
-	gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
-	gpu::RenderCommand::init();
-	Renderer3D::init();
+	owl::renderer::Renderer renderer{gpu::RenderAPI::Type::Null};
+	renderer.getDevice().init();
+	renderer.get3D().init();
 	const std::array<GpuLight, 3> lights{};
-	Renderer3D::setSceneLights(lights);
+	renderer.get3D().setSceneLights(lights);
 	LocalShadowSettings shadows;
 	shadows.spots.emplace_back().lightIndex = 2;
 	shadows.points.emplace_back().lightIndex = 0;
-	Renderer3D::setLocalShadows(shadows);
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(2), 0);
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(0), 1);
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(1), -1);
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(Renderer3D::g_maxLights), -1);
+	renderer.get3D().setLocalShadows(shadows);
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(2), 0);
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(0), 1);
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(1), -1);
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(Renderer3D::g_maxLights), -1);
 
 	LocalShadowSettings many;
 	for (uint32_t index = 0; index < g_vulkanLocalShadowBudget.spot + 4; ++index)
 		many.spots.emplace_back().lightIndex = index;
-	Renderer3D::setLocalShadows(many);
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(g_vulkanLocalShadowBudget.spot - 1),
+	renderer.get3D().setLocalShadows(many);
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(g_vulkanLocalShadowBudget.spot - 1),
 			  static_cast<int32_t>(g_vulkanLocalShadowBudget.spot - 1));
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(g_vulkanLocalShadowBudget.spot), -1);
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(g_vulkanLocalShadowBudget.spot), -1);
 
-	Renderer3D::setLocalShadows({});
-	EXPECT_EQ(Renderer3D::getLocalShadowEntry(2), -1);
-	Renderer3D::shutdown();
-	gpu::RenderCommand::invalidate();
+	renderer.get3D().setLocalShadows({});
+	EXPECT_EQ(renderer.get3D().getLocalShadowEntry(2), -1);
+	renderer.get3D().shutdown();
 	core::Log::invalidate();
 }

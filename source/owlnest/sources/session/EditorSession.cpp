@@ -7,6 +7,8 @@
  */
 
 #include "EditorSession.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <input/Input.h>
 #include <renderer/TextureDecoder.h>
@@ -58,7 +60,7 @@ void PlayDriver::start(const PlayRequest& iRequest, const core::Timestep& iTickS
 }
 
 void PlayDriver::beginFrame() const {
-	input::Input::resetInjection();
+	appInput().resetInjection();
 	injectHeldInput({.keys = m_request.keys, .mouseButtons = m_request.mouseButtons, .gamepad = m_request.gamepad});
 }
 
@@ -76,7 +78,7 @@ auto PlayDriver::endFrame(const double iFrameMs, const uint64_t iDrawCalls, cons
 }
 
 auto PlayDriver::finish(const scene::Scene* iScene, const bool iInterrupted) -> PlayReport {
-	input::Input::resetInjection();
+	appInput().resetInjection();
 	m_active = false;
 	if (iScene != nullptr) {
 		m_report.lastPhases = iScene->getLastRuntimeTimings();

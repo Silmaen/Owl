@@ -107,8 +107,8 @@ auto Scene::attachToSocket(const Entity& iEntity, const Entity& iOwner, const st
 	if (iEntity.hasComponent<component::SocketAttachment>())
 		iEntity.getComponent<component::SocketAttachment>().socket = iSocket;
 	else
-		std::ignore = registry.emplace<component::SocketAttachment>(static_cast<entt::entity>(iEntity),
-																	component::SocketAttachment{.socket = iSocket});
+		std::ignore = m_registry.emplace<component::SocketAttachment>(static_cast<entt::entity>(iEntity),
+																	  component::SocketAttachment{.socket = iSocket});
 	return true;
 }
 
@@ -117,14 +117,14 @@ auto Scene::detachFromSocket(const Entity& iEntity) -> bool {
 		OWL_CORE_WARN("Scene: The entity is attached to no socket.")
 		return false;
 	}
-	registry.remove<component::SocketAttachment>(static_cast<entt::entity>(iEntity));
+	m_registry.remove<component::SocketAttachment>(static_cast<entt::entity>(iEntity));
 	return true;
 }
 
 void Scene::updateAnimators(const float iSeconds, const bool iPreviewOnly) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = registry.view<component::Animator, component::MeshRenderer>(); const auto handle: view) {
+	for (const auto view = m_registry.view<component::Animator, component::MeshRenderer>(); const auto handle: view) {
 		auto& animator = view.get<component::Animator>(handle);
 		const auto& mesh = view.get<component::MeshRenderer>(handle).mesh;
 		if (!mesh || !mesh->isSkinned()) {
@@ -153,7 +153,7 @@ void Scene::updateAnimators(const float iSeconds, const bool iPreviewOnly) {
 void Scene::updateSocketAttachments() {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = registry.view<component::SocketAttachment, component::Hierarchy, component::Transform>();
+	for (const auto view = m_registry.view<component::SocketAttachment, component::Hierarchy, component::Transform>();
 		 const auto handle: view) {
 		const auto parentId = view.get<component::Hierarchy>(handle).parentId;
 		if (parentId == core::UUID{0})

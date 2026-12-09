@@ -13,6 +13,7 @@
 
 #include "input/ActionFrame.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/Hierarchy.h"
 #include "scene/component/ShipController.h"
@@ -188,13 +189,13 @@ void accelerate(component::ShipController& ioShip, const Basis& iBasis, const in
 }
 
 auto isRoot(const Scene& iScene, const entt::entity iHandle) -> bool {
-	const auto* hierarchy = iScene.registry.try_get<component::Hierarchy>(iHandle);
+	const auto* hierarchy = scene::RegistryAccess::get(iScene).try_get<component::Hierarchy>(iHandle);
 	return hierarchy == nullptr || hierarchy->parentId == core::UUID{0};
 }
 
 // A root with a world position moves in double: the float translation is placed again from it, never accumulated.
 void move(Scene& ioScene, const entt::entity iHandle, math::vec3& ioLocal, const math::vec3& iDelta) {
-	auto* world = ioScene.registry.try_get<component::WorldPosition>(iHandle);
+	auto* world = scene::RegistryAccess::get(ioScene).try_get<component::WorldPosition>(iHandle);
 	if (world == nullptr || !isRoot(ioScene, iHandle)) {
 		ioLocal += iDelta;
 		return;
@@ -220,7 +221,7 @@ void updateShips(Scene& ioScene, const SystemContext& iContext) {
 	const float dt = iContext.timeStep.getSeconds();
 	if (dt <= 0.f)
 		return;
-	const auto view = ioScene.registry.view<component::Transform, component::ShipController>();
+	const auto view = ioScene.view<component::Transform, component::ShipController>();
 	if (view.begin() == view.end())
 		return;
 	const bool cursorCaptured = ioScene.isCursorCaptured();

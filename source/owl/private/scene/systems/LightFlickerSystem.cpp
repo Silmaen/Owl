@@ -171,8 +171,7 @@ void updateLightFlickers(Scene& ioScene, [[maybe_unused]] const SystemContext& i
 
 	const double seconds = ioScene.getRuntimeSeconds();
 	std::vector<Entity> followers;
-	for (const auto view = ioScene.registry.view<component::LightFlicker, component::Transform>();
-		 const auto handle: view) {
+	for (const auto view = ioScene.view<component::LightFlicker, component::Transform>(); const auto handle: view) {
 		const Entity entity{handle, &ioScene};
 		auto& flicker = view.get<component::LightFlicker>(handle);
 		if (!flicker.enabled)

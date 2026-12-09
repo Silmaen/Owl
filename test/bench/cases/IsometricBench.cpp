@@ -11,6 +11,7 @@
 #include <math/Transform.h>
 #include <math/vectors.h>
 #include <renderer/IsometricObjects.h>
+#include <renderer/Renderer.h>
 #include <renderer/RendererIsometric.h>
 #include <renderer/gpu/Texture.h>
 #include <scene/TilemapAsset.h>
@@ -32,7 +33,6 @@ namespace owl::bench {
 namespace {
 
 using renderer::IsometricSprite;
-using renderer::RendererIsometric;
 
 auto makeTileset() -> shared<scene::Tileset> {
 	auto tileset = mkShared<scene::Tileset>();
@@ -43,6 +43,7 @@ auto makeTileset() -> shared<scene::Tileset> {
 	tileset->tileHeight = 48;
 	tileset->tiles.resize(tileset->tileCount());
 	tileset->texture = renderer::gpu::Texture2D::create(
+			engineRenderer().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {256, 192}, .format = renderer::gpu::ImageFormat::Rgba8});
 	return tileset;
 }
@@ -90,17 +91,17 @@ void runFrame(Runner& ioRunner, const std::string& iName, const scene::TilemapAs
 			  const renderer::IsometricCamera& iCamera, const shared<renderer::gpu::Texture2D>& iTexture,
 			  const std::vector<IsometricSprite>& iVehicles) {
 	const auto frame = [&]() -> void {
-		RendererIsometric::beginScene(iCamera);
-		RendererIsometric::drawTilemap(iMap, math::Transform{}, 0);
-		RendererIsometric::drawSprites(iTexture, iVehicles);
-		RendererIsometric::endScene();
+		engineRenderer().getIsometric().beginScene(iCamera);
+		engineRenderer().getIsometric().drawTilemap(iMap, math::Transform{}, 0);
+		engineRenderer().getIsometric().drawSprites(iTexture, iVehicles);
+		engineRenderer().getIsometric().endScene();
 	};
 	ioRunner.measure(iName, 1, frame);
 	if (!ioRunner.wants(iName))
 		return;
-	RendererIsometric::resetStats();
+	engineRenderer().getIsometric().resetStats();
 	frame();
-	const auto stats = RendererIsometric::getStatistics();
+	const auto stats = engineRenderer().getIsometric().getStatistics();
 	ioRunner.metric(iName + "_cells", stats.opaqueCount, "tiles drawn (one frame)");
 	ioRunner.metric(iName + "_sprites", stats.spriteCount, "sprites drawn (one frame)");
 	ioRunner.metric(iName + "_sprites_culled", stats.culledSpriteCount, "sprites outside the view (one frame)");
@@ -114,6 +115,7 @@ void runFrames(Runner& ioRunner) {
 	constexpr float centre = static_cast<float>(size) * 0.5f;
 	const auto map = makeHills(size);
 	const auto texture = renderer::gpu::Texture2D::create(
+			engineRenderer().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 	const std::vector<IsometricSprite> none;
 	runFrame(ioRunner, "iso/frame/512x512_1080p_zoom1", map, makeCamera(0, centre), texture, none);
@@ -136,25 +138,27 @@ void runObjects(Runner& ioRunner) {
 		return;
 	renderer::IsometricObjectSet set = std::move(*parsed);
 	set.setTexture(renderer::gpu::Texture2D::create(
+			engineRenderer().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {256, 128}, .format = renderer::gpu::ImageFormat::Rgba8}));
 	const auto camera = makeCamera(0, 0.f);
 	static constexpr uint32_t count = 1000;
 	const auto* object = set.find("wide");
 	const auto frame = [&]() -> void {
-		RendererIsometric::beginScene(camera);
+		engineRenderer().getIsometric().beginScene(camera);
 		for (uint32_t i = 0; i < count; ++i) {
 			const float x = static_cast<float>(i % 40) * 1.5f - 20.f;
 			const float y = static_cast<float>(i / 40) * 1.5f - 20.f;
-			RendererIsometric::drawObject(set, *object, {x, y, 0.f}, {1.f, 1.f, 1.f, 1.f}, static_cast<int>(i));
+			engineRenderer().getIsometric().drawObject(set, *object, {x, y, 0.f}, {1.f, 1.f, 1.f, 1.f},
+													   static_cast<int>(i));
 		}
-		RendererIsometric::endScene();
+		engineRenderer().getIsometric().endScene();
 	};
 	ioRunner.measure("iso/objects/1000_buildings_3_slices", count, frame);
 	if (!ioRunner.wants("iso/objects/1000_buildings_3_slices"))
 		return;
-	RendererIsometric::resetStats();
+	engineRenderer().getIsometric().resetStats();
 	frame();
-	const auto stats = RendererIsometric::getStatistics();
+	const auto stats = engineRenderer().getIsometric().getStatistics();
 	ioRunner.metric("iso/objects/1000_buildings_3_slices_sprites", stats.spriteCount, "slices drawn (one frame)");
 	ioRunner.metric("iso/objects/1000_buildings_3_slices_draw_calls", stats.drawCallCount, "draw calls (one frame)");
 }

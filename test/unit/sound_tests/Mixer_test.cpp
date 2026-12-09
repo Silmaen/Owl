@@ -12,8 +12,8 @@
 #include <sound/AudioEffects.h>
 #include <sound/Bus.h>
 #include <sound/Mixer.h>
-#include <sound/SoundCommand.h>
 #include <sound/SoundCue.h>
+#include <sound/SoundSystem.h>
 #include <sound/null/SoundAPI.h>
 
 #include <array>
@@ -275,24 +275,24 @@ TEST_F(MixerTest, AdaptiveMusicSwitchesStates) {
 	EXPECT_FALSE(player.start(AdaptiveMusic{}, "", m_mixer, play));
 }
 
-TEST(SoundCommandMixer, RoutesPlayAndVolumeThroughTheMixer) {
+TEST(SoundSystemMixer, RoutesPlayAndVolumeThroughTheMixer) {
 	core::Log::init(core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundCommand::init();
-	auto* mixer = SoundCommand::getMixer();
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
+	auto* mixer = sound.getMixer();
 	ASSERT_NE(mixer, nullptr);
-	const auto handle = SoundCommand::play(nullptr, PlayParams{.volume = 0.5f, .loop = true, .bus = Bus::Ambient});
+	const auto handle = sound.play(nullptr, PlayParams{.volume = 0.5f, .loop = true, .bus = Bus::Ambient});
 	mixer->setBusVolume(Bus::Ambient, 0.5f);
-	SoundCommand::setVolume(handle, 1.f);
+	sound.setVolume(handle, 1.f);
 	EXPECT_FLOAT_EQ(mixer->getSourceGain(handle).value_or(0.f), 0.5f);
-	SoundCommand::setFilter(handle, {.gainHigh = 0.3f});
-	SoundCommand::setListenerVelocity({1.f, 0.f, 0.f});
-	SoundCommand::frame(core::Timestep{});
+	sound.setFilter(handle, {.gainHigh = 0.3f});
+	sound.setListenerVelocity({1.f, 0.f, 0.f});
+	sound.frame(core::Timestep{});
 	EXPECT_EQ(mixer->getSourceCount(), 1u);
-	SoundCommand::stopAll();
+	sound.stopAll();
 	EXPECT_EQ(mixer->getSourceCount(), 0u);
-	SoundCommand::invalidate();
-	EXPECT_EQ(SoundCommand::getMixer(), nullptr);
+	sound.shutdown();
+	EXPECT_EQ(sound.getMixer(), nullptr);
 	core::Log::invalidate();
 }
 

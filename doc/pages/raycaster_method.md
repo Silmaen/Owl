@@ -24,11 +24,11 @@ flowchart LR
 ```
 
 Everything happens on the **CPU**. Each draw is emitted through the existing
-`Renderer2D` static facade — the raycaster does not own its own GPU pipeline.
+`Renderer2D` of the `Renderer` (`get2D()`) — the raycaster does not own its own GPU pipeline.
 
 ## Lifecycle of one frame
 
-1. `Scene::renderWithStack` iterates the active stack. For the raycast layer:
+1. `SceneRenderer::renderWithStack` iterates the active stack. For the raycast layer:
 2. `RendererRaycastLayer::onBeginFrame(camera)`:
     - Calls `Renderer2D::resetStats()` and
       `Renderer2D::beginScene(orthoCam)` where `orthoCam = CameraOrtho(0,

@@ -8,7 +8,9 @@
 
 #include "FontDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <data/fonts/FontLibrary.h>
@@ -23,7 +25,7 @@
 #include <imgui_stdlib.h>
 #include <renderer/CameraOrtho.h>
 #include <renderer/Renderer2D.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/gpu/Texture.h>
 
 OWL_DIAG_PUSH
@@ -281,7 +283,7 @@ auto FontDocument::viewedFont() -> shared<data::fonts::Font> {
 	if (auto library = loadedFont(); library != nullptr)
 		return library;
 	if (m_ownFont == nullptr && !m_ownFontFailed && !m_path.empty()) {
-		m_ownFont = mkShared<data::fonts::Font>(m_path, false, m_savedSettings);
+		m_ownFont = mkShared<data::fonts::Font>(appRenderer().getDevice(), m_path, false, m_savedSettings);
 		m_ownFontFailed = m_ownFont->getAtlasTexture() == nullptr;
 		if (m_ownFontFailed)
 			m_ownFont.reset();
@@ -295,23 +297,23 @@ void FontDocument::renderSamples(const shared<data::fonts::Font>& iFont) {
 	if (m_sampleFramebuffer == nullptr) {
 		// Same attachments as the viewport: the 2D pipelines are built for them.
 		m_sampleFramebuffer = renderer::gpu::Framebuffer::create(
-				{.size = m_sampleSize,
-				 .attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
-								 {.format = Format::RedInteger, .tiling = Tiling::Optimal},
-								 {.format = Format::Depth32F, .tiling = Tiling::Optimal}},
-				 .samples = 1,
-				 .swapChainTarget = false,
-				 .debugName = "fontSamples"});
+				appRenderer().getDevice(), {.size = m_sampleSize,
+											.attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
+															{.format = Format::RedInteger, .tiling = Tiling::Optimal},
+															{.format = Format::Depth32F, .tiling = Tiling::Optimal}},
+											.samples = 1,
+											.swapChainTarget = false,
+											.debugName = "fontSamples"});
 	} else if (m_sampleFramebuffer->getSpecification().size != m_sampleSize) {
 		m_sampleFramebuffer->resize(m_sampleSize);
 	}
 	const auto width = static_cast<float>(m_sampleSize.x());
 	const auto height = static_cast<float>(m_sampleSize.y());
 	m_sampleFramebuffer->bind();
-	renderer::gpu::RenderCommand::setClearColor({0.12f, 0.12f, 0.14f, 1.f});
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor({0.12f, 0.12f, 0.14f, 1.f});
+	appRenderer().getDevice().clear();
 	m_sampleFramebuffer->clearAttachment(1, -1);
-	renderer::Renderer2D::beginScene(renderer::CameraOrtho{0.f, width, 0.f, height});
+	appRenderer().get2D().beginScene(renderer::CameraOrtho{0.f, width, 0.f, height});
 	for (const auto& row:
 		 viewer::layoutSampleRows(g_sampleSizes, iFont->getScaledLineHeight(), g_sampleMargin, g_sampleGap)) {
 		renderer::StringData data;
@@ -331,9 +333,9 @@ void FontDocument::renderSamples(const shared<data::fonts::Font>& iFont) {
 			data.backgroundColor = {0.2f, 0.3f, 0.55f, 1.f};
 			data.backgroundPadding = row.fontSize * g_sampleMargin * 0.8f;
 		}
-		renderer::Renderer2D::drawString(data);
+		appRenderer().get2D().drawString(data);
 	}
-	renderer::Renderer2D::endScene();
+	appRenderer().get2D().endScene();
 	m_sampleFramebuffer->unbind();
 }
 

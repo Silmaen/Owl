@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/Log.h"
 #include "data/animation/SkeletalClip.h"
 #include "data/animation/Skeleton.h"
 #include "data/geometry/StaticMesh.h"

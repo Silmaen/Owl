@@ -17,18 +17,18 @@ namespace owl::scene::component {
 
 void UiScrollView::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "vertical" << YAML::Value << vertical;
-	emitter << YAML::Key << "horizontal" << YAML::Value << horizontal;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "vertical" << core::yaml::Value << vertical;
+	emitter << core::yaml::Key << "horizontal" << core::yaml::Value << horizontal;
 	emitVec2(emitter, "contentSize", contentSize);
 	emitVec2(emitter, "scrollOffset", scrollOffset);
-	emitter << YAML::Key << "wheelStep" << YAML::Value << wheelStep;
-	emitter << YAML::Key << "showScrollBar" << YAML::Value << showScrollBar;
-	emitter << YAML::Key << "scrollBarWidth" << YAML::Value << scrollBarWidth;
-	emitter << YAML::Key << "trackColor" << YAML::Value << trackColor;
-	emitter << YAML::Key << "thumbColor" << YAML::Value << thumbColor;
-	emitter << YAML::EndMap;
+	emitter << core::yaml::Key << "wheelStep" << core::yaml::Value << wheelStep;
+	emitter << core::yaml::Key << "showScrollBar" << core::yaml::Value << showScrollBar;
+	emitter << core::yaml::Key << "scrollBarWidth" << core::yaml::Value << scrollBarWidth;
+	emitter << core::yaml::Key << "trackColor" << core::yaml::Value << trackColor;
+	emitter << core::yaml::Key << "thumbColor" << core::yaml::Value << thumbColor;
+	emitter << core::yaml::EndMap;
 }
 
 void UiScrollView::deserialize(const core::Serializer& iNode) {

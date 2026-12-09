@@ -8,6 +8,7 @@
 #include "testHelper.h"
 
 #include "renderer/TextureDecoder.h"
+#include <core/Log.h>
 
 #include <cstddef>
 #include <cstdint>

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "AppContext.h"
 #include "EditorLayer.h"
 #include "Viewport.h"
 #include "document/SceneDocument.h"
@@ -30,7 +31,7 @@ auto toWorld(const math::mat4& iWorld, const math::vec3& iPoint, const float iW)
 void drawCross(const math::vec3& iCenter, const float iSize, const math::vec4& iColor, const int iEntityId) {
 	for (const auto& offset:
 		 std::array{math::vec3{iSize, 0.f, 0.f}, math::vec3{0.f, iSize, 0.f}, math::vec3{0.f, 0.f, iSize}})
-		renderer::Renderer2D::drawLine(
+		appRenderer().get2D().drawLine(
 				{.point1 = iCenter - offset, .point2 = iCenter + offset, .color = iColor, .entityId = iEntityId});
 }
 
@@ -60,14 +61,14 @@ void Viewport::renderJointOverlay(const shared<scene::Scene>& iScene) const {
 																		 : math::vec3{0.f, 0.f, 0.f},
 						 1.f);
 	}
-	renderer::Renderer2D::drawLine({.point1 = anchor, .point2 = target, .color = linkColor, .entityId = id});
+	appRenderer().get2D().drawLine({.point1 = anchor, .point2 = target, .color = linkColor, .entityId = id});
 	drawCross(target, size * 0.6f, linkColor, id);
 	if (joint.type != scene::SceneJoint::Type::Hinge && joint.type != scene::SceneJoint::Type::Slider)
 		return;
 	math::vec3 axis = toWorld(world, joint.axis, 0.f);
 	if (const float length = std::sqrt(axis * axis); length > 0.f)
 		axis = axis * (size * 4.f / length);
-	renderer::Renderer2D::drawLine(
+	appRenderer().get2D().drawLine(
 			{.point1 = anchor - axis, .point2 = anchor + axis, .color = axisColor, .entityId = id});
 }
 

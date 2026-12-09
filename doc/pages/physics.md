@@ -300,10 +300,11 @@ save refuses them.
 #include <physics/PhysicCommand.h>
 
 void MyScript::onUpdate(const owl::core::Timestep& iTimeStep) {
-    if (owl::input::Input::isKeyPressed(owl::input::key::Right)) {
+    // `input`: the owl::input::Input instance of the engine context (EngineContext::getInput)
+    if (input.isKeyPressed(owl::input::key::Right)) {
         owl::physics::PhysicCommand::impulse(entity, {0.5f, 0.0f});
     }
-    if (owl::input::Input::isKeyPressed(owl::input::key::Up)) {
+    if (input.isKeyPressed(owl::input::key::Up)) {
         const auto vel = owl::physics::PhysicCommand::getVelocity(entity);
         if (std::abs(vel.y()) < 0.001f) {
             owl::physics::PhysicCommand::impulse(entity, {0.0f, 1.0f});
@@ -521,12 +522,12 @@ A jump applies only when the vertical velocity is near zero (on the ground); `Pl
 Triggers react when the primary player overlaps them: after the physics step (`owl.triggers`, phase
 `PostPhysics`) the scene intersects the axis-aligned boxes of each `Trigger` and of the player.
 
-| Trigger Type | Effect                                                   |
-|--------------|----------------------------------------------------------|
-| `Victory`    | Sets scene status to `Victory`, displays win screen      |
-| `Death`      | Sets scene status to `Death`, displays loss screen       |
-| `Teleport`   | Queues a level load (optionally cross-level) to a target |
-| `Target`     | Passive position marker, no action on collision          |
+| Trigger Type | Effect                                                    |
+|--------------|-----------------------------------------------------------|
+| `Victory`    | Ends Play with the outcome `victory`, displays win screen |
+| `Death`      | Ends Play with the outcome `death`, displays loss screen  |
+| `Teleport`   | Queues a level load (optionally cross-level) to a target  |
+| `Target`     | Passive position marker, no action on collision           |
 
 A teleport keeps the player's velocity ([Teleport System](scene.md#teleport-system)); the other types and the Lua
 callbacks are in [Lua Scripting](scripting.md).

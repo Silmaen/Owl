@@ -12,7 +12,7 @@
 
 #include "app/Application.h"
 #include "app/EngineContext.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetRegistry.h"
 #include "data/assets/cook/CookCache.h"
 #include "data/assets/pack/ExecutableIcon.h"
@@ -31,6 +31,7 @@
 #include "renderer/RendererSet.h"
 #include "renderer/gpu/Shader.h"
 #if OWL_WITH_RENDER
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/utils/shaderFileUtils.h"
 #endif
 
@@ -186,8 +187,9 @@ auto hasEnvironment(const AssetReference& iRef) -> bool {
 	if (iRef.assetType != AssetType::Scene)
 		return false;
 	try {
-		const auto entities = YAML::LoadFile(iRef.diskPath.string())["Entities"];
-		return entities && std::ranges::any_of(entities, [](const YAML::Node& iEntity) -> bool {
+		const auto document = core::YamlDocument::fromFile(iRef.diskPath);
+		const auto entities = document->getRoot()["Entities"];
+		return entities && std::ranges::any_of(entities, [](const core::YamlNode& iEntity) -> bool {
 				   return static_cast<bool>(iEntity["Environment"]);
 			   });
 	} catch (...) {
@@ -456,8 +458,10 @@ auto shaderTargetNamesOf([[maybe_unused]] const ExportTarget iTarget) -> std::ve
 // Bakes the MSDF atlas of the scene and HUD fonts into the pack, so that the game does not build it at start.
 auto bakeFontAtlases(const std::vector<AssetReference>& iTextFonts, PackWriter& ioWriter) -> size_t {
 	size_t baked = 0;
+	// The atlas is baked on the CPU: a Null device holds the texture the font makes of it.
+	const renderer::gpu::RenderDevice bakeDevice;
 	for (const auto& ref: iTextFonts) {
-		const fonts::Font font{ref.diskPath, false, fonts::FontSettings::loadForFont(ref.diskPath)};
+		const fonts::Font font{bakeDevice, ref.diskPath, false, fonts::FontSettings::loadForFont(ref.diskPath)};
 		const auto& atlas = font.getAtlasCacheFile();
 		if (std::error_code ec; atlas.empty() || !std::filesystem::is_regular_file(atlas, ec)) {
 			OWL_CORE_WARN("GameExporter: No atlas for font '{}', the game generates it at start.", ref.packPath)
@@ -554,64 +558,66 @@ void writeWebFileList(const std::filesystem::path& iGameDir) {
 void writeRunnerConfig(const ExportSettings& iSettings, const std::filesystem::path& iGameDir,
 					   const std::string& iFirstScene, const std::string& iPackFile, const std::string& iIcon,
 					   const std::string& iGamepadMappings, const std::vector<std::string>& iRenderers) {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "RunnerConfig" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "FirstScene" << YAML::Value << iFirstScene;
-	out << YAML::Key << "PackFile" << YAML::Value << iPackFile;
-	out << YAML::Key << "GameName" << YAML::Value << iSettings.gameName;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "RunnerConfig" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "FirstScene" << core::yaml::Value << iFirstScene;
+	out << core::yaml::Key << "PackFile" << core::yaml::Value << iPackFile;
+	out << core::yaml::Key << "GameName" << core::yaml::Value << iSettings.gameName;
 	if (!iSettings.version.empty())
-		out << YAML::Key << "Version" << YAML::Value << iSettings.version;
+		out << core::yaml::Key << "Version" << core::yaml::Value << iSettings.version;
 	if (!iSettings.author.empty())
-		out << YAML::Key << "Author" << YAML::Value << iSettings.author;
+		out << core::yaml::Key << "Author" << core::yaml::Value << iSettings.author;
 	if (!iIcon.empty())
-		out << YAML::Key << "Icon" << YAML::Value << iIcon;
+		out << core::yaml::Key << "Icon" << core::yaml::Value << iIcon;
 	if (!iGamepadMappings.empty())
-		out << YAML::Key << "GamepadMappings" << YAML::Value << iGamepadMappings;
-	out << YAML::Key << "WindowWidth" << YAML::Value << iSettings.windowSize.x();
-	out << YAML::Key << "WindowHeight" << YAML::Value << iSettings.windowSize.y();
-	out << YAML::Key << "Fullscreen" << YAML::Value << iSettings.fullscreen;
-	out << YAML::Key << "Resizable" << YAML::Value << iSettings.resizable;
+		out << core::yaml::Key << "GamepadMappings" << core::yaml::Value << iGamepadMappings;
+	out << core::yaml::Key << "WindowWidth" << core::yaml::Value << iSettings.windowSize.x();
+	out << core::yaml::Key << "WindowHeight" << core::yaml::Value << iSettings.windowSize.y();
+	out << core::yaml::Key << "Fullscreen" << core::yaml::Value << iSettings.fullscreen;
+	out << core::yaml::Key << "Resizable" << core::yaml::Value << iSettings.resizable;
 	if (!iSettings.defaultHud.empty())
-		out << YAML::Key << "DefaultHud" << YAML::Value << iSettings.defaultHud;
+		out << core::yaml::Key << "DefaultHud" << core::yaml::Value << iSettings.defaultHud;
 	if (!iSettings.defaultHudTheme.empty())
-		out << YAML::Key << "DefaultHudTheme" << YAML::Value << iSettings.defaultHudTheme;
+		out << core::yaml::Key << "DefaultHudTheme" << core::yaml::Value << iSettings.defaultHudTheme;
 	if (!iSettings.modScreen.empty())
-		out << YAML::Key << "ModScreen" << YAML::Value << iSettings.modScreen;
-	out << YAML::Key << "TickRate" << YAML::Value << iSettings.tickRate;
-	out << YAML::Key << "MaxTicksPerFrame" << YAML::Value << iSettings.maxTicksPerFrame;
+		out << core::yaml::Key << "ModScreen" << core::yaml::Value << iSettings.modScreen;
+	out << core::yaml::Key << "TickRate" << core::yaml::Value << iSettings.tickRate;
+	out << core::yaml::Key << "MaxTicksPerFrame" << core::yaml::Value << iSettings.maxTicksPerFrame;
 	if (!iSettings.rendererStackYaml.empty())
-		out << YAML::Key << "RendererStack" << YAML::Value << YAML::Load(iSettings.rendererStackYaml);
+		out << core::yaml::Key << "RendererStack" << core::yaml::Value
+			<< core::YamlDocument{iSettings.rendererStackYaml}.getRoot();
 	if (!iSettings.networkRulesYaml.empty())
-		out << YAML::Key << "Network" << YAML::Value << YAML::Load(iSettings.networkRulesYaml);
-	out << YAML::Key << "Renderers" << YAML::Value << YAML::Flow << iRenderers;
-	out << YAML::Key << "ImGui" << YAML::Value << iSettings.imGui;
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+		out << core::yaml::Key << "Network" << core::yaml::Value
+			<< core::YamlDocument{iSettings.networkRulesYaml}.getRoot();
+	out << core::yaml::Key << "Renderers" << core::yaml::Value << core::yaml::Flow << iRenderers;
+	out << core::yaml::Key << "ImGui" << core::yaml::Value << iSettings.imGui;
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
 	std::ofstream file(iGameDir / "runner.yml");
-	file << out.c_str() << "\n";
+	file << out.str() << "\n";
 }
 
 void writeMetadata(const ExportSettings& iSettings, const std::filesystem::path& iGameDir) {
 	const auto days = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
 	const std::chrono::year_month_day ymd{days};
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "GameInfo" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "Name" << YAML::Value << iSettings.gameName;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "GameInfo" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "Name" << core::yaml::Value << iSettings.gameName;
 	if (!iSettings.version.empty())
-		out << YAML::Key << "Version" << YAML::Value << iSettings.version;
+		out << core::yaml::Key << "Version" << core::yaml::Value << iSettings.version;
 	if (!iSettings.author.empty())
-		out << YAML::Key << "Author" << YAML::Value << iSettings.author;
+		out << core::yaml::Key << "Author" << core::yaml::Value << iSettings.author;
 	if (!iSettings.description.empty())
-		out << YAML::Key << "Description" << YAML::Value << iSettings.description;
-	out << YAML::Key << "EngineVersion" << YAML::Value << owl::getVersionString();
-	out << YAML::Key << "PackDate" << YAML::Value << std::format("{:%Y-%m-%d}", ymd);
-	out << YAML::Key << "Platform" << YAML::Value << std::string{platformNameOf(iSettings.target)};
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+		out << core::yaml::Key << "Description" << core::yaml::Value << iSettings.description;
+	out << core::yaml::Key << "EngineVersion" << core::yaml::Value << owl::getVersionString();
+	out << core::yaml::Key << "PackDate" << core::yaml::Value << std::format("{:%Y-%m-%d}", ymd);
+	out << core::yaml::Key << "Platform" << core::yaml::Value << std::string{platformNameOf(iSettings.target)};
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
 	std::ofstream file(iGameDir / "game_info.yml");
-	file << out.c_str() << "\n";
+	file << out.str() << "\n";
 }
 
 void writeLinuxLauncher(const std::filesystem::path& iGameDir, const std::string& iExeName) {

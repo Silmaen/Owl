@@ -9,6 +9,7 @@
 #include "HudCommands.h"
 
 #include "../UndoManager.h"
+#include "AppContext.h"
 #include "CommandRegistry.h"
 #include "EntityCommands.h"
 
@@ -424,7 +425,7 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 	} else if (iKind == "image") {
 		auto& image = ioEntity.addComponent<comp::UiImage>();
 		if (!iTexture.empty())
-			image.texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iTexture);
+			image.texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(appRenderer(), iTexture);
 	} else if (iKind == "button") {
 		ioEntity.addComponent<comp::UiButton>();
 		auto& text = ioEntity.addComponent<comp::UiText>();
@@ -454,7 +455,7 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 auto firstCanvas(const scene::Scene& iScene) -> std::optional<scene::Entity> {
 	std::optional<scene::Entity> first;
 	int32_t order = 0;
-	for (const auto view = iScene.registry.view<scene::component::Canvas>(); const auto handle: view) {
+	for (const auto view = iScene.view<scene::component::Canvas>(); const auto handle: view) {
 		if (const auto sortOrder = view.get<scene::component::Canvas>(handle).sortOrder; !first || sortOrder < order) {
 			first = scene::Entity{handle, const_cast<scene::Scene*>(&iScene)};
 			order = sortOrder;

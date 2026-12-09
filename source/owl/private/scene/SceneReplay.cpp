@@ -9,6 +9,7 @@
 #include "owlpch.h"
 
 #include "app/Application.h"
+#include "app/EngineContext.h"
 #include "input/Input.h"
 #include "scene/Scene.h"
 #include "scene/WorldHash.h"
@@ -117,7 +118,7 @@ auto Scene::startReplay() -> input::InputState {
 		return replay.start;
 	}
 	m_cursorCaptured = readCursorCaptured();
-	const auto held = input::Input::readState();
+	const auto held = (mp_engineContext != nullptr ? mp_engineContext->getInput().readState() : input::InputState{});
 	if (m_recordArmed)
 		armRecording(held);
 	return held;
@@ -163,7 +164,7 @@ auto Scene::beginReplayFrame(const core::Timestep& iTimeStep, input::InputState&
 			m_recording->frames.push_back(frame);
 		return true;
 	}
-	oInput = input::Input::readState();
+	oInput = (mp_engineContext != nullptr ? mp_engineContext->getInput().readState() : input::InputState{});
 	m_cursorCaptured = readCursorCaptured();
 	if (m_recording.has_value())
 		m_recording->frames.push_back({.duration = iTimeStep.getDuration(),

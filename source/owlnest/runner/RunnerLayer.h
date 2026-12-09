@@ -14,6 +14,7 @@
 #include <data/assets/pack/PackReader.h>
 #include <network/Match.h>
 #include <owl.h>
+#include <scene/LevelLoader.h>
 #include <scene/Replay.h>
 #include <scene/SceneSerializer.h>
 #include <scene/SimulationClock.h>
@@ -225,27 +226,6 @@ private:
 	 */
 	static auto onMouseButtonPressed(const event::MouseButtonPressedEvent& ioEvent) -> bool;
 
-	/// State of an in-flight cross-level teleport loaded asynchronously.
-	struct PendingTransition {
-		/**
-		 * @brief
-		 *  Parsed YAML root, filled on the worker thread.
-		 * The worker reads the scene bytes and runs `SceneSerializer::parseBuffer` so the main thread only pays the
-		 * entity creation and the GPU uploads.
-		 */
-		shared<scene::ParsedScene> parsed;
-		/// Resolved source name (for logging).
-		std::string sourceName;
-		/// Velocity to apply after the new scene's physics init.
-		math::vec2f velocity = {0.f, 0.f};
-		/// Name of the target entity for rotation/position.
-		std::string targetName;
-		/// True when the worker thread is done loading.
-		std::atomic<bool> ready{false};
-		/// True when the worker found no scene data (error state).
-		std::atomic<bool> failed{false};
-	};
-
 	/**
 	 * @brief
 	 *  Handle teleport request.
@@ -277,9 +257,10 @@ private:
 
 	/**
 	 * @brief
-	 *  Finish a pending async transition: deserialize on main thread and swap scene.
+	 *  Swap to the level the loader built: the old one stops only once the new one loaded.
+	 * @param[in] iResult The level built by `m_levelLoader`.
 	 */
-	void finishTransition();
+	void finishTransition(const scene::LevelLoader::Result& iResult);
 
 	/**
 	 * @brief
@@ -394,6 +375,7 @@ private:
 	 */
 	auto stepSmokeTest() -> bool;
 
+	/// The scene playing.
 	shared<scene::Scene> m_activeScene;
 	/// File the first scene's session is recorded to, cleared once written.
 	std::filesystem::path m_recordFile;
@@ -405,7 +387,9 @@ private:
 	std::filesystem::path m_scenePath;
 	/// Id of the hot reload listener.
 	uint32_t m_hotReloadListener = 0;
+	/// Size of the window the scene renders into.
 	math::vec2ui m_viewportSize = {0, 0};
+	/// Configuration read from `runner.yml` and the project.
 	RunnerConfig m_config;
 	/// Cursor capture of the running scene.
 	window::CursorCapture m_cursorCapture;
@@ -415,8 +399,8 @@ private:
 	math::vec2f m_teleportVelocity = {0.f, 0.f};
 	/// Stored target name for cross-level teleport (to apply rotation after loading).
 	std::string m_teleportTargetName;
-	/// In-flight async scene transition (nullptr when idle).
-	shared<PendingTransition> m_transition;
+	/// Asynchronous load of the level a teleport asks for.
+	scene::LevelLoader m_levelLoader;
 	/// Frame bench driver (nullptr in a normal run).
 	uniq<FrameBench> m_frameBench;
 	/// Offscreen target the scene renders into when the frame bench writes a capture.

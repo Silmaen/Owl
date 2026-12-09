@@ -12,10 +12,11 @@
 #include <renderer/CameraOrtho.h>
 #include <renderer/MeshCache.h>
 #include <renderer/RenderLayerFactory.h>
+#include <renderer/Renderer.h>
 #include <renderer/Renderer3D.h>
 #include <renderer/RendererMesh.h>
 #include <renderer/RendererMeshLayer.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <filesystem>
 
@@ -35,22 +36,28 @@ class MeshCacheTest : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
-		gpu::RenderCommand::init();
-		Renderer3D::init();
-		RendererMesh::init();
+		mp_renderer = mkUniq<Renderer>(gpu::RenderAPI::Type::Null);
+		mp_renderer->getDevice().init();
+		mp_renderer->get3D().init();
+		mp_renderer->getMesh().init();
+		mp_cache = mkUniq<MeshCache>(*mp_renderer);
 	}
 
 	void TearDown() override {
-		m_cache.clear();
-		RendererMesh::shutdown();
-		Renderer3D::shutdown();
-		gpu::RenderCommand::invalidate();
+		mp_cache->clear();
+		mp_cache.reset();
+		mp_renderer->getMesh().shutdown();
+		mp_renderer->get3D().shutdown();
+		mp_renderer.reset();
 		core::Log::invalidate();
 	}
 
+	[[nodiscard]] auto rend() const -> Renderer& { return *mp_renderer; }
+
+	/// The renderer of the test, created in SetUp.
+	uniq<Renderer> mp_renderer;
 	/// Cache under test.
-	MeshCache m_cache;
+	uniq<MeshCache> mp_cache;
 };
 
 }// namespace
@@ -98,11 +105,11 @@ TEST_F(MeshCacheTest, raycastFindsTheNearestFace) {
 }
 
 TEST_F(MeshCacheTest, entitiesOfOneFileShareOneResource) {
-	const auto first = m_cache.get(cubePath());
+	const auto first = (*mp_cache).get(cubePath());
 	ASSERT_NE(first, nullptr);
-	EXPECT_EQ(m_cache.get(cubePath()), first);
-	EXPECT_EQ(m_cache.find(cubePath()), first);
-	EXPECT_EQ(m_cache.size(), 1u);
+	EXPECT_EQ((*mp_cache).get(cubePath()), first);
+	EXPECT_EQ((*mp_cache).find(cubePath()), first);
+	EXPECT_EQ((*mp_cache).size(), 1u);
 	EXPECT_EQ(first->getFile(), cubePath());
 	EXPECT_EQ(first->getGeometry().indices.size(), 36u);
 	ASSERT_NE(first->getBaseColorTexture(), nullptr);
@@ -111,34 +118,34 @@ TEST_F(MeshCacheTest, entitiesOfOneFileShareOneResource) {
 }
 
 TEST_F(MeshCacheTest, missingFilesAreRememberedUntilInvalidated) {
-	EXPECT_EQ(m_cache.get("meshes/missing.glb"), nullptr);
-	EXPECT_EQ(m_cache.get("textures/crate.png"), nullptr);
-	EXPECT_EQ(m_cache.get({}), nullptr);
-	EXPECT_EQ(m_cache.size(), 2u);
-	EXPECT_EQ(m_cache.find("meshes/missing.glb"), nullptr);
-	EXPECT_EQ(m_cache.invalidate("/project/assets/meshes/missing.glb"), 1u);
-	EXPECT_EQ(m_cache.size(), 1u);
+	EXPECT_EQ((*mp_cache).get("meshes/missing.glb"), nullptr);
+	EXPECT_EQ((*mp_cache).get("textures/crate.png"), nullptr);
+	EXPECT_EQ((*mp_cache).get({}), nullptr);
+	EXPECT_EQ((*mp_cache).size(), 2u);
+	EXPECT_EQ((*mp_cache).find("meshes/missing.glb"), nullptr);
+	EXPECT_EQ((*mp_cache).invalidate("/project/assets/meshes/missing.glb"), 1u);
+	EXPECT_EQ((*mp_cache).size(), 1u);
 }
 
 TEST_F(MeshCacheTest, invalidatingAFileMakesItsHoldersReload) {
-	const auto first = m_cache.get(cubePath());
+	const auto first = (*mp_cache).get(cubePath());
 	ASSERT_NE(first, nullptr);
 	EXPECT_FALSE(first->isStale());
-	EXPECT_EQ(m_cache.invalidate(meshFixture("multiple_triangle.glb")), 0u);
-	EXPECT_EQ(m_cache.invalidate(cubePath()), 1u);
+	EXPECT_EQ((*mp_cache).invalidate(meshFixture("multiple_triangle.glb")), 0u);
+	EXPECT_EQ((*mp_cache).invalidate(cubePath()), 1u);
 	EXPECT_TRUE(first->isStale());
-	EXPECT_EQ(m_cache.find(cubePath()), nullptr);
-	const auto second = m_cache.get(cubePath());
+	EXPECT_EQ((*mp_cache).find(cubePath()), nullptr);
+	const auto second = (*mp_cache).get(cubePath());
 	ASSERT_NE(second, nullptr);
 	EXPECT_NE(second, first);
 	EXPECT_FALSE(second->isStale());
-	m_cache.clear();
+	(*mp_cache).clear();
 	EXPECT_TRUE(second->isStale());
-	EXPECT_EQ(m_cache.size(), 0u);
+	EXPECT_EQ((*mp_cache).size(), 0u);
 }
 
 TEST_F(MeshCacheTest, gpuMeshesAreUploadedOncePerPipelineState) {
-	const auto resource = m_cache.get(cubePath());
+	const auto resource = (*mp_cache).get(cubePath());
 	ASSERT_NE(resource, nullptr);
 	const auto opaque = resource->getMesh(false);
 	ASSERT_NE(opaque, nullptr);
@@ -151,24 +158,24 @@ TEST_F(MeshCacheTest, gpuMeshesAreUploadedOncePerPipelineState) {
 }
 
 TEST_F(MeshCacheTest, rendererMeshDrawsOpaqueThenBlendedAtTheEnd) {
-	const auto resource = m_cache.get(cubePath());
+	const auto resource = (*mp_cache).get(cubePath());
 	ASSERT_NE(resource, nullptr);
 	const CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
-	RendererMesh::beginScene(camera, {});
+	rend().getMesh().beginScene(camera, {});
 	const auto model = math::identity<float, 4>();
-	RendererMesh::drawMesh(*resource, model, nullptr, {.entityId = 3}, false);
-	RendererMesh::drawMesh(*resource, model, resource->getBaseColorTexture(), {.entityId = 4}, true);
-	RendererMesh::drawMesh(*resource, model, nullptr, {.tint = {1.f, 1.f, 1.f, 0.5f}, .entityId = 5}, true);
-	EXPECT_EQ(RendererMesh::getStatistics().opaqueDrawCount, 1u);
-	EXPECT_EQ(RendererMesh::getStatistics().transparentDrawCount, 0u);
-	RendererMesh::endScene();
-	EXPECT_EQ(RendererMesh::getStatistics().opaqueDrawCount, 1u);
-	EXPECT_EQ(RendererMesh::getStatistics().transparentDrawCount, 2u);
-	EXPECT_NE(Renderer3D::getWhiteTexture(), nullptr);
+	rend().getMesh().drawMesh(*resource, model, nullptr, {.entityId = 3}, false);
+	rend().getMesh().drawMesh(*resource, model, resource->getBaseColorTexture(), {.entityId = 4}, true);
+	rend().getMesh().drawMesh(*resource, model, nullptr, {.tint = {1.f, 1.f, 1.f, 0.5f}, .entityId = 5}, true);
+	EXPECT_EQ(rend().getMesh().getStatistics().opaqueDrawCount, 1u);
+	EXPECT_EQ(rend().getMesh().getStatistics().transparentDrawCount, 0u);
+	rend().getMesh().endScene();
+	EXPECT_EQ(rend().getMesh().getStatistics().opaqueDrawCount, 1u);
+	EXPECT_EQ(rend().getMesh().getStatistics().transparentDrawCount, 2u);
+	EXPECT_NE(rend().get3D().getWhiteTexture(), nullptr);
 }
 
 TEST_F(MeshCacheTest, rendererMeshGroupsOpaqueInstancesAndCullsThem) {
-	const auto resource = m_cache.get(cubePath());
+	const auto resource = (*mp_cache).get(cubePath());
 	ASSERT_NE(resource, nullptr);
 	const CameraOrtho camera{-4.f, 4.f, -4.f, 4.f};
 	const auto at = [](const float iX) -> math::mat4 {
@@ -176,24 +183,24 @@ TEST_F(MeshCacheTest, rendererMeshGroupsOpaqueInstancesAndCullsThem) {
 		model(0, 3) = iX;
 		return model;
 	};
-	RendererMesh::beginScene(camera, {});
-	RendererMesh::drawMesh(*resource, at(0.f), nullptr, {.entityId = 1}, false);
-	RendererMesh::drawMesh(*resource, at(2.f), nullptr, {.entityId = 2}, false);
-	RendererMesh::drawMesh(*resource, at(40.f), nullptr, {.entityId = 3}, false);
-	RendererMesh::drawMesh(*resource, at(-2.f), resource->getBaseColorTexture(), {.entityId = 4}, false);
-	RendererMesh::endScene();
-	const auto stats = RendererMesh::getStatistics();
+	rend().getMesh().beginScene(camera, {});
+	rend().getMesh().drawMesh(*resource, at(0.f), nullptr, {.entityId = 1}, false);
+	rend().getMesh().drawMesh(*resource, at(2.f), nullptr, {.entityId = 2}, false);
+	rend().getMesh().drawMesh(*resource, at(40.f), nullptr, {.entityId = 3}, false);
+	rend().getMesh().drawMesh(*resource, at(-2.f), resource->getBaseColorTexture(), {.entityId = 4}, false);
+	rend().getMesh().endScene();
+	const auto stats = rend().getMesh().getStatistics();
 	EXPECT_EQ(stats.opaqueDrawCount, 4u);
 	// One group per texture: the three untextured cubes share one draw.
 	EXPECT_EQ(stats.instancedBatchCount, 2u);
 	EXPECT_EQ(stats.visibleInstanceCount, 3u);
 	// No compute on the Null backend: no pyramid, the culling stays by frustum.
-	RendererMesh::buildOcclusion(Renderer3D::getWhiteTexture(), {4, 4}, camera.getViewProjection());
-	RendererMesh::beginScene(camera, {});
-	RendererMesh::drawMesh(*resource, at(0.f), nullptr, {.entityId = 1}, false);
-	RendererMesh::endScene();
-	EXPECT_EQ(RendererMesh::getStatistics().occlusionLevelCount, 0u);
-	RendererMesh::clearOcclusion();
+	rend().getMesh().buildOcclusion(rend().get3D().getWhiteTexture(), {4, 4}, camera.getViewProjection());
+	rend().getMesh().beginScene(camera, {});
+	rend().getMesh().drawMesh(*resource, at(0.f), nullptr, {.entityId = 1}, false);
+	rend().getMesh().endScene();
+	EXPECT_EQ(rend().getMesh().getStatistics().occlusionLevelCount, 0u);
+	rend().getMesh().clearOcclusion();
 }
 
 TEST(RendererMeshLayer, registersCreatesAndReadsItsLighting) {
@@ -220,7 +227,7 @@ TEST(RendererMeshLayer, registersCreatesAndReadsItsLighting) {
 }
 
 TEST_F(MeshCacheTest, everySubmeshKeepsTheMaterialOfItsFile) {
-	const auto resource = m_cache.get(meshFixture("two_materials.glb"));
+	const auto resource = (*mp_cache).get(meshFixture("two_materials.glb"));
 	ASSERT_NE(resource, nullptr);
 	ASSERT_EQ(resource->getSubmeshes().size(), 2u);
 	const auto& first = resource->getFileMaterial(0);
@@ -236,17 +243,17 @@ TEST_F(MeshCacheTest, everySubmeshKeepsTheMaterialOfItsFile) {
 }
 
 TEST_F(MeshCacheTest, aBlendedMaterialQueuesItsSubmeshForTheEnd) {
-	const auto resource = m_cache.get(meshFixture("two_materials.glb"));
+	const auto resource = (*mp_cache).get(meshFixture("two_materials.glb"));
 	ASSERT_NE(resource, nullptr);
 	MaterialParameters glass;
 	glass.alphaMode = AlphaMode::Blend;
 	const Material blended{glass};
 	const CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
-	RendererMesh::beginScene(camera, {});
+	rend().getMesh().beginScene(camera, {});
 	const auto model = math::identity<float, 4>();
-	RendererMesh::drawSubmesh(*resource, 0, model, {.entityId = 1, .material = resource->getFileMaterial(0).get()});
-	RendererMesh::drawSubmesh(*resource, 1, model, {.entityId = 2, .material = &blended});
-	EXPECT_EQ(RendererMesh::getStatistics().opaqueDrawCount, 1u);
-	RendererMesh::endScene();
-	EXPECT_EQ(RendererMesh::getStatistics().transparentDrawCount, 1u);
+	rend().getMesh().drawSubmesh(*resource, 0, model, {.entityId = 1, .material = resource->getFileMaterial(0).get()});
+	rend().getMesh().drawSubmesh(*resource, 1, model, {.entityId = 2, .material = &blended});
+	EXPECT_EQ(rend().getMesh().getStatistics().opaqueDrawCount, 1u);
+	rend().getMesh().endScene();
+	EXPECT_EQ(rend().getMesh().getStatistics().transparentDrawCount, 1u);
 }

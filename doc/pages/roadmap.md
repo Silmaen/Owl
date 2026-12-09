@@ -48,16 +48,16 @@ a third party needs, on an engine whose every public module served a full cycle,
 hardening phase ([stable release](design/stable-release.md)). The known technical debt is fixed first, before the
 freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, the freezes, the SDK.
 
-- ![Planned][planned] Debt: `Scene` split, its rendering passes to the renderer-stack layers and the demo rules to the
-  game ([Debt](design/technical-debt.md#technical-debt-scene))
-- ![Planned][planned] Debt: one declaration per component, entity references remapped by the registry, the bindings,
-  inspector and editor aggregators split per module ([Debt](design/technical-debt.md#technical-debt-components))
-- ![Planned][planned] Debt: renderer, sound and input in an injected `EngineContext`, one asset cache template, no
+- ![Done][done] Debt: `Scene` split, its rendering passes to a private scene renderer, a generic play outcome in place
+  of the demo statuses, a private registry, a `Core.h` without the logger ([Changelog](changelog.md))
+- ![Done][done] Debt: one declaration per component, entity references remapped by the registry, the bindings,
+  inspector and editor aggregators split per module ([Changelog](changelog.md))
+- ![In Progress][progress] Debt: renderer, sound and input in an injected `EngineContext`, one asset cache template, no
   Vulkan notion in the public API ([Debt](design/technical-debt.md#technical-debt-context))
-- ![Planned][planned] Debt: one YAML library, a fast writer, saves without a re-parse, a binary world hash
-  ([Debt](design/technical-debt.md#technical-debt-yaml))
-- ![Planned][planned] Debt: checksummed packs, versioned prefabs, links without a name fallback, one level loader
-  ([Debt](design/technical-debt.md#technical-debt-data))
+- ![Done][done] Debt: one YAML library, a fast writer, saves without a re-parse, a binary world hash
+  ([Changelog](changelog.md))
+- ![Done][done] Debt: checksummed packs, versioned prefabs, links without a name fallback, one level loader
+  ([Changelog](changelog.md))
 - ![Planned][planned] Debt: multi-selection and copy and paste of entities, per-component undo, every gesture a command
   ([Debt](design/technical-debt.md#technical-debt-editor))
 - ![Planned][planned] Debt: one snapshot command, one atomic document save, one node canvas for the graph editors

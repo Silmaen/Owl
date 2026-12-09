@@ -11,7 +11,7 @@
 
 #include "core/FormatVersionYaml.h"
 #include "core/Macros.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "platform/AtomicFile.h"
 
@@ -108,23 +108,23 @@ auto linearSegment(const CameraKey& iFrom, const CameraKey& iTo, const float iU)
 	return result;
 }
 
-void emitVec3(YAML::Emitter& ioOut, const char* iName, const math::vec3& iValue) {
-	ioOut << YAML::Key << iName << YAML::Value << YAML::Flow << YAML::BeginSeq << iValue.x() << iValue.y() << iValue.z()
-		  << YAML::EndSeq;
+void emitVec3(core::YamlEmitter& ioOut, const char* iName, const math::vec3& iValue) {
+	ioOut << core::yaml::Key << iName << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq << iValue.x()
+		  << iValue.y() << iValue.z() << core::yaml::EndSeq;
 }
 
-auto readVec3(const YAML::Node& iNode, const math::vec3& iDefault) -> math::vec3 {
-	if (!iNode || !iNode.IsSequence() || iNode.size() != 3)
+auto readVec3(const core::YamlNode& iNode, const math::vec3& iDefault) -> math::vec3 {
+	if (!iNode || !iNode.isSequence() || iNode.size() != 3)
 		return iDefault;
 	return {iNode[0].as<float>(0.f), iNode[1].as<float>(0.f), iNode[2].as<float>(0.f)};
 }
 
-auto readCameraTrack(const YAML::Node& iNode) -> CameraTrack {
+auto readCameraTrack(const core::YamlNode& iNode) -> CameraTrack {
 	CameraTrack track;
 	track.name = iNode["name"].as<std::string>("");
 	track.muted = iNode["muted"].as<bool>(false);
 	const CameraKey model;
-	for (const auto& item: iNode["keys"]) {
+	for (const auto item: iNode["keys"]) {
 		CameraKey key;
 		key.time = std::max(0.f, item["time"].as<float>(0.f));
 		key.position = readVec3(item["position"], model.position);
@@ -137,11 +137,11 @@ auto readCameraTrack(const YAML::Node& iNode) -> CameraTrack {
 	return track;
 }
 
-auto readEventTrack(const YAML::Node& iNode) -> EventTrack {
+auto readEventTrack(const core::YamlNode& iNode) -> EventTrack {
 	EventTrack track;
 	track.name = iNode["name"].as<std::string>("");
 	track.muted = iNode["muted"].as<bool>(false);
-	for (const auto& item: iNode["keys"])
+	for (const auto item: iNode["keys"])
 		track.keys.push_back(
 				{.time = std::max(0.f, item["time"].as<float>(0.f)), .function = item["function"].as<std::string>("")});
 	return track;
@@ -220,57 +220,58 @@ auto Sequence::makeDefault() -> Sequence {
 }
 
 auto Sequence::serializeToString() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Sequence" << YAML::Value << "";
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "Sequence" << core::yaml::Value << "";
 	core::emitFormatVersion(out, g_sequenceFormat);
-	out << YAML::Key << "duration" << YAML::Value << duration;
-	out << YAML::Key << "cameraTracks" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "duration" << core::yaml::Value << duration;
+	out << core::yaml::Key << "cameraTracks" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& track: cameraTracks) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << track.name;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << track.name;
 		if (track.muted)
-			out << YAML::Key << "muted" << YAML::Value << true;
-		out << YAML::Key << "keys" << YAML::Value << YAML::BeginSeq;
+			out << core::yaml::Key << "muted" << core::yaml::Value << true;
+		out << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& key: track.keys) {
-			out << YAML::Flow << YAML::BeginMap;
-			out << YAML::Key << "time" << YAML::Value << key.time;
+			out << core::yaml::Flow << core::yaml::BeginMap;
+			out << core::yaml::Key << "time" << core::yaml::Value << key.time;
 			emitVec3(out, "position", key.position);
 			emitVec3(out, "rotation", key.rotation);
-			out << YAML::Key << "fov" << YAML::Value << key.fov;
-			out << YAML::Key << "size" << YAML::Value << key.size;
-			out << YAML::Key << "easing" << YAML::Value << std::string{getEasingName(key.easing)};
-			out << YAML::EndMap;
+			out << core::yaml::Key << "fov" << core::yaml::Value << key.fov;
+			out << core::yaml::Key << "size" << core::yaml::Value << key.size;
+			out << core::yaml::Key << "easing" << core::yaml::Value << std::string{getEasingName(key.easing)};
+			out << core::yaml::EndMap;
 		}
-		out << YAML::EndSeq << YAML::EndMap;
+		out << core::yaml::EndSeq << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "eventTracks" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "eventTracks" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& track: eventTracks) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << track.name;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << track.name;
 		if (track.muted)
-			out << YAML::Key << "muted" << YAML::Value << true;
-		out << YAML::Key << "keys" << YAML::Value << YAML::BeginSeq;
+			out << core::yaml::Key << "muted" << core::yaml::Value << true;
+		out << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& key: track.keys)
-			out << YAML::Flow << YAML::BeginMap << YAML::Key << "time" << YAML::Value << key.time << YAML::Key
-				<< "function" << YAML::Value << key.function << YAML::EndMap;
-		out << YAML::EndSeq << YAML::EndMap;
+			out << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "time" << core::yaml::Value
+				<< key.time << core::yaml::Key << "function" << core::yaml::Value << key.function << core::yaml::EndMap;
+		out << core::yaml::EndSeq << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	return std::string{out.c_str()};
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	return std::string{out.str()};
 }
 
 auto Sequence::deserializeFromString(const std::string_view iYaml) -> std::optional<Sequence> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Sequence: Failed to parse YAML: {}.", e.what())
 		return std::nullopt;
 	}
-	if (!root || !root.IsMap() || !root["Sequence"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["Sequence"]) {
 		OWL_CORE_WARN("Sequence: Document is not a sequence.")
 		return std::nullopt;
 	}
@@ -281,11 +282,11 @@ auto Sequence::deserializeFromString(const std::string_view iYaml) -> std::optio
 	try {
 		Sequence sequence;
 		sequence.duration = std::max(0.f, root["duration"].as<float>(sequence.duration));
-		for (const auto& item: root["cameraTracks"]) sequence.cameraTracks.push_back(readCameraTrack(item));
-		for (const auto& item: root["eventTracks"]) sequence.eventTracks.push_back(readEventTrack(item));
+		for (const auto item: root["cameraTracks"]) sequence.cameraTracks.push_back(readCameraTrack(item));
+		for (const auto item: root["eventTracks"]) sequence.eventTracks.push_back(readEventTrack(item));
 		sequence.sortKeys();
 		return sequence;
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Sequence: Invalid value: {}.", e.what())
 		return std::nullopt;
 	}

@@ -12,6 +12,7 @@
 #include <core/Core.h>
 #include <core/Log.h>
 #include <data/dialogue/Dialogue.h>
+#include <data/dialogue/DialogueLibrary.h>
 #include <data/localisation/Localisation.h>
 #include <scene/Scene.h>
 #include <script/ScriptInstance.h>

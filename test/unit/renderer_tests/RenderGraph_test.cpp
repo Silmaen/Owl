@@ -8,8 +8,10 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <renderer/RenderGraph.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <string>
 #include <vector>
@@ -22,13 +24,17 @@ class RenderGraphTest : public testing::Test {
 protected:
 	void SetUp() override {
 		owl::core::Log::init(owl::core::Log::Level::Off);
-		gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
+		mp_renderer = owl::mkUniq<owl::renderer::Renderer>(owl::renderer::gpu::RenderAPI::Type::Null);
 	}
 
 	void TearDown() override {
-		gpu::RenderCommand::invalidate();
+		mp_renderer.reset();
 		owl::core::Log::invalidate();
 	}
+	[[nodiscard]] auto rend() const -> owl::renderer::Renderer& { return *mp_renderer; }
+
+	/// The renderer of the test, created in SetUp.
+	owl::uniq<owl::renderer::Renderer> mp_renderer;
 };
 
 auto writes(const Graph::Resource iTarget) -> Graph::Setup {
@@ -45,7 +51,7 @@ auto copies(const Graph::Resource iFrom, const Graph::Resource iTo) -> Graph::Se
 }// namespace
 
 TEST_F(RenderGraphTest, keepsTheDeclarationOrderOfDependentPasses) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	const auto target = graph.importTarget("target");
 	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
 	graph.addPass("world", writes(scene), {});
@@ -57,7 +63,7 @@ TEST_F(RenderGraphTest, keepsTheDeclarationOrderOfDependentPasses) {
 }
 
 TEST_F(RenderGraphTest, dropsThePassesNothingReads) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	const auto target = graph.importTarget("target");
 	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
 	const auto unused = graph.createTarget("unused", Graph::TargetFormat::Display);
@@ -69,7 +75,7 @@ TEST_F(RenderGraphTest, dropsThePassesNothingReads) {
 }
 
 TEST_F(RenderGraphTest, refusesAReadOfAnUnwrittenTarget) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	const auto target = graph.importTarget("target");
 	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
 	graph.addPass("encode", copies(scene, target), {});
@@ -77,13 +83,13 @@ TEST_F(RenderGraphTest, refusesAReadOfAnUnwrittenTarget) {
 }
 
 TEST_F(RenderGraphTest, refusesAPassWithoutTarget) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	graph.addPass("nothing", [](Graph::PassBuilder&) -> void {}, {});
 	EXPECT_FALSE(graph.compile());
 }
 
 TEST_F(RenderGraphTest, refusesAPassReadingItsOwnTarget) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	const auto target = graph.importTarget("target");
 	graph.addPass("clear", writes(target), {});
 	graph.addPass("feedback", copies(target, target), {});
@@ -91,7 +97,7 @@ TEST_F(RenderGraphTest, refusesAPassReadingItsOwnTarget) {
 }
 
 TEST_F(RenderGraphTest, runsThePassesWithTheirTargetsAndPoolsTheTransients) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	std::vector<std::string> runs;
 	gpu::Framebuffer* sceneFramebuffer = nullptr;
 	for (int frame = 0; frame < 3; ++frame) {
@@ -123,15 +129,15 @@ TEST_F(RenderGraphTest, runsThePassesWithTheirTargetsAndPoolsTheTransients) {
 }
 
 TEST_F(RenderGraphTest, givesBackTheBoundFramebuffer) {
-	const auto target =
-			gpu::Framebuffer::create({.size = {8, 8},
-									  .attachments = {{.format = gpu::AttachmentSpecification::Format::Surface,
-													   .tiling = gpu::AttachmentSpecification::Tiling::Optimal}},
-									  .samples = 1,
-									  .swapChainTarget = false,
-									  .debugName = "target"});
+	const auto target = gpu::Framebuffer::create(
+			rend().getDevice(), {.size = {8, 8},
+								 .attachments = {{.format = gpu::AttachmentSpecification::Format::Surface,
+												  .tiling = gpu::AttachmentSpecification::Tiling::Optimal}},
+								 .samples = 1,
+								 .swapChainTarget = false,
+								 .debugName = "target"});
 	target->bind();
-	Graph graph;
+	Graph graph(rend().getDevice());
 	const auto imported = graph.importTarget("target");
 	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
 	graph.addPass("world", writes(scene), {});
@@ -147,7 +153,7 @@ TEST_F(RenderGraphTest, givesBackTheBoundFramebuffer) {
 }
 
 TEST_F(RenderGraphTest, reusesAReleasedTransientInTheSameFrame) {
-	Graph graph;
+	Graph graph(rend().getDevice());
 	const auto target = graph.importTarget("target");
 	const auto first = graph.createTarget("first", Graph::TargetFormat::Linear);
 	const auto second = graph.createTarget("second", Graph::TargetFormat::Linear);

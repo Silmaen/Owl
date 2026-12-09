@@ -12,12 +12,14 @@
 #include "app/Application.h"
 #include "core/FormatVersionYaml.h"
 #include "core/Macros.h"
+#include "core/YamlEmitter.h"
 #include "core/YamlNode.h"
-#include "core/external/yaml.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "math/YamlSerializers.h"
 #include "platform/AtomicFile.h"
+#include "scene/AppTexture.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/UiButton.h"
 #include "scene/component/UiLayout.h"
@@ -48,58 +50,59 @@ using component::UiStyleProperty;
 constexpr std::array<core::MigrationStep, 0> g_themeMigrations{};
 constexpr core::DocumentFormat g_themeFormat{.name = "HudTheme", .migrations = g_themeMigrations};
 
-void emitVec2(YAML::Emitter& ioOut, const char* iKey, const math::vec2& iValue) {
-	ioOut << YAML::Key << iKey << YAML::Value << YAML::Flow << YAML::BeginSeq << iValue.x() << iValue.y()
-		  << YAML::EndSeq;
+void emitVec2(core::YamlEmitter& ioOut, const char* iKey, const math::vec2& iValue) {
+	ioOut << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq << iValue.x()
+		  << iValue.y() << core::yaml::EndSeq;
 }
 
-void emitStyle(YAML::Emitter& ioOut, const HudStyle& iStyle) {
+void emitStyle(core::YamlEmitter& ioOut, const HudStyle& iStyle) {
 	const auto has = [&iStyle](const UiStyleProperty iProperty) -> bool { return iStyle.defines(iProperty); };
-	ioOut << YAML::BeginMap;
-	ioOut << YAML::Key << "name" << YAML::Value << iStyle.name;
+	ioOut << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "name" << core::yaml::Value << iStyle.name;
 	if (has(UiStyleProperty::Background))
-		ioOut << YAML::Key << "background" << YAML::Value << iStyle.background;
+		ioOut << core::yaml::Key << "background" << core::yaml::Value << iStyle.background;
 	if (has(UiStyleProperty::Hover))
-		ioOut << YAML::Key << "hover" << YAML::Value << iStyle.hover;
+		ioOut << core::yaml::Key << "hover" << core::yaml::Value << iStyle.hover;
 	if (has(UiStyleProperty::Pressed))
-		ioOut << YAML::Key << "pressed" << YAML::Value << iStyle.pressed;
+		ioOut << core::yaml::Key << "pressed" << core::yaml::Value << iStyle.pressed;
 	if (has(UiStyleProperty::Disabled))
-		ioOut << YAML::Key << "disabled" << YAML::Value << iStyle.disabled;
+		ioOut << core::yaml::Key << "disabled" << core::yaml::Value << iStyle.disabled;
 	if (has(UiStyleProperty::Accent))
-		ioOut << YAML::Key << "accent" << YAML::Value << iStyle.accent;
+		ioOut << core::yaml::Key << "accent" << core::yaml::Value << iStyle.accent;
 	if (has(UiStyleProperty::Secondary))
-		ioOut << YAML::Key << "secondary" << YAML::Value << iStyle.secondary;
+		ioOut << core::yaml::Key << "secondary" << core::yaml::Value << iStyle.secondary;
 	if (has(UiStyleProperty::TextColor))
-		ioOut << YAML::Key << "textColor" << YAML::Value << iStyle.textColor;
+		ioOut << core::yaml::Key << "textColor" << core::yaml::Value << iStyle.textColor;
 	if (has(UiStyleProperty::Font))
-		ioOut << YAML::Key << "font" << YAML::Value << iStyle.font;
+		ioOut << core::yaml::Key << "font" << core::yaml::Value << iStyle.font;
 	if (has(UiStyleProperty::FontSize))
-		ioOut << YAML::Key << "fontSize" << YAML::Value << iStyle.fontSize;
+		ioOut << core::yaml::Key << "fontSize" << core::yaml::Value << iStyle.fontSize;
 	if (has(UiStyleProperty::Outline)) {
-		ioOut << YAML::Key << "outlineColor" << YAML::Value << iStyle.outlineColor;
-		ioOut << YAML::Key << "outlineWidth" << YAML::Value << iStyle.outlineWidth;
+		ioOut << core::yaml::Key << "outlineColor" << core::yaml::Value << iStyle.outlineColor;
+		ioOut << core::yaml::Key << "outlineWidth" << core::yaml::Value << iStyle.outlineWidth;
 	}
 	if (has(UiStyleProperty::Padding))
-		ioOut << YAML::Key << "padding" << YAML::Value << iStyle.padding;
+		ioOut << core::yaml::Key << "padding" << core::yaml::Value << iStyle.padding;
 	const auto& box = iStyle.box;
 	if (has(UiStyleProperty::CornerRadius))
-		ioOut << YAML::Key << "cornerRadius" << YAML::Value << box.cornerRadius;
+		ioOut << core::yaml::Key << "cornerRadius" << core::yaml::Value << box.cornerRadius;
 	if (has(UiStyleProperty::Gradient))
-		ioOut << YAML::Key << "bottomTint" << YAML::Value << box.bottomTint;
+		ioOut << core::yaml::Key << "bottomTint" << core::yaml::Value << box.bottomTint;
 	if (has(UiStyleProperty::Border)) {
-		ioOut << YAML::Key << "borderColor" << YAML::Value << box.borderColor;
-		ioOut << YAML::Key << "borderWidth" << YAML::Value << box.borderWidth;
+		ioOut << core::yaml::Key << "borderColor" << core::yaml::Value << box.borderColor;
+		ioOut << core::yaml::Key << "borderWidth" << core::yaml::Value << box.borderWidth;
 	}
 	if (has(UiStyleProperty::Shadow)) {
-		ioOut << YAML::Key << "shadowColor" << YAML::Value << box.shadowColor;
+		ioOut << core::yaml::Key << "shadowColor" << core::yaml::Value << box.shadowColor;
 		emitVec2(ioOut, "shadowOffset", box.shadowOffset);
-		ioOut << YAML::Key << "shadowBlur" << YAML::Value << box.shadowBlur;
+		ioOut << core::yaml::Key << "shadowBlur" << core::yaml::Value << box.shadowBlur;
 	}
 	if (has(UiStyleProperty::NineSlice)) {
-		ioOut << YAML::Key << "texture" << YAML::Value << (box.texture ? box.texture->getSerializeString() : "");
-		ioOut << YAML::Key << "sliceInsets" << YAML::Value << box.sliceInsets;
+		ioOut << core::yaml::Key << "texture" << core::yaml::Value
+			  << (box.texture ? box.texture->getSerializeString() : "");
+		ioOut << core::yaml::Key << "sliceInsets" << core::yaml::Value << box.sliceInsets;
 	}
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::EndMap;
 }
 
 template<typename Value>
@@ -143,7 +146,7 @@ auto readStyle(const core::YamlNode& iNode) -> HudStyle {
 	if (const auto texture = iNode["texture"]; texture) {
 		style.setDefined(UiStyleProperty::NineSlice, true);
 		if (const auto reference = texture.as<std::string>(std::string{}); !reference.empty())
-			box.texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(reference);
+			box.texture = loadApplicationTexture(reference);
 	}
 	return style;
 }
@@ -239,7 +242,7 @@ void apply(const HudStyle& iStyle, component::UiWindow& ioWindow) {
 
 template<typename Widget>
 void applyAll(Scene& ioScene, const HudTheme& iTheme) {
-	for (const auto view = ioScene.registry.view<Widget>(); const auto entity: view) {
+	for (const auto view = ioScene.view<Widget>(); const auto entity: view) {
 		auto& widget = view.template get<Widget>(entity);
 		if (widget.style.name.empty())
 			continue;
@@ -247,7 +250,7 @@ void applyAll(Scene& ioScene, const HudTheme& iTheme) {
 		if (style == nullptr)
 			continue;
 		if constexpr (std::is_same_v<Widget, component::UiPanel>)
-			apply(*style, widget, ioScene.registry.try_get<component::UiLayout>(entity));
+			apply(*style, widget, scene::RegistryAccess::get(ioScene).try_get<component::UiLayout>(entity));
 		else
 			apply(*style, widget);
 	}
@@ -289,21 +292,21 @@ void HudTheme::resolveFonts() {
 }
 
 auto HudTheme::serializeToString() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "HudTheme" << YAML::Value << name;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "HudTheme" << core::yaml::Value << name;
 	core::emitFormatVersion(out, g_themeFormat);
-	out << YAML::Key << "Styles" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "Styles" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& style: styles) emitStyle(out, style);
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	return std::string{out.c_str()};
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	return std::string{out.str()};
 }
 
 auto HudTheme::serializeStyle(const HudStyle& iStyle) -> std::string {
-	YAML::Emitter out;
+	core::YamlEmitter out;
 	emitStyle(out, iStyle);
-	return std::string{out.c_str()};
+	return std::string{out.str()};
 }
 
 auto HudTheme::deserializeStyle(const std::string_view iYaml) -> std::optional<HudStyle> {

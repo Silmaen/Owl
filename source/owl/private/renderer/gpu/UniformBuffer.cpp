@@ -24,9 +24,9 @@
 
 namespace owl::renderer::gpu {
 
-auto UniformBuffer::create(uint32_t iSize, uint32_t iBinding, [[maybe_unused]] const std::string& iRenderer)
-		-> shared<UniformBuffer> {
-	const auto api = RenderCommand::getApi();
+auto UniformBuffer::create(const RenderDevice& iDevice, uint32_t iSize, uint32_t iBinding,
+						   [[maybe_unused]] const std::string& iRenderer) -> shared<UniformBuffer> {
+	const auto api = iDevice.getApi();
 	switch (api) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:

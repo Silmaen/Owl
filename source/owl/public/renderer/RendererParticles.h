@@ -15,6 +15,8 @@
 #include <span>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -47,11 +49,13 @@ class OWL_API RendererParticles final {
 public:
 	/**
 	 * @brief
-	 *  Default constructor (deleted: static class).
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
 	 */
-	RendererParticles() = delete;
+	explicit RendererParticles(Renderer& ioRenderer);
 
-	~RendererParticles() = default;
+
+	~RendererParticles();
 
 	/**
 	 * @brief
@@ -101,27 +105,27 @@ public:
 	 * @brief
 	 *  Create the draws, the uniform block and the compute shaders (nothing on the Null backend).
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release every GPU resource of the renderer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Whether the renderer can draw (initialised on a GPU backend).
 	 * @return True when ready.
 	 */
-	[[nodiscard]] static auto isReady() -> bool;
+	[[nodiscard]] auto isReady() -> bool;
 
 	/**
 	 * @brief
 	 *  Create a particle system simulated on the GPU when there is one, on the CPU otherwise.
 	 * @return The system.
 	 */
-	[[nodiscard]] static auto createSystem() -> shared<ParticleSystem>;
+	[[nodiscard]] auto createSystem() -> shared<ParticleSystem>;
 
 	/**
 	 * @brief
@@ -130,14 +134,14 @@ public:
 	 * @param[in] iSettings Its emitter.
 	 * @param[in] iCamera The camera it is drawn for.
 	 */
-	static void prepare(ParticleSystem& ioSystem, const ParticleEmitterSettings& iSettings, const Camera& iCamera);
+	void prepare(ParticleSystem& ioSystem, const ParticleEmitterSettings& iSettings, const Camera& iCamera);
 
 	/**
 	 * @brief
 	 *  Open a frame for a camera.
 	 * @param[in] iCamera The camera.
 	 */
-	static void beginScene(const Camera& iCamera);
+	void beginScene(const Camera& iCamera);
 
 	/**
 	 * @brief
@@ -146,7 +150,7 @@ public:
 	 * @param[in] iSettings Its emitter.
 	 * @param[in] iEntityId Entity id written for picking.
 	 */
-	static void drawSystem(const ParticleSystem& iSystem, const ParticleEmitterSettings& iSettings, int32_t iEntityId);
+	void drawSystem(const ParticleSystem& iSystem, const ParticleEmitterSettings& iSettings, int32_t iEntityId);
 
 	/**
 	 * @brief
@@ -155,26 +159,34 @@ public:
 	 * @param[in] iSettings How the trail is drawn.
 	 * @param[in] iEntityId Entity id written for picking.
 	 */
-	static void drawTrail(std::span<const math::vec4> iPoints, const TrailDrawSettings& iSettings, int32_t iEntityId);
+	void drawTrail(std::span<const math::vec4> iPoints, const TrailDrawSettings& iSettings, int32_t iEntityId);
 
 	/**
 	 * @brief
 	 *  Close the frame.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
 	 *  Counters since the last `resetStats`.
 	 * @return The counters.
 	 */
-	[[nodiscard]] static auto getStats() -> Stats;
+	[[nodiscard]] auto getStats() -> Stats;
 
 	/**
 	 * @brief
 	 *  Reset the counters.
 	 */
-	static void resetStats();
+	void resetStats();
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

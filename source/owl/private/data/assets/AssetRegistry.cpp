@@ -10,7 +10,7 @@
 
 #include "data/assets/AssetRegistry.h"
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 
 #include <algorithm>
 #include <array>
@@ -387,30 +387,31 @@ auto AssetRegistry::setMeta(const AssetMeta& iMeta) -> bool {
 }
 
 auto AssetRegistry::loadIndex(const std::string_view iText) -> size_t {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
-	} catch (const YAML::Exception& exception) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Assets: Cannot parse the pack index: {}.", exception.what())
 		return 0;
 	}
-	if (!root["Assets"] || !root["Assets"].IsMap()) {
+	const auto root = rootDocument->getRoot();
+	if (!root["Assets"] || !root["Assets"].isMap()) {
 		OWL_CORE_WARN("Assets: The pack index has no 'Assets' map.")
 		return 0;
 	}
 	const WriteLock lock(m_mutex);
 	size_t count = 0;
-	for (const auto& item: root["Assets"]) {
-		const auto guid = parseGuid(item.first.as<std::string>());
+	for (const auto item: root["Assets"]) {
+		const auto guid = parseGuid(std::string{item.getKey()});
 		if (!guid) {
-			OWL_CORE_WARN("Assets: Pack index entry '{}' is no GUID, skipped.", item.first.as<std::string>())
+			OWL_CORE_WARN("Assets: Pack index entry '{}' is no GUID, skipped.", std::string{item.getKey()})
 			continue;
 		}
-		const bool detailed = item.second.IsMap();
-		const auto path = detailed ? item.second["Path"].as<std::string>("") : item.second.as<std::string>();
+		const bool detailed = item.isMap();
+		const auto path = detailed ? item["Path"].as<std::string>("") : item.as<std::string>();
 		AssetMeta meta{.guid = *guid, .importer = importerOf(path).value_or(Importer::Copy), .texture = {}, .mesh = {}};
 		if (detailed)
-			get(item.second, "Nearest", meta.texture.nearest);
+			get(item, "Nearest", meta.texture.nearest);
 		m_entries.insert_or_assign(*guid, Entry{.meta = meta, .root = {}, .path = path});
 		++count;
 	}
@@ -424,18 +425,18 @@ auto AssetRegistry::serializeIndex(const std::vector<std::string>& iPaths) const
 		if (const auto guid = findGuid(path); guid)
 			if (auto entry = find(*guid); entry)
 				sorted.emplace(path, std::move(*entry));
-	YAML::Emitter out;
-	out << YAML::BeginMap << YAML::Key << "Assets" << YAML::Value << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap << core::yaml::Key << "Assets" << core::yaml::Value << core::yaml::BeginMap;
 	for (const auto& [path, entry]: sorted) {
-		out << YAML::Key << formatGuid(entry.meta.guid) << YAML::Value;
+		out << core::yaml::Key << formatGuid(entry.meta.guid) << core::yaml::Value;
 		if (entry.meta.texture.nearest)
-			out << YAML::Flow << YAML::BeginMap << YAML::Key << "Path" << YAML::Value << path << YAML::Key << "Nearest"
-				<< YAML::Value << true << YAML::EndMap;
+			out << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "Path" << core::yaml::Value << path
+				<< core::yaml::Key << "Nearest" << core::yaml::Value << true << core::yaml::EndMap;
 		else
 			out << path;
 	}
-	out << YAML::EndMap << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndMap << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto AssetRegistry::find(const AssetGuid iGuid) const -> std::optional<Entry> {

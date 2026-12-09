@@ -14,6 +14,7 @@
 #include <input/ActionMap.h>
 #include <input/InputFrame.h>
 #include <input/KeyCodes.h>
+#include <renderer/Renderer.h>
 #include <renderer/Renderer2D.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -603,15 +604,15 @@ protected:
 		core::Log::invalidate();
 	}
 
-	void SetUp() override { renderer::Renderer2D::resetStats(); }
+	void SetUp() override { app::Application::get().getRenderer().get2D().resetStats(); }
 
 	inline static shared<app::Application> s_app;
 };
 
 auto quadsOf(scene::Scene& ioScene) -> uint32_t {
-	renderer::Renderer2D::resetStats();
+	app::Application::get().getRenderer().get2D().resetStats();
 	scene::ui::HudPass::render(ioScene, g_viewport, false);
-	return renderer::Renderer2D::getStats().quadCount;
+	return app::Application::get().getRenderer().get2D().getStats().quadCount;
 }
 
 }// namespace

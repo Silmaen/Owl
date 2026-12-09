@@ -9,6 +9,7 @@
 
 #include "RunnerLayer.h"
 #include <app/EntryPoint.h>
+#include <core/YamlEmitter.h>
 
 #include <cctype>
 #include <cstdint>
@@ -23,11 +24,6 @@
 #include <utility>
 #include <vector>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 namespace owl {
 
@@ -56,7 +52,8 @@ auto readEarlyConfig(const std::filesystem::path& iWorkDir) -> EarlyConfig {
 	if (!std::filesystem::exists(config))
 		return cfg;
 	try {
-		const auto data = YAML::LoadFile(config.string());
+		const auto dataDocument = core::YamlDocument::fromFile(config);
+		const auto data = dataDocument->getRoot();
 		if (const auto rc = data["RunnerConfig"]; rc) {
 			if (const auto pf = rc["PackFile"]; pf)
 				cfg.packFile = pf.as<std::string>();

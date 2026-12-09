@@ -9,6 +9,19 @@ paths:
 
 User-facing references: `doc/pages/renderer.md`, `doc/pages/voxel.md`, `doc/pages/raycaster_method.md`.
 
+## Instances, not singletons
+
+- No renderer, sound or input global: `app::EngineContext` owns the `renderer::Renderer` (first member, its
+  `gpu::RenderDevice` outlives every GPU resource), the `input::Input` and the `sound::SoundSystem`. Code gets them from
+  the context (`getRenderer()`), from `Scene::getRenderer()` / `getSound()` (null without context) or, in Owl Nest, from
+  `nest::appRenderer()`, `appInput()`, `appSound()`.
+- A renderer is reached through the `Renderer` accessors (`get2D()`, `get3D()`, `getTilemap()`, `getRaycast()`, ...).
+  GPU factories (`Texture2D::create`, `Framebuffer::create`, `DrawData`, `UniformBuffer`, `StorageBuffer`, `Shader`,
+  `ComputeShader`, `TextureCube`, `RendererDescriptors::declare`, `ScopedActive`) take the device first.
+- Layer hooks take the renderer: `onBeginFrame(Renderer&, camera)`, `onRender(Renderer&, scene)`,
+  `onEndFrame(Renderer&)`. Render passes and the ImGui backend are private (`private/renderer/gpu/`).
+- `gpu::getProcessApi()` (the graphics API of the process, read by the clip-space helpers) is the only global left.
+
 ## Before touching a working render path
 
 A render path that works on `main` is ground truth, even if the roadmap or a comment says otherwise. Before
@@ -19,7 +32,7 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
 
 - **Owl RHI: a draw inherits nothing.** Fixed-function state is the `PipelineState` given to `DrawData::init`
   (topology, culling, blending, depth); there is no global toggle. Bindings belong to the renderer block: create
-  UBOs, bind textures (`RenderCommand::bindTextures`) and SSBOs, and draw under the renderer's `ScopedActive`. On
+  UBOs, bind textures (`RenderDevice::bindTextures`) and SSBOs, and draw under the renderer's `ScopedActive{device, id}`. On
   OpenGL (global binding points, UBO 0 and units 0..n shared) `opengl::BindingTable` re-applies the block's UBOs and
   textures when another block drew in between; a bind made outside any block is not tracked.
 - **2D lights: SSBO bindings 5 (lights) and 6 (shadow rows) in every 2D-family block.** `Renderer2D` owns the buffers and the
@@ -79,7 +92,7 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
   a pipeline per mesh.
 - **Uploads close the render pass.** A buffer or texture upload in a frame is recorded outside any pass
   (the next draw reopens one that loads the attachments): build meshes and textures before the layers
-  draw (`Scene::prepareVoxelRenderData()`, run by `renderWithStack` before any layer) to keep passes whole.
+  draw (`SceneRenderer::prepareVoxelRenderData()`, run by `renderWithStack` before any layer) to keep passes whole.
 - **Process-static GPU holders** (e.g. `gui::IconBank`) must be cleared by their owner before device
   teardown (`EditorLayer::onDetach()`), or they leak at `vkDestroyDevice`.
 - **Transparency** is alpha blending with depth test but no depth write (`Renderer3D::transparentMeshState`), the

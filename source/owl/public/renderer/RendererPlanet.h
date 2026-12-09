@@ -15,6 +15,8 @@
 #include <cstdint>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -49,6 +51,23 @@ struct OWL_API PlanetDrawParams {
  */
 class OWL_API RendererPlanet {
 public:
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit RendererPlanet(Renderer& ioRenderer);
+
+	~RendererPlanet();
+
+	RendererPlanet(const RendererPlanet&) = delete;
+
+	RendererPlanet(RendererPlanet&&) = delete;
+
+	auto operator=(const RendererPlanet&) -> RendererPlanet& = delete;
+
+	auto operator=(RendererPlanet&&) -> RendererPlanet& = delete;
+
 	/// Counters of a frame.
 	struct Stats {
 		/// Planets drawn.
@@ -65,41 +84,41 @@ public:
 	 * @brief
 	 *  Create the atmosphere shell and its shader; nothing on the Null backend.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the GPU objects.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Whether `init` created the GPU objects.
 	 * @return True when the atmospheres can be drawn.
 	 */
-	[[nodiscard]] static auto isReady() -> bool;
+	[[nodiscard]] auto isReady() -> bool;
 
 	/**
 	 * @brief
 	 *  Open a frame for a camera (after `RendererMesh::beginScene`, which opens `Renderer3D`).
 	 * @param[in] iCamera The camera.
 	 */
-	static void beginScene(const Camera& iCamera);
+	void beginScene(const Camera& iCamera);
 
 	/**
 	 * @brief
 	 *  Set the sun of the frame.
 	 * @param[in] iSun The sun.
 	 */
-	static void setSun(const PlanetSun& iSun);
+	void setSun(const PlanetSun& iSun);
 
 	/**
 	 * @brief
 	 *  The sun of the frame.
 	 * @return The sun.
 	 */
-	[[nodiscard]] static auto getSun() -> const PlanetSun&;
+	[[nodiscard]] auto getSun() -> const PlanetSun&;
 
 	/**
 	 * @brief
@@ -107,26 +126,38 @@ public:
 	 * @param[in] iTerrain The terrain, updated for this eye.
 	 * @param[in] iParams The draw parameters.
 	 */
-	static void drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawParams& iParams);
+	void drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawParams& iParams);
 
 	/**
 	 * @brief
 	 *  Draw the queued atmospheres, the farthest first, and close the frame.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
 	 *  Counters since the last reset.
 	 * @return The counters.
 	 */
-	[[nodiscard]] static auto getStats() -> Stats;
+	[[nodiscard]] auto getStats() -> Stats;
 
 	/**
 	 * @brief
 	 *  Reset the counters.
 	 */
-	static void resetStats();
+	void resetStats();
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
+	/// The frame state (queued atmospheres, sun, statistics), alive whether the renderer runs or not.
+	struct Frame;
+	/// The frame state.
+	uniq<Frame> mp_frame;
 };
 
 }// namespace owl::renderer

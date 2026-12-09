@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "AppContext.h"
 #include "EditorLayer.h"
 #include "Viewport.h"
 
@@ -38,7 +39,7 @@ void drawRing(const math::vec3& iCentre, const float iRadius, const math::vec4& 
 				2.f * std::numbers::pi_v<float> * static_cast<float>(segment) / static_cast<float>(g_RingSegments);
 		const math::vec3 next{iCentre.x() + iRadius * std::cos(angle), iCentre.y() + iRadius * std::sin(angle),
 							  iCentre.z()};
-		renderer::Renderer2D::drawLine({.point1 = previous, .point2 = next, .color = iColor, .entityId = iEntityId});
+		appRenderer().get2D().drawLine({.point1 = previous, .point2 = next, .color = iColor, .entityId = iEntityId});
 		previous = next;
 	}
 }
@@ -62,7 +63,7 @@ void Viewport::renderGravityOverlay(const shared<scene::Scene>& iScene) const {
 		if (source.type == scene::component::GravitySource::Type::Uniform) {
 			const float length = source.direction.norm();
 			if (length > 0.f)
-				renderer::Renderer2D::drawLine({.point1 = centre,
+				appRenderer().get2D().drawLine({.point1 = centre,
 												.point2 = centre + source.direction * (2.f / length),
 												.color = surfaceColor,
 												.entityId = id});
@@ -80,7 +81,7 @@ void Viewport::renderGravityOverlay(const shared<scene::Scene>& iScene) const {
 	const auto path = physics::PhysicCommand::predictTrajectory(selected, g_PathSteps);
 	math::vec3 previous = centre;
 	for (const auto& point: path) {
-		renderer::Renderer2D::drawLine({.point1 = previous, .point2 = point, .color = pathColor, .entityId = id});
+		appRenderer().get2D().drawLine({.point1 = previous, .point2 = point, .color = pathColor, .entityId = id});
 		previous = point;
 	}
 }

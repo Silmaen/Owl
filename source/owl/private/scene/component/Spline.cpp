@@ -64,36 +64,37 @@ void readStops(const core::YamlNode& iList, std::vector<SplineFollower::Stop>& o
 
 void Spline::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Spline
-	out << YAML::Key << "interpolation" << YAML::Value << std::string(magic_enum::enum_name(curve.getInterpolation()));
-	out << YAML::Key << "closed" << YAML::Value << curve.isClosed();
-	out << YAML::Key << "resolution" << YAML::Value << curve.getResolution();
-	out << YAML::Key << "up" << YAML::Value << up;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Spline
+	out << core::yaml::Key << "interpolation" << core::yaml::Value
+		<< std::string(magic_enum::enum_name(curve.getInterpolation()));
+	out << core::yaml::Key << "closed" << core::yaml::Value << curve.isClosed();
+	out << core::yaml::Key << "resolution" << core::yaml::Value << curve.getResolution();
+	out << core::yaml::Key << "up" << core::yaml::Value << up;
 	const bool bezier = curve.getInterpolation() == math::SplineInterpolation::Bezier;
-	out << YAML::Key << "points" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "points" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& point: curve.getPoints()) {
 		if (!bezier) {
 			out << point.position;
 			continue;
 		}
-		out << YAML::Flow << YAML::BeginMap;
-		out << YAML::Key << "position" << YAML::Value << point.position;
-		out << YAML::Key << "tangentIn" << YAML::Value << point.tangentIn;
-		out << YAML::Key << "tangentOut" << YAML::Value << point.tangentOut;
-		out << YAML::EndMap;
+		out << core::yaml::Flow << core::yaml::BeginMap;
+		out << core::yaml::Key << "position" << core::yaml::Value << point.position;
+		out << core::yaml::Key << "tangentIn" << core::yaml::Value << point.tangentIn;
+		out << core::yaml::Key << "tangentOut" << core::yaml::Value << point.tangentOut;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "lanes" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "lanes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& lane: lanes) {
-		out << YAML::Flow << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << lane.name;
-		out << YAML::Key << "offset" << YAML::Value << lane.offset;
-		out << YAML::Key << "height" << YAML::Value << lane.height;
-		out << YAML::EndMap;
+		out << core::yaml::Flow << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << lane.name;
+		out << core::yaml::Key << "offset" << core::yaml::Value << lane.offset;
+		out << core::yaml::Key << "height" << core::yaml::Value << lane.height;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;// Spline
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;// Spline
 }
 
 void Spline::deserialize(const core::Serializer& iNode) {
@@ -144,24 +145,24 @@ auto Spline::sample(const float iDistance, const std::string_view iLane, const f
 
 void SplineFollower::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// SplineFollower
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "spline" << YAML::Value << static_cast<uint64_t>(spline);
-	out << YAML::Key << "lane" << YAML::Value << lane;
-	out << YAML::Key << "offset" << YAML::Value << offset;
-	out << YAML::Key << "speed" << YAML::Value << speed;
-	out << YAML::Key << "startDistance" << YAML::Value << startDistance;
-	out << YAML::Key << "mode" << YAML::Value << std::string(magic_enum::enum_name(mode));
-	out << YAML::Key << "orient" << YAML::Value << orient;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// SplineFollower
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "spline" << core::yaml::Value << static_cast<uint64_t>(spline);
+	out << core::yaml::Key << "lane" << core::yaml::Value << lane;
+	out << core::yaml::Key << "offset" << core::yaml::Value << offset;
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
+	out << core::yaml::Key << "startDistance" << core::yaml::Value << startDistance;
+	out << core::yaml::Key << "mode" << core::yaml::Value << std::string(magic_enum::enum_name(mode));
+	out << core::yaml::Key << "orient" << core::yaml::Value << orient;
 	if (!stops.empty()) {
-		out << YAML::Key << "stops" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "stops" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& [point, seconds]: stops)
-			out << YAML::Flow << YAML::BeginMap << YAML::Key << "point" << YAML::Value << point << YAML::Key
-				<< "seconds" << YAML::Value << seconds << YAML::EndMap;
-		out << YAML::EndSeq;
+			out << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "point" << core::yaml::Value << point
+				<< core::yaml::Key << "seconds" << core::yaml::Value << seconds << core::yaml::EndMap;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;// SplineFollower
+	out << core::yaml::EndMap;// SplineFollower
 }
 
 void SplineFollower::deserialize(const core::Serializer& iNode) {

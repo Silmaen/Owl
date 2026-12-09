@@ -8,11 +8,13 @@
 
 #include "testHelper.h"
 
+#include <app/Application.h>
+
 #include <app/HotReload.h>
 #include <platform/FileWatcher.h>
 #include <renderer/Renderer.h>
 #include <renderer/TextureDecoder.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -65,20 +67,35 @@ class HotReloadTest : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		RenderCommand::create(RenderAPI::Type::Null);
+		m_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
+														  .frameLogFrequency = 0,
+														  .name = "hotReloadTest",
+														  .assetsPattern = "",
+														  .icon = "",
+														  .width = 0,
+														  .height = 0,
+														  .argCount = 0,
+														  .renderer = gpu::RenderAPI::Type::Null,
+														  .hasGui = false,
+														  .useDebugging = false,
+														  .isDummy = true});
 		m_dir = std::filesystem::temp_directory_path() / "owl_hotreload_test";
 		std::filesystem::remove_all(m_dir);
 		std::filesystem::create_directories(m_dir / "shaders" / "hot");
 	}
 
 	void TearDown() override {
-		Renderer::reset();
-		RenderCommand::invalidate();
+		app::Application::invalidate();
+		m_app.reset();
 		std::filesystem::remove_all(m_dir);
 		core::Log::invalidate();
 	}
 
 	std::filesystem::path m_dir;
+	[[nodiscard]] static auto rend() -> owl::renderer::Renderer& { return app::Application::get().getRenderer(); }
+
+	/// The application of the test, created in SetUp: its renderer holds the libraries the hot reload walks.
+	shared<app::Application> m_app;
 };
 
 }// namespace
@@ -86,7 +103,7 @@ protected:
 TEST_F(HotReloadTest, TextureTakesTheNewPixelsAndKeepsThemOnError) {
 	const auto file = m_dir / "tex.png";
 	writeImage(file, 2);
-	const auto texture = Texture2D::create(file);
+	const auto texture = Texture2D::create(rend().getDevice(), file);
 	ASSERT_NE(texture, nullptr);
 
 	writeImage(file, 4);
@@ -97,7 +114,7 @@ TEST_F(HotReloadTest, TextureTakesTheNewPixelsAndKeepsThemOnError) {
 	EXPECT_FALSE(texture->reloadFromFile());
 	EXPECT_EQ(texture->getSize(), (math::vec2ui{4, 4}));
 
-	const auto unnamed = Texture2D::create(Texture::Specification{.size = {1, 1}});
+	const auto unnamed = Texture2D::create(rend().getDevice(), Texture::Specification{.size = {1, 1}});
 	EXPECT_FALSE(unnamed->reloadFromFile());
 }
 
@@ -106,7 +123,7 @@ TEST_F(HotReloadTest, ShaderRecompilesAndKeepsThePreviousVersionOnError) {
 	OWL_REQUIRE_MODULE(RENDER);
 	const auto file = m_dir / "shaders" / "hot" / "flat.slang";
 	writeText(file, shaderSource("1.0"));
-	const auto shader = Shader::create(m_dir / "shaders" / "hot" / "flat");
+	const auto shader = Shader::create(rend().getDevice(), m_dir / "shaders" / "hot" / "flat");
 	ASSERT_NE(shader, nullptr);
 	EXPECT_TRUE(platform::isSameFile(shader->getSourcePath(), file));
 	EXPECT_EQ(shader->getGeneration(), 0u);
@@ -128,14 +145,14 @@ TEST_F(HotReloadTest, WatchedFileIsDispatchedToTheLibrariesAndListeners) {
 	OWL_REQUIRE_MODULE(RENDER);
 	const auto image = m_dir / "sprite.png";
 	writeImage(image, 2);
-	auto texture = Texture2D::create(image);
+	auto texture = Texture2D::create(rend().getDevice(), image);
 	ASSERT_NE(texture, nullptr);
-	Renderer::getTextureLibrary().add("sprite", texture);
+	rend().getTextureLibrary().add("sprite", texture);
 	const auto source = m_dir / "shaders" / "hot" / "flat.slang";
 	writeText(source, shaderSource("1.0"));
-	auto shader = Shader::create(m_dir / "shaders" / "hot" / "flat");
+	auto shader = Shader::create(rend().getDevice(), m_dir / "shaders" / "hot" / "flat");
 	ASSERT_NE(shader, nullptr);
-	Renderer::getShaderLibrary().add("hot#flat", shader);
+	rend().getShaderLibrary().add("hot#flat", shader);
 
 	app::HotReload hotReload;
 	hotReload.watchDirectory(m_dir);

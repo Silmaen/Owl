@@ -9,6 +9,7 @@
 #include "cases/Cases.h"
 
 #include <renderer/PlanetTerrain.h>
+#include <renderer/Renderer.h>
 #include <scene/Scene.h>
 #include <scene/WorldStreamer.h>
 
@@ -57,9 +58,9 @@ void runLargeWorldBenches(Runner& ioRunner) {
 	// The frame of a planet whose chunks are all built: selection, draw list, cache upkeep.
 	renderer::PlanetTerrain terrain;
 	terrain.setSurface(surface);
-	for (int frame = 0; frame < 200; ++frame) terrain.update(nearGround, false, nullptr);
+	for (int frame = 0; frame < 200; ++frame) terrain.update(engineRenderer(), nearGround, false, nullptr);
 	ioRunner.measure("planet/update/steady", terrain.getStats().selected, [&]() -> void {
-		terrain.update(nearGround, false, nullptr);
+		terrain.update(engineRenderer(), nearGround, false, nullptr);
 		doNotOptimize(terrain.getDrawList().size());
 	});
 	// The frame of a world partition of 4096 declared cells around one source, nothing to load or unload.

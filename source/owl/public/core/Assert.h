@@ -8,7 +8,26 @@
 
 #pragma once
 
-#include "core/Log.h"
+#include "core/Core.h"
+
+#include <string_view>
+
+namespace owl::core {
+
+/**
+ * @brief
+ *  Log a failed assertion (`OWL_ASSERT`, `OWL_CORE_ASSERT`) through the client or the engine logger.
+ *
+ * Defined with the logger: an assertion costs its callers neither `Log.h` nor `<format>`.
+ * @param[in] iCore True for an engine assertion.
+ * @param[in] iMessage The message of the assertion.
+ */
+OWL_API void reportAssertion(bool iCore, std::string_view iMessage);
+
+}// namespace owl::core
+
+/// First argument of a macro call (the message of an assertion; the others are ignored).
+#define OWL_ASSERT_MESSAGE(iMessage, ...) iMessage
 
 #if defined(OWL_DEBUG_BUILD) && defined(OWL_ENGINE_BUILD)
 #define OWL_ENABLE_ASSERTS
@@ -30,14 +49,14 @@
 #define OWL_ASSERT(x, ...)                                                                                             \
 	{                                                                                                                  \
 		if (!(x)) {                                                                                                    \
-			OWL_ERROR("Assert: Assertion failed: {}.", __VA_ARGS__)                                                    \
+			::owl::core::reportAssertion(false, OWL_ASSERT_MESSAGE(__VA_ARGS__));                                      \
 			OWL_DEBUG_BREAK();                                                                                         \
 		}                                                                                                              \
 	}
 #define OWL_CORE_ASSERT(x, ...)                                                                                        \
 	{                                                                                                                  \
 		if (!(x)) {                                                                                                    \
-			OWL_CORE_ERROR("Assert: Assertion failed: {}.", __VA_ARGS__)                                               \
+			::owl::core::reportAssertion(true, OWL_ASSERT_MESSAGE(__VA_ARGS__));                                       \
 			OWL_DEBUG_BREAK();                                                                                         \
 		}                                                                                                              \
 	}

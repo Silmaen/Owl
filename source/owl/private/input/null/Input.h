@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "input/Input.h"
+#include "input/InputDevice.h"
 
 #include <cstddef>
 #include <string>
@@ -19,7 +19,7 @@ namespace owl::input::null {
  * @brief
  *  Input without any device: only the injection of the input layer drives it.
  */
-class OWL_API Input final : public input::Input {
+class OWL_API Input final : public InputDevice {
 public:
 	Input(const Input&) = delete;
 

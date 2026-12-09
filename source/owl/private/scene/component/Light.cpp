@@ -19,26 +19,26 @@ namespace owl::scene::component {
 
 void Light::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Light
-	out << YAML::Key << "type" << YAML::Value << std::string(magic_enum::enum_name(type));
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "color" << YAML::Value << color;
-	out << YAML::Key << "intensity" << YAML::Value << intensity;
-	out << YAML::Key << "range" << YAML::Value << range;
-	out << YAML::Key << "size" << YAML::Value << size;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "innerAngle" << YAML::Value << innerAngle;
-	out << YAML::Key << "outerAngle" << YAML::Value << outerAngle;
-	out << YAML::Key << "castShadows" << YAML::Value << castShadows;
-	out << YAML::Key << "shadowDistance" << YAML::Value << shadowDistance;
-	out << YAML::Key << "cascadeCount" << YAML::Value << cascadeCount;
-	out << YAML::Key << "shadowResolution" << YAML::Value << shadowResolution;
-	out << YAML::Key << "shadowBias" << YAML::Value << shadowBias;
-	out << YAML::Key << "angularRadius" << YAML::Value << angularRadius;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Light
+	out << core::yaml::Key << "type" << core::yaml::Value << std::string(magic_enum::enum_name(type));
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "color" << core::yaml::Value << color;
+	out << core::yaml::Key << "intensity" << core::yaml::Value << intensity;
+	out << core::yaml::Key << "range" << core::yaml::Value << range;
+	out << core::yaml::Key << "size" << core::yaml::Value << size;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "innerAngle" << core::yaml::Value << innerAngle;
+	out << core::yaml::Key << "outerAngle" << core::yaml::Value << outerAngle;
+	out << core::yaml::Key << "castShadows" << core::yaml::Value << castShadows;
+	out << core::yaml::Key << "shadowDistance" << core::yaml::Value << shadowDistance;
+	out << core::yaml::Key << "cascadeCount" << core::yaml::Value << cascadeCount;
+	out << core::yaml::Key << "shadowResolution" << core::yaml::Value << shadowResolution;
+	out << core::yaml::Key << "shadowBias" << core::yaml::Value << shadowBias;
+	out << core::yaml::Key << "angularRadius" << core::yaml::Value << angularRadius;
 	if (flare > 0.f)
-		out << YAML::Key << "flare" << YAML::Value << flare;
-	out << YAML::EndMap;// Light
+		out << core::yaml::Key << "flare" << core::yaml::Value << flare;
+	out << core::yaml::EndMap;// Light
 }
 
 void Light::deserialize(const core::Serializer& iNode) {

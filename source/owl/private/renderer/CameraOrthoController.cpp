@@ -28,30 +28,30 @@ CameraOrthoController::CameraOrthoController(const float iAspectRatio, const boo
 	  m_camera(-m_aspectRatio * m_zoomLevel, m_aspectRatio * m_zoomLevel, -m_zoomLevel, m_zoomLevel),
 	  m_rotation{iRotation} {}
 
-void CameraOrthoController::onUpdate(const core::Timestep& iTimeStep) {
+void CameraOrthoController::onUpdate(const core::Timestep& iTimeStep, const input::Input& iInput) {
 	OWL_PROFILE_FUNCTION()
 
-	onGesture(input::Input::getGesture());
+	onGesture(iInput.getGesture());
 	const auto delta = iTimeStep.getSeconds();
 	const auto angle = static_cast<double>(math::radians(m_cameraRotation));
-	if (input::Input::isKeyPressed(input::key::A)) {
+	if (iInput.isKeyPressed(input::key::A)) {
 		m_cameraPosition.x() -= static_cast<float>(cos(angle)) * m_cameraTranslationSpeed * delta;
 		m_cameraPosition.y() -= static_cast<float>(sin(angle)) * m_cameraTranslationSpeed * delta;
-	} else if (input::Input::isKeyPressed(input::key::D)) {
+	} else if (iInput.isKeyPressed(input::key::D)) {
 		m_cameraPosition.x() += static_cast<float>(cos(angle)) * m_cameraTranslationSpeed * delta;
 		m_cameraPosition.y() += static_cast<float>(sin(angle)) * m_cameraTranslationSpeed * delta;
 	}
-	if (input::Input::isKeyPressed(input::key::W)) {
+	if (iInput.isKeyPressed(input::key::W)) {
 		m_cameraPosition.x() += static_cast<float>(sin(angle)) * m_cameraTranslationSpeed * delta;
 		m_cameraPosition.y() += static_cast<float>(cos(angle)) * m_cameraTranslationSpeed * delta;
-	} else if (input::Input::isKeyPressed(input::key::S)) {
+	} else if (iInput.isKeyPressed(input::key::S)) {
 		m_cameraPosition.x() -= static_cast<float>(sin(angle)) * m_cameraTranslationSpeed * delta;
 		m_cameraPosition.y() -= static_cast<float>(cos(angle)) * m_cameraTranslationSpeed * delta;
 	}
 	if (m_rotation) {
-		if (input::Input::isKeyPressed(input::key::Q))
+		if (iInput.isKeyPressed(input::key::Q))
 			m_cameraRotation += m_cameraRotationSpeed * delta;
-		if (input::Input::isKeyPressed(input::key::E))
+		if (iInput.isKeyPressed(input::key::E))
 			m_cameraRotation -= m_cameraRotationSpeed * delta;
 		if (m_cameraRotation > g_HalfTurn)
 			m_cameraRotation -= g_FullTurn;

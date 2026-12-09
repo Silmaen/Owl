@@ -10,7 +10,7 @@
 #include "renderer/TextureDecoder.h"
 
 #include "core/external/ktx.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <png.h>
 #include <stb_image.h>
@@ -164,10 +164,10 @@ auto isKtx2(const std::span<const uint8_t> iBytes) -> bool {
 		   std::equal(g_ktx2Identifier.begin(), g_ktx2Identifier.end(), iBytes.begin());
 }
 
-auto pickKtx2Target() -> gpu::ImageFormat {
-	if (gpu::RenderCommand::supportsFormat(gpu::ImageFormat::Bc7))
+auto pickKtx2Target(const gpu::RenderDevice& iDevice) -> gpu::ImageFormat {
+	if (iDevice.supportsFormat(gpu::ImageFormat::Bc7))
 		return gpu::ImageFormat::Bc7;
-	if (gpu::RenderCommand::supportsFormat(gpu::ImageFormat::Astc4x4))
+	if (iDevice.supportsFormat(gpu::ImageFormat::Astc4x4))
 		return gpu::ImageFormat::Astc4x4;
 	return gpu::ImageFormat::Rgba8;
 }

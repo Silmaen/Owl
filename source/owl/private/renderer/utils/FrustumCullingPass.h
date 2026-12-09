@@ -17,6 +17,10 @@
 #include <cstdint>
 #include <span>
 
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::renderer::utils {
 
 /**
@@ -97,8 +101,9 @@ public:
 	 *  Compile the compute shader. Buffers are allocated lazily on the
 	 *  first `dispatch()` call so they match the high-water entity count.
 	 *  Idempotent.
+	 * @param[in,out] ioDevice The device the pass runs on (kept until `shutdown`).
 	 */
-	OWL_API void init();
+	OWL_API void init(gpu::RenderDevice& ioDevice);
 
 	/**
 	 * @brief
@@ -197,6 +202,8 @@ private:
 	uint32_t m_paddedCapacity = 0;
 	/// True once `init()` succeeded.
 	bool m_ready = false;
+	/// The device the pass runs on.
+	gpu::RenderDevice* mp_device = nullptr;
 };
 
 }// namespace owl::renderer::utils

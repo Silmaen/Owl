@@ -14,6 +14,7 @@
 #include "data/geometry/BoxCollision.h"
 #include "input/ActionFrame.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
 
@@ -62,8 +63,8 @@ void gatherObstacles(const Scene& iScene, const math::box3f& iReach, std::vector
 	index.query(iReach, ioIds);
 	for (const uint32_t id: ioIds) {
 		const auto handle = iScene.getMeshSpatialEntity(id);
-		if (handle == entt::null || !iScene.registry.valid(handle) ||
-			iScene.registry.all_of<component::Trigger>(handle))
+		if (handle == entt::null || !iScene.isValid(handle) ||
+			scene::RegistryAccess::get(iScene).all_of<component::Trigger>(handle))
 			continue;
 		ioBoxes.push_back(index.getBox(id));
 	}
@@ -123,7 +124,7 @@ auto interactionBox(const Scene& iScene, const Entity& iEntity, std::vector<uint
 	index.query(math::box3f{box.min() - math::vec3{2.f, 2.f, 2.f}, box.max() + math::vec3{2.f, 2.f, 2.f}}, ioIds);
 	for (const uint32_t id: ioIds) {
 		const auto handle = iScene.getMeshSpatialEntity(id);
-		if (handle != root && handle != entt::null && iScene.registry.valid(handle) && iScene.isInSubtree(handle, root))
+		if (handle != root && handle != entt::null && iScene.isValid(handle) && iScene.isInSubtree(handle, root))
 			box = merged(box, index.getBox(id));
 	}
 	return box;
@@ -134,7 +135,7 @@ auto findAimedInteraction(Scene& ioScene, const math::vec3& iEye, const math::ve
 						  std::vector<uint32_t>& ioIds) -> std::optional<std::pair<Entity, math::box3f>> {
 	std::optional<std::pair<Entity, math::box3f>> best;
 	float bestDistance = iReach;
-	for (const auto [handle, trigger]: ioScene.registry.view<component::Trigger>().each()) {
+	for (const auto [handle, trigger]: ioScene.view<component::Trigger>().each()) {
 		if (trigger.trigger.type != SceneTrigger::TriggerType::Interaction)
 			continue;
 		const Entity entity{handle, &ioScene};
@@ -157,8 +158,8 @@ auto findAimedInteraction(Scene& ioScene, const math::vec3& iEye, const math::ve
 	index.query(math::box3f{low, high}, ioIds);
 	for (const uint32_t id: ioIds) {
 		const auto handle = ioScene.getMeshSpatialEntity(id);
-		if (handle == entt::null || !ioScene.registry.valid(handle) ||
-			ioScene.registry.all_of<component::Trigger>(handle) ||
+		if (handle == entt::null || !ioScene.isValid(handle) ||
+			scene::RegistryAccess::get(ioScene).all_of<component::Trigger>(handle) ||
 			ioScene.isInSubtree(handle, static_cast<entt::entity>(best->first)))
 			continue;
 		// World boxes are coarser than meshes: one holding the aimed point (a hearth around a key) does not hide it.
@@ -174,13 +175,13 @@ auto findAimedInteraction(Scene& ioScene, const math::vec3& iEye, const math::ve
 
 auto hasMeshInSubtree(const Scene& iScene, const Entity& iRoot) -> bool {
 	const auto root = static_cast<entt::entity>(iRoot);
-	const auto meshes = iScene.registry.view<component::MeshRenderer>();
+	const auto meshes = iScene.view<component::MeshRenderer>();
 	return std::ranges::any_of(meshes, [&](const auto iHandle) -> bool { return iScene.isInSubtree(iHandle, root); });
 }
 
 auto isWorldLoaded(const Scene& iScene) -> bool {
 	bool anyMesh = false;
-	for (const auto [handle, renderer]: iScene.registry.view<component::MeshRenderer>().each()) {
+	for (const auto [handle, renderer]: iScene.view<component::MeshRenderer>().each()) {
 		std::ignore = handle;
 		if (renderer.meshPath.empty())
 			continue;
@@ -199,7 +200,7 @@ void updateFirstPersonControllers(Scene& ioScene, const SystemContext& iContext)
 	const float dt = std::min(iContext.timeStep.getSeconds(), g_maxStep);
 	if (dt <= 0.f)
 		return;
-	const auto view = ioScene.registry.view<component::Transform, component::FirstPersonController>();
+	const auto view = ioScene.view<component::Transform, component::FirstPersonController>();
 	if (view.begin() == view.end())
 		return;
 	const auto capturedCursor =

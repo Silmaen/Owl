@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
 #include "math/vectors.h"
@@ -71,6 +72,15 @@ struct OWL_API UiFocus {
 	 * @param[in] iNode The YAML node to read.
 	 */
 	void deserialize(const core::Serializer& iNode);
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<UiFocus, 4> {
+		return {&UiFocus::up, &UiFocus::down, &UiFocus::left, &UiFocus::right};
+	}
 };
 
 }// namespace owl::scene::component

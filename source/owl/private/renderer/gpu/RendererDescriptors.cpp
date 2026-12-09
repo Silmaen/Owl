@@ -9,7 +9,7 @@
 
 #include "renderer/gpu/RendererDescriptors.h"
 
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #if OWL_WITH_NATIVE_GPU
 #include "opengl/BindingTable.h"
 #include "vulkan/internal/RendererDescriptors.h"
@@ -89,15 +89,16 @@ auto getOwnedBlocks() -> std::unordered_map<std::string, uniq<vulkan::internal::
 }
 }// namespace
 
-void RendererDescriptors::declare(const std::string& iRenderer, std::span<const BindingDecl> iBindings) {
+void RendererDescriptors::declare(const RenderDevice& iDevice, const std::string& iRenderer,
+								  std::span<const BindingDecl> iBindings) {
 #if OWL_WITH_DESKTOP
-	if (const auto api = RenderCommand::getApi(); api == RenderAPI::Type::OpenGL) {
+	if (const auto api = iDevice.getApi(); api == RenderAPI::Type::OpenGL) {
 		opengl::BindingTable::release(iRenderer);
 		getSlots()[getId(iRenderer)].openGl = &opengl::BindingTable::getForRenderer(iRenderer);
 		return;
 	}
 #endif
-	if (const auto api = RenderCommand::getApi(); api != RenderAPI::Type::Vulkan) {
+	if (const auto api = iDevice.getApi(); api != RenderAPI::Type::Vulkan) {
 		return;
 	}
 
@@ -137,13 +138,13 @@ void RendererDescriptors::releaseAll() {
 #endif
 }
 
-RendererDescriptors::ScopedActive::ScopedActive(const RendererId iRenderer) {
+RendererDescriptors::ScopedActive::ScopedActive(const RenderDevice& iDevice, const RendererId iRenderer) {
 	auto& slots = getSlots();
 	if (iRenderer >= slots.size())
 		return;
 	auto& slot = slots[iRenderer];
 #if OWL_WITH_DESKTOP
-	if (const auto api = RenderCommand::getApi(); api == RenderAPI::Type::OpenGL) {
+	if (const auto api = iDevice.getApi(); api == RenderAPI::Type::OpenGL) {
 		if (slot.openGl == nullptr)
 			slot.openGl = &opengl::BindingTable::getForRenderer(slot.name);
 		mp_state = opengl::BindingTable::getActive();
@@ -153,7 +154,7 @@ RendererDescriptors::ScopedActive::ScopedActive(const RendererId iRenderer) {
 		return;
 	}
 #endif
-	if (const auto api = RenderCommand::getApi(); api != RenderAPI::Type::Vulkan || slot.vulkan == nullptr) {
+	if (const auto api = iDevice.getApi(); api != RenderAPI::Type::Vulkan || slot.vulkan == nullptr) {
 		return;
 	}
 	mp_state = vulkan::internal::RendererDescriptors::getActive();
@@ -174,9 +175,10 @@ RendererDescriptors::ScopedActive::~ScopedActive() {
 }
 #elif OWL_WITH_WEBGPU
 // The WebGPU backend keeps the blocks: their bind group layouts and the active one of the draws.
-void RendererDescriptors::declare(const std::string& iRenderer, std::span<const BindingDecl> iBindings) {
+void RendererDescriptors::declare(const RenderDevice& iDevice, const std::string& iRenderer,
+								  std::span<const BindingDecl> iBindings) {
 	static_cast<void>(getId(iRenderer));
-	if (RenderCommand::getApi() == RenderAPI::Type::WebGpu)
+	if (iDevice.getApi() == RenderAPI::Type::WebGpu)
 		webgpu::Context::get().declare(iRenderer, iBindings);
 }
 
@@ -188,9 +190,9 @@ void RendererDescriptors::release(const std::string& iRenderer) {
 
 void RendererDescriptors::releaseAll() { webgpu::Context::get().activeBlock = nullptr; }
 
-RendererDescriptors::ScopedActive::ScopedActive(const RendererId iRenderer) {
+RendererDescriptors::ScopedActive::ScopedActive(const RenderDevice& iDevice, const RendererId iRenderer) {
 	auto& slots = getSlots();
-	if (iRenderer >= slots.size() || RenderCommand::getApi() != RenderAPI::Type::WebGpu)
+	if (iRenderer >= slots.size() || iDevice.getApi() != RenderAPI::Type::WebGpu)
 		return;
 	auto& context = webgpu::Context::get();
 	const auto found = context.blocks.find(slots[iRenderer].name);
@@ -209,14 +211,16 @@ RendererDescriptors::ScopedActive::~ScopedActive() {
 }
 #else
 // GPU backends not built (no Vulkan nor OpenGL in this build): the Null backend has no descriptor set.
-void RendererDescriptors::declare([[maybe_unused]] const std::string& iRenderer,
+void RendererDescriptors::declare([[maybe_unused]] const RenderDevice& iDevice,
+								  [[maybe_unused]] const std::string& iRenderer,
 								  [[maybe_unused]] std::span<const BindingDecl> iBindings) {}
 
 void RendererDescriptors::release([[maybe_unused]] const std::string& iRenderer) {}
 
 void RendererDescriptors::releaseAll() {}
 
-RendererDescriptors::ScopedActive::ScopedActive([[maybe_unused]] const RendererId iRenderer) {}
+RendererDescriptors::ScopedActive::ScopedActive([[maybe_unused]] const RenderDevice& iDevice,
+												[[maybe_unused]] const RendererId iRenderer) {}
 
 RendererDescriptors::ScopedActive::~ScopedActive() {
 	// Never engaged without the Vulkan backend: nothing to restore.

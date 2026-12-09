@@ -17,15 +17,15 @@ namespace owl::scene::component {
 
 void Environment::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Environment
-	out << YAML::Key << "hdri" << YAML::Value << data::assets::toAssetReference(hdri.generic_string());
-	out << YAML::Key << "intensity" << YAML::Value << intensity;
-	out << YAML::Key << "ambient" << YAML::Value << YAML::Flow << YAML::BeginSeq << ambient.x() << ambient.y()
-		<< ambient.z() << YAML::EndSeq;
-	out << YAML::Key << "rotation" << YAML::Value << rotation;
-	out << YAML::Key << "showSky" << YAML::Value << showSky;
-	out << YAML::EndMap;// Environment
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Environment
+	out << core::yaml::Key << "hdri" << core::yaml::Value << data::assets::toAssetReference(hdri.generic_string());
+	out << core::yaml::Key << "intensity" << core::yaml::Value << intensity;
+	out << core::yaml::Key << "ambient" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq << ambient.x()
+		<< ambient.y() << ambient.z() << core::yaml::EndSeq;
+	out << core::yaml::Key << "rotation" << core::yaml::Value << rotation;
+	out << core::yaml::Key << "showSky" << core::yaml::Value << showSky;
+	out << core::yaml::EndMap;// Environment
 }
 
 void Environment::deserialize(const core::Serializer& iNode) {

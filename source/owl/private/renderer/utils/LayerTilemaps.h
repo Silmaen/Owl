@@ -31,7 +31,7 @@ namespace owl::renderer::utils {
 template<typename Fn>
 void forEachLayerTilemap(scene::Scene& iScene, const Fn& iFunction) {
 	const bool editorMode = iScene.status == scene::Scene::Status::Editing;
-	for (const auto view = iScene.registry.view<scene::component::Transform, scene::component::Tilemap>();
+	for (const auto view = iScene.view<scene::component::Transform, scene::component::Tilemap>();
 		 const auto entity: view) {
 		const scene::Entity ent{entity, &iScene};
 		if (!iScene.isEffectivelyVisible(ent, editorMode) || !iScene.layerAccepts(ent))

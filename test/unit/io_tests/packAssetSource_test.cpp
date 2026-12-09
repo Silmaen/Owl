@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <app/Application.h>
 #include <data/assets/AssetSearchPaths.h>
 #include <data/assets/pack/PackWriter.h>
@@ -99,9 +101,12 @@ TEST_F(PackAssetSource, findPackedAssetSearchesAsAnAssetFolder) {
 }
 
 TEST_F(PackAssetSource, textureLoadsFromAPackEntry) {
-	const auto texture = renderer::gpu::Texture2D::create(std::filesystem::path{"textures/ui/hero.png"});
+	const auto texture = renderer::gpu::Texture2D::create(m_app->getRenderer().getDevice(),
+														  std::filesystem::path{"textures/ui/hero.png"});
 	ASSERT_NE(texture, nullptr);
 	EXPECT_EQ(texture->getSize(), math::vec2ui(2, 2));
 	EXPECT_EQ(texture->getSerializeString(), "nam:textures/ui/hero.png");
-	EXPECT_NE(renderer::gpu::Texture2D::createFromSerialized("nam:textures/ui/hero.png"), nullptr);
+	EXPECT_NE(renderer::gpu::Texture2D::createFromSerialized(m_app->getRenderer().getDevice(),
+															 "nam:textures/ui/hero.png"),
+			  nullptr);
 }

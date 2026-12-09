@@ -8,6 +8,7 @@
 
 #include "SvgPreview.h"
 
+#include "AppContext.h"
 #include "external/lunasvg_wrapper.h"
 
 #include <core/Macros.h>
@@ -93,7 +94,7 @@ void SvgPreview::rasterize() {
 		const renderer::gpu::Texture::Specification specs{.size = newSize,
 														  .format = renderer::gpu::ImageFormat::Rgba8,
 														  .generateMips = false};
-		m_texture = renderer::gpu::Texture2D::create(specs);
+		m_texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), specs);
 		m_textureSize = newSize;
 	}
 	m_texture->setData(pixels.data(), static_cast<uint32_t>(pixels.size()));

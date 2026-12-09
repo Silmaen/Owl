@@ -17,25 +17,25 @@ namespace owl::scene::component {
 
 void HudMarker::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "enabled" << YAML::Value << enabled;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
 	if (icon)
-		emitter << YAML::Key << "icon" << YAML::Value << icon->getSerializeString();
-	emitter << YAML::Key << "color" << YAML::Value << color;
+		emitter << core::yaml::Key << "icon" << core::yaml::Value << icon->getSerializeString();
+	emitter << core::yaml::Key << "color" << core::yaml::Value << color;
 	emitVec2(emitter, "size", size);
-	emitter << YAML::Key << "offset" << YAML::Value << offset;
+	emitter << core::yaml::Key << "offset" << core::yaml::Value << offset;
 	if (!label.empty())
-		emitter << YAML::Key << "label" << YAML::Value << label;
-	emitter << YAML::Key << "labelColor" << YAML::Value << labelColor;
-	emitter << YAML::Key << "fontSize" << YAML::Value << fontSize;
-	emitter << YAML::Key << "showDistance" << YAML::Value << showDistance;
-	emitter << YAML::Key << "maxDistance" << YAML::Value << maxDistance;
-	emitter << YAML::Key << "offscreenIndicator" << YAML::Value << offscreenIndicator;
-	emitter << YAML::Key << "edgeMargin" << YAML::Value << edgeMargin;
+		emitter << core::yaml::Key << "label" << core::yaml::Value << label;
+	emitter << core::yaml::Key << "labelColor" << core::yaml::Value << labelColor;
+	emitter << core::yaml::Key << "fontSize" << core::yaml::Value << fontSize;
+	emitter << core::yaml::Key << "showDistance" << core::yaml::Value << showDistance;
+	emitter << core::yaml::Key << "maxDistance" << core::yaml::Value << maxDistance;
+	emitter << core::yaml::Key << "offscreenIndicator" << core::yaml::Value << offscreenIndicator;
+	emitter << core::yaml::Key << "edgeMargin" << core::yaml::Value << edgeMargin;
 	if (arrow)
-		emitter << YAML::Key << "arrow" << YAML::Value << arrow->getSerializeString();
-	emitter << YAML::EndMap;
+		emitter << core::yaml::Key << "arrow" << core::yaml::Value << arrow->getSerializeString();
+	emitter << core::yaml::EndMap;
 }
 
 void HudMarker::deserialize(const core::Serializer& iNode) {
@@ -43,7 +43,7 @@ void HudMarker::deserialize(const core::Serializer& iNode) {
 	if (node["enabled"])
 		enabled = node["enabled"].as<bool>();
 	if (node["icon"])
-		icon = renderer::gpu::Texture2D::createFromSerializedForDeserialize(node["icon"].as<std::string>());
+		icon = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode, node["icon"].as<std::string>());
 	if (node["color"])
 		color = node["color"].as<math::vec4>();
 	readVec2(node, "size", size);
@@ -64,7 +64,7 @@ void HudMarker::deserialize(const core::Serializer& iNode) {
 	if (node["edgeMargin"])
 		edgeMargin = node["edgeMargin"].as<float>();
 	if (node["arrow"])
-		arrow = renderer::gpu::Texture2D::createFromSerializedForDeserialize(node["arrow"].as<std::string>());
+		arrow = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode, node["arrow"].as<std::string>());
 }
 
 }// namespace owl::scene::component

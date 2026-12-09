@@ -7,8 +7,8 @@
  */
 #pragma once
 
+#include "core/YamlEmitter.h"
 #include "core/YamlNode.h"
-#include "core/external/yaml.h"
 #include "script/ScriptEngine.h"
 
 namespace owl::scene::component {
@@ -19,7 +19,7 @@ namespace owl::scene::component {
  * @param[in,out] ioEmitter The emitter.
  * @param[in] iProperty The property.
  */
-void writeScriptValue(YAML::Emitter& ioEmitter, const script::ScriptProperty& iProperty);
+void writeScriptValue(core::YamlEmitter& ioEmitter, const script::ScriptProperty& iProperty);
 
 /**
  * @brief

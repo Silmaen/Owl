@@ -11,6 +11,7 @@
 #include "GameProtocol.h"
 #include "network/GameSession.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/LuaScript.h"
 #include "scene/component/Replicated.h"
@@ -379,7 +380,7 @@ void GameSession::dispatchCalls(scene::Scene& ioScene) {
 		if (!call.entity.has_value()) {
 			callIfDefined(ioScene.getSceneScript(), call.function, call.args);
 			callIfDefined(ioScene.getHudScript(), call.function, call.args);
-			for (const auto view = ioScene.registry.view<scene::component::LuaScript>(); const auto handle: view) {
+			for (const auto view = ioScene.view<scene::component::LuaScript>(); const auto handle: view) {
 				if (const scene::Entity entity{handle, &ioScene}; !ioScene.isPendingDestructionInTree(entity))
 					callIfDefined(view.get<scene::component::LuaScript>(handle), call.function, call.args);
 			}
@@ -768,7 +769,8 @@ void GameSession::updateStats(scene::Scene& ioScene, const float iSeconds) {
 	m_stats.localPlayer = m_localPlayer;
 	m_stats.players = static_cast<uint32_t>(m_players.size());
 	m_stats.tick = ioScene.getSimulationClock().getTotalTickCount();
-	m_stats.replicatedEntities = static_cast<uint32_t>(ioScene.registry.storage<scene::component::Replicated>().size());
+	m_stats.replicatedEntities =
+			static_cast<uint32_t>(scene::RegistryAccess::get(ioScene).storage<scene::component::Replicated>().size());
 	uint64_t sent = 0;
 	uint64_t received = 0;
 	uint64_t roundTrip = 0;

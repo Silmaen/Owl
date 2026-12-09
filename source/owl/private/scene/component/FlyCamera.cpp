@@ -14,11 +14,11 @@ namespace owl::scene::component {
 
 void FlyCamera::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;// FlyCamera
-	emitter << YAML::Key << "MoveSpeed" << YAML::Value << moveSpeed;
-	emitter << YAML::Key << "LookSpeed" << YAML::Value << lookSpeed;
-	emitter << YAML::EndMap;// FlyCamera
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;// FlyCamera
+	emitter << core::yaml::Key << "MoveSpeed" << core::yaml::Value << moveSpeed;
+	emitter << core::yaml::Key << "LookSpeed" << core::yaml::Value << lookSpeed;
+	emitter << core::yaml::EndMap;// FlyCamera
 }
 
 void FlyCamera::deserialize(const core::Serializer& iNode) {

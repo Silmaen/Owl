@@ -7,6 +7,7 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <data/geometry/primitive/Triangle.h>
 

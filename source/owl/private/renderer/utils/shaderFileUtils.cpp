@@ -65,8 +65,8 @@ auto getShaderCachedPath(const std::string& iShaderName, const std::string& iRen
 
 auto getShaderPath(const std::string& iShaderName, const std::string& iRenderer, const std::string& iRendererApi,
 				   const gpu::ShaderType& iType) -> std::filesystem::path {
-	return Renderer::getTextureLibrary()
-			.find(std::format("shaders/{}/{}/{}{}", iRenderer, iRendererApi, iShaderName, getExtension(iType)))
+	return Renderer::TextureLibrary::find(
+				   std::format("shaders/{}/{}/{}{}", iRenderer, iRendererApi, iShaderName, getExtension(iType)))
 			.value_or(std::filesystem::path{});
 }
 

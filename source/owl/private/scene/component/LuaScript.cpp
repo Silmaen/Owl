@@ -26,15 +26,15 @@ namespace owl::scene::component {
 namespace {
 
 template<size_t Count>
-void writeComponents(YAML::Emitter& ioEmitter, const std::array<float, Count>& iValues) {
-	ioEmitter << YAML::Flow << YAML::BeginSeq;
+void writeComponents(core::YamlEmitter& ioEmitter, const std::array<float, Count>& iValues) {
+	ioEmitter << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const auto component: iValues) ioEmitter << component;
-	ioEmitter << YAML::EndSeq;
+	ioEmitter << core::yaml::EndSeq;
 }
 
 }// namespace
 
-void writeScriptValue(YAML::Emitter& ioEmitter, const script::ScriptProperty& iProperty) {
+void writeScriptValue(core::YamlEmitter& ioEmitter, const script::ScriptProperty& iProperty) {
 	switch (iProperty.type) {
 		case script::ScriptPropertyType::Float:
 			ioEmitter << std::get<float>(iProperty.value);
@@ -61,14 +61,14 @@ void writeScriptValue(YAML::Emitter& ioEmitter, const script::ScriptProperty& iP
 			ioEmitter << std::get<uint64_t>(iProperty.value);
 			break;
 		case script::ScriptPropertyType::Numbers:
-			ioEmitter << YAML::Flow << YAML::BeginSeq;
+			ioEmitter << core::yaml::Flow << core::yaml::BeginSeq;
 			for (const auto number: std::get<std::vector<double>>(iProperty.value)) ioEmitter << number;
-			ioEmitter << YAML::EndSeq;
+			ioEmitter << core::yaml::EndSeq;
 			break;
 		case script::ScriptPropertyType::Strings:
-			ioEmitter << YAML::BeginSeq;
+			ioEmitter << core::yaml::BeginSeq;
 			for (const auto& text: std::get<std::vector<std::string>>(iProperty.value)) ioEmitter << text;
-			ioEmitter << YAML::EndSeq;
+			ioEmitter << core::yaml::EndSeq;
 			break;
 	}
 }
@@ -126,23 +126,24 @@ auto readScriptValue(const core::YamlNode& iNode, const script::ScriptPropertyTy
 
 namespace {
 
-void writeFields(YAML::Emitter& ioEmitter, const LuaScript& iScript) {
-	ioEmitter << YAML::BeginMap;
-	ioEmitter << YAML::Key << "scriptPath" << YAML::Value << data::assets::toAssetReference(iScript.scriptPath);
+void writeFields(core::YamlEmitter& ioEmitter, const LuaScript& iScript) {
+	ioEmitter << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "scriptPath" << core::yaml::Value
+			  << data::assets::toAssetReference(iScript.scriptPath);
 	if (!iScript.properties.empty()) {
-		ioEmitter << YAML::Key << "properties" << YAML::Value << YAML::BeginSeq;
+		ioEmitter << core::yaml::Key << "properties" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& prop: iScript.properties) {
-			ioEmitter << YAML::BeginMap;
-			ioEmitter << YAML::Key << "name" << YAML::Value << prop.name;
-			ioEmitter << YAML::Key << "type" << YAML::Value
+			ioEmitter << core::yaml::BeginMap;
+			ioEmitter << core::yaml::Key << "name" << core::yaml::Value << prop.name;
+			ioEmitter << core::yaml::Key << "type" << core::yaml::Value
 					  << std::string{script::ScriptEngine::propertyTypeName(prop.type)};
-			ioEmitter << YAML::Key << "value" << YAML::Value;
+			ioEmitter << core::yaml::Key << "value" << core::yaml::Value;
 			writeScriptValue(ioEmitter, prop);
-			ioEmitter << YAML::EndMap;
+			ioEmitter << core::yaml::EndMap;
 		}
-		ioEmitter << YAML::EndSeq;
+		ioEmitter << core::yaml::EndSeq;
 	}
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::EndMap;
 }
 
 }// namespace
@@ -150,14 +151,14 @@ void writeFields(YAML::Emitter& ioEmitter, const LuaScript& iScript) {
 void LuaScript::serialize(const core::Serializer& iOut) const { serializeAs(iOut, key()); }
 
 void LuaScript::serializeAs(const core::Serializer& iOut, const char* iKey) const {
-	iOut.getImpl()->emitter << YAML::Key << iKey;
+	iOut.getImpl()->emitter << core::yaml::Key << iKey;
 	writeFields(iOut.getImpl()->emitter, *this);
 }
 
 auto LuaScript::toYaml() const -> std::string {
-	YAML::Emitter emitter;
+	core::YamlEmitter emitter;
 	writeFields(emitter, *this);
-	return emitter.c_str();
+	return emitter.str();
 }
 
 auto LuaScript::fromYaml(const std::string& iText) -> std::optional<LuaScript> {

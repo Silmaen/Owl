@@ -13,6 +13,8 @@
 #include <string>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -74,18 +76,18 @@ public:
 	 *  Open a frame: bind the camera.
 	 * @param[in] iCamera The active camera.
 	 */
-	void onBeginFrame(const Camera& iCamera) override;
+	void onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) override;
 	/**
 	 * @brief
 	 *  Render the layer (no-op; `Scene::render` draws the emitters and trails).
 	 * @param[in,out] ioScene The scene being rendered.
 	 */
-	void onRender(scene::Scene& ioScene) override;
+	void onRender(Renderer& ioRenderer, scene::Scene& ioScene) override;
 	/**
 	 * @brief
 	 *  Close the frame.
 	 */
-	void onEndFrame() override;
+	void onEndFrame(Renderer& ioRenderer) override;
 	/**
 	 * @brief
 	 *  Apply the merged YAML configuration: `Projection` (`Scene` or `Raycast`, case-insensitive) and `Fov`.

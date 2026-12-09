@@ -19,7 +19,7 @@ namespace owl::nest::panel {
 
 /**
  * @brief
- *  Per-frame deltas of the cumulative backend counters (`RenderCommand::getRenderCounters`).
+ *  Per-frame deltas of the cumulative backend counters (`RenderDevice::getRenderCounters`).
  */
 struct GpuCounterDeltas {
 	/// Command buffer submissions.

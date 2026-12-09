@@ -7,6 +7,7 @@
  */
 
 #include "data/assets/pack/PackFormat.h"
+#include "core/Log.h"
 #include "core/Macros.h"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wunsafe-buffer-usage")
+#include <xxhash.h>
 #include <zstd.h>
 OWL_DIAG_POP
 
@@ -48,6 +50,8 @@ auto isSafeEntryPath(const std::string_view iPath) -> bool {
 	}
 	return true;
 }
+
+auto hashEntryData(const std::span<const uint8_t> iData) -> uint64_t { return XXH3_64bits(iData.data(), iData.size()); }
 
 auto hashPath(const std::string& iPath) -> uint64_t {
 	uint64_t hash = g_fnvBasis;
@@ -149,7 +153,7 @@ auto decompressBuffer(const std::vector<uint8_t>& iCompressed, const uint64_t iO
 
 auto serializeToc(const std::vector<TocEntry>& iEntries) -> std::vector<uint8_t> {
 	std::vector<uint8_t> data;
-	for (const auto& [pathHash, path, dataOffset, dataSize, originalSize, assetType]: iEntries) {
+	for (const auto& [pathHash, path, dataOffset, dataSize, originalSize, assetType, checksum]: iEntries) {
 		// pathHash (8 bytes)
 		data.insert(data.end(), reinterpret_cast<const uint8_t*>(&pathHash),
 					reinterpret_cast<const uint8_t*>(&pathHash) + sizeof(pathHash));
@@ -170,6 +174,9 @@ auto serializeToc(const std::vector<TocEntry>& iEntries) -> std::vector<uint8_t>
 					reinterpret_cast<const uint8_t*>(&originalSize) + sizeof(originalSize));
 		// assetType (1 byte)
 		data.push_back(static_cast<uint8_t>(assetType));
+		// checksum (8 bytes)
+		data.insert(data.end(), reinterpret_cast<const uint8_t*>(&checksum),
+					reinterpret_cast<const uint8_t*>(&checksum) + sizeof(checksum));
 	}
 	return data;
 }
@@ -215,6 +222,11 @@ auto deserializeToc(const std::vector<uint8_t>& iData) -> std::vector<TocEntry> 
 			break;
 		entry.assetType = static_cast<AssetType>(iData[offset]);
 		offset += 1;
+		// checksum (8 bytes)
+		if (offset + sizeof(uint64_t) > iData.size())
+			break;
+		std::memcpy(&entry.checksum, iData.data() + offset, sizeof(uint64_t));
+		offset += sizeof(uint64_t);
 		entries.push_back(std::move(entry));
 	}
 	return entries;

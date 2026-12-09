@@ -18,13 +18,13 @@ namespace owl::scene::component {
 
 void FollowTarget::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// FollowTarget
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "target" << YAML::Value << static_cast<uint64_t>(target);
-	out << YAML::Key << "offset" << YAML::Value << offset;
-	out << YAML::Key << "followYaw" << YAML::Value << followYaw;
-	out << YAML::EndMap;// FollowTarget
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// FollowTarget
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "target" << core::yaml::Value << static_cast<uint64_t>(target);
+	out << core::yaml::Key << "offset" << core::yaml::Value << offset;
+	out << core::yaml::Key << "followYaw" << core::yaml::Value << followYaw;
+	out << core::yaml::EndMap;// FollowTarget
 }
 
 void FollowTarget::deserialize(const core::Serializer& iNode) {

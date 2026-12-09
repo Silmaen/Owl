@@ -12,7 +12,7 @@
 
 #include <core/Log.h>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -52,14 +52,15 @@ auto isTextureReference(const std::string_view iReference, const std::filesystem
 auto parseTilesetGrid(const std::string_view iYaml, const std::string& iTilesetName,
 					  const std::filesystem::path& iImage,
 					  const std::span<const std::filesystem::path> iAssetDirectories) -> std::optional<TilesetGrid> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& error) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& error) {
 		OWL_CORE_WARN("TilesetUsage: '{}' is not readable: {}.", iTilesetName, error.what())
 		return std::nullopt;
 	}
-	if (!root.IsMap() || !root["Tileset"] || !root["texture"])
+	const auto root = rootDocument->getRoot();
+	if (!root.isMap() || !root["Tileset"] || !root["texture"])
 		return std::nullopt;
 	try {
 		if (!isTextureReference(root["texture"].as<std::string>(), iImage, iAssetDirectories))
@@ -72,7 +73,7 @@ auto parseTilesetGrid(const std::string_view iYaml, const std::string& iTilesetN
 		grid.rows = std::max(1u, root["rows"].as<uint32_t>(1));
 		grid.nearest = root["filterMode"].as<std::string>("Linear") != "Linear";
 		return grid;
-	} catch (const YAML::Exception& error) {
+	} catch (const core::YamlError& error) {
 		OWL_CORE_WARN("TilesetUsage: '{}' has a bad value: {}.", iTilesetName, error.what())
 		return std::nullopt;
 	}

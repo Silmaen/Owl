@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
@@ -239,6 +240,13 @@ struct OWL_API NavAgent {
 		m_pendingTarget = false;
 		m_linkProgress = 0.f;
 	}
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<NavAgent, 1> { return {&NavAgent::volume}; }
 };
 
 /**

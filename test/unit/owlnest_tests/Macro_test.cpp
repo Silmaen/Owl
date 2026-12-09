@@ -57,7 +57,7 @@ protected:
 		return path;
 	}
 
-	[[nodiscard]] auto count() const -> size_t { return m_scene->registry.view<scene::component::Tag>().size(); }
+	[[nodiscard]] auto count() const -> size_t { return m_scene->view<scene::component::Tag>().size(); }
 
 	/// Registry running the commands.
 	CommandRegistry m_registry;

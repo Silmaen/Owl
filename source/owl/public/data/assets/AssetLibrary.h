@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "core/Log.h"
 #include "data/assets/Asset.h"
 
 #include "data/assets/AssetSearchPaths.h"
@@ -16,6 +17,7 @@
 #include <concepts>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -46,8 +48,21 @@ class AssetLibrary final {
 public:
 	/// Asset type held by the library.
 	using AssetType = Asset<DataType>;
+	/// Creates an asset from its file.
+	using FileFactory = std::function<shared<DataType>(const std::filesystem::path& iFile)>;
+	/// Creates an asset from its specification.
+	using SpecFactory = std::function<shared<DataType>(const typename DataType::Specification& iSpec)>;
 
 	AssetLibrary() = default;
+
+	/**
+	 * @brief
+	 *  A library creating its assets through factories (a back-end that the type alone does not know).
+	 * @param[in] iFileFactory Creates an asset from its file.
+	 * @param[in] iSpecFactory Creates an asset from its specification.
+	 */
+	AssetLibrary(FileFactory iFileFactory, SpecFactory iSpecFactory)
+		: m_fileFactory{std::move(iFileFactory)}, m_specFactory{std::move(iSpecFactory)} {}
 
 	~AssetLibrary() = default;
 
@@ -95,9 +110,9 @@ public:
 				OWL_CORE_WARN("AssetLibrary: '{}' not found in the asset folders.", iName)
 				return nullptr;
 			}
-			asset = DataType::create(assetFile.value());
+			asset = make(assetFile.value());
 		} else if constexpr (hasStringSpec<DataType>) {
-			asset = DataType::create(DataType::stringToSpecification(iName));
+			asset = make(DataType::stringToSpecification(iName));
 		}
 		if (asset == nullptr) {
 			OWL_CORE_WARN("AssetLibrary: Cannot load '{}'.", iName)
@@ -126,7 +141,7 @@ public:
 				return nullptr;
 			}
 		}
-		auto asset = DataType::create(iFile);
+		auto asset = make(iFile);
 		if (asset == nullptr) {
 			OWL_CORE_WARN("AssetLibrary: Cannot load '{}' from '{}'.", iName, iFile.string())
 			return nullptr;
@@ -148,7 +163,7 @@ public:
 			OWL_CORE_DEBUG("AssetLibrary: '{}' already loaded.", iName)
 			return m_assets[iName].get();
 		}
-		auto asset = DataType::create(iSpec);
+		auto asset = make(iSpec);
 		if (asset == nullptr) {
 			OWL_CORE_WARN("AssetLibrary: Cannot load '{}' from its specification.", iName)
 			return nullptr;
@@ -255,7 +270,7 @@ public:
 	 * @param iName Name of the asset.
 	 * @return Path to the file (relative pack entry or file on disk) or nullopt if not found.
 	 */
-	[[nodiscard]] auto find(const std::string& iName) const -> std::optional<std::filesystem::path> {
+	[[nodiscard]] static auto find(const std::string& iName) -> std::optional<std::filesystem::path> {
 		if (AssetType::extensions().empty())
 			return std::nullopt;
 		const std::vector<std::string> ext = AssetType::extensions();
@@ -302,6 +317,41 @@ public:
 	}
 
 private:
+	/**
+	 * @brief
+	 *  Create an asset from its file.
+	 * @param[in] iFile The file.
+	 * @return The asset, null when it cannot be created.
+	 */
+	auto make(const std::filesystem::path& iFile) const -> shared<DataType> {
+		if (m_fileFactory)
+			return m_fileFactory(iFile);
+		if constexpr (requires { DataType::create(iFile); })
+			return DataType::create(iFile);
+		else
+			return nullptr;
+	}
+
+	/**
+	 * @brief
+	 *  Create an asset from its specification.
+	 * @param[in] iSpec The specification.
+	 * @return The asset, null when it cannot be created.
+	 */
+	auto make(const typename DataType::Specification& iSpec) const -> shared<DataType> {
+		if (m_specFactory)
+			return m_specFactory(iSpec);
+		if constexpr (requires { DataType::create(iSpec); })
+			return DataType::create(iSpec);
+		else
+			return nullptr;
+	}
+
+	/// Creates an asset from its file (the static `create` of the type when empty).
+	FileFactory m_fileFactory;
+	/// Creates an asset from its specification (the static `create` of the type when empty).
+	SpecFactory m_specFactory;
+
 	/// The list of assets.
 	std::unordered_map<std::string, AssetType> m_assets;
 };

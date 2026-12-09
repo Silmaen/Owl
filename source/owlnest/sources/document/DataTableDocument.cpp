@@ -10,9 +10,11 @@
 
 #include "AssetKind.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/table/DataTableLibrary.h>
 #include <gui/IconFont.h>
 #include <gui/Theme.h>
 #include <gui/UiLayer.h>

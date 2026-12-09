@@ -9,6 +9,8 @@
 
 #include "renderer/RendererVoxel.h"
 
+#include "renderer/Renderer.h"
+
 #include "app/Application.h"
 #include "core/task/Scheduler.h"
 #include "data/voxel/ChunkMesher.h"
@@ -92,6 +94,14 @@ struct Candidate {
 
 struct VoxelMeshCache::Data {
 	std::unordered_map<int, EntityMeshes> entities;
+	// The 3D renderer the meshes are uploaded to, set by each `prepareWorld`.
+	Renderer3D* renderer3D = nullptr;
+	VoxelMeshingConfig config;
+	// Draw lists of the world being drawn, kept to reuse their storage.
+	std::vector<Renderer3D::MeshHandle> opaqueDraws;
+	std::vector<std::pair<float, Renderer3D::MeshHandle>> transparentDraws;
+	std::vector<Renderer3D::MeshHandle> sortedTransparent;
+	uint32_t drawnMeshCount = 0;
 	shared<MeshSink> sink = mkShared<MeshSink>();
 	std::vector<MeshResult> drained;
 	std::vector<Candidate> candidates;
@@ -105,26 +115,6 @@ struct VoxelMeshCache::Data {
 namespace {
 
 using CacheData = VoxelMeshCache::Data;
-
-// Per-frame draw state of the renderer (one camera per frame, whatever the cache).
-struct FrameData {
-	std::vector<Renderer3D::MeshHandle> opaqueDraws;
-	std::vector<std::pair<float, Renderer3D::MeshHandle>> transparentDraws;
-	std::vector<Renderer3D::MeshHandle> sortedTransparent;
-	math::vec3 cameraPosition{0.f, 0.f, 0.f};
-	math::mat4 viewProjection = math::identity<float, 4>();
-	uint32_t drawnMeshCount = 0;
-};
-
-auto frameData() -> FrameData& {
-	static FrameData data;
-	return data;
-}
-
-VoxelMeshingConfig g_Config;
-
-// Needs the depth attachment of the viewport framebuffer: Renderer3D depth-tests its draws.
-bool g_GpuDrawEnabled = true;
 
 auto packKey(const math::vec3i& iCoord) -> uint64_t {
 	const auto enc = [](const int32_t iValue) -> uint64_t {
@@ -184,10 +174,10 @@ auto buildResult(const data::voxel::ChunkNeighborhood& iNeighborhood, const data
 					  .transparent = toCpuMesh(set.transparent, origin, iGrid)};
 }
 
-auto upload(const CpuMesh& iMesh, const gpu::PipelineState& iState) -> Renderer3D::MeshHandle {
+auto upload(Renderer3D& ioRenderer, const CpuMesh& iMesh, const gpu::PipelineState& iState) -> Renderer3D::MeshHandle {
 	if (iMesh.indices.empty())
 		return nullptr;
-	return Renderer3D::createMesh(iMesh.vertices, iMesh.indices, "voxel", iState);
+	return ioRenderer.createMesh(iMesh.vertices, iMesh.indices, "voxel", iState);
 }
 
 auto hasGeometry(const MeshResult& iResult) -> bool {
@@ -196,8 +186,8 @@ auto hasGeometry(const MeshResult& iResult) -> bool {
 
 void install(CacheData& ioData, ChunkEntry& ioEntry, const MeshResult& iResult) {
 	const auto start = Clock::now();
-	ioEntry.opaque = upload(iResult.opaque, Renderer3D::opaqueMeshState);
-	ioEntry.transparent = upload(iResult.transparent, Renderer3D::transparentMeshState);
+	ioEntry.opaque = upload(*ioData.renderer3D, iResult.opaque, Renderer3D::opaqueMeshState);
+	ioEntry.transparent = upload(*ioData.renderer3D, iResult.transparent, Renderer3D::transparentMeshState);
 	const auto end = Clock::now();
 	ioEntry.meshedRevision = iResult.revision;
 	auto& counters = ioData.counters;
@@ -218,8 +208,8 @@ void install(CacheData& ioData, ChunkEntry& ioEntry, const MeshResult& iResult) 
 auto hasUploadBudget(CacheData& ioData) -> bool {
 	if (ioData.uploadedThisFrame == 0)
 		return true;
-	return ioData.uploadedThisFrame < g_Config.maxUploadsPerFrame &&
-		   std::chrono::duration<float, std::milli>(ioData.uploadTimeThisFrame).count() < g_Config.uploadBudgetMs;
+	return ioData.uploadedThisFrame < ioData.config.maxUploadsPerFrame &&
+		   std::chrono::duration<float, std::milli>(ioData.uploadTimeThisFrame).count() < ioData.config.uploadBudgetMs;
 }
 
 void drainSink(CacheData& ioData) {
@@ -336,7 +326,7 @@ void dispatchJobs(CacheData& ioData, EntityMeshes& ioCache, const scene::compone
 	shared<const data::voxel::BlockRegistry> registry;
 	const bool ambientOcclusion = iComponent.ambientOcclusion;
 	for (const auto& candidate: ioData.candidates) {
-		if (ioData.jobsInFlight >= g_Config.maxJobsInFlight)
+		if (ioData.jobsInFlight >= ioData.config.maxJobsInFlight)
 			break;
 		if (hasPendingNeighbor(iComponent, candidate.coord))
 			continue;
@@ -371,33 +361,37 @@ void VoxelMeshCache::clear() {
 	mp_data->sink->results.clear();
 }
 
+struct RendererVoxel::Data {};
+
+RendererVoxel::RendererVoxel(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+RendererVoxel::~RendererVoxel() = default;
+
 void RendererVoxel::beginScene(const Camera& iCamera, const VoxelConfig& iConfig) {
 	OWL_PROFILE_FUNCTION()
 
-	Renderer3D::beginScene(iCamera);
-	Renderer3D::setLighting(iConfig.sunDirection, iConfig.sunIlluminance, iConfig.ambient * iConfig.ambientLuminance);
-	const math::vec4 worldPos = inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	frameData().cameraPosition = math::vec3{worldPos.x(), worldPos.y(), worldPos.z()};
-	frameData().viewProjection = iCamera.getViewProjection();
-	frameData().drawnMeshCount = 0;
+	m_renderer.get3D().beginScene(iCamera);
+	m_renderer.get3D().setLighting(iConfig.sunDirection, iConfig.sunIlluminance,
+								   iConfig.ambient * iConfig.ambientLuminance);
 }
 
 void RendererVoxel::endScene() {
 	OWL_PROFILE_FUNCTION()
 
-	Renderer3D::endScene();
+	m_renderer.get3D().endScene();
 }
 
 void RendererVoxel::beginPrepare(VoxelMeshCache& ioCache) {
 	ioCache.mp_data->uploadedThisFrame = 0;
 	ioCache.mp_data->uploadTimeThisFrame = {};
+	ioCache.mp_data->drawnMeshCount = 0;
 }
 
 void RendererVoxel::prepareWorld(VoxelMeshCache& ioCache, scene::component::VoxelWorld& ioComponent,
 								 const int iEntityId) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_GpuDrawEnabled || !Renderer3D::isReady())
+	if (!m_renderer.get3D().isReady())
 		return;
 	// No atlas yet (unconfigured, or not resolved before runtime starts): skip silently rather than warn per frame.
 	if (!ioComponent.tileset || !ioComponent.tileset->texture)
@@ -406,6 +400,7 @@ void RendererVoxel::prepareWorld(VoxelMeshCache& ioCache, scene::component::Voxe
 		ioComponent.tileset->texture->setFilterMode(gpu::FilterMode::Nearest);
 
 	auto& data = *ioCache.mp_data;
+	data.renderer3D = &m_renderer.get3D();
 	drainSink(data);
 	auto& cache = data.entities[iEntityId];
 	uploadReady(data, cache, ioComponent.world);
@@ -417,7 +412,7 @@ void RendererVoxel::prepareWorld(VoxelMeshCache& ioCache, scene::component::Voxe
 						.rows = ioComponent.tileset->rows,
 						.tileWidth = ioComponent.tileset->tileWidth,
 						.tileHeight = ioComponent.tileset->tileHeight};
-	if (g_Config.async && app::Application::instanced())
+	if (data.config.async && app::Application::instanced())
 		dispatchJobs(data, cache, ioComponent, grid, iEntityId);
 	else
 		meshNow(data, cache, ioComponent, grid, iEntityId);
@@ -427,8 +422,6 @@ void RendererVoxel::drawVoxelWorld(VoxelMeshCache& ioCache, scene::component::Vo
 								   const math::Transform& iWorldTransform, const int iEntityId) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_GpuDrawEnabled)
-		return;
 	const auto cacheIt = ioCache.mp_data->entities.find(iEntityId);
 	if (cacheIt == ioCache.mp_data->entities.end())
 		return;
@@ -448,17 +441,21 @@ void RendererVoxel::drawVoxelWorld(VoxelMeshCache& ioCache, scene::component::Vo
 			maps = maps->withTexture(MaterialMap::Metallic, tileset.opacityTexture);
 	}
 
+	auto& data = *ioCache.mp_data;
 	auto& cache = cacheIt->second;
 	// All chunks share one model + atlas (origin baked in), so batch into one drawMeshes (state set once).
 	const math::mat4 worldMat = iWorldTransform();
-	const math::vec3 camPos = frameData().cameraPosition;
-	const math::vec4 camLocal = inverse(worldMat) * math::vec4{camPos.x(), camPos.y(), camPos.z(), 1.f};
-	cache.cameraLocal = math::vec3{camLocal.x(), camLocal.y(), camLocal.z()};
+	const math::vec3 camPos = m_renderer.get3D().getEyePosition();
+	// The meshing order follows the player's camera, not the light camera of a shadow pass.
+	if (!m_renderer.get3D().isShadowPass()) {
+		const math::vec4 camLocal = inverse(worldMat) * math::vec4{camPos.x(), camPos.y(), camPos.z(), 1.f};
+		cache.cameraLocal = math::vec3{camLocal.x(), camLocal.y(), camLocal.z()};
+	}
 	// Cull per chunk: planes from view-projection * model test each chunk's AABB in chunk-local (origin-baked) space.
 	const std::array<math::vec4, 6> planes =
-			utils::FrustumCullingPass::extractFrustumPlanes(frameData().viewProjection * worldMat);
-	auto& opaque = frameData().opaqueDraws;
-	auto& transparent = frameData().transparentDraws;
+			utils::FrustumCullingPass::extractFrustumPlanes(m_renderer.get3D().getViewProjection() * worldMat);
+	auto& opaque = data.opaqueDraws;
+	auto& transparent = data.transparentDraws;
 	opaque.clear();
 	transparent.clear();
 	for (const auto& entry: cache.chunks | std::views::values) {
@@ -485,16 +482,16 @@ void RendererVoxel::drawVoxelWorld(VoxelMeshCache& ioCache, scene::component::Vo
 			transparent.emplace_back(dx * dx + dy * dy + dz * dz, entry.transparent);
 		}
 	}
-	frameData().drawnMeshCount += static_cast<uint32_t>(opaque.size() + transparent.size());
+	data.drawnMeshCount += static_cast<uint32_t>(opaque.size() + transparent.size());
 	const MeshDrawParams params{.entityId = iEntityId, .material = maps ? &*maps : nullptr};
-	Renderer3D::drawMeshes(opaque, worldMat, textures, params);
-	if (!transparent.empty() && !Renderer3D::isShadowPass()) {
+	m_renderer.get3D().drawMeshes(opaque, worldMat, textures, params);
+	if (!transparent.empty() && !m_renderer.get3D().isShadowPass()) {
 		// Back-to-front so alpha-over compositing is correct without per-fragment sorting.
 		std::ranges::sort(transparent, [](const auto& iA, const auto& iB) -> bool { return iA.first > iB.first; });
-		auto& sorted = frameData().sortedTransparent;
+		auto& sorted = data.sortedTransparent;
 		sorted.clear();
 		for (auto& mesh: transparent | std::views::values) sorted.push_back(std::move(mesh));
-		Renderer3D::drawMeshes(sorted, worldMat, textures, params);
+		m_renderer.get3D().drawMeshes(sorted, worldMat, textures, params);
 		sorted.clear();
 	}
 	opaque.clear();
@@ -510,7 +507,7 @@ auto RendererVoxel::getStatistics(const VoxelMeshCache& iCache) -> Statistics {
 									 static_cast<uint32_t>(entry.transparent != nullptr);
 		stats.readyMeshCount += static_cast<uint32_t>(entity.ready.size());
 	}
-	stats.drawnMeshCount = frameData().drawnMeshCount;
+	stats.drawnMeshCount = iCache.mp_data->drawnMeshCount;
 	stats.pendingJobCount = iCache.mp_data->jobsInFlight;
 	stats.uploadedThisFrame = iCache.mp_data->uploadedThisFrame;
 	const std::lock_guard<std::mutex> lock{iCache.mp_data->sink->mutex};
@@ -529,8 +526,12 @@ auto RendererVoxel::getMeshedRevision(const VoxelMeshCache& iCache, const int iE
 	return it->second.meshedRevision;
 }
 
-void RendererVoxel::setMeshingConfig(const VoxelMeshingConfig& iConfig) { g_Config = iConfig; }
+void RendererVoxel::setMeshingConfig(VoxelMeshCache& ioCache, const VoxelMeshingConfig& iConfig) {
+	ioCache.mp_data->config = iConfig;
+}
 
-auto RendererVoxel::getMeshingConfig() -> const VoxelMeshingConfig& { return g_Config; }
+auto RendererVoxel::getMeshingConfig(const VoxelMeshCache& iCache) -> const VoxelMeshingConfig& {
+	return iCache.mp_data->config;
+}
 
 }// namespace owl::renderer

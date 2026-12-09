@@ -15,19 +15,20 @@
 namespace owl::scene::component {
 
 void UiSlider::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << value;
-	iOut.getImpl()->emitter << YAML::Key << "minValue" << YAML::Value << minValue;
-	iOut.getImpl()->emitter << YAML::Key << "maxValue" << YAML::Value << maxValue;
-	iOut.getImpl()->emitter << YAML::Key << "trackColor" << YAML::Value << trackColor;
-	iOut.getImpl()->emitter << YAML::Key << "fillColor" << YAML::Value << fillColor;
-	iOut.getImpl()->emitter << YAML::Key << "handleColor" << YAML::Value << handleColor;
-	iOut.getImpl()->emitter << YAML::Key << "step" << YAML::Value << step;
-	iOut.getImpl()->emitter << YAML::Key << "onValueChangedCallback" << YAML::Value << onValueChangedCallback;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << value;
+	iOut.getImpl()->emitter << core::yaml::Key << "minValue" << core::yaml::Value << minValue;
+	iOut.getImpl()->emitter << core::yaml::Key << "maxValue" << core::yaml::Value << maxValue;
+	iOut.getImpl()->emitter << core::yaml::Key << "trackColor" << core::yaml::Value << trackColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "fillColor" << core::yaml::Value << fillColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "handleColor" << core::yaml::Value << handleColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "step" << core::yaml::Value << step;
+	iOut.getImpl()->emitter << core::yaml::Key << "onValueChangedCallback" << core::yaml::Value
+							<< onValueChangedCallback;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void UiSlider::deserialize(const core::Serializer& iNode) {

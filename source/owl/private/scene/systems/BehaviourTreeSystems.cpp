@@ -11,8 +11,10 @@
 #include "EngineSystems.h"
 #include "app/EngineContext.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/ai/BehaviourTreeLibrary.h"
 #include "scene/component/components.h"
 
 #include <algorithm>
@@ -41,15 +43,16 @@ void tickBehaviourTrees(Scene& ioScene, const SystemContext& iContext) {
 
 	const float seconds = iContext.timeStep.getSeconds();
 	std::vector<std::tuple<uint64_t, entt::entity>> sorted;
-	for (const auto handle: ioScene.registry.view<component::BehaviourTreeAgent, component::ID>())
-		sorted.emplace_back(static_cast<uint64_t>(ioScene.registry.get<component::ID>(handle).id), handle);
+	for (const auto handle: ioScene.view<component::BehaviourTreeAgent, component::ID>())
+		sorted.emplace_back(static_cast<uint64_t>(scene::RegistryAccess::get(ioScene).get<component::ID>(handle).id),
+							handle);
 	if (sorted.empty())
 		return;
 	std::ranges::sort(sorted);
 	for (const auto& [uuid, handle]: sorted) {
 		const Entity entity{handle, &ioScene};
 		// A tree may destroy or disable an entity: read the component again each time.
-		if (!ioScene.registry.valid(handle) || ioScene.isPendingDestructionInTree(entity))
+		if (!ioScene.isValid(handle) || ioScene.isPendingDestructionInTree(entity))
 			continue;
 		auto& agent = entity.getComponent<component::BehaviourTreeAgent>();
 		if (!agent.enabled || isSimulationDemoted(ioScene, handle) ||

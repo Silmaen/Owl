@@ -7,9 +7,12 @@
  */
 
 #include "RunnerLayer.h"
+#include "AppContext.h"
 #include "ScenarioWatchdog.h"
+#include "core/Log.h"
 
 #include <app/EngineContext.h>
+#include <core/YamlEmitter.h>
 #include <data/assets/pack/ExtensionManifest.h>
 #include <data/assets/pack/ExtensionRegistry.h>
 #include <data/localisation/Localisation.h>
@@ -50,12 +53,6 @@
 #include <utility>
 #include <vector>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
-
 
 namespace owl::nest::runner {
 
@@ -84,11 +81,6 @@ struct ScopedCaptureTarget {
 	// Framebuffer bound for the scope.
 	shared<renderer::gpu::Framebuffer> target;
 };
-template<class T>
-void get(const YAML::Node& iNode, const std::string& iKey, T& oValue) {
-	if (const auto val = iNode[iKey]; val)
-		oValue = val.as<T>();
-}
 
 auto isSubdir(const std::filesystem::path& iFile, const std::filesystem::path& iDir)
 		-> std::optional<std::filesystem::path> {
@@ -103,15 +95,16 @@ auto isSubdir(const std::filesystem::path& iFile, const std::filesystem::path& i
 void updateCursorCapture(window::CursorCapture& ioCapture, const bool iAllowed, const bool iHidden) {
 	auto& window = app::Application::get().getWindow();
 	const auto current = window.getCursorMode();
-	const auto next = ioCapture.next(current, iAllowed, input::Input::isMouseButtonPressed(input::mouse::ButtonLeft),
-									 input::Input::isKeyPressed(input::key::Escape), iHidden);
+	const auto next = ioCapture.next(current, iAllowed, appInput().isMouseButtonPressed(input::mouse::ButtonLeft),
+									 appInput().isKeyPressed(input::key::Escape), iHidden);
 	if (next != current)
 		window.setCursorMode(next);
 }
 }// namespace
 
 void RunnerConfig::loadYaml(const std::filesystem::path& iPath) {
-	YAML::Node data = YAML::LoadFile(iPath.string());
+	const auto dataDocument = core::YamlDocument::fromFile(iPath);
+	const auto data = dataDocument->getRoot();
 	const auto& app = app::Application::get();
 	firstScene.clear();
 	packFile.clear();
@@ -150,58 +143,59 @@ void RunnerConfig::loadYaml(const std::filesystem::path& iPath) {
 		if (firstScene.empty())
 			firstScene = sceneName;
 		if (const auto stack = appConfig["RendererStack"]; stack)
-			rendererStack = renderer::RendererStackConfig::fromYaml(YAML::Dump(stack));
+			rendererStack = renderer::RendererStackConfig::fromYaml(stack.emit());
 		if (const auto rules = appConfig["Network"]; rules)
-			network = network::MatchRules::fromYaml(YAML::Dump(rules));
+			network = network::MatchRules::fromYaml(rules.emit());
 	}
 }
 
 void RunnerConfig::saveYaml(const std::filesystem::path& iPath) const {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "RunnerConfig" << YAML::Value << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "RunnerConfig" << core::yaml::Value << core::yaml::BeginMap;
 
 	const auto& app = app::Application::get();
 	for (const auto& [title, assetsPath]: app.getAssetDirectories()) {
 		if (const auto dir = isSubdir(firstScene, assetsPath); dir.has_value()) {
-			out << YAML::Key << "FirstScene" << YAML::Value << dir.value().string();
+			out << core::yaml::Key << "FirstScene" << core::yaml::Value << dir.value().string();
 			break;
 		}
 	}
 	if (!packFile.empty())
-		out << YAML::Key << "PackFile" << YAML::Value << packFile;
+		out << core::yaml::Key << "PackFile" << core::yaml::Value << packFile;
 	if (!modsDirectory.empty())
-		out << YAML::Key << "ModsDirectory" << YAML::Value << modsDirectory;
+		out << core::yaml::Key << "ModsDirectory" << core::yaml::Value << modsDirectory;
 	if (!gameName.empty())
-		out << YAML::Key << "GameName" << YAML::Value << gameName;
+		out << core::yaml::Key << "GameName" << core::yaml::Value << gameName;
 	if (!version.empty())
-		out << YAML::Key << "Version" << YAML::Value << version;
+		out << core::yaml::Key << "Version" << core::yaml::Value << version;
 	if (!author.empty())
-		out << YAML::Key << "Author" << YAML::Value << author;
+		out << core::yaml::Key << "Author" << core::yaml::Value << author;
 	if (!icon.empty())
-		out << YAML::Key << "Icon" << YAML::Value << icon;
+		out << core::yaml::Key << "Icon" << core::yaml::Value << icon;
 	if (!gamepadMappings.empty())
-		out << YAML::Key << "GamepadMappings" << YAML::Value << gamepadMappings;
+		out << core::yaml::Key << "GamepadMappings" << core::yaml::Value << gamepadMappings;
 	if (!defaultHud.empty())
-		out << YAML::Key << "DefaultHud" << YAML::Value << defaultHud;
+		out << core::yaml::Key << "DefaultHud" << core::yaml::Value << defaultHud;
 	if (!defaultHudTheme.empty())
-		out << YAML::Key << "DefaultHudTheme" << YAML::Value << defaultHudTheme;
+		out << core::yaml::Key << "DefaultHudTheme" << core::yaml::Value << defaultHudTheme;
 	if (!modScreen.empty())
-		out << YAML::Key << "ModScreen" << YAML::Value << modScreen;
-	out << YAML::Key << "WindowWidth" << YAML::Value << windowWidth;
-	out << YAML::Key << "WindowHeight" << YAML::Value << windowHeight;
-	out << YAML::Key << "Fullscreen" << YAML::Value << fullscreen;
-	out << YAML::Key << "Resizable" << YAML::Value << resizable;
-	out << YAML::Key << "TickRate" << YAML::Value << simulation.tickRate;
-	out << YAML::Key << "MaxTicksPerFrame" << YAML::Value << simulation.maxTicksPerFrame;
+		out << core::yaml::Key << "ModScreen" << core::yaml::Value << modScreen;
+	out << core::yaml::Key << "WindowWidth" << core::yaml::Value << windowWidth;
+	out << core::yaml::Key << "WindowHeight" << core::yaml::Value << windowHeight;
+	out << core::yaml::Key << "Fullscreen" << core::yaml::Value << fullscreen;
+	out << core::yaml::Key << "Resizable" << core::yaml::Value << resizable;
+	out << core::yaml::Key << "TickRate" << core::yaml::Value << simulation.tickRate;
+	out << core::yaml::Key << "MaxTicksPerFrame" << core::yaml::Value << simulation.maxTicksPerFrame;
 	if (!rendererStack.isEmpty())
-		out << YAML::Key << "RendererStack" << YAML::Value << YAML::Load(rendererStack.toYaml());
+		out << core::yaml::Key << "RendererStack" << core::yaml::Value
+			<< core::YamlDocument{rendererStack.toYaml()}.getRoot();
 	if (network != network::MatchRules{})
-		out << YAML::Key << "Network" << YAML::Value << YAML::Load(network.toYaml());
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+		out << core::yaml::Key << "Network" << core::yaml::Value << core::YamlDocument{network.toYaml()}.getRoot();
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
 	std::ofstream fileOut(iPath);
-	fileOut << out.c_str();
+	fileOut << out.str();
 	fileOut.close();
 }
 
@@ -368,14 +362,14 @@ void RunnerLayer::loadGamepadMappings() const {
 	const auto& app = app::Application::get();
 	for (const auto& [title, assetsPath]: app.getAssetDirectories()) {
 		if (const auto file = assetsPath / m_config.gamepadMappings; exists(file)) {
-			input::Input::loadGamepadMappings(file);
+			appInput().loadGamepadMappings(file);
 			return;
 		}
 	}
 	if (app.hasOpenPack()) {
 		if (const auto data = app.loadFromPack(m_config.gamepadMappings); data) {
 			const std::string text(data->begin(), data->end());
-			input::Input::addGamepadMappings(text);
+			appInput().addGamepadMappings(text);
 			return;
 		}
 	}
@@ -454,7 +448,7 @@ auto RunnerLayer::loadScene(const std::string& iSceneName) -> bool {
 }
 
 void RunnerLayer::onAssetFileChanged(const std::filesystem::path& iFile) {
-	if (!m_activeScene || m_transition)
+	if (!m_activeScene || m_levelLoader.isLoading())
 		return;
 	if (iFile.extension() != ".owl") {
 		static_cast<void>(m_activeScene->onAssetFileChanged(iFile));
@@ -491,7 +485,7 @@ void RunnerLayer::initSmokeTest() {
 }
 
 auto RunnerLayer::stepSmokeTest() -> bool {
-	if (m_transition || ++m_smokeFrame <= m_smokeTest.frames)
+	if (m_levelLoader.isLoading() || ++m_smokeFrame <= m_smokeTest.frames)
 		return false;
 	if (m_activeScene && m_activeScene->status != scene::Scene::Status::Editing)
 		m_activeScene->onEndRuntime();
@@ -522,13 +516,14 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 	if (!iProject.empty()) {
 		app.addAssetDirectory({std::format("{} project", iMode), iProject});
 		try {
-			const auto project = YAML::LoadFile((iProject / "owl_project.yml").string())["OwlProject"];
+			const auto projectDocument = core::YamlDocument::fromFile(iProject / "owl_project.yml");
+			const auto project = projectDocument->getRoot()["OwlProject"];
 			if (project) {
 				get(project, "name", m_config.gameName);
 				if (const auto stack = project["RendererStack"]; stack)
-					m_config.rendererStack = renderer::RendererStackConfig::fromYaml(YAML::Dump(stack));
+					m_config.rendererStack = renderer::RendererStackConfig::fromYaml(stack.emit());
 				if (const auto rules = project["network"]; rules)
-					m_config.network = network::MatchRules::fromYaml(YAML::Dump(rules));
+					m_config.network = network::MatchRules::fromYaml(rules.emit());
 				get(project, "version", m_config.version);
 				if (const auto simulation = project["simulation"]; simulation) {
 					get(simulation, "tickRate", m_config.simulation.tickRate);
@@ -545,7 +540,7 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 		if (const auto gameSettings = iProject / "game_settings.yml"; exists(gameSettings))
 			app::Application::get().getEngineContext().getSettings().loadDefaults(gameSettings);
 		if (!m_config.gamepadMappings.empty())
-			input::Input::loadGamepadMappings(iProject / m_config.gamepadMappings);
+			appInput().loadGamepadMappings(iProject / m_config.gamepadMappings);
 		app::Application::get().getEngineContext().loadActionMap(iProject);
 		if (exists(iProject / data::localisation::Localisation::fileName))
 			std::ignore = app::Application::get().getEngineContext().loadLocalisation(iProject);
@@ -585,7 +580,8 @@ void RunnerLayer::attachFrameBench() {
 	if (!options.capture.empty()) {
 		using Format = renderer::gpu::AttachmentSpecification::Format;
 		using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
-		m_captureTarget = renderer::gpu::Framebuffer::create({.size = m_viewportSize,
+		m_captureTarget = renderer::gpu::Framebuffer::create(appRenderer().getDevice(),
+															 {.size = m_viewportSize,
 															  .attachments = {{Format::Surface, Tiling::Optimal},
 																			  {Format::RedInteger, Tiling::Optimal},
 																			  {Format::Depth32F, Tiling::Optimal}},
@@ -607,7 +603,7 @@ void RunnerLayer::samplePicks() {
 	constexpr uint32_t framesPerPick = 4;
 	m_pickedIds.resize(picks.size(), -1);
 	const size_t index = (m_pickFrame++ / framesPerPick) % picks.size();
-	const bool isOpenGl = renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL;
+	const bool isOpenGl = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::OpenGL;
 	const auto height = static_cast<int>(m_captureTarget->getSpecification().size.y());
 	const auto x = static_cast<int>(picks[index].x());
 	const auto y = static_cast<int>(picks[index].y());
@@ -630,7 +626,7 @@ auto RunnerLayer::writeCapture() const -> bool {
 	const auto& picks = m_frameBench->getOptions().picks;
 	for (size_t index = 0; index < picks.size() && index < m_pickedIds.size(); ++index) {
 		const auto handle = static_cast<entt::entity>(m_pickedIds[index]);
-		const bool found = m_pickedIds[index] >= 0 && m_activeScene && m_activeScene->registry.valid(handle);
+		const bool found = m_pickedIds[index] >= 0 && m_activeScene && m_activeScene->isValid(handle);
 		OWL_INFO("FrameBench: Pick {},{} -> {}.", picks[index].x(), picks[index].y(),
 				 found ? scene::Entity{handle, m_activeScene.get()}.getName() : std::string{"none"})
 	}
@@ -714,7 +710,7 @@ void RunnerLayer::installRenderStack() {
 	const auto& stackCfg =
 			m_config.rendererStack.isEmpty() ? renderer::RendererStackConfig::makeDefault() : m_config.rendererStack;
 	auto stack = renderer::RenderStack::buildFromConfig(stackCfg, m_activeScene->getEnabledRenderers());
-	renderer::Renderer::setRenderStack(std::move(stack));
+	appRenderer().setRenderStack(std::move(stack));
 }
 
 auto RunnerLayer::setReplayOptions(const ReplayOptions& iOptions) -> bool {
@@ -801,9 +797,9 @@ void RunnerLayer::onUpdate(const core::Timestep& iTimeStep) {
 
 void RunnerLayer::updateActiveScene(const core::Timestep& iTimeStep) {
 	OWL_PROFILE_SCOPE("Render Preparation")
-	renderer::gpu::RenderCommand::setClearColor({0.1f, 0.1f, 0.1f, 1});
+	appRenderer().getDevice().setClearColor({0.1f, 0.1f, 0.1f, 1});
 
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().clear();
 	if (m_captureTarget && m_frameBench && !m_frameBench->getOptions().picks.empty())
 		m_captureTarget->clearAttachment(1, -1);
 	m_activeScene->onViewportResize(m_viewportSize);
@@ -817,21 +813,21 @@ void RunnerLayer::updateActiveScene(const core::Timestep& iTimeStep) {
 }
 
 void RunnerLayer::updateStartedScene(const core::Timestep& iTimeStep) {
-	if (!m_transition) {
+	if (!m_levelLoader.isLoading()) {
 		updateGameFrame(iTimeStep);
 		return;
 	}
 	app::Application::get().getEngineContext().getScreenTransition().update(iTimeStep.getSeconds());
-	app::Application::get().getEngineContext().getScreenTransition().render(static_cast<float>(m_viewportSize.x()),
-																			static_cast<float>(m_viewportSize.y()));
+	app::Application::get().getEngineContext().getScreenTransition().render(
+			appRenderer(), static_cast<float>(m_viewportSize.x()), static_cast<float>(m_viewportSize.y()));
 	handleTeleportRequest();
 }
 
 void RunnerLayer::updateGameFrame(const core::Timestep& iTimeStep) {
 	// The HUD and the window mouse are both Y-down pixels from the top left.
-	scene::UiInputSystem::update(m_activeScene.get(), m_viewportSize, input::Input::getMousePos(),
-								 input::Input::isMouseButtonPressed(input::mouse::ButtonLeft), iTimeStep.getSeconds(),
-								 input::Input::readState().wheel);
+	scene::UiInputSystem::update(m_activeScene.get(), m_viewportSize, appInput().getMousePos(),
+								 appInput().isMouseButtonPressed(input::mouse::ButtonLeft), iTimeStep.getSeconds(),
+								 appInput().readState().wheel);
 	updateSceneRuntime(iTimeStep);
 	samplePicks();
 	// Handle quit request from Lua (scene.quit()).
@@ -866,82 +862,26 @@ void RunnerLayer::updateGameFrame(const core::Timestep& iTimeStep) {
 }
 
 void RunnerLayer::handleTeleportRequest() {
-	// If a transition is already in flight, wait for it to complete.
-	if (m_transition) {
-		if (m_transition->ready.load())
-			finishTransition();
+	if (!m_levelLoader.isLoading() && !m_levelLoader.start(*m_activeScene, m_scenePath.generic_string()))
 		return;
-	}
-
-	if (!m_activeScene->teleportRequest.pending)
-		return;
-	// Copy request and reset.
-	auto request = m_activeScene->teleportRequest;
-	m_activeScene->teleportRequest.pending = false;
-	if (request.applyMods) {
-		// Mounted before the level is read, so the level and its scripts come from the mods chosen.
-		std::ignore = app::Application::get().applyMods();
-		if (request.levelName.empty())
-			request.levelName = m_scenePath.generic_string();
-	}
-
-	auto transition = mkShared<PendingTransition>();
-	transition->velocity = request.initialVelocity;
-	transition->targetName = request.targetName;
-	transition->sourceName = scene::LevelTransition::resolveLevelName(request.levelName);
-
-	m_transition = transition;
-
-	app::Application::get().getTaskScheduler().pushTask(core::task::Task(
-			[transition, levelName = request.levelName, roots = scene::LevelTransition::getSearchRoots()]() -> void {
-				using clk = std::chrono::steady_clock;
-				const auto t0 = clk::now();
-				auto source = scene::LevelTransition::readLevel(levelName, roots);
-				if (!source) {
-					transition->failed.store(true);
-					return;
-				}
-				transition->sourceName = source->sourceName;
-				OWL_CORE_DEBUG("Runner: Teleport file '{}' read in {:.1f} ms ({} bytes).", transition->sourceName,
-							   std::chrono::duration<double, std::milli>{clk::now() - t0}.count(), source->bytes.size())
-				transition->parsed = mkShared<scene::ParsedScene>(
-						scene::SceneSerializer::parseBuffer(source->bytes, transition->sourceName));
-			},
-			// Termination (main thread): mark ready so the next frame can deserialize + swap.
-			[transition]() -> void { transition->ready.store(true); }));
+	if (auto result = m_levelLoader.poll(*m_activeScene); result)
+		finishTransition(*result);
 }
 
-void RunnerLayer::finishTransition() {
-	if (!m_transition)
-		return;
-	const auto transition = m_transition;
-	m_transition.reset();
-
-	if (transition->failed.load() || !transition->parsed) {
-		OWL_CORE_ERROR("LevelTransition: Level '{}' not found."
-					   " Fix: check the target scene of the teleport trigger, relative to the project folder.",
-					   transition->sourceName)
-		return;
-	}
-
-	using clk = std::chrono::steady_clock;
-	const auto t0 = clk::now();
-	auto newScene = scene::LevelTransition::loadLevel(*transition->parsed, *m_activeScene);
-	if (!newScene)
+void RunnerLayer::finishTransition(const scene::LevelLoader::Result& iResult) {
+	if (!iResult.scene)
 		return;
 	// The old level stops only once the new one loaded, so a failed teleport resumes the current level.
 	saveRecording();
 	m_activeScene->onEndRuntime();
-	OWL_CORE_DEBUG("Runner: Transition to '{}' applied in {:.1f} ms.", transition->sourceName,
-				   std::chrono::duration<double, std::milli>{clk::now() - t0}.count())
-	newScene->onViewportResize(m_viewportSize);
+	iResult.scene->onViewportResize(m_viewportSize);
 
 	m_pendingTeleportVelocity = true;
-	m_teleportVelocity = transition->velocity;
-	m_teleportTargetName = transition->targetName;
+	m_teleportVelocity = iResult.velocity;
+	m_teleportTargetName = iResult.targetName;
 
-	m_activeScene = newScene;
-	m_scenePath = std::filesystem::path(transition->sourceName);
+	m_activeScene = iResult.scene;
+	m_scenePath = std::filesystem::path(iResult.sourceName);
 
 	installRenderStack();
 
@@ -951,15 +891,15 @@ void RunnerLayer::finishTransition() {
 			if (iTex && iTex->getLoadState() == renderer::gpu::LoadState::Pending)
 				++pending;
 		};
-		m_activeScene->registry.view<scene::component::SpriteRenderer>().each(
+		m_activeScene->view<scene::component::SpriteRenderer>().each(
 				[&](const auto&, const scene::component::SpriteRenderer& iSr) -> void { countOne(iSr.texture); });
-		m_activeScene->registry.view<scene::component::AnimatedSpriteRenderer>().each(
+		m_activeScene->view<scene::component::AnimatedSpriteRenderer>().each(
 				[&](const auto&, const scene::component::AnimatedSpriteRenderer& iAr) -> void {
 					countOne(iAr.texture);
 				});
-		m_activeScene->registry.view<scene::component::BackgroundTexture>().each(
+		m_activeScene->view<scene::component::BackgroundTexture>().each(
 				[&](const auto&, const scene::component::BackgroundTexture& iBt) -> void { countOne(iBt.texture); });
-		m_activeScene->registry.view<scene::component::UiImage>().each(
+		m_activeScene->view<scene::component::UiImage>().each(
 				[&](const auto&, const scene::component::UiImage& iUi) -> void { countOne(iUi.texture); });
 		OWL_CORE_DEBUG("LevelTransition: Finished, {} texture(s) still decoding on workers.", pending)
 	}

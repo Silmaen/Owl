@@ -42,10 +42,10 @@ auto makeProceduralWorld(component::VoxelWorld& oWorld) -> data::voxel::BlockId 
 
 auto roundTrip(const component::VoxelWorld& iSource) -> component::VoxelWorld {
 	const core::Serializer out;
-	out.getImpl()->emitter << YAML::BeginMap;
+	out.getImpl()->emitter << core::yaml::BeginMap;
 	iSource.serialize(out);
-	out.getImpl()->emitter << YAML::EndMap;
-	const core::YamlDocument document{std::string{out.getImpl()->emitter.c_str()}};
+	out.getImpl()->emitter << core::yaml::EndMap;
+	const core::YamlDocument document{std::string{out.getImpl()->emitter.str()}};
 	component::VoxelWorld restored;
 	const core::Serializer in;
 	in.getImpl()->node = document.getRoot()[component::VoxelWorld::key()];
@@ -144,7 +144,7 @@ TEST_F(VoxelEditedChunksTest, ASaveKeepsTheEditsOfAProceduralWorld) {
 
 	auto loaded = mkShared<Scene>();
 	ASSERT_TRUE(SaveManager::load(1, loaded).success);
-	const auto view = loaded->registry.view<component::VoxelWorld>();
+	const auto view = loaded->view<component::VoxelWorld>();
 	ASSERT_NE(view.begin(), view.end());
 	const auto& restored = view.get<component::VoxelWorld>(view.front());
 	EXPECT_EQ(restored.world.getBlock({3, 4, 5}), data::voxel::g_AirBlock);

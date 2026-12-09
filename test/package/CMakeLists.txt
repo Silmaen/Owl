@@ -12,7 +12,7 @@ else ()
     find_package(OwlEngine CONFIG REQUIRED)
 endif ()
 
-# <owl.h> with Owl::OwlEngine alone: EnTT is its only public dependency (no imgui, no yaml-cpp).
+# <owl.h> with Owl::OwlEngine alone: EnTT is its only public dependency (no imgui, no rapidyaml).
 add_executable(owl_test_package main.cpp)
 target_link_libraries(owl_test_package PRIVATE Owl::OwlEngine)
 

@@ -9,33 +9,34 @@
 #include "testHelper.h"
 
 #include <renderer/Renderer.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 using namespace owl::renderer;
 using namespace owl::renderer::gpu;
 
 TEST(ShaderLibrary, creation) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
-	auto lib = Renderer::ShaderLibrary();
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	auto& lib = renderer.getShaderLibrary();
 	EXPECT_FALSE(lib.exists("bob"));
 	EXPECT_FALSE(lib.get("bob"));
 	EXPECT_TRUE(lib.load("bob", "bob"));
 	lib.load("bob2");
 	EXPECT_TRUE(lib.exists("bob2"));
-	auto shader = Shader::create(Shader::Specification{{.name = "superbob", .renderer = "renderer"}});
+	auto shader =
+			Shader::create(renderer.getDevice(), Shader::Specification{{.name = "superbob", .renderer = "renderer"}});
 	EXPECT_TRUE(shader);
 	lib.add("sha", shader);
 	lib.add("sha", shader);
 	EXPECT_FALSE(lib.exists("superbob"));
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(Shader, basis) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
-	const auto shader2 = Shader::create(Shader::Specification{{.name = "super", .renderer = "renderer"}});
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	const auto shader2 =
+			Shader::create(renderer.getDevice(), Shader::Specification{{.name = "super", .renderer = "renderer"}});
 	shader2->bind();
 	shader2->unbind();
 	int ii[3] = {0, 1, 2};
@@ -50,7 +51,6 @@ TEST(Shader, basis) {
 	EXPECT_STREQ(shader2->getFullName().c_str(), "renderer#super");
 	EXPECT_STREQ(shader2->getName().c_str(), "super");
 	EXPECT_STREQ(shader2->getRenderer().c_str(), "renderer");
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
@@ -78,7 +78,8 @@ TEST(Shader, createBeforeRendererInitDoesNotCrash) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
 	// Renderer not initialised → `requireInit()` returns false, the function
 	// must skip the texture-library lookup and bail out gracefully.
-	const auto sh = Shader::create(Shader::Specification{{.name = "noInit", .renderer = ""}});
+	const RenderDevice unknown{RenderAPI::Type{255}};
+	const auto sh = Shader::create(unknown, Shader::Specification{{.name = "noInit", .renderer = ""}});
 	EXPECT_EQ(sh, nullptr);// no render API: no shader
 	owl::core::Log::invalidate();
 }

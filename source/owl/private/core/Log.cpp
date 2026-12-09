@@ -236,4 +236,11 @@ void Log::logClient(const Level& iLevel, const std::string_view& iMsg) {
 
 auto Log::getLogBuffer() -> debug::LogBuffer& { return g_logBuffer; }
 
+void reportAssertion(const bool iCore, const std::string_view iMessage) {
+	if (iCore)
+		OWL_CORE_ERROR("Assert: Assertion failed: {}.", iMessage)
+	else
+		OWL_ERROR("Assert: Assertion failed: {}.", iMessage)
+}
+
 }// namespace owl::core

@@ -8,28 +8,33 @@
 
 #pragma once
 #include "core/Core.h"
+#include "core/YamlEmitter.h"
 #include "core/YamlNode.h"
-#include "core/external/yaml.h"
 #include "math/YamlSerializers.h"
+
+namespace owl::app {
+class EngineContext;
+}// namespace owl::app
 
 namespace owl::core {
 /**
  * @brief
  *  Implementation structure for the Serializer class.
  *
- * Writing goes through yaml-cpp (`emitter`). Components read their value from `node`, a rapidyaml view (scenes,
- * prefabs, entity snapshots); `document` is the editable yaml-cpp tree of the other formats (format migrations,
- * saves).
+ * Writing goes to `emitter`, a rapidyaml tree. Components read their value from `node`; format migrations edit
+ * `document`, an editable view of the parsed tree.
  */
 struct SerializerImpl {
 	/// YAML Emitter.
-	YAML::Emitter emitter;
+	YamlEmitter emitter;
 	/// Read-only view of the value being deserialized (owned by `source` or by the caller).
 	YamlNode node;
 	/// Parsed text that owns `node`, when this serializer owns it.
 	shared<const YamlDocument> source;
-	/// Editable yaml-cpp tree (format migrations, saves).
-	YAML::Node document;
+	/// Editable view of the document being migrated (owned by the caller).
+	YamlRef document;
+	/// Engine context of the scene being read (its renderer resolves the textures), null outside a scene.
+	app::EngineContext* engineContext = nullptr;
 };
 
 }// namespace owl::core

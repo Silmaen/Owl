@@ -15,6 +15,8 @@
 #include <cstdint>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -44,9 +46,14 @@ struct EncodePost {
  */
 class OWL_API ColorEncoder {
 public:
-	ColorEncoder() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit ColorEncoder(Renderer& ioRenderer);
 
-	~ColorEncoder() = default;
+	~ColorEncoder();
 
 	/**
 	 * @brief
@@ -78,13 +85,13 @@ public:
 	 * @brief
 	 *  Create the draw and the uniform block.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the draw and the uniform block.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
@@ -93,7 +100,7 @@ public:
 	 * @param[in] iToneMapping Tone mapping applied before the encoding.
 	 * @param[in] iPost Exposure, bloom, vignette and LUT of the camera; empty for none.
 	 */
-	static void draw(const shared<gpu::Texture2D>& iSceneColor, ToneMapping iToneMapping, const EncodePost& iPost = {});
+	void draw(const shared<gpu::Texture2D>& iSceneColor, ToneMapping iToneMapping, const EncodePost& iPost = {});
 
 	/**
 	 * @brief
@@ -102,6 +109,14 @@ public:
 	 * @return The linear value.
 	 */
 	[[nodiscard]] static auto srgbToLinear(float iValue) -> float;
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

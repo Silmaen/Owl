@@ -15,6 +15,7 @@
 #include <math/trigonometry.h>
 #include <renderer/CameraOrtho.h>
 #include <renderer/MeshCache.h>
+#include <renderer/Renderer.h>
 #include <renderer/RendererMesh.h>
 
 #include <cstdint>
@@ -86,7 +87,7 @@ void runMeshFlush(Runner& ioRunner) {
 	const auto loaded = data::geometry::MeshLoader::loadMesh(file);
 	if (!loaded.mesh)
 		return;
-	renderer::MeshResource resource{file, loaded};
+	renderer::MeshResource resource{engineRenderer(), file, loaded};
 	const renderer::CameraOrtho camera{-200.f, 200.f, -200.f, 200.f};
 	for (const uint32_t count: {1000U, 10000U}) {
 		std::vector<math::mat4> models;
@@ -99,11 +100,11 @@ void runMeshFlush(Runner& ioRunner) {
 			models.push_back(model);
 		}
 		ioRunner.measure(std::format("culling/mesh_flush/{}_instances", count), count, [&]() -> void {
-			renderer::RendererMesh::beginScene(camera, {});
+			engineRenderer().getMesh().beginScene(camera, {});
 			for (uint32_t index = 0; index < count; ++index)
-				renderer::RendererMesh::drawMesh(resource, models[index], nullptr,
-												 {.entityId = static_cast<int32_t>(index)}, false);
-			renderer::RendererMesh::endScene();
+				engineRenderer().getMesh().drawMesh(resource, models[index], nullptr,
+													{.entityId = static_cast<int32_t>(index)}, false);
+			engineRenderer().getMesh().endScene();
 		});
 	}
 }

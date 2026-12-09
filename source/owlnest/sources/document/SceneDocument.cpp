@@ -7,9 +7,12 @@
  */
 
 #include "SceneDocument.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/dialogue/DialogueLibrary.h>
 #include <imgui.h>
 #include <network/GameSession.h>
 #include <physics/PhysicCommand.h>
@@ -20,7 +23,6 @@
 #include <scene/UiInputSystem.h>
 #include <scene/component/components.h>
 #include <script/ScriptDebugger.h>
-#include <sound/SoundCommand.h>
 #include <sound/SoundSystem.h>
 
 #include <algorithm>
@@ -176,8 +178,8 @@ auto SceneDocument::reloadFromDisk(const math::vec2ui& iViewportSize) -> bool {
 void SceneDocument::onScenePlay() {
 	if (!m_editorScene)
 		return;
-	auto& soundLibrary = sound::SoundSystem::getSoundLibrary();
-	sound::SoundCommand::playSound(soundLibrary.get("clic.wav"));
+	auto& soundLibrary = appSound().getSoundLibrary();
+	appSound().playSound(soundLibrary.get("clic.wav"));
 
 	m_state = State::Play;
 	m_recording.reset();
@@ -208,6 +210,7 @@ void SceneDocument::onSceneStop() {
 	script::ScriptDebugger::setEnabled(false);
 	std::ignore = script::ScriptDebugger::takeHit();
 	m_pendingTeleportVelocity = false;
+	m_levelLoader.cancel();
 	endSeek();
 	if (m_activeScene) {
 		// Stopped on a sought timeline, the session is the whole timeline: nothing new was played.
@@ -308,7 +311,7 @@ auto SceneDocument::seek(const uint64_t iFrame) -> bool {
 	}
 	if (!m_seekTarget) {
 		// The frames played again are heard once already, and a breakpoint would stop the seek half-way.
-		sound::SoundCommand::setListenerGain(0.f);
+		appSound().setListenerGain(0.f);
 		script::ScriptDebugger::setEnabled(false);
 	}
 	m_seekTarget = target;
@@ -350,7 +353,7 @@ void SceneDocument::endSeek() {
 	if (!m_seekTarget)
 		return;
 	m_seekTarget.reset();
-	sound::SoundCommand::setListenerGain(1.f);
+	appSound().setListenerGain(1.f);
 	script::ScriptDebugger::setEnabled(m_state != State::Edit);
 }
 
@@ -370,32 +373,25 @@ auto SceneDocument::consumeStepRequest() -> bool {
 }
 
 void SceneDocument::handleTeleportRequest(const math::vec2ui& iViewportSize) {
-	if (!m_activeScene || !m_activeScene->teleportRequest.pending)
+	if (!m_activeScene)
 		return;
-	const auto request = m_activeScene->teleportRequest;
-	m_activeScene->teleportRequest.pending = false;
-
-	const auto source = scene::LevelTransition::readLevel(request.levelName, scene::LevelTransition::getSearchRoots());
-	if (!source) {
-		OWL_CORE_ERROR("LevelTransition: Level '{}' not found. Fix: check the target scene of the teleport trigger.",
-					   request.levelName)
+	if (!m_levelLoader.isLoading() && !m_levelLoader.start(*m_activeScene, m_scenePath.generic_string()))
 		return;
-	}
-	const auto parsed = scene::SceneSerializer::parseBuffer(source->bytes, source->sourceName);
-	const auto newScene = scene::LevelTransition::loadLevel(parsed, *m_activeScene);
-	if (!newScene)
+	auto result = m_levelLoader.poll(*m_activeScene);
+	if (!result || !result->scene)
 		return;
+	const auto& level = result->scene;
 	// The running level is only torn down once the target loaded, so a failed teleport keeps playing.
 	keepRecording(m_activeScene->takeRecordedReplay());
 	mp_timeline.reset();
 	m_activeScene->onEndRuntime();
-	newScene->onViewportResize(iViewportSize);
+	level->onViewportResize(iViewportSize);
 
 	m_pendingTeleportVelocity = true;
-	m_teleportVelocity = request.initialVelocity;
-	m_teleportTargetName = request.targetName;
+	m_teleportVelocity = result->velocity;
+	m_teleportTargetName = result->targetName;
 
-	m_activeScene = newScene;
+	m_activeScene = level;
 	m_sceneSwapped = true;
 }
 

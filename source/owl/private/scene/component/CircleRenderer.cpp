@@ -13,12 +13,12 @@
 namespace owl::scene::component {
 
 void CircleRenderer::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// CircleRenderer
-	iOut.getImpl()->emitter << YAML::Key << "color" << YAML::Value << color;
-	iOut.getImpl()->emitter << YAML::Key << "thickness" << YAML::Value << thickness;
-	iOut.getImpl()->emitter << YAML::Key << "fade" << YAML::Value << fade;
-	iOut.getImpl()->emitter << YAML::EndMap;// CircleRenderer
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// CircleRenderer
+	iOut.getImpl()->emitter << core::yaml::Key << "color" << core::yaml::Value << color;
+	iOut.getImpl()->emitter << core::yaml::Key << "thickness" << core::yaml::Value << thickness;
+	iOut.getImpl()->emitter << core::yaml::Key << "fade" << core::yaml::Value << fade;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// CircleRenderer
 }
 
 void CircleRenderer::deserialize(const core::Serializer& iNode) {

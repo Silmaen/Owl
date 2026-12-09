@@ -13,10 +13,10 @@
 namespace owl::scene::component {
 
 void SoundListener::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "primary" << YAML::Value << primary;
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "primary" << core::yaml::Value << primary;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void SoundListener::deserialize(const core::Serializer& iNode) {

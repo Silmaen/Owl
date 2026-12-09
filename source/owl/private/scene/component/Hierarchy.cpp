@@ -17,11 +17,12 @@ namespace owl::scene::component {
 void Hierarchy::serialize(const core::Serializer& iOut) const {
 	if (parentId == core::UUID{0} && childrenIds.empty())
 		return;// Skip serialization for root entities with no children.
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// Hierarchy
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// Hierarchy
 	if (parentId != core::UUID{0})
-		iOut.getImpl()->emitter << YAML::Key << "parentId" << YAML::Value << static_cast<uint64_t>(parentId);
-	iOut.getImpl()->emitter << YAML::EndMap;// Hierarchy
+		iOut.getImpl()->emitter << core::yaml::Key << "parentId" << core::yaml::Value
+								<< static_cast<uint64_t>(parentId);
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Hierarchy
 }
 
 void Hierarchy::deserialize(const core::Serializer& iNode) {

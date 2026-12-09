@@ -8,7 +8,7 @@
 #include "owlpch.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/voxel/Block.h"
 #include "data/voxel/BlockRunLength.h"
 #include "data/voxel/Chunk.h"
@@ -60,34 +60,35 @@ void VoxelStructure::forEachSolid(const std::function<void(const math::vec3i&, B
 }
 
 auto VoxelStructure::serializeToString(const std::string_view iName) const -> std::string {
-	YAML::Emitter emitter;
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "Structure" << YAML::Value << std::string{iName};
+	core::YamlEmitter emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "Structure" << core::yaml::Value << std::string{iName};
 	core::emitFormatVersion(emitter, g_structureFormat);
-	emitter << YAML::Key << "Size" << YAML::Value << YAML::Flow << YAML::BeginSeq << size.x() << size.y() << size.z()
-			<< YAML::EndSeq;
-	emitter << YAML::Key << "Blocks" << YAML::Value << encodeBlockRuns(blocks, meta);
-	emitter << YAML::EndMap;
-	return emitter.c_str();
+	emitter << core::yaml::Key << "Size" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq << size.x()
+			<< size.y() << size.z() << core::yaml::EndSeq;
+	emitter << core::yaml::Key << "Blocks" << core::yaml::Value << encodeBlockRuns(blocks, meta);
+	emitter << core::yaml::EndMap;
+	return emitter.str();
 }
 
 auto VoxelStructure::deserializeFromString(const std::string_view iYaml) -> bool {
 	size = math::vec3i{0, 0, 0};
 	blocks.clear();
 	meta.clear();
-	YAML::Node node;
+	uniq<core::YamlDocument> nodeDocument;
 	try {
-		node = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& iEx) {
+		nodeDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& iEx) {
 		OWL_CORE_WARN("VoxelStructure: Invalid YAML in the structure document: {}.", iEx.what())
 		return false;
 	}
-	if (!node.IsMap() || !core::upgradeYamlDocument(g_structureFormat, node, "<buffer>")) {
+	const auto node = nodeDocument->getEditableRoot();
+	if (!node.isMap() || !core::upgradeYamlDocument(g_structureFormat, node, "<buffer>")) {
 		OWL_CORE_WARN("VoxelStructure: Structure document cannot be read.")
 		return false;
 	}
 	const auto sizeNode = node["Size"];
-	if (!sizeNode || !sizeNode.IsSequence() || sizeNode.size() < 3) {
+	if (!sizeNode || !sizeNode.isSequence() || sizeNode.size() < 3) {
 		OWL_CORE_WARN("VoxelStructure: Missing or malformed 'Size' in the structure document.")
 		return false;
 	}

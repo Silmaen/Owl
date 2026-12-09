@@ -9,6 +9,7 @@
 
 #include "EngineSystems.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/RendererParticles.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
@@ -25,19 +26,21 @@ void updateParticles(Scene& ioScene, const SystemContext& iContext) {
 void advanceEffects(Scene& ioScene, const float iSeconds, const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = ioScene.registry.view<component::ParticleEmitter, component::Transform>();
-		 const auto handle: view) {
+	for (const auto view = ioScene.view<component::ParticleEmitter, component::Transform>(); const auto handle: view) {
 		auto& emitter = view.get<component::ParticleEmitter>(handle);
 		auto& system = emitter.m_slot.system;
 		if (!system) {
-			system = renderer::RendererParticles::createSystem();
+			if (auto* engineRenderer = ioScene.getRenderer(); engineRenderer != nullptr)
+				system = engineRenderer->getParticles().createSystem();
+			else
+				system = mkShared<renderer::ParticleSystem>();
 			if (iEditorMode || emitter.playOnStart)
 				system->play();
 		}
 		const Entity entity{handle, &ioScene};
 		system->advance(emitter.settings, iSeconds, ioScene.getWorldTransform(entity)());
 	}
-	for (const auto view = ioScene.registry.view<component::Trail, component::Transform>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::Trail, component::Transform>(); const auto handle: view) {
 		const Entity entity{handle, &ioScene};
 		view.get<component::Trail>(handle).record(ioScene.getWorldTransform(entity).translation(), iSeconds);
 	}

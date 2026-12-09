@@ -50,7 +50,7 @@ auto isDescendantOf(const scene::Scene& iScene, const core::UUID iEntity, const 
 }
 
 auto uuidOf(const scene::Scene& iScene, const entt::entity iEntity) -> core::UUID {
-	return iScene.registry.get<scene::component::ID>(iEntity).id;
+	return iScene.view<scene::component::ID>().get<scene::component::ID>(iEntity).id;
 }
 
 // "X,Y" units as `hud.set_rect` reads them.
@@ -590,7 +590,7 @@ auto HudDocument::addWidget(scene::Scene& ioScene, const commands::CommandTarget
 	} else if (hit != nullptr) {
 		args.set("parent", toArg(uuidOf(ioScene, hit->canvas)));
 		scale = hit->scale;
-	} else if (const auto canvases = ioScene.registry.view<scene::component::Canvas>(); !canvases.empty()) {
+	} else if (const auto canvases = ioScene.view<scene::component::Canvas>(); !canvases.empty()) {
 		const auto first = *std::ranges::min_element(canvases, {}, [&canvases](const entt::entity iCanvas) -> int32_t {
 			return canvases.get<scene::component::Canvas>(iCanvas).sortOrder;
 		});

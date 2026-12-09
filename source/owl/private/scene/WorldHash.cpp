@@ -64,20 +64,19 @@ auto computeWorldHash(const Scene& iScene) -> uint64_t {
 		hash.add(name);
 		for (const uint64_t word: stream.getState()) hash.add(word);
 	}
-	{
-		const core::Serializer gameState;
-		iScene.getGameState().serialize(gameState);
-		hash.add(std::string_view{gameState.getImpl()->emitter.c_str()});
-	}
+	// Components feed the hash through their serializers in hashing mode: their binary values, never text.
+	const core::Serializer state;
+	state.getImpl()->emitter.startHashing();
+	iScene.getGameState().serialize(state);
 	// Serialization only reads the scene; the entities need a mutable owner pointer.
 	auto* scene = const_cast<Scene*>(&iScene);
 	std::vector<std::pair<uint64_t, entt::entity>> entities;
-	for (const auto view = iScene.registry.view<component::ID>(); const auto handle: view)
+	for (const auto view = iScene.view<component::ID>(); const auto handle: view)
 		entities.emplace_back(static_cast<uint64_t>(view.get<component::ID>(handle).id), handle);
 	std::ranges::sort(entities);
 	for (const auto& handle: entities | std::views::values) {
 		const Entity entity{handle, scene};
-		hash.add(SceneSerializer::serializeEntityToString(entity));
+		SceneSerializer::serializeEntity(entity, state);
 		if (entity.hasComponent<component::PhysicBody>()) {
 			const auto snapshot = physics::PhysicCommand::getSnapshot(entity);
 			hash.add(snapshot.linearVelocity.x());
@@ -91,6 +90,7 @@ auto computeWorldHash(const Scene& iScene) -> uint64_t {
 			hash.add(static_cast<uint64_t>(snapshot.awake ? 1 : 0));
 		}
 	}
+	hash.add(state.getImpl()->emitter.getHash());
 	return hash.get();
 }
 

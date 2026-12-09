@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "NullRenderer.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -106,7 +107,7 @@ TEST_F(TilesetFixture, RoundTripDefault) {
 	const auto yaml = ts.serializeToString("default");
 
 	Tileset restored;
-	ASSERT_TRUE(restored.deserializeFromString(yaml));
+	ASSERT_TRUE(restored.deserializeFromString(test::nullRenderer(), yaml));
 	EXPECT_EQ(restored.columns, 8u);
 	EXPECT_EQ(restored.rows, 4u);
 	EXPECT_EQ(restored.tileWidth, 32u);
@@ -131,7 +132,7 @@ TEST_F(TilesetFixture, RoundTripWithCustomMetadata) {
 	EXPECT_NE(yaml.find("door"), std::string::npos);
 
 	Tileset restored;
-	ASSERT_TRUE(restored.deserializeFromString(yaml));
+	ASSERT_TRUE(restored.deserializeFromString(test::nullRenderer(), yaml));
 	EXPECT_EQ(restored.columns, 4u);
 	EXPECT_EQ(restored.rows, 2u);
 	EXPECT_EQ(restored.tileWidth, 16u);
@@ -162,7 +163,7 @@ TEST_F(TilesetFixture, RoundTripWallHeightAndTransparent) {
 	EXPECT_NE(yaml.find("transparent"), std::string::npos);
 
 	Tileset restored;
-	ASSERT_TRUE(restored.deserializeFromString(yaml));
+	ASSERT_TRUE(restored.deserializeFromString(test::nullRenderer(), yaml));
 	ASSERT_EQ(restored.tiles.size(), 4u);
 	EXPECT_FLOAT_EQ(restored.tiles[0].wallHeight, 2.5f);
 	EXPECT_FALSE(restored.tiles[0].transparent);
@@ -184,7 +185,7 @@ tiles:
   - { index: 0, collidable: true, chromaKey: [0, 0, 0] }
 )";
 	Tileset ts;
-	ASSERT_TRUE(ts.deserializeFromString(yaml));
+	ASSERT_TRUE(ts.deserializeFromString(test::nullRenderer(), yaml));
 	ASSERT_EQ(ts.tiles.size(), 1u);
 	EXPECT_TRUE(ts.tiles[0].collidable);
 	const auto reEmitted = ts.serializeToString("legacy");
@@ -200,15 +201,15 @@ tiles:
   - { index: 0, wallHeight: 99.0 }
 )";
 	Tileset ts;
-	ASSERT_TRUE(ts.deserializeFromString(yaml));
+	ASSERT_TRUE(ts.deserializeFromString(test::nullRenderer(), yaml));
 	EXPECT_LE(ts.tiles[0].wallHeight, 8.f);
 	EXPECT_GE(ts.tiles[0].wallHeight, 0.f);
 }
 
 TEST_F(TilesetFixture, DeserializeRejectsMalformed) {
 	Tileset ts;
-	EXPECT_FALSE(ts.deserializeFromString(""));
-	EXPECT_FALSE(ts.deserializeFromString("NotATileset:\n  foo: bar\n"));
+	EXPECT_FALSE(ts.deserializeFromString(test::nullRenderer(), ""));
+	EXPECT_FALSE(ts.deserializeFromString(test::nullRenderer(), "NotATileset:\n  foo: bar\n"));
 }
 
 TEST_F(TilesetFixture, DeserializeIgnoresOutOfRangeTileIndex) {
@@ -221,7 +222,7 @@ tiles:
   - { index: 1, name: "ok" }
 )";
 	Tileset ts;
-	ASSERT_TRUE(ts.deserializeFromString(yaml));
+	ASSERT_TRUE(ts.deserializeFromString(test::nullRenderer(), yaml));
 	EXPECT_EQ(ts.tiles.size(), 4u);
 	EXPECT_FALSE(ts.tiles[0].collidable);
 	EXPECT_EQ(ts.tiles[1].name, "ok");
@@ -237,7 +238,8 @@ TEST_F(TilesetFixture, SaveToUnopenablePathFails) {
 
 TEST_F(TilesetFixture, LoadFromMissingFileFails) {
 	Tileset ts;
-	EXPECT_FALSE(ts.loadFromFile(std::filesystem::temp_directory_path() / "owl_no_tileset_xyz.owltileset"));
+	EXPECT_FALSE(ts.loadFromFile(test::nullRenderer(),
+								 std::filesystem::temp_directory_path() / "owl_no_tileset_xyz.owltileset"));
 }
 
 TEST_F(TilesetFixture, GetTileMetaOutOfRangeReturnsDefault) {
@@ -259,7 +261,7 @@ TEST_F(TilesetFixture, FileRoundTrip) {
 	ASSERT_TRUE(ts.saveToFile(path, "centred"));
 
 	Tileset restored;
-	ASSERT_TRUE(restored.loadFromFile(path));
+	ASSERT_TRUE(restored.loadFromFile(test::nullRenderer(), path));
 	EXPECT_EQ(restored.columns, 3u);
 	EXPECT_EQ(restored.rows, 3u);
 	EXPECT_TRUE(restored.tiles[4].collidable);
@@ -274,13 +276,13 @@ TEST_F(TilesetFixture, KindRoundTripsAndDefaultsToOrthogonal) {
 	const auto orthogonal = ts.serializeToString("ortho");
 	EXPECT_EQ(orthogonal.find("kind"), std::string::npos);
 	Tileset restored;
-	ASSERT_TRUE(restored.deserializeFromString(orthogonal));
+	ASSERT_TRUE(restored.deserializeFromString(test::nullRenderer(), orthogonal));
 	EXPECT_EQ(restored.kind, Tileset::Kind::Orthogonal);
 
 	ts.kind = Tileset::Kind::Isometric;
 	const auto isometric = ts.serializeToString("iso");
 	EXPECT_NE(isometric.find("kind: Isometric"), std::string::npos);
-	ASSERT_TRUE(restored.deserializeFromString(isometric));
+	ASSERT_TRUE(restored.deserializeFromString(test::nullRenderer(), isometric));
 	EXPECT_EQ(restored.kind, Tileset::Kind::Isometric);
 }
 
@@ -290,12 +292,12 @@ TEST_F(TilesetFixture, FilterModeRoundTripsPixelArt) {
 	const auto yaml = ts.serializeToString("pixel");
 	EXPECT_NE(yaml.find("filterMode: PixelArt"), std::string::npos);
 	Tileset loaded;
-	ASSERT_TRUE(loaded.deserializeFromString(yaml));
+	ASSERT_TRUE(loaded.deserializeFromString(test::nullRenderer(), yaml));
 	EXPECT_EQ(loaded.filterMode, renderer::gpu::FilterMode::PixelArt);
 	ts.filterMode = renderer::gpu::FilterMode::Linear;
 	EXPECT_EQ(ts.serializeToString("linear").find("filterMode"), std::string::npos);
 	ts.filterMode = renderer::gpu::FilterMode::Nearest;
-	ASSERT_TRUE(loaded.deserializeFromString(ts.serializeToString("nearest")));
+	ASSERT_TRUE(loaded.deserializeFromString(test::nullRenderer(), ts.serializeToString("nearest")));
 	EXPECT_EQ(loaded.filterMode, renderer::gpu::FilterMode::Nearest);
 }
 
@@ -303,7 +305,8 @@ TEST_F(TilesetFixture, OpacityTextureKeyIsOptional) {
 	const Tileset ts;
 	EXPECT_EQ(ts.serializeToString("plain").find("opacityTexture"), std::string::npos);
 	Tileset loaded;
-	ASSERT_TRUE(loaded.deserializeFromString("Tileset: masked\nFormatVersion: 1\nopacityTexture: textures/mask.png\n"
+	ASSERT_TRUE(loaded.deserializeFromString(test::nullRenderer(),
+											 "Tileset: masked\nFormatVersion: 1\nopacityTexture: textures/mask.png\n"
 											 "tileWidth: 16\ntileHeight: 16\ncolumns: 2\nrows: 2\n"));
 	// Without a renderer the map cannot load: the tileset keeps its grid and writes no dangling key.
 	EXPECT_EQ(loaded.columns, 2u);

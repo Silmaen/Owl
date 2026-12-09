@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 
@@ -17,6 +18,9 @@ namespace owl::scene::component {
  *  A visibility component controlling rendering in editor and game modes.
  */
 struct OWL_API Visibility {
+	/// Carried by every entity.
+	static constexpr ComponentTraits traits{.optional = false};
+
 	/// Whether the entity is visible during gameplay (serialized).
 	bool gameVisible = true;
 	/// Whether the entity is visible in the editor viewport (NOT serialized, transient).

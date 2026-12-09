@@ -10,8 +10,9 @@
 
 #include "renderer/ReflectionProbes.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
 
@@ -25,11 +26,11 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_reflectionprobes {
 constexpr auto g_rendererKey = "probe_filter";
 constexpr uint32_t g_smallestProbeFace = 8;
 
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
@@ -42,13 +43,16 @@ struct FilterUbo {
 };
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	ReflectionProbes* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	shared<gpu::DrawData> drawData;
 	shared<gpu::UniformBuffer> uniformBuffer;
 };
 
-shared<InternalData> g_data;
 
-}// namespace
+}// namespace detail_reflectionprobes
 
 auto getProbeLevelCount(const uint32_t iResolution) -> uint32_t {
 	const uint32_t faceLevels = iResolution <= g_smallestProbeFace
@@ -64,14 +68,23 @@ auto getProbeFilterAlpha(const uint32_t iLevel, const uint32_t iLevelCount) -> f
 	return roughness * roughness;
 }
 
+struct ReflectionProbes::Data : InternalData {};
+
+ReflectionProbes::ReflectionProbes(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+ReflectionProbes::~ReflectionProbes() = default;
+
 void ReflectionProbes::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_data) {
+	if (mp_data) {
 		OWL_CORE_WARN("ReflectionProbes: Already initiated.")
-		g_data.reset();
+		mp_data.reset();
 	}
-	g_data = mkShared<InternalData>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 	const std::array<gpu::BindingDecl, 2> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
@@ -82,31 +95,31 @@ void ReflectionProbes::init() {
 							 .count = 1,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare(g_rendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
 	std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-	g_data->drawData = gpu::DrawData::create();
-	g_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, g_rendererKey,
-						   {.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
+	mp_data->drawData = gpu::DrawData::create(m_renderer.getDevice());
+	mp_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, g_rendererKey,
+							{.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
 	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
-	g_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
-	g_data->uniformBuffer = gpu::UniformBuffer::create(sizeof(FilterUbo), 0, g_rendererKey);
-	g_data->uniformBuffer->bind();
+	mp_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	mp_data->uniformBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(FilterUbo), 0, g_rendererKey);
+	mp_data->uniformBuffer->bind();
 }
 
 void ReflectionProbes::shutdown() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data)
+	if (!mp_data)
 		return;
-	g_data->drawData.reset();
-	g_data->uniformBuffer.reset();
-	g_data.reset();
+	mp_data->drawData.reset();
+	mp_data->uniformBuffer.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
-auto ReflectionProbes::isReady() -> bool { return g_data != nullptr; }
+auto ReflectionProbes::isReady() -> bool { return mp_data != nullptr; }
 
 void ReflectionProbes::drawDownsampledFace(const shared<gpu::TextureCube>& iCapture, const uint32_t iFace,
 										   const uint32_t iLevel) {
@@ -120,17 +133,17 @@ void ReflectionProbes::drawFilteredFace(const shared<gpu::TextureCube>& iCapture
 
 void ReflectionProbes::drawFace(const shared<gpu::TextureCube>& iCapture, const uint32_t iFace, const int32_t iMode,
 								const uint32_t iLevel) {
-	if (!g_data || !iCapture || iLevel == 0 || iLevel >= iCapture->getLevelCount())
+	if (!mp_data || !iCapture || iLevel == 0 || iLevel >= iCapture->getLevelCount())
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	const uint32_t levels = iCapture->getLevelCount();
 	const FilterUbo params{.face = {static_cast<int32_t>(iFace), iMode, static_cast<int32_t>(iLevel - 1), 0},
 						   .params = {getProbeFilterAlpha(iLevel, levels), static_cast<float>(iCapture->getFaceSize(0)),
 									  static_cast<float>(levels - 1), 0.f}};
-	g_data->uniformBuffer->setData(&params, sizeof(FilterUbo), 0);
+	mp_data->uniformBuffer->setData(&params, sizeof(FilterUbo), 0);
 	const std::array cubes{iCapture};
-	gpu::RenderCommand::bindTextures(std::span<const shared<gpu::Texture2D>>{}, cubes);
-	gpu::RenderCommand::drawData(g_data->drawData, 6);
+	m_renderer.getDevice().bindTextures(std::span<const shared<gpu::Texture2D>>{}, cubes);
+	m_renderer.getDevice().drawData(mp_data->drawData, 6);
 }
 
 }// namespace owl::renderer

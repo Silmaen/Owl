@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "app/Application.h"
 #include "gui/UiLayer.h"
 #include "gui/utils.h"
 #include "gui/widgets/AssetField.h"
@@ -126,9 +127,9 @@ auto textureField(const char* iLabel, shared<renderer::gpu::Texture2D>& ioTextur
 	}
 	std::filesystem::path dropped;
 	if (assetDropTarget(AssetKind::Texture, dropped)) {
-		if (const auto resolved = renderer::Renderer::getTextureLibrary().find(dropped.string())) {
+		if (const auto resolved = renderer::Renderer::TextureLibrary::find(dropped.string())) {
 			UiLayer::deferTextureRelease(ioTexture);
-			ioTexture = renderer::gpu::Texture2D::create(*resolved);
+			ioTexture = renderer::gpu::Texture2D::create(app::Application::get().getRenderer().getDevice(), *resolved);
 			changed = true;
 		}
 	}

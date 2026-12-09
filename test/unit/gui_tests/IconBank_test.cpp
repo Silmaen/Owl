@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <gui/IconBank.h>
@@ -43,6 +44,7 @@ auto decode(const char* iUtf8) -> uint32_t {
 
 TEST(IconBank, BuildsOneTierPerDisplaySize) {
 	core::Log::init(core::Log::Level::Off);
+	auto app = test::makeDummyApp("iconBankTest");
 	const auto dir = std::filesystem::temp_directory_path() / "owl_icon_bank_test";
 	std::filesystem::create_directories(dir);
 	IconBank bank;
@@ -62,6 +64,8 @@ TEST(IconBank, BuildsOneTierPerDisplaySize) {
 	EXPECT_FALSE(bank.getIcon("square").has_value());
 	EXPECT_EQ(bank.getAtlasTexture(), nullptr);
 	std::filesystem::remove_all(dir);
+	app::Application::invalidate();
+	app.reset();
 	core::Log::invalidate();
 }
 

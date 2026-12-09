@@ -8,8 +8,8 @@
 
 #include "testHelper.h"
 
+#include <core/YamlEmitter.h>
 #include <core/YamlNode.h>
-#include <core/external/yaml.h>
 #include <math/YamlSerializers.h>
 
 #include <cmath>
@@ -143,10 +143,11 @@ TEST(YamlNode, SameAsIgnoresLayout) {
 	EXPECT_TRUE(YamlNode{}.isSameAs(YamlNode{}));
 }
 
-TEST(YamlNode, EmitIsReadableByYamlCpp) {
+TEST(YamlNode, EmitReadsBack) {
 	const YamlDocument doc{"Overrides:\n  ratio: 1.5\n  list: [a, b]\n  name: \"x: y\"\n"};
 	const auto text = doc.getRoot()["Overrides"].emit();
-	const auto reread = YAML::Load(text);
+	const core::YamlDocument rereadDocument{text};
+	const auto reread = rereadDocument.getRoot();
 	EXPECT_FLOAT_EQ(reread["ratio"].as<float>(), 1.5f);
 	EXPECT_EQ(reread["list"][1].as<std::string>(), "b");
 	EXPECT_EQ(reread["name"].as<std::string>(), "x: y");
@@ -154,17 +155,17 @@ TEST(YamlNode, EmitIsReadableByYamlCpp) {
 	EXPECT_TRUE(doc.getRoot()["missing"].emit().empty());
 }
 
-TEST(YamlNode, ReadsWhatYamlCppWrites) {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "text" << YAML::Value << "line one\nline two: \"quoted\"";
-	out << YAML::Key << "empty" << YAML::Value << "";
-	out << YAML::Key << "number" << YAML::Value << 0.1f;
-	out << YAML::Key << "vec" << YAML::Value << math::vec3{0.5f, -1.f, 2.25f};
-	out << YAML::Key << "flag" << YAML::Value << true;
-	out << YAML::Key << "big" << YAML::Value << uint64_t{18446744073709551615ULL};
-	out << YAML::EndMap;
-	const YamlDocument doc{out.c_str()};
+TEST(YamlNode, ReadsWhatTheEmitterWrites) {
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "text" << core::yaml::Value << "line one\nline two: \"quoted\"";
+	out << core::yaml::Key << "empty" << core::yaml::Value << "";
+	out << core::yaml::Key << "number" << core::yaml::Value << 0.1f;
+	out << core::yaml::Key << "vec" << core::yaml::Value << math::vec3{0.5f, -1.f, 2.25f};
+	out << core::yaml::Key << "flag" << core::yaml::Value << true;
+	out << core::yaml::Key << "big" << core::yaml::Value << uint64_t{18446744073709551615ULL};
+	out << core::yaml::EndMap;
+	const YamlDocument doc{out.str()};
 	const auto root = doc.getRoot();
 	EXPECT_EQ(root["text"].as<std::string>(), "line one\nline two: \"quoted\"");
 	EXPECT_EQ(root["empty"].as<std::string>(), "");

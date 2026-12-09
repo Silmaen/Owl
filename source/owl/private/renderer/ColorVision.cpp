@@ -9,8 +9,9 @@
 #include "owlpch.h"
 
 #include "renderer/ColorVision.h"
+#include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
 
@@ -22,26 +23,26 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_colorvision {
 
 constexpr auto g_rendererKey = "color_vision";
 constexpr auto g_shaderFolder = "color_encode";
 
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
 
 using Rows = std::array<std::array<float, 3>, 3>;
 
-auto fromRows(const Rows& iRows) -> math::mat3 {
+static auto fromRows(const Rows& iRows) -> math::mat3 {
 	math::mat3 result;
 	for (size_t row = 0; row < 3; ++row)
 		for (size_t col = 0; col < 3; ++col) result(row, col) = iRows[row][col];
 	return result;
 }
 
-auto product(const math::mat3& iLeft, const math::mat3& iRight) -> math::mat3 {
+static auto product(const math::mat3& iLeft, const math::mat3& iRight) -> math::mat3 {
 	math::mat3 result;
 	for (size_t row = 0; row < 3; ++row)
 		for (size_t col = 0; col < 3; ++col)
@@ -49,10 +50,10 @@ auto product(const math::mat3& iLeft, const math::mat3& iRight) -> math::mat3 {
 	return result;
 }
 
-auto identity3() -> math::mat3 { return fromRows({{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}}}); }
+static auto identity3() -> math::mat3 { return fromRows({{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}}}); }
 
 // Machado, Oliveira and Fernandes 2009, severity 1, on linear RGB.
-auto simulation(const ColorDeficiency iDeficiency) -> math::mat3 {
+static auto simulation(const ColorDeficiency iDeficiency) -> math::mat3 {
 	switch (iDeficiency) {
 		case ColorDeficiency::Protanopia:
 			return fromRows({{{0.152286f, 1.052583f, -0.204868f},
@@ -73,7 +74,7 @@ auto simulation(const ColorDeficiency iDeficiency) -> math::mat3 {
 }
 
 // The contrast a protan or deutan loses on red goes to green and blue, the one a tritan loses on blue to red and green.
-auto redistribution(const ColorDeficiency iDeficiency) -> math::mat3 {
+static auto redistribution(const ColorDeficiency iDeficiency) -> math::mat3 {
 	if (iDeficiency == ColorDeficiency::Tritanopia)
 		return fromRows({{{1.f, 0.f, 0.7f}, {0.f, 1.f, 0.7f}, {0.f, 0.f, 0.f}}});
 	return fromRows({{{0.f, 0.f, 0.f}, {0.7f, 1.f, 0.f}, {0.7f, 0.f, 1.f}}});
@@ -85,13 +86,16 @@ struct VisionUbo {
 };
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	ColorVision* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	shared<gpu::DrawData> drawData;
 	shared<gpu::UniformBuffer> uniformBuffer;
 };
 
-shared<InternalData> g_data;
 
-}// namespace
+}// namespace detail_colorvision
 
 auto ColorVisionFilter::getMatrix() const -> math::mat3 {
 	const math::mat3 identity = identity3();
@@ -136,14 +140,23 @@ auto colorDeficiencyFromName(const std::string_view iName) -> std::optional<Colo
 	return std::nullopt;
 }
 
+struct ColorVision::Data : InternalData {};
+
+ColorVision::ColorVision(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+ColorVision::~ColorVision() = default;
+
 void ColorVision::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_data) {
+	if (mp_data) {
 		OWL_CORE_WARN("ColorVision: Already initiated.")
-		g_data.reset();
+		mp_data.reset();
 	}
-	g_data = mkShared<InternalData>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 	const std::array<gpu::BindingDecl, 2> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
@@ -154,28 +167,28 @@ void ColorVision::init() {
 							 .count = 1,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare(g_rendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-	g_data->drawData = gpu::DrawData::create();
-	g_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_shaderFolder, indices, g_rendererKey,
-						   {.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
+	mp_data->drawData = gpu::DrawData::create(m_renderer.getDevice());
+	mp_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_shaderFolder, indices, g_rendererKey,
+							{.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
 	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
-	g_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
-	g_data->uniformBuffer = gpu::UniformBuffer::create(sizeof(VisionUbo), 0, g_rendererKey);
-	g_data->uniformBuffer->bind();
+	mp_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	mp_data->uniformBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(VisionUbo), 0, g_rendererKey);
+	mp_data->uniformBuffer->bind();
 }
 
 void ColorVision::shutdown() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data) {
+	if (!mp_data) {
 		OWL_CORE_WARN("ColorVision: Already shut down.")
 		return;
 	}
-	g_data->drawData.reset();
-	g_data->uniformBuffer.reset();
-	g_data.reset();
+	mp_data->drawData.reset();
+	mp_data->uniformBuffer.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
@@ -183,19 +196,19 @@ void ColorVision::draw(const shared<gpu::Texture2D>& iDisplay, const ColorVision
 					   const math::vec2ui& iFrameSize) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data || !iDisplay)
+	if (!mp_data || !iDisplay)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	const math::mat3 matrix = iFilter.getMatrix();
 	VisionUbo params;
 	for (size_t row = 0; row < 3; ++row)
 		for (size_t col = 0; col < 3; ++col) params.matrix(row, col) = matrix(row, col);
 	params.matrix(3, 3) = 1.f;
 	params.frame = math::vec4{static_cast<float>(iFrameSize.x()), static_cast<float>(iFrameSize.y()), 0.f, 0.f};
-	g_data->uniformBuffer->setData(&params, sizeof(VisionUbo), 0);
+	mp_data->uniformBuffer->setData(&params, sizeof(VisionUbo), 0);
 	const std::array textures{iDisplay};
-	gpu::RenderCommand::bindTextures(textures);
-	gpu::RenderCommand::drawData(g_data->drawData, 6);
+	m_renderer.getDevice().bindTextures(textures);
+	m_renderer.getDevice().drawData(mp_data->drawData, 6);
 }
 
 }// namespace owl::renderer

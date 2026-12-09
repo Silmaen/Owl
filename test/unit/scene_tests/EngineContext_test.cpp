@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <app/EngineContext.h>
 #include <core/Log.h>
 #include <input/KeyCodes.h>
@@ -32,7 +34,7 @@ TEST(EngineContext, ContextsAreIndependent) {
 	EXPECT_TRUE(first.getSettings().has("lives"));
 	EXPECT_FALSE(second.getSettings().has("lives"));
 	EXPECT_NE(&first.getVoxelMeshCache(), &second.getVoxelMeshCache());
-	EXPECT_EQ(renderer::RendererVoxel::getStatistics(first.getVoxelMeshCache()).cachedMeshCount, 0u);
+	EXPECT_EQ(first.getRenderer().getVoxel().getStatistics(first.getVoxelMeshCache()).cachedMeshCount, 0u);
 }
 
 TEST(EngineContext, SceneWithoutApplicationHasNoneUntilGivenOne) {

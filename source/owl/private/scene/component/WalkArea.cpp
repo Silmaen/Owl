@@ -23,10 +23,10 @@ namespace owl::scene::component {
 
 namespace {
 
-void emitRing(YAML::Emitter& ioOut, const std::vector<math::vec2>& iRing) {
-	ioOut << YAML::Flow << YAML::BeginSeq;
+void emitRing(core::YamlEmitter& ioOut, const std::vector<math::vec2>& iRing) {
+	ioOut << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const auto& point: iRing) ioOut << point;
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
 auto readRing(const core::YamlNode& iNode) -> std::vector<math::vec2> {
@@ -41,27 +41,27 @@ auto readRing(const core::YamlNode& iNode) -> std::vector<math::vec2> {
 
 void WalkArea::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// WalkArea
-	out << YAML::Key << "polygons" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// WalkArea
+	out << core::yaml::Key << "polygons" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& polygon: polygons) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "outline" << YAML::Value;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "outline" << core::yaml::Value;
 		emitRing(out, polygon.outline);
-		out << YAML::Key << "holes" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "holes" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& hole: polygon.holes) emitRing(out, hole);
-		out << YAML::EndSeq;
-		out << YAML::EndMap;
+		out << core::yaml::EndSeq;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "depthScale" << YAML::Value << depthScale;
-	out << YAML::Key << "nearY" << YAML::Value << nearY;
-	out << YAML::Key << "nearScale" << YAML::Value << nearScale;
-	out << YAML::Key << "farY" << YAML::Value << farY;
-	out << YAML::Key << "farScale" << YAML::Value << farScale;
-	out << YAML::Key << "depthSort" << YAML::Value << depthSort;
-	out << YAML::Key << "depthPerUnit" << YAML::Value << depthPerUnit;
-	out << YAML::EndMap;// WalkArea
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "depthScale" << core::yaml::Value << depthScale;
+	out << core::yaml::Key << "nearY" << core::yaml::Value << nearY;
+	out << core::yaml::Key << "nearScale" << core::yaml::Value << nearScale;
+	out << core::yaml::Key << "farY" << core::yaml::Value << farY;
+	out << core::yaml::Key << "farScale" << core::yaml::Value << farScale;
+	out << core::yaml::Key << "depthSort" << core::yaml::Value << depthSort;
+	out << core::yaml::Key << "depthPerUnit" << core::yaml::Value << depthPerUnit;
+	out << core::yaml::EndMap;// WalkArea
 }
 
 void WalkArea::deserialize(const core::Serializer& iNode) {
@@ -128,14 +128,14 @@ auto WalkArea::getRing(const size_t iPolygon, const size_t iRing) const -> const
 
 void WalkAgent::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// WalkAgent
-	out << YAML::Key << "area" << YAML::Value << static_cast<uint64_t>(area);
-	out << YAML::Key << "speed" << YAML::Value << speed;
-	out << YAML::Key << "scaleSpeed" << YAML::Value << scaleSpeed;
-	out << YAML::Key << "facing" << YAML::Value << std::string(magic_enum::enum_name(facing));
-	out << YAML::Key << "speedParameter" << YAML::Value << speedParameter;
-	out << YAML::EndMap;// WalkAgent
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// WalkAgent
+	out << core::yaml::Key << "area" << core::yaml::Value << static_cast<uint64_t>(area);
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
+	out << core::yaml::Key << "scaleSpeed" << core::yaml::Value << scaleSpeed;
+	out << core::yaml::Key << "facing" << core::yaml::Value << std::string(magic_enum::enum_name(facing));
+	out << core::yaml::Key << "speedParameter" << core::yaml::Value << speedParameter;
+	out << core::yaml::EndMap;// WalkAgent
 }
 
 void WalkAgent::deserialize(const core::Serializer& iNode) {
@@ -155,11 +155,11 @@ void WalkAgent::deserialize(const core::Serializer& iNode) {
 
 void WalkBehind::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// WalkBehind
-	out << YAML::Key << "area" << YAML::Value << static_cast<uint64_t>(area);
-	out << YAML::Key << "baseline" << YAML::Value << baseline;
-	out << YAML::EndMap;// WalkBehind
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// WalkBehind
+	out << core::yaml::Key << "area" << core::yaml::Value << static_cast<uint64_t>(area);
+	out << core::yaml::Key << "baseline" << core::yaml::Value << baseline;
+	out << core::yaml::EndMap;// WalkBehind
 }
 
 void WalkBehind::deserialize(const core::Serializer& iNode) {

@@ -20,23 +20,23 @@ namespace owl::scene::component {
 
 void BehaviourTreeAgent::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// BehaviourTreeAgent
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "tree" << YAML::Value << tree;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// BehaviourTreeAgent
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "tree" << core::yaml::Value << tree;
 	if (!overrides.empty()) {
-		out << YAML::Key << "overrides" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "overrides" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& entry: overrides) {
-			out << YAML::Flow << YAML::BeginMap;
-			out << YAML::Key << "name" << YAML::Value << entry.name;
-			out << YAML::Key << "type" << YAML::Value
+			out << core::yaml::Flow << core::yaml::BeginMap;
+			out << core::yaml::Key << "name" << core::yaml::Value << entry.name;
+			out << core::yaml::Key << "type" << core::yaml::Value
 				<< std::string{magic_enum::enum_name(ai::getBlackboardType(entry.value))};
-			out << YAML::Key << "value" << YAML::Value << ai::toText(entry.value);
-			out << YAML::EndMap;
+			out << core::yaml::Key << "value" << core::yaml::Value << ai::toText(entry.value);
+			out << core::yaml::EndMap;
 		}
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;// BehaviourTreeAgent
+	out << core::yaml::EndMap;// BehaviourTreeAgent
 }
 
 void BehaviourTreeAgent::deserialize(const core::Serializer& iNode) {

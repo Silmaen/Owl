@@ -10,7 +10,7 @@
 #include "sound/SoundCue.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "platform/AtomicFile.h"
@@ -41,7 +41,7 @@ auto toSigned(const uint64_t iValue) -> float {
 	return static_cast<float>(iValue >> 40u) / static_cast<float>(1u << 23u) - 1.f;
 }
 
-auto parseVariant(const YAML::Node& iNode) -> SoundVariant {
+auto parseVariant(const core::YamlNode& iNode) -> SoundVariant {
 	return {.file = data::assets::toAssetPath(iNode["file"].as<std::string>("")),
 			.trimStart = std::max(0.f, iNode["trimStart"].as<float>(0.f)),
 			.trimEnd = std::max(0.f, iNode["trimEnd"].as<float>(0.f)),
@@ -57,41 +57,42 @@ auto SoundCue::isCue(const std::filesystem::path& iPath) -> bool { return iPath.
 auto SoundCue::format() -> const core::DocumentFormat& { return g_soundCueFormat; }
 
 auto SoundCue::serializeToString() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "SoundCue" << YAML::Value << "";
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "SoundCue" << core::yaml::Value << "";
 	core::emitFormatVersion(out, g_soundCueFormat);
-	out << YAML::Key << "volume" << YAML::Value << volume;
-	out << YAML::Key << "volumeJitter" << YAML::Value << volumeJitter;
-	out << YAML::Key << "pitch" << YAML::Value << pitch;
-	out << YAML::Key << "pitchJitter" << YAML::Value << pitchJitter;
-	out << YAML::Key << "loop" << YAML::Value << loop;
-	out << YAML::Key << "bus" << YAML::Value << std::string{getBusName(bus)};
-	out << YAML::Key << "variants" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "volume" << core::yaml::Value << volume;
+	out << core::yaml::Key << "volumeJitter" << core::yaml::Value << volumeJitter;
+	out << core::yaml::Key << "pitch" << core::yaml::Value << pitch;
+	out << core::yaml::Key << "pitchJitter" << core::yaml::Value << pitchJitter;
+	out << core::yaml::Key << "loop" << core::yaml::Value << loop;
+	out << core::yaml::Key << "bus" << core::yaml::Value << std::string{getBusName(bus)};
+	out << core::yaml::Key << "variants" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& variant: variants) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "file" << YAML::Value << data::assets::toAssetReference(variant.file);
-		out << YAML::Key << "trimStart" << YAML::Value << variant.trimStart;
-		out << YAML::Key << "trimEnd" << YAML::Value << variant.trimEnd;
-		out << YAML::Key << "loopStart" << YAML::Value << variant.loopStart;
-		out << YAML::Key << "loopEnd" << YAML::Value << variant.loopEnd;
-		out << YAML::Key << "weight" << YAML::Value << variant.weight;
-		out << YAML::EndMap;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "file" << core::yaml::Value << data::assets::toAssetReference(variant.file);
+		out << core::yaml::Key << "trimStart" << core::yaml::Value << variant.trimStart;
+		out << core::yaml::Key << "trimEnd" << core::yaml::Value << variant.trimEnd;
+		out << core::yaml::Key << "loopStart" << core::yaml::Value << variant.loopStart;
+		out << core::yaml::Key << "loopEnd" << core::yaml::Value << variant.loopEnd;
+		out << core::yaml::Key << "weight" << core::yaml::Value << variant.weight;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	return std::string{out.c_str()};
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	return std::string{out.str()};
 }
 
 auto SoundCue::deserializeFromString(const std::string_view iYaml) -> std::optional<SoundCue> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("SoundCue: Failed to parse YAML: {}.", e.what())
 		return std::nullopt;
 	}
-	if (!root || !root.IsMap() || !root["SoundCue"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["SoundCue"]) {
 		OWL_CORE_WARN("SoundCue: Document is not a sound cue.")
 		return std::nullopt;
 	}
@@ -107,9 +108,9 @@ auto SoundCue::deserializeFromString(const std::string_view iYaml) -> std::optio
 					 .pitchJitter = std::clamp(root["pitchJitter"].as<float>(0.f), 0.f, 0.9f),
 					 .loop = root["loop"].as<bool>(false),
 					 .bus = parseBus(root["bus"].as<std::string>("SFX")).value_or(Bus::SFX)};
-		for (const auto& variant: root["variants"]) cue.variants.push_back(parseVariant(variant));
+		for (const auto variant: root["variants"]) cue.variants.push_back(parseVariant(variant));
 		return cue;
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("SoundCue: Invalid value: {}.", e.what())
 		return std::nullopt;
 	}

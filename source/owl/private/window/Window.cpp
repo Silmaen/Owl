@@ -10,6 +10,7 @@
 
 #include "core/Log.h"
 #include "null/Window.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "window/Window.h"
 #if OWL_WITH_DESKTOP
 #include "glfw/Window.h"
@@ -122,5 +123,9 @@ auto Window::create(const Properties& iProps) -> uniq<Window> {
 }
 
 Window::~Window() = default;
+
+auto Window::getRenderApi() const -> renderer::gpu::RenderAPI::Type {
+	return mp_device != nullptr ? mp_device->getApi() : renderer::gpu::RenderAPI::Type::Null;
+}
 
 }// namespace owl::window

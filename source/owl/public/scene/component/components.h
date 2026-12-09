@@ -16,6 +16,7 @@
 #include "Camera.h"
 #include "Canvas.h"
 #include "CircleRenderer.h"
+#include "ComponentTraits.h"
 #include "DayNightCycle.h"
 #include "Drift.h"
 #include "EntityLink.h"
@@ -92,53 +93,53 @@
 #include <type_traits>
 
 namespace owl::scene::component {
+
 /**
  * @brief
- *  Concept that type is a component.
+ *  Every engine component, in serialization order: the one list of them. What the engine does with each one (written to
+ *  the scene files, optional, copied) is declared by the component itself (`ComponentTraits`); this list only seeds the
+ *  engine entries of `scene::ComponentRegistry`, which the engine and the games use.
+ */
+using EngineComponents =
+		std::tuple<ID, Tag, Transform, WorldPosition, Camera, Canvas, SpriteRenderer, AnimatedSpriteRenderer,
+				   CircleRenderer, MeshRenderer, Animator, MeshSockets, SocketAttachment, Light, Light2D, Environment,
+				   Text, Tilemap, IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera,
+				   BackgroundTexture, Visibility, Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic,
+				   LuaScript, PrefabLink, RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer,
+				   LightFlicker, ParticleEmitter, Trail, Planet, StreamingSource, Oscillator, Patrol, Spline,
+				   SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink,
+				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, SimulationLod, FollowTarget,
+				   RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe, FirstPersonController, ShipController,
+				   Replicated, UiButton, UiImage, UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout,
+				   UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList, NativeScript>;
+
+namespace detail {
+/**
+ * @brief
+ *  Whether a type is one of the types of a tuple.
+ * @tparam Component The type looked for.
+ * @tparam List The tuple.
+ */
+template<typename Component, typename List>
+struct isInList;
+
+/**
+ * @brief
+ *  Whether a type is one of the types of a tuple.
+ * @tparam Component The type looked for.
+ * @tparam Components The types of the tuple.
+ */
+template<typename Component, typename... Components>
+struct isInList<Component, std::tuple<Components...>>
+	: std::bool_constant<(std::is_same_v<Component, Components> || ...)> {};
+}// namespace detail
+
+/**
+ * @brief
+ *  Concept that type is an engine component.
  */
 template<typename Component>
-concept isComponent =
-		std::is_same_v<Component, AnimatedSpriteRenderer> || std::is_same_v<Component, BackgroundTexture> ||
-		std::is_same_v<Component, Camera> || std::is_same_v<Component, Canvas> ||
-		std::is_same_v<Component, CircleRenderer> || std::is_same_v<Component, EntityLink> ||
-		std::is_same_v<Component, FlyCamera> || std::is_same_v<Component, Hierarchy> || std::is_same_v<Component, ID> ||
-		std::is_same_v<Component, IsometricObject> || std::is_same_v<Component, Light> ||
-		std::is_same_v<Component, Light2D> || std::is_same_v<Component, LightFlicker> ||
-		std::is_same_v<Component, ParticleEmitter> || std::is_same_v<Component, Trail> ||
-		std::is_same_v<Component, Planet> || std::is_same_v<Component, StreamingSource> ||
-		std::is_same_v<Component, Oscillator> || std::is_same_v<Component, Patrol> ||
-		std::is_same_v<Component, Spline> || std::is_same_v<Component, SplineFollower> ||
-		std::is_same_v<Component, WalkArea> || std::is_same_v<Component, WalkAgent> ||
-		std::is_same_v<Component, WalkBehind> || std::is_same_v<Component, NavMeshVolume> ||
-		std::is_same_v<Component, NavAgent> || std::is_same_v<Component, NavObstacle> ||
-		std::is_same_v<Component, NavLink> || std::is_same_v<Component, BehaviourTreeAgent> ||
-		std::is_same_v<Component, SteeringAgent> || std::is_same_v<Component, SequencePlayer> ||
-		std::is_same_v<Component, Drift> || std::is_same_v<Component, FollowTarget> ||
-		std::is_same_v<Component, GravitySource> || std::is_same_v<Component, SimulationLod> ||
-		std::is_same_v<Component, RenderTarget> || std::is_same_v<Component, ProceduralSky> ||
-		std::is_same_v<Component, DayNightCycle> || std::is_same_v<Component, ReflectionProbe> ||
-		std::is_same_v<Component, FirstPersonController> || std::is_same_v<Component, ShipController> ||
-		std::is_same_v<Component, Replicated> || std::is_same_v<Component, Environment> ||
-		std::is_same_v<Component, LuaScript> || std::is_same_v<Component, MeshRenderer> ||
-		std::is_same_v<Component, Animator> || std::is_same_v<Component, MeshSockets> ||
-		std::is_same_v<Component, SocketAttachment> || std::is_same_v<Component, NativeScript> ||
-		std::is_same_v<Component, PhysicBody> || std::is_same_v<Component, PhysicJoint> ||
-		std::is_same_v<Component, Player> || std::is_same_v<Component, PrefabLink> ||
-		std::is_same_v<Component, RaycastDoor> || std::is_same_v<Component, RaycastPushWall> ||
-		std::is_same_v<Component, RendererTag> || std::is_same_v<Component, SoundListener> ||
-		std::is_same_v<Component, SoundSource> || std::is_same_v<Component, ReverbZone> ||
-		std::is_same_v<Component, AdaptiveMusic> || std::is_same_v<Component, SpriteRenderer> ||
-		std::is_same_v<Component, Tag> || std::is_same_v<Component, Text> || std::is_same_v<Component, Tilemap> ||
-		std::is_same_v<Component, Transform> || std::is_same_v<Component, Trigger> ||
-		std::is_same_v<Component, UiButton> || std::is_same_v<Component, UiImage> ||
-		std::is_same_v<Component, UiPanel> || std::is_same_v<Component, UiProgressBar> ||
-		std::is_same_v<Component, UiRect> || std::is_same_v<Component, UiSlider> || std::is_same_v<Component, UiText> ||
-		std::is_same_v<Component, UiLayout> || std::is_same_v<Component, UiToolCursor> ||
-		std::is_same_v<Component, HudMarker> || std::is_same_v<Component, UiFocus> ||
-		std::is_same_v<Component, UiTooltip> || std::is_same_v<Component, UiWindow> ||
-		std::is_same_v<Component, UiScrollView> || std::is_same_v<Component, UiList> ||
-		std::is_same_v<Component, Visibility> || std::is_same_v<Component, VoxelWorld> ||
-		std::is_same_v<Component, VoxelPlayer> || std::is_same_v<Component, WorldPosition>;
+concept isComponent = detail::isInList<Component, EngineComponents>::value;
 
 /**
  * @brief
@@ -170,60 +171,5 @@ concept isDeserializableComponent =
 			{ iComponent.deserialize(iNode) } -> std::same_as<void>;
 			{ Component::key() } -> std::convertible_to<const char*>;
 		};
-
-/**
- * @brief
- *  List of copiable components.
- * @note All except ID and Tag. With the two lists below, it only seeds the engine entries of
- * `scene::ComponentRegistry`, which the engine and the games use.
- */
-using CopiableComponents =
-		std::tuple<Transform, WorldPosition, Camera, Canvas, SpriteRenderer, AnimatedSpriteRenderer, CircleRenderer,
-				   MeshRenderer, Animator, MeshSockets, SocketAttachment, Light, Light2D, Environment, Text, Tilemap,
-				   IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera, BackgroundTexture,
-				   Visibility, Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic, LuaScript, PrefabLink,
-				   RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer, LightFlicker, ParticleEmitter,
-				   Trail, Planet, StreamingSource, Oscillator, Patrol, Spline, SplineFollower, WalkArea, WalkAgent,
-				   WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink, BehaviourTreeAgent, SteeringAgent,
-				   SequencePlayer, Drift, GravitySource, SimulationLod, FollowTarget, RenderTarget, ProceduralSky,
-				   DayNightCycle, ReflectionProbe, FirstPersonController, ShipController, Replicated, UiButton, UiImage,
-				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
-				   UiWindow, UiFocus, UiScrollView, UiList>;
-
-/**
- * @brief
- *  List all serializable components.
- * @note All except ID which is serialized directly in the entity.
- */
-using SerializableComponents =
-		std::tuple<Tag, Transform, WorldPosition, Camera, Canvas, SpriteRenderer, AnimatedSpriteRenderer,
-				   CircleRenderer, MeshRenderer, Animator, MeshSockets, SocketAttachment, Light, Light2D, Environment,
-				   Text, Tilemap, IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera,
-				   BackgroundTexture, Visibility, Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic,
-				   LuaScript, PrefabLink, RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer,
-				   LightFlicker, ParticleEmitter, Trail, Planet, StreamingSource, Oscillator, Patrol, Spline,
-				   SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink,
-				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, SimulationLod, FollowTarget,
-				   RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe, FirstPersonController, ShipController,
-				   Replicated, UiButton, UiImage, UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout,
-				   UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList>;
-
-/**
- * @brief
- *  List all optional components.
- * @note All except ID, Tag & Transform that are mandatory.
- */
-using OptionalComponents =
-		std::tuple<WorldPosition, Camera, Canvas, SpriteRenderer, AnimatedSpriteRenderer, CircleRenderer, MeshRenderer,
-				   Animator, MeshSockets, SocketAttachment, Light, Light2D, Environment, Text, Tilemap, IsometricObject,
-				   PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera, BackgroundTexture, SoundSource,
-				   SoundListener, ReverbZone, AdaptiveMusic, LuaScript, PrefabLink, RaycastDoor, RaycastPushWall,
-				   RendererTag, VoxelWorld, VoxelPlayer, LightFlicker, ParticleEmitter, Trail, Planet, StreamingSource,
-				   Oscillator, Patrol, Spline, SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent,
-				   NavObstacle, NavLink, BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource,
-				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
-				   FirstPersonController, ShipController, Replicated, UiButton, UiImage, UiPanel, UiProgressBar, UiRect,
-				   UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView,
-				   UiList>;
 
 }// namespace owl::scene::component

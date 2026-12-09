@@ -9,11 +9,13 @@
 
 #include "gui/FontPreviewCache.h"
 
+#include "app/Application.h"
 #include "math/matrices.h"
 #include "math/vectors.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/Renderer.h"
 #include "renderer/Renderer2D.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 namespace owl::gui {
 
@@ -30,23 +32,23 @@ auto makePreviewFramebuffer() -> shared<renderer::gpu::Framebuffer> {
 			.samples = 1,
 			.swapChainTarget = false,
 			.debugName = "fontPreview"};
-	return renderer::gpu::Framebuffer::create(specs);
+	return renderer::gpu::Framebuffer::create(app::Application::get().getRenderer().getDevice(), specs);
 }
 
 void renderPreviewInto(renderer::gpu::Framebuffer& ioFramebuffer, const shared<data::fonts::Font>& iFont) {
 	ioFramebuffer.bind();
-	renderer::gpu::RenderCommand::setClearColor({0.f, 0.f, 0.f, 0.f});
-	renderer::gpu::RenderCommand::clear();
+	app::Application::get().getRenderer().getDevice().setClearColor({0.f, 0.f, 0.f, 0.f});
+	app::Application::get().getRenderer().getDevice().clear();
 	const auto aspect = static_cast<float>(kPreviewSize.x()) / static_cast<float>(std::max(kPreviewSize.y(), 1u));
 	const renderer::CameraOrtho camera{-aspect, aspect, -1.f, 1.f};
-	renderer::Renderer2D::beginScene(camera);
+	app::Application::get().getRenderer().get2D().beginScene(camera);
 	renderer::StringData drawData;
 	drawData.layout = {.fontSize = 1.8f, .boxSize = {1.8f * aspect, 1.8f}, .fit = data::fonts::TextFit::Shrink};
 	drawData.text = kSample;
 	drawData.font = iFont;
 	drawData.color = math::vec4{1.f, 1.f, 1.f, 1.f};
-	renderer::Renderer2D::drawString(drawData);
-	renderer::Renderer2D::endScene();
+	app::Application::get().getRenderer().get2D().drawString(drawData);
+	app::Application::get().getRenderer().get2D().endScene();
 	ioFramebuffer.unbind();
 }
 

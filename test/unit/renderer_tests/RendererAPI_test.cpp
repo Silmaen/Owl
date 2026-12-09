@@ -8,10 +8,12 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <renderer/gpu/Framebuffer.h>
 #include <renderer/gpu/GraphContext.h>
 #include <renderer/gpu/RenderAPI.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/gpu/Shader.h>
 #include <renderer/gpu/Texture.h>
 #include <renderer/gpu/UniformBuffer.h>
@@ -23,23 +25,19 @@ using namespace owl::renderer::gpu;
 
 TEST(RenderAPI, RenderComamand) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type{255});
-	EXPECT_EQ(RenderCommand::getState(), RenderAPI::State::Error);
-	RenderCommand::create(RenderAPI::Type::Null);
-	EXPECT_EQ(RenderCommand::getState(), RenderAPI::State::Created);
-	EXPECT_EQ(RenderCommand::getApi(), RenderAPI::Type::Null);
-	RenderCommand::setClearColor({.4f, .4f, .4f, 1.f});
-	RenderCommand::clear();
-	RenderCommand::init();
-	EXPECT_EQ(RenderCommand::getState(), RenderAPI::State::Ready);
-	RenderCommand::setViewport(1, 1, 45, 65);
-	RenderCommand::bindTextures({});
-	RenderCommand::beginFrame();
-	RenderCommand::beginBatch();
-	RenderCommand::endBatch();
-	RenderCommand::endFrame();
-	RenderCommand::invalidate();
-	EXPECT_EQ(RenderCommand::getState(), RenderAPI::State::Error);
+	const RenderDevice unknown{RenderAPI::Type{255}};
+	EXPECT_EQ(unknown.getState(), RenderAPI::State::Error);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	EXPECT_EQ(renderer.getDevice().getState(), RenderAPI::State::Created);
+	EXPECT_EQ(renderer.getDevice().getApi(), RenderAPI::Type::Null);
+	renderer.getDevice().setClearColor({.4f, .4f, .4f, 1.f});
+	renderer.getDevice().clear();
+	renderer.getDevice().init();
+	EXPECT_EQ(renderer.getDevice().getState(), RenderAPI::State::Ready);
+	renderer.getDevice().setViewport(1, 1, 45, 65);
+	renderer.getDevice().bindTextures({});
+	renderer.getDevice().beginFrame();
+	renderer.getDevice().endFrame();
 	owl::core::Log::invalidate();
 }
 
@@ -47,13 +45,14 @@ TEST(RenderAPI, badCreation) {
 	// bad Type value
 	owl::core::Log::init(owl::core::Log::Level::Off);
 	const owl::uniq<RenderAPI> api = RenderAPI::create(RenderAPI::Type{255});
-	const auto gf = GraphContext::create(nullptr);
-	const auto fb = Framebuffer::create({});
-	const auto ub = UniformBuffer::create(0, 0, "Renderer2D");
-	const auto tex = Texture2D::create(std::filesystem::path());
-	const auto tex2 = Texture2D::create(Texture2D::Specification{.size = {1, 1}});
-	const auto shader = Shader::create(std::filesystem::path());
-	const auto shader2 = Shader::create("bob2");
+	const auto gf = GraphContext::create(RenderAPI::Type{255}, nullptr);
+	const RenderDevice device{RenderAPI::Type{255}};
+	const auto fb = Framebuffer::create(device, {});
+	const auto ub = UniformBuffer::create(device, 0, 0, "Renderer2D");
+	const auto tex = Texture2D::create(device, std::filesystem::path());
+	const auto tex2 = Texture2D::create(device, Texture2D::Specification{.size = {1, 1}});
+	const auto shader = Shader::create(device, std::filesystem::path());
+	const auto shader2 = Shader::create(device, "bob2");
 	EXPECT_TRUE(api == nullptr);
 	EXPECT_TRUE(gf == nullptr);
 	EXPECT_TRUE(fb == nullptr);

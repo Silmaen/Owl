@@ -8,7 +8,9 @@
 
 #include "SoundDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <data/assets/AssetSearchPaths.h>
 #include <gui/IconFont.h>
@@ -23,9 +25,9 @@
 #include <gui/widgets/SectionHeader.h>
 #include <gui/widgets/Tooltip.h>
 #include <gui/widgets/TreeRow.h>
-#include <sound/SoundCommand.h>
 #include <sound/SoundData.h>
 #include <sound/SoundHelper.h>
+#include <sound/SoundSystem.h>
 #include <sound/Waveform.h>
 
 OWL_DIAG_PUSH
@@ -240,7 +242,7 @@ auto SoundDocument::saveAs(const std::filesystem::path& iPath) -> bool {
 	}
 	m_path = iPath;
 	m_undo.markSaved();
-	sound::SoundHelper::forgetCue(toAssetName(iPath));
+	appSound().forgetCue(toAssetName(iPath));
 	return true;
 }
 
@@ -429,23 +431,23 @@ void SoundDocument::setSelection(std::vector<size_t> iIndices) {
 
 void SoundDocument::play(const sound::SoundVariant& iVariant, const float iVolume, const float iPitch) {
 	stop();
-	if (sound::SoundCommand::getState() != sound::SoundAPI::State::Ready) {
+	if (appSound().getApiState() != sound::SoundAPI::State::Ready) {
 		OWL_CORE_WARN("SoundDocument: The sound system is not ready, nothing plays.")
 		return;
 	}
 	auto& cached = m_previewCache[sound::getVariantKey(iVariant)];
 	if (!cached)
-		cached = sound::SoundData::create(sound::getVariantSpecification(iVariant));
+		cached = appSound().createData(sound::getVariantSpecification(iVariant));
 	m_previewData = cached;
 	if (!m_previewData)
 		return;
-	m_previewHandle = sound::SoundCommand::play(m_previewData, {.volume = iVolume,
-																.pitch = iPitch,
-																.loop = m_cue.loop,
-																.spatial = false,
-																.position = {0.f, 0.f, 0.f},
-																.maxDistance = 50.f,
-																.rolloff = 1.f});
+	m_previewHandle = appSound().play(m_previewData, {.volume = iVolume,
+													  .pitch = iPitch,
+													  .loop = m_cue.loop,
+													  .spatial = false,
+													  .position = {0.f, 0.f, 0.f},
+													  .maxDistance = 50.f,
+													  .rolloff = 1.f});
 }
 
 void SoundDocument::playCue() {
@@ -462,17 +464,15 @@ void SoundDocument::playVariant(const size_t iIndex) {
 }
 
 void SoundDocument::stop() {
-	if (m_previewHandle != sound::invalidSoundHandle &&
-		sound::SoundCommand::getState() == sound::SoundAPI::State::Ready)
-		sound::SoundCommand::stop(m_previewHandle);
+	if (m_previewHandle != sound::invalidSoundHandle && appSound().getApiState() == sound::SoundAPI::State::Ready)
+		appSound().stop(m_previewHandle);
 	m_previewHandle = sound::invalidSoundHandle;
 	m_previewData.reset();
 }
 
 auto SoundDocument::isPlaying() const -> bool {
-	return m_previewHandle != sound::invalidSoundHandle &&
-		   sound::SoundCommand::getState() == sound::SoundAPI::State::Ready &&
-		   sound::SoundCommand::isPlaying(m_previewHandle);
+	return m_previewHandle != sound::invalidSoundHandle && appSound().getApiState() == sound::SoundAPI::State::Ready &&
+		   appSound().isPlaying(m_previewHandle);
 }
 
 auto SoundDocument::getWaveform(const std::string& iFile) -> const WaveformView& {

@@ -9,6 +9,7 @@
 
 #include "gui/widgets/NodeCanvas.h"
 #include "gui/widgets/NodeCanvasSerializer.h"
+#include <core/Log.h>
 
 #include <filesystem>
 #include <string>
@@ -101,7 +102,7 @@ TEST(NodeCanvasSerializer, CustomDataRoundTrips) {
 TEST(NodeCanvasSerializer, MalformedYamlReturnsFalse) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
 	NodeCanvas dst;
-	// Unclosed flow sequence — yaml-cpp raises on this.
+	// Unclosed flow sequence: the parser raises on this.
 	EXPECT_FALSE(NodeCanvasSerializer::deserializeFromString(dst, "Nodes: [ {id: 1, title: broken\n"));
 	owl::core::Log::invalidate();
 }

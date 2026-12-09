@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "renderer/MaterialGraph.h"
 
 /**
@@ -23,7 +23,7 @@ namespace owl::renderer {
  * @param[in,out] ioOut The emitter, at a value.
  * @param[in] iGraph The graph.
  */
-void emitMaterialGraph(YAML::Emitter& ioOut, const MaterialGraph& iGraph);
+void emitMaterialGraph(core::YamlEmitter& ioOut, const MaterialGraph& iGraph);
 
 /**
  * @brief
@@ -31,6 +31,6 @@ void emitMaterialGraph(YAML::Emitter& ioOut, const MaterialGraph& iGraph);
  * @param[in] iNode The map.
  * @return The graph; throws a YAML exception on a malformed entry.
  */
-[[nodiscard]] auto parseMaterialGraph(const YAML::Node& iNode) -> MaterialGraph;
+[[nodiscard]] auto parseMaterialGraph(const core::YamlNode& iNode) -> MaterialGraph;
 
 }// namespace owl::renderer

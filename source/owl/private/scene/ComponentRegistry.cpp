@@ -10,12 +10,12 @@
 
 #include "scene/ComponentRegistry.h"
 
+#include "scene/Scene.h"
 #include "scene/component/components.h"
 
 #include <algorithm>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -23,28 +23,23 @@ namespace owl::scene {
 
 namespace {
 
-template<typename T, typename Tuple>
-struct isInTuple;
-
-template<typename T, typename... Ts>
-struct isInTuple<T, std::tuple<Ts...>> : std::bool_constant<(std::is_same_v<T, Ts> || ...)> {};
-
 template<typename... Components>
 void describeEngineComponents(std::vector<ComponentDescriptor>& oList, const std::tuple<Components...>& /*iList*/) {
-	(oList.push_back([]() -> ComponentDescriptor {
-		auto desc =
-				ComponentRegistry::describe<Components>(isInTuple<Components, component::OptionalComponents>::value,
-														isInTuple<Components, component::CopiableComponents>::value);
-		desc.builtin = true;
-		return desc;
-	}()),
-	 ...);
+	const auto describeOne = [&oList]<typename Component>() -> void {
+		constexpr auto traits = component::traitsOf<Component>();
+		if constexpr (traits.serializable) {
+			auto desc = ComponentRegistry::describe<Component>(traits.optional, traits.copiable);
+			desc.builtin = true;
+			oList.push_back(std::move(desc));
+		}
+	};
+	(describeOne.template operator()<Components>(), ...);
 }
 
 auto storage() -> std::vector<ComponentDescriptor>& {
 	static std::vector<ComponentDescriptor> descriptors = []() -> std::vector<ComponentDescriptor> {
 		std::vector<ComponentDescriptor> list;
-		describeEngineComponents(list, component::SerializableComponents{});
+		describeEngineComponents(list, component::EngineComponents{});
 		return list;
 	}();
 	return descriptors;
@@ -56,6 +51,11 @@ auto isComplete(const ComponentDescriptor& iDesc) -> bool {
 }
 
 }// namespace
+
+void bindEngineContext(const core::Serializer& iNode, const Entity& iEntity) {
+	const auto* scene = iEntity.getScene();
+	iNode.setEngineContext(scene != nullptr ? scene->getEngineContext() : nullptr);
+}
 
 auto ComponentRegistry::registerDescriptor(ComponentDescriptor iDescriptor) -> bool {
 	if (!isComplete(iDescriptor)) {

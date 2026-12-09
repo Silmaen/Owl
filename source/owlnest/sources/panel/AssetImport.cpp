@@ -9,6 +9,7 @@
 #include "AssetImport.h"
 
 #include "../DockLayout.h"
+#include "core/Log.h"
 
 #include <data/assets/AssetRegistry.h>
 #include <data/assets/cook/CookCache.h>

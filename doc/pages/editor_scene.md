@@ -70,16 +70,16 @@ edits of one field merge into one step.
 
 A prefab is an entity subtree saved as a `.owlprefab` and reused across scenes.
 
-| Gesture                       | Effect                                                                               |
-|-------------------------------|--------------------------------------------------------------------------------------|
-| **Create Prefab...**          | Save the selection and its descendants as a prefab file                              |
-| Double-click the file         | Open the prefab as a document of its own: edit it like a scene, **Save** writes it   |
-| Drag the file to the viewport | Place an instance, linked to the file                                                |
-| Edit an instance              | The edited component is marked overridden (an accent bar in Properties)              |
-| **Revert this component**     | Take the prefab's value back for one component; undoing an edit removes its override |
-| **Update from Prefab**        | Bring the instance up to the file: new entities appear, removed ones go              |
-| **Revert to Prefab**          | Drop every override but the placement                                                |
-| **Unlink Prefab**             | Keep the entities, forget the file                                                   |
+| Gesture                       | Effect                                                                                                      |
+|-------------------------------|-------------------------------------------------------------------------------------------------------------|
+| **Create Prefab...**          | Save the selection and its descendants as a prefab file                                                     |
+| Double-click the file         | Open the prefab as a document of its own: edit it like a scene, **Save** writes it                          |
+| Drag the file to the viewport | Place an instance, linked to the file                                                                       |
+| Edit an instance              | The edited component is marked overridden (an accent bar in Properties)                                     |
+| **Revert this component**     | Take the prefab's value back for one component; undoing an edit removes its override                        |
+| **Update from Prefab**        | Bring the instance up to the file: new entities appear, removed ones go; *(changed)* when the file is newer |
+| **Revert to Prefab**          | Drop every override but the placement                                                                       |
+| **Unlink Prefab**             | Keep the entities, forget the file                                                                          |
 
 The root's Transform belongs to the instance: moving an instance is never an override. The Engine Demo's
 `platformer_house.owl` holds two instances of `prefabs/coin_pair.owlprefab`; the second overrides the colour of one

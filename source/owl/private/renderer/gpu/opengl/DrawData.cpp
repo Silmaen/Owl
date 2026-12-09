@@ -81,7 +81,7 @@ auto DrawData::getIndexCount() const -> uint32_t {
 
 void DrawData::setShader(const std::string& iShaderName, const std::string& iRenderer) {
 	m_shaderBaseName = iShaderName;
-	auto& shLib = Renderer::getShaderLibrary();
+	auto& shLib = mp_device->getShaderLibrary();
 	const auto baseName = Shader::composeName({.name = iShaderName, .renderer = iRenderer});
 	if (!shLib.exists(baseName))
 		shLib.load(baseName);

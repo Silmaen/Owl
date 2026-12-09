@@ -9,6 +9,7 @@
 // Slang and SPIRV-Cross come with the render module.
 #if OWL_WITH_RENDER
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <core/Macros.h>
 #include <renderer/utils/shaderFileUtils.h>

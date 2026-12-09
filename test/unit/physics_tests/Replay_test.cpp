@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <input/Input.h>
 #include <scene/Entity.h>
@@ -51,7 +52,6 @@ protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
 		OWL_REQUIRE_MODULE(SCRIPT);
-		input::Input::resetInjection();
 		m_dir = std::filesystem::temp_directory_path() /
 				("owl_replay_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 		std::filesystem::create_directories(m_dir);
@@ -59,14 +59,14 @@ protected:
 	}
 
 	void TearDown() override {
-		input::Input::resetInjection();
 		std::error_code error;
 		std::filesystem::remove_all(m_dir, error);
 		core::Log::invalidate();
 	}
 
 	// Ground and one scripted box.
-	void build(Scene& ioScene) const {
+	void build(Scene& ioScene) {
+		ioScene.setEngineContext(&m_context);
 		ioScene.setRandomSeed(77);
 		auto ground = ioScene.createEntityWithUUID(core::UUID{1}, "Ground");
 		ground.getComponent<component::Transform>().transform.scale() = {40.f, 1.f, 1.f};
@@ -84,17 +84,18 @@ protected:
 	}
 
 	// Inputs of the recorded session, by frame.
-	static void inject(const int iFrame) {
-		input::Input::resetInjection();
+	void inject(const int iFrame) {
+		auto& input = m_context.getInput();
+		input.resetInjection();
 		if ((iFrame >= 20 && iFrame < 26) || (iFrame >= 90 && iFrame < 93))
-			input::Input::injectKey(input::key::Space);
+			input.injectKey(input::key::Space);
 		if (iFrame >= 50 && iFrame < 70)
-			input::Input::injectKey(input::key::D);
-		input::Input::injectMousePos({static_cast<float>(iFrame) * 1.25f, 10.f});
+			input.injectKey(input::key::D);
+		input.injectMousePos({static_cast<float>(iFrame) * 1.25f, 10.f});
 	}
 
 	// Plays the scene with live inputs and records it; the hash of the last frame.
-	[[nodiscard]] auto record(Replay& oReplay) const -> uint64_t {
+	[[nodiscard]] auto record(Replay& oReplay) -> uint64_t {
 		Scene scene;
 		build(scene);
 		EXPECT_TRUE(scene.setRecordingReplay(true));
@@ -107,7 +108,7 @@ protected:
 			step.forceUpdate(frameDuration(frame));
 			scene.onUpdateRuntime(step, false);
 		}
-		input::Input::resetInjection();
+		m_context.getInput().resetInjection();
 		const uint64_t hash = computeWorldHash(scene);
 		auto recorded = scene.takeRecordedReplay();
 		EXPECT_TRUE(recorded.has_value());
@@ -118,7 +119,7 @@ protected:
 	}
 
 	// Plays the scene from a replay, with a time step and a mouse the replay must override.
-	[[nodiscard]] auto replay(const Replay& iReplay, ReplayProgress& oProgress) const -> uint64_t {
+	[[nodiscard]] auto replay(const Replay& iReplay, ReplayProgress& oProgress) -> uint64_t {
 		Scene scene;
 		build(scene);
 		EXPECT_TRUE(scene.setPlaybackReplay(mkShared<const Replay>(iReplay)));
@@ -137,6 +138,7 @@ protected:
 	}
 
 	std::filesystem::path m_dir;
+	app::EngineContext m_context;
 };
 
 }// namespace
@@ -218,7 +220,7 @@ TEST_F(ReplayTest, TheSceneReadsTheDevicesAgainAfterTheReplay) {
 	step.forceUpdate(std::chrono::milliseconds{16});
 	for (int frame = 0; frame < 10; ++frame) scene.onUpdateRuntime(step, false);
 	EXPECT_TRUE(scene.getReplayProgress().finished);
-	input::Input::injectMousePos({321.f, 4.f});
+	scene.getEngineContext()->getInput().injectMousePos({321.f, 4.f});
 	scene.onUpdateRuntime(step, false);
 	EXPECT_EQ(scene.getInputFrame().getCursor(), (math::vec2{321.f, 4.f}));
 	scene.onEndRuntime();
@@ -259,7 +261,7 @@ TEST_F(ReplayTest, ATakenOverReplayRecordsTheSessionFromThere) {
 		step.forceUpdate(frameDuration(frame));
 		scene.onUpdateRuntime(step, false);
 	}
-	input::Input::resetInjection();
+	m_context.getInput().resetInjection();
 	EXPECT_EQ(computeWorldHash(scene), liveHash);
 	const auto branched = scene.takeRecordedReplay();
 	scene.onEndRuntime();

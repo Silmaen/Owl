@@ -44,15 +44,15 @@ auto GravitySource::getAcceleration(const math::vec3f& iOffset) const -> math::v
 
 void GravitySource::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// GravitySource
-	out << YAML::Key << "type" << YAML::Value << std::string(magic_enum::enum_name(type));
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "strength" << YAML::Value << strength;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "range" << YAML::Value << range;
-	out << YAML::Key << "direction" << YAML::Value << direction;
-	out << YAML::EndMap;// GravitySource
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// GravitySource
+	out << core::yaml::Key << "type" << core::yaml::Value << std::string(magic_enum::enum_name(type));
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "strength" << core::yaml::Value << strength;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "range" << core::yaml::Value << range;
+	out << core::yaml::Key << "direction" << core::yaml::Value << direction;
+	out << core::yaml::EndMap;// GravitySource
 }
 
 void GravitySource::deserialize(const core::Serializer& iNode) {

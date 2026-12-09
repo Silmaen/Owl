@@ -7,7 +7,9 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/RendererMesh.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include "math/Frustum.h"
 #include "renderer/Material.h"
@@ -22,7 +24,7 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_renderermesh {
 
 constexpr uint32_t g_instanceBinding = 5;
 
@@ -54,6 +56,10 @@ struct OpaqueDraw {
 };
 
 struct FrameData {
+	// The renderer owning this state, and its device.
+	RendererMesh* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	math::vec3 cameraPosition{0.f, 0.f, 0.f};
 	std::vector<QueuedMesh> transparent;
 	std::vector<OpaqueDraw> opaque;
@@ -74,33 +80,31 @@ struct FrameData {
 	RendererMesh::Statistics stats;
 };
 
-auto frameData() -> FrameData& {
-	static FrameData data;
-	return data;
-}
 
-void draw(const Renderer3D::MeshHandle& iMesh, const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
-		  const MeshDrawParams& iParams) {
+static void draw(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, const math::mat4& iModel,
+				 const shared<gpu::Texture2D>& iTexture, const MeshDrawParams& iParams) {
 	if (iParams.material != nullptr) {
-		Renderer3D::drawMesh(iMesh, iModel, {}, iParams);
+		(*ioData.renderer).get3D().drawMesh(iMesh, iModel, {}, iParams);
 		return;
 	}
-	const std::array<shared<gpu::Texture2D>, 1> textures{iTexture ? iTexture : Renderer3D::getWhiteTexture()};
-	Renderer3D::drawMesh(iMesh, iModel, textures, iParams);
+	const std::array<shared<gpu::Texture2D>, 1> textures{iTexture ? iTexture
+																  : (*ioData.renderer).get3D().getWhiteTexture()};
+	(*ioData.renderer).get3D().drawMesh(iMesh, iModel, textures, iParams);
 }
 
-auto sameGroup(const OpaqueDraw& iA, const OpaqueDraw& iB) -> bool {
+static auto sameGroup(const OpaqueDraw& iA, const OpaqueDraw& iB) -> bool {
 	return iA.mesh == iB.mesh && iA.material == iB.material && iA.texture == iB.texture;
 }
 
-auto worldBox(const MeshResource& iMesh, const math::mat4& iModel) -> math::box3f {
+static auto worldBox(const MeshResource& iMesh, const math::mat4& iModel) -> math::box3f {
 	const auto& geometry = iMesh.getGeometry();
 	return math::transformBox(iModel, math::box3f{geometry.boundsMin, geometry.boundsMax});
 }
 
-void queueOpaque(const Renderer3D::MeshHandle& iMesh, const MeshResource& iResource, const math::mat4& iModel,
-				 const shared<gpu::Texture2D>& iTexture, const MeshDrawParams& iParams) {
-	auto& data = frameData();
+static void queueOpaque(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, const MeshResource& iResource,
+						const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
+						const MeshDrawParams& iParams) {
+	auto& data = ioData;
 	data.opaque.push_back(OpaqueDraw{.mesh = iMesh,
 									 .material = iParams.material,
 									 .texture = iParams.material == nullptr ? iTexture : nullptr,
@@ -111,10 +115,10 @@ void queueOpaque(const Renderer3D::MeshHandle& iMesh, const MeshResource& iResou
 }
 
 // Groups the queued opaque draws by mesh, material and texture, culls them and draws one instanced call per group.
-void flushOpaque() {
+static void flushOpaque(FrameData& ioData) {
 	OWL_PROFILE_FUNCTION()
 
-	auto& data = frameData();
+	auto& data = ioData;
 	if (data.opaque.empty())
 		return;
 	const auto count = static_cast<uint32_t>(data.opaque.size());
@@ -156,13 +160,14 @@ void flushOpaque() {
 	if (count > data.instanceCapacity || !data.instanceBuffer) {
 		data.instanceCapacity = std::max(count, data.instanceCapacity * 2);
 		data.instanceBuffer = gpu::StorageBuffer::create(
-				data.instanceCapacity * static_cast<uint32_t>(sizeof(MeshInstance)), g_instanceBinding, "Renderer3D");
+				*ioData.device, data.instanceCapacity * static_cast<uint32_t>(sizeof(MeshInstance)), g_instanceBinding,
+				"Renderer3D");
 	}
 	if (!data.instanceBuffer)
 		return;
 	data.instanceBuffer->setData(data.instances.data(), count * static_cast<uint32_t>(sizeof(MeshInstance)), 0);
-	const math::mat4 viewProjection = Renderer3D::getViewProjection();
-	const bool occlusion = !Renderer3D::isShadowPass() && data.culling.hasPyramid(viewProjection);
+	const math::mat4 viewProjection = (*ioData.renderer).get3D().getViewProjection();
+	const bool occlusion = !(*ioData.renderer).get3D().isShadowPass() && data.culling.hasPyramid(viewProjection);
 	data.culling.cull(data.items, data.groups, data.commands, math::Frustum::fromViewProjection(viewProjection),
 					  occlusion);
 	if (occlusion)
@@ -176,16 +181,18 @@ void flushOpaque() {
 										  .visible = data.culling.getVisibleBuffer(),
 										  .visibleBase = data.groups[group].visibleBase};
 		const MeshDrawParams params{.material = leader.material};
-		const std::array<shared<gpu::Texture2D>, 1> textures{leader.texture ? leader.texture
-																			: Renderer3D::getWhiteTexture()};
+		const std::array<shared<gpu::Texture2D>, 1> textures{
+				leader.texture ? leader.texture : (*ioData.renderer).get3D().getWhiteTexture()};
 		const std::span<const shared<gpu::Texture2D>> drawTextures =
 				leader.material == nullptr ? std::span<const shared<gpu::Texture2D>>{textures}
 										   : std::span<const shared<gpu::Texture2D>>{};
 		if (data.culling.isGpu()) {
-			Renderer3D::drawMeshIndirect(leader.mesh, buffers, data.culling.getCommandBuffer(),
-										 static_cast<uint32_t>(group), drawTextures, params);
+			(*ioData.renderer)
+					.get3D()
+					.drawMeshIndirect(leader.mesh, buffers, data.culling.getCommandBuffer(),
+									  static_cast<uint32_t>(group), drawTextures, params);
 		} else if (cpuCounts[group] > 0) {
-			Renderer3D::drawMeshInstanced(leader.mesh, buffers, cpuCounts[group], drawTextures, params);
+			(*ioData.renderer).get3D().drawMeshInstanced(leader.mesh, buffers, cpuCounts[group], drawTextures, params);
 			data.stats.visibleInstanceCount += cpuCounts[group];
 		}
 	}
@@ -194,14 +201,15 @@ void flushOpaque() {
 }
 
 // Uploads the palettes of the pass in one buffer; false when there is none.
-auto uploadSkin() -> bool {
-	auto& data = frameData();
+static auto uploadSkin(FrameData& ioData) -> bool {
+	auto& data = ioData;
 	if (data.skinMatrices.empty())
 		return false;
 	const auto count = static_cast<uint32_t>(data.skinMatrices.size());
 	if (count > data.skinCapacity || !data.skinBuffer) {
 		data.skinCapacity = std::max(count, data.skinCapacity * 2);
-		data.skinBuffer = gpu::StorageBuffer::create(data.skinCapacity * static_cast<uint32_t>(sizeof(math::mat4)),
+		data.skinBuffer = gpu::StorageBuffer::create(*ioData.device,
+													 data.skinCapacity * static_cast<uint32_t>(sizeof(math::mat4)),
 													 Renderer3D::g_skinBinding, "Renderer3D");
 	}
 	if (!data.skinBuffer)
@@ -210,30 +218,42 @@ auto uploadSkin() -> bool {
 	return true;
 }
 
-void flushSkinned() {
+static void flushSkinned(FrameData& ioData) {
 	OWL_PROFILE_FUNCTION()
 
-	auto& data = frameData();
+	auto& data = ioData;
 	for (const auto& draw: data.skinned)
-		Renderer3D::drawSkinnedMesh(draw.mesh, draw.model, data.skinBuffer, draw.firstMatrix, {}, draw.params);
+		(*ioData.renderer)
+				.get3D()
+				.drawSkinnedMesh(draw.mesh, draw.model, data.skinBuffer, draw.firstMatrix, {}, draw.params);
 	data.stats.skinnedDrawCount += static_cast<uint32_t>(data.skinned.size());
 	data.skinned.clear();
 }
 
-auto distanceSqTo(const MeshResource& iMesh, const math::mat4& iModel) -> float {
+static auto distanceSqTo(FrameData& ioData, const MeshResource& iMesh, const math::mat4& iModel) -> float {
 	const auto& geometry = iMesh.getGeometry();
 	const math::vec3 centre = (geometry.boundsMin + geometry.boundsMax) * 0.5f;
 	const math::vec4 world = iModel * math::vec4{centre.x(), centre.y(), centre.z(), 1.f};
-	const math::vec3 delta = math::vec3{world.x(), world.y(), world.z()} - frameData().cameraPosition;
+	const math::vec3 delta = math::vec3{world.x(), world.y(), world.z()} - ioData.cameraPosition;
 	return delta.normSq();
 }
 
-}// namespace
+}// namespace detail_renderermesh
 
-void RendererMesh::init() { frameData().culling.init(); }
+struct RendererMesh::Data : FrameData {};
+
+RendererMesh::RendererMesh(Renderer& ioRenderer) : m_renderer{ioRenderer}, mp_data{mkUniq<Data>()} {
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
+}
+
+RendererMesh::~RendererMesh() = default;
+
+void RendererMesh::init() { mp_data->culling.init(m_renderer.getDevice()); }
 
 void RendererMesh::shutdown() {
-	auto& data = frameData();
+	auto& data = *mp_data;
 	data.culling.shutdown();
 	data.instanceBuffer.reset();
 	data.instanceCapacity = 0;
@@ -248,10 +268,11 @@ void RendererMesh::shutdown() {
 void RendererMesh::beginScene(const Camera& iCamera, const MeshLayerConfig& iConfig) {
 	OWL_PROFILE_FUNCTION()
 
-	Renderer3D::beginScene(iCamera);
-	Renderer3D::setLighting(iConfig.sunDirection, iConfig.sunIlluminance, iConfig.ambient * iConfig.ambientLuminance);
+	m_renderer.get3D().beginScene(iCamera);
+	m_renderer.get3D().setLighting(iConfig.sunDirection, iConfig.sunIlluminance,
+								   iConfig.ambient * iConfig.ambientLuminance);
 	const math::vec4 worldPos = inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	auto& data = frameData();
+	auto& data = *mp_data;
 	data.cameraPosition = math::vec3{worldPos.x(), worldPos.y(), worldPos.z()};
 	data.transparent.clear();
 	data.opaque.clear();
@@ -263,39 +284,39 @@ void RendererMesh::beginScene(const Camera& iCamera, const MeshLayerConfig& iCon
 void RendererMesh::endScene() {
 	OWL_PROFILE_FUNCTION()
 
-	flushOpaque();
-	auto& data = frameData();
-	const bool skin = uploadSkin();
+	flushOpaque(*mp_data);
+	auto& data = *mp_data;
+	const bool skin = uploadSkin(*mp_data);
 	if (skin)
-		flushSkinned();
+		flushSkinned(*mp_data);
 	std::ranges::sort(data.transparent,
 					  [](const QueuedMesh& iA, const QueuedMesh& iB) -> bool { return iA.distanceSq > iB.distanceSq; });
 	for (const auto& queued: data.transparent) {
 		if (queued.firstMatrix < 0)
-			draw(queued.mesh, queued.model, queued.texture, queued.params);
+			draw(*mp_data, queued.mesh, queued.model, queued.texture, queued.params);
 		else if (skin)
-			Renderer3D::drawSkinnedMesh(queued.mesh, queued.model, data.skinBuffer,
-										static_cast<uint32_t>(queued.firstMatrix), {}, queued.params);
+			m_renderer.get3D().drawSkinnedMesh(queued.mesh, queued.model, data.skinBuffer,
+											   static_cast<uint32_t>(queued.firstMatrix), {}, queued.params);
 	}
 	data.skinned.clear();
 	data.skinMatrices.clear();
 	data.stats.transparentDrawCount = static_cast<uint32_t>(data.transparent.size());
 	data.transparent.clear();
-	Renderer3D::endScene();
+	m_renderer.get3D().endScene();
 }
 
 void RendererMesh::drawMesh(MeshResource& ioMesh, const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
 							const MeshDrawParams& iParams, const bool iTransparent) {
 	MeshDrawParams params = iParams;
 	params.blended = iTransparent;
-	if (iTransparent && Renderer3D::isShadowPass())
+	if (iTransparent && m_renderer.get3D().isShadowPass())
 		return;
 	const auto& mesh = ioMesh.getMesh(iTransparent);
 	if (!mesh)
 		return;
-	auto& data = frameData();
+	auto& data = *mp_data;
 	if (!iTransparent) {
-		queueOpaque(mesh, ioMesh, iModel, iTexture, params);
+		queueOpaque(*mp_data, mesh, ioMesh, iModel, iTexture, params);
 		++data.stats.opaqueDrawCount;
 		return;
 	}
@@ -317,7 +338,7 @@ void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, cons
 }
 
 auto RendererMesh::pushSkin(const std::span<const math::mat4> iMatrices) -> uint32_t {
-	auto& matrices = frameData().skinMatrices;
+	auto& matrices = mp_data->skinMatrices;
 	const auto first = static_cast<uint32_t>(matrices.size());
 	matrices.insert(matrices.end(), iMatrices.begin(), iMatrices.end());
 	return first;
@@ -327,15 +348,15 @@ void RendererMesh::drawSkinnedSubmesh(MeshResource& ioMesh, const size_t iSubmes
 									  const math::mat4& iModel, const uint32_t iFirstMatrix,
 									  const MeshDrawParams& iParams) {
 	const bool blended = iParams.material != nullptr && iParams.material->isBlended();
-	if (blended && Renderer3D::isShadowPass())
+	if (blended && m_renderer.get3D().isShadowPass())
 		return;
 	const auto& mesh = ioMesh.getSubmeshMesh(iSubmesh, blended, iLod, true);
 	if (!mesh)
 		return;
-	auto& data = frameData();
+	auto& data = *mp_data;
 	if (iLod > 0)
 		++data.stats.lodDrawCount;
-	if (iParams.flatDepth && !Renderer3D::isShadowPass())
+	if (iParams.flatDepth && !m_renderer.get3D().isShadowPass())
 		++data.stats.flatDrawCount;
 	if (!blended) {
 		data.skinned.push_back({.mesh = mesh, .model = iModel, .params = iParams, .firstMatrix = iFirstMatrix});
@@ -345,26 +366,26 @@ void RendererMesh::drawSkinnedSubmesh(MeshResource& ioMesh, const size_t iSubmes
 										  .model = iModel,
 										  .texture = {},
 										  .params = iParams,
-										  .distanceSq = distanceSqTo(ioMesh, iModel),
+										  .distanceSq = distanceSqTo(*mp_data, ioMesh, iModel),
 										  .firstMatrix = static_cast<int32_t>(iFirstMatrix)});
 }
 
 void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, const size_t iLod, const math::mat4& iModel,
 							   const MeshDrawParams& iParams) {
 	const bool blended = iParams.material != nullptr && iParams.material->isBlended();
-	if (blended && Renderer3D::isShadowPass())
+	if (blended && m_renderer.get3D().isShadowPass())
 		return;
 	const auto& mesh = ioMesh.getSubmeshMesh(iSubmesh, blended, iLod, false);
 	if (!mesh)
 		return;
-	auto& data = frameData();
-	if (iLod > 0 && !Renderer3D::isShadowPass())
+	auto& data = *mp_data;
+	if (iLod > 0 && !m_renderer.get3D().isShadowPass())
 		++data.stats.lodDrawCount;
-	if (iParams.flatDepth && !Renderer3D::isShadowPass())
+	if (iParams.flatDepth && !m_renderer.get3D().isShadowPass())
 		++data.stats.flatDrawCount;
 	if (!blended) {
-		queueOpaque(mesh, ioMesh, iModel, nullptr, iParams);
-		if (!Renderer3D::isShadowPass())
+		queueOpaque(*mp_data, mesh, ioMesh, iModel, nullptr, iParams);
+		if (!m_renderer.get3D().isShadowPass())
 			++data.stats.opaqueDrawCount;
 		return;
 	}
@@ -372,17 +393,17 @@ void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, cons
 										  .model = iModel,
 										  .texture = {},
 										  .params = iParams,
-										  .distanceSq = distanceSqTo(ioMesh, iModel),
+										  .distanceSq = distanceSqTo(*mp_data, ioMesh, iModel),
 										  .firstMatrix = -1});
 }
 
 void RendererMesh::buildOcclusion(const shared<gpu::Texture2D>& iDepth, const math::vec2ui& iSize,
 								  const math::mat4& iViewProjection) {
-	frameData().culling.buildPyramid(iDepth, iSize, iViewProjection);
+	mp_data->culling.buildPyramid(iDepth, iSize, iViewProjection);
 }
 
-void RendererMesh::clearOcclusion() { frameData().culling.clearPyramid(); }
+void RendererMesh::clearOcclusion() { mp_data->culling.clearPyramid(); }
 
-auto RendererMesh::getStatistics() -> Statistics { return frameData().stats; }
+auto RendererMesh::getStatistics() -> Statistics { return mp_data->stats; }
 
 }// namespace owl::renderer

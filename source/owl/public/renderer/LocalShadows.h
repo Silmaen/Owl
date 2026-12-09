@@ -17,6 +17,10 @@
 #include <span>
 #include <vector>
 
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::renderer {
 
 /**
@@ -46,8 +50,9 @@ constexpr float g_localShadowNear = 0.05f;
  * @brief
  *  Get the local shadow budget of the active render API.
  * @return The budget.
+ * @param[in] iDevice The device the shadows are drawn on.
  */
-[[nodiscard]] OWL_API auto getLocalShadowBudget() -> LocalShadowBudget;
+[[nodiscard]] OWL_API auto getLocalShadowBudget(const gpu::RenderDevice& iDevice) -> LocalShadowBudget;
 
 /**
  * @brief

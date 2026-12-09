@@ -8,7 +8,7 @@
 
 #include "testHelper.h"
 
-#include <core/external/yaml.h>
+#include <core/YamlEmitter.h>
 #include <data/assets/pack/ExportReport.h>
 
 #include <chrono>
@@ -98,7 +98,8 @@ TEST(ExportReport, AddWarningsSkipsTheKnownOnes) {
 
 TEST(ExportReport, YamlHoldsEverySection) {
 	const auto report = makeReport();
-	const auto root = YAML::Load(report.toYaml())["ExportReport"];
+	const core::YamlDocument rootDocument{report.toYaml()};
+	const auto root = rootDocument.getRoot()["ExportReport"];
 	ASSERT_TRUE(root);
 	EXPECT_EQ(root["Platform"].as<std::string>(), "linux-x64");
 	EXPECT_EQ(root["Sizes"]["Total"].as<uintmax_t>(), 9100u);

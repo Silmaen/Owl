@@ -13,7 +13,7 @@
 
 #include <core/Log.h>
 #include <renderer/TextureDecoder.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <gtest/gtest.h>
 
@@ -31,7 +31,18 @@ class TilesetDocumentTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		renderer::gpu::RenderCommand::create(renderer::gpu::RenderAPI::Type::Null);
+		m_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
+														  .frameLogFrequency = 0,
+														  .name = "tilesetDocumentTest",
+														  .assetsPattern = "",
+														  .icon = "",
+														  .width = 0,
+														  .height = 0,
+														  .argCount = 0,
+														  .renderer = renderer::gpu::RenderAPI::Type::Null,
+														  .hasGui = false,
+														  .useDebugging = false,
+														  .isDummy = true});
 		m_root = std::filesystem::temp_directory_path() / "owl_tileset_document_test";
 		std::filesystem::remove_all(m_root);
 		std::filesystem::create_directories(m_root / "images");
@@ -47,12 +58,14 @@ protected:
 	void TearDown() override {
 		m_document.onDetach();
 		std::filesystem::remove_all(m_root);
-		renderer::gpu::RenderCommand::invalidate();
+		app::Application::invalidate();
+		m_app.reset();
 		core::Log::invalidate();
 	}
 
 	[[nodiscard]] auto saved() -> bool { return m_document.saveAs(m_root / "blocks.owltileset"); }
 
+	shared<app::Application> m_app;
 	std::filesystem::path m_root;
 	TilesetDocument m_document;
 };

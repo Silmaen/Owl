@@ -8,7 +8,7 @@
 
 // The editor reach rule, checked on the sources: every authored field of a component has a widget in its inspector, and
 // every key a render layer reads has a field in the layer overrides of Scene Settings. The test reads the headers of
-// the components, the inspector (`gui/component/render.cpp`), the layers and `SceneSettings.cpp`; a new field or key
+// the components, the inspector (`gui/component/render*.cpp`), the layers and `SceneSettings.cpp`; a new field or key
 // with no widget fails it, naming the field, until a widget is added (or, for a field that has no business in an
 // inspector, it is listed below with the reason).
 
@@ -128,13 +128,16 @@ const std::map<std::string, std::set<std::string>> g_notDrawn{
 };
 
 // Headers without an inspector section: `NativeScript` is C++ only, never authored in a scene; `UiStyle` holds the box
-// and the style reference of the widgets, drawn in the section of each widget.
-const std::set<std::string> g_noInspector{"NativeScript", "UiStyle"};
+// and the style reference of the widgets, drawn in the section of each widget; `ComponentTraits` is no component.
+const std::set<std::string> g_noInspector{"NativeScript", "UiStyle", "ComponentTraits"};
 
 }// namespace
 
 TEST(EditorCoverage, EveryAuthoredFieldOfAComponentHasAWidgetInItsInspector) {
-	const auto render = readFile(sourceRoot() / "private" / "gui" / "component" / "render.cpp");
+	std::string render;
+	for (const auto& entry: std::filesystem::directory_iterator{sourceRoot() / "private" / "gui" / "component"})
+		if (entry.path().extension() == ".cpp")
+			render += readFile(entry.path());
 	ASSERT_FALSE(render.empty());
 	std::vector<std::string> missing;
 	size_t checked = 0;

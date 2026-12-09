@@ -57,11 +57,11 @@ protected:
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 		config.entries.push_back({.typeKey = "RendererIsometric", .name = "iso", .defaultConfig = "Zoom: 1"});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
-	void TearDown() override { renderer::Renderer::setRenderStack(renderer::RenderStack{}); }
+	void TearDown() override { app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{}); }
 
 	inline static shared<app::Application> s_app;
 };
@@ -110,7 +110,8 @@ auto addObject(scene::Scene& ioScene, const math::vec3& iPosition, const std::st
 	auto set = renderer::IsometricObjectSet::parse(g_sheet);
 	object.atlas = mkShared<renderer::IsometricObjectSet>(std::move(*set));
 	object.atlas->setTexture(
-			renderer::gpu::Texture2D::create(renderer::gpu::Texture2D::Specification{.size = {128, 128}}));
+			renderer::gpu::Texture2D::create(app::Application::get().getRenderer().getDevice(),
+											 renderer::gpu::Texture2D::Specification{.size = {128, 128}}));
 	entity.addComponent<scene::component::RendererTag>().rendererName = "iso";
 	return entity;
 }
@@ -122,7 +123,7 @@ TEST_F(IsometricLayerRenderTest, isometricObjectDrawsOneSpritePerSlice) {
 	addObject(*sc, {3.f, 3.f, 0.f}, "shed");
 	sc->status = scene::Scene::Status::Playing;
 	sc->onRenderRuntime();
-	EXPECT_EQ(renderer::RendererIsometric::getStatistics().spriteCount, 1u + 2u);
+	EXPECT_EQ(app::Application::get().getRenderer().getIsometric().getStatistics().spriteCount, 1u + 2u);
 }
 
 TEST_F(IsometricLayerRenderTest, isometricObjectWithAnUnknownBuildingOrHiddenIsSkipped) {
@@ -132,7 +133,7 @@ TEST_F(IsometricLayerRenderTest, isometricObjectWithAnUnknownBuildingOrHiddenIsS
 	hidden.addOrReplaceComponent<scene::component::Visibility>().gameVisible = false;
 	sc->status = scene::Scene::Status::Playing;
 	sc->onRenderRuntime();
-	EXPECT_EQ(renderer::RendererIsometric::getStatistics().spriteCount, 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().getIsometric().getStatistics().spriteCount, 1u);
 }
 
 TEST_F(IsometricLayerRenderTest, selfDrawnLayerNeedsContent) {
@@ -152,32 +153,32 @@ TEST_F(IsometricLayerRenderTest, editorDrawsTheStackLayerByLayer) {
 	camera.setViewportSize({640, 360});
 	camera.setTarget({4.f, 4.f, 0.f});
 	sc->onUpdateEditor(makeStep(), camera);
-	const auto stats = renderer::RendererIsometric::getStatistics();
+	const auto stats = app::Application::get().getRenderer().getIsometric().getStatistics();
 	EXPECT_EQ(stats.spriteCount, 1u);
 	EXPECT_EQ(stats.translucentCount, 1u);
 	// The 2D pass drew only the untagged sprite: the isometric ones are the layer's own.
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 1u);
 }
 
 TEST_F(IsometricLayerRenderTest, runtimeDrawsTheIsometricLayerWithTheSceneCamera) {
 	const auto sc = makeScene();
 	sc->status = scene::Scene::Status::Playing;
 	sc->onRenderRuntime();
-	const auto stats = renderer::RendererIsometric::getStatistics();
+	const auto stats = app::Application::get().getRenderer().getIsometric().getStatistics();
 	EXPECT_EQ(stats.spriteCount, 1u);
 	EXPECT_EQ(stats.translucentCount, 1u);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 1u);
 }
 
 TEST_F(IsometricLayerRenderTest, hiddenSpritesAreSkipped) {
 	const auto sc = makeScene();
-	for (const auto view = sc->registry.view<scene::component::Tag>(); const auto entity: view) {
+	for (const auto view = sc->view<scene::component::Tag>(); const auto entity: view) {
 		if (view.get<scene::component::Tag>(entity).tag == "Smoke")
 			scene::Entity{entity, sc.get()}.addOrReplaceComponent<scene::component::Visibility>().gameVisible = false;
 	}
 	sc->status = scene::Scene::Status::Playing;
 	sc->onRenderRuntime();
-	const auto stats = renderer::RendererIsometric::getStatistics();
+	const auto stats = app::Application::get().getRenderer().getIsometric().getStatistics();
 	EXPECT_EQ(stats.spriteCount, 1u);
 	EXPECT_EQ(stats.translucentCount, 0u);
 }

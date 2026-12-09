@@ -10,7 +10,7 @@
 
 #include "FrustumCullingPass.h"
 
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <cmath>
 
@@ -42,18 +42,20 @@ auto normalisePlane(const math::vec4& iPlane) -> math::vec4 {
 }
 }// namespace
 
-void FrustumCullingPass::init() {
+void FrustumCullingPass::init(gpu::RenderDevice& ioDevice) {
+	mp_device = &ioDevice;
 	if (m_ready)
 		return;
-	m_shader = gpu::ComputeShader::create(kShaderName, kRenderer);
+	m_shader = gpu::ComputeShader::create(*mp_device, kShaderName, kRenderer);
 	if (m_shader == nullptr) {
 		OWL_CORE_ERROR("FrustumCullingPass: Cannot create the compute shader.")
 		return;
 	}
 	// Frustum + counter are fixed-size, allocate now.
-	m_frustumBuffer =
-			gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(FrustumPayload)), kBindingFrustum, kRenderer);
-	m_counterBuffer = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(uint32_t)), kBindingCounter, kRenderer);
+	m_frustumBuffer = gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(FrustumPayload)),
+												 kBindingFrustum, kRenderer);
+	m_counterBuffer =
+			gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(uint32_t)), kBindingCounter, kRenderer);
 	if (m_frustumBuffer == nullptr || m_counterBuffer == nullptr) {
 		OWL_CORE_ERROR("FrustumCullingPass: Cannot create the frustum/counter SSBO.")
 		m_shader.reset();
@@ -85,8 +87,8 @@ void FrustumCullingPass::dispatch(std::span<const Aabb> iAabbs, const std::array
 	if (paddedCount > m_paddedCapacity) {
 		const uint32_t aabbBytes = paddedCount * static_cast<uint32_t>(sizeof(Aabb));
 		const uint32_t cmdBytes = paddedCount * static_cast<uint32_t>(sizeof(DrawCommand));
-		m_aabbsBuffer = gpu::StorageBuffer::create(aabbBytes, kBindingAabbs, kRenderer);
-		m_commandsBuffer = gpu::StorageBuffer::create(cmdBytes, kBindingCommands, kRenderer);
+		m_aabbsBuffer = gpu::StorageBuffer::create(*mp_device, aabbBytes, kBindingAabbs, kRenderer);
+		m_commandsBuffer = gpu::StorageBuffer::create(*mp_device, cmdBytes, kBindingCommands, kRenderer);
 		if (m_aabbsBuffer == nullptr || m_commandsBuffer == nullptr) {
 			OWL_CORE_ERROR_ONCE("FrustumCullingPass: Cannot grow the buffers to {} entries.", paddedCount)
 			return;
@@ -123,7 +125,7 @@ void FrustumCullingPass::dispatch(std::span<const Aabb> iAabbs, const std::array
 
 	const uint32_t workgroups = paddedCount / kWorkgroupSize;
 	m_shader->dispatch(workgroups, 1, 1);
-	gpu::RenderCommand::storageBufferMemoryBarrier();
+	mp_device->storageBufferMemoryBarrier();
 }
 
 auto FrustumCullingPass::extractFrustumPlanes(const math::mat4& iViewProj) -> std::array<math::vec4, 6> {

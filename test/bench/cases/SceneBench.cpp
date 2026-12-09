@@ -138,7 +138,7 @@ void runViewsAndCopy(Runner& ioRunner) {
 		const auto scn = makeSpriteScene(count, Shape::Forest);
 		ioRunner.measure(std::format("scene/view_iterate/transform_sprite/{}", tag), count, [&]() -> void {
 			float sum = 0.f;
-			for (const auto view = scn->registry.view<scene::component::Transform, scene::component::SpriteRenderer>();
+			for (const auto view = scn->view<scene::component::Transform, scene::component::SpriteRenderer>();
 				 const auto e: view) {
 				const auto& [transform, sprite] =
 						view.get<scene::component::Transform, scene::component::SpriteRenderer>(e);

@@ -8,7 +8,9 @@
 
 #include "MeshDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <data/assets/AssetMeta.h>
 #include <data/geometry/MeshLoader.h>
@@ -19,7 +21,7 @@
 #include <gui/widgets/PropertyGrid.h>
 #include <gui/widgets/SectionHeader.h>
 #include <gui/widgets/Sequencer.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
@@ -76,7 +78,7 @@ auto MeshDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
 		lods = {.levelCount = meta->mesh.lods,
 				.reduction = meta->mesh.lodReduction,
 				.screenSize = meta->mesh.lodScreenSize};
-	m_mesh = mkShared<renderer::MeshResource>(iPath, loaded, lods);
+	m_mesh = mkShared<renderer::MeshResource>(appRenderer(), iPath, loaded, lods);
 	m_clip.reset();
 	m_clipTime = 0.f;
 	m_lod = 0;
@@ -155,7 +157,7 @@ auto socketMatrix(const shared<const data::animation::Skeleton>& iSkeleton, cons
 void MeshDocument::drawSkeletonOverlay(const math::vec2& iMin, const math::vec2& iSize) const {
 	if (!m_showSkeleton || !m_mesh)
 		return;
-	const bool vulkan = renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
+	const bool vulkan = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
 	const auto camera = viewer::makeMeshPreviewCamera(m_mesh->getGeometry(), m_orbit,
 													  iSize.y() > 0.f ? iSize.x() / iSize.y() : 1.f, vulkan);
 	const math::mat4 viewProjection = camera.getViewProjection();
@@ -186,13 +188,13 @@ void MeshDocument::onUpdate(const core::Timestep& iTimeStep) {
 		using Format = renderer::gpu::AttachmentSpecification::Format;
 		using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
 		m_framebuffer = renderer::gpu::Framebuffer::create(
-				{.size = m_canvasSize,
-				 .attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
-								 {.format = Format::RedInteger, .tiling = Tiling::Optimal},
-								 {.format = Format::Depth32F, .tiling = Tiling::Optimal}},
-				 .samples = 1,
-				 .swapChainTarget = false,
-				 .debugName = "mesh_viewer"});
+				appRenderer().getDevice(), {.size = m_canvasSize,
+											.attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
+															{.format = Format::RedInteger, .tiling = Tiling::Optimal},
+															{.format = Format::Depth32F, .tiling = Tiling::Optimal}},
+											.samples = 1,
+											.swapChainTarget = false,
+											.debugName = "mesh_viewer"});
 	} else if (m_framebuffer->getSpecification().size != m_canvasSize) {
 		m_framebuffer->resize(m_canvasSize);
 	}

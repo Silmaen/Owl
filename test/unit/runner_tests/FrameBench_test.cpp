@@ -11,7 +11,7 @@
 #include "FrameBench.h"
 #include "FrameBenchStats.h"
 
-#include <core/external/yaml.h>
+#include <core/YamlEmitter.h>
 
 #include <array>
 #include <cstdint>
@@ -105,7 +105,8 @@ TEST(FrameBenchRun, NullBackendWritesReport) {
 	// NOLINTNEXTLINE(bugprone-command-processor) The bench is the runner process itself.
 	ASSERT_EQ(std::system(command.c_str()), 0);
 	ASSERT_TRUE(exists(out));
-	const auto report = YAML::LoadFile(out.string());
+	const auto reportDocument = owl::core::YamlDocument::fromFile(out);
+	const auto report = reportDocument->getRoot();
 	EXPECT_EQ(report["backend"].as<std::string>(), "null");
 	EXPECT_EQ(report["frames_measured"].as<uint32_t>(), 8u);
 	EXPECT_FALSE(report["interrupted"].as<bool>());
@@ -121,7 +122,7 @@ TEST(FrameBenchRun, NullBackendWritesReport) {
 	EXPECT_GT(summary["draw_calls"]["median"].as<double>(), 0.0);
 	const auto samples = report["samples"];
 	ASSERT_EQ(samples.size(), 8u);
-	EXPECT_TRUE(samples[0]["gpu_busy_ms"].IsNull());
+	EXPECT_TRUE(samples[0]["gpu_busy_ms"].isNull());
 	EXPECT_GE(samples[0]["cpu_total_ms"].as<double>(), samples[0]["cpu_render_prep_ms"].as<double>());
 	std::filesystem::remove(out);
 #endif

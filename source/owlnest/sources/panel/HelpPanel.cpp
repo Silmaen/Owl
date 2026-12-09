@@ -19,7 +19,7 @@
 #include <gui/utils.h>
 #include <gui/widgets/TreeRow.h>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
@@ -103,21 +103,22 @@ auto HelpPanel::resolveHelpRoot(const std::filesystem::path& iBuildBundle,
 }
 
 auto HelpPanel::readIndex(const std::filesystem::path& iIndexFile) -> std::vector<HelpPage> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::LoadFile(iIndexFile.string());
+		rootDocument = core::YamlDocument::fromFile(iIndexFile);
 	} catch (const std::exception& ex) {
 		OWL_CORE_ERROR("HelpPanel: Failed to parse '{}' ({}).", iIndexFile.string(), ex.what())
 		return {};
 	}
+	const auto root = rootDocument->getRoot();
 	const auto pagesNode = root["Help"]["Pages"];
-	if (!pagesNode || !pagesNode.IsSequence()) {
+	if (!pagesNode || !pagesNode.isSequence()) {
 		OWL_CORE_WARN("HelpPanel: '{}' has no 'Help/Pages' sequence.", iIndexFile.string())
 		return {};
 	}
 	std::vector<HelpPage> pages;
 	pages.reserve(pagesNode.size());
-	for (const auto& entry: pagesNode) {
+	for (const auto entry: pagesNode) {
 		HelpPage page;
 		page.id = entry["id"].as<std::string>("");
 		page.title = entry["title"].as<std::string>(page.id);

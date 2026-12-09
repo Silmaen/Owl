@@ -103,7 +103,7 @@ void LevelTransition::placeArrival(Scene& ioScene, const std::string& iTargetNam
 	const Entity player = ioScene.getPrimaryPlayer();
 	if (!player)
 		return;
-	for (const auto view = ioScene.registry.view<component::Tag, component::Transform>(); const auto ent: view) {
+	for (const auto view = ioScene.view<component::Tag, component::Transform>(); const auto ent: view) {
 		if (view.get<component::Tag>(ent).tag != iTargetName)
 			continue;
 		const auto& target = view.get<component::Transform>(ent).transform;

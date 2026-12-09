@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/RendererIsometricLayer.h"
 
 #include "renderer/RenderLayerFactory.h"
@@ -29,14 +30,14 @@ namespace owl::renderer {
 
 namespace {
 
-auto readUnsigned(const YAML::Node& iNode, const uint32_t iFallback) -> uint32_t {
-	if (!iNode || !iNode.IsScalar())
+auto readUnsigned(const core::YamlNode& iNode, const uint32_t iFallback) -> uint32_t {
+	if (!iNode || !iNode.isScalar())
 		return iFallback;
 	return std::clamp(iNode.as<uint32_t>(iFallback), 2u, 4096u);
 }
 
-auto readFloat(const YAML::Node& iNode, const float iFallback) -> float {
-	if (!iNode || !iNode.IsScalar())
+auto readFloat(const core::YamlNode& iNode, const float iFallback) -> float {
+	if (!iNode || !iNode.isScalar())
 		return iFallback;
 	return std::clamp(iNode.as<float>(iFallback), 0.f, 4096.f);
 }
@@ -44,7 +45,7 @@ auto readFloat(const YAML::Node& iNode, const float iFallback) -> float {
 template<typename Fn>
 void forEachLayerEntity(scene::Scene& ioScene, const Fn& iFunction) {
 	const bool editorMode = ioScene.status == scene::Scene::Status::Editing;
-	for (const auto view = ioScene.registry.view<scene::component::Transform, scene::component::SpriteRenderer>();
+	for (const auto view = ioScene.view<scene::component::Transform, scene::component::SpriteRenderer>();
 		 const auto entity: view) {
 		const scene::Entity ent{entity, &ioScene};
 		if (!ioScene.isEffectivelyVisible(ent, editorMode) || !ioScene.layerAccepts(ent))
@@ -53,8 +54,7 @@ void forEachLayerEntity(scene::Scene& ioScene, const Fn& iFunction) {
 		iFunction(ent, sprite.texture, sprite.color,
 				  std::array{math::vec2{0.f, 0.f}, math::vec2{1.f, 0.f}, math::vec2{1.f, 1.f}, math::vec2{0.f, 1.f}});
 	}
-	for (const auto view =
-				 ioScene.registry.view<scene::component::Transform, scene::component::AnimatedSpriteRenderer>();
+	for (const auto view = ioScene.view<scene::component::Transform, scene::component::AnimatedSpriteRenderer>();
 		 const auto entity: view) {
 		const scene::Entity ent{entity, &ioScene};
 		if (!ioScene.isEffectivelyVisible(ent, editorMode) || !ioScene.layerAccepts(ent))
@@ -102,52 +102,53 @@ auto RendererIsometricLayer::makeCamera(const Camera& iCamera) const -> Isometri
 	return camera;
 }
 
-void RendererIsometricLayer::onBeginFrame(const Camera& iCamera) {
+void RendererIsometricLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) {
 	OWL_PROFILE_FUNCTION()
 
 	m_camera = makeCamera(iCamera);
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(m_camera);
+	ioRenderer.getIsometric().resetStats();
+	ioRenderer.getIsometric().beginScene(m_camera);
 }
 
-void RendererIsometricLayer::onRender(scene::Scene& ioScene) {
+void RendererIsometricLayer::onRender(Renderer& ioRenderer, scene::Scene& ioScene) {
 	OWL_PROFILE_FUNCTION()
 
 	ioScene.applyLighting2D(ioScene.status == scene::Scene::Status::Editing);
 
-	utils::forEachLayerTilemap(
-			ioScene,
-			[](const scene::TilemapAsset& iAsset, const math::Transform& iTransform, const int iEntityId) -> void {
-				RendererIsometric::drawTilemap(iAsset, iTransform, iEntityId);
-			});
+	utils::forEachLayerTilemap(ioScene,
+							   [&ioRenderer](const scene::TilemapAsset& iAsset, const math::Transform& iTransform,
+											 const int iEntityId) -> void {
+								   ioRenderer.getIsometric().drawTilemap(iAsset, iTransform, iEntityId);
+							   });
 	const auto tileWidth = static_cast<float>(m_config.tileSize.x());
-	forEachLayerEntity(ioScene,
-					   [&ioScene, tileWidth](const scene::Entity& iEntity, const shared<gpu::Texture2D>& iTexture,
-											 const math::vec4& iColor, const std::array<math::vec2, 4>& iUv) -> void {
-						   const math::Transform world = ioScene.getWorldTransform(iEntity);
-						   const math::vec2 size{world.scale().x() * tileWidth, world.scale().y() * tileWidth};
-						   const auto entityId = static_cast<int>(static_cast<uint32_t>(iEntity));
-						   if (iColor.w() >= 1.f) {
-							   RendererIsometric::drawSprite(
-									   iTexture, {.foot = world.translation(),
-												  .size = size,
-												  .uvRect = {iUv[0].x(), iUv[0].y(), iUv[2].x(), iUv[2].y()},
-												  .color = packColor(iColor),
-												  .depthBias = RendererIsometric::spriteBias,
-												  .entityId = entityId});
-							   return;
-						   }
-						   RendererIsometric::drawBillboard({.foot = world.translation(),
-															 .size = size,
-															 .textureCoords = iUv,
-															 .color = iColor,
-															 .texture = iTexture,
-															 .depthBias = RendererIsometric::spriteBias,
-															 .flat = false,
-															 .entityId = entityId});
-					   });
+	forEachLayerEntity(
+			ioScene,
+			[&ioScene, tileWidth, &ioRenderer](const scene::Entity& iEntity, const shared<gpu::Texture2D>& iTexture,
+											   const math::vec4& iColor, const std::array<math::vec2, 4>& iUv) -> void {
+				const math::Transform world = ioScene.getWorldTransform(iEntity);
+				const math::vec2 size{world.scale().x() * tileWidth, world.scale().y() * tileWidth};
+				const auto entityId = static_cast<int>(static_cast<uint32_t>(iEntity));
+				if (iColor.w() >= 1.f) {
+					ioRenderer.getIsometric().drawSprite(iTexture,
+														 {.foot = world.translation(),
+														  .size = size,
+														  .uvRect = {iUv[0].x(), iUv[0].y(), iUv[2].x(), iUv[2].y()},
+														  .color = packColor(iColor),
+														  .depthBias = RendererIsometric::spriteBias,
+														  .entityId = entityId});
+					return;
+				}
+				ioRenderer.getIsometric().drawBillboard({.foot = world.translation(),
+														 .size = size,
+														 .textureCoords = iUv,
+														 .color = iColor,
+														 .texture = iTexture,
+														 .depthBias = RendererIsometric::spriteBias,
+														 .flat = false,
+														 .entityId = entityId});
+			});
 	const bool editorMode = ioScene.status == scene::Scene::Status::Editing;
-	for (const auto view = ioScene.registry.view<scene::component::Transform, scene::component::IsometricObject>();
+	for (const auto view = ioScene.view<scene::component::Transform, scene::component::IsometricObject>();
 		 const auto entity: view) {
 		const scene::Entity ent{entity, &ioScene};
 		if (!ioScene.isEffectivelyVisible(ent, editorMode) || !ioScene.layerAccepts(ent))
@@ -156,25 +157,26 @@ void RendererIsometricLayer::onRender(scene::Scene& ioScene) {
 		const auto* def = object.getObject();
 		if (def == nullptr)
 			continue;
-		RendererIsometric::drawObject(*object.atlas, *def, ioScene.getWorldTransform(ent).translation(), object.color,
-									  static_cast<int>(static_cast<uint32_t>(ent)));
+		ioRenderer.getIsometric().drawObject(*object.atlas, *def, ioScene.getWorldTransform(ent).translation(),
+											 object.color, static_cast<int>(static_cast<uint32_t>(ent)));
 	}
 }
 
-void RendererIsometricLayer::onEndFrame() {
+void RendererIsometricLayer::onEndFrame(Renderer& ioRenderer) {
 	OWL_PROFILE_FUNCTION()
 
-	RendererIsometric::endScene();
+	ioRenderer.getIsometric().endScene();
 }
 
 void RendererIsometricLayer::applyConfig(const std::string& iConfig) {
-	const auto config = parseYamlText(iConfig);
-	if (!config || !config.IsMap())
+	const auto document = parseYamlText(iConfig);
+	const auto config = document->getRoot();
+	if (!config.isMap())
 		return;
 	m_config.tileSize = {readUnsigned(config["TileWidth"], m_config.tileSize.x()),
 						 readUnsigned(config["TileHeight"], m_config.tileSize.y())};
 	m_config.zStep = readFloat(config["ZStep"], m_config.zStep);
-	if (const auto zoom = config["Zoom"]; zoom && zoom.IsScalar())
+	if (const auto zoom = config["Zoom"]; zoom && zoom.isScalar())
 		m_zoomLevel =
 				std::clamp(zoom.as<int32_t>(m_zoomLevel), IsometricCamera::minZoomLevel, IsometricCamera::maxZoomLevel);
 }

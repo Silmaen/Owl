@@ -9,78 +9,43 @@
 #pragma once
 
 #include "core/Core.h"
+#include "data/assets/AssetCache.h"
+#include "scene/HudTheme.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <string>
-#include <unordered_map>
+#include <filesystem>
+#include <string_view>
 
 namespace owl::scene {
-class HudTheme;
 
 /**
  * @brief
- *  The `.owlhudtheme` files read so far, by asset path, shared by every scene and HUD of an application.
+ *  Reads a HUD theme for the `HudThemeLibrary`, reporting a theme that cannot be used.
  */
-class OWL_API HudThemeLibrary final {
+struct OWL_API HudThemeLoader {
+	/**
+	 * @brief
+	 *  Read one theme.
+	 * @param[in] iPath The asset path.
+	 * @return The theme or why it could not be read.
+	 */
+	static auto load(const std::filesystem::path& iPath) -> expected<HudTheme, HudThemeError>;
+};
+
+/**
+ * @brief
+ *  The HUD themes of an engine context, each read once; an edited theme replaces the read one.
+ */
+class OWL_API HudThemeLibrary final : public data::assets::AssetCache<HudTheme, HudThemeLoader> {
 public:
-	/**
-	 * @brief
-	 *  Constructor.
-	 */
-	HudThemeLibrary();
-
-	HudThemeLibrary(const HudThemeLibrary&) = delete;
-
-	HudThemeLibrary(HudThemeLibrary&&) = delete;
-
-	auto operator=(const HudThemeLibrary&) -> HudThemeLibrary& = delete;
-
-	auto operator=(HudThemeLibrary&&) -> HudThemeLibrary& = delete;
-
-	~HudThemeLibrary();
+	using AssetCache::set;
 
 	/**
 	 * @brief
-	 *  The theme of a path, read on the first call.
-	 * @param[in] iPath Asset path of the theme.
-	 * @return The theme, or null for an empty path or a file that cannot be read (logged once).
+	 *  Replace a theme by an edited one, its fonts resolved.
+	 * @param[in] iAsset Asset path or GUID reference of the theme.
+	 * @param[in] iTheme The edited theme.
 	 */
-	[[nodiscard]] auto get(const std::string& iPath) -> shared<const HudTheme>;
-
-	/**
-	 * @brief
-	 *  Replace the theme of a path (an editor shows its edits live this way).
-	 * @param[in] iPath Asset path of the theme.
-	 * @param[in] iTheme The theme.
-	 */
-	void set(const std::string& iPath, const HudTheme& iTheme);
-
-	/**
-	 * @brief
-	 *  Forget a theme, read again on the next `get`.
-	 * @param[in] iPath Asset path of the theme.
-	 */
-	void invalidate(const std::string& iPath);
-
-	/**
-	 * @brief
-	 *  Forget every theme.
-	 */
-	void clear();
-
-	/**
-	 * @brief
-	 *  Number of files read.
-	 * @return The count.
-	 */
-	[[nodiscard]] auto getLoadCount() const -> uint64_t { return m_loadCount; }
-
-private:
-	/// Themes by asset path (null for a file that failed to load).
-	std::unordered_map<std::string, shared<const HudTheme>> m_themes;
-	/// Number of files read.
-	uint64_t m_loadCount = 0;
+	void set(std::string_view iAsset, const HudTheme& iTheme);
 };
 
 }// namespace owl::scene

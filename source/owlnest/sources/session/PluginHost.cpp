@@ -40,7 +40,7 @@
 #include <variant>
 #include <vector>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 namespace owl::nest::session {
 
@@ -231,9 +231,9 @@ auto toArgValue(const script::HostValue& iValue) -> std::optional<commands::ArgV
 }
 
 // A YAML scalar as the value it spells: a quoted one stays a text.
-auto scalarToHost(const YAML::Node& iNode) -> script::HostValue {
-	const auto& text = iNode.Scalar();
-	if (iNode.Tag() == "!")
+auto scalarToHost(const core::YamlNode& iNode) -> script::HostValue {
+	std::string text{iNode.getScalar()};
+	if (iNode.isQuoted())
 		return text;
 	if (text == "true" || text == "false")
 		return text == "true";
@@ -250,15 +250,15 @@ auto scalarToHost(const YAML::Node& iNode) -> script::HostValue {
 }
 
 // A YAML node as a Lua value: a scalar, a list of numbers or of texts, anything else as its YAML in one line.
-auto yamlToHost(const YAML::Node& iNode) -> script::HostValue {
-	if (iNode.IsScalar())
+auto yamlToHost(const core::YamlNode& iNode) -> script::HostValue {
+	if (iNode.isScalar())
 		return scalarToHost(iNode);
-	if (iNode.IsSequence()) {
+	if (iNode.isSequence()) {
 		std::vector<double> numbers;
 		std::vector<std::string> texts;
 		bool plain = true;
-		for (const auto& item: iNode) {
-			if (!item.IsScalar()) {
+		for (const auto item: iNode) {
+			if (!item.isScalar()) {
 				plain = false;
 				break;
 			}
@@ -268,16 +268,16 @@ auto yamlToHost(const YAML::Node& iNode) -> script::HostValue {
 			else if (const auto* real = std::get_if<double>(&value))
 				numbers.push_back(*real);
 			else
-				texts.push_back(item.Scalar());
+				texts.emplace_back(item.getScalar());
 		}
 		if (plain && (texts.empty() || numbers.empty()))
 			return texts.empty() ? script::HostValue{std::move(numbers)} : script::HostValue{std::move(texts)};
 	}
-	if (iNode.IsNull() || !iNode.IsDefined())
+	if (iNode.isNull() || !iNode.isDefined())
 		return {};
-	YAML::Emitter out;
-	out << YAML::Flow << iNode;
-	return std::string{out.c_str()};
+	core::YamlEmitter out;
+	out << core::yaml::Flow << iNode;
+	return std::string{out.str()};
 }
 
 // The fields of a component of an entity with their values, read through the serialisation of the scene.
@@ -288,10 +288,11 @@ auto componentValues(const scene::Entity& iEntity, const std::string& iKey)
 	if (text.empty())
 		return values;
 	try {
-		const auto fields = YAML::Load(text)[iKey];
-		if (!fields.IsMap())
+		const core::YamlDocument fieldsDocument{text};
+		const auto fields = fieldsDocument.getRoot()[iKey];
+		if (!fields.isMap())
 			return values;
-		for (const auto& item: fields) values.emplace_back(item.first.as<std::string>(), yamlToHost(item.second));
+		for (const auto item: fields) values.emplace_back(std::string{item.getKey()}, yamlToHost(item));
 	} catch (const std::exception& e) { OWL_WARN("Plugins: Component '{}' not readable: {}.", iKey, e.what()) }
 	return values;
 }

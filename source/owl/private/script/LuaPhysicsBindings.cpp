@@ -1,0 +1,780 @@
+/**
+ * @file LuaPhysicsBindings.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "owlpch.h"
+
+#include "LuaBindingGroups.h"
+
+#include "EntityHandle.h"
+#include "LuaBindingHelpers.h"
+#include "LuaNetBindings.h"
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "core/Core.h"
+#include "core/Macros.h"
+#include "core/external/lua.h"
+#include "core/utils/LookupTable.h"
+#include "data/assets/AssetReference.h"
+#include "data/assets/AssetSearchPaths.h"
+#include "data/assets/pack/ExtensionRegistry.h"
+#include "data/assets/pack/ModManager.h"
+#include "data/dialogue/DialogueLibrary.h"
+#include "data/table/DataTableLibrary.h"
+#include "input/ActionFrame.h"
+#include "input/Gamepad.h"
+#include "input/Input.h"
+#include "input/InputFrame.h"
+#include "math/RandomStream.h"
+#include "math/elementaryFunctions.h"
+#include "physics/PhysicCommand.h"
+#include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
+#include "renderer/RendererIsometricLayer.h"
+#include "renderer/RendererParticles.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/Entity.h"
+#include "scene/PrefabSerializer.h"
+#include "scene/SaveManager.h"
+#include "scene/Scene.h"
+#include "scene/ScenePicking.h"
+#include "scene/ScreenTransition.h"
+#include "scene/ScriptedComponents.h"
+#include "scene/SequencePlayback.h"
+#include "scene/SettingsManager.h"
+#include "scene/TilemapTerrain.h"
+#include "scene/UiInputSystem.h"
+#include "scene/WorldStreamer.h"
+#include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/component/components.h"
+#include "scene/nav/NavBake.h"
+#include "scene/nav/NavWorld.h"
+#include "scene/nav/Pathfinder.h"
+#include "scene/nav/WalkQueries.h"
+#include "scene/pcg/PcgTilemap.h"
+#include "scene/ui/HudLayout.h"
+#include "script/LuaEngine.h"
+#include "script/LuaValues.h"
+#include "script/ScriptEngine.h"
+#include "sound/Bus.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <format>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace owl::script {
+
+using namespace detail;
+
+namespace {
+auto luaTransformGetPosition(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Transform>()) {
+		const auto& t = entity->getComponent<scene::component::Transform>().transform;
+		lua_pushnumber(iState, static_cast<lua_Number>(t.translation().x()));
+		lua_pushnumber(iState, static_cast<lua_Number>(t.translation().y()));
+		lua_pushnumber(iState, static_cast<lua_Number>(t.translation().z()));
+		return 3;
+	}
+	lua_pushnumber(iState, 0);
+	lua_pushnumber(iState, 0);
+	lua_pushnumber(iState, 0);
+	return 3;
+}
+
+auto luaTransformSetPosition(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Transform>()) {
+		auto& t = entity->getComponent<scene::component::Transform>().transform;
+		t.translation().x() = static_cast<float>(luaL_checknumber(iState, 2));
+		t.translation().y() = static_cast<float>(luaL_checknumber(iState, 3));
+		t.translation().z() = static_cast<float>(luaL_checknumber(iState, 4));
+	}
+	return 0;
+}
+
+auto luaTransformGetWorldPosition(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Transform>())
+		return pushVector(iState, {0.0, 0.0, 0.0});
+	auto& activeScene = *entity->getScene();
+	if (entity->hasComponent<scene::component::WorldPosition>()) {
+		activeScene.syncWorldPositions();
+		return pushVector(iState, entity->getComponent<scene::component::WorldPosition>().position);
+	}
+	const auto local = activeScene.getWorldTransform(*entity).translation();
+	return pushVector(iState, activeScene.getWorldOrigin() + math::vec3d{static_cast<double>(local.x()),
+																		 static_cast<double>(local.y()),
+																		 static_cast<double>(local.z())});
+}
+
+auto luaTransformSetWorldPosition(lua_State* iState) -> int {
+	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
+	auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Transform>())
+		return 0;
+	if (entity->hasComponent<scene::component::Hierarchy>() &&
+		entity->getComponent<scene::component::Hierarchy>().parentId != core::UUID{0}) {
+		OWL_CORE_WARN_ONCE("Lua: transform.set_world_position ignores the child entity {}, a child follows its parent.",
+						   static_cast<uint64_t>(entity->getUUID()))
+		return 0;
+	}
+	if (!entity->hasComponent<scene::component::WorldPosition>())
+		entity->addComponent<scene::component::WorldPosition>();
+	entity->getComponent<scene::component::WorldPosition>().position = position;
+	entity->getScene()->syncWorldPositions();
+	return 0;
+}
+
+auto luaTransformGetRotation(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Transform>()) {
+		const auto& t = entity->getComponent<scene::component::Transform>().transform;
+		lua_pushnumber(iState, static_cast<lua_Number>(t.rotation().x()));
+		lua_pushnumber(iState, static_cast<lua_Number>(t.rotation().y()));
+		lua_pushnumber(iState, static_cast<lua_Number>(t.rotation().z()));
+		return 3;
+	}
+	lua_pushnumber(iState, 0);
+	lua_pushnumber(iState, 0);
+	lua_pushnumber(iState, 0);
+	return 3;
+}
+
+auto luaTransformSetRotation(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Transform>()) {
+		auto& t = entity->getComponent<scene::component::Transform>().transform;
+		t.rotation().x() = static_cast<float>(luaL_checknumber(iState, 2));
+		t.rotation().y() = static_cast<float>(luaL_checknumber(iState, 3));
+		t.rotation().z() = static_cast<float>(luaL_checknumber(iState, 4));
+	}
+	return 0;
+}
+
+auto luaTransformGetScale(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Transform>()) {
+		const auto& t = entity->getComponent<scene::component::Transform>().transform;
+		lua_pushnumber(iState, static_cast<lua_Number>(t.scale().x()));
+		lua_pushnumber(iState, static_cast<lua_Number>(t.scale().y()));
+		lua_pushnumber(iState, static_cast<lua_Number>(t.scale().z()));
+		return 3;
+	}
+	lua_pushnumber(iState, 1);
+	lua_pushnumber(iState, 1);
+	lua_pushnumber(iState, 1);
+	return 3;
+}
+
+auto luaTransformSetScale(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Transform>()) {
+		auto& t = entity->getComponent<scene::component::Transform>().transform;
+		t.scale().x() = static_cast<float>(luaL_checknumber(iState, 2));
+		t.scale().y() = static_cast<float>(luaL_checknumber(iState, 3));
+		t.scale().z() = static_cast<float>(luaL_checknumber(iState, 4));
+	}
+	return 0;
+}
+
+// A 3D PhysicBody: its velocity has three components.
+auto isSpaceBody(const scene::Entity& iEntity) -> bool {
+	return iEntity.hasComponent<scene::component::PhysicBody>() &&
+		   iEntity.getComponent<scene::component::PhysicBody>().body.dimension == scene::SceneBody::Dimension::Space;
+}
+
+auto luaPhysicsImpulse(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const auto fx = static_cast<float>(luaL_checknumber(iState, 2));
+		const auto fy = static_cast<float>(luaL_checknumber(iState, 3));
+		if (lua_isnoneornil(iState, 4))
+			physics::PhysicCommand::impulse(*entity, {fx, fy});
+		else
+			physics::PhysicCommand::impulse3D(*entity, {fx, fy, static_cast<float>(luaL_checknumber(iState, 4))});
+	}
+	return 0;
+}
+
+auto luaPhysicsGetVelocity(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const auto vel = physics::PhysicCommand::getVelocity3D(*entity);
+		lua_pushnumber(iState, static_cast<lua_Number>(vel.x()));
+		lua_pushnumber(iState, static_cast<lua_Number>(vel.y()));
+		if (!isSpaceBody(*entity))
+			return 2;
+		lua_pushnumber(iState, static_cast<lua_Number>(vel.z()));
+		return 3;
+	}
+	lua_pushnumber(iState, 0);
+	lua_pushnumber(iState, 0);
+	return 2;
+}
+
+auto luaPhysicsSetVelocity(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const auto vx = static_cast<float>(luaL_checknumber(iState, 2));
+		const auto vy = static_cast<float>(luaL_checknumber(iState, 3));
+		if (lua_isnoneornil(iState, 4))
+			physics::PhysicCommand::setVelocity(*entity, {vx, vy});
+		else
+			physics::PhysicCommand::setVelocity3D(*entity, {vx, vy, static_cast<float>(luaL_checknumber(iState, 4))});
+	}
+	return 0;
+}
+
+auto luaPhysicsSetTransform(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const auto px = static_cast<float>(luaL_checknumber(iState, 2));
+		const auto py = static_cast<float>(luaL_checknumber(iState, 3));
+		const auto third = static_cast<float>(luaL_checknumber(iState, 4));
+		if (lua_isnoneornil(iState, 5)) {
+			physics::PhysicCommand::setTransform(*entity, {px, py}, third);
+			return 0;
+		}
+		const math::vec3f rotation{static_cast<float>(luaL_checknumber(iState, 5)),
+								   static_cast<float>(luaL_checknumber(iState, 6)),
+								   static_cast<float>(luaL_checknumber(iState, 7))};
+		physics::PhysicCommand::setTransform3D(*entity, {px, py, third}, rotation);
+	}
+	return 0;
+}
+
+auto luaPhysicsSetGravityScale(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const auto scale = static_cast<float>(luaL_checknumber(iState, 2));
+		physics::PhysicCommand::setGravityScale(*entity, scale);
+	}
+	return 0;
+}
+
+auto luaPhysicsGetGravity(lua_State* iState) -> int {
+	const bool space = !lua_isnoneornil(iState, 3);
+	const math::vec3f point{static_cast<float>(luaL_checknumber(iState, 1)),
+							static_cast<float>(luaL_checknumber(iState, 2)),
+							space ? static_cast<float>(luaL_checknumber(iState, 3)) : 0.f};
+	const auto* boundScene = getBoundScene(iState);
+	const math::vec3f gravity = boundScene != nullptr ? physics::PhysicCommand::getGravityAt(*boundScene, point)
+													  : math::vec3f{0.f, 0.f, 0.f};
+	lua_pushnumber(iState, static_cast<lua_Number>(gravity.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(gravity.y()));
+	if (!space)
+		return 2;
+	lua_pushnumber(iState, static_cast<lua_Number>(gravity.z()));
+	return 3;
+}
+
+auto luaPhysicsPredictTrajectory(lua_State* iState) -> int {
+	const auto steps = static_cast<uint32_t>(std::clamp<int64_t>(
+			checkInteger(iState, 2), 0, static_cast<int64_t>(physics::PhysicCommand::maxPredictionSteps)));
+	const auto entity = findEntity(iState);
+	const auto path = entity ? physics::PhysicCommand::predictTrajectory(*entity, steps) : std::vector<math::vec3f>{};
+	const bool space = entity && isSpaceBody(*entity);
+	lua_createtable(iState, static_cast<int>(path.size()), 0);
+	for (size_t i = 0; i < path.size(); ++i) {
+		lua_createtable(iState, 0, space ? 3 : 2);
+		lua_pushnumber(iState, static_cast<lua_Number>(path[i].x()));
+		lua_setfield(iState, -2, "x");
+		lua_pushnumber(iState, static_cast<lua_Number>(path[i].y()));
+		lua_setfield(iState, -2, "y");
+		if (space) {
+			lua_pushnumber(iState, static_cast<lua_Number>(path[i].z()));
+			lua_setfield(iState, -2, "z");
+		}
+		lua_rawseti(iState, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+
+auto luaPhysicsIsOnRails(lua_State* iState) -> int {
+	const auto* boundScene = getBoundScene(iState);
+	lua_pushboolean(iState, boundScene != nullptr && physics::PhysicCommand::isOnRails(*boundScene) ? 1 : 0);
+	return 1;
+}
+
+auto luaArg(lua_State* iState, const int iIndex) -> float {
+	return static_cast<float>(luaL_checknumber(iState, iIndex));
+}
+
+auto luaMask(lua_State* iState, const int iIndex) -> uint8_t {
+	return lua_isnoneornil(iState, iIndex) ? scene::SceneBody::allLayers
+										   : static_cast<uint8_t>(checkInteger(iState, iIndex) & 0xff);
+}
+
+// A hit as `{entity, x, y, nx, ny, distance}`, with z and nz for a 3D query; nil without one.
+auto pushHit(lua_State* iState, const std::optional<physics::PhysicCommand::QueryHit>& iHit, const bool iSpace) -> int {
+	if (!iHit) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_newtable(iState);
+	pushEntity(iState, core::UUID{static_cast<uint64_t>(iHit->entity)});
+	lua_setfield(iState, -2, "entity");
+	const auto field = [iState](const char* iName, const float iValue) -> void {
+		lua_pushnumber(iState, static_cast<lua_Number>(iValue));
+		lua_setfield(iState, -2, iName);
+	};
+	field("x", iHit->point.x());
+	field("y", iHit->point.y());
+	field("nx", iHit->normal.x());
+	field("ny", iHit->normal.y());
+	if (iSpace) {
+		field("z", iHit->point.z());
+		field("nz", iHit->normal.z());
+	}
+	field("distance", iHit->distance);
+	return 1;
+}
+
+auto pushEntities(lua_State* iState, const std::vector<core::UUID>& iEntities) -> int {
+	lua_createtable(iState, static_cast<int>(iEntities.size()), 0);
+	for (size_t i = 0; i < iEntities.size(); ++i) {
+		pushEntity(iState, core::UUID{static_cast<uint64_t>(iEntities[i])});
+		lua_rawseti(iState, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+
+auto luaPhysicsRaycast(lua_State* iState) -> int {
+	const math::vec3f origin{luaArg(iState, 1), luaArg(iState, 2), 0.f};
+	const math::vec3f direction{luaArg(iState, 3), luaArg(iState, 4), 0.f};
+	const float distance = luaArg(iState, 5);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushHit(iState, std::nullopt, false);
+	return pushHit(iState,
+				   physics::PhysicCommand::raycast(*boundScene, origin, direction, distance, luaMask(iState, 6)),
+				   false);
+}
+
+auto luaPhysicsRaycast3D(lua_State* iState) -> int {
+	const math::vec3f origin{luaArg(iState, 1), luaArg(iState, 2), luaArg(iState, 3)};
+	const math::vec3f direction{luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
+	const float distance = luaArg(iState, 7);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushHit(iState, std::nullopt, true);
+	return pushHit(iState,
+				   physics::PhysicCommand::raycast(*boundScene, origin, direction, distance, luaMask(iState, 8)), true);
+}
+
+auto luaPhysicsCircleCast(lua_State* iState) -> int {
+	const math::vec3f origin{luaArg(iState, 1), luaArg(iState, 2), 0.f};
+	const float radius = luaArg(iState, 3);
+	const math::vec3f direction{luaArg(iState, 4), luaArg(iState, 5), 0.f};
+	const float distance = luaArg(iState, 6);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushHit(iState, std::nullopt, false);
+	const physics::PhysicCommand::QueryShape shape{.sphere = true, .halfExtents = {radius, radius, radius}};
+	return pushHit(
+			iState,
+			physics::PhysicCommand::shapeCast(*boundScene, shape, origin, direction, distance, luaMask(iState, 7)),
+			false);
+}
+
+auto luaPhysicsBoxCast(lua_State* iState) -> int {
+	const math::vec3f origin{luaArg(iState, 1), luaArg(iState, 2), 0.f};
+	const physics::PhysicCommand::QueryShape shape{.sphere = false,
+												   .halfExtents = {luaArg(iState, 3), luaArg(iState, 4), 0.5f},
+												   .rotation = {0.f, 0.f, luaArg(iState, 5)}};
+	const math::vec3f direction{luaArg(iState, 6), luaArg(iState, 7), 0.f};
+	const float distance = luaArg(iState, 8);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushHit(iState, std::nullopt, false);
+	return pushHit(
+			iState,
+			physics::PhysicCommand::shapeCast(*boundScene, shape, origin, direction, distance, luaMask(iState, 9)),
+			false);
+}
+
+auto luaPhysicsSphereCast(lua_State* iState) -> int {
+	const math::vec3f origin{luaArg(iState, 1), luaArg(iState, 2), luaArg(iState, 3)};
+	const float radius = luaArg(iState, 4);
+	const math::vec3f direction{luaArg(iState, 5), luaArg(iState, 6), luaArg(iState, 7)};
+	const float distance = luaArg(iState, 8);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushHit(iState, std::nullopt, true);
+	const physics::PhysicCommand::QueryShape shape{.sphere = true, .halfExtents = {radius, radius, radius}};
+	return pushHit(
+			iState,
+			physics::PhysicCommand::shapeCast(*boundScene, shape, origin, direction, distance, luaMask(iState, 9)),
+			true);
+}
+
+auto luaPhysicsOverlapCircle(lua_State* iState) -> int {
+	const math::vec3f centre{luaArg(iState, 1), luaArg(iState, 2), 0.f};
+	const float radius = luaArg(iState, 3);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushEntities(iState, {});
+	const physics::PhysicCommand::QueryShape shape{.sphere = true, .halfExtents = {radius, radius, radius}};
+	return pushEntities(iState, physics::PhysicCommand::overlap(*boundScene, shape, centre, luaMask(iState, 4)));
+}
+
+auto luaPhysicsOverlapBox(lua_State* iState) -> int {
+	const math::vec3f centre{luaArg(iState, 1), luaArg(iState, 2), 0.f};
+	const physics::PhysicCommand::QueryShape shape{.sphere = false,
+												   .halfExtents = {luaArg(iState, 3), luaArg(iState, 4), 0.5f},
+												   .rotation = {0.f, 0.f, luaArg(iState, 5)}};
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushEntities(iState, {});
+	return pushEntities(iState, physics::PhysicCommand::overlap(*boundScene, shape, centre, luaMask(iState, 6)));
+}
+
+auto luaPhysicsOverlapSphere(lua_State* iState) -> int {
+	const math::vec3f centre{luaArg(iState, 1), luaArg(iState, 2), luaArg(iState, 3)};
+	const float radius = luaArg(iState, 4);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr)
+		return pushEntities(iState, {});
+	const physics::PhysicCommand::QueryShape shape{.sphere = true, .halfExtents = {radius, radius, radius}};
+	return pushEntities(iState, physics::PhysicCommand::overlap(*boundScene, shape, centre, luaMask(iState, 5)));
+}
+
+auto luaPhysicsSetJointMotor(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const float speed = luaArg(iState, 2);
+		const bool enabled = lua_isnoneornil(iState, 3) || lua_toboolean(iState, 3) != 0;
+		physics::PhysicCommand::setJointMotor(*entity, enabled, speed);
+	}
+	return 0;
+}
+
+auto luaPhysicsGetJointPosition(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushnumber(iState, entity ? static_cast<lua_Number>(physics::PhysicCommand::getJointPosition(*entity)) : 0.);
+	return 1;
+}
+
+auto luaPhysicsGetJointLoad(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto [force, torque] = entity ? physics::PhysicCommand::getJointLoad(*entity) : std::pair{0.f, 0.f};
+	lua_pushnumber(iState, static_cast<lua_Number>(force));
+	lua_pushnumber(iState, static_cast<lua_Number>(torque));
+	return 2;
+}
+
+auto parseJointType(const std::string_view iKind) -> std::optional<scene::SceneJoint::Type> {
+	using Type = scene::SceneJoint::Type;
+	static constexpr std::array<std::pair<std::string_view, Type>, 4> kinds{
+			{{"fixed", Type::Fixed}, {"distance", Type::Distance}, {"hinge", Type::Hinge}, {"slider", Type::Slider}}};
+	const auto* found = core::utils::findEntry(kinds, iKind, &std::pair<std::string_view, Type>::first);
+	if (found == nullptr)
+		return std::nullopt;
+	return found->second;
+}
+
+// A joint made in Play replaces the entity's one; it is built at the next physics step, like an authored joint.
+auto luaPhysicsAddJoint(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto kind = parseJointType(luaL_checkstring(iState, 3));
+	if (!entity || !kind || !entity->hasComponent<scene::component::PhysicBody>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const auto other = lua_isnoneornil(iState, 2) ? std::nullopt : entityAt(iState, 2);
+	scene::SceneJoint joint;
+	joint.type = *kind;
+	joint.connected = other ? other->getUUID() : core::UUID{0};
+	joint.anchor = {luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
+	joint.breakForce = lua_isnoneornil(iState, 7) ? 0.f : std::max(luaArg(iState, 7), 0.f);
+	joint.breakTorque = lua_isnoneornil(iState, 8) ? 0.f : std::max(luaArg(iState, 8), 0.f);
+	scene::Entity target = *entity;
+	if (target.hasComponent<scene::component::PhysicJoint>())
+		target.removeComponent<scene::component::PhysicJoint>();
+	target.addComponent<scene::component::PhysicJoint>().joint = joint;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPhysicsGetAngularVelocity(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto velocity = entity ? physics::PhysicCommand::getAngularVelocity3D(*entity) : math::vec3f{0.f, 0.f, 0.f};
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.z()));
+	return 3;
+}
+
+auto luaPhysicsSetAngularVelocity(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::setAngularVelocity3D(*entity,
+													 {luaArg(iState, 2), luaArg(iState, 3), luaArg(iState, 4)});
+	return 0;
+}
+
+auto luaPhysicsAddForce(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::addForce(
+				*entity, {luaArg(iState, 2), luaArg(iState, 3), lua_isnoneornil(iState, 4) ? 0.f : luaArg(iState, 4)});
+	return 0;
+}
+
+auto luaPhysicsAddForceAt(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::addForceAtPoint(*entity, {luaArg(iState, 2), luaArg(iState, 3), 0.f},
+												{luaArg(iState, 4), luaArg(iState, 5), 0.f});
+	return 0;
+}
+
+auto luaPhysicsAddForceAt3d(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::addForceAtPoint(*entity, {luaArg(iState, 2), luaArg(iState, 3), luaArg(iState, 4)},
+												{luaArg(iState, 5), luaArg(iState, 6), luaArg(iState, 7)});
+	return 0;
+}
+
+auto luaPhysicsAddTorque(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::addTorque(*entity, {0.f, 0.f, luaArg(iState, 2)});
+	return 0;
+}
+
+auto luaPhysicsAddTorque3d(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::addTorque(*entity, {luaArg(iState, 2), luaArg(iState, 3), luaArg(iState, 4)});
+	return 0;
+}
+
+auto luaPhysicsAttach(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && physics::PhysicCommand::attach(*entity) ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsDetach(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::detach(*entity);
+	return 0;
+}
+
+auto luaPhysicsGetAssembly(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const core::UUID root = entity ? physics::PhysicCommand::getAssemblyRoot(*entity) : core::UUID{0};
+	if (root == core::UUID{0})
+		lua_pushnil(iState);
+	else
+		pushEntity(iState, root);
+	return 1;
+}
+
+auto luaPhysicsGetMass(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushnumber(iState, entity ? static_cast<lua_Number>(physics::PhysicCommand::getMass(*entity)) : 0.);
+	return 1;
+}
+
+auto luaPhysicsGetCenterOfMass(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const math::vec3f centre = entity ? physics::PhysicCommand::getCenterOfMass(*entity) : math::vec3f{0.f, 0.f, 0.f};
+	lua_pushnumber(iState, static_cast<lua_Number>(centre.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(centre.y()));
+	if (!entity || !isSpaceBody(*entity))
+		return 2;
+	lua_pushnumber(iState, static_cast<lua_Number>(centre.z()));
+	return 3;
+}
+
+using enum LuaType;
+
+}// namespace
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wmissing-designated-field-initializers")
+OWL_DIAG_DISABLE_GCC("-Wmissing-field-initializers")
+void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
+	const LuaValue entityId{.name = "entity_id", .type = Entity};
+	// clang-format off
+	std::vector<LuaBinding> bindings{
+		{.table = "transform", .name = "get_position", .function = guarded<luaTransformGetPosition>,
+		 .description = "Local position of the entity (zeros when it has no transform).",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "transform", .name = "set_position", .function = guarded<luaTransformSetPosition>,
+		 .description = "Set the local position.",
+		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "transform", .name = "get_world_position", .function = guarded<luaTransformGetWorldPosition>,
+		 .description = "Position of the entity in the world, in double precision: its `WorldPosition`, else the world "
+						"origin plus its world transform.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "transform", .name = "set_world_position", .function = guarded<luaTransformSetWorldPosition>,
+		 .description = "Place a root entity in the world, in double precision (adds a `WorldPosition` when it has "
+						"none); its local position is written around the world origin. Ignored on a child.",
+		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "transform", .name = "get_rotation", .function = guarded<luaTransformGetRotation>,
+		 .description = "Local rotation, in radians.",
+		 .params = {entityId}, .returns = {{"rx", Number}, {"ry", Number}, {"rz", Number}}},
+		{.table = "transform", .name = "set_rotation", .function = guarded<luaTransformSetRotation>,
+		 .description = "Set the local rotation, in radians.",
+		 .params = {entityId, {"rx", Number}, {"ry", Number}, {"rz", Number}}},
+		{.table = "transform", .name = "get_scale", .function = guarded<luaTransformGetScale>,
+		 .description = "Local scale.",
+		 .params = {entityId}, .returns = {{"sx", Number}, {"sy", Number}, {"sz", Number}}},
+		{.table = "transform", .name = "set_scale", .function = guarded<luaTransformSetScale>,
+		 .description = "Set the local scale.",
+		 .params = {entityId, {"sx", Number}, {"sy", Number}, {"sz", Number}}},
+		{.table = "physics", .name = "impulse", .function = guarded<luaPhysicsImpulse>,
+		 .description = "Apply a linear impulse to the body; fz for a 3D body.",
+		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number, true}}},
+		{.table = "physics", .name = "get_velocity", .function = guarded<luaPhysicsGetVelocity>,
+		 .description = "Linear velocity of the body (zeros without a body); vz for a 3D body.",
+		 .params = {entityId},
+		 .returns = {{"vx", Number}, {"vy", Number}, {"vz", Number, true}}},
+		{.table = "physics", .name = "set_velocity", .function = guarded<luaPhysicsSetVelocity>,
+		 .description = "Set the linear velocity of the body; vz for a 3D body.",
+		 .params = {entityId, {"vx", Number}, {"vy", Number}, {"vz", Number, true}}},
+		{.table = "physics", .name = "set_transform", .function = guarded<luaPhysicsSetTransform>,
+		 .description = "Move the body: x, y and its rotation (radians) in 2D; x, y, z and Euler angles rx, ry, rz in 3D.",
+		 .params = {entityId,
+					{"x", Number},
+					{"y", Number},
+					{"rotation_or_z", Number},
+					{"rx", Number, true},
+					{"ry", Number, true},
+					{"rz", Number, true}}},
+		{.table = "physics", .name = "set_gravity_scale", .function = guarded<luaPhysicsSetGravityScale>,
+		 .description = "Scale the world gravity for this body (0 = none).",
+		 .params = {entityId, {"scale", Number}}},
+		{.table = "physics", .name = "get_gravity", .function = guarded<luaPhysicsGetGravity>,
+		 .description = "Gravity at a point: the world gravity plus the `GravitySource` fields; gz with z for a 3D point.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number, true}},
+		 .returns = {{"gx", Number}, {"gy", Number}, {"gz", Number, true}}},
+		{.table = "physics", .name = "predict_trajectory", .function = guarded<luaPhysicsPredictTrajectory>,
+		 .description = "Future positions `{x, y}` (with z for a 3D body) of the body under the gravity, one per fixed "
+						"step, collisions ignored.",
+		 .params = {entityId, {"steps", Integer}}, .returns = {{"points", Table}}},
+		{.table = "physics", .name = "is_on_rails", .function = guarded<luaPhysicsIsOnRails>,
+		 .description = "Whether the last physics step ran on rails: a time warp beyond the scene's rails time scale.",
+		 .returns = {{"on_rails", Boolean}}},
+		{.table = "physics", .name = "raycast", .function = guarded<luaPhysicsRaycast>,
+		 .description = "First body a 2D ray meets, sensors ignored: `{entity, x, y, nx, ny, distance}`, nil for none.",
+		 .params = {{"x", Number}, {"y", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
+					{"mask", Integer, true}},
+		 .returns = {{"hit", Table, true}}},
+		{.table = "physics", .name = "raycast_3d", .function = guarded<luaPhysicsRaycast3D>,
+		 .description = "First body a 3D ray meets: `{entity, x, y, z, nx, ny, nz, distance}`, nil for none.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"dx", Number}, {"dy", Number}, {"dz", Number},
+					{"distance", Number}, {"mask", Integer, true}},
+		 .returns = {{"hit", Table, true}}},
+		{.table = "physics", .name = "circle_cast", .function = guarded<luaPhysicsCircleCast>,
+		 .description = "First body a disc meets moving along (dx, dy); the hit as for `raycast`.",
+		 .params = {{"x", Number}, {"y", Number}, {"radius", Number}, {"dx", Number}, {"dy", Number},
+					{"distance", Number}, {"mask", Integer, true}},
+		 .returns = {{"hit", Table, true}}},
+		{.table = "physics", .name = "box_cast", .function = guarded<luaPhysicsBoxCast>,
+		 .description = "First body a box (half sizes, rotation in radians) meets moving along (dx, dy).",
+		 .params = {{"x", Number}, {"y", Number}, {"half_width", Number}, {"half_height", Number},
+					{"rotation", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
+					{"mask", Integer, true}},
+		 .returns = {{"hit", Table, true}}},
+		{.table = "physics", .name = "sphere_cast", .function = guarded<luaPhysicsSphereCast>,
+		 .description = "First body a sphere meets moving along (dx, dy, dz); the hit as for `raycast_3d`.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number}, {"dx", Number},
+					{"dy", Number}, {"dz", Number}, {"distance", Number}, {"mask", Integer, true}},
+		 .returns = {{"hit", Table, true}}},
+		{.table = "physics", .name = "overlap_circle", .function = guarded<luaPhysicsOverlapCircle>,
+		 .description = "Entities whose bodies overlap a disc, sensors ignored, in a fixed order.",
+		 .params = {{"x", Number}, {"y", Number}, {"radius", Number}, {"mask", Integer, true}},
+		 .returns = {{"entity_ids", Table}}},
+		{.table = "physics", .name = "overlap_box", .function = guarded<luaPhysicsOverlapBox>,
+		 .description = "Entities whose bodies overlap a box (half sizes, rotation in radians).",
+		 .params = {{"x", Number}, {"y", Number}, {"half_width", Number}, {"half_height", Number},
+					{"rotation", Number}, {"mask", Integer, true}},
+		 .returns = {{"entity_ids", Table}}},
+		{.table = "physics", .name = "overlap_sphere", .function = guarded<luaPhysicsOverlapSphere>,
+		 .description = "Entities whose bodies overlap a sphere.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number}, {"mask", Integer, true}},
+		 .returns = {{"entity_ids", Table}}},
+		{.table = "physics", .name = "set_joint_motor", .function = guarded<luaPhysicsSetJointMotor>,
+		 .description = "Drive the hinge or slider joint of the entity at a speed (radians or units per second); "
+						"enabled false stops the motor.",
+		 .params = {entityId, {"speed", Number}, {"enabled", Boolean, true}}},
+		{.table = "physics", .name = "get_joint_position", .function = guarded<luaPhysicsGetJointPosition>,
+		 .description = "Angle of the entity's hinge joint (radians) or position of its slider; 0 otherwise.",
+		 .params = {entityId}, .returns = {{"position", Number}}},
+		{.table = "physics", .name = "get_joint_load", .function = guarded<luaPhysicsGetJointLoad>,
+		 .description = "Load the entity's joint held in the last physics step, as its break force and torque measure "
+						"it; zeros without a joint.",
+		 .params = {entityId}, .returns = {{"force", Number}, {"torque", Number}}},
+		{.table = "physics", .name = "add_joint", .function = guarded<luaPhysicsAddJoint>,
+		 .description = "Join the entity's body to another body (nil: the world) in Play: kind `fixed`, `distance`, "
+						"`hinge` or `slider`, anchored at (x, y, z) in the entity's frame, breaking beyond the force "
+						"and the torque given (0: never); it replaces the entity's joint and is built at the next step.",
+		 .params = {entityId,
+					{"other_id", Entity, true},
+					{"kind", String},
+					{"x", Number},
+					{"y", Number},
+					{"z", Number},
+					{"break_force", Number, true},
+					{"break_torque", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "get_angular_velocity", .function = guarded<luaPhysicsGetAngularVelocity>,
+		 .description = "Angular velocity of the body, radians per second around the world axes (only wz for a 2D "
+						"body); zeros without a body.",
+		 .params = {entityId}, .returns = {{"wx", Number}, {"wy", Number}, {"wz", Number}}},
+		{.table = "physics", .name = "set_angular_velocity", .function = guarded<luaPhysicsSetAngularVelocity>,
+		 .description = "Set the angular velocity of the body, radians per second around the world axes; a 2D body "
+						"takes wz only.",
+		 .params = {entityId, {"wx", Number}, {"wy", Number}, {"wz", Number}}},
+		{.table = "physics", .name = "add_force", .function = guarded<luaPhysicsAddForce>,
+		 .description = "Push the body with a force (newtons) over the next step, at its centre of mass or at a part; "
+						"call it in `on_tick` for a steady thrust; fz for a 3D body.",
+		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number, true}}},
+		{.table = "physics", .name = "add_force_at", .function = guarded<luaPhysicsAddForceAt>,
+		 .description = "Push a 2D body with a force applied at a world point (px, py): off the centre, it turns.",
+		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"px", Number}, {"py", Number}}},
+		{.table = "physics", .name = "add_force_at_3d", .function = guarded<luaPhysicsAddForceAt3d>,
+		 .description = "Push a 3D body with a force applied at a world point.",
+		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number}, {"px", Number}, {"py", Number},
+					{"pz", Number}}},
+		{.table = "physics", .name = "add_torque", .function = guarded<luaPhysicsAddTorque>,
+		 .description = "Turn a 2D body with a torque (newton metres) over the next step.",
+		 .params = {entityId, {"torque", Number}}},
+		{.table = "physics", .name = "add_torque_3d", .function = guarded<luaPhysicsAddTorque3d>,
+		 .description = "Turn a 3D body with a torque around each axis over the next step.",
+		 .params = {entityId, {"tx", Number}, {"ty", Number}, {"tz", Number}}},
+		{.table = "physics", .name = "attach", .function = guarded<luaPhysicsAttach>,
+		 .description = "Merge the entity's collider into the body of its nearest ancestor with a body (one rigid "
+						"assembly); false without one.",
+		 .params = {entityId}, .returns = {{"attached", Boolean}}},
+		{.table = "physics", .name = "detach", .function = guarded<luaPhysicsDetach>,
+		 .description = "Take a part out of its assembly: it flies on with a body of its own.", .params = {entityId}},
+		{.table = "physics", .name = "get_assembly", .function = guarded<luaPhysicsGetAssembly>,
+		 .description = "Entity whose body carries the part, nil when the entity is not a merged part.",
+		 .params = {entityId}, .returns = {{"root_id", Entity, true}}},
+		{.table = "physics", .name = "get_mass", .function = guarded<luaPhysicsGetMass>,
+		 .description = "Mass of the body the entity moves (its whole assembly for a part), 0 when static.",
+		 .params = {entityId}, .returns = {{"mass", Number}}},
+		{.table = "physics", .name = "get_center_of_mass", .function = guarded<luaPhysicsGetCenterOfMass>,
+		 .description = "Centre of mass of the body the entity moves, in the world; z for a 3D body.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number, true}}},
+	};
+	// clang-format on
+	ioBindings.insert(ioBindings.end(), std::make_move_iterator(bindings.begin()),
+					  std::make_move_iterator(bindings.end()));
+}
+OWL_DIAG_POP
+
+}// namespace owl::script

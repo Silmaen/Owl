@@ -17,6 +17,10 @@
 #include <cstdint>
 #include <utility>
 
+namespace owl::input {
+class Input;
+}// namespace owl::input
+
 namespace owl::renderer {
 /**
  * @brief
@@ -177,9 +181,10 @@ public:
 	 *  Check whether a button looks around: the right one held without Alt nor Ctrl while the mouse look is on, or the
 	 *  left one when the left drag looks. W A S D (Z Q S D on an AZERTY keyboard) then fly the camera, Q and E move it
 	 *  down and up, the wheel sets the speed.
+	 * @param[in] iInput The input the camera reads.
 	 * @return True while flying.
 	 */
-	[[nodiscard]] auto isFlying() const -> bool;
+	[[nodiscard]] auto isFlying(const input::Input& iInput) const -> bool;
 
 	/**
 	 * @brief
@@ -199,8 +204,9 @@ public:
 	 * @brief
 	 *  Update the camera (Need input setup).
 	 * @param[in] iTimeStep The timestamp.
+	 * @param[in] iInput The input the camera reads.
 	 */
-	void onUpdate(const core::Timestep& iTimeStep);
+	void onUpdate(const core::Timestep& iTimeStep, const input::Input& iInput);
 
 	/**
 	 * @brief
@@ -361,8 +367,9 @@ private:
 	 * @brief
 	 *  Move the eye and its reference point with the fly keys (perspective only); Shift goes three times faster.
 	 * @param[in] iSeconds Duration of the frame.
+	 * @param[in] iInput The input the camera reads.
 	 */
-	void fly(float iSeconds);
+	void fly(float iSeconds, const input::Input& iInput);
 
 	/**
 	 * @brief
@@ -440,5 +447,7 @@ private:
 
 	/// Viewport size.
 	math::vec2ui m_viewportSize = {1280, 720};
+	/// Whether the last `onUpdate` was flying: the wheel then sets the fly speed.
+	bool m_flying = false;
 };
 }// namespace owl::renderer

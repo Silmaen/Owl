@@ -7,12 +7,13 @@
  */
 
 #include "SceneSettingsCommands.h"
+#include "AppContext.h"
 
 #include <scene/Entity.h>
 #include <scene/component/Hierarchy.h>
 #include <scene/component/Transform.h>
 #include <scene/component/WorldPosition.h>
-#include <sound/SoundCommand.h>
+#include <sound/SoundSystem.h>
 
 #include <bit>
 #include <cstddef>
@@ -145,13 +146,13 @@ SetMixCommand::~SetMixCommand() = default;
 
 void SetMixCommand::undo(scene::Scene& ioScene) {
 	ioScene.getMixSettings() = m_before;
-	if (auto* mixer = sound::SoundCommand::getMixer(); mixer != nullptr)
+	if (auto* mixer = appSound().getMixer(); mixer != nullptr)
 		mixer->setMix(m_before);
 }
 
 void SetMixCommand::redo(scene::Scene& ioScene) {
 	ioScene.getMixSettings() = m_after;
-	if (auto* mixer = sound::SoundCommand::getMixer(); mixer != nullptr)
+	if (auto* mixer = appSound().getMixer(); mixer != nullptr)
 		mixer->setMix(m_after);
 }
 
@@ -237,7 +238,7 @@ void SetWorldOriginCommand::undo(scene::Scene& ioScene) {
 
 void SetWorldOriginCommand::redo(scene::Scene& ioScene) {
 	m_roots.clear();
-	for (const auto view = ioScene.registry.view<scene::component::Transform, scene::component::Hierarchy>(
+	for (const auto view = ioScene.view<scene::component::Transform, scene::component::Hierarchy>(
 				 entt::exclude<scene::component::WorldPosition>);
 		 const auto handle: view) {
 		if (view.get<scene::component::Hierarchy>(handle).parentId != core::UUID{0})

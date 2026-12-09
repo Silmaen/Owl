@@ -22,6 +22,10 @@
 #include <span>
 #include <vector>
 
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::renderer::utils {
 
 /**
@@ -106,8 +110,9 @@ public:
 	/**
 	 * @brief
 	 *  Create the compute shader (with a GPU backend) and the fixed buffers.
+	 * @param[in,out] ioDevice The device the pass runs on (kept until `shutdown`).
 	 */
-	OWL_API void init();
+	OWL_API void init(gpu::RenderDevice& ioDevice);
 
 	/**
 	 * @brief
@@ -240,6 +245,8 @@ private:
 	std::vector<DrawCommand> m_commandHost;
 	/// True once `init()` ran.
 	bool m_ready = false;
+	/// The device the pass runs on.
+	gpu::RenderDevice* mp_device = nullptr;
 };
 
 }// namespace owl::renderer::utils

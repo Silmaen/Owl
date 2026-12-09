@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "input/Input.h"
+#include "input/InputDevice.h"
 
 #include <cstddef>
 #include <string>
@@ -19,7 +19,7 @@ namespace owl::input::glfw {
  * @brief
  *  Specialization class for inputs using glfw.
  */
-class OWL_API Input final : public input::Input {
+class OWL_API Input final : public InputDevice {
 public:
 	Input(const Input&) = delete;
 
@@ -29,7 +29,12 @@ public:
 
 	auto operator=(Input&&) -> Input& = delete;
 
-	Input() = default;
+	/**
+	 * @brief
+	 *  Poll a GLFW window.
+	 * @param[in] iWindow The `GLFWwindow*` to poll (null polls nothing).
+	 */
+	explicit Input(void* iWindow);
 
 	~Input() override = default;
 
@@ -86,6 +91,10 @@ public:
 	 * @return True if GLFW accepted them (GLFW must be initialised: a window exists).
 	 */
 	auto addGamepadMappings_impl(std::string_view iMappings) -> bool override;
+
+private:
+	/// The polled window (`GLFWwindow*`).
+	void* mp_window = nullptr;
 };
 
 }// namespace owl::input::glfw

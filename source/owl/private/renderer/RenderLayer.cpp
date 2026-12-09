@@ -8,6 +8,7 @@
 #include "owlpch.h"
 
 #include "renderer/RenderLayer.h"
+#include "renderer/Renderer.h"
 
 namespace owl::renderer {
 

@@ -10,7 +10,7 @@
 #include "data/dialogue/Dialogue.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "platform/AtomicFile.h"
@@ -33,24 +33,24 @@ namespace {
 constexpr std::array<core::MigrationStep, 0> g_dialogueMigrations{};
 constexpr core::DocumentFormat g_dialogueFormat{.name = "Dialogue", .migrations = g_dialogueMigrations};
 
-void emitText(YAML::Emitter& ioOut, const std::string_view iName, const DialogueText& iText) {
+void emitText(core::YamlEmitter& ioOut, const std::string_view iName, const DialogueText& iText) {
 	if (iText.text.empty() && iText.key.empty())
 		return;
-	ioOut << YAML::Key << std::string{iName} << YAML::Value << YAML::Flow << YAML::BeginMap;
+	ioOut << core::yaml::Key << std::string{iName} << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
 	if (!iText.text.empty())
-		ioOut << YAML::Key << "text" << YAML::Value << iText.text;
+		ioOut << core::yaml::Key << "text" << core::yaml::Value << iText.text;
 	if (!iText.key.empty())
-		ioOut << YAML::Key << "key" << YAML::Value << iText.key;
-	ioOut << YAML::EndMap;
+		ioOut << core::yaml::Key << "key" << core::yaml::Value << iText.key;
+	ioOut << core::yaml::EndMap;
 }
 
-auto readText(const YAML::Node& iNode) -> DialogueText {
-	if (!iNode || !iNode.IsMap())
+auto readText(const core::YamlNode& iNode) -> DialogueText {
+	if (!iNode || !iNode.isMap())
 		return {};
 	return {.text = iNode["text"].as<std::string>(""), .key = iNode["key"].as<std::string>("")};
 }
 
-auto readId(const YAML::Node& iNode) -> core::UUID { return core::UUID{iNode.as<uint64_t>(0)}; }
+auto readId(const core::YamlNode& iNode) -> core::UUID { return core::UUID{iNode.as<uint64_t>(0)}; }
 
 // The nodes a node leads to, null ids left out.
 auto successorsOf(const DialogueNode& iNode) -> std::vector<core::UUID> {
@@ -96,73 +96,74 @@ auto Dialogue::makeDefault() -> Dialogue {
 }
 
 auto Dialogue::serializeToString() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Dialogue" << YAML::Value << "";
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "Dialogue" << core::yaml::Value << "";
 	core::emitFormatVersion(out, g_dialogueFormat);
-	out << YAML::Key << "nodes" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "nodes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& node: nodes) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(node.id);
-		out << YAML::Key << "kind" << YAML::Value << std::string{getNodeKindName(node.kind)};
-		out << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << node.position.x()
-			<< node.position.y() << YAML::EndSeq;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(node.id);
+		out << core::yaml::Key << "kind" << core::yaml::Value << std::string{getNodeKindName(node.kind)};
+		out << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			<< node.position.x() << node.position.y() << core::yaml::EndSeq;
 		if (hasSpeech(node.kind)) {
 			emitText(out, "speaker", node.speaker);
 			emitText(out, "text", node.text);
 			if (!node.sound.empty())
-				out << YAML::Key << "sound" << YAML::Value << data::assets::toAssetReference(node.sound);
+				out << core::yaml::Key << "sound" << core::yaml::Value << data::assets::toAssetReference(node.sound);
 		}
 		if (!node.function.empty())
-			out << YAML::Key << "function" << YAML::Value << node.function;
+			out << core::yaml::Key << "function" << core::yaml::Value << node.function;
 		if (node.kind == NodeKind::Choice) {
-			out << YAML::Key << "options" << YAML::Value << YAML::BeginSeq;
+			out << core::yaml::Key << "options" << core::yaml::Value << core::yaml::BeginSeq;
 			for (const auto& option: node.options) {
-				out << YAML::BeginMap;
+				out << core::yaml::BeginMap;
 				emitText(out, "text", option.text);
 				if (!option.condition.empty())
-					out << YAML::Key << "condition" << YAML::Value << option.condition;
-				out << YAML::Key << "next" << YAML::Value << static_cast<uint64_t>(option.next);
-				out << YAML::EndMap;
+					out << core::yaml::Key << "condition" << core::yaml::Value << option.condition;
+				out << core::yaml::Key << "next" << core::yaml::Value << static_cast<uint64_t>(option.next);
+				out << core::yaml::EndMap;
 			}
-			out << YAML::EndSeq;
+			out << core::yaml::EndSeq;
 		}
 		if (node.next != core::UUID{0})
-			out << YAML::Key << "next" << YAML::Value << static_cast<uint64_t>(node.next);
+			out << core::yaml::Key << "next" << core::yaml::Value << static_cast<uint64_t>(node.next);
 		if (node.nextFalse != core::UUID{0})
-			out << YAML::Key << "nextFalse" << YAML::Value << static_cast<uint64_t>(node.nextFalse);
-		out << YAML::EndMap;
+			out << core::yaml::Key << "nextFalse" << core::yaml::Value << static_cast<uint64_t>(node.nextFalse);
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
+	out << core::yaml::EndSeq;
 	if (!routes.empty()) {
-		out << YAML::Key << "routes" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "routes" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& route: routes) {
-			out << YAML::Flow << YAML::BeginMap;
-			out << YAML::Key << "node" << YAML::Value << static_cast<uint64_t>(route.node);
-			out << YAML::Key << "output" << YAML::Value << route.output;
-			out << YAML::Key << "points" << YAML::Value << YAML::BeginSeq;
+			out << core::yaml::Flow << core::yaml::BeginMap;
+			out << core::yaml::Key << "node" << core::yaml::Value << static_cast<uint64_t>(route.node);
+			out << core::yaml::Key << "output" << core::yaml::Value << route.output;
+			out << core::yaml::Key << "points" << core::yaml::Value << core::yaml::BeginSeq;
 			for (const auto& point: route.points)
-				out << YAML::Flow << YAML::BeginSeq << point.x() << point.y() << YAML::EndSeq;
-			out << YAML::EndSeq;
+				out << core::yaml::Flow << core::yaml::BeginSeq << point.x() << point.y() << core::yaml::EndSeq;
+			out << core::yaml::EndSeq;
 			if (!route.color.empty())
-				out << YAML::Key << "color" << YAML::Value << route.color;
-			out << YAML::EndMap;
+				out << core::yaml::Key << "color" << core::yaml::Value << route.color;
+			out << core::yaml::EndMap;
 		}
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;
-	return std::string{out.c_str()};
+	out << core::yaml::EndMap;
+	return std::string{out.str()};
 }
 
 auto Dialogue::deserializeFromString(const std::string_view iYaml) -> std::optional<Dialogue> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Dialogue: Failed to parse YAML: {}.", e.what())
 		return std::nullopt;
 	}
-	if (!root || !root.IsMap() || !root["Dialogue"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["Dialogue"]) {
 		OWL_CORE_WARN("Dialogue: Document is not a dialogue.")
 		return std::nullopt;
 	}
@@ -172,7 +173,7 @@ auto Dialogue::deserializeFromString(const std::string_view iYaml) -> std::optio
 	}
 	try {
 		Dialogue dialogue;
-		for (const auto& item: root["nodes"]) {
+		for (const auto item: root["nodes"]) {
 			DialogueNode node;
 			node.id = readId(item["id"]);
 			if (node.id == core::UUID{0} || dialogue.findNode(node.id) != nullptr) {
@@ -181,13 +182,13 @@ auto Dialogue::deserializeFromString(const std::string_view iYaml) -> std::optio
 			}
 			if (const auto kind = parseNodeKind(item["kind"].as<std::string>("Line")); kind.has_value())
 				node.kind = *kind;
-			if (const auto& position = item["position"]; position && position.IsSequence() && position.size() == 2)
+			if (const auto& position = item["position"]; position && position.isSequence() && position.size() == 2)
 				node.position = {position[0].as<float>(0.f), position[1].as<float>(0.f)};
 			node.speaker = readText(item["speaker"]);
 			node.text = readText(item["text"]);
 			node.sound = data::assets::toAssetPath(item["sound"].as<std::string>(""));
 			node.function = item["function"].as<std::string>("");
-			for (const auto& option: item["options"])
+			for (const auto option: item["options"])
 				node.options.push_back({.text = readText(option["text"]),
 										.condition = option["condition"].as<std::string>(""),
 										.next = readId(option["next"])});
@@ -195,20 +196,20 @@ auto Dialogue::deserializeFromString(const std::string_view iYaml) -> std::optio
 			node.nextFalse = readId(item["nextFalse"]);
 			dialogue.nodes.push_back(std::move(node));
 		}
-		for (const auto& item: root["routes"]) {
+		for (const auto item: root["routes"]) {
 			DialogueRoute route{.node = readId(item["node"]), .output = item["output"].as<uint32_t>(0), .points = {}};
 			const auto* node = dialogue.findNode(route.node);
 			if (node == nullptr || route.output >= getOutputCount(*node) ||
 				dialogue.findRoute(route.node, route.output) != nullptr)
 				continue;
-			for (const auto& point: item["points"])
-				if (point.IsSequence() && point.size() == 2)
+			for (const auto point: item["points"])
+				if (point.isSequence() && point.size() == 2)
 					route.points.emplace_back(point[0].as<float>(0.f), point[1].as<float>(0.f));
 			route.color = item["color"].as<std::string>("");
 			dialogue.routes.push_back(std::move(route));
 		}
 		return dialogue;
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Dialogue: Invalid value: {}.", e.what())
 		return std::nullopt;
 	}

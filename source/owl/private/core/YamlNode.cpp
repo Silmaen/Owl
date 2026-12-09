@@ -7,7 +7,9 @@
  */
 #include "owlpch.h"
 
+#include "core/YamlEmitter.h"
 #include "core/YamlNode.h"
+#include "core/YamlTree.h"
 
 #include <algorithm>
 #include <array>
@@ -16,7 +18,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <fstream>
 #include <functional>
+#include <iterator>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -119,7 +124,7 @@ auto throwingCallbacks() -> const ryml::Callbacks& {
 	return callbacks;
 }
 
-// yaml-cpp accepts the lower, upper and capitalised forms of each name.
+// The lower, upper and capitalised forms of each name are accepted.
 auto matchesName(const std::string_view iText, const std::string_view iLower) noexcept -> bool {
 	if (iText.size() != iLower.size())
 		return false;
@@ -196,6 +201,8 @@ auto readFloating(std::string_view iText, T& oValue) noexcept -> bool {
 
 }// namespace
 
+auto getYamlCallbacks() -> const ryml::Callbacks& { return throwingCallbacks(); }
+
 YamlError::~YamlError() = default;
 
 namespace detail {
@@ -228,7 +235,18 @@ auto readDouble(const std::string_view iText, double& oValue) noexcept -> bool {
 
 }// namespace detail
 
+static_assert(std::is_same_v<YamlId, ryml::id_type> && g_YamlNone == ryml::NONE);
+
 auto YamlNode::Iterator::operator*() const noexcept -> YamlNode { return {mp_tree, m_id}; }
+
+auto YamlNode::Iterator::operator++() noexcept -> Iterator& {
+	m_id = mp_tree->next_sibling(m_id);
+	return *this;
+}
+
+auto YamlNode::isMap() const noexcept -> bool { return isDefined() && mp_tree->is_map(m_id); }
+
+auto YamlNode::isSequence() const noexcept -> bool { return isDefined() && mp_tree->is_seq(m_id); }
 
 auto YamlNode::isScalar() const noexcept -> bool {
 	return isDefined() && mp_tree->has_val(m_id) && !mp_tree->val_is_null(m_id);
@@ -238,6 +256,10 @@ auto YamlNode::isNull() const noexcept -> bool {
 	if (!isDefined() || mp_tree->is_container(m_id))
 		return false;
 	return !mp_tree->has_val(m_id) || mp_tree->val_is_null(m_id);
+}
+
+auto YamlNode::isQuoted() const noexcept -> bool {
+	return isDefined() && mp_tree->has_val(m_id) && mp_tree->is_val_quoted(m_id);
 }
 
 auto YamlNode::size() const noexcept -> size_t {
@@ -347,8 +369,24 @@ auto YamlNode::begin() const noexcept -> Iterator {
 	return {mp_tree, mp_tree->first_child(m_id)};
 }
 
+YamlDocument::YamlDocument() : mp_tree{mkUniq<ryml::Tree>(throwingCallbacks())}, m_root{mp_tree->root_id()} {
+	mp_tree->reserve(16);
+}
+
+YamlDocument::~YamlDocument() = default;
+
+auto YamlDocument::getEditableRoot() -> YamlRef { return {mp_tree.get(), m_root}; }
+
+auto YamlDocument::fromFile(const std::filesystem::path& iPath) -> uniq<YamlDocument> {
+	std::ifstream stream{iPath, std::ios::binary};
+	if (!stream)
+		throw YamlError(std::format("YAML: Cannot read '{}'.", iPath.string()));
+	const std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+	return mkUniq<YamlDocument>(text, iPath.string());
+}
+
 YamlDocument::YamlDocument(const std::string_view iYaml, const std::string_view iSourceName)
-	: m_tree{throwingCallbacks()} {
+	: mp_tree{mkUniq<ryml::Tree>(throwingCallbacks())} {
 	if (isBinaryYaml(iYaml)) {
 		loadBinary(iYaml, iSourceName);
 		return;
@@ -356,12 +394,12 @@ YamlDocument::YamlDocument(const std::string_view iYaml, const std::string_view 
 	const ryml::csubstr text{iYaml.data(), iYaml.size()};
 	ryml::EventHandlerTree handler{throwingCallbacks()};
 	ryml::Parser parser{&handler};
-	ryml::parse_in_arena(&parser, ryml::csubstr{iSourceName.data(), iSourceName.size()}, text, &m_tree);
+	ryml::parse_in_arena(&parser, ryml::csubstr{iSourceName.data(), iSourceName.size()}, text, mp_tree.get());
 	if (iYaml.find('*') != std::string_view::npos)
-		m_tree.resolve();
-	m_root = m_tree.root_id();
-	if (m_tree.is_stream(m_root))
-		m_root = m_tree.first_child(m_root);
+		mp_tree->resolve();
+	m_root = mp_tree->root_id();
+	if (mp_tree->is_stream(m_root))
+		m_root = mp_tree->first_child(m_root);
 }
 
 auto isBinaryYaml(const std::string_view iText) noexcept -> bool { return iText.starts_with(g_BinaryYamlMagic); }
@@ -385,30 +423,30 @@ auto YamlDocument::toBinary() const -> std::string {
 		const auto id = pending.back();
 		pending.pop_back();
 		uint8_t flags = 0;
-		const bool hasKey = m_tree.has_key(id);
-		const bool hasVal = m_tree.has_val(id);
-		const bool null = hasVal && m_tree.val_is_null(id);
+		const bool hasKey = mp_tree->has_key(id);
+		const bool hasVal = mp_tree->has_val(id);
+		const bool null = hasVal && mp_tree->val_is_null(id);
 		if (hasKey)
 			flags |= static_cast<uint8_t>(BinaryNode::Key);
 		if (hasVal)
 			flags |= static_cast<uint8_t>(BinaryNode::Val);
-		if (m_tree.is_map(id))
+		if (mp_tree->is_map(id))
 			flags |= static_cast<uint8_t>(BinaryNode::Map);
-		if (m_tree.is_seq(id))
+		if (mp_tree->is_seq(id))
 			flags |= static_cast<uint8_t>(BinaryNode::Seq);
 		if (null)
 			flags |= static_cast<uint8_t>(BinaryNode::Null);
-		if (hasVal && m_tree.is_val_quoted(id))
+		if (hasVal && mp_tree->is_val_quoted(id))
 			flags |= static_cast<uint8_t>(BinaryNode::Quoted);
 		nodes.push_back(static_cast<char>(flags));
 		if (hasKey)
-			appendU32(nodes, intern(m_tree.key(id)));
+			appendU32(nodes, intern(mp_tree->key(id)));
 		if (hasVal && !null)
-			appendU32(nodes, intern(m_tree.val(id)));
-		if (m_tree.is_container(id)) {
-			appendU32(nodes, static_cast<uint32_t>(m_tree.num_children(id)));
+			appendU32(nodes, intern(mp_tree->val(id)));
+		if (mp_tree->is_container(id)) {
+			appendU32(nodes, static_cast<uint32_t>(mp_tree->num_children(id)));
 			const auto first = pending.size();
-			for (auto child = m_tree.first_child(id); child != ryml::NONE; child = m_tree.next_sibling(child))
+			for (auto child = mp_tree->first_child(id); child != ryml::NONE; child = mp_tree->next_sibling(child))
 				pending.push_back(child);
 			std::reverse(pending.begin() + static_cast<std::ptrdiff_t>(first), pending.end());
 		}
@@ -488,9 +526,9 @@ void YamlDocument::loadBinary(const std::string_view iBytes, const std::string_v
 	for (const auto& [offset, length]: ranges)
 		if (offset > blobSize || length > blobSize - offset)
 			reader.fail("inconsistent");
-	m_tree.reserve(static_cast<ryml::id_type>(nodeCount) + 1);
-	m_tree.reserve_arena(blobSize);
-	const auto arena = m_tree.copy_to_arena(ryml::csubstr{blob.data(), blob.size()});
+	mp_tree->reserve(static_cast<ryml::id_type>(nodeCount) + 1);
+	mp_tree->reserve_arena(blobSize);
+	const auto arena = mp_tree->copy_to_arena(ryml::csubstr{blob.data(), blob.size()});
 	const std::function<ryml::csubstr(uint32_t)> text = [&reader, &ranges,
 														 &arena](const uint32_t iIndex) -> ryml::csubstr {
 		if (iIndex >= ranges.size())
@@ -501,8 +539,8 @@ void YamlDocument::loadBinary(const std::string_view iBytes, const std::string_v
 	// Containers being filled, with the number of children still to read.
 	BinaryParents parents;
 	for (uint32_t index = 0; index < nodeCount; ++index)
-		appendBinaryNode(m_tree, reader, parents, nodeCount, index, text);
-	m_root = nodeCount == 0 ? ryml::NONE : m_tree.root_id();
+		appendBinaryNode(*mp_tree, reader, parents, nodeCount, index, text);
+	m_root = nodeCount == 0 ? ryml::NONE : mp_tree->root_id();
 }
 
 }// namespace owl::core

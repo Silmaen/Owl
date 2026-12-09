@@ -20,44 +20,46 @@ void readInto(const core::YamlNode& iNode, const char* iKey, T& oValue) {
 		oValue = value.as<T>();
 }
 
-void writePostProcess(YAML::Emitter& iOut, const renderer::PostProcessSettings& iSettings) {
-	iOut << YAML::Key << "postProcess" << YAML::Value << YAML::BeginMap;
-	iOut << YAML::Key << "ev100" << YAML::Value << iSettings.ev100;
-	iOut << YAML::Key << "autoExposure" << YAML::Value << iSettings.autoExposure;
-	iOut << YAML::Key << "autoExposureMin" << YAML::Value << iSettings.autoExposureMin;
-	iOut << YAML::Key << "autoExposureMax" << YAML::Value << iSettings.autoExposureMax;
-	iOut << YAML::Key << "autoExposureSpeed" << YAML::Value << iSettings.autoExposureSpeed;
-	iOut << YAML::Key << "exposure" << YAML::Value << iSettings.exposure;
-	iOut << YAML::Key << "bloom" << YAML::Value << iSettings.bloom;
-	iOut << YAML::Key << "bloomThreshold" << YAML::Value << iSettings.bloomThreshold;
-	iOut << YAML::Key << "bloomKnee" << YAML::Value << iSettings.bloomKnee;
-	iOut << YAML::Key << "bloomIntensity" << YAML::Value << iSettings.bloomIntensity;
-	iOut << YAML::Key << "bloomScatter" << YAML::Value << iSettings.bloomScatter;
-	iOut << YAML::Key << "vignette" << YAML::Value << iSettings.vignette;
-	iOut << YAML::Key << "vignetteIntensity" << YAML::Value << iSettings.vignetteIntensity;
-	iOut << YAML::Key << "vignetteSmoothness" << YAML::Value << iSettings.vignetteSmoothness;
-	iOut << YAML::Key << "vignetteColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << iSettings.vignetteColor.x()
-		 << iSettings.vignetteColor.y() << iSettings.vignetteColor.z() << YAML::EndSeq;
-	iOut << YAML::Key << "lut" << YAML::Value << iSettings.lut;
-	iOut << YAML::Key << "lutContribution" << YAML::Value << iSettings.lutContribution;
-	iOut << YAML::Key << "chromaticAberration" << YAML::Value << iSettings.chromaticAberration;
-	iOut << YAML::Key << "chromaticAberrationIntensity" << YAML::Value << iSettings.chromaticAberrationIntensity;
-	iOut << YAML::Key << "filmGrain" << YAML::Value << iSettings.filmGrain;
-	iOut << YAML::Key << "filmGrainIntensity" << YAML::Value << iSettings.filmGrainIntensity;
-	iOut << YAML::Key << "filmGrainSize" << YAML::Value << iSettings.filmGrainSize;
-	iOut << YAML::Key << "depthOfField" << YAML::Value << iSettings.depthOfField;
-	iOut << YAML::Key << "focusDistance" << YAML::Value << iSettings.focusDistance;
-	iOut << YAML::Key << "focusRange" << YAML::Value << iSettings.focusRange;
-	iOut << YAML::Key << "bokehRadius" << YAML::Value << iSettings.bokehRadius;
-	iOut << YAML::Key << "motionBlur" << YAML::Value << iSettings.motionBlur;
-	iOut << YAML::Key << "motionBlurIntensity" << YAML::Value << iSettings.motionBlurIntensity;
-	iOut << YAML::Key << "lensFlare" << YAML::Value << iSettings.lensFlare;
-	iOut << YAML::Key << "lensFlareIntensity" << YAML::Value << iSettings.lensFlareIntensity;
-	iOut << YAML::Key << "lensFlareGhosts" << YAML::Value << iSettings.lensFlareGhosts;
-	iOut << YAML::Key << "lensFlareSpacing" << YAML::Value << iSettings.lensFlareSpacing;
-	iOut << YAML::Key << "lensFlareHalo" << YAML::Value << iSettings.lensFlareHalo;
-	iOut << YAML::Key << "lensFlareSize" << YAML::Value << iSettings.lensFlareSize;
-	iOut << YAML::EndMap;
+void writePostProcess(core::YamlEmitter& iOut, const renderer::PostProcessSettings& iSettings) {
+	iOut << core::yaml::Key << "postProcess" << core::yaml::Value << core::yaml::BeginMap;
+	iOut << core::yaml::Key << "ev100" << core::yaml::Value << iSettings.ev100;
+	iOut << core::yaml::Key << "autoExposure" << core::yaml::Value << iSettings.autoExposure;
+	iOut << core::yaml::Key << "autoExposureMin" << core::yaml::Value << iSettings.autoExposureMin;
+	iOut << core::yaml::Key << "autoExposureMax" << core::yaml::Value << iSettings.autoExposureMax;
+	iOut << core::yaml::Key << "autoExposureSpeed" << core::yaml::Value << iSettings.autoExposureSpeed;
+	iOut << core::yaml::Key << "exposure" << core::yaml::Value << iSettings.exposure;
+	iOut << core::yaml::Key << "bloom" << core::yaml::Value << iSettings.bloom;
+	iOut << core::yaml::Key << "bloomThreshold" << core::yaml::Value << iSettings.bloomThreshold;
+	iOut << core::yaml::Key << "bloomKnee" << core::yaml::Value << iSettings.bloomKnee;
+	iOut << core::yaml::Key << "bloomIntensity" << core::yaml::Value << iSettings.bloomIntensity;
+	iOut << core::yaml::Key << "bloomScatter" << core::yaml::Value << iSettings.bloomScatter;
+	iOut << core::yaml::Key << "vignette" << core::yaml::Value << iSettings.vignette;
+	iOut << core::yaml::Key << "vignetteIntensity" << core::yaml::Value << iSettings.vignetteIntensity;
+	iOut << core::yaml::Key << "vignetteSmoothness" << core::yaml::Value << iSettings.vignetteSmoothness;
+	iOut << core::yaml::Key << "vignetteColor" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+		 << iSettings.vignetteColor.x() << iSettings.vignetteColor.y() << iSettings.vignetteColor.z()
+		 << core::yaml::EndSeq;
+	iOut << core::yaml::Key << "lut" << core::yaml::Value << iSettings.lut;
+	iOut << core::yaml::Key << "lutContribution" << core::yaml::Value << iSettings.lutContribution;
+	iOut << core::yaml::Key << "chromaticAberration" << core::yaml::Value << iSettings.chromaticAberration;
+	iOut << core::yaml::Key << "chromaticAberrationIntensity" << core::yaml::Value
+		 << iSettings.chromaticAberrationIntensity;
+	iOut << core::yaml::Key << "filmGrain" << core::yaml::Value << iSettings.filmGrain;
+	iOut << core::yaml::Key << "filmGrainIntensity" << core::yaml::Value << iSettings.filmGrainIntensity;
+	iOut << core::yaml::Key << "filmGrainSize" << core::yaml::Value << iSettings.filmGrainSize;
+	iOut << core::yaml::Key << "depthOfField" << core::yaml::Value << iSettings.depthOfField;
+	iOut << core::yaml::Key << "focusDistance" << core::yaml::Value << iSettings.focusDistance;
+	iOut << core::yaml::Key << "focusRange" << core::yaml::Value << iSettings.focusRange;
+	iOut << core::yaml::Key << "bokehRadius" << core::yaml::Value << iSettings.bokehRadius;
+	iOut << core::yaml::Key << "motionBlur" << core::yaml::Value << iSettings.motionBlur;
+	iOut << core::yaml::Key << "motionBlurIntensity" << core::yaml::Value << iSettings.motionBlurIntensity;
+	iOut << core::yaml::Key << "lensFlare" << core::yaml::Value << iSettings.lensFlare;
+	iOut << core::yaml::Key << "lensFlareIntensity" << core::yaml::Value << iSettings.lensFlareIntensity;
+	iOut << core::yaml::Key << "lensFlareGhosts" << core::yaml::Value << iSettings.lensFlareGhosts;
+	iOut << core::yaml::Key << "lensFlareSpacing" << core::yaml::Value << iSettings.lensFlareSpacing;
+	iOut << core::yaml::Key << "lensFlareHalo" << core::yaml::Value << iSettings.lensFlareHalo;
+	iOut << core::yaml::Key << "lensFlareSize" << core::yaml::Value << iSettings.lensFlareSize;
+	iOut << core::yaml::EndMap;
 }
 
 auto readPostProcess(const core::YamlNode& iNode) -> renderer::PostProcessSettings {
@@ -105,27 +107,34 @@ auto readPostProcess(const core::YamlNode& iNode) -> renderer::PostProcessSettin
 }// namespace
 
 void Camera::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// CameraComponent
-	iOut.getImpl()->emitter << YAML::Key << "camera" << YAML::Value;
-	iOut.getImpl()->emitter << YAML::BeginMap;// Camera
-	iOut.getImpl()->emitter << YAML::Key << "projectionType" << YAML::Value
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// CameraComponent
+	iOut.getImpl()->emitter << core::yaml::Key << "camera" << core::yaml::Value;
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// Camera
+	iOut.getImpl()->emitter << core::yaml::Key << "projectionType" << core::yaml::Value
 							<< std::string(magic_enum::enum_name(camera.getProjectionType()));
-	iOut.getImpl()->emitter << YAML::Key << "toneMapping" << YAML::Value
+	iOut.getImpl()->emitter << core::yaml::Key << "toneMapping" << core::yaml::Value
 							<< std::string(magic_enum::enum_name(camera.getToneMapping()));
-	iOut.getImpl()->emitter << YAML::Key << "perspectiveFOV" << YAML::Value << camera.getPerspectiveVerticalFov();
-	iOut.getImpl()->emitter << YAML::Key << "perspectiveNear" << YAML::Value << camera.getPerspectiveNearClip();
-	iOut.getImpl()->emitter << YAML::Key << "perspectiveFar" << YAML::Value << camera.getPerspectiveFarClip();
-	iOut.getImpl()->emitter << YAML::Key << "orthographicSize" << YAML::Value << camera.getOrthographicSize();
-	iOut.getImpl()->emitter << YAML::Key << "orthographicNear" << YAML::Value << camera.getOrthographicNearClip();
-	iOut.getImpl()->emitter << YAML::Key << "orthographicFar" << YAML::Value << camera.getOrthographicFarClip();
+	iOut.getImpl()->emitter << core::yaml::Key << "perspectiveFOV" << core::yaml::Value
+							<< camera.getPerspectiveVerticalFov();
+	iOut.getImpl()->emitter << core::yaml::Key << "perspectiveNear" << core::yaml::Value
+							<< camera.getPerspectiveNearClip();
+	iOut.getImpl()->emitter << core::yaml::Key << "perspectiveFar" << core::yaml::Value
+							<< camera.getPerspectiveFarClip();
+	iOut.getImpl()->emitter << core::yaml::Key << "orthographicSize" << core::yaml::Value
+							<< camera.getOrthographicSize();
+	iOut.getImpl()->emitter << core::yaml::Key << "orthographicNear" << core::yaml::Value
+							<< camera.getOrthographicNearClip();
+	iOut.getImpl()->emitter << core::yaml::Key << "orthographicFar" << core::yaml::Value
+							<< camera.getOrthographicFarClip();
 	if (camera.getMaxAspectRatio() > 0.f)
-		iOut.getImpl()->emitter << YAML::Key << "maxAspectRatio" << YAML::Value << camera.getMaxAspectRatio();
+		iOut.getImpl()->emitter << core::yaml::Key << "maxAspectRatio" << core::yaml::Value
+								<< camera.getMaxAspectRatio();
 	writePostProcess(iOut.getImpl()->emitter, camera.getPostProcess());
-	iOut.getImpl()->emitter << YAML::EndMap;// Camera
-	iOut.getImpl()->emitter << YAML::Key << "primary" << YAML::Value << primary;
-	iOut.getImpl()->emitter << YAML::Key << "fixedAspectRatio" << YAML::Value << fixedAspectRatio;
-	iOut.getImpl()->emitter << YAML::EndMap;// Camera
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Camera
+	iOut.getImpl()->emitter << core::yaml::Key << "primary" << core::yaml::Value << primary;
+	iOut.getImpl()->emitter << core::yaml::Key << "fixedAspectRatio" << core::yaml::Value << fixedAspectRatio;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Camera
 }
 
 void Camera::deserialize(const core::Serializer& iNode) {

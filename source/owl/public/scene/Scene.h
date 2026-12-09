@@ -20,15 +20,8 @@
 #include "math/matrices.h"
 #include "math/matrixCreation.h"
 #include "math/vectors.h"
-#include "renderer/Camera.h"
 #include "renderer/ColorVision.h"
-#include "renderer/LensFlare.h"
-#include "renderer/Lighting2D.h"
-#include "renderer/LocalShadows.h"
-#include "renderer/RenderGraph.h"
 #include "renderer/RenderStack.h"
-#include "renderer/Renderer3D.h"
-#include "renderer/ShadowCascades.h"
 #include "scene/Accessibility.h"
 #include "scene/FloatingOriginSettings.h"
 #include "scene/NetworkHook.h"
@@ -63,6 +56,14 @@
  * @brief
  *  Namespace for the scene elements.
  */
+namespace owl::renderer {
+class Renderer;
+}// namespace owl::renderer
+
+namespace owl::sound {
+class SoundSystem;
+}// namespace owl::sound
+
 namespace owl::app {
 class EngineContext;
 }// namespace owl::app
@@ -78,8 +79,11 @@ class PhysicsWorld;
 }// namespace owl::physics
 
 namespace owl::renderer {
+class Camera;
 class MaterialLibrary;
 class MeshResource;
+struct Lighting2D;
+struct ReflectionProbeData;
 }// namespace owl::renderer
 
 namespace owl::renderer::gpu {
@@ -94,6 +98,9 @@ namespace owl::scene {
 
 class Entity;
 class HudTheme;
+namespace render {
+class SceneRenderer;
+}// namespace render
 class ScriptableEntity;
 namespace nav {
 class NavWorld;
@@ -432,16 +439,14 @@ public:
 	 *  Get the number of reflection probe captures the scene recorded since it was created.
 	 * @return The capture count.
 	 */
-	[[nodiscard]] auto getReflectionProbeCaptureCount() const -> uint64_t { return m_probeCaptureCount; }
+	[[nodiscard]] auto getReflectionProbeCaptureCount() const -> uint64_t;
 
 	/**
 	 * @brief
 	 *  Get the reflection probes the last frame gave `Renderer3D`, the most important first.
 	 * @return The probes.
 	 */
-	[[nodiscard]] auto getReflectionProbes() const -> std::span<const renderer::ReflectionProbeData> {
-		return m_probeData;
-	}
+	[[nodiscard]] auto getReflectionProbes() const -> std::span<const renderer::ReflectionProbeData>;
 
 	/**
 	 * @brief
@@ -594,16 +599,17 @@ public:
 	 *  Bind every `EntityLink` to its target before the first runtime frame.
 	 *
 	 * Called at `onStartRuntime` so the per-frame link-update loop starts with a warm cache. A link binds by
-	 * `linkedEntityId` first, then by `linkedEntityName` (one tag index for all the name lookups); a missing target
-	 * is reported once and the link ignored.
+	 * `linkedEntityId`; only a link that never had one binds by `linkedEntityName` (one tag index for all the name
+	 * lookups). A missing target, a deleted one included, is reported once and the link ignored.
 	 */
 	void resolveAllEntityLinks();
 
 	/**
 	 * @brief
-	 *  Bind one `EntityLink` to its target: by UUID, else by name (then its UUID is set).
+	 *  Bind one `EntityLink` to its target: by UUID, or by name for a link without one (then its UUID is set).
 	 *
-	 * A target found by UUID also refreshes `linkedEntityName`, so a renamed target keeps its link.
+	 * A target found by UUID also refreshes `linkedEntityName`, so a renamed target keeps its link; a deleted target
+	 * leaves the link unbound, never bound to another entity of the same name.
 	 * @param[in,out] ioLink The link to bind.
 	 * @return True when the target exists.
 	 */
@@ -619,14 +625,13 @@ public:
 
 	/**
 	 * @brief
-	 *  Point the `EntityLink`s and the `UiFocus` neighbours of some entities at new UUIDs (duplication, prefab
-	 *  instantiation).
-	 * @param[in] iEntities The entities whose links and neighbours are remapped.
+	 *  Point the entity references of some entities (every component field its `entityRefs()` lists) at new UUIDs
+	 *  (duplication, prefab instantiation).
+	 * @param[in] iEntities The entities whose references are remapped.
 	 * @param[in] iRemap Old target UUID to new target UUID; targets absent from it are kept.
 	 */
 	static void remapEntityLinks(const std::vector<Entity>& iEntities,
 								 const std::unordered_map<core::UUID, core::UUID>& iRemap);
-
 
 	/**
 	 * @brief
@@ -1014,8 +1019,42 @@ public:
 	 */
 	void rebuildHierarchyChildren();
 
-	/// Entities registry.
-	entt::registry registry;
+	/**
+	 * @brief
+	 *  View of the entities holding every given component.
+	 *
+	 * The ECS store itself stays inside the engine (`scene::RegistryAccess`, private): code outside it iterates
+	 * the entities through views and reaches one entity through `Entity`.
+	 * @tparam Components The components the entities hold.
+	 * @tparam Exclude The components the entities lack.
+	 * @param[in] iExclude The excluded components (`entt::exclude<...>`).
+	 * @return The EnTT view.
+	 */
+	template<typename... Components, typename... Exclude>
+	[[nodiscard]] auto view(const entt::exclude_t<Exclude...> iExclude = entt::exclude_t<Exclude...>{}) {
+		return m_registry.view<Components...>(iExclude);
+	}
+
+	/**
+	 * @brief
+	 *  Read-only view of the entities holding every given component.
+	 * @tparam Components The components the entities hold.
+	 * @tparam Exclude The components the entities lack.
+	 * @param[in] iExclude The excluded components (`entt::exclude<...>`).
+	 * @return The EnTT view.
+	 */
+	template<typename... Components, typename... Exclude>
+	[[nodiscard]] auto view(const entt::exclude_t<Exclude...> iExclude = entt::exclude_t<Exclude...>{}) const {
+		return m_registry.view<Components...>(iExclude);
+	}
+
+	/**
+	 * @brief
+	 *  Whether a handle names a living entity of this scene.
+	 * @param[in] iEntity The handle.
+	 * @return True when the entity exists.
+	 */
+	[[nodiscard]] auto isValid(const entt::entity iEntity) const -> bool { return m_registry.valid(iEntity); }
 	/**
 	 * @brief
 	 *  List the statuses.
@@ -1023,11 +1062,35 @@ public:
 	enum struct Status : uint8_t {
 		Editing,///< Editing.
 		Playing,///< Playing.
-		Victory,///< player won.
-		Death,///< Player loose.
+		Ended,///< Play ended with an outcome (`endPlay`): only the `Ended` systems run.
 	};
 	/// The scene status.
 	Status status = Status::Editing;
+
+	/**
+	 * @brief
+	 *  How a Play session ended, which the game or the runner interprets.
+	 */
+	struct PlayOutcome {
+		/// Name of the outcome the game reads (`"victory"`, `"death"` for the engine triggers).
+		std::string name;
+		/// Message the `owl.game_over` system draws, empty for none.
+		std::string message;
+	};
+
+	/**
+	 * @brief
+	 *  End the Play session with an outcome: the status becomes `Ended` until `onEndRuntime`.
+	 * @param[in] iOutcome The outcome.
+	 */
+	void endPlay(PlayOutcome iOutcome);
+
+	/**
+	 * @brief
+	 *  The outcome the Play session ended with.
+	 * @return The outcome, nothing before `endPlay`.
+	 */
+	[[nodiscard]] auto getPlayOutcome() const -> const std::optional<PlayOutcome>& { return m_playOutcome; }
 	/**
 	 * @brief
 	 *  Describes a pending teleport request (set by Teleport triggers).
@@ -1489,6 +1552,20 @@ public:
 
 	/**
 	 * @brief
+	 *  The sound of the engine context of the scene.
+	 * @return The sound, or nullptr without an engine context.
+	 */
+	[[nodiscard]] auto getSound() const -> sound::SoundSystem*;
+
+	/**
+	 * @brief
+	 *  The renderer of the engine context of the scene.
+	 * @return The renderer, or nullptr without an engine context.
+	 */
+	[[nodiscard]] auto getRenderer() const -> renderer::Renderer*;
+
+	/**
+	 * @brief
 	 *  Give the scene the engine context it uses (tests create their own); kept by `copy()`.
 	 * @param[in] iContext The context, or nullptr to run without transition overlay nor voxel meshes.
 	 */
@@ -1779,7 +1856,7 @@ public:
 	 *  The 2D lighting gathered by the last `applyLighting2D`.
 	 * @return The lights, occluders and ambient given to `Renderer2D`.
 	 */
-	[[nodiscard]] auto getLighting2D() const -> const renderer::Lighting2D& { return m_lighting2D; }
+	[[nodiscard]] auto getLighting2D() const -> const renderer::Lighting2D&;
 
 	/**
 	 * @brief
@@ -1787,22 +1864,15 @@ public:
 	 *  the editor then draws the layers in their stack order, like Play, instead of one 2D composite under the 3D ones.
 	 * @return True when such a layer exists.
 	 */
-	[[nodiscard]] static auto hasDepthTested2DLayer() -> bool;
+	[[nodiscard]] auto hasDepthTested2DLayer() const -> bool;
 
 private:
-	/// Per-frame state and draw steps of `render2D`, defined with it.
-	struct Render2DContext;
-
-	/// Candidates and passes of `recordReflectionProbePasses`, defined with it.
-	struct ProbePassRecorder;
-
 	/**
 	 * @brief
-	 *  Draw the 2D entities routed to the 2D layer being drawn: sprites, animated sprites, circles, texts and raycast
-	 *  plates, turned to the camera and sorted by their view distance in a layer of a 3D scene.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
+	 *  The renderer of the engine context, for the render paths (which return early without a context).
+	 * @return The renderer.
 	 */
-	void render2D(bool iEditorMode);
+	[[nodiscard]] auto rendering() const -> renderer::Renderer&;
 
 	/**
 	 * @brief
@@ -1818,8 +1888,12 @@ private:
 	 */
 	[[nodiscard]] auto getActionMap() const -> shared<const input::ActionMap>;
 
+	/// The ECS store: the entities and their components.
+	entt::registry m_registry;
 	/// Game state key-value store (progression data).
 	GameState m_gameState;
+	/// Outcome of the ended Play session (`endPlay`).
+	std::optional<PlayOutcome> m_playOutcome;
 	/// Scene-level enable/override of the project renderer stack (empty → all active with defaults).
 	renderer::EnabledRenderersConfig m_enabledRenderers;
 	/// Interpolation and solver settings of the scene's physics world.
@@ -1961,16 +2035,6 @@ private:
 	bool m_runtimeTimingsEnabled = false;
 	/// Phase timings of the last `onUpdateRuntime`.
 	RuntimeTimings m_lastRuntimeTimings;
-	/**
-	 * @brief
-	 *  Per-pass cache for `layerHasContent(name, iIsFirst=true)`. Populated
-	 *  lazily by the render-stack walk, dropped at the start of every update
-	 *  tick. Avoids the 7-view scan being
-	 *  repeated for every render frame of a stable scene.
-	 */
-	mutable std::unordered_map<std::string, bool> m_layerContentCacheFirst;
-	/// Per-pass cache for `layerHasContent(name, iIsFirst=false)`.
-	mutable std::unordered_map<std::string, bool> m_layerContentCacheNotFirst;
 	/**
 	 * @brief
 	 *  Cached world matrix of one entity, indexed by entity index in `m_worldNodes`.
@@ -2121,58 +2185,6 @@ private:
 
 	/**
 	 * @brief
-	 *  Draw the elements.
-	 */
-	void render();
-
-	/**
-	 * @brief
-	 *  Collect Sprite/AnimatedSprite entities and submit them to the raycast renderer.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
-	 */
-	void renderRaycastSprites(bool iEditorMode);
-
-	/**
-	 * @brief
-	 *  Collect `RaycastDoor` and `RaycastPushWall` entities accepted by the current
-	 *  raycast layer and submit them to `RendererRaycast::drawDynamicWalls`.
-	 *
-	 * Runs between the raycast layer's `onRender` (whose tilemap walls fill the per-column zBuffer with
-	 * the static tilemap depths) and `renderRaycastSprites` (which uses that
-	 * zBuffer for billboard occlusion), so a closed door correctly hides what
-	 * lies behind it from both walls and sprites.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
-	 */
-	void renderRaycastDynamicWalls(bool iEditorMode);
-
-	/**
-	 * @brief
-	 *  Build/cache the GPU resources for voxel worlds (meshes, textures, pipeline).
-	 *
-	 *  Called by `renderWithStack` before the first layer records a draw, so the editor and the runner share one
-	 *  path: the voxel pipeline is created against the bound render target and no GPU resource is created mid-pass.
-	 */
-	void prepareVoxelRenderData();
-
-	/**
-	 * @brief
-	 *  Upload the changed tilemap chunks of every visible tilemap entity (`RendererTilemap::prepareTilemap`).
-	 *
-	 *  Called by `renderWithStack` before the first layer records a draw, so no chunk upload splits a render pass.
-	 */
-	void prepareTilemapRenderData();
-
-	/**
-	 * @brief
-	 *  Resolve the mesh of every `MeshRenderer` through the engine context's mesh cache and upload its GPU mesh.
-	 *
-	 *  Called by `renderWithStack` before the first layer records a draw, so no mesh upload splits a render pass; a
-	 *  mesh whose file changed (hot reload) is fetched again.
-	 */
-	void prepareMeshRenderData();
-
-	/**
-	 * @brief
 	 *  Bring the spatial indexes up to date: the world box of every mesh and sprite entity, refiled only when its world
 	 *  matrix or its mesh changed; the entities gone are removed.
 	 */
@@ -2216,80 +2228,6 @@ private:
 
 	/**
 	 * @brief
-	 *  Draw every visible `MeshRenderer` entity accepted by the current mesh layer through `RendererMesh`.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
-	 */
-	void renderMeshes(bool iEditorMode);
-
-	/**
-	 * @brief
-	 *  Get the fraction of the screen height a mesh covers, seen from the camera of the last main pass.
-	 * @param[in] iMesh The mesh.
-	 * @param[in] iModel Its model matrix.
-	 * @return The screen size, for the level-of-detail pick.
-	 */
-	[[nodiscard]] auto getScreenSize(const renderer::MeshResource& iMesh, const math::mat4& iModel) const -> float;
-
-	/**
-	 * @brief
-	 *  Draw the particle emitters and the trails accepted by the current particle layer through `RendererParticles`.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
-	 */
-	void renderParticles(bool iEditorMode);
-
-	/**
-	 * @brief
-	 *  Draw the planets accepted by the current planet layer through `RendererPlanet`.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
-	 */
-	void renderPlanets(bool iEditorMode);
-
-	/**
-	 * @brief
-	 *  Update the terrain of every planet for the render camera (selection, background builds, uploads).
-	 *
-	 *  Called by `renderWithStack` before the first layer records a draw: the uploads would split a render pass.
-	 */
-	void preparePlanetRenderData();
-
-	/**
-	 * @brief
-	 *  Run the pending GPU simulation steps of the particle emitters and sort them for the render camera.
-	 *
-	 *  Called by `renderWithStack` before the first layer records a draw: the compute dispatches would split a render
-	 *  pass.
-	 */
-	void prepareParticleRenderData();
-
-	/**
-	 * @brief
-	 *  Gather the lights that flare for the render camera, the brightest first, into `m_flareSources`.
-	 * @return The number of sources.
-	 */
-	auto collectFlareSources() -> size_t;
-
-
-	/**
-	 * @brief
-	 *  Resolve the material of one slot of a mesh renderer: its `.owlmat` (or the file's own material), its overrides,
-	 *  then the component's texture and transparency.
-	 * @param[in,out] ioMeshRenderer The component, its mesh loaded.
-	 * @param[in] iSlot Index of the slot.
-	 * @param[in,out] ioLibrary The material library.
-	 */
-	void resolveMaterialSlot(component::MeshRenderer& ioMeshRenderer, size_t iSlot,
-							 renderer::MaterialLibrary& ioLibrary);
-
-	/**
-	 * @brief
-	 *  Draw every visible `VoxelWorld` entity accepted by the current voxel layer
-	 *  through `RendererVoxel`.
-	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
-	 */
-	void renderVoxelWorlds(bool iEditorMode);
-
-	/**
-	 * @brief
 	 *  Stream procedural voxel chunks in and out around a camera position.
 	 *
 	 * For each `VoxelWorld` with `proceduralTerrain`, generates missing chunks
@@ -2298,24 +2236,6 @@ private:
 	 * @param[in] iCameraWorldPos The camera position in world space.
 	 */
 	void updateVoxelStreaming(const math::vec3& iCameraWorldPos);
-
-	/**
-	 * @brief
-	 *  Draw the world-space overlays (voxel targeted-block highlight + aiming crosshair) through the active camera.
-	 *
-	 * Both the block wireframe and the crosshair are emitted as world-space lines
-	 * in a single `Renderer2D` scene that uses `iCamera` directly, so they project
-	 * exactly like the voxel world (no manual screen projection) and never mix a
-	 * second 2D camera into the frame.
-	 * @param[in] iCamera The active perspective camera.
-	 */
-	void renderOverlays(const renderer::Camera& iCamera);
-
-	/**
-	 * @brief
-	 *  Draw the active transient toast message as a screen-space overlay.
-	 */
-	void renderToast();
 
 	/**
 	 * @brief
@@ -2352,154 +2272,6 @@ private:
 	 *  or tileset path is mutated outside the component-add path (e.g. inspector text-edit).
 	 */
 	void invalidateTilemapAssets() { m_tilemapAssetsDirty = true; }
-
-	/**
-	 * @brief
-	 *  Orchestrate per-layer rendering using the engine's active `RenderStack`.
-	 *
-	 * Falls back to a single pass when the stack is empty. Centralises the
-	 * `Renderer2D::resetStats / beginScene / endScene` book-keeping.
-	 * @param[in] iCamera The camera used for the rendering passes.
-	 */
-	void renderWithStack(const renderer::Camera& iCamera);
-
-	/**
-	 * @brief
-	 *  Add one frame-graph pass per renderer-stack layer with content, each drawing into the scene colour.
-	 * @param[in,out] ioGraph The frame graph.
-	 * @param[in] iSceneColor The linear scene colour target.
-	 */
-	void recordWorldPasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor);
-
-	/**
-	 * @brief
-	 *  Hand the visible `Light` entities to `Renderer3D` and, when a directional light casts shadows, add one
-	 *  frame-graph pass per cascade drawing the opaque meshes and voxel worlds into its shadow map; the point and
-	 *  spot lights casting shadows get theirs from `recordLocalShadowPasses`.
-	 * @param[in,out] ioGraph The frame graph.
-	 */
-	void recordLightPasses(renderer::RenderGraph& ioGraph);
-
-	/**
-	 * @brief
-	 *  Add the shadow passes of the point and spot lights nearest to the camera, within the budget of the backend:
-	 *  one map per spot light, six faces copied into a cube per point light.
-	 * @param[in,out] ioGraph The frame graph.
-	 */
-	void recordLocalShadowPasses(renderer::RenderGraph& ioGraph);
-
-	/**
-	 * @brief
-	 *  Give `Renderer3D` the reflection probes nearest to the camera, within the budget of the backend, and add the
-	 *  passes capturing the ones that need it: six faces of the scene into level 0 of the cube, then each prefiltered
-	 *  level from the one above it. A probe is captured when it first shows, moves, changes size, is asked to
-	 *  (`captureRequest`, `requestReflectionProbeCapture`, the environment finishing to load) and, for a realtime one,
-	 *  in turn with the others, one per frame.
-	 * @param[in,out] ioGraph The frame graph.
-	 */
-	void recordReflectionProbePasses(renderer::RenderGraph& ioGraph);
-
-	/**
-	 * @brief
-	 *  Draw the sky and the 3D layers seen by one face camera of a probe, without reflection probes.
-	 * @param[in] iCamera The face camera.
-	 * @param[in] iFaceSize Size of the face, in texels.
-	 */
-	void renderProbeFace(const renderer::Camera& iCamera, uint32_t iFaceSize);
-
-	/**
-	 * @brief
-	 *  Declare the reads of the shadow maps of the frame on a pass that samples them.
-	 * @param[in,out] ioBuilder The builder of the pass.
-	 */
-	void readShadowTargets(renderer::RenderGraph::PassBuilder& ioBuilder) const;
-
-	/**
-	 * @brief
-	 *  Declare the reads of a pass drawing a 3D layer: the shadow maps, the reflection probes and the occlusion.
-	 * @param[in,out] ioBuilder The builder of the pass.
-	 */
-	void readWorldInputs(renderer::RenderGraph::PassBuilder& ioBuilder) const;
-
-	/**
-	 * @brief
-	 *  Add the depth of field and the motion blur of the render camera after the world passes, with the depth of the
-	 *  3D layers they read.
-	 * @param[in,out] ioGraph The frame graph.
-	 * @param[in] iSceneColor The linear scene colour.
-	 * @param[in] iFrameSize Size of the frame.
-	 * @return The colour the bloom and the encoding read: the scene colour without any of these effects.
-	 */
-	auto recordDepthEffects(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor,
-							const math::vec2ui& iFrameSize) -> renderer::RenderGraph::Resource;
-
-	/**
-	 * @brief
-	 *  Record the occlusion passes when a mesh layer with content asks for them: the depth of the mesh and voxel
-	 *  occluders seen by the render camera, then the pyramid the mesh layers test their opaque meshes against.
-	 * @param[in,out] ioGraph Graph of the frame.
-	 */
-	void recordOcclusionPasses(renderer::RenderGraph& ioGraph);
-
-	/**
-	 * @brief
-	 *  Hand the first visible `Environment` to `Renderer3D` (loading and prefiltering its image on a worker the first
-	 *  time) and, when it shows the sky, add the sky pass drawing into the scene colour.
-	 * @param[in,out] ioGraph The frame graph.
-	 * @param[in] iSceneColor The linear scene colour target.
-	 */
-	void recordEnvironmentPass(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor);
-
-	/**
-	 * @brief
-	 *  Add the outline of `m_outline` to a frame graph: its silhouette, the depth of the scene, then the line over the
-	 *  display target. Nothing without an outline, or when its subtree holds no mesh.
-	 * @param[in,out] ioGraph The graph of the frame.
-	 * @param[in] iTarget The display target.
-	 */
-	void recordOutlinePasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iTarget);
-
-	/**
-	 * @brief
-	 *  Start drawing and prefiltering the procedural sky on a worker when its inputs changed and no drawing runs; the
-	 *  previous sky stays lit until the new one is ready.
-	 * @param[in] iSky The sky of the environment.
-	 */
-	void requestProceduralSky(const component::ProceduralSky& iSky);
-
-	/**
-	 * @brief
-	 *  Draw the opaque geometry of the 3D layers (meshes, voxel worlds) with the current camera; used by the shadow
-	 *  passes.
-	 * @param[in] iCamera The camera drawing the geometry.
-	 * @param[in] iMeshesOnly Whether only the mesh layers draw (an outline mask), the voxel worlds left out.
-	 */
-	void renderShadowCasters(const renderer::Camera& iCamera, bool iMeshesOnly = false);
-
-	/**
-	 * @brief
-	 *  Add a 3D layer drawn as pixel art to a frame graph: its colour and its depth at the low resolution of its
-	 *  `PixelArtSettings`, then their composite over the scene colour.
-	 * @param[in,out] ioGraph The graph of the frame.
-	 * @param[in] iIndex Index of the layer in the stack.
-	 * @param[in] iSceneColor The linear scene colour.
-	 */
-	void recordPixelArtPasses(renderer::RenderGraph& ioGraph, size_t iIndex,
-							  renderer::RenderGraph::Resource iSceneColor);
-
-	/**
-	 * @brief
-	 *  Draw the opaque meshes of one layer of the stack as depth (a shadow pass with the current camera).
-	 * @param[in] iIndex Index of the layer in the stack.
-	 */
-	void renderLayerDepth(size_t iIndex);
-
-	/**
-	 * @brief
-	 *  Give `Renderer3D` the shadow maps the cascade passes drew, before a 3D layer runs.
-	 * @param[in] iContext Context of the running pass.
-	 */
-	void useShadowMaps(const renderer::RenderGraph::PassContext& iContext);
 
 	/**
 	 * @brief
@@ -2650,53 +2422,8 @@ private:
 	[[nodiscard]] auto composeWorldMatrix(const Entity& iEntity, core::UUID iForbiddenAncestor) const
 			-> std::optional<math::mat4>;
 
-	/**
-	 * @brief
-	 *  Whether the named layer has at least one visible renderable entity routed to it.
-	 *
-	 * Used by `renderWithStack` to skip layers with nothing to draw — avoids paying for an empty
-	 * `beginScene/endScene` pair (which on Vulkan translates into an empty render pass and causes
-	 * visible flicker on the neighbouring layers).
-	 * @param[in] iLayerName Name of the layer to test.
-	 * @param[in] iIsFirst Whether the layer is the first one in the stack — untagged renderable
-	 * entities default to it.
-	 * @return True if at least one visible entity is routed to this layer.
-	 */
-	[[nodiscard]] auto layerHasContent(const std::string& iLayerName, bool iIsFirst) const -> bool;
-
 	/// The viewport's size.
 	math::vec2ui m_viewportSize = {0, 0};
-	/// Inverse of camera view rotation matrix (for skybox rendering).
-	math::mat4 m_inverseViewRotation = math::identity<float, 4>();
-	/**
-	 * @brief
-	 *  Name of the `RenderLayer` currently being filled.
-	 *
-	 * Empty during the single pass of an empty stack. Set by `renderWithStack` before each `render()` call so per-layer
-	 * entity filtering can run.
-	 */
-	std::string m_currentLayerName;
-	/// Whether the layer being processed is the first one in the stack (untagged entities default to it).
-	bool m_currentLayerIsFirst = true;
-	/**
-	 * @brief
-	 *  Active layer driving the current `render()` pass.
-	 *
-	 * May be null during the single pass of an empty stack. Used by `render()` to dispatch type-specific
-	 * entity rendering (e.g. send tilemap walls to `RendererRaycast` instead of the per-cell
-	 * `Renderer2D` quad loop).
-	 */
-	const renderer::RenderLayer* mp_currentLayer = nullptr;
-	/// Whether `renderWithStack` draws a render target: no overlay, no HUD.
-	bool m_drawingRenderTarget = false;
-	/// The render target being drawn, whose hidden layers are skipped; null for the main view.
-	const component::RenderTarget* mp_drawnTarget = nullptr;
-	/// Camera of the frame-graph run in progress (`renderWithStack`).
-	const renderer::Camera* mp_renderCamera = nullptr;
-	/// Lights of the frame, as `Renderer3D` reads them.
-	std::vector<renderer::GpuLight> m_gpuLights;
-	/// 2D lights and occluders of the layer being drawn, reused every frame.
-	renderer::Lighting2D m_lighting2D;
 	/// Light added to every lit surface in Edit mode.
 	math::vec3 m_editorAmbient{0.f, 0.f, 0.f};
 	/// Whether the HUD is drawn in Edit mode.
@@ -2705,163 +2432,10 @@ private:
 	bool m_cursorHidden = false;
 	/// Colour vision filter previewed by Owl Nest, inactive by default.
 	renderer::ColorVisionFilter m_colorVisionPreview;
-	/// Accessibility settings of the frame being recorded.
-	Accessibility m_frameAccessibility;
 	/// Subtitles on screen.
 	Subtitles m_subtitles;
-	/// Targets the colour encode of the frame reads.
-	struct PostTargets {
-		/// The linear scene colour.
-		renderer::RenderGraph::Resource sceneColor;
-		/// The bloom chain result, invalid without bloom.
-		renderer::RenderGraph::Resource bloom;
-		/// The adapted EV100, invalid with a manual exposure.
-		renderer::RenderGraph::Resource exposure;
-	};
-	/// Post-process targets of the frame being recorded.
-	PostTargets m_postTargets;
-	/**
-	 * @brief
-	 *  Low-resolution targets of a layer drawn as pixel art in the frame being recorded.
-	 */
-	struct PixelArtTargets {
-		/// Colour of the layer.
-		renderer::RenderGraph::Resource color;
-		/// Depth of the layer.
-		renderer::RenderGraph::Resource depth;
-	};
-	/// Pixel-art targets of the frame being recorded, by index of the layer in the stack.
-	std::vector<PixelArtTargets> m_pixelArtTargets;
-	/// Depth of the 3D layers the depth of field and the motion blur read this frame, invalid without them.
-	renderer::RenderGraph::Resource m_postDepth{};
-	/// Lights flaring in the frame being recorded, the brightest first.
-	std::array<renderer::LensFlareSource, renderer::LensFlare::g_maxSources> m_flareSources{};
-	/// Projection and view of the render camera in the previous frame of Play, for the motion blur.
-	struct PreviousView {
-		/// Projection of the camera.
-		math::mat4 projection;
-		/// View of the camera.
-		math::mat4 view;
-	};
-	/// The previous frame of Play, empty before the first one.
-	std::optional<PreviousView> m_previousView;
-	/// Shadow cascades of the frame.
-	renderer::ShadowCascades m_shadowCascades;
-	/// Shadow of the frame, its maps filled when the 3D layers run.
-	renderer::ShadowSettings m_shadowSettings;
-	/// A point or spot light of the frame that casts a shadow, by its index in `m_gpuLights`.
-	struct LocalCaster {
-		/// World position of the light.
-		math::vec3 position{0.f, 0.f, 0.f};
-		/// Direction the light shines (spot).
-		math::vec3 direction{0.f, 0.f, -1.f};
-		/// Half angle of the outer cone (spot), in radians.
-		float outerAngle = 0.f;
-		/// Range of the light.
-		float range = 10.f;
-		/// Size of the shadow map, or of a cube face, in texels.
-		uint32_t resolution = 1024;
-		/// Normal-offset bias, in texels.
-		float bias = 1.5f;
-		/// Radius of the emitting surface of an area light (0 for a point or spot light).
-		float lightSize = 0.f;
-		/// Whether the light casts through a cube (a point or area light; a spot light otherwise).
-		bool point = false;
-	};
-	/// Local casters of the frame, by light index (meaningful for the shadow candidates only).
-	std::vector<LocalCaster> m_localCasters;
-	/// Point and spot lights that may get a shadow this frame.
-	std::vector<renderer::ShadowCandidate> m_shadowCandidates;
-	/// Shadows of the local lights of the frame, their spot maps filled when the 3D layers run.
-	renderer::LocalShadowSettings m_localShadows;
-	/// Shadow-map targets of the spot shadows of the frame.
-	std::vector<renderer::RenderGraph::Resource> m_spotShadowTargets;
-	/// Face targets of the point shadows of the frame, one per face size.
-	std::vector<renderer::RenderGraph::Resource> m_pointFaceTargets;
-	/// Light cameras of the spot shadows of the frame.
-	std::vector<renderer::Camera> m_spotShadowCameras;
-	/// Face cameras of the point shadows of the frame.
-	std::vector<renderer::PointShadowFaces> m_pointShadowFaces;
-	/// Cubes of the point shadows, kept from frame to frame.
-	std::vector<shared<renderer::gpu::TextureCube>> m_pointShadowCubes;
-	/// What the scene keeps of a reflection probe from frame to frame.
-	struct ProbeState {
-		/// The prefiltered cube.
-		shared<renderer::gpu::TextureCube> cube;
-		/// The raw capture and its mip chain, the source of the filter.
-		shared<renderer::gpu::TextureCube> capture;
-		/// World position of the last capture.
-		math::vec3 position{0.f, 0.f, 0.f};
-		/// Exposure of the last capture.
-		float captureExposure = 1.f;
-		/// `m_probeGeneration` at the last capture.
-		uint32_t generation = 0;
-		/// `captureRequest` of the component at the last capture.
-		uint32_t request = 0;
-		/// Frame of the last capture.
-		uint64_t frame = 0;
-		/// Whether the cube holds a capture.
-		bool captured = false;
-	};
-	/// Reflection probes by entity.
-	std::unordered_map<entt::entity, ProbeState> m_probeStates;
-	/// A probe captured this frame: its cubes, its face cameras and the targets of its levels.
-	struct ProbeCapture {
-		/// The prefiltered cube being filled.
-		shared<renderer::gpu::TextureCube> cube;
-		/// The raw capture being filled with its mip chain.
-		shared<renderer::gpu::TextureCube> capture;
-		/// Cameras of the six faces.
-		renderer::PointShadowFaces faces;
-		/// Target of each level of the mip chain, level 0 the capture.
-		std::vector<renderer::RenderGraph::Resource> chainTargets;
-		/// Target of each filtered level, from level 1.
-		std::vector<renderer::RenderGraph::Resource> filterTargets;
-	};
-	/// Probes captured this frame.
-	std::vector<ProbeCapture> m_probeCaptures;
-	/// Probes of the frame, as `Renderer3D` reads them.
-	std::vector<renderer::ReflectionProbeData> m_probeData;
 	/// Raised to capture every probe again.
 	uint32_t m_probeGeneration = 0;
-	/// Probe captures recorded since the scene was created.
-	uint64_t m_probeCaptureCount = 0;
-	/// Frames that recorded the probes, to take the realtime ones in turn.
-	uint64_t m_probeFrame = 0;
-	/// Whether the environment pass of the frame draws the sky.
-	bool m_drawsSky = false;
-	/// The environment image of the scene: its loading on a worker, then its GPU textures.
-	struct EnvironmentState {
-		/// Asset path of the loaded (or loading) image; empty for a procedural sky.
-		std::filesystem::path hdri;
-		/// Whether the environment is a procedural sky.
-		bool procedural = false;
-		/// Quantised inputs of the procedural sky drawn last, to draw it again only when they change.
-		std::array<float, 16> skyKey{};
-		/// Result of the worker, read once its task finished.
-		shared<std::optional<renderer::EnvironmentMap>> result;
-		/// Task loading and prefiltering the image.
-		size_t task = 0;
-		/// Whether a task runs.
-		bool loading = false;
-		/// The uploaded environment.
-		renderer::EnvironmentLighting lighting;
-
-		/**
-		 * @brief
-		 *  Whether an environment was uploaded.
-		 * @return True once the first image is on the GPU.
-		 */
-		[[nodiscard]] auto levelsReady() const -> bool { return lighting.levelCount > 0; }
-	};
-	/// Environment of the scene.
-	EnvironmentState m_environment;
-	/// Shadow-map targets of the frame, one per cascade.
-	std::array<renderer::RenderGraph::Resource, renderer::g_maxShadowCascades> m_shadowTargets{};
-	/// Depth of the occluders from the camera this frame (the outline reuses it); invalid without occlusion.
-	renderer::RenderGraph::Resource m_occluderDepth{};
-	/// Token target of the occlusion pyramid pass, read by the 3D passes; invalid without occlusion.
-	renderer::RenderGraph::Resource m_occlusionToken{};
 
 	/// Shared sink collecting worker-generated voxel chunks for `updateVoxelStreaming` to install on the main thread.
 	shared<VoxelStreamState> m_voxelStream;
@@ -2878,19 +2452,19 @@ private:
 	math::vec3i m_voxelHighlightNormal{0, 0, 0};
 	/// Entity outlined over the 3D scene.
 	std::optional<Outline> m_outline;
-	/// View-projection of the last main (not shadow) mesh pass, the camera of the level-of-detail pick.
-	math::mat4 m_lodViewProjection = math::identity<float, 4>();
-	/// Root of the subtree `renderMeshes` draws alone (the outline mask), `entt::null` for every mesh.
-	entt::entity m_meshFilterRoot = entt::null;
 	/// World box of the interaction aimed at this frame, outlined over the scene.
 	std::optional<math::box3f> m_interactionHighlight;
 	/// True while a captured `VoxelPlayer` is active (draws the centre-screen aiming crosshair).
 	bool m_showCrosshair = false;
 
+	/// Frame orchestration of the scene: render passes and their state from frame to frame.
+	uniq<render::SceneRenderer> mp_sceneRenderer;
 	friend class Entity;
+	friend class render::SceneRenderer;
 	friend class ScriptableEntity;
 	friend class physics::PhysicCommand;
 	friend class SaveManager;
+	friend struct RegistryAccess;
 };
 
 /// @cond

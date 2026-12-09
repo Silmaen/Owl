@@ -1,0 +1,644 @@
+/**
+ * @file LuaUiBindings.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "owlpch.h"
+
+#include "LuaBindingGroups.h"
+
+#include "EntityHandle.h"
+#include "LuaBindingHelpers.h"
+#include "LuaNetBindings.h"
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "core/Core.h"
+#include "core/Macros.h"
+#include "core/external/lua.h"
+#include "core/utils/LookupTable.h"
+#include "data/assets/AssetReference.h"
+#include "data/assets/AssetSearchPaths.h"
+#include "data/assets/pack/ExtensionRegistry.h"
+#include "data/assets/pack/ModManager.h"
+#include "data/dialogue/DialogueLibrary.h"
+#include "data/table/DataTableLibrary.h"
+#include "input/ActionFrame.h"
+#include "input/Gamepad.h"
+#include "input/Input.h"
+#include "input/InputFrame.h"
+#include "math/RandomStream.h"
+#include "math/elementaryFunctions.h"
+#include "physics/PhysicCommand.h"
+#include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
+#include "renderer/RendererIsometricLayer.h"
+#include "renderer/RendererParticles.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/Entity.h"
+#include "scene/PrefabSerializer.h"
+#include "scene/RegistryAccess.h"
+#include "scene/SaveManager.h"
+#include "scene/Scene.h"
+#include "scene/ScenePicking.h"
+#include "scene/ScreenTransition.h"
+#include "scene/ScriptedComponents.h"
+#include "scene/SequencePlayback.h"
+#include "scene/SettingsManager.h"
+#include "scene/TilemapTerrain.h"
+#include "scene/UiInputSystem.h"
+#include "scene/WorldStreamer.h"
+#include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/component/components.h"
+#include "scene/nav/NavBake.h"
+#include "scene/nav/NavWorld.h"
+#include "scene/nav/Pathfinder.h"
+#include "scene/nav/WalkQueries.h"
+#include "scene/pcg/PcgTilemap.h"
+#include "scene/ui/HudLayout.h"
+#include "script/LuaEngine.h"
+#include "script/LuaValues.h"
+#include "script/ScriptEngine.h"
+#include "sound/Bus.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <format>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace owl::script {
+
+using namespace detail;
+
+namespace {
+auto luaUiFind(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	const char* name = luaL_checkstring(iState, 1);
+	uint64_t found = 0;
+	if (const auto hud = activeScene->getHud(); hud)
+		found = findByTag(*activeScene, *hud, name);
+	if (found == 0)
+		found = findByTag(*activeScene, *activeScene, name);
+	pushHandle(iState, found);
+	return 1;
+}
+
+auto luaUiSetText(lua_State* iState) -> int {
+	const char* text = luaL_checkstring(iState, 2);
+	if (const auto entity = findEntity(iState); entity) {
+		if (entity->hasComponent<scene::component::UiText>())
+			entity->getComponent<scene::component::UiText>().text = text;
+		else if (entity->hasComponent<scene::component::Text>())
+			entity->getComponent<scene::component::Text>().text = text;
+	}
+	return 0;
+}
+
+auto luaUiGetText(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiText>()) {
+		lua_pushstring(iState, entity->getComponent<scene::component::UiText>().text.c_str());
+		return 1;
+	}
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Text>()) {
+		lua_pushstring(iState, entity->getComponent<scene::component::Text>().text.c_str());
+		return 1;
+	}
+	lua_pushstring(iState, "");
+	return 1;
+}
+
+auto luaUiSetVisible(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Visibility>())
+		entity->getComponent<scene::component::Visibility>().gameVisible = lua_toboolean(iState, 2) != 0;
+	return 0;
+}
+
+auto luaUiSetSize(lua_State* iState) -> int {
+	const auto width = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto height = static_cast<float>(luaL_checknumber(iState, 3));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiRect>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::UiRect>().size = {std::max(0.f, width), std::max(0.f, height)};
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiSetOffset(lua_State* iState) -> int {
+	const auto offsetX = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto offsetY = static_cast<float>(luaL_checknumber(iState, 3));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiRect>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::UiRect>().anchorOffset = {offsetX, offsetY};
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiGetRect(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto entity = findEntity(iState);
+	if (activeScene == nullptr || !entity || !entity->hasComponent<scene::component::UiRect>()) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	auto* surface = entity->getScene();
+	auto& layout = surface->getHudLayout();
+	if (const auto viewport = activeScene->getViewportSize(); !layout.isComputedFor(viewport))
+		layout.compute(*surface, viewport, false);
+	const auto* node = layout.findNode(static_cast<entt::entity>(*entity));
+	if (node == nullptr) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_pushnumber(iState, static_cast<lua_Number>(node->bounds.position.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(node->bounds.position.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(node->bounds.size.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(node->bounds.size.y()));
+	return 4;
+}
+
+auto luaUiSetImage(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const std::string_view texture = luaL_checkstring(iState, 2);
+	if (!entity || !entity->hasComponent<scene::component::UiImage>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& image = entity->getComponent<scene::component::UiImage>();
+	if (texture.empty()) {
+		image.texture = nullptr;
+		lua_pushboolean(iState, 1);
+		return 1;
+	}
+	// A bare asset path names the texture as the serialized form `nam:` does.
+	const std::string serialized =
+			texture.size() > 4 && texture[3] == ':' ? std::string{texture} : std::format("nam:{}", texture);
+	if (!image.texture || image.texture->getSerializeString() != serialized)
+		if (auto* renderer = rendererOf(iState); renderer != nullptr)
+			image.texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(*renderer, serialized);
+	lua_pushboolean(iState, image.texture ? 1 : 0);
+	return 1;
+}
+
+auto luaUiSetImageFrame(lua_State* iState) -> int {
+	const auto frame = checkInteger(iState, 2);
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiImage>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& image = entity->getComponent<scene::component::UiImage>();
+	const auto count =
+			static_cast<int64_t>(std::max(image.columns, 1u)) * static_cast<int64_t>(std::max(image.rows, 1u));
+	image.frame = static_cast<uint32_t>(std::clamp<int64_t>(frame, 0, count - 1));
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiGetImageFrame(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const bool has = entity && entity->hasComponent<scene::component::UiImage>();
+	pushInteger(iState, has ? static_cast<int64_t>(entity->getComponent<scene::component::UiImage>().frame) : 0);
+	return 1;
+}
+
+auto luaUiIsWorldBlocked(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	lua_pushboolean(iState,
+					activeScene != nullptr && scene::UiInputSystem::isWorldInteractionBlocked(*activeScene) ? 1 : 0);
+	return 1;
+}
+
+auto luaUiSetProgress(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiProgressBar>())
+		entity->getComponent<scene::component::UiProgressBar>().value = static_cast<float>(luaL_checknumber(iState, 2));
+	return 0;
+}
+
+auto luaUiRaiseWindow(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiWindow>())
+		scene::UiInputSystem::raiseWindow(*entity->getScene(), static_cast<entt::entity>(*entity));
+	return 0;
+}
+
+auto luaUiSetWindowTitle(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiWindow>())
+		entity->getComponent<scene::component::UiWindow>().title = luaL_checkstring(iState, 2);
+	return 0;
+}
+
+// Every widget component of the entity follows the style; true when it holds at least one.
+auto luaUiSetStyle(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 2);
+	bool styled = false;
+	if (const auto entity = findEntity(iState); entity) {
+		const auto setStyle = [&styled]<typename Widget>(Widget* ioWidget, const std::string& iName) -> void {
+			if (ioWidget == nullptr)
+				return;
+			ioWidget->style.name = iName;
+			styled = true;
+		};
+		auto& registry = scene::RegistryAccess::get(*entity->getScene());
+		const auto handle = static_cast<entt::entity>(*entity);
+		setStyle(registry.try_get<scene::component::UiPanel>(handle), name);
+		setStyle(registry.try_get<scene::component::UiButton>(handle), name);
+		setStyle(registry.try_get<scene::component::UiText>(handle), name);
+		setStyle(registry.try_get<scene::component::UiSlider>(handle), name);
+		setStyle(registry.try_get<scene::component::UiProgressBar>(handle), name);
+		setStyle(registry.try_get<scene::component::UiList>(handle), name);
+		setStyle(registry.try_get<scene::component::UiWindow>(handle), name);
+	}
+	lua_pushboolean(iState, styled ? 1 : 0);
+	return 1;
+}
+
+auto luaUiSetTooltip(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiTooltip>())
+		entity->getComponent<scene::component::UiTooltip>().text = luaL_checkstring(iState, 2);
+	return 0;
+}
+
+auto luaUiSetToolCursor(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiToolCursor>())
+		entity->getComponent<scene::component::UiToolCursor>().active = lua_toboolean(iState, 2) != 0;
+	return 0;
+}
+
+auto luaUiGetSliderValue(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiSlider>()) {
+		lua_pushnumber(iState, static_cast<lua_Number>(entity->getComponent<scene::component::UiSlider>().value));
+		return 1;
+	}
+	lua_pushnumber(iState, 0);
+	return 1;
+}
+
+auto luaUiSetSliderValue(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiSlider>())
+		entity->getComponent<scene::component::UiSlider>().value = static_cast<float>(luaL_checknumber(iState, 2));
+	return 0;
+}
+
+auto luaUiSetFocus(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto entity = findEntity(iState);
+	const bool focused = activeScene != nullptr && entity && scene::UiInputSystem::setFocus(*activeScene, *entity);
+	lua_pushboolean(iState, focused ? 1 : 0);
+	return 1;
+}
+
+auto luaUiGetFocus(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto focus = activeScene != nullptr ? scene::UiInputSystem::getFocus(*activeScene) : scene::Entity{};
+	pushEntity(iState, focus);
+	return 1;
+}
+
+auto luaUiSetButtonEnabled(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiButton>()) {
+		auto& button = entity->getComponent<scene::component::UiButton>();
+		button.state = lua_toboolean(iState, 2) != 0 ? scene::component::UiButton::State::Normal
+													 : scene::component::UiButton::State::Disabled;
+	}
+	return 0;
+}
+
+auto luaUiScrollGet(lua_State* iState) -> int {
+	lua_Number x = 0;
+	lua_Number y = 0;
+	if (const auto entity = findEntity(iState)) {
+		if (entity->hasComponent<scene::component::UiScrollView>()) {
+			const auto& offset = entity->getComponent<scene::component::UiScrollView>().scrollOffset;
+			x = static_cast<lua_Number>(offset.x());
+			y = static_cast<lua_Number>(offset.y());
+		} else if (entity->hasComponent<scene::component::UiList>()) {
+			y = static_cast<lua_Number>(entity->getComponent<scene::component::UiList>().scrollOffset);
+		}
+	}
+	lua_pushnumber(iState, x);
+	lua_pushnumber(iState, y);
+	return 2;
+}
+
+auto luaUiScrollSet(lua_State* iState) -> int {
+	const auto x = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto y = static_cast<float>(luaL_checknumber(iState, 3));
+	if (const auto entity = findEntity(iState)) {
+		if (entity->hasComponent<scene::component::UiScrollView>())
+			entity->getComponent<scene::component::UiScrollView>().scrollOffset = {x, y};
+		else if (entity->hasComponent<scene::component::UiList>())
+			entity->getComponent<scene::component::UiList>().scrollOffset = y;
+	}
+	return 0;
+}
+
+auto luaUiListSetCount(lua_State* iState) -> int {
+	const auto count = checkInteger(iState, 2);
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
+		entity->getComponent<scene::component::UiList>().setCount(static_cast<uint32_t>(std::max<int64_t>(count, 0)));
+	return 0;
+}
+
+auto luaUiListGetCount(lua_State* iState) -> int {
+	int64_t count = 0;
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
+		count = static_cast<int64_t>(entity->getComponent<scene::component::UiList>().itemCount);
+	pushInteger(iState, count);
+	return 1;
+}
+
+auto luaUiListSetRow(lua_State* iState) -> int {
+	const auto index = checkInteger(iState, 2);
+	const std::string text = luaL_checkstring(iState, 3);
+	const std::string detail = luaL_optstring(iState, 4, "");
+	const std::string icon = luaL_optstring(iState, 5, "");
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiList>())
+		return 0;
+	auto& list = entity->getComponent<scene::component::UiList>();
+	if (index < 1 || index > static_cast<int64_t>(list.itemCount))
+		return 0;
+	list.rows.resize(list.itemCount);
+	auto& row = list.rows[static_cast<size_t>(index) - 1];
+	row.text = text;
+	row.detail = detail;
+	row.icon = list.loadIcon(icon);
+	row.bound = true;
+	return 0;
+}
+
+auto luaUiListInvalidate(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
+		entity->getComponent<scene::component::UiList>().invalidateRows();
+	return 0;
+}
+
+auto luaUiListGetSelected(lua_State* iState) -> int {
+	int64_t selected = 0;
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
+		selected = static_cast<int64_t>(entity->getComponent<scene::component::UiList>().selectedIndex) + 1;
+	pushInteger(iState, selected);
+	return 1;
+}
+
+auto luaUiListSetSelected(lua_State* iState) -> int {
+	const auto index = checkInteger(iState, 2);
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
+		entity->getComponent<scene::component::UiList>().select(index - 1);
+	return 0;
+}
+
+auto luaUiListGetVisible(lua_State* iState) -> int {
+	int64_t first = 0;
+	int64_t last = 0;
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>()) {
+		const auto& layout = entity->getScene()->getHudLayout();
+		if (const auto* node = layout.findNode(static_cast<entt::entity>(*entity));
+			node != nullptr && node->scroll != scene::ui::HudNode::noParent) {
+			const auto& scroll = layout.getScrolls()[node->scroll];
+			const auto [begin, end] = scene::ui::visibleRows(scroll.offset.y(), scroll.geometry.viewport.size.y(),
+															 scroll.rowHeight, scroll.rowSpacing, scroll.rowCount);
+			if (end > begin) {
+				first = static_cast<int64_t>(begin) + 1;
+				last = static_cast<int64_t>(end);
+			}
+		}
+	}
+	pushInteger(iState, first);
+	pushInteger(iState, last);
+	return 2;
+}
+
+auto luaUiTransitionFadeIn(lua_State* iState) -> int {
+	const auto duration = static_cast<float>(luaL_checknumber(iState, 1));
+	if (auto* transition = transitionOf(iState); transition != nullptr)
+		transition->start(scene::ScreenTransition::Type::FadeIn, duration);
+	return 0;
+}
+
+auto luaUiTransitionFadeOut(lua_State* iState) -> int {
+	const auto duration = static_cast<float>(luaL_checknumber(iState, 1));
+	if (auto* transition = transitionOf(iState); transition != nullptr)
+		transition->start(scene::ScreenTransition::Type::FadeOut, duration);
+	return 0;
+}
+
+auto luaUiIsTransitionActive(lua_State* iState) -> int {
+	const auto* transition = transitionOf(iState);
+	lua_pushboolean(iState, transition != nullptr && transition->isActive() ? 1 : 0);
+	return 1;
+}
+
+auto luaUiShowSubtitle(lua_State* iState) -> int {
+	const char* text = luaL_checkstring(iState, 1);
+	const auto seconds = static_cast<float>(luaL_optnumber(iState, 2, 3.0));
+	if (auto* boundScene = getBoundScene(iState); boundScene != nullptr)
+		boundScene->getSubtitles().show(text, seconds);
+	return 0;
+}
+
+auto luaUiClearSubtitles(lua_State* iState) -> int {
+	if (auto* boundScene = getBoundScene(iState); boundScene != nullptr)
+		boundScene->getSubtitles().clear();
+	return 0;
+}
+
+auto luaUiIsMouseOverUi(lua_State* iState) -> int {
+	const auto* boundScene = getBoundScene(iState);
+	lua_pushboolean(iState, boundScene != nullptr && scene::UiInputSystem::isUIConsuming(*boundScene) ? 1 : 0);
+	return 1;
+}
+
+auto luaUiTransitionPlay(lua_State* iState) -> int {
+	const std::string_view typeName = luaL_checkstring(iState, 1);
+	const auto duration = static_cast<float>(luaL_checknumber(iState, 2));
+	math::vec4 color{0.f, 0.f, 0.f, 1.f};
+	const int top = lua_gettop(iState);
+	if (top >= 6) {
+		color = math::vec4{
+				static_cast<float>(luaL_checknumber(iState, 3)), static_cast<float>(luaL_checknumber(iState, 4)),
+				static_cast<float>(luaL_checknumber(iState, 5)), static_cast<float>(luaL_checknumber(iState, 6))};
+	} else if (top >= 5) {
+		color = math::vec4{static_cast<float>(luaL_checknumber(iState, 3)),
+						   static_cast<float>(luaL_checknumber(iState, 4)),
+						   static_cast<float>(luaL_checknumber(iState, 5)), 1.f};
+	}
+	const auto type = parseTransitionType(typeName);
+	if (type == scene::ScreenTransition::Type::None) {
+		OWL_CORE_WARN("Lua: Unknown transition type '{}' in ui.transition_play.", typeName)
+		return 0;
+	}
+	if (auto* transition = transitionOf(iState); transition != nullptr)
+		transition->play(type, duration, color);
+	return 0;
+}
+
+using enum LuaType;
+
+}// namespace
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wmissing-designated-field-initializers")
+OWL_DIAG_DISABLE_GCC("-Wmissing-field-initializers")
+void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
+	const LuaValue entityId{.name = "entity_id", .type = Entity};
+	// clang-format off
+	std::vector<LuaBinding> bindings{
+		{.table = "ui", .name = "find", .function = guarded<luaUiFind>,
+		 .description = "First widget with this tag, searched in the scene's HUD asset then in the scene (0 when none); "
+						"cache the result.",
+		 .params = {{"name", String}}, .returns = {{"entity_id", Entity}}},
+		{.table = "ui", .name = "set_text", .function = guarded<luaUiSetText>,
+		 .description = "Set the text of a `UiText`, or of a `TextRenderer` of the world (a label, a price).",
+		 .params = {entityId, {"text", String}}},
+		{.table = "ui", .name = "get_text", .function = guarded<luaUiGetText>,
+		 .description = "Text of a `UiText` or of a `TextRenderer`.", .params = {entityId},
+		 .returns = {{"text", String}}},
+		{.table = "ui", .name = "set_visible", .function = guarded<luaUiSetVisible>,
+		 .description = "Show or hide the entity in the game.", .params = {entityId, {"visible", Boolean}}},
+		{.table = "ui", .name = "set_size", .function = guarded<luaUiSetSize>,
+		 .description = "Resize the `UiRect` of a widget, in the units of its size (screen heights, shares of its parent, "
+						"pixels): a card fitted to its lines; false when the entity has no `UiRect`.",
+		 .params = {entityId, {"width", Number}, {"height", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "set_offset", .function = guarded<luaUiSetOffset>,
+		 .description = "Move the `UiRect` of a widget: the offset of its pivot from its anchor, in the units of its "
+						"offset (screen heights, shares of its parent, pixels; Y down), a sight following the mouse; "
+						"false when the entity has no `UiRect`.",
+		 .params = {entityId, {"x", Number}, {"y", Number}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "get_rect", .function = guarded<luaUiGetRect>,
+		 .description = "Rectangle of a widget as the HUD lays it out, in pixels of the viewport from its top left (an "
+						"arrow aimed at a button at any interface size); nil when it is hidden or has no `UiRect`.",
+		 .params = {entityId},
+		 .returns = {{"x", Number}, {"y", Number}, {"width", Number}, {"height", Number}}},
+		{.table = "ui", .name = "set_image", .function = blocking<luaUiSetImage>,
+		 .description = "Show a texture asset in a `UiImage` (an empty path clears it); false when the entity has no "
+						"`UiImage` or the texture cannot be loaded.",
+		 .params = {entityId, {"texture_path", String}}, .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "set_image_frame", .function = guarded<luaUiSetImageFrame>,
+		 .description = "Show one frame of the sprite sheet of a `UiImage` (its columns x rows grid, row-major from the "
+						"top left, 0-based, clamped).",
+		 .params = {entityId, {"frame", Integer}}, .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "get_image_frame", .function = guarded<luaUiGetImageFrame>,
+		 .description = "Frame a `UiImage` shows (0 when it has none).", .params = {entityId},
+		 .returns = {{"frame", Integer}}},
+		{.table = "ui", .name = "is_world_blocked", .function = guarded<luaUiIsWorldBlocked>,
+		 .description = "Whether a shown `UiWindow` (pause menu, inventory) holds the world interactions back this "
+						"frame: a script ignores its world clicks while it is true.",
+		 .returns = {{"blocked", Boolean}}},
+		{.table = "ui", .name = "set_progress", .function = guarded<luaUiSetProgress>,
+		 .description = "Set the value of a `UiProgressBar` (0 to 1).", .params = {entityId, {"value", Number}}},
+		{.table = "ui", .name = "raise_window", .function = guarded<luaUiRaiseWindow>,
+		 .description = "Draw a `UiWindow` over its siblings (a click on it does the same).", .params = {entityId}},
+		{.table = "ui", .name = "set_window_title", .function = guarded<luaUiSetWindowTitle>,
+		 .description = "Set the title of a `UiWindow`.", .params = {entityId, {"title", String}}},
+		{.table = "ui", .name = "set_style", .function = guarded<luaUiSetStyle>,
+		 .description = "Make every widget of an entity follow a style of the HUD theme (empty: none); false when the "
+						"entity has no widget. The style applies from the next frame, its overrides kept.",
+		 .params = {entityId, {"style", String}}, .returns = {{"styled", Boolean}}},
+		{.table = "ui", .name = "set_tooltip", .function = guarded<luaUiSetTooltip>,
+		 .description = "Set the text of a `UiTooltip`.", .params = {entityId, {"text", String}}},
+		{.table = "ui", .name = "set_tool_cursor", .function = guarded<luaUiSetToolCursor>,
+		 .description = "Show or hide a `UiToolCursor`, the sprite following the mouse over the HUD.",
+		 .params = {entityId, {"active", Boolean}}},
+		{.table = "ui", .name = "get_slider_value", .function = guarded<luaUiGetSliderValue>,
+		 .description = "Value of a `UiSlider`.", .params = {entityId}, .returns = {{"value", Number}}},
+		{.table = "ui", .name = "set_slider_value", .function = guarded<luaUiSetSliderValue>,
+		 .description = "Set the value of a `UiSlider`.", .params = {entityId, {"value", Number}}},
+		{.table = "ui", .name = "set_focus", .function = guarded<luaUiSetFocus>,
+		 .description = "Give the keyboard and gamepad focus to a `UiButton` or a `UiSlider` and show it (false when "
+						"the widget cannot take it); its `UiFocus` callback runs.",
+		 .params = {entityId}, .returns = {{"focused", Boolean}}},
+		{.table = "ui", .name = "get_focus", .function = guarded<luaUiGetFocus>,
+		 .description = "Widget holding the keyboard and gamepad focus (0 when none).",
+		 .returns = {{"entity_id", Entity}}},
+		{.table = "ui", .name = "set_button_enabled", .function = guarded<luaUiSetButtonEnabled>,
+		 .description = "Enable or disable a `UiButton`.", .params = {entityId, {"enabled", Boolean}}},
+		{.table = "ui", .name = "scroll_get", .function = guarded<luaUiScrollGet>,
+		 .description = "Scroll offset of a `UiScrollView` (a `UiList` has `y` only), in reference pixels from the top "
+						"left of the content.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}}},
+		{.table = "ui", .name = "scroll_set", .function = guarded<luaUiScrollSet>,
+		 .description = "Scroll a `UiScrollView` or a `UiList` to an offset, in reference pixels; it is kept inside the "
+						"content when the HUD is laid out.",
+		 .params = {entityId, {"x", Number}, {"y", Number}}},
+		{.table = "ui", .name = "list_set_count", .function = guarded<luaUiListSetCount>,
+		 .description = "Set the number of rows of a `UiList`; the rows kept stay filled, a selection past the end is "
+						"dropped.",
+		 .params = {entityId, {"count", Integer}}},
+		{.table = "ui", .name = "list_get_count", .function = guarded<luaUiListGetCount>,
+		 .description = "Number of rows of a `UiList`.", .params = {entityId}, .returns = {{"count", Integer}}},
+		{.table = "ui", .name = "list_set_row", .function = guarded<luaUiListSetRow>,
+		 .description = "Fill a row of a `UiList` (1-based): its text, a right-aligned detail and an icon texture path. "
+						"Only the rows in view need it, from the list's `onBindCallback` (reads `_row_index`).",
+		 .params = {entityId, {"index", Integer}, {"text", String}, {"detail", String, true}, {"icon", String, true}}},
+		{.table = "ui", .name = "list_invalidate", .function = guarded<luaUiListInvalidate>,
+		 .description = "Forget what the rows of a `UiList` show: the ones in view are bound again.",
+		 .params = {entityId}},
+		{.table = "ui", .name = "list_get_selected", .function = guarded<luaUiListGetSelected>,
+		 .description = "Selected row of a `UiList`, 1-based (0 for none).", .params = {entityId},
+		 .returns = {{"index", Integer}}},
+		{.table = "ui", .name = "list_set_selected", .function = guarded<luaUiListSetSelected>,
+		 .description = "Select a row of a `UiList`, 1-based (0 or out of range for none) and scroll it into view; "
+						"`onSelectCallback` does not run.",
+		 .params = {entityId, {"index", Integer}}},
+		{.table = "ui", .name = "list_get_visible", .function = guarded<luaUiListGetVisible>,
+		 .description = "Rows of a `UiList` in view at the last frame drawn, 1-based and inclusive (0, 0 when none).",
+		 .params = {entityId}, .returns = {{"first", Integer}, {"last", Integer}}},
+		{.table = "ui", .name = "transition_fade_in", .function = guarded<luaUiTransitionFadeIn>,
+		 .description = "Start a fade-in screen transition.", .params = {{"duration", Number}}},
+		{.table = "ui", .name = "transition_fade_out", .function = guarded<luaUiTransitionFadeOut>,
+		 .description = "Start a fade-out screen transition.", .params = {{"duration", Number}}},
+		{.table = "ui", .name = "transition_play", .function = guarded<luaUiTransitionPlay>,
+		 .description = "Start a screen transition of a kind (see Transition kinds), opaque black by default.",
+		 .params = {{"kind", String}, {"duration", Number}, {"r", Number, true}, {"g", Number, true},
+					{"b", Number, true}, {"a", Number, true}}},
+		{.table = "ui", .name = "is_transition_active", .function = guarded<luaUiIsTransitionActive>,
+		 .description = "Whether a screen transition is running.", .returns = {{"active", Boolean}}},
+		{.table = "ui", .name = "show_subtitle", .function = guarded<luaUiShowSubtitle>,
+		 .description = "Show a subtitle at the bottom of the screen for `seconds` (3 by default), when the player keeps the "
+						"`subtitles` setting on; the same text on screen is renewed.",
+		 .params = {{"text", String}, {"seconds", Number, true}}},
+		{.table = "ui", .name = "clear_subtitles", .function = guarded<luaUiClearSubtitles>,
+		 .description = "Remove every subtitle on screen."},
+		{.table = "ui", .name = "is_mouse_over_ui", .function = guarded<luaUiIsMouseOverUi>,
+		 .description = "Whether the mouse is over a HUD widget or window that takes it (a click there is not for the scene).",
+		 .returns = {{"over", Boolean}}},
+	};
+	// clang-format on
+	ioBindings.insert(ioBindings.end(), std::make_move_iterator(bindings.begin()),
+					  std::make_move_iterator(bindings.end()));
+}
+OWL_DIAG_POP
+
+}// namespace owl::script

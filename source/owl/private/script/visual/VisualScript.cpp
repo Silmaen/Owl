@@ -11,7 +11,7 @@
 
 #include "BindingNodes.h"
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "core/utils/LookupTable.h"
 #include "data/assets/AssetSearchPaths.h"
 
@@ -760,113 +760,115 @@ auto buildNodeTypes() -> std::vector<NodeType> {
 
 auto isNumeric(const PinType iType) -> bool { return iType == PinType::Integer || iType == PinType::Number; }
 
-void emitParameters(YAML::Emitter& ioOut, const char* iKey, const std::vector<GraphParameter>& iParameters) {
-	ioOut << YAML::Key << iKey << YAML::Value << YAML::Flow << YAML::BeginSeq;
+void emitParameters(core::YamlEmitter& ioOut, const char* iKey, const std::vector<GraphParameter>& iParameters) {
+	ioOut << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const auto& parameter: iParameters)
-		ioOut << YAML::BeginMap << YAML::Key << "name" << YAML::Value << parameter.name << YAML::Key << "type"
-			  << YAML::Value << std::string{getPinTypeKey(parameter.type)} << YAML::EndMap;
-	ioOut << YAML::EndSeq;
+		ioOut << core::yaml::BeginMap << core::yaml::Key << "name" << core::yaml::Value << parameter.name
+			  << core::yaml::Key << "type" << core::yaml::Value << std::string{getPinTypeKey(parameter.type)}
+			  << core::yaml::EndMap;
+	ioOut << core::yaml::EndSeq;
 }
 
-void emitCustomNodes(YAML::Emitter& ioOut, const std::vector<CustomNode>& iNodes) {
+void emitCustomNodes(core::YamlEmitter& ioOut, const std::vector<CustomNode>& iNodes) {
 	if (iNodes.empty())
 		return;
-	ioOut << YAML::Key << "customNodes" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::Key << "customNodes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& custom: iNodes) {
-		ioOut << YAML::BeginMap;
-		ioOut << YAML::Key << "name" << YAML::Value << custom.name;
-		ioOut << YAML::Key << "title" << YAML::Value << custom.title;
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "name" << core::yaml::Value << custom.name;
+		ioOut << core::yaml::Key << "title" << core::yaml::Value << custom.title;
 		emitParameters(ioOut, "inputs", custom.inputs);
 		emitParameters(ioOut, "outputs", custom.outputs);
 		if (custom.pure)
-			ioOut << YAML::Key << "pure" << YAML::Value << true;
-		ioOut << YAML::Key << "code" << YAML::Value << YAML::Literal << custom.code;
-		ioOut << YAML::EndMap;
+			ioOut << core::yaml::Key << "pure" << core::yaml::Value << true;
+		ioOut << core::yaml::Key << "code" << core::yaml::Value << core::yaml::Literal << custom.code;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-void emitVariables(YAML::Emitter& ioOut, const VisualScript& iScript) {
-	ioOut << YAML::Key << "variables" << YAML::Value << YAML::BeginSeq;
+void emitVariables(core::YamlEmitter& ioOut, const VisualScript& iScript) {
+	ioOut << core::yaml::Key << "variables" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& variable: iScript.variables) {
-		ioOut << YAML::Flow << YAML::BeginMap;
-		ioOut << YAML::Key << "name" << YAML::Value << variable.name;
-		ioOut << YAML::Key << "type" << YAML::Value << std::string{ScriptEngine::propertyTypeName(variable.type)};
-		ioOut << YAML::Key << "default" << YAML::Value << variable.defaultValue;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "name" << core::yaml::Value << variable.name;
+		ioOut << core::yaml::Key << "type" << core::yaml::Value
+			  << std::string{ScriptEngine::propertyTypeName(variable.type)};
+		ioOut << core::yaml::Key << "default" << core::yaml::Value << variable.defaultValue;
 		for (const auto& [key, bound]:
 			 {std::pair{"min", variable.min}, std::pair{"max", variable.max}, std::pair{"step", variable.step}})
 			if (bound.has_value())
-				ioOut << YAML::Key << key << YAML::Value << *bound;
+				ioOut << core::yaml::Key << key << core::yaml::Value << *bound;
 		if (!variable.exposed)
-			ioOut << YAML::Key << "exposed" << YAML::Value << false;
-		ioOut << YAML::EndMap;
+			ioOut << core::yaml::Key << "exposed" << core::yaml::Value << false;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-void emitFunctions(YAML::Emitter& ioOut, const VisualScript& iScript) {
+void emitFunctions(core::YamlEmitter& ioOut, const VisualScript& iScript) {
 	if (!iScript.functions.empty()) {
-		ioOut << YAML::Key << "functions" << YAML::Value << YAML::BeginSeq;
+		ioOut << core::yaml::Key << "functions" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& function: iScript.functions) {
-			ioOut << YAML::BeginMap;
-			ioOut << YAML::Key << "name" << YAML::Value << function.name;
+			ioOut << core::yaml::BeginMap;
+			ioOut << core::yaml::Key << "name" << core::yaml::Value << function.name;
 			emitParameters(ioOut, "inputs", function.inputs);
 			emitParameters(ioOut, "outputs", function.outputs);
 			if (function.macro) {
-				ioOut << YAML::Key << "macro" << YAML::Value << true;
-				ioOut << YAML::Key << "exits" << YAML::Value << YAML::Flow << function.exits;
+				ioOut << core::yaml::Key << "macro" << core::yaml::Value << true;
+				ioOut << core::yaml::Key << "exits" << core::yaml::Value << core::yaml::Flow << function.exits;
 			}
 			if (function.exported)
-				ioOut << YAML::Key << "exported" << YAML::Value << true;
+				ioOut << core::yaml::Key << "exported" << core::yaml::Value << true;
 			if (!function.category.empty())
-				ioOut << YAML::Key << "category" << YAML::Value << function.category;
+				ioOut << core::yaml::Key << "category" << core::yaml::Value << function.category;
 			if (function.pure)
-				ioOut << YAML::Key << "pure" << YAML::Value << true;
-			ioOut << YAML::EndMap;
+				ioOut << core::yaml::Key << "pure" << core::yaml::Value << true;
+			ioOut << core::yaml::EndMap;
 		}
-		ioOut << YAML::EndSeq;
+		ioOut << core::yaml::EndSeq;
 	}
 }
 
-void emitNodes(YAML::Emitter& ioOut, const VisualScript& iScript) {
-	ioOut << YAML::Key << "nodes" << YAML::Value << YAML::BeginSeq;
+void emitNodes(core::YamlEmitter& ioOut, const VisualScript& iScript) {
+	ioOut << core::yaml::Key << "nodes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& node: iScript.nodes) {
-		ioOut << YAML::BeginMap;
-		ioOut << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(node.id);
-		ioOut << YAML::Key << "type" << YAML::Value << node.type;
-		ioOut << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << node.position[0]
-			  << node.position[1] << YAML::EndSeq;
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(node.id);
+		ioOut << core::yaml::Key << "type" << core::yaml::Value << node.type;
+		ioOut << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << node.position[0] << node.position[1] << core::yaml::EndSeq;
 		if (!node.values.empty()) {
-			ioOut << YAML::Key << "values" << YAML::Value << YAML::BeginMap;
-			for (const auto& [key, value]: node.values) ioOut << YAML::Key << key << YAML::Value << value;
-			ioOut << YAML::EndMap;
+			ioOut << core::yaml::Key << "values" << core::yaml::Value << core::yaml::BeginMap;
+			for (const auto& [key, value]: node.values) ioOut << core::yaml::Key << key << core::yaml::Value << value;
+			ioOut << core::yaml::EndMap;
 		}
-		ioOut << YAML::EndMap;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-void emitLinks(YAML::Emitter& ioOut, const VisualScript& iScript) {
-	ioOut << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
+void emitLinks(core::YamlEmitter& ioOut, const VisualScript& iScript) {
+	ioOut << core::yaml::Key << "links" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& link: iScript.links) {
-		ioOut << YAML::Flow << YAML::BeginMap;
-		ioOut << YAML::Key << "from" << YAML::Value << static_cast<uint64_t>(link.fromNode);
-		ioOut << YAML::Key << "fromPin" << YAML::Value << link.fromPin;
-		ioOut << YAML::Key << "to" << YAML::Value << static_cast<uint64_t>(link.toNode);
-		ioOut << YAML::Key << "toPin" << YAML::Value << link.toPin;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "from" << core::yaml::Value << static_cast<uint64_t>(link.fromNode);
+		ioOut << core::yaml::Key << "fromPin" << core::yaml::Value << link.fromPin;
+		ioOut << core::yaml::Key << "to" << core::yaml::Value << static_cast<uint64_t>(link.toNode);
+		ioOut << core::yaml::Key << "toPin" << core::yaml::Value << link.toPin;
 		if (!link.waypoints.empty()) {
-			ioOut << YAML::Key << "waypoints" << YAML::Value << YAML::BeginSeq;
-			for (const auto& [x, y]: link.waypoints) ioOut << YAML::BeginSeq << x << y << YAML::EndSeq;
-			ioOut << YAML::EndSeq;
+			ioOut << core::yaml::Key << "waypoints" << core::yaml::Value << core::yaml::BeginSeq;
+			for (const auto& [x, y]: link.waypoints) ioOut << core::yaml::BeginSeq << x << y << core::yaml::EndSeq;
+			ioOut << core::yaml::EndSeq;
 		}
 		if (!link.color.empty())
-			ioOut << YAML::Key << "color" << YAML::Value << link.color;
-		ioOut << YAML::EndMap;
+			ioOut << core::yaml::Key << "color" << core::yaml::Value << link.color;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
+void emitScript(core::YamlEmitter& ioOut, const VisualScript& iScript) {
 	emitVariables(ioOut, iScript);
 	emitFunctions(ioOut, iScript);
 	emitCustomNodes(ioOut, iScript.customNodes);
@@ -874,30 +876,30 @@ void emitScript(YAML::Emitter& ioOut, const VisualScript& iScript) {
 	emitLinks(ioOut, iScript);
 	if (iScript.groups.empty())
 		return;
-	ioOut << YAML::Key << "groups" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::Key << "groups" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& group: iScript.groups) {
-		ioOut << YAML::Flow << YAML::BeginMap;
-		ioOut << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(group.id);
-		ioOut << YAML::Key << "title" << YAML::Value << group.title;
-		ioOut << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << group.position[0]
-			  << group.position[1] << YAML::EndSeq;
-		ioOut << YAML::Key << "size" << YAML::Value << YAML::Flow << YAML::BeginSeq << group.size[0] << group.size[1]
-			  << YAML::EndSeq;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(group.id);
+		ioOut << core::yaml::Key << "title" << core::yaml::Value << group.title;
+		ioOut << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << group.position[0] << group.position[1] << core::yaml::EndSeq;
+		ioOut << core::yaml::Key << "size" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << group.size[0] << group.size[1] << core::yaml::EndSeq;
 		if (!group.color.empty())
-			ioOut << YAML::Key << "color" << YAML::Value << group.color;
-		ioOut << YAML::EndMap;
+			ioOut << core::yaml::Key << "color" << core::yaml::Value << group.color;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-auto parsePair(const YAML::Node& iNode, const std::array<float, 2> iFallback) -> std::array<float, 2> {
-	if (!iNode.IsSequence() || iNode.size() != 2)
+auto parsePair(const core::YamlNode& iNode, const std::array<float, 2> iFallback) -> std::array<float, 2> {
+	if (!iNode.isSequence() || iNode.size() != 2)
 		return iFallback;
 	return {iNode[0].as<float>(iFallback[0]), iNode[1].as<float>(iFallback[1])};
 }
 
-auto parseGroup(const YAML::Node& iNode) -> std::optional<GraphGroup> {
-	if (!iNode.IsMap() || !iNode["id"])
+auto parseGroup(const core::YamlNode& iNode) -> std::optional<GraphGroup> {
+	if (!iNode.isMap() || !iNode["id"])
 		return std::nullopt;
 	return GraphGroup{.id = core::UUID{iNode["id"].as<uint64_t>()},
 					  .title = iNode["title"].as<std::string>(""),
@@ -906,14 +908,14 @@ auto parseGroup(const YAML::Node& iNode) -> std::optional<GraphGroup> {
 					  .color = iNode["color"].as<std::string>("")};
 }
 
-auto optionalFloat(const YAML::Node& iNode) -> std::optional<float> {
+auto optionalFloat(const core::YamlNode& iNode) -> std::optional<float> {
 	if (!iNode)
 		return std::nullopt;
 	return iNode.as<float>();
 }
 
-auto parseVariable(const YAML::Node& iNode) -> std::optional<GraphVariable> {
-	if (!iNode.IsMap() || !iNode["name"])
+auto parseVariable(const core::YamlNode& iNode) -> std::optional<GraphVariable> {
+	if (!iNode.isMap() || !iNode["name"])
 		return std::nullopt;
 	GraphVariable variable{.name = iNode["name"].as<std::string>(),
 						   .type = ScriptPropertyType::Float,
@@ -927,12 +929,12 @@ auto parseVariable(const YAML::Node& iNode) -> std::optional<GraphVariable> {
 	return variable;
 }
 
-auto parseParameters(const YAML::Node& iNode) -> std::vector<GraphParameter> {
+auto parseParameters(const core::YamlNode& iNode) -> std::vector<GraphParameter> {
 	std::vector<GraphParameter> parameters;
-	if (!iNode || !iNode.IsSequence())
+	if (!iNode || !iNode.isSequence())
 		return parameters;
-	for (const auto& entry: iNode) {
-		if (!entry.IsMap() || !entry["name"])
+	for (const auto entry: iNode) {
+		if (!entry.isMap() || !entry["name"])
 			continue;
 		parameters.push_back({.name = entry["name"].as<std::string>(),
 							  .type = parsePinTypeKey(entry["type"].as<std::string>("number")).value_or(PinType::Any)});
@@ -940,8 +942,8 @@ auto parseParameters(const YAML::Node& iNode) -> std::vector<GraphParameter> {
 	return parameters;
 }
 
-auto parseFunction(const YAML::Node& iNode) -> std::optional<GraphFunction> {
-	if (!iNode.IsMap() || !iNode["name"])
+auto parseFunction(const core::YamlNode& iNode) -> std::optional<GraphFunction> {
+	if (!iNode.isMap() || !iNode["name"])
 		return std::nullopt;
 	GraphFunction function{.name = iNode["name"].as<std::string>(),
 						   .inputs = parseParameters(iNode["inputs"]),
@@ -951,14 +953,14 @@ auto parseFunction(const YAML::Node& iNode) -> std::optional<GraphFunction> {
 						   .exported = iNode["exported"].as<bool>(false),
 						   .category = iNode["category"].as<std::string>(""),
 						   .pure = iNode["pure"].as<bool>(false)};
-	if (const auto exits = iNode["exits"]; function.macro && exits && exits.IsSequence() && exits.size() > 0)
+	if (const auto exits = iNode["exits"]; function.macro && exits && exits.isSequence() && exits.size() > 0)
 		function.exits = exits.as<std::vector<std::string>>();
 	return function;
 }
 
 // The literal block of the code ends with the line break YAML keeps: the body never needs it.
-auto parseCustomNode(const YAML::Node& iNode) -> std::optional<CustomNode> {
-	if (!iNode.IsMap() || !iNode["name"])
+auto parseCustomNode(const core::YamlNode& iNode) -> std::optional<CustomNode> {
+	if (!iNode.isMap() || !iNode["name"])
 		return std::nullopt;
 	auto custom = CustomNode{.name = iNode["name"].as<std::string>(),
 							 .title = iNode["title"].as<std::string>(""),
@@ -970,30 +972,30 @@ auto parseCustomNode(const YAML::Node& iNode) -> std::optional<CustomNode> {
 	return custom;
 }
 
-auto parseNode(const YAML::Node& iNode) -> std::optional<GraphNode> {
-	if (!iNode.IsMap() || !iNode["id"] || !iNode["type"])
+auto parseNode(const core::YamlNode& iNode) -> std::optional<GraphNode> {
+	if (!iNode.isMap() || !iNode["id"] || !iNode["type"])
 		return std::nullopt;
 	GraphNode node{.id = core::UUID{iNode["id"].as<uint64_t>()},
 				   .type = iNode["type"].as<std::string>(),
 				   .position = {0.f, 0.f},
 				   .values = {}};
-	if (const auto pos = iNode["position"]; pos && pos.IsSequence() && pos.size() >= 2)
+	if (const auto pos = iNode["position"]; pos && pos.isSequence() && pos.size() >= 2)
 		node.position = {pos[0].as<float>(), pos[1].as<float>()};
-	if (const auto values = iNode["values"]; values && values.IsMap())
-		for (const auto& entry: values) node.values[entry.first.as<std::string>()] = entry.second.as<std::string>("");
+	if (const auto values = iNode["values"]; values && values.isMap())
+		for (const auto entry: values) node.values[std::string{entry.getKey()}] = entry.as<std::string>("");
 	return node;
 }
 
-auto parseWaypoints(const YAML::Node& iLink) -> std::vector<std::array<float, 2>> {
+auto parseWaypoints(const core::YamlNode& iLink) -> std::vector<std::array<float, 2>> {
 	std::vector<std::array<float, 2>> waypoints;
-	for (const auto& point: iLink["waypoints"])
-		if (point.IsSequence() && point.size() == 2)
+	for (const auto point: iLink["waypoints"])
+		if (point.isSequence() && point.size() == 2)
 			waypoints.push_back({point[0].as<float>(), point[1].as<float>()});
 	return waypoints;
 }
 
-auto parseLink(const YAML::Node& iNode) -> std::optional<GraphLink> {
-	if (!iNode.IsMap() || !iNode["from"] || !iNode["to"])
+auto parseLink(const core::YamlNode& iNode) -> std::optional<GraphLink> {
+	if (!iNode.isMap() || !iNode["from"] || !iNode["to"])
 		return std::nullopt;
 	return GraphLink{.fromNode = core::UUID{iNode["from"].as<uint64_t>()},
 					 .fromPin = iNode["fromPin"].as<std::string>(""),
@@ -1003,24 +1005,24 @@ auto parseLink(const YAML::Node& iNode) -> std::optional<GraphLink> {
 					 .color = iNode["color"].as<std::string>("")};
 }
 
-auto parseScript(const YAML::Node& iRoot) -> VisualScript {
+auto parseScript(const core::YamlNode& iRoot) -> VisualScript {
 	VisualScript script;
-	for (const auto& entry: iRoot["variables"])
+	for (const auto entry: iRoot["variables"])
 		if (auto variable = parseVariable(entry); variable.has_value())
 			script.variables.push_back(std::move(*variable));
-	for (const auto& entry: iRoot["functions"])
+	for (const auto entry: iRoot["functions"])
 		if (auto function = parseFunction(entry); function.has_value())
 			script.functions.push_back(std::move(*function));
-	for (const auto& entry: iRoot["customNodes"])
+	for (const auto entry: iRoot["customNodes"])
 		if (auto custom = parseCustomNode(entry); custom.has_value())
 			script.customNodes.push_back(std::move(*custom));
-	for (const auto& entry: iRoot["nodes"])
+	for (const auto entry: iRoot["nodes"])
 		if (auto node = parseNode(entry); node.has_value())
 			script.nodes.push_back(std::move(*node));
-	for (const auto& entry: iRoot["links"])
+	for (const auto entry: iRoot["links"])
 		if (auto link = parseLink(entry); link.has_value())
 			script.links.push_back(std::move(*link));
-	for (const auto& entry: iRoot["groups"])
+	for (const auto entry: iRoot["groups"])
 		if (auto group = parseGroup(entry); group.has_value())
 			script.groups.push_back(std::move(*group));
 	return script;
@@ -1529,26 +1531,27 @@ auto isValidName(const std::string_view iName) -> bool {
 auto isVisualScriptPath(const std::string_view iPath) -> bool { return iPath.ends_with(g_VisualScriptExtension); }
 
 auto serialize(const VisualScript& iScript) -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_visualScriptFormat);
-	out << YAML::Key << "VisualScript" << YAML::Value << YAML::BeginMap;
+	out << core::yaml::Key << "VisualScript" << core::yaml::Value << core::yaml::BeginMap;
 	emitScript(out, iScript);
-	out << YAML::EndMap;
-	out << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto deserialize(const std::string_view iText, const std::string_view iSourceName)
 		-> expected<VisualScript, VisualScriptError> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
 	} catch (const std::exception& iError) {
 		OWL_CORE_WARN("VisualScript: Cannot parse '{}': {}.", iSourceName, iError.what())
 		return unexpected{VisualScriptError::InvalidYaml};
 	}
-	if (!root.IsMap() || !root["VisualScript"] || !root["VisualScript"].IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root.isMap() || !root["VisualScript"] || !root["VisualScript"].isMap()) {
 		OWL_CORE_WARN("VisualScript: '{}' has no VisualScript map.", iSourceName)
 		return unexpected{VisualScriptError::InvalidContent};
 	}

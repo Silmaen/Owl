@@ -18,16 +18,16 @@ namespace owl::scene::component {
 
 void SequencePlayer::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// SequencePlayer
-	out << YAML::Key << "sequence" << YAML::Value << data::assets::toAssetReference(sequence);
-	out << YAML::Key << "camera" << YAML::Value << static_cast<uint64_t>(camera);
-	out << YAML::Key << "playOnStart" << YAML::Value << playOnStart;
-	out << YAML::Key << "loop" << YAML::Value << loop;
-	out << YAML::Key << "speed" << YAML::Value << speed;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// SequencePlayer
+	out << core::yaml::Key << "sequence" << core::yaml::Value << data::assets::toAssetReference(sequence);
+	out << core::yaml::Key << "camera" << core::yaml::Value << static_cast<uint64_t>(camera);
+	out << core::yaml::Key << "playOnStart" << core::yaml::Value << playOnStart;
+	out << core::yaml::Key << "loop" << core::yaml::Value << loop;
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
 	if (!onFinished.empty())
-		out << YAML::Key << "onFinished" << YAML::Value << onFinished;
-	out << YAML::EndMap;// SequencePlayer
+		out << core::yaml::Key << "onFinished" << core::yaml::Value << onFinished;
+	out << core::yaml::EndMap;// SequencePlayer
 }
 
 void SequencePlayer::deserialize(const core::Serializer& iNode) {

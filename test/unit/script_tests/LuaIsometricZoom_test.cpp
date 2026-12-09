@@ -61,14 +61,14 @@ protected:
 		installStack(true);
 	}
 
-	void TearDown() override { renderer::Renderer::setRenderStack(renderer::RenderStack{}); }
+	void TearDown() override { s_app->getRenderer().setRenderStack(renderer::RenderStack{}); }
 
 	static void installStack(const bool iIsometric) {
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 		if (iIsometric)
 			config.entries.push_back({.typeKey = "RendererIsometric", .name = "iso", .defaultConfig = "Zoom: 1"});
-		renderer::Renderer::setRenderStack(
+		s_app->getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 

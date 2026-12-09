@@ -20,26 +20,26 @@ namespace owl::scene::component {
 
 void PhysicJoint::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// PhysicJoint
-	out << YAML::Key << "type" << YAML::Value << std::string(magic_enum::enum_name(joint.type));
-	out << YAML::Key << "connected" << YAML::Value << static_cast<uint64_t>(joint.connected);
-	out << YAML::Key << "anchor" << YAML::Value << joint.anchor;
-	out << YAML::Key << "connectedAnchor" << YAML::Value << joint.connectedAnchor;
-	out << YAML::Key << "axis" << YAML::Value << joint.axis;
-	out << YAML::Key << "limited" << YAML::Value << joint.limited;
-	out << YAML::Key << "lowerLimit" << YAML::Value << joint.lowerLimit;
-	out << YAML::Key << "upperLimit" << YAML::Value << joint.upperLimit;
-	out << YAML::Key << "motor" << YAML::Value << joint.motor;
-	out << YAML::Key << "motorSpeed" << YAML::Value << joint.motorSpeed;
-	out << YAML::Key << "motorForce" << YAML::Value << joint.motorForce;
-	out << YAML::Key << "springFrequency" << YAML::Value << joint.springFrequency;
-	out << YAML::Key << "springDamping" << YAML::Value << joint.springDamping;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// PhysicJoint
+	out << core::yaml::Key << "type" << core::yaml::Value << std::string(magic_enum::enum_name(joint.type));
+	out << core::yaml::Key << "connected" << core::yaml::Value << static_cast<uint64_t>(joint.connected);
+	out << core::yaml::Key << "anchor" << core::yaml::Value << joint.anchor;
+	out << core::yaml::Key << "connectedAnchor" << core::yaml::Value << joint.connectedAnchor;
+	out << core::yaml::Key << "axis" << core::yaml::Value << joint.axis;
+	out << core::yaml::Key << "limited" << core::yaml::Value << joint.limited;
+	out << core::yaml::Key << "lowerLimit" << core::yaml::Value << joint.lowerLimit;
+	out << core::yaml::Key << "upperLimit" << core::yaml::Value << joint.upperLimit;
+	out << core::yaml::Key << "motor" << core::yaml::Value << joint.motor;
+	out << core::yaml::Key << "motorSpeed" << core::yaml::Value << joint.motorSpeed;
+	out << core::yaml::Key << "motorForce" << core::yaml::Value << joint.motorForce;
+	out << core::yaml::Key << "springFrequency" << core::yaml::Value << joint.springFrequency;
+	out << core::yaml::Key << "springDamping" << core::yaml::Value << joint.springDamping;
 	if (joint.breakForce > 0.f)
-		out << YAML::Key << "breakForce" << YAML::Value << joint.breakForce;
+		out << core::yaml::Key << "breakForce" << core::yaml::Value << joint.breakForce;
 	if (joint.breakTorque > 0.f)
-		out << YAML::Key << "breakTorque" << YAML::Value << joint.breakTorque;
-	out << YAML::EndMap;// PhysicJoint
+		out << core::yaml::Key << "breakTorque" << core::yaml::Value << joint.breakTorque;
+	out << core::yaml::EndMap;// PhysicJoint
 }
 
 void PhysicJoint::deserialize(const core::Serializer& iNode) {

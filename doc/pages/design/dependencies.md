@@ -117,9 +117,9 @@ and `cpack` ships them. Slang also loads files that `ldd` cannot see (`libslang-
   `cxx_std_23`.
 - Public dependencies: EnTT only for `Owl::OwlEngine`; imgui only through the optional `Owl::Gui` target
   (`find_package(OwlEngine COMPONENTS Gui)`, its own `OwlEngineGuiTargets.cmake`), for `<owlgui.h>` and the three
-  `gui/` headers that include imgui. spdlog and yaml-cpp are private: the log macros of `core/Log.h` never include
-  spdlog, and the render-stack configuration crosses the public API as YAML text (`RendererStackEntry::defaultConfig`,
-  `RenderLayer::applyConfig`).
+  `gui/` headers that include imgui. spdlog and rapidyaml are private: the log macros of `core/Log.h` never include
+  spdlog, `core/YamlNode.h` and `core/YamlEmitter.h` only forward-declare the rapidyaml tree, and the render-stack
+  configuration crosses the public API as YAML text (`RendererStackEntry::defaultConfig`, `RenderLayer::applyConfig`).
 - Shared only: a static OwlEngine exports `OwlEnginePrivate` and every private dependency; the recipe refuses
   `shared=False`.
 - `libOwlEngine.so` keeps `$ORIGIN` as its only RPATH, so GNU ld finds its own shared dependencies (glfw, OpenAL Soft,
@@ -177,7 +177,7 @@ The `DependencyReport` CI action lists what lags behind ConanCenter or upstream.
 | nlohmann_json         | 3.12.0          | ConanCenter           | header  | Owl Nest (`nest`): MCP dispatcher                                              |
 | openal                | 1.25.2          | local recipe          | shared  | `openal-soft`, ConanCenter stops at 1.24.3; LGPL: shared                       |
 | openssl               | 4.1.1           | ConanCenter           | static  | Owl Nest (`nest`): HTTPS of the runner downloads, SHA-256 of the archives      |
-| rapidyaml             | 0.15.2          | ConanCenter           | static  | Read side of scenes, prefabs and snapshots; pulls c4core and fast_float        |
+| rapidyaml             | 0.15.2          | ConanCenter           | static  | Every YAML read and write (`core::YamlNode`, `core::YamlEmitter`); c4core      |
 | slang                 | 2026.23.1       | local recipe          | shared  | Upstream release binaries                                                      |
 | spdlog                | 1.17.0          | ConanCenter           | static  | `use_std_fmt`: no fmt dependency                                               |
 | spirv-cross           | 1.4.357.0       | ConanCenter           | static  | Only the core/glsl/cpp/reflect components                                      |
@@ -189,7 +189,6 @@ The `DependencyReport` CI action lists what lags behind ConanCenter or upstream.
 | vulkan                | 1.4.357.0       | ConanCenter           | shared  | vulkan-headers, vulkan-loader, vulkan-utility-libraries                        |
 | vulkan-memory-alloc.  | 3.3.0           | ConanCenter           | header  | VMA: every Vulkan buffer and image is a sub-allocation                         |
 | xxhash                | 0.8.4           | ConanCenter           | static  | XXH3-128 keys of the asset cook cache                                          |
-| yaml-cpp              | 0.9.0           | local recipe          | static  | ConanCenter's recipe, doubles written right on 32-bit targets (patch)          |
 | zlib                  | 1.4             | ConanCenter           | static  | Owl Nest (`nest`): unpacks the runner archives (tar.gz); also transitive       |
 | zstd                  | 1.6.0           | ConanCenter           | static  | Forced over the `~1.5` libdwarf (cpptrace) asks                                |
 
@@ -217,7 +216,6 @@ ConanCenter as is.
 | `joltphysics` 5.7.0               | ConanCenter's recipe turns cross-platform determinism off and pushes `-mavx2 -mfma` to its consumers: deterministic, SSE4.2 on x86_64, no FMA, RTTI on, exceptions on the Web                                                                           |
 | `glfw` 3.5.1                      | ConanCenter stops at 3.4 and builds Wayland on its own libwayland: both backends, system libraries dlopened                                                                                                                                             |
 | `ktx` 4.4.2                       | ConanCenter's recipe plus a patch: the ETC1S encoder allocates the BasisLZ global data with `new[]` that `ktxTexture2_Destroy` frees with `free` (ASan)                                                                                                 |
-| `yaml-cpp` 0.9.0                  | ConanCenter's recipe plus a patch: the 64-bit significand of a double went through a `size_t`, wrong on wasm32                                                                                                                                          |
 
 ## Planned
 

@@ -161,7 +161,7 @@ void updatePlayerInteraction(Scene& ioScene, const Entity& iPlayerEntity, compon
 							 const math::vec3& iEye, const bool iEditsAllowed) {
 	const float cp = math::cos(ioPlayer.pitch);
 	const math::vec3 forward{-cp * math::sin(ioPlayer.yaw), math::sin(ioPlayer.pitch), -cp * math::cos(ioPlayer.yaw)};
-	const auto worlds = ioScene.registry.view<component::VoxelWorld>();
+	const auto worlds = ioScene.view<component::VoxelWorld>();
 	const auto targetable = [&](const int32_t iX, const int32_t iY, const int32_t iZ) -> bool {
 		const math::vec3i block{iX, iY, iZ};
 		return std::ranges::any_of(worlds, [&](const auto entity) -> bool {
@@ -217,7 +217,7 @@ void updateVoxelPlayers(Scene& ioScene, const SystemContext& iContext) {
 		return;
 	ioScene.setEditorVoxelHighlight(false);
 	ioScene.setShowCrosshair(false);
-	const auto players = ioScene.registry.view<component::Transform, component::VoxelPlayer>();
+	const auto players = ioScene.view<component::Transform, component::VoxelPlayer>();
 	if (players.begin() == players.end())
 		return;
 	// A voxel player is active this frame: show the aiming crosshair whether or not the cursor is captured.
@@ -225,7 +225,7 @@ void updateVoxelPlayers(Scene& ioScene, const SystemContext& iContext) {
 
 	const auto isSolid = [&ioScene](const int32_t iBx, const int32_t iBy, const int32_t iBz) -> bool {
 		const math::vec3i block{iBx, iBy, iBz};
-		const auto view = ioScene.registry.view<component::VoxelWorld>();
+		const auto view = ioScene.view<component::VoxelWorld>();
 		return std::ranges::any_of(view, [&](const auto entity) -> bool {
 			const auto& vw = view.get<component::VoxelWorld>(entity);
 			const auto id = vw.world.getBlock(block);
@@ -236,7 +236,7 @@ void updateVoxelPlayers(Scene& ioScene, const SystemContext& iContext) {
 		const math::vec3i block{static_cast<int32_t>(std::floor(iPos.x())), static_cast<int32_t>(std::floor(iPos.y())),
 								static_cast<int32_t>(std::floor(iPos.z()))};
 		const math::vec3i coord = data::voxel::worldToChunk(block);
-		const auto view = ioScene.registry.view<component::VoxelWorld>();
+		const auto view = ioScene.view<component::VoxelWorld>();
 		return std::ranges::any_of(view, [&](const auto entity) -> bool {
 			return view.get<component::VoxelWorld>(entity).world.getChunk(coord) != nullptr;
 		});

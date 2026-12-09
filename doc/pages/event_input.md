@@ -183,9 +183,9 @@ the pad state instead.
 
 ## Input Polling
 
-The `owl::input::Input` static class provides per-frame state queries,
-independent of the event dispatch flow. Initialize it once with
-`Input::init(windowType)` (called automatically by `Application`).
+The `owl::input::Input` instance provides per-frame state queries, independent of the event dispatch flow. It belongs
+to the `app::EngineContext` (`getInput()`, `setInput`; Null by default, `Input(windowType, nativeWindow)` for a window),
+`Application` builds it with its window, and the editor and the runner reach it with `nest::appInput()`.
 
 | Method                              | Return Type    | Description                          |
 |-------------------------------------|----------------|--------------------------------------|

@@ -111,7 +111,10 @@ auto taggedSelfOrAncestor(const Scene& iScene, const Entity& iEntity, const std:
 }
 
 auto routeOf(const Entity& iEntity) -> Route {
-	const auto& layers = renderer::Renderer::getRenderStack().getLayers();
+	const auto* renderer = iEntity.getScene() != nullptr ? iEntity.getScene()->getRenderer() : nullptr;
+	if (renderer == nullptr)
+		return {};
+	const auto& layers = renderer->getRenderStack().getLayers();
 	if (layers.empty())
 		return {};
 	size_t index = 0;
@@ -180,7 +183,10 @@ auto getViewRay(const Scene& iScene, const math::vec2& iPixel) -> std::optional<
 
 auto makeRuntimeIsometricCamera(const Scene& iScene) -> renderer::IsometricCamera {
 	renderer::IsometricCamera camera;
-	for (const auto& layer: renderer::Renderer::getRenderStack().getLayers()) {
+	const auto* engineRenderer = iScene.getRenderer();
+	if (engineRenderer == nullptr)
+		return camera;
+	for (const auto& layer: engineRenderer->getRenderStack().getLayers()) {
 		if (const auto* isometric = dynamic_cast<const renderer::RendererIsometricLayer*>(layer.get());
 			isometric != nullptr) {
 			camera.setConfig(isometric->getConfig());
@@ -247,14 +253,13 @@ auto pickEntity(Scene& ioScene, const math::vec2& iPixel, const std::string_view
 				best = hit;
 		}
 	};
-	for (const auto entity: ioScene.registry.view<component::Transform, component::SpriteRenderer>())
+	for (const auto entity: ioScene.view<component::Transform, component::SpriteRenderer>())
 		consider(entity, Shape::Quad, g_unitBox, true);
-	for (const auto entity: ioScene.registry.view<component::Transform, component::AnimatedSpriteRenderer>())
+	for (const auto entity: ioScene.view<component::Transform, component::AnimatedSpriteRenderer>())
 		consider(entity, Shape::Quad, g_unitBox, true);
-	for (const auto entity: ioScene.registry.view<component::Transform, component::CircleRenderer>())
+	for (const auto entity: ioScene.view<component::Transform, component::CircleRenderer>())
 		consider(entity, Shape::Disc, g_unitBox, false);
-	for (const auto view = ioScene.registry.view<component::Transform, component::MeshRenderer>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::MeshRenderer>(); const auto entity: view) {
 		const auto& mesh = view.get<component::MeshRenderer>(entity).mesh;
 		if (!mesh)
 			continue;

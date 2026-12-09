@@ -28,7 +28,16 @@ namespace owl::renderer {
 struct DecodedImage;
 }// namespace owl::renderer
 
+namespace owl::core {
+class Serializer;
+}// namespace owl::core
+
+namespace owl::renderer {
+class Renderer;
+}// namespace owl::renderer
+
 namespace owl::renderer::gpu {
+class RenderDevice;
 /**
  * @brief
  *  Async load progress of a texture created via `Texture2D::createFromSerializedAsync`.
@@ -331,22 +340,26 @@ public:
 	/**
 	 * @brief
 	 *  Creates the texture with the given filename.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iFile The path to the file to load.
 	 * @return Resulting texture.
 	 */
-	static auto create(const std::filesystem::path& iFile) -> shared<Texture2D>;
+	static auto create(const RenderDevice& iDevice, const std::filesystem::path& iFile) -> shared<Texture2D>;
 
 	/**
 	 * @brief
 	 *  Create a new texture.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iTextureSerializedName Name of the files in the standard path.
 	 * @return Pointer to the texture.
 	 */
-	static auto createFromSerialized(const std::string& iTextureSerializedName) -> shared<Texture2D>;
+	static auto createFromSerialized(const RenderDevice& iDevice, const std::string& iTextureSerializedName)
+			-> shared<Texture2D>;
 
 	/**
 	 * @brief
 	 *  Create a texture from a serialized name without blocking on decode.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iTextureSerializedName Serialized reference (`nam:`, `pat:`, `siz:`, `emp:`).
 	 * @param[in] ioScheduler Scheduler used to run the decode on a worker thread.
 	 * @return A valid texture with `LoadState::Pending` whose GPU contents currently hold a 1-channel
@@ -357,12 +370,13 @@ public:
 	 * Falls back to the synchronous `createFromSerialized` when the name does not designate a
 	 * decodable image (`emp:`, `siz:`) or when dimensions cannot be peeked cheaply.
 	 */
-	static auto createFromSerializedAsync(const std::string& iTextureSerializedName, core::task::Scheduler& ioScheduler)
-			-> shared<Texture2D>;
+	static auto createFromSerializedAsync(const RenderDevice& iDevice, const std::string& iTextureSerializedName,
+										  core::task::Scheduler& ioScheduler) -> shared<Texture2D>;
 
 	/**
 	 * @brief
 	 *  Convenience wrapper used by scene component deserializers.
+	 * @param[in] iNode The serializer of the component being read: its engine context gives the renderer.
 	 * @param[in] iTextureSerializedName Serialized reference.
 	 * @return Async texture when an `Application` with a scheduler is alive; otherwise the
 	 *         synchronous `createFromSerialized` result.
@@ -370,15 +384,27 @@ public:
 	 * Lets deserialization code stay a single call regardless of whether the host process has
 	 * booted an `Application` (runner, editor) or not (unit tests, offline tools such as `PackWriter`).
 	 */
-	static auto createFromSerializedForDeserialize(const std::string& iTextureSerializedName) -> shared<Texture2D>;
+	static auto createFromSerializedForDeserialize(const core::Serializer& iNode,
+												   const std::string& iTextureSerializedName) -> shared<Texture2D>;
+
+	/**
+	 * @brief
+	 *  Create a texture from its serialized name through the texture library of an engine renderer.
+	 * @param[in,out] ioRenderer The engine renderer: its device and its texture library.
+	 * @param[in] iTextureSerializedName The serialized name.
+	 * @return The texture, shared through the library.
+	 */
+	static auto createFromSerializedForDeserialize(Renderer& ioRenderer, const std::string& iTextureSerializedName)
+			-> shared<Texture2D>;
 
 	/**
 	 * @brief
 	 *  Creates the texture with the given size.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iSpecs The texture's specification.
 	 * @return Resulting texture.
 	 */
-	static auto create(const Specification& iSpecs) -> shared<Texture2D>;
+	static auto create(const RenderDevice& iDevice, const Specification& iSpecs) -> shared<Texture2D>;
 
 	/**
 	 * @brief
@@ -415,6 +441,8 @@ public:
 	auto setPixelArtCells(const math::vec2ui& iCell) -> bool;
 
 protected:
+	/// The device the texture was created for (null for a texture made outside `create`).
+	const RenderDevice* mp_device = nullptr;
 	/**
 	 * @brief
 	 *  Replace the GPU storage by a new one of the given specification; the old one is released once no frame
@@ -494,11 +522,12 @@ public:
 	/**
 	 * @brief
 	 *  Create a cube texture for the active API.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iSpecs The specifications: square face size, `R32F`, `Rgba16F`, `Rgba32F` or `Rgba8`, `levelCount`
 	 *  mipmap levels (0 or 1 for a single level).
 	 * @return The texture, null for an unsupported specification.
 	 */
-	static auto create(const Specification& iSpecs) -> shared<TextureCube>;
+	static auto create(const RenderDevice& iDevice, const Specification& iSpecs) -> shared<TextureCube>;
 
 	/**
 	 * @brief

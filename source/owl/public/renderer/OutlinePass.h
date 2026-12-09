@@ -13,6 +13,8 @@
 #include "renderer/gpu/Texture.h"
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -42,22 +44,47 @@ class OWL_API OutlinePass final {
 public:
 	/**
 	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit OutlinePass(Renderer& ioRenderer);
+
+	~OutlinePass();
+
+	OutlinePass(const OutlinePass&) = delete;
+
+	OutlinePass(OutlinePass&&) = delete;
+
+	auto operator=(const OutlinePass&) -> OutlinePass& = delete;
+
+	auto operator=(OutlinePass&&) -> OutlinePass& = delete;
+
+	/**
+	 * @brief
 	 *  Create the full-screen draw and its uniform buffer.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the draw and its uniform buffer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Draw an outline over the bound target, alpha blended.
 	 * @param[in] iInputs The silhouette, the scene depth and the look of the line.
 	 */
-	static void draw(const OutlineInputs& iInputs);
+	void draw(const OutlineInputs& iInputs);
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

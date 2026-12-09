@@ -44,27 +44,27 @@ auto PrefabLink::clearOverride(const uint64_t iCanonicalUuid, const std::string&
 }
 
 void PrefabLink::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// PrefabLink
-	iOut.getImpl()->emitter << YAML::Key << "prefabAssetPath" << YAML::Value
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// PrefabLink
+	iOut.getImpl()->emitter << core::yaml::Key << "prefabAssetPath" << core::yaml::Value
 							<< data::assets::toAssetReference(prefabAssetPath);
-	iOut.getImpl()->emitter << YAML::Key << "syncedVersion" << YAML::Value << syncedVersion;
+	iOut.getImpl()->emitter << core::yaml::Key << "syncedVersion" << core::yaml::Value << syncedVersion;
 	if (!uuidMapping.empty()) {
-		iOut.getImpl()->emitter << YAML::Key << "uuidMapping" << YAML::Value << YAML::BeginSeq;
+		iOut.getImpl()->emitter << core::yaml::Key << "uuidMapping" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& [instanceUuid, canonicalUuid]: uuidMapping) {
-			iOut.getImpl()->emitter << YAML::BeginMap;
-			iOut.getImpl()->emitter << YAML::Key << "inst" << YAML::Value << instanceUuid;
-			iOut.getImpl()->emitter << YAML::Key << "canon" << YAML::Value << canonicalUuid;
-			iOut.getImpl()->emitter << YAML::EndMap;
+			iOut.getImpl()->emitter << core::yaml::BeginMap;
+			iOut.getImpl()->emitter << core::yaml::Key << "inst" << core::yaml::Value << instanceUuid;
+			iOut.getImpl()->emitter << core::yaml::Key << "canon" << core::yaml::Value << canonicalUuid;
+			iOut.getImpl()->emitter << core::yaml::EndMap;
 		}
-		iOut.getImpl()->emitter << YAML::EndSeq;
+		iOut.getImpl()->emitter << core::yaml::EndSeq;
 	}
 	if (!overriddenComponents.empty()) {
-		iOut.getImpl()->emitter << YAML::Key << "overrides" << YAML::Value << YAML::BeginSeq;
+		iOut.getImpl()->emitter << core::yaml::Key << "overrides" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& overrideKey: overriddenComponents) iOut.getImpl()->emitter << overrideKey;
-		iOut.getImpl()->emitter << YAML::EndSeq;
+		iOut.getImpl()->emitter << core::yaml::EndSeq;
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;// PrefabLink
+	iOut.getImpl()->emitter << core::yaml::EndMap;// PrefabLink
 }
 
 void PrefabLink::deserialize(const core::Serializer& iNode) {

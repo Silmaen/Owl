@@ -43,7 +43,6 @@ class SceneDocumentRewind : public nest::test::NestTest {
 protected:
 	void SetUp() override {
 		NestTest::SetUp();
-		input::Input::resetInjection();
 		const auto demo = owl::test::getRootPath() / "engine_demo";
 		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
 														   .frameLogFrequency = 0,
@@ -71,21 +70,21 @@ protected:
 	void TearDown() override {
 		if (m_doc.state() != SceneDocument::State::Edit)
 			m_doc.onSceneStop();
-		input::Input::resetInjection();
 		app::Application::invalidate();
 		mp_app.reset();
 		NestTest::TearDown();
 	}
 
 	// The player walks right, jumps now and then, walks back: inputs by frame.
-	static void inject(const uint64_t iFrame) {
-		input::Input::resetInjection();
+	void inject(const uint64_t iFrame) {
+		auto& input = mp_app->getEngineContext().getInput();
+		input.resetInjection();
 		if (iFrame >= 10 && iFrame < 140)
-			input::Input::injectKey(input::key::D);
+			input.injectKey(input::key::D);
 		if (iFrame >= 160 && iFrame < 220)
-			input::Input::injectKey(input::key::A);
+			input.injectKey(input::key::A);
 		if (iFrame % 70 >= 30 && iFrame % 70 < 36)
-			input::Input::injectKey(input::key::Space);
+			input.injectKey(input::key::Space);
 	}
 
 	// Plays live frames from the frame the document reached, keeping the world hash of the checked frames.
@@ -100,7 +99,7 @@ protected:
 			if (std::ranges::contains(g_CheckedFrames, frame + 1))
 				m_liveHashes[frame + 1] = scene::computeWorldHash(*m_doc.getActiveScene());
 		}
-		input::Input::resetInjection();
+		mp_app->getEngineContext().getInput().resetInjection();
 	}
 
 	// Seeks and runs the seek to its end.

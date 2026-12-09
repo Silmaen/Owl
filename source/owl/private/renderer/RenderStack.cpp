@@ -22,72 +22,76 @@ namespace {
 constexpr auto g_DefaultLayerName = "default";
 constexpr auto g_DefaultLayerType = "Renderer2D";
 
-void mergeYaml(YAML::Node& ioBase, const YAML::Node& iOverride) {
-	std::vector<std::pair<YAML::Node, YAML::Node>> work;
+void mergeYaml(const core::YamlRef& ioBase, const core::YamlNode& iOverride) {
+	std::vector<std::pair<core::YamlRef, core::YamlNode>> work;
 	work.emplace_back(ioBase, iOverride);
 	while (!work.empty()) {
-		auto [base, override_] = std::move(work.back());
+		const auto [base, override_] = work.back();
 		work.pop_back();
-		if (!override_ || !override_.IsMap())
+		if (!override_.isMap())
 			continue;
-		for (const auto& kv: override_) {
-			const auto key = kv.first.as<std::string>();
-			if (kv.second.IsMap() && base[key] && base[key].IsMap()) {
-				const YAML::Node sub = base[key];
-				work.emplace_back(sub, kv.second);
-			} else {
-				base[key] = kv.second;
-			}
+		for (const auto item: override_) {
+			const auto key = item.getKey();
+			if (const auto target = base[key]; item.isMap() && target.isMap())
+				work.emplace_back(target, item);
+			else
+				base.getOrAdd(key).assign(item);
 		}
 	}
+}
+
+// A non-empty map or sequence, copied as the value of `iKey`.
+void emitConfig(core::YamlEmitter& ioOut, const std::string_view iKey, const std::string& iYaml) {
+	const auto config = parseYamlText(iYaml);
+	if (const auto root = config->getRoot(); root.size() > 0)
+		ioOut << core::yaml::Key << iKey << core::yaml::Value << root;
 }
 
 }// namespace
 
-auto parseYamlText(const std::string& iYaml) -> YAML::Node {
+auto parseYamlText(const std::string& iYaml) -> uniq<core::YamlDocument> {
 	if (iYaml.empty())
-		return YAML::Node{};
+		return mkUniq<core::YamlDocument>();
 	try {
-		return YAML::Load(iYaml);
-	} catch (const YAML::Exception& e) {
+		return mkUniq<core::YamlDocument>(iYaml);
+	} catch (const core::YamlError& e) {
 		OWL_CORE_WARN("RenderStack: Invalid YAML config ignored ({}).", e.what())
-		return YAML::Node{};
+		return mkUniq<core::YamlDocument>();
 	}
 }
 
-auto dumpYamlText(const YAML::Node& iNode) -> std::string {
-	if (!iNode || iNode.IsNull() || (!iNode.IsScalar() && iNode.size() == 0))
+auto dumpYamlText(const core::YamlNode& iNode) -> std::string {
+	if (!iNode || iNode.isNull() || (!iNode.isScalar() && iNode.size() == 0))
 		return {};
-	return YAML::Dump(iNode);
+	return iNode.emit();
 }
 
-auto stackToYaml(const RendererStackConfig& iConfig) -> YAML::Node {
-	YAML::Node out{YAML::NodeType::Sequence};
+void emitStack(core::YamlEmitter& ioOut, const RendererStackConfig& iConfig) {
+	ioOut << core::yaml::BeginSeq;
 	for (const auto& entry: iConfig.entries) {
-		YAML::Node item{YAML::NodeType::Map};
-		item["Type"] = entry.typeKey;
-		item["Name"] = entry.name;
-		if (const auto cfg = parseYamlText(entry.defaultConfig); cfg && cfg.size() > 0)
-			item["DefaultConfig"] = cfg;
-		out.push_back(item);
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "Type" << core::yaml::Value << entry.typeKey;
+		ioOut << core::yaml::Key << "Name" << core::yaml::Value << entry.name;
+		emitConfig(ioOut, "DefaultConfig", entry.defaultConfig);
+		ioOut << core::yaml::EndMap;
 	}
-	return out;
+	ioOut << core::yaml::EndSeq;
 }
 
-auto stackFromYaml(const YAML::Node& iNode) -> RendererStackConfig {
+auto stackFromYaml(const core::YamlNode& iNode) -> RendererStackConfig {
 	RendererStackConfig cfg;
-	if (!iNode || !iNode.IsSequence())
+	if (!iNode || !iNode.isSequence())
 		return cfg;
 	std::unordered_set<std::string> seenNames;
-	for (const auto& item: iNode) {
-		if (!item.IsMap()) {
+	for (const auto item: iNode) {
+		if (!item.isMap()) {
 			OWL_CORE_WARN("RendererStackConfig: Non-map entry skipped.")
 			continue;
 		}
 		RendererStackEntry entry;
-		if (const auto t = item["Type"]; t && t.IsScalar())
+		if (const auto t = item["Type"]; t && t.isScalar())
 			entry.typeKey = t.as<std::string>();
-		if (const auto n = item["Name"]; n && n.IsScalar())
+		if (const auto n = item["Name"]; n && n.isScalar())
 			entry.name = n.as<std::string>();
 		if (entry.typeKey.empty() || entry.name.empty()) {
 			OWL_CORE_WARN("RendererStackConfig: Entry with a missing Type or Name skipped.")
@@ -103,17 +107,16 @@ auto stackFromYaml(const YAML::Node& iNode) -> RendererStackConfig {
 	return cfg;
 }
 
-auto enabledToYaml(const EnabledRenderersConfig& iConfig) -> YAML::Node {
-	YAML::Node out{YAML::NodeType::Sequence};
+void emitEnabled(core::YamlEmitter& ioOut, const EnabledRenderersConfig& iConfig) {
+	ioOut << core::yaml::BeginSeq;
 	for (const auto& entry: iConfig.entries) {
-		YAML::Node item{YAML::NodeType::Map};
-		item["Name"] = entry.name;
-		item["Enabled"] = entry.enabled;
-		if (const auto overrides = parseYamlText(entry.overrides); overrides && overrides.size() > 0)
-			item["Overrides"] = overrides;
-		out.push_back(item);
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "Name" << core::yaml::Value << entry.name;
+		ioOut << core::yaml::Key << "Enabled" << core::yaml::Value << entry.enabled;
+		emitConfig(ioOut, "Overrides", entry.overrides);
+		ioOut << core::yaml::EndMap;
 	}
-	return out;
+	ioOut << core::yaml::EndSeq;
 }
 
 auto enabledFromYaml(const core::YamlNode& iNode) -> EnabledRenderersConfig {
@@ -151,10 +154,14 @@ auto RendererStackConfig::makeDefault() -> RendererStackConfig {
 	return cfg;
 }
 
-auto RendererStackConfig::toYaml() const -> std::string { return YAML::Dump(stackToYaml(*this)); }
+auto RendererStackConfig::toYaml() const -> std::string {
+	core::YamlEmitter out;
+	emitStack(out, *this);
+	return out.str();
+}
 
 auto RendererStackConfig::fromYaml(const std::string& iYaml) -> RendererStackConfig {
-	return stackFromYaml(parseYamlText(iYaml));
+	return stackFromYaml(parseYamlText(iYaml)->getRoot());
 }
 
 // ---------------------------------------------------------------- EnabledRenderersConfig
@@ -165,7 +172,11 @@ auto EnabledRenderersConfig::find(const std::string& iName) const -> const Entry
 	return &*it;
 }
 
-auto EnabledRenderersConfig::toYaml() const -> std::string { return YAML::Dump(enabledToYaml(*this)); }
+auto EnabledRenderersConfig::toYaml() const -> std::string {
+	core::YamlEmitter out;
+	emitEnabled(out, *this);
+	return out.str();
+}
 
 auto EnabledRenderersConfig::fromYaml(const std::string& iYaml) -> EnabledRenderersConfig {
 	if (iYaml.empty())
@@ -209,12 +220,13 @@ auto RenderStack::buildFromConfig(const RendererStackConfig& iProject, const Ena
 						  iProjectEntry.typeKey)
 			return;
 		}
-		YAML::Node merged = parseYamlText(iProjectEntry.defaultConfig);
-		if (!merged.IsMap())
-			merged = YAML::Node{YAML::NodeType::Map};
+		const auto merged = parseYamlText(iProjectEntry.defaultConfig);
+		const auto root = merged->getEditableRoot();
+		if (!root.isMap())
+			root.setMap();
 		if (iSceneEntry != nullptr)
-			mergeYaml(merged, parseYamlText(iSceneEntry->overrides));
-		layer->applyConfig(YAML::Dump(merged));
+			mergeYaml(root, parseYamlText(iSceneEntry->overrides)->getRoot());
+		layer->applyConfig(root.emit());
 		stack.m_layers.push_back(std::move(layer));
 	};
 
@@ -252,16 +264,16 @@ auto RenderStack::getDefaultLayer() const -> shared<RenderLayer> {
 	return m_layers.front();
 }
 
-void RenderStack::beginFrame(const Camera& iCamera) const {
-	for (const auto& layer: m_layers) layer->onBeginFrame(iCamera);
+void RenderStack::beginFrame(Renderer& ioRenderer, const Camera& iCamera) const {
+	for (const auto& layer: m_layers) layer->onBeginFrame(ioRenderer, iCamera);
 }
 
-void RenderStack::renderScene(scene::Scene& ioScene) const {
-	for (const auto& layer: m_layers) layer->onRender(ioScene);
+void RenderStack::renderScene(Renderer& ioRenderer, scene::Scene& ioScene) const {
+	for (const auto& layer: m_layers) layer->onRender(ioRenderer, ioScene);
 }
 
-void RenderStack::endFrame() {
-	for (const auto& layer: std::ranges::reverse_view(m_layers)) layer->onEndFrame();
+void RenderStack::endFrame(Renderer& ioRenderer) {
+	for (const auto& layer: std::ranges::reverse_view(m_layers)) layer->onEndFrame(ioRenderer);
 }
 
 }// namespace owl::renderer

@@ -12,7 +12,7 @@
 
 #include "math/matrixCreation.h"
 #include "renderer/ClipSpace.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <algorithm>
 #include <array>
@@ -57,9 +57,8 @@ auto farPlane(const float iRange) -> float { return std::max(iRange, 2.f * g_loc
 
 }// namespace
 
-auto getLocalShadowBudget() -> LocalShadowBudget {
-	return gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::OpenGL ? g_openGlLocalShadowBudget
-																		: g_vulkanLocalShadowBudget;
+auto getLocalShadowBudget(const gpu::RenderDevice& iDevice) -> LocalShadowBudget {
+	return iDevice.getApi() == gpu::RenderAPI::Type::OpenGL ? g_openGlLocalShadowBudget : g_vulkanLocalShadowBudget;
 }
 
 auto computePointShadowFaces(const math::vec3& iPosition, const float iRange) -> PointShadowFaces {

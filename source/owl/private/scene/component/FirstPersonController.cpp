@@ -17,22 +17,22 @@ namespace owl::scene::component {
 
 void FirstPersonController::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// FirstPersonController
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "walkSpeed" << YAML::Value << walkSpeed;
-	out << YAML::Key << "runSpeed" << YAML::Value << runSpeed;
-	out << YAML::Key << "lookSpeed" << YAML::Value << lookSpeed;
-	out << YAML::Key << "mouseSensitivity" << YAML::Value << mouseSensitivity;
-	out << YAML::Key << "captureCursor" << YAML::Value << captureCursor;
-	out << YAML::Key << "eyeHeight" << YAML::Value << eyeHeight;
-	out << YAML::Key << "height" << YAML::Value << height;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "stepHeight" << YAML::Value << stepHeight;
-	out << YAML::Key << "gravity" << YAML::Value << gravity;
-	out << YAML::Key << "jumpSpeed" << YAML::Value << jumpSpeed;
-	out << YAML::Key << "reach" << YAML::Value << reach;
-	out << YAML::EndMap;// FirstPersonController
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// FirstPersonController
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "walkSpeed" << core::yaml::Value << walkSpeed;
+	out << core::yaml::Key << "runSpeed" << core::yaml::Value << runSpeed;
+	out << core::yaml::Key << "lookSpeed" << core::yaml::Value << lookSpeed;
+	out << core::yaml::Key << "mouseSensitivity" << core::yaml::Value << mouseSensitivity;
+	out << core::yaml::Key << "captureCursor" << core::yaml::Value << captureCursor;
+	out << core::yaml::Key << "eyeHeight" << core::yaml::Value << eyeHeight;
+	out << core::yaml::Key << "height" << core::yaml::Value << height;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "stepHeight" << core::yaml::Value << stepHeight;
+	out << core::yaml::Key << "gravity" << core::yaml::Value << gravity;
+	out << core::yaml::Key << "jumpSpeed" << core::yaml::Value << jumpSpeed;
+	out << core::yaml::Key << "reach" << core::yaml::Value << reach;
+	out << core::yaml::EndMap;// FirstPersonController
 }
 
 void FirstPersonController::deserialize(const core::Serializer& iNode) {

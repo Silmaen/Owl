@@ -15,6 +15,10 @@
 #include <optional>
 #include <string>
 
+namespace owl::renderer {
+class Renderer;
+}// namespace owl::renderer
+
 namespace owl::scene {
 /**
  * @brief
@@ -156,10 +160,11 @@ public:
 	 * @brief
 	 *  Render whatever the current state needs (overlay, loading
 	 * screen, …). Safe to call when idle (no draw issued).
+	 * @param[in,out] ioRenderer The engine renderer drawing the overlay.
 	 * @param[in] iViewportWidth Viewport width in pixels.
 	 * @param[in] iViewportHeight Viewport height in pixels.
 	 */
-	void render(float iViewportWidth, float iViewportHeight) const;
+	void render(renderer::Renderer& ioRenderer, float iViewportWidth, float iViewportHeight) const;
 
 	/**
 	 * @brief

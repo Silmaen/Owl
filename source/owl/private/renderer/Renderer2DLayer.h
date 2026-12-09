@@ -16,6 +16,8 @@
 #include <string>
 
 namespace owl::renderer {
+class Renderer;
+
 /**
  * @brief
  *  `RenderLayer` adapter wrapping the existing `Renderer2D` static API.
@@ -127,20 +129,20 @@ public:
 	 *  Handle the begin frame event.
 	 * @param[in] iCamera The camera providing the view/projection used for rendering.
 	 */
-	void onBeginFrame(const Camera& iCamera) override;
+	void onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) override;
 
 	/**
 	 * @brief
 	 *  Handle the render event: queue the tilemaps routed to this layer.
 	 * @param[in,out] ioScene The scene being rendered (entities are queried in-place).
 	 */
-	void onRender(scene::Scene& ioScene) override;
+	void onRender(Renderer& ioRenderer, scene::Scene& ioScene) override;
 
 	/**
 	 * @brief
 	 *  Handle the end frame event.
 	 */
-	void onEndFrame() override;
+	void onEndFrame(Renderer& ioRenderer) override;
 
 	/**
 	 * @brief

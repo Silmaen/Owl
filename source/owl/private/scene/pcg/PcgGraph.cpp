@@ -10,7 +10,7 @@
 #include "scene/pcg/PcgGraph.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 #include "platform/FileUtils.h"
 
@@ -213,66 +213,65 @@ auto buildNodeTypes() -> std::vector<NodeType> {
 	return types;
 }
 
-void emitGraph(YAML::Emitter& ioOut, const Graph& iGraph) {
-	ioOut << YAML::Key << "nodes" << YAML::Value << YAML::BeginSeq;
+void emitGraph(core::YamlEmitter& ioOut, const Graph& iGraph) {
+	ioOut << core::yaml::Key << "nodes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& node: iGraph.nodes) {
-		ioOut << YAML::BeginMap;
-		ioOut << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(node.id);
-		ioOut << YAML::Key << "type" << YAML::Value << node.type;
-		ioOut << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << node.position[0]
-			  << node.position[1] << YAML::EndSeq;
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(node.id);
+		ioOut << core::yaml::Key << "type" << core::yaml::Value << node.type;
+		ioOut << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << node.position[0] << node.position[1] << core::yaml::EndSeq;
 		if (!node.values.empty()) {
-			ioOut << YAML::Key << "values" << YAML::Value << YAML::BeginMap;
-			for (const auto& [key, value]: node.values) ioOut << YAML::Key << key << YAML::Value << value;
-			ioOut << YAML::EndMap;
+			ioOut << core::yaml::Key << "values" << core::yaml::Value << core::yaml::BeginMap;
+			for (const auto& [key, value]: node.values) ioOut << core::yaml::Key << key << core::yaml::Value << value;
+			ioOut << core::yaml::EndMap;
 		}
-		ioOut << YAML::EndMap;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
-	ioOut << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "links" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& link: iGraph.links) {
-		ioOut << YAML::Flow << YAML::BeginMap;
-		ioOut << YAML::Key << "from" << YAML::Value << static_cast<uint64_t>(link.fromNode);
-		ioOut << YAML::Key << "fromPin" << YAML::Value << link.fromPin;
-		ioOut << YAML::Key << "to" << YAML::Value << static_cast<uint64_t>(link.toNode);
-		ioOut << YAML::Key << "toPin" << YAML::Value << link.toPin;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "from" << core::yaml::Value << static_cast<uint64_t>(link.fromNode);
+		ioOut << core::yaml::Key << "fromPin" << core::yaml::Value << link.fromPin;
+		ioOut << core::yaml::Key << "to" << core::yaml::Value << static_cast<uint64_t>(link.toNode);
+		ioOut << core::yaml::Key << "toPin" << core::yaml::Value << link.toPin;
 		if (!link.waypoints.empty()) {
-			ioOut << YAML::Key << "waypoints" << YAML::Value << YAML::BeginSeq;
-			for (const auto& [x, y]: link.waypoints) ioOut << YAML::BeginSeq << x << y << YAML::EndSeq;
-			ioOut << YAML::EndSeq;
+			ioOut << core::yaml::Key << "waypoints" << core::yaml::Value << core::yaml::BeginSeq;
+			for (const auto& [x, y]: link.waypoints) ioOut << core::yaml::BeginSeq << x << y << core::yaml::EndSeq;
+			ioOut << core::yaml::EndSeq;
 		}
-		ioOut << YAML::EndMap;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-auto parseWaypoints(const YAML::Node& iLink) -> std::vector<std::array<float, 2>> {
+auto parseWaypoints(const core::YamlNode& iLink) -> std::vector<std::array<float, 2>> {
 	std::vector<std::array<float, 2>> waypoints;
-	for (const auto& point: iLink["waypoints"])
-		if (point.IsSequence() && point.size() == 2)
+	for (const auto point: iLink["waypoints"])
+		if (point.isSequence() && point.size() == 2)
 			waypoints.push_back({point[0].as<float>(), point[1].as<float>()});
 	return waypoints;
 }
 
-auto parseGraph(const YAML::Node& iRoot) -> Graph {
+auto parseGraph(const core::YamlNode& iRoot) -> Graph {
 	Graph graph;
-	if (const auto nodes = iRoot["nodes"]; nodes && nodes.IsSequence()) {
-		for (const auto& entry: nodes) {
+	if (const auto nodes = iRoot["nodes"]; nodes && nodes.isSequence()) {
+		for (const auto entry: nodes) {
 			GraphNode node{.id = core::UUID{entry["id"].as<uint64_t>()},
 						   .type = entry["type"].as<std::string>(),
 						   .position = {0.f, 0.f},
 						   .values = {}};
-			if (const auto pos = entry["position"]; pos && pos.IsSequence() && pos.size() >= 2)
+			if (const auto pos = entry["position"]; pos && pos.isSequence() && pos.size() >= 2)
 				node.position = {pos[0].as<float>(), pos[1].as<float>()};
-			if (const auto values = entry["values"]; values && values.IsMap()) {
-				for (const auto& item: values)
-					node.values[item.first.as<std::string>()] = item.second.as<std::string>();
+			if (const auto values = entry["values"]; values && values.isMap()) {
+				for (const auto item: values) node.values[std::string{item.getKey()}] = item.as<std::string>();
 			}
 			graph.nodes.push_back(std::move(node));
 		}
 	}
-	if (const auto links = iRoot["links"]; links && links.IsSequence()) {
-		for (const auto& entry: links)
+	if (const auto links = iRoot["links"]; links && links.isSequence()) {
+		for (const auto entry: links)
 			graph.links.push_back({.fromNode = core::UUID{entry["from"].as<uint64_t>()},
 								   .fromPin = entry["fromPin"].as<std::string>(),
 								   .toNode = core::UUID{entry["to"].as<uint64_t>()},
@@ -330,25 +329,26 @@ auto findNodeType(const std::string_view iId) -> const NodeType* {
 auto canConnect(const PinType iFrom, const PinType iTo) -> bool { return iFrom == iTo; }
 
 auto serialize(const Graph& iGraph) -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_pcgFormat);
-	out << YAML::Key << "PcgGraph" << YAML::Value << YAML::BeginMap;
+	out << core::yaml::Key << "PcgGraph" << core::yaml::Value << core::yaml::BeginMap;
 	emitGraph(out, iGraph);
-	out << YAML::EndMap;
-	out << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto deserialize(const std::string_view iText, const std::string_view iSourceName) -> expected<Graph, PcgError> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
 	} catch (const std::exception& iError) {
 		OWL_CORE_WARN("PcgGraph: Cannot parse '{}': {}.", iSourceName, iError.what())
 		return unexpected{PcgError::InvalidYaml};
 	}
-	if (!root.IsMap() || !root["PcgGraph"] || !root["PcgGraph"].IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root.isMap() || !root["PcgGraph"] || !root["PcgGraph"].isMap()) {
 		OWL_CORE_WARN("PcgGraph: '{}' has no PcgGraph map.", iSourceName)
 		return unexpected{PcgError::InvalidContent};
 	}

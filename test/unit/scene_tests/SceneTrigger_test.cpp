@@ -35,7 +35,10 @@ TEST_F(SceneTriggerTest, VictoryDefaultsToSceneStatus) {
 	trigger.type = scene::SceneTrigger::TriggerType::Victory;
 	trigger.onTriggered(player, triggerEnt);
 	EXPECT_TRUE(trigger.isTriggered());
-	EXPECT_EQ(scn.status, scene::Scene::Status::Victory);
+	EXPECT_EQ(scn.status, scene::Scene::Status::Ended);
+	ASSERT_TRUE(scn.getPlayOutcome().has_value());
+	EXPECT_EQ(scn.getPlayOutcome()->name, "victory");
+	EXPECT_EQ(scn.getPlayOutcome()->message, "Victory!");
 	// Re-firing is a no-op.
 	scn.status = scene::Scene::Status::Playing;
 	trigger.onTriggered(player, triggerEnt);
@@ -61,7 +64,9 @@ TEST_F(SceneTriggerTest, DeathDefaultsToSceneStatus) {
 	scene::SceneTrigger trigger;
 	trigger.type = scene::SceneTrigger::TriggerType::Death;
 	trigger.onTriggered(player, triggerEnt);
-	EXPECT_EQ(scn.status, scene::Scene::Status::Death);
+	EXPECT_EQ(scn.status, scene::Scene::Status::Ended);
+	ASSERT_TRUE(scn.getPlayOutcome().has_value());
+	EXPECT_EQ(scn.getPlayOutcome()->name, "death");
 }
 
 TEST_F(SceneTriggerTest, DeathWithLevelNameRequestsTeleport) {

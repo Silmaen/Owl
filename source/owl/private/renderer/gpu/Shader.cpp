@@ -30,21 +30,21 @@
 
 namespace owl::renderer::gpu {
 
-auto Shader::create(const Specification& iShaderName) -> shared<Shader> {
+auto Shader::create(const RenderDevice& iDevice, const Specification& iShaderName) -> shared<Shader> {
 	auto shaderDir = std::filesystem::path{"shaders"};
 	if (!iShaderName.shaderName.renderer.empty()) {
 		shaderDir /= iShaderName.shaderName.renderer;
 	}
 	shaderDir /= iShaderName.shaderName.name;
-	if (RenderCommand::requireInit()) {
-		const auto result = Renderer::getTextureLibrary().find(std::format("{}.slang", shaderDir.string()));
+	if (iDevice.requireInit()) {
+		const auto result = Renderer::TextureLibrary::find(std::format("{}.slang", shaderDir.string()));
 		if (!result.has_value()) {
 			OWL_CORE_ERROR("Shader: Cannot load shader '{}', its asset is not found.", iShaderName.shaderName.name)
 			return nullptr;
 		}
 		shaderDir = result.value().parent_path() / iShaderName.shaderName.name;
 	}
-	return create(shaderDir);
+	return create(iDevice, shaderDir);
 }
 
 namespace {
@@ -85,17 +85,17 @@ auto collectShaderSources(const std::filesystem::path& iFile, const std::string&
 
 }// namespace
 
-auto Shader::create(const std::filesystem::path& iFile) -> shared<Shader> {
+auto Shader::create(const RenderDevice& iDevice, const std::filesystem::path& iFile) -> shared<Shader> {
 	std::vector<std::filesystem::path> sources;
 	auto name = iFile.stem().string();
 	auto renderer = iFile.parent_path().filename().string();
 	auto shad = composeName({.name = name, .renderer = renderer});
-	if (RenderCommand::requireInit() && !collectShaderSources(iFile, name, shad, sources))
+	if (iDevice.requireInit() && !collectShaderSources(iFile, name, shad, sources))
 		return nullptr;
 	OWL_CORE_TRACE("Shader: Creating shader '{}' for renderer '{}' ({} API).", name, renderer,
-				   magic_enum::enum_name(RenderCommand::getApi()))
+				   magic_enum::enum_name(iDevice.getApi()))
 	shared<Shader> shader = nullptr;
-	switch (RenderCommand::getApi()) {
+	switch (iDevice.getApi()) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:
 			shader = mkShared<webgpu::Shader>(name, renderer);
@@ -135,9 +135,9 @@ auto Shader::create(const std::filesystem::path& iFile) -> shared<Shader> {
 	return shader;
 }
 
-auto Shader::createFromSource(const std::string& iShaderName, const std::string& iRenderer,
+auto Shader::createFromSource(const RenderDevice& iDevice, const std::string& iShaderName, const std::string& iRenderer,
 							  [[maybe_unused]] const std::string& iSlangSource) -> shared<Shader> {
-	switch (RenderCommand::getApi()) {
+	switch (iDevice.getApi()) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:
 			// No compiler on the Web: the baked stages of the shader of that name.

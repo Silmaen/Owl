@@ -30,25 +30,25 @@ void readValue(const core::YamlNode& iNode, T& oValue) {
 		oValue = iNode.as<T>();
 }
 
-void emitSettings(YAML::Emitter& ioOut, const renderer::PlanetSettings& iSettings) {
-	ioOut << YAML::Key << "radius" << YAML::Value << iSettings.radius;
-	ioOut << YAML::Key << "heightScale" << YAML::Value << iSettings.heightScale;
-	ioOut << YAML::Key << "seaLevel" << YAML::Value << iSettings.seaLevel;
-	ioOut << YAML::Key << "detailAmplitude" << YAML::Value << iSettings.detailAmplitude;
-	ioOut << YAML::Key << "detailFrequency" << YAML::Value << iSettings.detailFrequency;
-	ioOut << YAML::Key << "maxLevel" << YAML::Value << iSettings.maxLevel;
-	ioOut << YAML::Key << "lodFactor" << YAML::Value << iSettings.lodFactor;
-	ioOut << YAML::Key << "chunkResolution" << YAML::Value << iSettings.chunkResolution;
-	ioOut << YAML::Key << "seaColor" << YAML::Value << iSettings.seaColor;
-	ioOut << YAML::Key << "lowColor" << YAML::Value << iSettings.lowColor;
-	ioOut << YAML::Key << "highColor" << YAML::Value << iSettings.highColor;
-	ioOut << YAML::Key << "peakColor" << YAML::Value << iSettings.peakColor;
-	ioOut << YAML::Key << "atmosphere" << YAML::Value << iSettings.atmosphere;
-	ioOut << YAML::Key << "atmosphereHeight" << YAML::Value << iSettings.atmosphereHeight;
-	ioOut << YAML::Key << "rayleighDepth" << YAML::Value << iSettings.rayleighDepth;
-	ioOut << YAML::Key << "mieDepth" << YAML::Value << iSettings.mieDepth;
-	ioOut << YAML::Key << "scatteringIntensity" << YAML::Value << iSettings.scatteringIntensity;
-	ioOut << YAML::Key << "scaledSpaceDistance" << YAML::Value << iSettings.scaledSpaceDistance;
+void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
+	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
+	ioOut << core::yaml::Key << "heightScale" << core::yaml::Value << iSettings.heightScale;
+	ioOut << core::yaml::Key << "seaLevel" << core::yaml::Value << iSettings.seaLevel;
+	ioOut << core::yaml::Key << "detailAmplitude" << core::yaml::Value << iSettings.detailAmplitude;
+	ioOut << core::yaml::Key << "detailFrequency" << core::yaml::Value << iSettings.detailFrequency;
+	ioOut << core::yaml::Key << "maxLevel" << core::yaml::Value << iSettings.maxLevel;
+	ioOut << core::yaml::Key << "lodFactor" << core::yaml::Value << iSettings.lodFactor;
+	ioOut << core::yaml::Key << "chunkResolution" << core::yaml::Value << iSettings.chunkResolution;
+	ioOut << core::yaml::Key << "seaColor" << core::yaml::Value << iSettings.seaColor;
+	ioOut << core::yaml::Key << "lowColor" << core::yaml::Value << iSettings.lowColor;
+	ioOut << core::yaml::Key << "highColor" << core::yaml::Value << iSettings.highColor;
+	ioOut << core::yaml::Key << "peakColor" << core::yaml::Value << iSettings.peakColor;
+	ioOut << core::yaml::Key << "atmosphere" << core::yaml::Value << iSettings.atmosphere;
+	ioOut << core::yaml::Key << "atmosphereHeight" << core::yaml::Value << iSettings.atmosphereHeight;
+	ioOut << core::yaml::Key << "rayleighDepth" << core::yaml::Value << iSettings.rayleighDepth;
+	ioOut << core::yaml::Key << "mieDepth" << core::yaml::Value << iSettings.mieDepth;
+	ioOut << core::yaml::Key << "scatteringIntensity" << core::yaml::Value << iSettings.scatteringIntensity;
+	ioOut << core::yaml::Key << "scaledSpaceDistance" << core::yaml::Value << iSettings.scaledSpaceDistance;
 }
 
 void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
@@ -77,12 +77,12 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 
 void Planet::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key() << YAML::BeginMap;
-	out << YAML::Key << "graph" << YAML::Value << graph;
-	out << YAML::Key << "seed" << YAML::Value << seed;
-	out << YAML::Key << "heightResolution" << YAML::Value << heightResolution;
+	out << core::yaml::Key << key() << core::yaml::BeginMap;
+	out << core::yaml::Key << "graph" << core::yaml::Value << graph;
+	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
+	out << core::yaml::Key << "heightResolution" << core::yaml::Value << heightResolution;
 	emitSettings(out, settings);
-	out << YAML::EndMap;
+	out << core::yaml::EndMap;
 }
 
 void Planet::deserialize(const core::Serializer& iNode) {

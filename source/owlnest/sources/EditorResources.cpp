@@ -7,6 +7,7 @@
  */
 
 #include "EditorResources.h"
+#include "AppContext.h"
 
 #include <gui/IconBank.h>
 #include <gui/UiLayer.h>
@@ -225,7 +226,7 @@ void applyTheme(const gui::Theme& iTheme) {
 }
 
 void loadTriggerTextures() {
-	auto& textureLibrary = renderer::Renderer::getTextureLibrary();
+	auto& textureLibrary = appRenderer().getTextureLibrary();
 	textureLibrary.load("icons/triggers/victory");
 	textureLibrary.load("icons/triggers/death");
 	textureLibrary.load("icons/triggers/target");
@@ -239,7 +240,7 @@ void loadTriggerTextures() {
 }
 
 void loadSounds() {
-	auto& soundLibrary = sound::SoundSystem::getSoundLibrary();
+	auto& soundLibrary = appSound().getSoundLibrary();
 	soundLibrary.load("clic.wav");
 }
 }// namespace owl::nest::utils

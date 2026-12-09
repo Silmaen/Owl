@@ -38,7 +38,7 @@ Design of the GPU particle system, the ribbon trails, the emissive effects and t
 
 ```mermaid
 flowchart LR
-    A["owl.particles (Late)<br/>ParticleSystem::advance"] --> B["Scene::prepareParticleRenderData<br/>simulate + sort (compute)"]
+    A["owl.particles (Late)<br/>ParticleSystem::advance"] --> B["SceneRenderer::prepareParticleRenderData<br/>simulate + sort (compute)"]
     B --> C["World layers<br/>(mesh, voxel, 2D...)"]
     C --> D["RendererParticles layer<br/>quads + ribbons"]
     D --> E["Depth effects<br/>then lens flares"]

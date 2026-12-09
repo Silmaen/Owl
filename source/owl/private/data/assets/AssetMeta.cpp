@@ -11,7 +11,7 @@
 #include "data/assets/AssetMeta.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 #include "platform/FileUtils.h"
 
@@ -120,14 +120,15 @@ auto metaPathOf(const std::filesystem::path& iFile) -> std::filesystem::path {
 }
 
 auto parseMeta(const std::string_view iText, const std::string_view iSourceName) -> expected<AssetMeta, MetaError> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
-	} catch (const YAML::Exception& exception) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Assets: Cannot parse sidecar '{}': {}.", iSourceName, exception.what())
 		return unexpected{MetaError::Unreadable};
 	}
-	if (!root.IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root.isMap()) {
 		OWL_CORE_WARN("Assets: Sidecar '{}' is not a YAML map.", iSourceName)
 		return unexpected{MetaError::Unreadable};
 	}
@@ -166,7 +167,7 @@ auto parseMeta(const std::string_view iText, const std::string_view iSourceName)
 			get(settings, "LodReduction", meta.mesh.lodReduction);
 			get(settings, "LodScreenSize", meta.mesh.lodScreenSize);
 		}
-	} catch (const YAML::Exception& exception) {
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Assets: Cannot read sidecar '{}': {}.", iSourceName, exception.what())
 		return unexpected{MetaError::Unreadable};
 	}
@@ -174,28 +175,28 @@ auto parseMeta(const std::string_view iText, const std::string_view iSourceName)
 }
 
 auto serializeMeta(const AssetMeta& iMeta) -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_metaFormat);
-	out << YAML::Key << "Guid" << YAML::Value << formatGuid(iMeta.guid);
-	out << YAML::Key << "Importer" << YAML::Value << std::string{importerName(iMeta.importer)};
+	out << core::yaml::Key << "Guid" << core::yaml::Value << formatGuid(iMeta.guid);
+	out << core::yaml::Key << "Importer" << core::yaml::Value << std::string{importerName(iMeta.importer)};
 	if (iMeta.importer == Importer::Texture) {
-		out << YAML::Key << "Settings" << YAML::Value << YAML::BeginMap;
-		out << YAML::Key << "Nearest" << YAML::Value << iMeta.texture.nearest;
-		out << YAML::Key << "Compression" << YAML::Value
+		out << core::yaml::Key << "Settings" << core::yaml::Value << core::yaml::BeginMap;
+		out << core::yaml::Key << "Nearest" << core::yaml::Value << iMeta.texture.nearest;
+		out << core::yaml::Key << "Compression" << core::yaml::Value
 			<< std::string{magic_enum::enum_name(iMeta.texture.compression)};
-		out << YAML::Key << "Mips" << YAML::Value << iMeta.texture.mips;
-		out << YAML::EndMap;
+		out << core::yaml::Key << "Mips" << core::yaml::Value << iMeta.texture.mips;
+		out << core::yaml::EndMap;
 	}
 	if (iMeta.importer == Importer::Mesh && iMeta.mesh.lods > 0) {
-		out << YAML::Key << "Settings" << YAML::Value << YAML::BeginMap;
-		out << YAML::Key << "Lods" << YAML::Value << iMeta.mesh.lods;
-		out << YAML::Key << "LodReduction" << YAML::Value << iMeta.mesh.lodReduction;
-		out << YAML::Key << "LodScreenSize" << YAML::Value << iMeta.mesh.lodScreenSize;
-		out << YAML::EndMap;
+		out << core::yaml::Key << "Settings" << core::yaml::Value << core::yaml::BeginMap;
+		out << core::yaml::Key << "Lods" << core::yaml::Value << iMeta.mesh.lods;
+		out << core::yaml::Key << "LodReduction" << core::yaml::Value << iMeta.mesh.lodReduction;
+		out << core::yaml::Key << "LodScreenSize" << core::yaml::Value << iMeta.mesh.lodScreenSize;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto readMeta(const std::filesystem::path& iMetaFile) -> expected<AssetMeta, MetaError> {

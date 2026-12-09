@@ -9,6 +9,11 @@ User-facing reference: the editor pages listed under *The editor* in `doc/help.y
 internals in `doc/pages/editor_internals.md`. Every authored object ships full editor support in the
 same PR (see `ongoing-quality.md`, *Editor Coverage*).
 
+## Engine instances
+
+- The editor and the runner reach the renderer, the input and the sound system of the application through
+  `nest::appRenderer()`, `appInput()` and `appSound()` (`source/owlnest/sources/AppContext.h`), never through a static.
+
 ## Project system
 
 - `owl_project.yml`: name, version, author, description, icon, window settings, asset directories.

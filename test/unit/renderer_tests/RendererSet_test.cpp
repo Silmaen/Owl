@@ -60,26 +60,25 @@ TEST(RendererSet, EveryEngineShaderFolderBelongsToAFamily) {
 TEST(RendererSet, RendererInitialisesTheFamiliesOfTheSetOnly) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
 	RenderLayerFactory::clear();
-	RenderCommand::create(RenderAPI::Type::Null);
-	Renderer::initContext();
-	Renderer::initShaders({}, RendererSet::forLayerType("RendererRaycast"));
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Running);
-	EXPECT_EQ(Renderer::getRendererSet(), RendererSet::forLayerType("RendererRaycast"));
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	renderer.initContext();
+	renderer.initShaders({}, RendererSet::forLayerType("RendererRaycast"));
+	EXPECT_EQ(renderer.getState(), Renderer::State::Running);
+	EXPECT_EQ(renderer.getRendererSet(), RendererSet::forLayerType("RendererRaycast"));
 	EXPECT_TRUE(RenderLayerFactory::hasType("Renderer2D"));
 	EXPECT_TRUE(RenderLayerFactory::hasType("RendererRaycast"));
 	EXPECT_FALSE(RenderLayerFactory::hasType("RendererMesh"));
 	EXPECT_FALSE(RenderLayerFactory::hasType("RendererIsometric"));
-	EXPECT_FALSE(Renderer3D::isReady());
-	Renderer::shutdown();
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Stopped);
+	EXPECT_FALSE(renderer.get3D().isReady());
+	renderer.shutdown();
+	EXPECT_EQ(renderer.getState(), Renderer::State::Stopped);
 
-	Renderer::initContext();
-	Renderer::initShaders();
-	EXPECT_TRUE(Renderer3D::isReady());
+	renderer.initContext();
+	renderer.initShaders();
+	EXPECT_TRUE(renderer.get3D().isReady());
 	EXPECT_TRUE(RenderLayerFactory::hasType("RendererMesh"));
-	Renderer::shutdown();
-	EXPECT_FALSE(Renderer3D::isReady());
+	renderer.shutdown();
+	EXPECT_FALSE(renderer.get3D().isReady());
 	RenderLayerFactory::clear();
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }

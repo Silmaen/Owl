@@ -13,7 +13,7 @@
 
 #include <core/Log.h>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 #include <filesystem>
 #include <format>
@@ -37,17 +37,19 @@ auto readGameFacts(const std::filesystem::path& iGameDir) -> GameFacts {
 	GameFacts facts;
 	facts.name = iGameDir.filename().string();
 	try {
-		const auto runner = YAML::LoadFile((iGameDir / "runner.yml").string());
+		const auto runnerDocument = core::YamlDocument::fromFile((iGameDir / "runner.yml"));
+		const auto runner = runnerDocument->getRoot();
 		if (const auto config = runner["RunnerConfig"]; config) {
 			if (const auto name = config["GameName"]; name)
 				facts.name = name.as<std::string>();
 			if (const auto icon = config["Icon"]; icon)
 				facts.icon = iGameDir / icon.as<std::string>();
 		}
-		const auto info = YAML::LoadFile((iGameDir / "game_info.yml").string());
+		const auto infoDocument = core::YamlDocument::fromFile((iGameDir / "game_info.yml"));
+		const auto info = infoDocument->getRoot();
 		if (const auto description = info["GameInfo"]["Description"]; description)
 			facts.description = description.as<std::string>();
-	} catch (const YAML::Exception& error) {
+	} catch (const core::YamlError& error) {
 		OWL_CORE_WARN("GameArchive: Cannot read the description of '{}': {}.", iGameDir.string(), error.what())
 	}
 	return facts;

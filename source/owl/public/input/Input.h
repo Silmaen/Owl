@@ -32,6 +32,12 @@ enum struct Type : uint8_t;
 
 namespace owl::input {
 
+class InputDevice;
+
+namespace detail {
+struct Injection;
+}// namespace detail
+
 /**
  * @brief
  *  A vibration asked of a gamepad or of the device.
@@ -53,7 +59,7 @@ struct OWL_API RumbleRequest {
  *
  * Injection lives here, not in the back-ends, so scenarios, tests and tools drive the game on any window type.
  */
-class OWL_API Input {
+class OWL_API Input final {
 public:
 	Input(const Input&) = delete;
 
@@ -63,28 +69,28 @@ public:
 
 	auto operator=(Input&&) -> Input& = delete;
 
-	Input() = default;
-
-	virtual ~Input();
+	/**
+	 * @brief
+	 *  Open the input of a windowing back-end.
+	 * @param[in] iType The windowing back-end (Null when the render module is not built).
+	 * @param[in] iNativeWindow The native window the back-end polls (`GLFWwindow*` for GLFW), null otherwise.
+	 */
+	explicit Input(window::Type iType, void* iNativeWindow = nullptr);
 
 	/**
 	 * @brief
-	 *  Initialize the input for the GLFW windowing back-end.
+	 *  Open the Null input: injection only, no device.
 	 */
-	static void init();
+	Input();
+
+	~Input();
 
 	/**
 	 * @brief
-	 *  Initialize the input;
-	 * @param[in] iType the type of input.
+	 *  The windowing back-end of the input.
+	 * @return The back-end.
 	 */
-	static void init(const window::Type& iType);
-
-	/**
-	 * @brief
-	 *  Destroy the inout instance.
-	 */
-	static void invalidate();
+	[[nodiscard]] auto getType() const -> window::Type { return m_type; }
 
 	/**
 	 * @brief
@@ -92,7 +98,7 @@ public:
 	 * @param[in] iKeycode The Key to check.
 	 * @return True if pressed.
 	 */
-	static auto isKeyPressed(KeyCode iKeycode) -> bool;
+	[[nodiscard]] auto isKeyPressed(KeyCode iKeycode) const -> bool;
 
 	/**
 	 * @brief
@@ -100,28 +106,28 @@ public:
 	 * @param[in] iMouseCode Mouse button to check.
 	 * @return True if pressed.
 	 */
-	static auto isMouseButtonPressed(MouseCode iMouseCode) -> bool;
+	[[nodiscard]] auto isMouseButtonPressed(MouseCode iMouseCode) const -> bool;
 
 	/**
 	 * @brief
 	 *  Get mouse X position.
 	 * @return Mouse X Position.
 	 */
-	static auto getMouseX() -> float;
+	[[nodiscard]] auto getMouseX() const -> float;
 
 	/**
 	 * @brief
 	 *  Get mouse Y position.
 	 * @return Mouse Y Position.
 	 */
-	static auto getMouseY() -> float;
+	[[nodiscard]] auto getMouseY() const -> float;
 
 	/**
 	 * @brief
 	 *  Get mouse position.
 	 * @return Mouse Position.
 	 */
-	static auto getMousePos() -> math::vec2;
+	[[nodiscard]] auto getMousePos() const -> math::vec2;
 
 	/**
 	 * @brief
@@ -129,7 +135,7 @@ public:
 	 * @param[in] iPad The gamepad slot (0 to 15).
 	 * @return The state; disconnected for a slot out of range or without a gamepad.
 	 */
-	static auto getGamepadState(std::size_t iPad) -> GamepadState;
+	[[nodiscard]] auto getGamepadState(std::size_t iPad) const -> GamepadState;
 
 	/**
 	 * @brief
@@ -137,7 +143,7 @@ public:
 	 * @param[in] iPad The gamepad slot.
 	 * @return True if connected.
 	 */
-	static auto isGamepadConnected(std::size_t iPad) -> bool;
+	[[nodiscard]] auto isGamepadConnected(std::size_t iPad) const -> bool;
 
 	/**
 	 * @brief
@@ -145,7 +151,7 @@ public:
 	 * @param[in] iPad The gamepad slot.
 	 * @return The name, `Injected gamepad` for an injected slot, empty when not connected.
 	 */
-	static auto getGamepadName(std::size_t iPad) -> std::string;
+	[[nodiscard]] auto getGamepadName(std::size_t iPad) const -> std::string;
 
 	/**
 	 * @brief
@@ -156,7 +162,7 @@ public:
 	 * @param[in] iMappings The mapping text.
 	 * @return True if at least one mapping line was found and accepted.
 	 */
-	static auto addGamepadMappings(std::string_view iMappings) -> bool;
+	auto addGamepadMappings(std::string_view iMappings) -> bool;
 
 	/**
 	 * @brief
@@ -164,14 +170,14 @@ public:
 	 * @param[in] iFile The file (SDL_GameControllerDB format).
 	 * @return True if the file was read and its mappings accepted.
 	 */
-	static auto loadGamepadMappings(const std::filesystem::path& iFile) -> bool;
+	auto loadGamepadMappings(const std::filesystem::path& iFile) -> bool;
 
 	/**
 	 * @brief
 	 *  Snapshot of the devices merged with the injected input; the wheel is the offset of the current frame.
 	 * @return The current input state.
 	 */
-	static auto readState() -> InputState;
+	[[nodiscard]] auto readState() const -> InputState;
 
 	/**
 	 * @brief
@@ -180,49 +186,49 @@ public:
 	 *
 	 * Called once per frame by `app::Application::run`, before the layers update.
 	 */
-	static void beginFrame();
+	void beginFrame();
 
 	/**
 	 * @brief
 	 *  Two-finger gesture of the current frame (pinch and pan since the previous frame), computed by `beginFrame()`.
 	 * @return The gesture, inactive without two fingers held across both frames.
 	 */
-	static auto getGesture() -> GestureState;
+	[[nodiscard]] auto getGesture() const -> GestureState;
 
 	/**
 	 * @brief
 	 *  Whether the cursor of the current frame is driven by a finger rather than a mouse, computed by `beginFrame()`.
 	 * @return True when the pointer is a touch screen.
 	 */
-	static auto isTouchPointer() -> bool;
+	[[nodiscard]] auto isTouchPointer() const -> bool;
 
 	/**
 	 * @brief
 	 *  Add a wheel offset to the current frame interval (scroll events, injection).
 	 * @param[in] iOffset The offset (x horizontal, y vertical).
 	 */
-	static void addWheel(const math::vec2& iOffset);
+	void addWheel(const math::vec2& iOffset);
 
 	/**
 	 * @brief
 	 *  Simulate key toggle, on any back-end: the key reads as held until toggled again or reset.
 	 * @param[in] iKeycode the key to press/release.
 	 */
-	static void injectKey(KeyCode iKeycode);
+	void injectKey(KeyCode iKeycode);
 
 	/**
 	 * @brief
 	 *  Simulate mouse key toggle, on any back-end.
 	 * @param[in] iMouseCode the key to press/release.
 	 */
-	static void injectMouseButton(MouseCode iMouseCode);
+	void injectMouseButton(MouseCode iMouseCode);
 
 	/**
 	 * @brief
 	 *  Simulate mouse movement, on any back-end: the injected position replaces the device one until reset.
 	 * @param[in] iMousePos The new mouse pos.
 	 */
-	static void injectMousePos(const math::vec2& iMousePos);
+	void injectMousePos(const math::vec2& iMousePos);
 
 	/**
 	 * @brief
@@ -230,7 +236,7 @@ public:
 	 * @param[in] iPad The gamepad slot.
 	 * @param[in] iButton The button to press/release.
 	 */
-	static void injectGamepadButton(std::size_t iPad, GamepadButton iButton);
+	void injectGamepadButton(std::size_t iPad, GamepadButton iButton);
 
 	/**
 	 * @brief
@@ -239,7 +245,7 @@ public:
 	 * @param[in] iAxis The axis.
 	 * @param[in] iValue The raw value (sticks in [-1, 1], triggers in [0, 1]).
 	 */
-	static void injectGamepadAxis(std::size_t iPad, GamepadAxis iAxis, float iValue);
+	void injectGamepadAxis(std::size_t iPad, GamepadAxis iAxis, float iValue);
 
 	/**
 	 * @brief
@@ -247,7 +253,7 @@ public:
 	 * @param[in] iPad The gamepad slot.
 	 * @param[in] iState The injected state.
 	 */
-	static void injectGamepad(std::size_t iPad, const GamepadState& iState);
+	void injectGamepad(std::size_t iPad, const GamepadState& iState);
 
 	/**
 	 * @brief
@@ -261,14 +267,14 @@ public:
 	 * @param[in] iDurationMs Duration in milliseconds.
 	 * @return True when the device vibrated.
 	 */
-	static auto rumble(std::size_t iPad, float iStrong, float iWeak, uint32_t iDurationMs) -> bool;
+	auto rumble(std::size_t iPad, float iStrong, float iWeak, uint32_t iDurationMs) -> bool;
 
 	/**
 	 * @brief
 	 *  Last vibration asked through `rumble()`, kept until `resetInjection()`.
 	 * @return The request, nothing when none was asked.
 	 */
-	static auto getLastRumble() -> std::optional<RumbleRequest>;
+	[[nodiscard]] auto getLastRumble() const -> std::optional<RumbleRequest>;
 
 	/**
 	 * @brief
@@ -276,7 +282,7 @@ public:
 	 * @param[in] iSlot The joystick slot.
 	 * @param[in] iState The injected state.
 	 */
-	static void injectJoystick(std::size_t iSlot, const JoystickState& iState);
+	void injectJoystick(std::size_t iSlot, const JoystickState& iState);
 
 	/**
 	 * @brief
@@ -284,88 +290,28 @@ public:
 	 * @param[in] iSlot The touch slot (0 to 9).
 	 * @param[in] iPosition The position in the window, in pixels.
 	 */
-	static void injectTouch(std::size_t iSlot, const math::vec2& iPosition);
+	void injectTouch(std::size_t iSlot, const math::vec2& iPosition);
 
 	/**
 	 * @brief
 	 *  Lift an injected finger; the slot reads as the device again.
 	 * @param[in] iSlot The touch slot.
 	 */
-	static void injectTouchRelease(std::size_t iSlot);
+	void injectTouchRelease(std::size_t iSlot);
 
 	/**
 	 * @brief
 	 *  Clear the previously defined injections (keys, buttons, cursor, gamepads, touches).
 	 */
-	static void resetInjection();
+	void resetInjection();
 
 private:
-	/// The Input type.
-	static window::Type m_type;
-	/// The input instance.
-	static uniq<Input> m_instance;
-
-	/**
-	 * @brief
-	 *  Keyboard pressed check, private implementation.
-	 * @param[in] iKeycode The Key to check.
-	 * @return True if pressed.
-	 */
-	virtual auto isKeyPressed_impl(KeyCode iKeycode) -> bool = 0;
-
-	/**
-	 * @brief
-	 *  Mouse button pressed check, private implementation.
-	 * @param[in] iMouseCode Mouse button to check.
-	 * @return True if pressed.
-	 */
-	virtual auto isMouseButtonPressed_impl(MouseCode iMouseCode) -> bool = 0;
-
-	/**
-	 * @brief
-	 *  Get mouse position, private implementation.
-	 * @return Mouse Position.
-	 */
-	virtual auto getMousePos_impl() -> math::vec2 = 0;
-
-	/**
-	 * @brief
-	 *  Fill the keys, buttons, cursor and gamepads held by the devices, private implementation.
-	 * @param[out] oState The state to fill (cleared by the caller).
-	 */
-	virtual void readDevices_impl(InputState& oState) = 0;
-
-	/**
-	 * @brief
-	 *  Gamepad state of the device, private implementation.
-	 * @param[in] iPad The gamepad slot (in range).
-	 * @return The state.
-	 */
-	virtual auto getGamepadState_impl(std::size_t iPad) -> GamepadState = 0;
-
-	/**
-	 * @brief
-	 *  Gamepad name of the device, private implementation.
-	 * @param[in] iPad The gamepad slot (in range).
-	 * @return The name, empty when none.
-	 */
-	virtual auto getGamepadName_impl(std::size_t iPad) -> std::string = 0;
-
-	/**
-	 * @brief
-	 *  Hand checked gamepad mappings to the device back-end, private implementation.
-	 * @param[in] iMappings The mapping text.
-	 * @return True if accepted.
-	 */
-	virtual auto addGamepadMappings_impl(std::string_view iMappings) -> bool = 0;
-
-	/**
-	 * @brief
-	 *  Vibrate the device, private implementation.
-	 * @param[in] iRequest The clamped request.
-	 * @return True when the device vibrated; the default has no vibration.
-	 */
-	virtual auto rumble_impl([[maybe_unused]] const RumbleRequest& iRequest) -> bool { return false; }
+	/// The windowing back-end.
+	window::Type m_type;
+	/// The device back-end (null when there is none).
+	uniq<InputDevice> mp_device;
+	/// The injected input, merged with the device.
+	uniq<detail::Injection> mp_injection;
 };
 
 }// namespace owl::input

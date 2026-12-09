@@ -9,6 +9,7 @@
 #include "LogPanel.h"
 
 #include "../DockLayout.h"
+#include "core/Log.h"
 
 #include <debug/LogSink.h>
 #include <gui/IconBank.h>

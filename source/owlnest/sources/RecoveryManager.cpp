@@ -8,15 +8,12 @@
 
 #include "RecoveryManager.h"
 
+#include "core/Log.h"
 #include "document/DocumentManager.h"
 
+#include <core/YamlEmitter.h>
 #include <platform/AtomicFile.h>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 #include <array>
 #include <chrono>
@@ -186,22 +183,23 @@ auto RecoveryManager::autosave(const DocumentManager& iDocuments) -> size_t {
 		remove(m_directory / g_manifestName, ec);
 		return written;
 	}
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << std::string{core::g_FormatVersionKey} << YAML::Value << g_recoveryFormat.currentVersion();
-	out << YAML::Key << "Recovery" << YAML::Value << YAML::BeginSeq;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << std::string{core::g_FormatVersionKey} << core::yaml::Value
+		<< g_recoveryFormat.currentVersion();
+	out << core::yaml::Key << "Recovery" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& entry: entries) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "type" << YAML::Value << typeName(entry.type);
-		out << YAML::Key << "path" << YAML::Value << entry.originalPath.generic_string();
-		out << YAML::Key << "title" << YAML::Value << entry.title;
-		out << YAML::Key << "data" << YAML::Value << entry.dataFile;
-		out << YAML::Key << "savedAt" << YAML::Value << entry.savedAt;
-		out << YAML::EndMap;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "type" << core::yaml::Value << typeName(entry.type);
+		out << core::yaml::Key << "path" << core::yaml::Value << entry.originalPath.generic_string();
+		out << core::yaml::Key << "title" << core::yaml::Value << entry.title;
+		out << core::yaml::Key << "data" << core::yaml::Value << entry.dataFile;
+		out << core::yaml::Key << "savedAt" << core::yaml::Value << entry.savedAt;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	if (const auto ok = platform::writeFileAtomic(m_directory / g_manifestName, out.c_str()); !ok)
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	if (const auto ok = platform::writeFileAtomic(m_directory / g_manifestName, out.str()); !ok)
 		OWL_WARN("Recovery: Cannot write the manifest in '{}': {}.", m_directory.string(), describe(ok.error()))
 	return written;
 }
@@ -219,11 +217,12 @@ auto RecoveryManager::getPendingEntries() const -> std::vector<RecoveryEntry> {
 		return entries;
 	}
 	try {
-		const auto root = YAML::Load(*text);
+		const core::YamlDocument rootDocument{*text};
+		const auto root = rootDocument.getRoot();
 		const auto list = root["Recovery"];
-		if (!list || !list.IsSequence())
+		if (!list || !list.isSequence())
 			return entries;
-		for (const auto& node: list) {
+		for (const auto node: list) {
 			const auto type = typeFromName(node["type"].as<std::string>(""));
 			RecoveryEntry entry{.type = type.value_or(DocumentType::Scene),
 								.originalPath = node["path"].as<std::string>(""),

@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <core/task/Scheduler.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/RendererPlanet.h>
@@ -225,11 +227,12 @@ TEST(PlanetTerrain, TheColorRampGoesFromTheSeaToThePeaks) {
 }
 
 TEST(PlanetTerrain, TheTerrainBuildsWithoutSchedulerAndNeverOverlaps) {
+	Renderer renderer{gpu::RenderAPI::Type::Null};
 	PlanetTerrain terrain;
-	terrain.update({0.0, 2000.0, 0.0}, false, nullptr);
+	terrain.update(renderer, {0.0, 2000.0, 0.0}, false, nullptr);
 	EXPECT_TRUE(terrain.getDrawList().empty());
 	terrain.setSurface(mkShared<const PlanetSurface>(flatSettings(), PlanetHeightMap{}, 3));
-	for (int frame = 0; frame < 40; ++frame) terrain.update({0.0, 1003.0, 0.0}, false, nullptr);
+	for (int frame = 0; frame < 40; ++frame) terrain.update(renderer, {0.0, 1003.0, 0.0}, false, nullptr);
 	const auto& stats = terrain.getStats();
 	EXPECT_GT(stats.selected, 6u);
 	EXPECT_EQ(stats.drawn, stats.selected);
@@ -241,20 +244,21 @@ TEST(PlanetTerrain, TheTerrainBuildsWithoutSchedulerAndNeverOverlaps) {
 				EXPECT_FALSE(isAncestor(a.key, b.key));
 			}
 		}
-	terrain.update({0.0, 1e7, 0.0}, true, nullptr);
+	terrain.update(renderer, {0.0, 1e7, 0.0}, true, nullptr);
 	EXPECT_EQ(terrain.getStats().selected, 6u);
 	EXPECT_EQ(terrain.getDrawList().size(), 6u);
 }
 
 TEST(PlanetTerrain, TheTerrainBuildsOnTheSchedulerWorkers) {
 	core::task::Scheduler scheduler;
+	Renderer renderer{gpu::RenderAPI::Type::Null};
 	PlanetTerrain terrain;
 	terrain.setSurface(mkShared<const PlanetSurface>(flatSettings(), PlanetHeightMap{}, 3));
-	terrain.update({0.0, 1003.0, 0.0}, false, &scheduler);
+	terrain.update(renderer, {0.0, 1003.0, 0.0}, false, &scheduler);
 	EXPECT_GT(terrain.getStats().pending, 0u);
 	for (int frame = 0; frame < 20 && terrain.getStats().drawn < terrain.getStats().selected; ++frame) {
 		terrain.waitForBuilds(&scheduler);
-		terrain.update({0.0, 1003.0, 0.0}, false, &scheduler);
+		terrain.update(renderer, {0.0, 1003.0, 0.0}, false, &scheduler);
 	}
 	EXPECT_EQ(terrain.getStats().drawn, terrain.getStats().selected);
 	EXPECT_GT(terrain.getStats().built, 6u);
@@ -262,19 +266,20 @@ TEST(PlanetTerrain, TheTerrainBuildsOnTheSchedulerWorkers) {
 	auto settings = flatSettings();
 	settings.radius = 500.0;
 	terrain.setSurface(mkShared<const PlanetSurface>(settings, PlanetHeightMap{}, 3));
-	terrain.update({0.0, 503.0, 0.0}, false, &scheduler);
+	terrain.update(renderer, {0.0, 503.0, 0.0}, false, &scheduler);
 	EXPECT_TRUE(terrain.getDrawList().empty());
 	terrain.waitForBuilds(&scheduler);
 }
 
 TEST(PlanetTerrain, ThePlanetLayerBelongsToThe3DFamily) {
+	Renderer renderer{gpu::RenderAPI::Type::Null};
 	EXPECT_TRUE(RendererSet::forLayerType("RendererPlanet").renderer3D);
 	const auto folders = RendererSet{.raycast = false, .isometric = false, .renderer3D = true}.getShaderFolders();
 	EXPECT_NE(std::ranges::find(folders, "planet"), folders.end());
-	EXPECT_FALSE(RendererPlanet::isReady());
-	RendererPlanet::resetStats();
-	RendererPlanet::setSun({.toSun = {0.f, 0.f, 0.f}, .illuminance = {1.f, 1.f, 1.f}});
-	EXPECT_FLOAT_EQ(RendererPlanet::getSun().toSun.y(), 1.f);
-	RendererPlanet::endScene();
-	EXPECT_EQ(RendererPlanet::getStats().atmospheres, 0u);
+	EXPECT_FALSE(renderer.getPlanet().isReady());
+	renderer.getPlanet().resetStats();
+	renderer.getPlanet().setSun({.toSun = {0.f, 0.f, 0.f}, .illuminance = {1.f, 1.f, 1.f}});
+	EXPECT_FLOAT_EQ(renderer.getPlanet().getSun().toSun.y(), 1.f);
+	renderer.getPlanet().endScene();
+	EXPECT_EQ(renderer.getPlanet().getStats().atmospheres, 0u);
 }

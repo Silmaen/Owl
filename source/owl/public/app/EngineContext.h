@@ -9,15 +9,11 @@
 #pragma once
 
 #include "core/Core.h"
-#include "data/dialogue/DialogueLibrary.h"
 #include "data/localisation/Localisation.h"
-#include "data/sequence/SequenceLibrary.h"
-#include "data/table/DataTableLibrary.h"
 #include "input/ActionMap.h"
 #include "input/BindingCapture.h"
 #include "network/Match.h"
 #include "scene/SimulationClock.h"
-#include "scene/ai/BehaviourTreeLibrary.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -26,15 +22,40 @@
 #include <string_view>
 #include <unordered_map>
 
+namespace owl::data::dialogue {
+class DialogueLibrary;
+}// namespace owl::data::dialogue
+
+namespace owl::data::sequence {
+class SequenceLibrary;
+}// namespace owl::data::sequence
+
+namespace owl::data::table {
+class DataTableLibrary;
+}// namespace owl::data::table
+
+namespace owl::input {
+class Input;
+}// namespace owl::input
+
+namespace owl::sound {
+class SoundSystem;
+}// namespace owl::sound
+
 namespace owl::network {
 class GameSession;
 }// namespace owl::network
 
 namespace owl::renderer {
 class MaterialLibrary;
+class Renderer;
 class MeshCache;
 class VoxelMeshCache;
 }// namespace owl::renderer
+
+namespace owl::scene::ai {
+class BehaviourTreeLibrary;
+}// namespace owl::scene::ai
 
 namespace owl::scene {
 class NetworkHook;
@@ -112,6 +133,71 @@ public:
 	 * @return The voxel mesh cache.
 	 */
 	[[nodiscard]] auto getVoxelMeshCache() -> renderer::VoxelMeshCache& { return *mp_voxelMeshCache; }
+
+	/**
+	 * @brief
+	 *  The input of the application: its window's devices merged with the injected input (Null until the application
+	 *  opens its window).
+	 * @return The input.
+	 */
+	[[nodiscard]] auto getInput() -> input::Input& { return *mp_input; }
+
+	/**
+	 * @brief
+	 *  The input of the application.
+	 * @return The input.
+	 */
+	[[nodiscard]] auto getInput() const -> const input::Input& { return *mp_input; }
+
+	/**
+	 * @brief
+	 *  The renderer of the application: its graphics device, every renderer and the loaded textures and shaders (Null
+	 *  device until the application opens its graphics API).
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getRenderer() -> renderer::Renderer& { return *mp_renderer; }
+
+	/**
+	 * @brief
+	 *  The renderer of the application.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getRenderer() const -> const renderer::Renderer& { return *mp_renderer; }
+
+	/**
+	 * @brief
+	 *  Replace the renderer (the application, once its graphics API is chosen).
+	 * @param[in] iRenderer The new renderer; null gives a Null one back.
+	 */
+	void setRenderer(uniq<renderer::Renderer> iRenderer);
+
+	/**
+	 * @brief
+	 *  The sound of the application: back-end, mixer and loaded sounds (Null until the application opens its back-end).
+	 * @return The sound.
+	 */
+	[[nodiscard]] auto getSound() -> sound::SoundSystem& { return *mp_sound; }
+
+	/**
+	 * @brief
+	 *  The sound of the application.
+	 * @return The sound.
+	 */
+	[[nodiscard]] auto getSound() const -> const sound::SoundSystem& { return *mp_sound; }
+
+	/**
+	 * @brief
+	 *  Replace the sound (the application, once its back-end is chosen).
+	 * @param[in] iSound The new sound; null gives a Null sound back.
+	 */
+	void setSound(uniq<sound::SoundSystem> iSound);
+
+	/**
+	 * @brief
+	 *  Replace the input (the application, once its window is open).
+	 * @param[in] iInput The new input; null gives the Null input back.
+	 */
+	void setInput(uniq<input::Input> iInput);
 
 	/**
 	 * @brief
@@ -222,28 +308,28 @@ public:
 	 *  The `.owltable` data tables read so far, shared by the scenes and kept across scene transitions.
 	 * @return The data table library.
 	 */
-	[[nodiscard]] auto getDataTables() -> data::table::DataTableLibrary& { return m_dataTables; }
+	[[nodiscard]] auto getDataTables() -> data::table::DataTableLibrary& { return *mp_dataTables; }
 
 	/**
 	 * @brief
 	 *  The `.owldlg` dialogues read so far and the conversations the scripts play, kept across scene transitions.
 	 * @return The dialogue library.
 	 */
-	[[nodiscard]] auto getDialogues() -> data::dialogue::DialogueLibrary& { return m_dialogues; }
+	[[nodiscard]] auto getDialogues() -> data::dialogue::DialogueLibrary& { return *mp_dialogues; }
 
 	/**
 	 * @brief
 	 *  The `.owlseq` sequences read so far, shared by the sequence players of every scene.
 	 * @return The sequence library.
 	 */
-	[[nodiscard]] auto getSequences() -> data::sequence::SequenceLibrary& { return m_sequences; }
+	[[nodiscard]] auto getSequences() -> data::sequence::SequenceLibrary& { return *mp_sequences; }
 
 	/**
 	 * @brief
 	 *  The `.owlbt` behaviour trees read so far, shared by the agents of every scene.
 	 * @return The behaviour tree library.
 	 */
-	[[nodiscard]] auto getBehaviourTrees() -> scene::ai::BehaviourTreeLibrary& { return m_behaviourTrees; }
+	[[nodiscard]] auto getBehaviourTrees() -> scene::ai::BehaviourTreeLibrary& { return *mp_behaviourTrees; }
 
 	/**
 	 * @brief
@@ -433,6 +519,8 @@ public:
 	[[nodiscard]] auto getNetworkGameId() const -> const std::string& { return m_networkGameId; }
 
 private:
+	/// Renderer of the application (declared first: its device outlives every GPU resource of the context).
+	uniq<renderer::Renderer> mp_renderer;
 	/// Screen transition state.
 	uniq<scene::ScreenTransition> mp_screenTransition;
 	/// Game settings.
@@ -443,6 +531,10 @@ private:
 	uniq<renderer::MaterialLibrary> mp_materialLibrary;
 	/// Voxel mesh cache.
 	uniq<renderer::VoxelMeshCache> mp_voxelMeshCache;
+	/// Input of the application.
+	uniq<input::Input> mp_input;
+	/// Sound of the application.
+	uniq<sound::SoundSystem> mp_sound;
 	/// Fixed simulation tick of the game.
 	scene::SimulationSettings m_simulation;
 	/// Action map of the game.
@@ -478,13 +570,13 @@ private:
 	/// Counter of the localisation changes.
 	uint64_t m_localisationGeneration{0};
 	/// Data tables read by the scripts.
-	data::table::DataTableLibrary m_dataTables;
+	uniq<data::table::DataTableLibrary> mp_dataTables;
 	/// Dialogues and conversations of the scripts.
-	data::dialogue::DialogueLibrary m_dialogues;
+	uniq<data::dialogue::DialogueLibrary> mp_dialogues;
 	/// Cutscene sequences of the players.
-	data::sequence::SequenceLibrary m_sequences;
+	uniq<data::sequence::SequenceLibrary> mp_sequences;
 	/// Behaviour trees of the agents.
-	scene::ai::BehaviourTreeLibrary m_behaviourTrees;
+	uniq<scene::ai::BehaviourTreeLibrary> mp_behaviourTrees;
 	/// Loaded HUD scenes (declared last: they hold GPU resources and are destroyed first).
 	uniq<scene::HudLibrary> mp_hudLibrary;
 	/// Network session of the game, none until a script or the editor needs one.

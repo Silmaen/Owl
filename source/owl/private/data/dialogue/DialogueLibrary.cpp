@@ -9,37 +9,17 @@
 
 #include "data/dialogue/DialogueLibrary.h"
 
-#include "data/assets/AssetReference.h"
 
 #include <cstdint>
-#include <mutex>
 #include <string>
 
 namespace owl::data::dialogue {
 
-auto DialogueLibrary::get(const std::string_view iAsset) -> shared<const Dialogue> {
-	const std::string path = data::assets::toAssetPath(iAsset);
-	const std::scoped_lock<std::mutex> lock{m_mutex};
-	if (const auto found = m_dialogues.find(path); found != m_dialogues.end())
-		return found->second;
-	++m_loadCount;
-	shared<const Dialogue> dialogue;
-	if (auto loaded = Dialogue::load(path); loaded)
-		dialogue = mkShared<const Dialogue>(std::move(*loaded));
-	m_dialogues.emplace(path, dialogue);
-	return dialogue;
-}
+auto DialogueLibrary::get(const std::string_view iAsset) -> shared<const Dialogue> { return m_dialogues.get(iAsset); }
 
-void DialogueLibrary::invalidate(const std::string_view iAsset) {
-	const std::string path = data::assets::toAssetPath(iAsset);
-	const std::scoped_lock<std::mutex> lock{m_mutex};
-	m_dialogues.erase(path);
-}
+void DialogueLibrary::invalidate(const std::string_view iAsset) { m_dialogues.invalidate(iAsset); }
 
-void DialogueLibrary::invalidateAll() {
-	const std::scoped_lock<std::mutex> lock{m_mutex};
-	m_dialogues.clear();
-}
+void DialogueLibrary::invalidateAll() { m_dialogues.clear(); }
 
 void DialogueLibrary::clear() {
 	invalidateAll();

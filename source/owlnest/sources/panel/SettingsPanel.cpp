@@ -499,7 +499,6 @@ void SettingsPanel::handleKeyCapture(ActionEntry& ioAction, ActionRegistry& ioRe
 	}
 }
 
-
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wswitch-enum")
 auto SettingsPanel::ImGuiKeyToGlfwKey(const ImGuiKey iKey) -> int {
@@ -603,6 +602,5 @@ auto SettingsPanel::ImGuiKeyToGlfwKey(const ImGuiKey iKey) -> int {
 	return 0;
 }
 OWL_DIAG_POP
-
 
 }// namespace owl::nest::panel

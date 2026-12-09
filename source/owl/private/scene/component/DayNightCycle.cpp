@@ -35,21 +35,21 @@ auto DayNightCycle::getSunDirection() const -> math::vec3 {
 
 void DayNightCycle::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// DayNightCycle
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "timeOfDay" << YAML::Value << timeOfDay;
-	out << YAML::Key << "dayLength" << YAML::Value << dayLength;
-	out << YAML::Key << "azimuth" << YAML::Value << azimuth;
-	out << YAML::Key << "maxElevation" << YAML::Value << maxElevation;
-	out << YAML::Key << "sun" << YAML::Value << static_cast<uint64_t>(sun);
-	out << YAML::Key << "sunIlluminance" << YAML::Value << sunIlluminance;
-	out << YAML::Key << "sunColor" << YAML::Value << sunColor;
-	out << YAML::Key << "sunsetColor" << YAML::Value << sunsetColor;
-	out << YAML::Key << "moonIlluminance" << YAML::Value << moonIlluminance;
-	out << YAML::Key << "moonColor" << YAML::Value << moonColor;
-	out << YAML::Key << "nightExposure" << YAML::Value << nightExposure;
-	out << YAML::EndMap;// DayNightCycle
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// DayNightCycle
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "timeOfDay" << core::yaml::Value << timeOfDay;
+	out << core::yaml::Key << "dayLength" << core::yaml::Value << dayLength;
+	out << core::yaml::Key << "azimuth" << core::yaml::Value << azimuth;
+	out << core::yaml::Key << "maxElevation" << core::yaml::Value << maxElevation;
+	out << core::yaml::Key << "sun" << core::yaml::Value << static_cast<uint64_t>(sun);
+	out << core::yaml::Key << "sunIlluminance" << core::yaml::Value << sunIlluminance;
+	out << core::yaml::Key << "sunColor" << core::yaml::Value << sunColor;
+	out << core::yaml::Key << "sunsetColor" << core::yaml::Value << sunsetColor;
+	out << core::yaml::Key << "moonIlluminance" << core::yaml::Value << moonIlluminance;
+	out << core::yaml::Key << "moonColor" << core::yaml::Value << moonColor;
+	out << core::yaml::Key << "nightExposure" << core::yaml::Value << nightExposure;
+	out << core::yaml::EndMap;// DayNightCycle
 }
 
 void DayNightCycle::deserialize(const core::Serializer& iNode) {

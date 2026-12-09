@@ -143,13 +143,13 @@ struct OWL_API AppParams {
  *  CPU time of the phases of one main-loop iteration, in milliseconds.
  */
 struct OWL_API FrameTimings {
-	/// `RenderCommand::beginFrame` (Vulkan: fence wait and swap chain image acquisition).
+	/// `RenderDevice::beginFrame` (Vulkan: fence wait and swap chain image acquisition).
 	double beginFrameMs{0.0};
 	/// `onUpdate` of every layer.
 	double layersMs{0.0};
 	/// ImGui overlay (`onImGuiRender` of every layer and the overlay draw).
 	double guiMs{0.0};
-	/// `RenderCommand::endFrame` (last batch submission).
+	/// `RenderDevice::endFrame` (last batch submission).
 	double endFrameMs{0.0};
 	/// Sound frame.
 	double soundMs{0.0};
@@ -485,6 +485,13 @@ public:
 	 * @return The engine context.
 	 */
 	[[nodiscard]] auto getEngineContext() -> EngineContext& { return *mp_engineContext; }
+
+	/**
+	 * @brief
+	 *  The renderer of the application's engine context.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getRenderer() -> renderer::Renderer&;
 
 	/**
 	 * @brief

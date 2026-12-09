@@ -10,7 +10,7 @@
 
 #include "RaycastDDAPass.h"
 
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 namespace owl::renderer::utils {
 
@@ -25,15 +25,17 @@ constexpr uint32_t kBindingZBuffer = 4;
 constexpr uint32_t kBindingColumnHits = 5;
 }// namespace
 
-void RaycastDDAPass::init() {
+void RaycastDDAPass::init(gpu::RenderDevice& ioDevice) {
+	mp_device = &ioDevice;
 	if (m_ready)
 		return;
-	m_shader = gpu::ComputeShader::create(kShaderName, kRenderer);
+	m_shader = gpu::ComputeShader::create(*mp_device, kShaderName, kRenderer);
 	if (m_shader == nullptr) {
 		OWL_CORE_ERROR("RaycastDDAPass: Cannot create the compute shader.")
 		return;
 	}
-	m_paramsBuffer = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(Params)), kBindingParams, kRenderer);
+	m_paramsBuffer =
+			gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(Params)), kBindingParams, kRenderer);
 	if (m_paramsBuffer == nullptr) {
 		OWL_CORE_ERROR("RaycastDDAPass: Cannot create the params SSBO.")
 		m_shader.reset();
@@ -67,8 +69,8 @@ void RaycastDDAPass::update(std::span<const int32_t> iTileGrid, const uint32_t i
 		return;
 	}
 	if (cellCount > m_gridCapacity) {
-		m_gridBuffer =
-				gpu::StorageBuffer::create(cellCount * static_cast<uint32_t>(sizeof(int32_t)), kBindingGrid, kRenderer);
+		m_gridBuffer = gpu::StorageBuffer::create(*mp_device, cellCount * static_cast<uint32_t>(sizeof(int32_t)),
+												  kBindingGrid, kRenderer);
 		if (m_gridBuffer == nullptr) {
 			OWL_CORE_ERROR_ONCE("RaycastDDAPass: Cannot grow the grid SSBO to {} cells.", cellCount)
 			return;
@@ -79,8 +81,8 @@ void RaycastDDAPass::update(std::span<const int32_t> iTileGrid, const uint32_t i
 
 	const uint32_t metaCount = std::max<uint32_t>(1, static_cast<uint32_t>(iTileMeta.size()));
 	if (metaCount > m_metaCapacity) {
-		m_metaBuffer = gpu::StorageBuffer::create(metaCount * static_cast<uint32_t>(sizeof(TileMeta)), kBindingMeta,
-												  kRenderer);
+		m_metaBuffer = gpu::StorageBuffer::create(*mp_device, metaCount * static_cast<uint32_t>(sizeof(TileMeta)),
+												  kBindingMeta, kRenderer);
 		if (m_metaBuffer == nullptr) {
 			OWL_CORE_ERROR_ONCE("RaycastDDAPass: Cannot grow the meta SSBO to {} entries.", metaCount)
 			return;
@@ -103,9 +105,9 @@ void RaycastDDAPass::dispatch(const Params& iParams) {
 		const uint32_t hitBytes = iParams.numRays * static_cast<uint32_t>(sizeof(uint32_t));
 		const uint32_t zBytes = iParams.numRays * static_cast<uint32_t>(sizeof(float));
 		const uint32_t colBytes = iParams.numRays * kMaxHitsPerColumn * static_cast<uint32_t>(sizeof(ColumnHit));
-		m_hitCountBuffer = gpu::StorageBuffer::create(hitBytes, kBindingHitCount, kRenderer);
-		m_zBufferBuffer = gpu::StorageBuffer::create(zBytes, kBindingZBuffer, kRenderer);
-		m_columnHitsBuffer = gpu::StorageBuffer::create(colBytes, kBindingColumnHits, kRenderer);
+		m_hitCountBuffer = gpu::StorageBuffer::create(*mp_device, hitBytes, kBindingHitCount, kRenderer);
+		m_zBufferBuffer = gpu::StorageBuffer::create(*mp_device, zBytes, kBindingZBuffer, kRenderer);
+		m_columnHitsBuffer = gpu::StorageBuffer::create(*mp_device, colBytes, kBindingColumnHits, kRenderer);
 		if (m_hitCountBuffer == nullptr || m_zBufferBuffer == nullptr || m_columnHitsBuffer == nullptr) {
 			OWL_CORE_ERROR_ONCE("RaycastDDAPass: Cannot grow the output buffers to {} columns.", iParams.numRays)
 			return;
@@ -124,7 +126,7 @@ void RaycastDDAPass::dispatch(const Params& iParams) {
 
 	const uint32_t workgroups = (iParams.numRays + kWorkgroupSize - 1) / kWorkgroupSize;
 	m_shader->dispatch(workgroups, 1, 1);
-	gpu::RenderCommand::storageBufferMemoryBarrier();
+	mp_device->storageBufferMemoryBarrier();
 }
 
 }// namespace owl::renderer::utils

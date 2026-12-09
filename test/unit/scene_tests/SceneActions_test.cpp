@@ -41,9 +41,9 @@ class SceneActionsTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		input::Input::init(window::Type::Null);
+		scene.setEngineContext(&context);
 		scene.getSystems() = SystemSchedule{};
-		scene.getSimulationClock().setSettings({.tickRate = 100.f});
+		context.setSimulationSettings({.tickRate = 100.f});
 		ASSERT_TRUE(scene.getSystems().add({.name = "game.tick",
 											.phase = SystemPhase::Scripts,
 											.tick = [this](const Scene& iScene, const SystemContext&) -> void {
@@ -58,10 +58,10 @@ protected:
 
 	void TearDown() override {
 		scene.onEndRuntime();
-		input::Input::invalidate();
 		core::Log::invalidate();
 	}
 
+	app::EngineContext context;
 	Scene scene;
 	PressCounts counts;
 };
@@ -72,7 +72,7 @@ TEST_F(SceneActionsTest, BuiltInActionsFollowTheKeys) {
 	scene.onStartRuntime();
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_FALSE(scene.getActions().isHeld("jump"));
-	input::Input::injectKey(input::key::Space);
+	context.getInput().injectKey(input::key::Space);
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_TRUE(scene.getActions().isHeld("jump"));
 	EXPECT_EQ(counts.frame, 1);
@@ -83,7 +83,7 @@ TEST_F(SceneActionsTest, BuiltInActionsFollowTheKeys) {
 
 TEST_F(SceneActionsTest, SeveralTicksPerFrameSeeOneEdge) {
 	scene.onStartRuntime();
-	input::Input::injectKey(input::key::Space);
+	context.getInput().injectKey(input::key::Space);
 	scene.onUpdateRuntime(makeStep(35), false);// three ticks
 	EXPECT_EQ(counts.tick, 1);
 	EXPECT_EQ(counts.frame, 1);
@@ -92,7 +92,7 @@ TEST_F(SceneActionsTest, SeveralTicksPerFrameSeeOneEdge) {
 }
 
 TEST_F(SceneActionsTest, TheStartHeldStateIsNotAnEdge) {
-	input::Input::injectKey(input::key::Space);
+	context.getInput().injectKey(input::key::Space);
 	scene.onStartRuntime();
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_EQ(counts.tick, 0);
@@ -101,17 +101,18 @@ TEST_F(SceneActionsTest, TheStartHeldStateIsNotAnEdge) {
 }
 
 TEST_F(SceneActionsTest, TheContextMapRebindsAnAction) {
-	app::EngineContext context;
+	app::EngineContext custom;
 	const auto parsed = input::ActionMap::fromYaml("actions:\n  - {name: jump, bindings: [{key: F}]}\n");
 	ASSERT_TRUE(parsed.has_value());
-	context.setActionMap(*parsed);
-	EXPECT_NE(context.getActionMap()->find("interact"), nullptr);// completed with the built-in actions
-	scene.setEngineContext(&context);
+	custom.setActionMap(*parsed);
+	custom.setSimulationSettings({.tickRate = 100.f});
+	EXPECT_NE(custom.getActionMap()->find("interact"), nullptr);// completed with the built-in actions
+	scene.setEngineContext(&custom);
 	scene.onStartRuntime();
-	input::Input::injectKey(input::key::Space);
+	custom.getInput().injectKey(input::key::Space);
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_FALSE(scene.getActions().isHeld("jump"));
-	input::Input::injectKey(input::key::F);
+	custom.getInput().injectKey(input::key::F);
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_TRUE(scene.getActions().isHeld("jump"));
 	EXPECT_EQ(counts.frame, 1);

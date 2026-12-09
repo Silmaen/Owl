@@ -15,16 +15,16 @@
 namespace owl::scene::component {
 
 void UiButton::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "normalColor" << YAML::Value << normalColor;
-	iOut.getImpl()->emitter << YAML::Key << "hoverColor" << YAML::Value << hoverColor;
-	iOut.getImpl()->emitter << YAML::Key << "pressedColor" << YAML::Value << pressedColor;
-	iOut.getImpl()->emitter << YAML::Key << "disabledColor" << YAML::Value << disabledColor;
-	iOut.getImpl()->emitter << YAML::Key << "onClickCallback" << YAML::Value << onClickCallback;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "normalColor" << core::yaml::Value << normalColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "hoverColor" << core::yaml::Value << hoverColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "pressedColor" << core::yaml::Value << pressedColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "disabledColor" << core::yaml::Value << disabledColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "onClickCallback" << core::yaml::Value << onClickCallback;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void UiButton::deserialize(const core::Serializer& iNode) {

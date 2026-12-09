@@ -7,6 +7,7 @@
  */
 
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <scene/Replay.h>
 

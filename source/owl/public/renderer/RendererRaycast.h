@@ -39,6 +39,8 @@ class Transform;
  * shader, with a CPU walk feeding the `owl::renderer::Renderer2D` batch as fallback.
  */
 namespace owl::renderer {
+class Renderer;
+
 /**
  * @brief
  *  Configuration for one raycaster pass.
@@ -264,7 +266,12 @@ struct OWL_API RaycastSpriteData {
  */
 class OWL_API RendererRaycast {
 public:
-	RendererRaycast() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit RendererRaycast(Renderer& ioRenderer);
 
 	RendererRaycast(const RendererRaycast&) = delete;
 
@@ -274,7 +281,7 @@ public:
 
 	auto operator=(RendererRaycast&&) -> RendererRaycast& = delete;
 
-	~RendererRaycast() = default;
+	~RendererRaycast();
 
 	/**
 	 * @brief
@@ -284,13 +291,13 @@ public:
 	 * symmetry with future GPU-shader-based implementations and to give us a
 	 * place to allocate map / atlas SSBOs without breaking call sites.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Tear down the raycaster facade.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
@@ -304,7 +311,7 @@ public:
 	 * @param[in] iViewport The render target dimensions in pixels.
 	 * @param[in] iConfig The pass configuration.
 	 */
-	static void beginScene(const Camera& iCamera, const math::vec2ui& iViewport, const RaycastConfig& iConfig);
+	void beginScene(const Camera& iCamera, const math::vec2ui& iViewport, const RaycastConfig& iConfig);
 
 	/**
 	 * @brief
@@ -320,8 +327,8 @@ public:
 	 *            transformed accordingly.
 	 * @param[in] iEntityId The entity id (written into the picking attachment).
 	 */
-	static void drawTilemapWalls(const scene::TilemapAsset& iTilemap, const math::Transform& iTilemapWorldTransform,
-								 int iEntityId);
+	void drawTilemapWalls(const scene::TilemapAsset& iTilemap, const math::Transform& iTilemapWorldTransform,
+						  int iEntityId);
 
 	/**
 	 * @brief
@@ -339,7 +346,7 @@ public:
 	 * and before `drawSprites`. An empty span is a no-op.
 	 * @param[in] iWalls Pushwall payloads to render.
 	 */
-	static void drawDynamicWalls(std::span<const RaycastDynamicWallData> iWalls);
+	void drawDynamicWalls(std::span<const RaycastDynamicWallData> iWalls);
 
 	/**
 	 * @brief
@@ -360,7 +367,7 @@ public:
 	 * An empty span is a no-op.
 	 * @param[in] iDoors Door payloads to render.
 	 */
-	static void drawDoors(std::span<const RaycastDoorData> iDoors);
+	void drawDoors(std::span<const RaycastDoorData> iDoors);
 
 	/**
 	 * @brief
@@ -382,7 +389,7 @@ public:
 	 * silent no-op.
 	 * @param[in] iSprites Sprite payloads to render.
 	 */
-	static void drawSprites(std::span<const RaycastSpriteData> iSprites);
+	void drawSprites(std::span<const RaycastSpriteData> iSprites);
 
 	/**
 	 * @brief
@@ -390,7 +397,7 @@ public:
 	 *
 	 * Flushes the pending stripe quads. Pairs with `beginScene`.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
@@ -427,14 +434,22 @@ public:
 	 * @brief
 	 *  Reset the per-frame statistics.
 	 */
-	static void resetStats();
+	void resetStats();
 
 	/**
 	 * @brief
 	 *  Read the current statistics (intended to be called once per frame after `endScene`).
 	 * @return The statistics snapshot.
 	 */
-	[[nodiscard]] static auto getStats() -> Statistics;
+	[[nodiscard]] auto getStats() -> Statistics;
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

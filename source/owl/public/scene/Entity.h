@@ -59,7 +59,7 @@ public:
 	template<typename T, typename... Args>
 	auto addComponent(Args&&... iArgs) -> T& {
 		OWL_CORE_ASSERT(!hasComponent<T>(), "Entity already has component!")
-		T& component = mp_scene->registry.emplace<T>(m_entityHandle, std::forward<Args>(iArgs)...);
+		T& component = mp_scene->m_registry.emplace<T>(m_entityHandle, std::forward<Args>(iArgs)...);
 		mp_scene->onComponentAdded<T>(*this, component);
 		return component;
 	}
@@ -74,7 +74,7 @@ public:
 	 */
 	template<typename T, typename... Args>
 	auto addOrReplaceComponent(Args&&... iArgs) -> T& {
-		T& component = mp_scene->registry.emplace_or_replace<T>(m_entityHandle, std::forward<Args>(iArgs)...);
+		T& component = mp_scene->m_registry.emplace_or_replace<T>(m_entityHandle, std::forward<Args>(iArgs)...);
 		mp_scene->onComponentAdded<T>(*this, component);
 		return component;
 	}
@@ -89,7 +89,7 @@ public:
 	template<typename T>
 	[[nodiscard]] auto getComponent() const -> T& {
 		OWL_CORE_ASSERT(hasComponent<T>(), "Entity does not have component!")
-		return mp_scene->registry.get<T>(m_entityHandle);
+		return mp_scene->m_registry.get<T>(m_entityHandle);
 	}
 
 	/**
@@ -100,7 +100,7 @@ public:
 	 */
 	template<typename T>
 	[[nodiscard]] auto hasComponent() const -> bool {
-		return mp_scene->registry.all_of<T>(m_entityHandle);
+		return mp_scene->m_registry.all_of<T>(m_entityHandle);
 	}
 
 	/**
@@ -115,7 +115,7 @@ public:
 	 */
 	void removeComponent() const {
 		OWL_CORE_ASSERT(hasComponent<T>(), "Entity does not have component!")
-		mp_scene->registry.remove<T>(m_entityHandle);
+		mp_scene->m_registry.remove<T>(m_entityHandle);
 	}
 
 	/**
@@ -131,7 +131,7 @@ public:
 	explicit operator bool() const {
 		if (m_entityHandle == entt::null || mp_scene == nullptr)
 			return false;
-		return mp_scene->registry.valid(m_entityHandle);
+		return mp_scene->m_registry.valid(m_entityHandle);
 	}
 
 	/**

@@ -18,29 +18,31 @@
 namespace owl::scene::component {
 
 void SoundSource::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "soundAsset" << YAML::Value
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "soundAsset" << core::yaml::Value
 							<< data::assets::toAssetReference(sound.soundAsset);
-	iOut.getImpl()->emitter << YAML::Key << "category" << YAML::Value << std::string(sound::getBusName(sound.category));
-	iOut.getImpl()->emitter << YAML::Key << "volume" << YAML::Value << sound.volume;
-	iOut.getImpl()->emitter << YAML::Key << "pitch" << YAML::Value << sound.pitch;
-	iOut.getImpl()->emitter << YAML::Key << "loop" << YAML::Value << sound.loop;
-	iOut.getImpl()->emitter << YAML::Key << "spatial" << YAML::Value << sound.spatial;
-	iOut.getImpl()->emitter << YAML::Key << "playOnStart" << YAML::Value << sound.playOnStart;
-	iOut.getImpl()->emitter << YAML::Key << "maxDistance" << YAML::Value << sound.maxDistance;
-	iOut.getImpl()->emitter << YAML::Key << "rolloff" << YAML::Value << sound.rolloff;
-	iOut.getImpl()->emitter << YAML::Key << "doppler" << YAML::Value << sound.doppler;
+	iOut.getImpl()->emitter << core::yaml::Key << "category" << core::yaml::Value
+							<< std::string(sound::getBusName(sound.category));
+	iOut.getImpl()->emitter << core::yaml::Key << "volume" << core::yaml::Value << sound.volume;
+	iOut.getImpl()->emitter << core::yaml::Key << "pitch" << core::yaml::Value << sound.pitch;
+	iOut.getImpl()->emitter << core::yaml::Key << "loop" << core::yaml::Value << sound.loop;
+	iOut.getImpl()->emitter << core::yaml::Key << "spatial" << core::yaml::Value << sound.spatial;
+	iOut.getImpl()->emitter << core::yaml::Key << "playOnStart" << core::yaml::Value << sound.playOnStart;
+	iOut.getImpl()->emitter << core::yaml::Key << "maxDistance" << core::yaml::Value << sound.maxDistance;
+	iOut.getImpl()->emitter << core::yaml::Key << "rolloff" << core::yaml::Value << sound.rolloff;
+	iOut.getImpl()->emitter << core::yaml::Key << "doppler" << core::yaml::Value << sound.doppler;
 	if (!sound.subtitle.empty())
-		iOut.getImpl()->emitter << YAML::Key << "subtitle" << YAML::Value << sound.subtitle;
+		iOut.getImpl()->emitter << core::yaml::Key << "subtitle" << core::yaml::Value << sound.subtitle;
 	if (!sound.filter.isNeutral()) {
-		iOut.getImpl()->emitter << YAML::Key << "filter" << YAML::Value << YAML::Flow << YAML::BeginMap;
-		iOut.getImpl()->emitter << YAML::Key << "gain" << YAML::Value << sound.filter.gain;
-		iOut.getImpl()->emitter << YAML::Key << "gainLow" << YAML::Value << sound.filter.gainLow;
-		iOut.getImpl()->emitter << YAML::Key << "gainHigh" << YAML::Value << sound.filter.gainHigh;
-		iOut.getImpl()->emitter << YAML::EndMap;
+		iOut.getImpl()->emitter << core::yaml::Key << "filter" << core::yaml::Value << core::yaml::Flow
+								<< core::yaml::BeginMap;
+		iOut.getImpl()->emitter << core::yaml::Key << "gain" << core::yaml::Value << sound.filter.gain;
+		iOut.getImpl()->emitter << core::yaml::Key << "gainLow" << core::yaml::Value << sound.filter.gainLow;
+		iOut.getImpl()->emitter << core::yaml::Key << "gainHigh" << core::yaml::Value << sound.filter.gainHigh;
+		iOut.getImpl()->emitter << core::yaml::EndMap;
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void SoundSource::deserialize(const core::Serializer& iNode) {

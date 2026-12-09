@@ -10,8 +10,9 @@
 
 #include "renderer/ColorEncoder.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
 
@@ -23,10 +24,10 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_colorencoder {
 constexpr auto g_rendererKey = "color_encode";
 
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
@@ -41,6 +42,10 @@ struct EncodeUbo {
 };
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	ColorEncoder* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	shared<gpu::DrawData> drawData;
 	shared<gpu::UniformBuffer> uniformBuffer;
 	EncodeUbo params;
@@ -48,18 +53,26 @@ struct InternalData {
 	uint32_t drawCount = 0;
 };
 
-shared<InternalData> g_data;
 
-}// namespace
+}// namespace detail_colorencoder
+
+struct ColorEncoder::Data : InternalData {};
+
+ColorEncoder::ColorEncoder(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+ColorEncoder::~ColorEncoder() = default;
 
 void ColorEncoder::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_data) {
+	if (mp_data) {
 		OWL_CORE_WARN("ColorEncoder: Already initiated.")
-		g_data.reset();
+		mp_data.reset();
 	}
-	g_data = mkShared<InternalData>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 	const std::array<gpu::BindingDecl, 2> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
@@ -70,29 +83,29 @@ void ColorEncoder::init() {
 							 .count = 4,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare(g_rendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
 	std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-	g_data->drawData = gpu::DrawData::create();
-	g_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, g_rendererKey,
-						   {.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
+	mp_data->drawData = gpu::DrawData::create(m_renderer.getDevice());
+	mp_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, g_rendererKey,
+							{.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
 	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
-	g_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
-	g_data->uniformBuffer = gpu::UniformBuffer::create(sizeof(EncodeUbo), 0, g_rendererKey);
-	g_data->uniformBuffer->bind();
+	mp_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	mp_data->uniformBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(EncodeUbo), 0, g_rendererKey);
+	mp_data->uniformBuffer->bind();
 }
 
 void ColorEncoder::shutdown() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data) {
+	if (!mp_data) {
 		OWL_CORE_WARN("ColorEncoder: Already shut down.")
 		return;
 	}
-	g_data->drawData.reset();
-	g_data->uniformBuffer.reset();
-	g_data.reset();
+	mp_data->drawData.reset();
+	mp_data->uniformBuffer.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
@@ -100,12 +113,12 @@ void ColorEncoder::draw(const shared<gpu::Texture2D>& iSceneColor, const ToneMap
 						const EncodePost& iPost) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data || !iSceneColor)
+	if (!mp_data || !iSceneColor)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	static const PostProcessSettings s_none;
 	const auto& settings = iPost.settings != nullptr ? *iPost.settings : s_none;
-	auto& params = g_data->params;
+	auto& params = mp_data->params;
 	const bool bloom = settings.bloom && iPost.bloom != nullptr;
 	const bool lut = iPost.lut != nullptr && iPost.lutSize > 1;
 	params.mode = {static_cast<int32_t>(iToneMapping), bloom ? 1 : 0, lut ? 1 : 0, static_cast<int32_t>(iPost.lutSize)};
@@ -121,12 +134,12 @@ void ColorEncoder::draw(const shared<gpu::Texture2D>& iSceneColor, const ToneMap
 			math::vec4{settings.chromaticAberration ? std::clamp(settings.chromaticAberrationIntensity, 0.f, 1.f) : 0.f,
 					   settings.filmGrain ? std::clamp(settings.filmGrainIntensity, 0.f, 1.f) : 0.f,
 					   std::clamp(settings.filmGrainSize, 1.f, 4.f),
-					   static_cast<float>(iPost.staticGrain ? 0u : g_data->drawCount++ % 1024u)};
-	g_data->uniformBuffer->setData(&params, sizeof(EncodeUbo), 0);
+					   static_cast<float>(iPost.staticGrain ? 0u : mp_data->drawCount++ % 1024u)};
+	mp_data->uniformBuffer->setData(&params, sizeof(EncodeUbo), 0);
 	const std::array textures{iSceneColor, bloom ? iPost.bloom : iSceneColor, lut ? iPost.lut : iSceneColor,
 							  adapted ? iPost.exposure : iSceneColor};
-	gpu::RenderCommand::bindTextures(textures);
-	gpu::RenderCommand::drawData(g_data->drawData, 6);
+	m_renderer.getDevice().bindTextures(textures);
+	m_renderer.getDevice().drawData(mp_data->drawData, 6);
 }
 
 auto ColorEncoder::srgbToLinear(const float iValue) -> float {

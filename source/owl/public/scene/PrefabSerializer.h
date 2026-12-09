@@ -9,7 +9,9 @@
 #pragma once
 
 #include "Scene.h"
+#include "component/PrefabLink.h"
 #include "core/FormatVersion.h"
+#include "core/YamlNode.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -60,6 +62,29 @@ public:
 	 */
 	[[nodiscard]] static auto serializeToString(const Entity& iRootEntity, const Scene& iScene,
 												const std::string& iPrefabName) -> std::string;
+
+	/**
+	 * @brief
+	 *  The `Version` a prefab file takes when it is written with some entities.
+	 *
+	 * The version of the file already there when its entities are the same, one more when they changed, 1 for a new
+	 * file (or one that cannot be read): an instance whose `PrefabLink::syncedVersion` is lower is out of date.
+	 * @param[in] iFilepath The `.owlprefab` file about to be written.
+	 * @param[in] iEntities The `Entities` sequence about to be written.
+	 * @return The version to write.
+	 */
+	[[nodiscard]] static auto nextVersion(const std::filesystem::path& iFilepath, const core::YamlNode& iEntities)
+			-> uint32_t;
+
+	/**
+	 * @brief
+	 *  Tell whether a prefab file changed since an instance was synced with it.
+	 * @param[in] iFilepath The `.owlprefab` file.
+	 * @param[in] iLink The `PrefabLink` of the instance root.
+	 * @return True when the file holds a newer `Version` than `iLink.syncedVersion`.
+	 */
+	[[nodiscard]] static auto isOutdated(const std::filesystem::path& iFilepath, const component::PrefabLink& iLink)
+			-> bool;
 
 	/**
 	 * @brief

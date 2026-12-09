@@ -18,6 +18,10 @@
 #include <span>
 #include <vector>
 
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::renderer {
 /**
  * @brief
@@ -101,8 +105,9 @@ OWL_API auto encodeImagePng(math::vec2ui iSize, std::span<const uint8_t> iRgba) 
  * @brief
  *  The format a KTX2 texture is transcoded to on the active render API: BC7, else ASTC 4x4, else RGBA8.
  * @return The transcode target.
+ * @param[in] iDevice The device the texture is uploaded to.
  */
-[[nodiscard]] OWL_API auto pickKtx2Target() -> gpu::ImageFormat;
+[[nodiscard]] OWL_API auto pickKtx2Target(const gpu::RenderDevice& iDevice) -> gpu::ImageFormat;
 
 /**
  * @brief

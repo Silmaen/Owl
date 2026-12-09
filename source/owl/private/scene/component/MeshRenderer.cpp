@@ -21,30 +21,31 @@ namespace owl::scene::component {
 
 void MeshRenderer::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// MeshRenderer
-	out << YAML::Key << "mesh" << YAML::Value << data::assets::toAssetReference(meshPath.generic_string());
-	out << YAML::Key << "color" << YAML::Value << color;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// MeshRenderer
+	out << core::yaml::Key << "mesh" << core::yaml::Value << data::assets::toAssetReference(meshPath.generic_string());
+	out << core::yaml::Key << "color" << core::yaml::Value << color;
 	if (texture)
-		out << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
-	out << YAML::Key << "transparent" << YAML::Value << transparent;
+		out << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
+	out << core::yaml::Key << "transparent" << core::yaml::Value << transparent;
 	const bool anySlot = std::ranges::any_of(materials, [](const MaterialSlot& iSlot) -> bool {
 		return !iSlot.material.empty() || !iSlot.overrides.isEmpty();
 	});
 	if (anySlot) {
-		out << YAML::Key << "materials" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "materials" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& slot: materials) {
-			out << YAML::BeginMap;
+			out << core::yaml::BeginMap;
 			if (!slot.material.empty())
-				out << YAML::Key << "material" << YAML::Value
+				out << core::yaml::Key << "material" << core::yaml::Value
 					<< data::assets::toAssetReference(slot.material.generic_string());
 			if (!slot.overrides.isEmpty())
-				out << YAML::Key << "overrides" << YAML::Value << YAML::Load(slot.overrides.toYaml());
-			out << YAML::EndMap;
+				out << core::yaml::Key << "overrides" << core::yaml::Value
+					<< core::YamlDocument{slot.overrides.toYaml()}.getRoot();
+			out << core::yaml::EndMap;
 		}
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;// MeshRenderer
+	out << core::yaml::EndMap;// MeshRenderer
 }
 
 void MeshRenderer::deserialize(const core::Serializer& iNode) {
@@ -54,7 +55,8 @@ void MeshRenderer::deserialize(const core::Serializer& iNode) {
 	if (node["color"])
 		color = node["color"].as<math::vec4>();
 	if (node["texture"])
-		texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(node["texture"].as<std::string>());
+		texture =
+				renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode, node["texture"].as<std::string>());
 	if (node["transparent"])
 		transparent = node["transparent"].as<bool>();
 	materials.clear();

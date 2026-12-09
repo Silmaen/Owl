@@ -18,21 +18,21 @@ namespace owl::scene::component {
 
 void Patrol::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Patrol
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "mode" << YAML::Value << std::string(magic_enum::enum_name(mode));
-	out << YAML::Key << "speed" << YAML::Value << speed;
-	out << YAML::Key << "waitTime" << YAML::Value << waitTime;
-	out << YAML::Key << "wanderRadius" << YAML::Value << wanderRadius;
-	out << YAML::Key << "seed" << YAML::Value << seed;
-	out << YAML::Key << "faceDirection" << YAML::Value << faceDirection;
-	out << YAML::Key << "hopHeight" << YAML::Value << hopHeight;
-	out << YAML::Key << "hopRate" << YAML::Value << hopRate;
-	out << YAML::Key << "waypoints" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Patrol
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "mode" << core::yaml::Value << std::string(magic_enum::enum_name(mode));
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
+	out << core::yaml::Key << "waitTime" << core::yaml::Value << waitTime;
+	out << core::yaml::Key << "wanderRadius" << core::yaml::Value << wanderRadius;
+	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
+	out << core::yaml::Key << "faceDirection" << core::yaml::Value << faceDirection;
+	out << core::yaml::Key << "hopHeight" << core::yaml::Value << hopHeight;
+	out << core::yaml::Key << "hopRate" << core::yaml::Value << hopRate;
+	out << core::yaml::Key << "waypoints" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& waypoint: waypoints) out << waypoint;
-	out << YAML::EndSeq;
-	out << YAML::EndMap;// Patrol
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;// Patrol
 }
 
 void Patrol::deserialize(const core::Serializer& iNode) {

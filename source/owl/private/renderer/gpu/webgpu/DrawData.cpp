@@ -161,7 +161,7 @@ auto DrawData::getIndexCount() const -> uint32_t { return mp_indexBuffer ? mp_in
 
 void DrawData::setShader(const std::string& iShaderName, const std::string& iRenderer) {
 	m_shaderBaseName = iShaderName;
-	auto& library = Renderer::getShaderLibrary();
+	auto& library = mp_device->getShaderLibrary();
 	const auto name = renderer::gpu::Shader::composeName({.name = iShaderName, .renderer = iRenderer});
 	if (!library.exists(name))
 		library.load(name);

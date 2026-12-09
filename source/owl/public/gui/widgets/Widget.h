@@ -8,6 +8,7 @@
 
 #pragma once
 #include "core/Core.h"
+#include "core/Log.h"
 #include <concepts>
 #include <string>
 #include <utility>

@@ -170,9 +170,7 @@ owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE zstd REQUIRED MODULE_T
 owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE xxHash REQUIRED MODULE_TARGET "xxHash::xxhash")
 owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE Ktx REQUIRED MODULE_TARGET "KTX::ktx")
 owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE Taskflow REQUIRED MODULE_TARGET "Taskflow::Taskflow")
-# yaml-cpp: the public headers carry YAML as text (renderer/RenderStack.h), never yaml-cpp types
-owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE yaml-cpp REQUIRED)
-# rapidyaml: read side of scenes, prefabs and entity snapshots (core/YamlNode.h); writing stays on yaml-cpp
+# rapidyaml: every YAML read and write (core/YamlNode.h, core/YamlEmitter.h hide it from the public headers)
 owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE ryml REQUIRED MODULE_TARGET "ryml::ryml")
 # fast_float: included by the c4core headers of rapidyaml; the arm64 build does not get it through ryml::ryml
 owl_target_link_libraries(${ENGINE_NAME}Private INTERFACE FastFloat REQUIRED MODULE_TARGET "FastFloat::fast_float")

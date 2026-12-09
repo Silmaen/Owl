@@ -102,7 +102,7 @@ auto makeOrbitScene() -> std::pair<shared<scene::Scene>, scene::Entity> {
 
 // Gives every orbiting body the speed of a circular orbit around its source (Point: mu = strength * radius^2).
 void launchOrbits(scene::Scene& ioScene) {
-	const auto view = ioScene.registry.view<scene::component::PhysicBody, scene::component::Transform>();
+	const auto view = ioScene.view<scene::component::PhysicBody, scene::component::Transform>();
 	for (const auto e: view) {
 		const math::vec3f position = view.get<scene::component::Transform>(e).transform.translation();
 		const math::vec3f centre{200.f * std::round(position.x() / 200.f), 0.f, 0.f};

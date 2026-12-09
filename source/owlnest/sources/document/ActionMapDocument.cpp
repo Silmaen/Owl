@@ -8,7 +8,9 @@
 
 #include "ActionMapDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <gui/IconFont.h>
 #include <gui/UiLayer.h>
@@ -390,7 +392,7 @@ void ActionMapDocument::onDetach() {
 void ActionMapDocument::onUpdate([[maybe_unused]] const core::Timestep& iTimeStep) {
 	if (mp_editorLayer == nullptr)
 		return;
-	std::ignore = updateInput(input::Input::readState());
+	std::ignore = updateInput(appInput().readState());
 	mp_editorLayer->setShortcutsSuspended(isCapturing());
 }
 
@@ -812,7 +814,7 @@ void ActionMapDocument::renderBindings(const std::size_t iIndex) {
 	else if (gui::widgets::button("##captureNew", {.glyph = gui::icon::keyboard,
 												   .label = "Add by pressing an input",
 												   .tooltip = "Capture the next key, mouse button or gamepad input"}))
-		startCapture(iIndex, std::nullopt, input::Input::readState());
+		startCapture(iIndex, std::nullopt, appInput().readState());
 	ImGui::SameLine();
 	if (gui::widgets::button("##addEmpty", {.glyph = gui::icon::plus, .label = "Add binding"}))
 		std::ignore = addBinding(iIndex, input::ActionBinding{});
@@ -869,7 +871,7 @@ void ActionMapDocument::renderBinding(const std::size_t iAction, const std::size
 	if (gui::widgets::iconButton("##rebind", {.glyph = gui::icon::keyboard,
 											  .tooltip = "Rebind by pressing an input",
 											  .description = "Keeps the scale and the component."}))
-		startCapture(iAction, iBindingIndex, input::Input::readState());
+		startCapture(iAction, iBindingIndex, appInput().readState());
 	ImGui::SameLine();
 	const bool remove =
 			gui::widgets::iconButton("##removeBinding", {.glyph = gui::icon::trash2, .tooltip = "Remove the binding"});

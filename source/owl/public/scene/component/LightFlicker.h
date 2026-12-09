@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
@@ -98,6 +99,13 @@ struct OWL_API LightFlicker {
 	 * @param[in] iNode The YAML node to read.
 	 */
 	void deserialize(const core::Serializer& iNode);
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<LightFlicker, 1> { return {&LightFlicker::follow}; }
 };
 
 }// namespace owl::scene::component

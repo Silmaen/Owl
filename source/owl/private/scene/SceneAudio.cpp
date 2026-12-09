@@ -17,8 +17,8 @@
 #include "scene/component/SoundListener.h"
 #include "scene/component/SoundSource.h"
 #include "scene/component/Transform.h"
-#include "sound/SoundCommand.h"
 #include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
 
 #include <cmath>
 #include <optional>
@@ -31,8 +31,11 @@ namespace owl::scene {
 
 namespace {
 
-auto playAsset(const std::string& iAsset, const sound::PlayParams& iParams) -> sound::SoundHandle {
-	return sound::SoundHelper::playAsset(iAsset, iParams);
+auto playerOf(const Scene& iScene) -> sound::AdaptiveMusicPlayer::PlayFunction {
+	return [audio = iScene.getSound()](const std::string& iAsset,
+									   const sound::PlayParams& iParams) -> sound::SoundHandle {
+		return audio != nullptr ? audio->playAsset(iAsset, iParams) : sound::invalidSoundHandle;
+	};
 }
 
 auto toVec3d(const math::vec3& iVector) -> math::vec3d {
@@ -45,8 +48,7 @@ struct ListenerFrame {
 };
 
 auto findListener(Scene& ioScene) -> std::optional<std::pair<Entity, ListenerFrame>> {
-	for (const auto view = ioScene.registry.view<component::Transform, component::SoundListener>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::SoundListener>(); const auto entity: view) {
 		if (!view.get<component::SoundListener>(entity).primary)
 			continue;
 		const Entity listener{entity, &ioScene};
@@ -58,8 +60,7 @@ auto findListener(Scene& ioScene) -> std::optional<std::pair<Entity, ListenerFra
 
 void updateEnvironment(Scene& ioScene, const math::vec3& iListener, sound::Mixer& ioMixer) {
 	std::vector<sound::AudioZoneSample> zones;
-	for (const auto view = ioScene.registry.view<component::Transform, component::ReverbZone>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::ReverbZone>(); const auto entity: view) {
 		const Entity zone{entity, &ioScene};
 		if (!ioScene.isEffectivelyVisible(zone, false))
 			continue;
@@ -72,7 +73,7 @@ void updateEnvironment(Scene& ioScene, const math::vec3& iListener, sound::Mixer
 }
 
 void followStateKeys(Scene& ioScene, sound::Mixer& ioMixer) {
-	for (auto&& [entity, music]: ioScene.registry.view<component::AdaptiveMusic>().each()) {
+	for (auto&& [entity, music]: ioScene.view<component::AdaptiveMusic>().each()) {
 		if (music.stateKey.empty() || !music.runtimePlayer || !music.runtimePlayer->isRunning())
 			continue;
 		const auto value = ioScene.getGameState().get(music.stateKey);
@@ -80,14 +81,14 @@ void followStateKeys(Scene& ioScene, sound::Mixer& ioMixer) {
 			continue;
 		if (const auto* state = std::get_if<std::string>(&*value);
 			state != nullptr && *state != music.runtimePlayer->getState())
-			std::ignore = music.runtimePlayer->setState(*state, ioMixer, &playAsset);
+			std::ignore = music.runtimePlayer->setState(*state, ioMixer, playerOf(ioScene));
 	}
 }
 
 }// namespace
 
 void startAdaptiveMusic(Scene& ioScene, sound::Mixer& ioMixer) {
-	for (auto&& [entity, music]: ioScene.registry.view<component::AdaptiveMusic>().each()) {
+	for (auto&& [entity, music]: ioScene.view<component::AdaptiveMusic>().each()) {
 		if (!music.playOnStart)
 			continue;
 		std::string state = music.initialState;
@@ -97,46 +98,47 @@ void startAdaptiveMusic(Scene& ioScene, sound::Mixer& ioMixer) {
 					state = *text;
 		}
 		music.runtimePlayer = mkShared<sound::AdaptiveMusicPlayer>();
-		std::ignore = music.runtimePlayer->start(music.music, state, ioMixer, &playAsset);
+		std::ignore = music.runtimePlayer->start(music.music, state, ioMixer, playerOf(ioScene));
 	}
 }
 
 void updateSceneAudio(Scene& ioScene, const float iSeconds) {
 	OWL_PROFILE_FUNCTION()
 
+	auto* audio = ioScene.getSound();
+	if (audio == nullptr)
+		return;
 	const auto& origin = ioScene.getWorldOrigin();
 	if (const auto listener = findListener(ioScene); listener) {
 		const auto& [entity, frame] = *listener;
-		sound::SoundCommand::setListenerPosition(frame.position);
-		sound::SoundCommand::setListenerOrientation({math::sin(frame.rotationZ), math::cos(frame.rotationZ), 0.0f},
-													{0.0f, 0.0f, 1.0f});
+		audio->setListenerPosition(frame.position);
+		audio->setListenerOrientation({math::sin(frame.rotationZ), math::cos(frame.rotationZ), 0.0f},
+									  {0.0f, 0.0f, 1.0f});
 		auto& listenerComp = entity.getComponent<component::SoundListener>();
 		const math::vec3d world = origin + toVec3d(frame.position);
-		sound::SoundCommand::setListenerVelocity(
-				listenerComp.runtimeHasLastPosition ? sound::getDopplerVelocity(listenerComp.runtimeLastPosition, world,
-																				static_cast<double>(iSeconds))
-													: math::vec3f{0.f, 0.f, 0.f});
+		audio->setListenerVelocity(listenerComp.runtimeHasLastPosition
+										   ? sound::getDopplerVelocity(listenerComp.runtimeLastPosition, world,
+																	   static_cast<double>(iSeconds))
+										   : math::vec3f{0.f, 0.f, 0.f});
 		listenerComp.runtimeLastPosition = world;
 		listenerComp.runtimeHasLastPosition = true;
-		if (auto* mixer = sound::SoundCommand::getMixer(); mixer != nullptr)
+		if (auto* mixer = audio->getMixer(); mixer != nullptr)
 			updateEnvironment(ioScene, frame.position, *mixer);
 	}
-	for (const auto view = ioScene.registry.view<component::Transform, component::SoundSource>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::SoundSource>(); const auto entity: view) {
 		auto& [soundComp] = view.get<component::SoundSource>(entity);
 		if (soundComp.runtimeHandle == sound::invalidSoundHandle || !soundComp.spatial)
 			continue;
 		const math::vec3 local = ioScene.getWorldTransform(Entity{entity, &ioScene}).translation();
-		sound::SoundCommand::setPosition(soundComp.runtimeHandle, local);
+		audio->setPosition(soundComp.runtimeHandle, local);
 		const math::vec3d world = origin + toVec3d(local);
 		if (soundComp.doppler && soundComp.runtimeHasLastPosition)
-			sound::SoundCommand::setVelocity(
-					soundComp.runtimeHandle,
-					sound::getDopplerVelocity(soundComp.runtimeLastPosition, world, static_cast<double>(iSeconds)));
+			audio->setVelocity(soundComp.runtimeHandle, sound::getDopplerVelocity(soundComp.runtimeLastPosition, world,
+																				  static_cast<double>(iSeconds)));
 		soundComp.runtimeLastPosition = world;
 		soundComp.runtimeHasLastPosition = true;
 	}
-	if (auto* mixer = sound::SoundCommand::getMixer(); mixer != nullptr)
+	if (auto* mixer = audio->getMixer(); mixer != nullptr)
 		followStateKeys(ioScene, *mixer);
 }
 
@@ -146,11 +148,11 @@ void updateSubtitles(Scene& ioScene, const float iSeconds) {
 	auto& subtitles = ioScene.getSubtitles();
 	const auto listener = findListener(ioScene);
 	const auto* context = ioScene.getEngineContext();
-	for (const auto view = ioScene.registry.view<component::Transform, component::SoundSource>();
-		 const auto entity: view) {
+	const auto* audio = ioScene.getSound();
+	for (const auto view = ioScene.view<component::Transform, component::SoundSource>(); const auto entity: view) {
 		const auto& [soundComp] = view.get<component::SoundSource>(entity);
-		if (soundComp.subtitle.empty() || soundComp.runtimeHandle == sound::invalidSoundHandle ||
-			!sound::SoundCommand::isPlaying(soundComp.runtimeHandle))
+		if (soundComp.subtitle.empty() || soundComp.runtimeHandle == sound::invalidSoundHandle || audio == nullptr ||
+			!audio->isPlaying(soundComp.runtimeHandle))
 			continue;
 		if (soundComp.spatial && listener) {
 			const math::vec3 offset =
@@ -166,16 +168,16 @@ void updateSubtitles(Scene& ioScene, const float iSeconds) {
 }
 
 auto Scene::setMusicState(const std::string_view iState) -> bool {
-	auto* mixer = sound::SoundCommand::getMixer();
+	auto* mixer = getSound() != nullptr ? getSound()->getMixer() : nullptr;
 	if (mixer == nullptr) {
 		OWL_CORE_WARN("Scene: No sound backend to set the music state '{}'.", iState)
 		return false;
 	}
 	bool known = false;
-	for (auto&& [entity, music]: registry.view<component::AdaptiveMusic>().each()) {
+	for (auto&& [entity, music]: m_registry.view<component::AdaptiveMusic>().each()) {
 		if (!music.runtimePlayer)
 			continue;
-		known = music.runtimePlayer->setState(iState, *mixer, &playAsset) || known;
+		known = music.runtimePlayer->setState(iState, *mixer, playerOf(*this)) || known;
 	}
 	if (!known)
 		OWL_CORE_WARN("Scene: No running adaptive music has the state '{}'.", iState)
@@ -183,7 +185,7 @@ auto Scene::setMusicState(const std::string_view iState) -> bool {
 }
 
 auto Scene::getMusicState() const -> std::string {
-	for (auto&& [entity, music]: registry.view<component::AdaptiveMusic>().each())
+	for (auto&& [entity, music]: m_registry.view<component::AdaptiveMusic>().each())
 		if (music.runtimePlayer && music.runtimePlayer->isRunning())
 			return music.runtimePlayer->getState();
 	return {};

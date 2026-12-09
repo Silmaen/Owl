@@ -19,21 +19,21 @@ namespace owl::scene::component {
 
 void LightFlicker::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// LightFlicker
-	out << YAML::Key << "style" << YAML::Value << std::string(magic_enum::enum_name(style));
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "amplitude" << YAML::Value << amplitude;
-	out << YAML::Key << "speed" << YAML::Value << speed;
-	out << YAML::Key << "seed" << YAML::Value << seed;
-	out << YAML::Key << "colorShift" << YAML::Value << colorShift;
-	out << YAML::Key << "positionJitter" << YAML::Value << positionJitter;
-	out << YAML::Key << "dipRate" << YAML::Value << dipRate;
-	out << YAML::Key << "dipDepth" << YAML::Value << dipDepth;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// LightFlicker
+	out << core::yaml::Key << "style" << core::yaml::Value << std::string(magic_enum::enum_name(style));
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "amplitude" << core::yaml::Value << amplitude;
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
+	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
+	out << core::yaml::Key << "colorShift" << core::yaml::Value << colorShift;
+	out << core::yaml::Key << "positionJitter" << core::yaml::Value << positionJitter;
+	out << core::yaml::Key << "dipRate" << core::yaml::Value << dipRate;
+	out << core::yaml::Key << "dipDepth" << core::yaml::Value << dipDepth;
 	if (follow != core::UUID{0})
-		out << YAML::Key << "follow" << YAML::Value << static_cast<uint64_t>(follow);
-	out << YAML::Key << "scaleResponse" << YAML::Value << scaleResponse;
-	out << YAML::EndMap;// LightFlicker
+		out << core::yaml::Key << "follow" << core::yaml::Value << static_cast<uint64_t>(follow);
+	out << core::yaml::Key << "scaleResponse" << core::yaml::Value << scaleResponse;
+	out << core::yaml::EndMap;// LightFlicker
 }
 
 void LightFlicker::deserialize(const core::Serializer& iNode) {

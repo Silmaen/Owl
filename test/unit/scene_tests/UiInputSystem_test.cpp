@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <input/Input.h>
 #include <scene/Entity.h>
@@ -220,7 +221,9 @@ TEST_F(UiInputSystemTest, ReusesTheLayoutOfTheDrawnFrame) {
 }
 
 TEST_F(UiInputSystemTest, FingerReachesASmallButtonAMouseMisses) {
+	app::EngineContext context;
 	scene::Scene scn;
+	scn.setEngineContext(&context);
 	scn.status = scene::Scene::Status::Playing;
 	auto canvas = scn.createEntity("Canvas");
 	canvas.addComponent<scene::component::Canvas>().scaleMode = scene::component::Canvas::ScaleMode::ConstantPixels;
@@ -230,42 +233,40 @@ TEST_F(UiInputSystemTest, FingerReachesASmallButtonAMouseMisses) {
 	scene::UiInputSystem::update(&scn, {800u, 600u}, nearMiss, true);
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Normal);
 
-	input::Input::init(window::Type::Null);
-	input::Input::injectTouch(0, nearMiss);
-	input::Input::beginFrame();
+	context.getInput().injectTouch(0, nearMiss);
+	context.getInput().beginFrame();
 	scene::UiInputSystem::update(&scn, {800u, 600u}, nearMiss, true);
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Pressed);
-	input::Input::resetInjection();
-	input::Input::invalidate();
+	context.getInput().resetInjection();
 }
 
 TEST_F(UiInputSystemTest, NoHoverOnceTheFingerIsUp) {
+	app::EngineContext context;
 	scene::Scene scn;
+	scn.setEngineContext(&context);
 	scn.status = scene::Scene::Status::Playing;
 	auto canvas = scn.createEntity("Canvas");
 	canvas.addComponent<scene::component::Canvas>().scaleMode = scene::component::Canvas::ScaleMode::ConstantPixels;
 	auto button = makeButton(scn, canvas, {100.f, 100.f}, {80.f, 40.f});
 
-	input::Input::init(window::Type::Null);
-	input::Input::injectTouch(0, {100.f, 100.f});
-	input::Input::beginFrame();
+	context.getInput().injectTouch(0, {100.f, 100.f});
+	context.getInput().beginFrame();
 	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, true);
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Pressed);
-	input::Input::injectTouchRelease(0);
+	context.getInput().injectTouchRelease(0);
 	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, false);
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Normal);
-	input::Input::invalidate();
 }
 
 TEST_F(UiInputSystemTest, MouseStillHoversWithoutAFinger) {
+	app::EngineContext context;
 	scene::Scene scn;
+	scn.setEngineContext(&context);
 	scn.status = scene::Scene::Status::Playing;
 	auto canvas = scn.createEntity("Canvas");
 	canvas.addComponent<scene::component::Canvas>().scaleMode = scene::component::Canvas::ScaleMode::ConstantPixels;
 	auto button = makeButton(scn, canvas, {100.f, 100.f}, {80.f, 40.f});
-	input::Input::init(window::Type::Null);
-	input::Input::beginFrame();
+	context.getInput().beginFrame();
 	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, false);
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Hovered);
-	input::Input::invalidate();
 }

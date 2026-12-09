@@ -19,7 +19,7 @@ namespace owl::scene::component::utils {
  * @param[in,out] ioEmitter The YAML emitter, inside the map of the widget.
  * @param[in] iBox The box.
  */
-void emitBox(YAML::Emitter& ioEmitter, const UiBox& iBox);
+void emitBox(core::YamlEmitter& ioEmitter, const UiBox& iBox);
 
 /**
  * @brief
@@ -27,7 +27,7 @@ void emitBox(YAML::Emitter& ioEmitter, const UiBox& iBox);
  * @param[in,out] ioEmitter The YAML emitter, inside a map.
  * @param[in] iBox The box.
  */
-void emitBoxFields(YAML::Emitter& ioEmitter, const UiBox& iBox);
+void emitBoxFields(core::YamlEmitter& ioEmitter, const UiBox& iBox);
 
 /**
  * @brief
@@ -51,7 +51,7 @@ void readBoxFields(const core::YamlNode& iNode, UiBox& ioBox);
  * @param[in,out] ioEmitter The YAML emitter, inside the map of the widget.
  * @param[in] iStyle The reference.
  */
-void emitStyleRef(YAML::Emitter& ioEmitter, const UiStyleRef& iStyle);
+void emitStyleRef(core::YamlEmitter& ioEmitter, const UiStyleRef& iStyle);
 
 /**
  * @brief
@@ -68,7 +68,7 @@ void readStyleRef(const core::YamlNode& iNode, UiStyleRef& ioStyle);
  * @param[in] iKey The key.
  * @param[in] iMask The mask.
  */
-void emitStyleMask(YAML::Emitter& ioEmitter, const char* iKey, uint32_t iMask);
+void emitStyleMask(core::YamlEmitter& ioEmitter, const char* iKey, uint32_t iMask);
 
 /**
  * @brief

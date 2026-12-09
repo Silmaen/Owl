@@ -12,8 +12,8 @@
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 
+#include <core/YamlEmitter.h>
 #include <gtest/gtest.h>
-#include <yaml-cpp/yaml.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -53,24 +53,25 @@ TEST(EngineSceneTemplates, EveryKeySurvivesALoadSaveRoundTrip) {
 		const auto scn = mkShared<scene::Scene>();
 		const scene::SceneSerializer serializer(scn);
 		ASSERT_TRUE(serializer.deserialize(path)) << path;
-		const auto saved = YAML::Load(serializer.serializeToString());
-		std::map<std::string, YAML::Node> savedById;
-		for (const auto& entity: saved["Entities"])
-			savedById.emplace(entity["Entity"].as<std::string>(), YAML::Node{entity});
-		for (const auto& entity: YAML::LoadFile(path.string())["Entities"]) {
+		const core::YamlDocument savedDocument{serializer.serializeToString()};
+		const auto saved = savedDocument.getRoot();
+		std::map<std::string, core::YamlNode> savedById;
+		for (const auto entity: saved["Entities"]) savedById.emplace(entity["Entity"].as<std::string>(), entity);
+		const auto sourceDocument = core::YamlDocument::fromFile(path);
+		for (const auto entity: sourceDocument->getRoot()["Entities"]) {
 			const auto id = entity["Entity"].as<std::string>();
 			ASSERT_TRUE(savedById.contains(id)) << path << ": entity " << id;
 			const auto& out = savedById.at(id);
-			for (const auto& component: entity) {
-				const auto name = component.first.as<std::string>();
+			for (const auto component: entity) {
+				const auto name = std::string{component.getKey()};
 				// A root's `parentId: 0` is the default, which the serializer does not write.
-				if (name == "Hierarchy" && component.second["parentId"].as<uint64_t>(0) == 0)
+				if (name == "Hierarchy" && component["parentId"].as<uint64_t>(0) == 0)
 					continue;
 				ASSERT_TRUE(out[name]) << path << ": entity " << id << " lost component " << name;
-				if (!component.second.IsMap())
+				if (!component.isMap())
 					continue;
-				for (const auto& field: component.second) {
-					const auto key = field.first.as<std::string>();
+				for (const auto field: component) {
+					const auto key = std::string{field.getKey()};
 					// Without an application no asset folder resolves a sprite texture, written only when loaded.
 					if (name == "SpriteRenderer" && (key == "texture" || key == "tilingFactor"))
 						continue;

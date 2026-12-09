@@ -14,28 +14,30 @@
 namespace owl::scene::component {
 
 void Trigger::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "Type" << YAML::Value << std::string(magic_enum::enum_name(trigger.type));
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "Type" << core::yaml::Value
+							<< std::string(magic_enum::enum_name(trigger.type));
 	if (trigger.type == SceneTrigger::TriggerType::Teleport || trigger.type == SceneTrigger::TriggerType::Victory ||
 		trigger.type == SceneTrigger::TriggerType::Death) {
 		if (!trigger.levelName.empty())
-			iOut.getImpl()->emitter << YAML::Key << "LevelName" << YAML::Value
+			iOut.getImpl()->emitter << core::yaml::Key << "LevelName" << core::yaml::Value
 									<< data::assets::toAssetReference(trigger.levelName);
 		if (!trigger.targetName.empty())
-			iOut.getImpl()->emitter << YAML::Key << "TargetName" << YAML::Value << trigger.targetName;
+			iOut.getImpl()->emitter << core::yaml::Key << "TargetName" << core::yaml::Value << trigger.targetName;
 	}
 	if (trigger.type == SceneTrigger::TriggerType::Timer) {
-		iOut.getImpl()->emitter << YAML::Key << "TimerDuration" << YAML::Value << trigger.timerDuration;
-		iOut.getImpl()->emitter << YAML::Key << "TimerRepeating" << YAML::Value << trigger.timerRepeating;
+		iOut.getImpl()->emitter << core::yaml::Key << "TimerDuration" << core::yaml::Value << trigger.timerDuration;
+		iOut.getImpl()->emitter << core::yaml::Key << "TimerRepeating" << core::yaml::Value << trigger.timerRepeating;
 	}
 	if (trigger.type == SceneTrigger::TriggerType::Interaction) {
-		iOut.getImpl()->emitter << YAML::Key << "InteractionRange" << YAML::Value << trigger.interactionRange;
+		iOut.getImpl()->emitter << core::yaml::Key << "InteractionRange" << core::yaml::Value
+								<< trigger.interactionRange;
 	}
 	if (!trigger.callbackName.empty()) {
-		iOut.getImpl()->emitter << YAML::Key << "CallbackName" << YAML::Value << trigger.callbackName;
+		iOut.getImpl()->emitter << core::yaml::Key << "CallbackName" << core::yaml::Value << trigger.callbackName;
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void Trigger::deserialize(const core::Serializer& iNode) {

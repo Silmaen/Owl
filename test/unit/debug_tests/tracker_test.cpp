@@ -8,6 +8,7 @@
 
 #include "core/utils/StringUtils.h"
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <debug/TrackerClient.h>
 #include <math/matrices.h>

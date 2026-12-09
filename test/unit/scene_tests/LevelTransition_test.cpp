@@ -103,7 +103,7 @@ TEST(LevelTransition, LoadLevelCarriesTheGameState) {
 	ASSERT_NE(level, nullptr);
 	EXPECT_EQ(std::get<int64_t>(level->getGameState().get("coins", int64_t{0})), 7);
 	bool found = false;
-	for (const auto view = level->registry.view<component::Tag>(); const auto ent: view)
+	for (const auto view = level->view<component::Tag>(); const auto ent: view)
 		found = found || view.get<component::Tag>(ent).tag == "Arrival";
 	EXPECT_TRUE(found);
 	core::Log::invalidate();
@@ -145,7 +145,7 @@ TEST(LevelTransition, LoadSavedGameKeepsTheLevelWhenTheSlotIsEmpty) {
 	Scene current;
 	std::ignore = current.createEntity("Stays");
 	EXPECT_EQ(LevelTransition::loadSavedGame(42, current, {64, 64}), nullptr);
-	EXPECT_EQ(current.registry.view<component::Tag>().size(), 1u);
+	EXPECT_EQ(current.view<component::Tag>().size(), 1u);
 	std::error_code ec;
 	std::filesystem::remove_all(SaveManager::getSaveDirectory().parent_path(), ec);
 	core::Log::invalidate();

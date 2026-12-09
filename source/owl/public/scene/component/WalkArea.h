@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
@@ -211,6 +212,13 @@ struct OWL_API WalkAgent {
 		m_path.clear();
 		m_next = 0;
 	}
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<WalkAgent, 1> { return {&WalkAgent::area}; }
 };
 
 /**
@@ -255,6 +263,13 @@ struct OWL_API WalkBehind {
 	 * @param[in] iNode The YAML node to read.
 	 */
 	void deserialize(const core::Serializer& iNode);
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<WalkBehind, 1> { return {&WalkBehind::area}; }
 };
 
 }// namespace owl::scene::component

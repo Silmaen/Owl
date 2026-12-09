@@ -14,13 +14,20 @@
 #include "input/KeyCodes.h"
 #include "network/GameSession.h"
 
+#include "data/dialogue/DialogueLibrary.h"
+#include "data/sequence/SequenceLibrary.h"
+#include "data/table/DataTableLibrary.h"
+#include "input/Input.h"
 #include "renderer/MaterialLibrary.h"
 #include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
 #include "renderer/RendererVoxel.h"
 #include "scene/HudLibrary.h"
 #include "scene/HudThemeLibrary.h"
 #include "scene/ScreenTransition.h"
 #include "scene/SettingsManager.h"
+#include "scene/ai/BehaviourTreeLibrary.h"
+#include "sound/SoundSystem.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -33,12 +40,32 @@
 namespace owl::app {
 
 EngineContext::EngineContext()
-	: mp_screenTransition{mkUniq<scene::ScreenTransition>()}, mp_settings{mkUniq<scene::SettingsManager>()},
-	  mp_meshCache{mkUniq<renderer::MeshCache>()}, mp_materialLibrary{mkUniq<renderer::MaterialLibrary>()},
-	  mp_voxelMeshCache{mkUniq<renderer::VoxelMeshCache>()}, mp_hudThemeLibrary{mkUniq<scene::HudThemeLibrary>()},
-	  mp_hudLibrary{mkUniq<scene::HudLibrary>(this)} {}
+	: mp_renderer{mkUniq<renderer::Renderer>()}, mp_screenTransition{mkUniq<scene::ScreenTransition>()},
+	  mp_settings{mkUniq<scene::SettingsManager>()}, mp_meshCache{mkUniq<renderer::MeshCache>(*mp_renderer)},
+	  mp_materialLibrary{mkUniq<renderer::MaterialLibrary>()}, mp_voxelMeshCache{mkUniq<renderer::VoxelMeshCache>()},
+	  mp_input{mkUniq<input::Input>()}, mp_sound{mkUniq<sound::SoundSystem>()},
+	  mp_hudThemeLibrary{mkUniq<scene::HudThemeLibrary>()}, mp_dataTables{mkUniq<data::table::DataTableLibrary>()},
+	  mp_dialogues{mkUniq<data::dialogue::DialogueLibrary>()}, mp_sequences{mkUniq<data::sequence::SequenceLibrary>()},
+	  mp_behaviourTrees{mkUniq<scene::ai::BehaviourTreeLibrary>()}, mp_hudLibrary{mkUniq<scene::HudLibrary>(this)} {}
 
 EngineContext::~EngineContext() = default;
+
+void EngineContext::setRenderer(uniq<renderer::Renderer> iRenderer) {
+	// The GPU resources of the context belong to the device of the renderer replaced.
+	mp_hudLibrary->clear();
+	mp_voxelMeshCache->clear();
+	mp_meshCache.reset();
+	mp_renderer = iRenderer ? std::move(iRenderer) : mkUniq<renderer::Renderer>();
+	mp_meshCache = mkUniq<renderer::MeshCache>(*mp_renderer);
+}
+
+void EngineContext::setSound(uniq<sound::SoundSystem> iSound) {
+	mp_sound = iSound ? std::move(iSound) : mkUniq<sound::SoundSystem>();
+}
+
+void EngineContext::setInput(uniq<input::Input> iInput) {
+	mp_input = iInput ? std::move(iInput) : mkUniq<input::Input>();
+}
 
 auto EngineContext::getNetworkSession() -> network::GameSession& {
 	if (mp_networkSession == nullptr)

@@ -19,19 +19,19 @@
 namespace owl::scene::component {
 
 void UiImage::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "tint" << YAML::Value << tint;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "tint" << core::yaml::Value << tint;
 	if (texture)
-		iOut.getImpl()->emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
+		iOut.getImpl()->emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
 	if (!renderTarget.empty())
-		iOut.getImpl()->emitter << YAML::Key << "renderTarget" << YAML::Value << renderTarget;
+		iOut.getImpl()->emitter << core::yaml::Key << "renderTarget" << core::yaml::Value << renderTarget;
 	if (columns > 1 || rows > 1 || frame > 0) {
-		iOut.getImpl()->emitter << YAML::Key << "columns" << YAML::Value << columns;
-		iOut.getImpl()->emitter << YAML::Key << "rows" << YAML::Value << rows;
-		iOut.getImpl()->emitter << YAML::Key << "frame" << YAML::Value << frame;
+		iOut.getImpl()->emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
+		iOut.getImpl()->emitter << core::yaml::Key << "rows" << core::yaml::Value << rows;
+		iOut.getImpl()->emitter << core::yaml::Key << "frame" << core::yaml::Value << frame;
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void UiImage::deserialize(const core::Serializer& iNode) {
@@ -39,7 +39,7 @@ void UiImage::deserialize(const core::Serializer& iNode) {
 		tint = iNode.getImpl()->node["tint"].as<math::vec4>();
 	if (iNode.getImpl()->node["texture"])
 		texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(
-				iNode.getImpl()->node["texture"].as<std::string>());
+				iNode, iNode.getImpl()->node["texture"].as<std::string>());
 	if (iNode.getImpl()->node["renderTarget"])
 		renderTarget = iNode.getImpl()->node["renderTarget"].as<std::string>();
 	if (iNode.getImpl()->node["columns"])

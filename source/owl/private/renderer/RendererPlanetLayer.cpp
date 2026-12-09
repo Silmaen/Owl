@@ -7,9 +7,10 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/RendererPlanetLayer.h"
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "renderer/RenderLayerFactory.h"
 #include "renderer/RenderStackYaml.h"
 #include "renderer/RendererPlanet.h"
@@ -20,8 +21,8 @@
 namespace owl::renderer {
 
 namespace {
-auto readVec3(const YAML::Node& iNode, const math::vec3& iFallback) -> math::vec3 {
-	if (iNode && iNode.IsSequence() && iNode.size() >= 3)
+auto readVec3(const core::YamlNode& iNode, const math::vec3& iFallback) -> math::vec3 {
+	if (iNode && iNode.isSequence() && iNode.size() >= 3)
 		return math::vec3{iNode[0].as<float>(), iNode[1].as<float>(), iNode[2].as<float>()};
 	return iFallback;
 }
@@ -37,25 +38,26 @@ void RendererPlanetLayer::registerWithFactory() {
 
 RendererPlanetLayer::RendererPlanetLayer(std::string iName) : m_name{std::move(iName)} {}
 
-void RendererPlanetLayer::onBeginFrame(const Camera& iCamera) {
+void RendererPlanetLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) {
 	OWL_PROFILE_FUNCTION()
 
-	RendererMesh::beginScene(iCamera, m_config);
-	RendererPlanet::beginScene(iCamera);
+	ioRenderer.getMesh().beginScene(iCamera, m_config);
+	ioRenderer.getPlanet().beginScene(iCamera);
 }
 
-void RendererPlanetLayer::onRender([[maybe_unused]] scene::Scene& ioScene) {}
+void RendererPlanetLayer::onRender([[maybe_unused]] Renderer& ioRenderer, [[maybe_unused]] scene::Scene& ioScene) {}
 
-void RendererPlanetLayer::onEndFrame() {
+void RendererPlanetLayer::onEndFrame(Renderer& ioRenderer) {
 	OWL_PROFILE_FUNCTION()
 
-	RendererMesh::endScene();
-	RendererPlanet::endScene();
+	ioRenderer.getMesh().endScene();
+	ioRenderer.getPlanet().endScene();
 }
 
 void RendererPlanetLayer::applyConfig(const std::string& iConfig) {
-	const auto config = parseYamlText(iConfig);
-	if (!config || !config.IsMap())
+	const auto document = parseYamlText(iConfig);
+	const auto config = document->getRoot();
+	if (!config.isMap())
 		return;
 	m_config.sunDirection = readVec3(config["SunDirection"], m_config.sunDirection);
 	m_config.ambient = readVec3(config["Ambient"], m_config.ambient);

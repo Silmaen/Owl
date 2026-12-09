@@ -13,6 +13,7 @@
 
 #include "physics/PhysicCommand.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
 
@@ -146,8 +147,7 @@ void stepPatrol(const Entity& iEntity, component::Patrol& ioPatrol, const float 
 void updateOscillators(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = ioScene.registry.view<component::Oscillator, component::Transform>();
-		 const auto handle: view) {
+	for (const auto view = ioScene.view<component::Oscillator, component::Transform>(); const auto handle: view) {
 		const Entity entity{handle, &ioScene};
 		auto& oscillator = view.get<component::Oscillator>(handle);
 		if (oscillator.enabled && !isSimulatedBody(ioScene, entity))
@@ -158,8 +158,7 @@ void updateOscillators(Scene& ioScene, const SystemContext& iContext) {
 void tickOscillators(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = ioScene.registry.view<component::Oscillator, component::Transform>();
-		 const auto handle: view) {
+	for (const auto view = ioScene.view<component::Oscillator, component::Transform>(); const auto handle: view) {
 		const Entity entity{handle, &ioScene};
 		auto& oscillator = view.get<component::Oscillator>(handle);
 		if (oscillator.enabled && isSimulatedBody(ioScene, entity))
@@ -170,7 +169,7 @@ void tickOscillators(Scene& ioScene, const SystemContext& iContext) {
 void updatePatrols(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = ioScene.registry.view<component::Patrol, component::Transform>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::Patrol, component::Transform>(); const auto handle: view) {
 		auto& patrol = view.get<component::Patrol>(handle);
 		if (patrol.enabled)
 			stepPatrol(Entity{handle, &ioScene}, patrol, iContext.timeStep.getSeconds());
@@ -184,7 +183,7 @@ void updateDrifts(Scene& ioScene, const SystemContext& iContext) {
 	if (const Entity primary = ioScene.getPrimaryCamera(); primary)
 		camera = ioScene.getWorldTransform(primary).translation();
 	const float seconds = iContext.timeStep.getSeconds();
-	for (const auto view = ioScene.registry.view<component::Drift, component::Transform>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::Drift, component::Transform>(); const auto handle: view) {
 		auto& drift = view.get<component::Drift>(handle);
 		if (!drift.enabled)
 			continue;
@@ -207,8 +206,7 @@ void updateDrifts(Scene& ioScene, const SystemContext& iContext) {
 void updateFollowTargets(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = ioScene.registry.view<component::FollowTarget, component::Transform>();
-		 const auto handle: view) {
+	for (const auto view = ioScene.view<component::FollowTarget, component::Transform>(); const auto handle: view) {
 		auto& follow = view.get<component::FollowTarget>(handle);
 		if (!follow.enabled || follow.target == core::UUID{0})
 			continue;
@@ -237,12 +235,12 @@ void applyDayNightCycles(Scene& ioScene, const bool iRuntime) {
 	const auto mix = [](const math::vec3& iA, const math::vec3& iB, const float iT) -> math::vec3 {
 		return iA * (1.f - iT) + iB * iT;
 	};
-	for (const auto view = ioScene.registry.view<component::DayNightCycle>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::DayNightCycle>(); const auto handle: view) {
 		auto& cycle = view.get<component::DayNightCycle>(handle);
 		const math::vec3 sun = cycle.getSunDirection();
 		if (iRuntime) {
 			const float wanted = cycle.nightExposure * (1.f - smooth(-0.15f, 0.05f, sun.y()));
-			const auto cameras = ioScene.registry.view<component::Camera>();
+			const auto cameras = ioScene.view<component::Camera>();
 			for (const auto cameraHandle: cameras) {
 				auto& camera = cameras.get<component::Camera>(cameraHandle).camera;
 				auto settings = camera.getPostProcess();
@@ -251,7 +249,7 @@ void applyDayNightCycles(Scene& ioScene, const bool iRuntime) {
 			}
 			cycle.m_appliedExposure = wanted;
 		}
-		auto* sky = ioScene.registry.try_get<component::ProceduralSky>(handle);
+		auto* sky = scene::RegistryAccess::get(ioScene).try_get<component::ProceduralSky>(handle);
 		if (sky != nullptr)
 			sky->sunDirection = sun;
 		if (cycle.sun == core::UUID{0})
@@ -286,7 +284,7 @@ void updateDayNightCycles(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
 	const float seconds = iContext.timeStep.getSeconds();
-	for (const auto view = ioScene.registry.view<component::DayNightCycle>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::DayNightCycle>(); const auto handle: view) {
 		auto& cycle = view.get<component::DayNightCycle>(handle);
 		if (!cycle.enabled)
 			continue;

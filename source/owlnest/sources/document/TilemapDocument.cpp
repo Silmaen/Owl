@@ -11,6 +11,8 @@
 #include "EditorLayer.h"
 
 #include "../commands/TilemapCommands.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <gui/IconFont.h>
 #include <gui/UiLayer.h>
@@ -1211,13 +1213,13 @@ void TilemapDocument::resolveTileset() {
 		bool loaded = false;
 		for (const auto& [title, assetsPath]: app.getAssetDirectories()) {
 			if (const auto fullPath = assetsPath / m_asset.tilesetPath; exists(fullPath)) {
-				loaded = resolved->loadFromFile(fullPath);
+				loaded = resolved->loadFromFile(appRenderer(), fullPath);
 				if (loaded)
 					break;
 			}
 		}
 		if (!loaded && exists(m_asset.tilesetPath))
-			loaded = resolved->loadFromFile(m_asset.tilesetPath);
+			loaded = resolved->loadFromFile(appRenderer(), m_asset.tilesetPath);
 		if (loaded)
 			m_asset.tileset = std::move(resolved);
 	}

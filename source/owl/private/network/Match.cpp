@@ -59,22 +59,22 @@ auto MatchRules::clamped() const -> MatchRules {
 }
 
 auto MatchRules::toYaml() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "model" << YAML::Value << std::string{magic_enum::enum_name(model)};
-	out << YAML::Key << "maxPlayers" << YAML::Value << maxPlayers;
-	out << YAML::Key << "crossplay" << YAML::Value << crossplay;
-	out << YAML::Key << "minimumCpuThreads" << YAML::Value << minimum.cpuThreads;
-	out << YAML::Key << "minimumFrameMs" << YAML::Value << minimum.frameMs;
-	out << YAML::Key << "inputDelay" << YAML::Value << inputDelay;
-	out << YAML::Key << "hashInterval" << YAML::Value << hashInterval;
-	out << YAML::Key << "snapshotRate" << YAML::Value << snapshotRate;
-	out << YAML::Key << "interpolationDelay" << YAML::Value << interpolationDelay;
-	out << YAML::Key << "snapshotBudget" << YAML::Value << snapshotBudget;
-	out << YAML::Key << "lagCompensationWindow" << YAML::Value << lagCompensationWindow;
-	out << YAML::Key << "correctionThreshold" << YAML::Value << correctionThreshold;
-	out << YAML::EndMap;
-	return out.c_str();
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "model" << core::yaml::Value << std::string{magic_enum::enum_name(model)};
+	out << core::yaml::Key << "maxPlayers" << core::yaml::Value << maxPlayers;
+	out << core::yaml::Key << "crossplay" << core::yaml::Value << crossplay;
+	out << core::yaml::Key << "minimumCpuThreads" << core::yaml::Value << minimum.cpuThreads;
+	out << core::yaml::Key << "minimumFrameMs" << core::yaml::Value << minimum.frameMs;
+	out << core::yaml::Key << "inputDelay" << core::yaml::Value << inputDelay;
+	out << core::yaml::Key << "hashInterval" << core::yaml::Value << hashInterval;
+	out << core::yaml::Key << "snapshotRate" << core::yaml::Value << snapshotRate;
+	out << core::yaml::Key << "interpolationDelay" << core::yaml::Value << interpolationDelay;
+	out << core::yaml::Key << "snapshotBudget" << core::yaml::Value << snapshotBudget;
+	out << core::yaml::Key << "lagCompensationWindow" << core::yaml::Value << lagCompensationWindow;
+	out << core::yaml::Key << "correctionThreshold" << core::yaml::Value << correctionThreshold;
+	out << core::yaml::EndMap;
+	return out.str();
 }
 
 auto MatchRules::fromYaml(const std::string_view iYaml) -> MatchRules {

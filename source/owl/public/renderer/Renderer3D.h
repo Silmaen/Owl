@@ -25,6 +25,8 @@
 #include <vector>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -290,6 +292,23 @@ struct MeshInstanceBuffers {
  */
 class OWL_API Renderer3D final {
 public:
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit Renderer3D(Renderer& ioRenderer);
+
+	~Renderer3D();
+
+	Renderer3D(const Renderer3D&) = delete;
+
+	Renderer3D(Renderer3D&&) = delete;
+
+	auto operator=(const Renderer3D&) -> Renderer3D& = delete;
+
+	auto operator=(Renderer3D&&) -> Renderer3D& = delete;
+
 	/// Opaque handle to a GPU-resident mesh created by `createMesh`.
 	using MeshHandle = shared<gpu::DrawData>;
 
@@ -303,47 +322,47 @@ public:
 	 * @brief
 	 *  Initialize the renderer (descriptor block, scene UBO, default texture, shader).
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release all GPU resources held by the renderer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Check whether the renderer is initialised.
 	 * @return True between init() and shutdown().
 	 */
-	[[nodiscard]] static auto isReady() -> bool;
+	[[nodiscard]] auto isReady() -> bool;
 
 	/**
 	 * @brief
 	 *  Begin a frame: bind the camera and enable depth testing.
 	 * @param[in] iCamera The camera whose view-projection drives the frame.
 	 */
-	static void beginScene(const Camera& iCamera);
+	void beginScene(const Camera& iCamera);
 
 	/**
 	 * @brief
 	 *  Set the seconds the material graphs read (`Time`), kept for the draws that follow.
 	 * @param[in] iSeconds Seconds of the scene.
 	 */
-	static void setTime(float iSeconds);
+	void setTime(float iSeconds);
 
 	/**
 	 * @brief
 	 *  Number of material graph shaders built so far, the failed ones included.
 	 * @return The count.
 	 */
-	[[nodiscard]] static auto getMaterialShaderCount() -> size_t;
+	[[nodiscard]] auto getMaterialShaderCount() -> size_t;
 
 	/**
 	 * @brief
 	 *  End a frame: restore depth state for subsequent 2D layers.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
@@ -353,21 +372,21 @@ public:
 	 * @param[in] iSunIlluminance Illuminance of the sun, in lux.
 	 * @param[in] iAmbient Radiance of the constant sky, in cd/m² per channel.
 	 */
-	static void setLighting(const math::vec3& iSunDirection, float iSunIlluminance, const math::vec3& iAmbient);
+	void setLighting(const math::vec3& iSunDirection, float iSunIlluminance, const math::vec3& iAmbient);
 
 	/**
 	 * @brief
 	 *  Set the exposure every physical light value is multiplied by before shading (lights, sun, sky, emissive).
 	 * @param[in] iExposure The exposure, `exposureOf(ev100)` for a camera set to an EV100.
 	 */
-	static void setExposure(float iExposure);
+	void setExposure(float iExposure);
 
 	/**
 	 * @brief
 	 *  Get the exposure every physical light value is multiplied by.
 	 * @return The exposure.
 	 */
-	[[nodiscard]] static auto getExposure() -> float;
+	[[nodiscard]] auto getExposure() -> float;
 
 	/**
 	 * @brief
@@ -377,7 +396,7 @@ public:
 	 * @param[in] iNormal The unit normal of the surface.
 	 * @return The linear light factor (1 lights a white surface to white before the exposure compensation).
 	 */
-	[[nodiscard]] static auto getSurfaceLight(const math::vec3& iNormal) -> math::vec3;
+	[[nodiscard]] auto getSurfaceLight(const math::vec3& iNormal) -> math::vec3;
 
 	/**
 	 * @brief
@@ -392,21 +411,21 @@ public:
 	 *  Set the lights of the scene; with none, the meshes are lit by the sun of `setLighting`.
 	 * @param[in] iLights The lights, at most `g_maxLights` are used.
 	 */
-	static void setSceneLights(std::span<const GpuLight> iLights);
+	void setSceneLights(std::span<const GpuLight> iLights);
 
 	/**
 	 * @brief
 	 *  Choose whether the sun of `setLighting` lights the meshes when the scene gives no light (on by default).
 	 * @param[in] iEnabled False keeps the meshes unlit by any sun, as when every light of a scene is off.
 	 */
-	static void setLayerSun(bool iEnabled);
+	void setLayerSun(bool iEnabled);
 
 	/**
 	 * @brief
 	 *  Whether the sun of `setLighting` lights the meshes when the scene gives no light.
 	 * @return True when it does.
 	 */
-	[[nodiscard]] static auto isLayerSunEnabled() -> bool;
+	[[nodiscard]] auto isLayerSunEnabled() -> bool;
 
 	/**
 	 * @brief
@@ -414,21 +433,21 @@ public:
 	 *  uses it to see dark places; black by default).
 	 * @param[in] iRadiance Linear radiance added.
 	 */
-	static void setEditorAmbient(const math::vec3& iRadiance);
+	void setEditorAmbient(const math::vec3& iRadiance);
 
 	/**
 	 * @brief
 	 *  Set the directional shadow the meshes sample (`cascadeCount` 0 for none).
 	 * @param[in] iShadow The shadow.
 	 */
-	static void setShadow(const ShadowSettings& iShadow);
+	void setShadow(const ShadowSettings& iShadow);
 
 	/**
 	 * @brief
 	 *  Set the shadows of the point and spot lights the meshes sample (empty for none).
 	 * @param[in] iShadows The shadows, the lights they belong to given by `setSceneLights`.
 	 */
-	static void setLocalShadows(const LocalShadowSettings& iShadows);
+	void setLocalShadows(const LocalShadowSettings& iShadows);
 
 	/**
 	 * @brief
@@ -436,7 +455,7 @@ public:
 	 *  (`getLocalShadowBudget`), each one taking the cube slot after the point shadows.
 	 * @param[in] iProbes The probes, the most important first.
 	 */
-	static void setReflectionProbes(std::span<const ReflectionProbeData> iProbes);
+	void setReflectionProbes(std::span<const ReflectionProbeData> iProbes);
 
 	/**
 	 * @brief
@@ -444,42 +463,49 @@ public:
 	 * @param[in] iLightIndex Index of the light.
 	 * @return The entry of its shadow in the shader table, -1 without shadow.
 	 */
-	[[nodiscard]] static auto getLocalShadowEntry(uint32_t iLightIndex) -> int32_t;
+	[[nodiscard]] auto getLocalShadowEntry(uint32_t iLightIndex) -> int32_t;
 
 	/**
 	 * @brief
 	 *  Draw the next meshes into a shadow map: the shaders write the depth, the transparent meshes are skipped.
 	 * @param[in] iShadowPass True while a shadow cascade renders.
 	 */
-	static void setShadowPass(bool iShadowPass);
+	void setShadowPass(bool iShadowPass);
 
 	/**
 	 * @brief
 	 *  Set the image-based lighting; a `levelCount` of 0 lights the meshes with the layer ambient as a constant sky.
 	 * @param[in] iEnvironment The environment.
 	 */
-	static void setEnvironment(const EnvironmentLighting& iEnvironment);
+	void setEnvironment(const EnvironmentLighting& iEnvironment);
 
 	/**
 	 * @brief
 	 *  Draw the environment as the sky over the whole target (no depth), for the camera of the last `beginScene`.
 	 *  Nothing without an environment.
 	 */
-	static void drawSky();
+	void drawSky();
 
 	/**
 	 * @brief
 	 *  Check whether a shadow cascade renders.
 	 * @return True during a shadow pass.
 	 */
-	[[nodiscard]] static auto isShadowPass() -> bool;
+	[[nodiscard]] auto isShadowPass() -> bool;
+
+	/**
+	 * @brief
+	 *  Get the eye position of the current pass (`beginScene`), in world space; a cascade's light camera in a shadow pass.
+	 * @return The eye position.
+	 */
+	[[nodiscard]] auto getEyePosition() -> math::vec3;
 
 	/**
 	 * @brief
 	 *  Get the view-projection of the current pass (`beginScene`), a cascade's light camera in a shadow pass.
 	 * @return The view-projection.
 	 */
-	[[nodiscard]] static auto getViewProjection() -> math::mat4;
+	[[nodiscard]] auto getViewProjection() -> math::mat4;
 
 	/// Most lights the meshes read.
 	static constexpr uint32_t g_maxLights = 64;
@@ -497,7 +523,7 @@ public:
 	 *  Get the default white texture bound to slot `0`, to bind where a mesh samples slot `1` without a texture.
 	 * @return The texture, null before `init`.
 	 */
-	[[nodiscard]] static auto getWhiteTexture() -> shared<gpu::Texture2D>;
+	[[nodiscard]] auto getWhiteTexture() -> shared<gpu::Texture2D>;
 
 	/**
 	 * @brief
@@ -507,9 +533,9 @@ public:
 	 * @param[in] iState Fixed-function state of the draw.
 	 * @return A handle to the uploaded mesh.
 	 */
-	[[nodiscard]] static auto createSkinnedMesh(std::span<const SkinnedMesh3DVertex> iVertices,
-												std::span<const uint32_t> iIndices,
-												const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
+	[[nodiscard]] auto createSkinnedMesh(std::span<const SkinnedMesh3DVertex> iVertices,
+										 std::span<const uint32_t> iIndices,
+										 const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
 
 	/**
 	 * @brief
@@ -521,9 +547,9 @@ public:
 	 * @param[in] iTextures Textures of the draw without a material (slot 1 onward).
 	 * @param[in] iParams Tint, entity id and material of the draw.
 	 */
-	static void drawSkinnedMesh(const MeshHandle& iMesh, const math::mat4& iModel,
-								const shared<gpu::StorageBuffer>& iSkin, uint32_t iFirstMatrix,
-								std::span<const shared<gpu::Texture2D>> iTextures, const MeshDrawParams& iParams);
+	void drawSkinnedMesh(const MeshHandle& iMesh, const math::mat4& iModel, const shared<gpu::StorageBuffer>& iSkin,
+						 uint32_t iFirstMatrix, std::span<const shared<gpu::Texture2D>> iTextures,
+						 const MeshDrawParams& iParams);
 
 	/// Storage binding of the skin palette, shared with the instance list (a skinned draw is never instanced).
 	static constexpr uint32_t g_skinBinding = 5;
@@ -540,9 +566,9 @@ public:
 	 * @param[in] iState Pipeline state of every draw of the mesh (`transparentMeshState` for blended geometry).
 	 * @return A handle usable with `drawMesh`.
 	 */
-	[[nodiscard]] static auto createMesh(std::span<const Mesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
-										 const std::string& iShaderName = "mesh3d",
-										 const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
+	[[nodiscard]] auto createMesh(std::span<const Mesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
+								  const std::string& iShaderName = "mesh3d",
+								  const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
 
 	/**
 	 * @brief
@@ -556,8 +582,8 @@ public:
 	 * @param[in] iTextures Textures bound to slots `1..N` in order.
 	 * @param[in] iParams Tint and entity id of the draw.
 	 */
-	static void drawMesh(const MeshHandle& iMesh, const math::mat4& iModel,
-						 std::span<const shared<gpu::Texture2D>> iTextures = {}, const MeshDrawParams& iParams = {});
+	void drawMesh(const MeshHandle& iMesh, const math::mat4& iModel,
+				  std::span<const shared<gpu::Texture2D>> iTextures = {}, const MeshDrawParams& iParams = {});
 
 	/**
 	 * @brief
@@ -571,8 +597,8 @@ public:
 	 * @param[in] iTextures Textures bound to slots `1..N` in order.
 	 * @param[in] iParams Tint and entity id shared by the draws.
 	 */
-	static void drawMeshes(std::span<const MeshHandle> iMeshes, const math::mat4& iModel,
-						   std::span<const shared<gpu::Texture2D>> iTextures = {}, const MeshDrawParams& iParams = {});
+	void drawMeshes(std::span<const MeshHandle> iMeshes, const math::mat4& iModel,
+					std::span<const shared<gpu::Texture2D>> iTextures = {}, const MeshDrawParams& iParams = {});
 
 	/**
 	 * @brief
@@ -583,8 +609,8 @@ public:
 	 * @param[in] iTextures Textures without a material (slot 1 onward).
 	 * @param[in] iParams Material and blending of the draw; tint and entity id come from the instances.
 	 */
-	static void drawMeshInstanced(const MeshHandle& iMesh, const MeshInstanceBuffers& iBuffers, uint32_t iInstanceCount,
-								  std::span<const shared<gpu::Texture2D>> iTextures, const MeshDrawParams& iParams);
+	void drawMeshInstanced(const MeshHandle& iMesh, const MeshInstanceBuffers& iBuffers, uint32_t iInstanceCount,
+						   std::span<const shared<gpu::Texture2D>> iTextures, const MeshDrawParams& iParams);
 
 	/**
 	 * @brief
@@ -597,9 +623,17 @@ public:
 	 * @param[in] iTextures Textures without a material (slot 1 onward).
 	 * @param[in] iParams Material and blending of the draw; tint and entity id come from the instances.
 	 */
-	static void drawMeshIndirect(const MeshHandle& iMesh, const MeshInstanceBuffers& iBuffers,
-								 const shared<gpu::StorageBuffer>& iCommands, uint32_t iCommandIndex,
-								 std::span<const shared<gpu::Texture2D>> iTextures, const MeshDrawParams& iParams);
+	void drawMeshIndirect(const MeshHandle& iMesh, const MeshInstanceBuffers& iBuffers,
+						  const shared<gpu::StorageBuffer>& iCommands, uint32_t iCommandIndex,
+						  std::span<const shared<gpu::Texture2D>> iTextures, const MeshDrawParams& iParams);
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

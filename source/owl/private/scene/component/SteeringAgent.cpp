@@ -24,10 +24,10 @@ namespace owl::scene::component {
 
 namespace {
 
-void emitWeights(YAML::Emitter& ioOut, const SteeringWeights& iWeights) {
-	ioOut << YAML::Key << "weights" << YAML::Value << YAML::Flow << YAML::BeginMap;
+void emitWeights(core::YamlEmitter& ioOut, const SteeringWeights& iWeights) {
+	ioOut << core::yaml::Key << "weights" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
 	const auto emit = [&ioOut](const char* iKey, const float iValue) -> void {
-		ioOut << YAML::Key << iKey << YAML::Value << iValue;
+		ioOut << core::yaml::Key << iKey << core::yaml::Value << iValue;
 	};
 	emit("seek", iWeights.seek);
 	emit("flee", iWeights.flee);
@@ -40,7 +40,7 @@ void emitWeights(YAML::Emitter& ioOut, const SteeringWeights& iWeights) {
 	emit("cohesion", iWeights.cohesion);
 	emit("avoidance", iWeights.avoidance);
 	emit("formation", iWeights.formation);
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::EndMap;
 }
 
 auto readWeights(const core::YamlNode& iNode) -> SteeringWeights {
@@ -83,32 +83,32 @@ auto SteeringWeights::find(const std::string_view iName) -> float* {
 
 void SteeringAgent::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// SteeringAgent
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "plane" << YAML::Value << std::string(magic_enum::enum_name(plane));
-	out << YAML::Key << "maxSpeed" << YAML::Value << maxSpeed;
-	out << YAML::Key << "maxAcceleration" << YAML::Value << maxAcceleration;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "turn" << YAML::Value << turn;
-	out << YAML::Key << "target" << YAML::Value << static_cast<uint64_t>(target);
-	out << YAML::Key << "targetPoint" << YAML::Value << targetPoint;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// SteeringAgent
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "plane" << core::yaml::Value << std::string(magic_enum::enum_name(plane));
+	out << core::yaml::Key << "maxSpeed" << core::yaml::Value << maxSpeed;
+	out << core::yaml::Key << "maxAcceleration" << core::yaml::Value << maxAcceleration;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "turn" << core::yaml::Value << turn;
+	out << core::yaml::Key << "target" << core::yaml::Value << static_cast<uint64_t>(target);
+	out << core::yaml::Key << "targetPoint" << core::yaml::Value << targetPoint;
 	emitWeights(out, weights);
-	out << YAML::Key << "slowRadius" << YAML::Value << slowRadius;
-	out << YAML::Key << "panicDistance" << YAML::Value << panicDistance;
-	out << YAML::Key << "prediction" << YAML::Value << prediction;
-	out << YAML::Key << "wander" << YAML::Value << YAML::Flow << YAML::BeginMap;
-	out << YAML::Key << "radius" << YAML::Value << wanderSettings.radius;
-	out << YAML::Key << "distance" << YAML::Value << wanderSettings.distance;
-	out << YAML::Key << "jitter" << YAML::Value << wanderSettings.jitter;
-	out << YAML::EndMap;
-	out << YAML::Key << "flock" << YAML::Value << flock;
-	out << YAML::Key << "neighbourRadius" << YAML::Value << neighbourRadius;
-	out << YAML::Key << "separationDistance" << YAML::Value << separationDistance;
-	out << YAML::Key << "lookAhead" << YAML::Value << lookAhead;
-	out << YAML::Key << "leader" << YAML::Value << static_cast<uint64_t>(leader);
-	out << YAML::Key << "slot" << YAML::Value << slot;
-	out << YAML::EndMap;// SteeringAgent
+	out << core::yaml::Key << "slowRadius" << core::yaml::Value << slowRadius;
+	out << core::yaml::Key << "panicDistance" << core::yaml::Value << panicDistance;
+	out << core::yaml::Key << "prediction" << core::yaml::Value << prediction;
+	out << core::yaml::Key << "wander" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
+	out << core::yaml::Key << "radius" << core::yaml::Value << wanderSettings.radius;
+	out << core::yaml::Key << "distance" << core::yaml::Value << wanderSettings.distance;
+	out << core::yaml::Key << "jitter" << core::yaml::Value << wanderSettings.jitter;
+	out << core::yaml::EndMap;
+	out << core::yaml::Key << "flock" << core::yaml::Value << flock;
+	out << core::yaml::Key << "neighbourRadius" << core::yaml::Value << neighbourRadius;
+	out << core::yaml::Key << "separationDistance" << core::yaml::Value << separationDistance;
+	out << core::yaml::Key << "lookAhead" << core::yaml::Value << lookAhead;
+	out << core::yaml::Key << "leader" << core::yaml::Value << static_cast<uint64_t>(leader);
+	out << core::yaml::Key << "slot" << core::yaml::Value << slot;
+	out << core::yaml::EndMap;// SteeringAgent
 }
 
 void SteeringAgent::deserialize(const core::Serializer& iNode) {

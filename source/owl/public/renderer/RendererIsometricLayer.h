@@ -15,6 +15,8 @@
 #include <string>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -94,22 +96,25 @@ public:
 	/**
 	 * @brief
 	 *  Build the frame's isometric camera and start the isometric renderer.
+ * @param[in,out] ioRenderer The renderer of the frame.
 	 * @param[in] iCamera The scene or editor camera.
 	 */
-	void onBeginFrame(const Camera& iCamera) override;
+	void onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) override;
 
 	/**
 	 * @brief
 	 *  Queue the tilemaps and sprites routed to this layer.
+ * @param[in,out] ioRenderer The renderer of the frame.
 	 * @param[in,out] ioScene The scene being rendered.
 	 */
-	void onRender(scene::Scene& ioScene) override;
+	void onRender(Renderer& ioRenderer, scene::Scene& ioScene) override;
 
 	/**
 	 * @brief
 	 *  Draw the queued billboards.
+ * @param[in,out] ioRenderer The renderer of the frame.
 	 */
-	void onEndFrame() override;
+	void onEndFrame(Renderer& ioRenderer) override;
 
 	/**
 	 * @brief

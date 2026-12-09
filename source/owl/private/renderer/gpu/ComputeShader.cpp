@@ -22,9 +22,9 @@
 
 namespace owl::renderer::gpu {
 
-auto ComputeShader::create([[maybe_unused]] const std::string& iShaderName,
+auto ComputeShader::create(const RenderDevice& iDevice, [[maybe_unused]] const std::string& iShaderName,
 						   [[maybe_unused]] const std::string& iRenderer) -> shared<ComputeShader> {
-	const auto api = RenderCommand::getApi();
+	const auto api = iDevice.getApi();
 	switch (api) {
 		case RenderAPI::Type::Null:
 			return mkShared<null::ComputeShader>();

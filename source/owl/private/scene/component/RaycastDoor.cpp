@@ -21,26 +21,27 @@
 namespace owl::scene::component {
 
 void RaycastDoor::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
 	if (!tilesetPath.empty())
-		iOut.getImpl()->emitter << YAML::Key << "tilesetPath" << YAML::Value
+		iOut.getImpl()->emitter << core::yaml::Key << "tilesetPath" << core::yaml::Value
 								<< data::assets::toAssetReference(tilesetPath);
-	iOut.getImpl()->emitter << YAML::Key << "faceTileIndex" << YAML::Value << faceTileIndex;
-	iOut.getImpl()->emitter << YAML::Key << "lateralTileIndex" << YAML::Value << lateralTileIndex;
-	iOut.getImpl()->emitter << YAML::Key << "openingDirection" << YAML::Value
+	iOut.getImpl()->emitter << core::yaml::Key << "faceTileIndex" << core::yaml::Value << faceTileIndex;
+	iOut.getImpl()->emitter << core::yaml::Key << "lateralTileIndex" << core::yaml::Value << lateralTileIndex;
+	iOut.getImpl()->emitter << core::yaml::Key << "openingDirection" << core::yaml::Value
 							<< std::string(magic_enum::enum_name(openingDirection));
-	iOut.getImpl()->emitter << YAML::Key << "slideSpeed" << YAML::Value << slideSpeed;
-	iOut.getImpl()->emitter << YAML::Key << "holdTime" << YAML::Value << holdTime;
-	iOut.getImpl()->emitter << YAML::Key << "closeSpeed" << YAML::Value << closeSpeed;
-	iOut.getImpl()->emitter << YAML::Key << "interactionAction" << YAML::Value << interactionAction;
-	iOut.getImpl()->emitter << YAML::Key << "interactionRange" << YAML::Value << interactionRange;
+	iOut.getImpl()->emitter << core::yaml::Key << "slideSpeed" << core::yaml::Value << slideSpeed;
+	iOut.getImpl()->emitter << core::yaml::Key << "holdTime" << core::yaml::Value << holdTime;
+	iOut.getImpl()->emitter << core::yaml::Key << "closeSpeed" << core::yaml::Value << closeSpeed;
+	iOut.getImpl()->emitter << core::yaml::Key << "interactionAction" << core::yaml::Value << interactionAction;
+	iOut.getImpl()->emitter << core::yaml::Key << "interactionRange" << core::yaml::Value << interactionRange;
 	if (state != State::Idle) {
-		iOut.getImpl()->emitter << YAML::Key << "state" << YAML::Value << std::string(magic_enum::enum_name(state));
-		iOut.getImpl()->emitter << YAML::Key << "currentOffset" << YAML::Value << currentOffset;
-		iOut.getImpl()->emitter << YAML::Key << "holdTimer" << YAML::Value << holdTimer;
+		iOut.getImpl()->emitter << core::yaml::Key << "state" << core::yaml::Value
+								<< std::string(magic_enum::enum_name(state));
+		iOut.getImpl()->emitter << core::yaml::Key << "currentOffset" << core::yaml::Value << currentOffset;
+		iOut.getImpl()->emitter << core::yaml::Key << "holdTimer" << core::yaml::Value << holdTimer;
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 auto RaycastDoor::getSlideAxis() const -> math::vec2 {

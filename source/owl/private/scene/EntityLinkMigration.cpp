@@ -27,22 +27,22 @@ namespace owl::scene {
 
 auto bindEntityLinksByName(const core::Serializer& ioDocument) -> bool {
 	const auto entities = ioDocument.getImpl()->document["Entities"];
-	if (!entities || !entities.IsSequence())
+	if (!entities.isSequence())
 		return true;
 	std::unordered_map<std::string, uint64_t> byTag;
-	for (const auto& entity: entities) {
-		if (!entity.IsMap() || !entity["Entity"] || !entity["Tag"] || !entity["Tag"]["tag"])
+	for (const auto entity: entities.view()) {
+		if (!entity.isMap() || !entity["Entity"] || !entity["Tag"] || !entity["Tag"]["tag"])
 			continue;
 		byTag.emplace(entity["Tag"]["tag"].as<std::string>(), entity["Entity"].as<uint64_t>());
 	}
-	for (auto entity: entities) {
-		if (!entity.IsMap())
+	for (const auto& entity: entities.children()) {
+		if (!entity.isMap())
 			continue;
-		auto link = entity["EntityLink"];
-		if (!link || !link.IsMap() || link["linkedEntityId"] || !link["linkedEntityName"])
+		const auto link = entity["EntityLink"];
+		if (!link.isMap() || link["linkedEntityId"] || !link["linkedEntityName"])
 			continue;
 		if (const auto it = byTag.find(link["linkedEntityName"].as<std::string>()); it != byTag.end())
-			link["linkedEntityId"] = it->second;
+			link.getOrAdd("linkedEntityId").set(it->second);
 	}
 	return true;
 }

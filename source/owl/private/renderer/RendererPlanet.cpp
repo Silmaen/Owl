@@ -10,10 +10,12 @@
 #include "renderer/RendererPlanet.h"
 
 #include "renderer/ClipSpace.h"
+#include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
 
@@ -27,7 +29,7 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_rendererplanet {
 
 constexpr auto g_rendererKey = "planet";
 constexpr uint32_t g_shellRings = 32;
@@ -36,7 +38,7 @@ constexpr uint32_t g_shellSegments = 64;
 constexpr double g_rayleighScale = 0.1;
 constexpr double g_mieScale = 0.015;
 
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
@@ -66,6 +68,10 @@ struct QueuedAtmosphere {
 };
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	RendererPlanet* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	shared<gpu::UniformBuffer> uniforms;
 	// Front faces of the shell (an eye outside), then its back faces (an eye inside).
 	std::array<shared<gpu::DrawData>, 2> shells;
@@ -80,14 +86,8 @@ struct FrameData {
 	bool open = false;
 };
 
-shared<InternalData> g_data;
 
-auto frame() -> FrameData& {
-	static FrameData sFrame;
-	return sFrame;
-}
-
-auto modelOf(const math::vec3d& iTranslation, const double iScale) -> math::mat4 {
+static auto modelOf(const math::vec3d& iTranslation, const double iScale) -> math::mat4 {
 	math::mat4 model = math::identity<float, 4>();
 	const auto scale = static_cast<float>(iScale);
 	model(0, 0) = scale;
@@ -99,7 +99,7 @@ auto modelOf(const math::vec3d& iTranslation, const double iScale) -> math::mat4
 	return model;
 }
 
-auto makeShell(std::vector<uint32_t>& oIndices) -> std::vector<math::vec3> {
+static auto makeShell(std::vector<uint32_t>& oIndices) -> std::vector<math::vec3> {
 	std::vector<math::vec3> vertices;
 	vertices.reserve(static_cast<size_t>(g_shellRings + 1) * (g_shellSegments + 1));
 	for (uint32_t ring = 0; ring <= g_shellRings; ++ring) {
@@ -122,11 +122,11 @@ auto makeShell(std::vector<uint32_t>& oIndices) -> std::vector<math::vec3> {
 	return vertices;
 }
 
-void queueAtmosphere(const PlanetDrawParams& iParams) {
+static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams) {
 	const auto& settings = *iParams.settings;
 	if (!settings.atmosphere || settings.atmosphereHeight <= 0.f)
 		return;
-	auto& data = frame();
+	auto& data = ioFrame;
 	const double scale = iParams.placement.scale;
 	const math::vec3d& center = iParams.placement.center;
 	const double radius = settings.radius * scale;
@@ -138,7 +138,7 @@ void queueAtmosphere(const PlanetDrawParams& iParams) {
 	const auto coefficient = [scale](const double iDepth, const double iHeight) -> float {
 		return static_cast<float>(iDepth / iHeight / scale);
 	};
-	const float exposure = Renderer3D::getExposure() * settings.scatteringIntensity;
+	const float exposure = iExposure * settings.scatteringIntensity;
 	QueuedAtmosphere queued;
 	queued.distance = distance;
 	queued.inside = distance < shell;
@@ -160,56 +160,68 @@ void queueAtmosphere(const PlanetDrawParams& iParams) {
 	data.atmospheres.push_back(queued);
 }
 
-}// namespace
+}// namespace detail_rendererplanet
+
+struct RendererPlanet::Data : InternalData {};
+
+struct RendererPlanet::Frame : FrameData {};
+
+RendererPlanet::RendererPlanet(Renderer& ioRenderer) : m_renderer{ioRenderer}, mp_frame{mkUniq<Frame>()} {}
+
+RendererPlanet::~RendererPlanet() = default;
 
 void RendererPlanet::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_data)
+	if (mp_data)
 		shutdown();
-	if (gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::Null)
+	if (m_renderer.getDevice().getApi() == gpu::RenderAPI::Type::Null)
 		return;
-	g_data = mkShared<InternalData>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 	const std::array<gpu::BindingDecl, 1> bindings{gpu::BindingDecl{.binding = 0,
 																	.type = gpu::BindingType::UniformBuffer,
 																	.count = 1,
 																	.stages = gpu::ShaderStage::VertexFragment}};
-	gpu::RendererDescriptors::declare(g_rendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_data->uniforms = gpu::UniformBuffer::create(static_cast<uint32_t>(sizeof(AtmosphereUbo)), 0, g_rendererKey);
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	mp_data->uniforms = gpu::UniformBuffer::create(m_renderer.getDevice(), static_cast<uint32_t>(sizeof(AtmosphereUbo)),
+												   0, g_rendererKey);
 	std::vector<uint32_t> indices;
 	const auto vertices = makeShell(indices);
-	g_data->indexCount = static_cast<uint32_t>(indices.size());
+	mp_data->indexCount = static_cast<uint32_t>(indices.size());
 	for (const auto& [slot, cull]:
 		 {std::pair{size_t{0}, gpu::CullMode::Back}, std::pair{size_t{1}, gpu::CullMode::Front}}) {
-		auto draw = gpu::DrawData::create();
+		auto draw = gpu::DrawData::create(m_renderer.getDevice());
 		auto copy = indices;
 		draw->init({{"a_Position", gpu::ShaderDataType::Float3}}, g_rendererKey, copy, "planet_atmosphere",
 				   {.cullMode = cull, .blendMode = gpu::BlendMode::Alpha, .depthTest = true, .depthWrite = false});
 		draw->setVertexData(vertices.data(), static_cast<uint32_t>(vertices.size() * sizeof(math::vec3)));
-		g_data->shells[slot] = draw;
+		mp_data->shells[slot] = draw;
 	}
 }
 
 void RendererPlanet::shutdown() {
-	frame().atmospheres.clear();
-	if (!g_data)
+	(*mp_frame).atmospheres.clear();
+	if (!mp_data)
 		return;
-	g_data.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
-auto RendererPlanet::isReady() -> bool { return g_data != nullptr; }
+auto RendererPlanet::isReady() -> bool { return mp_data != nullptr; }
 
 void RendererPlanet::beginScene(const Camera& iCamera) {
-	auto& data = frame();
+	auto& data = (*mp_frame);
 	data.relativeViewProjection = iCamera.getProjection() * cameraRelativeView(iCamera.getView());
 	data.atmospheres.clear();
 	data.open = true;
 }
 
 void RendererPlanet::setSun(const PlanetSun& iSun) {
-	auto& sun = frame().sun;
+	auto& sun = (*mp_frame).sun;
 	sun = iSun;
 	if (const float length = sun.toSun.norm(); length > 0.f)
 		sun.toSun = sun.toSun * (1.f / length);
@@ -217,12 +229,12 @@ void RendererPlanet::setSun(const PlanetSun& iSun) {
 		sun.toSun = {0.f, 1.f, 0.f};
 }
 
-auto RendererPlanet::getSun() -> const PlanetSun& { return frame().sun; }
+auto RendererPlanet::getSun() -> const PlanetSun& { return (*mp_frame).sun; }
 
 void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawParams& iParams) {
 	OWL_PROFILE_FUNCTION()
 
-	auto& data = frame();
+	auto& data = (*mp_frame);
 	if (!data.open || iParams.settings == nullptr)
 		return;
 	++data.stats.planets;
@@ -231,25 +243,25 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const double scale = iParams.placement.scale;
 	const math::vec3d origin = iParams.eye + iParams.placement.center;
 	const auto& ramp = iTerrain.getColorRamp();
-	const std::array<shared<gpu::Texture2D>, 1> textures{ramp ? ramp : Renderer3D::getWhiteTexture()};
+	const std::array<shared<gpu::Texture2D>, 1> textures{ramp ? ramp : m_renderer.get3D().getWhiteTexture()};
 	for (const auto& chunk: iTerrain.getDrawList()) {
 		++data.stats.chunks;
-		if (!chunk.mesh || !Renderer3D::isReady())
+		if (!chunk.mesh || !m_renderer.get3D().isReady())
 			continue;
-		Renderer3D::drawMesh(chunk.mesh, modelOf(origin + chunk.center * scale, scale), textures,
-							 {.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId});
+		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(origin + chunk.center * scale, scale), textures,
+									{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId});
 	}
-	queueAtmosphere(iParams);
+	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 }
 
 void RendererPlanet::endScene() {
 	OWL_PROFILE_FUNCTION()
 
-	auto& data = frame();
+	auto& data = (*mp_frame);
 	if (!data.open)
 		return;
 	data.open = false;
-	if (!g_data || data.atmospheres.empty()) {
+	if (!mp_data || data.atmospheres.empty()) {
 		data.stats.atmospheres += static_cast<uint32_t>(data.atmospheres.size());
 		data.atmospheres.clear();
 		return;
@@ -258,19 +270,18 @@ void RendererPlanet::endScene() {
 		return iA.distance > iB.distance;
 	});
 	for (const auto& queued: data.atmospheres) {
-		const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-		g_data->uniforms->setData(&queued.ubo, static_cast<uint32_t>(sizeof(AtmosphereUbo)), 0);
-		g_data->uniforms->bind();
-		gpu::RenderCommand::beginBatch();
-		gpu::RenderCommand::drawData(g_data->shells[queued.inside ? 1 : 0], g_data->indexCount);
-		gpu::RenderCommand::endBatch();
+		const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+		mp_data->uniforms->setData(&queued.ubo, static_cast<uint32_t>(sizeof(AtmosphereUbo)), 0);
+		mp_data->uniforms->bind();
+		gpu::beginRenderPass(m_renderer.getDevice());
+		m_renderer.getDevice().drawData(mp_data->shells[queued.inside ? 1 : 0], mp_data->indexCount);
 		++data.stats.atmospheres;
 	}
 	data.atmospheres.clear();
 }
 
-auto RendererPlanet::getStats() -> Stats { return frame().stats; }
+auto RendererPlanet::getStats() -> Stats { return (*mp_frame).stats; }
 
-void RendererPlanet::resetStats() { frame().stats = {}; }
+void RendererPlanet::resetStats() { (*mp_frame).stats = {}; }
 
 }// namespace owl::renderer

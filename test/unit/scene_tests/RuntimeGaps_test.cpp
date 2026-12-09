@@ -6,7 +6,11 @@
  * All modification must get authorization from the author.
  */
 
+#include "renderer/Lighting2D.h"
+#include "scene/RegistryAccess.h"
 #include "testHelper.h"
+
+#include <app/EngineContext.h>
 
 #include <core/Log.h>
 #include <core/Serializer.h>
@@ -129,8 +133,8 @@ TEST(UiImageFrame, gridRoundTripsThroughTheScene) {
 	const std::vector<uint8_t> data(text.begin(), text.end());
 	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(data, "image"));
 	bool found = false;
-	for (const auto entity: loaded->registry.view<component::UiImage>()) {
-		const auto& read = loaded->registry.get<component::UiImage>(entity);
+	for (const auto entity: loaded->view<component::UiImage>()) {
+		const auto& read = scene::RegistryAccess::get(*loaded).get<component::UiImage>(entity);
 		EXPECT_EQ(read.columns, 3u);
 		EXPECT_EQ(read.rows, 2u);
 		EXPECT_EQ(read.frame, 4u);
@@ -263,8 +267,8 @@ TEST(ScenePicking, theNearestSpriteUnderThePixelIsPicked) {
 TEST(ScenePicking, aCircleIsPickedOnItsDiscThroughAPerspectiveCamera) {
 	core::Log::init(core::Log::Level::Off);
 	const auto scene = makeCameraScene();
-	for (const auto entity: scene->registry.view<component::Camera>())
-		scene->registry.get<component::Camera>(entity).camera.setPerspective(0.8f, 0.1f, 100.f);
+	for (const auto entity: scene->view<component::Camera>())
+		scene::RegistryAccess::get(*scene).get<component::Camera>(entity).camera.setPerspective(0.8f, 0.1f, 100.f);
 	scene->onViewportResize({800u, 600u});
 	auto disc = scene->createEntity("Disc");
 	disc.getComponent<component::Transform>().transform.translation() = {0.f, 0.f, -2.f};
@@ -292,14 +296,16 @@ TEST(ScenePicking, aPartOfATaggedEntityPicksThatEntity) {
 
 TEST(ScenePicking, aBillboardIsPickedAsItFacesTheCamera) {
 	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
 	renderer::Renderer2DLayer::registerWithFactory();
 	renderer::RendererStackConfig config;
 	config.entries.push_back(
 			{.typeKey = renderer::Renderer2DLayer::typeKey(), .name = "sprites", .defaultConfig = "{Billboard: Full}"});
 	config.entries.push_back({.typeKey = renderer::Renderer2DLayer::typeKey(), .name = "flat", .defaultConfig = "{}"});
-	renderer::Renderer::setRenderStack(
+	context.getRenderer().setRenderStack(
 			renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	auto scene = mkShared<Scene>();
+	scene->setEngineContext(&context);
 	auto camera = scene->createEntity("Camera");
 	camera.getComponent<component::Transform>().transform.translation() = {0.f, 6.f, 0.f};
 	camera.getComponent<component::Transform>().transform.rotation() = {-1.5707964f, 0.f, 0.f};
@@ -316,19 +322,21 @@ TEST(ScenePicking, aBillboardIsPickedAsItFacesTheCamera) {
 	turned.addComponent<component::SpriteRenderer>();
 	turned.addComponent<component::RendererTag>().rendererName = "sprites";
 	EXPECT_EQ(pickEntity(*scene, {400.f, 300.f}), turned);
-	renderer::Renderer::setRenderStack(renderer::RenderStack{});
+	context.getRenderer().setRenderStack(renderer::RenderStack{});
 	core::Log::invalidate();
 }
 
 TEST(ScenePicking, anIsometricSpriteIsPickedOnItsScreenRectangle) {
 	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
 	renderer::RendererIsometricLayer::registerWithFactory();
 	renderer::RendererStackConfig config;
 	config.entries.push_back(
 			{.typeKey = renderer::RendererIsometricLayer::typeKey(), .name = "iso", .defaultConfig = {}});
-	renderer::Renderer::setRenderStack(
+	context.getRenderer().setRenderStack(
 			renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	const auto scene = makeCameraScene();
+	scene->setEngineContext(&context);
 	auto unit = scene->createEntity("Unit");
 	unit.getComponent<component::Transform>().transform.translation() = {2.f, 1.f, 0.f};
 	unit.addComponent<component::SpriteRenderer>();
@@ -336,13 +344,15 @@ TEST(ScenePicking, anIsometricSpriteIsPickedOnItsScreenRectangle) {
 	const auto foot = camera.worldToViewport({2.f, 1.f, 0.f});
 	EXPECT_EQ(pickEntity(*scene, {foot.x(), foot.y() - 10.f}), unit);
 	EXPECT_FALSE(pickEntity(*scene, {foot.x(), foot.y() + 40.f}));
-	renderer::Renderer::setRenderStack(renderer::RenderStack{});
+	context.getRenderer().setRenderStack(renderer::RenderStack{});
 	core::Log::invalidate();
 }
 
 TEST(SceneLighting2D, aBillboardLayerPlacesTheLightsOnTheGroundPlane) {
 	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
 	const auto scene = makeCameraScene();
+	scene->setEngineContext(&context);
 	auto torch = scene->createEntity("Torch");
 	torch.getComponent<component::Transform>().transform.translation() = {3.f, 1.5f, -4.f};
 	torch.addComponent<component::Light2D>().castShadows = true;
@@ -364,7 +374,9 @@ TEST(SceneLighting2D, aBillboardLayerPlacesTheLightsOnTheGroundPlane) {
 
 TEST(SceneLighting2D, aLayerOfA3DSceneIsLitWithoutAnyLightAndUndoesTheCompensation) {
 	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
 	const auto scene = makeCameraScene();
+	scene->setEngineContext(&context);
 	scene->applyLighting2D(false, {.groundPlane = true, .inScene3D = true});
 	EXPECT_TRUE(scene->getLighting2D().inScene3D);
 	EXPECT_FLOAT_EQ(scene->getLighting2D().exposureScale, 1.f);

@@ -14,32 +14,32 @@
 
 namespace owl::renderer {
 
-void Camera3DController::onUpdate(const core::Timestep& iTimeStep) {
+void Camera3DController::onUpdate(const core::Timestep& iTimeStep, const input::Input& iInput) {
 	OWL_PROFILE_FUNCTION()
 
 	const float delta = iTimeStep.getSeconds();
 
-	if (input::Input::isKeyPressed(input::key::Left))
+	if (iInput.isKeyPressed(input::key::Left))
 		addYaw(m_lookSpeed * delta);
-	if (input::Input::isKeyPressed(input::key::Right))
+	if (iInput.isKeyPressed(input::key::Right))
 		addYaw(-m_lookSpeed * delta);
-	if (input::Input::isKeyPressed(input::key::Up))
+	if (iInput.isKeyPressed(input::key::Up))
 		addPitch(m_lookSpeed * delta);
-	if (input::Input::isKeyPressed(input::key::Down))
+	if (iInput.isKeyPressed(input::key::Down))
 		addPitch(-m_lookSpeed * delta);
 
 	math::vec3 axes{0.0f, 0.0f, 0.0f};
-	if (input::Input::isKeyPressed(input::key::W))
+	if (iInput.isKeyPressed(input::key::W))
 		axes.z() += 1.0f;
-	if (input::Input::isKeyPressed(input::key::S))
+	if (iInput.isKeyPressed(input::key::S))
 		axes.z() -= 1.0f;
-	if (input::Input::isKeyPressed(input::key::D))
+	if (iInput.isKeyPressed(input::key::D))
 		axes.x() += 1.0f;
-	if (input::Input::isKeyPressed(input::key::A))
+	if (iInput.isKeyPressed(input::key::A))
 		axes.x() -= 1.0f;
-	if (input::Input::isKeyPressed(input::key::Space) || input::Input::isKeyPressed(input::key::E))
+	if (iInput.isKeyPressed(input::key::Space) || iInput.isKeyPressed(input::key::E))
 		axes.y() += 1.0f;
-	if (input::Input::isKeyPressed(input::key::LeftShift) || input::Input::isKeyPressed(input::key::Q))
+	if (iInput.isKeyPressed(input::key::LeftShift) || iInput.isKeyPressed(input::key::Q))
 		axes.y() -= 1.0f;
 
 	moveLocal(axes, m_moveSpeed * delta);

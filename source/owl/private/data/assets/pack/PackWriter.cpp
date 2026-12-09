@@ -7,6 +7,7 @@
  */
 
 #include "data/assets/pack/PackWriter.h"
+#include "core/Log.h"
 
 #include <fstream>
 
@@ -92,6 +93,7 @@ auto PackWriter::write(const std::filesystem::path& iOutputFile, const PackFlags
 			obfuscateBuffer(block, idx);
 
 		tocEntry.dataSize = block.size();
+		tocEntry.checksum = hashEntryData(block);
 		file.write(reinterpret_cast<const char*>(block.data()), static_cast<std::streamsize>(block.size()));
 
 		tocEntries.push_back(std::move(tocEntry));

@@ -34,6 +34,8 @@ class Scene;
  * `owl::renderer::draw::*` sub-namespaces.
  */
 namespace owl::renderer {
+class Renderer;
+
 /**
  * @brief
  *  Where a world point lands in the viewport, as a render layer draws it.
@@ -119,8 +121,9 @@ public:
 	 * @brief
 	 *  Open a frame for this layer.
 	 * @param[in] iCamera The active camera for this layer.
+	 * @param[in,out] ioRenderer The engine renderer the layer draws with.
 	 */
-	virtual void onBeginFrame(const Camera& iCamera) = 0;
+	virtual void onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) = 0;
 
 	/**
 	 * @brief
@@ -129,14 +132,16 @@ public:
 	 * Implementations iterate over entities tagged for this layer (or untagged
 	 * entities if this is the first layer in the stack) and emit draw calls.
 	 * @param[in,out] ioScene The scene to render.
+	 * @param[in,out] ioRenderer The engine renderer the layer draws with.
 	 */
-	virtual void onRender(scene::Scene& ioScene) = 0;
+	virtual void onRender(Renderer& ioRenderer, scene::Scene& ioScene) = 0;
 
 	/**
 	 * @brief
 	 *  Close the frame for this layer (flush, present).
+	 * @param[in,out] ioRenderer The engine renderer the layer draws with.
 	 */
-	virtual void onEndFrame() = 0;
+	virtual void onEndFrame(Renderer& ioRenderer) = 0;
 
 	/**
 	 * @brief
@@ -145,7 +150,7 @@ public:
 	 * Called once per scene activation, before the first `onBeginFrame`. The YAML text
 	 * is the merged result of the project's `DefaultConfig` and the scene's
 	 * `Overrides` for this layer instance: a map, empty (`{}`) when neither
-	 * provides anything. Text keeps yaml-cpp out of the public headers.
+	 * provides anything. Text keeps the YAML library out of the public headers.
 	 * @param[in] iConfig YAML text of the merged config map.
 	 */
 	virtual void applyConfig(const std::string& iConfig) = 0;
@@ -154,7 +159,7 @@ public:
 	 * @brief
 	 *  Inform the layer of the active viewport size (in pixels).
 	 *
-	 * Called by `Scene::renderWithStack` right before each `onBeginFrame`, with
+	 * Called by the scene renderer right before each `onBeginFrame`, with
 	 * the current scene viewport. Layers that don't care about pixel-space
 	 * mapping (e.g. `Renderer2DLayer`) ignore it; layers that build a
 	 * pixel-accurate ortho projection (e.g. `RendererRaycastLayer`) override

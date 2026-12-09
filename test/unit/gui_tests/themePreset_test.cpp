@@ -7,6 +7,7 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <gui/Theme.h>
 #include <gui/UiLayer.h>

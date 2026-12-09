@@ -10,7 +10,7 @@
 
 #include "data/assets/pack/ExportReport.h"
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetMeta.h"
 
 #include <algorithm>
@@ -45,10 +45,10 @@ auto isInside(const std::filesystem::path& iFile, const std::filesystem::path& i
 	return !relative.empty() && *relative.begin() != "..";
 }
 
-void emitList(YAML::Emitter& ioOut, const char* iKey, const std::vector<std::string>& iValues) {
-	ioOut << YAML::Key << iKey << YAML::Value << YAML::BeginSeq;
+void emitList(core::YamlEmitter& ioOut, const char* iKey, const std::vector<std::string>& iValues) {
+	ioOut << core::yaml::Key << iKey << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& value: iValues) ioOut << value;
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
 }// namespace
@@ -60,36 +60,36 @@ void ExportReport::addWarnings(const std::vector<std::string>& iWarnings) {
 }
 
 auto ExportReport::toYaml() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap << YAML::Key << "ExportReport" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "GameDirectory" << YAML::Value << gameDirectory.string();
-	out << YAML::Key << "Platform" << YAML::Value << platform;
-	out << YAML::Key << "Sizes" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "Total" << YAML::Value << sizes.getTotal();
-	out << YAML::Key << "Pack" << YAML::Value << sizes.pack;
-	out << YAML::Key << "Runner" << YAML::Value << sizes.runner;
-	out << YAML::Key << "Libraries" << YAML::Value << sizes.libraries;
-	out << YAML::Key << "Other" << YAML::Value << sizes.other;
-	out << YAML::EndMap;
-	out << YAML::Key << "Assets" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "Packed" << YAML::Value << assetCount;
-	out << YAML::Key << "Cooked" << YAML::Value << cookedAssets;
-	out << YAML::Key << "CacheHits" << YAML::Value << cacheHits;
-	out << YAML::EndMap;
-	out << YAML::Key << "Renderers" << YAML::Value << YAML::Flow << renderers;
-	out << YAML::Key << "Shaders" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "Baked" << YAML::Value << shadersBaked;
-	out << YAML::Key << "Targets" << YAML::Value << YAML::Flow << shaderTargets;
-	out << YAML::Key << "EngineFilesSkipped" << YAML::Value << engineFilesSkipped;
-	out << YAML::EndMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap << core::yaml::Key << "ExportReport" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "GameDirectory" << core::yaml::Value << gameDirectory.string();
+	out << core::yaml::Key << "Platform" << core::yaml::Value << platform;
+	out << core::yaml::Key << "Sizes" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "Total" << core::yaml::Value << sizes.getTotal();
+	out << core::yaml::Key << "Pack" << core::yaml::Value << sizes.pack;
+	out << core::yaml::Key << "Runner" << core::yaml::Value << sizes.runner;
+	out << core::yaml::Key << "Libraries" << core::yaml::Value << sizes.libraries;
+	out << core::yaml::Key << "Other" << core::yaml::Value << sizes.other;
+	out << core::yaml::EndMap;
+	out << core::yaml::Key << "Assets" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "Packed" << core::yaml::Value << assetCount;
+	out << core::yaml::Key << "Cooked" << core::yaml::Value << cookedAssets;
+	out << core::yaml::Key << "CacheHits" << core::yaml::Value << cacheHits;
+	out << core::yaml::EndMap;
+	out << core::yaml::Key << "Renderers" << core::yaml::Value << core::yaml::Flow << renderers;
+	out << core::yaml::Key << "Shaders" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "Baked" << core::yaml::Value << shadersBaked;
+	out << core::yaml::Key << "Targets" << core::yaml::Value << core::yaml::Flow << shaderTargets;
+	out << core::yaml::Key << "EngineFilesSkipped" << core::yaml::Value << engineFilesSkipped;
+	out << core::yaml::EndMap;
 	std::vector<std::string> modNames;
 	modNames.reserve(mods.size());
 	for (const auto& mod: mods) modNames.push_back(mod.filename().string());
 	emitList(out, "Mods", modNames);
 	emitList(out, "UnusedAssets", unusedAssets);
 	emitList(out, "Warnings", warnings);
-	out << YAML::EndMap << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndMap << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto ExportReport::getSummary() const -> std::string {

@@ -10,6 +10,7 @@
 
 #include "AssetKind.h"
 #include "SettingsImport.h"
+#include "core/Log.h"
 
 #include <platform/FileDialog.h>
 #include <platform/UserDirectory.h>

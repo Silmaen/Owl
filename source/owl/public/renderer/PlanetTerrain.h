@@ -30,6 +30,8 @@ class Scheduler;
  *  Planetary terrain: a cube-sphere quadtree whose leaves are meshed chunks, heights from a height map.
  */
 namespace owl::renderer {
+class Renderer;
+
 
 /// Number of faces of the cube the sphere is made from.
 constexpr uint8_t g_planetFaces = 6;
@@ -428,11 +430,13 @@ public:
 	 *  nearest built ancestor.
 	 *
 	 *  Creates GPU meshes: call it before the layers record their draws.
+	 * @param[in,out] ioRenderer The engine renderer the GPU meshes and the colour ramp are created with (kept for the
+	 *  draws of the frame).
 	 * @param[in] iEye Eye relative to the centre of the planet, in metres (at full scale).
 	 * @param[in] iScaledSpace Draw the level-0 chunks only.
 	 * @param[in,out] ioScheduler The task scheduler building the chunks, or null to build them on the calling thread.
 	 */
-	void update(const math::vec3d& iEye, bool iScaledSpace, core::task::Scheduler* ioScheduler);
+	void update(Renderer& ioRenderer, const math::vec3d& iEye, bool iScaledSpace, core::task::Scheduler* ioScheduler);
 
 	/**
 	 * @brief
@@ -477,6 +481,8 @@ public:
 	static constexpr uint32_t g_cacheFrames = 120;
 
 private:
+	/// The engine renderer of the last `update`.
+	Renderer* mp_renderer = nullptr;
 	/// A built chunk.
 	struct CachedChunk {
 		/// The CPU mesh, dropped once uploaded on a GPU backend.

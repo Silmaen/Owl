@@ -16,47 +16,44 @@ using namespace owl::renderer::gpu;
 
 TEST(Renderer, creation) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	// The test checks init() without a render API, so start from none whatever ran before.
-	RenderCommand::invalidate();
-	Renderer::reset();
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Created);
-	Renderer::init();
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Error);
-	RenderCommand::create(RenderAPI::Type::Null);
-	Renderer::init();
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Running);
-	Renderer::onWindowResized(800, 600);
-	Renderer::shutdown();
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Stopped);
+	// The test checks init() without a render API: a renderer on an unknown API.
+	Renderer none{RenderAPI::Type{255}};
+	EXPECT_EQ(none.getState(), Renderer::State::Created);
+	none.init();
+	EXPECT_EQ(none.getState(), Renderer::State::Error);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	renderer.init();
+	EXPECT_EQ(renderer.getState(), Renderer::State::Running);
+	renderer.onWindowResized(800, 600);
+	renderer.shutdown();
+	EXPECT_EQ(renderer.getState(), Renderer::State::Stopped);
 
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(Renderer, fakeScene) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
-	Renderer::init();
-	EXPECT_EQ(Renderer::getState(), Renderer::State::Running);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	renderer.init();
+	EXPECT_EQ(renderer.getState(), Renderer::State::Running);
 	const CameraOrtho cam(0, 0, 800, 600);
-	EXPECT_NO_THROW(Renderer::beginScene(cam));
-	EXPECT_NO_THROW(Renderer::endScene());
-	Renderer::shutdown();
-	RenderCommand::invalidate();
+	EXPECT_NO_THROW(renderer.beginScene(cam));
+	EXPECT_NO_THROW(renderer.endScene());
+	renderer.shutdown();
 	owl::core::Log::invalidate();
 }
 
 TEST(Renderer, encodesTheSceneColourWithEachToneMapping) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
-	Renderer::init();
-	const auto texture = Texture2D::create(Texture2D::Specification{.size = {1, 1}, .format = ImageFormat::Rgba8});
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	renderer.init();
+	const auto texture = Texture2D::create(renderer.getDevice(),
+										   Texture2D::Specification{.size = {1, 1}, .format = ImageFormat::Rgba8});
 	for (const auto tone: {ToneMapping::None, ToneMapping::PbrNeutral, ToneMapping::Aces})
-		EXPECT_NO_THROW(ColorEncoder::draw(texture, tone));
-	EXPECT_NO_THROW(ColorEncoder::draw(nullptr, ToneMapping::None));
-	EXPECT_EQ(Renderer::getRenderGraph().getPooledTargetCount(), 0);
-	Renderer::shutdown();
-	RenderCommand::invalidate();
+		EXPECT_NO_THROW(renderer.getColorEncoder().draw(texture, tone));
+	EXPECT_NO_THROW(renderer.getColorEncoder().draw(nullptr, ToneMapping::None));
+	EXPECT_EQ(renderer.getRenderGraph().getPooledTargetCount(), 0);
+	renderer.shutdown();
 	owl::core::Log::invalidate();
 }
 

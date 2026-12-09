@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <core/Log.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>

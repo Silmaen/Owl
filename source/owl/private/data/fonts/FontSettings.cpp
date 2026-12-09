@@ -10,7 +10,7 @@
 #include "data/fonts/FontSettings.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 
 #include <algorithm>
@@ -58,28 +58,29 @@ auto FontSettings::sidecarPath(const std::filesystem::path& iFontPath) -> std::f
 }
 
 auto FontSettings::serializeToString() const -> std::string {
-	YAML::Emitter emitter;
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "FontSettings" << YAML::Value << YAML::BeginMap << YAML::EndMap;
+	core::YamlEmitter emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "FontSettings" << core::yaml::Value << core::yaml::BeginMap << core::yaml::EndMap;
 	core::emitFormatVersion(emitter, g_fontSettingsFormat);
-	emitter << YAML::Key << "extraRanges" << YAML::Value << YAML::BeginSeq;
+	emitter << core::yaml::Key << "extraRanges" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& [first, last]: extraRanges)
-		emitter << YAML::Flow << YAML::BeginSeq << static_cast<uint32_t>(first) << static_cast<uint32_t>(last)
-				<< YAML::EndSeq;
-	emitter << YAML::EndSeq;
-	emitter << YAML::EndMap;
-	return std::string{emitter.c_str()};
+		emitter << core::yaml::Flow << core::yaml::BeginSeq << static_cast<uint32_t>(first)
+				<< static_cast<uint32_t>(last) << core::yaml::EndSeq;
+	emitter << core::yaml::EndSeq;
+	emitter << core::yaml::EndMap;
+	return std::string{emitter.str()};
 }
 
 auto FontSettings::deserializeFromString(const std::string_view iYaml) -> bool {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("FontSettings: Failed to parse YAML: {}.", e.what())
 		return false;
 	}
-	if (!root || !root.IsMap() || !root["FontSettings"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["FontSettings"]) {
 		OWL_CORE_WARN("FontSettings: Document is not a font settings file.")
 		return false;
 	}
@@ -88,9 +89,9 @@ auto FontSettings::deserializeFromString(const std::string_view iYaml) -> bool {
 		return false;
 	}
 	FontSettings parsed;
-	if (const auto ranges = root["extraRanges"]; ranges && ranges.IsSequence()) {
-		for (const auto& entry: ranges) {
-			if (!entry.IsSequence() || entry.size() != 2) {
+	if (const auto ranges = root["extraRanges"]; ranges && ranges.isSequence()) {
+		for (const auto entry: ranges) {
+			if (!entry.isSequence() || entry.size() != 2) {
 				OWL_CORE_WARN("FontSettings: Ignoring a malformed code-point range.")
 				continue;
 			}
@@ -99,7 +100,7 @@ auto FontSettings::deserializeFromString(const std::string_view iYaml) -> bool {
 				const auto last = std::min(entry[1].as<uint32_t>(), static_cast<uint32_t>(g_maxCodePoint));
 				parsed.extraRanges.push_back({.first = static_cast<char32_t>(std::min(first, last)),
 											  .last = static_cast<char32_t>(std::max(first, last))});
-			} catch (const YAML::Exception& e) {
+			} catch (const core::YamlError& e) {
 				OWL_CORE_WARN("FontSettings: Ignoring a code-point range that is not a number ({}).", e.what())
 			}
 		}

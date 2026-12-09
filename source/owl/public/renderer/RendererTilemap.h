@@ -20,6 +20,8 @@ class TilemapAsset;
 }// namespace owl::scene
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -35,7 +37,7 @@ namespace owl::renderer {
  * Lifecycle:
  *   - `init()` builds the pipeline / shader / uniform buffer once at engine startup.
  *   - `beginPrepare()` then `prepareTilemap(asset)` for each tilemap, before any render layer draws (the uploads
- *     stay outside the render passes); `Scene::renderWithStack` runs them.
+ *     stay outside the render passes); the scene renderer runs them.
  *   - `beginScene(camera)` (called by `Renderer2D::beginScene`) latches the camera and clears the queue.
  *   - `drawTilemap(asset, transform, entityId)` queues one entity (from the render layer's `onRender`).
  *   - `flushPending()` (called by `Renderer2D::flush` inside its batch) culls the chunks against the view and
@@ -47,7 +49,13 @@ namespace owl::renderer {
  */
 class OWL_API RendererTilemap final {
 public:
-	RendererTilemap() = delete;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit RendererTilemap(Renderer& ioRenderer);
+
 
 	RendererTilemap(const RendererTilemap&) = delete;
 
@@ -57,27 +65,27 @@ public:
 
 	auto operator=(RendererTilemap&&) -> RendererTilemap& = delete;
 
-	~RendererTilemap() = delete;
+	~RendererTilemap();
 
 	/**
 	 * @brief
 	 *  One-shot startup: compile the Slang shader, allocate the per-draw uniform buffer.
 	 *  Safe to call multiple times — idempotent.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Tear-down: release the pipeline, the chunk cache and the buffers. Safe to call multiple times.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Open a prepare phase: reset the prepare statistics and evict the cached assets no prepare nor draw has used
 	 *  for `cacheEvictionPrepares` phases.
 	 */
-	static void beginPrepare();
+	void beginPrepare();
 
 	/**
 	 * @brief
@@ -87,7 +95,7 @@ public:
 	 *  drawn without a prepare) is built by `flushPending` instead, and counted in `lateBuiltChunkCount`.
 	 * @param[in] iAsset The tilemap asset.
 	 */
-	static void prepareTilemap(const scene::TilemapAsset& iAsset);
+	void prepareTilemap(const scene::TilemapAsset& iAsset);
 
 	/**
 	 * @brief
@@ -95,50 +103,50 @@ public:
 	 *  Mirrors `Renderer2D::beginScene`.
 	 * @param[in] iCamera The active camera.
 	 */
-	static void beginScene(const Camera& iCamera);
+	void beginScene(const Camera& iCamera);
 
 	/**
 	 * @brief
 	 *  Flush any deferred state. A no-op kept for symmetry with `Renderer2D`; the queued tilemaps are emitted by
 	 *  `flushPending`, which `Renderer2D::flush` calls from inside its render-pass batch.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
 	 *  Queue one tilemap entity for rendering this frame.
 	 *
 	 * The draw is **deferred**: the tilemap uses its own pipeline but must composite in painter's order inside the
-	 * same `beginBatch`/`endBatch` render pass as the `Renderer2D` background and sprites. `Renderer2D::flush`
+	 * same render pass as the `Renderer2D` background and sprites. `Renderer2D::flush`
 	 * drains the queue via `flushPending` after the background and before the sprite batch.
 	 * @param[in] iAsset The tilemap asset (must have a resolved tileset). The reference must stay valid until
 	 *  `flushPending` runs this frame.
 	 * @param[in] iWorldTransform Entity world transform (translation, rotation and scale are all applied).
 	 * @param[in] iEntityId Entity id written into the picking render target.
 	 */
-	static void drawTilemap(const scene::TilemapAsset& iAsset, const math::Transform& iWorldTransform, int iEntityId);
+	void drawTilemap(const scene::TilemapAsset& iAsset, const math::Transform& iWorldTransform, int iEntityId);
 
 	/**
 	 * @brief
 	 *  Emit every tilemap queued by `drawTilemap` this frame: for each entity and each visible layer, one uniform
 	 *  update and one instanced draw per non-empty chunk inside the view. Distinct tilesets are bound to distinct
-	 *  slots of the shader's texture array (up to 32). Must be called from inside an active
-	 *  `beginBatch`/`endBatch` render pass. Clears the queue.
+	 *  slots of the shader's texture array (up to 32). Must be called from inside the render pass
+	 *  of `Renderer2D::flush`. Clears the queue.
 	 */
-	static void flushPending();
+	void flushPending();
 
 	/**
 	 * @brief
 	 *  Drop every cached chunk buffer (the next prepare rebuilds what is still drawn).
 	 */
-	static void clearCache();
+	void clearCache();
 
 	/**
 	 * @brief
 	 *  Number of tilemap assets holding chunk buffers in the cache.
 	 * @return The cached asset count.
 	 */
-	[[nodiscard]] static auto getCachedAssetCount() -> size_t;
+	[[nodiscard]] auto getCachedAssetCount() -> size_t;
 
 	/// Prepare phases an unused asset stays cached before `beginPrepare` evicts it.
 	static constexpr uint64_t cacheEvictionPrepares = 600;
@@ -177,20 +185,28 @@ public:
 	 *  Read the current frame's draw statistics.
 	 * @return Per-frame counters.
 	 */
-	[[nodiscard]] static auto getStatistics() -> Statistics;
+	[[nodiscard]] auto getStatistics() -> Statistics;
 
 	/**
 	 * @brief
 	 *  Read the upload statistics since the last `beginPrepare`.
 	 * @return Upload counters.
 	 */
-	[[nodiscard]] static auto getPrepareStatistics() -> PrepareStatistics;
+	[[nodiscard]] auto getPrepareStatistics() -> PrepareStatistics;
 
 	/**
 	 * @brief
 	 *  Reset the per-frame draw statistics. Called by `beginScene`.
 	 */
-	static void resetStats();
+	void resetStats();
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

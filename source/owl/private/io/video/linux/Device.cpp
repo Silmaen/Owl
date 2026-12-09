@@ -10,7 +10,9 @@
 #include "Device.h"
 
 #if defined(OWL_PLATFORM_LINUX)
+#include "app/Application.h"
 #include "io/video/Manager.h"
+#include "renderer/Renderer.h"
 
 #include <cstring>
 #include <fcntl.h>
@@ -313,7 +315,8 @@ void Device::fillFrame(shared<renderer::gpu::Texture>& ioFrame) {
 		return;// need to be open and ready!
 	// recreate the frame if not the right size.
 	if (!ioFrame || ioFrame->getSize() != m_size) {
-		ioFrame = renderer::gpu::Texture2D::create({m_size, renderer::gpu::ImageFormat::Rgb8});
+		ioFrame = renderer::gpu::Texture2D::create(app::Application::get().getRenderer().getDevice(),
+												   {m_size, renderer::gpu::ImageFormat::Rgb8});
 	}
 	// dequeue the buffer
 	if (ioctl(m_fileHandler, VIDIOC_DQBUF, &m_bufferInfo) < 0) {

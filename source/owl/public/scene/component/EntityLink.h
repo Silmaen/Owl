@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/UUID.h"
 #include "scene/Entity.h"
@@ -60,5 +61,18 @@ struct OWL_API EntityLink {
 	Entity linkedEntity;
 	/// Runtime flag: the missing target was already reported, so the warning is emitted once (not serialized).
 	bool wasUnresolvedReported = false;
+
+	/**
+	 * @brief
+	 *  Drop the resolved entity once the UUID points at another one.
+	 */
+	void onEntityRefsRemapped() { linkedEntity = {}; }
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<EntityLink, 1> { return {&EntityLink::linkedEntityId}; }
 };
 }// namespace owl::scene::component

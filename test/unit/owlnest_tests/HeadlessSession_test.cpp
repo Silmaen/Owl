@@ -9,6 +9,7 @@
 #include "testHelper.h"
 
 #include "nestTestHelper.h"
+#include "scene/RegistryAccess.h"
 #include "session/HeadlessSession.h"
 
 #include <app/Application.h>
@@ -297,8 +298,10 @@ TEST_F(HeadlessSessionTest, ProjectSwitchDrawsTheTexturesOfTheNewProject) {
 	};
 	const auto spriteSide = [](const EditorSession& iSession) -> uint32_t {
 		const auto scene = iSession.getSessionScene();
-		for (const auto entity: scene->registry.view<scene::component::SpriteRenderer>()) {
-			if (const auto& texture = scene->registry.get<scene::component::SpriteRenderer>(entity).texture; texture)
+		for (const auto entity: scene->view<scene::component::SpriteRenderer>()) {
+			if (const auto& texture =
+						scene::RegistryAccess::get(*scene).get<scene::component::SpriteRenderer>(entity).texture;
+				texture)
 				return texture->getSize().x();
 		}
 		return 0;
@@ -313,7 +316,7 @@ TEST_F(HeadlessSessionTest, ProjectSwitchDrawsTheTexturesOfTheNewProject) {
 		EXPECT_EQ(session.getProjectDirectory(), std::filesystem::weakly_canonical(second));
 		EXPECT_EQ(spriteSide(session), 4u);
 	}
-	EXPECT_FALSE(renderer::Renderer::getTextureLibrary().exists("nam:textures/crate.png"));
+	EXPECT_FALSE(m_app->getRenderer().getTextureLibrary().exists("nam:textures/crate.png"));
 	std::filesystem::remove_all(root);
 }
 

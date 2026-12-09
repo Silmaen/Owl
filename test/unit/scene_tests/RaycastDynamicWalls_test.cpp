@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <core/SerializerImpl.h>
 #include <core/Timestep.h>
@@ -162,10 +163,10 @@ TEST_F(RaycastDynamicWallsTest, DoorYamlRoundTrip) {
 	source.interactionRange = 2.0f;
 
 	const core::Serializer outSerializer;
-	outSerializer.getImpl()->emitter << YAML::BeginMap;
+	outSerializer.getImpl()->emitter << core::yaml::BeginMap;
 	source.serialize(outSerializer);
-	outSerializer.getImpl()->emitter << YAML::EndMap;
-	const std::string yamlText = outSerializer.getImpl()->emitter.c_str();
+	outSerializer.getImpl()->emitter << core::yaml::EndMap;
+	const std::string yamlText = outSerializer.getImpl()->emitter.str();
 
 	const core::YamlDocument document{yamlText};
 	const auto root = document.getRoot();
@@ -195,10 +196,10 @@ TEST_F(RaycastDynamicWallsTest, PushWallYamlRoundTrip) {
 	source.interactionRange = 1.75f;
 
 	const core::Serializer outSerializer;
-	outSerializer.getImpl()->emitter << YAML::BeginMap;
+	outSerializer.getImpl()->emitter << core::yaml::BeginMap;
 	source.serialize(outSerializer);
-	outSerializer.getImpl()->emitter << YAML::EndMap;
-	const std::string yamlText = outSerializer.getImpl()->emitter.c_str();
+	outSerializer.getImpl()->emitter << core::yaml::EndMap;
+	const std::string yamlText = outSerializer.getImpl()->emitter.str();
 
 	const core::YamlDocument document{yamlText};
 	const auto root = document.getRoot();
@@ -273,8 +274,9 @@ TEST_F(RaycastDynamicWallsTest, LegacyInteractionKeyZeroDisablesTheAction) {
 }
 
 TEST_F(RaycastDynamicWallsTest, DoorOpensWhenItsActionGoesDownInRange) {
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	scene::Scene scn;
+	scn.setEngineContext(&context);
 	auto entity = scn.createEntity("Door");
 	entity.addComponent<scene::component::RaycastDoor>().interactionAction = "interact";
 	auto player = scn.createEntity("Player");
@@ -282,16 +284,16 @@ TEST_F(RaycastDynamicWallsTest, DoorOpensWhenItsActionGoesDownInRange) {
 	scn.onStartRuntime();
 	scn.onUpdateRuntime(core::Timestep{}, false);
 	EXPECT_EQ(entity.getComponent<scene::component::RaycastDoor>().state, scene::component::RaycastDoor::State::Idle);
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scn.onUpdateRuntime(core::Timestep{}, false);
 	EXPECT_NE(entity.getComponent<scene::component::RaycastDoor>().state, scene::component::RaycastDoor::State::Idle);
 	scn.onEndRuntime();
-	input::Input::invalidate();
 }
 
 TEST_F(RaycastDynamicWallsTest, ShownWindowHoldsTheInteractionBack) {
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	scene::Scene scn;
+	scn.setEngineContext(&context);
 	auto door = scn.createEntity("Door");
 	door.addComponent<scene::component::RaycastDoor>().interactionAction = "interact";
 	auto push = scn.createEntity("PushWall");
@@ -302,32 +304,31 @@ TEST_F(RaycastDynamicWallsTest, ShownWindowHoldsTheInteractionBack) {
 	window.addComponent<scene::component::UiWindow>();
 	scn.onStartRuntime();
 	EXPECT_TRUE(scene::UiInputSystem::isWorldInteractionBlocked(scn));
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scn.onUpdateRuntime(core::Timestep{}, false);
 	EXPECT_EQ(door.getComponent<scene::component::RaycastDoor>().state, scene::component::RaycastDoor::State::Idle);
 	EXPECT_EQ(push.getComponent<scene::component::RaycastPushWall>().state,
 			  scene::component::RaycastPushWall::State::Idle);
 
 	// The window closed by the click of this frame (Resume) still holds that frame back.
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	window.getComponent<scene::component::Visibility>().gameVisible = false;
 	scn.onUpdateRuntime(core::Timestep{}, false);
 	scn.getUiInputState().windowShown = true;
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scn.onUpdateRuntime(core::Timestep{}, false);
 	EXPECT_EQ(door.getComponent<scene::component::RaycastDoor>().state, scene::component::RaycastDoor::State::Idle);
 
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scn.getUiInputState().windowShown = false;
 	EXPECT_FALSE(scene::UiInputSystem::isWorldInteractionBlocked(scn));
 	scn.onUpdateRuntime(core::Timestep{}, false);
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scn.onUpdateRuntime(core::Timestep{}, false);
 	EXPECT_NE(door.getComponent<scene::component::RaycastDoor>().state, scene::component::RaycastDoor::State::Idle);
 	EXPECT_NE(push.getComponent<scene::component::RaycastPushWall>().state,
 			  scene::component::RaycastPushWall::State::Idle);
 	scn.onEndRuntime();
-	input::Input::invalidate();
 }
 
 namespace {
@@ -335,10 +336,10 @@ namespace {
 template<typename Component>
 auto yamlRoundTrip(const Component& iSource) -> Component {
 	const core::Serializer out;
-	out.getImpl()->emitter << YAML::BeginMap;
+	out.getImpl()->emitter << core::yaml::BeginMap;
 	iSource.serialize(out);
-	out.getImpl()->emitter << YAML::EndMap;
-	const core::YamlDocument document{std::string{out.getImpl()->emitter.c_str()}};
+	out.getImpl()->emitter << core::yaml::EndMap;
+	const core::YamlDocument document{std::string{out.getImpl()->emitter.str()}};
 	Component restored;
 	const core::Serializer in;
 	in.getImpl()->node = document.getRoot()[Component::key()];

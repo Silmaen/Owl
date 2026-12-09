@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <core/Timestep.h>
 #include <data/voxel/Block.h>
@@ -38,7 +39,7 @@ class VoxelPlayerEditTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		input::Input::init(window::Type::Null);
+		scene.setEngineContext(&context);
 		auto& voxel = scene.createEntity("World").addComponent<component::VoxelWorld>();
 		data::voxel::BlockType stone;
 		stone.name = "stone";
@@ -54,7 +55,6 @@ protected:
 
 	void TearDown() override {
 		scene.onEndRuntime();
-		input::Input::invalidate();
 		core::Log::invalidate();
 	}
 
@@ -65,7 +65,7 @@ protected:
 	}
 
 	auto world() -> data::voxel::VoxelWorld& {
-		const auto view = scene.registry.view<component::VoxelWorld>();
+		const auto view = scene.view<component::VoxelWorld>();
 		return view.get<component::VoxelWorld>(view.front()).world;
 	}
 
@@ -95,6 +95,7 @@ protected:
 		return text != nullptr ? *text : std::string{};
 	}
 
+	app::EngineContext context;
 	Scene scene;
 	Entity playerEntity;
 	data::voxel::BlockId stoneId = 0;
@@ -107,7 +108,7 @@ TEST_F(VoxelPlayerEditTest, AClickBreaksTheAimedBlockWithAFreeCursor) {
 	frame();
 	ASSERT_TRUE(player().hasTarget);
 	EXPECT_EQ(player().targetBlock, (math::vec3i{0, 0, 0}));
-	input::Input::injectMouseButton(input::mouse::ButtonLeft);
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
 	frame();
 	EXPECT_EQ(world().getBlock({0, 0, 0}), data::voxel::g_AirBlock);
 }
@@ -115,7 +116,7 @@ TEST_F(VoxelPlayerEditTest, AClickBreaksTheAimedBlockWithAFreeCursor) {
 TEST_F(VoxelPlayerEditTest, ARightClickPlacesABlockAgainstTheAimedFace) {
 	scene.onStartRuntime();
 	frame();
-	input::Input::injectMouseButton(input::mouse::ButtonRight);
+	context.getInput().injectMouseButton(input::mouse::ButtonRight);
 	frame();
 	EXPECT_EQ(world().getBlock({0, 1, 0}), stoneId);
 }
@@ -124,7 +125,7 @@ TEST_F(VoxelPlayerEditTest, TheClickThatCapturesTheCursorIsNotAnEdit) {
 	player().captureCursor = true;
 	scene.onStartRuntime();
 	frame();
-	input::Input::injectMouseButton(input::mouse::ButtonLeft);
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
 	frame();
 	EXPECT_EQ(world().getBlock({0, 0, 0}), stoneId);
 }
@@ -133,11 +134,11 @@ TEST_F(VoxelPlayerEditTest, AGamepadEditsWithoutACapturedCursor) {
 	player().captureCursor = true;
 	scene.onStartRuntime();
 	frame();
-	input::Input::injectGamepadAxis(0, input::gamepad::LeftTrigger, 1.f);
+	context.getInput().injectGamepadAxis(0, input::gamepad::LeftTrigger, 1.f);
 	frame();
 	EXPECT_EQ(world().getBlock({0, 1, 0}), stoneId);
-	input::Input::injectGamepadAxis(0, input::gamepad::LeftTrigger, 0.f);
-	input::Input::injectGamepadAxis(0, input::gamepad::RightTrigger, 1.f);
+	context.getInput().injectGamepadAxis(0, input::gamepad::LeftTrigger, 0.f);
+	context.getInput().injectGamepadAxis(0, input::gamepad::RightTrigger, 1.f);
 	frame();
 	EXPECT_EQ(world().getBlock({0, 1, 0}), data::voxel::g_AirBlock);
 	EXPECT_EQ(world().getBlock({0, 0, 0}), stoneId);
@@ -153,18 +154,18 @@ TEST_F(VoxelPlayerEditTest, TheAimKeepsTheFaceItLooksAt) {
 TEST_F(VoxelPlayerEditTest, AnEditCallsTheScriptsOfThePlayerAndOfTheWorld) {
 	OWL_REQUIRE_MODULE(SCRIPT);
 	addRecorder(playerEntity, "player");
-	const auto view = scene.registry.view<component::VoxelWorld>();
+	const auto view = scene.view<component::VoxelWorld>();
 	Entity worldEntity{view.front(), &scene};
 	addRecorder(worldEntity, "world");
 	scene.onStartRuntime();
 	frame();
-	input::Input::injectMouseButton(input::mouse::ButtonRight);
+	context.getInput().injectMouseButton(input::mouse::ButtonRight);
 	frame();
 	const std::string placed = "0 1 0 " + std::to_string(stoneId);
 	EXPECT_EQ(recorded("player_placed"), placed);
 	EXPECT_EQ(recorded("world_placed"), placed);
-	input::Input::injectMouseButton(input::mouse::ButtonRight);
-	input::Input::injectMouseButton(input::mouse::ButtonLeft);
+	context.getInput().injectMouseButton(input::mouse::ButtonRight);
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
 	frame();
 	const std::string broken = "0 1 0 " + std::to_string(stoneId);
 	EXPECT_EQ(recorded("player_broken"), broken);
@@ -178,7 +179,7 @@ TEST_F(VoxelPlayerEditTest, ARefusedPlacementCallsNothing) {
 	playerEntity.getComponent<component::Transform>().transform.translation() = {0.5f, 1.9f, 0.5f};
 	scene.onStartRuntime();
 	frame();
-	input::Input::injectMouseButton(input::mouse::ButtonRight);
+	context.getInput().injectMouseButton(input::mouse::ButtonRight);
 	frame();
 	EXPECT_EQ(world().getBlock({0, 1, 0}), data::voxel::g_AirBlock);
 	EXPECT_TRUE(recorded("player_placed").empty());

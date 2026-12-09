@@ -7,8 +7,10 @@
  */
 #include "owlpch.h"
 
+#include "scene/RegistryAccess.h"
 #include "scene/UiInputSystem.h"
 
+#include "app/EngineContext.h"
 #include "input/Input.h"
 #include "scene/Entity.h"
 #include "scene/component/Canvas.h"
@@ -91,7 +93,7 @@ void invokeCallback(const Scene* iSurface, const Scene* iActive, const Entity& i
 	}
 	if (iActive == iSurface)
 		return;
-	for (const auto view = iActive->registry.view<component::LuaScript>(); const auto entity: view) {
+	for (const auto view = iActive->view<component::LuaScript>(); const auto entity: view) {
 		const auto& luaScript = view.get<component::LuaScript>(entity);
 		if (!luaScript.instance || !luaScript.instance->isValid())
 			continue;
@@ -134,9 +136,9 @@ void invokeListCallback(const Scene* iSurface, const Scene* iActive, const Entit
 }
 
 auto isInteractive(const Scene& iScene, const entt::entity iEntity) -> bool {
-	if (iScene.registry.any_of<component::UiSlider, component::UiList>(iEntity))
+	if (scene::RegistryAccess::get(iScene).any_of<component::UiSlider, component::UiList>(iEntity))
 		return true;
-	const auto* button = iScene.registry.try_get<component::UiButton>(iEntity);
+	const auto* button = scene::RegistryAccess::get(iScene).try_get<component::UiButton>(iEntity);
 	return button != nullptr && button->state != component::UiButton::State::Disabled;
 }
 
@@ -169,13 +171,13 @@ auto setScrollPixels(Scene& ioSurface, const ui::HudScroll& iScroll, const math:
 	const math::vec2 target{std::clamp(iTarget.x(), 0.f, iScroll.geometry.maxOffset.x()),
 							std::clamp(iTarget.y(), 0.f, iScroll.geometry.maxOffset.y())};
 	if (iScroll.isList) {
-		auto& list = ioSurface.registry.get<component::UiList>(iScroll.entity);
+		auto& list = scene::RegistryAccess::get(ioSurface).get<component::UiList>(iScroll.entity);
 		const float wanted = target.y() / iScroll.scale;
 		const bool moved = std::abs(list.scrollOffset - wanted) > 1e-4f;
 		list.scrollOffset = wanted;
 		return moved;
 	}
-	auto& view = ioSurface.registry.get<component::UiScrollView>(iScroll.entity);
+	auto& view = scene::RegistryAccess::get(ioSurface).get<component::UiScrollView>(iScroll.entity);
 	const math::vec2 wanted = target / iScroll.scale;
 	const bool moved = std::abs(view.scrollOffset.x() - wanted.x()) > 1e-4f ||
 					   std::abs(view.scrollOffset.y() - wanted.y()) > 1e-4f;
@@ -184,8 +186,8 @@ auto setScrollPixels(Scene& ioSurface, const ui::HudScroll& iScroll, const math:
 }
 
 auto wheelStepOf(const Scene& iSurface, const ui::HudScroll& iScroll) -> float {
-	return iScroll.isList ? iSurface.registry.get<component::UiList>(iScroll.entity).wheelStep
-						  : iSurface.registry.get<component::UiScrollView>(iScroll.entity).wheelStep;
+	return iScroll.isList ? scene::RegistryAccess::get(iSurface).get<component::UiList>(iScroll.entity).wheelStep
+						  : scene::RegistryAccess::get(iSurface).get<component::UiScrollView>(iScroll.entity).wheelStep;
 }
 
 // What the mouse reaches in one surface; a window under it blocks everything drawn before it.
@@ -238,7 +240,7 @@ auto probeSurface(const Scene& iScene, const ui::HudLayout& iLayout, const math:
 				result.window = &nodes[node.window];
 			return result;
 		}
-		if (iScene.registry.all_of<component::UiWindow>(node.entity)) {
+		if (scene::RegistryAccess::get(iScene).all_of<component::UiWindow>(node.entity)) {
 			result.window = &node;
 			return result;
 		}
@@ -295,7 +297,7 @@ void updateWidgets(Scene& ioSurface, const Scene* iActive, const ui::HudLayout& 
 				   const bool iClicked) {
 	for (const auto& node: iLayout.getNodes()) {
 		// A callback may destroy entities: the layout can name one that is gone.
-		if (!ioSurface.registry.valid(node.entity))
+		if (!ioSurface.isValid(node.entity))
 			continue;
 		const Entity widget{node.entity, &ioSurface};
 		const bool hovered = &node == iTopmost;
@@ -313,14 +315,14 @@ void updateWidgets(Scene& ioSurface, const Scene* iActive, const ui::HudLayout& 
 }// namespace
 
 auto UiInputSystem::raiseWindow(Scene& ioScene, const entt::entity iWindow) -> bool {
-	const auto* hierarchy = ioScene.registry.try_get<component::Hierarchy>(iWindow);
+	const auto* hierarchy = scene::RegistryAccess::get(ioScene).try_get<component::Hierarchy>(iWindow);
 	if (hierarchy == nullptr || hierarchy->parentId == core::UUID{0})
 		return false;
 	const Entity parent = ioScene.findEntityByUUID(hierarchy->parentId);
 	if (!parent)
 		return false;
 	auto& siblings = parent.getComponent<component::Hierarchy>().childrenIds;
-	const auto self = std::ranges::find(siblings, ioScene.registry.get<component::ID>(iWindow).id);
+	const auto self = std::ranges::find(siblings, scene::RegistryAccess::get(ioScene).get<component::ID>(iWindow).id);
 	if (self == siblings.end() || std::next(self) == siblings.end())
 		return false;
 	std::ranges::rotate(self, std::next(self), siblings.end());
@@ -338,7 +340,7 @@ auto titleBarOf(const ui::HudNode& iNode, const component::UiWindow& iWindow) ->
 void closeWindow(Scene& ioSurface, const Scene* iActive, const Entity& iWindow) {
 	invokeLuaCallback(&ioSurface, iActive, iWindow, iWindow.getComponent<component::UiWindow>().onCloseCallback,
 					  static_cast<uint64_t>(iWindow.getUUID()));
-	if (ioSurface.registry.valid(static_cast<entt::entity>(iWindow)))
+	if (ioSurface.isValid(static_cast<entt::entity>(iWindow)))
 		iWindow.getComponent<component::Visibility>().gameVisible = false;
 }
 
@@ -376,7 +378,7 @@ auto dragWindow(Scene& ioActive, Scene* iHud, const math::vec2ui& iViewportSize,
 	if (state.dragWindow == entt::null)
 		return false;
 	Scene& surface = state.dragInHud && iHud != nullptr ? *iHud : ioActive;
-	const auto* node = surface.registry.valid(state.dragWindow) && iMousePressed
+	const auto* node = surface.isValid(state.dragWindow) && iMousePressed
 							   ? layoutOf(surface, iViewportSize).findNode(state.dragWindow)
 							   : nullptr;
 	if (node == nullptr) {
@@ -395,7 +397,8 @@ auto dragWindow(Scene& ioActive, Scene* iHud, const math::vec2ui& iViewportSize,
 	const component::UiRect::Frame frame{
 			.parent = {.position = above.position / node->scale, .size = above.size / node->scale},
 			.screen = screen / node->scale};
-	surface.registry.get<component::UiRect>(state.dragWindow)
+	scene::RegistryAccess::get(surface)
+			.get<component::UiRect>(state.dragWindow)
 			.moveBy((target - node->bounds.position) / node->scale, frame);
 	return true;
 }
@@ -437,7 +440,7 @@ void clickScroll(Scene& ioSurface, Scene& ioActive, const bool iInHud, const ui:
 	const auto row = rowUnder(iScroll, iMousePos);
 	if (!row)
 		return;
-	auto& list = ioSurface.registry.get<component::UiList>(iScroll.entity);
+	auto& list = scene::RegistryAccess::get(ioSurface).get<component::UiList>(iScroll.entity);
 	if (!list.select(static_cast<int64_t>(*row)))
 		return;
 	const std::string callback = list.onSelectCallback;
@@ -453,8 +456,7 @@ auto dragScrollBar(Scene& ioActive, Scene* iHud, const math::vec2ui& iViewportSi
 		return false;
 	Scene& surface = state.dragScrollInHud && iHud != nullptr ? *iHud : ioActive;
 	const auto& layout = layoutOf(surface, iViewportSize);
-	const auto* node =
-			surface.registry.valid(state.dragScroll) && iMousePressed ? layout.findNode(state.dragScroll) : nullptr;
+	const auto* node = surface.isValid(state.dragScroll) && iMousePressed ? layout.findNode(state.dragScroll) : nullptr;
 	const auto* scroll = node != nullptr ? scrollOf(layout, *node) : nullptr;
 	if (scroll == nullptr) {
 		state.dragScroll = entt::null;
@@ -489,7 +491,7 @@ auto findTooltipWidget(const Scene& iScene, const ui::HudLayout& iLayout, const 
 	const auto nodes = iLayout.getNodes();
 	for (const auto* node = iTop; node != nullptr;
 		 node = node->parent == ui::HudNode::noParent ? nullptr : &nodes[node->parent]) {
-		if (iScene.registry.all_of<component::UiTooltip>(node->entity))
+		if (scene::RegistryAccess::get(iScene).all_of<component::UiTooltip>(node->entity))
 			return node->entity;
 	}
 	return entt::null;
@@ -615,7 +617,7 @@ auto findTopWindow(const FocusSurfaces& iSurfaces) -> TopWindow {
 		if (surface == nullptr)
 			continue;
 		for (const auto& node: iSurfaces.layoutFor(inHud)->getNodes() | std::views::reverse) {
-			if (const auto* window = surface->registry.try_get<component::UiWindow>(node.entity);
+			if (const auto* window = scene::RegistryAccess::get(*surface).try_get<component::UiWindow>(node.entity);
 				window != nullptr && window->modal)
 				return {.surface = surface, .node = &node};
 		}
@@ -625,7 +627,7 @@ auto findTopWindow(const FocusSurfaces& iSurfaces) -> TopWindow {
 		if (surface == nullptr)
 			continue;
 		for (const auto& node: iSurfaces.layoutFor(inHud)->getNodes() | std::views::reverse) {
-			if (surface->registry.all_of<component::UiWindow>(node.entity))
+			if (scene::RegistryAccess::get(*surface).all_of<component::UiWindow>(node.entity))
 				return {.surface = surface, .node = &node};
 		}
 	}
@@ -635,7 +637,7 @@ auto findTopWindow(const FocusSurfaces& iSurfaces) -> TopWindow {
 auto isFocusable(const Scene& iSurface, const entt::entity iEntity) -> bool {
 	if (!isInteractive(iSurface, iEntity))
 		return false;
-	const auto* focus = iSurface.registry.try_get<component::UiFocus>(iEntity);
+	const auto* focus = scene::RegistryAccess::get(iSurface).try_get<component::UiFocus>(iEntity);
 	return focus == nullptr || focus->focusable;
 }
 
@@ -671,7 +673,7 @@ auto canHoldFocus(const Scene& iSurface, const ui::HudNode& iNode, const ui::Hud
 auto locateFocus(const FocusSurfaces& iSurfaces, const Scene::UiInputState& iState, const TopWindow& iTop)
 		-> std::optional<Candidate> {
 	Scene* const surface = iSurfaces.surfaceOf(iState.focusInHud);
-	if (iState.focus == entt::null || surface == nullptr || !surface->registry.valid(iState.focus))
+	if (iState.focus == entt::null || surface == nullptr || !surface->isValid(iState.focus))
 		return std::nullopt;
 	const auto& layout = *iSurfaces.layoutFor(iState.focusInHud);
 	const auto* node = layout.findNode(iState.focus);
@@ -698,7 +700,8 @@ auto collectCandidates(const FocusSurfaces& iSurfaces, const TopWindow& iTop) ->
 
 auto findInitial(const std::span<const Candidate> iCandidates) -> const Candidate* {
 	for (const auto& candidate: iCandidates) {
-		const auto* focus = candidate.surface->registry.try_get<component::UiFocus>(candidate.node->entity);
+		const auto* focus =
+				scene::RegistryAccess::get(*candidate.surface).try_get<component::UiFocus>(candidate.node->entity);
 		if (focus != nullptr && focus->initial)
 			return &candidate;
 	}
@@ -801,7 +804,7 @@ void setFocusState(Scene& ioActive, Scene& ioSurface, const bool iInHud, const e
 	state.focusVisible = iVisible;
 	if (!changed)
 		return;
-	const auto* focus = ioSurface.registry.try_get<component::UiFocus>(iWidget);
+	const auto* focus = scene::RegistryAccess::get(ioSurface).try_get<component::UiFocus>(iWidget);
 	if (focus == nullptr || focus->onFocusCallback.empty())
 		return;
 	const std::string callback = focus->onFocusCallback;
@@ -813,7 +816,8 @@ void focusCandidate(Scene& ioActive, const Candidate& iCandidate, const bool iVi
 }
 
 void activateFocus(Scene& ioActive, const Candidate& iCurrent) {
-	const auto* button = iCurrent.surface->registry.try_get<component::UiButton>(iCurrent.node->entity);
+	const auto* button =
+			scene::RegistryAccess::get(*iCurrent.surface).try_get<component::UiButton>(iCurrent.node->entity);
 	if (button == nullptr)
 		return;
 	const Entity widget{iCurrent.node->entity, iCurrent.surface};
@@ -837,7 +841,7 @@ void adjustFocusedSlider(Scene& ioActive, const Candidate& iCurrent, const float
 
 // Move the selection of the focused list by a row; false when it is not a list or the selection is at its end.
 auto stepListSelection(Scene& ioActive, const Candidate& iCurrent, const int64_t iStep) -> bool {
-	auto* list = iCurrent.surface->registry.try_get<component::UiList>(iCurrent.node->entity);
+	auto* list = scene::RegistryAccess::get(*iCurrent.surface).try_get<component::UiList>(iCurrent.node->entity);
 	if (list == nullptr)
 		return false;
 	int64_t wanted = list->selectedIndex + iStep;
@@ -873,11 +877,13 @@ void acquireFocus(Scene& ioActive, const FocusSurfaces& iSurfaces, const TopWind
 
 void moveFocus(Scene& ioActive, const FocusSurfaces& iSurfaces, const TopWindow& iTop, const Candidate& iCurrent,
 			   const Direction iDirection) {
-	const auto* focus = iCurrent.surface->registry.try_get<component::UiFocus>(iCurrent.node->entity);
+	const auto* focus =
+			scene::RegistryAccess::get(*iCurrent.surface).try_get<component::UiFocus>(iCurrent.node->entity);
 	const core::UUID neighbour = focus != nullptr ? neighbourOf(*focus, iDirection) : core::UUID{0};
 	const bool hasNeighbour = neighbour != core::UUID{0};
 	const bool sideways = iDirection == Direction::Left || iDirection == Direction::Right;
-	if (sideways && !hasNeighbour && iCurrent.surface->registry.all_of<component::UiSlider>(iCurrent.node->entity)) {
+	if (sideways && !hasNeighbour &&
+		scene::RegistryAccess::get(*iCurrent.surface).all_of<component::UiSlider>(iCurrent.node->entity)) {
 		adjustFocusedSlider(ioActive, iCurrent, iDirection == Direction::Right ? 1.f : -1.f);
 		return;
 	}
@@ -964,7 +970,7 @@ void scrollWithAction(Scene& ioScene, const math::vec2ui& iViewportSize, const i
 		return;
 	const auto hudHandle = ioScene.getHud();
 	Scene* const surface = state.focusInHud && hudHandle ? hudHandle.get() : &ioScene;
-	if (!surface->registry.valid(state.focus))
+	if (!surface->isValid(state.focus))
 		return;
 	const auto& layout = layoutOf(*surface, iViewportSize);
 	const auto* node = layout.findNode(state.focus);
@@ -1003,9 +1009,9 @@ void navigateFrame(Scene& ioScene, const math::vec2ui& iViewportSize, const inpu
 void bindVisibleRows(Scene& ioSurface, const Scene* iActive, const ui::HudLayout& iLayout) {
 	std::vector<size_t> pending;
 	for (const auto& scroll: iLayout.getScrolls()) {
-		if (!scroll.isList || !ioSurface.registry.valid(scroll.entity))
+		if (!scroll.isList || !ioSurface.isValid(scroll.entity))
 			continue;
-		auto& list = ioSurface.registry.get<component::UiList>(scroll.entity);
+		auto& list = scene::RegistryAccess::get(ioSurface).get<component::UiList>(scroll.entity);
 		if (list.onBindCallback.empty() || list.itemCount == 0)
 			continue;
 		list.rows.resize(list.itemCount);
@@ -1021,7 +1027,7 @@ void bindVisibleRows(Scene& ioSurface, const Scene* iActive, const ui::HudLayout
 		}
 		const std::string callback = list.onBindCallback;
 		for (const auto row: pending) {
-			if (!ioSurface.registry.valid(scroll.entity))
+			if (!ioSurface.isValid(scroll.entity))
 				break;
 			invokeListCallback(&ioSurface, iActive, Entity{scroll.entity, &ioSurface}, callback, "_row_index",
 							   static_cast<int64_t>(row) + 1);
@@ -1032,7 +1038,7 @@ void bindVisibleRows(Scene& ioSurface, const Scene* iActive, const ui::HudLayout
 // The modal window laid out last on a surface (a shown one: hidden entities are not laid out), or none.
 auto modalWindowOf(const Scene& iSurface, const ui::HudLayout& iLayout) -> const ui::HudNode* {
 	for (const auto& node: iLayout.getNodes() | std::views::reverse) {
-		if (const auto* window = iSurface.registry.try_get<component::UiWindow>(node.entity);
+		if (const auto* window = scene::RegistryAccess::get(iSurface).try_get<component::UiWindow>(node.entity);
 			window != nullptr && window->modal)
 			return &node;
 	}
@@ -1040,7 +1046,7 @@ auto modalWindowOf(const Scene& iSurface, const ui::HudLayout& iLayout) -> const
 }
 
 auto hasShownWindow(Scene& ioSurface) -> bool {
-	for (const auto entity: ioSurface.registry.view<component::UiWindow>()) {
+	for (const auto entity: ioSurface.view<component::UiWindow>()) {
 		if (ioSurface.isEffectivelyVisible(Entity{entity, &ioSurface}, false))
 			return true;
 	}
@@ -1074,7 +1080,8 @@ void UiInputSystem::update(Scene* iScene, const math::vec2ui& iViewportSize, con
 		state.windowShown = false;
 		return;
 	}
-	const bool touch = input::Input::isTouchPointer();
+	const auto* context = iScene->getEngineContext();
+	const bool touch = context != nullptr && context->getInput().isTouchPointer();
 	iScene->getUiInputState().touchPointer = touch;
 	// A finger hovers nothing: the pointer is out of the screen until a finger is down.
 	const math::vec2 position = touch && !iMousePressed ? math::vec2{-1.e6f, -1.e6f} : iMousePos;
@@ -1249,7 +1256,7 @@ auto UiInputSystem::getFocus(Scene& ioScene) -> Entity {
 		return {};
 	const auto hud = ioScene.getHud();
 	Scene* const surface = state.focusInHud ? hud.get() : &ioScene;
-	if (surface == nullptr || !surface->registry.valid(state.focus))
+	if (surface == nullptr || !surface->isValid(state.focus))
 		return {};
 	return Entity{state.focus, surface};
 }

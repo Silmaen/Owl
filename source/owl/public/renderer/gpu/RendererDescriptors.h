@@ -15,6 +15,7 @@
 #include <string>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 
 /**
  * @brief
@@ -91,11 +92,13 @@ public:
 	 *  `UniformBuffer::create`, `Texture2D` allocation, or draw routed
 	 *  through `iRenderer`. Idempotent — calling twice for the same name
 	 *  releases the previous block first.
+	 * @param[in] iDevice The device the block is declared on.
 	 * @param[in] iRenderer Renderer namespace key.
 	 * @param[in] iBindings Binding declarations covering every slot the
 	 *  renderer's shaders may sample.
 	 */
-	static void declare(const std::string& iRenderer, std::span<const BindingDecl> iBindings);
+	static void declare(const RenderDevice& iDevice, const std::string& iRenderer,
+						std::span<const BindingDecl> iBindings);
 
 	/**
 	 * @brief
@@ -137,9 +140,10 @@ public:
 		/**
 		 * @brief
 		 *  Push the renderer's block onto the active slot (no-op for an unknown identifier).
+		 * @param[in] iDevice The device drawing.
 		 * @param[in] iRenderer Identifier of the block, from `getId`.
 		 */
-		explicit ScopedActive(RendererId iRenderer);
+		ScopedActive(const RenderDevice& iDevice, RendererId iRenderer);
 
 		/**
 		 * @brief

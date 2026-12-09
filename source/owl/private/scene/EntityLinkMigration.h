@@ -28,7 +28,7 @@ auto bindEntityLinksByName(const core::Serializer& ioDocument) -> bool;
 
 /**
  * @brief
- *  Check whether a scene or prefab document reads as is, without going through its yaml-cpp migration chain: it is
+ *  Check whether a scene or prefab document reads as is, without going through its migration chain: it is
  *  at the current format version, or the steps from its version have nothing to convert (`bindEntityLinksByName`:
  *  no `EntityLink` naming its target without an id; `centreLegacyUiText`: no `UiText` without `horizontalAlignment`;
  *  `convertLegacyHudLayout`: no `UiRect` without `anchorMin` nor `Canvas` without `scaleMode`).

@@ -27,38 +27,41 @@ auto readEnum(const core::YamlNode& iNode, const Enum iDefault) -> Enum {
 	return magic_enum::enum_cast<Enum>(iNode.as<std::string>(std::string{})).value_or(iDefault);
 }
 
-void emitMachine(YAML::Emitter& ioOut, const data::animation::StateMachine& iMachine) {
-	ioOut << YAML::Key << "entry" << YAML::Value << iMachine.entryState;
-	ioOut << YAML::Key << "parameters" << YAML::Value << YAML::BeginSeq;
+void emitMachine(core::YamlEmitter& ioOut, const data::animation::StateMachine& iMachine) {
+	ioOut << core::yaml::Key << "entry" << core::yaml::Value << iMachine.entryState;
+	ioOut << core::yaml::Key << "parameters" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& parameter: iMachine.parameters) {
-		ioOut << YAML::Flow << YAML::BeginMap << YAML::Key << "name" << YAML::Value << parameter.name;
-		ioOut << YAML::Key << "type" << YAML::Value << std::string{magic_enum::enum_name(parameter.type)};
-		ioOut << YAML::Key << "value" << YAML::Value << parameter.value << YAML::EndMap;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "name" << core::yaml::Value
+			  << parameter.name;
+		ioOut << core::yaml::Key << "type" << core::yaml::Value << std::string{magic_enum::enum_name(parameter.type)};
+		ioOut << core::yaml::Key << "value" << core::yaml::Value << parameter.value << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
-	ioOut << YAML::Key << "states" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "states" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& state: iMachine.states) {
-		ioOut << YAML::Flow << YAML::BeginMap << YAML::Key << "name" << YAML::Value << state.name;
-		ioOut << YAML::Key << "clip" << YAML::Value << state.clip;
-		ioOut << YAML::Key << "speed" << YAML::Value << state.speed;
-		ioOut << YAML::Key << "loop" << YAML::Value << state.loop << YAML::EndMap;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "name" << core::yaml::Value
+			  << state.name;
+		ioOut << core::yaml::Key << "clip" << core::yaml::Value << state.clip;
+		ioOut << core::yaml::Key << "speed" << core::yaml::Value << state.speed;
+		ioOut << core::yaml::Key << "loop" << core::yaml::Value << state.loop << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
-	ioOut << YAML::Key << "transitions" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "transitions" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& transition: iMachine.transitions) {
-		ioOut << YAML::BeginMap << YAML::Key << "from" << YAML::Value << transition.from;
-		ioOut << YAML::Key << "to" << YAML::Value << transition.to;
-		ioOut << YAML::Key << "duration" << YAML::Value << transition.duration;
-		ioOut << YAML::Key << "exitTime" << YAML::Value << transition.exitTime;
-		ioOut << YAML::Key << "conditions" << YAML::Value << YAML::BeginSeq;
+		ioOut << core::yaml::BeginMap << core::yaml::Key << "from" << core::yaml::Value << transition.from;
+		ioOut << core::yaml::Key << "to" << core::yaml::Value << transition.to;
+		ioOut << core::yaml::Key << "duration" << core::yaml::Value << transition.duration;
+		ioOut << core::yaml::Key << "exitTime" << core::yaml::Value << transition.exitTime;
+		ioOut << core::yaml::Key << "conditions" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& condition: transition.conditions) {
-			ioOut << YAML::Flow << YAML::BeginMap << YAML::Key << "parameter" << YAML::Value << condition.parameter;
-			ioOut << YAML::Key << "op" << YAML::Value << std::string{magic_enum::enum_name(condition.op)};
-			ioOut << YAML::Key << "threshold" << YAML::Value << condition.threshold << YAML::EndMap;
+			ioOut << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "parameter" << core::yaml::Value
+				  << condition.parameter;
+			ioOut << core::yaml::Key << "op" << core::yaml::Value << std::string{magic_enum::enum_name(condition.op)};
+			ioOut << core::yaml::Key << "threshold" << core::yaml::Value << condition.threshold << core::yaml::EndMap;
 		}
-		ioOut << YAML::EndSeq << YAML::EndMap;
+		ioOut << core::yaml::EndSeq << core::yaml::EndMap;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
 auto readTransition(const core::YamlNode& iNode) -> data::animation::StateTransition {
@@ -111,14 +114,14 @@ auto readMachine(const core::YamlNode& iNode) -> data::animation::StateMachine {
 
 void Animator::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Animator
-	out << YAML::Key << "playing" << YAML::Value << playing;
-	out << YAML::Key << "speed" << YAML::Value << speed;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Animator
+	out << core::yaml::Key << "playing" << core::yaml::Value << playing;
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
 	if (preview)
-		out << YAML::Key << "preview" << YAML::Value << preview;
+		out << core::yaml::Key << "preview" << core::yaml::Value << preview;
 	emitMachine(out, machine);
-	out << YAML::EndMap;// Animator
+	out << core::yaml::EndMap;// Animator
 }
 
 void Animator::deserialize(const core::Serializer& iNode) {

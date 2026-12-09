@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <core/Timestep.h>
 #include <input/Input.h>
@@ -29,7 +30,7 @@ class ShipControllerTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		input::Input::init(window::Type::Null);
+		scene.setEngineContext(&context);
 		ship = scene.createEntity("Ship");
 		auto& controller = ship.addComponent<component::ShipController>();
 		controller.captureCursor = false;
@@ -38,7 +39,6 @@ protected:
 
 	void TearDown() override {
 		scene.onEndRuntime();
-		input::Input::invalidate();
 		core::Log::invalidate();
 	}
 
@@ -52,15 +52,16 @@ protected:
 
 	// Hold a key for some frames, then release it.
 	void hold(const input::KeyCode iKey, const int iFrames) {
-		input::Input::injectKey(iKey);
+		context.getInput().injectKey(iKey);
 		run(iFrames);
-		input::Input::injectKey(iKey);
+		context.getInput().injectKey(iKey);
 	}
 
 	auto controller() const -> component::ShipController& { return ship.getComponent<component::ShipController>(); }
 
 	auto pose() const -> math::Transform& { return ship.getComponent<component::Transform>().transform; }
 
+	app::EngineContext context;
 	Scene scene;
 	Entity ship;
 };
@@ -183,9 +184,9 @@ TEST_F(ShipControllerTest, TheArcadeFlightYawsAboutTheWorldUpAndBoundsThePitch) 
 	controller().maxPitch = 0.8f;
 	controller().levelRate = 1.2f;
 	// Yaw and pitch held together: the wings stay level and the nose stops at the pitch bound.
-	input::Input::injectKey(input::key::Left);
+	context.getInput().injectKey(input::key::Left);
 	hold(input::key::Up, 300);
-	input::Input::injectKey(input::key::Left);
+	context.getInput().injectKey(input::key::Left);
 	const auto& r = pose().rotation();
 	const float upY = math::sin(r.z()) * math::sin(r.y()) * math::sin(r.x()) + math::cos(r.z()) * math::cos(r.x());
 	const float noseY = -(math::sin(r.z()) * math::sin(r.y()) * math::cos(r.x()) - math::cos(r.z()) * math::sin(r.x()));

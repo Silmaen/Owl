@@ -15,6 +15,10 @@
 #include <cstdint>
 #include <span>
 
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::renderer::utils {
 
 /**
@@ -130,8 +134,9 @@ public:
 	 *  Compile the compute shader and allocate the params SSBO. Grid /
 	 *  meta / output buffers are allocated lazily on the first
 	 *  `update()` / `dispatch()` call. Idempotent.
+	 * @param[in,out] ioDevice The device the pass runs on (kept until `shutdown`).
 	 */
-	OWL_API void init();
+	OWL_API void init(gpu::RenderDevice& ioDevice);
 
 	/**
 	 * @brief
@@ -217,6 +222,8 @@ private:
 	uint32_t m_columnCapacity = 0;
 	/// True once `init()` succeeded.
 	bool m_ready = false;
+	/// The device the pass runs on.
+	gpu::RenderDevice* mp_device = nullptr;
 };
 
 }// namespace owl::renderer::utils

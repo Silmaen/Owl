@@ -13,7 +13,7 @@
 #include <data/assets/AssetSearchPaths.h>
 #include <renderer/Renderer.h>
 #include <renderer/TextureDecoder.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/gpu/Texture.h>
 
 #include <cstddef>
@@ -29,8 +29,8 @@ using namespace owl::renderer::gpu;
 
 namespace {
 
-auto makeTexture(const uint32_t iSide) -> owl::shared<Texture2D> {
-	return Texture2D::create(Texture::Specification{.size = {iSide, iSide}, .format = ImageFormat::Rgba8});
+auto makeTexture(const RenderDevice& iDevice, const uint32_t iSide) -> owl::shared<Texture2D> {
+	return Texture2D::create(iDevice, Texture::Specification{.size = {iSide, iSide}, .format = ImageFormat::Rgba8});
 }
 
 void writeImage(const std::filesystem::path& iPath, const uint32_t iSide) {
@@ -49,8 +49,7 @@ TEST(AssetLibrary, DummyTexture) {
 						   .isDummy = true};
 	auto app = owl::mkShared<Application>(params);
 	{
-		const auto lib = Renderer::TextureLibrary();
-		const auto lists = lib.list();
+		const auto lists = app->getRenderer().getTextureLibrary().list();
 		EXPECT_GT(lists.size(), 0);
 	}
 	Application::invalidate();
@@ -60,13 +59,13 @@ TEST(AssetLibrary, DummyTexture) {
 
 TEST(AssetLibrary, RemoveClearAndSize) {
 	Log::init(Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
 	{
 		Renderer::TextureLibrary lib;
 		EXPECT_EQ(lib.size(), 0);
-		auto small = makeTexture(2);
-		auto big = makeTexture(8);
-		auto other = makeTexture(4);
+		auto small = makeTexture(renderer.getDevice(), 2);
+		auto big = makeTexture(renderer.getDevice(), 8);
+		auto other = makeTexture(renderer.getDevice(), 4);
 		lib.add("small", small);
 		lib.add("big", big);
 		lib.add("other", other);
@@ -89,7 +88,6 @@ TEST(AssetLibrary, RemoveClearAndSize) {
 		EXPECT_EQ(lib.size(), 0);
 		EXPECT_FALSE(lib.exists("other"));
 	}
-	RenderCommand::invalidate();
 	Log::invalidate();
 }
 
@@ -117,22 +115,22 @@ TEST(AssetLibrary, ProjectSwitchReadsTheNewTextureOfTheSameName) {
 	writeImage(first / "textures" / "same.png", 2);
 	writeImage(second / "textures" / "same.png", 4);
 	const std::string name = "nam:textures/same.png";
-	auto& library = Renderer::getTextureLibrary();
-	auto kept = makeTexture(1);
+	auto& library = app->getRenderer().getTextureLibrary();
+	auto kept = makeTexture(app->getRenderer().getDevice(), 1);
 	library.add("kept", kept);
 
 	app->addAssetDirectory({.title = "first", .assetsPath = first});
-	const auto fromFirst = Texture2D::createFromSerializedForDeserialize(name);
+	const auto fromFirst = Texture2D::createFromSerializedForDeserialize(app->getRenderer(), name);
 	ASSERT_NE(fromFirst, nullptr);
 	EXPECT_EQ(fromFirst->getSize().x(), 2);
-	EXPECT_EQ(Texture2D::createFromSerializedForDeserialize(name), fromFirst);
+	EXPECT_EQ(Texture2D::createFromSerializedForDeserialize(app->getRenderer(), name), fromFirst);
 
 	app->removeAssetDirectory(first);
 	EXPECT_FALSE(library.exists(name));
 	EXPECT_TRUE(library.exists("kept"));
 
 	app->addAssetDirectory({.title = "second", .assetsPath = second});
-	const auto fromSecond = Texture2D::createFromSerializedForDeserialize(name);
+	const auto fromSecond = Texture2D::createFromSerializedForDeserialize(app->getRenderer(), name);
 	ASSERT_NE(fromSecond, nullptr);
 	EXPECT_NE(fromSecond, fromFirst);
 	EXPECT_EQ(fromSecond->getSize().x(), 4);
@@ -166,17 +164,17 @@ TEST(AssetLibrary, GuidReferenceFollowsARenameAndAppliesImportSettings) {
 	meta.texture.nearest = true;
 	ASSERT_TRUE(registry.setMeta(meta));
 
-	auto& library = Renderer::getTextureLibrary();
-	const auto texture = Texture2D::createFromSerializedForDeserialize("nam:textures/hero.png");
+	auto& library = app->getRenderer().getTextureLibrary();
+	const auto texture = Texture2D::createFromSerializedForDeserialize(app->getRenderer(), "nam:textures/hero.png");
 	ASSERT_NE(texture, nullptr);
 	EXPECT_EQ(texture->getFilterMode(), FilterMode::Nearest);
 	const auto reference = texture->getSerializeString();
 	EXPECT_EQ(reference, owl::data::assets::formatReference(*guid, "textures/hero.png"));
-	EXPECT_EQ(Texture2D::createFromSerializedForDeserialize(reference), texture);
+	EXPECT_EQ(Texture2D::createFromSerializedForDeserialize(app->getRenderer(), reference), texture);
 
 	ASSERT_TRUE(registry.moveFile(root / "textures" / "hero.png", root / "sprites" / "player.png"));
 	library.clear();
-	const auto moved = Texture2D::createFromSerializedForDeserialize(reference);
+	const auto moved = Texture2D::createFromSerializedForDeserialize(app->getRenderer(), reference);
 	ASSERT_NE(moved, nullptr);
 	EXPECT_TRUE(owl::data::assets::isInDirectory(moved->getPath(), root / "sprites"));
 	EXPECT_EQ(moved->getSerializeString(), owl::data::assets::formatReference(*guid, "sprites/player.png"));

@@ -8,7 +8,9 @@
 
 #include "TilesetDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <gui/IconBank.h>
 #include <gui/IconFont.h>
@@ -68,14 +70,14 @@ public:
 
 	void undo(scene::Tileset& ioTarget) override {
 		const auto savedTexture = ioTarget.texture;
-		std::ignore = ioTarget.deserializeFromString(m_beforeYaml);
+		std::ignore = ioTarget.deserializeFromString(appRenderer(), m_beforeYaml);
 		if (!ioTarget.texture)
 			ioTarget.texture = savedTexture;
 	}
 
 	void redo(scene::Tileset& ioTarget) override {
 		const auto savedTexture = ioTarget.texture;
-		std::ignore = ioTarget.deserializeFromString(m_afterYaml);
+		std::ignore = ioTarget.deserializeFromString(appRenderer(), m_afterYaml);
 		if (!ioTarget.texture)
 			ioTarget.texture = savedTexture;
 	}
@@ -119,7 +121,7 @@ private:
 		const auto normal = ioTarget.normalTexture;
 		const auto roughness = ioTarget.roughnessTexture;
 		const auto opacity = ioTarget.opacityTexture;
-		std::ignore = ioTarget.deserializeFromString(iSide.yaml);
+		std::ignore = ioTarget.deserializeFromString(appRenderer(), iSide.yaml);
 		ioTarget.texture = texture;
 		ioTarget.normalTexture = normal;
 		ioTarget.roughnessTexture = roughness;
@@ -321,7 +323,7 @@ auto TilesetDocument::recoverySnapshot() const -> std::optional<std::string> {
 
 auto TilesetDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> bool {
 	const auto texture = m_tileset.texture;
-	if (!m_tileset.deserializeFromString(iSnapshot)) {
+	if (!m_tileset.deserializeFromString(appRenderer(), iSnapshot)) {
 		OWL_WARN("Recovery: Cannot restore the autosave of tileset '{}'.", title())
 		return false;
 	}
@@ -369,7 +371,7 @@ auto TilesetDocument::saveAs(const std::filesystem::path& iPath) -> bool {
 }
 
 auto TilesetDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
-	if (!m_tileset.loadFromFile(iPath)) {
+	if (!m_tileset.loadFromFile(appRenderer(), iPath)) {
 		OWL_CORE_ERROR("TilesetDocument: Failed to load '{}'.", iPath.string())
 		return false;
 	}
@@ -401,7 +403,7 @@ auto TilesetDocument::ensureAtlas() -> bool {
 			m_atlas.reset();
 			return false;
 		}
-		m_tileset.texture = renderer::gpu::Texture2D::create(m_atlasFile);
+		m_tileset.texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), m_atlasFile);
 		m_tileset.applyFilterMode();
 		m_atlasHash = m_savedAtlasHash = hashPixels(m_atlas->getPixels());
 		return true;

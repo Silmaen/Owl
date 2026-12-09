@@ -8,6 +8,7 @@
 
 #include "AssetKind.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 #include "document/ActionMapDocument.h"
 #include "document/AnimationDocument.h"
 #include "document/BehaviourTreeDocument.h"
@@ -30,6 +31,9 @@
 #include "document/VisualScriptDocument.h"
 
 #include <app/EngineContext.h>
+#include <data/dialogue/DialogueLibrary.h>
+#include <data/sequence/SequenceLibrary.h>
+#include <data/table/DataTableLibrary.h>
 #include <gui/FontPreviewCache.h>
 #include <platform/AtomicFile.h>
 #include <platform/UserDirectory.h>
@@ -39,6 +43,7 @@
 #include <scene/SceneSerializer.h>
 #include <scene/ScreenTransition.h>
 #include <scene/SettingsManager.h>
+#include <scene/ai/BehaviourTreeLibrary.h>
 #include <sound/SoundCue.h>
 
 #include <cstddef>
@@ -851,7 +856,7 @@ void EditorLayer::onTilemapSaved(const std::filesystem::path& iAbsolutePath) {
 			const auto& scene = sceneDoc->getActiveScene();
 			if (!scene)
 				continue;
-			for (const auto view = scene->registry.view<scene::component::Tilemap>(); auto entity: view) {
+			for (const auto view = scene->view<scene::component::Tilemap>(); auto entity: view) {
 				auto& tilemap = view.get<scene::component::Tilemap>(entity);
 				const auto resolved = resolveAssetAbsolutePath(tilemap.tilemapPath);
 				if (!resolved.empty() && resolved == target)
@@ -877,7 +882,7 @@ void EditorLayer::onTilesetSaved(const std::filesystem::path& iAbsolutePath) {
 			const auto& scene = sceneDoc->getActiveScene();
 			if (!scene)
 				continue;
-			for (const auto view = scene->registry.view<scene::component::Tilemap>(); auto entity: view) {
+			for (const auto view = scene->view<scene::component::Tilemap>(); auto entity: view) {
 				auto& tilemap = view.get<scene::component::Tilemap>(entity);
 				if (!tilemap.asset)
 					continue;

@@ -14,6 +14,8 @@
 #include <string>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -65,20 +67,20 @@ public:
 	 *  Open a frame: bind the camera and lighting.
 	 * @param[in] iCamera The active camera.
 	 */
-	void onBeginFrame(const Camera& iCamera) override;
+	void onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) override;
 
 	/**
 	 * @brief
 	 *  Render the layer (no-op; `Scene::render` dispatches voxel worlds).
 	 * @param[in,out] ioScene The scene being rendered.
 	 */
-	void onRender(scene::Scene& ioScene) override;
+	void onRender(Renderer& ioRenderer, scene::Scene& ioScene) override;
 
 	/**
 	 * @brief
 	 *  Close the frame.
 	 */
-	void onEndFrame() override;
+	void onEndFrame(Renderer& ioRenderer) override;
 
 	/**
 	 * @brief

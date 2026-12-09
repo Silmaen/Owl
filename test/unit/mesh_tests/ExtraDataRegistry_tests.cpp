@@ -7,6 +7,7 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <data/extradata/ExtraDataContainer.h>
 #include <data/extradata/ExtraDataRegister.h>

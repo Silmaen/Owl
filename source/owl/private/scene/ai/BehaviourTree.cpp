@@ -10,7 +10,7 @@
 #include "scene/ai/BehaviourTree.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "platform/AtomicFile.h"
 #include "platform/FileUtils.h"
@@ -159,20 +159,21 @@ auto buildNodeTypes() -> std::vector<NodeType> {
 	return types;
 }
 
-void emitValue(YAML::Emitter& ioOut, const BlackboardValue& iValue) {
+void emitValue(core::YamlEmitter& ioOut, const BlackboardValue& iValue) {
 	std::visit(
 			[&ioOut]<typename T>(const T& iHeld) -> void {
 				if constexpr (std::is_same_v<T, core::UUID>)
 					ioOut << static_cast<uint64_t>(iHeld);
 				else if constexpr (std::is_same_v<T, math::vec3>)
-					ioOut << YAML::Flow << YAML::BeginSeq << iHeld.x() << iHeld.y() << iHeld.z() << YAML::EndSeq;
+					ioOut << core::yaml::Flow << core::yaml::BeginSeq << iHeld.x() << iHeld.y() << iHeld.z()
+						  << core::yaml::EndSeq;
 				else
 					ioOut << iHeld;
 			},
 			iValue);
 }
 
-auto readValue(const BlackboardType iType, const YAML::Node& iNode) -> BlackboardValue {
+auto readValue(const BlackboardType iType, const core::YamlNode& iNode) -> BlackboardValue {
 	switch (iType) {
 		case BlackboardType::Bool:
 			return iNode.as<bool>(false);
@@ -183,35 +184,35 @@ auto readValue(const BlackboardType iType, const YAML::Node& iNode) -> Blackboar
 		case BlackboardType::Entity:
 			return core::UUID{iNode.as<uint64_t>(0)};
 		case BlackboardType::Vector:
-			if (iNode.IsSequence() && iNode.size() == 3)
+			if (iNode.isSequence() && iNode.size() == 3)
 				return math::vec3{iNode[0].as<float>(), iNode[1].as<float>(), iNode[2].as<float>()};
 			return math::vec3{0.f, 0.f, 0.f};
 	}
 	return 0.0;
 }
 
-auto parseTree(const YAML::Node& iRoot) -> BehaviourTree {
+auto parseTree(const core::YamlNode& iRoot) -> BehaviourTree {
 	BehaviourTree tree;
-	for (const auto& entry: iRoot["blackboard"]) {
+	for (const auto entry: iRoot["blackboard"]) {
 		const auto type = magic_enum::enum_cast<BlackboardType>(entry["type"].as<std::string>("Number"))
 								  .value_or(BlackboardType::Number);
 		tree.blackboard.push_back({.name = entry["name"].as<std::string>(),
 								   .value = readValue(type, entry["value"]),
 								   .description = entry["description"].as<std::string>("")});
 	}
-	for (const auto& entry: iRoot["nodes"]) {
+	for (const auto entry: iRoot["nodes"]) {
 		TreeNode node{.id = core::UUID{entry["id"].as<uint64_t>()},
 					  .type = entry["type"].as<std::string>(),
 					  .position = {0.f, 0.f},
 					  .values = {},
 					  .comment = entry["comment"].as<std::string>("")};
-		if (const auto pos = entry["position"]; pos && pos.IsSequence() && pos.size() >= 2)
+		if (const auto pos = entry["position"]; pos && pos.isSequence() && pos.size() >= 2)
 			node.position = {pos[0].as<float>(), pos[1].as<float>()};
-		if (const auto values = entry["values"]; values && values.IsMap())
-			for (const auto& item: values) node.values[item.first.as<std::string>()] = item.second.as<std::string>();
+		if (const auto values = entry["values"]; values && values.isMap())
+			for (const auto item: values) node.values[std::string{item.getKey()}] = item.as<std::string>();
 		tree.nodes.push_back(std::move(node));
 	}
-	for (const auto& entry: iRoot["links"])
+	for (const auto entry: iRoot["links"])
 		tree.links.push_back({.parent = core::UUID{entry["parent"].as<uint64_t>()},
 							  .child = core::UUID{entry["child"].as<uint64_t>()}});
 	return tree;
@@ -446,62 +447,64 @@ auto getMaxChildren(const NodeKind iKind) -> size_t {
 }
 
 auto serialize(const BehaviourTree& iTree) -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_treeFormat);
-	out << YAML::Key << "BehaviourTree" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "blackboard" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "BehaviourTree" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "blackboard" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& key: iTree.blackboard) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << key.name;
-		out << YAML::Key << "type" << YAML::Value << std::string{magic_enum::enum_name(getBlackboardType(key.value))};
-		out << YAML::Key << "value" << YAML::Value;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << key.name;
+		out << core::yaml::Key << "type" << core::yaml::Value
+			<< std::string{magic_enum::enum_name(getBlackboardType(key.value))};
+		out << core::yaml::Key << "value" << core::yaml::Value;
 		emitValue(out, key.value);
 		if (!key.description.empty())
-			out << YAML::Key << "description" << YAML::Value << key.description;
-		out << YAML::EndMap;
+			out << core::yaml::Key << "description" << core::yaml::Value << key.description;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "nodes" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "nodes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& node: iTree.nodes) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(node.id);
-		out << YAML::Key << "type" << YAML::Value << node.type;
-		out << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << node.position[0]
-			<< node.position[1] << YAML::EndSeq;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(node.id);
+		out << core::yaml::Key << "type" << core::yaml::Value << node.type;
+		out << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			<< node.position[0] << node.position[1] << core::yaml::EndSeq;
 		if (!node.values.empty()) {
-			out << YAML::Key << "values" << YAML::Value << YAML::BeginMap;
-			for (const auto& [key, value]: node.values) out << YAML::Key << key << YAML::Value << value;
-			out << YAML::EndMap;
+			out << core::yaml::Key << "values" << core::yaml::Value << core::yaml::BeginMap;
+			for (const auto& [key, value]: node.values) out << core::yaml::Key << key << core::yaml::Value << value;
+			out << core::yaml::EndMap;
 		}
 		if (!node.comment.empty())
-			out << YAML::Key << "comment" << YAML::Value << node.comment;
-		out << YAML::EndMap;
+			out << core::yaml::Key << "comment" << core::yaml::Value << node.comment;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "links" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& link: iTree.links) {
-		out << YAML::Flow << YAML::BeginMap;
-		out << YAML::Key << "parent" << YAML::Value << static_cast<uint64_t>(link.parent);
-		out << YAML::Key << "child" << YAML::Value << static_cast<uint64_t>(link.child);
-		out << YAML::EndMap;
+		out << core::yaml::Flow << core::yaml::BeginMap;
+		out << core::yaml::Key << "parent" << core::yaml::Value << static_cast<uint64_t>(link.parent);
+		out << core::yaml::Key << "child" << core::yaml::Value << static_cast<uint64_t>(link.child);
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	out << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto deserialize(const std::string_view iText, const std::string_view iSourceName)
 		-> expected<BehaviourTree, TreeError> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
 	} catch (const std::exception& iError) {
 		OWL_CORE_WARN("BehaviourTree: Cannot parse '{}': {}.", iSourceName, iError.what())
 		return unexpected{TreeError::InvalidYaml};
 	}
-	if (!root.IsMap() || !root["BehaviourTree"] || !root["BehaviourTree"].IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root.isMap() || !root["BehaviourTree"] || !root["BehaviourTree"].isMap()) {
 		OWL_CORE_WARN("BehaviourTree: '{}' has no BehaviourTree map.", iSourceName)
 		return unexpected{TreeError::InvalidContent};
 	}

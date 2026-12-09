@@ -23,7 +23,6 @@ using namespace owl::nest;
 
 TEST(ProjectGamepad, MappingFileRoundTripsAndLoads) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
 	const auto dir = std::filesystem::temp_directory_path() / "owl_project_gamepad_test";
 	std::filesystem::remove_all(dir);
 	std::filesystem::create_directories(dir / "input");
@@ -53,6 +52,5 @@ TEST(ProjectGamepad, MappingFileRoundTripsAndLoads) {
 	EXPECT_TRUE(cleared.gamepadMappings.empty());
 
 	std::filesystem::remove_all(dir);
-	input::Input::invalidate();
 	core::Log::invalidate();
 }

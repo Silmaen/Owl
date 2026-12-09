@@ -10,6 +10,7 @@
 
 #include "../DockLayout.h"
 #include "../commands/ExtensionCommands.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <data/assets/pack/ExtensionPack.h>

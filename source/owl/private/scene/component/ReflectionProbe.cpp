@@ -24,17 +24,17 @@ constexpr float g_minProbeSize = 0.01f;
 
 void ReflectionProbe::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;
-	out << YAML::Key << "shape" << YAML::Value << std::string(magic_enum::enum_name(shape));
-	out << YAML::Key << "extents" << YAML::Value << extents;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "blendDistance" << YAML::Value << blendDistance;
-	out << YAML::Key << "parallax" << YAML::Value << parallax;
-	out << YAML::Key << "intensity" << YAML::Value << intensity;
-	out << YAML::Key << "resolution" << YAML::Value << resolution;
-	out << YAML::Key << "realtime" << YAML::Value << realtime;
-	out << YAML::EndMap;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "shape" << core::yaml::Value << std::string(magic_enum::enum_name(shape));
+	out << core::yaml::Key << "extents" << core::yaml::Value << extents;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "blendDistance" << core::yaml::Value << blendDistance;
+	out << core::yaml::Key << "parallax" << core::yaml::Value << parallax;
+	out << core::yaml::Key << "intensity" << core::yaml::Value << intensity;
+	out << core::yaml::Key << "resolution" << core::yaml::Value << resolution;
+	out << core::yaml::Key << "realtime" << core::yaml::Value << realtime;
+	out << core::yaml::EndMap;
 }
 
 void ReflectionProbe::deserialize(const core::Serializer& iNode) {

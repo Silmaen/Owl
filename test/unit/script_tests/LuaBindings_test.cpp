@@ -21,7 +21,7 @@
 #include <script/EntityHandle.h>
 #include <script/ScriptEngine.h>
 #include <script/ScriptInstance.h>
-#include <sound/SoundCommand.h>
+#include <sound/SoundSystem.h>
 
 #include <cstdint>
 #include <format>
@@ -406,7 +406,9 @@ TEST(LuaBindings, entityLight) {
 
 TEST(LuaBindings, entityParticles) {
 	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
 	auto scn = mkShared<scene::Scene>();
+	scn->setEngineContext(&context);
 	auto fire = scn->createEntity("Fire");
 	fire.addComponent<scene::component::ParticleEmitter>().playOnStart = false;
 	fire.addComponent<scene::component::Trail>();
@@ -977,9 +979,10 @@ TEST(LuaBindings, soundBindingsWithoutSoundSystem) {
 
 TEST(LuaBindings, soundMixerBindings) {
 	core::Log::init(core::Log::Level::Off);
-	sound::SoundCommand::create(sound::SoundAPI::Type::Null);
-	sound::SoundCommand::init();
+	app::EngineContext context;
+	context.getSound().init();
 	auto scn = mkShared<scene::Scene>();
+	scn->setEngineContext(&context);
 	const std::string script = "music = 0\n"
 							   "sfx_muted = false\n"
 							   "known = true\n"
@@ -1004,9 +1007,8 @@ TEST(LuaBindings, soundMixerBindings) {
 	EXPECT_TRUE(inst.getPropertyBool("sfx_muted").value_or(false));
 	EXPECT_FALSE(inst.getPropertyBool("known").value_or(true));
 	EXPECT_EQ(inst.getPropertyString("state").value_or("x"), "");
-	ASSERT_NE(sound::SoundCommand::getMixer(), nullptr);
-	EXPECT_FLOAT_EQ(sound::SoundCommand::getMixer()->getBusGain(sound::Bus::SFX), 0.f);
-	sound::SoundCommand::invalidate();
+	ASSERT_NE(context.getSound().getMixer(), nullptr);
+	EXPECT_FLOAT_EQ(context.getSound().getMixer()->getBusGain(sound::Bus::SFX), 0.f);
 	core::Log::invalidate();
 }
 

@@ -16,6 +16,8 @@
 #include <string>
 
 namespace owl::renderer {
+class Renderer;
+
 /**
  * @brief
  *  `RenderLayer` adapter for the `RendererRaycast` static facade.
@@ -81,20 +83,20 @@ public:
 	 *  Handle the begin frame event.
 	 * @param[in] iCamera The camera providing the view/projection used for rendering.
 	 */
-	void onBeginFrame(const Camera& iCamera) override;
+	void onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) override;
 
 	/**
 	 * @brief
 	 *  Handle the render event: cast the walls of the tilemaps routed to this layer.
 	 * @param[in,out] ioScene The scene being rendered (entities are queried in-place).
 	 */
-	void onRender(scene::Scene& ioScene) override;
+	void onRender(Renderer& ioRenderer, scene::Scene& ioScene) override;
 
 	/**
 	 * @brief
 	 *  Handle the end frame event.
 	 */
-	void onEndFrame() override;
+	void onEndFrame(Renderer& ioRenderer) override;
 
 	/**
 	 * @brief
@@ -165,8 +167,9 @@ private:
 	 *  texture / UV-rect fields on `m_config` so the renderer can sample them.
 	 *  Safe to call every frame — only does work when the path is non-empty and
 	 *  the cached tileset is still null.
+	 * @param[in,out] ioRenderer The engine renderer loading the tileset textures.
 	 */
-	void resolveBackdropTilesets();
+	void resolveBackdropTilesets(Renderer& ioRenderer);
 };
 
 }// namespace owl::renderer

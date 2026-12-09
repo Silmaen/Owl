@@ -11,6 +11,10 @@
 #include "core/Timestep.h"
 #include "math/Transform.h"
 
+namespace owl::input {
+class Input;
+}// namespace owl::input
+
 namespace owl::renderer {
 /**
  * @brief
@@ -44,8 +48,9 @@ public:
 	 * WASD moves in the facing plane, Space/E rises and Left-Shift/Q descends,
 	 * and the arrow keys look around. Movement is frame-rate independent.
 	 * @param[in] iTimeStep Elapsed time for this frame.
+	 * @param[in] iInput The input the camera reads.
 	 */
-	void onUpdate(const core::Timestep& iTimeStep);
+	void onUpdate(const core::Timestep& iTimeStep, const input::Input& iInput);
 
 	/**
 	 * @brief

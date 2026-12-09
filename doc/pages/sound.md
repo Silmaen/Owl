@@ -20,30 +20,33 @@ The same backend abstraction as the renderer and input modules ([Architecture](a
 
 ```mermaid
 flowchart TD
-    Lua["Lua sound.play()"] --> SC[SoundCommand]
-    Scene["Scene runtime<br/>playOnStart, owl.sound"] --> SC
-    SH[SoundHelper] --> SC
+    Lua["Lua sound.play()"] --> SS[SoundSystem]
+    Scene["Scene runtime<br/>playOnStart, owl.sound"] --> SS
+    SH[SoundHelper] --> SS
     Lua --> SL[SoundLibrary]
     Scene --> SL
     SH --> SL
-    SY[SoundSystem] -->|owns| SL
+    SS -->|owns| SL
     SL --> SD[SoundData]
-    SC --> MX[Mixer]
+    SS --> MX[Mixer]
     MX --> API{SoundAPI}
     API -->|OpenAL| OAL[OpenAL Backend]
     API -->|Null| NUL[Null Backend]
 ```
 
-| Class          | Role                                                     |
-|----------------|----------------------------------------------------------|
-| `SoundSystem`  | Lifecycle (init / shutdown / reset), owns `SoundLibrary` |
-| `SoundCommand` | Static facade: plays through the `Mixer` of the backend  |
-| `Mixer`        | Buses, fades, music track, environment of the listener   |
-| `SoundAPI`     | Abstract interface implemented by each backend           |
-| `SoundData`    | Loaded audio buffer (PCM data in OpenAL buffer object)   |
-| `SoundHandle`  | Opaque `uint64_t` handle to an active playback source    |
-| `PlayParams`   | Parameters struct: volume, pitch, loop, spatial, etc.    |
-| `SoundHelper`  | Gameplay convenience: play/stop an entity's sound        |
+| Class         | Role                                                                                         |
+|---------------|----------------------------------------------------------------------------------------------|
+| `SoundSystem` | Owned by `app::EngineContext`: back-end, `Mixer`, `SoundLibrary`, cue cache, playback        |
+| `Mixer`       | Buses, fades, music track, environment of the listener                                       |
+| `SoundAPI`    | Abstract interface implemented by each backend                                               |
+| `SoundData`   | Loaded audio buffer (PCM data in OpenAL buffer object)                                       |
+| `SoundHandle` | Opaque `uint64_t` handle to an active playback source                                        |
+| `PlayParams`  | Parameters struct: volume, pitch, loop, spatial, etc.                                        |
+| `SoundHelper` | Gameplay convenience: play/stop an entity's sound (through the sound system of its scene)    |
+
+The sound system is not a global: `EngineContext::getSound()` gives it (`setSound` replaces it, null restores a Null
+one), `Scene::getSound()` gives the one of a scene (null without a context), and the editor and the runner reach it with
+`nest::appSound()`.
 
 ## Adding Sounds to a Scene
 
@@ -208,14 +211,14 @@ owl::sound::SoundHelper::stopEntitySound(entity);
 ```
 
 It reads the entity's `SoundSource` and plays it through `SoundHelper::playAsset`, which loads the data into the
-`SoundLibrary` (a cue picks its take first) and calls `SoundCommand::play()`. For more control, use `SoundCommand`
-directly:
+`SoundLibrary` (a cue picks its take first) and calls `SoundSystem::play()`. For more control, call the
+`SoundSystem` of the engine context directly:
 
 ```c++
-#include <sound/SoundCommand.h>
 #include <sound/SoundSystem.h>
 
-auto& library = owl::sound::SoundSystem::getSoundLibrary();
+auto& sound = context.getSound(); // app::EngineContext
+auto& library = sound.getSoundLibrary();
 auto data = library.get("sounds/explosion.wav");
 
 owl::sound::PlayParams params;
@@ -223,14 +226,14 @@ params.volume = 0.8f;
 params.spatial = true;
 params.position = {10.0f, 5.0f, 0.0f};
 
-auto handle = owl::sound::SoundCommand::play(data, params);
+auto handle = sound.play(data, params);
 
 // Later: adjust properties
-owl::sound::SoundCommand::setVolume(handle, 0.5f);
-owl::sound::SoundCommand::setPitch(handle, 1.2f);
+sound.setVolume(handle, 0.5f);
+sound.setPitch(handle, 1.2f);
 
 // Stop when done
-owl::sound::SoundCommand::stop(handle);
+sound.stop(handle);
 ```
 
 ## Waveform
@@ -244,7 +247,7 @@ returns an empty vector, with a warning, when the file cannot be read or the aud
 ```mermaid
 sequenceDiagram
     participant S as Scene
-    participant C as SoundCommand
+    participant C as SoundSystem
     S->>C: onStartRuntime: listener pose from the primary SoundListener
     S->>C: play() every SoundSource with playOnStart (sound loaded on first use)
     S->>C: the scene mix to the mixer, adaptive musics started

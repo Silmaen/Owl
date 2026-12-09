@@ -11,6 +11,7 @@
 #include "EngineSystems.h"
 #include "math/elementaryFunctions.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/ai/Steering.h"
 #include "scene/component/components.h"
@@ -134,10 +135,12 @@ public:
 
 	void gather() {
 		std::vector<std::tuple<uint64_t, entt::entity>> sorted;
-		for (const auto handle: m_scene.registry.view<SteeringAgent, component::Transform, component::ID>()) {
-			if (!m_scene.registry.get<SteeringAgent>(handle).enabled || isSimulationDemoted(m_scene, handle))
+		for (const auto handle: m_scene.view<SteeringAgent, component::Transform, component::ID>()) {
+			if (!scene::RegistryAccess::get(m_scene).get<SteeringAgent>(handle).enabled ||
+				isSimulationDemoted(m_scene, handle))
 				continue;
-			sorted.emplace_back(static_cast<uint64_t>(m_scene.registry.get<component::ID>(handle).id), handle);
+			sorted.emplace_back(
+					static_cast<uint64_t>(scene::RegistryAccess::get(m_scene).get<component::ID>(handle).id), handle);
 		}
 		std::ranges::sort(sorted);
 		m_movers.reserve(sorted.size());
@@ -157,8 +160,7 @@ public:
 		m_grid.reserve(m_movers.size());
 		for (uint32_t index = 0; index < m_movers.size(); ++index) m_grid.emplace_back(m_movers[index].cell, index);
 		std::ranges::sort(m_grid);
-		for (const auto view = m_scene.registry.view<component::NavObstacle, component::Transform>();
-			 const auto handle: view) {
+		for (const auto view = m_scene.view<component::NavObstacle, component::Transform>(); const auto handle: view) {
 			const Entity entity{handle, &m_scene};
 			const auto& obstacle = view.get<component::NavObstacle>(handle);
 			m_obstacles.push_back({.position = getWorldPosition(m_scene, entity),
@@ -312,7 +314,7 @@ void tickSteeringAgents(Scene& ioScene, const SystemContext& iContext) {
 	const float seconds = iContext.timeStep.getSeconds();
 	if (seconds <= 0.f)
 		return;
-	const auto view = ioScene.registry.view<SteeringAgent>();
+	const auto view = ioScene.view<SteeringAgent>();
 	if (view.begin() == view.end())
 		return;
 	Steering steering{ioScene, seconds};

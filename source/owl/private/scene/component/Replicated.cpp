@@ -20,19 +20,19 @@ namespace owl::scene::component {
 
 void Replicated::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Replicated
-	out << YAML::Key << "authority" << YAML::Value << std::string(magic_enum::enum_name(authority));
-	out << YAML::Key << "owner" << YAML::Value << owner;
-	out << YAML::Key << "transform" << YAML::Value << transform;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Replicated
+	out << core::yaml::Key << "authority" << core::yaml::Value << std::string(magic_enum::enum_name(authority));
+	out << core::yaml::Key << "owner" << core::yaml::Value << owner;
+	out << core::yaml::Key << "transform" << core::yaml::Value << transform;
 	if (!components.empty())
-		out << YAML::Key << "components" << YAML::Value << YAML::Flow << components;
-	out << YAML::Key << "interpolate" << YAML::Value << interpolate;
-	out << YAML::Key << "predict" << YAML::Value << predict;
-	out << YAML::Key << "relevance" << YAML::Value << relevance;
-	out << YAML::Key << "priority" << YAML::Value << priority;
-	out << YAML::Key << "hitRadius" << YAML::Value << hitRadius;
-	out << YAML::EndMap;// Replicated
+		out << core::yaml::Key << "components" << core::yaml::Value << core::yaml::Flow << components;
+	out << core::yaml::Key << "interpolate" << core::yaml::Value << interpolate;
+	out << core::yaml::Key << "predict" << core::yaml::Value << predict;
+	out << core::yaml::Key << "relevance" << core::yaml::Value << relevance;
+	out << core::yaml::Key << "priority" << core::yaml::Value << priority;
+	out << core::yaml::Key << "hitRadius" << core::yaml::Value << hitRadius;
+	out << core::yaml::EndMap;// Replicated
 }
 
 void Replicated::deserialize(const core::Serializer& iNode) {

@@ -139,8 +139,9 @@ audio backend; SDL GPU is not an RHI backend.
 
 ### Input frames {#input-frames-in1}
 
-`input::Input::readState()` merges the device back-end (GLFW, or Null without device) with the injected input; the
-wheel comes from the `MouseScrolledEvent`s the application adds between two `Input::beginFrame()` calls. Each running
+`input::Input` is an instance (Null by default, `Input(windowType, nativeWindow)`) owned by `app::EngineContext`,
+reached by `getInput()`; the camera controllers take a `const input::Input&`. `Input::readState()` merges the device
+back-end (GLFW, or Null without device) with the injected input; the wheel comes from the `MouseScrolledEvent`s the application adds between two `Input::beginFrame()` calls. Each running
 scene samples it once per frame (`Scene::onUpdateRuntime`) and builds one state per simulation tick through an
 `input::InputSampler`:
 
@@ -160,7 +161,7 @@ flowchart LR
   gives a press edge then a release edge at the next tick. A key released and pressed again between two ticks reads
   as held throughout.
 - `onStartRuntime()` starts both frames from the held state: a key held when the scene starts gives no edge.
-- `input.is_key_pressed` and `Input::isKeyPressed` stay live polls (device or injection).
+- `input.is_key_pressed` and `Input::isKeyPressed()` stay live polls (device or injection).
 
 ### Gamepads {#gamepads-in2}
 

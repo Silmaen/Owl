@@ -9,6 +9,7 @@
 #include "AssetThumbnails.h"
 
 #include "../document/viewer/MeshPreview.h"
+#include "AppContext.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
@@ -18,7 +19,7 @@
 #include <gui/UiLayer.h>
 #include <math/trigonometry.h>
 #include <renderer/MaterialLibrary.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <scene/Entity.h>
 #include <scene/PrefabSerializer.h>
 #include <scene/SceneSerializer.h>
@@ -56,7 +57,7 @@ auto frameEverything(const shared<scene::Scene>& iScene) -> renderer::CameraEdit
 	math::vec2 low{std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
 	math::vec2 high{std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
 	bool any = false;
-	for (const auto entity: iScene->registry.view<scene::component::Transform>()) {
+	for (const auto entity: iScene->view<scene::component::Transform>()) {
 		const math::Transform world = iScene->getWorldTransform(scene::Entity{entity, iScene.get()});
 		const float halfX = std::abs(world.scale().x()) * 0.5f;
 		const float halfY = std::abs(world.scale().y()) * 0.5f;
@@ -236,7 +237,7 @@ void AssetThumbnails::readPreview(const Kind iKind, const std::filesystem::path&
 		case Kind::Image:
 			if (m_readBudget > 0) {
 				--m_readBudget;
-				ioEntry.preview = Preview{.texture = renderer::gpu::Texture2D::create(iPath),
+				ioEntry.preview = Preview{.texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), iPath),
 										  .framebuffer = {},
 										  .waveform = {},
 										  .mesh = {}};
@@ -257,7 +258,7 @@ void AssetThumbnails::readPreview(const Kind iKind, const std::filesystem::path&
 			if (m_readBudget > 0) {
 				--m_readBudget;
 				scene::Tileset tileset;
-				ioEntry.failed = !tileset.loadFromFile(iPath) || !tileset.texture;
+				ioEntry.failed = !tileset.loadFromFile(appRenderer(), iPath) || !tileset.texture;
 				if (!ioEntry.failed)
 					ioEntry.preview =
 							Preview{.texture = tileset.texture, .framebuffer = {}, .waveform = {}, .mesh = {}};
@@ -290,13 +291,13 @@ auto AssetThumbnails::takeFramebuffer() -> shared<renderer::gpu::Framebuffer> {
 		using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
 		// Same attachments as the viewport: the 2D pipelines are built for them.
 		m_framebuffers.push_back(renderer::gpu::Framebuffer::create(
-				{.size = {renderSize, renderSize},
-				 .attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
-								 {.format = Format::RedInteger, .tiling = Tiling::Optimal},
-								 {.format = Format::Depth32F, .tiling = Tiling::Optimal}},
-				 .samples = 1,
-				 .swapChainTarget = false,
-				 .debugName = "thumbnail"}));
+				appRenderer().getDevice(), {.size = {renderSize, renderSize},
+											.attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
+															{.format = Format::RedInteger, .tiling = Tiling::Optimal},
+															{.format = Format::Depth32F, .tiling = Tiling::Optimal}},
+											.samples = 1,
+											.swapChainTarget = false,
+											.debugName = "thumbnail"}));
 		return m_framebuffers.back();
 	}
 	// Reuse the framebuffer of the oldest render; its file goes back to "not made".
@@ -360,7 +361,7 @@ auto AssetThumbnails::startJob() -> bool {
 			}
 			m_job = Job{.path = path,
 						.scene = {},
-						.mesh = mkShared<renderer::MeshResource>(path, loadedMesh),
+						.mesh = mkShared<renderer::MeshResource>(appRenderer(), path, loadedMesh),
 						.material = {},
 						.camera = {},
 						.framebuffer = takeFramebuffer(),
@@ -414,8 +415,8 @@ void AssetThumbnails::onUpdate() {
 		return;
 	}
 	job.framebuffer->bind();
-	renderer::gpu::RenderCommand::setClearColor({0.07f, 0.075f, 0.09f, 1.f});
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor({0.07f, 0.075f, 0.09f, 1.f});
+	appRenderer().getDevice().clear();
 	job.framebuffer->clearAttachment(1, -1);
 	job.scene->onViewportResize({renderSize, renderSize});
 	if (job.camera.has_value())

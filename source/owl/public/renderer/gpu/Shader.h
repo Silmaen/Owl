@@ -18,6 +18,7 @@
 #include <vector>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 /**
  * @brief
  *  Types of Shader.
@@ -89,29 +90,32 @@ public:
 	/**
 	 * @brief
 	 *  Create a new shader.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iShaderName Shader's name.
 	 * @return Pointer to the shader.
 	 */
-	static auto create(const Specification& iShaderName) -> shared<Shader>;
+	static auto create(const RenderDevice& iDevice, const Specification& iShaderName) -> shared<Shader>;
 
 	/**
 	 * @brief
 	 *  Create a new shader.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iFile Source of the shader.
 	 * @return Pointer to the shader.
 	 */
-	static auto create(const std::filesystem::path& iFile) -> shared<Shader>;
+	static auto create(const RenderDevice& iDevice, const std::filesystem::path& iFile) -> shared<Shader>;
 
 	/**
 	 * @brief
 	 *  Create a shader from a Slang source held in memory (a generated shader); its `#include`s are already expanded.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iShaderName Shader's name, unique to the source.
 	 * @param[in] iRenderer Name of the shader's related renderer.
 	 * @param[in] iSlangSource The Slang source.
 	 * @return Pointer to the shader, null when the backend cannot create it.
 	 */
-	static auto createFromSource(const std::string& iShaderName, const std::string& iRenderer,
-								 const std::string& iSlangSource) -> shared<Shader>;
+	static auto createFromSource(const RenderDevice& iDevice, const std::string& iShaderName,
+								 const std::string& iRenderer, const std::string& iSlangSource) -> shared<Shader>;
 
 	/**
 	 * @brief

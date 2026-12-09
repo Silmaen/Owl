@@ -14,6 +14,10 @@
 
 #include <cstdint>
 
+namespace owl::renderer {
+class Renderer2D;
+}// namespace owl::renderer
+
 namespace owl::renderer::utils {
 
 /**
@@ -33,10 +37,11 @@ struct Lighting2DState {
 
 /**
  * @brief
- *  The current 2D lighting of `Renderer2D`.
+ *  The current 2D lighting of a `Renderer2D`.
+ * @param[in] iRenderer The 2D renderer.
  * @return The buffers and the parameters, lighting off when `Renderer2D` is not initialised; valid until the next
  *  `Renderer2D::shutdown`.
  */
-[[nodiscard]] auto getLighting2DState() -> const Lighting2DState&;
+[[nodiscard]] auto getLighting2DState(const Renderer2D& iRenderer) -> const Lighting2DState&;
 
 }// namespace owl::renderer::utils

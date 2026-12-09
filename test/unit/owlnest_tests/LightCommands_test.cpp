@@ -116,7 +116,7 @@ TEST_F(LightCommandTest, NameAndParentAreHonoured) {
 TEST_F(LightCommandTest, AnUnknownTypeIsRefused) {
 	const auto result = run("entity.create_light", {{"type", std::string{"Laser"}}});
 	ASSERT_FALSE(result);
-	EXPECT_EQ(m_scene->registry.view<scene::component::Tag>().size(), 0u);
+	EXPECT_EQ(m_scene->view<scene::component::Tag>().size(), 0u);
 }
 
 TEST_F(LightCommandTest, EachTwoDimensionalTypeCreatesALight2DEntityAndUndoes) {
@@ -178,5 +178,5 @@ TEST_F(LightCommandTest, CapturingTheProbesIsNotAnUndoEntry) {
 	ASSERT_TRUE(result) << result.error().message;
 	EXPECT_EQ(std::get<std::string>(result->data.at("count")), "1");
 	ASSERT_TRUE(run("edit.undo", {}));
-	EXPECT_TRUE(m_scene->registry.view<scene::component::ReflectionProbe>().empty());
+	EXPECT_TRUE(m_scene->view<scene::component::ReflectionProbe>().empty());
 }

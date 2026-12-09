@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
 
 #include "renderer/RenderLayerFactory.h"
@@ -61,41 +62,42 @@ auto Renderer2DLayer::buildPixelOrtho() const -> CameraOrtho {
 	return CameraOrtho{0.f, vw * m_referenceHeight / vh, 0.f, m_referenceHeight};
 }
 
-void Renderer2DLayer::onBeginFrame(const Camera& iCamera) {
-	Renderer2D::resetStats();
+void Renderer2DLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) {
+	ioRenderer.get2D().resetStats();
 	if (m_space == Space::Screen) {
 		const auto ortho = buildPixelOrtho();
-		Renderer2D::beginScene(ortho);
+		ioRenderer.get2D().beginScene(ortho);
 	} else {
-		Renderer2D::beginScene(iCamera);
-		Renderer2D::setDepthTest(m_depthTest);
+		ioRenderer.get2D().beginScene(iCamera);
+		ioRenderer.get2D().setDepthTest(m_depthTest);
 	}
 	m_cameraWorld = math::inverse(iCamera.getView());
 }
 
-void Renderer2DLayer::onRender(scene::Scene& ioScene) {
+void Renderer2DLayer::onRender(Renderer& ioRenderer, scene::Scene& ioScene) {
 	OWL_PROFILE_FUNCTION()
 
-	utils::forEachLayerTilemap(
-			ioScene,
-			[](const scene::TilemapAsset& iAsset, const math::Transform& iTransform, const int iEntityId) -> void {
-				RendererTilemap::drawTilemap(iAsset, iTransform, iEntityId);
-			});
+	utils::forEachLayerTilemap(ioScene,
+							   [&ioRenderer](const scene::TilemapAsset& iAsset, const math::Transform& iTransform,
+											 const int iEntityId) -> void {
+								   ioRenderer.getTilemap().drawTilemap(iAsset, iTransform, iEntityId);
+							   });
 }
 
-void Renderer2DLayer::onEndFrame() { Renderer2D::endScene(); }
+void Renderer2DLayer::onEndFrame(Renderer& ioRenderer) { ioRenderer.get2D().endScene(); }
 
 void Renderer2DLayer::applyConfig(const std::string& iConfig) {
-	const auto config = parseYamlText(iConfig);
-	if (!config || !config.IsMap())
+	const auto document = parseYamlText(iConfig);
+	const auto config = document->getRoot();
+	if (!config.isMap())
 		return;
-	if (const auto v = config["Space"]; v && v.IsScalar())
+	if (const auto v = config["Space"]; v && v.isScalar())
 		m_space = parseSpace(v.as<std::string>());
-	if (const auto v = config["ReferenceHeight"]; v && v.IsScalar())
+	if (const auto v = config["ReferenceHeight"]; v && v.isScalar())
 		m_referenceHeight = std::max(0.f, v.as<float>(0.f));
-	if (const auto v = config["Billboard"]; v && v.IsScalar())
+	if (const auto v = config["Billboard"]; v && v.isScalar())
 		m_billboard = parseBillboard(v.as<std::string>());
-	if (const auto v = config["DepthTest"]; v && v.IsScalar())
+	if (const auto v = config["DepthTest"]; v && v.isScalar())
 		m_depthTest = v.as<bool>(false);
 }
 

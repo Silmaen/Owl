@@ -17,6 +17,8 @@
 #include "../commands/HierarchyCommands.h"
 #include "../commands/PrefabCommands.h"
 #include "../document/Document.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <data/assets/pack/ExtensionRegistry.h>
@@ -616,7 +618,7 @@ void SceneHierarchy::renderUnroutedEntities(const std::vector<scene::Entity>& iU
 }
 
 void SceneHierarchy::renderRootEntities() {
-	const auto& stack = renderer::Renderer::getRenderStack();
+	const auto& stack = appRenderer().getRenderStack();
 	const auto& layers = stack.getLayers();
 	const auto roots = m_context->getRootEntities();
 	// 0 or 1 layer → flat list, no extra nesting.
@@ -791,8 +793,11 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 	if (isPrefabRoot(iEntity)) {
 		const auto prefabFullPath = resolvePrefabPath(iEntity.getComponent<PrefabLink>());
 		const bool prefabExists = !prefabFullPath.empty();
-		if (gui::widgets::menuItem(
-					{.glyph = gui::icon::refreshCw, .label = "Update from Prefab", .enabled = prefabExists})) {
+		const bool outdated =
+				prefabExists && scene::PrefabSerializer::isOutdated(prefabFullPath, iEntity.getComponent<PrefabLink>());
+		if (gui::widgets::menuItem({.glyph = gui::icon::refreshCw,
+									.label = outdated ? "Update from Prefab (changed)" : "Update from Prefab",
+									.enabled = prefabExists})) {
 			auto before = SubtreeSnapshot::capture(iEntity, *m_context);
 			if (scene::PrefabSerializer::applyToInstance(prefabFullPath, iEntity, *m_context) &&
 				mp_undoManager != nullptr)
@@ -875,7 +880,7 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 	}
 	if (auto* scene = iEntity.getScene(); scene != nullptr && ImGui::BeginMenu("Attach to Socket")) {
 		bool any = false;
-		for (const auto handle: scene->registry.view<scene::component::Tag>()) {
+		for (const auto handle: scene->view<scene::component::Tag>()) {
 			const scene::Entity owner{handle, scene};
 			if (owner == iEntity)
 				continue;
@@ -989,7 +994,7 @@ template<>
 constexpr bool isUiOnlyComponent<scene::component::UiList> = true;
 
 auto layerTypeKeyForEntity(const scene::Entity& iEntity) -> std::string {
-	const auto& stack = renderer::Renderer::getRenderStack();
+	const auto& stack = appRenderer().getRenderStack();
 	if (stack.isEmpty())
 		return {};
 	shared<renderer::RenderLayer> layer;
@@ -1092,10 +1097,14 @@ void drawComponent(scene::Entity& ioEntity, SceneUndoManager* iUndoManager, cons
 	}
 }
 
-template<isNamedComponent... Component>
+template<typename... Component>
 void addComponentsFromTuple(scene::Entity& ioEntity, const commands::CommandTarget& iCommands,
 							const std::string& iLayerTypeKey, const std::tuple<Component...>&) {
-	(..., addComponentPop<Component>(ioEntity, iCommands, iLayerTypeKey));
+	const auto addOne = [&]<typename Comp>() -> void {
+		if constexpr (isNamedComponent<Comp> && scene::component::traitsOf<Comp>().optional)
+			addComponentPop<Comp>(ioEntity, iCommands, iLayerTypeKey);
+	};
+	(..., addOne.template operator()<Component>());
 }
 
 template<isNamedComponent... Component>
@@ -1211,7 +1220,7 @@ void SceneHierarchy::drawComponents(const scene::Entity& iEntity) {
 
 	if (ImGui::BeginPopup("AddComponent")) {
 		const std::string layerTypeKey = layerTypeKeyForEntity(m_selection);
-		addComponentsFromTuple(m_selection, getCommandTarget(), layerTypeKey, OptionalComponents{});
+		addComponentsFromTuple(m_selection, getCommandTarget(), layerTypeKey, scene::component::EngineComponents{});
 		addGameComponentItems(m_selection, getCommandTarget());
 		ImGui::EndPopup();
 	}

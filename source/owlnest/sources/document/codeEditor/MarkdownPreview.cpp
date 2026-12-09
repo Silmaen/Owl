@@ -8,6 +8,7 @@
 
 #include "MarkdownPreview.h"
 
+#include "AppContext.h"
 #include "LanguageDefinitions.h"
 #include "external/imgui_text_edit.h"
 #include "external/lunasvg_wrapper.h"
@@ -187,7 +188,6 @@ void collectCodeBlocks(const std::vector<MdBlock>& iBlocks, size_t& ioCount) {
 	}
 }
 // NOLINTEND(misc-no-recursion)
-
 
 auto placeWord(const bool iFirstOnLine, const float iGap, const float iWordWidth, float& oGapLeft) -> bool {
 	if (iFirstOnLine)
@@ -877,7 +877,7 @@ auto MarkdownPreview::resolveImage(const std::string& iSrc) -> const ImageEntry&
 					const renderer::gpu::Texture::Specification specs{.size = {pixW, pixH},
 																	  .format = renderer::gpu::ImageFormat::Rgba8,
 																	  .generateMips = false};
-					entry.texture = renderer::gpu::Texture2D::create(specs);
+					entry.texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), specs);
 					entry.size = {pixW, pixH};
 					entry.logicalSize = {static_cast<uint32_t>(intrW), static_cast<uint32_t>(intrH)};
 					entry.texture->setData(pixels.data(), static_cast<uint32_t>(pixels.size()));
@@ -889,7 +889,8 @@ auto MarkdownPreview::resolveImage(const std::string& iSrc) -> const ImageEntry&
 			}
 		}
 	} else {
-		entry.texture = renderer::gpu::Texture2D::createFromSerialized("pat:" + full.string());
+		entry.texture =
+				renderer::gpu::Texture2D::createFromSerialized(appRenderer().getDevice(), "pat:" + full.string());
 		if (entry.texture) {
 			entry.size = entry.texture->getSize();
 			entry.flippedY = true;

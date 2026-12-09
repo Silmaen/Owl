@@ -19,7 +19,7 @@ namespace owl::scene::component::utils {
  * @param[in] iKey The key.
  * @param[in] iCurve The curve.
  */
-void emitCurve(YAML::Emitter& ioEmitter, const char* iKey, const math::Curve& iCurve);
+void emitCurve(core::YamlEmitter& ioEmitter, const char* iKey, const math::Curve& iCurve);
 
 /**
  * @brief
@@ -36,7 +36,7 @@ void readCurve(const core::YamlNode& iNode, math::Curve& oCurve);
  * @param[in] iKey The key.
  * @param[in] iGradient The gradient.
  */
-void emitGradient(YAML::Emitter& ioEmitter, const char* iKey, const renderer::ColorGradient& iGradient);
+void emitGradient(core::YamlEmitter& ioEmitter, const char* iKey, const renderer::ColorGradient& iGradient);
 
 /**
  * @brief

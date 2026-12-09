@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "renderer/gpu/RenderAPI.h"
 
 namespace owl::renderer::gpu {
 /**
@@ -50,10 +51,11 @@ public:
 	/**
 	 * @brief
 	 *  Create a Graphics context.
+	 * @param[in] iApi The graphics API of the context.
 	 * @param[in,out] ioWindow The window into render context.
 	 * @return The created context.
 	 */
-	static auto create(void* ioWindow) -> uniq<GraphContext>;
+	static auto create(RenderAPI::Type iApi, void* ioWindow) -> uniq<GraphContext>;
 
 	/**
 	 * @brief

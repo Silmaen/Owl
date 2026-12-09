@@ -11,6 +11,7 @@
 #include "../EditorLayer.h"
 #include "../commands/HudCommands.h"
 #include "../document/SceneDocument.h"
+#include "AppContext.h"
 
 #include <gui/IconFont.h>
 #include <gui/UiLayer.h>
@@ -20,7 +21,7 @@
 #include <gui/widgets/Tooltip.h>
 #include <renderer/CameraOrtho.h>
 #include <renderer/Renderer2D.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <scene/component/Canvas.h>
 #include <scene/component/ID.h>
 
@@ -139,7 +140,7 @@ void HudEditor::ensureFramebuffer() {
 				.samples = 1,
 				.swapChainTarget = false,
 				.debugName = "hud"};
-		m_framebuffer = renderer::gpu::Framebuffer::create(specs);
+		m_framebuffer = renderer::gpu::Framebuffer::create(appRenderer().getDevice(), specs);
 		return;
 	}
 	if (m_framebuffer->getSpecification().size != size)
@@ -157,23 +158,23 @@ void HudEditor::onUpdate(scene::Scene& ioScene) {
 		m_backdropTexture.reset();
 		m_backdropLoaded.clear();
 	} else if (image != m_backdropLoaded) {
-		m_backdropTexture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(image);
+		m_backdropTexture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(appRenderer(), image);
 		m_backdropLoaded = image;
 	}
 	const auto& resolution = m_document.getResolution();
 	m_framebuffer->bind();
-	renderer::gpu::RenderCommand::setClearColor(m_document.getBackdropColor());
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor(m_document.getBackdropColor());
+	appRenderer().getDevice().clear();
 	m_framebuffer->clearAttachment(1, -1);
 	if (m_backdropTexture) {
-		renderer::Renderer2D::beginScene(renderer::CameraOrtho{0.f, static_cast<float>(resolution.x()), 0.f,
+		appRenderer().get2D().beginScene(renderer::CameraOrtho{0.f, static_cast<float>(resolution.x()), 0.f,
 															   static_cast<float>(resolution.y())});
 		math::Transform transform;
 		transform.translation() = {static_cast<float>(resolution.x()) * 0.5f, static_cast<float>(resolution.y()) * 0.5f,
 								   0.f};
 		transform.scale() = {static_cast<float>(resolution.x()), static_cast<float>(resolution.y()), 1.f};
-		renderer::Renderer2D::drawQuad({.transform = transform, .texture = m_backdropTexture, .entityId = -1});
-		renderer::Renderer2D::endScene();
+		appRenderer().get2D().drawQuad({.transform = transform, .texture = m_backdropTexture, .entityId = -1});
+		appRenderer().get2D().endScene();
 	}
 	ioScene.renderHud(resolution, true);
 	m_framebuffer->unbind();
@@ -199,7 +200,7 @@ void HudEditor::syncSelection(SceneDocument& ioDocument) {
 		return;
 	const auto& scene = ioDocument.getEditorScene();
 	const auto editorSelection = mp_parent->getSelectedEntity();
-	const bool valid = editorSelection && scene->registry.valid(static_cast<entt::entity>(editorSelection));
+	const bool valid = editorSelection && scene->isValid(static_cast<entt::entity>(editorSelection));
 	const core::UUID editorId = valid ? editorSelection.getUUID() : core::UUID{0};
 	if (editorId != m_syncedPrimary) {
 		m_syncedPrimary = editorId;
@@ -441,7 +442,7 @@ void HudEditor::renderOverlay(const scene::Scene& iScene) const {
 	}
 	const math::vec2 screen{static_cast<float>(resolution.x()), static_cast<float>(resolution.y())};
 	if (m_showReference) {
-		for (const auto view = iScene.registry.view<scene::component::Canvas>(); const auto canvas: view) {
+		for (const auto view = iScene.view<scene::component::Canvas>(); const auto canvas: view) {
 			const auto& data = view.get<scene::component::Canvas>(canvas);
 			const float scale = data.getScale(screen);
 			dashedRect(draw, m_origin,
@@ -454,7 +455,7 @@ void HudEditor::renderOverlay(const scene::Scene& iScene) const {
 	const auto hovered =
 			m_document.isDragging() ? core::UUID{0} : HudDocument::pickWidget(iScene, toPreview(ImGui::GetMousePos()));
 	for (const auto& node: nodes) {
-		const auto uuid = iScene.registry.get<scene::component::ID>(node.entity).id;
+		const auto uuid = iScene.view<scene::component::ID>().get<scene::component::ID>(node.entity).id;
 		const bool selected = m_document.isSelected(uuid);
 		const bool isHovered = uuid == hovered;
 		if (!selected && !isHovered && !m_showOutlines)

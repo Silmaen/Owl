@@ -84,19 +84,18 @@ TEST(Joystick, SamplerKeepsAShortButtonPress) {
 }
 
 TEST(Joystick, InjectionReplacesTheSlot) {
-	Input::init(window::Type::Null);
+	Input input(window::Type::Null);
 	JoystickState injected;
 	injected.connected = true;
 	injected.setAxis(7, -1.f);
-	Input::injectJoystick(1, injected);
-	Input::injectJoystick(g_JoystickCount, injected);
-	const auto state = Input::readState();
+	input.injectJoystick(1, injected);
+	input.injectJoystick(g_JoystickCount, injected);
+	const auto state = input.readState();
 	EXPECT_TRUE(state.joysticks[1].connected);
 	EXPECT_FLOAT_EQ(state.joysticks[1].axes[7], -1.f);
 	EXPECT_FALSE(state.joysticks[0].connected);
-	Input::resetInjection();
-	EXPECT_FALSE(Input::readState().joysticks[1].connected);
-	Input::invalidate();
+	input.resetInjection();
+	EXPECT_FALSE(input.readState().joysticks[1].connected);
 }
 
 TEST(Joystick, AnActionReadsARawAxisThroughItsResponse) {
@@ -183,16 +182,15 @@ TEST(Joystick, CaptureTakesAButtonAndAnAxisThatMovedFromRest) {
 }
 
 TEST(Rumble, TheRequestIsRecordedAndClampedWhateverTheBackEnd) {
-	Input::init(window::Type::Null);
-	EXPECT_FALSE(Input::getLastRumble().has_value());
-	EXPECT_FALSE(Input::rumble(2, 3.f, -1.f, 250)) << "the Null back-end cannot vibrate";
-	const auto request = Input::getLastRumble();
+	Input input(window::Type::Null);
+	EXPECT_FALSE(input.getLastRumble().has_value());
+	EXPECT_FALSE(input.rumble(2, 3.f, -1.f, 250)) << "the Null back-end cannot vibrate";
+	const auto request = input.getLastRumble();
 	ASSERT_TRUE(request.has_value());
 	EXPECT_EQ(request->pad, 2u);
 	EXPECT_FLOAT_EQ(request->strong, 1.f);
 	EXPECT_FLOAT_EQ(request->weak, 0.f);
 	EXPECT_EQ(request->durationMs, 250u);
-	Input::resetInjection();
-	EXPECT_FALSE(Input::getLastRumble().has_value());
-	Input::invalidate();
+	input.resetInjection();
+	EXPECT_FALSE(input.getLastRumble().has_value());
 }

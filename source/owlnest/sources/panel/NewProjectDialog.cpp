@@ -7,6 +7,8 @@
  */
 
 #include "NewProjectDialog.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <gui/IconFont.h>
 #include <gui/UiLayer.h>
@@ -219,7 +221,7 @@ auto NewProjectDialog::getPreview(const size_t iIndex) -> shared<renderer::gpu::
 		return found->second;
 	shared<renderer::gpu::Texture2D> texture;
 	if (iIndex < m_templates.size() && !m_templates[iIndex].preview.empty())
-		texture = renderer::gpu::Texture2D::create(m_templates[iIndex].preview);
+		texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), m_templates[iIndex].preview);
 	m_previews.emplace(iIndex, texture);
 	return texture;
 }

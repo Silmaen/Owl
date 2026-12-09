@@ -10,7 +10,7 @@
 
 #include "MeshCullingPass.h"
 
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <algorithm>
 
@@ -64,16 +64,19 @@ auto nextLevel(const math::vec2ui& iSize) -> math::vec2ui {
 }
 }// namespace
 
-void MeshCullingPass::init() {
+void MeshCullingPass::init(gpu::RenderDevice& ioDevice) {
+	mp_device = &ioDevice;
 	if (m_ready)
 		return;
 	m_ready = true;
-	if (gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::Null)
+	if (mp_device->getApi() == gpu::RenderAPI::Type::Null)
 		return;
-	m_shader = gpu::ComputeShader::create(g_shaderName, g_renderer);
-	m_params = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(Params)), g_bindingParams, g_renderer);
+	m_shader = gpu::ComputeShader::create(*mp_device, g_shaderName, g_renderer);
+	m_params =
+			gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(Params)), g_bindingParams, g_renderer);
 	// A one-texel pyramid keeps the pyramid binding valid while no occlusion runs.
-	m_pyramid = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(float)), g_bindingPyramid, g_renderer);
+	m_pyramid =
+			gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(float)), g_bindingPyramid, g_renderer);
 	if (m_shader == nullptr || m_params == nullptr || m_pyramid == nullptr) {
 		OWL_CORE_WARN("MeshCullingPass: Compute shader unavailable, the mesh instances are culled on the CPU.")
 		m_shader.reset();
@@ -82,10 +85,10 @@ void MeshCullingPass::init() {
 		return;
 	}
 	m_pyramidCapacity = 1;
-	m_seedShader = gpu::ComputeShader::create("hiz_seed", g_hizRenderer);
-	m_reduceShader = gpu::ComputeShader::create("hiz_reduce", g_hizRenderer);
-	m_pyramidParams =
-			gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(HizParams)), g_hizBindingParams, g_hizRenderer);
+	m_seedShader = gpu::ComputeShader::create(*mp_device, "hiz_seed", g_hizRenderer);
+	m_reduceShader = gpu::ComputeShader::create(*mp_device, "hiz_reduce", g_hizRenderer);
+	m_pyramidParams = gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(HizParams)),
+												 g_hizBindingParams, g_hizRenderer);
 	if (m_seedShader == nullptr || m_reduceShader == nullptr || m_pyramidParams == nullptr) {
 		OWL_CORE_WARN(
 				"MeshCullingPass: Occlusion pyramid shaders unavailable, the mesh instances are culled by frustum.")
@@ -116,20 +119,20 @@ void MeshCullingPass::shutdown() {
 auto MeshCullingPass::reserve(const uint32_t iItemCount, const uint32_t iGroupCount) -> bool {
 	if (iItemCount > m_itemCapacity || !m_visible) {
 		const uint32_t capacity = std::max({iItemCount, m_itemCapacity * 2, g_workgroupSize});
-		m_visible = gpu::StorageBuffer::create(capacity * static_cast<uint32_t>(sizeof(uint32_t)), g_bindingVisible,
-											   g_renderer);
+		m_visible = gpu::StorageBuffer::create(*mp_device, capacity * static_cast<uint32_t>(sizeof(uint32_t)),
+											   g_bindingVisible, g_renderer);
 		if (isGpu())
-			m_items = gpu::StorageBuffer::create(capacity * static_cast<uint32_t>(sizeof(Item)), g_bindingItems,
-												 g_renderer);
+			m_items = gpu::StorageBuffer::create(*mp_device, capacity * static_cast<uint32_t>(sizeof(Item)),
+												 g_bindingItems, g_renderer);
 		m_itemCapacity = capacity;
 	}
 	if (iGroupCount > m_groupCapacity || !m_commands) {
 		const uint32_t capacity = std::max({iGroupCount, m_groupCapacity * 2, 16u});
-		m_commands = gpu::StorageBuffer::create(capacity * static_cast<uint32_t>(sizeof(DrawCommand)),
+		m_commands = gpu::StorageBuffer::create(*mp_device, capacity * static_cast<uint32_t>(sizeof(DrawCommand)),
 												g_bindingCommands, g_renderer);
 		if (isGpu())
-			m_groups = gpu::StorageBuffer::create(capacity * static_cast<uint32_t>(sizeof(Group)), g_bindingGroups,
-												  g_renderer);
+			m_groups = gpu::StorageBuffer::create(*mp_device, capacity * static_cast<uint32_t>(sizeof(Group)),
+												  g_bindingGroups, g_renderer);
 		m_groupCapacity = capacity;
 	}
 	if (!m_visible || !m_commands || (isGpu() && (!m_items || !m_groups))) {
@@ -148,7 +151,7 @@ void MeshCullingPass::cull(const std::span<const Item> iItems, const std::span<c
 	OWL_PROFILE_FUNCTION()
 
 	if (!m_ready)
-		init();
+		init(*mp_device);
 	const auto itemCount = static_cast<uint32_t>(iItems.size());
 	const auto groupCount = static_cast<uint32_t>(iGroups.size());
 	m_cpuCounts.clear();
@@ -194,7 +197,7 @@ void MeshCullingPass::cull(const std::span<const Item> iItems, const std::span<c
 	m_shader->bindStorageBuffer(g_bindingVisible, m_visible);
 	m_shader->bindStorageBuffer(g_bindingPyramid, m_pyramid);
 	m_shader->dispatch((itemCount + g_workgroupSize - 1) / g_workgroupSize, 1, 1);
-	gpu::RenderCommand::storageBufferMemoryBarrier();
+	mp_device->storageBufferMemoryBarrier();
 }
 
 void MeshCullingPass::buildPyramid(const shared<gpu::Texture2D>& iDepth, const math::vec2ui& iSize,
@@ -203,7 +206,7 @@ void MeshCullingPass::buildPyramid(const shared<gpu::Texture2D>& iDepth, const m
 
 	m_pyramidLevels = 0;
 	if (!m_ready)
-		init();
+		init(*mp_device);
 	if (!m_seedShader || !m_reduceShader || !iDepth || iSize.x() == 0 || iSize.y() == 0)
 		return;
 	uint32_t texels = 0;
@@ -215,8 +218,8 @@ void MeshCullingPass::buildPyramid(const shared<gpu::Texture2D>& iDepth, const m
 			break;
 	}
 	if (texels > m_pyramidCapacity) {
-		m_pyramid =
-				gpu::StorageBuffer::create(texels * static_cast<uint32_t>(sizeof(float)), g_bindingPyramid, g_renderer);
+		m_pyramid = gpu::StorageBuffer::create(*mp_device, texels * static_cast<uint32_t>(sizeof(float)),
+											   g_bindingPyramid, g_renderer);
 		m_pyramidCapacity = m_pyramid ? texels : 0;
 		if (!m_pyramid) {
 			OWL_CORE_ERROR_ONCE("MeshCullingPass: Cannot create an occlusion pyramid of {} texels.", texels)
@@ -229,7 +232,7 @@ void MeshCullingPass::buildPyramid(const shared<gpu::Texture2D>& iDepth, const m
 		iShader->bindStorageBuffer(g_hizBindingPyramid, m_pyramid);
 		iShader->dispatch((iParams.dstWidth + g_hizTile - 1) / g_hizTile,
 						  (iParams.dstHeight + g_hizTile - 1) / g_hizTile, 1);
-		gpu::RenderCommand::storageBufferMemoryBarrier();
+		mp_device->storageBufferMemoryBarrier();
 	};
 	m_seedShader->bindTexture(g_hizBindingDepth, iDepth);
 	dispatch(m_seedShader, {.srcWidth = iSize.x(),

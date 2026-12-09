@@ -18,6 +18,8 @@
 #include <string_view>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -90,9 +92,14 @@ OWL_API auto colorDeficiencyFromName(std::string_view iName) -> std::optional<Co
  */
 class OWL_API ColorVision final {
 public:
-	ColorVision() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit ColorVision(Renderer& ioRenderer);
 
-	~ColorVision() = default;
+	~ColorVision();
 
 	/**
 	 * @brief
@@ -124,13 +131,13 @@ public:
 	 * @brief
 	 *  Create the draw and the uniform block.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the draw and the uniform block.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
@@ -139,8 +146,15 @@ public:
 	 * @param[in] iFilter The filter.
 	 * @param[in] iFrameSize Size of the frame in pixels.
 	 */
-	static void draw(const shared<gpu::Texture2D>& iDisplay, const ColorVisionFilter& iFilter,
-					 const math::vec2ui& iFrameSize);
+	void draw(const shared<gpu::Texture2D>& iDisplay, const ColorVisionFilter& iFilter, const math::vec2ui& iFrameSize);
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

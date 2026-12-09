@@ -10,7 +10,7 @@
 #include "gui/widgets/NodeCanvasSerializer.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 
 #include <cstdint>
@@ -28,57 +28,59 @@ namespace {
 constexpr std::array<core::MigrationStep, 0> g_nodeGraphMigrations{};
 constexpr core::DocumentFormat g_nodeGraphFormat{.name = "NodeGraph", .migrations = g_nodeGraphMigrations};
 
-void emitPin(YAML::Emitter& ioOut, const NodePin& iPin) {
-	ioOut << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(iPin.id);
-	ioOut << YAML::Key << "label" << YAML::Value << iPin.label;
-	ioOut << YAML::Key << "typeTag" << YAML::Value << iPin.typeTag;
-	ioOut << YAML::EndMap;
+void emitPin(core::YamlEmitter& ioOut, const NodePin& iPin) {
+	ioOut << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(iPin.id);
+	ioOut << core::yaml::Key << "label" << core::yaml::Value << iPin.label;
+	ioOut << core::yaml::Key << "typeTag" << core::yaml::Value << iPin.typeTag;
+	ioOut << core::yaml::EndMap;
 }
 
-void emitNode(YAML::Emitter& ioOut, const Node& iNode) {
-	ioOut << YAML::BeginMap;
-	ioOut << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(iNode.id);
-	ioOut << YAML::Key << "title" << YAML::Value << iNode.title;
-	ioOut << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << iNode.position.x()
-		  << iNode.position.y() << YAML::EndSeq;
-	ioOut << YAML::Key << "titleColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << iNode.titleColor.x()
-		  << iNode.titleColor.y() << iNode.titleColor.z() << iNode.titleColor.w() << YAML::EndSeq;
-	ioOut << YAML::Key << "inputs" << YAML::Value << YAML::BeginSeq;
+void emitNode(core::YamlEmitter& ioOut, const Node& iNode) {
+	ioOut << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(iNode.id);
+	ioOut << core::yaml::Key << "title" << core::yaml::Value << iNode.title;
+	ioOut << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+		  << iNode.position.x() << iNode.position.y() << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "titleColor" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+		  << iNode.titleColor.x() << iNode.titleColor.y() << iNode.titleColor.z() << iNode.titleColor.w()
+		  << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "inputs" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& pin: iNode.inputs) emitPin(ioOut, pin);
-	ioOut << YAML::EndSeq;
-	ioOut << YAML::Key << "outputs" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "outputs" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& pin: iNode.outputs) emitPin(ioOut, pin);
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 	if (!iNode.customData.empty())
-		ioOut << YAML::Key << "customData" << YAML::Value << YAML::Literal << iNode.customData;
-	ioOut << YAML::EndMap;
+		ioOut << core::yaml::Key << "customData" << core::yaml::Value << core::yaml::Literal << iNode.customData;
+	ioOut << core::yaml::EndMap;
 }
 
-void emitLink(YAML::Emitter& ioOut, const Link& iLink) {
-	ioOut << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << "id" << YAML::Value << static_cast<uint64_t>(iLink.id);
-	ioOut << YAML::Key << "from" << YAML::Value << static_cast<uint64_t>(iLink.fromPin);
-	ioOut << YAML::Key << "to" << YAML::Value << static_cast<uint64_t>(iLink.toPin);
+void emitLink(core::YamlEmitter& ioOut, const Link& iLink) {
+	ioOut << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(iLink.id);
+	ioOut << core::yaml::Key << "from" << core::yaml::Value << static_cast<uint64_t>(iLink.fromPin);
+	ioOut << core::yaml::Key << "to" << core::yaml::Value << static_cast<uint64_t>(iLink.toPin);
 	if (!iLink.waypoints.empty()) {
-		ioOut << YAML::Key << "waypoints" << YAML::Value << YAML::BeginSeq;
-		for (const auto& point: iLink.waypoints) ioOut << YAML::BeginSeq << point.x() << point.y() << YAML::EndSeq;
-		ioOut << YAML::EndSeq;
+		ioOut << core::yaml::Key << "waypoints" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& point: iLink.waypoints)
+			ioOut << core::yaml::BeginSeq << point.x() << point.y() << core::yaml::EndSeq;
+		ioOut << core::yaml::EndSeq;
 	}
 	if (!iLink.color.empty())
-		ioOut << YAML::Key << "color" << YAML::Value << iLink.color;
-	ioOut << YAML::EndMap;
+		ioOut << core::yaml::Key << "color" << core::yaml::Value << iLink.color;
+	ioOut << core::yaml::EndMap;
 }
 
-auto parseWaypoints(const YAML::Node& iLink) -> std::vector<math::vec2f> {
+auto parseWaypoints(const core::YamlNode& iLink) -> std::vector<math::vec2f> {
 	std::vector<math::vec2f> waypoints;
-	for (const auto& point: iLink["waypoints"])
-		if (point.IsSequence() && point.size() == 2)
+	for (const auto point: iLink["waypoints"])
+		if (point.isSequence() && point.size() == 2)
 			waypoints.emplace_back(point[0].as<float>(), point[1].as<float>());
 	return waypoints;
 }
 
-auto parsePin(const YAML::Node& iPin, PinKind iKind) -> std::optional<NodePin> {
+auto parsePin(const core::YamlNode& iPin, PinKind iKind) -> std::optional<NodePin> {
 	if (!iPin["id"])
 		return std::nullopt;
 	NodePin pin;
@@ -89,23 +91,23 @@ auto parsePin(const YAML::Node& iPin, PinKind iKind) -> std::optional<NodePin> {
 	return pin;
 }
 
-auto parseNode(const YAML::Node& iNode) -> std::optional<Node> {
+auto parseNode(const core::YamlNode& iNode) -> std::optional<Node> {
 	if (!iNode["id"])
 		return std::nullopt;
 	Node node;
 	node.id = core::UUID{iNode["id"].as<uint64_t>()};
 	node.title = iNode["title"] ? iNode["title"].as<std::string>() : std::string{};
-	if (const auto pos = iNode["position"]; pos && pos.IsSequence() && pos.size() >= 2)
+	if (const auto pos = iNode["position"]; pos && pos.isSequence() && pos.size() >= 2)
 		node.position = {pos[0].as<float>(), pos[1].as<float>()};
-	if (const auto col = iNode["titleColor"]; col && col.IsSequence() && col.size() >= 4)
+	if (const auto col = iNode["titleColor"]; col && col.isSequence() && col.size() >= 4)
 		node.titleColor = {col[0].as<float>(), col[1].as<float>(), col[2].as<float>(), col[3].as<float>()};
-	if (const auto ins = iNode["inputs"]; ins && ins.IsSequence()) {
-		for (const auto& raw: ins)
+	if (const auto ins = iNode["inputs"]; ins && ins.isSequence()) {
+		for (const auto raw: ins)
 			if (auto pin = parsePin(raw, PinKind::Input))
 				node.inputs.push_back(std::move(*pin));
 	}
-	if (const auto outs = iNode["outputs"]; outs && outs.IsSequence()) {
-		for (const auto& raw: outs)
+	if (const auto outs = iNode["outputs"]; outs && outs.isSequence()) {
+		for (const auto raw: outs)
 			if (auto pin = parsePin(raw, PinKind::Output))
 				node.outputs.push_back(std::move(*pin));
 	}
@@ -114,38 +116,39 @@ auto parseNode(const YAML::Node& iNode) -> std::optional<Node> {
 	return node;
 }
 
-void emitCanvas(YAML::Emitter& ioOut, const NodeCanvas& iCanvas, std::string_view iName) {
-	ioOut << YAML::BeginMap;
-	ioOut << YAML::Key << "NodeGraph" << YAML::Value << std::string{iName};
+void emitCanvas(core::YamlEmitter& ioOut, const NodeCanvas& iCanvas, std::string_view iName) {
+	ioOut << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "NodeGraph" << core::yaml::Value << std::string{iName};
 	core::emitFormatVersion(ioOut, g_nodeGraphFormat);
-	ioOut << YAML::Key << "Nodes" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::Key << "Nodes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& node: iCanvas.nodes()) emitNode(ioOut, node);
-	ioOut << YAML::EndSeq;
-	ioOut << YAML::Key << "Links" << YAML::Value << YAML::BeginSeq;
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "Links" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& link: iCanvas.links()) emitLink(ioOut, link);
-	ioOut << YAML::EndSeq;
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::EndMap;
 }
 
 }// namespace
 
 auto NodeCanvasSerializer::serializeToString(const NodeCanvas& iCanvas, std::string_view iName) -> std::string {
-	YAML::Emitter out;
+	core::YamlEmitter out;
 	emitCanvas(out, iCanvas, iName);
-	return std::string{out.c_str()};
+	return std::string{out.str()};
 }
 
 auto NodeCanvasSerializer::format() -> const core::DocumentFormat& { return g_nodeGraphFormat; }
 
 auto NodeCanvasSerializer::deserializeFromString(NodeCanvas& ioCanvas, std::string_view iYaml) -> bool {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& ex) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& ex) {
 		OWL_CORE_ERROR("NodeCanvasSerializer: YAML parse error: {}.", ex.what())
 		return false;
 	}
-	if (!root || !root.IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap()) {
 		OWL_CORE_ERROR("NodeCanvasSerializer: The top-level YAML is not a map.")
 		return false;
 	}
@@ -155,14 +158,14 @@ auto NodeCanvasSerializer::deserializeFromString(NodeCanvas& ioCanvas, std::stri
 	}
 
 	ioCanvas.clear();
-	if (const auto nodes = root["Nodes"]; nodes && nodes.IsSequence()) {
-		for (const auto& raw: nodes) {
+	if (const auto nodes = root["Nodes"]; nodes && nodes.isSequence()) {
+		for (const auto raw: nodes) {
 			if (auto node = parseNode(raw))
 				ioCanvas.addNode(std::move(*node));
 		}
 	}
-	if (const auto links = root["Links"]; links && links.IsSequence()) {
-		for (const auto& raw: links) {
+	if (const auto links = root["Links"]; links && links.isSequence()) {
+		for (const auto raw: links) {
 			if (!raw["from"] || !raw["to"])
 				continue;
 			const core::UUID fromPin{raw["from"].as<uint64_t>()};
@@ -222,18 +225,19 @@ auto NodeCanvasSerializer::serializeSubset(const NodeCanvas& iCanvas, std::span<
 }
 
 auto NodeCanvasSerializer::pasteSubset(NodeCanvas& ioCanvas, std::string_view iYaml) -> std::vector<core::UUID> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception&) { return {}; }
-	if (!root || !root.IsMap())
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError&) { return {}; }
+	const auto root = rootDocument->getRoot();
+	if (!root || !root.isMap())
 		return {};
 
 	std::unordered_map<uint64_t, core::UUID> pinIdMap;
 	std::vector<core::UUID> createdNodeIds;
 
-	if (const auto nodes = root["Nodes"]; nodes && nodes.IsSequence()) {
-		for (const auto& raw: nodes) {
+	if (const auto nodes = root["Nodes"]; nodes && nodes.isSequence()) {
+		for (const auto raw: nodes) {
 			auto parsed = parseNode(raw);
 			if (!parsed)
 				continue;
@@ -254,8 +258,8 @@ auto NodeCanvasSerializer::pasteSubset(NodeCanvas& ioCanvas, std::string_view iY
 		}
 	}
 
-	if (const auto links = root["Links"]; links && links.IsSequence()) {
-		for (const auto& raw: links) {
+	if (const auto links = root["Links"]; links && links.isSequence()) {
+		for (const auto raw: links) {
 			if (!raw["from"] || !raw["to"])
 				continue;
 			const auto oldFrom = raw["from"].as<uint64_t>();

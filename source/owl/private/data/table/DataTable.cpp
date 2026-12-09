@@ -10,7 +10,7 @@
 #include "data/table/DataTable.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "platform/AtomicFile.h"
@@ -69,7 +69,7 @@ auto parseBool(const std::string_view iText) -> std::optional<bool> {
 	return std::nullopt;
 }
 
-auto emitCell(YAML::Emitter& ioOut, const CellValue& iValue, const Column& iColumn) -> void {
+auto emitCell(core::YamlEmitter& ioOut, const CellValue& iValue, const Column& iColumn) -> void {
 	if (const auto* integer = std::get_if<int64_t>(&iValue); integer != nullptr)
 		ioOut << *integer;
 	else if (const auto* number = std::get_if<double>(&iValue); number != nullptr)
@@ -82,8 +82,8 @@ auto emitCell(YAML::Emitter& ioOut, const CellValue& iValue, const Column& iColu
 		ioOut << std::get<std::string>(iValue);
 }
 
-auto readCell(const YAML::Node& iNode, const Column& iColumn) -> CellValue {
-	if (!iNode || !iNode.IsScalar())
+auto readCell(const core::YamlNode& iNode, const Column& iColumn) -> CellValue {
+	if (!iNode || !iNode.isScalar())
 		return getDefaultValue(iColumn);
 	const auto text = iNode.as<std::string>();
 	if (iColumn.type == ColumnType::Asset)
@@ -91,7 +91,7 @@ auto readCell(const YAML::Node& iNode, const Column& iColumn) -> CellValue {
 	return parseValue(text, iColumn).value_or(getDefaultValue(iColumn));
 }
 
-auto readColumn(const YAML::Node& iNode) -> Column {
+auto readColumn(const core::YamlNode& iNode) -> Column {
 	Column column{.name = iNode["name"].as<std::string>(""),
 				  .type = ColumnType::Text,
 				  .choices = {},
@@ -99,7 +99,7 @@ auto readColumn(const YAML::Node& iNode) -> Column {
 	if (const auto parsed = magic_enum::enum_cast<ColumnType>(iNode["type"].as<std::string>("Text"));
 		parsed.has_value())
 		column.type = *parsed;
-	for (const auto& choice: iNode["choices"]) column.choices.push_back(choice.as<std::string>());
+	for (const auto choice: iNode["choices"]) column.choices.push_back(choice.as<std::string>());
 	return column;
 }
 
@@ -211,49 +211,50 @@ auto DataTable::isTable(const std::filesystem::path& iPath) -> bool { return iPa
 auto DataTable::format() -> const core::DocumentFormat& { return g_dataTableFormat; }
 
 auto DataTable::serializeToString() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "DataTable" << YAML::Value << "";
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "DataTable" << core::yaml::Value << "";
 	core::emitFormatVersion(out, g_dataTableFormat);
-	out << YAML::Key << "columns" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "columns" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& column: columns) {
-		out << YAML::Flow << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << column.name;
-		out << YAML::Key << "type" << YAML::Value << std::string{magic_enum::enum_name(column.type)};
+		out << core::yaml::Flow << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << column.name;
+		out << core::yaml::Key << "type" << core::yaml::Value << std::string{magic_enum::enum_name(column.type)};
 		if (column.type == ColumnType::Enum) {
-			out << YAML::Key << "choices" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+			out << core::yaml::Key << "choices" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 			for (const auto& choice: column.choices) out << choice;
-			out << YAML::EndSeq;
+			out << core::yaml::EndSeq;
 		}
 		if (column.type == ColumnType::Reference && !column.table.empty())
-			out << YAML::Key << "table" << YAML::Value << data::assets::toAssetReference(column.table);
-		out << YAML::EndMap;
+			out << core::yaml::Key << "table" << core::yaml::Value << data::assets::toAssetReference(column.table);
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "rows" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "rows" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& row: rows) {
-		out << YAML::BeginMap;
-		out << YAML::Key << std::string{g_keyField} << YAML::Value << row.key;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << std::string{g_keyField} << core::yaml::Value << row.key;
 		for (size_t index = 0; index < columns.size() && index < row.cells.size(); ++index) {
-			out << YAML::Key << columns[index].name << YAML::Value;
+			out << core::yaml::Key << columns[index].name << core::yaml::Value;
 			emitCell(out, row.cells[index], columns[index]);
 		}
-		out << YAML::EndMap;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	return std::string{out.c_str()};
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	return std::string{out.str()};
 }
 
 auto DataTable::deserializeFromString(const std::string_view iYaml) -> std::optional<DataTable> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("DataTable: Failed to parse YAML: {}.", e.what())
 		return std::nullopt;
 	}
-	if (!root || !root.IsMap() || !root["DataTable"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["DataTable"]) {
 		OWL_CORE_WARN("DataTable: Document is not a data table.")
 		return std::nullopt;
 	}
@@ -263,7 +264,7 @@ auto DataTable::deserializeFromString(const std::string_view iYaml) -> std::opti
 	}
 	try {
 		DataTable table;
-		for (const auto& node: root["columns"]) {
+		for (const auto node: root["columns"]) {
 			auto column = readColumn(node);
 			if (!isUsableName(column.name) || table.findColumn(column.name)) {
 				OWL_CORE_WARN("DataTable: Column '{}' skipped (empty, reserved or twice).", column.name)
@@ -271,7 +272,7 @@ auto DataTable::deserializeFromString(const std::string_view iYaml) -> std::opti
 			}
 			table.columns.push_back(std::move(column));
 		}
-		for (const auto& node: root["rows"]) {
+		for (const auto node: root["rows"]) {
 			Row row{.key = node[std::string{g_keyField}].as<std::string>(""), .cells = {}};
 			if (row.key.empty() || table.findRow(row.key)) {
 				OWL_CORE_WARN("DataTable: Row '{}' skipped (no key or twice).", row.key)
@@ -281,7 +282,7 @@ auto DataTable::deserializeFromString(const std::string_view iYaml) -> std::opti
 			table.rows.push_back(std::move(row));
 		}
 		return table;
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("DataTable: Invalid value: {}.", e.what())
 		return std::nullopt;
 	}

@@ -29,6 +29,8 @@ class TilemapAsset;
 }// namespace owl::scene
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -366,9 +368,11 @@ class OWL_API RendererIsometric final {
 public:
 	/**
 	 * @brief
-	 *  Default constructor (deleted: static API).
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
 	 */
-	RendererIsometric() = delete;
+	explicit RendererIsometric(Renderer& ioRenderer);
+
 
 	/**
 	 * @brief
@@ -396,11 +400,7 @@ public:
 	 */
 	auto operator=(RendererIsometric&&) -> RendererIsometric& = delete;
 
-	/**
-	 * @brief
-	 *  Destructor (deleted).
-	 */
-	~RendererIsometric() = delete;
+	~RendererIsometric();
 
 	/// Billboards per GPU batch (a full batch is flushed and a new one starts).
 	static constexpr uint32_t maxBillboardsPerBatch = 20000;
@@ -417,19 +417,19 @@ public:
 	 * @brief
 	 *  Create the descriptor block, the buffers and the pipelines.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the GPU resources.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Start a prepare phase: reset the prepare counters and evict the tilemaps unused for a long time.
 	 */
-	static void beginPrepare();
+	void beginPrepare();
 
 	/**
 	 * @brief
@@ -440,34 +440,34 @@ public:
 	 * the presentation.
 	 * @param[in] iAsset The tilemap.
 	 */
-	static void prepareTilemap(const scene::TilemapAsset& iAsset);
+	void prepareTilemap(const scene::TilemapAsset& iAsset);
 
 	/**
 	 * @brief
 	 *  Drop every cached tilemap.
 	 */
-	static void clearCache();
+	void clearCache();
 
 	/**
 	 * @brief
 	 *  Number of tilemaps with GPU chunks.
 	 * @return The count.
 	 */
-	[[nodiscard]] static auto getCachedAssetCount() -> size_t;
+	[[nodiscard]] auto getCachedAssetCount() -> size_t;
 
 	/**
 	 * @brief
 	 *  Start a frame of the layer.
 	 * @param[in] iCamera The isometric camera.
 	 */
-	static void beginScene(const IsometricCamera& iCamera);
+	void beginScene(const IsometricCamera& iCamera);
 
 	/**
 	 * @brief
 	 *  Queue a billboard.
 	 * @param[in] iBillboard The billboard.
 	 */
-	static void drawBillboard(const IsometricBillboard& iBillboard);
+	void drawBillboard(const IsometricBillboard& iBillboard);
 
 	/**
 	 * @brief
@@ -475,7 +475,7 @@ public:
 	 * @param[in] iTexture Texture (white when null).
 	 * @param[in] iSprite The sprite.
 	 */
-	static void drawSprite(const shared<gpu::Texture2D>& iTexture, const IsometricSprite& iSprite);
+	void drawSprite(const shared<gpu::Texture2D>& iTexture, const IsometricSprite& iSprite);
 
 	/**
 	 * @brief
@@ -483,7 +483,7 @@ public:
 	 * @param[in] iTexture Texture (white when null).
 	 * @param[in] iSprites The sprites.
 	 */
-	static void drawSprites(const shared<gpu::Texture2D>& iTexture, std::span<const IsometricSprite> iSprites);
+	void drawSprites(const shared<gpu::Texture2D>& iTexture, std::span<const IsometricSprite> iSprites);
 
 	/**
 	 * @brief
@@ -497,8 +497,8 @@ public:
 	 * @param[in] iColor Tint.
 	 * @param[in] iEntityId Entity id written to the picking attachment.
 	 */
-	static void drawObject(const IsometricObjectSet& iSet, const IsometricObjectDef& iObject, const math::vec3& iOrigin,
-						   const math::vec4& iColor, int iEntityId);
+	void drawObject(const IsometricObjectSet& iSet, const IsometricObjectDef& iObject, const math::vec3& iOrigin,
+					const math::vec4& iColor, int iEntityId);
 
 	/**
 	 * @brief
@@ -510,13 +510,13 @@ public:
 	 * @param[in] iWorldTransform World transform of the entity.
 	 * @param[in] iEntityId Entity id written to the picking attachment.
 	 */
-	static void drawTilemap(const scene::TilemapAsset& iAsset, const math::Transform& iWorldTransform, int iEntityId);
+	void drawTilemap(const scene::TilemapAsset& iAsset, const math::Transform& iWorldTransform, int iEntityId);
 
 	/**
 	 * @brief
 	 *  Draw the queued billboards: the opaque pass, then the sorted translucent pass.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
@@ -555,20 +555,28 @@ public:
 	 *  Get the counters since the last `resetStats`.
 	 * @return The counters.
 	 */
-	[[nodiscard]] static auto getStatistics() -> Statistics;
+	[[nodiscard]] auto getStatistics() -> Statistics;
 
 	/**
 	 * @brief
 	 *  Get the upload counters since the last `beginPrepare`.
 	 * @return The counters.
 	 */
-	[[nodiscard]] static auto getPrepareStatistics() -> PrepareStatistics;
+	[[nodiscard]] auto getPrepareStatistics() -> PrepareStatistics;
 
 	/**
 	 * @brief
 	 *  Reset the counters.
 	 */
-	static void resetStats();
+	void resetStats();
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

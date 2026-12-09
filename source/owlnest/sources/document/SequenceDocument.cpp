@@ -11,9 +11,11 @@
 #include "DockLayout.h"
 #include "EditorLayer.h"
 #include "SceneDocument.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/sequence/SequenceLibrary.h>
 #include <gui/IconFont.h>
 #include <gui/Theme.h>
 #include <gui/UiLayer.h>

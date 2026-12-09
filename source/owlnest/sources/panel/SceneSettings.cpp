@@ -13,6 +13,7 @@
 
 #include "../commands/SceneSettingsCommands.h"
 
+#include <core/YamlEmitter.h>
 #include <gui/IconFont.h>
 #include <gui/component/render.h>
 #include <gui/widgets/AssetField.h>
@@ -62,50 +63,45 @@ auto indexOfEntry(const renderer::EnabledRenderersConfig& iConfig, const std::st
 	return iConfig.entries.size();
 }
 
-auto readColor(const YAML::Node& iNode, const char* iKey, const math::vec4& iDefault) -> math::vec4 {
-	if (!iNode || !iNode.IsMap())
+auto readColor(const core::YamlNode& iNode, const char* iKey, const math::vec4& iDefault) -> math::vec4 {
+	if (!iNode || !iNode.isMap())
 		return iDefault;
 	const auto v = iNode[iKey];
-	if (!v || !v.IsSequence() || v.size() != 4)
+	if (!v || !v.isSequence() || v.size() != 4)
 		return iDefault;
 	try {
 		return {v[0].as<float>(), v[1].as<float>(), v[2].as<float>(), v[3].as<float>()};
-	} catch (const YAML::Exception&) { return iDefault; }
+	} catch (const core::YamlError&) { return iDefault; }
 }
 
-void writeColor(YAML::Node& ioNode, const char* iKey, const math::vec4& iValue) {
-	YAML::Node seq{YAML::NodeType::Sequence};
-	seq.push_back(iValue.r());
-	seq.push_back(iValue.g());
-	seq.push_back(iValue.b());
-	seq.push_back(iValue.a());
-	ioNode[iKey] = seq;
+void writeColor(const core::YamlRef& ioNode, const char* iKey, const math::vec4& iValue) {
+	const auto seq = ioNode.getOrAdd(iKey);
+	seq.setSequence();
+	for (const float channel: {iValue.r(), iValue.g(), iValue.b(), iValue.a()}) seq.append().set(channel);
 }
 
-auto overrideFloat(const YAML::Node& iNode, const char* iKey, const float iDefault) -> float {
+auto overrideFloat(const core::YamlNode& iNode, const char* iKey, const float iDefault) -> float {
 	const auto v = iNode[iKey];
-	return v && v.IsScalar() ? v.as<float>(iDefault) : iDefault;
+	return v && v.isScalar() ? v.as<float>(iDefault) : iDefault;
 }
 
-auto overrideVec3(const YAML::Node& iNode, const char* iKey, const math::vec3& iDefault) -> math::vec3 {
+auto overrideVec3(const core::YamlNode& iNode, const char* iKey, const math::vec3& iDefault) -> math::vec3 {
 	const auto v = iNode[iKey];
-	if (!v || !v.IsSequence() || v.size() != 3)
+	if (!v || !v.isSequence() || v.size() != 3)
 		return iDefault;
 	try {
 		return {v[0].as<float>(), v[1].as<float>(), v[2].as<float>()};
-	} catch (const YAML::Exception&) { return iDefault; }
+	} catch (const core::YamlError&) { return iDefault; }
 }
 
-void writeVec3(YAML::Node& ioNode, const char* iKey, const math::vec3& iValue) {
-	YAML::Node seq{YAML::NodeType::Sequence};
-	seq.push_back(iValue.x());
-	seq.push_back(iValue.y());
-	seq.push_back(iValue.z());
-	ioNode[iKey] = seq;
+void writeVec3(const core::YamlRef& ioNode, const char* iKey, const math::vec3& iValue) {
+	const auto seq = ioNode.getOrAdd(iKey);
+	seq.setSequence();
+	for (const float component: {iValue.x(), iValue.y(), iValue.z()}) seq.append().set(component);
 }
 
-auto renderColorOverride(YAML::Node& ioOverrides, const char* iKey, const char* iLabel, const math::vec4& iDefault)
-		-> bool {
+auto renderColorOverride(const core::YamlRef& ioOverrides, const char* iKey, const char* iLabel,
+						 const math::vec4& iDefault) -> bool {
 	const math::vec4 color = readColor(ioOverrides, iKey, iDefault);
 	std::array<float, 4> values{color.r(), color.g(), color.b(), color.a()};
 	gui::widgets::propertyLabel(iLabel);
@@ -114,14 +110,14 @@ auto renderColorOverride(YAML::Node& ioOverrides, const char* iKey, const char* 
 		writeColor(ioOverrides, iKey, {values[0], values[1], values[2], values[3]});
 		changed = true;
 	}
-	if (gui::widgets::propertyReset(ioOverrides[iKey].IsDefined())) {
+	if (gui::widgets::propertyReset(ioOverrides[iKey].isDefined())) {
 		ioOverrides.remove(iKey);
 		changed = true;
 	}
 	return changed;
 }
 
-auto renderIntOverride(YAML::Node& ioOverrides, const char* iKey, const char* iLabel, const int iMax,
+auto renderIntOverride(const core::YamlRef& ioOverrides, const char* iKey, const char* iLabel, const int iMax,
 					   const char* iFormat, const char* iTooltip) -> bool {
 	int value = ioOverrides[iKey] ? ioOverrides[iKey].as<int>(0) : 0;
 	if (!gui::widgets::propertyInt(iLabel, value, 0, 0, iMax, iFormat, iTooltip))
@@ -129,12 +125,12 @@ auto renderIntOverride(YAML::Node& ioOverrides, const char* iKey, const char* iL
 	if (value == 0)
 		ioOverrides.remove(iKey);
 	else
-		ioOverrides[iKey] = value;
+		ioOverrides.getOrAdd(iKey).set(value);
 	return true;
 }
 
 // The pixel-art look of a mesh layer: the height of its low-resolution image, its colour levels and its outline.
-auto renderPixelArtOverrides(YAML::Node& ioOverrides) -> bool {
+auto renderPixelArtOverrides(const core::YamlRef& ioOverrides) -> bool {
 	bool changed = renderIntOverride(ioOverrides, "PixelHeight", "Pixel Height", 4096, "%d texels",
 									 "Draw the layer as pixel art, this many texels high (the height of the "
 									 "backdrops in pixels), shown with nearest filtering; 0 draws it at the "
@@ -147,16 +143,16 @@ auto renderPixelArtOverrides(YAML::Node& ioOverrides) -> bool {
 	return changed;
 }
 
-auto renderTilesetOverride(YAML::Node& ioOverrides, const char* iKey, const char* iLabel) -> bool {
+auto renderTilesetOverride(const core::YamlRef& ioOverrides, const char* iKey, const char* iLabel) -> bool {
 	std::string path = ioOverrides[iKey] ? ioOverrides[iKey].as<std::string>("") : std::string{};
 	gui::widgets::propertyLabel(iLabel, "Tileset drawn as the texture of the plane; empty keeps the solid colour.");
 	bool changed = false;
 	if (ImGui::InputTextWithHint("##value", "drop a .owltileset", &path)) {
-		ioOverrides[iKey] = path;
+		ioOverrides.getOrAdd(iKey).set(path);
 		changed = true;
 	}
 	if (std::filesystem::path dropped; gui::widgets::assetDropTarget(gui::widgets::AssetKind::Tileset, dropped)) {
-		ioOverrides[iKey] = dropped.generic_string();
+		ioOverrides.getOrAdd(iKey).set(dropped.generic_string());
 		changed = true;
 	}
 	if (gui::widgets::propertyReset(!path.empty())) {
@@ -166,16 +162,16 @@ auto renderTilesetOverride(YAML::Node& ioOverrides, const char* iKey, const char
 	return changed;
 }
 
-auto renderTileIndexOverride(YAML::Node& ioOverrides, const char* iKey, const char* iLabel) -> bool {
+auto renderTileIndexOverride(const core::YamlRef& ioOverrides, const char* iKey, const char* iLabel) -> bool {
 	int index = ioOverrides[iKey] ? ioOverrides[iKey].as<int>(0) : 0;
 	if (!gui::widgets::propertyInt(iLabel, index, 0, 0, 65535, "%d", "Index of the tile sampled in the tileset."))
 		return false;
-	ioOverrides[iKey] = std::clamp(index, 0, 65535);
+	ioOverrides.getOrAdd(iKey).set(std::clamp(index, 0, 65535));
 	return true;
 }
 
 template<typename Config>
-auto renderLightingOverrides(YAML::Node& ioOverrides) -> bool {
+auto renderLightingOverrides(const core::YamlRef& ioOverrides) -> bool {
 	const Config defaults;
 	bool changed = false;
 	math::vec3 sun = overrideVec3(ioOverrides, "SunDirection", defaults.sunDirection);
@@ -187,7 +183,7 @@ auto renderLightingOverrides(YAML::Node& ioOverrides) -> bool {
 	float illuminance = overrideFloat(ioOverrides, "SunIlluminance", defaults.sunIlluminance);
 	if (gui::widgets::propertyFloat("Sun Illuminance", illuminance, defaults.sunIlluminance, 100.f, "%.0f lx",
 									"Illuminance of the sun, lighting a scene that has no light.")) {
-		ioOverrides["SunIlluminance"] = std::max(illuminance, 0.f);
+		ioOverrides.getOrAdd("SunIlluminance").set(std::max(illuminance, 0.f));
 		changed = true;
 	}
 	math::vec3 ambient = overrideVec3(ioOverrides, "Ambient", defaults.ambient);
@@ -199,29 +195,29 @@ auto renderLightingOverrides(YAML::Node& ioOverrides) -> bool {
 	float luminance = overrideFloat(ioOverrides, "AmbientLuminance", defaults.ambientLuminance);
 	if (gui::widgets::propertyFloat("Ambient Luminance", luminance, defaults.ambientLuminance, 100.f, "%.0f cd/m2",
 									"Luminance of a white ambient colour.")) {
-		ioOverrides["AmbientLuminance"] = std::max(luminance, 0.f);
+		ioOverrides.getOrAdd("AmbientLuminance").set(std::max(luminance, 0.f));
 		changed = true;
 	}
 	return changed;
 }
 
-auto renderRaycastOverrides(YAML::Node& ioOverrides) -> bool {
+auto renderRaycastOverrides(const core::YamlRef& ioOverrides) -> bool {
 	const renderer::RaycastConfig defaults;
 	bool changed = false;
 	float fov = overrideFloat(ioOverrides, "Fov", defaults.fovDegrees);
 	if (gui::widgets::propertyFloat("Field of View", fov, defaults.fovDegrees, 0.5f, "%.1f deg")) {
-		ioOverrides["Fov"] = std::clamp(fov, 30.f, 120.f);
+		ioOverrides.getOrAdd("Fov").set(std::clamp(fov, 30.f, 120.f));
 		changed = true;
 	}
 	float maxDist = overrideFloat(ioOverrides, "MaxDistance", defaults.maxDistance);
 	if (gui::widgets::propertyFloat("Max Distance", maxDist, defaults.maxDistance, 0.5f, "%.1f cells")) {
-		ioOverrides["MaxDistance"] = std::clamp(maxDist, 1.f, 256.f);
+		ioOverrides.getOrAdd("MaxDistance").set(std::clamp(maxDist, 1.f, 256.f));
 		changed = true;
 	}
 	int numRays = ioOverrides["NumRays"] ? ioOverrides["NumRays"].as<int>(0) : 0;
 	if (gui::widgets::propertyInt("Rays", numRays, 0, 0, 4096, numRays == 0 ? "viewport width" : "%d",
 								  "Rays cast per frame; 0 casts one per viewport column.")) {
-		ioOverrides["NumRays"] = numRays;
+		ioOverrides.getOrAdd("NumRays").set(numRays);
 		changed = true;
 	}
 	changed |= renderColorOverride(ioOverrides, "CeilingColor", "Ceiling", defaults.ceilingColor);
@@ -234,19 +230,19 @@ auto renderRaycastOverrides(YAML::Node& ioOverrides) -> bool {
 	float fogStart = overrideFloat(ioOverrides, "FogStart", defaults.fogStart);
 	if (gui::widgets::propertyFloat("Fog Start", fogStart, defaults.fogStart, 0.5f, "%.1f cells",
 									"Distance at which the fog starts mixing in.")) {
-		ioOverrides["FogStart"] = std::clamp(fogStart, 0.f, 256.f);
+		ioOverrides.getOrAdd("FogStart").set(std::clamp(fogStart, 0.f, 256.f));
 		changed = true;
 	}
 	float fogEnd = overrideFloat(ioOverrides, "FogEnd", defaults.fogEnd);
 	if (gui::widgets::propertyFloat("Fog End", fogEnd, defaults.fogEnd, 0.5f, "%.1f cells",
 									"Distance at which the fog is full; not above Fog Start turns the fog off.")) {
-		ioOverrides["FogEnd"] = std::clamp(fogEnd, 0.f, 256.f);
+		ioOverrides.getOrAdd("FogEnd").set(std::clamp(fogEnd, 0.f, 256.f));
 		changed = true;
 	}
 	return changed;
 }
 
-auto renderIsometricOverrides(YAML::Node& ioOverrides) -> bool {
+auto renderIsometricOverrides(const core::YamlRef& ioOverrides) -> bool {
 	bool changed = false;
 	const renderer::IsometricConfig defaults;
 	for (const auto& [key, label, fallback, tooltip]:
@@ -256,28 +252,28 @@ auto renderIsometricOverrides(YAML::Node& ioOverrides) -> bool {
 					 "Height of a flat tile, in pixels: half the width gives the 2:1 view (30° pitch)."}}) {
 		int value = ioOverrides[key] ? ioOverrides[key].as<int>(fallback) : fallback;
 		if (gui::widgets::propertyInt(label, value, fallback, 2, 4096, "%d px", tooltip)) {
-			ioOverrides[key] = std::clamp(value, 2, 4096);
+			ioOverrides.getOrAdd(key).set(std::clamp(value, 2, 4096));
 			changed = true;
 		}
 	}
 	float zStep = ioOverrides["ZStep"] ? ioOverrides["ZStep"].as<float>(defaults.zStep) : defaults.zStep;
 	if (gui::widgets::propertyFloat("Height Step", zStep, defaults.zStep, 0.5f, "%.1f px",
 									"Screen pixels of one world height unit.")) {
-		ioOverrides["ZStep"] = std::clamp(zStep, 0.f, 4096.f);
+		ioOverrides.getOrAdd("ZStep").set(std::clamp(zStep, 0.f, 4096.f));
 		changed = true;
 	}
 	int zoom = ioOverrides["Zoom"] ? ioOverrides["Zoom"].as<int>(0) : 0;
 	if (gui::widgets::propertyInt("Zoom", zoom, 0, renderer::IsometricCamera::minZoomLevel,
 								  renderer::IsometricCamera::maxZoomLevel, "2^%d",
 								  "Zoom level in Play: each step doubles or halves the sprite pixels.")) {
-		ioOverrides["Zoom"] = std::clamp(zoom, int32_t{renderer::IsometricCamera::minZoomLevel},
-										 int32_t{renderer::IsometricCamera::maxZoomLevel});
+		ioOverrides.getOrAdd("Zoom").set(std::clamp(zoom, int32_t{renderer::IsometricCamera::minZoomLevel},
+													int32_t{renderer::IsometricCamera::maxZoomLevel}));
 		changed = true;
 	}
 	return changed;
 }
 
-auto renderParticlesOverrides(YAML::Node& ioOverrides) -> bool {
+auto renderParticlesOverrides(const core::YamlRef& ioOverrides) -> bool {
 	constexpr float defaultFov = 75.f;
 	bool changed = false;
 	const std::string projection =
@@ -289,7 +285,7 @@ auto renderParticlesOverrides(YAML::Node& ioOverrides) -> bool {
 		for (const auto* candidate: {"Scene", "Raycast"}) {
 			const bool selected = (projection == candidate);
 			if (ImGui::Selectable(candidate, selected) && !selected) {
-				ioOverrides["Projection"] = std::string{candidate};
+				ioOverrides.getOrAdd("Projection").set(std::string{candidate});
 				changed = true;
 			}
 			if (selected)
@@ -301,14 +297,14 @@ auto renderParticlesOverrides(YAML::Node& ioOverrides) -> bool {
 	float fov = overrideFloat(ioOverrides, "Fov", defaultFov);
 	if (gui::widgets::propertyFloat("Field of View", fov, defaultFov, 0.5f, "%.1f deg",
 									"Raycast projection: the field of view of the raycast layer it draws over.")) {
-		ioOverrides["Fov"] = std::clamp(fov, 30.f, 120.f);
+		ioOverrides.getOrAdd("Fov").set(std::clamp(fov, 30.f, 120.f));
 		changed = true;
 	}
 	return changed;
 }
 
 
-auto render2DOverrides(YAML::Node& ioOverrides) -> bool {
+auto render2DOverrides(const core::YamlRef& ioOverrides) -> bool {
 	bool changed = false;
 	const std::string space =
 			ioOverrides["Space"] ? ioOverrides["Space"].as<std::string>("World") : std::string{"World"};
@@ -317,7 +313,7 @@ auto render2DOverrides(YAML::Node& ioOverrides) -> bool {
 		for (const auto* candidate: {"World", "Screen"}) {
 			const bool selected = (space == candidate);
 			if (ImGui::Selectable(candidate, selected) && !selected) {
-				ioOverrides["Space"] = std::string{candidate};
+				ioOverrides.getOrAdd("Space").set(std::string{candidate});
 				changed = true;
 			}
 			if (selected)
@@ -331,7 +327,7 @@ auto render2DOverrides(YAML::Node& ioOverrides) -> bool {
 									referenceHeight <= 0.f ? "pixels" : "%.0f units",
 									"Screen space: height of the screen in units, so the overlay scales with the "
 									"resolution (720 for a 1280x720 layout); 0 keeps one unit per pixel.")) {
-		ioOverrides["ReferenceHeight"] = std::clamp(referenceHeight, 0.f, 16384.f);
+		ioOverrides.getOrAdd("ReferenceHeight").set(std::clamp(referenceHeight, 0.f, 16384.f));
 		changed = true;
 	}
 	const std::string billboard =
@@ -344,7 +340,7 @@ auto render2DOverrides(YAML::Node& ioOverrides) -> bool {
 		for (const auto* candidate: {"None", "Upright", "Full"}) {
 			const bool selected = (billboard == candidate);
 			if (ImGui::Selectable(candidate, selected) && !selected) {
-				ioOverrides["Billboard"] = std::string{candidate};
+				ioOverrides.getOrAdd("Billboard").set(std::string{candidate});
 				changed = true;
 			}
 			if (selected)
@@ -357,20 +353,20 @@ auto render2DOverrides(YAML::Node& ioOverrides) -> bool {
 	if (gui::widgets::propertyBool("Depth Test", depthTest, false,
 								   "Hide the sprites behind the meshes and voxels drawn by the layers before this "
 								   "one, and draw them back to front.")) {
-		ioOverrides["DepthTest"] = depthTest;
+		ioOverrides.getOrAdd("DepthTest").set(depthTest);
 		changed = true;
 	}
 	return changed;
 }
 
-auto renderMeshOverrides(YAML::Node& ioOverrides) -> bool {
+auto renderMeshOverrides(const core::YamlRef& ioOverrides) -> bool {
 	bool changed = false;
 	const renderer::MeshLayerConfig defaults;
 	bool occlusion = ioOverrides["OcclusionCulling"] ? ioOverrides["OcclusionCulling"].as<bool>(false) : false;
 	if (gui::widgets::propertyBool("Occlusion Culling", occlusion, defaults.occlusionCulling,
 								   "Skip the opaque meshes hidden behind others: a depth of the meshes and voxel "
 								   "worlds is drawn first, then each mesh is tested against it on the GPU.")) {
-		ioOverrides["OcclusionCulling"] = occlusion;
+		ioOverrides.getOrAdd("OcclusionCulling").set(occlusion);
 		changed = true;
 	}
 	float scale =
@@ -378,7 +374,7 @@ auto renderMeshOverrides(YAML::Node& ioOverrides) -> bool {
 	if (gui::widgets::propertyFloat("Occluder Resolution", scale, defaults.occlusionScale, 0.01f, "%.2f x frame",
 									"Resolution of the occluder depth: 1 is exact, lower is cheaper but a mesh "
 									"seen through a gap narrower than a texel may be skipped.")) {
-		ioOverrides["OcclusionScale"] = std::clamp(scale, 0.125f, 1.f);
+		ioOverrides.getOrAdd("OcclusionScale").set(std::clamp(scale, 0.125f, 1.f));
 		changed = true;
 	}
 	changed |= renderLightingOverrides<renderer::MeshLayerConfig>(ioOverrides);
@@ -388,10 +384,10 @@ auto renderMeshOverrides(YAML::Node& ioOverrides) -> bool {
 
 }// namespace
 
-auto SceneSettings::renderLayerOverridesEditor(const std::string& iTypeKey, YAML::Node& ioOverrides) -> bool {
+auto SceneSettings::renderLayerOverridesEditor(const std::string& iTypeKey, const core::YamlRef& ioOverrides) -> bool {
 	bool changed = false;
-	if (!ioOverrides || !ioOverrides.IsMap())
-		ioOverrides = YAML::Node{YAML::NodeType::Map};
+	if (!ioOverrides.isMap())
+		ioOverrides.setMap();
 	if (iTypeKey != "Renderer2D" && iTypeKey != "RendererRaycast" && iTypeKey != "RendererIsometric" &&
 		iTypeKey != "RendererMesh" && iTypeKey != "RendererVoxel" && iTypeKey != "RendererParticles") {
 		ImGui::TextDisabled("No editable override for the type '%s'.", iTypeKey.c_str());
@@ -458,9 +454,9 @@ auto SceneSettings::renderRendererStackSection() -> bool {
 																 "project again."}))
 			detachAt = i;
 		if (projectEntry != nullptr && gui::widgets::subHeader("Overrides")) {
-			auto overrides = entry.overrides.empty() ? YAML::Node{} : YAML::Load(entry.overrides);
-			if (renderLayerOverridesEditor(projectEntry->typeKey, overrides)) {
-				entry.overrides = YAML::Dump(overrides);
+			core::YamlDocument overrides{entry.overrides};
+			if (renderLayerOverridesEditor(projectEntry->typeKey, overrides.getEditableRoot())) {
+				entry.overrides = overrides.emit();
 				changed = true;
 			}
 		}
@@ -921,11 +917,10 @@ void SceneSettings::onImGuiRender() {
 		case scene::Scene::Status::Playing:
 			ImGui::TextDisabled("Active scene — playing");
 			break;
-		case scene::Scene::Status::Victory:
-			ImGui::TextDisabled("Active scene — victory");
-			break;
-		case scene::Scene::Status::Death:
-			ImGui::TextDisabled("Active scene — death");
+		case scene::Scene::Status::Ended:
+			ImGui::TextDisabled("Active scene — %s", m_scene->getPlayOutcome().has_value()
+															 ? m_scene->getPlayOutcome()->name.c_str()
+															 : "ended");
 			break;
 	}
 	ImGui::Separator();

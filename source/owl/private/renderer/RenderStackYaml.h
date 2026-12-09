@@ -7,8 +7,8 @@
  */
 #pragma once
 
+#include "core/YamlEmitter.h"
 #include "core/YamlNode.h"
-#include "core/external/yaml.h"
 #include "renderer/RenderStack.h"
 
 #include <string>
@@ -17,18 +17,17 @@
  * @brief
  *  YAML node conversions of the render-stack configuration, for the engine's own serializers.
  *
- * The public structures hold YAML text so that yaml-cpp stays out of the public headers; these helpers
- * convert between that text and nodes inside the engine.
+ * The public structures hold YAML text; these helpers convert between that text and trees inside the engine.
  */
 namespace owl::renderer {
 
 /**
  * @brief
- *  Parse YAML text into a node.
+ *  Parse YAML text into a document.
  * @param[in] iYaml The YAML text.
- * @return The node, or a null node when the text is empty or does not parse.
+ * @return The document, with a null root when the text is empty or does not parse.
  */
-[[nodiscard]] auto parseYamlText(const std::string& iYaml) -> YAML::Node;
+[[nodiscard]] auto parseYamlText(const std::string& iYaml) -> uniq<core::YamlDocument>;
 
 /**
  * @brief
@@ -36,15 +35,15 @@ namespace owl::renderer {
  * @param[in] iNode The node.
  * @return The text, empty for an undefined, null or empty node.
  */
-[[nodiscard]] auto dumpYamlText(const YAML::Node& iNode) -> std::string;
+[[nodiscard]] auto dumpYamlText(const core::YamlNode& iNode) -> std::string;
 
 /**
  * @brief
- *  Serialize a project stack config to a YAML node.
- * @param[in] iConfig The config.
- * @return A sequence of maps.
+ *  Write a project stack config as the next value of an emitter.
+ * @param[in,out] ioOut The emitter.
+ * @param[in] iConfig The config, written as a sequence of maps.
  */
-[[nodiscard]] auto stackToYaml(const RendererStackConfig& iConfig) -> YAML::Node;
+void emitStack(core::YamlEmitter& ioOut, const RendererStackConfig& iConfig);
 
 /**
  * @brief
@@ -52,15 +51,15 @@ namespace owl::renderer {
  * @param[in] iNode The sequence node.
  * @return The parsed config.
  */
-[[nodiscard]] auto stackFromYaml(const YAML::Node& iNode) -> RendererStackConfig;
+[[nodiscard]] auto stackFromYaml(const core::YamlNode& iNode) -> RendererStackConfig;
 
 /**
  * @brief
- *  Serialize a scene enable/override config to a YAML node.
- * @param[in] iConfig The config.
- * @return A sequence of maps.
+ *  Write a scene enable/override config as the next value of an emitter.
+ * @param[in,out] ioOut The emitter.
+ * @param[in] iConfig The config, written as a sequence of maps.
  */
-[[nodiscard]] auto enabledToYaml(const EnabledRenderersConfig& iConfig) -> YAML::Node;
+void emitEnabled(core::YamlEmitter& ioOut, const EnabledRenderersConfig& iConfig);
 
 /**
  * @brief

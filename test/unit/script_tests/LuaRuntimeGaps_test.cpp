@@ -280,7 +280,7 @@ TEST_F(LuaRuntimeGaps, viewportSizeAndMouseAreInViewportPixels) {
 
 TEST_F(LuaRuntimeGaps, viewRayGoesFromTheCameraThroughAPixel) {
 	// The camera sits at z = 5 looking down -Z: the centre of the viewport looks straight ahead, the right edge to +X.
-	for (const auto view = m_scene->registry.view<component::Camera>(); const auto entity: view)
+	for (const auto view = m_scene->view<component::Camera>(); const auto entity: view)
 		view.get<component::Camera>(entity).camera.setPerspective(1.f, 0.1f, 100.f);
 	const auto instance = run("ox, oy, oz, dx, dy, dz = scene.get_view_ray(400, 300)\n"
 							  "_, _, _, rx, ry, rz = scene.get_view_ray(800, 300)\n"

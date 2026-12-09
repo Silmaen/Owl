@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,8 +21,8 @@ namespace owl::data::assets::pack {
 /// Magic bytes identifying an Owl pack file.
 constexpr std::array<char, 4> g_packMagic = {'O', 'W', 'L', 'P'};
 
-/// Current pack format version.
-constexpr uint8_t g_packVersion = 1;
+/// Current pack format version (2: every entry carries the checksum of its stored bytes).
+constexpr uint8_t g_packVersion = 2;
 
 /// Upper bound on a decompressed table of contents (64 MiB); larger claims are rejected before any allocation.
 constexpr uint64_t g_maxTocSize = 64ULL << 20U;
@@ -117,6 +118,8 @@ struct TocEntry {
 	uint64_t originalSize = 0;
 	/// Kind of asset.
 	AssetType assetType = AssetType::Other;
+	/// XXH3-64 of the stored bytes of the entry, as they lie in the file (`hashEntryData`).
+	uint64_t checksum = 0;
 };
 
 /**
@@ -137,6 +140,14 @@ OWL_API auto isSafeEntryPath(std::string_view iPath) -> bool;
  * @return The hash value.
  */
 OWL_API auto hashPath(const std::string& iPath) -> uint64_t;
+
+/**
+ * @brief
+ *  Checksum of the stored bytes of an entry (XXH3-64), checked by `PackReader::readEntry` before decoding them.
+ * @param[in] iData The bytes as written in the pack (compressed and obfuscated when the pack is).
+ * @return The checksum.
+ */
+OWL_API auto hashEntryData(std::span<const uint8_t> iData) -> uint64_t;
 
 /**
  * @brief

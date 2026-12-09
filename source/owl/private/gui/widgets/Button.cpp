@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "app/Application.h"
 #include "gui/IconBank.h"
 #include "gui/utils.h"
 #include "gui/widgets/Button.h"
@@ -35,8 +36,8 @@ void Button::onRenderBase() const {
 			action = ImGui::ImageButton(m_data.id.c_str(), static_cast<ImTextureID>(iconInfo->textureId),
 										vec(m_data.size), vec(iconInfo->uv0), vec(iconInfo->uv1));
 			rendered = true;
-		} else {
-			auto& textureLibrary = renderer::Renderer::getTextureLibrary();
+		} else if (app::Application::instanced()) {
+			auto& textureLibrary = app::Application::get().getRenderer().getTextureLibrary();
 			if (const auto tex = imTexture(textureLibrary.get(m_data.icon)); tex.has_value()) {
 				action = ImGui::ImageButton(m_data.id.c_str(), tex.value(), vec(m_data.size), {0, 1}, {1, 0});
 				rendered = true;

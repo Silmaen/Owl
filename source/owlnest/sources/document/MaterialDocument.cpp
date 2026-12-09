@@ -8,7 +8,9 @@
 
 #include "MaterialDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
@@ -86,13 +88,13 @@ auto makePreviewFramebuffer(const math::vec2ui& iSize, const char* iName) -> sha
 	using Format = renderer::gpu::AttachmentSpecification::Format;
 	using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
 	return renderer::gpu::Framebuffer::create(
-			{.size = iSize,
-			 .attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
-							 {.format = Format::RedInteger, .tiling = Tiling::Optimal},
-							 {.format = Format::Depth32F, .tiling = Tiling::Optimal}},
-			 .samples = 1,
-			 .swapChainTarget = false,
-			 .debugName = iName});
+			appRenderer().getDevice(), {.size = iSize,
+										.attachments = {{.format = Format::Surface, .tiling = Tiling::Optimal},
+														{.format = Format::RedInteger, .tiling = Tiling::Optimal},
+														{.format = Format::Depth32F, .tiling = Tiling::Optimal}},
+										.samples = 1,
+										.swapChainTarget = false,
+										.debugName = iName});
 }
 }// namespace
 
@@ -284,7 +286,7 @@ void MaterialDocument::onUpdate(const core::Timestep& iTimeStep) {
 	if (m_canvasSize.x() == 0 || m_canvasSize.y() == 0)
 		return;
 	m_time += iTimeStep.getSeconds();
-	renderer::Renderer3D::setTime(m_time);
+	appRenderer().get3D().setTime(m_time);
 	if (const auto* library = libraryOf(); library != nullptr && library->getGeneration() != m_libraryGeneration) {
 		m_libraryGeneration = library->getGeneration();
 		m_previewDirty = true;

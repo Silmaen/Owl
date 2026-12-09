@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "scene/RegistryAccess.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -67,11 +68,11 @@ protected:
 	void SetUp() override {
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
-	void TearDown() override { renderer::Renderer::setRenderStack(renderer::RenderStack{}); }
+	void TearDown() override { app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{}); }
 
 	// A scene with a crate and probes at the given x positions, drawn by an editor camera at the origin.
 	static auto makeScene(const std::vector<float>& iPositions) -> shared<scene::Scene> {
@@ -94,7 +95,7 @@ protected:
 	}
 
 	static auto passCount(const std::string& iName) -> size_t {
-		const auto passes = renderer::Renderer::getRenderGraph().getCompiledPasses();
+		const auto passes = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 		return static_cast<size_t>(std::ranges::count(passes, iName));
 	}
 
@@ -194,8 +195,8 @@ TEST_F(ReflectionProbeTest, aProbeIsCapturedOnceThenOnRequest) {
 	render(sc);
 	EXPECT_EQ(sc->getReflectionProbeCaptureCount(), 2u);
 
-	for (const auto handle: sc->registry.view<ReflectionProbe>())
-		++sc->registry.get<ReflectionProbe>(handle).captureRequest;
+	for (const auto handle: sc->view<ReflectionProbe>())
+		++scene::RegistryAccess::get(*sc).get<ReflectionProbe>(handle).captureRequest;
 	render(sc);
 	EXPECT_EQ(sc->getReflectionProbeCaptureCount(), 3u);
 }
@@ -203,8 +204,9 @@ TEST_F(ReflectionProbeTest, aProbeIsCapturedOnceThenOnRequest) {
 TEST_F(ReflectionProbeTest, movingAProbeCapturesItAgain) {
 	const auto sc = makeScene({0.f});
 	render(sc);
-	for (const auto handle: sc->registry.view<scene::component::Transform, ReflectionProbe>())
-		sc->registry.get<scene::component::Transform>(handle).transform.translation() = {1.f, 0.f, 0.f};
+	for (const auto handle: sc->view<scene::component::Transform, ReflectionProbe>())
+		scene::RegistryAccess::get(*sc).get<scene::component::Transform>(handle).transform.translation() = {1.f, 0.f,
+																											0.f};
 	render(sc);
 	EXPECT_EQ(sc->getReflectionProbeCaptureCount(), 2u);
 	EXPECT_EQ(sc->getReflectionProbes().front().position, (math::vec3{1.f, 0.f, 0.f}));
@@ -212,8 +214,8 @@ TEST_F(ReflectionProbeTest, movingAProbeCapturesItAgain) {
 
 TEST_F(ReflectionProbeTest, realtimeProbesAreCapturedInTurn) {
 	const auto sc = makeScene({0.f, 5.f});
-	for (const auto handle: sc->registry.view<ReflectionProbe>())
-		sc->registry.get<ReflectionProbe>(handle).realtime = true;
+	for (const auto handle: sc->view<ReflectionProbe>())
+		scene::RegistryAccess::get(*sc).get<ReflectionProbe>(handle).realtime = true;
 	render(sc);
 	EXPECT_EQ(sc->getReflectionProbeCaptureCount(), 2u);
 	render(sc);
@@ -229,7 +231,8 @@ TEST_F(ReflectionProbeTest, theNearestProbesFitTheBudget) {
 	const auto sc = makeScene(positions);
 	render(sc);
 	const auto probes = sc->getReflectionProbes();
-	ASSERT_EQ(probes.size(), size_t{renderer::getLocalShadowBudget().point});
+	ASSERT_EQ(probes.size(),
+			  size_t{renderer::getLocalShadowBudget(app::Application::get().getRenderer().getDevice()).point});
 	EXPECT_EQ(probes.front().position, (math::vec3{0.f, 0.f, 0.f}));
 }
 
@@ -244,8 +247,8 @@ TEST_F(ReflectionProbeTest, nothingIsCapturedWithoutGeometry) {
 
 TEST_F(ReflectionProbeTest, aSphereProbeGivesItsRadius) {
 	const auto sc = makeScene({0.f});
-	for (const auto handle: sc->registry.view<ReflectionProbe>()) {
-		auto& probe = sc->registry.get<ReflectionProbe>(handle);
+	for (const auto handle: sc->view<ReflectionProbe>()) {
+		auto& probe = scene::RegistryAccess::get(*sc).get<ReflectionProbe>(handle);
 		probe.shape = ReflectionProbe::Shape::Sphere;
 		probe.radius = 2.5f;
 	}

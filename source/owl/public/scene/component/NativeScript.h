@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "scene/ScriptableEntity.h"
 
 namespace owl::scene::component {
@@ -16,6 +17,9 @@ namespace owl::scene::component {
  *  Class allowing the use of C++ scripts.
  */
 struct OWL_API NativeScript {
+	/// Bound from C++ only: neither written to the scene files, nor added by the user, nor copied.
+	static constexpr ComponentTraits traits{.serializable = false, .optional = false, .copiable = false};
+
 	/// Script instance.
 	ScriptableEntity* instance = nullptr;
 

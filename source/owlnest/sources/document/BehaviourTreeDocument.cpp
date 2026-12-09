@@ -10,6 +10,7 @@
 
 #include "EditorLayer.h"
 #include "SceneDocument.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
@@ -25,6 +26,7 @@
 #include <gui/widgets/SectionHeader.h>
 #include <gui/widgets/TreeRow.h>
 #include <scene/Scene.h>
+#include <scene/ai/BehaviourTreeLibrary.h>
 #include <scene/component/components.h>
 
 OWL_DIAG_PUSH
@@ -607,7 +609,7 @@ auto BehaviourTreeDocument::findWatched() const -> shared<scene::ai::BehaviourTr
 				return agent.m_instance;
 		}
 		std::vector<std::tuple<uint64_t, shared<scene::ai::BehaviourTreeInstance>>> found;
-		for (const auto view = running.registry.view<scene::component::BehaviourTreeAgent, scene::component::ID>();
+		for (const auto view = running.view<scene::component::BehaviourTreeAgent, scene::component::ID>();
 			 const auto handle: view) {
 			const auto& agent = view.get<scene::component::BehaviourTreeAgent>(handle);
 			if (agent.m_instance && namesFile(agent.tree, m_path))

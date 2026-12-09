@@ -50,15 +50,20 @@ using owl::renderer::worldToScreen;
 
 namespace {
 
+// The renderer of the running test.
+shared<Renderer> g_renderer;
+
+auto rend() -> Renderer& { return *g_renderer; }
+
 auto bootRendererStack() -> void {
 	core::Log::init(core::Log::Level::Off);
-	renderer::gpu::RenderCommand::create(renderer::gpu::RenderAPI::Type::Null);
-	Renderer::init();
+	g_renderer = mkShared<Renderer>(renderer::gpu::RenderAPI::Type::Null);
+	rend().init();
 }
 
 auto teardownRendererStack() -> void {
-	Renderer::shutdown();
-	renderer::gpu::RenderCommand::invalidate();
+	rend().shutdown();
+	g_renderer.reset();
 	core::Log::invalidate();
 }
 
@@ -97,6 +102,7 @@ auto makeIsometricMap() -> scene::TilemapAsset {
 	map.tileset->tileHeight = 32;
 	map.tileset->tiles.resize(map.tileset->tileCount());
 	map.tileset->texture = renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {128, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 	auto& ground = map.addLayer("ground");
 	ground.fill(0);
@@ -280,14 +286,14 @@ TEST(RendererIsometric, pickedCellIsTheOneUnderTheCursor) {
 TEST(RendererIsometric, drawCountsOpaqueAndTranslucentBillboards) {
 	bootRendererStack();
 	const IsometricCamera camera = makeCamera();
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
-	RendererIsometric::drawBillboard({.foot = {4.f, 3.f, 0.f}, .entityId = 1});
-	RendererIsometric::drawBillboard({.foot = {5.f, 3.f, 0.f}, .color = {1.f, 1.f, 1.f, 0.4f}, .entityId = 2});
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
+	rend().getIsometric().drawBillboard({.foot = {4.f, 3.f, 0.f}, .entityId = 1});
+	rend().getIsometric().drawBillboard({.foot = {5.f, 3.f, 0.f}, .color = {1.f, 1.f, 1.f, 0.4f}, .entityId = 2});
 	const auto map = makeIsometricMap();
-	RendererIsometric::drawTilemap(map, math::Transform{}, 3);
-	RendererIsometric::endScene();
-	const auto stats = RendererIsometric::getStatistics();
+	rend().getIsometric().drawTilemap(map, math::Transform{}, 3);
+	rend().getIsometric().endScene();
+	const auto stats = rend().getIsometric().getStatistics();
 	EXPECT_EQ(stats.opaqueCount, 1u + 64u + 1u);
 	EXPECT_EQ(stats.translucentCount, 1u);
 	EXPECT_EQ(stats.drawCallCount, 4u) << "one per tilemap chunk (two layers), the opaque batch, the translucent batch";
@@ -308,11 +314,12 @@ TEST(RendererIsometric, tilemapDrawsOverlaysAndFoundationsOnSlopes) {
 	map.layers[0].setCell(
 			3, 3,
 			{.terrain = 0, .overlay = scene::component::g_EmptyTileIndex, .flags = scene::terrain::foundationFlag});
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
-	RendererIsometric::drawTilemap(map, math::Transform{}, 3);
-	RendererIsometric::endScene();
-	EXPECT_EQ(RendererIsometric::getStatistics().opaqueCount, 64u + 1u + 2u) << "terrain, a road tile and two overlays";
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
+	rend().getIsometric().drawTilemap(map, math::Transform{}, 3);
+	rend().getIsometric().endScene();
+	EXPECT_EQ(rend().getIsometric().getStatistics().opaqueCount, 64u + 1u + 2u)
+			<< "terrain, a road tile and two overlays";
 	teardownRendererStack();
 }
 
@@ -320,12 +327,12 @@ TEST(RendererIsometric, tilemapChunksOutsideTheViewAreCulled) {
 	bootRendererStack();
 	IsometricCamera camera = makeCamera();
 	camera.setTarget({500.f, -500.f, 0.f});
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
 	const auto map = makeIsometricMap();
-	RendererIsometric::drawTilemap(map, math::Transform{}, 3);
-	RendererIsometric::endScene();
-	const auto stats = RendererIsometric::getStatistics();
+	rend().getIsometric().drawTilemap(map, math::Transform{}, 3);
+	rend().getIsometric().endScene();
+	const auto stats = rend().getIsometric().getStatistics();
 	EXPECT_EQ(stats.opaqueCount, 0u);
 	EXPECT_EQ(stats.culledChunkCount, 2u);
 	EXPECT_EQ(stats.drawCallCount, 0u);
@@ -379,16 +386,17 @@ TEST(RendererIsometric, spriteScreenRectFollowsTheAnchor) {
 TEST(RendererIsometric, spritesOutsideTheViewAreDropped) {
 	bootRendererStack();
 	const IsometricCamera camera = makeCamera();
-	const auto texture = renderer::gpu::Texture2D::create(renderer::gpu::Texture2D::Specification{.size = {8, 8}});
+	const auto texture = renderer::gpu::Texture2D::create(rend().getDevice(),
+														  renderer::gpu::Texture2D::Specification{.size = {8, 8}});
 	std::vector<IsometricSprite> sprites;
 	for (int i = 0; i < 10; ++i) sprites.push_back({.foot = {static_cast<float>(i) * 0.1f, 0.f, 0.f}, .entityId = i});
 	sprites.push_back({.foot = {900.f, -900.f, 0.f}});
 	sprites.push_back({.foot = {-900.f, 900.f, 0.f}});
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
-	RendererIsometric::drawSprites(texture, sprites);
-	RendererIsometric::endScene();
-	const auto stats = RendererIsometric::getStatistics();
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
+	rend().getIsometric().drawSprites(texture, sprites);
+	rend().getIsometric().endScene();
+	const auto stats = rend().getIsometric().getStatistics();
 	EXPECT_EQ(stats.spriteCount, 10u);
 	EXPECT_EQ(stats.culledSpriteCount, 2u);
 	EXPECT_EQ(stats.drawCallCount, 1u);
@@ -399,7 +407,8 @@ TEST(RendererIsometric, thousandsOfSpritesShareOneDrawCall) {
 	bootRendererStack();
 	IsometricCamera camera = makeCamera();
 	camera.setZoomLevel(-2);
-	const auto texture = renderer::gpu::Texture2D::create(renderer::gpu::Texture2D::Specification{.size = {8, 8}});
+	const auto texture = renderer::gpu::Texture2D::create(rend().getDevice(),
+														  renderer::gpu::Texture2D::Specification{.size = {8, 8}});
 	std::vector<IsometricSprite> sprites;
 	for (uint32_t i = 0; i < 5000; ++i) {
 		const uint32_t row = i / 100;
@@ -407,11 +416,11 @@ TEST(RendererIsometric, thousandsOfSpritesShareOneDrawCall) {
 						   .size = {16.f, 8.f},
 						   .color = packColor({0.5f, 0.5f, 0.5f, 1.f})});
 	}
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
-	RendererIsometric::drawSprites(texture, sprites);
-	RendererIsometric::endScene();
-	const auto stats = RendererIsometric::getStatistics();
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
+	rend().getIsometric().drawSprites(texture, sprites);
+	rend().getIsometric().endScene();
+	const auto stats = rend().getIsometric().getStatistics();
 	EXPECT_EQ(stats.spriteCount + stats.culledSpriteCount, 5000u);
 	EXPECT_GT(stats.spriteCount, 4000u);
 	EXPECT_EQ(stats.drawCallCount, 1u);
@@ -428,17 +437,18 @@ TEST(RendererIsometric, objectDrawsOneSpritePerSlice) {
 			"{cell: [2, 0], rect: [128, 0, 64, 128], anchor: [32, 128], box: {min: [2, 0, 0], max: [3, 1, 2]}}]}}}");
 	ASSERT_TRUE(parsed.has_value());
 	IsometricObjectSet set = std::move(*parsed);
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
-	RendererIsometric::drawObject(set, *set.find("wide"), {3.f, 3.f, 0.f}, {1.f, 1.f, 1.f, 1.f}, 7);
-	RendererIsometric::endScene();
-	EXPECT_EQ(RendererIsometric::getStatistics().spriteCount, 0u) << "a set without texture draws nothing";
-	set.setTexture(renderer::gpu::Texture2D::create(renderer::gpu::Texture2D::Specification{.size = {256, 128}}));
-	RendererIsometric::resetStats();
-	RendererIsometric::beginScene(camera);
-	RendererIsometric::drawObject(set, *set.find("wide"), {3.f, 3.f, 0.f}, {1.f, 1.f, 1.f, 1.f}, 7);
-	RendererIsometric::endScene();
-	const auto stats = RendererIsometric::getStatistics();
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
+	rend().getIsometric().drawObject(set, *set.find("wide"), {3.f, 3.f, 0.f}, {1.f, 1.f, 1.f, 1.f}, 7);
+	rend().getIsometric().endScene();
+	EXPECT_EQ(rend().getIsometric().getStatistics().spriteCount, 0u) << "a set without texture draws nothing";
+	set.setTexture(renderer::gpu::Texture2D::create(rend().getDevice(),
+													renderer::gpu::Texture2D::Specification{.size = {256, 128}}));
+	rend().getIsometric().resetStats();
+	rend().getIsometric().beginScene(camera);
+	rend().getIsometric().drawObject(set, *set.find("wide"), {3.f, 3.f, 0.f}, {1.f, 1.f, 1.f, 1.f}, 7);
+	rend().getIsometric().endScene();
+	const auto stats = rend().getIsometric().getStatistics();
 	EXPECT_EQ(stats.spriteCount, 3u);
 	EXPECT_EQ(stats.drawCallCount, 1u);
 	teardownRendererStack();
@@ -456,9 +466,9 @@ auto makeBigMap() -> scene::TilemapAsset {
 }
 
 auto prepareOnce(const scene::TilemapAsset& iMap) -> RendererIsometric::PrepareStatistics {
-	RendererIsometric::beginPrepare();
-	RendererIsometric::prepareTilemap(iMap);
-	return RendererIsometric::getPrepareStatistics();
+	rend().getIsometric().beginPrepare();
+	rend().getIsometric().prepareTilemap(iMap);
+	return rend().getIsometric().getPrepareStatistics();
 }
 
 }// namespace
@@ -470,7 +480,7 @@ TEST(RendererIsometric, firstPrepareUploadsEveryChunkOnce) {
 	EXPECT_EQ(first.builtChunkCount, 8u) << "four chunks for each of the two layers";
 	EXPECT_EQ(first.lateBuiltChunkCount, 0u);
 	EXPECT_GE(first.uploadedBytes, uint64_t{64} * 64 * g_tileInstanceBytes);
-	EXPECT_EQ(RendererIsometric::getCachedAssetCount(), 1u);
+	EXPECT_EQ(rend().getIsometric().getCachedAssetCount(), 1u);
 	teardownRendererStack();
 }
 
@@ -484,12 +494,12 @@ TEST(RendererIsometric, staticFramesUploadNothing) {
 		const auto stats = prepareOnce(map);
 		EXPECT_EQ(stats.builtChunkCount, 0u);
 		EXPECT_EQ(stats.uploadedBytes, 0u);
-		RendererIsometric::resetStats();
-		RendererIsometric::beginScene(camera);
-		RendererIsometric::drawTilemap(map, math::Transform{}, 3);
-		RendererIsometric::endScene();
-		EXPECT_GT(RendererIsometric::getStatistics().opaqueCount, 0u);
-		const auto drawn = RendererIsometric::getPrepareStatistics();
+		rend().getIsometric().resetStats();
+		rend().getIsometric().beginScene(camera);
+		rend().getIsometric().drawTilemap(map, math::Transform{}, 3);
+		rend().getIsometric().endScene();
+		EXPECT_GT(rend().getIsometric().getStatistics().opaqueCount, 0u);
+		const auto drawn = rend().getIsometric().getPrepareStatistics();
 		EXPECT_EQ(drawn.lateBuiltChunkCount, 0u) << "a prepared map is never built at draw time";
 		EXPECT_EQ(drawn.uploadedBytes, 0u);
 	}
@@ -500,18 +510,18 @@ TEST(RendererIsometric, movingTheCameraOrTheMapUploadsNothing) {
 	bootRendererStack();
 	const auto map = makeBigMap();
 	std::ignore = prepareOnce(map);
-	RendererIsometric::beginPrepare();
+	rend().getIsometric().beginPrepare();
 	IsometricCamera camera = makeCamera();
 	for (const float shift: {0.f, 10.f, 40.f}) {
 		camera.setTarget({shift, shift, 0.f});
 		camera.setZoomLevel(shift > 20.f ? -1 : 0);
-		RendererIsometric::beginScene(camera);
+		rend().getIsometric().beginScene(camera);
 		math::Transform transform;
 		transform.translation() = {shift, -shift, 2.f};
-		RendererIsometric::drawTilemap(map, transform, 3);
-		RendererIsometric::endScene();
+		rend().getIsometric().drawTilemap(map, transform, 3);
+		rend().getIsometric().endScene();
 	}
-	const auto stats = RendererIsometric::getPrepareStatistics();
+	const auto stats = rend().getIsometric().getPrepareStatistics();
 	EXPECT_EQ(stats.builtChunkCount, 0u);
 	EXPECT_EQ(stats.uploadedBytes, 0u);
 	teardownRendererStack();
@@ -578,11 +588,11 @@ TEST(RendererIsometric, unpreparedMapIsBuiltAtDrawTimeOnce) {
 	const auto map = makeBigMap();
 	const IsometricCamera camera = makeCamera();
 	for (int frame = 0; frame < 2; ++frame) {
-		RendererIsometric::beginPrepare();
-		RendererIsometric::beginScene(camera);
-		RendererIsometric::drawTilemap(map, math::Transform{}, 3);
-		RendererIsometric::endScene();
-		const auto stats = RendererIsometric::getPrepareStatistics();
+		rend().getIsometric().beginPrepare();
+		rend().getIsometric().beginScene(camera);
+		rend().getIsometric().drawTilemap(map, math::Transform{}, 3);
+		rend().getIsometric().endScene();
+		const auto stats = rend().getIsometric().getPrepareStatistics();
 		EXPECT_EQ(stats.lateBuiltChunkCount, frame == 0 ? 8u : 0u);
 		EXPECT_EQ(stats.builtChunkCount, frame == 0 ? 8u : 0u);
 	}
@@ -594,9 +604,9 @@ TEST(RendererIsometric, unusedMapIsEvictedFromTheCache) {
 	{
 		const auto map = makeBigMap();
 		std::ignore = prepareOnce(map);
-		EXPECT_EQ(RendererIsometric::getCachedAssetCount(), 1u);
+		EXPECT_EQ(rend().getIsometric().getCachedAssetCount(), 1u);
 	}
-	for (uint64_t i = 0; i <= RendererIsometric::cacheEvictionPrepares; ++i) RendererIsometric::beginPrepare();
-	EXPECT_EQ(RendererIsometric::getCachedAssetCount(), 0u);
+	for (uint64_t i = 0; i <= RendererIsometric::cacheEvictionPrepares; ++i) rend().getIsometric().beginPrepare();
+	EXPECT_EQ(rend().getIsometric().getCachedAssetCount(), 0u);
 	teardownRendererStack();
 }

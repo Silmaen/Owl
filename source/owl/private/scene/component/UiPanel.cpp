@@ -16,13 +16,13 @@ namespace owl::scene::component {
 
 void UiPanel::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "backgroundColor" << YAML::Value << backgroundColor;
-	emitter << YAML::Key << "clipChildren" << YAML::Value << clipChildren;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "backgroundColor" << core::yaml::Value << backgroundColor;
+	emitter << core::yaml::Key << "clipChildren" << core::yaml::Value << clipChildren;
 	utils::emitBox(emitter, box);
 	utils::emitStyleRef(emitter, style);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 // Top-level `borderColor` / `borderWidth` keys are ignored: the border drawn is the one of the box.

@@ -30,9 +30,10 @@ CameraEditor::CameraEditor(const float iFov, const float iAspectRatio, const flo
 
 CameraEditor::~CameraEditor() = default;
 
-void CameraEditor::onUpdate(const core::Timestep& iTimeStep) {
-	const math::vec2 mouse{input::Input::getMouseX(), input::Input::getMouseY()};
-	if (const auto gesture = input::Input::getGesture(); gesture.active) {
+void CameraEditor::onUpdate(const core::Timestep& iTimeStep, const input::Input& iInput) {
+	m_flying = isFlying(iInput);
+	const math::vec2 mouse{iInput.getMouseX(), iInput.getMouseY()};
+	if (const auto gesture = iInput.getGesture(); gesture.active) {
 		m_initialMousePosition = mouse;
 		m_dragTravel = 0.f;
 		onGesture(gesture);
@@ -42,11 +43,11 @@ void CameraEditor::onUpdate(const core::Timestep& iTimeStep) {
 	const math::vec2 delta = pixels * 0.003f;
 	// Track the cursor every frame so re-engaging a drag never produces a jump from a stale anchor.
 	m_initialMousePosition = mouse;
-	const bool alt = input::Input::isKeyPressed(input::key::LeftAlt);
-	const bool ctrl = input::Input::isKeyPressed(input::key::LeftControl);
-	const bool lmb = input::Input::isMouseButtonPressed(input::mouse::ButtonLeft);
-	const bool rmb = input::Input::isMouseButtonPressed(input::mouse::ButtonRight);
-	const bool mmb = input::Input::isMouseButtonPressed(input::mouse::ButtonMiddle);
+	const bool alt = iInput.isKeyPressed(input::key::LeftAlt);
+	const bool ctrl = iInput.isKeyPressed(input::key::LeftControl);
+	const bool lmb = iInput.isMouseButtonPressed(input::mouse::ButtonLeft);
+	const bool rmb = iInput.isMouseButtonPressed(input::mouse::ButtonRight);
+	const bool mmb = iInput.isMouseButtonPressed(input::mouse::ButtonMiddle);
 	const bool freeLook = !alt && !ctrl && m_navigation.mouseLook && (rmb || mmb);
 	const bool leftNavigation = !alt && !ctrl && lmb && m_navigation.leftDrag != LeftDrag::None;
 	if (!(alt || ctrl || freeLook || leftNavigation) || !(lmb || rmb || mmb)) {
@@ -55,7 +56,7 @@ void CameraEditor::onUpdate(const core::Timestep& iTimeStep) {
 		return;
 	}
 	if ((freeLook && rmb) || (leftNavigation && m_navigation.leftDrag == LeftDrag::Look))
-		fly(iTimeStep.getSeconds());
+		fly(iTimeStep.getSeconds(), iInput);
 	// The drag moves nothing until the cursor has left the dead zone around where it started.
 	const bool inDeadZone = m_dragTravel < m_navigation.deadZone;
 	m_dragTravel += pixels.norm();
@@ -165,34 +166,34 @@ void CameraEditor::updateView() {
 	updateViewProjection();
 }
 
-auto CameraEditor::isFlying() const -> bool {
-	if (input::Input::isKeyPressed(input::key::LeftAlt) || input::Input::isKeyPressed(input::key::LeftControl))
+auto CameraEditor::isFlying(const input::Input& iInput) const -> bool {
+	if (iInput.isKeyPressed(input::key::LeftAlt) || iInput.isKeyPressed(input::key::LeftControl))
 		return false;
-	return (m_navigation.mouseLook && input::Input::isMouseButtonPressed(input::mouse::ButtonRight)) ||
-		   (m_navigation.leftDrag == LeftDrag::Look && input::Input::isMouseButtonPressed(input::mouse::ButtonLeft));
+	return (m_navigation.mouseLook && iInput.isMouseButtonPressed(input::mouse::ButtonRight)) ||
+		   (m_navigation.leftDrag == LeftDrag::Look && iInput.isMouseButtonPressed(input::mouse::ButtonLeft));
 }
 
 void CameraEditor::setFlySpeed(const float iSpeed) { m_flySpeed = std::clamp(iSpeed, 0.1f, 100.f); }
 
-void CameraEditor::fly(const float iSeconds) {
+void CameraEditor::fly(const float iSeconds, const input::Input& iInput) {
 	if (m_projectionMode == Projection::Orthographic)
 		return;
-	const auto axis = [](const input::KeyCode iPlus, const input::KeyCode iMinus) -> float {
-		return (input::Input::isKeyPressed(iPlus) ? 1.f : 0.f) - (input::Input::isKeyPressed(iMinus) ? 1.f : 0.f);
+	const auto axis = [&iInput](const input::KeyCode iPlus, const input::KeyCode iMinus) -> float {
+		return (iInput.isKeyPressed(iPlus) ? 1.f : 0.f) - (iInput.isKeyPressed(iMinus) ? 1.f : 0.f);
 	};
 	const math::vec3 move = getForwardDirection() * axis(input::key::W, input::key::S) +
 							getRightDirection() * axis(input::key::D, input::key::A) +
 							math::vec3{0.f, 1.f, 0.f} * axis(input::key::E, input::key::Q);
 	if (move.norm() < 1e-6f)
 		return;
-	const float boost = input::Input::isKeyPressed(input::key::LeftShift) ? 3.f : 1.f;
+	const float boost = iInput.isKeyPressed(input::key::LeftShift) ? 3.f : 1.f;
 	m_focalPoint += move.normalized() * (m_flySpeed * boost * iSeconds);
 	// The look-around of the same frame turns around the eye: it must see the moved one.
 	m_position = calculatePosition();
 }
 
 auto CameraEditor::onMouseScroll(const event::MouseScrolledEvent& iEvent) -> bool {
-	if (m_projectionMode == Projection::Perspective && isFlying()) {
+	if (m_projectionMode == Projection::Perspective && m_flying) {
 		setFlySpeed(m_flySpeed * std::pow(1.25f, iEvent.getYOff()));
 		return true;
 	}

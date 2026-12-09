@@ -12,6 +12,7 @@
 #include "ParticleYaml.h"
 #include "core/SerializerImpl.h"
 #include "math/YamlSerializers.h"
+#include "scene/AppTexture.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -69,8 +70,7 @@ void readLook(const core::YamlNode& iNode, renderer::ParticleEmitterSettings& io
 	readEnum(iNode["blend"], ioSettings.blend);
 	readEnum(iNode["space"], ioSettings.space);
 	if (iNode["texture"])
-		ioSettings.texture =
-				renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode["texture"].as<std::string>());
+		ioSettings.texture = loadApplicationTexture(iNode["texture"].as<std::string>());
 	readValue(iNode["trailLength"], ioSettings.trailLength);
 	ioSettings.trailLength = std::min(ioSettings.trailLength, renderer::g_maxParticleTrail);
 	readValue(iNode["trailInterval"], ioSettings.trailInterval);
@@ -82,40 +82,40 @@ void readLook(const core::YamlNode& iNode, renderer::ParticleEmitterSettings& io
 void ParticleEmitter::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
 	const auto& set = settings;
-	out << YAML::Key << key() << YAML::BeginMap;
-	out << YAML::Key << "playOnStart" << YAML::Value << playOnStart;
-	out << YAML::Key << "maxParticles" << YAML::Value << set.maxParticles;
-	out << YAML::Key << "rate" << YAML::Value << set.rate;
-	out << YAML::Key << "burst" << YAML::Value << set.burst;
-	out << YAML::Key << "duration" << YAML::Value << set.duration;
-	out << YAML::Key << "loop" << YAML::Value << set.loop;
-	out << YAML::Key << "lifetimeMin" << YAML::Value << set.lifetimeMin;
-	out << YAML::Key << "lifetimeMax" << YAML::Value << set.lifetimeMax;
-	out << YAML::Key << "shape" << YAML::Value << std::string{magic_enum::enum_name(set.shape)};
-	out << YAML::Key << "shapeSize" << YAML::Value << set.shapeSize;
-	out << YAML::Key << "coneAngle" << YAML::Value << set.coneAngle;
-	out << YAML::Key << "speedMin" << YAML::Value << set.speedMin;
-	out << YAML::Key << "speedMax" << YAML::Value << set.speedMax;
-	out << YAML::Key << "velocity" << YAML::Value << set.velocity;
-	out << YAML::Key << "gravity" << YAML::Value << set.gravity;
-	out << YAML::Key << "drag" << YAML::Value << set.drag;
-	out << YAML::Key << "sizeMin" << YAML::Value << set.sizeMin;
-	out << YAML::Key << "sizeMax" << YAML::Value << set.sizeMax;
+	out << core::yaml::Key << key() << core::yaml::BeginMap;
+	out << core::yaml::Key << "playOnStart" << core::yaml::Value << playOnStart;
+	out << core::yaml::Key << "maxParticles" << core::yaml::Value << set.maxParticles;
+	out << core::yaml::Key << "rate" << core::yaml::Value << set.rate;
+	out << core::yaml::Key << "burst" << core::yaml::Value << set.burst;
+	out << core::yaml::Key << "duration" << core::yaml::Value << set.duration;
+	out << core::yaml::Key << "loop" << core::yaml::Value << set.loop;
+	out << core::yaml::Key << "lifetimeMin" << core::yaml::Value << set.lifetimeMin;
+	out << core::yaml::Key << "lifetimeMax" << core::yaml::Value << set.lifetimeMax;
+	out << core::yaml::Key << "shape" << core::yaml::Value << std::string{magic_enum::enum_name(set.shape)};
+	out << core::yaml::Key << "shapeSize" << core::yaml::Value << set.shapeSize;
+	out << core::yaml::Key << "coneAngle" << core::yaml::Value << set.coneAngle;
+	out << core::yaml::Key << "speedMin" << core::yaml::Value << set.speedMin;
+	out << core::yaml::Key << "speedMax" << core::yaml::Value << set.speedMax;
+	out << core::yaml::Key << "velocity" << core::yaml::Value << set.velocity;
+	out << core::yaml::Key << "gravity" << core::yaml::Value << set.gravity;
+	out << core::yaml::Key << "drag" << core::yaml::Value << set.drag;
+	out << core::yaml::Key << "sizeMin" << core::yaml::Value << set.sizeMin;
+	out << core::yaml::Key << "sizeMax" << core::yaml::Value << set.sizeMax;
 	utils::emitCurve(out, "sizeOverLife", set.sizeOverLife);
-	out << YAML::Key << "spinMin" << YAML::Value << set.spinMin;
-	out << YAML::Key << "spinMax" << YAML::Value << set.spinMax;
-	out << YAML::Key << "color" << YAML::Value << set.color;
+	out << core::yaml::Key << "spinMin" << core::yaml::Value << set.spinMin;
+	out << core::yaml::Key << "spinMax" << core::yaml::Value << set.spinMax;
+	out << core::yaml::Key << "color" << core::yaml::Value << set.color;
 	utils::emitGradient(out, "colorOverLife", set.colorOverLife);
-	out << YAML::Key << "emissive" << YAML::Value << set.emissive;
-	out << YAML::Key << "blend" << YAML::Value << std::string{magic_enum::enum_name(set.blend)};
-	out << YAML::Key << "space" << YAML::Value << std::string{magic_enum::enum_name(set.space)};
+	out << core::yaml::Key << "emissive" << core::yaml::Value << set.emissive;
+	out << core::yaml::Key << "blend" << core::yaml::Value << std::string{magic_enum::enum_name(set.blend)};
+	out << core::yaml::Key << "space" << core::yaml::Value << std::string{magic_enum::enum_name(set.space)};
 	if (set.texture)
-		out << YAML::Key << "texture" << YAML::Value << set.texture->getSerializeString();
-	out << YAML::Key << "trailLength" << YAML::Value << set.trailLength;
-	out << YAML::Key << "trailInterval" << YAML::Value << set.trailInterval;
-	out << YAML::Key << "trailWidth" << YAML::Value << set.trailWidth;
-	out << YAML::Key << "seed" << YAML::Value << set.seed;
-	out << YAML::EndMap;
+		out << core::yaml::Key << "texture" << core::yaml::Value << set.texture->getSerializeString();
+	out << core::yaml::Key << "trailLength" << core::yaml::Value << set.trailLength;
+	out << core::yaml::Key << "trailInterval" << core::yaml::Value << set.trailInterval;
+	out << core::yaml::Key << "trailWidth" << core::yaml::Value << set.trailWidth;
+	out << core::yaml::Key << "seed" << core::yaml::Value << set.seed;
+	out << core::yaml::EndMap;
 }
 
 void ParticleEmitter::deserialize(const core::Serializer& iNode) {

@@ -9,6 +9,9 @@
 
 #include "renderer/MeshCache.h"
 
+#include "renderer/Renderer.h"
+#include "renderer/gpu/RenderDevice.h"
+
 #include "app/Application.h"
 #include "data/assets/AssetMeta.h"
 #include "data/geometry/MeshLoader.h"
@@ -298,12 +301,14 @@ auto toSrgb(const math::vec3& iLinear) -> math::vec3 {
 	return {linearToSrgb(iLinear.x()), linearToSrgb(iLinear.y()), linearToSrgb(iLinear.z())};
 }
 
-auto createTexture(const data::geometry::MeshImage& iImage) -> shared<gpu::Texture2D> {
+auto createTexture(const gpu::RenderDevice& iDevice, const data::geometry::MeshImage& iImage)
+		-> shared<gpu::Texture2D> {
 	if (iImage.isEmpty())
 		return nullptr;
 	if (!iImage.cooked.empty()) {
-		const auto levels = transcodeKtx2(iImage.cooked, pickKtx2Target());
-		auto texture = levels ? gpu::Texture2D::create(gpu::Texture2D::Specification{.size = levels->size,
+		const auto levels = transcodeKtx2(iImage.cooked, pickKtx2Target(iDevice));
+		auto texture = levels ? gpu::Texture2D::create(iDevice,
+													   gpu::Texture2D::Specification{.size = levels->size,
 																					 .format = gpu::ImageFormat::Rgba8})
 							  : nullptr;
 		if (!texture || !texture->setLevels(*levels)) {
@@ -313,7 +318,7 @@ auto createTexture(const data::geometry::MeshImage& iImage) -> shared<gpu::Textu
 		return texture;
 	}
 	auto texture = gpu::Texture2D::create(
-			gpu::Texture2D::Specification{.size = iImage.size, .format = gpu::ImageFormat::Rgba8});
+			iDevice, gpu::Texture2D::Specification{.size = iImage.size, .format = gpu::ImageFormat::Rgba8});
 	if (!texture)
 		return nullptr;
 	auto pixels = iImage.pixels;
@@ -322,7 +327,8 @@ auto createTexture(const data::geometry::MeshImage& iImage) -> shared<gpu::Textu
 }
 
 // A material of a mesh file as the renderer draws it: glTF colour factors are linear, the material keeps sRGB.
-auto convertMaterial(const data::geometry::MeshMaterial& iSource) -> shared<const Material> {
+auto convertMaterial(const gpu::RenderDevice& iDevice, const data::geometry::MeshMaterial& iSource)
+		-> shared<const Material> {
 	MaterialParameters values;
 	const auto& base = iSource.baseColorFactor;
 	const auto baseSrgb = toSrgb({base.x(), base.y(), base.z()});
@@ -354,19 +360,19 @@ auto convertMaterial(const data::geometry::MeshMaterial& iSource) -> shared<cons
 			break;
 	}
 	// The glTF metallic-roughness image serves both maps, read on the default channels B and G.
-	const auto metallicRoughness = createTexture(iSource.metallicRoughness);
+	const auto metallicRoughness = createTexture(iDevice, iSource.metallicRoughness);
 	const std::array<shared<gpu::Texture2D>, g_materialMapCount> textures{
-			createTexture(iSource.baseColor), metallicRoughness,
-			createTexture(iSource.normal),    createTexture(iSource.occlusion),
-			createTexture(iSource.emissive),  metallicRoughness};
+			createTexture(iDevice, iSource.baseColor), metallicRoughness,
+			createTexture(iDevice, iSource.normal),    createTexture(iDevice, iSource.occlusion),
+			createTexture(iDevice, iSource.emissive),  metallicRoughness};
 	return mkShared<const Material>(values, textures);
 }
 
 }// namespace
 
-MeshResource::MeshResource(std::filesystem::path iFile, const data::geometry::LoadedMesh& iLoaded,
+MeshResource::MeshResource(Renderer& ioRenderer, std::filesystem::path iFile, const data::geometry::LoadedMesh& iLoaded,
 						   const data::geometry::LodSettings& iLods)
-	: m_file{std::move(iFile)}, m_baseColorFactor{iLoaded.materials.front().baseColorFactor} {
+	: mp_renderer{&ioRenderer}, m_file{std::move(iFile)}, m_baseColorFactor{iLoaded.materials.front().baseColorFactor} {
 	const bool skinned = iLoaded.isSkinned() && iLoaded.skeleton->isValid();
 	if (iLoaded.isSkinned() && !skinned)
 		OWL_CORE_WARN("MeshCache: The skeleton of '{}' cannot be drawn ({} bones), the mesh is drawn static.",
@@ -380,7 +386,8 @@ MeshResource::MeshResource(std::filesystem::path iFile, const data::geometry::Lo
 	}
 	m_sockets = iLoaded.sockets;
 	m_fileMaterials.reserve(iLoaded.materials.size());
-	for (const auto& material: iLoaded.materials) m_fileMaterials.push_back(convertMaterial(material));
+	for (const auto& material: iLoaded.materials)
+		m_fileMaterials.push_back(convertMaterial(mp_renderer->getDevice(), material));
 	const auto indexCount = static_cast<uint32_t>(m_geometry.indices.size());
 	for (const auto& submesh: iLoaded.submeshes) {
 		if (submesh.firstIndex >= indexCount || submesh.indexCount == 0)
@@ -423,8 +430,9 @@ MeshResource::~MeshResource() = default;
 auto MeshResource::getMesh(const bool iTransparent) -> const Renderer3D::MeshHandle& {
 	auto& mesh = iTransparent ? m_transparent : m_opaque;
 	if (!mesh && !m_geometry.isEmpty())
-		mesh = Renderer3D::createMesh(m_geometry.vertices, m_geometry.indices, "mesh3d",
-									  iTransparent ? Renderer3D::transparentMeshState : Renderer3D::opaqueMeshState);
+		mesh = mp_renderer->get3D().createMesh(m_geometry.vertices, m_geometry.indices, "mesh3d",
+											   iTransparent ? Renderer3D::transparentMeshState
+															: Renderer3D::opaqueMeshState);
 	return mesh;
 }
 
@@ -459,7 +467,7 @@ auto MeshResource::getSubmeshMesh(const size_t iSubmesh, const bool iTransparent
 		return s_none;
 	const auto& state = iTransparent ? Renderer3D::transparentMeshState : Renderer3D::opaqueMeshState;
 	if (!iSkinned) {
-		mesh = Renderer3D::createMesh(geometry.vertices, geometry.indices, "mesh3d", state);
+		mesh = mp_renderer->get3D().createMesh(geometry.vertices, geometry.indices, "mesh3d", state);
 		return mesh;
 	}
 	std::vector<SkinnedMesh3DVertex> vertices;
@@ -470,7 +478,7 @@ auto MeshResource::getSubmeshMesh(const size_t iSubmesh, const bool iTransparent
 							.joints = {skin.joints[0], skin.joints[1], skin.joints[2], skin.joints[3]},
 							.weights = skin.weights});
 	}
-	mesh = Renderer3D::createSkinnedMesh(vertices, geometry.indices, state);
+	mesh = mp_renderer->get3D().createSkinnedMesh(vertices, geometry.indices, state);
 	return mesh;
 }
 
@@ -499,7 +507,7 @@ auto MeshResource::selectLod(const float iScreenSize) const -> size_t {
 	return lod;
 }
 
-MeshCache::MeshCache() = default;
+MeshCache::MeshCache(Renderer& ioRenderer) : mp_renderer{&ioRenderer} {}
 
 MeshCache::~MeshCache() = default;
 
@@ -511,7 +519,8 @@ auto MeshCache::get(const std::filesystem::path& iAssetPath) -> shared<MeshResou
 		return found->second.resource;
 	auto& entry = m_entries[key];
 	if (auto loaded = loadAsset(iAssetPath); loaded)
-		entry.resource = mkShared<MeshResource>(loaded->first, loaded->second, lodSettingsOf(loaded->first));
+		entry.resource =
+				mkShared<MeshResource>(*mp_renderer, loaded->first, loaded->second, lodSettingsOf(loaded->first));
 	return entry.resource;
 }
 

@@ -43,15 +43,15 @@ auto renderKindFrom(const std::string& iName) -> data::voxel::BlockRenderKind {
 	return data::voxel::BlockRenderKind::Opaque;
 }
 
-void emitSurface(YAML::Emitter& ioOut, const data::voxel::BlockSurface& iSurface) {
+void emitSurface(core::YamlEmitter& ioOut, const data::voxel::BlockSurface& iSurface) {
 	if (iSurface == data::voxel::BlockSurface{})
 		return;
-	ioOut << YAML::Key << "surface" << YAML::Value << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << "metallic" << YAML::Value << iSurface.metallic;
-	ioOut << YAML::Key << "roughness" << YAML::Value << iSurface.roughness;
-	ioOut << YAML::Key << "emissive" << YAML::Value << iSurface.emissive;
-	ioOut << YAML::Key << "clearcoat" << YAML::Value << iSurface.clearcoat;
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::Key << "surface" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "metallic" << core::yaml::Value << iSurface.metallic;
+	ioOut << core::yaml::Key << "roughness" << core::yaml::Value << iSurface.roughness;
+	ioOut << core::yaml::Key << "emissive" << core::yaml::Value << iSurface.emissive;
+	ioOut << core::yaml::Key << "clearcoat" << core::yaml::Value << iSurface.clearcoat;
+	ioOut << core::yaml::EndMap;
 }
 
 auto readSurface(const core::YamlNode& iNode) -> data::voxel::BlockSurface {
@@ -115,70 +115,71 @@ auto sortedChunks(const data::voxel::VoxelWorld& iWorld) -> std::vector<math::ve
 
 void VoxelWorld::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;// VoxelWorld
-	emitter << YAML::Key << "SunDirection" << YAML::Value << YAML::Flow << YAML::BeginSeq << sunDirection.x()
-			<< sunDirection.y() << sunDirection.z() << YAML::EndSeq;
-	emitter << YAML::Key << "Ambient" << YAML::Value << YAML::Flow << YAML::BeginSeq << ambient.x() << ambient.y()
-			<< ambient.z() << YAML::EndSeq;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;// VoxelWorld
+	emitter << core::yaml::Key << "SunDirection" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			<< sunDirection.x() << sunDirection.y() << sunDirection.z() << core::yaml::EndSeq;
+	emitter << core::yaml::Key << "Ambient" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			<< ambient.x() << ambient.y() << ambient.z() << core::yaml::EndSeq;
 	if (!tilesetPath.empty())
-		emitter << YAML::Key << "Tileset" << YAML::Value
+		emitter << core::yaml::Key << "Tileset" << core::yaml::Value
 				<< data::assets::toAssetReference(tilesetPath.generic_string());
-	emitter << YAML::Key << "ProceduralTerrain" << YAML::Value << proceduralTerrain;
-	emitter << YAML::Key << "StreamRadius" << YAML::Value << streamRadius;
-	emitter << YAML::Key << "StreamHeight" << YAML::Value << streamHeight;
-	emitter << YAML::Key << "EditorStreamRadius" << YAML::Value << editorStreamRadius;
-	emitter << YAML::Key << "EditorStreamHeight" << YAML::Value << editorStreamHeight;
-	emitter << YAML::Key << "AmbientOcclusion" << YAML::Value << ambientOcclusion;
-	emitter << YAML::Key << "Terrain" << YAML::Value << YAML::BeginMap;
-	emitter << YAML::Key << "Seed" << YAML::Value << terrain.seed;
-	emitter << YAML::Key << "Frequency" << YAML::Value << terrain.frequency;
-	emitter << YAML::Key << "Octaves" << YAML::Value << terrain.octaves;
-	emitter << YAML::Key << "Lacunarity" << YAML::Value << terrain.lacunarity;
-	emitter << YAML::Key << "Persistence" << YAML::Value << terrain.persistence;
-	emitter << YAML::Key << "BaseHeight" << YAML::Value << terrain.baseHeight;
-	emitter << YAML::Key << "Amplitude" << YAML::Value << terrain.amplitude;
-	emitter << YAML::Key << "SeaLevel" << YAML::Value << terrain.seaLevel;
-	emitter << YAML::Key << "DirtDepth" << YAML::Value << terrain.dirtDepth;
-	emitter << YAML::Key << "CaveFrequency" << YAML::Value << terrain.caveFrequency;
-	emitter << YAML::Key << "CaveThreshold" << YAML::Value << terrain.caveThreshold;
-	emitter << YAML::Key << "Biomes" << YAML::Value << terrain.biomes;
-	emitter << YAML::Key << "BiomeFrequency" << YAML::Value << terrain.biomeFrequency;
-	emitter << YAML::Key << "BlockIds" << YAML::Value << YAML::Flow << YAML::BeginSeq << terrain.stone << terrain.grass
-			<< terrain.dirt << terrain.sand << terrain.water << terrain.snow << YAML::EndSeq;
-	emitter << YAML::EndMap;
-	emitter << YAML::Key << "Blocks" << YAML::Value << YAML::BeginSeq;
+	emitter << core::yaml::Key << "ProceduralTerrain" << core::yaml::Value << proceduralTerrain;
+	emitter << core::yaml::Key << "StreamRadius" << core::yaml::Value << streamRadius;
+	emitter << core::yaml::Key << "StreamHeight" << core::yaml::Value << streamHeight;
+	emitter << core::yaml::Key << "EditorStreamRadius" << core::yaml::Value << editorStreamRadius;
+	emitter << core::yaml::Key << "EditorStreamHeight" << core::yaml::Value << editorStreamHeight;
+	emitter << core::yaml::Key << "AmbientOcclusion" << core::yaml::Value << ambientOcclusion;
+	emitter << core::yaml::Key << "Terrain" << core::yaml::Value << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "Seed" << core::yaml::Value << terrain.seed;
+	emitter << core::yaml::Key << "Frequency" << core::yaml::Value << terrain.frequency;
+	emitter << core::yaml::Key << "Octaves" << core::yaml::Value << terrain.octaves;
+	emitter << core::yaml::Key << "Lacunarity" << core::yaml::Value << terrain.lacunarity;
+	emitter << core::yaml::Key << "Persistence" << core::yaml::Value << terrain.persistence;
+	emitter << core::yaml::Key << "BaseHeight" << core::yaml::Value << terrain.baseHeight;
+	emitter << core::yaml::Key << "Amplitude" << core::yaml::Value << terrain.amplitude;
+	emitter << core::yaml::Key << "SeaLevel" << core::yaml::Value << terrain.seaLevel;
+	emitter << core::yaml::Key << "DirtDepth" << core::yaml::Value << terrain.dirtDepth;
+	emitter << core::yaml::Key << "CaveFrequency" << core::yaml::Value << terrain.caveFrequency;
+	emitter << core::yaml::Key << "CaveThreshold" << core::yaml::Value << terrain.caveThreshold;
+	emitter << core::yaml::Key << "Biomes" << core::yaml::Value << terrain.biomes;
+	emitter << core::yaml::Key << "BiomeFrequency" << core::yaml::Value << terrain.biomeFrequency;
+	emitter << core::yaml::Key << "BlockIds" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			<< terrain.stone << terrain.grass << terrain.dirt << terrain.sand << terrain.water << terrain.snow
+			<< core::yaml::EndSeq;
+	emitter << core::yaml::EndMap;
+	emitter << core::yaml::Key << "Blocks" << core::yaml::Value << core::yaml::BeginSeq;
 	for (size_t id = 1; id < registry.count(); ++id) {
 		const auto& block = registry.get(static_cast<data::voxel::BlockId>(id));
-		emitter << YAML::BeginMap;
-		emitter << YAML::Key << "id" << YAML::Value << id;
-		emitter << YAML::Key << "name" << YAML::Value << block.name;
-		emitter << YAML::Key << "render" << YAML::Value << renderKindName(block.renderKind);
-		emitter << YAML::Key << "solid" << YAML::Value << block.solid;
-		emitter << YAML::Key << "faces" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+		emitter << core::yaml::BeginMap;
+		emitter << core::yaml::Key << "id" << core::yaml::Value << id;
+		emitter << core::yaml::Key << "name" << core::yaml::Value << block.name;
+		emitter << core::yaml::Key << "render" << core::yaml::Value << renderKindName(block.renderKind);
+		emitter << core::yaml::Key << "solid" << core::yaml::Value << block.solid;
+		emitter << core::yaml::Key << "faces" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto face: block.faceTextures) emitter << face;
-		emitter << YAML::EndSeq;
+		emitter << core::yaml::EndSeq;
 		emitSurface(emitter, block.surface);
-		emitter << YAML::EndMap;
+		emitter << core::yaml::EndMap;
 	}
-	emitter << YAML::EndSeq;
+	emitter << core::yaml::EndSeq;
 	// A procedural world streams its chunks from the seed: only the edited ones are kept, emptied ones included.
 	if (!proceduralTerrain || !editedChunks.empty()) {
-		emitter << YAML::Key << "Chunks" << YAML::Value << YAML::BeginSeq;
+		emitter << core::yaml::Key << "Chunks" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& coord: sortedChunks(world)) {
 			const auto chunk = world.getChunk(coord);
 			const bool edited = proceduralTerrain && editedChunks.contains(chunkKey(coord));
 			if (!chunk || (proceduralTerrain ? !edited : chunk->isEmpty()))
 				continue;
-			emitter << YAML::BeginMap;
-			emitter << YAML::Key << "Coord" << YAML::Value << YAML::Flow << YAML::BeginSeq << coord.x() << coord.y()
-					<< coord.z() << YAML::EndSeq;
-			emitter << YAML::Key << "Data" << YAML::Value << chunk->encode();
-			emitter << YAML::EndMap;
+			emitter << core::yaml::BeginMap;
+			emitter << core::yaml::Key << "Coord" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+					<< coord.x() << coord.y() << coord.z() << core::yaml::EndSeq;
+			emitter << core::yaml::Key << "Data" << core::yaml::Value << chunk->encode();
+			emitter << core::yaml::EndMap;
 		}
-		emitter << YAML::EndSeq;
+		emitter << core::yaml::EndSeq;
 	}
-	emitter << YAML::EndMap;// VoxelWorld
+	emitter << core::yaml::EndMap;// VoxelWorld
 }
 
 namespace {

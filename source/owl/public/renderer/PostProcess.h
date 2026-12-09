@@ -19,6 +19,8 @@
 #include <filesystem>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -26,9 +28,14 @@ namespace owl::renderer {
  */
 class OWL_API PostProcess {
 public:
-	PostProcess() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit PostProcess(Renderer& ioRenderer);
 
-	~PostProcess() = default;
+	~PostProcess();
 
 	/**
 	 * @brief
@@ -60,13 +67,13 @@ public:
 	 * @brief
 	 *  Create the draw and the uniform block of the bloom chain.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the draw, the uniform block and the cached LUTs.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/// Most levels of the bloom chain.
 	static constexpr uint32_t g_maxBloomLevels = 6;
@@ -90,9 +97,9 @@ public:
 	 * @param[in] iExposure The adapted exposure of `recordExposure`, applied before the threshold; invalid for none.
 	 * @return The half-size bloom target to add to the scene colour, invalid when the bloom is off.
 	 */
-	[[nodiscard]] static auto recordBloom(RenderGraph& ioGraph, RenderGraph::Resource iSceneColor,
-										  const PostProcessSettings& iSettings, const math::vec2ui& iFrameSize,
-										  RenderGraph::Resource iExposure = {}) -> RenderGraph::Resource;
+	[[nodiscard]] auto recordBloom(RenderGraph& ioGraph, RenderGraph::Resource iSceneColor,
+								   const PostProcessSettings& iSettings, const math::vec2ui& iFrameSize,
+								   RenderGraph::Resource iExposure = {}) -> RenderGraph::Resource;
 
 	/**
 	 * @brief
@@ -106,9 +113,9 @@ public:
 	 * @param[in] iFrameSize Size of the frame.
 	 * @return The blurred colour, invalid when the depth of field is off.
 	 */
-	[[nodiscard]] static auto recordDepthOfField(RenderGraph& ioGraph, RenderGraph::Resource iColor,
-												 RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
-												 const math::mat4& iProjection, const math::vec2ui& iFrameSize)
+	[[nodiscard]] auto recordDepthOfField(RenderGraph& ioGraph, RenderGraph::Resource iColor,
+										  RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
+										  const math::mat4& iProjection, const math::vec2ui& iFrameSize)
 			-> RenderGraph::Resource;
 
 	/**
@@ -123,9 +130,9 @@ public:
 	 * @param[in] iFrameSize Size of the frame.
 	 * @return The blurred colour, invalid when the motion blur is off.
 	 */
-	[[nodiscard]] static auto recordMotionBlur(RenderGraph& ioGraph, RenderGraph::Resource iColor,
-											   RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
-											   const math::mat4& iReprojection, const math::vec2ui& iFrameSize)
+	[[nodiscard]] auto recordMotionBlur(RenderGraph& ioGraph, RenderGraph::Resource iColor,
+										RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
+										const math::mat4& iReprojection, const math::vec2ui& iFrameSize)
 			-> RenderGraph::Resource;
 
 	/**
@@ -138,8 +145,8 @@ public:
 	 * @param[in] iPreviousView View of the previous frame.
 	 * @return The reprojection.
 	 */
-	[[nodiscard]] static auto getReprojection(const math::mat4& iProjection, const math::mat4& iView,
-											  const math::mat4& iPreviousProjection, const math::mat4& iPreviousView)
+	[[nodiscard]] auto getReprojection(const math::mat4& iProjection, const math::mat4& iView,
+									   const math::mat4& iPreviousProjection, const math::mat4& iPreviousView)
 			-> math::mat4;
 
 	/// Longest motion blur, in pixels.
@@ -155,8 +162,8 @@ public:
 	 * @param[in] iFrameSize Size of the frame.
 	 * @return The one-texel target holding the adapted EV100 in red, invalid when the exposure is manual.
 	 */
-	[[nodiscard]] static auto recordExposure(RenderGraph& ioGraph, RenderGraph::Resource iSceneColor,
-											 const PostProcessSettings& iSettings, const math::vec2ui& iFrameSize)
+	[[nodiscard]] auto recordExposure(RenderGraph& ioGraph, RenderGraph::Resource iSceneColor,
+									  const PostProcessSettings& iSettings, const math::vec2ui& iFrameSize)
 			-> RenderGraph::Resource;
 
 	/// Edge of the target the scene luminance is measured into before its reduction.
@@ -179,7 +186,15 @@ public:
 	 * @param[in] iAssetPath Asset path of the file.
 	 * @return The LUT, with a null texture when it cannot be read (logged once).
 	 */
-	[[nodiscard]] static auto getLut(const std::filesystem::path& iAssetPath) -> const Lut&;
+	[[nodiscard]] auto getLut(const std::filesystem::path& iAssetPath) -> const Lut&;
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

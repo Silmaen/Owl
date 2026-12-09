@@ -12,6 +12,7 @@
 #include "event/Event.h"
 #include "math/vectors.h"
 #include "renderer/gpu/GraphContext.h"
+#include "renderer/gpu/RenderAPI.h"
 
 #include <chrono>
 #include <cstdint>
@@ -25,6 +26,10 @@
  * @brief
  *  Base namespace for window management.
  */
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::window {
 /**
  * @brief
@@ -38,9 +43,9 @@ enum struct Type : uint8_t {
 
 /// Window type of the platform: the native activity on Android, GLFW elsewhere.
 #ifdef OWL_PLATFORM_ANDROID
-constexpr Type g_NativeType = Type::Android;
+constexpr Type g_NativeType = Type::Android;///< The native activity.
 #else
-constexpr Type g_NativeType = Type::Glfw;
+constexpr Type g_NativeType = Type::Glfw;///< A GLFW window.
 #endif
 
 /**
@@ -185,6 +190,8 @@ struct Properties {
 	std::string appId;
 	/// Under Wayland, write a user desktop entry so the compositor can show the icon.
 	bool installDesktopEntry = true;
+	/// The graphics device presenting to the window (its graphics API picks the surface).
+	renderer::gpu::RenderDevice* device = nullptr;
 };
 
 /**
@@ -400,6 +407,15 @@ public:
 protected:
 	/// Pointer to the Graphic Context.
 	uniq<renderer::gpu::GraphContext> m_context;
+	/// The graphics device presenting to the window.
+	renderer::gpu::RenderDevice* mp_device = nullptr;
+
+	/**
+	 * @brief
+	 *  The graphics API of the device presenting to the window.
+	 * @return The API, Null without a device.
+	 */
+	[[nodiscard]] auto getRenderApi() const -> renderer::gpu::RenderAPI::Type;
 };
 
 }// namespace owl::window

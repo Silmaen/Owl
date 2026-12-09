@@ -8,7 +8,9 @@
 
 #include "testHelper.h"
 
-#include "core/external/yaml.h"
+#include <renderer/Renderer.h>
+
+#include "core/YamlEmitter.h"
 
 #include <renderer/CameraOrtho.h>
 #include <renderer/RenderLayerFactory.h>
@@ -27,15 +29,21 @@ public:
 	[[nodiscard]] auto getName() const -> const std::string& override { return m_name; }
 	[[nodiscard]] auto getTypeKey() const -> const char* override { return "Tracking"; }
 
-	void onBeginFrame(const owl::renderer::Camera&) override { ++beginCount; }
-	void onRender(owl::scene::Scene&) override { ++renderCount; }
-	void onEndFrame() override { ++endCount; }
-	void applyConfig(const std::string& iConfig) override { lastConfig = YAML::Load(iConfig); }
+	void onBeginFrame(owl::renderer::Renderer&, const owl::renderer::Camera&) override { ++beginCount; }
+	void onRender(owl::renderer::Renderer&, owl::scene::Scene&) override { ++renderCount; }
+	void onEndFrame(owl::renderer::Renderer&) override { ++endCount; }
+	void applyConfig(const std::string& iConfig) override {
+		lastConfig = owl::mkShared<owl::core::YamlDocument>(iConfig);
+	}
+
+	[[nodiscard]] auto config() const -> owl::core::YamlNode {
+		return lastConfig ? lastConfig->getRoot() : owl::core::YamlNode{};
+	}
 
 	int beginCount = 0;
 	int renderCount = 0;
 	int endCount = 0;
-	YAML::Node lastConfig;
+	owl::shared<owl::core::YamlDocument> lastConfig;
 
 private:
 	std::string m_name;
@@ -65,9 +73,7 @@ TEST(RendererStackConfig, makeDefault) {
 TEST(RendererStackConfig, yamlRoundTrip) {
 	RendererStackConfig cfg;
 	cfg.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
-	YAML::Node hudCfg;
-	hudCfg["Order"] = 10;
-	cfg.entries.push_back({.typeKey = "Renderer2D", .name = "hud", .defaultConfig = YAML::Dump(hudCfg)});
+	cfg.entries.push_back({.typeKey = "Renderer2D", .name = "hud", .defaultConfig = "Order: 10\n"});
 
 	const auto yaml = cfg.toYaml();
 	const auto round = RendererStackConfig::fromYaml(yaml);
@@ -77,25 +83,14 @@ TEST(RendererStackConfig, yamlRoundTrip) {
 	EXPECT_EQ(round.entries[0].name, "world");
 	EXPECT_EQ(round.entries[1].name, "hud");
 	ASSERT_FALSE(round.entries[1].defaultConfig.empty());
-	EXPECT_EQ(YAML::Load(round.entries[1].defaultConfig)["Order"].as<int>(), 10);
+	EXPECT_EQ(owl::core::YamlDocument{round.entries[1].defaultConfig}.getRoot()["Order"].as<int>(), 10);
 }
 
 TEST(RendererStackConfig, fromYamlSkipsInvalid) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	YAML::Node node{YAML::NodeType::Sequence};
-	YAML::Node ok;
-	ok["Type"] = "Renderer2D";
-	ok["Name"] = "world";
-	node.push_back(ok);
-	YAML::Node missingType;
-	missingType["Name"] = "broken";
-	node.push_back(missingType);
-	YAML::Node duplicate;
-	duplicate["Type"] = "Renderer2D";
-	duplicate["Name"] = "world";
-	node.push_back(duplicate);
-
-	const auto cfg = RendererStackConfig::fromYaml(YAML::Dump(node));
+	const auto cfg = RendererStackConfig::fromYaml("- {Type: Renderer2D, Name: world}\n"
+												   "- {Name: broken}\n"
+												   "- {Type: Renderer2D, Name: world}\n");
 	ASSERT_EQ(cfg.entries.size(), 1u);
 	EXPECT_EQ(cfg.entries[0].name, "world");
 	owl::core::Log::invalidate();
@@ -114,9 +109,7 @@ TEST(RendererStackConfig, find) {
 
 TEST(EnabledRenderersConfig, yamlRoundTrip) {
 	EnabledRenderersConfig cfg;
-	YAML::Node overrides;
-	overrides["Fov"] = 90;
-	cfg.entries.push_back({.name = "world", .enabled = true, .overrides = YAML::Dump(overrides)});
+	cfg.entries.push_back({.name = "world", .enabled = true, .overrides = "Fov: 90\n"});
 	cfg.entries.push_back({.name = "hud", .enabled = false, .overrides = {}});
 
 	const auto yaml = cfg.toYaml();
@@ -126,7 +119,7 @@ TEST(EnabledRenderersConfig, yamlRoundTrip) {
 	EXPECT_EQ(round.entries[0].name, "world");
 	EXPECT_TRUE(round.entries[0].enabled);
 	ASSERT_FALSE(round.entries[0].overrides.empty());
-	EXPECT_EQ(YAML::Load(round.entries[0].overrides)["Fov"].as<int>(), 90);
+	EXPECT_EQ(owl::core::YamlDocument{round.entries[0].overrides}.getRoot()["Fov"].as<int>(), 90);
 	EXPECT_FALSE(round.entries[1].enabled);
 }
 
@@ -160,16 +153,11 @@ TEST(RenderStack, buildAppliesSceneOverrides) {
 	registerTrackingFactory();
 
 	RendererStackConfig project;
-	YAML::Node defaultCfg;
-	defaultCfg["Fov"] = 60;
-	defaultCfg["Range"] = 100;
-	project.entries.push_back({.typeKey = "Tracking", .name = "world", .defaultConfig = YAML::Dump(defaultCfg)});
+	project.entries.push_back({.typeKey = "Tracking", .name = "world", .defaultConfig = "Fov: 60\nRange: 100\n"});
 	project.entries.push_back({.typeKey = "Tracking", .name = "hud", .defaultConfig = {}});
 
 	EnabledRenderersConfig scene;
-	YAML::Node overrides;
-	overrides["Fov"] = 90;
-	scene.entries.push_back({.name = "world", .enabled = true, .overrides = YAML::Dump(overrides)});
+	scene.entries.push_back({.name = "world", .enabled = true, .overrides = "Fov: 90\n"});
 	scene.entries.push_back({.name = "hud", .enabled = false, .overrides = {}});
 
 	const auto stack = RenderStack::buildFromConfig(project, scene);
@@ -178,8 +166,8 @@ TEST(RenderStack, buildAppliesSceneOverrides) {
 	ASSERT_NE(worldLayer, nullptr);
 	EXPECT_EQ(worldLayer->getName(), "world");
 	ASSERT_TRUE(worldLayer->lastConfig);
-	EXPECT_EQ(worldLayer->lastConfig["Fov"].as<int>(), 90);// override wins
-	EXPECT_EQ(worldLayer->lastConfig["Range"].as<int>(), 100);// default preserved
+	EXPECT_EQ(worldLayer->config()["Fov"].as<int>(), 90);// override wins
+	EXPECT_EQ(worldLayer->config()["Range"].as<int>(), 100);// default preserved
 
 	RenderLayerFactory::clear();
 	owl::core::Log::invalidate();
@@ -196,17 +184,15 @@ TEST(RenderStack, sceneOverrideAppliedWhenProjectHasNoDefault) {
 	project.entries.push_back({.typeKey = "Tracking", .name = "world", .defaultConfig = {}});
 
 	EnabledRenderersConfig scene;
-	YAML::Node overrides;
-	overrides["Space"] = std::string{"Screen"};
-	scene.entries.push_back({.name = "world", .enabled = true, .overrides = YAML::Dump(overrides)});
+	scene.entries.push_back({.name = "world", .enabled = true, .overrides = "Space: Screen\n"});
 
 	const auto stack = RenderStack::buildFromConfig(project, scene);
 	ASSERT_EQ(stack.getLayers().size(), 1u);
 	const auto worldLayer = std::dynamic_pointer_cast<TrackingLayer>(stack.getLayers()[0]);
 	ASSERT_NE(worldLayer, nullptr);
 	ASSERT_TRUE(worldLayer->lastConfig);
-	ASSERT_TRUE(worldLayer->lastConfig.IsMap());
-	EXPECT_EQ(worldLayer->lastConfig["Space"].as<std::string>(), "Screen");
+	ASSERT_TRUE(worldLayer->config().isMap());
+	EXPECT_EQ(worldLayer->config()["Space"].as<std::string>(), "Screen");
 
 	RenderLayerFactory::clear();
 	owl::core::Log::invalidate();
@@ -224,8 +210,9 @@ TEST(RenderStack, frameCallbackOrder) {
 	auto stack = RenderStack::buildFromConfig(project, EnabledRenderersConfig{});
 	ASSERT_EQ(stack.getLayers().size(), 2u);
 	const owl::renderer::CameraOrtho cam(0, 0, 100, 100);
-	stack.beginFrame(cam);
-	stack.endFrame();
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
+	stack.beginFrame(renderer, cam);
+	stack.endFrame(renderer);
 
 	const auto a = std::dynamic_pointer_cast<TrackingLayer>(stack.getLayers()[0]);
 	const auto b = std::dynamic_pointer_cast<TrackingLayer>(stack.getLayers()[1]);

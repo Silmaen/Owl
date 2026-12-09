@@ -10,6 +10,7 @@
 
 #include "../EntitySnapshot.h"
 #include "../UndoManager.h"
+#include "AppContext.h"
 #include "AssetCommands.h"
 #include "BehaviourTreeCommands.h"
 #include "CommandJournal.h"
@@ -30,6 +31,7 @@
 #include "SequenceCommands.h"
 #include "SplineCommands.h"
 #include "WalkAreaCommands.h"
+#include "core/Log.h"
 
 #include <app/EngineContext.h>
 #include <core/utils/LookupTable.h>
@@ -48,10 +50,10 @@
 #include <script/visual/VisualScript.h>
 #include <sound/AudioEffects.h>
 #include <sound/Bus.h>
-#include <sound/SoundCommand.h>
 #include <sound/SoundCue.h>
+#include <sound/SoundSystem.h>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 #include <algorithm>
 #include <array>
@@ -478,7 +480,7 @@ auto createReflectionProbe(const shared<scene::Scene>& ioScene, const CommandArg
 auto captureReflectionProbes(const CommandContext& iContext, const CommandArgs& /*iArgs*/)
 		-> expected<CommandResult, CommandFailure> {
 	iContext.scene->requestReflectionProbeCapture();
-	const auto count = iContext.scene->registry.view<scene::component::ReflectionProbe>().size();
+	const auto count = iContext.scene->view<scene::component::ReflectionProbe>().size();
 	return CommandResult{.entity = core::UUID{0},
 						 .description = std::format("Capture {} reflection probes", count),
 						 .data = {{"count", std::to_string(count)}}};
@@ -672,7 +674,7 @@ auto previewParticles(const CommandContext& iContext, const CommandArgs& iArgs)
 		only = *found;
 	}
 	size_t count = 0;
-	for (const auto [handle, emitter]: iContext.scene->registry.view<scene::component::ParticleEmitter>().each()) {
+	for (const auto [handle, emitter]: iContext.scene->view<scene::component::ParticleEmitter>().each()) {
 		if (only && only->operator entt::entity() != handle)
 			continue;
 		auto& system = emitter.m_slot.system;
@@ -845,7 +847,7 @@ auto setMixer(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> 
 
 auto setLiveBus(const CommandContext& /*iContext*/, const CommandArgs& iArgs)
 		-> expected<CommandResult, CommandFailure> {
-	auto* mixer = sound::SoundCommand::getMixer();
+	auto* mixer = appSound().getMixer();
 	if (mixer == nullptr)
 		return unexpected<CommandFailure>{CommandFailure{.error = CommandError::NotApplicable,
 														 .message = "sound.set_live_bus: no sound backend"}};
@@ -974,25 +976,24 @@ auto extractCanvas(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs
 
 auto toArg(const core::UUID iUuid) -> ArgValue { return static_cast<int64_t>(static_cast<uint64_t>(iUuid)); }
 
-void mergeYaml(const YAML::Node& ioTarget, const YAML::Node& iPatch) {
-	std::vector<std::pair<YAML::Node, YAML::Node>> pending{{ioTarget, iPatch}};
+void mergeYaml(const core::YamlRef& ioTarget, const core::YamlNode& iPatch) {
+	std::vector<std::pair<core::YamlRef, core::YamlNode>> pending{{ioTarget, iPatch}};
 	while (!pending.empty()) {
-		auto [target, patch] = pending.back();
+		const auto [target, patch] = pending.back();
 		pending.pop_back();
-		for (const auto& item: patch) {
-			const auto key = item.first.as<std::string>();
-			if (auto field = target[key]; field && field.IsMap() && item.second.IsMap())
-				pending.emplace_back(field, item.second);
+		for (const auto item: patch) {
+			if (const auto field = target[item.getKey()]; field.isMap() && item.isMap())
+				pending.emplace_back(field, item);
 			else
-				target[key] = YAML::Clone(item.second);
+				target.getOrAdd(item.getKey()).assign(item);
 		}
 	}
 }
 
-auto unknownField(const YAML::Node& iBefore, const YAML::Node& iAfter, const YAML::Node& iPatch)
+auto unknownField(const core::YamlNode& iBefore, const core::YamlNode& iAfter, const core::YamlNode& iPatch)
 		-> std::optional<std::string> {
-	for (const auto& item: iPatch) {
-		auto key = item.first.as<std::string>();
+	for (const auto item: iPatch) {
+		auto key = std::string{item.getKey()};
 		if (!iBefore[key] && !iAfter[key])
 			return key;
 	}
@@ -1002,20 +1003,20 @@ auto unknownField(const YAML::Node& iBefore, const YAML::Node& iAfter, const YAM
 auto mergedComponentYaml(const std::string& iComponentYaml, const std::string& iKey, const std::string& iValues,
 						 const bool iReplace) -> expected<std::string, CommandFailure> {
 	try {
-		const auto patch = YAML::Load(iValues);
-		if (!patch.IsMap())
+		const core::YamlDocument patchDocument{iValues};
+		const auto patch = patchDocument.getRoot();
+		if (!patch.isMap())
 			return fail(CommandError::InvalidArgument, "`values` must be a YAML or JSON map of fields");
-		auto root = YAML::Load(iComponentYaml);
-		auto fields = root[iKey];
-		if (!fields.IsMap())
+		core::YamlDocument rootDocument{iComponentYaml};
+		const auto root = rootDocument.getEditableRoot();
+		const auto fields = root[iKey];
+		if (!fields.isMap())
 			return fail(CommandError::NotApplicable, std::format("`{}` has no editable fields", iKey));
 		if (iReplace)
-			root[iKey] = patch;
+			fields.assign(patch);
 		else
 			mergeYaml(fields, patch);
-		YAML::Emitter out;
-		out << root;
-		return std::string{out.c_str()};
+		return rootDocument.emit();
 	} catch (const std::exception& e) {
 		return fail(CommandError::InvalidArgument, std::format("`values` is not valid YAML: {}", e.what()));
 	}
@@ -1043,8 +1044,12 @@ auto setComponent(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs)
 		return fail(CommandError::InvalidArgument, std::format("`{}` refused the values", desc->key));
 	}
 	const auto afterYaml = scene::SceneSerializer::serializeComponentToString(*entity, desc->key);
-	const auto patch = YAML::Load(iArgs.getText("values"));
-	if (const auto field = unknownField(YAML::Load(componentYaml)[desc->key], YAML::Load(afterYaml)[desc->key], patch);
+	const core::YamlDocument patchDocument{iArgs.getText("values")};
+	const auto patch = patchDocument.getRoot();
+	const core::YamlDocument componentDocument{componentYaml};
+	const core::YamlDocument afterDocument{afterYaml};
+	if (const auto field =
+				unknownField(componentDocument.getRoot()[desc->key], afterDocument.getRoot()[desc->key], patch);
 		field) {
 		std::ignore = scene::SceneSerializer::applyEntityFromString(*entity, beforeYaml);
 		return fail(CommandError::InvalidArgument, std::format("`{}` has no field `{}`", desc->key, *field));
@@ -1061,17 +1066,18 @@ auto setComponent(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs)
 
 auto setComponentField(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
 	const auto value = iArgs.getText("value");
-	YAML::Emitter values;
-	values << YAML::Flow << YAML::BeginMap << YAML::Key << iArgs.getText("field") << YAML::Value;
+	core::YamlEmitter values;
+	values << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << iArgs.getText("field")
+		   << core::yaml::Value;
 	// A list or a map is given as YAML; anything else is one scalar, quoted so a text keeps its punctuation.
 	if (value.starts_with('[') || value.starts_with('{'))
-		values << YAML::Load(value);
+		values << core::YamlDocument{value}.getRoot();
 	else
-		values << YAML::DoubleQuoted << value;
-	values << YAML::EndMap;
+		values << core::yaml::DoubleQuoted << value;
+	values << core::yaml::EndMap;
 	const CommandArgs args{{"entity", iArgs.getValues().at("entity")},
 						   {"component", iArgs.getText("component")},
-						   {"values", std::string{values.c_str()}},
+						   {"values", std::string{values.str()}},
 						   {"replace", false}};
 	return setComponent(ioScene, args);
 }
@@ -1206,11 +1212,11 @@ void ensureLayer(const CommandContext& iContext, const std::string& iType, const
 void ensureEffectLayers(const CommandContext& iContext) {
 	if (iContext.projectStack == nullptr || !iContext.scene)
 		return;
-	const auto& registry = iContext.scene->registry;
-	if (!registry.view<scene::component::ParticleEmitter>().empty() ||
-		!registry.view<scene::component::Trail>().empty())
+	const auto& activeScene = *iContext.scene;
+	if (!activeScene.view<scene::component::ParticleEmitter>().empty() ||
+		!activeScene.view<scene::component::Trail>().empty())
 		ensureLayer(iContext, "RendererParticles", std::numeric_limits<int64_t>::max(), "particles");
-	if (!registry.view<scene::component::Planet>().empty())
+	if (!activeScene.view<scene::component::Planet>().empty())
 		ensureLayer(iContext, "RendererPlanet", std::numeric_limits<int64_t>::max(), "planets");
 }
 
@@ -2155,7 +2161,7 @@ auto CommandRegistry::resolveEntity(const scene::Scene& iScene, const ArgValue& 
 	const auto* tag = std::get_if<std::string>(&iValue);
 	if (tag == nullptr)
 		return std::nullopt;
-	for (const auto view = iScene.registry.view<scene::component::Tag>(); const auto handle: view) {
+	for (const auto view = iScene.view<scene::component::Tag>(); const auto handle: view) {
 		if (view.get<scene::component::Tag>(handle).tag == *tag)
 			return scene::Entity{handle, const_cast<scene::Scene*>(&iScene)};
 	}

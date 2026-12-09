@@ -10,6 +10,7 @@
 
 #include "EditorLayer.h"
 #include "NodeGraphDocument.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>

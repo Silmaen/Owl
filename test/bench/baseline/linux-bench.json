@@ -1440,13 +1440,13 @@
     {
       "name": "sample/editor_update/settings_menu",
       "items": 1,
-      "batch": 421,
+      "batch": 357,
       "samples": 15,
-      "median_ns": 28455.5,
-      "p25_ns": 28449.3,
-      "p75_ns": 28466.4,
-      "min_ns": 28440.9,
-      "max_ns": 28510.2
+      "median_ns": 33278.1,
+      "p25_ns": 33261.3,
+      "p75_ns": 33283.4,
+      "min_ns": 33241.9,
+      "max_ns": 33336.2
     },
     {
       "name": "sample/editor_update/tavern",
@@ -1759,13 +1759,13 @@
     {
       "name": "scene/prepare_world_transforms/wide10000",
       "items": 10000,
-      "batch": 18,
+      "batch": 13,
       "samples": 15,
-      "median_ns": 657300.4,
-      "p25_ns": 657191.8,
-      "p75_ns": 657449.8,
-      "min_ns": 657071.5,
-      "max_ns": 657824.3
+      "median_ns": 870472.3,
+      "p25_ns": 869900.1,
+      "p75_ns": 871552.2,
+      "min_ns": 869005.6,
+      "max_ns": 873942.9
     },
     {
       "name": "scene/set_parent/chain1000_build",
@@ -1858,24 +1858,24 @@
     {
       "name": "scene/world_transform/forest10000_all",
       "items": 10000,
-      "batch": 14,
+      "batch": 11,
       "samples": 15,
-      "median_ns": 808951.8,
-      "p25_ns": 808600.0,
-      "p75_ns": 809121.4,
-      "min_ns": 808442.9,
-      "max_ns": 810308.7
+      "median_ns": 1024701.8,
+      "p25_ns": 1024343.0,
+      "p75_ns": 1025812.9,
+      "min_ns": 1023660.5,
+      "max_ns": 1026035.2
     },
     {
       "name": "scene/world_transform/wide10000_all",
       "items": 10000,
-      "batch": 14,
+      "batch": 11,
       "samples": 15,
-      "median_ns": 819707.6,
-      "p25_ns": 819530.5,
-      "p75_ns": 819827.4,
-      "min_ns": 819388.4,
-      "max_ns": 819962.1
+      "median_ns": 1049356.5,
+      "p25_ns": 1047823.1,
+      "p75_ns": 1050194.5,
+      "min_ns": 1046772.3,
+      "max_ns": 1054493.2
     },
     {
       "name": "script/create_instance/empty_script",
@@ -2855,6 +2855,94 @@
       "p75_ns": 65652670.3,
       "min_ns": 65467122.5,
       "max_ns": 65805992.5
+    },
+    {
+      "name": "prefab/apply/10_entities",
+      "items": 10,
+      "batch": 25,
+      "samples": 15,
+      "median_ns": 464256.3,
+      "p25_ns": 463852.6,
+      "p75_ns": 464616.7,
+      "min_ns": 462608.0,
+      "max_ns": 465024.6
+    },
+    {
+      "name": "prefab/apply/100_entities",
+      "items": 100,
+      "batch": 3,
+      "samples": 15,
+      "median_ns": 4019384.7,
+      "p25_ns": 4015089.7,
+      "p75_ns": 4021433.7,
+      "min_ns": 4002669.0,
+      "max_ns": 4038289.0
+    },
+    {
+      "name": "serialize/save/1000",
+      "items": 1000,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 14085983.0,
+      "p25_ns": 13794632.0,
+      "p75_ns": 14182017.0,
+      "min_ns": 13758767.0,
+      "max_ns": 15217932.0
+    },
+    {
+      "name": "serialize/save/10000",
+      "items": 10000,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 173916211.0,
+      "p25_ns": 173382433.5,
+      "p75_ns": 174252296.5,
+      "min_ns": 173083470.0,
+      "max_ns": 184690995.0
+    },
+    {
+      "name": "serialize/world_hash/100",
+      "items": 100,
+      "batch": 49,
+      "samples": 15,
+      "median_ns": 237834.7,
+      "p25_ns": 237513.3,
+      "p75_ns": 238614.4,
+      "min_ns": 236965.3,
+      "max_ns": 239677.7
+    },
+    {
+      "name": "serialize/world_hash/1000",
+      "items": 1000,
+      "batch": 5,
+      "samples": 15,
+      "median_ns": 2368160.4,
+      "p25_ns": 2364375.0,
+      "p75_ns": 2371645.7,
+      "min_ns": 2356035.8,
+      "max_ns": 2415961.2
+    },
+    {
+      "name": "sample/load/pcg_caves",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 65862.0,
+      "p25_ns": 65652.5,
+      "p75_ns": 66002.0,
+      "min_ns": 65303.0,
+      "max_ns": 74034.0
+    },
+    {
+      "name": "sample/editor_update/pcg_caves",
+      "items": 1,
+      "batch": 1000,
+      "samples": 15,
+      "median_ns": 10844.7,
+      "p25_ns": 10834.6,
+      "p75_ns": 10857.0,
+      "min_ns": 10795.9,
+      "max_ns": 10874.5
     }
   ],
   "metrics": [

@@ -23,7 +23,7 @@ flowchart TD
     Core --> Audio["audio<br/>OpenAL, libsndfile"]
     Core --> Script["script<br/>Luau"]
     Core --> Gui["Gui<br/>ImGui, ImGuizmo"]
-    Core --> Deps["EnTT, Taskflow, zstd,<br/>yaml-cpp, spdlog"]
+    Core --> Deps["EnTT, Taskflow, zstd,<br/>rapidyaml, spdlog"]
     Render --> Gpu["Vulkan / OpenGL / Null"]
     Render --> Glfw["GLFW / Null"]
 ```
@@ -115,19 +115,23 @@ What a game plugs in without patching the engine:
 
 ## Backend System
 
-Owl Engine uses a backend abstraction: each platform API sits behind a facade, and its backend is chosen when the
-application starts.
+Owl Engine uses a backend abstraction: each platform API sits behind an object, and its backend is chosen when the
+application starts. No backend is a global: `app::EngineContext` owns the `renderer::Renderer` (and its
+`gpu::RenderDevice`, the first member, which outlives every GPU resource of the context), the `input::Input` and the
+`sound::SoundSystem`, reached by `getRenderer()`, `getInput()` and `getSound()` and passed explicitly to what uses them
+(the GPU factories take the device first). Only the graphics API of the process stays process-wide
+(`gpu::getProcessApi()`, read by the clip-space helpers).
 
 ```mermaid
 flowchart TD
-    RC["RenderCommand<br/>static facade"] -->|owns| RA[gpu::RenderAPI]
+    RC["gpu::RenderDevice<br/>owned by Renderer"] -->|owns| RA[gpu::RenderAPI]
     RA --> VK[gpu::vulkan]
     RA --> GL[gpu::opengl]
     RA --> RN[gpu::null]
-    SC["SoundCommand<br/>static facade"] -->|owns| SA[SoundAPI]
+    SC["SoundSystem<br/>instance"] -->|owns| SA[SoundAPI]
     SA --> AL[sound::openal]
     SA --> SN[sound::null]
-    IN["Input<br/>static API, injection"] -->|owns| IG[input::glfw]
+    IN["Input<br/>instance, injection"] -->|owns| IG[input::glfw]
     IN --> INl[input::null]
     W["Window::create"] --> WG[window::glfw]
     W --> WN[window::null]
@@ -168,7 +172,7 @@ See [Renderer](renderer.md) for the full rendering pipeline, batch system, and c
 The sound module provides audio playback through a backend-agnostic API.
 
 The system follows the same abstraction pattern as graphics and input:
-`SoundCommand` delegates to a `SoundAPI` implementation (OpenAL or Null), selected at application startup.
+`SoundSystem` delegates to a `SoundAPI` implementation (OpenAL or Null), selected at application startup.
 
 At the scene level, **SoundSource** and **SoundListener** ECS components drive spatial audio during runtime. The OpenAL
 backend uses the inverse-distance-clamped attenuation model for 3D positional sound.
@@ -298,6 +302,12 @@ is local, the world transform and the visibility are inherited from the parents,
 operations, the world-transform cache and serialization are in [Scene & Components](scene.md#transform-hierarchy), the
 interaction with physics bodies in [Physics and Hierarchy](physics.md#hierarchy), the hierarchy panel in
 [Hierarchy and inspector](editor_scene.md).
+
+`Scene` keeps the data, the hierarchy and the simulation. Its frame is drawn by the private
+`scene::render::SceneRenderer` it owns (`private/scene/render/`), which records the passes of the renderer stack and
+keeps their state; outside the engine the entities are reached through `Scene::view`, `Scene::isValid` and `Entity`,
+inside it through the private `scene::RegistryAccess`. `core/Core.h` and `core/Assert.h` do not include the logger:
+an assertion reports through `core::reportAssertion`, a file that logs includes `core/Log.h`.
 
 ## Icon System
 
@@ -454,8 +464,10 @@ folders by holding an entry at the same path ([Mods and extension packs](mods.md
 
 A pack is treated as untrusted input: `PackReader::tryOpen` bounds every offset and size by the real file size and
 by `g_maxTocSize` / `g_maxEntrySize` before allocating, rejects absolute or `..` entry paths, and returns a typed
-`PackOpenError` instead of throwing. `extractPack`, for the tools, confines every entry to the destination directory
-(symbolic links resolved) and reports failed writes as `PackExtractError`. The `OWL_FUZZING` option builds a libFuzzer target,
+`PackOpenError` instead of throwing. Every entry carries the XXH3-64 checksum of its stored bytes (pack format 2):
+`PackReader::readEntry` refuses an entry whose bytes no longer match, before decompressing them, and a pack of another
+format version is refused at open. `extractPack`, a private helper of the engine and its tests, confines every entry to
+the destination directory (symbolic links resolved) and reports failed writes as `PackExtractError`. The `OWL_FUZZING` option builds a libFuzzer target,
 `owl_pack_reader_fuzzer`, over the reader.
 
 ## Dependency Management
@@ -469,7 +481,7 @@ See [Building](building.md) for instructions on configuring and building with de
 ### Exported symbols
 
 `libOwlEngine.so` exports only what `OWL_API` marks, as the Windows DLL does: the library is compiled with hidden
-visibility and linked with `--exclude-libs,ALL`, so none of the statically linked dependencies (yaml-cpp, spdlog,
+visibility and linked with `--exclude-libs,ALL`, so none of the statically linked dependencies (rapidyaml, spdlog,
 Lua, msdfgen, zstd...) leaks to a game that links its own copy. A class, a free function or an explicit template
 instantiation used outside the engine (editor, tests, games) carries `OWL_API`, else the Linux link fails too. A
 singleton of a private header lives out of line in its `.cpp`, or each binary would get its own copy.

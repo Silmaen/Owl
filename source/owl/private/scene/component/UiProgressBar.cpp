@@ -15,14 +15,14 @@
 namespace owl::scene::component {
 
 void UiProgressBar::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "value" << YAML::Value << value;
-	iOut.getImpl()->emitter << YAML::Key << "backgroundColor" << YAML::Value << backgroundColor;
-	iOut.getImpl()->emitter << YAML::Key << "fillColor" << YAML::Value << fillColor;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "value" << core::yaml::Value << value;
+	iOut.getImpl()->emitter << core::yaml::Key << "backgroundColor" << core::yaml::Value << backgroundColor;
+	iOut.getImpl()->emitter << core::yaml::Key << "fillColor" << core::yaml::Value << fillColor;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void UiProgressBar::deserialize(const core::Serializer& iNode) {

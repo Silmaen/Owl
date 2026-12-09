@@ -11,7 +11,7 @@
 #include "scene/Replay.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "input/InputNames.h"
 #include "platform/AtomicFile.h"
 #include "platform/FileUtils.h"
@@ -30,6 +30,10 @@ namespace owl::scene {
 
 namespace {
 
+auto errorAt(const core::YamlNode& iNode, const std::string& iMessage) -> core::YamlError {
+	return core::YamlError{std::format("YAML: {} at line {}.", iMessage, iNode.getLine())};
+}
+
 constexpr std::array<core::MigrationStep, 0> g_replayMigrations{};
 constexpr core::DocumentFormat g_replayFormat{.name = "Replay", .migrations = g_replayMigrations};
 
@@ -44,33 +48,33 @@ struct DeltaState {
 
 auto hexHash(const uint64_t iHash) -> std::string { return std::format("{:#018x}", iHash); }
 
-auto parseHash(const YAML::Node& iNode) -> uint64_t {
+auto parseHash(const core::YamlNode& iNode) -> uint64_t {
 	const auto text = iNode.as<std::string>();
 	return std::stoull(text, nullptr, 0);
 }
 
-void emitVec2(YAML::Emitter& ioOut, const math::vec2& iValue) {
-	ioOut << YAML::Flow << YAML::BeginSeq << iValue.x() << iValue.y() << YAML::EndSeq;
+void emitVec2(core::YamlEmitter& ioOut, const math::vec2& iValue) {
+	ioOut << core::yaml::Flow << core::yaml::BeginSeq << iValue.x() << iValue.y() << core::yaml::EndSeq;
 }
 
-auto readVec2(const YAML::Node& iNode) -> math::vec2 { return {iNode[0].as<float>(), iNode[1].as<float>()}; }
+auto readVec2(const core::YamlNode& iNode) -> math::vec2 { return {iNode[0].as<float>(), iNode[1].as<float>()}; }
 
 template<std::size_t Count, typename NameFunction>
-void emitBits(YAML::Emitter& ioOut, const std::bitset<Count>& iBits, NameFunction iName) {
-	ioOut << YAML::Flow << YAML::BeginSeq;
+void emitBits(core::YamlEmitter& ioOut, const std::bitset<Count>& iBits, NameFunction iName) {
+	ioOut << core::yaml::Flow << core::yaml::BeginSeq;
 	for (std::size_t index = 0; index < Count; ++index) {
 		if (!iBits[index])
 			continue;
 		const std::string name = iName(index);
 		ioOut << (name.empty() ? std::format("#{}", index) : name);
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
 template<std::size_t Count, typename ParseFunction>
-auto readBits(const YAML::Node& iNode, ParseFunction iParse) -> std::bitset<Count> {
+auto readBits(const core::YamlNode& iNode, ParseFunction iParse) -> std::bitset<Count> {
 	std::bitset<Count> bits;
-	for (const auto& item: iNode) {
+	for (const auto item: iNode) {
 		const auto text = item.as<std::string>();
 		std::size_t index = Count;
 		if (const auto parsed = iParse(text); parsed.has_value())
@@ -78,7 +82,7 @@ auto readBits(const YAML::Node& iNode, ParseFunction iParse) -> std::bitset<Coun
 		else if (text.starts_with('#'))
 			index = std::stoul(text.substr(1));
 		if (index >= Count)
-			throw YAML::Exception(item.Mark(), std::format("unknown input code '{}'", text));
+			throw errorAt(item, std::format("unknown input code '{}'", text));
 		bits.set(index);
 	}
 	return bits;
@@ -106,70 +110,70 @@ auto samePad(const input::GamepadState& iLeft, const input::GamepadState& iRight
 	return iLeft.connected == iRight.connected && iLeft.buttons == iRight.buttons && iLeft.axes == iRight.axes;
 }
 
-void emitPads(YAML::Emitter& ioOut, const input::InputState& iPrevious, const input::InputState& iCurrent) {
+void emitPads(core::YamlEmitter& ioOut, const input::InputState& iPrevious, const input::InputState& iCurrent) {
 	bool open = false;
 	for (std::size_t slot = 0; slot < input::g_GamepadCount; ++slot) {
 		const auto& pad = iCurrent.gamepads[slot];
 		if (samePad(iPrevious.gamepads[slot], pad))
 			continue;
 		if (!open) {
-			ioOut << YAML::Key << "pads" << YAML::Value << YAML::BeginSeq;
+			ioOut << core::yaml::Key << "pads" << core::yaml::Value << core::yaml::BeginSeq;
 			open = true;
 		}
-		ioOut << YAML::Flow << YAML::BeginMap;
-		ioOut << YAML::Key << "slot" << YAML::Value << slot;
-		ioOut << YAML::Key << "connected" << YAML::Value << pad.connected;
-		ioOut << YAML::Key << "buttons" << YAML::Value;
+		ioOut << core::yaml::Flow << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "slot" << core::yaml::Value << slot;
+		ioOut << core::yaml::Key << "connected" << core::yaml::Value << pad.connected;
+		ioOut << core::yaml::Key << "buttons" << core::yaml::Value;
 		emitBits(ioOut, pad.buttons, &padButtonLabel);
-		ioOut << YAML::Key << "axes" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+		ioOut << core::yaml::Key << "axes" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const float axis: pad.axes) ioOut << axis;
-		ioOut << YAML::EndSeq << YAML::EndMap;
+		ioOut << core::yaml::EndSeq << core::yaml::EndMap;
 	}
 	if (open)
-		ioOut << YAML::EndSeq;
+		ioOut << core::yaml::EndSeq;
 }
 
-void emitPointer(YAML::Emitter& ioOut, const std::optional<ReplayPointer>& iPointer) {
-	ioOut << YAML::Key << "pointer" << YAML::Value;
+void emitPointer(core::YamlEmitter& ioOut, const std::optional<ReplayPointer>& iPointer) {
+	ioOut << core::yaml::Key << "pointer" << core::yaml::Value;
 	if (!iPointer.has_value()) {
-		ioOut << YAML::Null;
+		ioOut << core::yaml::Null;
 		return;
 	}
-	ioOut << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << "viewport" << YAML::Value << YAML::Flow << YAML::BeginSeq << iPointer->viewport.x()
-		  << iPointer->viewport.y() << YAML::EndSeq;
-	ioOut << YAML::Key << "position" << YAML::Value;
+	ioOut << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "viewport" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+		  << iPointer->viewport.x() << iPointer->viewport.y() << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "position" << core::yaml::Value;
 	emitVec2(ioOut, iPointer->position);
-	ioOut << YAML::Key << "pressed" << YAML::Value << iPointer->pressed;
-	ioOut << YAML::Key << "wheel" << YAML::Value;
+	ioOut << core::yaml::Key << "pressed" << core::yaml::Value << iPointer->pressed;
+	ioOut << core::yaml::Key << "wheel" << core::yaml::Value;
 	emitVec2(ioOut, iPointer->wheel);
-	ioOut << YAML::Key << "dt" << YAML::Value << iPointer->deltaTime;
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::Key << "dt" << core::yaml::Value << iPointer->deltaTime;
+	ioOut << core::yaml::EndMap;
 }
 
 // Emit the fields of a frame that differ from the previous one, as map entries of an open map.
-void emitChanges(YAML::Emitter& ioOut, const DeltaState& iPrevious, const DeltaState& iCurrent) {
+void emitChanges(core::YamlEmitter& ioOut, const DeltaState& iPrevious, const DeltaState& iCurrent) {
 	const auto& previous = iPrevious.input;
 	const auto& current = iCurrent.input;
 	if (previous.keys != current.keys) {
-		ioOut << YAML::Key << "keys" << YAML::Value;
+		ioOut << core::yaml::Key << "keys" << core::yaml::Value;
 		emitBits(ioOut, current.keys, &keyLabel);
 	}
 	if (previous.mouseButtons != current.mouseButtons) {
-		ioOut << YAML::Key << "mouse" << YAML::Value;
+		ioOut << core::yaml::Key << "mouse" << core::yaml::Value;
 		emitBits(ioOut, current.mouseButtons, &mouseLabel);
 	}
 	if (previous.cursor != current.cursor) {
-		ioOut << YAML::Key << "cursor" << YAML::Value;
+		ioOut << core::yaml::Key << "cursor" << core::yaml::Value;
 		emitVec2(ioOut, current.cursor);
 	}
 	if (previous.wheel != current.wheel) {
-		ioOut << YAML::Key << "wheel" << YAML::Value;
+		ioOut << core::yaml::Key << "wheel" << core::yaml::Value;
 		emitVec2(ioOut, current.wheel);
 	}
 	emitPads(ioOut, previous, current);
 	if (iPrevious.cursorCaptured != iCurrent.cursorCaptured)
-		ioOut << YAML::Key << "captured" << YAML::Value << iCurrent.cursorCaptured;
+		ioOut << core::yaml::Key << "captured" << core::yaml::Value << iCurrent.cursorCaptured;
 	if (iPrevious.pointer != iCurrent.pointer)
 		emitPointer(ioOut, iCurrent.pointer);
 }
@@ -187,11 +191,11 @@ auto differs(const DeltaState& iPrevious, const DeltaState& iCurrent) -> bool {
 	return false;
 }
 
-void readPads(const YAML::Node& iNode, input::InputState& ioState) {
-	for (const auto& item: iNode) {
+void readPads(const core::YamlNode& iNode, input::InputState& ioState) {
+	for (const auto item: iNode) {
 		const auto slot = item["slot"].as<std::size_t>();
 		if (slot >= input::g_GamepadCount)
-			throw YAML::Exception(item.Mark(), std::format("gamepad slot {} out of range", slot));
+			throw errorAt(item, std::format("gamepad slot {} out of range", slot));
 		auto& pad = ioState.gamepads[slot];
 		pad.connected = item["connected"].as<bool>();
 		pad.buttons = readBits<input::g_GamepadButtonCount>(
@@ -199,14 +203,14 @@ void readPads(const YAML::Node& iNode, input::InputState& ioState) {
 					return input::names::parseGamepadButton(iName);
 				});
 		const auto axes = item["axes"];
-		if (!axes.IsSequence() || axes.size() != input::g_GamepadAxisCount)
-			throw YAML::Exception(item.Mark(), std::format("a gamepad has {} axes", input::g_GamepadAxisCount));
+		if (!axes.isSequence() || axes.size() != input::g_GamepadAxisCount)
+			throw errorAt(item, std::format("a gamepad has {} axes", input::g_GamepadAxisCount));
 		for (std::size_t axis = 0; axis < input::g_GamepadAxisCount; ++axis) pad.axes[axis] = axes[axis].as<float>();
 	}
 }
 
 // Apply the changes of one event onto the running state.
-void readChanges(const YAML::Node& iNode, DeltaState& ioState) {
+void readChanges(const core::YamlNode& iNode, DeltaState& ioState) {
 	auto& state = ioState.input;
 	if (const auto keys = iNode["keys"]; keys)
 		state.keys = readBits<input::g_KeyCount>(keys, [](const std::string& iName) -> std::optional<input::KeyCode> {
@@ -226,7 +230,7 @@ void readChanges(const YAML::Node& iNode, DeltaState& ioState) {
 	if (const auto captured = iNode["captured"]; captured)
 		ioState.cursorCaptured = captured.as<bool>();
 	if (const auto pointer = iNode["pointer"]; pointer) {
-		if (pointer.IsNull()) {
+		if (pointer.isNull()) {
 			ioState.pointer.reset();
 		} else {
 			const auto viewport = pointer["viewport"];
@@ -239,21 +243,21 @@ void readChanges(const YAML::Node& iNode, DeltaState& ioState) {
 	}
 }
 
-void emitDurations(YAML::Emitter& ioOut, const std::vector<ReplayFrame>& iFrames) {
-	ioOut << YAML::Key << "durations" << YAML::Value << YAML::BeginSeq;
+void emitDurations(core::YamlEmitter& ioOut, const std::vector<ReplayFrame>& iFrames) {
+	ioOut << core::yaml::Key << "durations" << core::yaml::Value << core::yaml::BeginSeq;
 	for (std::size_t index = 0; index < iFrames.size();) {
 		const auto duration = iFrames[index].duration;
 		std::size_t end = index + 1;
 		while (end < iFrames.size() && iFrames[end].duration == duration) ++end;
-		ioOut << YAML::Flow << YAML::BeginSeq << std::chrono::duration_cast<Nanoseconds>(duration).count()
-			  << (end - index) << YAML::EndSeq;
+		ioOut << core::yaml::Flow << core::yaml::BeginSeq << std::chrono::duration_cast<Nanoseconds>(duration).count()
+			  << (end - index) << core::yaml::EndSeq;
 		index = end;
 	}
-	ioOut << YAML::EndSeq;
+	ioOut << core::yaml::EndSeq;
 }
 
-void readDurations(const YAML::Node& iNode, std::vector<ReplayFrame>& oFrames) {
-	for (const auto& run: iNode) {
+void readDurations(const core::YamlNode& iNode, std::vector<ReplayFrame>& oFrames) {
+	for (const auto run: iNode) {
 		const auto duration = std::chrono::duration_cast<core::Timestep::duration>(Nanoseconds{run[0].as<int64_t>()});
 		const auto count = run[1].as<std::size_t>();
 		for (std::size_t index = 0; index < count; ++index)
@@ -277,8 +281,9 @@ auto Replay::format() -> const core::DocumentFormat& { return g_replayFormat; }
 auto Replay::fromYaml(const std::string_view iText, const std::string_view iSourceName)
 		-> expected<Replay, std::string> {
 	try {
-		YAML::Node root = YAML::Load(std::string{iText});
-		if (!root.IsMap()) {
+		core::YamlDocument rootDocument{std::string{iText}};
+		const auto root = rootDocument.getEditableRoot();
+		if (!root.isMap()) {
 			OWL_CORE_WARN("Replay: '{}' is not a YAML map.", iSourceName)
 			return unexpected{std::format("{}: the document is not a map", iSourceName)};
 		}
@@ -317,7 +322,7 @@ auto Replay::fromYaml(const std::string_view iText, const std::string_view iSour
 			return unexpected{std::format("{}: event {} is out of order or past the last frame", iSourceName, next)};
 		}
 		if (const auto checkpoints = root["checkpoints"]; checkpoints)
-			for (const auto& item: checkpoints)
+			for (const auto item: checkpoints)
 				replay.checkpoints.push_back({.frame = item[0].as<uint64_t>(), .worldHash = parseHash(item[1])});
 		return replay;
 	} catch (const std::exception& iEx) {
@@ -335,42 +340,42 @@ auto Replay::loadFile(const std::filesystem::path& iFile) -> expected<Replay, st
 }
 
 auto Replay::toYaml() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_replayFormat);
-	out << YAML::Key << "scene" << YAML::Value << scene;
-	out << YAML::Key << "seed" << YAML::Value << seed;
-	out << YAML::Key << "tick_rate" << YAML::Value << tickRate;
-	out << YAML::Key << "max_ticks_per_frame" << YAML::Value << maxTicksPerFrame;
-	out << YAML::Key << "start_hash" << YAML::Value << hexHash(startHash);
+	out << core::yaml::Key << "scene" << core::yaml::Value << scene;
+	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
+	out << core::yaml::Key << "tick_rate" << core::yaml::Value << tickRate;
+	out << core::yaml::Key << "max_ticks_per_frame" << core::yaml::Value << maxTicksPerFrame;
+	out << core::yaml::Key << "start_hash" << core::yaml::Value << hexHash(startHash);
 	DeltaState state;
 	const DeltaState startState{.input = start, .cursorCaptured = false, .pointer = std::nullopt};
-	out << YAML::Key << "start" << YAML::Value << YAML::BeginMap;
+	out << core::yaml::Key << "start" << core::yaml::Value << core::yaml::BeginMap;
 	emitChanges(out, state, startState);
-	out << YAML::EndMap;
+	out << core::yaml::EndMap;
 	state = startState;
 	state.input.wheel = {0.f, 0.f};
 	emitDurations(out, frames);
-	out << YAML::Key << "events" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "events" << core::yaml::Value << core::yaml::BeginSeq;
 	for (std::size_t index = 0; index < frames.size(); ++index) {
 		const auto& frame = frames[index];
 		const DeltaState current{.input = frame.input,
 								 .cursorCaptured = frame.cursorCaptured,
 								 .pointer = frame.pointer};
 		if (differs(state, current)) {
-			out << YAML::Flow << YAML::BeginMap << YAML::Key << "frame" << YAML::Value << index;
+			out << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "frame" << core::yaml::Value << index;
 			emitChanges(out, state, current);
-			out << YAML::EndMap;
+			out << core::yaml::EndMap;
 		}
 		state = current;
 		state.input.wheel = {0.f, 0.f};
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "checkpoints" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "checkpoints" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& [frame, worldHash]: checkpoints)
-		out << YAML::Flow << YAML::BeginSeq << frame << hexHash(worldHash) << YAML::EndSeq;
-	out << YAML::EndSeq << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+		out << core::yaml::Flow << core::yaml::BeginSeq << frame << hexHash(worldHash) << core::yaml::EndSeq;
+	out << core::yaml::EndSeq << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto Replay::saveFile(const std::filesystem::path& iFile) const -> bool {

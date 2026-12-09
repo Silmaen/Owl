@@ -100,6 +100,7 @@ auto makeStreamingScene() -> StreamingScene {
 	tileset->tileHeight = 16;
 	tileset->tiles.resize(tileset->tileCount());
 	tileset->texture = renderer::gpu::Texture2D::create(
+			engineRenderer().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 	world.tileset = tileset;
 	result.scene->onViewportResize({1280, 720});
@@ -140,7 +141,7 @@ void report(Runner& ioRunner, const std::string& iName, const FrameLog& iLog, co
 	ioRunner.metric(iName + "/wall_ms", iLog.wallNs / 1e6, "ms");
 	const auto& world = iScene.voxel.getComponent<scene::component::VoxelWorld>();
 	ioRunner.metric(iName + "/resident_chunks", static_cast<double>(world.world.chunkCount()), "chunks");
-	const auto stats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto stats = engineRenderer().getVoxel().getStatistics(voxelCache());
 	ioRunner.metric(iName + "/cached_meshes", static_cast<double>(stats.cachedMeshCount), "meshes");
 	ioRunner.metric(iName + "/uploaded_meshes", static_cast<double>(stats.uploadedMeshCount - iStart.uploadedMeshCount),
 					"meshes");
@@ -189,7 +190,7 @@ void runUntilSettled(FrameLog& ioLog, const StreamingScene& iScene, Frame&& iFra
 		ioLog.cpuNs.push_back(threadCpuNs() - start);
 		deadline += k_FramePeriod;
 		std::this_thread::sleep_until(deadline);
-		const auto stats = renderer::RendererVoxel::getStatistics(voxelCache());
+		const auto stats = engineRenderer().getVoxel().getStatistics(voxelCache());
 		const uint32_t meshes = stats.cachedMeshCount;
 		const bool idle = world.pendingChunks.empty() && stats.pendingJobCount == 0 && stats.readyMeshCount == 0;
 		stable = idle && meshes == lastMeshes ? stable + 1 : 0;
@@ -201,8 +202,7 @@ void setVoxelStack() {
 	renderer::RendererStackConfig config;
 	config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 	config.entries.push_back({.typeKey = "RendererVoxel", .name = "voxel_world", .defaultConfig = {}});
-	renderer::Renderer::setRenderStack(
-			renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
+	engineRenderer().setRenderStack(renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	voxelCache().clear();
 }
 
@@ -214,7 +214,7 @@ void runRuntimeWalk(Runner& ioRunner) {
 	auto streaming = makeStreamingScene();
 	streaming.scene->onStartRuntime();
 	const auto step = makeStep();
-	const auto loadStats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto loadStats = engineRenderer().getVoxel().getStatistics(voxelCache());
 	FrameLog load;
 	const auto loadStart = std::chrono::steady_clock::now();
 	const double loadProcess = processCpuNs();
@@ -226,7 +226,7 @@ void runRuntimeWalk(Runner& ioRunner) {
 	// Walk 32 chunks along +X at one chunk every 16 frames (60 blocks per second at 60 fps), then settle.
 	constexpr uint32_t walkFrames = 32 * 16;
 	auto& translation = streaming.camera.getComponent<scene::component::Transform>().transform.translation();
-	const auto walkStats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto walkStats = engineRenderer().getVoxel().getStatistics(voxelCache());
 	FrameLog walk;
 	const auto walkStart = std::chrono::steady_clock::now();
 	const double walkProcess = processCpuNs();
@@ -240,7 +240,7 @@ void runRuntimeWalk(Runner& ioRunner) {
 	report(ioRunner, name + "/walk", walk, streaming, walkStats);
 	streaming.scene->onEndRuntime();
 	voxelCache().clear();
-	renderer::Renderer::setRenderStack(renderer::RenderStack{});
+	engineRenderer().setRenderStack(renderer::RenderStack{});
 }
 
 void runEditorLoad(Runner& ioRunner) {
@@ -252,7 +252,7 @@ void runEditorLoad(Runner& ioRunner) {
 	renderer::CameraEditor camera{45.f, 1.778f, 0.1f, 1000.f};
 	camera.setViewportSize({1280, 720});
 	const auto step = makeStep();
-	const auto loadStats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto loadStats = engineRenderer().getVoxel().getStatistics(voxelCache());
 	FrameLog load;
 	const auto start = std::chrono::steady_clock::now();
 	const double process = processCpuNs();
@@ -261,7 +261,7 @@ void runEditorLoad(Runner& ioRunner) {
 	load.wallNs = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count();
 	report(ioRunner, name, load, streaming, loadStats);
 	voxelCache().clear();
-	renderer::Renderer::setRenderStack(renderer::RenderStack{});
+	engineRenderer().setRenderStack(renderer::RenderStack{});
 }
 
 }// namespace

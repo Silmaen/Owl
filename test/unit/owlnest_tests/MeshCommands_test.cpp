@@ -157,5 +157,5 @@ TEST_F(MeshCommandTest, CreateMeshRefusesWhatIsNotAMesh) {
 	const auto missing = run("mesh.create", {{"path", std::string{"/nowhere/crate.glb"}}});
 	ASSERT_FALSE(missing);
 	EXPECT_EQ(missing.error().error, CommandError::InvalidArgument);
-	EXPECT_EQ(m_scene->registry.view<scene::component::Tag>().size(), 0u);
+	EXPECT_EQ(m_scene->view<scene::component::Tag>().size(), 0u);
 }

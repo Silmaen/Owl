@@ -41,8 +41,7 @@ void updateEntityLinks(Scene& ioScene, [[maybe_unused]] const SystemContext& iCo
 		ioTransform.transform.translation().y() = localPos.y();
 		ioTransform.transform.translation().z() = localPos.z();
 	};
-	for (const auto view = ioScene.registry.view<component::Transform, component::EntityLink>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::EntityLink>(); const auto entity: view) {
 		const Entity host{entity, &ioScene};
 		if (!ioScene.isEffectivelyVisible(host, /*iEditorMode=*/false))
 			continue;

@@ -12,6 +12,8 @@
 #include "panel/SceneHierarchy.h"
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <cstdio>
 #include <gui/UiLayer.h>
 #include <imgui_stdlib.h>

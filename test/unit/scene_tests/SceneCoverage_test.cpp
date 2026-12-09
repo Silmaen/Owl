@@ -13,6 +13,7 @@
 #include <scene/component/components.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -421,14 +422,32 @@ TEST(SceneCoverage, StatusDefaultIsEditing) {
 	EXPECT_EQ(sc.status, Scene::Status::Editing);
 }
 
+TEST(SceneCoverage, ViewsAndValidityReachTheEntities) {
+	Scene sc;
+	auto lit = sc.createEntity("lit");
+	lit.addComponent<component::Light2D>();
+	auto plain = sc.createEntity("plain");
+	size_t withLight = 0;
+	for ([[maybe_unused]] const auto handle: sc.view<component::Light2D>()) ++withLight;
+	EXPECT_EQ(withLight, 1u);
+	size_t withoutLight = 0;
+	for ([[maybe_unused]] const auto handle: sc.view<component::Tag>(entt::exclude<component::Light2D>)) ++withoutLight;
+	EXPECT_EQ(withoutLight, 1u);
+	const Scene& readOnly = sc;
+	EXPECT_EQ(readOnly.view<component::Tag>().get<component::Tag>(static_cast<entt::entity>(plain)).tag, "plain");
+	const auto handle = static_cast<entt::entity>(plain);
+	EXPECT_TRUE(sc.isValid(handle));
+	sc.destroyEntity(plain);
+	EXPECT_FALSE(sc.isValid(handle));
+	EXPECT_FALSE(sc.isValid(entt::null));
+}
+
 TEST(SceneCoverage, StatusCanBeSetDirectly) {
 	Scene sc;
 	sc.status = Scene::Status::Playing;
 	EXPECT_EQ(sc.status, Scene::Status::Playing);
-	sc.status = Scene::Status::Victory;
-	EXPECT_EQ(sc.status, Scene::Status::Victory);
-	sc.status = Scene::Status::Death;
-	EXPECT_EQ(sc.status, Scene::Status::Death);
+	sc.status = Scene::Status::Ended;
+	EXPECT_EQ(sc.status, Scene::Status::Ended);
 	sc.status = Scene::Status::Editing;
 	EXPECT_EQ(sc.status, Scene::Status::Editing);
 }

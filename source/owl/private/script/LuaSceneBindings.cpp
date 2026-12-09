@@ -1,0 +1,731 @@
+/**
+ * @file LuaSceneBindings.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "owlpch.h"
+
+#include "LuaBindingGroups.h"
+
+#include "EntityHandle.h"
+#include "LuaBindingHelpers.h"
+#include "LuaNetBindings.h"
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "core/Core.h"
+#include "core/Macros.h"
+#include "core/external/lua.h"
+#include "core/utils/LookupTable.h"
+#include "data/assets/AssetReference.h"
+#include "data/assets/AssetSearchPaths.h"
+#include "data/assets/pack/ExtensionRegistry.h"
+#include "data/assets/pack/ModManager.h"
+#include "data/dialogue/DialogueLibrary.h"
+#include "data/table/DataTableLibrary.h"
+#include "input/ActionFrame.h"
+#include "input/Gamepad.h"
+#include "input/Input.h"
+#include "input/InputFrame.h"
+#include "math/RandomStream.h"
+#include "math/elementaryFunctions.h"
+#include "physics/PhysicCommand.h"
+#include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
+#include "renderer/RendererIsometricLayer.h"
+#include "renderer/RendererParticles.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/Entity.h"
+#include "scene/PrefabSerializer.h"
+#include "scene/SaveManager.h"
+#include "scene/Scene.h"
+#include "scene/ScenePicking.h"
+#include "scene/ScreenTransition.h"
+#include "scene/ScriptedComponents.h"
+#include "scene/SequencePlayback.h"
+#include "scene/SettingsManager.h"
+#include "scene/TilemapTerrain.h"
+#include "scene/UiInputSystem.h"
+#include "scene/WorldStreamer.h"
+#include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/component/components.h"
+#include "scene/nav/NavBake.h"
+#include "scene/nav/NavWorld.h"
+#include "scene/nav/Pathfinder.h"
+#include "scene/nav/WalkQueries.h"
+#include "scene/pcg/PcgTilemap.h"
+#include "scene/ui/HudLayout.h"
+#include "script/LuaEngine.h"
+#include "script/LuaValues.h"
+#include "script/ScriptEngine.h"
+#include "sound/Bus.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <format>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace owl::script {
+
+using namespace detail;
+
+namespace {
+auto luaSceneGetWorldOrigin(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	return pushVector(iState, activeScene != nullptr ? activeScene->getWorldOrigin() : math::vec3d{0.0, 0.0, 0.0});
+}
+
+auto luaSceneFindEntity(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	const char* name = luaL_checkstring(iState, 1);
+	uint64_t found = findByTag(*activeScene, *activeScene, name);
+	if (const auto hud = activeScene->getHud(); found == 0 && hud)
+		found = findByTag(*activeScene, *hud, name);
+	pushHandle(iState, found);
+	return 1;
+}
+
+auto luaSceneFindByUuid(lua_State* iState) -> int {
+	const char* text = luaL_checkstring(iState, 1);
+	const auto* activeScene = getBoundScene(iState);
+	uint64_t uuid = 0;
+	const std::string_view view{text};
+	if (const auto [ptr, ec] = std::from_chars(view.data(), view.data() + view.size(), uuid);
+		activeScene == nullptr || ec != std::errc{} || ptr != view.data() + view.size()) {
+		pushHandle(iState, 0);
+		return 1;
+	}
+	pushHandle(iState, getEntityHandle(*activeScene, core::UUID{uuid}));
+	return 1;
+}
+
+auto luaSceneFindEntities(lua_State* iState) -> int {
+	lua_newtable(iState);
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr)
+		return 1;
+	const char* name = luaL_checkstring(iState, 1);
+	int64_t index = 0;
+	for (const auto view = activeScene->view<scene::component::Tag>(); const auto entity: view) {
+		if (view.get<scene::component::Tag>(entity).tag != name)
+			continue;
+		pushEntity(iState, scene::Entity{entity, activeScene});
+		lua_rawseti(iState, -2, static_cast<int>(++index));
+	}
+	return 1;
+}
+
+auto luaSceneCreateEntity(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	const char* name = luaL_checkstring(iState, 1);
+	const auto entity = activeScene->createEntity(name);
+	pushEntity(iState, entity);
+	return 1;
+}
+
+auto luaSceneDestroyEntity(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr)
+		return 0;
+	if (const auto entity = entityAt(iState, 1); entity)
+		activeScene->destroyEntityDeferred(*entity);
+	return 0;
+}
+
+auto luaSceneSpawnPrefab(lua_State* iState) -> int {
+	const char* path = luaL_checkstring(iState, 1);
+	const bool placed = !lua_isnoneornil(iState, 2);
+	const auto x = static_cast<float>(luaL_optnumber(iState, 2, 0.0));
+	const auto y = static_cast<float>(luaL_optnumber(iState, 3, 0.0));
+	const auto z = static_cast<float>(luaL_optnumber(iState, 4, 0.0));
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	const auto text = data::assets::readAssetText(path);
+	if (!text) {
+		OWL_CORE_WARN("Lua: Prefab '{}' not found, nothing spawned.", path)
+		pushInteger(iState, 0);
+		return 1;
+	}
+	const auto root = scene::PrefabSerializer::instantiateFromString(*text, *activeScene, path);
+	if (!root) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	if (placed)
+		root.getComponent<scene::component::Transform>().transform.translation() = {x, y, z};
+	activeScene->startSpawnedSubtree(root);
+	pushEntity(iState, root);
+	return 1;
+}
+
+auto luaScenePickEntity(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	// The viewport mouse of the last HUD update: in Owl Nest the game is drawn inside a panel, not at the window origin.
+	const auto& uiState = activeScene->getUiInputState();
+	const auto mouse = uiState.hasMouse ? uiState.mousePosition : activeScene->getInputFrame().getCursor();
+	const auto pointX = static_cast<float>(luaL_optnumber(iState, 1, static_cast<lua_Number>(mouse.x())));
+	const auto pointY = static_cast<float>(luaL_optnumber(iState, 2, static_cast<lua_Number>(mouse.y())));
+	const std::string_view tag = luaL_optstring(iState, 3, "");
+	const auto picked = scene::pickEntity(*activeScene, {pointX, pointY}, tag);
+	pushEntity(iState, picked);
+	return 1;
+}
+
+auto luaSceneIsWorldCellLoaded(lua_State* iState) -> int {
+	const math::vec3i cell{static_cast<int32_t>(checkInteger(iState, 1)), static_cast<int32_t>(checkInteger(iState, 2)),
+						   static_cast<int32_t>(checkInteger(iState, 3))};
+	auto* activeScene = getBoundScene(iState);
+	const bool loaded = activeScene != nullptr && activeScene->hasWorldStreamer() &&
+						activeScene->getWorldStreamer().getState(cell) == scene::WorldCellState::Loaded;
+	lua_pushboolean(iState, loaded ? 1 : 0);
+	return 1;
+}
+
+auto luaSceneGetLoadedWorldCells(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto count = activeScene != nullptr && activeScene->hasWorldStreamer()
+							   ? activeScene->getWorldStreamer().getStats().loaded
+							   : 0u;
+	pushInteger(iState, static_cast<int64_t>(count));
+	return 1;
+}
+
+auto luaSceneSetWorldStreaming(lua_State* iState) -> int {
+	const bool enabled = lua_toboolean(iState, 1) != 0;
+	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr)
+		activeScene->getWorldPartitionSettings().enabled = enabled;
+	return 0;
+}
+
+auto luaSceneGetPlanetAltitude(lua_State* iState) -> int {
+	auto planet = entityAt(iState, 1).value_or(scene::Entity{});
+	const auto entity = entityAt(iState, 2).value_or(scene::Entity{});
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		lua_pushnumber(iState, 0.0);
+		return 1;
+	}
+	if (!planet || !entity || !planet.hasComponent<scene::component::Planet>()) {
+		lua_pushnumber(iState, 0.0);
+		return 1;
+	}
+	const math::vec3d offset =
+			activeScene->getEntityWorldPosition(entity) - activeScene->getEntityWorldPosition(planet);
+	const double distance = offset.norm();
+	const auto& surface = planet.getComponent<scene::component::Planet>().getSurface();
+	const double ground =
+			distance > 0.0 ? surface->getSurfaceRadius(offset * (1.0 / distance)) : surface->getSettings().radius;
+	lua_pushnumber(iState, static_cast<lua_Number>(distance - ground));
+	return 1;
+}
+
+auto luaSceneGetViewportSize(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	const math::vec2ui size = activeScene != nullptr ? activeScene->getViewportSize() : math::vec2ui{0u, 0u};
+	pushInteger(iState, static_cast<int64_t>(size.x()));
+	pushInteger(iState, static_cast<int64_t>(size.y()));
+	return 2;
+}
+
+auto luaSceneGetViewRay(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	const auto pointX = static_cast<float>(luaL_checknumber(iState, 1));
+	const auto pointY = static_cast<float>(luaL_checknumber(iState, 2));
+	if (activeScene == nullptr)
+		return 0;
+	const auto ray = scene::getViewRay(*activeScene, {pointX, pointY});
+	if (!ray)
+		return 0;
+	for (const float value: {ray->origin.x(), ray->origin.y(), ray->origin.z(), ray->direction.x(), ray->direction.y(),
+							 ray->direction.z()})
+		lua_pushnumber(iState, static_cast<lua_Number>(value));
+	return 6;
+}
+
+auto luaSceneGetViewportMouse(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	// The viewport mouse of the last HUD update, as `scene.pick_entity` reads it (Owl Nest draws the game in a panel).
+	math::vec2 mouse = inputStateOf(iState).cursor;
+	if (activeScene != nullptr && activeScene->getUiInputState().hasMouse)
+		mouse = activeScene->getUiInputState().mousePosition;
+	lua_pushnumber(iState, static_cast<lua_Number>(mouse.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(mouse.y()));
+	return 2;
+}
+
+auto luaSceneLoadScene(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr)
+		return 0;
+	const char* levelName = luaL_checkstring(iState, 1);
+	activeScene->teleportRequest.pending = true;
+	activeScene->teleportRequest.levelName = data::assets::toAssetPath(levelName);
+	activeScene->teleportRequest.targetName.clear();
+	activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
+	activeScene->teleportRequest.rotationDelta = 0.f;
+	return 0;
+}
+
+auto luaSceneTransitionTo(lua_State* iState) -> int {
+	const char* path = luaL_checkstring(iState, 1);
+	scene::ScreenTransition::SceneLoadRequest req;
+	req.scenePath = path;
+	const int top = lua_gettop(iState);
+	std::string typeName{"fade"};
+	if (top >= 2) {
+		if (lua_isstring(iState, 2) != 0)
+			typeName = lua_tostring(iState, 2);
+		else if (lua_isnumber(iState, 2) != 0)
+			req.outDuration = req.inDuration = static_cast<float>(lua_tonumber(iState, 2));
+	}
+	if (top >= 3 && lua_isnumber(iState, 3) != 0) {
+		req.outDuration = req.inDuration = static_cast<float>(lua_tonumber(iState, 3));
+	}
+	if (top >= 6) {
+		req.color = math::vec4{static_cast<float>(luaL_checknumber(iState, 4)),
+							   static_cast<float>(luaL_checknumber(iState, 5)),
+							   static_cast<float>(luaL_checknumber(iState, 6)),
+							   top >= 7 ? static_cast<float>(luaL_checknumber(iState, 7)) : 1.f};
+	}
+	req.outType = parseTransitionType(typeName);
+	if (req.outType == scene::ScreenTransition::Type::None)
+		req.outType = scene::ScreenTransition::Type::FadeOut;
+	switch (req.outType) {
+		case scene::ScreenTransition::Type::FadeOut:
+			req.inType = scene::ScreenTransition::Type::FadeIn;
+			break;
+		case scene::ScreenTransition::Type::FadeIn:
+			req.inType = scene::ScreenTransition::Type::FadeOut;
+			break;
+		case scene::ScreenTransition::Type::WipeLeft:
+		case scene::ScreenTransition::Type::WipeRight:
+		case scene::ScreenTransition::Type::WipeUp:
+		case scene::ScreenTransition::Type::WipeDown:
+			// Same direction on both ends — bar slides off, slides back on.
+			req.inType = req.outType;
+			break;
+		case scene::ScreenTransition::Type::None:
+			req.inType = scene::ScreenTransition::Type::FadeIn;
+			break;
+	}
+	if (auto* transition = transitionOf(iState); transition != nullptr)
+		transition->requestSceneLoad(req);
+	return 0;
+}
+
+auto luaSceneQuit([[maybe_unused]] lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene != nullptr)
+		activeScene->quitRequested = true;
+	return 0;
+}
+
+auto luaEngineVersion(lua_State* iState) -> int {
+	static const std::string s_version = getVersionString();
+	lua_pushlstring(iState, s_version.data(), s_version.size());
+	return 1;
+}
+
+// The mod manager of the game, null outside an application.
+auto modManager() -> data::assets::pack::ModManager* {
+	return app::Application::instanced() ? &app::Application::get().getModManager() : nullptr;
+}
+
+auto luaModsIsManaged(lua_State* iState) -> int {
+	const auto* mods = modManager();
+	lua_pushboolean(iState, mods != nullptr && mods->isConfigured() ? 1 : 0);
+	return 1;
+}
+
+auto luaModsCount(lua_State* iState) -> int {
+	const auto* mods = modManager();
+	pushInteger(iState, mods != nullptr ? static_cast<int64_t>(mods->getMods().size()) : 0);
+	return 1;
+}
+
+auto luaModsGet(lua_State* iState) -> int {
+	const auto index = luaL_checkinteger(iState, 1);
+	const auto* mods = modManager();
+	if (mods == nullptr || index < 1 || static_cast<size_t>(index) > mods->getMods().size())
+		return 0;
+	const auto& mod = mods->getMods()[static_cast<size_t>(index - 1)];
+	lua_createtable(iState, 0, 8);
+	const auto setString = [iState](const char* iKey, const std::string& iValue) -> void {
+		lua_pushlstring(iState, iValue.data(), iValue.size());
+		lua_setfield(iState, -2, iKey);
+	};
+	setString("id", mod.manifest.id);
+	setString("name", mod.manifest.getDisplayName());
+	setString("version", mod.manifest.version.toString());
+	setString("author", mod.manifest.author);
+	setString("description", mod.manifest.description);
+	setString("issue", mod.issue);
+	lua_pushboolean(iState, mod.enabled ? 1 : 0);
+	lua_setfield(iState, -2, "enabled");
+	lua_pushboolean(iState, mod.mounted ? 1 : 0);
+	lua_setfield(iState, -2, "mounted");
+	return 1;
+}
+
+auto luaModsSetEnabled(lua_State* iState) -> int {
+	const char* id = luaL_checkstring(iState, 1);
+	const bool enabled = lua_toboolean(iState, 2) != 0;
+	auto* mods = modManager();
+	lua_pushboolean(iState, mods != nullptr && mods->setEnabled(id, enabled) ? 1 : 0);
+	return 1;
+}
+
+auto luaModsMove(lua_State* iState) -> int {
+	const char* id = luaL_checkstring(iState, 1);
+	const auto offset = static_cast<int32_t>(luaL_checkinteger(iState, 2));
+	auto* mods = modManager();
+	lua_pushboolean(iState, mods != nullptr && mods->move(id, offset) ? 1 : 0);
+	return 1;
+}
+
+auto luaModsIsDirty(lua_State* iState) -> int {
+	const auto* mods = modManager();
+	lua_pushboolean(iState, mods != nullptr && mods->isDirty() ? 1 : 0);
+	return 1;
+}
+
+auto luaModsApply(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto* mods = modManager();
+	if (activeScene == nullptr || mods == nullptr || !mods->isConfigured()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	activeScene->teleportRequest.pending = true;
+	activeScene->teleportRequest.applyMods = true;
+	activeScene->teleportRequest.levelName = data::assets::toAssetPath(luaL_optstring(iState, 1, ""));
+	activeScene->teleportRequest.targetName.clear();
+	activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
+	activeScene->teleportRequest.rotationDelta = 0.f;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaModsOpenScreen(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	auto* context = contextOf(iState);
+	if (activeScene == nullptr || context == nullptr)
+		return 0;
+	context->setModReturnLevel(data::assets::toAssetPath(luaL_checkstring(iState, 1)));
+	activeScene->teleportRequest.pending = true;
+	activeScene->teleportRequest.applyMods = false;
+	activeScene->teleportRequest.levelName = context->getModScreen();
+	activeScene->teleportRequest.targetName.clear();
+	activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
+	activeScene->teleportRequest.rotationDelta = 0.f;
+	return 0;
+}
+
+auto luaModsReturnLevel(lua_State* iState) -> int {
+	const auto* context = contextOf(iState);
+	const std::string level = context != nullptr ? context->getModReturnLevel() : std::string{};
+	lua_pushlstring(iState, level.data(), level.size());
+	return 1;
+}
+
+auto luaModsConflicts(lua_State* iState) -> int {
+	if (!app::Application::instanced()) {
+		lua_createtable(iState, 0, 0);
+		return 1;
+	}
+	const auto conflicts = app::Application::get().getExtensions().getConflicts();
+	lua_createtable(iState, static_cast<int>(conflicts.size()), 0);
+	for (size_t index = 0; index < conflicts.size(); ++index) {
+		const auto& conflict = conflicts[index];
+		lua_createtable(iState, 0, 3);
+		lua_pushlstring(iState, conflict.path.data(), conflict.path.size());
+		lua_setfield(iState, -2, "path");
+		lua_pushlstring(iState, conflict.providers.back().data(), conflict.providers.back().size());
+		lua_setfield(iState, -2, "winner");
+		lua_createtable(iState, static_cast<int>(conflict.providers.size()), 0);
+		for (size_t provider = 0; provider < conflict.providers.size(); ++provider) {
+			lua_pushlstring(iState, conflict.providers[provider].data(), conflict.providers[provider].size());
+			lua_rawseti(iState, -2, static_cast<int>(provider + 1));
+		}
+		lua_setfield(iState, -2, "providers");
+		lua_rawseti(iState, -2, static_cast<int>(index + 1));
+	}
+	return 1;
+}
+
+auto luaTimeDelta(lua_State* iState) -> int {
+	lua_pushnumber(iState, static_cast<lua_Number>(LuaEngine::getDeltaTime(iState)));
+	return 1;
+}
+
+auto luaTimeRealDelta(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	lua_pushnumber(iState, activeScene != nullptr ? static_cast<lua_Number>(activeScene->getRealFrameSeconds())
+												  : static_cast<lua_Number>(LuaEngine::getDeltaTime(iState)));
+	return 1;
+}
+
+auto luaTimeSetScale(lua_State* iState) -> int {
+	const auto scale = static_cast<float>(luaL_checknumber(iState, 1));
+	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr)
+		activeScene->setTimeScale(scale);
+	return 0;
+}
+
+auto luaTimeGetScale(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	lua_pushnumber(iState, activeScene != nullptr ? static_cast<lua_Number>(activeScene->getTimeScale()) : 1.0);
+	return 1;
+}
+
+auto luaTimeSetPaused(lua_State* iState) -> int {
+	const bool paused = lua_toboolean(iState, 1) != 0;
+	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr)
+		activeScene->setPaused(paused);
+	return 0;
+}
+
+auto luaTimeIsPaused(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	lua_pushboolean(iState, activeScene != nullptr && activeScene->isPaused() ? 1 : 0);
+	return 1;
+}
+
+auto luaTimeTickAlpha(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	lua_pushnumber(iState, activeScene != nullptr
+								   ? static_cast<lua_Number>(activeScene->getSimulationClock().getAlpha())
+								   : 0.0);
+	return 1;
+}
+
+auto luaLogTrace(lua_State* iState) -> int {
+	// Checked outside the macro: a disabled level evaluates none of its arguments.
+	const char* message = luaL_checkstring(iState, 1);
+	OWL_TRACE("{}", message)
+	return 0;
+}
+
+auto luaLogDebug(lua_State* iState) -> int {
+	const char* message = luaL_checkstring(iState, 1);
+	OWL_DEBUG("{}", message)
+	return 0;
+}
+
+auto luaLogInfo(lua_State* iState) -> int {
+	const char* message = luaL_checkstring(iState, 1);
+	OWL_INFO("{}", message)
+	return 0;
+}
+
+auto luaLogWarn(lua_State* iState) -> int {
+	const char* message = luaL_checkstring(iState, 1);
+	OWL_WARN("{}", message)
+	return 0;
+}
+
+auto luaLogError(lua_State* iState) -> int {
+	const char* message = luaL_checkstring(iState, 1);
+	OWL_ERROR("{}", message)
+	return 0;
+}
+
+using enum LuaType;
+
+}// namespace
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wmissing-designated-field-initializers")
+OWL_DIAG_DISABLE_GCC("-Wmissing-field-initializers")
+void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
+	const LuaValue entityId{.name = "entity_id", .type = Entity};
+	// clang-format off
+	std::vector<LuaBinding> bindings{
+		{.table = "scene", .name = "get_world_origin", .function = guarded<luaSceneGetWorldOrigin>,
+		 .description = "World position of the scene origin, which local positions are relative to.",
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "scene", .name = "find_entity", .function = guarded<luaSceneFindEntity>,
+		 .description = "First entity with this tag (0 when none), in the scene then in its HUD; scans every entity, "
+						"cache the result.",
+		 .params = {{"name", String}}, .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "find_by_uuid", .function = guarded<luaSceneFindByUuid>,
+		 .description = "Entity of a UUID written as text, as the scene file saves it (0 when none), in the scene then "
+						"in its HUD.",
+		 .params = {{"uuid", String}}, .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "find_entities", .function = guarded<luaSceneFindEntities>,
+		 .description = "Every entity of the scene with this tag, as an array of ids (empty when none); scans every "
+						"entity, cache the result.",
+		 .params = {{"name", String}}, .returns = {{"entity_ids", Table}}},
+		{.table = "scene", .name = "create_entity", .function = guarded<luaSceneCreateEntity>,
+		 .description = "Create an empty entity.",
+		 .params = {{"name", String}}, .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "destroy_entity", .function = guarded<luaSceneDestroyEntity>,
+		 .description = "Destroy an entity and its children at the end of the frame.", .params = {entityId}},
+		{.table = "scene", .name = "spawn_prefab", .function = blocking<luaSceneSpawnPrefab>,
+		 .description = "Instantiate a prefab asset (`.owlprefab`) at runtime, its root placed at a position when one is "
+						"given; its scripts get `on_create` before or after the scripts of the frame. 0 on failure.",
+		 .params = {{"prefab_path", String}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
+		 .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "pick_entity", .function = guarded<luaScenePickEntity>,
+		 .description = "Entity drawn under a viewport pixel (the mouse by default), nearest to the viewer: sprites and "
+						"circles (2D, isometric or billboards) and meshes, not the UI; with a tag, only the entities of that tag, "
+						"a hit on a descendant giving its tagged ancestor (a tower built of parts). 0 when none.",
+		 .params = {{"x", Number, true}, {"y", Number, true}, {"tag", String, true}},
+		 .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "is_world_cell_loaded", .function = guarded<luaSceneIsWorldCellLoaded>,
+		 .description = "Whether the world partition cell at integer coordinates is merged into the scene.",
+		 .params = {{"x", Integer}, {"y", Integer}, {"z", Integer}},
+		 .returns = {{"loaded", Boolean}}},
+		{.table = "scene", .name = "get_loaded_world_cells", .function = guarded<luaSceneGetLoadedWorldCells>,
+		 .description = "Number of world partition cells merged into the scene.",
+		 .returns = {{"count", Integer}}},
+		{.table = "scene", .name = "set_world_streaming", .function = guarded<luaSceneSetWorldStreaming>,
+		 .description = "Switch the streaming of the world partition on or off; off unloads every cell.",
+		 .params = {{"enabled", Boolean}}},
+		{.table = "scene", .name = "get_planet_altitude", .function = guarded<luaSceneGetPlanetAltitude>,
+		 .description = "Height of an entity above the ground (or the sea) of a planet, in metres; negative below "
+						"it, 0 when either entity is missing.",
+		 .params = {{"planet_id", Entity}, {"entity_id", Entity}},
+		 .returns = {{"altitude", Number}}},
+		{.table = "scene", .name = "get_viewport_size", .function = guarded<luaSceneGetViewportSize>,
+		 .description = "Size of the viewport the scene is drawn into, in pixels (the window, or the game panel of "
+						"Owl Nest); zeros before the first frame.",
+		 .returns = {{"width", Integer}, {"height", Integer}}},
+		{.table = "scene", .name = "get_view_ray", .function = guarded<luaSceneGetViewRay>,
+		 .description = "Ray of the primary camera through a viewport pixel, in world space: its origin in the plane of "
+						"the eye and its unit direction (a gun aimed at a point of the screen); nothing without a camera.",
+		 .params = {{"x", Number}, {"y", Number}},
+		 .returns = {{"ox", Number}, {"oy", Number}, {"oz", Number}, {"dx", Number}, {"dy", Number}, {"dz", Number}}},
+		{.table = "scene", .name = "get_viewport_mouse", .function = guarded<luaSceneGetViewportMouse>,
+		 .description = "Mouse position in the viewport, in pixels from its top left (the pixel `scene.pick_entity` "
+						"reads by default).",
+		 .returns = {{"x", Number}, {"y", Number}}},
+		{.table = "scene", .name = "load_scene", .function = guarded<luaSceneLoadScene>,
+		 .description = "Load another level after this frame, keeping the game state (no transition).",
+		 .params = {{"level", String}}},
+		{.table = "scene", .name = "transition_to", .function = guarded<luaSceneTransitionTo>,
+		 .description = "Load a level behind a screen transition (kind as in `ui.transition_play`, `fade` by default), "
+						"in a colour (opaque black by default).",
+		 .params = {{"scene_path", String},
+					{"kind", String, true},
+					{"duration", Number, true},
+					{"r", Number, true},
+					{"g", Number, true},
+					{"b", Number, true},
+					{"a", Number, true}}},
+		{.table = "scene", .name = "quit", .function = guarded<luaSceneQuit>,
+		 .description = "Quit the game (stop Play in the editor) after this frame."},
+		{.table = "engine", .name = "version", .function = guarded<luaEngineVersion>,
+		 .description = "Version of the engine running the game, as `major.minor.patch`.",
+		 .returns = {{"version", String}}},
+		{.table = "mods", .name = "is_managed", .function = guarded<luaModsIsManaged>,
+		 .description = "Whether the player chooses the mods of this game: true in a game runner with a mods folder, "
+						"false in Owl Nest (the plugins of the project are set in its Extensions panel).",
+		 .returns = {{"managed", Boolean}}},
+		{.table = "mods", .name = "count", .function = guarded<luaModsCount>,
+		 .description = "Number of mods in the mods folder, enabled or not.", .returns = {{"count", Integer}}},
+		{.table = "mods", .name = "get", .function = guarded<luaModsGet>,
+		 .description = "The mod at a place of the list (1 loads first): a table with `id`, `name`, `version`, "
+						"`author`, `description`, `enabled`, `mounted` and `issue` (why an enabled mod is not "
+						"mounted); nil past the end.",
+		 .params = {{"index", Integer}}, .returns = {{"mod", Table}}},
+		{.table = "mods", .name = "set_enabled", .function = guarded<luaModsSetEnabled>,
+		 .description = "Enable or disable a mod, applied by `mods.apply`; false for an unknown id.",
+		 .params = {{"id", String}, {"enabled", Boolean}}, .returns = {{"known", Boolean}}},
+		{.table = "mods", .name = "move", .function = guarded<luaModsMove>,
+		 .description = "Move a mod up (negative offset, loads earlier) or down (loads later, wins the assets it "
+						"shares), applied by `mods.apply`; false when it does not move.",
+		 .params = {{"id", String}, {"offset", Integer}}, .returns = {{"moved", Boolean}}},
+		{.table = "mods", .name = "is_dirty", .function = guarded<luaModsIsDirty>,
+		 .description = "Whether a choice changed since the mods were last applied.", .returns = {{"dirty", Boolean}}},
+		{.table = "mods", .name = "apply", .function = guarded<luaModsApply>,
+		 .description = "After this frame, mount the mods chosen, save the choices and load a level (this one when "
+						"none is given); false when the player does not choose the mods of this game.",
+		 .params = {{"level", String, true}}, .returns = {{"applied", Boolean}}},
+		{.table = "mods", .name = "open_screen", .function = guarded<luaModsOpenScreen>,
+		 .description = "After this frame, load the mod screen of the game (its `ModScreen`, else the one of the "
+						"engine), which goes back to the level given when the player leaves it.",
+		 .params = {{"return_level", String}}},
+		{.table = "mods", .name = "return_level", .function = guarded<luaModsReturnLevel>,
+		 .description = "Level the mod screen goes back to (empty when it was not opened by `mods.open_screen`).",
+		 .returns = {{"level", String}}},
+		{.table = "mods", .name = "conflicts", .function = guarded<luaModsConflicts>,
+		 .description = "The assets several mounted mods hold: a list of tables with `path`, `winner` (the id of the "
+						"mod serving it) and `providers` (every id holding it, in load order).",
+		 .returns = {{"conflicts", Table}}},
+		{.table = "time", .name = "delta", .function = guarded<luaTimeDelta>,
+		 .description = "Duration of the current frame, or of the fixed tick inside `on_tick`, in seconds.",
+		 .returns = {{"seconds", Number}}},
+		{.table = "time", .name = "real_delta", .function = guarded<luaTimeRealDelta>,
+		 .description = "Real duration of the current frame, in seconds, before the time scale and the pause (menus).",
+		 .returns = {{"seconds", Number}}},
+		{.table = "time", .name = "set_scale", .function = guarded<luaTimeSetScale>,
+		 .description = "Speed of the scene clock (0 to 100000, 1 by default): `time.delta`, the ticks, the physics, "
+						"the animations and the behaviours follow it; the UI keeps the real time. Above the scene's "
+						"rails time scale the time warps: the bodies follow their arcs (`physics.is_on_rails`).",
+		 .params = {{"scale", Number}}},
+		{.table = "time", .name = "get_scale", .function = guarded<luaTimeGetScale>,
+		 .description = "Speed of the scene clock set by `time.set_scale`.", .returns = {{"scale", Number}}},
+		{.table = "time", .name = "set_paused", .function = guarded<luaTimeSetPaused>,
+		 .description = "Pause or resume the scene clock: paused, `on_update` still runs with a zero `time.delta`, no "
+						"tick, physics step nor animation runs.",
+		 .params = {{"paused", Boolean}}},
+		{.table = "time", .name = "is_paused", .function = guarded<luaTimeIsPaused>,
+		 .description = "Whether the scene clock is paused.", .returns = {{"paused", Boolean}}},
+		{.table = "time", .name = "tick_alpha", .function = guarded<luaTimeTickAlpha>,
+		 .description = "Progress of the frame between the last two fixed ticks, in [0, 1), to blend what is drawn.",
+		 .returns = {{"alpha", Number}}},
+		{.table = "log", .name = "trace", .function = guarded<luaLogTrace>,
+		 .description = "Log a message at trace level.", .params = {{"message", String}}},
+		{.table = "log", .name = "debug", .function = guarded<luaLogDebug>,
+		 .description = "Log a message at debug level.", .params = {{"message", String}}},
+		{.table = "log", .name = "info", .function = guarded<luaLogInfo>,
+		 .description = "Log a message at info level.", .params = {{"message", String}}},
+		{.table = "log", .name = "warn", .function = guarded<luaLogWarn>,
+		 .description = "Log a message at warning level.", .params = {{"message", String}}},
+		{.table = "log", .name = "error", .function = guarded<luaLogError>,
+		 .description = "Log a message at error level.", .params = {{"message", String}}},
+	};
+	// clang-format on
+	ioBindings.insert(ioBindings.end(), std::make_move_iterator(bindings.begin()),
+					  std::make_move_iterator(bindings.end()));
+}
+OWL_DIAG_POP
+
+}// namespace owl::script

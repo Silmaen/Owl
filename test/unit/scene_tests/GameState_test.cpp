@@ -114,14 +114,15 @@ TEST(GameState, serializeRoundTrip) {
 
 	// Serialize.
 	core::Serializer serializer;
-	serializer.getImpl()->emitter << YAML::BeginMap;
+	serializer.getImpl()->emitter << core::yaml::BeginMap;
 	original.serialize(serializer);
-	serializer.getImpl()->emitter << YAML::EndMap;
+	serializer.getImpl()->emitter << core::yaml::EndMap;
 
 	// Deserialize.
-	const YAML::Node root = YAML::Load(serializer.getImpl()->emitter.c_str());
+	const core::YamlDocument rootDocument{serializer.getImpl()->emitter.str()};
+	const auto root = rootDocument.getRoot();
 	core::Serializer deserCtx;
-	deserCtx.getImpl()->document = root;
+	deserCtx.getImpl()->node = root;
 
 	GameState loaded;
 	loaded.deserialize(deserCtx);

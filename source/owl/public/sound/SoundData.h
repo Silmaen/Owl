@@ -88,22 +88,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Create a new sound data buffer base on specifications.
-	 * @param[in] iSpec The specifications of the sound.
-	 * @return Pointer to the created buffer.
-	 */
-	static auto create(const Specification& iSpec) -> shared<SoundData>;
-
-	/**
-	 * @brief
-	 *  Create a new sound data buffer base on a file.
-	 * @param[in] iPath The file to load as data.
-	 * @return Pointer to the created buffer.
-	 */
-	static auto create(const std::filesystem::path& iPath) -> shared<SoundData>;
-
-	/**
-	 * @brief
 	 *  Defines the possible extensions type for this dta.
 	 * @return List of supported extensions.
 	 */

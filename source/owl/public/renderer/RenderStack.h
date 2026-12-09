@@ -14,6 +14,8 @@
 #include <vector>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -220,21 +222,24 @@ public:
 	 * @brief
 	 *  Open a frame on every active layer (in order).
 	 * @param[in] iCamera The active camera.
+	 * @param[in,out] ioRenderer The engine renderer the layers draw with.
 	 */
-	void beginFrame(const Camera& iCamera) const;
+	void beginFrame(Renderer& ioRenderer, const Camera& iCamera) const;
 
 	/**
 	 * @brief
 	 *  Render the scene through every active layer (in order).
 	 * @param[in,out] ioScene The scene to render.
+	 * @param[in,out] ioRenderer The engine renderer the layers draw with.
 	 */
-	void renderScene(scene::Scene& ioScene) const;
+	void renderScene(Renderer& ioRenderer, scene::Scene& ioScene) const;
 
 	/**
 	 * @brief
 	 *  Close the frame on every active layer (in reverse order).
+	 * @param[in,out] ioRenderer The engine renderer the layers draw with.
 	 */
-	void endFrame();
+	void endFrame(Renderer& ioRenderer);
 
 private:
 	/// Active layers, in render (back-to-front) order.

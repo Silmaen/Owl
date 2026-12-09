@@ -21,6 +21,10 @@
  * @brief
  *  Namespace for font management.
  */
+namespace owl::renderer::gpu {
+class RenderDevice;
+}// namespace owl::renderer::gpu
+
 namespace owl::data::fonts {
 
 /// Name of the default font, always loaded and packed with a game.
@@ -55,8 +59,9 @@ public:
 	/**
 	 * @brief
 	 *  Initialize the library.
+	 * @param[in] iDevice The device the atlas textures of the fonts are created for (kept until `destroy`).
 	 */
-	void init();
+	void init(const renderer::gpu::RenderDevice& iDevice);
 
 	/**
 	 * @brief
@@ -111,6 +116,8 @@ public:
 	[[nodiscard]] static auto getFoundFontNames() -> std::list<std::string>;
 
 private:
+	/// The device the atlas textures are created for.
+	const renderer::gpu::RenderDevice* mp_device = nullptr;
 	/// Default font name for faster search.
 	std::string m_defaultFontName;
 	/// list of fonts.

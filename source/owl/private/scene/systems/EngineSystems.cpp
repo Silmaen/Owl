@@ -11,8 +11,11 @@
 #include "EngineSystems.h"
 
 #include "../SceneAudio.h"
+#include "renderer/Renderer.h"
 
 #include "app/Application.h"
+#include "app/EngineContext.h"
+#include "input/Input.h"
 #include "math/box.h"
 #include "math/linAlgebra.h"
 #include "math/matrixCreation.h"
@@ -70,10 +73,9 @@ auto isWalker(const Entity& iEntity) -> bool {
 auto getTriggerPlayer(Scene& ioScene) -> Entity {
 	if (const Entity player = ioScene.getPrimaryPlayer(); player)
 		return player;
-	if (const auto walkers = ioScene.registry.view<component::FirstPersonController>();
-		walkers.begin() != walkers.end())
+	if (const auto walkers = ioScene.view<component::FirstPersonController>(); walkers.begin() != walkers.end())
 		return Entity{*walkers.begin(), &ioScene};
-	if (const auto voxels = ioScene.registry.view<component::VoxelPlayer>(); voxels.begin() != voxels.end())
+	if (const auto voxels = ioScene.view<component::VoxelPlayer>(); voxels.begin() != voxels.end())
 		return Entity{*voxels.begin(), &ioScene};
 	return {};
 }
@@ -229,7 +231,7 @@ void updateScripts(Scene& ioScene, const SystemContext& iContext) {
 	for (const auto& script: ioScene.getModScripts())
 		if (script.instance && script.instance->isValid())
 			script.instance->onUpdate(iContext.timeStep.getSeconds());
-	ioScene.registry.view<component::NativeScript>().each(
+	ioScene.view<component::NativeScript>().each(
 			[&ioScene, &iContext](const entt::entity iEntity, component::NativeScript& ioNsc) -> void {
 				if (!ioScene.isEffectivelyVisible(Entity{iEntity, &ioScene}, /*iEditorMode=*/false))
 					return;
@@ -240,7 +242,7 @@ void updateScripts(Scene& ioScene, const SystemContext& iContext) {
 				}
 				ioNsc.instance->onUpdate(iContext.timeStep);
 			});
-	for (const auto view = ioScene.registry.view<component::LuaScript>(); const auto entity: view) {
+	for (const auto view = ioScene.view<component::LuaScript>(); const auto entity: view) {
 		if (isSimulationDemoted(ioScene, entity) ||
 			!ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
 			continue;
@@ -259,12 +261,12 @@ void tickScripts(Scene& ioScene, const SystemContext& iContext) {
 	for (const auto& script: ioScene.getModScripts())
 		if (script.instance && script.instance->isValid())
 			script.instance->onTick(iContext.timeStep.getSeconds());
-	for (const auto view = ioScene.registry.view<component::NativeScript>(); const auto entity: view) {
+	for (const auto view = ioScene.view<component::NativeScript>(); const auto entity: view) {
 		if (const auto& nsc = view.get<component::NativeScript>(entity);
 			nsc.instance != nullptr && ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
 			nsc.instance->onTick(iContext.timeStep);
 	}
-	for (const auto view = ioScene.registry.view<component::LuaScript>(); const auto entity: view) {
+	for (const auto view = ioScene.view<component::LuaScript>(); const auto entity: view) {
 		if (isSimulationDemoted(ioScene, entity) ||
 			!ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
 			continue;
@@ -279,15 +281,17 @@ void updateNavigation(Scene& ioScene, [[maybe_unused]] const SystemContext& iCon
 }
 
 void updateFlyCameras(Scene& ioScene, const SystemContext& iContext) {
-	for (const auto view = ioScene.registry.view<component::Transform, component::FlyCamera>();
-		 const auto entity: view) {
+	const auto* engine = ioScene.getEngineContext();
+	if (engine == nullptr)
+		return;
+	for (const auto view = ioScene.view<component::Transform, component::FlyCamera>(); const auto entity: view) {
 		auto [transform, fly] = view.get<component::Transform, component::FlyCamera>(entity);
 		renderer::Camera3DController controller;
 		controller.setMoveSpeed(fly.moveSpeed);
 		controller.setLookSpeed(fly.lookSpeed);
 		controller.setPosition(transform.transform.translation());
 		controller.setEulerRotation(transform.transform.rotation());
-		controller.onUpdate(iContext.timeStep);
+		controller.onUpdate(iContext.timeStep, engine->getInput());
 		transform.transform.translation() = controller.getPosition();
 		transform.transform.rotation() = controller.getEulerRotation();
 	}
@@ -321,7 +325,7 @@ void updateTriggers(Scene& ioScene, const SystemContext& iContext) {
 
 	const Entity player = getTriggerPlayer(ioScene);
 	const float seconds = iContext.timeStep.getSeconds();
-	for (const auto view = ioScene.registry.view<component::Trigger>(); const auto entity: view)
+	for (const auto view = ioScene.view<component::Trigger>(); const auto entity: view)
 		updateTrigger(ioScene, Entity{entity, &ioScene}, player, seconds);
 }
 
@@ -330,12 +334,18 @@ void updateSound(Scene& ioScene, const SystemContext& iContext) {
 }
 
 void updateAnimatedSprites(Scene& ioScene, const SystemContext& iContext) {
-	for (const auto view = ioScene.registry.view<component::AnimatedSpriteRenderer>(); const auto entity: view)
+	for (const auto view = ioScene.view<component::AnimatedSpriteRenderer>(); const auto entity: view)
 		updateAnimatedSprite(view.get<component::AnimatedSpriteRenderer>(entity), iContext.timeStep);
 }
 
 void renderGameOver(Scene& ioScene, const SystemContext& iContext) {
+	auto* engineRenderer = ioScene.getRenderer();
+	if (engineRenderer == nullptr)
+		return;
 	if (!iContext.render || !app::Application::instanced())
+		return;
+	const auto& outcome = ioScene.getPlayOutcome();
+	if (!outcome.has_value() || outcome->message.empty())
 		return;
 	const Entity cameraEntity = ioScene.getPrimaryCamera();
 	if (!cameraEntity)
@@ -346,17 +356,17 @@ void renderGameOver(Scene& ioScene, const SystemContext& iContext) {
 	textTransform.translation().z() = 0;
 	camera.setTransform(camTransform());
 
-	renderer::Renderer2D::resetStats();
+	engineRenderer->get2D().resetStats();
 
-	renderer::Renderer2D::beginScene(camera);
+	engineRenderer->get2D().beginScene(camera);
 
-	renderer::Renderer2D::drawString({.transform = textTransform,
-									  .text = ioScene.status == Scene::Status::Victory ? "Victory!" : "You loose!",
-									  .font = app::Application::get().getFontLibrary().getDefaultFont(),
-									  .color = {1, 1, 1, 1},
-									  .entityId = 0});
+	engineRenderer->get2D().drawString({.transform = textTransform,
+										.text = outcome->message,
+										.font = app::Application::get().getFontLibrary().getDefaultFont(),
+										.color = {1, 1, 1, 1},
+										.entityId = 0});
 
-	renderer::Renderer2D::endScene();
+	engineRenderer->get2D().endScene();
 }
 
 }// namespace owl::scene::systems

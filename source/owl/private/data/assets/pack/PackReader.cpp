@@ -7,6 +7,7 @@
  */
 
 #include "data/assets/pack/PackReader.h"
+#include "core/Log.h"
 
 #include <cstring>
 #include <mutex>
@@ -242,6 +243,10 @@ auto PackReader::readEntry(const std::string& iPath) const -> std::optional<std:
 		}
 		if (readSize != entry->dataSize) {
 			OWL_CORE_ERROR("Pack: Short read on entry '{}'.", iPath)
+			return std::nullopt;
+		}
+		if (hashEntryData(block) != entry->checksum) {
+			OWL_CORE_ERROR("Pack: Entry '{}' is corrupted (checksum mismatch), it is not read.", iPath)
 			return std::nullopt;
 		}
 

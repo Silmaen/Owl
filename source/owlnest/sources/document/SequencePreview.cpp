@@ -40,7 +40,7 @@ auto isPlayerOf(const scene::Entity& iEntity, const std::filesystem::path& iPath
 }
 
 auto findSequencePlayer(scene::Scene& iScene, const std::filesystem::path& iPath) -> scene::Entity {
-	auto view = iScene.registry.view<scene::component::SequencePlayer>();
+	auto view = iScene.view<scene::component::SequencePlayer>();
 	for (const auto handle: view)
 		if (const scene::Entity entity{handle, &iScene}; isPlayerOf(entity, iPath))
 			return entity;

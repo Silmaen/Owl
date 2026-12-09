@@ -8,11 +8,13 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <math/linAlgebra.h>
 #include <math/matrixCreation.h>
 #include <renderer/ClipSpace.h>
 #include <renderer/ShadowCascades.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <cmath>
 #include <cstdint>
@@ -25,13 +27,15 @@ class ShadowCascadesTest : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
+		mp_renderer = owl::mkUniq<owl::renderer::Renderer>(owl::renderer::gpu::RenderAPI::Type::Null);
 	}
 
 	void TearDown() override {
-		gpu::RenderCommand::invalidate();
+		mp_renderer.reset();
 		core::Log::invalidate();
 	}
+	/// The renderer of the test, created in SetUp.
+	owl::uniq<owl::renderer::Renderer> mp_renderer;
 };
 
 auto viewCamera() -> Camera {

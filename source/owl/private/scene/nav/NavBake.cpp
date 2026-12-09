@@ -11,6 +11,7 @@
 #include "app/EngineContext.h"
 #include "renderer/MeshCache.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
 #include "scene/nav/NavBake.h"
@@ -29,8 +30,8 @@ namespace {
 template<typename... Components>
 auto sortedEntities(const Scene& iScene) -> std::vector<Entity> {
 	std::vector<uint64_t> uuids;
-	for (const auto handle: iScene.registry.view<component::ID, Components...>())
-		uuids.push_back(static_cast<uint64_t>(iScene.registry.get<component::ID>(handle).id));
+	for (const auto handle: iScene.view<component::ID, Components...>())
+		uuids.push_back(static_cast<uint64_t>(scene::RegistryAccess::get(iScene).get<component::ID>(handle).id));
 	std::ranges::sort(uuids);
 	std::vector<Entity> entities;
 	entities.reserve(uuids.size());

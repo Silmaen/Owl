@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <app/Application.h>
 #include <data/assets/pack/PackWriter.h>
 #include <data/fonts/Font.h>
@@ -110,39 +112,41 @@ TEST_F(FontUnicode, measureTextDecodesUtf8) {
 
 TEST_F(FontUnicode, extraRangesAddGlyphs) {
 	// One code point per range: each extra glyph costs its MSDF in the atlas build.
-	const Font font(m_font, false, FontSettings{.extraRanges = {{.first = 0x0416, .last = 0x0416}}});
+	const Font font(m_app->getRenderer().getDevice(), m_font, false,
+					FontSettings{.extraRanges = {{.first = 0x0416, .last = 0x0416}}});
 	EXPECT_TRUE(font.hasGlyph(U'Ж'));
 	EXPECT_TRUE(font.hasGlyph(U'€'));
-	const Font plain(m_font);
+	const Font plain(m_app->getRenderer().getDevice(), m_font);
 	EXPECT_GT(font.getGlyphCount(), plain.getGlyphCount());
 }
 
 TEST_F(FontUnicode, atlasIsCachedAndInvalidatedByRanges) {
 	{
-		const Font first(m_font);
+		const Font first(m_app->getRenderer().getDevice(), m_font);
 		EXPECT_FALSE(first.isAtlasFromCache());
 		EXPECT_EQ(cachedAtlasCount(), 1u);
 	}
 	{
-		const Font second(m_font);
+		const Font second(m_app->getRenderer().getDevice(), m_font);
 		EXPECT_TRUE(second.isAtlasFromCache());
 		EXPECT_NE(second.getAtlasTexture(), nullptr);
 	}
 	{
-		const Font greek(m_font, false, FontSettings{.extraRanges = {{.first = 0x03A9, .last = 0x03A9}}});
+		const Font greek(m_app->getRenderer().getDevice(), m_font, false,
+						 FontSettings{.extraRanges = {{.first = 0x03A9, .last = 0x03A9}}});
 		EXPECT_FALSE(greek.isAtlasFromCache());
 		EXPECT_TRUE(greek.hasGlyph(U'Ω'));
 		// The atlas of the previous charset is dropped.
 		EXPECT_EQ(cachedAtlasCount(), 1u);
 	}
 	{
-		const Font plain(m_font);
+		const Font plain(m_app->getRenderer().getDevice(), m_font);
 		EXPECT_FALSE(plain.isAtlasFromCache());
 	}
 }
 
 TEST_F(FontUnicode, reloadRebuildsInPlace) {
-	auto font = mkShared<Font>(m_font);
+	auto font = mkShared<Font>(m_app->getRenderer().getDevice(), m_font);
 	const auto holder = font;
 	EXPECT_FALSE(holder->hasGlyph(U'Ж'));
 	font->reload(FontSettings{.extraRanges = {{.first = 0x0416, .last = 0x0416}}});
@@ -212,7 +216,7 @@ TEST(FontSettings, sidecarFile) {
 TEST_F(FontUnicode, gameReadsTheAtlasBakedInItsPack) {
 	std::filesystem::path atlas;
 	{
-		const Font baked(m_font);
+		const Font baked(m_app->getRenderer().getDevice(), m_font);
 		atlas = baked.getAtlasCacheFile();
 	}
 	ASSERT_TRUE(std::filesystem::is_regular_file(atlas));
@@ -225,7 +229,7 @@ TEST_F(FontUnicode, gameReadsTheAtlasBakedInItsPack) {
 	clearCache();
 	ASSERT_TRUE(m_app->openPack(pack));
 	{
-		const Font packed("fonts/OwlUnicodeTest.ttf");
+		const Font packed(m_app->getRenderer().getDevice(), "fonts/OwlUnicodeTest.ttf");
 		EXPECT_TRUE(packed.isAtlasFromCache());
 		EXPECT_TRUE(packed.hasGlyph(U'A'));
 	}
@@ -240,7 +244,7 @@ TEST_F(FontUnicode, gameWithoutBakedAtlasWritesNoCache) {
 	ASSERT_TRUE(writer.write(pack));
 	ASSERT_TRUE(m_app->openPack(pack));
 	{
-		const Font packed("fonts/OwlUnicodeTest.ttf");
+		const Font packed(m_app->getRenderer().getDevice(), "fonts/OwlUnicodeTest.ttf");
 		EXPECT_FALSE(packed.isAtlasFromCache());
 		EXPECT_TRUE(packed.hasGlyph(U'A'));
 	}

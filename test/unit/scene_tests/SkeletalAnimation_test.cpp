@@ -84,13 +84,13 @@ protected:
 		meshCache().clear();
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
 	void TearDown() override {
 		meshCache().clear();
-		renderer::Renderer::setRenderStack(renderer::RenderStack{});
+		app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{});
 	}
 
 	// A camera looking at the arm, which carries an animator and holds an item on its tip.
@@ -163,7 +163,7 @@ TEST_F(SkeletalSceneTest, runtimeFramesSkinTheMeshAndMoveTheAttachedItem) {
 	sc->onUpdateRuntime(makeStep(16));
 	const auto& animator = m_arm.getComponent<scene::component::Animator>();
 	ASSERT_TRUE(animator.hasPose(2));
-	EXPECT_GT(renderer::RendererMesh::getStatistics().skinnedDrawCount, 0u);
+	EXPECT_GT(app::Application::get().getRenderer().getMesh().getStatistics().skinnedDrawCount, 0u);
 	const auto names = sc->getSocketNames(m_arm);
 	ASSERT_EQ(names.size(), 1u);
 	EXPECT_EQ(names[0], "tip");
@@ -205,7 +205,10 @@ TEST_F(SkeletalSceneTest, componentSocketsOverrideMeshSocketsAndEditModeHoldsThe
 
 TEST_F(SkeletalSceneTest, lodsAreBuiltAndPickedByScreenSize) {
 	const auto loaded = data::geometry::MeshLoader::loadMesh(armPath());
-	const renderer::MeshResource resource{armPath(), loaded, {.levelCount = 2, .reduction = 0.5f, .screenSize = 0.4f}};
+	const renderer::MeshResource resource{app::Application::get().getRenderer(),
+										  armPath(),
+										  loaded,
+										  {.levelCount = 2, .reduction = 0.5f, .screenSize = 0.4f}};
 	ASSERT_GE(resource.getLodCount(), 1u);
 	EXPECT_TRUE(resource.isSkinned());
 	EXPECT_LT(resource.getLodTriangleCount(1), resource.getLodTriangleCount(0));

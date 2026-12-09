@@ -16,9 +16,12 @@
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/component/EntityLink.h>
+#include <scene/component/FollowTarget.h>
 #include <scene/component/Hierarchy.h>
+#include <scene/component/SteeringAgent.h>
 #include <scene/component/Tag.h>
 #include <scene/component/Transform.h>
+#include <scene/component/WalkArea.h>
 
 #include <chrono>
 #include <cstdint>
@@ -136,20 +139,37 @@ TEST_F(EntityLinkReferenceTest, RenamedTargetKeepsItsLink) {
 	EXPECT_EQ(link.linkedEntityName, "Renamed");
 }
 
-TEST_F(EntityLinkReferenceTest, MissingUuidFallsBackToTheName) {
+TEST_F(EntityLinkReferenceTest, DeletedTargetNeverFallsBackToTheName) {
 	auto scene = mkShared<Scene>();
 	auto target = scene->createEntity("Target");
-	target.getComponent<component::Transform>().transform.translation().x() = 3.f;
+	auto other = scene->createEntity("Target");
+	other.getComponent<component::Transform>().transform.translation().x() = 3.f;
+	auto host = scene->createEntity("Host");
+	host.getComponent<component::Transform>().transform.translation().x() = 1.f;
+	const auto targetId = target.getUUID();
+	auto& link = host.addComponent<component::EntityLink>();
+	link.linkedEntityId = targetId;
+	ASSERT_TRUE(scene->resolveEntityLink(link));
+	EXPECT_EQ(link.linkedEntityName, "Target");
+	scene->destroyEntity(target);
+	auto& kept = host.getComponent<component::EntityLink>();
+	EXPECT_FALSE(scene->resolveEntityLink(kept));
+	EXPECT_EQ(kept.linkedEntityId, targetId);
+	scene->onStartRuntime();
+	scene->onUpdateRuntime(step(), false);
+	EXPECT_FLOAT_EQ(xOf(host), 1.f);
+	EXPECT_FALSE(host.getComponent<component::EntityLink>().linkedEntity);
+	scene->onEndRuntime();
+}
+
+TEST_F(EntityLinkReferenceTest, NameOnlyLinkStillBindsByName) {
+	auto scene = mkShared<Scene>();
+	const auto target = scene->createEntity("Target");
 	auto host = scene->createEntity("Host");
 	auto& link = host.addComponent<component::EntityLink>();
-	link.linkedEntityId = core::UUID{123456};
 	link.linkedEntityName = "Target";
 	ASSERT_TRUE(scene->resolveEntityLink(link));
 	EXPECT_EQ(link.linkedEntityId, target.getUUID());
-	scene->onStartRuntime();
-	scene->onUpdateRuntime(step(), false);
-	EXPECT_FLOAT_EQ(xOf(host), 3.f);
-	scene->onEndRuntime();
 }
 
 TEST_F(EntityLinkReferenceTest, DuplicatedGroupLinksToItsOwnCopies) {
@@ -208,4 +228,35 @@ TEST_F(EntityLinkReferenceTest, EachPrefabInstanceLinksInsideItself) {
 		EXPECT_EQ(host.getComponent<component::EntityLink>().linkedEntityId, target.getUUID());
 	}
 	std::filesystem::remove_all(dir);
+}
+
+TEST_F(EntityLinkReferenceTest, DuplicatedGroupRemapsEveryDeclaredReference) {
+	Scene scene;
+	auto group = scene.createEntity("Group");
+	auto area = scene.createEntity("Area");
+	auto agent = scene.createEntity("Agent");
+	auto outside = scene.createEntity("Outside");
+	scene.setParent(area, group);
+	scene.setParent(agent, group);
+	agent.addComponent<component::FollowTarget>().target = area.getUUID();
+	auto& steering = agent.addComponent<component::SteeringAgent>();
+	steering.target = area.getUUID();
+	steering.leader = outside.getUUID();
+	agent.addComponent<component::WalkAgent>().area = area.getUUID();
+
+	const auto copy = scene.duplicateSubtree(group);
+	Entity copiedArea;
+	Entity copiedAgent;
+	for (const auto& child: scene.getChildren(copy)) {
+		if (child.getName() == "Area")
+			copiedArea = child;
+		else if (child.getName() == "Agent")
+			copiedAgent = child;
+	}
+	ASSERT_TRUE(copiedArea && copiedAgent);
+	EXPECT_EQ(copiedAgent.getComponent<component::FollowTarget>().target, copiedArea.getUUID());
+	EXPECT_EQ(copiedAgent.getComponent<component::SteeringAgent>().target, copiedArea.getUUID());
+	EXPECT_EQ(copiedAgent.getComponent<component::SteeringAgent>().leader, outside.getUUID());
+	EXPECT_EQ(copiedAgent.getComponent<component::WalkAgent>().area, copiedArea.getUUID());
+	EXPECT_EQ(agent.getComponent<component::FollowTarget>().target, area.getUUID());
 }

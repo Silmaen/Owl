@@ -140,7 +140,7 @@ protected:
 	void SetUp() override {
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 		m_scene = mkShared<scene::Scene>();
 		m_scene->onViewportResize({640, 360});
@@ -150,15 +150,15 @@ protected:
 
 	void TearDown() override {
 		m_scene.reset();
-		renderer::Renderer::setRenderStack(renderer::RenderStack{});
+		app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{});
 	}
 
 	// Quads drawn by one editor frame through a camera showing the world square [0, 10]².
 	[[nodiscard]] auto drawnQuads() const -> uint32_t {
-		renderer::Renderer2D::resetStats();
+		app::Application::get().getRenderer().get2D().resetStats();
 		const renderer::CameraOrtho camera{0.f, 10.f, 0.f, 10.f};
 		m_scene->onUpdateEditor(core::Timestep{}, camera);
-		return renderer::Renderer2D::getStats().quadCount;
+		return app::Application::get().getRenderer().get2D().getStats().quadCount;
 	}
 
 	void placeMarker(const math::vec3& iPosition) const {

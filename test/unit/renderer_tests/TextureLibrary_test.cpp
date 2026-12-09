@@ -10,7 +10,7 @@
 
 #include <app/Application.h>
 #include <renderer/Renderer.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 using namespace owl::renderer;
 using namespace owl::renderer::gpu;
@@ -19,14 +19,14 @@ using namespace owl::app;
 
 TEST(TextureLibrary, creation) {
 	Log::init(Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
 	const AppParams params{.name = "super boby",
 						   .assetsPattern = "test/unit/test_helper/assets/renderer_tests",
 						   .renderer = RenderAPI::Type::Null,
 						   .hasGui = false,
 						   .isDummy = true};
 	auto app = owl::mkShared<Application>(params);
-	auto lib = Renderer::TextureLibrary();
+	auto& lib = app->getRenderer().getTextureLibrary();
 	{
 		EXPECT_FALSE(lib.exists("bob"));
 		lib.load("CheckerBoard");
@@ -36,13 +36,13 @@ TEST(TextureLibrary, creation) {
 		EXPECT_NE(lib.get("CheckerBoard"), nullptr);
 	}
 	{
-		auto bob = Texture2D::create(Texture2D::Specification{.size = {1, 1}, .format = ImageFormat::Rgb8});
+		auto bob = Texture2D::create(renderer.getDevice(),
+									 Texture2D::Specification{.size = {1, 1}, .format = ImageFormat::Rgb8});
 		lib.add("checkerboard", bob);
 		lib.add("superbob", bob);
 		EXPECT_TRUE(lib.exists("superbob"));
 	}
 	Application::invalidate();
 	app.reset();
-	RenderCommand::invalidate();
 	Log::invalidate();
 }

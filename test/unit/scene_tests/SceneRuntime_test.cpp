@@ -153,20 +153,24 @@ TEST_F(SceneRuntimeTest, HiddenTriggerCancelsTimer) {
 	scn.onEndRuntime();
 }
 
-// Victory status returns early in onUpdateRuntime — render is not attempted
-// when iRender=false, so this is safe without an Application.
-TEST_F(SceneRuntimeTest, UpdateRuntimeReturnsEarlyOnVictory) {
+// An ended session returns early in onUpdateRuntime: without render, safe without an Application.
+TEST_F(SceneRuntimeTest, UpdateRuntimeReturnsEarlyOnceEnded) {
 	scene::Scene scn;
-	scn.status = scene::Scene::Status::Victory;
+	scn.endPlay({.name = "victory", .message = "Victory!"});
 	scn.onUpdateRuntime(makeStep(16), false);
-	EXPECT_EQ(scn.status, scene::Scene::Status::Victory);
+	EXPECT_EQ(scn.status, scene::Scene::Status::Ended);
+	ASSERT_TRUE(scn.getPlayOutcome().has_value());
+	EXPECT_EQ(scn.getPlayOutcome()->name, "victory");
 }
 
-TEST_F(SceneRuntimeTest, UpdateRuntimeReturnsEarlyOnDeath) {
+TEST_F(SceneRuntimeTest, EndRuntimeForgetsTheOutcome) {
 	scene::Scene scn;
-	scn.status = scene::Scene::Status::Death;
-	scn.onUpdateRuntime(makeStep(16), false);
-	EXPECT_EQ(scn.status, scene::Scene::Status::Death);
+	scn.onStartRuntime();
+	scn.endPlay({.name = "lost", .message = {}});
+	EXPECT_EQ(scn.status, scene::Scene::Status::Ended);
+	scn.onEndRuntime();
+	EXPECT_EQ(scn.status, scene::Scene::Status::Editing);
+	EXPECT_FALSE(scn.getPlayOutcome().has_value());
 }
 
 // PhysicBody-driven entities must update their transforms each frame and survive

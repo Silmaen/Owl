@@ -10,7 +10,7 @@
 
 #include "data/assets/cook/CookCache.h"
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 
 #include <xxhash.h>
@@ -69,16 +69,17 @@ CookCache::CookCache(std::filesystem::path iDirectory) : m_directory{std::move(i
 	if (!std::filesystem::exists(manifestFile, error))
 		return;
 	try {
-		const auto root = YAML::LoadFile(manifestFile.string());
-		for (const auto& item: root["Sources"]) {
+		const auto rootDocument = core::YamlDocument::fromFile(manifestFile);
+		const auto root = rootDocument->getRoot();
+		for (const auto item: root["Sources"]) {
 			ManifestEntry entry;
-			entry.size = item.second["Size"].as<uintmax_t>();
-			entry.writeTime = item.second["Time"].as<int64_t>();
-			entry.settings = item.second["Settings"].as<std::string>();
-			entry.key = item.second["Key"].as<std::string>();
-			m_manifest.emplace(item.first.as<std::string>(), std::move(entry));
+			entry.size = item["Size"].as<uintmax_t>();
+			entry.writeTime = item["Time"].as<int64_t>();
+			entry.settings = item["Settings"].as<std::string>();
+			entry.key = item["Key"].as<std::string>();
+			m_manifest.emplace(std::string{item.getKey()}, std::move(entry));
 		}
-	} catch (const YAML::Exception& exception) {
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Cook: Manifest '{}' unreadable ({}), every asset is hashed again.", manifestFile.string(),
 					  exception.what())
 		m_manifest.clear();
@@ -174,18 +175,18 @@ auto CookCache::saveManifest() -> bool {
 	const std::scoped_lock<std::mutex> lock(m_mutex);
 	if (!m_dirty)
 		return true;
-	YAML::Emitter out;
-	out << YAML::BeginMap << YAML::Key << "Sources" << YAML::Value << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap << core::yaml::Key << "Sources" << core::yaml::Value << core::yaml::BeginMap;
 	for (const auto& [source, entry]: m_manifest) {
-		out << YAML::Key << source << YAML::Value << YAML::BeginMap;
-		out << YAML::Key << "Size" << YAML::Value << entry.size;
-		out << YAML::Key << "Time" << YAML::Value << entry.writeTime;
-		out << YAML::Key << "Settings" << YAML::Value << entry.settings;
-		out << YAML::Key << "Key" << YAML::Value << entry.key;
-		out << YAML::EndMap;
+		out << core::yaml::Key << source << core::yaml::Value << core::yaml::BeginMap;
+		out << core::yaml::Key << "Size" << core::yaml::Value << entry.size;
+		out << core::yaml::Key << "Time" << core::yaml::Value << entry.writeTime;
+		out << core::yaml::Key << "Settings" << core::yaml::Value << entry.settings;
+		out << core::yaml::Key << "Key" << core::yaml::Value << entry.key;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndMap << YAML::EndMap;
-	if (const auto written = platform::writeFileAtomic(m_directory / g_manifestName, out.c_str()); !written) {
+	out << core::yaml::EndMap << core::yaml::EndMap;
+	if (const auto written = platform::writeFileAtomic(m_directory / g_manifestName, out.str()); !written) {
 		OWL_CORE_WARN("Cook: Cannot write the manifest of '{}': {}.", m_directory.string(),
 					  platform::describe(written.error()))
 		return false;

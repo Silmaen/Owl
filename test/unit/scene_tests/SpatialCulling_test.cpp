@@ -50,11 +50,11 @@ protected:
 	void SetUp() override {
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
-	void TearDown() override { renderer::Renderer::setRenderStack(renderer::RenderStack{}); }
+	void TearDown() override { app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{}); }
 
 	inline static shared<app::Application> s_app;
 };
@@ -91,7 +91,7 @@ TEST_F(SpatialCullingTest, spritesOutsideTheCameraAreNotDrawn) {
 	const auto& stats = sc->getCullingStatistics();
 	EXPECT_EQ(stats.spritesIndexed, 4u);
 	EXPECT_EQ(stats.spritesInFrustum, 2u);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 2u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 2u);
 }
 
 TEST_F(SpatialCullingTest, aMovedSpriteIsRefiled) {
@@ -102,7 +102,7 @@ TEST_F(SpatialCullingTest, aMovedSpriteIsRefiled) {
 	sprite.getComponent<scene::component::Transform>().transform.translation() = math::vec3{0.f, 0.f, 0.f};
 	sc->onRenderRuntime();
 	EXPECT_EQ(sc->getCullingStatistics().spritesInFrustum, 1u);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 1u);
 }
 
 TEST_F(SpatialCullingTest, aChildFollowsItsParent) {
@@ -130,7 +130,7 @@ TEST_F(SpatialCullingTest, removedSpritesLeaveTheIndex) {
 	sc->destroyEntity(first);
 	sc->onRenderRuntime();
 	EXPECT_EQ(sc->getSpriteSpatialIndex().size(), 0u);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 0u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 0u);
 }
 
 TEST_F(SpatialCullingTest, aStaticSceneLeavesTheIndexUntouched) {

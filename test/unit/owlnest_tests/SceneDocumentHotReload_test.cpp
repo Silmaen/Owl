@@ -22,7 +22,7 @@ using namespace owl::nest;
 namespace {
 
 auto hasEntityNamed(const scene::Scene& iScene, const std::string& iName) -> bool {
-	const auto view = iScene.registry.view<scene::component::Tag>();
+	const auto view = iScene.view<scene::component::Tag>();
 	return std::ranges::any_of(view, [&view, &iName](const auto iEntity) -> bool {
 		return view.get<scene::component::Tag>(iEntity).tag == iName;
 	});

@@ -8,9 +8,11 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <renderer/Material.h>
 #include <renderer/MaterialLibrary.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -27,14 +29,14 @@ class MaterialTest : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
+		mp_renderer = owl::mkUniq<owl::renderer::Renderer>(owl::renderer::gpu::RenderAPI::Type::Null);
 		m_dir = std::filesystem::temp_directory_path() / "owl_material_test";
 		std::filesystem::create_directories(m_dir);
 	}
 
 	void TearDown() override {
 		std::filesystem::remove_all(m_dir);
-		gpu::RenderCommand::invalidate();
+		mp_renderer.reset();
 		core::Log::invalidate();
 	}
 
@@ -46,6 +48,8 @@ protected:
 
 	/// Folder of the material files.
 	std::filesystem::path m_dir;
+	/// The renderer of the test, created in SetUp.
+	owl::uniq<owl::renderer::Renderer> mp_renderer;
 };
 
 auto gold() -> MaterialAsset {

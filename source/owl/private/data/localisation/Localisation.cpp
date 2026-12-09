@@ -10,7 +10,7 @@
 #include "data/localisation/Localisation.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ namespace {
 constexpr std::array<core::MigrationStep, 0> g_localisationMigrations{};
 constexpr core::DocumentFormat g_localisationFormat{.name = "Localisation", .migrations = g_localisationMigrations};
 
-auto parseLanguage(const YAML::Node& iNode) -> std::optional<Language> {
+auto parseLanguage(const core::YamlNode& iNode) -> std::optional<Language> {
 	const auto code = iNode["code"].as<std::string>("");
 	if (code.empty())
 		return std::nullopt;
@@ -39,13 +39,13 @@ auto parseLanguage(const YAML::Node& iNode) -> std::optional<Language> {
 					.exported = iNode["export"].as<bool>(true)};
 }
 
-auto parseString(const YAML::Node& iNode) -> std::optional<LocalisedString> {
+auto parseString(const core::YamlNode& iNode) -> std::optional<LocalisedString> {
 	const auto key = iNode["key"].as<std::string>("");
 	if (key.empty())
 		return std::nullopt;
 	LocalisedString entry{.key = key, .table = iNode["table"].as<std::string>(""), .values = {}};
-	if (const auto values = iNode["values"]; values && values.IsMap())
-		for (const auto& value: values) entry.values[value.first.as<std::string>()] = value.second.as<std::string>();
+	if (const auto values = iNode["values"]; values && values.isMap())
+		for (const auto value: values) entry.values[std::string{value.getKey()}] = value.as<std::string>();
 	return entry;
 }
 
@@ -54,47 +54,48 @@ auto parseString(const YAML::Node& iNode) -> std::optional<LocalisedString> {
 auto Localisation::format() -> const core::DocumentFormat& { return g_localisationFormat; }
 
 auto Localisation::serializeToString() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Localisation" << YAML::Value << "";
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "Localisation" << core::yaml::Value << "";
 	core::emitFormatVersion(out, g_localisationFormat);
-	out << YAML::Key << "fallback" << YAML::Value << fallback;
-	out << YAML::Key << "languages" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "fallback" << core::yaml::Value << fallback;
+	out << core::yaml::Key << "languages" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& language: languages) {
-		out << YAML::Flow << YAML::BeginMap;
-		out << YAML::Key << "code" << YAML::Value << language.code;
-		out << YAML::Key << "name" << YAML::Value << language.name;
+		out << core::yaml::Flow << core::yaml::BeginMap;
+		out << core::yaml::Key << "code" << core::yaml::Value << language.code;
+		out << core::yaml::Key << "name" << core::yaml::Value << language.name;
 		if (!language.font.empty())
-			out << YAML::Key << "font" << YAML::Value << language.font;
-		out << YAML::Key << "export" << YAML::Value << language.exported;
-		out << YAML::EndMap;
+			out << core::yaml::Key << "font" << core::yaml::Value << language.font;
+		out << core::yaml::Key << "export" << core::yaml::Value << language.exported;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "strings" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "strings" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& entry: strings) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "key" << YAML::Value << entry.key;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "key" << core::yaml::Value << entry.key;
 		if (!entry.table.empty())
-			out << YAML::Key << "table" << YAML::Value << entry.table;
-		out << YAML::Key << "values" << YAML::Value << YAML::BeginMap;
-		for (const auto& [code, value]: entry.values) out << YAML::Key << code << YAML::Value << value;
-		out << YAML::EndMap;
-		out << YAML::EndMap;
+			out << core::yaml::Key << "table" << core::yaml::Value << entry.table;
+		out << core::yaml::Key << "values" << core::yaml::Value << core::yaml::BeginMap;
+		for (const auto& [code, value]: entry.values) out << core::yaml::Key << code << core::yaml::Value << value;
+		out << core::yaml::EndMap;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	return std::string{out.c_str()};
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	return std::string{out.str()};
 }
 
 auto Localisation::deserializeFromString(const std::string_view iYaml) -> std::optional<Localisation> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Localisation: Failed to parse YAML: {}.", e.what())
 		return std::nullopt;
 	}
-	if (!root || !root.IsMap() || !root["Localisation"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["Localisation"]) {
 		OWL_CORE_WARN("Localisation: Document is not a localisation.")
 		return std::nullopt;
 	}
@@ -104,14 +105,14 @@ auto Localisation::deserializeFromString(const std::string_view iYaml) -> std::o
 	}
 	try {
 		Localisation result{.languages = {}, .fallback = root["fallback"].as<std::string>(""), .strings = {}};
-		for (const auto& node: root["languages"])
+		for (const auto node: root["languages"])
 			if (auto language = parseLanguage(node); language && result.findLanguage(language->code) == nullptr)
 				result.languages.push_back(std::move(*language));
-		for (const auto& node: root["strings"])
+		for (const auto node: root["strings"])
 			if (auto entry = parseString(node); entry && result.findString(entry->key) == nullptr)
 				result.strings.push_back(std::move(*entry));
 		return result;
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Localisation: Invalid value: {}.", e.what())
 		return std::nullopt;
 	}

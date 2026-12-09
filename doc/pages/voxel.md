@@ -200,7 +200,7 @@ A voxel world reaches the screen through two pieces:
   **transparent pass** (water / glass) sorted **back-to-front** by chunk distance to the camera with depth writes
   disabled, so the blend composites correctly. The entity must carry a `RendererTag` routing it to the voxel layer;
   `Scene::render` only draws voxel worlds when the active layer is voxel-capable (mirroring the raycast path).
-  Finished meshes are uploaded by `Scene::renderWithStack` before the first layer draws, so the editor viewport and
+  Finished meshes are uploaded by `SceneRenderer::renderWithStack` before the first layer draws, so the editor viewport and
   the exported game (`OwlGameRunner`) share the same path; `RendererVoxel::getStatistics(cache)` reports the cached and
   drawn mesh counts and the meshing counters of a `VoxelMeshCache` (one per engine context, see
   [Architecture](architecture.md#engine-context)).
@@ -274,7 +274,7 @@ sequenceDiagram
 - **Budget.** Uploads run in `RendererVoxel::prepareWorld`, outside any render pass, within the window opened by
   `RendererVoxel::beginPrepare(cache)` once per frame. An all-air chunk drops its mesh without a job.
 
-`RendererVoxel::setMeshingConfig` tunes it (`VoxelMeshingConfig`):
+`RendererVoxel::setMeshingConfig(cache, config)` tunes it for the voxel mesh cache of an engine context (`VoxelMeshingConfig`):
 
 | Field                | Default | Meaning                                                                             |
 |----------------------|---------|-------------------------------------------------------------------------------------|

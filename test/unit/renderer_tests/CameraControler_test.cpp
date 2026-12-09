@@ -42,116 +42,116 @@ TEST(Input, EventCameraControler) {
 }
 
 TEST(Input, KeyOrthoControler) {
-	Input::init(owl::window::Type::Null);
+	Input input(owl::window::Type::Null);
 	owl::core::Timestep ts;
 	const owl::core::Timestep::duration delta = std::chrono::milliseconds(3);
 	ts.forceUpdate(delta);
 	CameraOrthoController coc(1);
-	coc.onUpdate(ts);
+	coc.onUpdate(ts, input);
 	coc.getCamera().setPosition({0, 0, 0});
 	{
-		Input::injectKey(key::A);
+		input.injectKey(key::A);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().x(), -0.003, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	coc.getCamera().setPosition({0, 0, 0});
 	{
-		Input::injectKey(key::D);
+		input.injectKey(key::D);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().x(), 0.0, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::W);
+		input.injectKey(key::W);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().y(), 0.003, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::S);
+		input.injectKey(key::S);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().y(), -0.0, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::Q);
+		input.injectKey(key::Q);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getRotation(), 0.00, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::E);
+		input.injectKey(key::E);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getRotation(), 0, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 }
 
 TEST(Input, KeyOrthoControlerRotation) {
-	Input::init(owl::window::Type::Null);
+	Input input(owl::window::Type::Null);
 	owl::core::Timestep ts;
 	const owl::core::Timestep::duration delta = std::chrono::milliseconds(3);
 	ts.forceUpdate(delta);
 	CameraOrthoController coc(1, true);
-	coc.onUpdate(ts);
+	coc.onUpdate(ts, input);
 
 	{
-		Input::injectKey(key::Q);
+		input.injectKey(key::Q);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getRotation(), 0.54, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::E);
+		input.injectKey(key::E);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getRotation(), 0, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::Q);
+		input.injectKey(key::Q);
 		ts.forceUpdate(std::chrono::milliseconds(500));
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getRotation(), 90, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	coc.getCamera().setPosition({0, 0, 0});
 	{
-		Input::injectKey(key::A);
+		input.injectKey(key::A);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().y(), -0.003, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	coc.getCamera().setPosition({0, 0, 0});
 	{
-		Input::injectKey(key::D);
+		input.injectKey(key::D);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().y(), 0.0, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::W);
+		input.injectKey(key::W);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().x(), 0.003, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::S);
+		input.injectKey(key::S);
 		ts.forceUpdate(delta);
-		coc.onUpdate(ts);
+		coc.onUpdate(ts, input);
 		EXPECT_NEAR(coc.getCamera().getPosition().x(), -0.0, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 }
 

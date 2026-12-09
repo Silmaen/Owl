@@ -12,7 +12,7 @@
 
 #include "renderer/ClipSpace.h"
 #include "renderer/ColorEncoder.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -49,23 +49,26 @@ auto toName(const RenderGraph::TargetFormat iFormat) -> const char* {
 	return "graph";
 }
 
-void clearTarget(const RenderGraph::TargetFormat iFormat, gpu::Framebuffer& ioFramebuffer) {
-	const math::vec4 clearColor = gpu::RenderCommand::getClearColor();
+void clearTarget(gpu::RenderDevice& ioDevice, const RenderGraph::TargetFormat iFormat,
+				 gpu::Framebuffer& ioFramebuffer) {
+	const math::vec4 clearColor = ioDevice.getClearColor();
 	math::vec4 color = clearColor;
 	if (iFormat == RenderGraph::TargetFormat::Linear)
 		color = {ColorEncoder::srgbToLinear(color.r()), ColorEncoder::srgbToLinear(color.g()),
 				 ColorEncoder::srgbToLinear(color.b()), color.a()};
 	else if (iFormat == RenderGraph::TargetFormat::Depth)
 		color = {g_farDepth, g_farDepth, g_farDepth, g_farDepth};
-	gpu::RenderCommand::setClearColor(color);
-	gpu::RenderCommand::clear();
-	gpu::RenderCommand::setClearColor(clearColor);
+	ioDevice.setClearColor(color);
+	ioDevice.clear();
+	ioDevice.setClearColor(clearColor);
 	ioFramebuffer.clearAttachment(1, -1);
 }
 
 }// namespace
 
 // ---------------------------------------------------------------- PassBuilder
+RenderGraph::RenderGraph(gpu::RenderDevice& ioDevice) : mp_device{&ioDevice} {}
+
 void RenderGraph::PassBuilder::read(const Resource iResource) {
 	if (iResource.isValid())
 		m_graph.m_passes[m_pass].reads.push_back(iResource.index);
@@ -274,7 +277,7 @@ void RenderGraph::runPass(const uint32_t iPosition, const math::vec2ui& iSize, c
 		ioBound = target.framebuffer;
 	}
 	if (!target.imported && !target.written && target.framebuffer != nullptr)
-		clearTarget(target.format, *target.framebuffer);
+		clearTarget(*mp_device, target.format, *target.framebuffer);
 	target.written = true;
 	if (pass.execute)
 		pass.execute(iContext);
@@ -332,6 +335,7 @@ auto RenderGraph::acquire(const TargetFormat iFormat, const math::vec2ui& iSize)
 		return pooled.framebuffer.get();
 	}
 	auto framebuffer = gpu::Framebuffer::create(
+			*mp_device,
 			{.size = iSize,
 			 .attachments = {{.format = toFormat(iFormat), .tiling = gpu::AttachmentSpecification::Tiling::Optimal},
 							 {.format = gpu::AttachmentSpecification::Format::RedInteger,

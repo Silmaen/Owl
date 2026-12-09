@@ -10,7 +10,7 @@
 
 #include "BitonicSortPass.h"
 
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <limits>
 
@@ -22,15 +22,17 @@ constexpr const char* kShaderName = "bitonic_sort";
 constexpr uint32_t kBindingItems = 0;
 }// namespace
 
-void BitonicSortPass::init() {
+void BitonicSortPass::init(gpu::RenderDevice& ioDevice) {
+	mp_device = &ioDevice;
 	if (m_ready)
 		return;
-	m_shader = gpu::ComputeShader::create(kShaderName, kRenderer);
+	m_shader = gpu::ComputeShader::create(*mp_device, kShaderName, kRenderer);
 	if (m_shader == nullptr) {
 		OWL_CORE_ERROR("BitonicSortPass: Cannot create the compute shader.")
 		return;
 	}
-	m_buffer = gpu::StorageBuffer::create(kSortSize * static_cast<uint32_t>(sizeof(Item)), kBindingItems, kRenderer);
+	m_buffer = gpu::StorageBuffer::create(*mp_device, kSortSize * static_cast<uint32_t>(sizeof(Item)), kBindingItems,
+										  kRenderer);
 	if (m_buffer == nullptr) {
 		OWL_CORE_ERROR("BitonicSortPass: Cannot create the SSBO.")
 		m_shader.reset();
@@ -64,7 +66,7 @@ void BitonicSortPass::sort(std::span<const Item> iItems) {
 	m_buffer->setData(staging.data(), kSortSize * static_cast<uint32_t>(sizeof(Item)), 0);
 	m_shader->bindStorageBuffer(kBindingItems, m_buffer);
 	m_shader->dispatch(1, 1, 1);
-	gpu::RenderCommand::storageBufferMemoryBarrier();
+	mp_device->storageBufferMemoryBarrier();
 }
 
 }// namespace owl::renderer::utils

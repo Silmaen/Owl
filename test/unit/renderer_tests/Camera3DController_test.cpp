@@ -112,39 +112,39 @@ TEST(Camera3DController, TransformAndView) {
 }
 
 TEST(Camera3DController, OnUpdateKeyboard) {
-	Input::init(window::Type::Null);
+	Input input(window::Type::Null);
 	core::Timestep ts;
 	const core::Timestep::duration delta = std::chrono::milliseconds(10);
 	ts.forceUpdate(delta);
 
 	Camera3DController cam;
 	{
-		Input::injectKey(key::W);
+		input.injectKey(key::W);
 		ts.forceUpdate(delta);
-		cam.onUpdate(ts);
+		cam.onUpdate(ts, input);
 		EXPECT_NEAR(cam.getPosition().z(), -0.08f, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	cam.setPosition({0.0f, 0.0f, 0.0f});
 	{
-		Input::injectKey(key::Space);
+		input.injectKey(key::Space);
 		ts.forceUpdate(delta);
-		cam.onUpdate(ts);
+		cam.onUpdate(ts, input);
 		EXPECT_NEAR(cam.getPosition().y(), 0.08f, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::Right);
+		input.injectKey(key::Right);
 		ts.forceUpdate(delta);
-		cam.onUpdate(ts);
+		cam.onUpdate(ts, input);
 		EXPECT_NEAR(cam.getYaw(), -0.015f, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 	{
-		Input::injectKey(key::Up);
+		input.injectKey(key::Up);
 		ts.forceUpdate(delta);
-		cam.onUpdate(ts);
+		cam.onUpdate(ts, input);
 		EXPECT_NEAR(cam.getPitch(), 0.015f, 0.001);
-		Input::resetInjection();
+		input.resetInjection();
 	}
 }

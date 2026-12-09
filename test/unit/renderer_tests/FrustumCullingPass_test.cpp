@@ -8,8 +8,10 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <math/matrixCreation.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/utils/FrustumCullingPass.h>
 
 #include <array>
@@ -17,20 +19,19 @@
 
 TEST(FrustumCullingPass, initShutdownOnNullBackend) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::FrustumCullingPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	EXPECT_EQ(pass.getMaxCommandCount(), 0u);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(FrustumCullingPass, dispatchAllocatesBuffers) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::FrustumCullingPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<owl::renderer::utils::FrustumCullingPass::Aabb> aabbs;
 	aabbs.resize(70);
 	std::array<owl::math::vec4, 6> planes{};
@@ -46,7 +47,6 @@ TEST(FrustumCullingPass, dispatchAllocatesBuffers) {
 	// padded up to next multiple of 64 = 128.
 	EXPECT_EQ(pass.getMaxCommandCount(), 128u);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 

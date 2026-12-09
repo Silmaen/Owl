@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "NullRenderer.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -122,7 +123,7 @@ TEST_F(NavConnections, tilesetConnectionsRoundTripThroughTheFile) {
 	EXPECT_NE(yaml.find("connections: [east, west]"), std::string::npos);
 	EXPECT_NE(yaml.find("connections: []"), std::string::npos) << "an isolated road tile keeps its empty mask";
 	Tileset loaded;
-	ASSERT_TRUE(loaded.deserializeFromString(yaml));
+	ASSERT_TRUE(loaded.deserializeFromString(test::nullRenderer(), yaml));
 	ASSERT_EQ(loaded.tiles.size(), tileset->tiles.size());
 	for (size_t i = 0; i < loaded.tiles.size(); ++i)
 		EXPECT_EQ(loaded.tiles[i].connections, tileset->tiles[i].connections) << i;
@@ -134,8 +135,8 @@ TEST_F(NavConnections, tilesetConnectionsRoundTripThroughTheFile) {
 TEST_F(NavConnections, aTilesetWithoutConnectionsStillLoads) {
 	Tileset legacy;
 	ASSERT_TRUE(legacy.deserializeFromString(
-			"Tileset: old\nFormatVersion: 1\ntileWidth: 32\ntileHeight: 32\ncolumns: 2\nrows: 2\n"
-			"tiles:\n  - {index: 1, collidable: true, name: wall}\n"));
+			test::nullRenderer(), "Tileset: old\nFormatVersion: 1\ntileWidth: 32\ntileHeight: 32\ncolumns: 2\nrows: 2\n"
+								  "tiles:\n  - {index: 1, collidable: true, name: wall}\n"));
 	EXPECT_TRUE(legacy.tiles[1].collidable);
 	for (const auto& meta: legacy.tiles) EXPECT_FALSE(meta.connections.has_value());
 	EXPECT_EQ(legacy.serializeToString().find("connections"), std::string::npos);

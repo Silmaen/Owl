@@ -12,6 +12,7 @@
 
 #include "../commands/CommandRegistry.h"
 #include "../commands/WalkAreaCommands.h"
+#include "AppContext.h"
 
 #include <input/Input.h>
 #include <math/matrixCreation.h>
@@ -48,7 +49,7 @@ void drawMarker(const math::vec3& iCenter, const float iSize, const math::vec4& 
 	const math::vec3 c = iCenter + math::vec3{iSize, iSize, 0.f};
 	const math::vec3 d = iCenter + math::vec3{-iSize, iSize, 0.f};
 	for (const auto& [from, to]: {std::pair{a, b}, std::pair{b, c}, std::pair{c, d}, std::pair{d, a}})
-		renderer::Renderer2D::drawLine({.point1 = from, .point2 = to, .color = iColor, .entityId = iEntityId});
+		appRenderer().get2D().drawLine({.point1 = from, .point2 = to, .color = iColor, .entityId = iEntityId});
 }
 
 auto closestOnSegment(const math::vec2& iA, const math::vec2& iB, const math::vec2& iPoint) -> math::vec2 {
@@ -99,7 +100,7 @@ void Viewport::renderWalkAreaOverlay(const shared<scene::Scene>& iScene) const {
 		for (size_t edge = 0; edge < 3; ++edge) {
 			if (triangle.neighbours[edge] < 0)
 				continue;
-			renderer::Renderer2D::drawLine(
+			appRenderer().get2D().drawLine(
 					{.point1 = toWorld(world, mesh.getVertices()[triangle.vertices[edge]]),
 					 .point2 = toWorld(world, mesh.getVertices()[triangle.vertices[(edge + 1) % 3]]),
 					 .color = triangleColor,
@@ -109,7 +110,7 @@ void Viewport::renderWalkAreaOverlay(const shared<scene::Scene>& iScene) const {
 	forEachVertex(area, [&](const Vertex& iVertex, const std::vector<math::vec2>& iRing) -> void {
 		const math::vec3 position = toWorld(world, iRing[iVertex.index]);
 		const math::vec3 next = toWorld(world, iRing[(iVertex.index + 1) % iRing.size()]);
-		renderer::Renderer2D::drawLine({.point1 = position,
+		appRenderer().get2D().drawLine({.point1 = position,
 										.point2 = next,
 										.color = iVertex.ring == 0 ? outlineColor : holeColor,
 										.entityId = id});
@@ -129,7 +130,7 @@ void Viewport::renderWalkAreaOverlay(const shared<scene::Scene>& iScene) const {
 			const auto dashes = static_cast<int>(std::ceil((maxX - minX) / 0.5f));
 			for (int dash = 0; dash < dashes; ++dash) {
 				const float x = minX + static_cast<float>(dash) * 0.5f;
-				renderer::Renderer2D::drawLine({.point1 = toWorld(world, {x, height}),
+				appRenderer().get2D().drawLine({.point1 = toWorld(world, {x, height}),
 												.point2 = toWorld(world, {std::min(x + 0.25f, maxX), height}),
 												.color = {0.55f, 0.75f, 1.f, 0.8f},
 												.entityId = id});
@@ -187,7 +188,7 @@ auto Viewport::onWalkAreaClick() -> bool {
 		return false;
 	}
 	if (const auto vertex = pickWalkAreaVertex(); vertex) {
-		selection.select(selected.getUUID(), *vertex, input::Input::isKeyPressed(input::key::LeftControl));
+		selection.select(selected.getUUID(), *vertex, appInput().isKeyPressed(input::key::LeftControl));
 		return true;
 	}
 	const auto point = pickWalkAreaPoint();
@@ -197,7 +198,7 @@ auto Viewport::onWalkAreaClick() -> bool {
 										 .scene = mp_document->getActiveScene(),
 										 .undo = mp_undoManager};
 	const auto& area = selected.getComponent<WalkArea>();
-	if (input::Input::isKeyPressed(input::key::LeftShift)) {
+	if (appInput().isKeyPressed(input::key::LeftShift)) {
 		// The edge nearest to the cursor, within the pick radius.
 		const math::mat4 world = mp_document->getActiveScene()->getWorldTransform(selected)();
 		std::optional<Vertex> edge;
@@ -227,7 +228,7 @@ auto Viewport::onWalkAreaClick() -> bool {
 							 {.polygon = edge->polygon, .ring = edge->ring, .index = edge->index + 1});
 		return true;
 	}
-	if (input::Input::isKeyPressed(input::key::LeftAlt)) {
+	if (appInput().isKeyPressed(input::key::LeftAlt)) {
 		// Inside a floor: a hole there; outside every floor: a new floor.
 		std::optional<size_t> inside;
 		for (size_t polygon = 0; polygon < area.polygons.size() && !inside; ++polygon) {
@@ -278,10 +279,10 @@ auto Viewport::renderWalkAreaGizmo() -> bool {
 												   renderer::CameraEditor::Projection::Orthographic);
 	const auto& camera = getActiveCamera();
 	math::mat4 cameraProjection = camera.getProjection();
-	if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
+	if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
 		cameraProjection(1, 1) *= -1.f;
 	math::mat4 gizmo = math::translate(math::identity<float, 4>(), toWorld(world, centreOf(area)));
-	const bool snap = input::Input::isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;
+	const bool snap = appInput().isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;
 	gui::Guizmo::manipulate(camera.getView(), cameraProjection, gui::Guizmo::Type::Translation, gizmo,
 							snap ? std::max(0.0001f, m_parent->getSettings().snapStep) : 0.f,
 							gui::Guizmo::Space::World);

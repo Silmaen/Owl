@@ -24,23 +24,22 @@ constexpr auto g_uiLayer = "ui";
 
 auto isHudKey(const std::string_view iKey) -> bool { return iKey == "Canvas" || iKey.starts_with("Ui"); }
 
-auto isUiEntity(const YAML::Node& iEntity) -> bool {
-	return std::any_of(iEntity.begin(), iEntity.end(),
-					   [](const auto& iItem) -> bool { return isHudKey(iItem.first.template as<std::string>("")); });
+auto isUiEntity(const core::YamlNode& iEntity) -> bool {
+	return std::ranges::any_of(iEntity, [](const core::YamlNode& iItem) -> bool { return isHudKey(iItem.getKey()); });
 }
 
-auto isUiTag(const YAML::Node& iTag) -> bool {
-	return iTag.IsMap() && iTag["Name"] && iTag["Name"].as<std::string>("") == g_uiLayer;
+auto isUiTag(const core::YamlNode& iTag) -> bool {
+	return iTag.isMap() && iTag["Name"] && iTag["Name"].as<std::string>("") == g_uiLayer;
 }
 
 }// namespace
 
 auto dropUiRendererTag(const core::Serializer& ioDocument) -> bool {
 	const auto entities = ioDocument.getImpl()->document["Entities"];
-	if (!entities || !entities.IsSequence())
+	if (!entities.isSequence())
 		return true;
-	for (auto entity: entities) {
-		if (entity.IsMap() && isUiTag(entity["RendererTag"]) && isUiEntity(entity))
+	for (const auto& entity: entities.children()) {
+		if (entity.isMap() && isUiTag(entity["RendererTag"]) && isUiEntity(entity))
 			entity.remove("RendererTag");
 	}
 	return true;

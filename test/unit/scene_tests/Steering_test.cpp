@@ -227,8 +227,7 @@ TEST_F(SteeringTest, TheSameShoalSwimsTheSameWay) {
 		scene->onStartRuntime();
 		run(*scene, 40);
 		std::vector<math::vec3> positions;
-		for (const auto view = scene->registry.view<component::SteeringAgent, component::ID>();
-			 const auto handle: view) {
+		for (const auto view = scene->view<component::SteeringAgent, component::ID>(); const auto handle: view) {
 			const Entity entity{handle, scene.get()};
 			positions.push_back(translationOf(entity));
 		}

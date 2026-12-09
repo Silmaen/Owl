@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Serializer.h"
 #include "math/Transform.h"
 
@@ -17,6 +18,9 @@ namespace owl::scene::component {
  *  The transformation component.
  */
 struct OWL_API Transform {
+	/// Carried by every entity.
+	static constexpr ComponentTraits traits{.optional = false};
+
 	/// The transformation.
 	math::Transform transform;
 

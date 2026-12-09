@@ -10,10 +10,12 @@
 
 #include "gui/IconBank.h"
 
+#include "app/Application.h"
 #include "gui/UiLayer.h"
 #include "gui/utils.h"
 
 #include "core/external/lunasvg.h"
+#include "renderer/Renderer.h"
 
 #include <algorithm>
 #include <cctype>
@@ -265,7 +267,7 @@ auto IconBank::buildTier(const uint32_t iSize, const IconThemeColors& iColors) c
 	spec.format = renderer::gpu::ImageFormat::Rgba8;
 	// Only the largest tier is ever drawn scaled down; the others are drawn at their own size.
 	spec.generateMips = iSize == m_cellSize;
-	tier.atlas = renderer::gpu::Texture2D::create(spec);
+	tier.atlas = renderer::gpu::Texture2D::create(app::Application::get().getRenderer().getDevice(), spec);
 	if (tier.atlas != nullptr)
 		tier.atlas->setData(atlasData.data(), static_cast<uint32_t>(atlasData.size()));
 	return tier;

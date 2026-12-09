@@ -26,20 +26,20 @@ auto MeshSockets::find(const std::string_view iName) const -> const Socket* {
 
 void MeshSockets::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// MeshSockets
-	out << YAML::Key << "sockets" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// MeshSockets
+	out << core::yaml::Key << "sockets" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& socket: sockets) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << socket.name;
-		out << YAML::Key << "bone" << YAML::Value << socket.bone;
-		out << YAML::Key << "translation" << YAML::Value << socket.offset.translation();
-		out << YAML::Key << "rotation" << YAML::Value << socket.offset.rotation();
-		out << YAML::Key << "scale" << YAML::Value << socket.offset.scale();
-		out << YAML::EndMap;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << socket.name;
+		out << core::yaml::Key << "bone" << core::yaml::Value << socket.bone;
+		out << core::yaml::Key << "translation" << core::yaml::Value << socket.offset.translation();
+		out << core::yaml::Key << "rotation" << core::yaml::Value << socket.offset.rotation();
+		out << core::yaml::Key << "scale" << core::yaml::Value << socket.offset.scale();
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;// MeshSockets
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;// MeshSockets
 }
 
 void MeshSockets::deserialize(const core::Serializer& iNode) {
@@ -60,10 +60,10 @@ void MeshSockets::deserialize(const core::Serializer& iNode) {
 
 void SocketAttachment::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// SocketAttachment
-	out << YAML::Key << "socket" << YAML::Value << socket;
-	out << YAML::EndMap;// SocketAttachment
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// SocketAttachment
+	out << core::yaml::Key << "socket" << core::yaml::Value << socket;
+	out << core::yaml::EndMap;// SocketAttachment
 }
 
 void SocketAttachment::deserialize(const core::Serializer& iNode) {

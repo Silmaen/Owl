@@ -14,12 +14,12 @@
 namespace owl::scene::component {
 
 void Transform::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// Transform
-	iOut.getImpl()->emitter << YAML::Key << "translation" << YAML::Value << transform.translation();
-	iOut.getImpl()->emitter << YAML::Key << "rotation" << YAML::Value << transform.rotation();
-	iOut.getImpl()->emitter << YAML::Key << "scale" << YAML::Value << transform.scale();
-	iOut.getImpl()->emitter << YAML::EndMap;// Transform
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// Transform
+	iOut.getImpl()->emitter << core::yaml::Key << "translation" << core::yaml::Value << transform.translation();
+	iOut.getImpl()->emitter << core::yaml::Key << "rotation" << core::yaml::Value << transform.rotation();
+	iOut.getImpl()->emitter << core::yaml::Key << "scale" << core::yaml::Value << transform.scale();
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Transform
 }
 
 void Transform::deserialize(const core::Serializer& iNode) {

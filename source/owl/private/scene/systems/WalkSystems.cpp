@@ -137,10 +137,9 @@ void updateWalkAgents(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
 	const float seconds = iContext.timeStep.getSeconds();
-	for (const auto view = ioScene.registry.view<component::WalkAgent, component::Transform>(); const auto handle: view)
+	for (const auto view = ioScene.view<component::WalkAgent, component::Transform>(); const auto handle: view)
 		updateAgent(ioScene, Entity{handle, &ioScene}, view.get<component::WalkAgent>(handle), seconds);
-	for (const auto view = ioScene.registry.view<component::WalkBehind, component::Transform>();
-		 const auto handle: view)
+	for (const auto view = ioScene.view<component::WalkBehind, component::Transform>(); const auto handle: view)
 		updateMask(ioScene, Entity{handle, &ioScene}, view.get<component::WalkBehind>(handle));
 }
 

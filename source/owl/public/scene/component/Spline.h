@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Macros.h"
 #include "core/Serializer.h"
@@ -223,6 +224,13 @@ struct OWL_API SplineFollower {
 	 * @param[in] iNode The YAML node to read.
 	 */
 	void deserialize(const core::Serializer& iNode);
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<SplineFollower, 1> { return {&SplineFollower::spline}; }
 };
 
 }// namespace owl::scene::component

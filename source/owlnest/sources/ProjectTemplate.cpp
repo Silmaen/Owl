@@ -9,14 +9,11 @@
 #include "ProjectTemplate.h"
 
 #include "Project.h"
+#include "core/Log.h"
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 #include <algorithm>
+#include <core/YamlEmitter.h>
 #include <exception>
 #include <string>
 #include <system_error>
@@ -29,12 +26,12 @@ constexpr const char* g_templateFile = "template.yml";
 constexpr const char* g_projectFile = "owl_project.yml";
 constexpr const char* g_previewFile = "preview.png";
 
-auto readStrings(const YAML::Node& iNode) -> std::vector<std::string> {
+auto readStrings(const core::YamlNode& iNode) -> std::vector<std::string> {
 	std::vector<std::string> values;
-	if (!iNode.IsSequence())
+	if (!iNode.isSequence())
 		return values;
 	values.reserve(iNode.size());
-	for (const auto& item: iNode) values.push_back(item.as<std::string>());
+	for (const auto item: iNode) values.push_back(item.as<std::string>());
 	return values;
 }
 }// namespace
@@ -63,7 +60,8 @@ auto listProjectTemplates(const std::filesystem::path& iRoot) -> std::vector<Pro
 		if (!entry.is_directory(ec) || !exists(dir / g_templateFile, ec) || !exists(dir / g_projectFile, ec))
 			continue;
 		try {
-			const auto node = YAML::LoadFile((dir / g_templateFile).string())["Template"];
+			const auto nodeDocument = core::YamlDocument::fromFile(dir / g_templateFile);
+			const auto node = nodeDocument->getRoot()["Template"];
 			templates.push_back(
 					{.id = dir.filename().string(),
 					 .name = node["name"].as<std::string>(dir.filename().string()),

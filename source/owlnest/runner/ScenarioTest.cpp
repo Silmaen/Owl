@@ -7,14 +7,17 @@
  */
 
 #include "ScenarioTest.h"
+#include "AppContext.h"
 #include "FrameBench.h"
 #include "commands/Macro.h"
+#include "core/Log.h"
 #include "session/HeadlessSession.h"
 #include "session/HeldInput.h"
 #include "session/PluginHost.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <core/YamlEmitter.h>
 #include <data/assets/pack/ExtensionRegistry.h>
 #include <input/ActionMap.h>
 #include <input/Gamepad.h>
@@ -44,38 +47,35 @@
 #include <variant>
 #include <vector>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 namespace owl::nest::runner {
 
 namespace {
 
-auto parseJoystick(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
-	if (!iNode.IsMap())
+auto parseJoystick(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string {
+	if (!iNode.isMap())
 		return "`joystick` is a map (`slot`, `axes`, `buttons`)";
 	ScenarioJoystick joystick;
 	joystick.state.connected = true;
-	for (const auto& item: iNode) {
-		const auto key = item.first.as<std::string>();
+	for (const auto item: iNode) {
+		const auto key = std::string{item.getKey()};
 		if (key == "slot") {
-			joystick.slot = item.second.as<std::size_t>();
+			joystick.slot = item.as<std::size_t>();
 			if (joystick.slot >= input::g_JoystickCount)
 				return std::format("joystick slot {} out of range", joystick.slot);
 		} else if (key == "axes") {
-			if (!item.second.IsMap())
+			if (!item.isMap())
 				return "`axes` is a map of axis index to value";
-			for (const auto& axis: item.second) {
-				const auto index = axis.first.as<std::size_t>();
+			for (const auto axis: item) {
+				std::size_t index = input::g_JoystickAxisCount;
+				if (uint64_t axisKey = 0; core::detail::readUnsigned(axis.getKey(), axisKey))
+					index = static_cast<std::size_t>(axisKey);
 				if (index >= input::g_JoystickAxisCount)
 					return std::format("joystick axis {} out of range", index);
-				joystick.state.setAxis(index, axis.second.as<float>());
+				joystick.state.setAxis(index, axis.as<float>());
 			}
 		} else if (key == "buttons") {
-			for (const auto& button: item.second) {
+			for (const auto button: item) {
 				const auto index = button.as<std::size_t>();
 				if (index >= input::g_JoystickButtonCount)
 					return std::format("joystick button {} out of range", index);
@@ -89,32 +89,32 @@ auto parseJoystick(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string 
 	return "";
 }
 
-auto parseGamepad(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
-	if (!iNode.IsMap())
+auto parseGamepad(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string {
+	if (!iNode.isMap())
 		return "`gamepad` is a map (`pad`, `button`, `buttons`, axes)";
 	ScenarioGamepad gamepad;
 	gamepad.state.connected = true;
-	const auto addButton = [&gamepad](const YAML::Node& iButton) -> bool {
+	const auto addButton = [&gamepad](const core::YamlNode& iButton) -> bool {
 		const auto code = input::names::parseGamepadButton(iButton.as<std::string>());
 		if (code)
 			gamepad.state.setButton(*code, true);
 		return code.has_value();
 	};
-	for (const auto& item: iNode) {
-		const auto key = item.first.as<std::string>();
+	for (const auto item: iNode) {
+		const auto key = std::string{item.getKey()};
 		if (key == "pad") {
-			gamepad.pad = item.second.as<std::size_t>();
+			gamepad.pad = item.as<std::size_t>();
 			if (gamepad.pad >= input::g_GamepadCount)
 				return std::format("gamepad slot {} out of range", gamepad.pad);
 		} else if (key == "button") {
-			if (!addButton(item.second))
-				return std::format("unknown gamepad button '{}'", item.second.as<std::string>());
+			if (!addButton(item))
+				return std::format("unknown gamepad button '{}'", item.as<std::string>());
 		} else if (key == "buttons") {
-			for (const auto& button: item.second)
+			for (const auto button: item)
 				if (!addButton(button))
 					return std::format("unknown gamepad button '{}'", button.as<std::string>());
 		} else if (const auto axis = input::names::parseGamepadAxis(key); axis) {
-			gamepad.state.setAxis(*axis, item.second.as<float>());
+			gamepad.state.setAxis(*axis, item.as<float>());
 		} else {
 			return std::format("unknown gamepad entry '{}'", key);
 		}
@@ -123,7 +123,7 @@ auto parseGamepad(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	return "";
 }
 
-void parseExpected(const YAML::Node& iValue, ScenarioCheck& oCheck) {
+void parseExpected(const core::YamlNode& iValue, ScenarioCheck& oCheck) {
 	const auto text = iValue.as<std::string>();
 	if (text == "true" || text == "false") {
 		oCheck.number = text == "true" ? 1.0 : 0.0;
@@ -131,12 +131,12 @@ void parseExpected(const YAML::Node& iValue, ScenarioCheck& oCheck) {
 	}
 	try {
 		oCheck.number = iValue.as<double>();
-	} catch (const YAML::Exception&) { oCheck.text = text; }
+	} catch (const core::YamlError&) { oCheck.text = text; }
 }
 
-auto parseCheck(const std::string& iField, const YAML::Node& iNode, ScenarioCheck& oCheck) -> bool {
+auto parseCheck(const std::string& iField, const core::YamlNode& iNode, ScenarioCheck& oCheck) -> bool {
 	oCheck.field = iField;
-	if (iNode.IsScalar()) {
+	if (iNode.isScalar()) {
 		oCheck.op = ScenarioCheck::Op::Equals;
 		parseExpected(iNode, oCheck);
 		return true;
@@ -156,36 +156,36 @@ auto parseCheck(const std::string& iField, const YAML::Node& iNode, ScenarioChec
 }
 
 // The text `CommandRegistry::parseArg` reads: a scalar as it is, a list as its numbers.
-auto argText(const YAML::Node& iValue) -> std::optional<std::string> {
-	if (iValue.IsScalar())
+auto argText(const core::YamlNode& iValue) -> std::optional<std::string> {
+	if (iValue.isScalar())
 		return iValue.as<std::string>();
-	if (!iValue.IsSequence())
+	if (!iValue.isSequence())
 		return std::nullopt;
 	std::string numbers;
-	for (const auto& item: iValue) {
-		if (!item.IsScalar())
+	for (const auto item: iValue) {
+		if (!item.isScalar())
 			return std::nullopt;
 		numbers += std::format("{} ", item.as<std::string>());
 	}
 	return numbers;
 }
 
-auto parseArgValue(const commands::ArgSpec& iSpec, const YAML::Node& iValue) -> std::optional<commands::ArgValue> {
-	if (iValue.IsSequence()) {
+auto parseArgValue(const commands::ArgSpec& iSpec, const core::YamlNode& iValue) -> std::optional<commands::ArgValue> {
+	if (iValue.isSequence()) {
 		const auto numbers = argText(iValue);
 		return numbers ? commands::CommandRegistry::parseArg(iSpec.type, *numbers) : std::nullopt;
 	}
-	if (iValue.IsMap() && iSpec.type == commands::ArgType::Text) {
-		YAML::Emitter out;
-		out << YAML::Flow << iValue;
-		return commands::ArgValue{std::string{out.c_str()}};
+	if (iValue.isMap() && iSpec.type == commands::ArgType::Text) {
+		core::YamlEmitter out;
+		out << core::yaml::Flow << iValue;
+		return commands::ArgValue{std::string{out.str()}};
 	}
-	if (!iValue.IsScalar())
+	if (!iValue.isScalar())
 		return std::nullopt;
 	return commands::CommandRegistry::parseArg(iSpec.type, iValue.as<std::string>());
 }
 
-auto parseCommand(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
+auto parseCommand(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string {
 	oStep.command = iNode["command"].as<std::string>();
 	static const commands::CommandRegistry s_registry;
 	const auto* spec = s_registry.find(oStep.command);
@@ -193,24 +193,24 @@ auto parseCommand(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	const auto args = iNode["args"];
 	if (!args)
 		return "";
-	if (!args.IsMap())
+	if (!args.isMap())
 		return "`args` is a map of the command arguments";
 	if (spec == nullptr) {
-		for (const auto& item: args) {
-			const auto text = argText(item.second);
+		for (const auto item: args) {
+			const auto text = argText(item);
 			if (!text)
 				return std::format("`{}`: `{}` is neither a value nor a list", oStep.command,
-								   item.first.as<std::string>());
-			oStep.pluginArgs.emplace_back(item.first.as<std::string>(), *text);
+								   std::string{item.getKey()});
+			oStep.pluginArgs.emplace_back(std::string{item.getKey()}, *text);
 		}
 		return "";
 	}
-	for (const auto& item: args) {
-		const auto key = item.first.as<std::string>();
+	for (const auto item: args) {
+		const auto key = std::string{item.getKey()};
 		const auto arg = std::ranges::find(spec->args, key, &commands::ArgSpec::name);
 		if (arg == spec->args.end())
 			return std::format("`{}` has no argument `{}`", oStep.command, key);
-		const auto value = parseArgValue(*arg, item.second);
+		const auto value = parseArgValue(*arg, item);
 		if (!value)
 			return std::format("`{}`: `{}` has the wrong type", oStep.command, key);
 		oStep.args.set(key, *value);
@@ -218,46 +218,46 @@ auto parseCommand(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 	return "";
 }
 
-auto parseActions(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
-	if (!iNode.IsMap())
+auto parseActions(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string {
+	if (!iNode.isMap())
 		return "`actions` is a map: `frames` and the held actions (`jump: true`, `move: [1, 0]`, `zoom: 0.5`)";
 	oStep.frames = 1;
-	for (const auto& item: iNode) {
-		const auto name = item.first.as<std::string>();
+	for (const auto item: iNode) {
+		const auto name = std::string{item.getKey()};
 		if (name == "frames") {
-			oStep.frames = item.second.as<uint32_t>();
+			oStep.frames = item.as<uint32_t>();
 			continue;
 		}
 		ScenarioActionHold hold{.name = name};
-		if (item.second.IsSequence()) {
-			if (item.second.size() != 2)
+		if (item.isSequence()) {
+			if (item.size() != 2)
 				return std::format("action `{}`: a vector is `[x, y]`", name);
-			hold.value = math::vec2{item.second[0].as<float>(), item.second[1].as<float>()};
-		} else if (const auto text = item.second.as<std::string>(); text == "true" || text == "false") {
+			hold.value = math::vec2{item[0].as<float>(), item[1].as<float>()};
+		} else if (const auto text = item.as<std::string>(); text == "true" || text == "false") {
 			hold.value = math::vec2{text == "true" ? 1.f : 0.f, 0.f};
 		} else {
-			hold.value = math::vec2{item.second.as<float>(), 0.f};
+			hold.value = math::vec2{item.as<float>(), 0.f};
 		}
 		oStep.actions.push_back(std::move(hold));
 	}
 	return oStep.frames == 0 ? "actions frames must be positive" : "";
 }
 
-auto parseTouches(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
-	if (!iNode.IsSequence() || iNode.size() > input::g_TouchCount)
+auto parseTouches(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string {
+	if (!iNode.isSequence() || iNode.size() > input::g_TouchCount)
 		return std::format("`touches` is a list of up to {} [x, y] positions", input::g_TouchCount);
 	for (std::size_t slot = 0; slot < iNode.size(); ++slot) {
 		const auto& point = iNode[slot];
-		if (!point.IsSequence() || point.size() != 2)
+		if (!point.isSequence() || point.size() != 2)
 			return "a touch is an [x, y] position";
 		oStep.touches.push_back({slot, math::vec2{point[0].as<float>(), point[1].as<float>()}});
 	}
 	return "";
 }
 
-auto parseInputStep(const YAML::Node& iInput, ScenarioStep& oStep) -> std::string {
+auto parseInputStep(const core::YamlNode& iInput, ScenarioStep& oStep) -> std::string {
 	oStep.frames = iInput["frames"] ? iInput["frames"].as<uint32_t>() : 1;
-	const auto addKey = [&oStep](const YAML::Node& iKey) -> bool {
+	const auto addKey = [&oStep](const core::YamlNode& iKey) -> bool {
 		const auto code = ScenarioTest::parseKey(iKey.as<std::string>());
 		if (code)
 			oStep.keys.push_back(*code);
@@ -266,7 +266,7 @@ auto parseInputStep(const YAML::Node& iInput, ScenarioStep& oStep) -> std::strin
 	if (const auto key = iInput["key"]; key && !addKey(key))
 		return std::format("unknown key '{}'", key.as<std::string>());
 	if (const auto keys = iInput["keys"]; keys)
-		for (const auto& key: keys)
+		for (const auto key: keys)
 			if (!addKey(key))
 				return std::format("unknown key '{}'", key.as<std::string>());
 	if (const auto mouse = iInput["mouse"]; mouse) {
@@ -275,7 +275,7 @@ auto parseInputStep(const YAML::Node& iInput, ScenarioStep& oStep) -> std::strin
 			return std::format("unknown mouse button '{}'", mouse.as<std::string>());
 		oStep.mouseButtons.push_back(*button);
 	}
-	if (const auto pos = iInput["mouse_pos"]; pos && pos.IsSequence() && pos.size() == 2)
+	if (const auto pos = iInput["mouse_pos"]; pos && pos.isSequence() && pos.size() == 2)
 		oStep.mousePos = math::vec2{pos[0].as<float>(), pos[1].as<float>()};
 	if (const auto touches = iInput["touches"]; touches)
 		if (auto error = parseTouches(touches, oStep); !error.empty())
@@ -289,7 +289,7 @@ auto parseInputStep(const YAML::Node& iInput, ScenarioStep& oStep) -> std::strin
 	return oStep.frames == 0 ? "input frames must be positive" : "";
 }
 
-auto parseExpect(const YAML::Node& expect, ScenarioStep& oStep) -> std::string {
+auto parseExpect(const core::YamlNode& expect, ScenarioStep& oStep) -> std::string {
 	if (const auto replay = expect["replay"]; replay) {
 		oStep.replay = replay.as<std::string>();
 		return oStep.replay == "synced" || oStep.replay == "finished" ? "" : "`replay` is `synced` or `finished`";
@@ -325,20 +325,20 @@ auto parseExpect(const YAML::Node& expect, ScenarioStep& oStep) -> std::string {
 		oStep.player = true;
 	else
 		return "an expectation names an `entity`, the `player`, a `gamestate` key, a `setting` or an `asset`";
-	for (const auto& item: expect) {
-		const auto field = item.first.as<std::string>();
+	for (const auto item: expect) {
+		const auto field = std::string{item.getKey()};
 		if (field == "entity" || field == "player")
 			continue;
 		ScenarioCheck check;
-		if (!parseCheck(field, item.second, check))
+		if (!parseCheck(field, item, check))
 			return std::format("`{}` needs `equals`, `greater` or `less`", field);
 		oStep.checks.push_back(std::move(check));
 	}
 	return oStep.checks.empty() ? "an expectation without any check" : "";
 }
 
-auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
-	oStep.line = iNode.Mark().line + 1;
+auto parseStep(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string {
+	oStep.line = static_cast<int>(iNode.getLine());
 	if (const auto frames = iNode["frames"]; frames && !iNode["input"]) {
 		oStep.frames = frames.as<uint32_t>();
 		return oStep.frames == 0 ? "frames must be positive" : "";
@@ -362,7 +362,7 @@ auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 		return oStep.macro.empty() ? "`macro` names a .owlmacro file" : "";
 	}
 	const auto expect = iNode["expect"];
-	if (!expect || !expect.IsMap())
+	if (!expect || !expect.isMap())
 		return "a step is `frames`, `input`, `expect`, `command`, `macro`, `undo` or `redo`";
 	return parseExpect(expect, oStep);
 }
@@ -370,7 +370,7 @@ auto parseStep(const YAML::Node& iNode, ScenarioStep& oStep) -> std::string {
 auto findEntity(const ScenarioStep& iStep, const scene::Scene& iScene) -> scene::Entity {
 	if (iStep.player)
 		return iScene.getPrimaryPlayer();
-	for (const auto view = iScene.registry.view<scene::component::Tag>(); const auto entity: view)
+	for (const auto view = iScene.view<scene::component::Tag>(); const auto entity: view)
 		if (view.get<scene::component::Tag>(entity).tag == iStep.entity)
 			return {entity, const_cast<scene::Scene*>(&iScene)};
 	return {};
@@ -459,25 +459,25 @@ auto resolveActions(ScenarioStep& ioStep, const input::ActionMap& iMap) -> std::
 	ioStep.gamepad = held.gamepad;
 	return error;
 }
-auto loadAssetFolders(const YAML::Node& iNode, const std::filesystem::path& iFolder,
+auto loadAssetFolders(const core::YamlNode& iNode, const std::filesystem::path& iFolder,
 					  std::vector<std::filesystem::path>& oAssets) -> std::string {
 	const auto addFolder = [&](const std::string& iName) -> bool {
 		oAssets.push_back(weakly_canonical(iFolder / iName));
 		return exists(oAssets.back());
 	};
-	const bool found =
-			iNode.IsSequence()
-					? std::all_of(iNode.begin(), iNode.end(),
-								  [&](const YAML::Node& iItem) -> bool { return addFolder(iItem.as<std::string>()); })
-					: addFolder(iNode.as<std::string>());
+	const bool found = iNode.isSequence() ? std::all_of(iNode.begin(), iNode.end(),
+														[&](const core::YamlNode& iItem) -> bool {
+															return addFolder(iItem.as<std::string>());
+														})
+										  : addFolder(iNode.as<std::string>());
 	return found ? "" : std::format("assets folder {} not found", oAssets.back().string());
 }
 
-auto loadModFolders(const YAML::Node& iNode, const std::filesystem::path& iFolder,
+auto loadModFolders(const core::YamlNode& iNode, const std::filesystem::path& iFolder,
 					std::vector<std::filesystem::path>& oMods) -> std::string {
 	std::vector<std::string> mods;
-	if (iNode.IsSequence())
-		for (const auto& item: iNode) mods.push_back(item.as<std::string>());
+	if (iNode.isSequence())
+		for (const auto item: iNode) mods.push_back(item.as<std::string>());
 	else
 		mods.push_back(iNode.as<std::string>());
 	for (const auto& mod: mods) {
@@ -488,9 +488,9 @@ auto loadModFolders(const YAML::Node& iNode, const std::filesystem::path& iFolde
 	return "";
 }
 
-auto loadSteps(const YAML::Node& iSteps, const input::ActionMap& iActionMap, const std::filesystem::path& iFolder,
+auto loadSteps(const core::YamlNode& iSteps, const input::ActionMap& iActionMap, const std::filesystem::path& iFolder,
 			   const bool iHasMods, std::vector<ScenarioStep>& oSteps) -> std::string {
-	for (const auto& node: iSteps) {
+	for (const auto node: iSteps) {
 		ScenarioStep step;
 		if (const auto error = parseStep(node, step); !error.empty())
 			return std::format("line {}: {}", step.line, error);
@@ -516,7 +516,8 @@ auto ScenarioTest::parseKey(const std::string& iName) -> std::optional<uint16_t>
 auto ScenarioTest::load(const std::filesystem::path& iFile) -> expected<ScenarioTest, std::string> {
 	ScenarioTest scenario;
 	try {
-		const auto root = YAML::LoadFile(iFile.string());
+		const auto rootDocument = core::YamlDocument::fromFile(iFile);
+		const auto root = rootDocument->getRoot();
 		const auto sceneNode = root["scene"];
 		if (!sceneNode)
 			return unexpected<std::string>{"no `scene`"};
@@ -557,7 +558,7 @@ auto ScenarioTest::load(const std::filesystem::path& iFile) -> expected<Scenario
 				return unexpected<std::string>{projectMap.error()};
 			actionMap = projectMap->withDefaults();
 		}
-		if (!steps || !steps.IsSequence() || steps.size() == 0)
+		if (!steps || !steps.isSequence() || steps.size() == 0)
 			return unexpected<std::string>{"no `steps`"};
 		if (auto error = loadSteps(steps, actionMap, folder, !scenario.m_mods.empty(), scenario.m_steps);
 			!error.empty())
@@ -690,14 +691,14 @@ auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
 		}
 		++m_index;
 	}
-	input::Input::resetInjection();
+	appInput().resetInjection();
 	if (m_index >= m_steps.size())
 		return true;
 	const auto& step = m_steps[m_index];
 	std::array<std::optional<math::vec2>, input::g_TouchCount> origins{};
 	for (const auto& touch: step.touches) {
 		origins[touch.slot] = m_touchOrigins[touch.slot].value_or(touch.position);
-		input::Input::injectTouch(touch.slot, *origins[touch.slot]);
+		appInput().injectTouch(touch.slot, *origins[touch.slot]);
 	}
 	m_touchOrigins = origins;
 	session::injectHeldInput({.keys = step.keys,
@@ -706,7 +707,7 @@ auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
 							  .joystick = step.joystick,
 							  .touches = step.touches});
 	if (step.mousePos)
-		input::Input::injectMousePos(*step.mousePos);
+		appInput().injectMousePos(*step.mousePos);
 	m_framesLeft = step.frames;
 	return false;
 }

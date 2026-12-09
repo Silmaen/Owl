@@ -14,13 +14,13 @@
 namespace owl::scene::component {
 
 void Player::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "primary" << YAML::Value << primary;
-	iOut.getImpl()->emitter << YAML::Key << "linearImpulse" << YAML::Value << player.linearImpulse;
-	iOut.getImpl()->emitter << YAML::Key << "jumpImpulse" << YAML::Value << player.jumpImpulse;
-	iOut.getImpl()->emitter << YAML::Key << "canJump" << YAML::Value << player.canJump;
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "primary" << core::yaml::Value << primary;
+	iOut.getImpl()->emitter << core::yaml::Key << "linearImpulse" << core::yaml::Value << player.linearImpulse;
+	iOut.getImpl()->emitter << core::yaml::Key << "jumpImpulse" << core::yaml::Value << player.jumpImpulse;
+	iOut.getImpl()->emitter << core::yaml::Key << "canJump" << core::yaml::Value << player.canJump;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void Player::deserialize(const core::Serializer& iNode) {

@@ -11,6 +11,7 @@
 #include "EditorLayer.h"
 #include "EditorSettings.h"
 #include "codeEditor/TextLayout.h"
+#include "core/Log.h"
 #include "external/imgui_text_edit.h"
 
 #include <app/Application.h>

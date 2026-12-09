@@ -67,18 +67,18 @@ void Trail::shiftOrigin(const math::vec3& iShift) {
 
 void Trail::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key() << YAML::BeginMap;
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "lifetime" << YAML::Value << lifetime;
-	out << YAML::Key << "minDistance" << YAML::Value << minDistance;
-	out << YAML::Key << "maxPoints" << YAML::Value << maxPoints;
-	out << YAML::Key << "width" << YAML::Value << width;
+	out << core::yaml::Key << key() << core::yaml::BeginMap;
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "lifetime" << core::yaml::Value << lifetime;
+	out << core::yaml::Key << "minDistance" << core::yaml::Value << minDistance;
+	out << core::yaml::Key << "maxPoints" << core::yaml::Value << maxPoints;
+	out << core::yaml::Key << "width" << core::yaml::Value << width;
 	utils::emitCurve(out, "widthOverLength", widthOverLength);
-	out << YAML::Key << "color" << YAML::Value << color;
+	out << core::yaml::Key << "color" << core::yaml::Value << color;
 	utils::emitGradient(out, "colorOverLength", colorOverLength);
-	out << YAML::Key << "emissive" << YAML::Value << emissive;
-	out << YAML::Key << "blend" << YAML::Value << std::string{magic_enum::enum_name(blend)};
-	out << YAML::EndMap;
+	out << core::yaml::Key << "emissive" << core::yaml::Value << emissive;
+	out << core::yaml::Key << "blend" << core::yaml::Value << std::string{magic_enum::enum_name(blend)};
+	out << core::yaml::EndMap;
 }
 
 void Trail::deserialize(const core::Serializer& iNode) {

@@ -16,11 +16,11 @@ namespace owl::scene::component {
 
 void WorldPosition::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// WorldPosition
-	out << YAML::Key << "position" << YAML::Value << YAML::Flow << YAML::BeginSeq << position.x() << position.y()
-		<< position.z() << YAML::EndSeq;
-	out << YAML::EndMap;// WorldPosition
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// WorldPosition
+	out << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+		<< position.x() << position.y() << position.z() << core::yaml::EndSeq;
+	out << core::yaml::EndMap;// WorldPosition
 }
 
 void WorldPosition::deserialize(const core::Serializer& iNode) {

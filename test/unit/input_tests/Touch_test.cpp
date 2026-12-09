@@ -122,52 +122,49 @@ TEST(Touch, SamplerKeepsAShortTapForOneTick) {
 }
 
 TEST(Touch, InjectedTouchReachesTheState) {
-	Input::init(window::Type::Null);
-	Input::injectTouch(1, {7.f, 8.f});
-	auto state = Input::readState();
+	Input input(window::Type::Null);
+	input.injectTouch(1, {7.f, 8.f});
+	auto state = input.readState();
 	EXPECT_TRUE(state.touches[1].active);
 	EXPECT_EQ(state.touches[1].position, (math::vec2{7.f, 8.f}));
-	Input::injectTouch(1, {9.f, 8.f});
-	EXPECT_EQ(Input::readState().touches[1].position, (math::vec2{9.f, 8.f}));
-	Input::injectTouchRelease(1);
-	EXPECT_FALSE(Input::readState().touches[1].active);
-	Input::injectTouch(4, {1.f, 1.f});
-	Input::resetInjection();
-	EXPECT_EQ(countTouches(Input::readState().touches), 0u);
-	Input::injectTouch(g_TouchCount, {1.f, 1.f});
-	Input::injectTouchRelease(g_TouchCount);
-	EXPECT_EQ(countTouches(Input::readState().touches), 0u);
-	Input::invalidate();
+	input.injectTouch(1, {9.f, 8.f});
+	EXPECT_EQ(input.readState().touches[1].position, (math::vec2{9.f, 8.f}));
+	input.injectTouchRelease(1);
+	EXPECT_FALSE(input.readState().touches[1].active);
+	input.injectTouch(4, {1.f, 1.f});
+	input.resetInjection();
+	EXPECT_EQ(countTouches(input.readState().touches), 0u);
+	input.injectTouch(g_TouchCount, {1.f, 1.f});
+	input.injectTouchRelease(g_TouchCount);
+	EXPECT_EQ(countTouches(input.readState().touches), 0u);
 }
 
 TEST(Touch, FrameGestureComesFromTheInjectedFingers) {
-	Input::init(window::Type::Null);
-	Input::injectTouch(0, {0.f, 0.f});
-	Input::injectTouch(1, {10.f, 0.f});
-	Input::beginFrame();
-	EXPECT_FALSE(Input::getGesture().active);
-	Input::injectTouch(1, {30.f, 0.f});
-	Input::beginFrame();
-	const auto gesture = Input::getGesture();
+	Input input(window::Type::Null);
+	input.injectTouch(0, {0.f, 0.f});
+	input.injectTouch(1, {10.f, 0.f});
+	input.beginFrame();
+	EXPECT_FALSE(input.getGesture().active);
+	input.injectTouch(1, {30.f, 0.f});
+	input.beginFrame();
+	const auto gesture = input.getGesture();
 	ASSERT_TRUE(gesture.active);
 	EXPECT_FLOAT_EQ(gesture.pinch, 3.f);
-	Input::resetInjection();
-	Input::beginFrame();
-	EXPECT_FALSE(Input::getGesture().active);
-	Input::invalidate();
+	input.resetInjection();
+	input.beginFrame();
+	EXPECT_FALSE(input.getGesture().active);
 }
 
 TEST(Touch, InjectedFingerKeepsWhereItWentDown) {
-	Input::init(window::Type::Null);
-	Input::injectTouch(0, {10.f, 20.f});
-	Input::injectTouch(0, {60.f, 20.f});
-	const auto touch = Input::readState().touches[0];
+	Input input(window::Type::Null);
+	input.injectTouch(0, {10.f, 20.f});
+	input.injectTouch(0, {60.f, 20.f});
+	const auto touch = input.readState().touches[0];
 	EXPECT_EQ(touch.origin, (math::vec2{10.f, 20.f}));
 	EXPECT_EQ(touch.position, (math::vec2{60.f, 20.f}));
-	Input::injectTouchRelease(0);
-	Input::injectTouch(0, {5.f, 5.f});
-	EXPECT_EQ(Input::readState().touches[0].origin, (math::vec2{5.f, 5.f}));
-	Input::invalidate();
+	input.injectTouchRelease(0);
+	input.injectTouch(0, {5.f, 5.f});
+	EXPECT_EQ(input.readState().touches[0].origin, (math::vec2{5.f, 5.f}));
 }
 
 TEST(Touch, DragActsAsAVirtualStickAndHoldAsAButton) {

@@ -8,7 +8,9 @@
 
 #include "testHelper.h"
 
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/Renderer.h>
+
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/utils/BitonicSortPass.h>
 
 #include <cmath>
@@ -19,61 +21,57 @@
 
 TEST(BitonicSortPass, initShutdownOnNullBackend) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	EXPECT_EQ(pass.getItemCount(), 0u);
 	EXPECT_NE(pass.getBuffer(), nullptr);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(BitonicSortPass, sortWithoutInitIsSafe) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	const owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
 	const owl::renderer::utils::BitonicSortPass::Item item{.key = 1.0f, .value = 0u};
 	pass.sort(std::span<const owl::renderer::utils::BitonicSortPass::Item>{&item, 1});
 	EXPECT_EQ(pass.getItemCount(), 0u);
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(BitonicSortPass, sortClampsAtCapacity) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<owl::renderer::utils::BitonicSortPass::Item> items;
 	items.resize(owl::renderer::utils::BitonicSortPass::kSortSize + 17,
 				 owl::renderer::utils::BitonicSortPass::Item{.key = 1.0f, .value = 0u});
 	pass.sort(items);
 	EXPECT_EQ(pass.getItemCount(), owl::renderer::utils::BitonicSortPass::kSortSize);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(BitonicSortPass, sortRecordsItemCount) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<owl::renderer::utils::BitonicSortPass::Item> items;
 	for (uint32_t i = 0; i < 42; ++i) items.push_back({.key = static_cast<float>(42 - i), .value = i});
 	pass.sort(items);
 	EXPECT_EQ(pass.getItemCount(), 42u);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(BitonicSortPass, ssboMirrorsUploadedItemsOnNullBackend) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<owl::renderer::utils::BitonicSortPass::Item> items;
 	for (uint32_t i = 0; i < 8; ++i) items.push_back({.key = static_cast<float>(8 - i), .value = i});
 	pass.sort(items);
@@ -93,15 +91,14 @@ TEST(BitonicSortPass, ssboMirrorsUploadedItemsOnNullBackend) {
 		EXPECT_EQ(roundtrip[i].value, items[i].value);
 	}
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(BitonicSortPass, tailIsPaddedWithInfiniteKeys) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<owl::renderer::utils::BitonicSortPass::Item> items;
 	for (uint32_t i = 0; i < 5; ++i) items.push_back({.key = static_cast<float>(i), .value = i});
 	pass.sort(items);
@@ -116,18 +113,16 @@ TEST(BitonicSortPass, tailIsPaddedWithInfiniteKeys) {
 	for (std::size_t i = items.size(); i < owl::renderer::utils::BitonicSortPass::kSortSize; ++i)
 		EXPECT_TRUE(std::isinf(full[i].key));
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(BitonicSortPass, emptyInputKeepsZeroCount) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::BitonicSortPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	pass.sort({});
 	EXPECT_EQ(pass.getItemCount(), 0u);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }

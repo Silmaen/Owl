@@ -6,14 +6,17 @@
  * All modification must get authorization from the author.
  */
 
+#include "AppContext.h"
 #include "EditorLayer.h"
 #include "Viewport.h"
+#include "core/Log.h"
 #include "document/SceneDocument.h"
 #include "document/SequenceDocument.h"
 #include "document/SequencePreview.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/sequence/SequenceLibrary.h>
 #include <math/Transform.h>
 #include <math/linAlgebra.h>
 #include <math/trigonometry.h>
@@ -50,8 +53,8 @@ void drawFrustum(const math::mat4& iFrame, const float iSize, const math::vec4& 
 							  math::vec3{0.6f, 0.4f, -1.f}, math::vec3{-0.6f, 0.4f, -1.f}})
 		corners[index++] = transformPoint(iFrame, corner * iSize);
 	for (size_t corner = 0; corner < corners.size(); ++corner) {
-		renderer::Renderer2D::drawLine({.point1 = eye, .point2 = corners[corner], .color = iColor, .entityId = iId});
-		renderer::Renderer2D::drawLine({.point1 = corners[corner],
+		appRenderer().get2D().drawLine({.point1 = eye, .point2 = corners[corner], .color = iColor, .entityId = iId});
+		appRenderer().get2D().drawLine({.point1 = corners[corner],
 										.point2 = corners[(corner + 1) % corners.size()],
 										.color = iColor,
 										.entityId = iId});
@@ -112,7 +115,7 @@ void Viewport::renderSequenceOverlay(const shared<scene::Scene>& iScene) const {
 			const float time = track.getStart() + (track.getEnd() - track.getStart()) * static_cast<float>(step) /
 														  static_cast<float>(steps);
 			const math::vec3 next = transformPoint(anchor, track.sample(time)->position);
-			renderer::Renderer2D::drawLine({.point1 = previous, .point2 = next, .color = color, .entityId = id});
+			appRenderer().get2D().drawLine({.point1 = previous, .point2 = next, .color = color, .entityId = id});
 			previous = next;
 		}
 		for (const auto& key: track.keys) {

@@ -57,18 +57,18 @@ SceneScriptMigrationSource::SceneScriptMigrationSource(const std::string& iScene
 SceneScriptMigrationSource::~SceneScriptMigrationSource() { g_sceneFile.clear(); }
 
 auto moveCameraSceneScript(const core::Serializer& ioDocument) -> bool {
-	auto root = ioDocument.getImpl()->document;
+	const auto root = ioDocument.getImpl()->document;
 	const auto entities = root["Entities"];
-	if (!entities || !entities.IsSequence() || root["SceneScript"])
+	if (!entities.isSequence() || root["SceneScript"])
 		return true;
-	for (auto entity: entities) {
-		if (!entity.IsMap() || !entity["LuaScript"] || !entity["Camera"] || !entity["Camera"].IsMap() ||
+	for (const auto& entity: entities.children()) {
+		if (!entity.isMap() || !entity["LuaScript"] || !entity["Camera"] || !entity["Camera"].isMap() ||
 			!entity["Camera"]["primary"] || !entity["Camera"]["primary"].as<bool>(false))
 			continue;
 		const auto script = entity["LuaScript"];
-		if (!script.IsMap() || !script["scriptPath"] || !onlyDrivesTheScene(script["scriptPath"].as<std::string>("")))
+		if (!script.isMap() || !script["scriptPath"] || !onlyDrivesTheScene(script["scriptPath"].as<std::string>("")))
 			continue;
-		root["SceneScript"] = YAML::Clone(script);
+		root.getOrAdd("SceneScript").assign(script);
 		entity.remove("LuaScript");
 		break;
 	}

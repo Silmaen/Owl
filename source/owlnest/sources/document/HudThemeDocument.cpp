@@ -9,6 +9,7 @@
 #include "HudThemeDocument.h"
 
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>

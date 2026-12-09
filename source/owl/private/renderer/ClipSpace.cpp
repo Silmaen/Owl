@@ -8,14 +8,14 @@
 #include "owlpch.h"
 
 #include "renderer/ClipSpace.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <cstddef>
 
 namespace owl::renderer {
 
 auto getActiveClipSpace() -> ClipSpace {
-	return gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::Vulkan ? ClipSpace::Vulkan : ClipSpace::OpenGl;
+	return gpu::getProcessApi() == gpu::RenderAPI::Type::Vulkan ? ClipSpace::Vulkan : ClipSpace::OpenGl;
 }
 
 auto toClipSpace(const math::mat4& iProjection, const ClipSpace iClipSpace) -> math::mat4 {

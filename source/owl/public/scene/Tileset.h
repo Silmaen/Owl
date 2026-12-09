@@ -22,6 +22,10 @@
 #include <string_view>
 #include <vector>
 
+namespace owl::renderer {
+class Renderer;
+}// namespace owl::renderer
+
 namespace owl::scene {
 /**
  * @brief
@@ -320,10 +324,11 @@ public:
 	/**
 	 * @brief
 	 *  Populate the tileset from a YAML string (tileset is reset on success).
+	 * @param[in,out] ioRenderer The engine renderer loading the textures.
 	 * @param[in] iYaml The YAML document.
 	 * @return True on success, false on malformed input (tileset left unchanged).
 	 */
-	[[nodiscard]] auto deserializeFromString(std::string_view iYaml) -> bool;
+	[[nodiscard]] auto deserializeFromString(renderer::Renderer& ioRenderer, std::string_view iYaml) -> bool;
 
 	/**
 	 * @brief
@@ -337,10 +342,11 @@ public:
 	/**
 	 * @brief
 	 *  Load the tileset from disk.
+	 * @param[in,out] ioRenderer The engine renderer loading the textures.
 	 * @param[in] iPath Source file.
 	 * @return True on success.
 	 */
-	[[nodiscard]] auto loadFromFile(const std::filesystem::path& iPath) -> bool;
+	[[nodiscard]] auto loadFromFile(renderer::Renderer& ioRenderer, const std::filesystem::path& iPath) -> bool;
 };
 
 }// namespace owl::scene

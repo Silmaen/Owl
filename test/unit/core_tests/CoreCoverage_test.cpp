@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <core/Assert.h>
 #include <core/Log.h>
 #include <debug/LogSink.h>
 #include <debug/Tracker.h>
@@ -113,6 +114,20 @@ TEST(CoreCoverage, LogMacrosAllLevels) {
 	EXPECT_EQ(core::Log::getLogBuffer().getEntries().size(), 10u);
 	EXPECT_EQ(core::Log::getLogBuffer().getErrorCount() - errorsBefore, 4u);// error + critical, core and client
 	EXPECT_EQ(core::Log::getLogBuffer().getWarningCount() - warningsBefore, 2u);
+	core::Log::invalidate();
+}
+
+TEST(CoreCoverage, AssertionReportsAnErrorThroughTheLogger) {
+	core::Log::init(core::Log::Level::Trace);
+	core::Log::getLogBuffer().clear();
+	const auto errorsBefore = core::Log::getLogBuffer().getErrorCount();
+	core::reportAssertion(true, "engine condition");
+	core::reportAssertion(false, std::string{"client condition"});
+	EXPECT_EQ(core::Log::getLogBuffer().getErrorCount() - errorsBefore, 2u);
+	const auto entries = core::Log::getLogBuffer().getEntries();
+	ASSERT_EQ(entries.size(), 2u);
+	EXPECT_NE(entries.front().message.find("Assertion failed: engine condition."), std::string::npos);
+	EXPECT_NE(entries.back().message.find("Assertion failed: client condition."), std::string::npos);
 	core::Log::invalidate();
 }
 

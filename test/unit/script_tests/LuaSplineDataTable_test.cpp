@@ -12,6 +12,7 @@
 #include <core/Core.h>
 #include <core/Log.h>
 #include <data/table/DataTable.h>
+#include <data/table/DataTableLibrary.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/components.h>

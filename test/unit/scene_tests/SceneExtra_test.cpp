@@ -37,7 +37,6 @@ TEST(Scene, GetEntityCount) {
 
 TEST(Scene, GetPrimaryPlayer) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::input::Input::init(owl::window::Type::Null);
 	Scene sc;
 	auto noPlayer = sc.getPrimaryPlayer();
 	EXPECT_FALSE(noPlayer);
@@ -48,7 +47,6 @@ TEST(Scene, GetPrimaryPlayer) {
 	auto found = sc.getPrimaryPlayer();
 	EXPECT_TRUE(found);
 
-	owl::input::Input::invalidate();
 	owl::core::Log::invalidate();
 }
 
@@ -91,7 +89,6 @@ TEST(Scene, CopyPreservesViewportSize) {
 
 TEST(Scene, OnRenderRuntimeEmpty) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::input::Input::init(owl::window::Type::Null);
 	Scene sc;
 	sc.onViewportResize({800, 600});
 	sc.onStartRuntime();
@@ -100,7 +97,6 @@ TEST(Scene, OnRenderRuntimeEmpty) {
 	EXPECT_NO_THROW(sc.onRenderRuntime());
 	sc.onEndRuntime();
 	EXPECT_EQ(sc.status, Scene::Status::Editing);
-	owl::input::Input::invalidate();
 	owl::core::Log::invalidate();
 }
 

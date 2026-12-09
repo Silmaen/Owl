@@ -9,7 +9,7 @@
 #pragma once
 
 #include "data/assets/AssetLibrary.h"
-#include "gpu/RenderCommand.h"
+#include "gpu/RenderDevice.h"
 #include "gpu/Shader.h"
 #include "gpu/Texture.h"
 #include "renderer/CameraOrtho.h"
@@ -30,7 +30,7 @@
  * background renderer, and the texture decoder. Specialized renderers live
  * in nested namespaces:
  *   - `owl::renderer::gpu` — backend abstractions (`Texture`, `gpu::Shader`,
- *     `Buffer`, `gpu::RenderAPI`, `gpu::RenderCommand`, …) and their per-API impls.
+ *     `Buffer`, `gpu::RenderAPI`, `gpu::RenderDevice`, …) and their per-API impls.
  *   - `owl::renderer`   — render-stack orchestration (`RenderLayer`,
  *     `RenderLayerFactory`, `RenderStack`).
  *   - `owl::renderer`   — concrete draw-type renderers, split by
@@ -38,6 +38,23 @@
  *     for the Wolfenstein-style raycaster).
  */
 namespace owl::renderer {
+class Renderer2D;
+class Renderer3D;
+class RendererMesh;
+class RendererIsometric;
+class RendererTilemap;
+class RendererRaycast;
+class RendererParticles;
+class RendererPlanet;
+class BackgroundRenderer;
+class PostProcess;
+class LensFlare;
+class ReflectionProbes;
+class ColorEncoder;
+class ColorVision;
+class OutlinePass;
+class PixelArtPass;
+class RendererVoxel;
 /**
  * @brief
  *  Engine-wide renderer facade.
@@ -47,14 +64,19 @@ namespace owl::renderer {
  * (clear, viewport resize) to the active `gpu::RenderCommand`. There is exactly
  * one renderer per `Application`.
  */
-class OWL_API Renderer {
+class OWL_API Renderer final {
 public:
 	/// Strongly-typed alias for the cached `gpu::Texture2D` asset library.
 	using TextureLibrary = data::assets::AssetLibrary<gpu::Texture2D>;
 	/// Strongly-typed alias for the cached `gpu::Shader` asset library.
-	using ShaderLibrary = data::assets::AssetLibrary<gpu::Shader>;
+	using ShaderLibrary = gpu::RenderDevice::ShaderLibrary;
 
-	Renderer() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine context on a graphics API, not initialised yet (`init`).
+	 * @param[in] iType The graphics API of its device.
+	 */
+	explicit Renderer(gpu::RenderAPI::Type iType = gpu::RenderAPI::Type::Null);
 
 	Renderer(const Renderer&) = delete;
 
@@ -64,13 +86,13 @@ public:
 
 	auto operator=(Renderer&&) -> Renderer& = delete;
 
-	~Renderer() = default;
+	~Renderer();
 
 	/**
 	 * @brief
 	 *  Initialize the renderer (context + shaders in one call).
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
@@ -79,7 +101,7 @@ public:
 	 * Call initShaders() separately to compile shaders. This allows showing a
 	 * loading screen between context init and shader compilation.
 	 */
-	static void initContext();
+	void initContext();
 
 	/// Callback type for shader compilation progress (current index, total count, shader name).
 	using ShaderProgressCallback = std::function<void(uint32_t, uint32_t, const std::string&)>;
@@ -94,26 +116,26 @@ public:
 	 * @param[in] iProgress Optional progress callback.
 	 * @param[in] iRenderers Renderer families to initialise.
 	 */
-	static void initShaders(const ShaderProgressCallback& iProgress = {}, const RendererSet& iRenderers = {});
+	void initShaders(const ShaderProgressCallback& iProgress = {}, const RendererSet& iRenderers = {});
 
 	/**
 	 * @brief
 	 *  Get the renderer families initialised by initShaders().
 	 * @return The set given to initShaders().
 	 */
-	[[nodiscard]] static auto getRendererSet() -> const RendererSet&;
+	[[nodiscard]] auto getRendererSet() const -> const RendererSet&;
 
 	/**
 	 * @brief
 	 *  Stops the renderer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Reset the renderer.
 	 */
-	static void reset();
+	void reset();
 
 	/**
 	 * @brief
@@ -131,7 +153,7 @@ public:
 	 *  Read the current lifecycle state.
 	 * @return The state.
 	 */
-	[[nodiscard]] static auto getState() -> State { return m_internalState; }
+	[[nodiscard]] auto getState() const -> State { return m_internalState; }
 
 	/**
 	 * @brief
@@ -139,34 +161,34 @@ public:
 	 * @param[in] iWidth New width.
 	 * @param[in] iHeight New height.
 	 */
-	static void onWindowResized(uint32_t iWidth, uint32_t iHeight);
+	void onWindowResized(uint32_t iWidth, uint32_t iHeight);
 
 	/**
 	 * @brief
 	 *  Begins a scene.
 	 * @param[in] iCamera The camera.
 	 */
-	static void beginScene(const Camera& iCamera);
+	void beginScene(const Camera& iCamera);
 
 	/**
 	 * @brief
 	 *  Ends a scene.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
 	 *  Access to the shader Library.
 	 * @return The shader library.
 	 */
-	static auto getShaderLibrary() -> ShaderLibrary&;
+	auto getShaderLibrary() -> ShaderLibrary&;
 
 	/**
 	 * @brief
 	 *  Access to the texture Library.
 	 * @return The texture library.
 	 */
-	static auto getTextureLibrary() -> TextureLibrary&;
+	auto getTextureLibrary() -> TextureLibrary&;
 
 	/**
 	 * @brief
@@ -177,25 +199,160 @@ public:
 	 * direct `Renderer2D` path.
 	 * @param[in] iStack The new active stack (moved in).
 	 */
-	static void setRenderStack(RenderStack iStack);
+	void setRenderStack(RenderStack iStack);
 
 	/**
 	 * @brief
 	 *  Access the active renderer stack (may be empty).
 	 * @return The active stack.
 	 */
-	[[nodiscard]] static auto getRenderStack() -> const RenderStack&;
+	[[nodiscard]] auto getRenderStack() const -> const RenderStack&;
 
 	/**
 	 * @brief
 	 *  The frame graph the scenes record their passes in; its transient targets stay pooled between frames.
 	 * @return The graph.
 	 */
-	[[nodiscard]] static auto getRenderGraph() -> RenderGraph&;
+	[[nodiscard]] auto getRenderGraph() -> RenderGraph&;
+
+	/**
+	 * @brief
+	 *  The graphics device every renderer records on.
+	 * @return The device.
+	 */
+	[[nodiscard]] auto getDevice() -> gpu::RenderDevice& { return *mp_device; }
+
+	/**
+	 * @brief
+	 *  The graphics device every renderer records on.
+	 * @return The device.
+	 */
+	[[nodiscard]] auto getDevice() const -> const gpu::RenderDevice& { return *mp_device; }
+
+	/**
+	 * @brief
+	 *  The batched 2D renderer (quads, circles, lines, text).
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto get2D() -> Renderer2D& { return *mp_renderer2D; }
+
+	/**
+	 * @brief
+	 *  The 3D renderer (meshes, lights, shadows).
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto get3D() -> Renderer3D& { return *mp_renderer3D; }
+
+	/**
+	 * @brief
+	 *  The mesh renderer of the scene meshes.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getMesh() -> RendererMesh& { return *mp_mesh; }
+
+	/**
+	 * @brief
+	 *  The isometric terrain renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getIsometric() -> RendererIsometric& { return *mp_isometric; }
+
+	/**
+	 * @brief
+	 *  The tilemap renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getTilemap() -> RendererTilemap& { return *mp_tilemap; }
+
+	/**
+	 * @brief
+	 *  The raycast renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getRaycast() -> RendererRaycast& { return *mp_raycast; }
+
+	/**
+	 * @brief
+	 *  The particle renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getParticles() -> RendererParticles& { return *mp_particles; }
+
+	/**
+	 * @brief
+	 *  The planet renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getPlanet() -> RendererPlanet& { return *mp_planet; }
+
+	/**
+	 * @brief
+	 *  The background texture renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getBackground() -> BackgroundRenderer& { return *mp_background; }
+
+	/**
+	 * @brief
+	 *  The post-process chain.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getPostProcess() -> PostProcess& { return *mp_postProcess; }
+
+	/**
+	 * @brief
+	 *  The lens flare pass.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getLensFlare() -> LensFlare& { return *mp_lensFlare; }
+
+	/**
+	 * @brief
+	 *  The reflection probes.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getReflectionProbes() -> ReflectionProbes& { return *mp_reflectionProbes; }
+
+	/**
+	 * @brief
+	 *  The colour encoder of the display targets.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getColorEncoder() -> ColorEncoder& { return *mp_colorEncoder; }
+
+	/**
+	 * @brief
+	 *  The colour-vision filter.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getColorVision() -> ColorVision& { return *mp_colorVision; }
+
+	/**
+	 * @brief
+	 *  The selection outline pass.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getOutline() -> OutlinePass& { return *mp_outline; }
+
+	/**
+	 * @brief
+	 *  The pixel-art pass.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getPixelArt() -> PixelArtPass& { return *mp_pixelArt; }
+
+	/**
+	 * @brief
+	 *  The voxel world renderer.
+	 * @return The renderer.
+	 */
+	[[nodiscard]] auto getVoxel() -> RendererVoxel& { return *mp_voxel; }
 
 private:
+	/// The graphics device (declared first: destroyed after every resource of the renderer).
+	uniq<gpu::RenderDevice> mp_device;
 	/// The state of the renderer.
-	static State m_internalState;
+	State m_internalState = State::Created;
 
 	/**
 	 * @brief
@@ -207,17 +364,50 @@ private:
 	};
 
 	/// The actual sceneData.
-	static shared<SceneData> m_sceneData;
-	/// Actual library of shaders.
-	static shared<ShaderLibrary> m_shaderLibrary;
+	uniq<SceneData> mp_sceneData;
 	/// Actual library of textures.
-	static shared<TextureLibrary> m_textureLibrary;
+	uniq<TextureLibrary> mp_textureLibrary;
 	/// Active renderer stack (may be empty — the direct `Renderer2D` path is then used).
-	static RenderStack m_renderStack;
+	RenderStack m_renderStack;
 	/// Frame graph of the scene renders.
-	static RenderGraph m_renderGraph;
+	RenderGraph m_renderGraph;
 	/// Renderer families initialised by initShaders().
-	static RendererSet m_rendererSet;
+	RendererSet m_rendererSet;
+
+	/// The batched 2D renderer (quads, circles, lines, text).
+	uniq<Renderer2D> mp_renderer2D;
+	/// The 3D renderer (meshes, lights, shadows).
+	uniq<Renderer3D> mp_renderer3D;
+	/// The mesh renderer of the scene meshes.
+	uniq<RendererMesh> mp_mesh;
+	/// The isometric terrain renderer.
+	uniq<RendererIsometric> mp_isometric;
+	/// The tilemap renderer.
+	uniq<RendererTilemap> mp_tilemap;
+	/// The raycast renderer.
+	uniq<RendererRaycast> mp_raycast;
+	/// The particle renderer.
+	uniq<RendererParticles> mp_particles;
+	/// The planet renderer.
+	uniq<RendererPlanet> mp_planet;
+	/// The background texture renderer.
+	uniq<BackgroundRenderer> mp_background;
+	/// The post-process chain.
+	uniq<PostProcess> mp_postProcess;
+	/// The lens flare pass.
+	uniq<LensFlare> mp_lensFlare;
+	/// The reflection probes.
+	uniq<ReflectionProbes> mp_reflectionProbes;
+	/// The colour encoder of the display targets.
+	uniq<ColorEncoder> mp_colorEncoder;
+	/// The colour-vision filter.
+	uniq<ColorVision> mp_colorVision;
+	/// The selection outline pass.
+	uniq<OutlinePass> mp_outline;
+	/// The pixel-art pass.
+	uniq<PixelArtPass> mp_pixelArt;
+	/// The voxel world renderer.
+	uniq<RendererVoxel> mp_voxel;
 };
 
 }// namespace owl::renderer

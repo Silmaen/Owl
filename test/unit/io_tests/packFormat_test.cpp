@@ -91,9 +91,9 @@ TEST(PackFormat, decompress_wrong_size) {
 
 TEST(PackFormat, toc_round_trip) {
 	std::vector<TocEntry> entries;
-	entries.push_back({hashPath("scenes/test.owl"), "scenes/test.owl", 32, 1024, 2048, AssetType::Scene});
-	entries.push_back({hashPath("textures/hero.png"), "textures/hero.png", 1056, 4096, 8192, AssetType::Texture});
-	entries.push_back({hashPath("sounds/click.wav"), "sounds/click.wav", 5152, 512, 1024, AssetType::Sound});
+	entries.push_back({hashPath("scenes/test.owl"), "scenes/test.owl", 32, 1024, 2048, AssetType::Scene, 7});
+	entries.push_back({hashPath("textures/hero.png"), "textures/hero.png", 1056, 4096, 8192, AssetType::Texture, 8});
+	entries.push_back({hashPath("sounds/click.wav"), "sounds/click.wav", 5152, 512, 1024, AssetType::Sound, 9});
 
 	auto serialized = serializeToc(entries);
 	ASSERT_FALSE(serialized.empty());
@@ -108,6 +108,7 @@ TEST(PackFormat, toc_round_trip) {
 		EXPECT_EQ(deserialized[i].dataSize, entries[i].dataSize);
 		EXPECT_EQ(deserialized[i].originalSize, entries[i].originalSize);
 		EXPECT_EQ(deserialized[i].assetType, entries[i].assetType);
+		EXPECT_EQ(deserialized[i].checksum, entries[i].checksum);
 	}
 }
 

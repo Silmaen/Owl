@@ -15,13 +15,13 @@
 namespace owl::scene::component {
 
 void EntityLink::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// Tag
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// Tag
 	if (linkedEntityId != core::UUID{0})
-		iOut.getImpl()->emitter << YAML::Key << "linkedEntityId" << YAML::Value
+		iOut.getImpl()->emitter << core::yaml::Key << "linkedEntityId" << core::yaml::Value
 								<< static_cast<uint64_t>(linkedEntityId);
-	iOut.getImpl()->emitter << YAML::Key << "linkedEntityName" << YAML::Value << linkedEntityName;
-	iOut.getImpl()->emitter << YAML::EndMap;// Tag
+	iOut.getImpl()->emitter << core::yaml::Key << "linkedEntityName" << core::yaml::Value << linkedEntityName;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Tag
 }
 
 void EntityLink::deserialize(const core::Serializer& iNode) {

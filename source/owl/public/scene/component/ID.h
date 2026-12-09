@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/UUID.h"
 
 /**
@@ -20,6 +21,9 @@ namespace owl::scene::component {
  *  Class for the entity's ID.
  */
 struct OWL_API ID {
+	/// Written by the entity itself, carried by every entity, never copied.
+	static constexpr ComponentTraits traits{.serializable = false, .optional = false, .copiable = false};
+
 	/// The ID.
 	core::UUID id;
 };

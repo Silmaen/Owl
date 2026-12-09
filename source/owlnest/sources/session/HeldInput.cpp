@@ -7,6 +7,7 @@
  */
 
 #include "HeldInput.h"
+#include "AppContext.h"
 
 #include <input/Input.h>
 
@@ -159,13 +160,13 @@ auto resolveActionHolds(const input::ActionMap& iMap, const std::vector<ActionHo
 }
 
 void injectHeldInput(const HeldInput& iHeld) {
-	for (const auto key: iHeld.keys) input::Input::injectKey(key);
-	for (const auto button: iHeld.mouseButtons) input::Input::injectMouseButton(button);
+	for (const auto key: iHeld.keys) appInput().injectKey(key);
+	for (const auto button: iHeld.mouseButtons) appInput().injectMouseButton(button);
 	if (iHeld.gamepad)
-		input::Input::injectGamepad(iHeld.gamepad->pad, iHeld.gamepad->state);
+		appInput().injectGamepad(iHeld.gamepad->pad, iHeld.gamepad->state);
 	if (iHeld.joystick)
-		input::Input::injectJoystick(iHeld.joystick->slot, iHeld.joystick->state);
-	for (const auto& touch: iHeld.touches) input::Input::injectTouch(touch.slot, touch.position);
+		appInput().injectJoystick(iHeld.joystick->slot, iHeld.joystick->state);
+	for (const auto& touch: iHeld.touches) appInput().injectTouch(touch.slot, touch.position);
 }
 
 }// namespace owl::nest::session

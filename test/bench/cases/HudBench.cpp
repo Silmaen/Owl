@@ -8,6 +8,7 @@
 
 #include "cases/Cases.h"
 
+#include <renderer/Renderer.h>
 #include <renderer/Renderer2D.h>
 #include <scene/Entity.h>
 #include <scene/component/components.h>
@@ -103,9 +104,9 @@ void runHudBenches(Runner& ioRunner) {
 	const auto frameName = std::format("hud/frame/{}_widgets", widgets);
 	ioRunner.measure(frameName, widgets, [&]() -> void { scene::ui::HudPass::render(*sc, g_viewport, false); });
 	if (ioRunner.wants(frameName)) {
-		renderer::Renderer2D::resetStats();
+		engineRenderer().get2D().resetStats();
 		scene::ui::HudPass::render(*sc, g_viewport, false);
-		ioRunner.metric(frameName + "_draw_calls", static_cast<double>(renderer::Renderer2D::getStats().drawCalls),
+		ioRunner.metric(frameName + "_draw_calls", static_cast<double>(engineRenderer().get2D().getStats().drawCalls),
 						"draw calls (one frame)");
 		ioRunner.metric(std::format("hud/layout/{}_widgets_nodes", widgets),
 						static_cast<double>(layout.getNodes().size()), "widgets laid out");
@@ -114,9 +115,9 @@ void runHudBenches(Runner& ioRunner) {
 	const auto styledName = std::format("hud/frame/{}_styled_widgets", widgets);
 	ioRunner.measure(styledName, widgets, [&]() -> void { scene::ui::HudPass::render(*styled, g_viewport, false); });
 	if (ioRunner.wants(styledName)) {
-		renderer::Renderer2D::resetStats();
+		engineRenderer().get2D().resetStats();
 		scene::ui::HudPass::render(*styled, g_viewport, false);
-		ioRunner.metric(styledName + "_draw_calls", static_cast<double>(renderer::Renderer2D::getStats().drawCalls),
+		ioRunner.metric(styledName + "_draw_calls", static_cast<double>(engineRenderer().get2D().getStats().drawCalls),
 						"draw calls (one frame)");
 	}
 	constexpr uint32_t rows = 1000;
@@ -125,9 +126,9 @@ void runHudBenches(Runner& ioRunner) {
 	ioRunner.measure(listName, rows, [&]() -> void { scene::ui::HudPass::render(*listScene, g_viewport, false); });
 	if (!ioRunner.wants(listName))
 		return;
-	renderer::Renderer2D::resetStats();
+	engineRenderer().get2D().resetStats();
 	scene::ui::HudPass::render(*listScene, g_viewport, false);
-	ioRunner.metric(listName + "_quads", static_cast<double>(renderer::Renderer2D::getStats().quadCount),
+	ioRunner.metric(listName + "_quads", static_cast<double>(engineRenderer().get2D().getStats().quadCount),
 					"quads (one frame)");
 }
 

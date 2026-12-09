@@ -11,8 +11,8 @@
 
 #include "testHelper.h"
 
+#include <core/YamlEmitter.h>
 #include <gtest/gtest.h>
-#include <yaml-cpp/yaml.h>
 
 #include <cstddef>
 #include <filesystem>
@@ -54,14 +54,15 @@ TEST(HelpIndex, BundledIndexExists) {
 TEST(HelpIndex, IndexHasCoreLandingPages) {
 	const auto indexPath = helpRoot() / "index.yml";
 	ASSERT_TRUE(fs::exists(indexPath));
-	YAML::Node root;
-	ASSERT_NO_THROW(root = YAML::LoadFile(indexPath.string()));
+	owl::uniq<owl::core::YamlDocument> document;
+	ASSERT_NO_THROW(document = owl::core::YamlDocument::fromFile(indexPath));
+	const auto root = document->getRoot();
 	ASSERT_TRUE(root["Help"]);
 	const auto pages = root["Help"]["Pages"];
 	ASSERT_TRUE(pages);
-	ASSERT_TRUE(pages.IsSequence());
+	ASSERT_TRUE(pages.isSequence());
 	std::set<std::string> ids;
-	for (const auto& entry: pages) {
+	for (const auto entry: pages) {
 		const auto id = entry["id"].as<std::string>("");
 		const auto path = entry["path"].as<std::string>("");
 		EXPECT_FALSE(id.empty());

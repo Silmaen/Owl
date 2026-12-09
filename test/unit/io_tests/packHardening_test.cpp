@@ -20,11 +20,13 @@ OWL_DIAG_DISABLE_CLANG("-Wunsafe-buffer-usage")
 OWL_DIAG_POP
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -48,7 +50,8 @@ auto makeEntry(const std::string& iPath, const uint64_t iOffset, const uint64_t 
 					.dataOffset = iOffset,
 					.dataSize = iDataSize,
 					.originalSize = iOriginalSize,
-					.assetType = AssetType::Other};
+					.assetType = AssetType::Other,
+					.checksum = 0};
 }
 
 // Plain (uncompressed, not obfuscated) pack holding one entry with the given path.
@@ -62,7 +65,15 @@ auto plainPack(const std::string& iPath, const std::string& iContent = "payload"
 // Write a forged pack; `iPatch` may alter the computed header before it is written.
 auto writeForged(const std::filesystem::path& iFile, const ForgedPack& iPack,
 				 const std::function<void(PackHeader&)>& iPatch = {}) -> void {
-	auto toc = serializeToc(iPack.entries);
+	// Each entry lying in the data area gets the checksum of its bytes, as the writer gives it.
+	auto entries = iPack.entries;
+	for (auto& entry: entries) {
+		if (entry.dataOffset >= sizeof(PackHeader) &&
+			entry.dataOffset - sizeof(PackHeader) + entry.dataSize <= iPack.dataArea.size())
+			entry.checksum = hashEntryData(std::span{iPack.dataArea}.subspan(
+					static_cast<size_t>(entry.dataOffset - sizeof(PackHeader)), static_cast<size_t>(entry.dataSize)));
+	}
+	auto toc = serializeToc(entries);
 	PackHeader header{};
 	header.flags = static_cast<uint16_t>(iPack.compressed ? PackFlags::Compressed : PackFlags::None);
 	header.entryCount = static_cast<uint32_t>(iPack.entries.size());

@@ -34,7 +34,7 @@ enum struct SystemPhase : uint8_t {
 	Physics,///< Physics steps (one per tick), collision callbacks and the drawn transforms.
 	PostPhysics,///< Entity links and triggers: the last phase allowed to move or create entities.
 	Late,///< Reads the settled world: sound positions, sprite animation.
-	Ended,///< Runs instead of all the others once the game is won or lost (`Scene::Status`).
+	Ended,///< Runs instead of all the others once the Play session ended (`Scene::endPlay`).
 };
 
 /**

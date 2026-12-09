@@ -14,6 +14,7 @@
 #include <string>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 /**
  * @brief
  *  Abstract class for managing uniform buffer.
@@ -50,12 +51,14 @@ public:
 	/**
 	 * @brief
 	 *  Create a new instance of UniformBuffer.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iSize The buffer size.
 	 * @param[in] iBinding The binding.
 	 * @param[in] iRenderer Name of the shader's related renderer.
 	 * @return New instance of UniformBuffer.
 	 */
-	static auto create(uint32_t iSize, uint32_t iBinding, const std::string& iRenderer) -> shared<UniformBuffer>;
+	static auto create(const RenderDevice& iDevice, uint32_t iSize, uint32_t iBinding, const std::string& iRenderer)
+			-> shared<UniformBuffer>;
 };
 
 }// namespace owl::renderer::gpu

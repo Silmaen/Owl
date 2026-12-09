@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
@@ -23,6 +24,9 @@ namespace owl::scene::component {
  * Transform and visibility are inherited from parent to children.
  */
 struct OWL_API Hierarchy {
+	/// Carried by every entity.
+	static constexpr ComponentTraits traits{.optional = false};
+
 	/// Parent entity UUID (0 = root / no parent).
 	core::UUID parentId{0};
 	/// Ordered list of children entity UUIDs.

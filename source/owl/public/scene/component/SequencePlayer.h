@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
@@ -82,6 +83,13 @@ struct OWL_API SequencePlayer {
 	 * @param[in] iNode The serializer node.
 	 */
 	void deserialize(const core::Serializer& iNode);
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<SequencePlayer, 1> { return {&SequencePlayer::camera}; }
 };
 
 }// namespace owl::scene::component

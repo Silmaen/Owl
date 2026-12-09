@@ -11,7 +11,7 @@
 #include "data/assets/pack/ModManager.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/pack/ExtensionRegistry.h"
 
 #include <algorithm>
@@ -36,10 +36,10 @@ constexpr std::array<core::MigrationStep, 0> g_modsMigrations{};
 constexpr core::DocumentFormat g_modsFormat{.name = "Mod choices", .migrations = g_modsMigrations};
 constexpr std::string_view g_rootKey{"OwlMods"};
 
-auto readIds(const YAML::Node& iNode) -> std::vector<std::string> {
+auto readIds(const core::YamlNode& iNode) -> std::vector<std::string> {
 	std::vector<std::string> ids;
-	if (iNode && iNode.IsSequence())
-		for (const auto& item: iNode) ids.push_back(item.as<std::string>());
+	if (iNode && iNode.isSequence())
+		for (const auto item: iNode) ids.push_back(item.as<std::string>());
 	return ids;
 }
 
@@ -63,17 +63,18 @@ void ModManager::load() {
 	if (m_settingsFile.empty() || !std::filesystem::is_regular_file(m_settingsFile, error))
 		return;
 	try {
-		auto root = YAML::LoadFile(m_settingsFile.string());
+		const auto rootDocument = core::YamlDocument::fromFile(m_settingsFile);
+		const auto root = rootDocument->getEditableRoot();
 		if (const auto version = core::upgradeYamlDocument(g_modsFormat, root, m_settingsFile.string()); !version) {
 			OWL_CORE_WARN("Mods: Cannot read '{}': {}.", m_settingsFile.string(), core::describe(version.error()))
 			return;
 		}
 		const auto node = root[std::string{g_rootKey}];
-		if (!node || !node.IsMap())
+		if (!node || !node.isMap())
 			return;
 		m_savedOrder = readIds(node["order"]);
 		m_disabled = readIds(node["disabled"]);
-	} catch (const YAML::Exception& exception) {
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Mods: Cannot read '{}': {}.", m_settingsFile.string(), exception.what())
 	}
 }
@@ -188,24 +189,24 @@ void ModManager::update(const ExtensionRegistry& iRegistry) {
 auto ModManager::save() const -> bool {
 	if (m_settingsFile.empty())
 		return false;
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_modsFormat);
-	out << YAML::Key << std::string{g_rootKey} << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "order" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << std::string{g_rootKey} << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "order" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& mod: m_mods) out << mod.manifest.id;
-	out << YAML::EndSeq;
-	out << YAML::Key << "disabled" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "disabled" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& id: m_disabled) out << id;
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
 	std::error_code error;
 	std::filesystem::create_directories(m_settingsFile.parent_path(), error);
 	std::ofstream file(m_settingsFile);
 	if (!file)
 		return false;
-	file << out.c_str() << "\n";
+	file << out.str() << "\n";
 	return static_cast<bool>(file);
 }
 

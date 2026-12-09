@@ -10,6 +10,7 @@
 
 #include "EditorLayer.h"
 #include "codeEditor/LanguageDefinitions.h"
+#include "core/Log.h"
 #include "external/imgui_text_edit.h"
 
 #include <app/Application.h>

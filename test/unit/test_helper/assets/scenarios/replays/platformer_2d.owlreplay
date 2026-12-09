@@ -3,9 +3,8 @@ scene: scenes/main.owl
 seed: 0
 tick_rate: 60
 max_ticks_per_frame: 8
-start_hash: 0xf0ed2acc68ff8b14
-start:
-  {}
+start_hash: 0xeeb1ada404e2d712
+start: {}
 durations:
   - [16666666, 99]
 events:
@@ -14,4 +13,4 @@ events:
   - {frame: 89, keys: [Space]}
   - {frame: 91, keys: []}
 checkpoints:
-  - [60, 0x4c4bed6d7ca1f93c]
+  - [60, 0x664c44050b02b138]

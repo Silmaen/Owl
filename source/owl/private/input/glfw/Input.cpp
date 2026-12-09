@@ -8,7 +8,6 @@
 #include "owlpch.h"
 
 #include "Input.h"
-#include "app/Application.h"
 #include "core/external/glfw3.h"
 #include "window/Window.h"
 
@@ -19,15 +18,6 @@
 namespace owl::input::glfw {
 
 namespace {
-
-auto getApplicationWindow() -> GLFWwindow* {
-	if (!app::Application::instanced())
-		return nullptr;
-	const auto& window = app::Application::get().getWindow();
-	if (window.getType() != window::Type::Glfw)
-		return nullptr;
-	return static_cast<GLFWwindow*>(window.getNativeWindow());
-}
 
 static_assert(g_GamepadButtonCount == GLFW_GAMEPAD_BUTTON_LAST + 1);
 static_assert(g_GamepadAxisCount == GLFW_GAMEPAD_AXIS_LAST + 1);
@@ -64,8 +54,10 @@ auto readJoystick(const int iJoystick) -> JoystickState {
 
 }// namespace
 
+Input::Input(void* iWindow) : mp_window{iWindow} {}
+
 auto Input::isKeyPressed_impl(const KeyCode iKeycode) -> bool {
-	auto* window = getApplicationWindow();
+	auto* window = static_cast<GLFWwindow*>(mp_window);
 	if (window == nullptr || iKeycode < key::Space || iKeycode > key::Menu)
 		return false;
 	const auto state = glfwGetKey(window, iKeycode);
@@ -73,14 +65,14 @@ auto Input::isKeyPressed_impl(const KeyCode iKeycode) -> bool {
 }
 
 auto Input::isMouseButtonPressed_impl(const MouseCode iMouseCode) -> bool {
-	auto* window = getApplicationWindow();
+	auto* window = static_cast<GLFWwindow*>(mp_window);
 	if (window == nullptr || iMouseCode > mouse::ButtonLast)
 		return false;
 	return glfwGetMouseButton(window, iMouseCode) == GLFW_PRESS;
 }
 
 auto Input::getMousePos_impl() -> math::vec2 {
-	auto* window = getApplicationWindow();
+	auto* window = static_cast<GLFWwindow*>(mp_window);
 	if (window == nullptr)
 		return {0.f, 0.f};
 	double xPos{0};
@@ -90,7 +82,7 @@ auto Input::getMousePos_impl() -> math::vec2 {
 }
 
 void Input::readDevices_impl(InputState& oState) {
-	auto* window = getApplicationWindow();
+	auto* window = static_cast<GLFWwindow*>(mp_window);
 	if (window == nullptr)
 		return;
 	for (int keyCode = key::Space; keyCode <= key::Menu; ++keyCode) {
@@ -109,20 +101,20 @@ void Input::readDevices_impl(InputState& oState) {
 }
 
 auto Input::getGamepadState_impl(const std::size_t iPad) -> GamepadState {
-	if (getApplicationWindow() == nullptr)
+	if (mp_window == nullptr)
 		return {};
 	return readGamepad(static_cast<int>(iPad));
 }
 
 auto Input::getGamepadName_impl(const std::size_t iPad) -> std::string {
-	if (getApplicationWindow() == nullptr)
+	if (mp_window == nullptr)
 		return {};
 	const char* name = glfwGetGamepadName(static_cast<int>(iPad));
 	return name != nullptr ? std::string{name} : std::string{};
 }
 
 auto Input::addGamepadMappings_impl(const std::string_view iMappings) -> bool {
-	if (getApplicationWindow() == nullptr) {
+	if (mp_window == nullptr) {
 		OWL_CORE_WARN("Input: No window, GLFW is not initialized, gamepad mappings ignored.")
 		return false;
 	}

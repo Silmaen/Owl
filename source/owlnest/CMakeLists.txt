@@ -26,7 +26,6 @@ add_library(${OWL_NEST_COMMANDS} STATIC ${SRCS_COMMANDS})
 set_target_properties(${OWL_NEST_COMMANDS} PROPERTIES FOLDER "App")
 target_include_directories(${OWL_NEST_COMMANDS} PUBLIC sources)
 target_link_libraries(${OWL_NEST_COMMANDS} PUBLIC ${ENGINE_NAME})
-owl_target_link_libraries(${OWL_NEST_COMMANDS} PUBLIC yaml-cpp REQUIRED ${THIRD_PARTY_RELEASE})
 
 # Android: the game runner only, as the shared library the native activity loads (android_main, app/EntryPoint.h).
 if (${PROJECT_PREFIX}_PLATFORM_ANDROID)
@@ -36,7 +35,6 @@ if (${PROJECT_PREFIX}_PLATFORM_ANDROID)
     target_include_directories(${GAME_RUNNER_NAME} PRIVATE sources)
     target_compile_definitions(${GAME_RUNNER_NAME} PRIVATE OWL_ASSETS_LOCATION="source/owlnest/assets")
     target_link_libraries(${GAME_RUNNER_NAME} PRIVATE ${ENGINE_NAME} ${OWL_NEST_COMMANDS})
-    owl_target_link_libraries(${GAME_RUNNER_NAME} PRIVATE yaml-cpp REQUIRED)
     # OwlGameRunnerApk: the APK of a game exported for Android by a host Owl Nest
     # (`OwlNest --export <project> <dir> --target android`), written next to the runner library.
     set(${PROJECT_PREFIX}_ANDROID_GAME_DIR "" CACHE PATH "Game folder exported for Android, packed by the APK target")
@@ -121,7 +119,6 @@ foreach (_owl_runner ${_owl_runners})
     set_target_properties(${_owl_runner} PROPERTIES FOLDER "App")
     target_import_so_files(${_owl_runner})
     owl_windows_application(${_owl_runner} "Owl Runner, the game player of Owl Engine")
-    owl_target_link_libraries(${_owl_runner} PRIVATE yaml-cpp REQUIRED)
 endforeach ()
 unset(_owl_runner)
 unset(_owl_runners)
@@ -186,10 +183,6 @@ owl_target_link_libraries(${OWL_NEST_CORE} PUBLIC md4c REQUIRED
 # target which forces full resolution.
 find_package(Threads REQUIRED)
 owl_target_link_libraries(${OWL_NEST_CORE} PUBLIC lunasvg REQUIRED)
-
-# yaml
-find_package(yaml-cpp REQUIRED)
-target_link_libraries(${OWL_NEST_CORE} PUBLIC yaml-cpp::yaml-cpp)
 
 # zstd (the SquashFS image of an AppImage)
 owl_target_link_libraries(${OWL_NEST_CORE} PUBLIC zstd REQUIRED MODULE_TARGET "zstd::libzstd_static")

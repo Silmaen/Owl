@@ -207,11 +207,11 @@ protected:
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "ui", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
-	void TearDown() override { renderer::Renderer::setRenderStack(renderer::RenderStack{}); }
+	void TearDown() override { app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{}); }
 
 	inline static shared<app::Application> s_app;
 };
@@ -240,7 +240,7 @@ TEST_F(HudPassTest, runtimeFrameDrawsTheHudOnceAndInputReusesIt) {
 	auto& layout = sc->getHudLayout();
 	EXPECT_EQ(layout.getComputeCount(), 1u);
 	EXPECT_TRUE(layout.isComputedFor({640u, 360u}));
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 2u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 2u);
 	ASSERT_EQ(layout.getNodes().size(), 2u);
 	// The button is drawn centred in the panel, at half scale (360 / 720).
 	const auto& button = layout.getNodes()[1];
@@ -257,7 +257,7 @@ TEST_F(HudPassTest, editorDrawsTheHudInPixels) {
 	const core::Timestep step;
 	sc->onUpdateEditor(step, camera);
 	EXPECT_EQ(sc->getHudLayout().getNodes().size(), 2u);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 2u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 2u);
 }
 
 TEST_F(HudPassTest, emptyHudDrawsNothing) {
@@ -279,12 +279,12 @@ TEST_F(HudPassTest, hudAssetIsDrawnAfterTheSceneCanvases) {
 	sc->setHudPath(path.string());
 	sc->onRenderRuntime();
 	// The scene's panel and button, then the HUD's panel.
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 3u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 3u);
 	const auto shared = sc->getHud();
 	ASSERT_TRUE(shared);
 	EXPECT_EQ(shared->getHudLayout().getNodes().size(), 1u);
 	sc->setHudPath(std::string{});
 	sc->onRenderRuntime();
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 2u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 2u);
 	std::filesystem::remove(path);
 }

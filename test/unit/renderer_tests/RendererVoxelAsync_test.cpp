@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <app/Application.h>
 #include <core/Log.h>
 #include <renderer/RendererVoxel.h>
@@ -58,17 +60,17 @@ protected:
 	}
 
 	void SetUp() override {
-		m_previousConfig = renderer::RendererVoxel::getMeshingConfig();
+		m_previousConfig = app::Application::get().getRenderer().getVoxel().getMeshingConfig(voxelCache());
 		// A generous time budget: the default 2 ms is one upload on a slow (emulated, Debug) agent; budget tests set theirs.
-		renderer::RendererVoxel::setMeshingConfig({.uploadBudgetMs = 1000.f});
+		app::Application::get().getRenderer().getVoxel().setMeshingConfig(voxelCache(), {.uploadBudgetMs = 1000.f});
 		voxelCache().clear();
-		m_start = renderer::RendererVoxel::getStatistics(voxelCache());
+		m_start = app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache());
 	}
 
 	void TearDown() override {
 		settle();
 		voxelCache().clear();
-		renderer::RendererVoxel::setMeshingConfig(m_previousConfig);
+		app::Application::get().getRenderer().getVoxel().setMeshingConfig(voxelCache(), m_previousConfig);
 	}
 
 	static auto makeWorld() -> scene::component::VoxelWorld {
@@ -84,6 +86,7 @@ protected:
 		tileset->tileHeight = 16;
 		tileset->tiles.resize(tileset->tileCount());
 		tileset->texture = renderer::gpu::Texture2D::create(
+				app::Application::get().getRenderer().getDevice(),
 				renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 		world.tileset = tileset;
 		return world;
@@ -95,20 +98,21 @@ protected:
 	}
 
 	static void frame(scene::component::VoxelWorld& ioWorld) {
-		renderer::RendererVoxel::beginPrepare(voxelCache());
-		renderer::RendererVoxel::prepareWorld(voxelCache(), ioWorld, k_Entity);
+		app::Application::get().getRenderer().getVoxel().beginPrepare(voxelCache());
+		app::Application::get().getRenderer().getVoxel().prepareWorld(voxelCache(), ioWorld, k_Entity);
 	}
 
 	static void settle() { app::Application::get().getTaskScheduler().waitEmptyQueue(); }
 
 	static auto stats() -> renderer::RendererVoxel::Statistics {
-		return renderer::RendererVoxel::getStatistics(voxelCache());
+		return app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache());
 	}
 
 	[[nodiscard]] auto discarded() const -> uint64_t { return stats().discardedMeshCount - m_start.discardedMeshCount; }
 
 	static auto isMeshed(scene::component::VoxelWorld& iWorld, const math::vec3i& iCoord) -> bool {
-		const auto revision = renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, iCoord);
+		const auto revision =
+				app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), k_Entity, iCoord);
 		return revision.has_value() && *revision == iWorld.world.getChunk(iCoord)->getRevision();
 	}
 
@@ -145,7 +149,11 @@ TEST_F(RendererVoxelAsyncTest, EditDuringMeshingDiscardsTheResult) {
 	settle();
 	frame(world);
 	EXPECT_EQ(discarded(), 1u);
-	EXPECT_FALSE(renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{0, 0, 0}).has_value());
+	EXPECT_FALSE(app::Application::get()
+						 .getRenderer()
+						 .getVoxel()
+						 .getMeshedRevision(voxelCache(), k_Entity, math::vec3i{0, 0, 0})
+						 .has_value());
 	EXPECT_EQ(stats().pendingJobCount, 1u);
 	settle();
 	frame(world);
@@ -159,16 +167,21 @@ TEST_F(RendererVoxelAsyncTest, OldMeshStaysDrawnUntilItsReplacementIsUploaded) {
 	frame(world);
 	settle();
 	frame(world);
-	const auto first = renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{0, 0, 0});
+	const auto first = app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), k_Entity,
+																						  math::vec3i{0, 0, 0});
 	ASSERT_TRUE(first.has_value());
 	world.world.setBlock(math::vec3i{9, 8, 8}, s_stone);
 	frame(world);
 	EXPECT_EQ(stats().cachedMeshCount, 1u);
-	EXPECT_EQ(renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{0, 0, 0}), first);
+	EXPECT_EQ(app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), k_Entity,
+																				 math::vec3i{0, 0, 0}),
+			  first);
 	settle();
 	frame(world);
 	EXPECT_TRUE(isMeshed(world, math::vec3i{0, 0, 0}));
-	EXPECT_NE(renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{0, 0, 0}), first);
+	EXPECT_NE(app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), k_Entity,
+																				 math::vec3i{0, 0, 0}),
+			  first);
 }
 
 TEST_F(RendererVoxelAsyncTest, UnloadDuringMeshingDiscardsTheResult) {
@@ -191,9 +204,10 @@ TEST_F(RendererVoxelAsyncTest, BorderEditRemeshesTheNeighborChunk) {
 	frame(world);
 	settle();
 	frame(world);
-	const auto ownBefore = renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{0, 0, 0});
-	const auto neighborBefore =
-			renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{1, 0, 0});
+	const auto ownBefore = app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), k_Entity,
+																							  math::vec3i{0, 0, 0});
+	const auto neighborBefore = app::Application::get().getRenderer().getVoxel().getMeshedRevision(
+			voxelCache(), k_Entity, math::vec3i{1, 0, 0});
 	ASSERT_TRUE(ownBefore.has_value());
 	ASSERT_TRUE(neighborBefore.has_value());
 	world.world.setBlock(math::vec3i{15, 8, 8}, data::voxel::g_AirBlock);
@@ -205,11 +219,14 @@ TEST_F(RendererVoxelAsyncTest, BorderEditRemeshesTheNeighborChunk) {
 	frame(world);
 	EXPECT_TRUE(isMeshed(world, math::vec3i{0, 0, 0}));
 	EXPECT_TRUE(isMeshed(world, math::vec3i{1, 0, 0}));
-	EXPECT_NE(renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{1, 0, 0}), neighborBefore);
+	EXPECT_NE(app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), k_Entity,
+																				 math::vec3i{1, 0, 0}),
+			  neighborBefore);
 }
 
 TEST_F(RendererVoxelAsyncTest, UploadCountBudgetIsRespected) {
-	renderer::RendererVoxel::setMeshingConfig({.maxUploadsPerFrame = 2, .uploadBudgetMs = 1000.f});
+	app::Application::get().getRenderer().getVoxel().setMeshingConfig(
+			voxelCache(), {.maxUploadsPerFrame = 2, .uploadBudgetMs = 1000.f});
 	auto world = makeWorld();
 	addSeparateChunks(world, 6);
 	frame(world);
@@ -223,7 +240,8 @@ TEST_F(RendererVoxelAsyncTest, UploadCountBudgetIsRespected) {
 }
 
 TEST_F(RendererVoxelAsyncTest, UploadTimeBudgetStillLetsOneUploadThrough) {
-	renderer::RendererVoxel::setMeshingConfig({.maxUploadsPerFrame = 100, .uploadBudgetMs = 0.f});
+	app::Application::get().getRenderer().getVoxel().setMeshingConfig(
+			voxelCache(), {.maxUploadsPerFrame = 100, .uploadBudgetMs = 0.f});
 	auto world = makeWorld();
 	addSeparateChunks(world, 3);
 	frame(world);
@@ -236,7 +254,7 @@ TEST_F(RendererVoxelAsyncTest, UploadTimeBudgetStillLetsOneUploadThrough) {
 }
 
 TEST_F(RendererVoxelAsyncTest, JobsInFlightAreBounded) {
-	renderer::RendererVoxel::setMeshingConfig({.maxJobsInFlight = 2});
+	app::Application::get().getRenderer().getVoxel().setMeshingConfig(voxelCache(), {.maxJobsInFlight = 2});
 	auto world = makeWorld();
 	addSeparateChunks(world, 5);
 	frame(world);
@@ -272,7 +290,7 @@ TEST_F(RendererVoxelAsyncTest, EmptiedChunkDropsItsMeshWithoutAJob) {
 }
 
 TEST_F(RendererVoxelAsyncTest, NearestChunksAreMeshedFirst) {
-	renderer::RendererVoxel::setMeshingConfig({.maxJobsInFlight = 1});
+	app::Application::get().getRenderer().getVoxel().setMeshingConfig(voxelCache(), {.maxJobsInFlight = 1});
 	auto world = makeWorld();
 	world.world.setBlock(math::vec3i{8 + 32 * 4, 8, 8}, s_stone);
 	world.world.setBlock(math::vec3i{8, 8, 8}, s_stone);
@@ -280,5 +298,9 @@ TEST_F(RendererVoxelAsyncTest, NearestChunksAreMeshedFirst) {
 	settle();
 	frame(world);
 	EXPECT_TRUE(isMeshed(world, math::vec3i{0, 0, 0}));
-	EXPECT_FALSE(renderer::RendererVoxel::getMeshedRevision(voxelCache(), k_Entity, math::vec3i{8, 0, 0}).has_value());
+	EXPECT_FALSE(app::Application::get()
+						 .getRenderer()
+						 .getVoxel()
+						 .getMeshedRevision(voxelCache(), k_Entity, math::vec3i{8, 0, 0})
+						 .has_value());
 }

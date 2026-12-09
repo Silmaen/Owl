@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "NullRenderer.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -482,7 +483,7 @@ TEST_F(TilemapTerrain, TilesetSlopeTablesRoundTrip) {
 	const auto text = tileset.serializeToString("iso");
 	EXPECT_NE(text.find("slopes:"), std::string::npos);
 	Tileset loaded;
-	ASSERT_TRUE(loaded.deserializeFromString(text));
+	ASSERT_TRUE(loaded.deserializeFromString(test::nullRenderer(), text));
 	EXPECT_EQ(loaded.slopeSets, tileset.slopeSets);
 	const Tileset without;
 	EXPECT_EQ(without.serializeToString("iso").find("slopes:"), std::string::npos);

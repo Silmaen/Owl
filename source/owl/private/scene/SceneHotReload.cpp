@@ -159,12 +159,12 @@ auto Scene::onAssetFileChanged(const std::filesystem::path& iFile) -> bool {
 	const bool isScript = extension == ".lua" || extension == script::visual::g_VisualScriptExtension;
 	bool used = false;
 	if (extension == Tileset::fileExtension())
-		used = dropTilesets(registry, iFile);
+		used = dropTilesets(m_registry, iFile);
 	else if (extension == ".owltilemap")
-		used = dropTilemaps(registry, iFile);
+		used = dropTilemaps(m_registry, iFile);
 	else if (isScript) {
 		used = reloadSceneScript(*this, m_sceneScript, iFile);
-		used = reloadEntityScripts(*this, registry, iFile) || used;
+		used = reloadEntityScripts(*this, m_registry, iFile) || used;
 	}
 	if (used && !isScript)
 		invalidateTilemapAssets();

@@ -11,7 +11,9 @@
 #include <core/YamlNode.h>
 #include <scene/Entity.h>
 #include <scene/PrefabSerializer.h>
+#include <scene/SaveManager.h>
 #include <scene/SceneSerializer.h>
+#include <scene/WorldHash.h>
 #include <scene/component/components.h>
 
 #include <cstdint>
@@ -96,6 +98,12 @@ void runPrefab(Runner& ioRunner) {
 		const auto path = dir / std::format("prefab{}.owlprefab", size);
 		if (!scene::PrefabSerializer::serialize(root, *source, path, std::format("prefab{}", size)))
 			continue;
+		// A merge of the prefab into one of its instances (every mapped entity re-applied, overrides kept).
+		const auto host = mkShared<scene::Scene>();
+		const auto instance = scene::PrefabSerializer::instantiate(path, host, "bench.owlprefab");
+		ioRunner.measure(std::format("prefab/apply/{}_entities", size), size, [&]() -> void {
+			doNotOptimize(scene::PrefabSerializer::applyToInstance(path, instance, *host));
+		});
 		for (const uint32_t sceneSize: {0U, 10000U}) {
 			shared<scene::Scene> target;
 			ioRunner.measureWithSetup(
@@ -111,12 +119,36 @@ void runPrefab(Runner& ioRunner) {
 	std::filesystem::remove_all(dir);
 }
 
+void runSave(Runner& ioRunner) {
+	if (!ioRunner.wants("serialize/save"))
+		return;
+	scene::SaveManager::setGameName("owl_bench");
+	for (const uint32_t count: {1000U, 10000U}) {
+		const auto scn = makeSpriteScene(count, Shape::Forest);
+		ioRunner.measure(std::format("serialize/save/{}", count), count,
+						 [&]() -> void { doNotOptimize(scene::SaveManager::save(0, scn, "bench.owl")); });
+	}
+	scene::SaveManager::deleteSave(0);
+}
+
+void runWorldHash(Runner& ioRunner) {
+	if (!ioRunner.wants("serialize/world_hash"))
+		return;
+	for (const uint32_t count: {100U, 1000U}) {
+		const auto scn = makeSpriteScene(count, Shape::Flat);
+		ioRunner.measure(std::format("serialize/world_hash/{}", count), count,
+						 [&]() -> void { doNotOptimize(scene::computeWorldHash(*scn)); });
+	}
+}
+
 }// namespace
 
 void runSerializeBenches(Runner& ioRunner) {
 	runSceneRoundTrip(ioRunner);
 	runEntitySnapshot(ioRunner);
 	runPrefab(ioRunner);
+	runSave(ioRunner);
+	runWorldHash(ioRunner);
 }
 
 }// namespace owl::bench

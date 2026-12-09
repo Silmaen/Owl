@@ -57,7 +57,7 @@ void SceneTrigger::onTriggered(const Entity& ioPlayer, const Entity& iTriggerEnt
 				// Load custom victory scene.
 				scene->teleportRequest = {.pending = true, .levelName = levelName, .targetName = {}};
 			} else {
-				scene->status = Scene::Status::Victory;
+				scene->endPlay({.name = "victory", .message = "Victory!"});
 			}
 			break;
 		case TriggerType::Death:
@@ -68,7 +68,7 @@ void SceneTrigger::onTriggered(const Entity& ioPlayer, const Entity& iTriggerEnt
 				// Load custom game over scene.
 				scene->teleportRequest = {.pending = true, .levelName = levelName, .targetName = {}};
 			} else {
-				scene->status = Scene::Status::Death;
+				scene->endPlay({.name = "death", .message = "You loose!"});
 			}
 			break;
 		case TriggerType::Target:
@@ -101,8 +101,7 @@ void SceneTrigger::onTriggered(const Entity& ioPlayer, const Entity& iTriggerEnt
 				const auto playerRotation = ioPlayer.getComponent<component::Transform>().transform.rotation().z();
 				if (levelName.empty()) {
 					// Same-level teleport: find target entity by name.
-					for (const auto view = scene->registry.view<component::Tag, component::Transform>();
-						 const auto ent: view) {
+					for (const auto view = scene->view<component::Tag, component::Transform>(); const auto ent: view) {
 						if (view.get<component::Tag>(ent).tag == targetName) {
 							const auto& targetTransform = view.get<component::Transform>(ent).transform;
 							const float targetRotation = targetTransform.rotation().z();

@@ -13,6 +13,7 @@
 #include "Project.h"
 #include "RunnerStore.h"
 #include "SettingsImport.h"
+#include "core/Log.h"
 #include "packaging/GameArchive.h"
 #include <app/EntryPoint.h>
 #include <core/Core.h>

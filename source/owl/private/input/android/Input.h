@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "input/Input.h"
+#include "input/InputDevice.h"
 #include "input/InputFrame.h"
 
 #include <cstddef>
@@ -32,7 +32,7 @@ namespace owl::input::android {
  *  Input of the Android native activity: the window feeds the touch screen (as the left mouse button and the cursor
  *  of the first finger) and the keys into a shared state, read here.
  */
-class OWL_API Input final : public input::Input {
+class OWL_API Input final : public InputDevice {
 public:
 	Input(const Input&) = delete;
 

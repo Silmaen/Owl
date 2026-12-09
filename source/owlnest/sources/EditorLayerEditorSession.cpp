@@ -6,9 +6,11 @@
  * All modification must get authorization from the author.
  */
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <imgui.h>
 
@@ -134,11 +136,11 @@ void EditorLayer::updateActiveDocument(SceneDocument& ioDocument, const core::Ti
 						 ioDocument.state() == SceneDocument::State::Play;
 	if (bounded)
 		m_playDriver.beginFrame();
-	const auto drawsBefore = renderer::gpu::RenderCommand::getRenderCounters().drawCalls;
+	const auto drawsBefore = appRenderer().getDevice().getRenderCounters().drawCalls;
 	const auto start = std::chrono::steady_clock::now();
 	ioDocument.onUpdate(bounded ? m_playDriver.getTimestep() : iTimeStep);
 	const double frameMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-	const uint64_t draws = renderer::gpu::RenderCommand::getRenderCounters().drawCalls - drawsBefore;
+	const uint64_t draws = appRenderer().getDevice().getRenderCounters().drawCalls - drawsBefore;
 	m_sessionStatistics.addFrame(frameMs, draws);
 	if (!bounded)
 		return;

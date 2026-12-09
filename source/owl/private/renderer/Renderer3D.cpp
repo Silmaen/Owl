@@ -18,7 +18,8 @@
 
 #include "renderer/Renderer.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/Shader.h"
 #include "renderer/gpu/StorageBuffer.h"
@@ -41,7 +42,7 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_renderer3d {
 constexpr const char* k_RendererKey = "Renderer3D";
 constexpr const char* k_ShaderFolder = "renderer3D";
 // Largest 2D slot count (Vulkan): the fixed slots, then the spot shadow maps of the largest budget.
@@ -51,7 +52,7 @@ constexpr uint32_t k_MaxCubeSlots = 2 * g_vulkanLocalShadowBudget.point;
 constexpr uint32_t k_CubeBinding = 7;
 
 // Identifier of this renderer's descriptor block, resolved once.
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(k_RendererKey);
 	return sId;
 }
@@ -156,6 +157,10 @@ constexpr uint32_t g_instanceBinding = 5;
 constexpr uint32_t g_visibleBinding = 6;
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	Renderer3D* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	// Variants of the mesh shaders a material graph compiles to, by name; null when the variant does not compile.
 	std::unordered_map<std::string, shared<gpu::Shader>> materialShaders;
 	shared<gpu::UniformBuffer> sceneUniformBuffer;
@@ -203,19 +208,18 @@ struct InternalData {
 	bool shadowPass = false;
 };
 
-shared<InternalData> g_Data;
 
-void setIrradiance(const SphericalHarmonics& iHarmonics) {
+static void setIrradiance(InternalData& ioData, const SphericalHarmonics& iHarmonics) {
 	const auto coefficients = iHarmonics.toShaderCoefficients();
 	for (size_t index = 0; index < coefficients.size(); ++index) {
 		const auto& c = coefficients[index];
-		g_Data->lighting.irradiance[index] = math::vec4{c.x(), c.y(), c.z(), 0.f};
+		ioData.lighting.irradiance[index] = math::vec4{c.x(), c.y(), c.z(), 0.f};
 	}
 }
 
 // Every physical light value pre-exposed: lights, sun, environment or constant sky, and the exposure of the emissive.
-void refreshLighting() {
-	auto& data = *g_Data;
+static void refreshLighting(InternalData& ioData) {
+	auto& data = ioData;
 	const float exposure = data.exposure;
 	const auto& environment = data.environment;
 	data.lighting.environment = math::vec4{0.f, std::cos(environment.rotation), std::sin(environment.rotation),
@@ -227,12 +231,12 @@ void refreshLighting() {
 	data.lighting.skyBodies = math::vec4{bodies.sunRadiance * bodyScale, bodies.moonRadiance * bodyScale,
 										 environment.levelCount > 0 ? bodies.starRadiance * bodyScale : 0.f, 0.f};
 	if (environment.levelCount > 0) {
-		setIrradiance(environment.irradiance);
+		setIrradiance(ioData, environment.irradiance);
 		data.lighting.environment.x() = std::max(environment.intensity, 0.f) * exposure;
 	} else {
 		const math::vec3 sky =
 				environment.ambient ? *environment.ambient * std::max(environment.intensity, 0.f) : data.layerAmbient;
-		setIrradiance(SphericalHarmonics::constant(sky));
+		setIrradiance(ioData, SphericalHarmonics::constant(sky));
 		data.lighting.environment.x() = exposure;
 	}
 	data.lighting.counts[3] = static_cast<int32_t>(data.probes.size());
@@ -256,9 +260,10 @@ void refreshLighting() {
 }
 
 // Slots: 0 white, 1-6 maps, 7-12 environment, 13 DFG, 14-15 area, 16-19 cascades, spot shadows; cubes: point shadows.
-void bindMeshTextures(const std::span<const shared<gpu::Texture2D>> iTextures, const Material* iMaterial) {
-	auto& slots = g_Data->textureSlots;
-	std::ranges::fill(slots, g_Data->whiteTexture);
+static void bindMeshTextures(InternalData& ioData, const std::span<const shared<gpu::Texture2D>> iTextures,
+							 const Material* iMaterial) {
+	auto& slots = ioData.textureSlots;
+	std::ranges::fill(slots, ioData.whiteTexture);
 	if (iMaterial != nullptr) {
 		for (size_t index = 0; index < g_materialMapCount; ++index) {
 			if (const auto& texture = iMaterial->getTexture(static_cast<MaterialMap>(index)); texture)
@@ -271,43 +276,43 @@ void bindMeshTextures(const std::span<const shared<gpu::Texture2D>> iTextures, c
 				slots[count++] = texture;
 		}
 	}
-	if (g_Data->shadowPass) {
-		gpu::RenderCommand::bindTextures(std::span{slots}.first(g_materialSlotEnd),
-										 std::span<const shared<gpu::TextureCube>>{});
+	if (ioData.shadowPass) {
+		ioData.device->bindTextures(std::span{slots}.first(g_materialSlotEnd),
+									std::span<const shared<gpu::TextureCube>>{});
 		return;
 	}
-	if (g_Data->dfgTexture)
-		slots[g_dfgSlot] = g_Data->dfgTexture;
-	if (g_Data->ltcTexture)
-		slots[g_ltcSlot] = g_Data->ltcTexture;
-	if (g_Data->clippedSphereTexture)
-		slots[g_clippedSphereSlot] = g_Data->clippedSphereTexture;
-	for (uint32_t level = 0; level < g_Data->environment.levelCount; ++level) {
-		if (const auto& texture = g_Data->environment.levels[level]; texture)
+	if (ioData.dfgTexture)
+		slots[g_dfgSlot] = ioData.dfgTexture;
+	if (ioData.ltcTexture)
+		slots[g_ltcSlot] = ioData.ltcTexture;
+	if (ioData.clippedSphereTexture)
+		slots[g_clippedSphereSlot] = ioData.clippedSphereTexture;
+	for (uint32_t level = 0; level < ioData.environment.levelCount; ++level) {
+		if (const auto& texture = ioData.environment.levels[level]; texture)
 			slots[g_environmentSlot + level] = texture;
 	}
-	for (size_t index = 0; index < g_Data->shadowMaps.size(); ++index) {
-		if (const auto& map = g_Data->shadowMaps[index]; map)
+	for (size_t index = 0; index < ioData.shadowMaps.size(); ++index) {
+		if (const auto& map = ioData.shadowMaps[index]; map)
 			slots[Renderer3D::g_shadowMapSlot + index] = map;
 	}
-	auto& cubes = g_Data->cubeSlots;
+	auto& cubes = ioData.cubeSlots;
 	std::ranges::fill(cubes, nullptr);
-	const auto& local = g_Data->localShadows;
+	const auto& local = ioData.localShadows;
 	for (size_t index = 0; index < local.spots.size(); ++index)
 		slots[Renderer3D::g_spotShadowSlot + index] = local.spots[index].map;
 	for (size_t index = 0; index < local.points.size(); ++index) cubes[index] = local.points[index].cube;
-	const uint32_t probeSlot = g_Data->cubeSlotCount / 2;
-	for (size_t index = 0; index < g_Data->probes.size(); ++index)
-		cubes[probeSlot + index] = g_Data->probes[index].cube;
-	gpu::RenderCommand::bindTextures(std::span{slots}.first(g_Data->textureSlotCount),
-									 std::span{cubes}.first(g_Data->cubeSlotCount));
+	const uint32_t probeSlot = ioData.cubeSlotCount / 2;
+	for (size_t index = 0; index < ioData.probes.size(); ++index) cubes[probeSlot + index] = ioData.probes[index].cube;
+	ioData.device->bindTextures(std::span{slots}.first(ioData.textureSlotCount),
+								std::span{cubes}.first(ioData.cubeSlotCount));
 }
 
-void setMaterial(const Material* iMaterial, const bool iHasBaseTexture, const bool iBlended) {
+static void setMaterial(InternalData& ioData, const Material* iMaterial, const bool iHasBaseTexture,
+						const bool iBlended) {
 	static const Material s_default;
 	const Material& material = iMaterial != nullptr ? *iMaterial : s_default;
 	const auto& p = material.getParameters();
-	auto& ubo = g_Data->material;
+	auto& ubo = ioData.material;
 	ubo.baseColor = p.baseColor;
 	ubo.emissive = math::vec4{p.emissive.x(), p.emissive.y(), p.emissive.z(), p.alphaCutoff};
 	ubo.factors = math::vec4{p.metallic, p.roughness, p.normalScale, p.occlusionStrength};
@@ -329,14 +334,14 @@ void setMaterial(const Material* iMaterial, const bool iHasBaseTexture, const bo
 	ubo.channels = {static_cast<int32_t>(p.metallicChannel), static_cast<int32_t>(p.roughnessChannel),
 					static_cast<int32_t>(p.occlusionChannel), static_cast<int32_t>(p.normalConvention)};
 	ubo.graph = material.getGraphUniforms();
-	g_Data->materialUniformBuffer->setData(&ubo, sizeof(MaterialUbo), 0);
+	ioData.materialUniformBuffer->setData(&ubo, sizeof(MaterialUbo), 0);
 }
 
-auto buildMaterialShader([[maybe_unused]] const std::string& iName, [[maybe_unused]] const std::string& iBaseShader,
-						 [[maybe_unused]] const MaterialProgram& iProgram) -> shared<gpu::Shader> {
+static auto buildMaterialShader(InternalData& ioData, [[maybe_unused]] const std::string& iName,
+								[[maybe_unused]] const std::string& iBaseShader,
+								[[maybe_unused]] const MaterialProgram& iProgram) -> shared<gpu::Shader> {
 #if OWL_WITH_RENDER
-	const auto file =
-			Renderer::getTextureLibrary().find(std::format("shaders/{}/{}.slang", k_ShaderFolder, iBaseShader));
+	const auto file = Renderer::TextureLibrary::find(std::format("shaders/{}/{}.slang", k_ShaderFolder, iBaseShader));
 	if (!file.has_value()) {
 		OWL_CORE_WARN("Renderer3D: Shader '{}' not found for a material graph.", iBaseShader)
 		return nullptr;
@@ -344,7 +349,7 @@ auto buildMaterialShader([[maybe_unused]] const std::string& iName, [[maybe_unus
 	const auto source = insertMaterialProgram(utils::readShaderSource(*file), iProgram);
 	if (!source.has_value())
 		return nullptr;
-	const auto api = gpu::RenderCommand::getApi();
+	const auto api = ioData.device->getApi();
 	// WebGPU reads the WGSL of the variant that the export baked.
 	if (api != gpu::RenderAPI::Type::Null && api != gpu::RenderAPI::Type::WebGpu &&
 		!utils::loadOrCompileSpirv(*source, iName, k_ShaderFolder,
@@ -357,22 +362,23 @@ auto buildMaterialShader([[maybe_unused]] const std::string& iName, [[maybe_unus
 		return nullptr;
 	}
 	OWL_CORE_DEBUG("Renderer3D: Material graph shader '{}' built.", iName)
-	return gpu::Shader::createFromSource(iName, k_ShaderFolder, *source);
+	return gpu::Shader::createFromSource(*ioData.device, iName, k_ShaderFolder, *source);
 #else
 	return nullptr;
 #endif
 }
 
 // The variant of a mesh shader drawing a graph material, null for a parameter material or another shader.
-auto getMaterialShader(const Material* iMaterial, const std::string& iBaseShader) -> shared<gpu::Shader> {
+static auto getMaterialShader(InternalData& ioData, const Material* iMaterial, const std::string& iBaseShader)
+		-> shared<gpu::Shader> {
 	if (iMaterial == nullptr || !iMaterial->getProgram() ||
 		std::ranges::find(g_materialGraphShaders, iBaseShader) == g_materialGraphShaders.end())
 		return nullptr;
 	const auto& program = *iMaterial->getProgram();
 	const auto name = getMaterialShaderName(iBaseShader, program);
-	if (const auto found = g_Data->materialShaders.find(name); found != g_Data->materialShaders.end())
+	if (const auto found = ioData.materialShaders.find(name); found != ioData.materialShaders.end())
 		return found->second;
-	return g_Data->materialShaders[name] = buildMaterialShader(name, iBaseShader, program);
+	return ioData.materialShaders[name] = buildMaterialShader(ioData, name, iBaseShader, program);
 }
 
 // Draws a mesh with the shader variant of its material for the length of a scope.
@@ -383,8 +389,9 @@ public:
 	auto operator=(const ScopedMaterialShader&) -> ScopedMaterialShader& = delete;
 	auto operator=(ScopedMaterialShader&&) -> ScopedMaterialShader& = delete;
 
-	ScopedMaterialShader(const Renderer3D::MeshHandle& iMesh, const Material* iMaterial) : m_mesh{iMesh} {
-		if (const auto shader = getMaterialShader(iMaterial, iMesh->getShaderName()); shader) {
+	ScopedMaterialShader(InternalData& ioData, const Renderer3D::MeshHandle& iMesh, const Material* iMaterial)
+		: m_mesh{iMesh} {
+		if (const auto shader = getMaterialShader(ioData, iMaterial, iMesh->getShaderName()); shader) {
 			m_mesh->setShaderVariant(shader);
 			m_active = true;
 		}
@@ -400,38 +407,47 @@ private:
 	bool m_active = false;
 };
 
-void setDrawParams(const math::mat4& iModel, const MeshDrawParams& iParams, const bool iHasBaseTexture,
-				   const int32_t iVisibleBase = -1) {
-	g_Data->scene.ids[3] = iVisibleBase;
-	g_Data->scene.model = iModel;
-	g_Data->scene.tint = iParams.tint;
-	g_Data->scene.ids[0] = iParams.entityId;
-	g_Data->scene.ids[2] = g_Data->shadowPass ? 1 : 0;
-	g_Data->scene.flags[0] = iParams.flatDepth ? 1 : 0;
-	g_Data->lightBuffer->bind();
-	g_Data->scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
-	g_Data->sceneUniformBuffer->setData(&g_Data->scene, sizeof(SceneUbo), 0);
-	setMaterial(iParams.material, iHasBaseTexture, iParams.blended);
+static void setDrawParams(InternalData& ioData, const math::mat4& iModel, const MeshDrawParams& iParams,
+						  const bool iHasBaseTexture, const int32_t iVisibleBase = -1) {
+	ioData.scene.ids[3] = iVisibleBase;
+	ioData.scene.model = iModel;
+	ioData.scene.tint = iParams.tint;
+	ioData.scene.ids[0] = iParams.entityId;
+	ioData.scene.ids[2] = ioData.shadowPass ? 1 : 0;
+	ioData.scene.flags[0] = iParams.flatDepth ? 1 : 0;
+	ioData.lightBuffer->bind();
+	ioData.scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
+	ioData.sceneUniformBuffer->setData(&ioData.scene, sizeof(SceneUbo), 0);
+	setMaterial(ioData, iParams.material, iHasBaseTexture, iParams.blended);
 }
-}// namespace
+}// namespace detail_renderer3d
 
 static_assert(sizeof(Mesh3DVertex) == 56, "Mesh3DVertex must stay tightly packed for direct VBO upload.");
 static_assert(sizeof(SkinnedMesh3DVertex) == 88, "SkinnedMesh3DVertex must match the skinned3d vertex input.");
 static_assert(sizeof(MeshInstance) == 96, "MeshInstance must match the std430 layout of MeshInstance in mesh3d.");
 
+struct Renderer3D::Data : InternalData {};
+
+Renderer3D::Renderer3D(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+Renderer3D::~Renderer3D() = default;
+
 void Renderer3D::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_Data) {
+	if (mp_data) {
 		OWL_CORE_WARN("Renderer3D: Already initiated.")
-		g_Data.reset();
+		mp_data.reset();
 	}
-	g_Data = mkShared<InternalData>();
-	const auto budget = getLocalShadowBudget();
-	g_Data->textureSlotCount = g_spotShadowSlot + budget.spot;
-	g_Data->cubeSlotCount = 2 * budget.point;
-	g_Data->lightShadowEntries.fill(-1.f);
-	refreshLighting();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
+	const auto budget = getLocalShadowBudget(m_renderer.getDevice());
+	mp_data->textureSlotCount = g_spotShadowSlot + budget.spot;
+	mp_data->cubeSlotCount = 2 * budget.point;
+	mp_data->lightShadowEntries.fill(-1.f);
+	refreshLighting(*mp_data);
 
 	const std::array<gpu::BindingDecl, 8> bindings{
 			gpu::BindingDecl{.binding = 0,
@@ -440,7 +456,7 @@ void Renderer3D::init() {
 							 .stages = gpu::ShaderStage::VertexFragment},
 			gpu::BindingDecl{.binding = 1,
 							 .type = gpu::BindingType::CombinedImageSampler,
-							 .count = g_Data->textureSlotCount,
+							 .count = mp_data->textureSlotCount,
 							 .stages = gpu::ShaderStage::Fragment},
 			gpu::BindingDecl{.binding = 2,
 							 .type = gpu::BindingType::StorageBuffer,
@@ -464,31 +480,35 @@ void Renderer3D::init() {
 							 .stages = gpu::ShaderStage::Vertex},
 			gpu::BindingDecl{.binding = k_CubeBinding,
 							 .type = gpu::BindingType::CombinedImageSamplerCube,
-							 .count = g_Data->cubeSlotCount,
+							 .count = mp_data->cubeSlotCount,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare(k_RendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), k_RendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	g_Data->whiteTexture =
-			gpu::Texture2D::create(gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
+	mp_data->whiteTexture = gpu::Texture2D::create(
+			m_renderer.getDevice(), gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
 	uint32_t whiteData = 0xffffffff;
-	g_Data->whiteTexture->setData(&whiteData, sizeof(uint32_t));
+	mp_data->whiteTexture->setData(&whiteData, sizeof(uint32_t));
 
-	g_Data->sceneUniformBuffer = gpu::UniformBuffer::create(sizeof(SceneUbo), 0, k_RendererKey);
-	g_Data->sceneUniformBuffer->bind();
-	g_Data->lightingUniformBuffer = gpu::UniformBuffer::create(sizeof(LightingUbo), 3, k_RendererKey);
-	g_Data->lightingUniformBuffer->bind();
-	g_Data->materialUniformBuffer = gpu::UniformBuffer::create(sizeof(MaterialUbo), 4, k_RendererKey);
-	g_Data->materialUniformBuffer->bind();
+	mp_data->sceneUniformBuffer =
+			gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(SceneUbo), 0, k_RendererKey);
+	mp_data->sceneUniformBuffer->bind();
+	mp_data->lightingUniformBuffer =
+			gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(LightingUbo), 3, k_RendererKey);
+	mp_data->lightingUniformBuffer->bind();
+	mp_data->materialUniformBuffer =
+			gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(MaterialUbo), 4, k_RendererKey);
+	mp_data->materialUniformBuffer->bind();
 	{
 		const auto table = computeDfgTable(g_dfgSize, 128);
 		std::vector<float> pixels;
 		pixels.reserve(table.size() * 4);
 		for (const auto& value: table) pixels.insert(pixels.end(), {value.x(), value.y(), value.z(), 1.f});
-		g_Data->dfgTexture = gpu::Texture2D::create(
+		mp_data->dfgTexture = gpu::Texture2D::create(
+				m_renderer.getDevice(),
 				gpu::Texture2D::Specification{.size = {g_dfgSize, g_dfgSize}, .format = gpu::ImageFormat::Rgba32F});
-		g_Data->dfgTexture->setData(pixels.data(), static_cast<uint32_t>(pixels.size() * sizeof(float)));
+		mp_data->dfgTexture->setData(pixels.data(), static_cast<uint32_t>(pixels.size() * sizeof(float)));
 	}
 	{
 		const auto ltc = getLtcTable();
@@ -497,68 +517,69 @@ void Renderer3D::init() {
 		for (const auto& texel: ltc) pixels.insert(pixels.end(), {texel.x(), texel.y(), texel.z(), texel.w()});
 		const gpu::Texture2D::Specification spec{.size = {g_ltcTableSize, g_ltcTableSize},
 												 .format = gpu::ImageFormat::Rgba32F};
-		g_Data->ltcTexture = gpu::Texture2D::create(spec);
-		g_Data->ltcTexture->setData(pixels.data(), static_cast<uint32_t>(pixels.size() * sizeof(float)));
+		mp_data->ltcTexture = gpu::Texture2D::create(m_renderer.getDevice(), spec);
+		mp_data->ltcTexture->setData(pixels.data(), static_cast<uint32_t>(pixels.size() * sizeof(float)));
 		pixels.clear();
 		for (const float value: computeClippedSphereTable(g_ltcTableSize))
 			pixels.insert(pixels.end(), {value, 0.f, 0.f, 1.f});
-		g_Data->clippedSphereTexture = gpu::Texture2D::create(spec);
-		g_Data->clippedSphereTexture->setData(pixels.data(), static_cast<uint32_t>(pixels.size() * sizeof(float)));
+		mp_data->clippedSphereTexture = gpu::Texture2D::create(m_renderer.getDevice(), spec);
+		mp_data->clippedSphereTexture->setData(pixels.data(), static_cast<uint32_t>(pixels.size() * sizeof(float)));
 	}
-	setIrradiance(SphericalHarmonics::constant(
-			{g_Data->scene.ambient.x(), g_Data->scene.ambient.y(), g_Data->scene.ambient.z()}));
+	setIrradiance(*mp_data, SphericalHarmonics::constant({mp_data->scene.ambient.x(), mp_data->scene.ambient.y(),
+														  mp_data->scene.ambient.z()}));
 	{
 		std::vector<uint32_t> quad{0, 1, 2, 2, 3, 0};
-		g_Data->skyMesh = gpu::DrawData::create();
-		g_Data->skyMesh->init({{"i_Position", gpu::ShaderDataType::Float3}}, k_ShaderFolder, quad, "sky",
-							  {.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
+		mp_data->skyMesh = gpu::DrawData::create(m_renderer.getDevice());
+		mp_data->skyMesh->init({{"i_Position", gpu::ShaderDataType::Float3}}, k_ShaderFolder, quad, "sky",
+							   {.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
 		constexpr std::array<float, 12> corners{-1.f, -1.f, 0.f, 1.f, -1.f, 0.f, 1.f, 1.f, 0.f, -1.f, 1.f, 0.f};
-		g_Data->skyMesh->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+		mp_data->skyMesh->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
 	}
-	g_Data->lightBuffer = gpu::StorageBuffer::create(g_maxLights * sizeof(GpuLight), 2, k_RendererKey);
-	g_Data->lightBuffer->setData(g_Data->lights.data(), static_cast<uint32_t>(sizeof(GpuLight)), 0);
+	mp_data->lightBuffer =
+			gpu::StorageBuffer::create(m_renderer.getDevice(), g_maxLights * sizeof(GpuLight), 2, k_RendererKey);
+	mp_data->lightBuffer->setData(mp_data->lights.data(), static_cast<uint32_t>(sizeof(GpuLight)), 0);
 }
 
 void Renderer3D::shutdown() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_Data) {
+	if (!mp_data) {
 		OWL_CORE_WARN("Renderer3D: Already shut down.")
 		return;
 	}
-	g_Data->sceneUniformBuffer.reset();
-	g_Data->lightingUniformBuffer.reset();
-	g_Data->materialUniformBuffer.reset();
-	g_Data->dfgTexture.reset();
-	g_Data->ltcTexture.reset();
-	g_Data->clippedSphereTexture.reset();
-	g_Data->skyMesh.reset();
-	g_Data->environment = {};
-	g_Data->lightBuffer.reset();
-	g_Data->shadowMaps = {};
-	g_Data->localShadows = {};
-	g_Data->textureSlots = {};
-	g_Data->cubeSlots = {};
-	g_Data->probes.clear();
-	g_Data->whiteTexture.reset();
-	g_Data.reset();
+	mp_data->sceneUniformBuffer.reset();
+	mp_data->lightingUniformBuffer.reset();
+	mp_data->materialUniformBuffer.reset();
+	mp_data->dfgTexture.reset();
+	mp_data->ltcTexture.reset();
+	mp_data->clippedSphereTexture.reset();
+	mp_data->skyMesh.reset();
+	mp_data->environment = {};
+	mp_data->lightBuffer.reset();
+	mp_data->shadowMaps = {};
+	mp_data->localShadows = {};
+	mp_data->textureSlots = {};
+	mp_data->cubeSlots = {};
+	mp_data->probes.clear();
+	mp_data->whiteTexture.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(k_RendererKey);
 }
 
-auto Renderer3D::isReady() -> bool { return g_Data != nullptr; }
+auto Renderer3D::isReady() -> bool { return mp_data != nullptr; }
 
 void Renderer3D::setTime(const float iSeconds) {
-	if (g_Data)
-		g_Data->material.graphTime = math::vec4{iSeconds, 0.f, 0.f, 0.f};
+	if (mp_data)
+		mp_data->material.graphTime = math::vec4{iSeconds, 0.f, 0.f, 0.f};
 }
 
-auto Renderer3D::getMaterialShaderCount() -> size_t { return g_Data ? g_Data->materialShaders.size() : 0; }
+auto Renderer3D::getMaterialShaderCount() -> size_t { return mp_data ? mp_data->materialShaders.size() : 0; }
 
 void Renderer3D::beginScene(const Camera& iCamera) {
 	OWL_PROFILE_FUNCTION()
 
-	gpu::RenderCommand::beginBatch();
-	auto& data = *g_Data;
+	gpu::beginRenderPass(m_renderer.getDevice());
+	auto& data = *mp_data;
 	data.viewProjection = iCamera.getViewProjection();
 	const math::vec4 eye = inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3 origin{eye.x(), eye.y(), eye.z()};
@@ -594,7 +615,7 @@ void Renderer3D::beginScene(const Camera& iCamera) {
 				math::vec4{world.x() - origin.x(), world.y() - origin.y(), world.z() - origin.z(), world.w()};
 		data.lights[index].spotCosines.z() = data.lightShadowEntries[index];
 	}
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	data.lightingUniformBuffer->setData(&data.lighting, sizeof(LightingUbo), 0);
 	const auto uploadCount = static_cast<uint32_t>(std::max<size_t>(lightCount, 1));
 	data.lightBuffer->setData(data.lights.data(), uploadCount * static_cast<uint32_t>(sizeof(GpuLight)), 0);
@@ -603,41 +624,41 @@ void Renderer3D::beginScene(const Camera& iCamera) {
 void Renderer3D::endScene() {}
 
 void Renderer3D::setLighting(const math::vec3& iSunDirection, const float iSunIlluminance, const math::vec3& iAmbient) {
-	g_Data->scene.sunDirection = math::vec4{iSunDirection.x(), iSunDirection.y(), iSunDirection.z(), 0.f};
-	g_Data->layerSunIlluminance = std::max(iSunIlluminance, 0.f);
-	g_Data->layerAmbient = iAmbient;
-	refreshLighting();
+	mp_data->scene.sunDirection = math::vec4{iSunDirection.x(), iSunDirection.y(), iSunDirection.z(), 0.f};
+	mp_data->layerSunIlluminance = std::max(iSunIlluminance, 0.f);
+	mp_data->layerAmbient = iAmbient;
+	refreshLighting(*mp_data);
 }
 
 void Renderer3D::setLayerSun(const bool iEnabled) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	g_Data->layerSun = iEnabled;
-	refreshLighting();
+	mp_data->layerSun = iEnabled;
+	refreshLighting(*mp_data);
 }
 
-auto Renderer3D::isLayerSunEnabled() -> bool { return !g_Data || g_Data->layerSun; }
+auto Renderer3D::isLayerSunEnabled() -> bool { return !mp_data || mp_data->layerSun; }
 
 void Renderer3D::setEditorAmbient(const math::vec3& iRadiance) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	g_Data->editorAmbient = iRadiance;
-	refreshLighting();
+	mp_data->editorAmbient = iRadiance;
+	refreshLighting(*mp_data);
 }
 
 void Renderer3D::setExposure(const float iExposure) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	g_Data->exposure = std::max(iExposure, 0.f);
-	refreshLighting();
+	mp_data->exposure = std::max(iExposure, 0.f);
+	refreshLighting(*mp_data);
 }
 
-auto Renderer3D::getExposure() -> float { return g_Data ? g_Data->exposure : exposureOf(g_defaultEv100); }
+auto Renderer3D::getExposure() -> float { return mp_data ? mp_data->exposure : exposureOf(g_defaultEv100); }
 
 auto Renderer3D::getSurfaceLight(const math::vec3& iNormal) -> math::vec3 {
-	if (!g_Data)
+	if (!mp_data)
 		return math::vec3{1.f, 1.f, 1.f};
-	const auto& data = *g_Data;
+	const auto& data = *mp_data;
 	const auto& environment = data.environment;
 	math::vec3 total{0.f, 0.f, 0.f};
 	if (environment.levelCount > 0) {
@@ -667,55 +688,55 @@ auto Renderer3D::getSurfaceLight(const math::vec3& iNormal) -> math::vec3 {
 auto Renderer3D::exposureOf(const float iEv100) -> float { return 1.f / (1.2f * std::exp2(iEv100)); }
 
 void Renderer3D::drawSky() {
-	if (!g_Data || g_Data->environment.levelCount == 0 || !g_Data->skyMesh)
+	if (!mp_data || mp_data->environment.levelCount == 0 || !mp_data->skyMesh)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_Data->lightingUniformBuffer->setData(&g_Data->lighting, sizeof(LightingUbo), 0);
-	drawMesh(g_Data->skyMesh, inverse(g_Data->scene.viewProjection), {}, {});
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	mp_data->lightingUniformBuffer->setData(&mp_data->lighting, sizeof(LightingUbo), 0);
+	drawMesh(mp_data->skyMesh, inverse(mp_data->scene.viewProjection), {}, {});
 }
 
 void Renderer3D::setEnvironment(const EnvironmentLighting& iEnvironment) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	g_Data->environment = iEnvironment;
-	g_Data->environment.levelCount = std::min<uint32_t>(iEnvironment.levelCount, 6);
-	refreshLighting();
+	mp_data->environment = iEnvironment;
+	mp_data->environment.levelCount = std::min<uint32_t>(iEnvironment.levelCount, 6);
+	refreshLighting(*mp_data);
 }
 
 void Renderer3D::setSceneLights(const std::span<const GpuLight> iLights) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
 	const auto count = std::min(iLights.size(), static_cast<size_t>(g_maxLights));
-	std::copy_n(iLights.begin(), count, g_Data->sceneLights.begin());
-	g_Data->lighting.counts[0] = static_cast<int32_t>(count);
-	refreshLighting();
+	std::copy_n(iLights.begin(), count, mp_data->sceneLights.begin());
+	mp_data->lighting.counts[0] = static_cast<int32_t>(count);
+	refreshLighting(*mp_data);
 }
 
 void Renderer3D::setShadow(const ShadowSettings& iShadow) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	auto& lighting = g_Data->lighting;
+	auto& lighting = mp_data->lighting;
 	const uint32_t count = std::min(iShadow.cascadeCount, static_cast<uint32_t>(lighting.cascades.size()));
 	lighting.counts[1] = static_cast<int32_t>(count);
 	lighting.counts[2] = count > 0 ? iShadow.lightIndex : -1;
 	lighting.splitDepths = iShadow.splitDepths;
 	lighting.texelWorldSizes = iShadow.texelWorldSizes;
-	g_Data->worldViewDepthRow = iShadow.viewDepthRow;
+	mp_data->worldViewDepthRow = iShadow.viewDepthRow;
 	lighting.shadowParams = {iShadow.bias, static_cast<float>(iShadow.resolution), iShadow.tanAngularRadius, 0.f};
 	lighting.cascadeDepths = iShadow.depthRanges;
-	g_Data->cascades = iShadow.relativeViewProjections;
-	g_Data->cascadeOrigins = iShadow.origins;
-	g_Data->shadowMaps = iShadow.maps;
+	mp_data->cascades = iShadow.relativeViewProjections;
+	mp_data->cascadeOrigins = iShadow.origins;
+	mp_data->shadowMaps = iShadow.maps;
 }
 
 void Renderer3D::setLocalShadows(const LocalShadowSettings& iShadows) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	auto& data = *g_Data;
+	auto& data = *mp_data;
 	if (iShadows.spots.empty() && iShadows.points.empty() && data.localShadows.spots.empty() &&
 		data.localShadows.points.empty())
 		return;
-	const auto budget = getLocalShadowBudget();
+	const auto budget = getLocalShadowBudget(m_renderer.getDevice());
 	auto& local = data.localShadows;
 	local.spots.assign(iShadows.spots.begin(), iShadows.spots.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(
 																				iShadows.spots.size(), budget.spot)));
@@ -745,43 +766,50 @@ void Renderer3D::setLocalShadows(const LocalShadowSettings& iShadows) {
 }
 
 void Renderer3D::setReflectionProbes(const std::span<const ReflectionProbeData> iProbes) {
-	if (!g_Data || (iProbes.empty() && g_Data->probes.empty()))
+	if (!mp_data || (iProbes.empty() && mp_data->probes.empty()))
 		return;
-	auto& probes = g_Data->probes;
+	auto& probes = mp_data->probes;
 	probes.clear();
 	for (const auto& probe: iProbes) {
-		if (probes.size() >= getLocalShadowBudget().point)
+		if (probes.size() >= getLocalShadowBudget(m_renderer.getDevice()).point)
 			break;
 		if (probe.cube)
 			probes.push_back(probe);
 	}
-	refreshLighting();
+	refreshLighting(*mp_data);
 }
 
 auto Renderer3D::getLocalShadowEntry(const uint32_t iLightIndex) -> int32_t {
-	if (!g_Data || iLightIndex >= g_maxLights)
+	if (!mp_data || iLightIndex >= g_maxLights)
 		return -1;
-	return static_cast<int32_t>(g_Data->lightShadowEntries[iLightIndex]);
+	return static_cast<int32_t>(mp_data->lightShadowEntries[iLightIndex]);
 }
 
 void Renderer3D::setShadowPass(const bool iShadowPass) {
-	if (g_Data)
-		g_Data->shadowPass = iShadowPass;
+	if (mp_data)
+		mp_data->shadowPass = iShadowPass;
 }
 
-auto Renderer3D::isShadowPass() -> bool { return g_Data && g_Data->shadowPass; }
+auto Renderer3D::isShadowPass() -> bool { return mp_data && mp_data->shadowPass; }
+
+auto Renderer3D::getEyePosition() -> math::vec3 {
+	if (!mp_data)
+		return {0.f, 0.f, 0.f};
+	const auto& origin = mp_data->scene.origin;
+	return {origin.x(), origin.y(), origin.z()};
+}
 
 auto Renderer3D::getViewProjection() -> math::mat4 {
-	return g_Data ? g_Data->viewProjection : math::identity<float, 4>();
+	return mp_data ? mp_data->viewProjection : math::identity<float, 4>();
 }
 
-auto Renderer3D::getWhiteTexture() -> shared<gpu::Texture2D> { return g_Data ? g_Data->whiteTexture : nullptr; }
+auto Renderer3D::getWhiteTexture() -> shared<gpu::Texture2D> { return mp_data ? mp_data->whiteTexture : nullptr; }
 
 auto Renderer3D::createMesh(std::span<const Mesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
 							const std::string& iShaderName, const gpu::PipelineState& iState) -> MeshHandle {
-	auto draw = gpu::DrawData::create();
+	auto draw = gpu::DrawData::create(m_renderer.getDevice());
 	std::vector<uint32_t> indices{iIndices.begin(), iIndices.end()};
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	draw->init({{"i_Position", gpu::ShaderDataType::Float3},
 				{"i_Normal", gpu::ShaderDataType::Float3},
 				{"i_Uv", gpu::ShaderDataType::Float2},
@@ -795,9 +823,9 @@ auto Renderer3D::createMesh(std::span<const Mesh3DVertex> iVertices, std::span<c
 
 auto Renderer3D::createSkinnedMesh(std::span<const SkinnedMesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
 								   const gpu::PipelineState& iState) -> MeshHandle {
-	auto draw = gpu::DrawData::create();
+	auto draw = gpu::DrawData::create(m_renderer.getDevice());
 	std::vector<uint32_t> indices{iIndices.begin(), iIndices.end()};
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	draw->init({{"i_Position", gpu::ShaderDataType::Float3},
 				{"i_Normal", gpu::ShaderDataType::Float3},
 				{"i_Uv", gpu::ShaderDataType::Float2},
@@ -819,13 +847,14 @@ void Renderer3D::drawSkinnedMesh(const MeshHandle& iMesh, const math::mat4& iMod
 
 	if (!iMesh || iMesh->getIndexCount() == 0 || !iSkin)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	setDrawParams(iModel, iParams, !iTextures.empty() && iTextures.front(), static_cast<int32_t>(iFirstMatrix));
+	setDrawParams(*mp_data, iModel, iParams, !iTextures.empty() && iTextures.front(),
+				  static_cast<int32_t>(iFirstMatrix));
 	iSkin->bind(g_skinBinding);
-	bindMeshTextures(iTextures, iParams.material);
-	const ScopedMaterialShader variant{iMesh, iParams.material};
-	gpu::RenderCommand::drawData(iMesh, iMesh->getIndexCount());
+	bindMeshTextures(*mp_data, iTextures, iParams.material);
+	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material};
+	m_renderer.getDevice().drawData(iMesh, iMesh->getIndexCount());
 }
 
 void Renderer3D::drawMesh(const MeshHandle& iMesh, const math::mat4& iModel,
@@ -834,12 +863,12 @@ void Renderer3D::drawMesh(const MeshHandle& iMesh, const math::mat4& iModel,
 
 	if (!iMesh || iMesh->getIndexCount() == 0)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	setDrawParams(iModel, iParams, !iTextures.empty() && iTextures.front());
-	bindMeshTextures(iTextures, iParams.material);
-	const ScopedMaterialShader variant{iMesh, iParams.material};
-	gpu::RenderCommand::drawData(iMesh, iMesh->getIndexCount());
+	setDrawParams(*mp_data, iModel, iParams, !iTextures.empty() && iTextures.front());
+	bindMeshTextures(*mp_data, iTextures, iParams.material);
+	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material};
+	m_renderer.getDevice().drawData(iMesh, iMesh->getIndexCount());
 }
 
 void Renderer3D::drawMeshes(std::span<const MeshHandle> iMeshes, const math::mat4& iModel,
@@ -848,31 +877,31 @@ void Renderer3D::drawMeshes(std::span<const MeshHandle> iMeshes, const math::mat
 
 	if (iMeshes.empty())
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	setDrawParams(iModel, iParams, !iTextures.empty() && iTextures.front());
-	bindMeshTextures(iTextures, iParams.material);
+	setDrawParams(*mp_data, iModel, iParams, !iTextures.empty() && iTextures.front());
+	bindMeshTextures(*mp_data, iTextures, iParams.material);
 	for (const auto& mesh: iMeshes) {
 		if (!mesh || mesh->getIndexCount() == 0)
 			continue;
-		const ScopedMaterialShader variant{mesh, iParams.material};
-		gpu::RenderCommand::drawData(mesh, mesh->getIndexCount());
+		const ScopedMaterialShader variant{*mp_data, mesh, iParams.material};
+		m_renderer.getDevice().drawData(mesh, mesh->getIndexCount());
 	}
 }
 
-namespace {
-void bindInstances(const MeshInstanceBuffers& iBuffers, const std::span<const shared<gpu::Texture2D>> iTextures,
-				   const MeshDrawParams& iParams) {
+inline namespace detail_renderer3d {
+static void bindInstances(InternalData& ioData, const MeshInstanceBuffers& iBuffers,
+						  const std::span<const shared<gpu::Texture2D>> iTextures, const MeshDrawParams& iParams) {
 	MeshDrawParams params = iParams;
 	params.tint = math::vec4{1.f, 1.f, 1.f, 1.f};
 	params.entityId = -1;
-	setDrawParams(math::identity<float, 4>(), params, !iTextures.empty() && iTextures.front(),
+	setDrawParams(ioData, math::identity<float, 4>(), params, !iTextures.empty() && iTextures.front(),
 				  static_cast<int32_t>(iBuffers.visibleBase));
 	iBuffers.instances->bind(g_instanceBinding);
 	iBuffers.visible->bind(g_visibleBinding);
-	bindMeshTextures(iTextures, iParams.material);
+	bindMeshTextures(ioData, iTextures, iParams.material);
 }
-}// namespace
+}// namespace detail_renderer3d
 
 void Renderer3D::drawMeshInstanced(const MeshHandle& iMesh, const MeshInstanceBuffers& iBuffers,
 								   const uint32_t iInstanceCount,
@@ -882,10 +911,10 @@ void Renderer3D::drawMeshInstanced(const MeshHandle& iMesh, const MeshInstanceBu
 
 	if (!iMesh || iMesh->getIndexCount() == 0 || iInstanceCount == 0 || !iBuffers.instances || !iBuffers.visible)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	bindInstances(iBuffers, iTextures, iParams);
-	const ScopedMaterialShader variant{iMesh, iParams.material};
-	gpu::RenderCommand::drawDataInstanced(iMesh, iMesh->getIndexCount(), iInstanceCount);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	bindInstances(*mp_data, iBuffers, iTextures, iParams);
+	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material};
+	m_renderer.getDevice().drawDataInstanced(iMesh, iMesh->getIndexCount(), iInstanceCount);
 }
 
 void Renderer3D::drawMeshIndirect(const MeshHandle& iMesh, const MeshInstanceBuffers& iBuffers,
@@ -896,10 +925,10 @@ void Renderer3D::drawMeshIndirect(const MeshHandle& iMesh, const MeshInstanceBuf
 
 	if (!iMesh || iMesh->getIndexCount() == 0 || !iCommands || !iBuffers.instances || !iBuffers.visible)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	bindInstances(iBuffers, iTextures, iParams);
-	const ScopedMaterialShader variant{iMesh, iParams.material};
-	gpu::RenderCommand::drawIndexedIndirectAt(iMesh, iCommands, iCommandIndex);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	bindInstances(*mp_data, iBuffers, iTextures, iParams);
+	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material};
+	m_renderer.getDevice().drawIndexedIndirectAt(iMesh, iCommands, iCommandIndex);
 }
 
 }// namespace owl::renderer

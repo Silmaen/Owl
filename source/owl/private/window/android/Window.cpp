@@ -17,7 +17,7 @@
 #include "event/MouseEvent.h"
 #include "input/android/Input.h"
 #include "platform/AndroidApp.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #if OWL_WITH_GUI
 #include "core/external/imgui.h"
 #endif
@@ -32,6 +32,7 @@
 namespace owl::window::android {
 
 Window::Window(const Properties& iProps) : mp_app{platform::android::getApp()}, m_title{iProps.title} {
+	mp_device = iProps.device;
 	OWL_PROFILE_FUNCTION()
 
 	if (mp_app == nullptr) {
@@ -61,7 +62,7 @@ Window::Window(const Properties& iProps) : mp_app{platform::android::getApp()}, 
 	OWL_CORE_INFO("Android: Window '{}' ready ({}x{}, buffer {}x{}, content scale {}).", m_title, m_size.x(),
 				  m_size.y(), ANativeWindow_getWidth(mp_app->window), ANativeWindow_getHeight(mp_app->window),
 				  m_contentScale)
-	m_context = renderer::gpu::GraphContext::create(mp_app->window);
+	m_context = renderer::gpu::GraphContext::create(getRenderApi(), mp_app->window);
 	m_context->init();
 	setVSync(true);
 }
@@ -127,8 +128,10 @@ auto Window::getNativeWindow() const -> void* { return mp_app != nullptr ? mp_ap
 
 void Window::setVSync(const bool iEnabled) {
 	m_vSync = iEnabled;
-	renderer::gpu::RenderCommand::setVSync(iEnabled);
-	renderer::gpu::RenderCommand::setLowLatencyPresent(m_lowLatencyPresent);
+	if (mp_device != nullptr)
+		mp_device->setVSync(iEnabled);
+	if (mp_device != nullptr)
+		mp_device->setLowLatencyPresent(m_lowLatencyPresent);
 }
 
 void Window::setLowLatencyPresent(const bool iEnabled) {

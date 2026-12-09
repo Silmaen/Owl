@@ -26,27 +26,27 @@ auto column(const math::mat4& iMatrix, const size_t iIndex) -> math::vec3 {
 	return {iMatrix(0, iIndex), iMatrix(1, iIndex), iMatrix(2, iIndex)};
 }
 
-void emitFilter(YAML::Emitter& ioOut, const sound::Filter& iFilter) {
-	ioOut << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << "gain" << YAML::Value << iFilter.gain;
-	ioOut << YAML::Key << "gainLow" << YAML::Value << iFilter.gainLow;
-	ioOut << YAML::Key << "gainHigh" << YAML::Value << iFilter.gainHigh;
-	ioOut << YAML::EndMap;
+void emitFilter(core::YamlEmitter& ioOut, const sound::Filter& iFilter) {
+	ioOut << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "gain" << core::yaml::Value << iFilter.gain;
+	ioOut << core::yaml::Key << "gainLow" << core::yaml::Value << iFilter.gainLow;
+	ioOut << core::yaml::Key << "gainHigh" << core::yaml::Value << iFilter.gainHigh;
+	ioOut << core::yaml::EndMap;
 }
 
-void emitReverb(YAML::Emitter& ioOut, const sound::Reverb& iReverb) {
-	ioOut << YAML::BeginMap;
-	ioOut << YAML::Key << "density" << YAML::Value << iReverb.density;
-	ioOut << YAML::Key << "diffusion" << YAML::Value << iReverb.diffusion;
-	ioOut << YAML::Key << "gain" << YAML::Value << iReverb.gain;
-	ioOut << YAML::Key << "gainHigh" << YAML::Value << iReverb.gainHigh;
-	ioOut << YAML::Key << "decayTime" << YAML::Value << iReverb.decayTime;
-	ioOut << YAML::Key << "decayHighRatio" << YAML::Value << iReverb.decayHighRatio;
-	ioOut << YAML::Key << "reflectionsGain" << YAML::Value << iReverb.reflectionsGain;
-	ioOut << YAML::Key << "reflectionsDelay" << YAML::Value << iReverb.reflectionsDelay;
-	ioOut << YAML::Key << "lateGain" << YAML::Value << iReverb.lateGain;
-	ioOut << YAML::Key << "lateDelay" << YAML::Value << iReverb.lateDelay;
-	ioOut << YAML::EndMap;
+void emitReverb(core::YamlEmitter& ioOut, const sound::Reverb& iReverb) {
+	ioOut << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "density" << core::yaml::Value << iReverb.density;
+	ioOut << core::yaml::Key << "diffusion" << core::yaml::Value << iReverb.diffusion;
+	ioOut << core::yaml::Key << "gain" << core::yaml::Value << iReverb.gain;
+	ioOut << core::yaml::Key << "gainHigh" << core::yaml::Value << iReverb.gainHigh;
+	ioOut << core::yaml::Key << "decayTime" << core::yaml::Value << iReverb.decayTime;
+	ioOut << core::yaml::Key << "decayHighRatio" << core::yaml::Value << iReverb.decayHighRatio;
+	ioOut << core::yaml::Key << "reflectionsGain" << core::yaml::Value << iReverb.reflectionsGain;
+	ioOut << core::yaml::Key << "reflectionsDelay" << core::yaml::Value << iReverb.reflectionsDelay;
+	ioOut << core::yaml::Key << "lateGain" << core::yaml::Value << iReverb.lateGain;
+	ioOut << core::yaml::Key << "lateDelay" << core::yaml::Value << iReverb.lateDelay;
+	ioOut << core::yaml::EndMap;
 }
 
 auto readReverb(const core::YamlNode& iNode, const sound::Reverb& iDefault) -> sound::Reverb {
@@ -109,22 +109,22 @@ auto ReverbZone::sample(const math::mat4& iWorld, const math::vec3& iPoint) cons
 
 void ReverbZone::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;
-	out << YAML::Key << "shape" << YAML::Value << std::string(magic_enum::enum_name(shape));
-	out << YAML::Key << "extents" << YAML::Value << extents;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "blendDistance" << YAML::Value << blendDistance;
-	out << YAML::Key << "preset" << YAML::Value << std::string(sound::getReverbPresetName(preset));
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "shape" << core::yaml::Value << std::string(magic_enum::enum_name(shape));
+	out << core::yaml::Key << "extents" << core::yaml::Value << extents;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "blendDistance" << core::yaml::Value << blendDistance;
+	out << core::yaml::Key << "preset" << core::yaml::Value << std::string(sound::getReverbPresetName(preset));
 	if (preset == sound::ReverbPreset::Custom) {
-		out << YAML::Key << "reverb" << YAML::Value;
+		out << core::yaml::Key << "reverb" << core::yaml::Value;
 		emitReverb(out, reverb);
 	}
 	if (!filter.isNeutral()) {
-		out << YAML::Key << "filter" << YAML::Value;
+		out << core::yaml::Key << "filter" << core::yaml::Value;
 		emitFilter(out, filter);
 	}
-	out << YAML::EndMap;
+	out << core::yaml::EndMap;
 }
 
 void ReverbZone::deserialize(const core::Serializer& iNode) {

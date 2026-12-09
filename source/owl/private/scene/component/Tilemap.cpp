@@ -316,13 +316,13 @@ namespace {
 
 constexpr std::array<const char*, 3> g_modeNames{"rules", "connections", "cells"};
 
-void emitDirections(YAML::Emitter& iEmitter, const uint8_t iMask) {
-	iEmitter << YAML::Flow << YAML::BeginSeq;
+void emitDirections(core::YamlEmitter& iEmitter, const uint8_t iMask) {
+	iEmitter << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const auto direction: nav::directions) {
 		if ((iMask & nav::directionBit(direction)) != 0)
 			iEmitter << nav::directionNames[static_cast<size_t>(direction)];
 	}
-	iEmitter << YAML::EndSeq;
+	iEmitter << core::yaml::EndSeq;
 }
 
 auto readDirections(const core::YamlNode& iNode, const uint8_t iDefault) -> uint8_t {
@@ -339,50 +339,50 @@ auto readDirections(const core::YamlNode& iNode, const uint8_t iDefault) -> uint
 	return mask;
 }
 
-void emitNavigation(YAML::Emitter& iEmitter, const nav::NavProfile& iProfile) {
-	iEmitter << YAML::Key << "navigation" << YAML::Value << YAML::BeginMap;
-	iEmitter << YAML::Key << "mode" << YAML::Value << g_modeNames[static_cast<size_t>(iProfile.mode)];
-	iEmitter << YAML::Key << "layer" << YAML::Value << iProfile.layer;
-	iEmitter << YAML::Key << "source" << YAML::Value
+void emitNavigation(core::YamlEmitter& iEmitter, const nav::NavProfile& iProfile) {
+	iEmitter << core::yaml::Key << "navigation" << core::yaml::Value << core::yaml::BeginMap;
+	iEmitter << core::yaml::Key << "mode" << core::yaml::Value << g_modeNames[static_cast<size_t>(iProfile.mode)];
+	iEmitter << core::yaml::Key << "layer" << core::yaml::Value << iProfile.layer;
+	iEmitter << core::yaml::Key << "source" << core::yaml::Value
 			 << (iProfile.source == nav::NavSource::Overlay ? "overlay" : "terrain");
-	iEmitter << YAML::Key << "maxRise" << YAML::Value << static_cast<uint32_t>(iProfile.maxRise);
-	iEmitter << YAML::Key << "climbCost" << YAML::Value << iProfile.climbCost;
-	iEmitter << YAML::Key << "allowSteep" << YAML::Value << iProfile.allowSteep;
+	iEmitter << core::yaml::Key << "maxRise" << core::yaml::Value << static_cast<uint32_t>(iProfile.maxRise);
+	iEmitter << core::yaml::Key << "climbCost" << core::yaml::Value << iProfile.climbCost;
+	iEmitter << core::yaml::Key << "allowSteep" << core::yaml::Value << iProfile.allowSteep;
 	if (!iProfile.rules.empty()) {
-		iEmitter << YAML::Key << "rules" << YAML::Value << YAML::BeginSeq;
+		iEmitter << core::yaml::Key << "rules" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& rule: iProfile.rules) {
-			iEmitter << YAML::BeginMap << YAML::Flow;
-			iEmitter << YAML::Key << "tile" << YAML::Value << rule.tile;
-			iEmitter << YAML::Key << "cost" << YAML::Value << rule.cost;
-			iEmitter << YAML::Key << "exits" << YAML::Value;
+			iEmitter << core::yaml::BeginMap << core::yaml::Flow;
+			iEmitter << core::yaml::Key << "tile" << core::yaml::Value << rule.tile;
+			iEmitter << core::yaml::Key << "cost" << core::yaml::Value << rule.cost;
+			iEmitter << core::yaml::Key << "exits" << core::yaml::Value;
 			emitDirections(iEmitter, rule.exits);
-			iEmitter << YAML::Key << "enters" << YAML::Value;
+			iEmitter << core::yaml::Key << "enters" << core::yaml::Value;
 			emitDirections(iEmitter, rule.enters);
-			iEmitter << YAML::EndMap;
+			iEmitter << core::yaml::EndMap;
 		}
-		iEmitter << YAML::EndSeq;
+		iEmitter << core::yaml::EndSeq;
 	}
 	if (!iProfile.overrides.empty()) {
-		iEmitter << YAML::Key << "overrides" << YAML::Value << YAML::BeginSeq;
+		iEmitter << core::yaml::Key << "overrides" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& entry: iProfile.overrides) {
-			iEmitter << YAML::BeginMap << YAML::Flow;
-			iEmitter << YAML::Key << "cell" << YAML::Value << YAML::Flow << YAML::BeginSeq << entry.x << entry.y
-					 << YAML::EndSeq;
+			iEmitter << core::yaml::BeginMap << core::yaml::Flow;
+			iEmitter << core::yaml::Key << "cell" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+					 << entry.x << entry.y << core::yaml::EndSeq;
 			if (entry.noExit != 0) {
-				iEmitter << YAML::Key << "noExit" << YAML::Value;
+				iEmitter << core::yaml::Key << "noExit" << core::yaml::Value;
 				emitDirections(iEmitter, entry.noExit);
 			}
 			if (entry.noEnter != 0) {
-				iEmitter << YAML::Key << "noEnter" << YAML::Value;
+				iEmitter << core::yaml::Key << "noEnter" << core::yaml::Value;
 				emitDirections(iEmitter, entry.noEnter);
 			}
 			if (entry.cost > 0.f)
-				iEmitter << YAML::Key << "cost" << YAML::Value << entry.cost;
-			iEmitter << YAML::EndMap;
+				iEmitter << core::yaml::Key << "cost" << core::yaml::Value << entry.cost;
+			iEmitter << core::yaml::EndMap;
 		}
-		iEmitter << YAML::EndSeq;
+		iEmitter << core::yaml::EndSeq;
 	}
-	iEmitter << YAML::EndMap;
+	iEmitter << core::yaml::EndMap;
 }
 
 auto readNavigation(const core::YamlNode& iNode) -> nav::NavProfile {
@@ -439,27 +439,27 @@ auto readNavigation(const core::YamlNode& iNode) -> nav::NavProfile {
 	return profile;
 }
 
-void emitInline(YAML::Emitter& iEmitter, const scene::TilemapAsset& iAsset) {
+void emitInline(core::YamlEmitter& iEmitter, const scene::TilemapAsset& iAsset) {
 	if (!iAsset.tilesetPath.empty())
-		iEmitter << YAML::Key << "tilesetPath" << YAML::Value
+		iEmitter << core::yaml::Key << "tilesetPath" << core::yaml::Value
 				 << data::assets::toAssetReference(iAsset.tilesetPath.generic_string());
-	iEmitter << YAML::Key << "width" << YAML::Value << iAsset.width;
-	iEmitter << YAML::Key << "height" << YAML::Value << iAsset.height;
-	iEmitter << YAML::Key << "cellSize" << YAML::Value << iAsset.cellSize;
-	iEmitter << YAML::Key << "layers" << YAML::Value << YAML::BeginSeq;
+	iEmitter << core::yaml::Key << "width" << core::yaml::Value << iAsset.width;
+	iEmitter << core::yaml::Key << "height" << core::yaml::Value << iAsset.height;
+	iEmitter << core::yaml::Key << "cellSize" << core::yaml::Value << iAsset.cellSize;
+	iEmitter << core::yaml::Key << "layers" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& layer: iAsset.layers) {
-		iEmitter << YAML::BeginMap;
-		iEmitter << YAML::Key << "name" << YAML::Value << layer.name;
+		iEmitter << core::yaml::BeginMap;
+		iEmitter << core::yaml::Key << "name" << core::yaml::Value << layer.name;
 		if (!layer.visible)
-			iEmitter << YAML::Key << "visible" << YAML::Value << layer.visible;
+			iEmitter << core::yaml::Key << "visible" << core::yaml::Value << layer.visible;
 		if (layer.parallax.x() != 1.f || layer.parallax.y() != 1.f) {
-			iEmitter << YAML::Key << "parallax" << YAML::Value << YAML::Flow << YAML::BeginSeq << layer.parallax.x()
-					 << layer.parallax.y() << YAML::EndSeq;
+			iEmitter << core::yaml::Key << "parallax" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+					 << layer.parallax.x() << layer.parallax.y() << core::yaml::EndSeq;
 		}
-		iEmitter << YAML::Key << "tiles" << YAML::Value << codec::encodeTerrainText(layer);
-		iEmitter << YAML::EndMap;
+		iEmitter << core::yaml::Key << "tiles" << core::yaml::Value << codec::encodeTerrainText(layer);
+		iEmitter << core::yaml::EndMap;
 	}
-	iEmitter << YAML::EndSeq;
+	iEmitter << core::yaml::EndSeq;
 }
 
 auto readInline(const core::YamlNode& iNode) -> shared<scene::TilemapAsset> {
@@ -497,19 +497,19 @@ auto readInline(const core::YamlNode& iNode) -> shared<scene::TilemapAsset> {
 
 void Tilemap::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
 	if (!tilemapPath.empty()) {
-		emitter << YAML::Key << "tilemapPath" << YAML::Value
+		emitter << core::yaml::Key << "tilemapPath" << core::yaml::Value
 				<< data::assets::toAssetReference(tilemapPath.generic_string());
 	} else if (asset) {
-		emitter << YAML::Key << "inline" << YAML::Value << YAML::BeginMap;
+		emitter << core::yaml::Key << "inline" << core::yaml::Value << core::yaml::BeginMap;
 		emitInline(emitter, *asset);
-		emitter << YAML::EndMap;
+		emitter << core::yaml::EndMap;
 	}
 	if (!navigation.isEmpty())
 		emitNavigation(emitter, navigation);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 void Tilemap::deserialize(const core::Serializer& iNode) {

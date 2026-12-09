@@ -11,10 +11,12 @@
 
 #include "app/Application.h"
 #include "renderer/BackgroundRenderer.h"
+#include "renderer/Renderer.h"
 #include "renderer/RendererTilemap.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/StorageBuffer.h"
 #include "renderer/gpu/UniformBuffer.h"
@@ -36,9 +38,7 @@
 
 namespace owl::renderer {
 
-namespace utils {
-
-namespace {
+namespace utils::inline r2d {
 constexpr uint32_t g_maxQuadsPerBatch = 20000;
 constexpr uint32_t g_maxCirclesPerBatch = 20000;
 constexpr uint32_t g_maxLinesPerBatch = 20000;
@@ -53,7 +53,7 @@ constexpr uint32_t g_maxShapeTransientsPerBatch = 4096;
 constexpr std::array g_quadVertexPositions = {math::vec4{-0.5f, -0.5f, 0.0f, 1.0f}, math::vec4{0.5f, -0.5f, 0.0f, 1.0f},
 											  math::vec4{0.5f, 0.5f, 0.0f, 1.0f}, math::vec4{-0.5f, 0.5f, 0.0f, 1.0f}};
 
-uint32_t g_MaxTextureSlots = 0;
+static uint32_t g_MaxTextureSlots = 0;
 
 struct QuadInstance {
 	int32_t worldIndex;
@@ -173,6 +173,10 @@ struct TextureSlotEntry {
 };
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	Renderer2D* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	struct CameraData {
 		math::mat4 viewProjection;
 		// x: linear target, y: 2D light count, z: lights on the ground plane (x, z), w: layer of a 3D scene.
@@ -217,11 +221,9 @@ struct InternalData {
 	std::vector<float> shadowRows;
 	std::vector<ShapedText> shapedTexts;
 };
-}// namespace
-}// namespace utils
+}// namespace utils::inline r2d
 
 namespace {
-shared<utils::InternalData> g_Data;
 
 // Identifier of this renderer's descriptor block, resolved once.
 auto blockId() -> gpu::RendererId {
@@ -236,26 +238,28 @@ void setLightingParameters(utils::InternalData& ioData, const int32_t iLightCoun
 	ioData.lighting.ambient = iAmbient;
 }
 
-auto allocateTransientWorld(const math::mat4& iMatrix, const uint32_t iBatchLimit = utils::g_maxTransientWorldsPerBatch)
-		-> int32_t {
-	if (g_Data->transientWorlds.size() >= iBatchLimit)
-		Renderer2D::nextBatch();
-	const auto slot = static_cast<int32_t>(g_Data->transientWorlds.size());
-	g_Data->transientWorlds.push_back(iMatrix);
+auto allocateTransientWorld(utils::InternalData& ioData, const math::mat4& iMatrix,
+							const uint32_t iBatchLimit = utils::g_maxTransientWorldsPerBatch) -> int32_t {
+	if (ioData.transientWorlds.size() >= iBatchLimit)
+		ioData.owner->nextBatch();
+	const auto slot = static_cast<int32_t>(ioData.transientWorlds.size());
+	ioData.transientWorlds.push_back(iMatrix);
 	return -(slot + 1);
 }
 
 // Transient path of resolveWorldIndex, kept out of line so the scene-world path stays a compare.
-[[gnu::noinline]] auto allocateTransientTransform(const math::Transform& iTransform) -> int32_t {
-	return allocateTransientWorld(iTransform(), utils::g_maxShapeTransientsPerBatch);
+[[gnu::noinline]] auto allocateTransientTransform(utils::InternalData& ioData, const math::Transform& iTransform)
+		-> int32_t {
+	return allocateTransientWorld(ioData, iTransform(), utils::g_maxShapeTransientsPerBatch);
 }
 
-inline auto resolveWorldIndex(const int32_t iRequested, const math::Transform& iTransform) -> int32_t {
-	return iRequested >= 0 ? iRequested : allocateTransientTransform(iTransform);
+inline auto resolveWorldIndex(utils::InternalData& ioData, const int32_t iRequested, const math::Transform& iTransform)
+		-> int32_t {
+	return iRequested >= 0 ? iRequested : allocateTransientTransform(ioData, iTransform);
 }
 
 // The box behind a string: the measured text block grown by the padding, drawn as a quad of the quad batch.
-void drawTextBackground(const StringData& iString, const math::mat4& iStringMat) {
+void drawTextBackground(utils::InternalData& ioData, const StringData& iString, const math::mat4& iStringMat) {
 	const auto box = data::fonts::measureTextLayout(*iString.font, iString.text, iString.layout);
 	const math::vec2 padding{iString.backgroundPadding, iString.backgroundPadding};
 	const math::vec2 low = box.min() - padding;
@@ -269,94 +273,93 @@ void drawTextBackground(const StringData& iString, const math::mat4& iStringMat)
 		boxMat(row, 0) = iStringMat(row, 0) * size.x();
 		boxMat(row, 1) = iStringMat(row, 1) * size.y();
 	}
-	if (g_Data->quad.instances.size() >= utils::g_maxQuadsPerBatch || g_Data->runs.size() >= utils::g_maxRunsPerBatch)
-		Renderer2D::nextBatch();
+	if (ioData.quad.instances.size() >= utils::g_maxQuadsPerBatch || ioData.runs.size() >= utils::g_maxRunsPerBatch)
+		ioData.owner->nextBatch();
 	const Quad2DData defaults;
-	g_Data->quad.instances.push_back(utils::QuadInstance{.worldIndex = allocateTransientWorld(boxMat),
-														 .normalIndex = -1,
-														 .flags = 0u,
-														 ._pad0 = 0u,
-														 .color = iString.backgroundColor,
-														 .uv = defaults.textureCoords,
-														 .texIndex = 0,
-														 .entityId = iString.entityId,
-														 .tilingFactor = defaults.tilingFactor});
-	g_Data->runs.note(utils::RunKind::Quad, iString.depth);
-	g_Data->stats.quadCount++;
+	ioData.quad.instances.push_back(utils::QuadInstance{.worldIndex = allocateTransientWorld(ioData, boxMat),
+														.normalIndex = -1,
+														.flags = 0u,
+														._pad0 = 0u,
+														.color = iString.backgroundColor,
+														.uv = defaults.textureCoords,
+														.texIndex = 0,
+														.entityId = iString.entityId,
+														.tilingFactor = defaults.tilingFactor});
+	ioData.runs.note(utils::RunKind::Quad, iString.depth);
+	ioData.stats.quadCount++;
 }
 
 // Uploads and draws `iCount` instances of a batch, from `iBegin`.
 template<typename InstanceT>
-void drawRange(utils::BatchData<InstanceT>& iBatch, const uint32_t iBegin, const uint32_t iCount,
-			   const uint32_t iIndexCount) {
+void drawRange(utils::InternalData& ioData, utils::BatchData<InstanceT>& iBatch, const uint32_t iBegin,
+			   const uint32_t iCount, const uint32_t iIndexCount) {
 	iBatch.ssbo->setData(iBatch.instances.data() + iBegin, static_cast<uint32_t>(iCount * sizeof(InstanceT)), 0);
 	iBatch.ssbo->bind();
-	gpu::RenderCommand::drawDataInstanced(g_Data->depthTest ? iBatch.depthDrawData : iBatch.drawData, iIndexCount,
-										  iCount);
-	g_Data->stats.drawCalls++;
+	ioData.device->drawDataInstanced(ioData.depthTest ? iBatch.depthDrawData : iBatch.drawData, iIndexCount, iCount);
+	ioData.stats.drawCalls++;
 }
 
-void drawRun(const utils::RunKind iKind, const uint32_t iBegin, const uint32_t iCount) {
+void drawRun(utils::InternalData& ioData, const utils::RunKind iKind, const uint32_t iBegin, const uint32_t iCount) {
 	switch (iKind) {
 		case utils::RunKind::Quad:
-			drawRange(g_Data->quad, iBegin, iCount, 6u);
+			drawRange(ioData, ioData.quad, iBegin, iCount, 6u);
 			break;
 		case utils::RunKind::Circle:
-			drawRange(g_Data->circle, iBegin, iCount, 6u);
+			drawRange(ioData, ioData.circle, iBegin, iCount, 6u);
 			break;
 		case utils::RunKind::Line:
-			drawRange(g_Data->line, iBegin, iCount, 2u);
+			drawRange(ioData, ioData.line, iBegin, iCount, 2u);
 			break;
 		case utils::RunKind::Text:
-			drawRange(g_Data->text, iBegin, iCount, 6u);
+			drawRange(ioData, ioData.text, iBegin, iCount, 6u);
 			break;
 		case utils::RunKind::Box:
-			drawRange(g_Data->box, iBegin, iCount, 6u);
+			drawRange(ioData, ioData.box, iBegin, iCount, 6u);
 			break;
 	}
 }
 
-void drawRuns() {
-	g_Data->runs.forEachDraw([](const utils::RunKind iKind, const uint32_t iBegin, const uint32_t iCount) -> void {
-		drawRun(iKind, iBegin, iCount);
-	});
+void drawRuns(utils::InternalData& ioData) {
+	ioData.runs.forEachDraw([&ioData](const utils::RunKind iKind, const uint32_t iBegin,
+									  const uint32_t iCount) -> void { drawRun(ioData, iKind, iBegin, iCount); });
 }
 
-void forgetTextureSlots() {
-	g_Data->lastTexture = nullptr;
-	if (++g_Data->textureLookupGeneration != 0)
+void forgetTextureSlots(utils::InternalData& ioData) {
+	ioData.lastTexture = nullptr;
+	if (++ioData.textureLookupGeneration != 0)
 		return;
-	std::ranges::fill(g_Data->textureLookup, utils::TextureSlotEntry{});
-	g_Data->textureLookupGeneration = 1;
+	std::ranges::fill(ioData.textureLookup, utils::TextureSlotEntry{});
+	ioData.textureLookupGeneration = 1;
 }
 
-auto textureLookupEntry(const uint64_t iBackendId) -> utils::TextureSlotEntry& {
-	const auto mask = g_Data->textureLookup.size() - 1;
+auto textureLookupEntry(utils::InternalData& ioData, const uint64_t iBackendId) -> utils::TextureSlotEntry& {
+	const auto mask = ioData.textureLookup.size() - 1;
 	// Fibonacci hashing spreads the small consecutive ids of the backends over the table.
 	auto index = static_cast<size_t>((iBackendId * 0x9E3779B97F4A7C15ULL) >> 32U) & mask;
 	while (true) {
-		auto& entry = g_Data->textureLookup[index];
-		if (entry.generation != g_Data->textureLookupGeneration || entry.backendId == iBackendId)
+		auto& entry = ioData.textureLookup[index];
+		if (entry.generation != ioData.textureLookupGeneration || entry.backendId == iBackendId)
 			return entry;
 		index = (index + 1) & mask;
 	}
 }
 
 // Binds a texture not yet in the batch to a new slot (or starts a new batch), keyed by its backend identity.
-[[gnu::noinline]] auto bindNewTextureSlot(const shared<gpu::Texture>& iTexture) -> uint32_t {
+[[gnu::noinline]] auto bindNewTextureSlot(utils::InternalData& ioData, const shared<gpu::Texture>& iTexture)
+		-> uint32_t {
 	const uint64_t backendId = iTexture->getBackendId();
-	auto* entry = &textureLookupEntry(backendId);
-	if (entry->generation != g_Data->textureLookupGeneration) {
-		if (g_Data->textureSlotIndex >= utils::g_MaxTextureSlots) {
-			Renderer2D::nextBatch();
-			entry = &textureLookupEntry(backendId);
+	auto* entry = &textureLookupEntry(ioData, backendId);
+	if (entry->generation != ioData.textureLookupGeneration) {
+		if (ioData.textureSlotIndex >= utils::g_MaxTextureSlots) {
+			ioData.owner->nextBatch();
+			entry = &textureLookupEntry(ioData, backendId);
 		}
-		const uint32_t index = g_Data->textureSlotIndex++;
-		g_Data->textureSlots[index] = std::static_pointer_cast<gpu::Texture2D>(iTexture);
-		*entry = {.backendId = backendId, .slot = index, .generation = g_Data->textureLookupGeneration};
+		const uint32_t index = ioData.textureSlotIndex++;
+		ioData.textureSlots[index] = std::static_pointer_cast<gpu::Texture2D>(iTexture);
+		*entry = {.backendId = backendId, .slot = index, .generation = ioData.textureLookupGeneration};
 	}
-	g_Data->lastTexture = iTexture.get();
-	g_Data->lastTextureSlot = entry->slot;
+	ioData.lastTexture = iTexture.get();
+	ioData.lastTextureSlot = entry->slot;
 	return entry->slot;
 }
 
@@ -380,8 +383,9 @@ auto shapedTextSlot(const StringData& iString) -> size_t {
 	return hash & (utils::g_shapedTextSlots - 1);
 }
 
-auto shapedGlyphs(const StringData& iString) -> std::span<const data::fonts::Font::GlyphMetrics> {
-	auto& entry = g_Data->shapedTexts[shapedTextSlot(iString)];
+auto shapedGlyphs(utils::InternalData& ioData, const StringData& iString)
+		-> std::span<const data::fonts::Font::GlyphMetrics> {
+	auto& entry = ioData.shapedTexts[shapedTextSlot(iString)];
 	if (entry.font != iString.font || !isSameLayout(entry.layout, iString.layout) || entry.text != iString.text) {
 		entry.font = iString.font;
 		entry.text.assign(iString.text);
@@ -395,26 +399,35 @@ auto shapedGlyphs(const StringData& iString) -> std::span<const data::fonts::Fon
 }
 
 // Texture slot of a quad's texture; the few bound slots are scanned before the hash is consulted.
-inline auto textureSlotOf(const shared<gpu::Texture>& iTexture) -> uint32_t {
-	if (iTexture.get() == g_Data->lastTexture)
-		return g_Data->lastTextureSlot;
-	const auto* slots = g_Data->textureSlots.data();
-	const uint32_t count = g_Data->textureSlotIndex;
+inline auto textureSlotOf(utils::InternalData& ioData, const shared<gpu::Texture>& iTexture) -> uint32_t {
+	if (iTexture.get() == ioData.lastTexture)
+		return ioData.lastTextureSlot;
+	const auto* slots = ioData.textureSlots.data();
+	const uint32_t count = ioData.textureSlotIndex;
 	for (uint32_t i = 1; i < count; ++i)
 		if (slots[i].get() == iTexture.get())
 			return i;
-	return bindNewTextureSlot(iTexture);
+	return bindNewTextureSlot(ioData, iTexture);
 }
 }// namespace
+
+struct Renderer2D::Data : utils::InternalData {};
+
+Renderer2D::Renderer2D(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+Renderer2D::~Renderer2D() = default;
 
 void Renderer2D::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_Data) {
+	if (mp_data) {
 		OWL_CORE_WARN("Renderer2D: Already initiated.")
-		g_Data.reset();
+		mp_data.reset();
 	}
-	g_Data = mkShared<utils::InternalData>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 
 	{
 		const std::array<gpu::BindingDecl, 7> r2dBindings{
@@ -447,112 +460,114 @@ void Renderer2D::init() {
 								 .count = 1,
 								 .stages = gpu::ShaderStage::Fragment},
 		};
-		gpu::RendererDescriptors::declare("Renderer2D", r2dBindings);
+		gpu::RendererDescriptors::declare(m_renderer.getDevice(), "Renderer2D", r2dBindings);
 	}
-	const gpu::RendererDescriptors::ScopedActive r2dScoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive r2dScoped{m_renderer.getDevice(), blockId()};
 
 	std::vector<uint32_t> quadIndices = {0, 1, 2, 2, 3, 0};
 	std::vector<uint32_t> lineIndices = {0, 1};
 
 	constexpr gpu::PipelineState depthTested{.depthTest = true, .depthWrite = false};
-	const auto setupCornerVbo = [&quadIndices](const std::string& iShaderName,
-											   const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
-		auto draw = gpu::DrawData::create();
+	const auto setupCornerVbo = [&quadIndices, this](const std::string& iShaderName,
+													 const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
+		auto draw = gpu::DrawData::create(m_renderer.getDevice());
 		draw->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, "renderer2D", quadIndices, iShaderName, iState);
 		constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
 		draw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
 		return draw;
 	};
-	const auto setupLineVbo = [&lineIndices](const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
-		auto draw = gpu::DrawData::create();
+	const auto setupLineVbo = [&lineIndices, this](const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
+		auto draw = gpu::DrawData::create(m_renderer.getDevice());
 		draw->init({{"i_EndpointIndex", gpu::ShaderDataType::Int}}, "renderer2D", lineIndices, "line", iState);
 		constexpr std::array<int32_t, 2> endpoints{0, 1};
 		draw->setVertexData(endpoints.data(), static_cast<uint32_t>(endpoints.size() * sizeof(int32_t)));
 		return draw;
 	};
 
-	g_Data->quad.drawData = setupCornerVbo("quad", {});
-	g_Data->quad.depthDrawData = setupCornerVbo("quad", depthTested);
-	g_Data->circle.drawData = setupCornerVbo("circle", {});
-	g_Data->circle.depthDrawData = setupCornerVbo("circle", depthTested);
-	g_Data->text.drawData = setupCornerVbo("text", {});
-	g_Data->text.depthDrawData = setupCornerVbo("text", depthTested);
-	g_Data->box.drawData = setupCornerVbo("box", {});
-	g_Data->box.depthDrawData = setupCornerVbo("box", depthTested);
-	g_Data->line.drawData = setupLineVbo({.topology = gpu::PrimitiveTopology::Lines});
-	g_Data->line.depthDrawData =
+	mp_data->quad.drawData = setupCornerVbo("quad", {});
+	mp_data->quad.depthDrawData = setupCornerVbo("quad", depthTested);
+	mp_data->circle.drawData = setupCornerVbo("circle", {});
+	mp_data->circle.depthDrawData = setupCornerVbo("circle", depthTested);
+	mp_data->text.drawData = setupCornerVbo("text", {});
+	mp_data->text.depthDrawData = setupCornerVbo("text", depthTested);
+	mp_data->box.drawData = setupCornerVbo("box", {});
+	mp_data->box.depthDrawData = setupCornerVbo("box", depthTested);
+	mp_data->line.drawData = setupLineVbo({.topology = gpu::PrimitiveTopology::Lines});
+	mp_data->line.depthDrawData =
 			setupLineVbo({.topology = gpu::PrimitiveTopology::Lines, .depthTest = true, .depthWrite = false});
 
-	g_Data->whiteTexture =
-			gpu::Texture2D::create(gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
+	mp_data->whiteTexture = gpu::Texture2D::create(
+			m_renderer.getDevice(), gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
 	uint32_t whiteTextureData = 0xffffffff;
-	g_Data->whiteTexture->setData(&whiteTextureData, sizeof(uint32_t));
+	mp_data->whiteTexture->setData(&whiteTextureData, sizeof(uint32_t));
 
-	utils::g_MaxTextureSlots = gpu::RenderCommand::getMaxTextureSlots();
-	g_Data->textureSlots.resize(utils::g_MaxTextureSlots);
-	g_Data->textureSlots[0] = g_Data->whiteTexture;
-	g_Data->textureLookup.resize(std::bit_ceil(2 * size_t{utils::g_MaxTextureSlots}));
+	utils::g_MaxTextureSlots = m_renderer.getDevice().getMaxTextureSlots();
+	mp_data->textureSlots.resize(utils::g_MaxTextureSlots);
+	mp_data->textureSlots[0] = mp_data->whiteTexture;
+	mp_data->textureLookup.resize(std::bit_ceil(2 * size_t{utils::g_MaxTextureSlots}));
 
-	g_Data->cameraUniformBuffer = gpu::UniformBuffer::create(sizeof(utils::InternalData::CameraData), 0, "Renderer2D");
-	g_Data->cameraUniformBuffer->bind();
+	mp_data->cameraUniformBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(),
+															  sizeof(utils::InternalData::CameraData), 0, "Renderer2D");
+	mp_data->cameraUniformBuffer->bind();
 
-	g_Data->quad.ssbo =
-			gpu::StorageBuffer::create(utils::g_maxQuadsPerBatch * sizeof(utils::QuadInstance), 2, "Renderer2D");
-	g_Data->circle.ssbo =
-			gpu::StorageBuffer::create(utils::g_maxCirclesPerBatch * sizeof(utils::CircleInstance), 2, "Renderer2D");
-	g_Data->line.ssbo =
-			gpu::StorageBuffer::create(utils::g_maxLinesPerBatch * sizeof(utils::LineInstance), 2, "Renderer2D");
-	g_Data->text.ssbo =
-			gpu::StorageBuffer::create(utils::g_maxTextGlyphsPerBatch * sizeof(utils::TextInstance), 2, "Renderer2D");
-	g_Data->box.ssbo =
-			gpu::StorageBuffer::create(utils::g_maxBoxesPerBatch * sizeof(utils::BoxInstance), 2, "Renderer2D");
+	mp_data->quad.ssbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), utils::g_maxQuadsPerBatch * sizeof(utils::QuadInstance), 2, "Renderer2D");
+	mp_data->circle.ssbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), utils::g_maxCirclesPerBatch * sizeof(utils::CircleInstance), 2, "Renderer2D");
+	mp_data->line.ssbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), utils::g_maxLinesPerBatch * sizeof(utils::LineInstance), 2, "Renderer2D");
+	mp_data->text.ssbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), utils::g_maxTextGlyphsPerBatch * sizeof(utils::TextInstance), 2, "Renderer2D");
+	mp_data->box.ssbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), utils::g_maxBoxesPerBatch * sizeof(utils::BoxInstance), 2, "Renderer2D");
 
-	g_Data->sceneWorldsFallback =
-			gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(math::mat4)), 3, "Renderer2D");
+	mp_data->sceneWorldsFallback = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), static_cast<uint32_t>(sizeof(math::mat4)), 3, "Renderer2D");
 	{
 		const math::mat4 identity = math::identity<float, 4>();
-		g_Data->sceneWorldsFallback->setData(&identity, static_cast<uint32_t>(sizeof(math::mat4)), 0);
+		mp_data->sceneWorldsFallback->setData(&identity, static_cast<uint32_t>(sizeof(math::mat4)), 0);
 	}
-	g_Data->transientWorldsSsbo =
-			gpu::StorageBuffer::create(utils::g_maxTransientWorldsPerBatch * sizeof(math::mat4), 4, "Renderer2D");
-	g_Data->transientWorlds.reserve(utils::g_maxTransientWorldsPerBatch);
-	g_Data->runs.reserve(utils::g_maxRunsPerBatch);
-	g_Data->lighting.lights = gpu::StorageBuffer::create(
-			g_maxLights2D * static_cast<uint32_t>(sizeof(utils::Light2DGpu)), 5, "Renderer2D");
-	g_Data->lighting.shadows = gpu::StorageBuffer::create(
-			g_maxLights2D * g_shadow2DBins * static_cast<uint32_t>(sizeof(float)), 6, "Renderer2D");
-	g_Data->shapedTexts.resize(utils::g_shapedTextSlots);
-	g_Data->lights.reserve(g_maxLights2D);
-	g_Data->shadowRows.reserve(size_t{g_maxLights2D} * g_shadow2DBins);
+	mp_data->transientWorldsSsbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), utils::g_maxTransientWorldsPerBatch * sizeof(math::mat4), 4, "Renderer2D");
+	mp_data->transientWorlds.reserve(utils::g_maxTransientWorldsPerBatch);
+	mp_data->runs.reserve(utils::g_maxRunsPerBatch);
+	mp_data->lighting.lights = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), g_maxLights2D * static_cast<uint32_t>(sizeof(utils::Light2DGpu)), 5, "Renderer2D");
+	mp_data->lighting.shadows = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), g_maxLights2D * g_shadow2DBins * static_cast<uint32_t>(sizeof(float)), 6,
+			"Renderer2D");
+	mp_data->shapedTexts.resize(utils::g_shapedTextSlots);
+	mp_data->lights.reserve(g_maxLights2D);
+	mp_data->shadowRows.reserve(size_t{g_maxLights2D} * g_shadow2DBins);
 }
 
 void Renderer2D::shutdown() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_Data) {
+	if (!mp_data) {
 		OWL_CORE_WARN("Renderer2D: Already shut down.")
 		return;
 	}
 
-	g_Data->cameraUniformBuffer.reset();
-	g_Data->whiteTexture.reset();
-	for (auto& text: g_Data->textureSlots) {
+	mp_data->cameraUniformBuffer.reset();
+	mp_data->whiteTexture.reset();
+	for (auto& text: mp_data->textureSlots) {
 		if (text == nullptr)
 			continue;
 		text.reset();
 	}
-	g_Data->quad = utils::BatchData<utils::QuadInstance>{};
-	g_Data->circle = utils::BatchData<utils::CircleInstance>{};
-	g_Data->line = utils::BatchData<utils::LineInstance>{};
-	g_Data->text = utils::BatchData<utils::TextInstance>{};
-	g_Data->box = utils::BatchData<utils::BoxInstance>{};
-	g_Data->sceneWorlds.clear();
-	g_Data->sceneWorldsSsbo.reset();
-	g_Data->sceneWorldsFallback.reset();
-	g_Data->transientWorldsSsbo.reset();
-	g_Data->transientWorlds.clear();
-	g_Data->transientWorlds.shrink_to_fit();
-	g_Data.reset();
+	mp_data->quad = utils::BatchData<utils::QuadInstance>{};
+	mp_data->circle = utils::BatchData<utils::CircleInstance>{};
+	mp_data->line = utils::BatchData<utils::LineInstance>{};
+	mp_data->text = utils::BatchData<utils::TextInstance>{};
+	mp_data->box = utils::BatchData<utils::BoxInstance>{};
+	mp_data->sceneWorlds.clear();
+	mp_data->sceneWorldsSsbo.reset();
+	mp_data->sceneWorldsFallback.reset();
+	mp_data->transientWorldsSsbo.reset();
+	mp_data->transientWorlds.clear();
+	mp_data->transientWorlds.shrink_to_fit();
+	mp_data.reset();
 	gpu::RendererDescriptors::release("Renderer2D");
 }
 
@@ -560,35 +575,35 @@ void Renderer2D::beginScene(const Camera& iCamera) {
 	OWL_PROFILE_FUNCTION()
 
 	{
-		const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-		g_Data->cameraBuffer.viewProjection = iCamera.getViewProjection();
-		g_Data->cameraBuffer.flags[0] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
-		g_Data->cameraBuffer.flags[2] = 0;
-		g_Data->cameraBuffer.flags[3] = 0;
-		setLightingParameters(*g_Data, 0, math::vec4{1.f, 1.f, 1.f, 0.f});
-		g_Data->cameraUniformBuffer->setData(&g_Data->cameraBuffer, sizeof(utils::InternalData::CameraData), 0);
+		const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+		mp_data->cameraBuffer.viewProjection = iCamera.getViewProjection();
+		mp_data->cameraBuffer.flags[0] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
+		mp_data->cameraBuffer.flags[2] = 0;
+		mp_data->cameraBuffer.flags[3] = 0;
+		setLightingParameters(*mp_data, 0, math::vec4{1.f, 1.f, 1.f, 0.f});
+		mp_data->cameraUniformBuffer->setData(&mp_data->cameraBuffer, sizeof(utils::InternalData::CameraData), 0);
 	}
-	g_Data->scissor.reset();
-	g_Data->depthTest = false;
+	mp_data->scissor.reset();
+	mp_data->depthTest = false;
 	startBatch();
-	RendererTilemap::beginScene(iCamera);
+	m_renderer.getTilemap().beginScene(iCamera);
 }
 
 void Renderer2D::setDepthTest(const bool iEnabled) {
-	if (!g_Data || g_Data->depthTest == iEnabled)
+	if (!mp_data || mp_data->depthTest == iEnabled)
 		return;
 	nextBatch();
-	g_Data->depthTest = iEnabled;
+	mp_data->depthTest = iEnabled;
 }
 
-auto Renderer2D::isDepthTestEnabled() -> bool { return g_Data && g_Data->depthTest; }
+auto Renderer2D::isDepthTestEnabled() -> bool { return mp_data && mp_data->depthTest; }
 
 void Renderer2D::setLighting(const Lighting2D& iLighting) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	auto& data = *g_Data;
+	auto& data = *mp_data;
 	const size_t count = std::min(iLighting.lights.size(), size_t{g_maxLights2D});
 	data.lights.clear();
 	data.shadowRows.clear();
@@ -607,7 +622,7 @@ void Renderer2D::setLighting(const Lighting2D& iLighting) {
 							   .spot = {light.direction.x(), light.direction.y(), light.cosInner, light.cosOuter},
 							   .shadow = {firstBin, light.shadowSoftness, static_cast<float>(g_shadow2DBins), 0.f}});
 	}
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	if (!data.lights.empty())
 		data.lighting.lights->setData(data.lights.data(),
 									  static_cast<uint32_t>(data.lights.size() * sizeof(utils::Light2DGpu)), 0);
@@ -623,114 +638,116 @@ void Renderer2D::setLighting(const Lighting2D& iLighting) {
 }
 
 void Renderer2D::clearLighting() {
-	if (!g_Data || g_Data->cameraBuffer.ambient.w() == 0.f)
+	if (!mp_data || mp_data->cameraBuffer.ambient.w() == 0.f)
 		return;
-	setLightingParameters(*g_Data, 0, math::vec4{1.f, 1.f, 1.f, 0.f});
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_Data->cameraUniformBuffer->setData(&g_Data->cameraBuffer, sizeof(utils::InternalData::CameraData), 0);
+	setLightingParameters(*mp_data, 0, math::vec4{1.f, 1.f, 1.f, 0.f});
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	mp_data->cameraUniformBuffer->setData(&mp_data->cameraBuffer, sizeof(utils::InternalData::CameraData), 0);
 }
 
-auto utils::getLighting2DState() -> const Lighting2DState& {
+auto utils::getLighting2DState(const Renderer2D& iRenderer) -> const Lighting2DState& {
 	static const Lighting2DState off;
-	return g_Data ? g_Data->lighting : off;
+	return iRenderer.mp_data ? iRenderer.mp_data->lighting : off;
 }
 
-auto Renderer2D::isLightingEnabled() -> bool { return g_Data && g_Data->cameraBuffer.ambient.w() != 0.f; }
+auto Renderer2D::isLightingEnabled() -> bool { return mp_data && mp_data->cameraBuffer.ambient.w() != 0.f; }
 
 auto Renderer2D::getViewProjection() -> math::mat4 {
-	return g_Data ? g_Data->cameraBuffer.viewProjection : math::identity<float, 4>();
+	return mp_data ? mp_data->cameraBuffer.viewProjection : math::identity<float, 4>();
 }
 
 void Renderer2D::endScene() {
 	OWL_PROFILE_FUNCTION()
 
 	flush();
-	g_Data->scissor.reset();
+	mp_data->scissor.reset();
 }
 
 void Renderer2D::setScissor(const Scissor& iScissor) {
 	nextBatch();
-	g_Data->scissor = iScissor;
+	mp_data->scissor = iScissor;
 }
 
 void Renderer2D::clearScissor() {
 	nextBatch();
-	g_Data->scissor.reset();
+	mp_data->scissor.reset();
 }
 
 void Renderer2D::flush() {
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	float bgTexIndex = 0.0f;
-	if (BackgroundRenderer::hasPending()) {
-		if (const auto bgTex = BackgroundRenderer::getPendingTexture()) {
-			bgTexIndex = static_cast<float>(g_Data->textureSlotIndex);
-			g_Data->textureSlots[g_Data->textureSlotIndex] = bgTex;
-			g_Data->textureSlotIndex++;
+	if (m_renderer.getBackground().hasPending()) {
+		if (const auto bgTex = m_renderer.getBackground().getPendingTexture()) {
+			bgTexIndex = static_cast<float>(mp_data->textureSlotIndex);
+			mp_data->textureSlots[mp_data->textureSlotIndex] = bgTex;
+			mp_data->textureSlotIndex++;
 		}
 	}
 
-	shared<gpu::StorageBuffer> retiredSceneWorlds = g_Data->sceneWorldsDirty ? reserveSceneWorlds() : nullptr;
-	gpu::RenderCommand::beginBatch();
-	if (g_Data->scissor)
-		gpu::RenderCommand::setScissor(g_Data->scissor->position, g_Data->scissor->size, g_Data->scissor->targetHeight);
+	shared<gpu::StorageBuffer> retiredSceneWorlds = mp_data->sceneWorldsDirty ? reserveSceneWorlds() : nullptr;
+	gpu::beginRenderPass(m_renderer.getDevice());
+	if (mp_data->scissor)
+		m_renderer.getDevice().setScissor(mp_data->scissor->position, mp_data->scissor->size,
+										  mp_data->scissor->targetHeight);
 	retiredSceneWorlds.reset();
-	gpu::RenderCommand::bindTextures(std::span{g_Data->textureSlots}.first(g_Data->textureSlotIndex));
+	m_renderer.getDevice().bindTextures(std::span{mp_data->textureSlots}.first(mp_data->textureSlotIndex));
 
-	if (g_Data->sceneWorldsDirty) {
-		g_Data->sceneWorldsDirty = false;
-		if (!g_Data->sceneWorlds.empty() && g_Data->sceneWorldsSsbo != nullptr)
-			g_Data->sceneWorldsSsbo->setData(g_Data->sceneWorlds.data(),
-											 static_cast<uint32_t>(g_Data->sceneWorlds.size() * sizeof(math::mat4)), 0);
+	if (mp_data->sceneWorldsDirty) {
+		mp_data->sceneWorldsDirty = false;
+		if (!mp_data->sceneWorlds.empty() && mp_data->sceneWorldsSsbo != nullptr)
+			mp_data->sceneWorldsSsbo->setData(mp_data->sceneWorlds.data(),
+											  static_cast<uint32_t>(mp_data->sceneWorlds.size() * sizeof(math::mat4)),
+											  0);
 	}
-	if (!g_Data->transientWorlds.empty()) {
-		g_Data->transientWorldsSsbo->setData(g_Data->transientWorlds.data(),
-											 static_cast<uint32_t>(g_Data->transientWorlds.size() * sizeof(math::mat4)),
-											 0);
+	if (!mp_data->transientWorlds.empty()) {
+		mp_data->transientWorldsSsbo->setData(
+				mp_data->transientWorlds.data(),
+				static_cast<uint32_t>(mp_data->transientWorlds.size() * sizeof(math::mat4)), 0);
 	}
-	g_Data->transientWorldsSsbo->bind(/*iBinding=*/4u);
+	mp_data->transientWorldsSsbo->bind(/*iBinding=*/4u);
 
-	const bool hasSceneWorlds = !g_Data->sceneWorlds.empty() && g_Data->sceneWorldsSsbo != nullptr;
-	(hasSceneWorlds ? g_Data->sceneWorldsSsbo : g_Data->sceneWorldsFallback)->bind(/*iBinding=*/3u);
-	g_Data->lighting.lights->bind(/*iBinding=*/5u);
-	g_Data->lighting.shadows->bind(/*iBinding=*/6u);
+	const bool hasSceneWorlds = !mp_data->sceneWorlds.empty() && mp_data->sceneWorldsSsbo != nullptr;
+	(hasSceneWorlds ? mp_data->sceneWorldsSsbo : mp_data->sceneWorldsFallback)->bind(/*iBinding=*/3u);
+	mp_data->lighting.lights->bind(/*iBinding=*/5u);
+	mp_data->lighting.shadows->bind(/*iBinding=*/6u);
 
-	BackgroundRenderer::flushPending(bgTexIndex);
+	m_renderer.getBackground().flushPending(bgTexIndex);
 
-	RendererTilemap::flushPending();
+	m_renderer.getTilemap().flushPending();
 
-	drawRuns();
-	if (g_Data->scissor)
-		gpu::RenderCommand::clearScissor();
-	gpu::RenderCommand::endBatch();
+	drawRuns(*mp_data);
+	if (mp_data->scissor)
+		m_renderer.getDevice().clearScissor();
 }
 
 void Renderer2D::startBatch() {
-	utils::resetBatch(g_Data->quad, utils::g_maxQuadsPerBatch);
-	utils::resetBatch(g_Data->circle, utils::g_maxCirclesPerBatch);
-	utils::resetBatch(g_Data->line, utils::g_maxLinesPerBatch);
-	utils::resetBatch(g_Data->text, utils::g_maxTextGlyphsPerBatch);
-	utils::resetBatch(g_Data->box, utils::g_maxBoxesPerBatch);
-	g_Data->runs.clear();
-	g_Data->textureSlotIndex = 1;
-	forgetTextureSlots();
-	g_Data->transientWorlds.clear();
+	utils::resetBatch(mp_data->quad, utils::g_maxQuadsPerBatch);
+	utils::resetBatch(mp_data->circle, utils::g_maxCirclesPerBatch);
+	utils::resetBatch(mp_data->line, utils::g_maxLinesPerBatch);
+	utils::resetBatch(mp_data->text, utils::g_maxTextGlyphsPerBatch);
+	utils::resetBatch(mp_data->box, utils::g_maxBoxesPerBatch);
+	mp_data->runs.clear();
+	mp_data->textureSlotIndex = 1;
+	forgetTextureSlots(*mp_data);
+	mp_data->transientWorlds.clear();
 }
 
 void Renderer2D::setSceneWorlds(const std::span<const math::mat4> iWorlds) {
-	if (!g_Data)
+	if (!mp_data)
 		return;
-	g_Data->sceneWorlds.assign(iWorlds.begin(), iWorlds.end());
-	g_Data->sceneWorldsDirty = true;
+	mp_data->sceneWorlds.assign(iWorlds.begin(), iWorlds.end());
+	mp_data->sceneWorldsDirty = true;
 }
 
 auto Renderer2D::reserveSceneWorlds() -> shared<gpu::StorageBuffer> {
-	const auto count = static_cast<uint32_t>(g_Data->sceneWorlds.size());
-	if (count == 0 || (count <= g_Data->sceneWorldsCapacity && g_Data->sceneWorldsSsbo != nullptr))
+	const auto count = static_cast<uint32_t>(mp_data->sceneWorlds.size());
+	if (count == 0 || (count <= mp_data->sceneWorldsCapacity && mp_data->sceneWorldsSsbo != nullptr))
 		return nullptr;
-	g_Data->sceneWorldsCapacity = std::bit_ceil(count);
-	auto retired = std::move(g_Data->sceneWorldsSsbo);
-	g_Data->sceneWorldsSsbo = gpu::StorageBuffer::create(
-			g_Data->sceneWorldsCapacity * static_cast<uint32_t>(sizeof(math::mat4)), 3, "Renderer2D");
+	mp_data->sceneWorldsCapacity = std::bit_ceil(count);
+	auto retired = std::move(mp_data->sceneWorldsSsbo);
+	mp_data->sceneWorldsSsbo = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), mp_data->sceneWorldsCapacity * static_cast<uint32_t>(sizeof(math::mat4)), 3,
+			"Renderer2D");
 	return retired;
 }
 
@@ -740,17 +757,17 @@ void Renderer2D::nextBatch() {
 }
 
 void Renderer2D::drawLine(const LineData& iLineData) {
-	if (g_Data->line.instances.size() >= utils::g_maxLinesPerBatch || g_Data->runs.size() >= utils::g_maxRunsPerBatch)
+	if (mp_data->line.instances.size() >= utils::g_maxLinesPerBatch || mp_data->runs.size() >= utils::g_maxRunsPerBatch)
 		nextBatch();
-	g_Data->line.instances.push_back(utils::LineInstance{.point1 = iLineData.point1,
-														 ._pad0 = 0.f,
-														 .point2 = iLineData.point2,
-														 ._pad1 = 0.f,
-														 .color = iLineData.color,
-														 .entityId = iLineData.entityId,
-														 ._pad2 = {0.f, 0.f, 0.f}});
-	g_Data->runs.note(utils::RunKind::Line, iLineData.depth);
-	g_Data->stats.lineCount++;
+	mp_data->line.instances.push_back(utils::LineInstance{.point1 = iLineData.point1,
+														  ._pad0 = 0.f,
+														  .point2 = iLineData.point2,
+														  ._pad1 = 0.f,
+														  .color = iLineData.color,
+														  .entityId = iLineData.entityId,
+														  ._pad2 = {0.f, 0.f, 0.f}});
+	mp_data->runs.note(utils::RunKind::Line, iLineData.depth);
+	mp_data->stats.lineCount++;
 }
 
 void Renderer2D::drawRect(const RectData& iRectData) {
@@ -797,46 +814,46 @@ void Renderer2D::drawPolyLine(const PolyLineData& iLineData) {
 void Renderer2D::drawCircle(const CircleData& iCircleData) {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_Data->circle.instances.size() >= utils::g_maxCirclesPerBatch ||
-		g_Data->runs.size() >= utils::g_maxRunsPerBatch)
+	if (mp_data->circle.instances.size() >= utils::g_maxCirclesPerBatch ||
+		mp_data->runs.size() >= utils::g_maxRunsPerBatch)
 		nextBatch();
-	const int32_t worldIndex = resolveWorldIndex(iCircleData.worldIndex, iCircleData.transform);
-	g_Data->circle.instances.push_back(utils::CircleInstance{.worldIndex = worldIndex,
-															 ._pad0 = {0u, 0u, 0u},
-															 .color = iCircleData.color,
-															 .thickness = iCircleData.thickness,
-															 .fade = iCircleData.fade,
-															 .entityId = iCircleData.entityId,
-															 ._pad1 = 0u});
-	g_Data->runs.note(utils::RunKind::Circle, iCircleData.depth);
-	g_Data->stats.quadCount++;
+	const int32_t worldIndex = resolveWorldIndex(*mp_data, iCircleData.worldIndex, iCircleData.transform);
+	mp_data->circle.instances.push_back(utils::CircleInstance{.worldIndex = worldIndex,
+															  ._pad0 = {0u, 0u, 0u},
+															  .color = iCircleData.color,
+															  .thickness = iCircleData.thickness,
+															  .fade = iCircleData.fade,
+															  .entityId = iCircleData.entityId,
+															  ._pad1 = 0u});
+	mp_data->runs.note(utils::RunKind::Circle, iCircleData.depth);
+	mp_data->stats.quadCount++;
 }
 
 void Renderer2D::drawQuad(const Quad2DData& iQuadData) {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_Data->quad.instances.size() >= utils::g_maxQuadsPerBatch || g_Data->runs.size() >= utils::g_maxRunsPerBatch)
+	if (mp_data->quad.instances.size() >= utils::g_maxQuadsPerBatch || mp_data->runs.size() >= utils::g_maxRunsPerBatch)
 		nextBatch();
 	// A normal-mapped quad takes two slots: both must land in the same batch.
-	if (iQuadData.normalMap != nullptr && g_Data->textureSlotIndex + 2 > utils::g_MaxTextureSlots)
+	if (iQuadData.normalMap != nullptr && mp_data->textureSlotIndex + 2 > utils::g_MaxTextureSlots)
 		nextBatch();
-	const uint32_t textureIndex = iQuadData.texture == nullptr ? 0 : textureSlotOf(iQuadData.texture);
+	const uint32_t textureIndex = iQuadData.texture == nullptr ? 0 : textureSlotOf(*mp_data, iQuadData.texture);
 	const int32_t normalIndex =
-			iQuadData.normalMap == nullptr ? -1 : static_cast<int32_t>(textureSlotOf(iQuadData.normalMap));
+			iQuadData.normalMap == nullptr ? -1 : static_cast<int32_t>(textureSlotOf(*mp_data, iQuadData.normalMap));
 	const uint32_t flags =
 			(iQuadData.lit ? utils::g_quadLit : 0u) | (iQuadData.shadowCaster ? utils::g_quadShadowCaster : 0u);
-	const int32_t worldIndex = resolveWorldIndex(iQuadData.worldIndex, iQuadData.transform);
-	g_Data->quad.instances.push_back(utils::QuadInstance{.worldIndex = worldIndex,
-														 .normalIndex = normalIndex,
-														 .flags = flags,
-														 ._pad0 = 0u,
-														 .color = iQuadData.color,
-														 .uv = iQuadData.textureCoords,
-														 .texIndex = textureIndex,
-														 .entityId = iQuadData.entityId,
-														 .tilingFactor = iQuadData.tilingFactor});
-	g_Data->runs.note(utils::RunKind::Quad, iQuadData.depth);
-	g_Data->stats.quadCount++;
+	const int32_t worldIndex = resolveWorldIndex(*mp_data, iQuadData.worldIndex, iQuadData.transform);
+	mp_data->quad.instances.push_back(utils::QuadInstance{.worldIndex = worldIndex,
+														  .normalIndex = normalIndex,
+														  .flags = flags,
+														  ._pad0 = 0u,
+														  .color = iQuadData.color,
+														  .uv = iQuadData.textureCoords,
+														  .texIndex = textureIndex,
+														  .entityId = iQuadData.entityId,
+														  .tilingFactor = iQuadData.tilingFactor});
+	mp_data->runs.note(utils::RunKind::Quad, iQuadData.depth);
+	mp_data->stats.quadCount++;
 }
 
 void Renderer2D::drawString(const StringData& iStringData) {
@@ -846,15 +863,15 @@ void Renderer2D::drawString(const StringData& iStringData) {
 	}
 
 	const auto& font = *iStringData.font;
-	const uint32_t textureIndex = textureSlotOf(font.getAtlasTexture());
+	const uint32_t textureIndex = textureSlotOf(*mp_data, font.getAtlasTexture());
 	const math::mat4 stringMat = iStringData.transform();
 	if (iStringData.backgroundColor.a() > 0.f && !iStringData.text.empty())
-		drawTextBackground(iStringData, stringMat);
+		drawTextBackground(*mp_data, iStringData, stringMat);
 	const float outline = std::max(iStringData.outlineWidth, 0.f);
 	const auto emitGlyph = [&](const data::fonts::Font::GlyphMetrics& iGlyph) -> void {
 		const auto& [quad, uv] = iGlyph;
-		if (g_Data->text.instances.size() >= utils::g_maxTextGlyphsPerBatch ||
-			g_Data->runs.size() >= utils::g_maxRunsPerBatch)
+		if (mp_data->text.instances.size() >= utils::g_maxTextGlyphsPerBatch ||
+			mp_data->runs.size() >= utils::g_maxRunsPerBatch)
 			nextBatch();
 
 		const math::vec2 glyphCenter = (quad.min() + quad.max()) * 0.5f;
@@ -877,38 +894,38 @@ void Renderer2D::drawString(const StringData& iStringData) {
 		const math::vec2 uvHigh = uv.max() + uvGrow;
 		const std::array<math::vec2, 4> glyphUv{math::vec2{uvLow.x(), uvLow.y()}, math::vec2{uvHigh.x(), uvLow.y()},
 												math::vec2{uvHigh.x(), uvHigh.y()}, math::vec2{uvLow.x(), uvHigh.y()}};
-		const int32_t glyphWorldIndex = allocateTransientWorld(glyphMat);
-		g_Data->text.instances.push_back(utils::TextInstance{.worldIndex = glyphWorldIndex,
-															 ._pad0 = {0u, 0u, 0u},
-															 .color = iStringData.color,
-															 .uv = glyphUv,
-															 .texIndex = textureIndex,
-															 .entityId = iStringData.entityId,
-															 .outlineUv = uvGrow,
-															 .outlineColor = iStringData.outlineColor});
-		g_Data->runs.note(utils::RunKind::Text, iStringData.depth);
-		g_Data->stats.quadCount++;
+		const int32_t glyphWorldIndex = allocateTransientWorld(*mp_data, glyphMat);
+		mp_data->text.instances.push_back(utils::TextInstance{.worldIndex = glyphWorldIndex,
+															  ._pad0 = {0u, 0u, 0u},
+															  .color = iStringData.color,
+															  .uv = glyphUv,
+															  .texIndex = textureIndex,
+															  .entityId = iStringData.entityId,
+															  .outlineUv = uvGrow,
+															  .outlineColor = iStringData.outlineColor});
+		mp_data->runs.note(utils::RunKind::Text, iStringData.depth);
+		mp_data->stats.quadCount++;
 	};
-	for (const auto& glyph: shapedGlyphs(iStringData)) emitGlyph(glyph);
+	for (const auto& glyph: shapedGlyphs(*mp_data, iStringData)) emitGlyph(glyph);
 }
 
 void Renderer2D::drawBox(const BoxData& iBoxData) {
 	if (iBoxData.size.x() <= 0.f || iBoxData.size.y() <= 0.f)
 		return;
-	if (g_Data->box.instances.size() >= utils::g_maxBoxesPerBatch || g_Data->runs.size() >= utils::g_maxRunsPerBatch)
+	if (mp_data->box.instances.size() >= utils::g_maxBoxesPerBatch || mp_data->runs.size() >= utils::g_maxRunsPerBatch)
 		nextBatch();
 	// Room for the world first: binding the texture may start a batch, which empties the transient worlds.
-	if (g_Data->transientWorlds.size() >= utils::g_maxShapeTransientsPerBatch)
+	if (mp_data->transientWorlds.size() >= utils::g_maxShapeTransientsPerBatch)
 		nextBatch();
-	const uint32_t textureIndex = iBoxData.texture == nullptr ? 0 : textureSlotOf(iBoxData.texture);
+	const uint32_t textureIndex = iBoxData.texture == nullptr ? 0 : textureSlotOf(*mp_data, iBoxData.texture);
 	const bool shadow = iBoxData.shadowColor.a() > 0.f;
 	const float shadowReach =
 			shadow ? std::max(std::abs(iBoxData.shadowOffset.x()), std::abs(iBoxData.shadowOffset.y())) +
 							 std::max(iBoxData.shadowBlur, 0.f)
 				   : 0.f;
 	const float halfSide = std::min(iBoxData.size.x(), iBoxData.size.y()) * 0.5f;
-	g_Data->box.instances.push_back(utils::BoxInstance{
-			.worldIndex = allocateTransientWorld(iBoxData.transform(), utils::g_maxShapeTransientsPerBatch),
+	mp_data->box.instances.push_back(utils::BoxInstance{
+			.worldIndex = allocateTransientWorld(*mp_data, iBoxData.transform(), utils::g_maxShapeTransientsPerBatch),
 			.texIndex = textureIndex,
 			.entityId = iBoxData.entityId,
 			.cornerRadius = std::clamp(iBoxData.cornerRadius, 0.f, halfSide),
@@ -925,16 +942,16 @@ void Renderer2D::drawBox(const BoxData& iBoxData) {
 			.sliceInsets = iBoxData.sliceInsets,
 			.sliceUv = iBoxData.sliceUv,
 			.uvRect = iBoxData.uvRect});
-	g_Data->runs.note(utils::RunKind::Box, iBoxData.depth);
-	g_Data->stats.quadCount++;
+	mp_data->runs.note(utils::RunKind::Box, iBoxData.depth);
+	mp_data->stats.quadCount++;
 }
 
 void Renderer2D::resetStats() {
-	g_Data->stats.drawCalls = 0;
-	g_Data->stats.quadCount = 0;
-	g_Data->stats.lineCount = 0;
+	mp_data->stats.drawCalls = 0;
+	mp_data->stats.quadCount = 0;
+	mp_data->stats.lineCount = 0;
 }
 
-auto Renderer2D::getStats() -> Statistics { return g_Data->stats; }
+auto Renderer2D::getStats() -> Statistics { return mp_data->stats; }
 
 }// namespace owl::renderer

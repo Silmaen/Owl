@@ -69,7 +69,7 @@ void NavWorld::update(Scene& ioScene) {
 	OWL_PROFILE_FUNCTION()
 
 	uint64_t left = m_budget;
-	for (const auto view = ioScene.registry.view<component::ID, component::Tilemap>(); const auto entity: view) {
+	for (const auto view = ioScene.view<component::ID, component::Tilemap>(); const auto entity: view) {
 		if (left == 0)
 			break;
 		const auto& [id, tilemap] = view.get<component::ID, component::Tilemap>(entity);

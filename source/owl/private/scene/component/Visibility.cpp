@@ -13,12 +13,12 @@
 namespace owl::scene::component {
 
 void Visibility::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// Visibility
-	iOut.getImpl()->emitter << YAML::Key << "gameVisible" << YAML::Value << gameVisible;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// Visibility
+	iOut.getImpl()->emitter << core::yaml::Key << "gameVisible" << core::yaml::Value << gameVisible;
 	if (gameplay)
-		iOut.getImpl()->emitter << YAML::Key << "gameplay" << YAML::Value << gameplay;
-	iOut.getImpl()->emitter << YAML::EndMap;// Visibility
+		iOut.getImpl()->emitter << core::yaml::Key << "gameplay" << core::yaml::Value << gameplay;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Visibility
 }
 
 void Visibility::deserialize(const core::Serializer& iNode) {

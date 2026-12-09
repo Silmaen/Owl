@@ -21,6 +21,7 @@
 #include <utility>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 class Texture2D;
 }// namespace owl::renderer::gpu
 
@@ -41,11 +42,13 @@ public:
 	/**
 	 * @brief
 	 *  Load a font from a file.
+	 * @param[in] iDevice The device its atlas texture is created for.
 	 * @param[in] iPath Path of the font file (stored by the font, hence taken by value).
 	 * @param[in] iIsDefault True for the default font.
 	 * @param[in] iSettings Import settings (extra code-point ranges), stored too.
 	 */
-	explicit Font(std::filesystem::path iPath, bool iIsDefault = false, FontSettings iSettings = {});
+	Font(const renderer::gpu::RenderDevice& iDevice, std::filesystem::path iPath, bool iIsDefault = false,
+		 FontSettings iSettings = {});
 
 	~Font();
 
@@ -257,6 +260,8 @@ public:
 	[[nodiscard]] auto isDefault() const -> bool { return m_default; }
 
 private:
+	/// The device the atlas texture is created for.
+	const renderer::gpu::RenderDevice* mp_device = nullptr;
 	/// pointer to the texture.
 	shared<renderer::gpu::Texture2D> m_atlasTexture;
 	/// The internal atlas data.

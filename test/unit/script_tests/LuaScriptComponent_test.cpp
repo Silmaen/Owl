@@ -294,7 +294,7 @@ TEST(LuaScriptComponent, onTickRunsAtTheFixedRate) {
 
 TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_edges";
 	std::filesystem::remove_all(dir);
 	const auto path = writeTempScript(dir, "edges.lua",
@@ -315,6 +315,7 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 									  "  wheel = wheel + dy\n"
 									  "end\n");
 	auto scn = mkShared<Scene>();
+	scn->setEngineContext(&context);
 	auto entity = scn->createEntity("EdgeEntity");
 	entity.addComponent<component::LuaScript>().scriptPath = path.string();
 	scn->getSimulationClock().setSettings({.tickRate = 50.f});
@@ -323,15 +324,15 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 	ASSERT_TRUE(comp.instance && comp.instance->isValid());
 
 	core::Timestep ts;
-	input::Input::injectKey(input::key::Space);
-	input::Input::injectMouseButton(input::mouse::ButtonLeft);
-	input::Input::addWheel({0.f, 1.f});
-	input::Input::beginFrame();
+	context.getInput().injectKey(input::key::Space);
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
+	context.getInput().addWheel({0.f, 1.f});
+	context.getInput().beginFrame();
 	ts.forceUpdate(std::chrono::milliseconds(70));// three ticks in one frame
 	scn->onUpdateRuntime(ts, false);
-	input::Input::beginFrame();
-	input::Input::injectKey(input::key::Space);
-	input::Input::injectMouseButton(input::mouse::ButtonLeft);
+	context.getInput().beginFrame();
+	context.getInput().injectKey(input::key::Space);
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
 	ts.forceUpdate(std::chrono::milliseconds(20));
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_EQ(comp.instance->getPropertyInt("tick_presses").value_or(0), 1);
@@ -341,14 +342,13 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 	EXPECT_NEAR(comp.instance->getPropertyFloat("wheel").value_or(0.f), 1.f, 1e-5f);
 	scn->onEndRuntime();
 
-	input::Input::invalidate();
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }
 
 TEST(LuaScriptComponent, actionBindingsFollowTheTicksAndTheFrames) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_actions";
 	std::filesystem::remove_all(dir);
 	const auto path =
@@ -377,6 +377,7 @@ TEST(LuaScriptComponent, actionBindingsFollowTheTicksAndTheFrames) {
 							"  if input.is_action_just_released('jump') then tick_releases = tick_releases + 1 end\n"
 							"end\n");
 	auto scn = mkShared<Scene>();
+	scn->setEngineContext(&context);
 	auto entity = scn->createEntity("ActionEntity");
 	entity.addComponent<component::LuaScript>().scriptPath = path.string();
 	scn->getSimulationClock().setSettings({.tickRate = 50.f});
@@ -385,9 +386,9 @@ TEST(LuaScriptComponent, actionBindingsFollowTheTicksAndTheFrames) {
 	ASSERT_TRUE(comp.instance && comp.instance->isValid());
 
 	core::Timestep ts;
-	input::Input::injectKey(input::key::Space);
-	input::Input::injectKey(input::key::D);
-	input::Input::beginFrame();
+	context.getInput().injectKey(input::key::Space);
+	context.getInput().injectKey(input::key::D);
+	context.getInput().beginFrame();
 	ts.forceUpdate(std::chrono::milliseconds(70));// three ticks in one frame
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_EQ(comp.instance->getPropertyInt("tick_presses").value_or(0), 1);
@@ -399,22 +400,21 @@ TEST(LuaScriptComponent, actionBindingsFollowTheTicksAndTheFrames) {
 	EXPECT_NEAR(comp.instance->getPropertyFloat("mx").value_or(0.f), 1.f, 1e-5f);
 	EXPECT_NEAR(comp.instance->getPropertyFloat("my").value_or(1.f), 0.f, 1e-5f);
 	EXPECT_NEAR(comp.instance->getPropertyFloat("jump_value").value_or(0.f), 1.f, 1e-5f);
-	input::Input::beginFrame();
-	input::Input::injectKey(input::key::Space);
+	context.getInput().beginFrame();
+	context.getInput().injectKey(input::key::Space);
 	ts.forceUpdate(std::chrono::milliseconds(20));
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_EQ(comp.instance->getPropertyInt("tick_releases").value_or(0), 1);
 	EXPECT_FALSE(comp.instance->getPropertyBool("held").value_or(true));
 	scn->onEndRuntime();
 
-	input::Input::invalidate();
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }
 
 TEST(LuaScriptComponent, gamepadBindingsReadTheInjectedPad) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_gamepad";
 	std::filesystem::remove_all(dir);
 	const auto path = writeTempScript(
@@ -441,6 +441,7 @@ TEST(LuaScriptComponent, gamepadBindingsReadTheInjectedPad) {
 			"  raw_x, _ = input.get_gamepad_stick(1, 1, 0)\n"
 			"end\n");
 	auto scn = mkShared<Scene>();
+	scn->setEngineContext(&context);
 	auto entity = scn->createEntity("PadEntity");
 	entity.addComponent<component::LuaScript>().scriptPath = path.string();
 	scn->onStartRuntime();
@@ -449,10 +450,10 @@ TEST(LuaScriptComponent, gamepadBindingsReadTheInjectedPad) {
 
 	core::Timestep ts;
 	ts.forceUpdate(std::chrono::milliseconds(16));
-	input::Input::injectGamepadButton(1, input::gamepad::A);
-	input::Input::injectGamepadAxis(1, input::gamepad::RightTrigger, 0.75f);
-	input::Input::injectGamepadAxis(1, input::gamepad::LeftX, 0.1f);
-	input::Input::injectGamepadAxis(1, input::gamepad::RightX, 0.1f);
+	context.getInput().injectGamepadButton(1, input::gamepad::A);
+	context.getInput().injectGamepadAxis(1, input::gamepad::RightTrigger, 0.75f);
+	context.getInput().injectGamepadAxis(1, input::gamepad::LeftX, 0.1f);
+	context.getInput().injectGamepadAxis(1, input::gamepad::RightX, 0.1f);
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_TRUE(comp.instance->getPropertyBool("connected").value_or(false));
 	EXPECT_TRUE(comp.instance->getPropertyBool("absent").value_or(false));
@@ -463,21 +464,20 @@ TEST(LuaScriptComponent, gamepadBindingsReadTheInjectedPad) {
 	EXPECT_NEAR(comp.instance->getPropertyFloat("stick_y").value_or(1.f), 0.f, 1e-5f);
 	EXPECT_NEAR(comp.instance->getPropertyFloat("raw_x").value_or(0.f), 0.1f, 1e-5f);
 	scn->onUpdateRuntime(ts, false);
-	input::Input::injectGamepadButton(1, input::gamepad::A);
+	context.getInput().injectGamepadButton(1, input::gamepad::A);
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_EQ(comp.instance->getPropertyInt("presses").value_or(0), 1);
 	EXPECT_EQ(comp.instance->getPropertyInt("releases").value_or(0), 1);
 	EXPECT_FALSE(comp.instance->getPropertyBool("held").value_or(true));
 	scn->onEndRuntime();
 
-	input::Input::invalidate();
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }
 
 TEST(LuaScriptComponent, touchBindingsReadTheInjectedFingers) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_touch";
 	std::filesystem::remove_all(dir);
 	const auto path = writeTempScript(
@@ -498,6 +498,7 @@ TEST(LuaScriptComponent, touchBindingsReadTheInjectedFingers) {
 			"  pan_x, _ = input.get_pan()\n"
 			"end\n");
 	auto scn = mkShared<Scene>();
+	scn->setEngineContext(&context);
 	auto entity = scn->createEntity("TouchEntity");
 	entity.addComponent<component::LuaScript>().scriptPath = path.string();
 	scn->onStartRuntime();
@@ -506,28 +507,26 @@ TEST(LuaScriptComponent, touchBindingsReadTheInjectedFingers) {
 
 	core::Timestep ts;
 	ts.forceUpdate(std::chrono::milliseconds(16));
-	input::Input::injectTouch(0, {0.f, 0.f});
-	input::Input::injectTouch(1, {10.f, 0.f});
+	context.getInput().injectTouch(0, {0.f, 0.f});
+	context.getInput().injectTouch(1, {10.f, 0.f});
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_EQ(comp.instance->getPropertyInt("count").value_or(0), 2);
 	EXPECT_TRUE(comp.instance->getPropertyBool("active").value_or(false));
 	EXPECT_EQ(comp.instance->getPropertyInt("presses").value_or(0), 1);
 	EXPECT_NEAR(comp.instance->getPropertyFloat("tx").value_or(0.f), 10.f, 1e-5f);
-	input::Input::injectTouch(0, {-5.f, 0.f});
-	input::Input::injectTouch(1, {15.f, 0.f});
-	input::Input::beginFrame();
+	context.getInput().injectTouch(0, {-5.f, 0.f});
+	context.getInput().injectTouch(1, {15.f, 0.f});
+	context.getInput().beginFrame();
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_NEAR(comp.instance->getPropertyFloat("pinch").value_or(0.f), 2.f, 1e-5f);
 	scn->onEndRuntime();
 
-	input::Input::invalidate();
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }
 
 TEST(LuaScriptComponent, rebindBindingsCaptureTheNextKey) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
 	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_rebind";
 	std::filesystem::remove_all(dir);
 	const auto path = writeTempScript(dir, "rebind.lua",
@@ -560,7 +559,7 @@ TEST(LuaScriptComponent, rebindBindingsCaptureTheNextKey) {
 	EXPECT_GT(comp.instance->getPropertyInt("count").value_or(0), 0);
 	EXPECT_FALSE(comp.instance->getPropertyString("label").value_or("").empty());
 	EXPECT_TRUE(context.isRebinding());
-	input::Input::injectKey(input::key::J);
+	context.getInput().injectKey(input::key::J);
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_FALSE(context.isRebinding());
 	EXPECT_EQ(context.getActionMap()->find("jump")->bindings[0].code, input::key::J);
@@ -568,14 +567,13 @@ TEST(LuaScriptComponent, rebindBindingsCaptureTheNextKey) {
 	EXPECT_EQ(comp.instance->getPropertyString("label").value_or(""), "Key J");
 	scn->onEndRuntime();
 
-	input::Input::invalidate();
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }
 
 TEST(LuaScriptComponent, joystickAndRumbleBindings) {
 	core::Log::init(core::Log::Level::Off);
-	input::Input::init(window::Type::Null);
+	app::EngineContext context;
 	const auto dir = std::filesystem::temp_directory_path() / "owl_luascriptcomponent_test_joystick";
 	std::filesystem::remove_all(dir);
 	const auto path = writeTempScript(
@@ -594,6 +592,7 @@ TEST(LuaScriptComponent, joystickAndRumbleBindings) {
 			"  vibrated = input.rumble(0, 0.5)\n"
 			"end\n");
 	auto scn = mkShared<Scene>();
+	scn->setEngineContext(&context);
 	auto entity = scn->createEntity("JoystickEntity");
 	entity.addComponent<component::LuaScript>().scriptPath = path.string();
 	scn->onStartRuntime();
@@ -606,21 +605,20 @@ TEST(LuaScriptComponent, joystickAndRumbleBindings) {
 	joystick.connected = true;
 	joystick.setAxis(12, 0.5f);
 	joystick.setButton(4, true);
-	input::Input::injectJoystick(2, joystick);
+	context.getInput().injectJoystick(2, joystick);
 	scn->onUpdateRuntime(ts, false);
 	EXPECT_TRUE(comp.instance->getPropertyBool("connected").value_or(false));
 	EXPECT_TRUE(comp.instance->getPropertyBool("absent").value_or(false));
 	EXPECT_NEAR(comp.instance->getPropertyFloat("throttle").value_or(0.f), 0.5f, 1e-5f);
 	EXPECT_TRUE(comp.instance->getPropertyBool("fire").value_or(false));
 	EXPECT_FALSE(comp.instance->getPropertyBool("vibrated").value_or(true));
-	const auto rumble = input::Input::getLastRumble();
+	const auto rumble = context.getInput().getLastRumble();
 	ASSERT_TRUE(rumble.has_value());
 	EXPECT_FLOAT_EQ(rumble->strong, 0.5f);
 	EXPECT_FLOAT_EQ(rumble->weak, 0.5f);
 	EXPECT_EQ(rumble->durationMs, 200u);
 	scn->onEndRuntime();
 
-	input::Input::invalidate();
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }

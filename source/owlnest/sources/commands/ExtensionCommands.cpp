@@ -9,6 +9,7 @@
 #include "ExtensionCommands.h"
 
 #include "CommandRegistry.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <data/assets/pack/ExtensionManifest.h>

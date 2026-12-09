@@ -12,6 +12,8 @@
 #ifdef OWL_PLATFORM_WINDOWS
 
 #include "WPointer.h"
+#include "app/Application.h"
+#include "renderer/Renderer.h"
 #include <initguid.h>
 #include <mfapi.h>
 #include <windows.h>
@@ -330,7 +332,8 @@ void Device::fillFrame(shared<renderer::gpu::Texture>& iFrame) {
 	if (!iFrame || iFrame->getSize() != m_size) {
 		if (iFrame)
 			iFrame.reset();
-		iFrame = renderer::gpu::Texture2D::create({m_size, renderer::gpu::ImageFormat::Rgb8});
+		iFrame = renderer::gpu::Texture2D::create(app::Application::get().getRenderer().getDevice(),
+												  {m_size, renderer::gpu::ImageFormat::Rgb8});
 	}
 	// Only fills with black
 	WPointer<IMFSample> sample;

@@ -7,6 +7,8 @@
  */
 
 #include "ActionRegistry.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <imgui.h>
 
@@ -177,11 +179,11 @@ auto Shortcut::fromString(const std::string& iStr) -> Shortcut {
 
 auto Shortcut::modifiersMatch() const -> bool {
 	const bool ctrlPressed =
-			input::Input::isKeyPressed(input::key::LeftControl) || input::Input::isKeyPressed(input::key::RightControl);
+			appInput().isKeyPressed(input::key::LeftControl) || appInput().isKeyPressed(input::key::RightControl);
 	const bool shiftPressed =
-			input::Input::isKeyPressed(input::key::LeftShift) || input::Input::isKeyPressed(input::key::RightShift);
+			appInput().isKeyPressed(input::key::LeftShift) || appInput().isKeyPressed(input::key::RightShift);
 	const bool altPressed =
-			input::Input::isKeyPressed(input::key::LeftAlt) || input::Input::isKeyPressed(input::key::RightAlt);
+			appInput().isKeyPressed(input::key::LeftAlt) || appInput().isKeyPressed(input::key::RightAlt);
 
 	return ctrlPressed == hasFlag(modifiers, Modifiers::Ctrl) && shiftPressed == hasFlag(modifiers, Modifiers::Shift) &&
 		   altPressed == hasFlag(modifiers, Modifiers::Alt);

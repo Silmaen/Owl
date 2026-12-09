@@ -19,9 +19,9 @@
 #include "gui/FontPreviewCache.h"
 #include "gui/utils.h"
 #include "platform/UserDirectory.h"
-#include "renderer/gpu/RenderCommand.h"
-#include "renderer/gpu/vulkan/internal/FrameProfiler.h"
-#include "renderer/gpu/vulkan/internal/VulkanHandler.h"
+#include "renderer/Renderer.h"
+#include "renderer/gpu/ImGuiBackend.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <input/Input.h>
 
@@ -261,6 +261,12 @@ void mergeIconFont(const float iSize) {
 	if (addFont("fonts/lucide.ttf", iSize, config) == nullptr)
 		OWL_CORE_WARN("UiLayer: Cannot load lucide.ttf from engine_assets/fonts/, the icons render as boxes.")
 }
+
+// The render device of the application, null without one.
+auto appDevice(const bool iWithApp) -> renderer::gpu::RenderDevice* {
+	return iWithApp && app::Application::instanced() ? &app::Application::get().getRenderer().getDevice() : nullptr;
+}
+
 }// namespace
 
 void UiLayer::setUiFontSize(const float iSize) { g_uiFontSize = std::clamp(iSize, 12.f, 32.f); }
@@ -396,30 +402,19 @@ void UiLayer::onAttach() {
 #if OWL_WITH_DESKTOP
 	if (m_withApp && app::Application::get().getWindow().getType() == window::Type::Glfw) {
 		auto* window = static_cast<GLFWwindow*>(app::Application::get().getWindow().getNativeWindow());
-		if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL) {
+		if (app::Application::get().getRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::OpenGL) {
 			ImGui_ImplGlfw_InitForOpenGL(window, true);
-		} else if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan) {
+		} else if (app::Application::get().getRenderer().getDevice().getApi() ==
+				   renderer::gpu::RenderAPI::Type::Vulkan) {
 			ImGui_ImplGlfw_InitForVulkan(window, true);
 		}
-	}
-	if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL) {
-		ImGui_ImplOpenGL3_Init("#version 410");
-	} else if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan) {
-		auto& vkh = renderer::gpu::vulkan::internal::VulkanHandler::get();
-		std::vector<VkFormat> formats;
-		ImGui_ImplVulkan_InitInfo info = vkh.toImGuiInfo(formats);
-		ImGui_ImplVulkan_Init(&info);
 	}
 #else
 	if (m_withApp && app::Application::get().getWindow().getType() == window::Type::Android)
 		ImGui_ImplAndroid_Init(static_cast<ANativeWindow*>(app::Application::get().getWindow().getNativeWindow()));
-	if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan) {
-		auto& vkh = renderer::gpu::vulkan::internal::VulkanHandler::get();
-		std::vector<VkFormat> formats;
-		ImGui_ImplVulkan_InitInfo info = vkh.toImGuiInfo(formats);
-		ImGui_ImplVulkan_Init(&info);
-	}
 #endif
+	if (auto* device = appDevice(m_withApp); device != nullptr)
+		renderer::gpu::initImGuiBackend(*device);
 }
 
 void UiLayer::onDetach() {
@@ -427,15 +422,8 @@ void UiLayer::onDetach() {
 
 	// Free font-preview framebuffers before tearing down the renderer.
 	FontPreviewCache::get().clear();
-#if OWL_WITH_DESKTOP
-	if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL)
-		ImGui_ImplOpenGL3_Shutdown();
-#endif
-	if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan) {
-		const auto& vkc = renderer::gpu::vulkan::internal::VulkanCore::get();
-		renderer::gpu::vulkan::internal::FrameProfiler::get().deviceWaitIdle(vkc.getLogicalDevice());
-		ImGui_ImplVulkan_Shutdown();
-	}
+	if (auto* device = appDevice(m_withApp); device != nullptr)
+		renderer::gpu::shutdownImGuiBackend(*device);
 	// Flush textures deferred after the last rendered frame; end() clears this only per-frame, so they would else leak.
 	g_deferredTextureReleases.clear();
 #if OWL_WITH_DESKTOP
@@ -463,13 +451,8 @@ void UiLayer::deferTextureRelease(shared<renderer::gpu::Texture> iTexture) {
 }
 
 void UiLayer::begin() const {
-	if (const auto api = renderer::gpu::RenderCommand::getApi(); api == renderer::gpu::RenderAPI::Type::OpenGL) {
-#if OWL_WITH_DESKTOP
-		ImGui_ImplOpenGL3_NewFrame();
-#endif
-	} else if (api == renderer::gpu::RenderAPI::Type::Vulkan) {
-		ImGui_ImplVulkan_NewFrame();
-	} else {
+	const auto* device = appDevice(m_withApp);
+	if (device == nullptr || !renderer::gpu::newImGuiFrame(*device)) {
 		const ImGuiIO& io = ImGui::GetIO();
 		// fake load fonts
 		unsigned char* pixels = nullptr;
@@ -512,24 +495,12 @@ void UiLayer::end() const {
 	}
 	ImGui::EndFrame();
 	// Rendering
-	if (renderer::gpu::RenderCommand::getApi() != renderer::gpu::RenderAPI::Type::OpenGL &&
-		renderer::gpu::RenderCommand::getApi() != renderer::gpu::RenderAPI::Type::Vulkan)
+	auto* device = appDevice(m_withApp);
+	if (device == nullptr || (device->getApi() != renderer::gpu::RenderAPI::Type::OpenGL &&
+							  device->getApi() != renderer::gpu::RenderAPI::Type::Vulkan))
 		return;
 	ImGui::Render();
-	if (const auto api = renderer::gpu::RenderCommand::getApi(); api == renderer::gpu::RenderAPI::Type::OpenGL) {
-#if OWL_WITH_DESKTOP
-		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-#endif
-	} else if (api == renderer::gpu::RenderAPI::Type::Vulkan) {
-		const auto& vkh = renderer::gpu::vulkan::internal::VulkanHandler::get();
-		renderer::gpu::RenderCommand::beginBatch();
-		renderer::gpu::RenderCommand::nextSubpass();
-		if (VkCommandBuffer cmd = vkh.getRenderPassCommandBuffer(); cmd != VK_NULL_HANDLE)
-			ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
-		else
-			OWL_CORE_FRAME_TRACE("UiLayer: ImGui submission skipped (no swapchain image this frame).")
-		renderer::gpu::RenderCommand::endBatch();
-	}
+	renderer::gpu::renderImGui(*device);
 	g_deferredTextureReleases.clear();
 
 #if OWL_WITH_DESKTOP
@@ -538,7 +509,7 @@ void UiLayer::end() const {
 		ImGui::UpdatePlatformWindows();
 		ImGui::RenderPlatformWindowsDefault();
 		// Platform windows make their own GL context current: give the main one back (Vulkan has none).
-		if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::OpenGL)
+		if (app::Application::get().getRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::OpenGL)
 			glfwMakeContextCurrent(backupCurrentContext);
 	}
 #endif

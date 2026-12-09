@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <core/Timestep.h>
 #include <input/Input.h>
@@ -40,26 +41,22 @@ void run(Scene& ioScene, const int iFrames, const int iMilliseconds) {
 
 class FairPlayTest : public ::testing::Test {
 protected:
-	void SetUp() override {
-		core::Log::init(core::Log::Level::Off);
-		input::Input::init(window::Type::Null);
-	}
-	void TearDown() override {
-		input::Input::invalidate();
-		core::Log::invalidate();
-	}
+	void SetUp() override { core::Log::init(core::Log::Level::Off); }
+	void TearDown() override { core::Log::invalidate(); }
 
 	// Velocity of a player holding D for one second, cut in frames of the given length.
 	static auto playerVelocity(const int iFrames, const int iMilliseconds) -> math::vec2f {
+		app::EngineContext context;
 		Scene scene;
+		scene.setEngineContext(&context);
 		scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
 		auto player = scene.createEntity("Player");
 		player.addComponent<component::PhysicBody>();
 		player.addComponent<component::Player>().primary = true;
 		scene.onStartRuntime();
-		input::Input::injectKey(input::key::D);
+		context.getInput().injectKey(input::key::D);
 		run(scene, iFrames, iMilliseconds);
-		input::Input::injectKey(input::key::D);
+		context.getInput().injectKey(input::key::D);
 		const auto velocity = physics::PhysicCommand::getVelocity(player);
 		scene.onEndRuntime();
 		return velocity;

@@ -9,9 +9,11 @@
 #include "DialogueDocument.h"
 
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/dialogue/DialogueLibrary.h>
 #include <gui/IconFont.h>
 #include <gui/Theme.h>
 #include <gui/UiLayer.h>

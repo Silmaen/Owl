@@ -8,6 +8,8 @@
 
 #include "harness/Bench.h"
 
+#include <app/Application.h>
+
 #include <cmath>
 #include <cstdio>
 #include <format>
@@ -52,6 +54,8 @@ auto iqrPercent(const Result& iResult) -> double {
 }
 
 }// namespace
+
+auto engineRenderer() -> renderer::Renderer& { return app::Application::get().getRenderer(); }
 
 Runner::Runner(Options iOptions) : m_options{std::move(iOptions)}, m_loadAtStart{loadAverage()} {
 	std::println("{:<58} {:>12} {:>12} {:>8} {:>12} {:>10}", "benchmark", "median", "min", "IQR%", "per item", "batch");

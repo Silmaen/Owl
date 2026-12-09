@@ -128,7 +128,7 @@ Opaque meshes are drawn as GPU-culled instanced batches; a loose octree spares t
 | Instance buffer | `renderer::MeshInstance` (model, tint, entity id) in a storage buffer, read by `mesh3d.slang` when `gScene.ids.w >= 0`                              |
 | Frustum culling | `mesh_culling.slang` (`renderer::utils::MeshCullingPass`) tests each instance box and writes the visible list                                       |
 | Indirect draws  | One `DrawIndexedIndirectCommand` per group, its instance count set by the compute pass, drawn by `Renderer3D::drawMeshIndirect`                     |
-| RHI             | `RenderCommand::drawIndexedIndirectAt` issues one command (`vkCmdDrawIndexedIndirect`, `glDrawElementsIndirect`), no count buffer                   |
+| RHI             | `RenderDevice::drawIndexedIndirectAt` issues one command (`vkCmdDrawIndexedIndirect`, `glDrawElementsIndirect`), no count buffer                    |
 | Occluder source | With `OcclusionCulling`, the mesh and voxel layers drawn in shadow mode with the render camera into a depth target                                  |
 | Hi-Z pyramid    | Max-depth pyramid built by compute shaders (`hiz_seed.slang`, `hiz_reduce.slang`) in a storage buffer                                               |
 | Occlusion test  | An instance is dropped when its projected box lies behind the farthest occluder depth of the texels it covers                                       |

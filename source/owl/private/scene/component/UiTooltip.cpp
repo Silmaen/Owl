@@ -17,16 +17,16 @@ namespace owl::scene::component {
 
 void UiTooltip::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "text" << YAML::Value << text;
-	emitter << YAML::Key << "delay" << YAML::Value << delay;
-	emitter << YAML::Key << "fontSize" << YAML::Value << fontSize;
-	emitter << YAML::Key << "padding" << YAML::Value << padding;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "text" << core::yaml::Value << text;
+	emitter << core::yaml::Key << "delay" << core::yaml::Value << delay;
+	emitter << core::yaml::Key << "fontSize" << core::yaml::Value << fontSize;
+	emitter << core::yaml::Key << "padding" << core::yaml::Value << padding;
 	emitVec2(emitter, "offset", offset);
-	emitter << YAML::Key << "backgroundColor" << YAML::Value << backgroundColor;
-	emitter << YAML::Key << "textColor" << YAML::Value << textColor;
-	emitter << YAML::EndMap;
+	emitter << core::yaml::Key << "backgroundColor" << core::yaml::Value << backgroundColor;
+	emitter << core::yaml::Key << "textColor" << core::yaml::Value << textColor;
+	emitter << core::yaml::EndMap;
 }
 
 void UiTooltip::deserialize(const core::Serializer& iNode) {

@@ -21,7 +21,7 @@
 #include "event/MouseEvent.h"
 #include "platform/DesktopEntry.h"
 #include "renderer/gpu/RenderAPI.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <cstddef>
 #include <cstdlib>
@@ -166,6 +166,7 @@ Window::~Window() {
 }
 
 void Window::init(const Properties& iProps) {
+	mp_device = iProps.device;
 	OWL_PROFILE_FUNCTION()
 
 	OWL_SCOPE_UNTRACK
@@ -190,7 +191,7 @@ void Window::init(const Properties& iProps) {
 	{
 
 		OWL_PROFILE_SCOPE("glfwCreateWindow")
-		const auto api = renderer::gpu::RenderCommand::getApi();
+		const auto api = getRenderApi();
 #if !defined(OWL_PLATFORM_WEB)
 		if (api == renderer::gpu::RenderAPI::Type::Vulkan) {
 			if (glfwVulkanSupported() == GLFW_FALSE) {
@@ -228,7 +229,7 @@ void Window::init(const Properties& iProps) {
 	initIcon(iProps);
 	// Graph context
 	{
-		m_context = renderer::gpu::GraphContext::create(mp_glfwWindow);
+		m_context = renderer::gpu::GraphContext::create(getRenderApi(), mp_glfwWindow);
 		m_context->init();
 
 		glfwSetWindowUserPointer(mp_glfwWindow, &m_windowData);
@@ -494,7 +495,7 @@ void Window::onUpdate() {
 void Window::setVSync(const bool iEnabled) {
 	OWL_PROFILE_FUNCTION()
 
-	const auto api = renderer::gpu::RenderCommand::getApi();
+	const auto api = getRenderApi();
 	const bool wayland = getPlatform() == Platform::Wayland;
 	const bool pace = iEnabled && wayland && !m_lowLatencyPresent;
 	if (api == renderer::gpu::RenderAPI::Type::OpenGL)
@@ -507,8 +508,10 @@ void Window::setVSync(const bool iEnabled) {
 						   magic_enum::enum_name(api),
 						   1.0 / std::chrono::duration<double>(m_refreshPacer.getPeriod()).count())
 	}
-	renderer::gpu::RenderCommand::setVSync(iEnabled);
-	renderer::gpu::RenderCommand::setLowLatencyPresent(m_lowLatencyPresent || wayland);
+	if (mp_device != nullptr)
+		mp_device->setVSync(iEnabled);
+	if (mp_device != nullptr)
+		mp_device->setLowLatencyPresent(m_lowLatencyPresent || wayland);
 	m_windowData.vSync = iEnabled;
 }
 

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "scene/RegistryAccess.h"
 #include "testHelper.h"
 
 #include <scene/Entity.h>
@@ -153,7 +154,7 @@ TEST(SceneSerializerDeserializeEntity, LinksParentAndAdoptsChildren) {
 	sc.setParent(child, middle);
 	const auto yaml = SceneSerializer::serializeEntityToString(middle);
 	const auto middleUuid = middle.getUUID();
-	sc.registry.destroy(static_cast<entt::entity>(middle));
+	scene::RegistryAccess::get(sc).destroy(static_cast<entt::entity>(middle));
 	std::erase(parent.getComponent<Hierarchy>().childrenIds, middleUuid);
 
 	ASSERT_TRUE(SceneSerializer::deserializeEntityFromString(sceneRef(sc), yaml));

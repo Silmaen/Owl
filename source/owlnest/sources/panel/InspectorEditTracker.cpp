@@ -7,11 +7,12 @@
  */
 
 #include "InspectorEditTracker.h"
+#include "core/Log.h"
 
+#include <core/YamlEmitter.h>
 #include <gui/utils.h>
 #include <imgui_internal.h>
 #include <scene/SceneSerializer.h>
-#include <yaml-cpp/yaml.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -53,13 +54,14 @@ auto anyKeyTyped() -> bool {
 
 auto componentFields(const std::string& iComponentYaml, const std::string& iComponentKey) -> std::string {
 	try {
-		const auto fields = YAML::Load(iComponentYaml)[iComponentKey];
-		if (!fields.IsMap())
+		const core::YamlDocument fieldsDocument{iComponentYaml};
+		const auto fields = fieldsDocument.getRoot()[iComponentKey];
+		if (!fields.isMap())
 			return {};
-		YAML::Emitter out;
-		out << YAML::Flow << fields;
-		return out.c_str();
-	} catch (const YAML::Exception& iEx) {
+		core::YamlEmitter out;
+		out << core::yaml::Flow << fields;
+		return out.str();
+	} catch (const core::YamlError& iEx) {
 		OWL_WARN("Inspector: Component '{}' does not read back ({}).", iComponentKey, iEx.what())
 		return {};
 	}

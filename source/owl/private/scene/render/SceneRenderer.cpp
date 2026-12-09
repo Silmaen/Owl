@@ -1,0 +1,1493 @@
+/**
+ * @file SceneRenderer.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+#include "owlpch.h"
+
+#include "scene/render/SceneRenderer.h"
+
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "core/task/Scheduler.h"
+#include "data/voxel/Chunk.h"
+#include "data/voxel/TerrainGenerator.h"
+#include "input/Input.h"
+#include "math/Frustum.h"
+#include "math/elementaryFunctions.h"
+#include "physics/PhysicCommand.h"
+#include "renderer/BackgroundRenderer.h"
+#include "renderer/CameraOrtho.h"
+#include "renderer/ColorEncoder.h"
+#include "renderer/MaterialLibrary.h"
+#include "renderer/PostProcess.h"
+#include "renderer/Renderer.h"
+#include "renderer/Renderer2DLayer.h"
+#include "renderer/RendererIsometricLayer.h"
+#include "renderer/RendererMesh.h"
+#include "renderer/RendererParticles.h"
+#include "renderer/RendererPlanet.h"
+#include "renderer/RendererPlanetLayer.h"
+#include "renderer/RendererRaycast.h"
+#include "renderer/RendererTilemap.h"
+#include "renderer/RendererVoxel.h"
+#include "renderer/gpu/Framebuffer.h"
+#include "renderer/utils/Billboards.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/Entity.h"
+#include "scene/HudLibrary.h"
+#include "scene/HudTheme.h"
+#include "scene/HudThemeLibrary.h"
+#include "scene/Scene.h"
+#include "scene/ScreenTransition.h"
+#include "scene/TilemapAsset.h"
+#include "scene/Tileset.h"
+#include "scene/WorldStreamer.h"
+#include "scene/component/components.h"
+#include "scene/nav/NavDebugDraw.h"
+#include "scene/nav/NavWorld.h"
+#include "scene/ui/HudPass.h"
+#include "script/ScriptInstance.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <mutex>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace owl::scene::render {
+
+namespace {
+
+template<typename T, typename Pred>
+auto anyInView(const entt::registry& iRegistry, Pred&& iPredicate) -> bool {
+	return std::ranges::any_of(iRegistry.view<T>(), [&](const entt::entity e) -> bool { return iPredicate(e); });
+}
+
+auto isWorldLayerType(const std::string_view iType) -> bool {
+	return iType == "RendererVoxel" || iType == "RendererMesh" || iType == "RendererParticles" ||
+		   iType == "RendererPlanet";
+}
+
+// A world-space string takes its em height from the Y scale: the X scale does not squeeze the glyphs.
+auto uniformTextTransform(math::Transform iTransform) -> math::Transform {
+	iTransform.scale().x() = std::copysign(iTransform.scale().y(), iTransform.scale().x());
+	return iTransform;
+}
+
+// Entities drawn only by one layer type: a tagged one on its layer, an untagged one on the first layer of the type.
+auto isRoutedToLayer(renderer::Renderer& ioRenderer, const Entity& iEntity, const std::string& iLayerName,
+					 const std::string_view iTypeKey) -> bool {
+	if (iEntity.hasComponent<component::RendererTag>())
+		return iEntity.getComponent<component::RendererTag>().rendererName == iLayerName;
+	for (const auto& layer: ioRenderer.getRenderStack().getLayers()) {
+		if (std::string_view{layer->getTypeKey()} == iTypeKey)
+			return layer->getName() == iLayerName;
+	}
+	return false;
+}
+
+// Particles and trails draw only on a particle layer: untagged ones go to the first one of the stack.
+auto isEffectOfLayer(renderer::Renderer& ioRenderer, const Entity& iEntity, const std::string& iLayerName) -> bool {
+	return isRoutedToLayer(ioRenderer, iEntity, iLayerName, "RendererParticles");
+}
+
+// Planets draw only on a planet layer: untagged ones go to the first one of the stack.
+auto isPlanetOfLayer(renderer::Renderer& ioRenderer, const Entity& iEntity, const std::string& iLayerName) -> bool {
+	return isRoutedToLayer(ioRenderer, iEntity, iLayerName, "RendererPlanet");
+}
+
+auto hasPlanetLayer(renderer::Renderer& ioRenderer) -> bool {
+	return std::ranges::any_of(ioRenderer.getRenderStack().getLayers(), [](const auto& iLayer) -> bool {
+		return std::string_view{iLayer->getTypeKey()} == "RendererPlanet";
+	});
+}
+
+auto toDoubleVector(const math::vec3& iVector) -> math::vec3d {
+	return {static_cast<double>(iVector.x()), static_cast<double>(iVector.y()), static_cast<double>(iVector.z())};
+}
+
+}// namespace
+
+SceneRenderer::SceneRenderer(Scene& ioScene) : m_scene{ioScene} {}
+
+SceneRenderer::~SceneRenderer() = default;
+
+auto SceneRenderer::rendering() const -> renderer::Renderer& { return m_scene.rendering(); }
+
+void SceneRenderer::renderView(const renderer::Camera& iCamera) {
+	// Inverse of the projection times the view rotation, for the skybox (includes the field of view and aspect ratio).
+	math::mat4 viewRotation = iCamera.getView();
+	viewRotation(0, 3) = 0.0f;
+	viewRotation(1, 3) = 0.0f;
+	viewRotation(2, 3) = 0.0f;
+	m_inverseViewRotation = inverse(iCamera.getProjection() * viewRotation);
+	renderWithStack(iCamera);
+}
+
+auto SceneRenderer::hasDepthTested2DLayer() const -> bool {
+	return std::ranges::any_of(rendering().getRenderStack().getLayers(), [](const auto& iLayer) -> bool {
+		const auto* const layer2D = dynamic_cast<const renderer::Renderer2DLayer*>(iLayer.get());
+		return layer2D != nullptr && layer2D->getSpace() == renderer::Renderer2DLayer::Space::World &&
+			   (layer2D->isDepthTested() || layer2D->getBillboard() != renderer::Renderer2DLayer::Billboard::None);
+	});
+}
+
+auto SceneRenderer::layerAccepts(const Entity& iEntity) const -> bool {
+	if (m_currentLayerName.empty())
+		return true;// single pass without a stack — every entity is drawn.
+	if (!iEntity.hasComponent<component::RendererTag>())
+		return m_currentLayerIsFirst;// untagged entities default to the first layer.
+	return iEntity.getComponent<component::RendererTag>().rendererName == m_currentLayerName;
+}
+
+auto SceneRenderer::getSelfDrawnLayer() const -> shared<renderer::RenderLayer> {
+	const auto& layers = rendering().getRenderStack().getLayers();
+	for (size_t index = 0; index < layers.size(); ++index) {
+		if (layers[index]->drawsOwnEntities() && layerHasContent(layers[index]->getName(), index == 0))
+			return layers[index];
+	}
+	return nullptr;
+}
+
+auto SceneRenderer::projectToViewport(const Entity& iEntity, const math::vec3& iWorld,
+									  const math::vec2ui& iViewport) const -> std::optional<renderer::ViewportPoint> {
+	if (mp_renderCamera == nullptr)
+		return std::nullopt;
+	const auto& layers = rendering().getRenderStack().getLayers();
+	const auto* tag =
+			iEntity.hasComponent<component::RendererTag>() ? &iEntity.getComponent<component::RendererTag>() : nullptr;
+	for (size_t index = 0; index < layers.size(); ++index) {
+		if (tag == nullptr ? index == 0 : layers[index]->getName() == tag->rendererName)
+			return layers[index]->projectToViewport(*mp_renderCamera, iViewport, iWorld);
+	}
+	return renderer::projectToViewport(mp_renderCamera->getViewProjection(), iViewport, iWorld,
+									   renderer::getActiveClipSpace());
+}
+
+auto SceneRenderer::getViewerPosition() const -> std::optional<math::vec3> {
+	if (const auto player = m_scene.getPrimaryPlayer())
+		return m_scene.getWorldTransform(player).translation();
+	if (mp_renderCamera == nullptr)
+		return std::nullopt;
+	const math::vec4 eye = math::inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	return math::vec3{eye.x(), eye.y(), eye.z()};
+}
+
+auto SceneRenderer::layerHasContent(const std::string& iLayerName, const bool iIsFirst) const -> bool {
+	OWL_PROFILE_FUNCTION()
+
+	auto& cache = iIsFirst ? m_layerContentCacheFirst : m_layerContentCacheNotFirst;
+	if (m_scene.m_inUpdatePass) {
+		if (const auto it = cache.find(iLayerName); it != cache.end())
+			return it->second;
+	}
+
+	auto* self = &m_scene;
+	const auto matches = [&](const entt::entity e) -> bool {
+		const Entity ent{e, self};
+		if (!m_scene.isEffectivelyVisible(ent, /*iEditorMode=*/false))
+			return false;
+		if (!ent.hasComponent<component::RendererTag>())
+			return iIsFirst;
+		return ent.getComponent<component::RendererTag>().rendererName == iLayerName;
+	};
+	const auto matchesEffect = [&](const entt::entity e) -> bool {
+		const Entity ent{e, self};
+		return m_scene.isEffectivelyVisible(ent, /*iEditorMode=*/false) &&
+			   isEffectOfLayer(rendering(), ent, iLayerName);
+	};
+	const auto matchesPlanet = [&](const entt::entity e) -> bool {
+		const Entity ent{e, self};
+		return m_scene.isEffectivelyVisible(ent, /*iEditorMode=*/false) &&
+			   isPlanetOfLayer(rendering(), ent, iLayerName);
+	};
+	const auto scan = [&]() -> bool {
+		if (anyInView<component::Tilemap>(m_scene.m_registry, matches) ||
+			anyInView<component::SpriteRenderer>(m_scene.m_registry, matches) ||
+			anyInView<component::AnimatedSpriteRenderer>(m_scene.m_registry, matches) ||
+			anyInView<component::CircleRenderer>(m_scene.m_registry, matches) ||
+			anyInView<component::Text>(m_scene.m_registry, matches) ||
+			anyInView<component::VoxelWorld>(m_scene.m_registry, matches) ||
+			anyInView<component::MeshRenderer>(m_scene.m_registry, matches))
+			return true;
+		if (anyInView<component::ParticleEmitter>(m_scene.m_registry, matchesEffect) ||
+			anyInView<component::Trail>(m_scene.m_registry, matchesEffect) ||
+			anyInView<component::Planet>(m_scene.m_registry, matchesPlanet))
+			return true;
+		// Backgrounds always sit behind every layer — they only contribute to the first one.
+		return iIsFirst && anyInView<component::BackgroundTexture>(m_scene.m_registry, matches);
+	};
+	const bool result = scan();
+	if (m_scene.m_inUpdatePass)
+		cache.emplace(iLayerName, result);
+	return result;
+}
+
+void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
+	OWL_PROFILE_FUNCTION()
+
+	prepareVoxelRenderData();
+	prepareTilemapRenderData();
+	prepareMeshRenderData();
+	rendering().get3D().setTime(static_cast<float>(std::fmod(m_scene.m_materialSeconds, 3600.0)));
+	m_scene.updateSpatialIndex();
+	rendering().getMesh().clearOcclusion();
+	mp_renderCamera = &iCamera;
+	m_frameAccessibility = m_scene.getAccessibility();
+	prepareParticleRenderData();
+	preparePlanetRenderData();
+	using Graph = renderer::RenderGraph;
+	auto& graph = rendering().getRenderGraph();
+	graph.reset();
+	const Graph::Resource display = graph.importTarget("target");
+	const renderer::ColorVisionFilter vision =
+			m_drawingRenderTarget ? renderer::ColorVisionFilter{} : m_scene.getColorVisionFilter();
+	// The colour vision filter reads the whole frame, HUD included: the frame is then drawn into a target of its own.
+	const Graph::Resource target =
+			vision.isActive() ? graph.createTarget("filtered frame", Graph::TargetFormat::Display) : display;
+	const Graph::Resource sceneColor = graph.createTarget("scene colour", Graph::TargetFormat::Linear);
+	// The first write of the scene colour clears it, even when no layer has anything to draw.
+	graph.addPass(
+			"scene clear", [sceneColor](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(sceneColor); },
+			[](const Graph::PassContext&) -> void {});
+	recordLightPasses(graph);
+	recordOcclusionPasses(graph);
+	recordEnvironmentPass(graph, sceneColor);
+	recordReflectionProbePasses(graph);
+	recordWorldPasses(graph, sceneColor);
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const auto& post = iCamera.getPostProcess();
+	const Graph::Resource postColor = recordDepthEffects(graph, sceneColor, frameSize);
+	m_postTargets.sceneColor = postColor;
+	m_postTargets.exposure = rendering().getPostProcess().recordExposure(graph, postColor, post, frameSize);
+	m_postTargets.bloom =
+			rendering().getPostProcess().recordBloom(graph, postColor, post, frameSize, m_postTargets.exposure);
+	const auto encodeSetup = [sceneColor, target](Graph::PassBuilder& ioBuilder) -> void {
+		ioBuilder.read(sceneColor);
+		ioBuilder.write(target);
+	};
+	graph.addPass(
+			"colour encode",
+			[targets = m_postTargets, target](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.read(targets.sceneColor);
+				if (targets.bloom.isValid())
+					ioBuilder.read(targets.bloom);
+				if (targets.exposure.isValid())
+					ioBuilder.read(targets.exposure);
+				ioBuilder.write(target);
+			},
+			[this](const Graph::PassContext& iContext) -> void {
+				const auto& targets = m_postTargets;
+				const auto& settings = mp_renderCamera->getPostProcess();
+				const auto lut = rendering().getPostProcess().getLut(settings.lut);
+				rendering().getColorEncoder().draw(
+						iContext.getTexture(targets.sceneColor), mp_renderCamera->getToneMapping(),
+						{.settings = &settings,
+						 .bloom = targets.bloom.isValid() ? iContext.getTexture(targets.bloom) : nullptr,
+						 .lut = lut.texture,
+						 .lutSize = lut.size,
+						 .frameSize = iContext.getSize(),
+						 .exposure = targets.exposure.isValid() ? iContext.getTexture(targets.exposure) : nullptr,
+						 .staticGrain = m_frameAccessibility.reducedMotion});
+			});
+	if (!m_drawingRenderTarget)
+		recordOutlinePasses(graph, target);
+	// The display target takes the entity ids and the depth of the world, for picking and the depth-tested overlays.
+	graph.addPass("entity ids and depth", encodeSetup,
+				  [sceneColor, target](const Graph::PassContext& iContext) -> void {
+					  auto* const source = iContext.getFramebuffer(sceneColor);
+					  auto* const destination = iContext.getFramebuffer(target);
+					  if (source == nullptr || destination == nullptr)
+						  return;
+					  source->copyAttachment(1, *destination);
+					  source->copyAttachment(2, *destination);
+				  });
+	graph.addPass(
+			"overlays and HUD", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
+			[this](const Graph::PassContext&) -> void {
+				if (m_drawingRenderTarget)
+					return;
+				renderOverlays(*mp_renderCamera);
+				if (m_scene.status != Scene::Status::Editing || m_scene.m_editorHudVisible)
+					ui::HudPass::render(m_scene, m_scene.m_viewportSize, m_scene.status == Scene::Status::Editing);
+				renderToast();
+			});
+	if (vision.isActive()) {
+		graph.addPass(
+				"colour vision",
+				[target, display](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.read(target);
+					ioBuilder.write(display);
+				},
+				[target, display, vision, this](const Graph::PassContext& iContext) -> void {
+					rendering().getColorVision().draw(iContext.getTexture(target), vision, iContext.getSize());
+					auto* const source = iContext.getFramebuffer(target);
+					auto* const destination = iContext.getFramebuffer(display);
+					if (source == nullptr || destination == nullptr)
+						return;
+					source->copyAttachment(1, *destination);
+					source->copyAttachment(2, *destination);
+				});
+	}
+	if (graph.compile()) {
+		graph.execute(frameSize);
+	}
+	// Renderer3D is shared: a mesh preview drawn later in the frame must not see this scene's lights.
+	rendering().get3D().setSceneLights({});
+	rendering().get3D().setLayerSun(true);
+	rendering().get3D().setEditorAmbient({});
+	rendering().get3D().setExposure(renderer::Renderer3D::exposureOf(renderer::Renderer3D::g_defaultEv100));
+	rendering().get3D().setShadow({});
+	rendering().get3D().setLocalShadows({});
+	rendering().get3D().setReflectionProbes({});
+	rendering().get3D().setEnvironment({});
+	mp_renderCamera = nullptr;
+}
+
+void SceneRenderer::renderTargets() {
+	OWL_PROFILE_FUNCTION()
+
+	auto* const previous = renderer::gpu::Framebuffer::getBound();
+	const math::mat4 mainInverseViewRotation = m_inverseViewRotation;
+	bool drawn = false;
+	for (const auto view = m_scene.m_registry.view<component::RenderTarget, component::Camera>();
+		 const auto handle: view) {
+		auto& target = view.get<component::RenderTarget>(handle);
+		if (!target.enabled || target.targetName.empty())
+			continue;
+		if (!target.m_framebuffer) {
+			using Attachment = renderer::gpu::AttachmentSpecification;
+			target.m_framebuffer = renderer::gpu::Framebuffer::create(
+					rendering().getDevice(),
+					{.size = target.size,
+					 .attachments = {{.format = Attachment::Format::Surface, .tiling = Attachment::Tiling::Optimal},
+									 {.format = Attachment::Format::RedInteger, .tiling = Attachment::Tiling::Optimal},
+									 {.format = Attachment::Format::Depth32F, .tiling = Attachment::Tiling::Optimal}},
+					 .samples = 1,
+					 .swapChainTarget = false,
+					 .debugName = "render_target"});
+		} else if (target.m_framebuffer->getSpecification().size != target.size) {
+			target.m_framebuffer->resize(target.size);
+		}
+		auto& camera = view.get<component::Camera>(handle).camera;
+		camera.setViewportSize(target.size);
+		camera.setTransform(m_scene.getWorldTransform(Entity{handle, &m_scene})());
+		target.m_framebuffer->bind();
+		rendering().getDevice().setClearColor(target.clearColor);
+		rendering().getDevice().clear();
+		target.m_framebuffer->clearAttachment(1, -1);
+		math::mat4 viewRotation = camera.getView();
+		viewRotation(0, 3) = 0.0f;
+		viewRotation(1, 3) = 0.0f;
+		viewRotation(2, 3) = 0.0f;
+		m_inverseViewRotation = inverse(camera.getProjection() * viewRotation);
+		m_drawingRenderTarget = true;
+		mp_drawnTarget = &target;
+		renderWithStack(camera);
+		mp_drawnTarget = nullptr;
+		m_drawingRenderTarget = false;
+		target.m_framebuffer->unbind();
+		drawn = true;
+	}
+	m_inverseViewRotation = mainInverseViewRotation;
+	if (drawn && previous != nullptr)
+		previous->bind();
+}
+
+void SceneRenderer::prepareParticleRenderData() {
+	OWL_PROFILE_FUNCTION()
+
+	if (mp_renderCamera == nullptr)
+		return;
+	for (const auto [handle, emitter]: m_scene.m_registry.view<component::ParticleEmitter>().each()) {
+		if (emitter.m_slot.system)
+			rendering().getParticles().prepare(*emitter.m_slot.system, emitter.settings, *mp_renderCamera);
+	}
+}
+
+void SceneRenderer::renderParticles(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	const auto acceptsEffect = [this](const Entity& iEntity) -> bool {
+		return m_currentLayerName.empty() || isEffectOfLayer(rendering(), iEntity, m_currentLayerName);
+	};
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::ParticleEmitter>();
+		 const auto handle: view) {
+		const Entity entity{handle, &m_scene};
+		auto& emitter = view.get<component::ParticleEmitter>(handle);
+		if (!emitter.m_slot.system || !m_scene.isEffectivelyVisible(entity, iEditorMode) || !acceptsEffect(entity))
+			continue;
+		rendering().getParticles().drawSystem(*emitter.m_slot.system, emitter.settings, static_cast<int32_t>(handle));
+	}
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::Trail>(); const auto handle: view) {
+		const Entity entity{handle, &m_scene};
+		auto& trail = view.get<component::Trail>(handle);
+		if (!trail.enabled || trail.m_points.size() < 2 || !m_scene.isEffectivelyVisible(entity, iEditorMode) ||
+			!acceptsEffect(entity))
+			continue;
+		trail.m_tables = trail.bakeTables();
+		rendering().getParticles().drawTrail(
+				trail.m_points,
+				{.tables = &trail.m_tables, .width = trail.width, .emissive = trail.emissive, .blend = trail.blend},
+				static_cast<int32_t>(handle));
+	}
+}
+
+void SceneRenderer::preparePlanetRenderData() {
+	OWL_PROFILE_FUNCTION()
+
+	if (mp_renderCamera == nullptr || m_scene.m_registry.view<component::Planet>().empty() ||
+		!hasPlanetLayer(rendering()))
+		return;
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (!m_scene.isEffectivelyVisible(entity, editorMode))
+			continue;
+		const math::vec3d center = m_scene.getEntityWorldPosition(entity);
+		const auto placement = renderer::placePlanet(planet.settings, center - eye);
+		planet.getTerrain().update(rendering(), eye - center, placement.scaledSpace, m_scene.mp_taskScheduler);
+	}
+}
+
+void SceneRenderer::renderPlanets(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	if (mp_renderCamera == nullptr)
+		return;
+	renderer::PlanetSun sun;
+	bool lit = false;
+	for (const auto [handle, light]: m_scene.m_registry.view<component::Light>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (!light.enabled || light.type != component::Light::Type::Directional ||
+			!m_scene.isEffectivelyVisible(entity, iEditorMode))
+			continue;
+		const math::vec4 forward = m_scene.getWorldTransform(entity)() * math::vec4{0.f, 0.f, -1.f, 0.f};
+		sun.toSun = math::vec3{-forward.x(), -forward.y(), -forward.z()};
+		sun.illuminance = math::vec3{renderer::ColorEncoder::srgbToLinear(light.color.x()),
+									 renderer::ColorEncoder::srgbToLinear(light.color.y()),
+									 renderer::ColorEncoder::srgbToLinear(light.color.z())} *
+						  light.intensity;
+		lit = true;
+		break;
+	}
+	if (!lit) {
+		if (const auto* layer = dynamic_cast<const renderer::RendererPlanetLayer*>(mp_currentLayer); layer != nullptr) {
+			const auto& config = layer->getConfig();
+			sun.toSun = config.sunDirection * -1.f;
+			sun.illuminance = math::vec3{1.f, 1.f, 1.f} * config.sunIlluminance;
+		}
+	}
+	rendering().getPlanet().setSun(sun);
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eyeLocal = toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const math::vec3d eye = m_scene.m_worldOrigin + eyeLocal;
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) ||
+			(!m_currentLayerName.empty() && !isPlanetOfLayer(rendering(), entity, m_currentLayerName)) ||
+			!planet.m_runtime.terrain)
+			continue;
+		const auto placement = renderer::placePlanet(planet.settings, m_scene.getEntityWorldPosition(entity) - eye);
+		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain,
+										   {.settings = &planet.m_runtime.terrain->getSurface()->getSettings(),
+											.placement = placement,
+											.eye = eyeLocal,
+											.entityId = static_cast<int32_t>(handle)});
+	}
+}
+
+void SceneRenderer::readWorldInputs(renderer::RenderGraph::PassBuilder& ioBuilder) const {
+	readShadowTargets(ioBuilder);
+	for (const auto& capture: m_probeCaptures) {
+		ioBuilder.read(capture.chainTargets.front());
+		for (const auto& target: capture.filterTargets) ioBuilder.read(target);
+	}
+	if (m_occlusionToken.isValid())
+		ioBuilder.read(m_occlusionToken);
+}
+
+void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
+									  const renderer::RenderGraph::Resource iSceneColor) {
+	using Graph = renderer::RenderGraph;
+	const auto writeScene = [iSceneColor](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(iSceneColor); };
+	const auto writeSceneReadShadows = [this, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+		ioBuilder.write(iSceneColor);
+		readWorldInputs(ioBuilder);
+	};
+	const auto& layers = rendering().getRenderStack().getLayers();
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	if (layers.empty() || (editorMode && getSelfDrawnLayer() == nullptr && !hasDepthTested2DLayer())) {
+		// The editor composite is one world-space 2D pass drawing every entity.
+		ioGraph.addPass("editor composite", writeScene, [this](const Graph::PassContext&) -> void {
+			renderer::Renderer2DLayer composite{"editor"};
+			m_currentLayerName.clear();
+			m_currentLayerIsFirst = true;
+			mp_currentLayer = nullptr;
+			composite.onBeginFrame(rendering(), *mp_renderCamera);
+			composite.onRender(rendering(), m_scene);
+			render();
+			composite.onEndFrame(rendering());
+		});
+		if (!editorMode)
+			return;
+		// The editor composite above is 2D-only: the 3D voxel and mesh layers draw as passes of their own.
+		for (size_t index = 0; index < layers.size(); ++index) {
+			const auto& layer = layers[index];
+			const std::string_view type{layer->getTypeKey()};
+			if (!isWorldLayerType(type) || !layerHasContent(layer->getName(), index == 0))
+				continue;
+			ioGraph.addPass(
+					layer->getName(), writeSceneReadShadows, [this, index](const Graph::PassContext& iContext) -> void {
+						useShadowMaps(iContext);
+						const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
+						stackLayer->setViewport(m_scene.m_viewportSize);
+						stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+						m_currentLayerName = stackLayer->getName();
+						m_currentLayerIsFirst = index == 0;
+						mp_currentLayer = stackLayer.get();
+						if (const std::string_view layerType{stackLayer->getTypeKey()}; layerType == "RendererVoxel")
+							renderVoxelWorlds(true);
+						else if (layerType == "RendererParticles")
+							renderParticles(true);
+						else if (layerType == "RendererPlanet")
+							renderPlanets(true);
+						else
+							renderMeshes(true);
+						stackLayer->onEndFrame(rendering());
+						m_currentLayerName.clear();
+						m_currentLayerIsFirst = true;
+						mp_currentLayer = nullptr;
+					});
+		}
+		return;
+	}
+	rendering().get2D().resetStats();
+	for (size_t index = 0; index < layers.size(); ++index) {
+		const auto& layer = layers[index];
+		// The raycaster casts from the scene camera: the editor never draws it.
+		if (editorMode && std::string_view{layer->getTypeKey()} == "RendererRaycast")
+			continue;
+		if (!layerHasContent(layer->getName(), index == 0))
+			continue;
+		if (mp_drawnTarget != nullptr && !mp_drawnTarget->drawsLayer(layer->getName()))
+			continue;
+		const std::string_view type{layer->getTypeKey()};
+		const bool threeD = type == "RendererVoxel" || type == "RendererMesh" || type == "RendererPlanet";
+		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
+		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
+			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
+			if (const std::string_view layerType{stackLayer->getTypeKey()};
+				layerType == "RendererVoxel" || layerType == "RendererMesh" || layerType == "RendererPlanet")
+				useShadowMaps(iContext);
+			stackLayer->setViewport(m_scene.m_viewportSize);
+			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+			m_currentLayerName = stackLayer->getName();
+			m_currentLayerIsFirst = index == 0;
+			mp_currentLayer = stackLayer.get();
+			stackLayer->onRender(rendering(), m_scene);
+			if (!stackLayer->drawsOwnEntities())
+				render();
+			stackLayer->onEndFrame(rendering());
+			m_currentLayerName.clear();
+			m_currentLayerIsFirst = true;
+			mp_currentLayer = nullptr;
+		};
+		if (threeD && !editorMode && layer->getPixelArt().isActive())
+			recordPixelArtPasses(ioGraph, index, iSceneColor);
+		else if (threeD)
+			ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
+		else
+			ioGraph.addPass(layer->getName(), writeScene, body);
+	}
+}
+
+void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
+										 const renderer::RenderGraph::Resource iSceneColor) {
+	using Graph = renderer::RenderGraph;
+	const auto& layer = rendering().getRenderStack().getLayers()[iIndex];
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const math::vec2ui size = layer->getPixelArt().getTargetSize(frameSize);
+	if (m_pixelArtTargets.size() <= iIndex)
+		m_pixelArtTargets.resize(iIndex + 1);
+	auto& targets = m_pixelArtTargets[iIndex];
+	targets.color = ioGraph.createTarget("pixel art colour", Graph::TargetFormat::Linear, size);
+	targets.depth = ioGraph.createTarget("pixel art depth", Graph::TargetFormat::Depth, size);
+	ioGraph.addPass(
+			layer->getName(),
+			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.write(m_pixelArtTargets[iIndex].color);
+				readWorldInputs(ioBuilder);
+			},
+			[this, iIndex](const Graph::PassContext& iContext) -> void {
+				const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
+				useShadowMaps(iContext);
+				stackLayer->setViewport(m_scene.m_viewportSize);
+				stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+				m_currentLayerName = stackLayer->getName();
+				m_currentLayerIsFirst = iIndex == 0;
+				mp_currentLayer = stackLayer.get();
+				stackLayer->onRender(rendering(), m_scene);
+				if (!stackLayer->drawsOwnEntities())
+					render();
+				stackLayer->onEndFrame(rendering());
+				m_currentLayerName.clear();
+				m_currentLayerIsFirst = true;
+				mp_currentLayer = nullptr;
+			});
+	ioGraph.addPass(
+			"pixel art depth",
+			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(m_pixelArtTargets[iIndex].depth); },
+			[this, iIndex](const Graph::PassContext&) -> void { renderLayerDepth(iIndex); });
+	ioGraph.addPass(
+			"pixel art composite",
+			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.read(m_pixelArtTargets[iIndex].color);
+				ioBuilder.read(m_pixelArtTargets[iIndex].depth);
+				ioBuilder.write(iSceneColor);
+			},
+			[this, iIndex](const Graph::PassContext& iContext) -> void {
+				const auto settings = rendering().getRenderStack().getLayers()[iIndex]->getPixelArt();
+				const auto& layerTargets = m_pixelArtTargets[iIndex];
+				rendering().getPixelArt().draw({.color = iContext.getTexture(layerTargets.color),
+												.depth = iContext.getTexture(layerTargets.depth),
+												.size = settings.getTargetSize(iContext.getSize()),
+												.frameSize = iContext.getSize(),
+												.settings = settings});
+			});
+}
+
+void SceneRenderer::renderLayerDepth(const size_t iIndex) {
+	const auto& layer = rendering().getRenderStack().getLayers()[iIndex];
+	rendering().get3D().setShadowPass(true);
+	layer->onBeginFrame(rendering(), *mp_renderCamera);
+	m_currentLayerName = layer->getName();
+	m_currentLayerIsFirst = iIndex == 0;
+	mp_currentLayer = layer.get();
+	renderMeshes(m_scene.status == Scene::Status::Editing);
+	layer->onEndFrame(rendering());
+	m_currentLayerName.clear();
+	m_currentLayerIsFirst = true;
+	mp_currentLayer = nullptr;
+	rendering().get3D().setShadowPass(false);
+}
+
+void SceneRenderer::applyLighting2D(const bool iEditorMode, const Layer2DLighting& iLayer) {
+	OWL_PROFILE_FUNCTION()
+
+	auto& lighting = m_lighting2D;
+	lighting.lights.clear();
+	lighting.occluders.clear();
+	lighting.ambient = math::vec3{0.f, 0.f, 0.f};
+	lighting.groundPlane = iLayer.groundPlane;
+	lighting.inScene3D = iLayer.inScene3D;
+	lighting.exposureScale = iLayer.inScene3D && mp_renderCamera != nullptr
+									 ? std::exp2(-mp_renderCamera->getPostProcess().exposure)
+									 : 1.f;
+	// On the ground plane the second axis of the lights is the world z.
+	const size_t planeRow = iLayer.groundPlane ? 2 : 1;
+	bool anyLight = false;
+	bool anyAmbient = false;
+	const auto toLinear = [](const math::vec3& iColor, const float iIntensity) -> math::vec3 {
+		return math::vec3{renderer::ColorEncoder::srgbToLinear(iColor.x()),
+						  renderer::ColorEncoder::srgbToLinear(iColor.y()),
+						  renderer::ColorEncoder::srgbToLinear(iColor.z())} *
+			   iIntensity;
+	};
+	bool anyShadow = false;
+	for (const auto view = m_scene.m_registry.view<component::Light2D>(); const auto entity: view) {
+		const auto& light = view.get<component::Light2D>(entity);
+		const Entity ent{entity, &m_scene};
+		if (!light.enabled || !m_scene.isEffectivelyVisible(ent, iEditorMode))
+			continue;
+		anyLight = true;
+		if (light.type == component::Light2D::Type::Ambient) {
+			anyAmbient = true;
+			lighting.ambient += toLinear(light.color, light.intensity);
+			continue;
+		}
+		if (lighting.lights.size() >= renderer::g_maxLights2D)
+			continue;
+		const math::mat4 world = m_scene.getWorldTransform(ent)();
+		math::vec2 direction{world(0, 0), world(planeRow, 0)};
+		direction = direction.normSq() > 1e-12f ? direction.normalized() : math::vec2{1.f, 0.f};
+		const bool spot = light.type == component::Light2D::Type::Spot;
+		lighting.lights.push_back({.position = {world(0, 3), world(planeRow, 3)},
+								   .height = light.height,
+								   .radius = light.radius,
+								   .color = toLinear(light.color, light.intensity),
+								   .falloff = light.falloff,
+								   .direction = direction,
+								   .cosInner = spot ? math::cos(light.innerAngle) : 1.f,
+								   .cosOuter = spot ? math::cos(std::max(light.outerAngle, light.innerAngle)) : -2.f,
+								   .castShadows = light.castShadows,
+								   .shadowSoftness = light.shadowSoftness});
+		anyShadow = anyShadow || light.castShadows;
+	}
+	if (!anyLight && !iLayer.inScene3D) {
+		rendering().get2D().clearLighting();
+		return;
+	}
+	if (!anyAmbient)
+		lighting.ambient = math::vec3{1.f, 1.f, 1.f};
+	if (iLayer.inScene3D) {
+		const math::vec3 scene = rendering().get3D().getSurfaceLight(math::vec3{0.f, 1.f, 0.f});
+		lighting.ambient = math::vec3{lighting.ambient.x() * scene.x(), lighting.ambient.y() * scene.y(),
+									  lighting.ambient.z() * scene.z()};
+	}
+	if (anyShadow && !iLayer.groundPlane) {
+		for (const auto view = m_scene.m_registry.view<component::SpriteRenderer>(); const auto entity: view) {
+			const Entity ent{entity, &m_scene};
+			if (!view.get<component::SpriteRenderer>(entity).castShadows ||
+				!m_scene.isEffectivelyVisible(ent, iEditorMode) || !layerAccepts(ent))
+				continue;
+			const math::mat4 world = m_scene.getWorldTransform(ent)();
+			std::array<math::vec2, 4> corners{};
+			constexpr std::array<math::vec2, 4> g_unitCorners{math::vec2{-0.5f, -0.5f}, math::vec2{0.5f, -0.5f},
+															  math::vec2{0.5f, 0.5f}, math::vec2{-0.5f, 0.5f}};
+			for (size_t corner = 0; corner < corners.size(); ++corner) {
+				const auto& unit = g_unitCorners[corner];
+				corners[corner] = {world(0, 0) * unit.x() + world(0, 1) * unit.y() + world(0, 3),
+								   world(1, 0) * unit.x() + world(1, 1) * unit.y() + world(1, 3)};
+			}
+			for (size_t corner = 0; corner < corners.size(); ++corner)
+				lighting.occluders.push_back({.start = corners[corner], .end = corners[(corner + 1) % corners.size()]});
+		}
+	}
+	rendering().get2D().setLighting(lighting);
+}
+
+void SceneRenderer::render() {
+	OWL_PROFILE_FUNCTION()
+
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	const bool raycastLayer =
+			mp_currentLayer != nullptr && std::string_view{mp_currentLayer->getTypeKey()} == "RendererRaycast";
+	const bool voxelLayer =
+			mp_currentLayer != nullptr && std::string_view{mp_currentLayer->getTypeKey()} == "RendererVoxel";
+	const bool meshLayer =
+			mp_currentLayer != nullptr && std::string_view{mp_currentLayer->getTypeKey()} == "RendererMesh";
+	if (mp_currentLayer != nullptr && std::string_view{mp_currentLayer->getTypeKey()} == "RendererParticles") {
+		renderParticles(editorMode);
+		return;
+	}
+	if (mp_currentLayer != nullptr && std::string_view{mp_currentLayer->getTypeKey()} == "RendererPlanet") {
+		renderPlanets(editorMode);
+		return;
+	}
+
+	if (m_currentLayerIsFirst && !raycastLayer && !voxelLayer) {
+		if (const auto bgView = m_scene.m_registry.view<component::BackgroundTexture>(); !bgView.empty()) {
+			if (const auto bgEntity = bgView.front();
+				m_scene.isEffectivelyVisible(Entity{bgEntity, &m_scene}, editorMode)) {
+				const auto& [mode, type, color, topColor, texture] = bgView.get<component::BackgroundTexture>(bgEntity);
+				const int i_mode = mode == component::BackgroundTexture::Mode::Skybox ? 3 : static_cast<int>(type);
+
+				rendering().getBackground().drawBackground({.mode = i_mode,
+															.color = color,
+															.topColor = topColor,
+															.inverseViewRotation = m_inverseViewRotation,
+															.texture = texture});
+			}
+		}
+	}
+
+	if (voxelLayer) {
+		renderVoxelWorlds(editorMode);
+		return;
+	}
+
+	if (meshLayer) {
+		renderMeshes(editorMode);
+		return;
+	}
+
+	if (raycastLayer) {
+		renderRaycastDynamicWalls(editorMode);
+		renderRaycastSprites(editorMode);
+		return;
+	}
+
+	render2D(editorMode);
+}
+
+struct SceneRenderer::Render2DContext {
+	Scene& scene;
+	SceneRenderer& self;
+	bool editorMode;
+	bool turned;
+	bool viewSorted;
+	renderer::utils::BillboardFrame facing;
+
+	// Sort key of a 2D primitive: its world z (larger is nearer); equal keys keep the submission order.
+	[[nodiscard]] auto sortDepthOf(const Entity& iEntity, const int32_t iWorldIndex) const -> float {
+		const math::vec3 position = iWorldIndex >= 0
+											? math::vec3{scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](0, 3),
+														 scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](1, 3),
+														 scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](2, 3)}
+											: scene.getWorldTransform(iEntity).translation();
+		return viewSorted ? renderer::utils::viewSortKey(facing, position) : position.z();
+	}
+
+	// The world transform of a primitive of a turned layer faces the camera, keeping its size and its own z rotation.
+	[[nodiscard]] auto turnedTransform(const Entity& iEntity) const -> math::Transform {
+		const math::Transform world = scene.getWorldTransform(iEntity);
+		return math::Transform{renderer::utils::billboardMatrix(
+				facing, world.translation(), world.scale(),
+				iEntity.getComponent<component::Transform>().transform.rotation().z())};
+	}
+
+	// A primitive drawn from the GPU world matrices takes an empty transform; the others give theirs.
+	[[nodiscard]] auto drawTransform(const Entity& iEntity, const int32_t iWorldIndex) const -> math::Transform {
+		if (turned)
+			return turnedTransform(iEntity);
+		return iWorldIndex < 0 ? scene.getWorldTransform(iEntity) : math::Transform{};
+	}
+
+	[[nodiscard]] auto worldIndexOf(const Entity& iEntity) const -> int32_t {
+		return turned ? -1 : static_cast<int32_t>(scene.getWorldIndex(iEntity));
+	}
+
+	[[nodiscard]] auto accepts(const Entity& iEntity) const -> bool {
+		return scene.isEffectivelyVisible(iEntity, editorMode) && self.layerAccepts(iEntity);
+	}
+
+	void drawSprites() const {
+		for (const auto group = scene.m_registry.group<component::Transform>(entt::get<component::SpriteRenderer>);
+			 auto entity: group) {
+			if (!Scene::isMarkedVisible(scene.m_spriteVisible, entity))
+				continue;
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, sprite] = group.get<component::Transform, component::SpriteRenderer>(entity);
+			const auto worldIndex = worldIndexOf(ent);
+
+			self.rendering().get2D().drawQuad({.transform = drawTransform(ent, worldIndex),
+											   .worldIndex = worldIndex,
+											   .color = sprite.color,
+											   .texture = sprite.texture,
+											   .tilingFactor = sprite.tilingFactor,
+											   .entityId = static_cast<int>(entity),
+											   .depth = sortDepthOf(ent, worldIndex),
+											   .normalMap = sprite.normalMap,
+											   .lit = sprite.lit,
+											   .shadowCaster = sprite.castShadows});
+		}
+	}
+
+	void drawAnimatedSprites() const {
+		for (const auto view = scene.m_registry.view<component::Transform, component::AnimatedSpriteRenderer>();
+			 auto entity: view) {
+			if (!Scene::isMarkedVisible(scene.m_spriteVisible, entity))
+				continue;
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, anim] = view.get<component::Transform, component::AnimatedSpriteRenderer>(entity);
+			const auto worldIndex = worldIndexOf(ent);
+			const uint32_t safeCols = std::max(anim.columns, 1u);
+			const uint32_t safeRows = std::max(anim.rows, 1u);
+			const uint32_t frame = std::clamp(anim.m_currentFrame, anim.firstFrame, anim.lastFrame);
+			const uint32_t col = frame % safeCols;
+			const uint32_t row = frame / safeCols;
+			const float uMin = static_cast<float>(col) / static_cast<float>(safeCols);
+			const float uMax = static_cast<float>(col + 1) / static_cast<float>(safeCols);
+			const float vMax = 1.0f - static_cast<float>(row) / static_cast<float>(safeRows);
+			const float vMin = 1.0f - static_cast<float>(row + 1) / static_cast<float>(safeRows);
+
+			self.rendering().get2D().drawQuad({.transform = drawTransform(ent, worldIndex),
+											   .worldIndex = worldIndex,
+											   .color = anim.color,
+											   .texture = anim.texture,
+											   .textureCoords = {math::vec2{uMin, vMin}, math::vec2{uMax, vMin},
+																 math::vec2{uMax, vMax}, math::vec2{uMin, vMax}},
+											   .entityId = static_cast<int>(entity),
+											   .depth = sortDepthOf(ent, worldIndex),
+											   .lit = anim.lit});
+		}
+	}
+
+	void drawCircles() const {
+		for (const auto view = scene.m_registry.view<component::Transform, component::CircleRenderer>();
+			 auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, circle] = view.get<component::Transform, component::CircleRenderer>(entity);
+			const auto worldIndex = worldIndexOf(ent);
+
+			self.rendering().get2D().drawCircle({.transform = drawTransform(ent, worldIndex),
+												 .worldIndex = worldIndex,
+												 .color = circle.color,
+												 .thickness = circle.thickness,
+												 .fade = circle.fade,
+												 .entityId = static_cast<int>(entity),
+												 .depth = sortDepthOf(ent, worldIndex)});
+		}
+	}
+
+	// drawString always uses the transient buffer (per-glyph local matrices), so worldIndex is left default.
+	void drawTexts() const {
+		for (const auto view = scene.m_registry.view<component::Transform, component::Text>(); auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			auto [transform, text] = view.get<component::Transform, component::Text>(entity);
+			const math::Transform worldTransform = turned ? turnedTransform(ent) : scene.getWorldTransform(ent);
+
+			self.rendering().get2D().drawString(
+					{.transform = uniformTextTransform(worldTransform),
+					 .text = text.text,
+					 .font = text.font,
+					 .color = text.color,
+					 .layout = {.kerning = text.kerning, .lineSpacing = text.lineSpacing},
+					 .entityId = static_cast<int>(entity),
+					 .depth = viewSorted ? renderer::utils::viewSortKey(facing, worldTransform.translation())
+										 : worldTransform.translation().z(),
+					 .outlineColor = text.outlineColor,
+					 .outlineWidth = text.outlineWidth,
+					 .backgroundColor = text.backgroundColor,
+					 .backgroundPadding = text.backgroundPadding});
+		}
+	}
+
+	// Pushwall plates override the entity's scale to a 1-cell square, so the cached world matrix doesn't match.
+	void drawPushWalls() const {
+		for (const auto view = scene.m_registry.view<component::Transform, component::RaycastPushWall>();
+			 auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			const auto& push = view.get<component::RaycastPushWall>(entity);
+			if (!push.tileset || !push.tileset->texture)
+				continue;
+			math::Transform worldTransform = scene.getWorldTransform(ent);
+			worldTransform.scale().x() = 1.f;
+			worldTransform.scale().y() = 1.f;
+			const auto corners = push.tileset->getTileUv(push.tileIndex);
+			self.rendering().get2D().drawQuad({.transform = worldTransform,
+											   .color = math::vec4{1.f, 1.f, 1.f, 1.f},
+											   .texture = push.tileset->texture,
+											   .textureCoords = corners,
+											   .entityId = static_cast<int>(entity)});
+		}
+	}
+
+	// Door plates use a non-uniform scale baked in CPU-side, so they keep the transient path.
+	void drawDoors() const {
+		for (const auto view = scene.m_registry.view<component::Transform, component::RaycastDoor>();
+			 auto entity: view) {
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			const auto& door = view.get<component::RaycastDoor>(entity);
+			if (!door.tileset || !door.tileset->texture)
+				continue;
+			const auto worldTransform = scene.getWorldTransform(ent);
+			const float cx = worldTransform.translation().x();
+			const float cy = worldTransform.translation().y();
+			const float cz = worldTransform.translation().z();
+			using OD = component::RaycastDoor::OpeningDirection;
+			const bool slideAlongY = (door.openingDirection == OD::North || door.openingDirection == OD::South);
+			constexpr float kPlateSpriteThickness = 0.18f;
+			math::Transform plateTr;
+			plateTr.translation() = math::vec3{cx, cy, cz};
+			plateTr.scale() = math::vec3{slideAlongY ? kPlateSpriteThickness : 1.f,
+										 slideAlongY ? 1.f : kPlateSpriteThickness, 1.f};
+			const auto corners = door.tileset->getTileUv(door.faceTileIndex);
+			self.rendering().get2D().drawQuad({.transform = plateTr,
+											   .color = math::vec4{1.f, 1.f, 1.f, 1.f},
+											   .texture = door.tileset->texture,
+											   .textureCoords = corners,
+											   .entityId = static_cast<int>(entity)});
+		}
+	}
+};
+
+void SceneRenderer::render2D(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	const auto* const layer2D = dynamic_cast<const renderer::Renderer2DLayer*>(mp_currentLayer);
+	const auto billboard = layer2D != nullptr && layer2D->getSpace() == renderer::Renderer2DLayer::Space::World
+								   ? layer2D->getBillboard()
+								   : renderer::Renderer2DLayer::Billboard::None;
+	const bool turned = billboard != renderer::Renderer2DLayer::Billboard::None;
+	// A depth-tested or turned layer is a 3D one: its primitives sort by their distance to the camera.
+	const bool viewSorted = turned || (layer2D != nullptr && layer2D->isDepthTested());
+	const renderer::utils::BillboardFrame facing =
+			layer2D != nullptr ? renderer::utils::makeBillboardFrame(billboard, layer2D->getCameraWorld())
+							   : renderer::utils::BillboardFrame{};
+	applyLighting2D(iEditorMode, {.groundPlane = turned, .inScene3D = viewSorted});
+	const Render2DContext context{m_scene, *this, iEditorMode, turned, viewSorted, facing};
+	m_scene.m_cullingStats.spritesInFrustum =
+			Scene::markVisible(m_scene.m_spriteIndex, rendering().get2D().getViewProjection(), m_scene.m_spriteVisible);
+	// Draw sprites; the first owning group sorts the `Transform` pool, which the world slots follow.
+	m_scene.m_worldLayoutDirty = m_scene.m_worldLayoutDirty || !m_scene.m_registry.owned<component::Transform>();
+	context.drawSprites();
+	context.drawAnimatedSprites();
+	context.drawCircles();
+	context.drawTexts();
+	context.drawPushWalls();
+	context.drawDoors();
+}
+
+void SceneRenderer::prepareTilemapRenderData() {
+	OWL_PROFILE_FUNCTION()
+
+	m_scene.resolveAllTilemapAssets();
+	rendering().getTilemap().beginPrepare();
+	rendering().getIsometric().beginPrepare();
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	for (const auto view = m_scene.m_registry.view<component::Tilemap>(); const auto entity: view) {
+		const auto& asset = view.get<component::Tilemap>(entity).asset;
+		if (!asset || !asset->tileset || !asset->tileset->texture)
+			continue;
+		if (!m_scene.isEffectivelyVisible(Entity{entity, &m_scene}, editorMode))
+			continue;
+		// An isometric tileset is drawn by the isometric layer from its own chunk buffers.
+		if (asset->tileset->kind == Tileset::Kind::Isometric)
+			rendering().getIsometric().prepareTilemap(*asset);
+		else
+			rendering().getTilemap().prepareTilemap(*asset);
+	}
+}
+
+void SceneRenderer::prepareVoxelRenderData() {
+	OWL_PROFILE_FUNCTION()
+
+	// Ensure tileset atlases are resolved before meshing (gated/cheap).
+	m_scene.resolveAllTilemapAssets();
+	if (m_scene.mp_engineContext == nullptr)
+		return;
+	auto& cache = m_scene.mp_engineContext->getVoxelMeshCache();
+	rendering().getVoxel().beginPrepare(cache);
+	for (const auto view = m_scene.m_registry.view<component::VoxelWorld>(); const auto entity: view)
+		rendering().getVoxel().prepareWorld(cache, view.get<component::VoxelWorld>(entity), static_cast<int>(entity));
+}
+
+void SceneRenderer::prepareMeshRenderData() {
+	OWL_PROFILE_FUNCTION()
+
+	if (m_scene.mp_engineContext == nullptr)
+		return;
+	auto& cache = m_scene.mp_engineContext->getMeshCache();
+	auto& library = m_scene.mp_engineContext->getMaterialLibrary();
+	for (const auto view = m_scene.m_registry.view<component::MeshRenderer>(); const auto entity: view) {
+		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
+		if (meshRenderer.mesh && meshRenderer.mesh->isStale()) {
+			meshRenderer.mesh.reset();
+			m_scene.m_spatialDirty = true;
+			for (auto& slot: meshRenderer.materials) slot.invalidate();
+		}
+		if (!meshRenderer.mesh) {
+			meshRenderer.mesh = cache.get(meshRenderer.meshPath);
+			m_scene.m_spatialDirty = m_scene.m_spatialDirty || meshRenderer.mesh != nullptr;
+		}
+		if (!meshRenderer.mesh)
+			continue;
+		const auto& submeshes = meshRenderer.mesh->getSubmeshes();
+		if (meshRenderer.materials.size() < submeshes.size())
+			meshRenderer.materials.resize(submeshes.size());
+		for (size_t index = 0; index < submeshes.size(); ++index) {
+			auto& slot = meshRenderer.materials[index];
+			if (!slot.resolved || slot.generation != library.getGeneration())
+				resolveMaterialSlot(meshRenderer, index, library);
+			std::ignore = meshRenderer.mesh->getSubmeshMesh(index, slot.resolved->isBlended());
+		}
+	}
+}
+
+void SceneRenderer::resolveMaterialSlot(component::MeshRenderer& ioMeshRenderer, const size_t iSlot,
+										renderer::MaterialLibrary& ioLibrary) {
+	auto& slot = ioMeshRenderer.materials[iSlot];
+	shared<const renderer::Material> base = slot.material.empty() ? nullptr : ioLibrary.get(slot.material);
+	if (!base)
+		base = ioMeshRenderer.mesh->getFileMaterial(iSlot);
+	renderer::MaterialOverrides overrides = slot.overrides;
+	if (ioMeshRenderer.transparent && !overrides.has(renderer::MaterialField::AlphaMode)) {
+		overrides.values.alphaMode = renderer::AlphaMode::Blend;
+		overrides.set(renderer::MaterialField::AlphaMode);
+	}
+	const bool ownTexture = ioMeshRenderer.texture && !slot.overrides.has(renderer::MaterialField::BaseColorMap);
+	slot.generation = ioLibrary.getGeneration();
+	// A slot that changes nothing shares its material: the mesh pass instances the entities drawing the same one.
+	if (overrides.isEmpty() && !ownTexture) {
+		slot.resolved = base;
+		return;
+	}
+	auto material = overrides.isEmpty() ? *base : base->withOverrides(overrides);
+	if (ownTexture)
+		material = material.withTexture(renderer::MaterialMap::BaseColor, ioMeshRenderer.texture);
+	slot.resolved = mkShared<const renderer::Material>(std::move(material));
+}
+
+auto SceneRenderer::getScreenSize(const renderer::MeshResource& iMesh, const math::mat4& iModel) const -> float {
+	const auto& geometry = iMesh.getGeometry();
+	float scale = 0.f;
+	for (size_t col = 0; col < 3; ++col)
+		scale = std::max(scale, math::vec3{iModel(0, col), iModel(1, col), iModel(2, col)}.norm());
+	const float radius = (geometry.boundsMax - geometry.boundsMin).norm() * 0.5f * scale;
+	const math::vec3 centre = (geometry.boundsMin + geometry.boundsMax) * 0.5f;
+	const math::vec4 world = iModel * math::vec4{centre.x(), centre.y(), centre.z(), 1.f};
+	const math::vec4 clip = m_lodViewProjection * world;
+	const float rowScale =
+			math::vec3{m_lodViewProjection(1, 0), m_lodViewProjection(1, 1), m_lodViewProjection(1, 2)}.norm();
+	const float depth = std::max(clip.w(), 1e-4f);
+	return radius * rowScale / depth;
+}
+
+void SceneRenderer::renderMeshes(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	if (!rendering().get3D().isShadowPass())
+		m_lodViewProjection = rendering().get3D().getViewProjection();
+	m_scene.m_cullingStats.meshesInFrustum =
+			Scene::markVisible(m_scene.m_meshIndex, rendering().get3D().getViewProjection(), m_scene.m_meshVisible);
+	// An agent of a depth-sorted area (or its child) is drawn flat at the depth of its feet: hidden whole or not at all.
+	const auto flatInDepth = [this](const entt::entity iEntity) -> bool {
+		const auto* agent = m_scene.m_registry.try_get<component::WalkAgent>(iEntity);
+		if (agent == nullptr) {
+			const auto* hierarchy = m_scene.m_registry.try_get<component::Hierarchy>(iEntity);
+			if (hierarchy == nullptr || hierarchy->parentId == core::UUID{0})
+				return false;
+			const Entity parent = m_scene.findEntityByUUID(hierarchy->parentId);
+			agent = parent ? m_scene.m_registry.try_get<component::WalkAgent>(static_cast<entt::entity>(parent))
+						   : nullptr;
+		}
+		if (agent == nullptr)
+			return false;
+		const Entity area = m_scene.findEntityByUUID(agent->area);
+		return area && area.hasComponent<component::WalkArea>() && area.getComponent<component::WalkArea>().depthSort;
+	};
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::MeshRenderer>();
+		 const auto entity: view) {
+		if (!Scene::isMarkedVisible(m_scene.m_meshVisible, entity))
+			continue;
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode) || !layerAccepts(ent))
+			continue;
+		if (m_meshFilterRoot != entt::null && !m_scene.isInSubtree(entity, m_meshFilterRoot))
+			continue;
+		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
+		if (!meshRenderer.mesh)
+			continue;
+		const math::mat4 model = m_scene.getWorldTransform(ent)();
+		auto& mesh = *meshRenderer.mesh;
+		const size_t lod = mesh.getLodCount() > 0 ? mesh.selectLod(getScreenSize(mesh, model)) : 0;
+		const auto* animator = m_scene.m_registry.try_get<component::Animator>(entity);
+		const bool skinned =
+				mesh.isSkinned() && animator != nullptr && animator->hasPose(mesh.getSkeleton()->getBoneCount());
+		const uint32_t firstMatrix = skinned ? rendering().getMesh().pushSkin(animator->skinMatrices) : 0;
+		const bool flat = flatInDepth(entity);
+		const auto submeshCount = std::min(mesh.getSubmeshes().size(), meshRenderer.materials.size());
+		for (size_t index = 0; index < submeshCount; ++index) {
+			const auto& slot = meshRenderer.materials[index];
+			if (!slot.resolved)
+				continue;
+			const renderer::MeshDrawParams params{.tint = meshRenderer.color,
+												  .entityId = static_cast<int>(entity),
+												  .material = slot.resolved.get(),
+												  .flatDepth = flat};
+			if (skinned)
+				rendering().getMesh().drawSkinnedSubmesh(mesh, index, lod, model, firstMatrix, params);
+			else
+				rendering().getMesh().drawSubmesh(mesh, index, lod, model, params);
+		}
+	}
+}
+
+void SceneRenderer::renderVoxelWorlds(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	if (m_scene.mp_engineContext == nullptr)
+		return;
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::VoxelWorld>();
+		 const auto entity: view) {
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode))
+			continue;
+		if (!layerAccepts(ent))
+			continue;
+		auto& voxelWorld = view.get<component::VoxelWorld>(entity);
+		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		rendering().getVoxel().drawVoxelWorld(m_scene.mp_engineContext->getVoxelMeshCache(), voxelWorld, worldTransform,
+											  static_cast<int>(entity));
+	}
+}
+
+void SceneRenderer::renderOverlays(const renderer::Camera& iCamera) {
+	OWL_PROFILE_FUNCTION()
+
+	const bool navigationDebug = m_scene.m_navigation != nullptr && m_scene.m_navigation->isDebugVisible();
+	if (navigationDebug) {
+		// The graph lies on the ground of the isometric view: the lines go through the camera the isometric layer draws with.
+		std::optional<renderer::IsometricCamera> isometricCamera;
+		for (const auto& layer: rendering().getRenderStack().getLayers()) {
+			if (const auto* isometric = dynamic_cast<const renderer::RendererIsometricLayer*>(layer.get());
+				isometric != nullptr) {
+				isometricCamera = isometric->makeCamera(iCamera);
+				break;
+			}
+		}
+		rendering().get2D().beginScene(isometricCamera.has_value() ? *isometricCamera : iCamera);
+		nav::drawNavigationGraph(m_scene);
+		nav::drawNavigationRoutes(m_scene);
+		nav::drawWalkAreas(m_scene);
+		nav::drawNavMeshes(m_scene);
+		rendering().get2D().endScene();
+	}
+	if (!m_scene.m_hasVoxelHighlight && !m_scene.m_showCrosshair && !m_scene.m_interactionHighlight)
+		return;
+	const math::vec4 cameraPos4 = inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3 cameraPos{cameraPos4.x(), cameraPos4.y(), cameraPos4.z()};
+	rendering().get2D().beginScene(iCamera);
+
+	if (m_scene.m_hasVoxelHighlight) {
+		constexpr float pad = 0.004f;
+		const float lx = static_cast<float>(m_scene.m_voxelHighlightBlock.x()) - pad;
+		const float ly = static_cast<float>(m_scene.m_voxelHighlightBlock.y()) - pad;
+		const float lz = static_cast<float>(m_scene.m_voxelHighlightBlock.z()) - pad;
+		const float hx = lx + 1.f + 2.f * pad;
+		const float hy = ly + 1.f + 2.f * pad;
+		const float hz = lz + 1.f + 2.f * pad;
+		const std::array<math::vec3, 8> c{math::vec3{lx, ly, lz}, math::vec3{hx, ly, lz}, math::vec3{hx, hy, lz},
+										  math::vec3{lx, hy, lz}, math::vec3{lx, ly, hz}, math::vec3{hx, ly, hz},
+										  math::vec3{hx, hy, hz}, math::vec3{lx, hy, hz}};
+		struct Face {
+			math::vec3i normal;
+			std::array<int, 4> corners;
+		};
+		constexpr std::array<Face, 6> faces{Face{{0, 0, -1}, {0, 1, 2, 3}}, Face{{0, 0, 1}, {4, 5, 6, 7}},
+											Face{{0, -1, 0}, {0, 1, 5, 4}}, Face{{0, 1, 0}, {3, 2, 6, 7}},
+											Face{{-1, 0, 0}, {0, 3, 7, 4}}, Face{{1, 0, 0}, {1, 2, 6, 5}}};
+		const math::vec4 color{0.96f, 0.96f, 1.f, 0.9f};
+		// Outline only the face the ray hit (its outward normal matches the recorded hit normal).
+		for (const auto& face: faces) {
+			if (face.normal != m_scene.m_voxelHighlightNormal)
+				continue;
+			for (size_t e = 0; e < 4; ++e)
+				rendering().get2D().drawLine({.point1 = c[static_cast<size_t>(face.corners[e])],
+											  .point2 = c[static_cast<size_t>(face.corners[(e + 1) % 4])],
+											  .color = color});
+		}
+	}
+
+	if (m_scene.m_interactionHighlight) {
+		constexpr float pad = 0.01f;
+		const math::vec3 low = m_scene.m_interactionHighlight->min() - math::vec3{pad, pad, pad};
+		const math::vec3 high = m_scene.m_interactionHighlight->max() + math::vec3{pad, pad, pad};
+		const std::array<math::vec3, 8> corner{
+				math::vec3{low.x(), low.y(), low.z()},    math::vec3{high.x(), low.y(), low.z()},
+				math::vec3{high.x(), high.y(), low.z()},  math::vec3{low.x(), high.y(), low.z()},
+				math::vec3{low.x(), low.y(), high.z()},   math::vec3{high.x(), low.y(), high.z()},
+				math::vec3{high.x(), high.y(), high.z()}, math::vec3{low.x(), high.y(), high.z()}};
+		constexpr std::array<std::pair<size_t, size_t>, 12> edges{
+				{{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}};
+		const math::vec4 color{1.f, 0.82f, 0.4f, 0.95f};
+		for (const auto& [from, to]: edges)
+			rendering().get2D().drawLine({.point1 = corner[from], .point2 = corner[to], .color = color});
+	}
+
+	if (m_scene.m_showCrosshair) {
+		const math::mat4 invView = inverse(iCamera.getView());
+		const auto toWorldDir = [&](const float iX, const float iY, const float iZ) -> math::vec3 {
+			const math::vec4 v = invView * math::vec4{iX, iY, iZ, 0.f};
+			return math::vec3{v.x(), v.y(), v.z()}.normalized();
+		};
+		const math::vec3 right = toWorldDir(1.f, 0.f, 0.f);
+		const math::vec3 up = toWorldDir(0.f, 1.f, 0.f);
+		const math::vec3 forward = toWorldDir(0.f, 0.f, -1.f);
+		// Size the cross from the vertical FOV so it keeps a constant on-screen size at the fixed placement distance.
+		const float proj11 = iCamera.getProjection()(1, 1);
+		constexpr float distance = 1.f;
+		const float halfHeight = proj11 > 0.001f ? distance / proj11 : distance * 0.4f;
+		const float arm = halfHeight * 0.03f;
+		const float gap = arm * 0.35f;
+		const math::vec3 center = cameraPos + forward * distance;
+		const math::vec4 color{1.f, 1.f, 1.f, 0.9f};
+		rendering().get2D().drawLine({.point1 = center - right * arm, .point2 = center - right * gap, .color = color});
+		rendering().get2D().drawLine({.point1 = center + right * gap, .point2 = center + right * arm, .color = color});
+		rendering().get2D().drawLine({.point1 = center - up * arm, .point2 = center - up * gap, .color = color});
+		rendering().get2D().drawLine({.point1 = center + up * gap, .point2 = center + up * arm, .color = color});
+	}
+
+	rendering().get2D().endScene();
+}
+
+void SceneRenderer::renderToast() {
+	OWL_PROFILE_FUNCTION()
+
+	if (m_scene.m_toastTimer <= 0.f || m_scene.m_toastMessage.empty() || m_scene.m_viewportSize.x() == 0 ||
+		m_scene.m_viewportSize.y() == 0)
+		return;
+	const auto vpW = static_cast<float>(m_scene.m_viewportSize.x());
+	const auto vpH = static_cast<float>(m_scene.m_viewportSize.y());
+	const renderer::CameraOrtho overlay{0.f, vpW, 0.f, vpH};
+	constexpr float kTextHeight = 28.f;
+	math::Transform textTransform;
+	textTransform.translation() = math::vec3{vpW * 0.5f, vpH - kTextHeight * 1.5f, 0.f};
+	textTransform.scale() = math::vec3{kTextHeight, kTextHeight, 1.f};
+	const auto font = app::Application::get().getFontLibrary().getDefaultFont();
+	rendering().get2D().beginScene(overlay);
+	rendering().get2D().drawString({.transform = textTransform,
+									.text = m_scene.m_toastMessage,
+									.font = font,
+									.color = math::vec4{1.f, 1.f, 0.6f, 1.f},
+									.entityId = 0});
+	rendering().get2D().endScene();
+}
+
+void SceneRenderer::renderRaycastSprites(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	const auto resolveSize = [](const math::vec2& iOverride, const math::vec3& iScale) -> math::vec2 {
+		if (iOverride.x() > 0.f && iOverride.y() > 0.f)
+			return iOverride;
+		return {iScale.x(), iScale.y()};
+	};
+	thread_local std::vector<renderer::RaycastSpriteData> raycastSprites;
+	raycastSprites.clear();
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::SpriteRenderer>();
+		 const auto entity: view) {
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode))
+			continue;
+		if (!layerAccepts(ent))
+			continue;
+		const auto& sprite = view.get<component::SpriteRenderer>(entity);
+		if (!sprite.texture)
+			continue;
+		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		raycastSprites.push_back({.worldPosition = {worldTransform.translation().x(), worldTransform.translation().y()},
+								  .worldZOffset = worldTransform.translation().z() + sprite.raycastZOffset,
+								  .worldSize = resolveSize(sprite.raycastSize, worldTransform.scale()),
+								  .tint = sprite.color,
+								  .texture = sprite.texture,
+								  .entityId = static_cast<int>(entity)});
+	}
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::AnimatedSpriteRenderer>();
+		 const auto entity: view) {
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode))
+			continue;
+		if (!layerAccepts(ent))
+			continue;
+		const auto& anim = view.get<component::AnimatedSpriteRenderer>(entity);
+		if (!anim.texture)
+			continue;
+		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		const uint32_t safeCols = std::max(anim.columns, 1u);
+		const uint32_t safeRows = std::max(anim.rows, 1u);
+		const uint32_t frame = std::clamp(anim.m_currentFrame, anim.firstFrame, anim.lastFrame);
+		const uint32_t cellCol = frame % safeCols;
+		const uint32_t cellRow = frame / safeCols;
+		const float uMin = static_cast<float>(cellCol) / static_cast<float>(safeCols);
+		const float uMax = static_cast<float>(cellCol + 1) / static_cast<float>(safeCols);
+		const float vMax = 1.0f - static_cast<float>(cellRow) / static_cast<float>(safeRows);
+		const float vMin = 1.0f - static_cast<float>(cellRow + 1) / static_cast<float>(safeRows);
+		raycastSprites.push_back({.worldPosition = {worldTransform.translation().x(), worldTransform.translation().y()},
+								  .worldZOffset = worldTransform.translation().z() + anim.raycastZOffset,
+								  .worldSize = resolveSize(anim.raycastSize, worldTransform.scale()),
+								  .tint = anim.color,
+								  .texture = anim.texture,
+								  .textureCoords = {math::vec2{uMin, vMin}, math::vec2{uMax, vMin},
+													math::vec2{uMax, vMax}, math::vec2{uMin, vMax}},
+								  .entityId = static_cast<int>(entity)});
+	}
+	rendering().getRaycast().drawSprites(raycastSprites);
+	// The thread-local scratch must not keep textures alive past the frame (they would outlive the device).
+	raycastSprites.clear();
+}
+
+namespace {
+auto tileUvRectFromTileset(const Tileset& iTileset, const uint32_t iTileIndex) -> math::vec4 {
+	const auto corners = iTileset.getTileUv(iTileIndex);
+	return math::vec4{corners[0].x(), corners[0].y(), corners[2].x(), corners[2].y()};
+}
+}// namespace
+
+void SceneRenderer::renderRaycastDynamicWalls(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	thread_local std::vector<renderer::RaycastDynamicWallData> walls;
+	walls.clear();
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::RaycastPushWall>();
+		 const auto entity: view) {
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode))
+			continue;
+		if (!layerAccepts(ent))
+			continue;
+		const auto& push = view.get<component::RaycastPushWall>(entity);
+		if (!push.tileset || !push.tileset->texture)
+			continue;
+		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		walls.push_back({.worldCenter = {worldTransform.translation().x(), worldTransform.translation().y()},
+						 .halfExtent = {std::max(1e-3f, worldTransform.scale().x() * 0.5f),
+										std::max(1e-3f, worldTransform.scale().y() * 0.5f)},
+						 .texture = push.tileset->texture,
+						 .uvRect = tileUvRectFromTileset(*push.tileset, push.tileIndex),
+						 .tint = math::vec4{1.f, 1.f, 1.f, 1.f},
+						 .wallHeight = 1.f,
+						 .entityId = static_cast<int>(entity)});
+	}
+	rendering().getRaycast().drawDynamicWalls(walls);
+	walls.clear();
+
+	// Doors — 2 static laterals + 1 moving plate per door cell, route to drawDoors.
+	thread_local std::vector<renderer::RaycastDoorData> doors;
+	doors.clear();
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::RaycastDoor>();
+		 const auto entity: view) {
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode))
+			continue;
+		if (!layerAccepts(ent))
+			continue;
+		const auto& door = view.get<component::RaycastDoor>(entity);
+		if (!door.tileset || !door.tileset->texture)
+			continue;
+		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		doors.push_back({.openingDirection = static_cast<uint8_t>(door.openingDirection),
+						 .cellCenter = {worldTransform.translation().x(), worldTransform.translation().y()},
+						 .plateOffset = door.currentOffset,
+						 .faceTexture = door.tileset->texture,
+						 .faceUvRect = tileUvRectFromTileset(*door.tileset, door.faceTileIndex),
+						 .lateralTexture = door.tileset->texture,
+						 .lateralUvRect = tileUvRectFromTileset(*door.tileset, door.lateralTileIndex),
+						 .tint = math::vec4{1.f, 1.f, 1.f, 1.f},
+						 .wallHeight = 1.f,
+						 .entityId = static_cast<int>(entity)});
+	}
+	rendering().getRaycast().drawDoors(doors);
+	doors.clear();
+}
+
+}// namespace owl::scene::render

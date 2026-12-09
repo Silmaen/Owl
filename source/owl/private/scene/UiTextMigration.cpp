@@ -16,17 +16,17 @@ namespace owl::scene {
 
 auto centreLegacyUiText(const core::Serializer& ioDocument) -> bool {
 	const auto entities = ioDocument.getImpl()->document["Entities"];
-	if (!entities || !entities.IsSequence())
+	if (!entities.isSequence())
 		return true;
-	for (auto entity: entities) {
-		if (!entity.IsMap() || !entity["UiText"])
+	for (const auto& entity: entities.children()) {
+		if (!entity.isMap() || !entity["UiText"])
 			continue;
-		auto text = entity["UiText"];
-		if (!text.IsMap() || text["horizontalAlignment"])
+		const auto text = entity["UiText"];
+		if (!text.isMap() || text["horizontalAlignment"])
 			continue;
 		text.remove("alignment");
-		text["horizontalAlignment"] = "Center";
-		text["verticalAlignment"] = "Middle";
+		text.getOrAdd("horizontalAlignment").set("Center");
+		text.getOrAdd("verticalAlignment").set("Middle");
 	}
 	return true;
 }

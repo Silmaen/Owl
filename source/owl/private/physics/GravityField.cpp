@@ -32,8 +32,7 @@ void gatherFieldSources(const scene::Scene& iScene, const std::function<math::ve
 	oSources.clear();
 	// The world transform reads the parents through the scene; nothing is written.
 	auto& scene = const_cast<scene::Scene&>(iScene);
-	for (const auto [handle, source, id]:
-		 scene.registry.view<scene::component::GravitySource, scene::component::ID>().each()) {
+	for (const auto [handle, source, id]: scene.view<scene::component::GravitySource, scene::component::ID>().each()) {
 		if (!source.enabled)
 			continue;
 		oSources.push_back({.owner = id.id,

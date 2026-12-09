@@ -15,6 +15,7 @@
 #include <vector>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 class Shader;
 
 /**
@@ -120,9 +121,10 @@ public:
 	/**
 	 * @brief
 	 *  Create a new drax data buffer.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @return Pointer to the created buffer.
 	 */
-	static auto create() -> shared<DrawData>;
+	static auto create(const RenderDevice& iDevice) -> shared<DrawData>;
 
 	/**
 	 * @brief
@@ -155,6 +157,8 @@ public:
 	[[nodiscard]] auto getShaderName() const -> const std::string& { return m_shaderBaseName; }
 
 protected:
+	/// The device the draw was created for (its shader library gives the shaders).
+	const RenderDevice* mp_device = nullptr;
 	/// Fixed-function state of the draws, set by `init` / `initInstanced`.
 	PipelineState m_pipelineState;
 	/// Name of the shader given to `setShader`.

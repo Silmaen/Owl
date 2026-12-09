@@ -7,7 +7,7 @@
  */
 #include "owlpch.h"
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "data/voxel/Block.h"
 
 #include <algorithm>
@@ -56,20 +56,20 @@ auto packUnit(const float iValue) -> uint32_t {
 	return static_cast<uint32_t>(std::lround(std::clamp(iValue, 0.f, 1.f) * 255.f));
 }
 
-void emitSurface(YAML::Emitter& ioOut, const BlockSurface& iSurface) {
+void emitSurface(core::YamlEmitter& ioOut, const BlockSurface& iSurface) {
 	if (iSurface == BlockSurface{})
 		return;
-	ioOut << YAML::Key << "surface" << YAML::Value << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << "metallic" << YAML::Value << iSurface.metallic;
-	ioOut << YAML::Key << "roughness" << YAML::Value << iSurface.roughness;
-	ioOut << YAML::Key << "emissive" << YAML::Value << iSurface.emissive;
-	ioOut << YAML::Key << "clearcoat" << YAML::Value << iSurface.clearcoat;
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::Key << "surface" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "metallic" << core::yaml::Value << iSurface.metallic;
+	ioOut << core::yaml::Key << "roughness" << core::yaml::Value << iSurface.roughness;
+	ioOut << core::yaml::Key << "emissive" << core::yaml::Value << iSurface.emissive;
+	ioOut << core::yaml::Key << "clearcoat" << core::yaml::Value << iSurface.clearcoat;
+	ioOut << core::yaml::EndMap;
 }
 
-auto readSurface(const YAML::Node& iNode) -> BlockSurface {
+auto readSurface(const core::YamlNode& iNode) -> BlockSurface {
 	BlockSurface surface;
-	if (!iNode || !iNode.IsMap())
+	if (!iNode || !iNode.isMap())
 		return surface;
 	surface.metallic = iNode["metallic"] ? iNode["metallic"].as<float>() : surface.metallic;
 	surface.roughness = iNode["roughness"] ? iNode["roughness"].as<float>() : surface.roughness;
@@ -153,43 +153,44 @@ auto BlockRegistry::isSolid(const BlockId iId) const -> bool {
 }
 
 auto BlockRegistry::serializeToString(const std::string_view iName) const -> std::string {
-	YAML::Emitter emitter;
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "BlockRegistry" << YAML::Value << std::string{iName};
-	emitter << YAML::Key << "Version" << YAML::Value << 1;
-	emitter << YAML::Key << "Blocks" << YAML::Value << YAML::BeginSeq;
+	core::YamlEmitter emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "BlockRegistry" << core::yaml::Value << std::string{iName};
+	emitter << core::yaml::Key << "Version" << core::yaml::Value << 1;
+	emitter << core::yaml::Key << "Blocks" << core::yaml::Value << core::yaml::BeginSeq;
 	for (size_t id = 1; id < m_types.size(); ++id) {
 		const auto& type = m_types[id];
-		emitter << YAML::BeginMap;
-		emitter << YAML::Key << "id" << YAML::Value << id;
-		emitter << YAML::Key << "name" << YAML::Value << type.name;
-		emitter << YAML::Key << "render" << YAML::Value << renderKindToString(type.renderKind);
-		emitter << YAML::Key << "solid" << YAML::Value << type.solid;
-		emitter << YAML::Key << "faces" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+		emitter << core::yaml::BeginMap;
+		emitter << core::yaml::Key << "id" << core::yaml::Value << id;
+		emitter << core::yaml::Key << "name" << core::yaml::Value << type.name;
+		emitter << core::yaml::Key << "render" << core::yaml::Value << renderKindToString(type.renderKind);
+		emitter << core::yaml::Key << "solid" << core::yaml::Value << type.solid;
+		emitter << core::yaml::Key << "faces" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto face: type.faceTextures) emitter << face;
-		emitter << YAML::EndSeq;
+		emitter << core::yaml::EndSeq;
 		emitSurface(emitter, type.surface);
-		emitter << YAML::EndMap;
+		emitter << core::yaml::EndMap;
 	}
-	emitter << YAML::EndSeq;
-	emitter << YAML::EndMap;
-	return std::string{emitter.c_str()};
+	emitter << core::yaml::EndSeq;
+	emitter << core::yaml::EndMap;
+	return std::string{emitter.str()};
 }
 
 auto BlockRegistry::deserializeFromString(const std::string_view iYaml) -> bool {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("BlockRegistry: Failed to parse YAML: {}.", e.what())
 		return false;
 	}
-	if (!root || !root.IsMap() || !root["BlockRegistry"])
+	const auto root = rootDocument->getRoot();
+	if (!root || !root.isMap() || !root["BlockRegistry"])
 		return false;
 	std::vector<BlockType> parsed;
 	parsed.push_back(makeAir());
-	if (const auto blocks = root["Blocks"]; blocks && blocks.IsSequence()) {
-		for (const auto& node: blocks) {
+	if (const auto blocks = root["Blocks"]; blocks && blocks.isSequence()) {
+		for (const auto node: blocks) {
 			const auto id = node["id"] ? node["id"].as<size_t>() : parsed.size();
 			if (id >= parsed.size())
 				parsed.resize(id + 1, makeAir());
@@ -199,7 +200,7 @@ auto BlockRegistry::deserializeFromString(const std::string_view iYaml) -> bool 
 			type.renderKind =
 					node["render"] ? renderKindFromString(node["render"].as<std::string>()) : BlockRenderKind::Opaque;
 			type.solid = node["solid"] ? node["solid"].as<bool>() : true;
-			if (const auto faces = node["faces"]; faces && faces.IsSequence()) {
+			if (const auto faces = node["faces"]; faces && faces.isSequence()) {
 				for (size_t f = 0; f < g_FaceCount && f < faces.size(); ++f)
 					type.faceTextures[f] = faces[f].as<uint16_t>();
 			}

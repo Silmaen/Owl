@@ -9,17 +9,16 @@
 #pragma once
 
 #include "core/Core.h"
+#include "data/assets/AssetCache.h"
 #include "data/dialogue/Conversation.h"
 #include "data/dialogue/Dialogue.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace owl::data::dialogue {
@@ -130,7 +129,7 @@ public:
 	 *  Number of files read.
 	 * @return The count.
 	 */
-	[[nodiscard]] auto getLoadCount() const -> uint64_t { return m_loadCount; }
+	[[nodiscard]] auto getLoadCount() const -> uint64_t { return m_dialogues.getLoadCount(); }
 
 private:
 	/**
@@ -139,18 +138,14 @@ private:
 	 */
 	void collect();
 
-	/// Guards the dialogues.
-	mutable std::mutex m_mutex;
-	/// Dialogues by asset path (null for a file that failed to load).
-	std::unordered_map<std::string, shared<const Dialogue>> m_dialogues;
+	/// Dialogues by asset path.
+	data::assets::AssetCache<Dialogue> m_dialogues;
 	/// Conversations by number; boxed so a hook that starts another one keeps the current one in place.
 	std::map<uint64_t, uniq<Conversation>> m_conversations;
 	/// Number the next conversation gets.
 	uint64_t m_nextId = 1;
 	/// Steps under way: a hook may stop the conversation that runs it, which is then forgotten afterwards.
 	uint32_t m_busy = 0;
-	/// Number of files read.
-	uint64_t m_loadCount = 0;
 };
 
 }// namespace owl::data::dialogue

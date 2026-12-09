@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/RendererRaycastLayer.h"
 
 #include "app/Application.h"
@@ -15,7 +16,7 @@
 #include "renderer/RenderLayerFactory.h"
 #include "renderer/RenderStackYaml.h"
 #include "renderer/Renderer2D.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/utils/LayerTilemaps.h"
 
 #include <algorithm>
@@ -25,17 +26,17 @@
 namespace owl::renderer {
 
 namespace {
-auto loadTilesetByPath(const std::string& iPath) -> shared<scene::Tileset> {
+auto loadTilesetByPath(Renderer& ioRenderer, const std::string& iPath) -> shared<scene::Tileset> {
 	if (iPath.empty() || !app::Application::instanced())
 		return nullptr;
 	const auto& assetDirs = app::Application::get().getAssetDirectories();
 	auto tileset = mkShared<scene::Tileset>();
 	for (const auto& [title, assetsPath]: assetDirs) {
-		if (const auto full = assetsPath / iPath; exists(full) && tileset->loadFromFile(full))
+		if (const auto full = assetsPath / iPath; exists(full) && tileset->loadFromFile(ioRenderer, full))
 			return tileset;
 	}
 	const std::filesystem::path bare{iPath};
-	if (exists(bare) && tileset->loadFromFile(bare))
+	if (exists(bare) && tileset->loadFromFile(ioRenderer, bare))
 		return tileset;
 	return nullptr;
 }
@@ -57,25 +58,25 @@ void RendererRaycastLayer::registerWithFactory() {
 
 RendererRaycastLayer::RendererRaycastLayer(std::string iName) : m_name{std::move(iName)} {}
 
-void RendererRaycastLayer::onBeginFrame(const Camera& iCamera) {
+void RendererRaycastLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) {
 	OWL_PROFILE_FUNCTION()
 
 	const auto vw = static_cast<float>(m_viewport.x());
 	const auto vh = static_cast<float>(m_viewport.y());
 	const CameraOrtho ortho(0.f, vw, 0.f, vh);
-	resolveBackdropTilesets();
-	Renderer2D::resetStats();
-	Renderer2D::beginScene(ortho);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(iCamera, m_viewport, m_config);
+	resolveBackdropTilesets(ioRenderer);
+	ioRenderer.get2D().resetStats();
+	ioRenderer.get2D().beginScene(ortho);
+	ioRenderer.getRaycast().resetStats();
+	ioRenderer.getRaycast().beginScene(iCamera, m_viewport, m_config);
 }
 
-void RendererRaycastLayer::resolveBackdropTilesets() {
+void RendererRaycastLayer::resolveBackdropTilesets(Renderer& ioRenderer) {
 	if (!m_floorTileset && !m_config.floorTilesetPath.empty()) {
-		m_floorTileset = loadTilesetByPath(m_config.floorTilesetPath);
+		m_floorTileset = loadTilesetByPath(ioRenderer, m_config.floorTilesetPath);
 	}
 	if (!m_ceilingTileset && !m_config.ceilingTilesetPath.empty()) {
-		m_ceilingTileset = loadTilesetByPath(m_config.ceilingTilesetPath);
+		m_ceilingTileset = loadTilesetByPath(ioRenderer, m_config.ceilingTilesetPath);
 	}
 	if (m_floorTileset && m_floorTileset->texture) {
 		m_config.floorTexture = m_floorTileset->texture;
@@ -91,50 +92,51 @@ void RendererRaycastLayer::resolveBackdropTilesets() {
 	}
 }
 
-void RendererRaycastLayer::onRender(scene::Scene& ioScene) {
+void RendererRaycastLayer::onRender(Renderer& ioRenderer, scene::Scene& ioScene) {
 	OWL_PROFILE_FUNCTION()
 
-	utils::forEachLayerTilemap(
-			ioScene,
-			[](const scene::TilemapAsset& iAsset, const math::Transform& iTransform, const int iEntityId) -> void {
-				RendererRaycast::drawTilemapWalls(iAsset, iTransform, iEntityId);
-			});
+	utils::forEachLayerTilemap(ioScene,
+							   [&ioRenderer](const scene::TilemapAsset& iAsset, const math::Transform& iTransform,
+											 const int iEntityId) -> void {
+								   ioRenderer.getRaycast().drawTilemapWalls(iAsset, iTransform, iEntityId);
+							   });
 }
 
-void RendererRaycastLayer::onEndFrame() {
+void RendererRaycastLayer::onEndFrame(Renderer& ioRenderer) {
 	OWL_PROFILE_FUNCTION()
 
-	RendererRaycast::endScene();
-	Renderer2D::endScene();
+	ioRenderer.getRaycast().endScene();
+	ioRenderer.get2D().endScene();
 }
 
 void RendererRaycastLayer::applyConfig(const std::string& iConfig) {
-	const auto config = parseYamlText(iConfig);
-	if (!config || !config.IsMap())
+	const auto document = parseYamlText(iConfig);
+	const auto config = document->getRoot();
+	if (!config.isMap())
 		return;
-	if (const auto v = config["Fov"]; v && v.IsScalar())
+	if (const auto v = config["Fov"]; v && v.isScalar())
 		m_config.fovDegrees = v.as<float>(m_config.fovDegrees);
-	if (const auto v = config["MaxDistance"]; v && v.IsScalar())
+	if (const auto v = config["MaxDistance"]; v && v.isScalar())
 		m_config.maxDistance = v.as<float>(m_config.maxDistance);
-	if (const auto v = config["CeilingColor"]; v && v.IsSequence() && v.size() == 4)
+	if (const auto v = config["CeilingColor"]; v && v.isSequence() && v.size() == 4)
 		m_config.ceilingColor = v.as<math::vec4>(m_config.ceilingColor);
-	if (const auto v = config["FloorColor"]; v && v.IsSequence() && v.size() == 4)
+	if (const auto v = config["FloorColor"]; v && v.isSequence() && v.size() == 4)
 		m_config.floorColor = v.as<math::vec4>(m_config.floorColor);
-	if (const auto v = config["NumRays"]; v && v.IsScalar())
+	if (const auto v = config["NumRays"]; v && v.isScalar())
 		m_config.numRays = v.as<uint32_t>(m_config.numRays);
-	if (const auto v = config["FogColor"]; v && v.IsSequence() && v.size() == 4)
+	if (const auto v = config["FogColor"]; v && v.isSequence() && v.size() == 4)
 		m_config.fogColor = v.as<math::vec4>(m_config.fogColor);
-	if (const auto v = config["FogStart"]; v && v.IsScalar())
+	if (const auto v = config["FogStart"]; v && v.isScalar())
 		m_config.fogStart = v.as<float>(m_config.fogStart);
-	if (const auto v = config["FogEnd"]; v && v.IsScalar())
+	if (const auto v = config["FogEnd"]; v && v.isScalar())
 		m_config.fogEnd = v.as<float>(m_config.fogEnd);
-	if (const auto v = config["FloorTileset"]; v && v.IsScalar())
+	if (const auto v = config["FloorTileset"]; v && v.isScalar())
 		m_config.floorTilesetPath = v.as<std::string>(m_config.floorTilesetPath);
-	if (const auto v = config["FloorTileIndex"]; v && v.IsScalar())
+	if (const auto v = config["FloorTileIndex"]; v && v.isScalar())
 		m_config.floorTileIndex = v.as<uint32_t>(m_config.floorTileIndex);
-	if (const auto v = config["CeilingTileset"]; v && v.IsScalar())
+	if (const auto v = config["CeilingTileset"]; v && v.isScalar())
 		m_config.ceilingTilesetPath = v.as<std::string>(m_config.ceilingTilesetPath);
-	if (const auto v = config["CeilingTileIndex"]; v && v.IsScalar())
+	if (const auto v = config["CeilingTileIndex"]; v && v.isScalar())
 		m_config.ceilingTileIndex = v.as<uint32_t>(m_config.ceilingTileIndex);
 	m_floorTileset.reset();
 	m_ceilingTileset.reset();

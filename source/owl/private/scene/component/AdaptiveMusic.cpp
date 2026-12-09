@@ -18,33 +18,33 @@ namespace owl::scene::component {
 
 void AdaptiveMusic::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;
-	out << YAML::Key << "initialState" << YAML::Value << initialState;
-	out << YAML::Key << "stateKey" << YAML::Value << stateKey;
-	out << YAML::Key << "playOnStart" << YAML::Value << playOnStart;
-	out << YAML::Key << "fadeSeconds" << YAML::Value << music.fadeSeconds;
-	out << YAML::Key << "layers" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "initialState" << core::yaml::Value << initialState;
+	out << core::yaml::Key << "stateKey" << core::yaml::Value << stateKey;
+	out << core::yaml::Key << "playOnStart" << core::yaml::Value << playOnStart;
+	out << core::yaml::Key << "fadeSeconds" << core::yaml::Value << music.fadeSeconds;
+	out << core::yaml::Key << "layers" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& layer: music.layers) {
-		out << YAML::Flow << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << layer.name;
-		out << YAML::Key << "asset" << YAML::Value << data::assets::toAssetReference(layer.asset);
-		out << YAML::Key << "volume" << YAML::Value << layer.volume;
-		out << YAML::EndMap;
+		out << core::yaml::Flow << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << layer.name;
+		out << core::yaml::Key << "asset" << core::yaml::Value << data::assets::toAssetReference(layer.asset);
+		out << core::yaml::Key << "volume" << core::yaml::Value << layer.volume;
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::Key << "states" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "states" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& state: music.states) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << state.name;
-		out << YAML::Key << "layers" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << state.name;
+		out << core::yaml::Key << "layers" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto& layer: state.layers) out << layer;
-		out << YAML::EndSeq;
-		out << YAML::Key << "stinger" << YAML::Value << data::assets::toAssetReference(state.stinger);
-		out << YAML::EndMap;
+		out << core::yaml::EndSeq;
+		out << core::yaml::Key << "stinger" << core::yaml::Value << data::assets::toAssetReference(state.stinger);
+		out << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
 }
 
 void AdaptiveMusic::deserialize(const core::Serializer& iNode) {

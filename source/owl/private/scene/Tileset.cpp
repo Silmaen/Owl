@@ -8,7 +8,7 @@
 #include "owlpch.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 #include "scene/Tileset.h"
 
@@ -31,38 +31,39 @@ namespace {
 constexpr std::array<core::MigrationStep, 0> g_tilesetMigrations{};
 constexpr core::DocumentFormat g_tilesetFormat{.name = "Tileset", .migrations = g_tilesetMigrations};
 
-void emitSlopeRow(YAML::Emitter& ioEmitter, const char* iKey, const std::array<int32_t, terrain::slopeCount>& iRow) {
-	ioEmitter << YAML::Key << iKey << YAML::Value << YAML::Flow << YAML::BeginSeq;
+void emitSlopeRow(core::YamlEmitter& ioEmitter, const char* iKey,
+				  const std::array<int32_t, terrain::slopeCount>& iRow) {
+	ioEmitter << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const int32_t tile: iRow) ioEmitter << tile;
-	ioEmitter << YAML::EndSeq;
+	ioEmitter << core::yaml::EndSeq;
 }
 
-void emitSlopeSets(YAML::Emitter& ioEmitter, const std::vector<SlopeSet>& iSets) {
+void emitSlopeSets(core::YamlEmitter& ioEmitter, const std::vector<SlopeSet>& iSets) {
 	if (iSets.empty())
 		return;
-	ioEmitter << YAML::Key << "slopes" << YAML::Value << YAML::BeginSeq;
+	ioEmitter << core::yaml::Key << "slopes" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& set: iSets) {
-		ioEmitter << YAML::BeginMap << YAML::Key << "id" << YAML::Value << set.id;
+		ioEmitter << core::yaml::BeginMap << core::yaml::Key << "id" << core::yaml::Value << set.id;
 		emitSlopeRow(ioEmitter, "tiles", set.tiles);
 		if (std::ranges::any_of(set.foundations, [](const int32_t iTile) -> bool { return iTile >= 0; }))
 			emitSlopeRow(ioEmitter, "foundations", set.foundations);
-		ioEmitter << YAML::EndMap;
+		ioEmitter << core::yaml::EndMap;
 	}
-	ioEmitter << YAML::EndSeq;
+	ioEmitter << core::yaml::EndSeq;
 }
 
-void readSlopeRow(const YAML::Node& iNode, std::array<int32_t, terrain::slopeCount>& oRow) {
-	if (!iNode || !iNode.IsSequence())
+void readSlopeRow(const core::YamlNode& iNode, std::array<int32_t, terrain::slopeCount>& oRow) {
+	if (!iNode || !iNode.isSequence())
 		return;
 	for (size_t i = 0; i < std::min<size_t>(iNode.size(), terrain::slopeCount); ++i)
 		oRow[i] = std::max(-1, iNode[i].as<int32_t>());
 }
 
-void readSlopeSets(const YAML::Node& iNode, std::vector<SlopeSet>& oSets) {
-	if (!iNode || !iNode.IsSequence())
+void readSlopeSets(const core::YamlNode& iNode, std::vector<SlopeSet>& oSets) {
+	if (!iNode || !iNode.isSequence())
 		return;
-	for (const auto& entry: iNode) {
-		if (!entry.IsMap() || !entry["id"])
+	for (const auto entry: iNode) {
+		if (!entry.isMap() || !entry["id"])
 			continue;
 		SlopeSet set;
 		set.id = entry["id"].as<int32_t>();
@@ -72,7 +73,7 @@ void readSlopeSets(const YAML::Node& iNode, std::vector<SlopeSet>& oSets) {
 	}
 }
 
-auto readTileMeta(const YAML::Node& iEntry) -> TileMeta {
+auto readTileMeta(const core::YamlNode& iEntry) -> TileMeta {
 	TileMeta meta;
 	if (iEntry["collidable"])
 		meta.collidable = iEntry["collidable"].as<bool>();
@@ -82,9 +83,9 @@ auto readTileMeta(const YAML::Node& iEntry) -> TileMeta {
 		meta.wallHeight = std::clamp(iEntry["wallHeight"].as<float>(), 0.f, 8.f);
 	if (iEntry["transparent"])
 		meta.transparent = iEntry["transparent"].as<bool>();
-	if (const auto connections = iEntry["connections"]; connections && connections.IsSequence()) {
+	if (const auto connections = iEntry["connections"]; connections && connections.isSequence()) {
 		uint8_t mask = 0;
-		for (const auto& side: connections) {
+		for (const auto side: connections) {
 			if (const auto direction = nav::parseDirection(side.as<std::string>()); direction.has_value())
 				mask = static_cast<uint8_t>(mask | nav::directionBit(*direction));
 		}
@@ -93,11 +94,11 @@ auto readTileMeta(const YAML::Node& iEntry) -> TileMeta {
 	return meta;
 }
 
-void readTileMetas(const YAML::Node& iTiles, std::vector<TileMeta>& ioTiles) {
-	if (!iTiles || !iTiles.IsSequence())
+void readTileMetas(const core::YamlNode& iTiles, std::vector<TileMeta>& ioTiles) {
+	if (!iTiles || !iTiles.isSequence())
 		return;
-	for (const auto& entry: iTiles) {
-		if (!entry.IsMap() || !entry["index"])
+	for (const auto entry: iTiles) {
+		if (!entry.isMap() || !entry["index"])
 			continue;
 		const auto idx = entry["index"].as<uint32_t>();
 		if (idx >= ioTiles.size())
@@ -106,17 +107,18 @@ void readTileMetas(const YAML::Node& iTiles, std::vector<TileMeta>& ioTiles) {
 	}
 }
 
-void readTextures(const YAML::Node& iRoot, Tileset& ioTileset) {
+void readTextures(renderer::Renderer& ioRenderer, const core::YamlNode& iRoot, Tileset& ioTileset) {
 	for (auto [key, map]:
 		 {std::pair{"texture", &ioTileset.texture}, std::pair{"normalTexture", &ioTileset.normalTexture},
 		  std::pair{"roughnessTexture", &ioTileset.roughnessTexture},
 		  std::pair{"opacityTexture", &ioTileset.opacityTexture}}) {
 		if (iRoot[key])
-			*map = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iRoot[key].as<std::string>());
+			*map = renderer::gpu::Texture2D::createFromSerializedForDeserialize(ioRenderer,
+																				iRoot[key].as<std::string>());
 	}
 }
 
-void readGrid(const YAML::Node& iRoot, Tileset& ioTileset) {
+void readGrid(const core::YamlNode& iRoot, Tileset& ioTileset) {
 	if (iRoot["tileWidth"])
 		ioTileset.tileWidth = std::max(1u, iRoot["tileWidth"].as<uint32_t>());
 	if (iRoot["tileHeight"])
@@ -250,26 +252,27 @@ void Tileset::applyFilterMode() const {
 }
 
 auto Tileset::serializeToString(const std::string_view iName) const -> std::string {
-	YAML::Emitter emitter;
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "Tileset" << YAML::Value << std::string{iName};
+	core::YamlEmitter emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "Tileset" << core::yaml::Value << std::string{iName};
 	core::emitFormatVersion(emitter, g_tilesetFormat);
 	if (texture)
-		emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
+		emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
 	if (normalTexture)
-		emitter << YAML::Key << "normalTexture" << YAML::Value << normalTexture->getSerializeString();
+		emitter << core::yaml::Key << "normalTexture" << core::yaml::Value << normalTexture->getSerializeString();
 	if (roughnessTexture)
-		emitter << YAML::Key << "roughnessTexture" << YAML::Value << roughnessTexture->getSerializeString();
+		emitter << core::yaml::Key << "roughnessTexture" << core::yaml::Value << roughnessTexture->getSerializeString();
 	if (opacityTexture)
-		emitter << YAML::Key << "opacityTexture" << YAML::Value << opacityTexture->getSerializeString();
-	emitter << YAML::Key << "tileWidth" << YAML::Value << tileWidth;
-	emitter << YAML::Key << "tileHeight" << YAML::Value << tileHeight;
-	emitter << YAML::Key << "columns" << YAML::Value << columns;
-	emitter << YAML::Key << "rows" << YAML::Value << rows;
+		emitter << core::yaml::Key << "opacityTexture" << core::yaml::Value << opacityTexture->getSerializeString();
+	emitter << core::yaml::Key << "tileWidth" << core::yaml::Value << tileWidth;
+	emitter << core::yaml::Key << "tileHeight" << core::yaml::Value << tileHeight;
+	emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
+	emitter << core::yaml::Key << "rows" << core::yaml::Value << rows;
 	if (filterMode != renderer::gpu::FilterMode::Linear)
-		emitter << YAML::Key << "filterMode" << YAML::Value << std::string{magic_enum::enum_name(filterMode)};
+		emitter << core::yaml::Key << "filterMode" << core::yaml::Value
+				<< std::string{magic_enum::enum_name(filterMode)};
 	if (kind == Kind::Isometric)
-		emitter << YAML::Key << "kind" << YAML::Value << "Isometric";
+		emitter << core::yaml::Key << "kind" << core::yaml::Value << "Isometric";
 	emitSlopeSets(emitter, slopeSets);
 
 	// Sparse: emit only the entries that differ from the default.
@@ -279,47 +282,49 @@ auto Tileset::serializeToString(const std::string_view iName) const -> std::stri
 		return m.collidable || !m.name.empty() || m.transparent || m.wallHeight != 1.f || m.connections.has_value();
 	};
 	if (std::any_of(tiles.begin(), tiles.begin() + count, isSpecial)) {
-		emitter << YAML::Key << "tiles" << YAML::Value << YAML::BeginSeq;
+		emitter << core::yaml::Key << "tiles" << core::yaml::Value << core::yaml::BeginSeq;
 		for (uint32_t i = 0; i < total && i < tiles.size(); ++i) {
 			const auto& meta = tiles[i];
 			if (!isSpecial(meta))
 				continue;
-			emitter << YAML::BeginMap;
-			emitter << YAML::Key << "index" << YAML::Value << i;
+			emitter << core::yaml::BeginMap;
+			emitter << core::yaml::Key << "index" << core::yaml::Value << i;
 			if (meta.collidable)
-				emitter << YAML::Key << "collidable" << YAML::Value << true;
+				emitter << core::yaml::Key << "collidable" << core::yaml::Value << true;
 			if (!meta.name.empty())
-				emitter << YAML::Key << "name" << YAML::Value << meta.name;
+				emitter << core::yaml::Key << "name" << core::yaml::Value << meta.name;
 			if (meta.wallHeight != 1.f)
-				emitter << YAML::Key << "wallHeight" << YAML::Value << meta.wallHeight;
+				emitter << core::yaml::Key << "wallHeight" << core::yaml::Value << meta.wallHeight;
 			if (meta.transparent)
-				emitter << YAML::Key << "transparent" << YAML::Value << true;
+				emitter << core::yaml::Key << "transparent" << core::yaml::Value << true;
 			if (meta.connections.has_value()) {
-				emitter << YAML::Key << "connections" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+				emitter << core::yaml::Key << "connections" << core::yaml::Value << core::yaml::Flow
+						<< core::yaml::BeginSeq;
 				for (const auto direction: nav::directions) {
 					if ((*meta.connections & nav::directionBit(direction)) != 0)
 						emitter << nav::directionNames[static_cast<size_t>(direction)];
 				}
-				emitter << YAML::EndSeq;
+				emitter << core::yaml::EndSeq;
 			}
-			emitter << YAML::EndMap;
+			emitter << core::yaml::EndMap;
 		}
-		emitter << YAML::EndSeq;
+		emitter << core::yaml::EndSeq;
 	}
 
-	emitter << YAML::EndMap;
-	return std::string{emitter.c_str()};
+	emitter << core::yaml::EndMap;
+	return std::string{emitter.str()};
 }
 
-auto Tileset::deserializeFromString(const std::string_view iYaml) -> bool {
-	YAML::Node root;
+auto Tileset::deserializeFromString(renderer::Renderer& ioRenderer, const std::string_view iYaml) -> bool {
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("Tileset: Failed to parse YAML: {}.", e.what())
 		return false;
 	}
-	if (!root || !root.IsMap() || !root["Tileset"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["Tileset"]) {
 		OWL_CORE_WARN("Tileset: Document is not a tileset.")
 		return false;
 	}
@@ -328,12 +333,12 @@ auto Tileset::deserializeFromString(const std::string_view iYaml) -> bool {
 		return false;
 	}
 	Tileset parsed;
-	if (const auto fm = root["filterMode"]; fm && fm.IsScalar())
+	if (const auto fm = root["filterMode"]; fm && fm.isScalar())
 		parsed.filterMode = magic_enum::enum_cast<renderer::gpu::FilterMode>(fm.as<std::string>())
 									.value_or(renderer::gpu::FilterMode::Linear);
-	if (const auto kindNode = root["kind"]; kindNode && kindNode.IsScalar())
+	if (const auto kindNode = root["kind"]; kindNode && kindNode.isScalar())
 		parsed.kind = kindNode.as<std::string>() == "Isometric" ? Kind::Isometric : Kind::Orthogonal;
-	readTextures(root, parsed);
+	readTextures(ioRenderer, root, parsed);
 	readGrid(root, parsed);
 	parsed.applyFilterMode();
 	parsed.tiles.assign(static_cast<size_t>(parsed.columns) * parsed.rows, TileMeta{});
@@ -352,7 +357,7 @@ auto Tileset::saveToFile(const std::filesystem::path& iPath, const std::string_v
 	return true;
 }
 
-auto Tileset::loadFromFile(const std::filesystem::path& iPath) -> bool {
+auto Tileset::loadFromFile(renderer::Renderer& ioRenderer, const std::filesystem::path& iPath) -> bool {
 	std::ifstream in(iPath, std::ios::binary);
 	if (!in.is_open()) {
 		OWL_CORE_ERROR("Tileset: Failed to open '{}' for reading.", iPath.string())
@@ -360,7 +365,7 @@ auto Tileset::loadFromFile(const std::filesystem::path& iPath) -> bool {
 	}
 	std::stringstream buffer;
 	buffer << in.rdbuf();
-	return deserializeFromString(buffer.str());
+	return deserializeFromString(ioRenderer, buffer.str());
 }
 
 }// namespace owl::scene

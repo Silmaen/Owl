@@ -9,10 +9,12 @@
 
 #include "renderer/PlanetTerrain.h"
 
+#include "renderer/Renderer.h"
+#include "renderer/gpu/RenderDevice.h"
+
 #include "core/Macros.h"
 #include "core/task/Scheduler.h"
 #include "core/task/Task.h"
-#include "renderer/gpu/RenderCommand.h"
 
 #include <algorithm>
 #include <cmath>
@@ -132,8 +134,9 @@ auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 }
 OWL_DIAG_POP
 
-auto isGpuBackend() -> bool {
-	return gpu::RenderCommand::getApi() != gpu::RenderAPI::Type::Null && Renderer3D::isReady();
+auto isGpuBackend(Renderer* ioRenderer) -> bool {
+	return ioRenderer != nullptr && ioRenderer->getDevice().getApi() != gpu::RenderAPI::Type::Null &&
+		   ioRenderer->get3D().isReady();
 }
 
 }// namespace
@@ -469,15 +472,17 @@ auto PlanetTerrain::drawChunkOf(const uint64_t iPacked) -> CachedChunk* {
 	if (found == m_cache.end())
 		return nullptr;
 	auto& chunk = found->second;
-	if (!chunk.gpuMesh && isGpuBackend() && !chunk.mesh.vertices.empty()) {
-		chunk.gpuMesh = Renderer3D::createMesh(chunk.mesh.vertices, chunk.mesh.indices);
+	if (!chunk.gpuMesh && isGpuBackend(mp_renderer) && !chunk.mesh.vertices.empty()) {
+		chunk.gpuMesh = mp_renderer->get3D().createMesh(chunk.mesh.vertices, chunk.mesh.indices);
 		chunk.mesh.vertices = {};
 		chunk.mesh.indices = {};
 	}
 	return &chunk;
 }
 
-void PlanetTerrain::update(const math::vec3d& iEye, const bool iScaledSpace, core::task::Scheduler* ioScheduler) {
+void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const bool iScaledSpace,
+						   core::task::Scheduler* ioScheduler) {
+	mp_renderer = &ioRenderer;
 	OWL_PROFILE_FUNCTION()
 
 	++m_frame;
@@ -490,10 +495,11 @@ void PlanetTerrain::update(const math::vec3d& iEye, const bool iScaledSpace, cor
 		return;
 	}
 	const auto& settings = m_surface->getSettings();
-	if (!m_colorRamp && isGpuBackend()) {
+	if (!m_colorRamp && isGpuBackend(mp_renderer)) {
 		constexpr uint32_t width = 256;
 		auto texels = buildPlanetColorRamp(settings, width);
 		m_colorRamp = gpu::Texture2D::create(
+				mp_renderer->getDevice(),
 				gpu::Texture2D::Specification{.size = {width, 1}, .format = gpu::ImageFormat::Rgba8});
 		if (m_colorRamp)
 			m_colorRamp->setData(texels.data(), static_cast<uint32_t>(texels.size() * sizeof(uint32_t)));

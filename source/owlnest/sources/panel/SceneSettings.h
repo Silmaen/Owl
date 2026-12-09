@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <core/YamlEmitter.h>
 #include <owlgui.h>
 
 #include "../Project.h"
@@ -18,10 +19,6 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-
-namespace YAML {
-class Node;
-}// namespace YAML
 
 namespace owl::nest::panel {
 
@@ -123,9 +120,11 @@ private:
 	/**
 	 * @brief
 	 *  Render the per-layer override widgets dispatching on layer type.
+	 * @param[in] iTypeKey The layer type.
+	 * @param[in] ioOverrides The overrides map, edited in place.
 	 * @return true if any field changed.
 	 */
-	static auto renderLayerOverridesEditor(const std::string& iTypeKey, YAML::Node& ioOverrides) -> bool;
+	static auto renderLayerOverridesEditor(const std::string& iTypeKey, const core::YamlRef& ioOverrides) -> bool;
 	/**
 	 * @brief
 	 *  Render the "Add layer slot" ghost rows for project layers absent

@@ -13,7 +13,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
 #include "renderer/utils/Lighting2DState.h"
@@ -30,7 +30,7 @@
 
 namespace owl::renderer {
 
-namespace {
+inline namespace detail_renderertilemap {
 using scene::component::TilemapLayer;
 
 constexpr uint32_t g_chunkCells = TilemapLayer::chunkSize * TilemapLayer::chunkSize;
@@ -88,6 +88,10 @@ struct PendingTilemap {
 };
 
 struct InternalState {
+	// The renderer owning this state, its engine renderer and its device.
+	RendererTilemap* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	bool initialized = false;
 	shared<gpu::UniformBuffer> drawUbo;
 	DrawUbo drawBuffer;
@@ -104,19 +108,18 @@ struct InternalState {
 	RendererTilemap::PrepareStatistics prepareStats;
 };
 
-shared<InternalState> g_state;
 
 constexpr auto g_rendererKey = "tilemap_instanced";
 
 // Identifier of this renderer's descriptor block, resolved once.
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
 
-auto isReady() -> bool { return g_state && g_state->initialized; }
+static auto isReady(const InternalState* iData) -> bool { return iData != nullptr && iData->initialized; }
 
-auto makeChunkDrawData(const uint32_t iCapacity) -> shared<gpu::DrawData> {
+static auto makeChunkDrawData(InternalState& ioData, const uint32_t iCapacity) -> shared<gpu::DrawData> {
 	const gpu::BufferLayout vertexLayout{
 			{"i_CornerIndex", gpu::ShaderDataType::Int},
 	};
@@ -124,16 +127,17 @@ auto makeChunkDrawData(const uint32_t iCapacity) -> shared<gpu::DrawData> {
 			{"i_Cell", gpu::ShaderDataType::Int},
 			{"i_TileIndex", gpu::ShaderDataType::Int},
 	};
-	auto drawData = gpu::DrawData::create();
+	auto drawData = gpu::DrawData::create(*ioData.device);
 	drawData->initInstanced(vertexLayout, instanceLayout, /*iVertexCapacity=*/4u, iCapacity, g_rendererKey,
-							g_state->quadIndices, g_rendererKey, {});
+							ioData.quadIndices, g_rendererKey, {});
 	constexpr std::array<int32_t, 4> cornerIndices{0, 1, 2, 3};
 	drawData->setVertexData(cornerIndices.data(), static_cast<uint32_t>(cornerIndices.size() * sizeof(int32_t)));
-	g_state->prepareStats.uploadedBytes += cornerIndices.size() * sizeof(int32_t);
+	ioData.prepareStats.uploadedBytes += cornerIndices.size() * sizeof(int32_t);
 	return drawData;
 }
 
-void collectChunkCells(const TilemapLayer& iLayer, const math::vec2ui& iChunk, std::vector<CellInstance>& oCells) {
+static void collectChunkCells(const TilemapLayer& iLayer, const math::vec2ui& iChunk,
+							  std::vector<CellInstance>& oCells) {
 	oCells.clear();
 	const auto* chunk = iLayer.getChunk(iChunk);
 	if (chunk == nullptr)
@@ -157,14 +161,15 @@ void collectChunkCells(const TilemapLayer& iLayer, const math::vec2ui& iChunk, s
 	oCells.resize(count);
 }
 
-void buildChunk(const TilemapLayer& iLayer, const math::vec2ui& iChunk, ChunkGpu& ioChunk, const bool iLate) {
-	auto& cells = g_state->instanceScratch;
+static void buildChunk(InternalState& ioData, const TilemapLayer& iLayer, const math::vec2ui& iChunk, ChunkGpu& ioChunk,
+					   const bool iLate) {
+	auto& cells = ioData.instanceScratch;
 	collectChunkCells(iLayer, iChunk, cells);
 	ioChunk.generation = iLayer.getChunkGeneration(iChunk);
 	ioChunk.instanceCount = static_cast<uint32_t>(cells.size());
-	++g_state->prepareStats.builtChunkCount;
+	++ioData.prepareStats.builtChunkCount;
 	if (iLate)
-		++g_state->prepareStats.lateBuiltChunkCount;
+		++ioData.prepareStats.lateBuiltChunkCount;
 	if (cells.empty()) {
 		ioChunk.drawData.reset();
 		ioChunk.capacity = 0;
@@ -172,14 +177,14 @@ void buildChunk(const TilemapLayer& iLayer, const math::vec2ui& iChunk, ChunkGpu
 	}
 	if (!ioChunk.drawData || ioChunk.capacity < ioChunk.instanceCount) {
 		ioChunk.capacity = std::min(g_chunkCells, std::bit_ceil(std::max(ioChunk.instanceCount, g_minChunkCapacity)));
-		ioChunk.drawData = makeChunkDrawData(ioChunk.capacity);
+		ioChunk.drawData = makeChunkDrawData(ioData, ioChunk.capacity);
 	}
 	const auto bytes = static_cast<uint32_t>(cells.size() * sizeof(CellInstance));
 	ioChunk.drawData->setInstanceData(cells.data(), bytes);
-	g_state->prepareStats.uploadedBytes += bytes;
+	ioData.prepareStats.uploadedBytes += bytes;
 }
 
-void syncLayer(const TilemapLayer& iLayer, LayerGpu& ioLayer, const bool iLate) {
+static void syncLayer(InternalState& ioData, const TilemapLayer& iLayer, LayerGpu& ioLayer, const bool iLate) {
 	if (ioLayer.generation == iLayer.getGeneration() && ioLayer.size == iLayer.getSize())
 		return;
 	const auto chunkGrid = iLayer.getChunkGridSize();
@@ -194,7 +199,7 @@ void syncLayer(const TilemapLayer& iLayer, LayerGpu& ioLayer, const bool iLate) 
 		for (uint32_t cx = 0; cx < chunkGrid.x(); ++cx) {
 			auto& chunk = ioLayer.chunks[static_cast<size_t>(cy) * chunkGrid.x() + cx];
 			if (chunk.generation != iLayer.getChunkGeneration({cx, cy}))
-				buildChunk(iLayer, {cx, cy}, chunk, iLate);
+				buildChunk(ioData, iLayer, {cx, cy}, chunk, iLate);
 			if (chunk.instanceCount > 0)
 				++ioLayer.occupiedChunkCount;
 		}
@@ -202,17 +207,17 @@ void syncLayer(const TilemapLayer& iLayer, LayerGpu& ioLayer, const bool iLate) 
 	ioLayer.generation = iLayer.getGeneration();
 }
 
-auto syncAsset(const scene::TilemapAsset& iAsset, const bool iLate) -> AssetGpu& {
-	auto& entry = g_state->cache[&iAsset];
-	entry.lastUsedPrepare = g_state->prepareIndex;
+static auto syncAsset(InternalState& ioData, const scene::TilemapAsset& iAsset, const bool iLate) -> AssetGpu& {
+	auto& entry = ioData.cache[&iAsset];
+	entry.lastUsedPrepare = ioData.prepareIndex;
 	if (entry.layers.size() != iAsset.layers.size())
 		entry.layers.resize(iAsset.layers.size());
-	for (size_t i = 0; i < iAsset.layers.size(); ++i) syncLayer(iAsset.layers[i], entry.layers[i], iLate);
+	for (size_t i = 0; i < iAsset.layers.size(); ++i) syncLayer(ioData, iAsset.layers[i], entry.layers[i], iLate);
 	return entry;
 }
 
-auto slotFor(const shared<gpu::Texture2D>& iTexture) -> int {
-	auto& slots = g_state->textureSlots;
+static auto slotFor(InternalState& ioData, const shared<gpu::Texture2D>& iTexture) -> int {
+	auto& slots = ioData.textureSlots;
 	if (const auto it = std::ranges::find(slots, iTexture); it != slots.end())
 		return static_cast<int>(it - slots.begin());
 	if (slots.size() >= g_maxTextureSlots)
@@ -222,14 +227,14 @@ auto slotFor(const shared<gpu::Texture2D>& iTexture) -> int {
 }
 
 // Slots of the atlas and of the opacity map of a tileset (-1: none), taken in the batch on the first call.
-auto slotsFor(const scene::Tileset& iTileset) -> std::pair<int, int> {
-	const int atlas = slotFor(iTileset.texture);
-	const int opacity = iTileset.opacityTexture ? slotFor(iTileset.opacityTexture) : -1;
+static auto slotsFor(InternalState& ioData, const scene::Tileset& iTileset) -> std::pair<int, int> {
+	const int atlas = slotFor(ioData, iTileset.texture);
+	const int opacity = iTileset.opacityTexture ? slotFor(ioData, iTileset.opacityTexture) : -1;
 	return {atlas, opacity};
 }
 
 // True when the four clip-space corners all lie beyond one side of the view volume (x or y).
-auto isOutsideView(const std::array<math::vec4, 4>& iClip) -> bool {
+static auto isOutsideView(const std::array<math::vec4, 4>& iClip) -> bool {
 	for (const auto& corner: iClip) {
 		if (corner.w() <= 0.f)
 			return false;
@@ -249,7 +254,7 @@ struct LayerDraw {
 	float depth = 0.f;
 };
 
-auto isChunkVisible(const LayerDraw& iDraw, const LayerGpu& iLayer, const math::vec2ui& iChunk) -> bool {
+static auto isChunkVisible(const LayerDraw& iDraw, const LayerGpu& iLayer, const math::vec2ui& iChunk) -> bool {
 	const float half = 0.5f * iDraw.cellSize;
 	const auto x0 = static_cast<float>(iChunk.x() * TilemapLayer::chunkSize);
 	const auto y0 = static_cast<float>(iChunk.y() * TilemapLayer::chunkSize);
@@ -265,25 +270,25 @@ auto isChunkVisible(const LayerDraw& iDraw, const LayerGpu& iLayer, const math::
 			 mvp * math::vec4{right, top, iDraw.depth, 1.f}, mvp * math::vec4{left, top, iDraw.depth, 1.f}});
 }
 
-void drawLayer(const LayerDraw& iDraw, const LayerGpu& iLayer) {
+static void drawLayer(InternalState& ioData, const LayerDraw& iDraw, const LayerGpu& iLayer) {
 	for (uint32_t cy = 0; cy < iLayer.chunkGrid.y(); ++cy) {
 		for (uint32_t cx = 0; cx < iLayer.chunkGrid.x(); ++cx) {
 			const auto& chunk = iLayer.chunks[static_cast<size_t>(cy) * iLayer.chunkGrid.x() + cx];
 			if (chunk.instanceCount == 0 || !chunk.drawData)
 				continue;
 			if (!isChunkVisible(iDraw, iLayer, {cx, cy})) {
-				++g_state->stats.culledChunkCount;
+				++ioData.stats.culledChunkCount;
 				continue;
 			}
-			gpu::RenderCommand::drawDataInstanced(chunk.drawData, /*iIndexCount=*/6u, chunk.instanceCount);
-			++g_state->stats.drawCallCount;
-			g_state->stats.instanceCount += chunk.instanceCount;
+			ioData.device->drawDataInstanced(chunk.drawData, /*iIndexCount=*/6u, chunk.instanceCount);
+			++ioData.stats.drawCallCount;
+			ioData.stats.instanceCount += chunk.instanceCount;
 		}
 	}
 }
 
-void drawPending(const PendingTilemap& iPending, const AssetGpu& iEntry, const int iTextureSlot,
-				 const int iOpacitySlot) {
+static void drawPending(InternalState& ioData, const PendingTilemap& iPending, const AssetGpu& iEntry,
+						const int iTextureSlot, const int iOpacitySlot) {
 	const auto& asset = *iPending.asset;
 	const auto& tileset = *asset.tileset;
 	const float cellSize = asset.cellSize;
@@ -291,11 +296,11 @@ void drawPending(const PendingTilemap& iPending, const AssetGpu& iEntry, const i
 	const float atlasH = static_cast<float>(tileset.rows) * static_cast<float>(std::max(1u, tileset.tileHeight));
 	const math::mat4 model = iPending.transform();
 
-	auto& ubo = g_state->drawBuffer;
-	ubo.viewProjection = g_state->viewProjection;
+	auto& ubo = ioData.drawBuffer;
+	ubo.viewProjection = ioData.viewProjection;
 	ubo.model = model;
 	ubo.flags[0] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
-	const auto& lighting = utils::getLighting2DState();
+	const auto& lighting = utils::getLighting2DState((*ioData.renderer).get2D());
 	ubo.flags[1] = lighting.lightCount;
 	ubo.flags[2] = iOpacitySlot + 1;
 	ubo.ambient = lighting.ambient;
@@ -307,7 +312,7 @@ void drawPending(const PendingTilemap& iPending, const AssetGpu& iEntry, const i
 					   static_cast<float>(asset.height - 1) * 0.5f * cellSize};
 	draw.cellSize = cellSize;
 	for (size_t i = 0; i < asset.layers.size(); ++i) {
-		++g_state->stats.layerCount;
+		++ioData.stats.layerCount;
 		const auto& layer = asset.layers[i];
 		if (!layer.visible)
 			continue;
@@ -316,27 +321,36 @@ void drawPending(const PendingTilemap& iPending, const AssetGpu& iEntry, const i
 		draw.depth += g_layerDepthStep;
 		if (gpuLayer.occupiedChunkCount == 0)
 			continue;
-		const math::vec2 offset{g_state->cameraPosition.x() * (1.f - layer.parallax.x()),
-								g_state->cameraPosition.y() * (1.f - layer.parallax.y())};
+		const math::vec2 offset{ioData.cameraPosition.x() * (1.f - layer.parallax.x()),
+								ioData.cameraPosition.y() * (1.f - layer.parallax.y())};
 		const math::mat4 parallaxShift =
 				math::translate(math::identity<float, 4>(), math::vec3{offset.x(), offset.y(), 0.f});
-		const LayerDraw layerDraw{.modelViewProjection = g_state->viewProjection * parallaxShift * model,
+		const LayerDraw layerDraw{.modelViewProjection = ioData.viewProjection * parallaxShift * model,
 								  .gridOrigin = draw.gridOrigin,
 								  .cellSize = cellSize,
 								  .depth = drawDepth};
 		ubo.grid = {draw.gridOrigin.x(), draw.gridOrigin.y(), cellSize, drawDepth};
 		ubo.texel = {0.5f / std::max(1.f, atlasW), 0.5f / std::max(1.f, atlasH), offset.x(), offset.y()};
-		g_state->drawUbo->setData(&ubo, sizeof(DrawUbo), 0);
-		drawLayer(layerDraw, gpuLayer);
+		ioData.drawUbo->setData(&ubo, sizeof(DrawUbo), 0);
+		drawLayer(ioData, layerDraw, gpuLayer);
 	}
 }
 
-}// namespace
+}// namespace detail_renderertilemap
+
+struct RendererTilemap::Data : InternalState {};
+
+RendererTilemap::RendererTilemap(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+RendererTilemap::~RendererTilemap() = default;
 
 void RendererTilemap::init() {
-	if (isReady())
+	if (isReady(mp_data.get()))
 		return;
-	g_state = mkShared<InternalState>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 
 	const std::array<gpu::BindingDecl, 4> tilemapBindings{
 			gpu::BindingDecl{.binding = 0,
@@ -357,48 +371,48 @@ void RendererTilemap::init() {
 							 .count = 1,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare(g_rendererKey, tilemapBindings);
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, tilemapBindings);
 
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_state->drawUbo = gpu::UniformBuffer::create(sizeof(DrawUbo), 0, g_rendererKey);
-	g_state->initialized = true;
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	mp_data->drawUbo = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(DrawUbo), 0, g_rendererKey);
+	mp_data->initialized = true;
 	OWL_CORE_DEBUG("RendererTilemap: Pipeline ready ({}² cells per chunk).", TilemapLayer::chunkSize)
 }
 
 void RendererTilemap::shutdown() {
-	if (!g_state)
+	if (!mp_data)
 		return;
-	g_state.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
 void RendererTilemap::beginPrepare() {
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
-	++g_state->prepareIndex;
-	g_state->prepareStats = PrepareStatistics{};
-	std::erase_if(g_state->cache, [](const auto& iEntry) -> bool {
-		return iEntry.second.lastUsedPrepare + cacheEvictionPrepares < g_state->prepareIndex;
+	++mp_data->prepareIndex;
+	mp_data->prepareStats = PrepareStatistics{};
+	std::erase_if(mp_data->cache, [this](const auto& iEntry) -> bool {
+		return iEntry.second.lastUsedPrepare + cacheEvictionPrepares < mp_data->prepareIndex;
 	});
 }
 
 void RendererTilemap::prepareTilemap(const scene::TilemapAsset& iAsset) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!isReady() || iAsset.layers.empty())
+	if (!isReady(mp_data.get()) || iAsset.layers.empty())
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	syncAsset(iAsset, false);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	syncAsset(*mp_data, iAsset, false);
 }
 
 void RendererTilemap::beginScene(const Camera& iCamera) {
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
 	resetStats();
-	g_state->pending.clear();
-	g_state->viewProjection = iCamera.getViewProjection();
+	mp_data->pending.clear();
+	mp_data->viewProjection = iCamera.getViewProjection();
 	const math::vec4 eye = math::inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	g_state->cameraPosition = {eye.x(), eye.y()};
+	mp_data->cameraPosition = {eye.x(), eye.y()};
 }
 
 void RendererTilemap::endScene() {
@@ -407,69 +421,69 @@ void RendererTilemap::endScene() {
 
 void RendererTilemap::drawTilemap(const scene::TilemapAsset& iAsset, const math::Transform& iWorldTransform,
 								  const int iEntityId) {
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
 	if (!iAsset.tileset || iAsset.layers.empty())
 		return;
 	if (!iAsset.tileset->texture)
 		return;
-	g_state->pending.push_back({.asset = &iAsset, .transform = iWorldTransform, .entityId = iEntityId});
+	mp_data->pending.push_back({.asset = &iAsset, .transform = iWorldTransform, .entityId = iEntityId});
 }
 
 void RendererTilemap::flushPending() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!isReady() || g_state->pending.empty())
+	if (!isReady(mp_data.get()) || mp_data->pending.empty())
 		return;
 
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	g_state->textureSlots.clear();
-	for (const auto& pending: g_state->pending) {
-		if (const auto [atlas, opacity] = slotsFor(*pending.asset->tileset);
+	mp_data->textureSlots.clear();
+	for (const auto& pending: mp_data->pending) {
+		if (const auto [atlas, opacity] = slotsFor(*mp_data, *pending.asset->tileset);
 			atlas < 0 || (opacity < 0 && pending.asset->tileset->opacityTexture))
 			OWL_CORE_FRAME_TRACE("RendererTilemap: More than {} distinct tilesets in one batch.", g_maxTextureSlots)
 	}
-	gpu::RenderCommand::bindTextures(g_state->textureSlots);
-	if (const auto& lighting = utils::getLighting2DState();
+	m_renderer.getDevice().bindTextures(mp_data->textureSlots);
+	if (const auto& lighting = utils::getLighting2DState(m_renderer.get2D());
 		lighting.ambient.w() != 0.f && lighting.lights && lighting.shadows) {
 		lighting.lights->bind(/*iBinding=*/5u);
 		lighting.shadows->bind(/*iBinding=*/6u);
 	}
 
-	for (const auto& pending: g_state->pending) {
-		const auto [textureSlot, opacitySlot] = slotsFor(*pending.asset->tileset);
+	for (const auto& pending: mp_data->pending) {
+		const auto [textureSlot, opacitySlot] = slotsFor(*mp_data, *pending.asset->tileset);
 		if (textureSlot < 0)
 			continue;
-		const auto& entry = syncAsset(*pending.asset, true);
-		drawPending(pending, entry, textureSlot, opacitySlot);
+		const auto& entry = syncAsset(*mp_data, *pending.asset, true);
+		drawPending(*mp_data, pending, entry, textureSlot, opacitySlot);
 	}
-	g_state->pending.clear();
+	mp_data->pending.clear();
 }
 
 void RendererTilemap::clearCache() {
-	if (g_state)
-		g_state->cache.clear();
+	if (mp_data)
+		mp_data->cache.clear();
 }
 
-auto RendererTilemap::getCachedAssetCount() -> size_t { return g_state ? g_state->cache.size() : 0; }
+auto RendererTilemap::getCachedAssetCount() -> size_t { return mp_data ? mp_data->cache.size() : 0; }
 
 auto RendererTilemap::getStatistics() -> Statistics {
-	if (!g_state)
+	if (!mp_data)
 		return {};
-	return g_state->stats;
+	return mp_data->stats;
 }
 
 auto RendererTilemap::getPrepareStatistics() -> PrepareStatistics {
-	if (!g_state)
+	if (!mp_data)
 		return {};
-	return g_state->prepareStats;
+	return mp_data->prepareStats;
 }
 
 void RendererTilemap::resetStats() {
-	if (!g_state)
+	if (!mp_data)
 		return;
-	g_state->stats = Statistics{};
+	mp_data->stats = Statistics{};
 }
 
 }// namespace owl::renderer

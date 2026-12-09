@@ -5,67 +5,14 @@
 The known defects of the engine, the editor and the CI, fixed first in [v1.0.0](../roadmap.md): each section is one
 roadmap line. An item leaves this page in the pull request that fixes it.
 
-## Scene split {#technical-debt-scene}
-
-- `Scene` holds the ECS store, the hierarchy, the scheduling, the replay, the voxel streaming, the spatial index, the
-  floating origin and the orchestration of the frame graph (shadow cascades, local shadows, reflection probes,
-  environment, post-process): `Scene.cpp` is about 5 000 lines, `Scene.h` about 3 200. `Scene` keeps the data and the
-  hierarchy; each 3D layer of the renderer stack owns its passes and reads the scene.
-- The Victory and Death statuses of a demo game live in `Scene`: they move to the game or the runner.
-- `entt::registry` is reachable through `Scene`: its access narrows as `Scene` is split.
-- Every header pays about 80 k preprocessed lines (`Core.h` → `Assert.h` → `Log.h` → `<format>`), `Scene.h` about
-  184 k: `Assert.h` without the whole logger, forward declarations, a lighter `Scene.h`.
-
-## One declaration per component {#technical-debt-components}
-
-- The engine components are declared by four hand-kept lists (`isComponent`, `CopiableComponents`,
-  `SerializableComponents`, `OptionalComponents` in `components.h`): the registry is fed from the declaration of each
-  component.
-- Three aggregators keep growing: the Lua bindings (`LuaBindings.cpp`, about 6 500 lines), the component inspector
-  (`gui/component/render.cpp`, about 5 400 lines) and `Viewport.cpp` (about 3 500 lines), `EditorLayer` (about 1 900
-  lines plus its header): one bindings file and one inspector file per module, the viewport tools split per mode.
-- A reference to another entity is a bare `core::UUID` field (`FollowTarget::target`, `SplineFollower::spline`,
-  `SteeringAgent::target` and `leader`, `LightFlicker::follow`, `DayNightCycle::sun`, `SequencePlayer::camera`, the nav
-  and walk agents): `Scene::remapEntityLinks` remaps `EntityLink` and `UiFocus` only, so a duplicated subtree or a
-  prefab instance keeps pointing at the original entities. An entity reference type, declared with the component,
-  remapped by the registry.
-
 ## Engine context and public API {#technical-debt-context}
 
-- The renderer, the sound, the input and the log are static singletons next to `EngineContext`; assets are resolved
-  through `Application::get()`: they join `EngineContext`, which is passed explicitly, and assets resolve through the
-  GUID registry of `AssetLibrary`.
-- `RendererVoxel` keeps its configuration and frame state in file-scope globals (`g_Config`, `frameData()`);
-  `Renderer2D` keeps `g_Data`: they move to the scene or to the context.
-- `beginBatch` and `nextSubpass`, Vulkan notions, are in the public `RenderAPI`; `UiLayer` includes the Vulkan
-  internals: the ImGui backend goes behind `RenderAPI`.
-- The data tables, dialogues, sequences, behaviour trees and HUD themes each have their own cache class, the same
-  mutex, map, load count and `invalidate` written five times, all held by value in `EngineContext.h` (about 500 lines),
-  which includes them all: one asset cache template keyed by the asset registry.
+- The YAML readers without an engine context (widget boxes, particle looks, HUD themes, animation clips, list icons)
+  resolve their textures through the application's renderer (`scene::loadApplicationTexture`): they resolve by GUID at
+  draw time. The clip-space helpers read the graphics API of the process (`gpu::getProcessApi()`), the one process-wide
+  value left.
 - `shared<>` is the default ownership, single owners included: `uniq<>` by default, `shared<>` for assets, measured
   before touching a hot path.
-
-## One YAML library {#technical-debt-yaml}
-
-- rapidyaml reads the scenes, prefabs and snapshots, yaml-cpp writes everything and reads the rest: one library,
-  writing included.
-- The yaml-cpp writer costs four times the read: the undo snapshot, the save and the prefab merge pay 20 to 40 % of
-  their time in it. The writer moves to rapidyaml or to the binary form.
-- A save writes the scene as text and parses it again (`YAML::Load`) to nest it, the HUD state too: it emits straight
-  into the save document.
-- `computeWorldHash` hashes each entity through its YAML (28 µs per body, a recorded frame +37 % at 100 bodies): it
-  hashes the binary state of the components (the reference hashes of the replayed scenarios change once).
-
-## Data integrity {#technical-debt-data}
-
-- No `.owlpack` entry carries a checksum: a corrupted entry is read as valid. A per-entry xxHash, already a dependency;
-  `extractPack` leaves the public API.
-- The `Version` of a prefab is always written as 1, so `syncedVersion` versions nothing: it is incremented on change, or
-  removed.
-- A link whose target was deleted falls back to the first entity of the same name: the fallback by name is kept for the
-  migration only.
-- The runner reads a level on a worker, the editor reads it on the main thread (`SceneDocument`): one asynchronous
-  orchestration in the engine for both.
 
 ## Editor editing {#technical-debt-editor}
 

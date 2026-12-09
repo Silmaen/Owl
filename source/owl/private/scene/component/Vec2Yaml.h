@@ -20,9 +20,9 @@ namespace owl::scene::component {
  * @param[in] iKey The key.
  * @param[in] iValue The vector.
  */
-inline void emitVec2(YAML::Emitter& ioEmitter, const char* iKey, const math::vec2& iValue) {
-	ioEmitter << YAML::Key << iKey << YAML::Value << YAML::Flow << YAML::BeginSeq << iValue.x() << iValue.y()
-			  << YAML::EndSeq;
+inline void emitVec2(core::YamlEmitter& ioEmitter, const char* iKey, const math::vec2& iValue) {
+	ioEmitter << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq << iValue.x()
+			  << iValue.y() << core::yaml::EndSeq;
 }
 
 /**

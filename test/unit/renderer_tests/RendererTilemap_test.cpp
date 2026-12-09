@@ -33,15 +33,20 @@ namespace {
 // Bytes of one chunk instance (`{packed cell, tile index}`).
 constexpr uint64_t g_instanceBytes = 8;
 
+// The renderer of the running test.
+shared<Renderer> g_renderer;
+
+auto rend() -> Renderer& { return *g_renderer; }
+
 auto bootRendererStack() -> void {
 	core::Log::init(core::Log::Level::Off);
-	renderer::gpu::RenderCommand::create(renderer::gpu::RenderAPI::Type::Null);
-	Renderer::init();
+	g_renderer = mkShared<Renderer>(renderer::gpu::RenderAPI::Type::Null);
+	rend().init();
 }
 
 auto teardownRendererStack() -> void {
-	Renderer::shutdown();
-	renderer::gpu::RenderCommand::invalidate();
+	rend().shutdown();
+	g_renderer.reset();
 	core::Log::invalidate();
 }
 
@@ -53,6 +58,7 @@ auto makeTileset() -> shared<Tileset> {
 	tileset->tileHeight = 16;
 	tileset->tiles.resize(tileset->tileCount());
 	tileset->texture = renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 	return tileset;
 }
@@ -78,27 +84,27 @@ auto makeFilledMap(const uint32_t iSize) -> TilemapAsset {
 }
 
 void drawFrame(const renderer::Camera& iCamera, const TilemapAsset& iAsset, const math::Transform& iTransform = {}) {
-	RendererTilemap::beginScene(iCamera);
-	RendererTilemap::drawTilemap(iAsset, iTransform, /*iEntityId=*/1);
-	RendererTilemap::flushPending();
+	rend().getTilemap().beginScene(iCamera);
+	rend().getTilemap().drawTilemap(iAsset, iTransform, /*iEntityId=*/1);
+	rend().getTilemap().flushPending();
 }
 
 }// namespace
 
 TEST(RendererTilemap, initIsIdempotentAndShutdownSafe) {
 	bootRendererStack();
-	EXPECT_NO_THROW(RendererTilemap::init());
-	EXPECT_NO_THROW(RendererTilemap::init());
-	EXPECT_NO_THROW(RendererTilemap::shutdown());
-	EXPECT_NO_THROW(RendererTilemap::shutdown());
+	EXPECT_NO_THROW(rend().getTilemap().init());
+	EXPECT_NO_THROW(rend().getTilemap().init());
+	EXPECT_NO_THROW(rend().getTilemap().shutdown());
+	EXPECT_NO_THROW(rend().getTilemap().shutdown());
 	teardownRendererStack();
 }
 
 TEST(RendererTilemap, beginSceneResetsStats) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
-	RendererTilemap::beginScene(cam);
-	const auto stats = RendererTilemap::getStatistics();
+	rend().getTilemap().beginScene(cam);
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.drawCallCount, 0u);
 	EXPECT_EQ(stats.instanceCount, 0u);
 	EXPECT_EQ(stats.layerCount, 0u);
@@ -122,7 +128,7 @@ TEST(RendererTilemap, drawTilemapCountsNonEmptyCells) {
 	tm.layers.push_back(std::move(layer));
 
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.layerCount, 1u);
 	EXPECT_EQ(stats.drawCallCount, 1u);
 	EXPECT_EQ(stats.instanceCount, 3u);
@@ -143,7 +149,7 @@ TEST(RendererTilemap, invisibleLayerIsWalkedButNotDrawn) {
 	tm.layers.push_back(std::move(hidden));
 
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.layerCount, 1u);
 	EXPECT_EQ(stats.drawCallCount, 0u);
 	EXPECT_EQ(stats.instanceCount, 0u);
@@ -161,7 +167,7 @@ TEST(RendererTilemap, emptyVisibleLayerEmitsNoDrawCall) {
 	tm.layers.push_back(makeLayer(tm, "empty", true));
 
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.layerCount, 1u);
 	EXPECT_EQ(stats.drawCallCount, 0u);
 	EXPECT_EQ(stats.instanceCount, 0u);
@@ -184,7 +190,7 @@ TEST(RendererTilemap, eachLayerDrawsItsOwnChunks) {
 	tm.layers.push_back(std::move(decor));
 
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.layerCount, 2u);
 	EXPECT_EQ(stats.drawCallCount, 2u);
 	EXPECT_EQ(stats.instanceCount, 5u);
@@ -201,7 +207,7 @@ TEST(RendererTilemap, missingTilesetEmitsNothing) {
 	tm.layers.push_back(makeLayer(tm, "ground", true));
 
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.layerCount, 0u);
 	EXPECT_EQ(stats.drawCallCount, 0u);
 	EXPECT_EQ(stats.instanceCount, 0u);
@@ -211,7 +217,7 @@ TEST(RendererTilemap, missingTilesetEmitsNothing) {
 TEST(RendererTilemap, multipleEntitiesDrawInQueueOrder) {
 	bootRendererStack();
 	const CameraOrtho cam(-10, 10, -10, 10);
-	RendererTilemap::beginScene(cam);
+	rend().getTilemap().beginScene(cam);
 
 	TilemapAsset first;
 	first.width = 2;
@@ -230,11 +236,11 @@ TEST(RendererTilemap, multipleEntitiesDrawInQueueOrder) {
 	secondLayer.setTile(1, 1, 1);
 	second.layers.push_back(std::move(secondLayer));
 
-	RendererTilemap::drawTilemap(first, math::Transform{}, /*iEntityId=*/1);
-	RendererTilemap::drawTilemap(second, math::Transform{}, /*iEntityId=*/2);
-	RendererTilemap::flushPending();
+	rend().getTilemap().drawTilemap(first, math::Transform{}, /*iEntityId=*/1);
+	rend().getTilemap().drawTilemap(second, math::Transform{}, /*iEntityId=*/2);
+	rend().getTilemap().flushPending();
 
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.layerCount, 2u);
 	EXPECT_EQ(stats.drawCallCount, 2u);
 	EXPECT_EQ(stats.instanceCount, 3u);
@@ -245,31 +251,31 @@ TEST(RendererTilemap, staticMapUploadsOnlyOnce) {
 	bootRendererStack();
 	const auto tm = makeFilledMap(64);
 
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
-	const auto first = RendererTilemap::getPrepareStatistics();
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
+	const auto first = rend().getTilemap().getPrepareStatistics();
 	EXPECT_EQ(first.builtChunkCount, 4u);
 	EXPECT_GE(first.uploadedBytes, uint64_t{64} * 64 * g_instanceBytes);
 
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
-	const auto second = RendererTilemap::getPrepareStatistics();
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
+	const auto second = rend().getTilemap().getPrepareStatistics();
 	EXPECT_EQ(second.builtChunkCount, 0u);
 	EXPECT_EQ(second.uploadedBytes, 0u);
-	EXPECT_EQ(RendererTilemap::getCachedAssetCount(), 1u);
+	EXPECT_EQ(rend().getTilemap().getCachedAssetCount(), 1u);
 	teardownRendererStack();
 }
 
 TEST(RendererTilemap, oneCellEditUploadsOneChunk) {
 	bootRendererStack();
 	auto tm = makeFilledMap(64);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
 
 	tm.setTile(0, 40, 33, scene::component::g_EmptyTileIndex);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
-	const auto stats = RendererTilemap::getPrepareStatistics();
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
+	const auto stats = rend().getTilemap().getPrepareStatistics();
 	EXPECT_EQ(stats.builtChunkCount, 1u);
 	EXPECT_EQ(stats.lateBuiltChunkCount, 0u);
 	EXPECT_EQ(stats.uploadedBytes, uint64_t{1023} * g_instanceBytes);
@@ -280,12 +286,12 @@ TEST(RendererTilemap, unpreparedAssetIsBuiltLate) {
 	bootRendererStack();
 	const CameraOrtho cam(-40, 40, -40, 40);
 	const auto tm = makeFilledMap(40);
-	RendererTilemap::beginPrepare();
+	rend().getTilemap().beginPrepare();
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getPrepareStatistics();
+	const auto stats = rend().getTilemap().getPrepareStatistics();
 	EXPECT_EQ(stats.builtChunkCount, 4u);
 	EXPECT_EQ(stats.lateBuiltChunkCount, 4u);
-	EXPECT_EQ(RendererTilemap::getStatistics().instanceCount, 1600u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().instanceCount, 1600u);
 	teardownRendererStack();
 }
 
@@ -293,10 +299,10 @@ TEST(RendererTilemap, largeMapIsNotTruncated) {
 	bootRendererStack();
 	const CameraOrtho cam(-200, 200, -200, 200);
 	const auto tm = makeFilledMap(256);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.instanceCount, 256u * 256u);
 	EXPECT_EQ(stats.drawCallCount, 64u);
 	EXPECT_EQ(stats.culledChunkCount, 0u);
@@ -307,10 +313,10 @@ TEST(RendererTilemap, chunksOutsideTheViewAreCulled) {
 	bootRendererStack();
 	const CameraOrtho cam(0.25f, 9.75f, 0.25f, 9.75f);
 	const auto tm = makeFilledMap(128);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
 	drawFrame(cam, tm);
-	const auto stats = RendererTilemap::getStatistics();
+	const auto stats = rend().getTilemap().getStatistics();
 	EXPECT_EQ(stats.drawCallCount, 1u);
 	EXPECT_EQ(stats.instanceCount, 1024u);
 	EXPECT_EQ(stats.culledChunkCount, 15u);
@@ -321,25 +327,25 @@ TEST(RendererTilemap, entityTransformMovesTheChunks) {
 	bootRendererStack();
 	const CameraOrtho cam(0.25f, 9.75f, 0.25f, 9.75f);
 	const auto tm = makeFilledMap(128);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
 
 	math::Transform far;
 	far.translation() = {1000.f, 0.f, 0.f};
 	drawFrame(cam, tm, far);
-	EXPECT_EQ(RendererTilemap::getStatistics().drawCallCount, 0u);
-	EXPECT_EQ(RendererTilemap::getStatistics().culledChunkCount, 16u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().drawCallCount, 0u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().culledChunkCount, 16u);
 
 	math::Transform scaled;
 	scaled.scale() = {0.1f, 0.1f, 1.f};
 	drawFrame(cam, tm, scaled);
-	EXPECT_EQ(RendererTilemap::getStatistics().drawCallCount, 4u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().drawCallCount, 4u);
 
 	math::Transform rotated;
 	rotated.rotation() = {0.f, 0.f, std::numbers::pi_v<float>};
 	drawFrame(cam, tm, rotated);
-	EXPECT_EQ(RendererTilemap::getStatistics().drawCallCount, 1u);
-	EXPECT_EQ(RendererTilemap::getStatistics().culledChunkCount, 15u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().drawCallCount, 1u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().culledChunkCount, 15u);
 	teardownRendererStack();
 }
 
@@ -348,44 +354,44 @@ TEST(RendererTilemap, parallaxZeroFollowsTheCamera) {
 	CameraOrtho cam(0.25f, 9.75f, 0.25f, 9.75f);
 	cam.setPosition({5000.f, 0.f, 0.f});
 	auto tm = makeFilledMap(128);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
 
 	drawFrame(cam, tm);
-	EXPECT_EQ(RendererTilemap::getStatistics().drawCallCount, 0u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().drawCallCount, 0u);
 
 	tm.layers[0].parallax = {0.f, 0.f};
 	drawFrame(cam, tm);
-	EXPECT_EQ(RendererTilemap::getStatistics().drawCallCount, 1u);
-	EXPECT_EQ(RendererTilemap::getStatistics().instanceCount, 1024u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().drawCallCount, 1u);
+	EXPECT_EQ(rend().getTilemap().getStatistics().instanceCount, 1024u);
 	teardownRendererStack();
 }
 
 TEST(RendererTilemap, unusedAssetsAreEvicted) {
 	bootRendererStack();
 	const auto tm = makeFilledMap(8);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
-	EXPECT_EQ(RendererTilemap::getCachedAssetCount(), 1u);
-	for (uint64_t i = 0; i < uint64_t{RendererTilemap::cacheEvictionPrepares}; ++i) RendererTilemap::beginPrepare();
-	EXPECT_EQ(RendererTilemap::getCachedAssetCount(), 1u);
-	RendererTilemap::beginPrepare();
-	EXPECT_EQ(RendererTilemap::getCachedAssetCount(), 0u);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
+	EXPECT_EQ(rend().getTilemap().getCachedAssetCount(), 1u);
+	for (uint64_t i = 0; i < uint64_t{RendererTilemap::cacheEvictionPrepares}; ++i) rend().getTilemap().beginPrepare();
+	EXPECT_EQ(rend().getTilemap().getCachedAssetCount(), 1u);
+	rend().getTilemap().beginPrepare();
+	EXPECT_EQ(rend().getTilemap().getCachedAssetCount(), 0u);
 
-	RendererTilemap::prepareTilemap(tm);
-	RendererTilemap::clearCache();
-	EXPECT_EQ(RendererTilemap::getCachedAssetCount(), 0u);
+	rend().getTilemap().prepareTilemap(tm);
+	rend().getTilemap().clearCache();
+	EXPECT_EQ(rend().getTilemap().getCachedAssetCount(), 0u);
 	teardownRendererStack();
 }
 
 TEST(RendererTilemap, resizedLayerIsRebuilt) {
 	bootRendererStack();
 	auto tm = makeFilledMap(32);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
 	tm.resize(40, 32);
-	RendererTilemap::beginPrepare();
-	RendererTilemap::prepareTilemap(tm);
-	EXPECT_EQ(RendererTilemap::getPrepareStatistics().builtChunkCount, 2u);
+	rend().getTilemap().beginPrepare();
+	rend().getTilemap().prepareTilemap(tm);
+	EXPECT_EQ(rend().getTilemap().getPrepareStatistics().builtChunkCount, 2u);
 	teardownRendererStack();
 }

@@ -263,7 +263,7 @@ auto AllocationInfo::getLibName() const -> std::string {
 		if (last.symbol.contains("::"))
 			// the first level of namespace is the library name
 			return last.symbol.substr(0, last.symbol.find("::"));
-		if (last.filename.contains("yaml-cpp"))
+		if (last.filename.contains("rapidyaml") || last.filename.contains("c4core"))
 			return "YAML";
 	}
 	return "unknown";

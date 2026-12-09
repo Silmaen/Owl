@@ -54,6 +54,23 @@ namespace owl::renderer::draw {}
  * `PolyLineData`, `StringData`) consumed by the draw API.
  */
 namespace owl::renderer {
+class Renderer;
+class Renderer2D;
+}// namespace owl::renderer
+
+namespace owl::renderer::utils {
+struct Lighting2DState;
+/**
+ * @brief
+ *  The current 2D lighting of a `Renderer2D` (engine internal).
+ * @param[in] iRenderer The 2D renderer.
+ * @return The lighting state.
+ */
+[[nodiscard]] OWL_API auto getLighting2DState(const Renderer2D& iRenderer) -> const Lighting2DState&;
+}// namespace owl::renderer::utils
+
+namespace owl::renderer {
+
 /**
  * @brief
  *  Data for drawing a quad.
@@ -304,7 +321,12 @@ public:
 		uint32_t targetHeight = 0;
 	};
 
-	Renderer2D() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit Renderer2D(Renderer& ioRenderer);
 
 	Renderer2D(const Renderer2D&) = delete;
 
@@ -314,26 +336,26 @@ public:
 
 	auto operator=(Renderer2D&&) -> Renderer2D& = delete;
 
-	~Renderer2D() = default;
+	~Renderer2D();
 
 	/**
 	 * @brief
 	 *  Initialize the renderer.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Terminate the renderer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Begins a scene.
 	 * @param[in] iCamera The camera.
 	 */
-	static void beginScene(const Camera& iCamera);
+	void beginScene(const Camera& iCamera);
 
 	/**
 	 * @brief
@@ -341,27 +363,27 @@ public:
 	 *  built from the occluders.
 	 * @param[in] iLighting The lighting of the frame.
 	 */
-	static void setLighting(const Lighting2D& iLighting);
+	void setLighting(const Lighting2D& iLighting);
 
 	/**
 	 * @brief
 	 *  Turn the 2D lighting off: the next quads draw unlit (`beginScene` does it too).
 	 */
-	static void clearLighting();
+	void clearLighting();
 
 	/**
 	 * @brief
 	 *  Whether the quads drawn with `lit` are lit.
 	 * @return True between `setLighting` and the next `clearLighting` or `beginScene`.
 	 */
-	[[nodiscard]] static auto isLightingEnabled() -> bool;
+	[[nodiscard]] auto isLightingEnabled() -> bool;
 
 	/**
 	 * @brief
 	 *  Get the view-projection of the current scene (`beginScene`).
 	 * @return The view-projection.
 	 */
-	[[nodiscard]] static auto getViewProjection() -> math::mat4;
+	[[nodiscard]] auto getViewProjection() -> math::mat4;
 
 	/**
 	 * @brief
@@ -370,26 +392,26 @@ public:
 	 *  it off.
 	 * @param[in] iEnabled Whether the depth test is on.
 	 */
-	static void setDepthTest(bool iEnabled);
+	void setDepthTest(bool iEnabled);
 
 	/**
 	 * @brief
 	 *  Whether the primitives are tested against the depth attachment.
 	 * @return True between `setDepthTest(true)` and the next `setDepthTest(false)` or `beginScene`.
 	 */
-	[[nodiscard]] static auto isDepthTestEnabled() -> bool;
+	[[nodiscard]] auto isDepthTestEnabled() -> bool;
 
 	/**
 	 * @brief
 	 *  Ends a scene.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
 	 *  Flush the vertex buffer.
 	 */
-	static void flush();
+	void flush();
 
 	/**
 	 * @brief
@@ -397,13 +419,13 @@ public:
 	 *  with the previous rectangle; `endScene` and `beginScene` lift it.
 	 * @param[in] iScissor The rectangle.
 	 */
-	static void setScissor(const Scissor& iScissor);
+	void setScissor(const Scissor& iScissor);
 
 	/**
 	 * @brief
 	 *  Draw on the whole target again. What was queued so far is drawn first, with the rectangle.
 	 */
-	static void clearScissor();
+	void clearScissor();
 
 	// Primitives
 	/**
@@ -411,49 +433,49 @@ public:
 	 *  Draw a line on the screen.
 	 * @param[in] iLineData The data to draw the line.
 	 */
-	static void drawLine(const LineData& iLineData);
+	void drawLine(const LineData& iLineData);
 
 	/**
 	 * @brief
 	 *  Draw a rectangle.
 	 * @param[in] iRectData The data to draw the rectangle.
 	 */
-	static void drawRect(const RectData& iRectData);
+	void drawRect(const RectData& iRectData);
 
 	/**
 	 * @brief
 	 *  Draw a polyline on the screen.
 	 * @param[in] iLineData The data to draw the polyline.
 	 */
-	static void drawPolyLine(const PolyLineData& iLineData);
+	void drawPolyLine(const PolyLineData& iLineData);
 
 	/**
 	 * @brief
 	 *  Draws a circle on the screen.
 	 * @param[in] iCircleData Circle's properties.
 	 */
-	static void drawCircle(const CircleData& iCircleData);
+	void drawCircle(const CircleData& iCircleData);
 
 	/**
 	 * @brief
 	 *  Draws a Quad on the screen.
 	 * @param[in] iQuadData Quad's properties.
 	 */
-	static void drawQuad(const Quad2DData& iQuadData);
+	void drawQuad(const Quad2DData& iQuadData);
 
 	/**
 	 * @brief
 	 *  Draws a string on the screen, laid out by `StringData::layout`.
 	 * @param[in] iStringData String's properties.
 	 */
-	static void drawString(const StringData& iStringData);
+	void drawString(const StringData& iStringData);
 
 	/**
 	 * @brief
 	 *  Draws a rounded box (corners, gradient, border, shadow, nine-slice) in one instanced quad.
 	 * @param[in] iBoxData Box properties.
 	 */
-	static void drawBox(const BoxData& iBoxData);
+	void drawBox(const BoxData& iBoxData);
 
 	/**
 	 * @brief
@@ -486,20 +508,20 @@ public:
 	 * @brief
 	 *  Reset the statistics data.
 	 */
-	static void resetStats();
+	void resetStats();
 
 	/**
 	 * @brief
 	 *  Access to stats.
 	 * @return The Stats.
 	 */
-	static auto getStats() -> Statistics;
+	auto getStats() -> Statistics;
 
 	/**
 	 * @brief
 	 *  Start the next batch.
 	 */
-	static void nextBatch();
+	void nextBatch();
 
 	/**
 	 * @brief
@@ -516,22 +538,30 @@ public:
 	 * `worldIndex` falls back to the per-batch transient buffer.
 	 * @param[in] iWorlds World matrices, indexed by `Scene::getWorldIndex()`.
 	 */
-	static void setSceneWorlds(std::span<const math::mat4> iWorlds);
+	void setSceneWorlds(std::span<const math::mat4> iWorlds);
 
 private:
+	friend auto utils::getLighting2DState(const Renderer2D& iRenderer) -> const utils::Lighting2DState&;
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
+
 	/**
 	 * @brief
 	 *  Grow the scene-worlds SSBO to fit the matrices of the last `setSceneWorlds()` call. Called by `flush()`
 	 *  before the batch opens, since no GPU resource is created inside a render pass.
 	 * @return The replaced buffer (or nullptr), kept alive by `flush()` until the batch fence has been waited.
 	 */
-	static auto reserveSceneWorlds() -> shared<gpu::StorageBuffer>;
+	auto reserveSceneWorlds() -> shared<gpu::StorageBuffer>;
 
 	/**
 	 * @brief
 	 *  Combine flush and reset.
 	 */
-	static void startBatch();
+	void startBatch();
 };
 
 }// namespace owl::renderer

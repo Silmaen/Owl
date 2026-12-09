@@ -8,7 +8,9 @@
 
 #include "ImageDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <gui/IconFont.h>
@@ -192,10 +194,11 @@ void ImageDocument::onImGuiRender() {
 
 void ImageDocument::createTexture() {
 	if (m_hdrPixels.empty()) {
-		m_texture = renderer::gpu::Texture2D::create(m_path);
+		m_texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), m_path);
 		return;
 	}
 	m_texture = renderer::gpu::Texture2D::create(
+			appRenderer().getDevice(),
 			renderer::gpu::Texture::Specification{.size = m_info.size,
 												  .format = renderer::gpu::ImageFormat::Rgba8,
 												  .generateMips = false});

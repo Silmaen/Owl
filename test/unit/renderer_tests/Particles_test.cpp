@@ -425,47 +425,49 @@ TEST(LensFlare, GhostsCrossTheCentre) {
 }
 
 TEST(LensFlare, BrightnessFollowsTheIlluminanceAndClamps) {
-	EXPECT_FLOAT_EQ(LensFlare::brightnessOf(100.f, 10.f, 1.f, 1.f), 1.f);
-	EXPECT_FLOAT_EQ(LensFlare::brightnessOf(100.f, 20.f, 1.f, 1.f), 0.25f);
-	EXPECT_FLOAT_EQ(LensFlare::brightnessOf(100.f, 10.f, 1.f, 0.f), 0.f);
-	EXPECT_FLOAT_EQ(LensFlare::brightnessOf(1.e5f, 0.f, 1.f, 1.f), LensFlare::g_maxBrightness);
-	EXPECT_FLOAT_EQ(LensFlare::brightnessOf(1.e5f, 0.f, 2.5e-5f, 2.f), 5.f);
+	Renderer renderer{gpu::RenderAPI::Type::Null};
+	EXPECT_FLOAT_EQ(renderer.getLensFlare().brightnessOf(100.f, 10.f, 1.f, 1.f), 1.f);
+	EXPECT_FLOAT_EQ(renderer.getLensFlare().brightnessOf(100.f, 20.f, 1.f, 1.f), 0.25f);
+	EXPECT_FLOAT_EQ(renderer.getLensFlare().brightnessOf(100.f, 10.f, 1.f, 0.f), 0.f);
+	EXPECT_FLOAT_EQ(renderer.getLensFlare().brightnessOf(1.e5f, 0.f, 1.f, 1.f), LensFlare::g_maxBrightness);
+	EXPECT_FLOAT_EQ(renderer.getLensFlare().brightnessOf(1.e5f, 0.f, 2.5e-5f, 2.f), 5.f);
 }
 
 TEST(LensFlare, NothingIsRecordedWithoutFlaresOrSources) {
-	RenderGraph graph;
+	Renderer renderer{gpu::RenderAPI::Type::Null};
+	RenderGraph graph(renderer.getDevice());
 	const auto color = graph.createTarget("colour", RenderGraph::TargetFormat::Linear);
 	const auto depth = graph.createTarget("depth", RenderGraph::TargetFormat::Depth);
 	PostProcessSettings settings;
 	const LensFlareSource source{.position = {0.f, 0.f, -5.f}, .directional = false, .color = {1.f, 1.f, 1.f}};
 	const std::array sources{source};
-	EXPECT_FALSE(
-			LensFlare::recordLensFlares(graph, color, depth, settings, math::identity<float, 4>(), sources, {64, 64})
-					.isValid());
+	EXPECT_FALSE(renderer.getLensFlare()
+						 .recordLensFlares(graph, color, depth, settings, math::identity<float, 4>(), sources, {64, 64})
+						 .isValid());
 	settings.lensFlare = true;
-	EXPECT_FALSE(LensFlare::recordLensFlares(graph, color, depth, settings, math::identity<float, 4>(), {}, {64, 64})
+	EXPECT_FALSE(renderer.getLensFlare()
+						 .recordLensFlares(graph, color, depth, settings, math::identity<float, 4>(), {}, {64, 64})
 						 .isValid());
 }
 
 TEST(RendererParticles, TheNullBackendSimulatesOnTheCpuAndRegistersTheLayer) {
 	core::Log::init(core::Log::Level::Off);
 	RenderLayerFactory::clear();
-	gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
-	Renderer::initContext();
-	Renderer::initShaders({}, RendererSet::base());
+	owl::renderer::Renderer renderer{gpu::RenderAPI::Type::Null};
+	renderer.initContext();
+	renderer.initShaders({}, RendererSet::base());
 	EXPECT_TRUE(RenderLayerFactory::hasType("RendererParticles"));
 	const auto layer = RenderLayerFactory::create("RendererParticles", "fx");
 	ASSERT_NE(layer, nullptr);
 	EXPECT_EQ(layer->getName(), "fx");
-	EXPECT_FALSE(RendererParticles::isReady());
-	const auto system = RendererParticles::createSystem();
+	EXPECT_FALSE(renderer.getParticles().isReady());
+	const auto system = renderer.getParticles().createSystem();
 	EXPECT_EQ(system->getPath(), ParticleSystem::Path::Cpu);
 	const auto folders = RendererSet::base().getShaderFolders();
 	EXPECT_NE(std::ranges::find(folders, "particles"), folders.end());
 	EXPECT_NE(std::ranges::find(folders, "lens_flare"), folders.end());
 	EXPECT_NE(std::ranges::find(folders, "bitonic_sort"), folders.end());
-	Renderer::shutdown();
-	gpu::RenderCommand::invalidate();
+	renderer.shutdown();
 	RenderLayerFactory::clear();
 	core::Log::invalidate();
 }

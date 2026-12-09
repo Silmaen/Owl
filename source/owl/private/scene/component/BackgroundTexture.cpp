@@ -14,16 +14,16 @@
 namespace owl::scene::component {
 
 void BackgroundTexture::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// BackgroundTexture
-	iOut.getImpl()->emitter << YAML::Key << "mode" << YAML::Value << static_cast<int>(mode);
-	iOut.getImpl()->emitter << YAML::Key << "type" << YAML::Value << static_cast<int>(type);
-	iOut.getImpl()->emitter << YAML::Key << "color" << YAML::Value << color;
-	iOut.getImpl()->emitter << YAML::Key << "topColor" << YAML::Value << topColor;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// BackgroundTexture
+	iOut.getImpl()->emitter << core::yaml::Key << "mode" << core::yaml::Value << static_cast<int>(mode);
+	iOut.getImpl()->emitter << core::yaml::Key << "type" << core::yaml::Value << static_cast<int>(type);
+	iOut.getImpl()->emitter << core::yaml::Key << "color" << core::yaml::Value << color;
+	iOut.getImpl()->emitter << core::yaml::Key << "topColor" << core::yaml::Value << topColor;
 	if (texture) {
-		iOut.getImpl()->emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
+		iOut.getImpl()->emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;// BackgroundTexture
+	iOut.getImpl()->emitter << core::yaml::EndMap;// BackgroundTexture
 }
 
 void BackgroundTexture::deserialize(const core::Serializer& iNode) {
@@ -37,7 +37,7 @@ void BackgroundTexture::deserialize(const core::Serializer& iNode) {
 		topColor = iNode.getImpl()->node["topColor"].as<math::vec4>();
 	if (iNode.getImpl()->node["texture"])
 		texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(
-				iNode.getImpl()->node["texture"].as<std::string>());
+				iNode, iNode.getImpl()->node["texture"].as<std::string>());
 }
 
 }// namespace owl::scene::component

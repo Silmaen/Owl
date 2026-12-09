@@ -7,6 +7,7 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <renderer/RenderLayerFactory.h>
 #include <renderer/RendererVoxelLayer.h>

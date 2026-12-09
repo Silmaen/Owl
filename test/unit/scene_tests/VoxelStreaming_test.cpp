@@ -59,7 +59,7 @@ protected:
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 		config.entries.push_back({.typeKey = "RendererVoxel", .name = "voxel_world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 		voxelCache().clear();
 	}
@@ -67,7 +67,7 @@ protected:
 	void TearDown() override {
 		settle();
 		voxelCache().clear();
-		renderer::Renderer::setRenderStack(renderer::RenderStack{});
+		app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{});
 	}
 
 	static void settle() { app::Application::get().getTaskScheduler().waitEmptyQueue(); }
@@ -110,6 +110,7 @@ protected:
 		tileset->tileHeight = 16;
 		tileset->tiles.resize(tileset->tileCount());
 		tileset->texture = renderer::gpu::Texture2D::create(
+				app::Application::get().getRenderer().getDevice(),
 				renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 		world.tileset = tileset;
 		m_scene->onViewportResize({1280, 720});
@@ -125,7 +126,7 @@ protected:
 		for (int i = 0; i < 200; ++i) {
 			frame();
 			settle();
-			const auto stats = renderer::RendererVoxel::getStatistics(voxelCache());
+			const auto stats = app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache());
 			if (world().pendingChunks.empty() && stats.pendingJobCount == 0 && stats.readyMeshCount == 0 && i > 2)
 				return;
 		}
@@ -146,10 +147,11 @@ TEST_F(VoxelStreamingTest, EveryStreamedChunkEndsMeshedAgainstItsFinalNeighbors)
 	EXPECT_EQ(world().world.chunkCount(), 27u);
 	const int entityId = static_cast<int>(static_cast<entt::entity>(m_voxel));
 	world().world.forEachChunk([&](const math::vec3i& iCoord, const data::voxel::Chunk& iChunk) -> void {
-		EXPECT_EQ(renderer::RendererVoxel::getMeshedRevision(voxelCache(), entityId, iCoord), iChunk.getRevision())
+		EXPECT_EQ(app::Application::get().getRenderer().getVoxel().getMeshedRevision(voxelCache(), entityId, iCoord),
+				  iChunk.getRevision())
 				<< iCoord.x() << "," << iCoord.y() << "," << iCoord.z();
 	});
-	EXPECT_GT(renderer::RendererVoxel::getStatistics(voxelCache()).cachedMeshCount, 0u);
+	EXPECT_GT(app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache()).cachedMeshCount, 0u);
 	m_scene->onEndRuntime();
 }
 

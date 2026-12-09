@@ -10,8 +10,17 @@ management, cameras, framebuffers, and backend abstraction.
 ## Overview
 
 Every renderer draws through the [Owl RHI](#renderer-owl-rhi) (Vulkan 1.4 reference, OpenGL 4.5 fallback, Null for
-headless) behind static facades: `RenderCommand` for low-level GPU operations, `Renderer2D` for batched 2D primitives
-(quads, circles, lines, text), `BackgroundRenderer` for fullscreen backgrounds.
+headless) behind objects owned by one `renderer::Renderer` instance: `gpu::RenderDevice` for low-level GPU operations,
+`Renderer2D` for batched 2D primitives (quads, circles, lines, text), `BackgroundRenderer` for fullscreen backgrounds.
+The `Renderer` belongs to the `app::EngineContext` (`getRenderer()`, `setRenderer`; the renderer is its first member, so
+its device outlives every GPU resource of the context) and reaches each renderer by an accessor: `getDevice()`,
+`get2D()`, `get3D()`, `getMesh()`, `getIsometric()`, `getTilemap()`, `getRaycast()`, `getParticles()`, `getPlanet()`,
+`getBackground()`, `getPostProcess()`, `getLensFlare()`, `getReflectionProbes()`, `getColorEncoder()`,
+`getColorVision()`, `getOutline()`, `getPixelArt()` and `getVoxel()`. A scene reaches it by `Scene::getRenderer()` (null
+without a context), the editor and the runner by `nest::appRenderer()`. The GPU factories take the device first
+(`Texture2D::create(device, …)`, `Framebuffer::create`, `UniformBuffer`, `StorageBuffer`, `Shader`, `ComputeShader`,
+`TextureCube`, `DrawData`); the graphics API of the process (`gpu::getProcessApi()`) is the only global left, read by the
+clip-space helpers.
 
 - Up to **20,000 instances per batch**, split automatically; quads, circles and glyphs drawn with an explicit
   transform share 20,000 transient matrices per batch.
@@ -32,7 +41,7 @@ nothing once the slots have grown. A static HUD costs a hash and a compare per s
 
 ```mermaid
 flowchart TD
-    Scene["Scene::renderWithStack"] --> Stack["RenderStack<br/>RenderLayer adapters"]
+    Scene["SceneRenderer::renderWithStack"] --> Stack["RenderStack<br/>RenderLayer adapters"]
     Stack --> R2D["Renderer2D<br/>RendererTilemap"]
     Stack --> Ray[RendererRaycast]
     Stack --> Iso[RendererIsometric]
@@ -45,7 +54,7 @@ flowchart TD
     Vox --> R3D[Renderer3D]
     Mesh --> R3D
     Planet --> R3D
-    R2D --> RC[RenderCommand]
+    R2D --> RC[gpu::RenderDevice]
     Ray --> RC
     Iso --> RC
     R3D --> RC
@@ -53,23 +62,23 @@ flowchart TD
 ```
 
 Every renderer kind, the render stack and the base building blocks (`Camera`, `Texture`, `Shader`, `Buffer`,
-`Framebuffer`, `RenderAPI`, `RenderCommand`) live in the single `owl::renderer` namespace: the public facades in
+`Framebuffer`, `RenderAPI`, `RenderDevice`) live in the single `owl::renderer` namespace: the public renderers in
 `source/owl/public/renderer/`, the layer adapters (`Renderer2DLayer`, `RendererRaycastLayer`, `RendererVoxelLayer`, `RendererPlanetLayer`)
 in `source/owl/private/renderer/`. Only the GPU objects and their backends sit one level down, in
 `owl::renderer::gpu` (`gpu::opengl`, `gpu::vulkan`, `gpu::null`).
 
 | Class                   | Role                                                                       |
 |-------------------------|----------------------------------------------------------------------------|
-| `Renderer`              | Lifecycle (init/shutdown/reset), owns `ShaderLibrary` and `TextureLibrary` |
+| `Renderer`              | Owned by `EngineContext`: lifecycle, every renderer, the libraries         |
 | `RenderStack`           | Ordered list of active `RenderLayer` instances for the current scene       |
 | `RenderLayer`           | Abstract interface for one renderer in the stack (begin/render/end)        |
 | `RenderLayerFactory`    | String-keyed registry of layer constructors (`"Renderer2D"`, ...)          |
-| `Renderer2D`            | Static 2D batch renderer: quads, circles, lines, text                      |
+| `Renderer2D`            | 2D batch renderer: quads, circles, lines, text                             |
 | `Renderer2DLayer`       | `RenderLayer` adapter wrapping `Renderer2D` (registered at engine init)    |
-| `RendererRaycast`       | Static facade for the CPU-DDA raycaster                                    |
+| `RendererRaycast`       | Raycaster renderer (CPU DDA)                                               |
 | `RendererRaycastLayer`  | `RenderLayer` adapter for the raycaster (factory key `"RendererRaycast"`)  |
 | `BackgroundRenderer`    | Deferred fullscreen background/skybox rendering                            |
-| `RenderCommand`         | Static facade delegating to the active `RenderAPI`                         |
+| `RenderDevice`          | `gpu::RenderDevice`: delegates to the `RenderAPI`, owns the shader library |
 | `RenderAPI`             | Owl RHI backend interface (Vulkan, OpenGL, Null)                           |
 | `GraphContext`          | Graphics context abstraction (init, buffer swapping)                       |
 | `Camera`                | Base class: projection, view, viewProjection matrices                      |
@@ -90,13 +99,14 @@ each entity is routed to a layer by its optional `RendererTag`.
 
 `EditorLayer::syncActiveDocumentPanels` (and the runner equivalent) builds the `RenderStack` from
 `Project::rendererStack` + `Scene::getEnabledRenderers()` and installs it with `Renderer::setRenderStack`;
-`Scene::renderWithStack` then draws one frame:
+the scene's `scene::render::SceneRenderer` (private, owned by `Scene`, which keeps only the data and the
+hierarchy) then draws one frame through `SceneRenderer::renderWithStack`:
 
 ```mermaid
 flowchart LR
     Prep["prepare phase<br/>tilemap chunks, voxel and static meshes, world matrices"] --> L1["layer 1<br/>+ backgrounds"]
     L1 --> Ln["layers 2..n<br/>entities whose RendererTag names them"]
-    Ln --> Ov["Scene::renderOverlays<br/>voxel highlight, crosshair"]
+    Ln --> Ov["SceneRenderer::renderOverlays<br/>voxel highlight, crosshair"]
     Ov --> Hud["HudPass<br/>every Canvas, in pixels"]
     Hud --> T["toasts"]
 ```
@@ -228,7 +238,7 @@ caller's framebuffer back.
   earlier in the frame is reused. A transient is cleared on its first write of a frame (clear colour decoded to linear
   for a `Linear` one, entity id -1).
 
-`Scene::renderWithStack` records these passes:
+`SceneRenderer::renderWithStack` records these passes:
 
 ```mermaid
 flowchart LR
@@ -349,7 +359,7 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
 ### Reflection probes {#renderer-probes}
 
 A `ReflectionProbe` ([Scene > ReflectionProbe](scene.md#reflectionprobe-component)) gives a place its own reflections.
-`Scene::recordReflectionProbePasses` keeps the probes nearest to the camera within the point shadow budget and adds,
+`SceneRenderer::recordReflectionProbePasses` keeps the probes nearest to the camera within the point shadow budget and adds,
 for each probe to capture, a pass drawing the sky and the 3D layers into the six faces of a cube (the face cameras
 of `computePointShadowFaces`, without the probes), the passes building the mip chain of that capture, then one GGX
 pass per level of the probe (`ReflectionProbes`, shader `probe_filter`): level `i` holds the roughness
@@ -395,12 +405,13 @@ flowchart LR
 
 ### Adding a new layer type
 
-1. Subclass `RenderLayer` and implement `onBeginFrame`, `onRender`, `onEndFrame` and `applyConfig`.
+1. Subclass `RenderLayer` and implement `onBeginFrame(Renderer&, camera)`, `onRender(Renderer&, scene)`,
+   `onEndFrame(Renderer&)` and `applyConfig`: the layer reaches every renderer through the `Renderer` it is given.
 2. Give it a `static void registerWithFactory()` calling `RenderLayerFactory::registerType("MyType", ...)` once, and
    call it from `Renderer::initShaders` so the type exists before any project loads.
 3. Reference `Type: MyType` in the project YAML. `applyConfig` receives the merged `DefaultConfig` + scene
    `Overrides` as YAML text (`{}` when empty), like `RendererStackEntry::defaultConfig` and
-   `EnabledRenderersConfig::Entry::overrides`: the public headers never expose yaml-cpp.
+   `EnabledRenderersConfig::Entry::overrides`: the public headers never expose rapidyaml.
 
 Third-party code (mods, tests) registers layer types without touching engine sources.
 
@@ -426,14 +437,14 @@ const std::array<gpu::BindingDecl, 2> myBindings{
     gpu::BindingDecl{.binding = 1, .type = gpu::BindingType::CombinedImageSampler,
                      .count = 32, .stages = gpu::ShaderStage::Fragment},
 };
-gpu::RendererDescriptors::declare("MyRenderer", myBindings);
+gpu::RendererDescriptors::declare(device, "MyRenderer", myBindings); // device: Renderer::getDevice()
 
 // Then scope `ScopedActive` around every operation that touches the
 // renderer's GPU state — pipeline creation, UBO upload, texture binding,
 // the draw itself. It takes the block identifier, resolved once from the name:
 static const gpu::RendererId myBlock = gpu::RendererDescriptors::getId("MyRenderer");
-const gpu::RendererDescriptors::ScopedActive scoped{myBlock};
-// ... drawData->init(), UniformBuffer::create(), RenderCommand::bindTextures(),
+const gpu::RendererDescriptors::ScopedActive scoped{device, myBlock};
+// ... drawData->init(), UniformBuffer::create(device, …), device.bindTextures(),
 // drawDataInstanced(), …
 
 // And in MyRenderer::shutdown():
@@ -441,7 +452,7 @@ gpu::RendererDescriptors::release("MyRenderer");
 ```
 
 The identifier of a name never changes (before `declare`, after `release`) and `ScopedActive` reads the block cached
-for it: no string built, no lookup. While one is alive, `vulkan::UniformBuffer`, `RenderCommand::bindTextures`,
+for it: no string built, no lookup. While one is alive, `vulkan::UniformBuffer`, `RenderDevice::bindTextures`,
 `vulkan::Texture2D::bind`, `VulkanHandler::pushPipeline` and `VulkanHandler::bindPipeline` route through the block;
 outside any scope they fall back to the global `Descriptors` singleton (the `Texture2D` storage table and the call sites
 without a block). Blocks also hold `BindingType::StorageBuffer` slots: `Renderer2D` declares binding 2 as an SSBO and
@@ -504,14 +515,14 @@ rebuilds a chunk only when its generation changed.
 
 ```mermaid
 flowchart LR
-    Prep["Scene::prepareTilemapRenderData<br/>(before any layer)"] -->|changed chunks only| Cache["Chunk cache<br/>per asset"]
+    Prep["SceneRenderer::prepareTilemapRenderData<br/>(before any layer)"] -->|changed chunks only| Cache["Chunk cache<br/>per asset"]
     Layer["Renderer2DLayer::onRender"] -->|drawTilemap| Queue["Queue"]
     Queue -->|"Renderer2D::flush → flushPending"| Cull["Cull chunks<br/>against the view"]
     Cache --> Cull
     Cull -->|one draw per visible chunk| FB["Framebuffer"]
 ```
 
-- **Prepare phase.** `Scene::renderWithStack` calls `RendererTilemap::beginPrepare` then `prepareTilemap` for every
+- **Prepare phase.** `SceneRenderer::renderWithStack` calls `RendererTilemap::beginPrepare` then `prepareTilemap` for every
   visible tilemap before any layer opens a render pass, so no upload splits a pass. A static map uploads nothing;
   a one-cell edit uploads its chunk. An asset drawn without a prepare is built inside `flushPending` and counted in
   `PrepareStatistics::lateBuiltChunkCount`. An asset neither prepared nor drawn for
@@ -531,7 +542,7 @@ flowchart LR
 
 `RendererIsometricLayer` (factory key `RendererIsometric`, `renderer/RendererIsometricLayer.h`) draws the entities
 routed to it in a 2:1 dimetric view, from its own `onRender`: it is the first layer whose `drawsOwnEntities()` is true,
-so `Scene::renderWithStack` skips the generic 2D pass for it. It composes with the other layers of the stack (a 2D sky
+so `SceneRenderer::renderWithStack` skips the generic 2D pass for it. It composes with the other layers of the stack (a 2D sky
 behind, a `Space: Screen` HUD on top) and shares the depth attachment of the frame.
 
 ```yaml
@@ -711,10 +722,11 @@ Convention:
   vertex buffer holding only the vertices its indices reach.
 
 ```c++
-const auto mesh = renderer::Renderer3D::createMesh(vertices, indices);// once, on geometry change
-renderer::Renderer3D::beginScene(camera);
-renderer::Renderer3D::drawMesh(mesh, modelMatrix, {atlasTexture}, {.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = id});
-renderer::Renderer3D::endScene();
+auto& r3d = renderer.get3D(); // renderer::Renderer of the engine context
+const auto mesh = r3d.createMesh(vertices, indices);// once, on geometry change
+r3d.beginScene(camera);
+r3d.drawMesh(mesh, modelMatrix, {atlasTexture}, {.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = id});
+r3d.endScene();
 ```
 
 It owns a binding block (`RendererDescriptors`) like the other renderers.
@@ -729,7 +741,7 @@ flowchart LR
     File[".gltf / .glb / .obj<br/>pack or asset folders"] --> Loader["MeshLoader::loadMesh<br/>StaticMesh + MeshMaterial + submeshes"]
     Loader --> Resource["MeshResource<br/>MeshGeometry, one Material per submesh"]
     Resource --> Cache["MeshCache<br/>EngineContext, one per path"]
-    Cache --> Prep["Scene::prepareMeshRenderData<br/>resolve, upload"]
+    Cache --> Prep["SceneRenderer::prepareMeshRenderData<br/>resolve, upload"]
     Prep --> Layer["RendererMesh layer<br/>opaque, then blended back-to-front"]
 ```
 
@@ -747,7 +759,7 @@ flowchart LR
 - **Cache**: `app::EngineContext::getMeshCache()` maps an asset path to one shared `MeshResource`, looked up in the
   open pack (the external files of a `.gltf` too), then the asset folders, then as given; an unreadable file is
   remembered as missing. The opaque and the blended GPU meshes are uploaded on first use, in
-  `Scene::prepareMeshRenderData` before any layer draws (an upload closes the render pass). A hot-reloaded file is
+  `SceneRenderer::prepareMeshRenderData` before any layer draws (an upload closes the render pass). A hot-reloaded file is
   invalidated (`MeshCache::invalidate`): its holders are marked stale and fetch it again on their next frame.
 - **Layer** `RendererMesh` (`DefaultConfig`: `SunDirection`, `SunIlluminance` in lux (100 000), `Ambient` colour, `AmbientLuminance` in nits (12 000)): draws each submesh of its entities with the
   material of its slot ([Materials](#renderer-materials)), the mesh tint times the base colour, the component texture
@@ -769,7 +781,7 @@ flowchart LR
   one instanced draw each; the per-instance data (`renderer::MeshInstance`: model, tint, entity id) sits in a storage
   buffer that `mesh3d.slang` reads. The compute shader `mesh_culling.slang` (`renderer::utils::MeshCullingPass`) culls
   every instance against the frustum, writes the visible list and the instance count of one
-  `DrawIndexedIndirectCommand` per group, and `Renderer3D::drawMeshIndirect` draws it (`RenderCommand::drawIndexedIndirectAt`).
+  `DrawIndexedIndirectCommand` per group, and `Renderer3D::drawMeshIndirect` draws it (`RenderDevice::drawIndexedIndirectAt`).
   The Null backend culls on the CPU and draws with `drawMeshInstanced`. `RendererMesh::Statistics` reports
   `instancedBatchCount`, `visibleInstanceCount` and `occlusionLevelCount`.
 - **Occlusion culling**: with `OcclusionCulling` on, `Scene` records two frame-graph passes before the world: the
@@ -973,7 +985,7 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
 ([Particles and effects](particles.md)).
 
 - **Simulation.** `ParticleSystem::advance` counts the spawns of the frame on the CPU and records a step;
-  `Scene::prepareParticleRenderData` runs it before the frame graph (a dispatch closes the render pass): the compute
+  `SceneRenderer::prepareParticleRenderData` runs it before the frame graph (a dispatch closes the render pass): the compute
   shader `engine_assets/shaders/particles/particle_simulate.slang` (one thread per slot) spawns into a range of the
   ring of slots, ages, moves and records the trails. On Vulkan the particle and trail buffers are never written from the CPU, so they stay persistent
   device buffers; the step goes through the streamed frame ring. On the Null backend `simulateParticle` runs the same
@@ -1075,7 +1087,7 @@ component under `camera.postProcess`.
 
 The Owl RHI is the render hardware interface every renderer draws through: the interfaces of
 `owl::renderer::gpu` (`source/owl/public/renderer/gpu/`) and one implementation per backend under
-`source/owl/private/renderer/gpu/{vulkan,opengl,webgpu,null}`. The backend is chosen at startup by `RenderCommand::create(Type)`.
+`source/owl/private/renderer/gpu/{vulkan,opengl,webgpu,null}`. The backend is chosen at startup: `RenderDevice(Type)` builds the device of a `Renderer`.
 Design and roadmap: [Owl RHI](design/owl-rhi.md).
 
 | Backend  | API         | Role                                                                  |
@@ -1094,7 +1106,7 @@ A draw is fully described by two explicit objects, so no draw inherits state fro
   draw. The default is the painter-ordered 2D state (alpha blending, no depth); `Renderer3D::opaqueMeshState` and
   `transparentMeshState` are the 3D ones (the voxel water uses the second).
 - **Bindings.** Uniform buffers, storage buffers and textures belong to a renderer block (`RendererDescriptors`,
-  below), and each draw uses the bindings of the block active when it is issued. `RenderCommand::bindTextures(span)`
+  below), and each draw uses the bindings of the block active when it is issued. `RenderDevice::bindTextures(span)`
   sets the sampled textures of the block in slot order; `Texture2D::bind(slot)` changes one slot.
 
 | `RenderAPI` method                  | Role                                                                    |
@@ -1107,13 +1119,12 @@ A draw is fully described by two explicit objects, so no draw inherits state fro
 | `bindTextures(span)`                | Sampled textures of the active block                                    |
 | `storageBufferMemoryBarrier()`      | Compute writes visible to the next draws                                |
 | `beginFrame()` / `endFrame()`       | Frame lifecycle (Vulkan: frame slot, swap chain image, one submission)  |
-| `beginBatch()` / `endBatch()`       | Render pass scope on the bound framebuffer (opened lazily by any draw)  |
 | `getRenderCounters`, GPU timestamps | Profiling (`OwlRunner --frame-bench`)                                   |
 
 **Adding a backend**: implement `RenderAPI`, `GraphContext`, `DrawData`, `Shader`,
 `ComputeShader`, `Texture2D`, `Framebuffer`, `UniformBuffer`, `StorageBuffer`, `VertexBuffer` / `IndexBuffer` under
 `private/renderer/gpu/<backend>/`, add the `RenderAPI::Type` enumerator, a case to each `create` factory and a
-`RendererDescriptors` branch. Renderers only see `DrawData`, `PipelineState`, the blocks and `RenderCommand`; Slang
+`RendererDescriptors` branch. Renderers only see `DrawData`, `PipelineState`, the blocks and `RenderDevice`; Slang
 (`renderer::utils::compileShader`, `ShaderTarget::WebGpu`) also targets WGSL and Metal. Backend selection at startup:
 [Architecture](architecture.md).
 
@@ -1186,11 +1197,11 @@ sequenceDiagram
     CPU->>CPU: present, record frame N+1 while the GPU draws frame N
 ```
 
-- **Batches share render passes**, not submissions: `beginBatch` opens a pass on the current framebuffer, `endBatch`
-  leaves it open for the next batch on the same framebuffer; a framebuffer change, an upload, a compute dispatch, a
-  read-back, a batch after the overlay subpass or the end of the frame closes it. The first pass of a frame on a
+- **Batches share render passes**, not submissions: `gpu::beginRenderPass` (private) opens a pass on the current
+  framebuffer and leaves it open for the next batch on the same framebuffer; a framebuffer change, an upload, a compute
+  dispatch, a read-back, a batch after the overlay subpass or the end of the frame closes it. The first pass of a frame on a
   framebuffer clears its depth (the swapchain image is cleared to the clear colour); later passes load every
-  attachment, so successive layers keep what earlier ones drew on any GPU. `RenderCommand::clear` clears the first
+  attachment, so successive layers keep what earlier ones drew on any GPU. `RenderDevice::clear` clears the first
   colour attachment and the depth inside the pass (`vkCmdClearAttachments`), except right after that clearing pass
   began with the same colour and nothing drawn (a second full-screen clear costs 40 µs per frame on Intel).
 - **Off-screen colour images** stay in the attachment layout between passes and go to the sampled layout at
@@ -1250,11 +1261,10 @@ flowchart TD
     Draw --> Inst["instances per kind<br/>runs in depth order"]
     Inst -->|batch full| Next["nextBatch<br/>flush, startBatch"]
     Next --> Draw
-    Inst -->|endScene| Flush["flush: beginBatch,<br/>bindTextures, world SSBOs"]
+    Inst -->|endScene| Flush["flush: beginRenderPass,<br/>bindTextures, world SSBOs"]
     Flush --> Bg["BackgroundRenderer<br/>flushPending"]
     Bg --> Tm["RendererTilemap<br/>flushPending"]
     Tm --> Runs["drawRuns: upload SSBO,<br/>drawDataInstanced per run"]
-    Runs --> End[endBatch]
 ```
 
 ### Lifecycle
@@ -1418,7 +1428,7 @@ The four per-corner UVs (not a `uvRect`) keep the UV trapezoids of the raycaster
 
 ```mermaid
 flowchart LR
-    T["bind texture slots<br/>RenderCommand::bindTextures"] --> Bg["background<br/>BackgroundRenderer::flushPending"]
+    T["bind texture slots<br/>RenderDevice::bindTextures"] --> Bg["background<br/>BackgroundRenderer::flushPending"]
     Bg --> Tm["tilemaps<br/>RendererTilemap::flushPending"]
     Tm --> R["primitive runs, sorted by depth, type, rank<br/>one drawDataInstanced each"]
 ```
@@ -1438,7 +1448,7 @@ keeps the order sprites, animated sprites, circles, text); the HUD pass uses the
 window, the layer (shapes, circles, then text) so a window covers the ones under it and a label stays over its panel,
 with no batch per window.
 
-**Clipping.** `Renderer2D::setScissor` restricts the draws that follow to a rectangle of the target (`RenderCommand::setScissor`:
+**Clipping.** `Renderer2D::setScissor` restricts the draws that follow to a rectangle of the target (`RenderDevice::setScissor`:
 `glScissor` on OpenGL, the dynamic scissor of the open render pass on Vulkan); the queued draws are flushed first with
 the previous rectangle, `clearScissor`, `beginScene` and `endScene` lift it, and the RHI puts the whole target back at
 the end of each flush, so a draw inherits nothing. The HUD pass uses it for windows and `clipChildren` panels.
@@ -1536,7 +1546,7 @@ reads inside the cell; a texture with one level is sampled unchanged. A tileset 
 | `Astc4x4` | 4        | 8          | Compressed, ARM/mobile |
 
 `Bc7` and `Astc4x4` hold 4x4 blocks of 16 bytes (`isCompressed(format)`). `RenderAPI::supportsFormat` (also
-`RenderCommand::supportsFormat`) tells whether the device samples a format: Vulkan from the `textureCompressionBC`
+`RenderDevice::supportsFormat`) tells whether the device samples a format: Vulkan from the `textureCompressionBC`
 and `textureCompressionASTC_LDR` device features, OpenGL from BPTC (core in 4.2) and
 `KHR_texture_compression_astc_ldr`. `Texture2D::setLevels` uploads a chain of levels, finest first, in a supported
 format. A KTX2 texture cooked by the [pipeline](design/content-pipeline.md#content-pipeline-cook) is transcoded at
@@ -1590,7 +1600,7 @@ sequenceDiagram
 
 ### Texture Library
 
-`Renderer::getTextureLibrary()` is an `AssetLibrary<Texture2D>` caching loaded textures by name.
+`Renderer::getTextureLibrary()` (one per `Renderer`) is an `AssetLibrary<Texture2D>` caching loaded textures by name.
 
 ## Framebuffer
 
@@ -1659,7 +1669,7 @@ expanded text (`renderer::utils::readShaderSource`), so editing an included file
 
 ### Shader Library
 
-`Renderer::getShaderLibrary()` caches compiled shaders by name. Shader names follow
+`Renderer::getShaderLibrary()` (the library of its `RenderDevice`) caches compiled shaders by name. Shader names follow
 the format `"renderer/name"` (e.g., `"renderer2D/quad"`), composed and decomposed via
 `Shader::composeName()` and `Shader::decomposeName()`.
 
@@ -1829,7 +1839,7 @@ In Edit mode the animation does not advance, like physics and scripts.
 
 ## Uniform Buffer
 
-`UniformBuffer::create(size, binding, renderer)` allocates a GPU constant buffer at a binding point and
+`UniformBuffer::create(device, size, binding, renderer)` allocates a GPU constant buffer at a binding point and
 `setData(ptr, size, offset)` streams it; `Renderer2D` keeps the camera view projection at binding 0 (see
 [Batching Internals](#renderer2d)).
 
@@ -1838,17 +1848,18 @@ In Edit mode the animation does not advance, like physics and scripts.
 Drawing primitives manually (outside the ECS):
 
 ```c++
-renderer::Renderer2D::resetStats();
-renderer::Renderer2D::beginScene(camera);
+auto& r2d = renderer.get2D(); // renderer::Renderer of the engine context
+r2d.resetStats();
+r2d.beginScene(camera);
 
 // Colored quad
-renderer::Renderer2D::drawQuad({
+r2d.drawQuad({
     .transform = myTransform,
     .color = {1.0f, 0.0f, 0.0f, 1.0f}
 });
 
 // Textured quad with custom UVs (top-left quarter of texture)
-renderer::Renderer2D::drawQuad({
+r2d.drawQuad({
     .transform = spriteTransform,
     .texture = myTexture,
     .textureCoords = {
@@ -1858,11 +1869,11 @@ renderer::Renderer2D::drawQuad({
 });
 
 // Circle with thin outline
-renderer::Renderer2D::drawCircle({
+r2d.drawCircle({
     .transform = circleTransform,
     .color = {0.0f, 1.0f, 0.0f, 1.0f},
     .thickness = 0.1f
 });
 
-renderer::Renderer2D::endScene();
+r2d.endScene();
 ```

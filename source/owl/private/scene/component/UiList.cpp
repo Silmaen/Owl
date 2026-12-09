@@ -10,6 +10,7 @@
 #include "UiStyleYaml.h"
 #include "core/SerializerImpl.h"
 #include "math/YamlSerializers.h"
+#include "scene/AppTexture.h"
 #include "scene/component/UiList.h"
 
 #include <algorithm>
@@ -52,36 +53,36 @@ auto UiList::loadIcon(const std::string& iPath) -> shared<renderer::gpu::Texture
 		return nullptr;
 	if (const auto found = iconCache.find(iPath); found != iconCache.end())
 		return found->second;
-	auto texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iPath);
+	auto texture = loadApplicationTexture(iPath);
 	iconCache.emplace(iPath, texture);
 	return texture;
 }
 
 void UiList::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "itemCount" << YAML::Value << itemCount;
-	emitter << YAML::Key << "rowHeight" << YAML::Value << rowHeight;
-	emitter << YAML::Key << "rowSpacing" << YAML::Value << rowSpacing;
-	emitter << YAML::Key << "selectedIndex" << YAML::Value << selectedIndex;
-	emitter << YAML::Key << "scrollOffset" << YAML::Value << scrollOffset;
-	emitter << YAML::Key << "wheelStep" << YAML::Value << wheelStep;
-	emitter << YAML::Key << "fontSize" << YAML::Value << fontSize;
-	emitter << YAML::Key << "rowColor" << YAML::Value << rowColor;
-	emitter << YAML::Key << "rowAltColor" << YAML::Value << rowAltColor;
-	emitter << YAML::Key << "hoverColor" << YAML::Value << hoverColor;
-	emitter << YAML::Key << "selectedColor" << YAML::Value << selectedColor;
-	emitter << YAML::Key << "textColor" << YAML::Value << textColor;
-	emitter << YAML::Key << "showScrollBar" << YAML::Value << showScrollBar;
-	emitter << YAML::Key << "scrollBarWidth" << YAML::Value << scrollBarWidth;
-	emitter << YAML::Key << "trackColor" << YAML::Value << trackColor;
-	emitter << YAML::Key << "thumbColor" << YAML::Value << thumbColor;
-	emitter << YAML::Key << "onSelectCallback" << YAML::Value << onSelectCallback;
-	emitter << YAML::Key << "onBindCallback" << YAML::Value << onBindCallback;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "itemCount" << core::yaml::Value << itemCount;
+	emitter << core::yaml::Key << "rowHeight" << core::yaml::Value << rowHeight;
+	emitter << core::yaml::Key << "rowSpacing" << core::yaml::Value << rowSpacing;
+	emitter << core::yaml::Key << "selectedIndex" << core::yaml::Value << selectedIndex;
+	emitter << core::yaml::Key << "scrollOffset" << core::yaml::Value << scrollOffset;
+	emitter << core::yaml::Key << "wheelStep" << core::yaml::Value << wheelStep;
+	emitter << core::yaml::Key << "fontSize" << core::yaml::Value << fontSize;
+	emitter << core::yaml::Key << "rowColor" << core::yaml::Value << rowColor;
+	emitter << core::yaml::Key << "rowAltColor" << core::yaml::Value << rowAltColor;
+	emitter << core::yaml::Key << "hoverColor" << core::yaml::Value << hoverColor;
+	emitter << core::yaml::Key << "selectedColor" << core::yaml::Value << selectedColor;
+	emitter << core::yaml::Key << "textColor" << core::yaml::Value << textColor;
+	emitter << core::yaml::Key << "showScrollBar" << core::yaml::Value << showScrollBar;
+	emitter << core::yaml::Key << "scrollBarWidth" << core::yaml::Value << scrollBarWidth;
+	emitter << core::yaml::Key << "trackColor" << core::yaml::Value << trackColor;
+	emitter << core::yaml::Key << "thumbColor" << core::yaml::Value << thumbColor;
+	emitter << core::yaml::Key << "onSelectCallback" << core::yaml::Value << onSelectCallback;
+	emitter << core::yaml::Key << "onBindCallback" << core::yaml::Value << onBindCallback;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 namespace {

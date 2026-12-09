@@ -9,6 +9,7 @@
 #include "data/assets/pack/AssetScanner.h"
 
 #include "app/Application.h"
+#include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
 #include "data/dialogue/Dialogue.h"
 #include "data/fonts/FontLibrary.h"
@@ -31,15 +32,18 @@
 #include <variant>
 #include <vector>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 namespace owl::data::assets::pack {
 
 namespace {
+// A script map held as the `LuaScript` component of an entity, to scan it like the entity scripts.
+auto holdAsScript(const core::YamlNode& iScript) -> uniq<core::YamlEmitter> {
+	auto holder = mkUniq<core::YamlEmitter>();
+	*holder << core::yaml::BeginMap << core::yaml::Key << "LuaScript" << core::yaml::Value << iScript
+			<< core::yaml::EndMap;
+	return holder;
+}
+
 auto makeRelativePath(const std::filesystem::path& iAbsolute) -> std::string {
 	if (!app::Application::instanced())
 		return iAbsolute.filename().string();
@@ -93,16 +97,17 @@ auto readYamlScalar(const std::filesystem::path& iFile, const char* iKey) -> std
 	if (const auto end = text.find("\n...\n"); end != std::string::npos)
 		text.resize(end + 1);
 	try {
-		if (const YAML::Node root = YAML::Load(text); root && root[iKey] && root[iKey].IsScalar())
+		const core::YamlDocument document{text};
+		if (const auto root = document.getRoot(); root.isMap() && root[iKey].isScalar())
 			return root[iKey].as<std::string>();
-	} catch (const YAML::Exception&) { return {}; }
+	} catch (const core::YamlError&) { return {}; }
 	return {};
 }
 
 void scanSceneRecursive(const std::filesystem::path& iSceneFile, std::set<std::string>& ioVisitedScenes,
 						std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings);
 
-void scanEntity(const YAML::Node& iEntity, const std::string& iSceneName, std::set<std::string>& ioVisitedScenes,
+void scanEntity(const core::YamlNode& iEntity, const std::string& iSceneName, std::set<std::string>& ioVisitedScenes,
 				std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings);
 
 void scanTileset(const std::string& iTilesetPath, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
@@ -293,10 +298,11 @@ void followSound(const std::string& iName, const std::string& iSource,// NOLINT(
 		return;
 	// A sound cue carries the audio files of its takes.
 	try {
-		for (const auto& variant: YAML::LoadFile(ref->diskPath.string())["variants"])
+		const auto document = core::YamlDocument::fromFile(ref->diskPath);
+		for (const auto variant: document->getRoot()["variants"])
 			if (const auto file = variant["file"].as<std::string>(""); !file.empty() && !file.ends_with(".owlsound"))
 				followSound(file, std::format("the sound cue {}", iName), ioAssets, ioWarnings);
-	} catch (const YAML::Exception& e) {
+	} catch (const core::YamlError& e) {
 		pushWarning(ioWarnings, "Sound", std::format("{} ({})", iName, e.what()), iSource);
 	}
 }
@@ -484,23 +490,23 @@ void scanLuaScript(const std::filesystem::path& iScriptPath,// NOLINT(misc-no-re
 }
 
 // The string and list-of-strings properties of a `LuaScript` follow the rules of the strings quoted in its script.
-void scanScriptProperties(const YAML::Node& iProperties,// NOLINT(misc-no-recursion)
+void scanScriptProperties(const core::YamlNode& iProperties,// NOLINT(misc-no-recursion)
 						  const std::string& iSceneName, std::set<std::string>& ioVisitedScenes,
 						  std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
-	if (!iProperties || !iProperties.IsSequence())
+	if (!iProperties || !iProperties.isSequence())
 		return;
 	for (const auto property: iProperties) {
 		const auto type = property["type"];
 		const auto value = property["value"];
-		if (!type || !type.IsScalar() || !value)
+		if (!type || !type.isScalar() || !value)
 			continue;
 		const auto kind = type.as<std::string>();
 		std::vector<std::string> texts;
-		if (kind == "string" && value.IsScalar())
+		if (kind == "string" && value.isScalar())
 			texts.push_back(value.as<std::string>());
-		else if (kind == "strings" && value.IsSequence())
+		else if (kind == "strings" && value.isSequence())
 			for (const auto item: value)
-				if (item.IsScalar())
+				if (item.isScalar())
 					texts.push_back(item.as<std::string>());
 		const auto name = property["name"] ? property["name"].as<std::string>() : std::string{};
 		const auto source = std::format("the '{}' script property in {}", name, iSceneName);
@@ -542,31 +548,30 @@ void scanSceneRecursive(const std::filesystem::path& iSceneFile,// NOLINT(misc-n
 	}
 
 	// Parse the YAML.
-	YAML::Node data;
+	uniq<core::YamlDocument> dataDocument;
 	try {
-		data = YAML::LoadFile(sceneStr);
+		dataDocument = core::YamlDocument::fromFile(sceneStr);
 	} catch (...) { return; }
+	const auto data = dataDocument->getRoot();
 
 	if (!data["Scene"])
 		return;
 
 	const auto sceneName = iSceneFile.filename().string();
-	if (const auto hud = data["Hud"]; hud && hud.IsScalar())
+	if (const auto hud = data["Hud"]; hud && hud.isScalar())
 		scanHud(hud.as<std::string>(), sceneName, ioVisitedScenes, ioAssets, ioWarnings);
-	if (const auto theme = data["HudTheme"]; theme && theme.IsScalar())
+	if (const auto theme = data["HudTheme"]; theme && theme.isScalar())
 		scanHudTheme(theme.as<std::string>(), sceneName, ioAssets, ioWarnings);
 
-	if (const auto sceneScript = data["SceneScript"]; sceneScript && sceneScript.IsMap()) {
-		YAML::Node holder;
-		holder["LuaScript"] = sceneScript;
-		scanEntity(holder, sceneName, ioVisitedScenes, ioAssets, ioWarnings);
+	if (const auto sceneScript = data["SceneScript"]; sceneScript && sceneScript.isMap()) {
+		scanEntity(holdAsScript(sceneScript)->getRoot(), sceneName, ioVisitedScenes, ioAssets, ioWarnings);
 	}
 
 	if (const auto partition = data["WorldPartition"];
-		partition && partition["cells"] && partition["cells"].IsSequence()) {
+		partition && partition["cells"] && partition["cells"].isSequence()) {
 		for (const auto cell: partition["cells"]) {
 			const auto scene = cell["scene"];
-			if (!scene || !scene.IsScalar())
+			if (!scene || !scene.isScalar())
 				continue;
 			if (const auto ref = resolveDataAsset(scene.as<std::string>()); ref)
 				scanSceneRecursive(ref->diskPath, ioVisitedScenes, ioAssets, ioWarnings);
@@ -652,11 +657,11 @@ void scanDataFile(const std::string& iPath, const char* iKind, const std::string
 }
 
 // The texture maps written in a material map (a `.owlmat` or the overrides of a mesh slot).
-void scanMaterialMaps(const YAML::Node& iMaterial, const std::string& iSource, std::vector<AssetReference>& ioAssets,
-					  std::vector<std::string>* ioWarnings) {
+void scanMaterialMaps(const core::YamlNode& iMaterial, const std::string& iSource,
+					  std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	for (const char* key: {"baseColorMap", "metallicMap", "roughnessMap", "normalMap", "occlusionMap", "emissiveMap"}) {
 		const auto map = iMaterial[key];
-		if (!map || !map.IsScalar() || map.as<std::string>().empty())
+		if (!map || !map.isScalar() || map.as<std::string>().empty())
 			continue;
 		const auto serialized = map.as<std::string>();
 		if (auto ref = resolveTexture(serialized); ref) {
@@ -677,22 +682,22 @@ void scanTexture(const std::string& iSerialized, const std::string& iSource, std
 }
 
 // The textures of a material graph: the defaults of its texture parameters and the texture values a child sets.
-void scanGraphTextures(const YAML::Node& iMaterial, const std::string& iSource, std::vector<AssetReference>& ioAssets,
-					   std::vector<std::string>* ioWarnings) {
+void scanGraphTextures(const core::YamlNode& iMaterial, const std::string& iSource,
+					   std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	const auto graph = iMaterial["graph"];
-	if (const auto parameters = graph && graph.IsMap() ? graph["parameters"] : YAML::Node{};
-		parameters && parameters.IsSequence()) {
-		for (const auto& parameter: parameters) {
+	if (const auto parameters = graph.isMap() ? graph["parameters"] : core::YamlNode{};
+		parameters && parameters.isSequence()) {
+		for (const auto parameter: parameters) {
 			const auto type = parameter["type"];
 			const auto value = parameter["default"];
-			if (type && type.IsScalar() && type.as<std::string>() == "Texture" && value && value.IsScalar() &&
+			if (type && type.isScalar() && type.as<std::string>() == "Texture" && value && value.isScalar() &&
 				!value.as<std::string>().empty())
 				scanTexture(value.as<std::string>(), iSource, ioAssets, ioWarnings);
 		}
 	}
-	if (const auto values = iMaterial["graphValues"]; values && values.IsMap()) {
-		for (const auto& item: values) {
-			const auto text = item.second.IsScalar() ? item.second.as<std::string>() : std::string{};
+	if (const auto values = iMaterial["graphValues"]; values && values.isMap()) {
+		for (const auto item: values) {
+			const auto text = item.isScalar() ? item.as<std::string>() : std::string{};
 			// Numbers are the values of number parameters; anything else names a texture.
 			if (!text.empty() && text.find_first_not_of("0123456789.-+eE ,") != std::string::npos)
 				scanTexture(text, iSource, ioAssets, ioWarnings);
@@ -711,24 +716,25 @@ void scanMaterial(const std::string& iPath, const std::string& iSource, std::vec
 	if (hasAsset(ioAssets, ref->packPath))
 		return;
 	ioAssets.push_back(*ref);
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::LoadFile(ref->diskPath.string());
-	} catch (const YAML::Exception&) {
+		rootDocument = core::YamlDocument::fromFile(ref->diskPath);
+	} catch (const core::YamlError&) {
 		pushWarning(ioWarnings, "Material", iPath, iSource);
 		return;
 	}
+	const auto root = rootDocument->getRoot();
 	const auto material = root["Material"];
-	if (!material || !material.IsMap())
+	if (!material || !material.isMap())
 		return;
 	scanMaterialMaps(material, iPath, ioAssets, ioWarnings);
 	scanGraphTextures(material, iPath, ioAssets, ioWarnings);
-	if (const auto parent = material["parent"]; parent && parent.IsScalar() && !parent.as<std::string>().empty())
+	if (const auto parent = material["parent"]; parent && parent.isScalar() && !parent.as<std::string>().empty())
 		scanMaterial(parent.as<std::string>(), iPath, ioAssets, ioWarnings);
 }
 
 // The mesh file of a `MeshRenderer` (with the buffers and images a `.gltf` names) and its texture override.
-void scanMeshRenderer(const YAML::Node& iMeshRenderer, const std::string& iSceneName,
+void scanMeshRenderer(const core::YamlNode& iMeshRenderer, const std::string& iSceneName,
 					  std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	if (auto texture = iMeshRenderer["texture"]; texture) {
 		const auto serialized = texture.as<std::string>();
@@ -738,12 +744,12 @@ void scanMeshRenderer(const YAML::Node& iMeshRenderer, const std::string& iScene
 		} else
 			pushWarning(ioWarnings, "Texture", serialized, iSceneName);
 	}
-	if (const auto slots = iMeshRenderer["materials"]; slots && slots.IsSequence()) {
-		for (const auto& slot: slots) {
+	if (const auto slots = iMeshRenderer["materials"]; slots && slots.isSequence()) {
+		for (const auto slot: slots) {
 			if (const auto material = slot["material"];
-				material && material.IsScalar() && !material.as<std::string>().empty())
+				material && material.isScalar() && !material.as<std::string>().empty())
 				scanMaterial(material.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-			if (const auto overrides = slot["overrides"]; overrides && overrides.IsMap())
+			if (const auto overrides = slot["overrides"]; overrides && overrides.isMap())
 				scanMaterialMaps(overrides, iSceneName, ioAssets, ioWarnings);
 		}
 	}
@@ -773,8 +779,8 @@ void scanMeshRenderer(const YAML::Node& iMeshRenderer, const std::string& iScene
 }
 
 // The fonts of the texts of an entity, the sound of its `SoundSource` and the layers and stingers of its `AdaptiveMusic`.
-void scanFontsAndSounds(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
-						std::vector<std::string>* ioWarnings) {
+void scanFontsAndSounds(const core::YamlNode& iEntity, const std::string& iSceneName,
+						std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	for (const char* component: {"TextRenderer", "UiText"})
 		if (auto text = iEntity[component]; text)
 			if (auto font = text["font"]; font) {
@@ -791,10 +797,10 @@ void scanFontsAndSounds(const YAML::Node& iEntity, const std::string& iSceneName
 		if (auto asset = soundSrc["soundAsset"]; asset)
 			followSound(asset.as<std::string>(), iSceneName, ioAssets, ioWarnings);
 	if (auto music = iEntity["AdaptiveMusic"]; music) {
-		for (const auto& layer: music["layers"])
+		for (const auto layer: music["layers"])
 			if (auto asset = layer["asset"]; asset && !asset.as<std::string>().empty())
 				followSound(asset.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-		for (const auto& state: music["states"])
+		for (const auto state: music["states"])
 			if (auto stinger = state["stinger"]; stinger && !stinger.as<std::string>().empty())
 				followSound(stinger.as<std::string>(), iSceneName, ioAssets, ioWarnings);
 	}
@@ -823,15 +829,15 @@ void scanLocalisationFonts(const std::filesystem::path& iProjectDir, std::vector
 }
 
 // The nine-slice textures of the boxes of the widgets of an entity.
-void scanWidgetBoxes(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
-					 std::vector<std::string>* ioWarnings) {
+void scanWidgetBoxes(const core::YamlNode& iEntity, const std::string& iSceneName,
+					 std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	for (const char* widget: {"UiPanel", "UiButton", "UiSlider", "UiProgressBar", "UiList", "UiWindow"})
 		if (const auto node = iEntity[widget]; node && node["Box"] && node["Box"]["texture"])
 			followTexture(node["Box"]["texture"].as<std::string>(), iSceneName, ioAssets, ioWarnings);
 }
 
 // The data files a component names by path: an environment image, a sequence, a behaviour tree.
-void scanDataFields(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
+void scanDataFields(const core::YamlNode& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
 					std::vector<std::string>* ioWarnings) {
 	for (const auto& [component, field, kind]:
 		 {std::tuple{"Environment", "hdri", "Environment image"}, std::tuple{"SequencePlayer", "sequence", "Sequence"},
@@ -840,9 +846,9 @@ void scanDataFields(const YAML::Node& iEntity, const std::string& iSceneName, st
 			scanDataFile(node[field].as<std::string>(), kind, iSceneName, ioAssets, ioWarnings);
 }
 
-void scanEntityTextures(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
-						std::vector<std::string>* ioWarnings) {
-	const auto addTextureField = [&](const YAML::Node& iComponent, const char* iField = "texture") -> void {
+void scanEntityTextures(const core::YamlNode& iEntity, const std::string& iSceneName,
+						std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
+	const auto addTextureField = [&](const core::YamlNode& iComponent, const char* iField = "texture") -> void {
 		if (auto tex = iComponent[iField]; tex) {
 			const auto val = tex.as<std::string>();
 			if (auto ref = resolveTexture(val); ref) {
@@ -864,8 +870,8 @@ void scanEntityTextures(const YAML::Node& iEntity, const std::string& iSceneName
 			addTextureField(node, field);
 }
 
-void scanEntityPaths(const YAML::Node& iEntity, const std::string& iSceneName, std::vector<AssetReference>& ioAssets,
-					 std::vector<std::string>* ioWarnings) {
+void scanEntityPaths(const core::YamlNode& iEntity, const std::string& iSceneName,
+					 std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	if (auto tilemap = iEntity["Tilemap"]; tilemap)
 		if (auto path = tilemap["tilemapPath"]; path)
 			scanTilemap(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
@@ -880,7 +886,7 @@ void scanEntityPaths(const YAML::Node& iEntity, const std::string& iSceneName, s
 		if (auto path = voxel["Tileset"]; path)
 			scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
 	if (auto planet = iEntity["Planet"]; planet)
-		if (auto graph = planet["graph"]; graph && graph.IsScalar() && !graph.as<std::string>().empty()) {
+		if (auto graph = planet["graph"]; graph && graph.isScalar() && !graph.as<std::string>().empty()) {
 			if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {
 				if (!hasAsset(ioAssets, ref->packPath))
 					ioAssets.push_back(*ref);
@@ -890,7 +896,7 @@ void scanEntityPaths(const YAML::Node& iEntity, const std::string& iSceneName, s
 		}
 }
 
-void scanEntity(const YAML::Node& iEntity,// NOLINT(misc-no-recursion)
+void scanEntity(const core::YamlNode& iEntity,// NOLINT(misc-no-recursion)
 				const std::string& iSceneName, std::set<std::string>& ioVisitedScenes,
 				std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	scanEntityTextures(iEntity, iSceneName, ioAssets, ioWarnings);
@@ -900,7 +906,7 @@ void scanEntity(const YAML::Node& iEntity,// NOLINT(misc-no-recursion)
 		scanMeshRenderer(meshRenderer, iSceneName, ioAssets, ioWarnings);
 	scanDataFields(iEntity, iSceneName, ioAssets, ioWarnings);
 	if (auto camera = iEntity["Camera"]; camera && camera["camera"] && camera["camera"]["postProcess"]) {
-		if (const auto lut = camera["camera"]["postProcess"]["lut"]; lut && lut.IsScalar())
+		if (const auto lut = camera["camera"]["postProcess"]["lut"]; lut && lut.isScalar())
 			scanDataFile(lut.as<std::string>(), "Colour LUT", iSceneName, ioAssets, ioWarnings);
 	}
 	if (auto luaScript = iEntity["LuaScript"]; luaScript) {
@@ -941,23 +947,22 @@ void scanHud(const std::string& iHudPath, const std::string& iSource, std::set<s
 	if (hasAsset(ioAssets, hudRef->packPath))
 		return;
 	ioAssets.push_back(*hudRef);
-	YAML::Node data;
+	uniq<core::YamlDocument> dataDocument;
 	try {
-		data = YAML::LoadFile(hudRef->diskPath.string());
+		dataDocument = core::YamlDocument::fromFile(hudRef->diskPath);
 	} catch (...) {
 		pushWarning(ioWarnings, "HUD", iHudPath, iSource);
 		return;
 	}
+	const auto data = dataDocument->getRoot();
 	const auto entities = data["Entities"];
 	if (!data["Hud"] || !entities)
 		return;
 	const auto hudName = hudRef->diskPath.filename().string();
-	if (const auto theme = data["HudTheme"]; theme && theme.IsScalar())
+	if (const auto theme = data["HudTheme"]; theme && theme.isScalar())
 		scanHudTheme(theme.as<std::string>(), hudName, ioAssets, ioWarnings);
-	if (const auto hudScript = data["SceneScript"]; hudScript && hudScript.IsMap()) {
-		YAML::Node holder;
-		holder["LuaScript"] = hudScript;
-		scanEntity(holder, hudName, ioVisitedScenes, ioAssets, ioWarnings);
+	if (const auto hudScript = data["SceneScript"]; hudScript && hudScript.isMap()) {
+		scanEntity(holdAsScript(hudScript)->getRoot(), hudName, ioVisitedScenes, ioAssets, ioWarnings);
 	}
 	for (auto entity: entities) scanEntity(entity, hudName, ioVisitedScenes, ioAssets, ioWarnings);
 }
@@ -974,15 +979,16 @@ void followPrefab(const std::string& iName, const std::string& iSource,// NOLINT
 	if (hasAsset(ioAssets, ref->packPath))
 		return;
 	ioAssets.push_back(*ref);
-	YAML::Node data;
+	uniq<core::YamlDocument> dataDocument;
 	try {
-		data = YAML::LoadFile(ref->diskPath.string());
+		dataDocument = core::YamlDocument::fromFile(ref->diskPath);
 	} catch (...) {
 		pushWarning(ioWarnings, "Prefab", iName, iSource);
 		return;
 	}
+	const auto data = dataDocument->getRoot();
 	const auto prefabName = ref->diskPath.filename().string();
-	if (const auto entities = data["Entities"]; entities && entities.IsSequence())
+	if (const auto entities = data["Entities"]; entities && entities.isSequence())
 		for (auto entity: entities) scanEntity(entity, prefabName, ioVisitedScenes, ioAssets, ioWarnings);
 }
 
@@ -999,19 +1005,20 @@ void scanHudTheme(const std::string& iThemePath, const std::string& iSource, std
 	if (hasAsset(ioAssets, themeRef->packPath))
 		return;
 	ioAssets.push_back(*themeRef);
-	YAML::Node data;
+	uniq<core::YamlDocument> dataDocument;
 	try {
-		data = YAML::LoadFile(themeRef->diskPath.string());
+		dataDocument = core::YamlDocument::fromFile(themeRef->diskPath);
 	} catch (...) {
 		pushWarning(ioWarnings, "HUD theme", iThemePath, iSource);
 		return;
 	}
+	const auto data = dataDocument->getRoot();
 	const auto themeName = themeRef->diskPath.filename().string();
 	for (const auto style: data["Styles"]) {
-		if (const auto texture = style["texture"]; texture && texture.IsScalar() && !texture.as<std::string>().empty())
+		if (const auto texture = style["texture"]; texture && texture.isScalar() && !texture.as<std::string>().empty())
 			followTexture(texture.as<std::string>(), themeName, ioAssets, ioWarnings);
 		const auto font = style["font"];
-		if (!font || !font.IsScalar() || font.as<std::string>().empty())
+		if (!font || !font.isScalar() || font.as<std::string>().empty())
 			continue;
 		if (auto ref = resolveFont(font.as<std::string>()); ref) {
 			if (!hasAsset(ioAssets, ref->packPath))

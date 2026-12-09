@@ -30,14 +30,14 @@ auto Oscillator::share(const float iSeconds) const -> float {
 
 void Oscillator::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Oscillator
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "offset" << YAML::Value << offset;
-	out << YAML::Key << "period" << YAML::Value << period;
-	out << YAML::Key << "phase" << YAML::Value << phase;
-	out << YAML::Key << "easing" << YAML::Value << std::string(magic_enum::enum_name(easing));
-	out << YAML::EndMap;// Oscillator
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Oscillator
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "offset" << core::yaml::Value << offset;
+	out << core::yaml::Key << "period" << core::yaml::Value << period;
+	out << core::yaml::Key << "phase" << core::yaml::Value << phase;
+	out << core::yaml::Key << "easing" << core::yaml::Value << std::string(magic_enum::enum_name(easing));
+	out << core::yaml::EndMap;// Oscillator
 }
 
 void Oscillator::deserialize(const core::Serializer& iNode) {

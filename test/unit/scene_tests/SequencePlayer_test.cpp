@@ -12,6 +12,7 @@
 #include <core/Log.h>
 #include <core/Timestep.h>
 #include <data/sequence/Sequence.h>
+#include <data/sequence/SequenceLibrary.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>

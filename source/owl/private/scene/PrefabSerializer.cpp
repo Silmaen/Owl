@@ -57,28 +57,21 @@ auto readText(const std::filesystem::path& iFilepath) -> std::string {
 }
 
 // Throws core::YamlError when the file cannot be read or parsed.
-auto parsePrefabDocument(std::string ioText, const std::string& iName) -> shared<const core::YamlDocument> {
-	auto document = mkShared<const core::YamlDocument>(ioText, iName);
+auto parsePrefabDocument(const std::string& iText, const std::string& iName) -> shared<const core::YamlDocument> {
+	const auto document = mkShared<core::YamlDocument>(iText, iName);
 	if (const auto root = document->getRoot(); !root.isMap() || !root["Prefab"]) {
 		OWL_CORE_ERROR("Prefab: '{}' is not a prefab file (missing 'Prefab' key).", iName)
 		return nullptr;
 	}
 	if (canReadWithoutMigration(document->getRoot(), g_prefabFormat))
 		return document;
-	if (!upgradeDocumentText(g_prefabFormat, ioText, iName))
+	if (!upgradeYamlDocument(g_prefabFormat, document->getEditableRoot(), iName))
 		return nullptr;
-	return mkShared<const core::YamlDocument>(ioText, iName);
+	return document;
 }
 
 auto loadPrefabDocument(const std::filesystem::path& iFilepath) -> shared<const core::YamlDocument> {
 	return parsePrefabDocument(readText(iFilepath), iFilepath.string());
-}
-
-void serializeEntity(const core::Serializer& iOut, const Entity& iEntity) {
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "Entity" << YAML::Value << iEntity.getUUID();
-	component::serializeComponents(iEntity, iOut);
-	iOut.getImpl()->emitter << YAML::EndMap;
 }
 
 auto collectSubtreeBFS(const Entity& iRoot, const Scene& iScene) -> std::vector<Entity> {
@@ -122,10 +115,10 @@ void copyOptionalComponents(Entity& ioDst, const Entity& iSrc) {
 		}
 		// A component that refuses copies still goes through its serialization, as when the prefab is loaded.
 		const core::Serializer sOut;
-		sOut.getImpl()->emitter << YAML::BeginMap;
+		sOut.getImpl()->emitter << core::yaml::BeginMap;
 		desc.serialize(iSrc, sOut);
-		sOut.getImpl()->emitter << YAML::EndMap;
-		const core::YamlDocument document{sOut.getImpl()->emitter.c_str()};
+		sOut.getImpl()->emitter << core::yaml::EndMap;
+		const core::YamlDocument document{sOut.getImpl()->emitter.str()};
 		const core::Serializer sIn;
 		sIn.getImpl()->node = document.getRoot()[desc.key];
 		desc.deserialize(ioDst, sIn);
@@ -226,30 +219,61 @@ auto instantiateDocument(const shared<const core::YamlDocument>& iDocument, Scen
 	return instanceRoot;
 }
 
+// The prefab document of some entities, written into a tree.
+auto writePrefab(const std::vector<Entity>& iEntities, const std::string& iPrefabName, const uint32_t iVersion)
+		-> core::Serializer {
+	const core::Serializer sOut;
+	sOut.getImpl()->emitter << core::yaml::BeginMap;
+	sOut.getImpl()->emitter << core::yaml::Key << "Prefab" << core::yaml::Value << iPrefabName;
+	emitFormatVersion(sOut.getImpl()->emitter, g_prefabFormat);
+	sOut.getImpl()->emitter << core::yaml::Key << "Version" << core::yaml::Value << iVersion;
+	sOut.getImpl()->emitter << core::yaml::Key << "Entities" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& entity: iEntities) SceneSerializer::serializeEntity(entity, sOut);
+	sOut.getImpl()->emitter << core::yaml::EndSeq;
+	sOut.getImpl()->emitter << core::yaml::EndMap;
+	return sOut;
+}
+
 }// namespace
 
 auto PrefabSerializer::serializeToString(const Entity& iRootEntity, const Scene& iScene, const std::string& iPrefabName)
 		-> std::string {
-	const auto entities = collectSubtreeBFS(iRootEntity, iScene);
+	return writePrefab(collectSubtreeBFS(iRootEntity, iScene), iPrefabName, 1).getImpl()->emitter.str();
+}
 
-	const core::Serializer sOut;
-	sOut.getImpl()->emitter << YAML::BeginMap;
-	sOut.getImpl()->emitter << YAML::Key << "Prefab" << YAML::Value << iPrefabName;
-	emitFormatVersion(sOut.getImpl()->emitter, g_prefabFormat);
-	sOut.getImpl()->emitter << YAML::Key << "Version" << YAML::Value << 1;
-	sOut.getImpl()->emitter << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
-	for (const auto& entity: entities) serializeEntity(sOut, entity);
-	sOut.getImpl()->emitter << YAML::EndSeq;
-	sOut.getImpl()->emitter << YAML::EndMap;
-	return sOut.getImpl()->emitter.c_str();
+auto PrefabSerializer::nextVersion(const std::filesystem::path& iFilepath, const core::YamlNode& iEntities)
+		-> uint32_t {
+	std::error_code error;
+	if (!exists(iFilepath, error))
+		return 1;
+	try {
+		const auto document = loadPrefabDocument(iFilepath);
+		if (!document)
+			return 1;
+		const auto root = document->getRoot();
+		const auto version = root["Version"].as<uint32_t>(1);
+		return root["Entities"].isSameAs(iEntities) ? version : version + 1;
+	} catch (const std::exception& iError) {
+		OWL_CORE_WARN("Prefab: '{}' is not readable, it is written as version 1 ({}).", iFilepath.string(),
+					  iError.what())
+		return 1;
+	}
+}
+
+auto PrefabSerializer::isOutdated(const std::filesystem::path& iFilepath, const component::PrefabLink& iLink) -> bool {
+	const auto info = readInfo(iFilepath);
+	return info.has_value() && info->version > iLink.syncedVersion;
 }
 
 auto PrefabSerializer::format() -> const core::DocumentFormat& { return g_prefabFormat; }
 
 auto PrefabSerializer::serialize(const Entity& iRootEntity, const Scene& iScene, const std::filesystem::path& iFilepath,
 								 const std::string& iPrefabName) -> bool {
-	if (const auto written = platform::writeFileAtomic(iFilepath, serializeToString(iRootEntity, iScene, iPrefabName));
-		!written) {
+	const auto entities = collectSubtreeBFS(iRootEntity, iScene);
+	auto prefab = writePrefab(entities, iPrefabName, 1);
+	if (const auto version = nextVersion(iFilepath, prefab.getImpl()->emitter.getRoot()["Entities"]); version != 1)
+		prefab = writePrefab(entities, iPrefabName, version);
+	if (const auto written = platform::writeFileAtomic(iFilepath, prefab.getImpl()->emitter.str()); !written) {
 		OWL_CORE_ERROR("Prefab: Unable to save '{}': {}.", iFilepath.string(), describe(written.error()))
 		return false;
 	}
@@ -338,15 +362,20 @@ auto findPrefabRoot(const Scene& iPrefabScene) -> Entity {
 	return {};
 }
 
-auto loadEntityNode(const Entity& iEntity) -> YAML::Node {
-	return YAML::Load(SceneSerializer::serializeEntityToString(iEntity));
+// The entity written into a tree: read through `getImpl()->emitter.getRoot()`, never as text.
+auto writeEntityTree(const Entity& iEntity) -> core::Serializer {
+	const core::Serializer out;
+	SceneSerializer::serializeEntity(iEntity, out);
+	return out;
 }
 
-auto collectComponentKeys(const YAML::Node& iFirst, const YAML::Node& iSecond) -> std::vector<std::string> {
+auto treeOf(const core::Serializer& iTree) -> core::YamlNode { return iTree.getImpl()->emitter.getRoot(); }
+
+auto collectComponentKeys(const core::YamlNode& iFirst, const core::YamlNode& iSecond) -> std::vector<std::string> {
 	std::vector<std::string> keys;
 	for (const auto& node: {iFirst, iSecond}) {
-		for (const auto& entry: node) {
-			auto key = entry.first.as<std::string>();
+		for (const auto entry: node) {
+			auto key = std::string{entry.getKey()};
 			if (key != "Entity" && key != component::Hierarchy::key() && std::ranges::find(keys, key) == keys.end())
 				keys.push_back(std::move(key));
 		}
@@ -354,18 +383,19 @@ auto collectComponentKeys(const YAML::Node& iFirst, const YAML::Node& iSecond) -
 	return keys;
 }
 
-auto mergeEntityYaml(const core::UUID iUuid, const YAML::Node& iPrefab, const YAML::Node& iInstance,
-					 const std::function<auto(const std::string&)->bool>& iKeepInstance) -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Entity" << YAML::Value << static_cast<uint64_t>(iUuid);
+auto mergeEntityYaml(const core::UUID iUuid, const core::YamlNode& iPrefab, const core::YamlNode& iInstance,
+					 const std::function<auto(const std::string&)->bool>& iKeepInstance) -> core::Serializer {
+	const core::Serializer merged;
+	auto& out = merged.getImpl()->emitter;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "Entity" << core::yaml::Value << static_cast<uint64_t>(iUuid);
 	for (const auto& key: collectComponentKeys(iPrefab, iInstance)) {
 		const auto& source = iKeepInstance(key) ? iInstance : iPrefab;
 		if (const auto node = source[key]; node)
-			out << YAML::Key << key << YAML::Value << node;
+			out << core::yaml::Key << key << core::yaml::Value << node;
 	}
-	out << YAML::EndMap;
-	return out.c_str();
+	out << core::yaml::EndMap;
+	return merged;
 }
 
 auto isInstancePlacement(const bool iIsRoot, const std::string& iComponentKey) -> bool {
@@ -441,17 +471,18 @@ auto PrefabSerializer::applyToInstance(const std::filesystem::path& iFilepath, c
 		Entity instanceEntity;
 		if (const auto found = canonicalToInstance.find(canonicalUuid); found != canonicalToInstance.end())
 			instanceEntity = ioScene.findEntityByUUID(core::UUID{found->second});
-		YAML::Node instanceNode{YAML::NodeType::Map};
+		core::Serializer instanceTree;
 		if (instanceEntity) {
-			instanceNode = loadEntityNode(instanceEntity);
+			instanceTree = writeEntityTree(instanceEntity);
 		} else {
 			instanceEntity = createInstanceEntity(ioScene, prefabEntity, canonicalToInstance);
 			canonicalToInstance[canonicalUuid] = static_cast<uint64_t>(instanceEntity.getUUID());
 		}
+		const auto prefabTree = writeEntityTree(prefabEntity);
 		const auto merged = mergeEntityYaml(
-				instanceEntity.getUUID(), loadEntityNode(prefabEntity), instanceNode,
+				instanceEntity.getUUID(), treeOf(prefabTree), treeOf(instanceTree),
 				[&](const std::string& iKey) -> bool { return keepsInstanceState(link, canonicalUuid, iKey, isRoot); });
-		if (!SceneSerializer::applyEntityFromString(instanceEntity, merged))
+		if (!SceneSerializer::applyEntity(instanceEntity, treeOf(merged)))
 			OWL_CORE_WARN("Prefab: Entity {} of '{}' could not be updated.", canonicalUuid, iFilepath.string())
 		mapping.push_back(
 				{.instanceUuid = static_cast<uint64_t>(instanceEntity.getUUID()), .canonicalUuid = canonicalUuid});
@@ -524,10 +555,12 @@ auto PrefabSerializer::revertComponent(const std::filesystem::path& iFilepath, c
 		OWL_CORE_WARN("Prefab: Entity {} no longer exists in '{}'.", *canonicalUuid, iFilepath.string())
 		return false;
 	}
+	const auto prefabTree = writeEntityTree(prefabEntity);
+	const auto instanceTree = writeEntityTree(iEntity);
 	const auto merged =
-			mergeEntityYaml(iEntity.getUUID(), loadEntityNode(prefabEntity), loadEntityNode(iEntity),
+			mergeEntityYaml(iEntity.getUUID(), treeOf(prefabTree), treeOf(instanceTree),
 							[&iComponentKey](const std::string& iKey) -> bool { return iKey != iComponentKey; });
-	if (!SceneSerializer::applyEntityFromString(iEntity, merged)) {
+	if (!SceneSerializer::applyEntity(iEntity, treeOf(merged))) {
 		OWL_CORE_WARN("Prefab: Component '{}' could not be reverted.", iComponentKey)
 		return false;
 	}
@@ -560,8 +593,10 @@ auto PrefabSerializer::recordOverrides(const Entity& iEntity, const Scene& iScen
 	auto& link = root.getComponent<component::PrefabLink>();
 	const auto canonicalUuid = link.findCanonicalUuid(static_cast<uint64_t>(iEntity.getUUID())).value_or(0);
 	try {
-		const auto before = YAML::Load(iBeforeYaml);
-		const auto after = loadEntityNode(iEntity);
+		const core::YamlDocument beforeDocument{iBeforeYaml};
+		const auto before = beforeDocument.getRoot();
+		const auto afterTree = writeEntityTree(iEntity);
+		const auto after = treeOf(afterTree);
 		bool recorded = false;
 		for (const auto& key: collectComponentKeys(before, after)) {
 			if (key == component::PrefabLink::key() || isInstancePlacement(root == iEntity, key))
@@ -569,7 +604,7 @@ auto PrefabSerializer::recordOverrides(const Entity& iEntity, const Scene& iScen
 			const auto previous = before[key];
 			const auto current = after[key];
 			const bool changed = static_cast<bool>(previous) != static_cast<bool>(current) ||
-								 (previous && YAML::Dump(previous) != YAML::Dump(current));
+								 (previous && !previous.isSameAs(current));
 			if (changed && link.setOverridden(canonicalUuid, key))
 				recorded = true;
 		}

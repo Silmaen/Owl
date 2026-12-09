@@ -26,8 +26,8 @@
 
 namespace owl::renderer::gpu {
 
-auto Framebuffer::create(const FramebufferSpecification& iSpec) -> shared<Framebuffer> {
-	const auto api = RenderCommand::getApi();
+auto Framebuffer::create(const RenderDevice& iDevice, const FramebufferSpecification& iSpec) -> shared<Framebuffer> {
+	const auto api = iDevice.getApi();
 	switch (api) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:

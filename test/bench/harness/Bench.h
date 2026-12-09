@@ -17,11 +17,22 @@
 #include <string>
 #include <vector>
 
+namespace owl::renderer {
+class Renderer;
+}// namespace owl::renderer
+
 /**
  * @brief
  *  Minimal in-house micro-benchmark harness (no external benchmark library).
  */
 namespace owl::bench {
+
+/**
+ * @brief
+ *  The renderer of the running application.
+ * @return The renderer.
+ */
+[[nodiscard]] auto engineRenderer() -> renderer::Renderer&;
 
 /**
  * @brief

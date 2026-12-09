@@ -10,6 +10,8 @@
 #include "renderer/gpu/Texture.h"
 
 #include "app/Application.h"
+#include "app/EngineContext.h"
+#include "core/Serializer.h"
 #include "core/task/Scheduler.h"
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
@@ -43,26 +45,29 @@ namespace owl::renderer::gpu {
 namespace {
 
 // A cooked texture: its Basis Universal levels transcoded for the active API, uploaded whole.
-auto createFromKtx2(const std::span<const uint8_t> iBytes, const std::string& iName) -> shared<Texture2D> {
-	auto levels = transcodeKtx2(iBytes, pickKtx2Target());
+auto createFromKtx2(const RenderDevice& iDevice, const std::span<const uint8_t> iBytes, const std::string& iName)
+		-> shared<Texture2D> {
+	auto levels = transcodeKtx2(iBytes, pickKtx2Target(iDevice));
 	if (!levels) {
 		OWL_CORE_WARN("Texture2D: Cannot read the cooked texture '{}'.", iName)
 		return nullptr;
 	}
-	auto texture = Texture2D::create(Texture::Specification{.size = levels->size, .format = ImageFormat::Rgba8});
+	auto texture =
+			Texture2D::create(iDevice, Texture::Specification{.size = levels->size, .format = ImageFormat::Rgba8});
 	if (texture == nullptr || !texture->setLevels(*levels))
 		return nullptr;
 	return texture;
 }
 
 // An image file read in memory (pack entry), decoded as `Texture2D(path)` decodes a file.
-auto createFromImageBytes(const std::span<const uint8_t> iBytes, const std::string& iName) -> shared<Texture2D> {
+auto createFromImageBytes(const RenderDevice& iDevice, const std::span<const uint8_t> iBytes, const std::string& iName)
+		-> shared<Texture2D> {
 	auto decoded = decodeImageBytes(iBytes);
 	if (!decoded.valid) {
 		OWL_CORE_WARN("Texture2D: Cannot decode the packed image '{}'.", iName)
 		return nullptr;
 	}
-	auto texture = Texture2D::create(Texture::Specification{.size = decoded.size, .format = decoded.format});
+	auto texture = Texture2D::create(iDevice, Texture::Specification{.size = decoded.size, .format = decoded.format});
 	if (texture == nullptr)
 		return nullptr;
 	texture->setData(decoded.pixels.data(), static_cast<uint32_t>(decoded.pixels.size()));
@@ -159,26 +164,32 @@ Texture2D::Texture2D(std::filesystem::path iPath) : Texture{std::move(iPath)} {}
 
 Texture2D::Texture2D(const Specification& iSpecs) : Texture{iSpecs} {}
 
-auto Texture2D::create(const std::filesystem::path& iFile) -> shared<Texture2D> {
+auto Texture2D::create(const RenderDevice& iDevice, const std::filesystem::path& iFile) -> shared<Texture2D> {
+	const auto bindDevice = [&iDevice](shared<Texture2D> iTexture) -> shared<Texture2D> {
+		if (iTexture)
+			iTexture->mp_device = &iDevice;
+		return iTexture;
+	};
 	if (std::error_code error; iFile.is_relative() && !std::filesystem::exists(iFile, error)) {
 		// A pack entry (`AssetLibrary::find` in a game) is decoded in memory.
 		if (const auto bytes = data::assets::readAssetBytes(iFile); bytes) {
 			const auto name = iFile.generic_string();
-			auto texture = isKtx2(*bytes) ? createFromKtx2(*bytes, name) : createFromImageBytes(*bytes, name);
+			auto texture = isKtx2(*bytes) ? createFromKtx2(iDevice, *bytes, name)
+										  : createFromImageBytes(iDevice, *bytes, name);
 			if (texture != nullptr) {
 				texture->m_name = name;
 				applyImportSettings(*texture, name);
 			}
-			return texture;
+			return bindDevice(texture);
 		}
 	}
-	const auto api = RenderCommand::getApi();
+	const auto api = iDevice.getApi();
 	switch (api) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:
 			{
 				if (auto texture = mkShared<webgpu::Texture2D>(iFile); texture->isLoaded())
-					return texture;
+					return bindDevice(texture);
 				OWL_CORE_WARN("Texture: Cannot load '{}' (WebGPU backend).", iFile.string())
 				return nullptr;
 			}
@@ -188,7 +199,7 @@ auto Texture2D::create(const std::filesystem::path& iFile) -> shared<Texture2D> 
 		case RenderAPI::Type::Null:
 			{
 				if (auto texture = mkShared<null::Texture2D>(iFile); texture->isLoaded())
-					return texture;
+					return bindDevice(texture);
 				OWL_CORE_WARN("Texture: Cannot load '{}' (Null backend).", iFile.string())
 				return nullptr;
 			}
@@ -197,7 +208,7 @@ auto Texture2D::create(const std::filesystem::path& iFile) -> shared<Texture2D> 
 		case RenderAPI::Type::OpenGL:
 			{
 				if (auto texture = mkShared<opengl::Texture2D>(iFile); texture->isLoaded())
-					return texture;
+					return bindDevice(texture);
 				OWL_CORE_WARN("Texture: Cannot load '{}' (OpenGL backend).", iFile.string())
 				return nullptr;
 			}
@@ -208,7 +219,7 @@ auto Texture2D::create(const std::filesystem::path& iFile) -> shared<Texture2D> 
 		case RenderAPI::Type::Vulkan:
 			{
 				if (auto texture = mkShared<vulkan::Texture2D>(iFile); texture->isLoaded())
-					return texture;
+					return bindDevice(texture);
 				OWL_CORE_WARN("Texture: Cannot load '{}' (Vulkan backend).", iFile.string())
 				return nullptr;
 			}
@@ -223,28 +234,33 @@ auto Texture2D::create(const std::filesystem::path& iFile) -> shared<Texture2D> 
 	return nullptr;
 }
 
-auto Texture2D::create(const Specification& iSpecs) -> shared<Texture2D> {
+auto Texture2D::create(const RenderDevice& iDevice, const Specification& iSpecs) -> shared<Texture2D> {
+	const auto bindDevice = [&iDevice](shared<Texture2D> iTexture) -> shared<Texture2D> {
+		if (iTexture)
+			iTexture->mp_device = &iDevice;
+		return iTexture;
+	};
 	const shared<Texture2D> tex;
-	const auto api = RenderCommand::getApi();
+	const auto api = iDevice.getApi();
 	switch (api) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:
-			return mkShared<webgpu::Texture2D>(iSpecs);
+			return bindDevice(mkShared<webgpu::Texture2D>(iSpecs));
 #else
 		case RenderAPI::Type::WebGpu:
 #endif
 		case RenderAPI::Type::Null:
-			return mkShared<null::Texture2D>(iSpecs);
+			return bindDevice(mkShared<null::Texture2D>(iSpecs));
 #if OWL_WITH_NATIVE_GPU
 #if OWL_WITH_DESKTOP
 		case RenderAPI::Type::OpenGL:
-			return mkShared<opengl::Texture2D>(iSpecs);
+			return bindDevice(mkShared<opengl::Texture2D>(iSpecs));
 #else
 		case RenderAPI::Type::OpenGL:
 			break;// No OpenGL backend on Android
 #endif
 		case RenderAPI::Type::Vulkan:
-			return mkShared<vulkan::Texture2D>(iSpecs);
+			return bindDevice(mkShared<vulkan::Texture2D>(iSpecs));
 #else
 		case RenderAPI::Type::OpenGL:
 		case RenderAPI::Type::Vulkan:
@@ -310,27 +326,28 @@ auto resolveTextureSource(std::string_view iKey, const std::string& iValue) -> R
 
 }// namespace
 
-auto Texture2D::createFromSerialized(const std::string& iTextureSerializedName) -> shared<Texture2D> {
+auto Texture2D::createFromSerialized(const RenderDevice& iDevice, const std::string& iTextureSerializedName)
+		-> shared<Texture2D> {
 	const auto serialized = data::assets::fromTextureReference(iTextureSerializedName);
 	if (serialized.size() < 4)
 		return nullptr;
 	const auto key = serialized.substr(0, 4);
 	const auto val = serialized.substr(4);
 	if (key == "emp:")
-		return create(Specification{.size = {0, 0}, .format = ImageFormat::Rgb8});
+		return create(iDevice, Specification{.size = {0, 0}, .format = ImageFormat::Rgb8});
 	if (key == "nam:") {
 		// Check pack first.
 		if (app::Application::instanced() && app::Application::get().hasPackedAssets()) {
 			if (auto data = app::Application::get().loadFromPack(val); data) {
 				if (isKtx2(*data)) {
-					auto texture = createFromKtx2(*data, val);
+					auto texture = createFromKtx2(iDevice, *data, val);
 					if (texture != nullptr) {
 						texture->m_name = val;
 						applyImportSettings(*texture, val);
 					}
 					return texture;
 				}
-				if (auto texture = createFromImageBytes(*data, val); texture != nullptr) {
+				if (auto texture = createFromImageBytes(iDevice, *data, val); texture != nullptr) {
 					texture->m_name = val;
 					applyImportSettings(*texture, val);
 					return texture;
@@ -342,7 +359,7 @@ auto Texture2D::createFromSerialized(const std::string& iTextureSerializedName) 
 			const std::filesystem::path name(val);
 			for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories()) {
 				if (const std::filesystem::path filePath = assetsPath / name; std::filesystem::exists(filePath)) {
-					auto texture = create(filePath);
+					auto texture = create(iDevice, filePath);
 					if (texture != nullptr) {
 						texture->m_name = val;
 						applyImportSettings(*texture, val);
@@ -351,20 +368,20 @@ auto Texture2D::createFromSerialized(const std::string& iTextureSerializedName) 
 				}
 			}
 		}
-		return create(std::filesystem::path(val));
+		return create(iDevice, std::filesystem::path(val));
 	}
 	if (key == "pat:")
-		return create(std::filesystem::path(val));
+		return create(iDevice, std::filesystem::path(val));
 	if (key == "siz:") {
 		Specification specs;
 		specs.fromString(val);
-		return create(specs);
+		return create(iDevice, specs);
 	}
 	return nullptr;
 }
 
-auto Texture2D::createFromSerializedAsync(const std::string& iTextureSerializedName, core::task::Scheduler& ioScheduler)
-		-> shared<Texture2D> {
+auto Texture2D::createFromSerializedAsync(const RenderDevice& iDevice, const std::string& iTextureSerializedName,
+										  core::task::Scheduler& ioScheduler) -> shared<Texture2D> {
 	const auto serialized = data::assets::fromTextureReference(iTextureSerializedName);
 	if (serialized.size() < 4) {
 		return nullptr;
@@ -372,7 +389,7 @@ auto Texture2D::createFromSerializedAsync(const std::string& iTextureSerializedN
 	const auto key = serialized.substr(0, 4);
 	// "emp:" and "siz:" do not carry a decodable image; use the sync factory.
 	if (key == "emp:" || key == "siz:") {
-		return createFromSerialized(serialized);
+		return createFromSerialized(iDevice, serialized);
 	}
 	if (key != "nam:" && key != "pat:") {
 		return nullptr;
@@ -382,15 +399,15 @@ auto Texture2D::createFromSerializedAsync(const std::string& iTextureSerializedN
 	auto source = resolveTextureSource(key, val);
 	if (source.bytes.empty()) {
 		// Could not get bytes; fall back to sync path which handles the warning + failure cleanly.
-		return createFromSerialized(serialized);
+		return createFromSerialized(iDevice, serialized);
 	}
 
 	const auto peeked = peekImageSize(source.bytes);
 	if (!peeked) {
-		return createFromSerialized(serialized);
+		return createFromSerialized(iDevice, serialized);
 	}
 
-	auto texture = create(Specification{.size = *peeked, .format = ImageFormat::Rgba8, .generateMips = false});
+	auto texture = create(iDevice, Specification{.size = *peeked, .format = ImageFormat::Rgba8, .generateMips = false});
 	if (!texture) {
 		return nullptr;
 	}
@@ -414,7 +431,7 @@ auto Texture2D::createFromSerializedAsync(const std::string& iTextureSerializedN
 	if (isKtx2(*sharedBytes)) {
 		auto sharedLevels = mkShared<std::optional<TextureLevels>>();
 		ioScheduler.pushTask(core::task::Task{
-				[sharedBytes, sharedLevels, target = pickKtx2Target()]() -> void {
+				[sharedBytes, sharedLevels, target = pickKtx2Target(iDevice)]() -> void {
 					*sharedLevels = transcodeKtx2(std::span<const uint8_t>(*sharedBytes), target);
 				},
 				[weakTex, sharedLevels]() -> void {
@@ -450,14 +467,27 @@ auto Texture2D::createFromSerializedAsync(const std::string& iTextureSerializedN
 	return texture;
 }
 
-auto Texture2D::createFromSerializedForDeserialize(const std::string& iTextureSerializedName) -> shared<Texture2D> {
+auto Texture2D::createFromSerializedForDeserialize(const core::Serializer& iNode,
+												   const std::string& iTextureSerializedName) -> shared<Texture2D> {
+	auto* context = iNode.getEngineContext();
+	if (context == nullptr) {
+		OWL_CORE_DEBUG("Texture: '{}' not loaded, the component is read outside a scene.", iTextureSerializedName)
+		return nullptr;
+	}
+	return createFromSerializedForDeserialize(context->getRenderer(), iTextureSerializedName);
+}
+
+auto Texture2D::createFromSerializedForDeserialize(Renderer& ioRenderer, const std::string& iTextureSerializedName)
+		-> shared<Texture2D> {
+	auto& renderer = ioRenderer;
+	const auto& iDevice = renderer.getDevice();
 	const auto serialized = data::assets::fromTextureReference(iTextureSerializedName);
 	if (!app::Application::instanced())
-		return createFromSerialized(serialized);
-	auto& library = Renderer::getTextureLibrary();
+		return createFromSerialized(iDevice, serialized);
+	auto& library = renderer.getTextureLibrary();
 	if (library.exists(serialized))
 		return library.get(serialized);
-	auto texture = createFromSerializedAsync(serialized, app::Application::get().getTaskScheduler());
+	auto texture = createFromSerializedAsync(iDevice, serialized, app::Application::get().getTaskScheduler());
 	if (texture)
 		library.add(serialized, texture);
 	return texture;
@@ -555,7 +585,8 @@ auto Texture2D::setPixelArtCells(const math::vec2ui& iCell) -> bool {
 		return false;
 	}
 	if (isKtx2(source.bytes)) {
-		auto levels = transcodeKtx2(source.bytes, pickKtx2Target());
+		auto levels =
+				transcodeKtx2(source.bytes, mp_device != nullptr ? pickKtx2Target(*mp_device) : ImageFormat::Rgba8);
 		if (!levels) {
 			OWL_CORE_WARN("Texture: Cannot read the cooked atlas '{}'.", getName())
 			return false;
@@ -623,13 +654,13 @@ auto TextureCube::getFaceSize(const uint32_t iLevel) const -> uint32_t {
 	return std::max(1u, m_specification.size.x() >> iLevel);
 }
 
-auto TextureCube::create(const Specification& iSpecs) -> shared<TextureCube> {
+auto TextureCube::create(const RenderDevice& iDevice, const Specification& iSpecs) -> shared<TextureCube> {
 	if (!isValidSpecification(iSpecs)) {
 		OWL_CORE_WARN("TextureCube: Cannot create a cube of {}x{} in {}.", iSpecs.size.x(), iSpecs.size.y(),
 					  magic_enum::enum_name(iSpecs.format))
 		return nullptr;
 	}
-	const auto api = RenderCommand::getApi();
+	const auto api = iDevice.getApi();
 	switch (api) {
 #if OWL_WITH_WEBGPU
 		case RenderAPI::Type::WebGpu:

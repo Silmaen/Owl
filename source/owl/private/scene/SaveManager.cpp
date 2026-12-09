@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "scene/RegistryAccess.h"
 #include "scene/SaveManager.h"
 
 #include "TilemapCodec.h"
@@ -22,19 +23,15 @@
 #include "scene/component/PhysicBody.h"
 #include "scene/component/Tilemap.h"
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
-
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <ctime>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <span>
 #include <string_view>
 #include <system_error>
 #include <tuple>
@@ -46,23 +43,21 @@ constexpr std::array<core::MigrationStep, 0> g_saveMigrations{};
 constexpr core::DocumentFormat g_saveFormat{.name = "Save", .migrations = g_saveMigrations};
 
 // Put the saved widget values back into the HUD the scene draws (shared with the other scenes asking for it).
-void restoreHud(Scene& ioScene, const YAML::Node& iHudData) {
+void restoreHud(Scene& ioScene, const core::YamlNode& iHudData) {
 	if (const auto path = iHudData["path"];
-		path && path.IsScalar() && path.as<std::string>() != ioScene.getEffectiveHudPath())
+		path && path.isScalar() && path.as<std::string>() != ioScene.getEffectiveHudPath())
 		ioScene.setHudPath(path.as<std::string>());
 	const auto hud = ioScene.getHud();
 	const auto entities = iHudData["state"]["Entities"];
-	if (!hud || !entities.IsSequence())
+	if (!hud || !entities.isSequence())
 		return;
-	for (const auto& node: entities) {
+	for (const auto node: entities) {
 		if (!node["Entity"])
 			continue;
 		const auto widget = hud->findEntityByUUID(core::UUID{node["Entity"].as<uint64_t>()});
 		if (!widget)
 			continue;
-		YAML::Emitter emitter;
-		emitter << node;
-		std::ignore = SceneSerializer::applyEntityFromString(widget, emitter.c_str());
+		std::ignore = SceneSerializer::applyEntityFromString(widget, node.emit());
 	}
 }
 // Whether a runtime tilemap holds what its asset file holds (a file that cannot be read counts as changed).
@@ -75,44 +70,50 @@ auto matchesItsFile(const component::Tilemap& iTilemap) -> bool {
 }
 
 // The cells of the tilemaps changed since they were read from their file.
-void emitTilemapCells(YAML::Emitter& ioEmitter, const Scene& iScene) {
+void emitTilemapCells(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	bool started = false;
-	for (const auto view = iScene.registry.view<component::ID, component::Tilemap>(); const auto entity: view) {
+	for (const auto view = iScene.view<component::ID, component::Tilemap>(); const auto entity: view) {
 		const auto& tilemap = view.get<component::Tilemap>(entity);
 		if (!tilemap.asset || tilemap.tilemapPath.empty() || matchesItsFile(tilemap))
 			continue;
 		if (!started) {
-			ioEmitter << YAML::Key << "TilemapCells" << YAML::Value << YAML::BeginSeq;
+			ioEmitter << core::yaml::Key << "TilemapCells" << core::yaml::Value << core::yaml::BeginSeq;
 			started = true;
 		}
 		const auto& asset = *tilemap.asset;
 		const std::string payload = codec::encodePayload(asset.layers, asset.getCornerHeights());
-		ioEmitter << YAML::BeginMap;
-		ioEmitter << YAML::Key << "uuid" << YAML::Value << static_cast<uint64_t>(view.get<component::ID>(entity).id);
-		ioEmitter << YAML::Key << "width" << YAML::Value << asset.width;
-		ioEmitter << YAML::Key << "height" << YAML::Value << asset.height;
-		ioEmitter << YAML::Key << "layers" << YAML::Value << asset.layers.size();
-		ioEmitter << YAML::Key << "payload" << YAML::Value
-				  << YAML::Binary(reinterpret_cast<const unsigned char*>(payload.data()), payload.size());
-		ioEmitter << YAML::EndMap;
+		ioEmitter << core::yaml::BeginMap;
+		ioEmitter << core::yaml::Key << "uuid" << core::yaml::Value
+				  << static_cast<uint64_t>(view.get<component::ID>(entity).id);
+		ioEmitter << core::yaml::Key << "width" << core::yaml::Value << asset.width;
+		ioEmitter << core::yaml::Key << "height" << core::yaml::Value << asset.height;
+		ioEmitter << core::yaml::Key << "layers" << core::yaml::Value << asset.layers.size();
+		ioEmitter << core::yaml::Key << "payload" << core::yaml::Value
+				  << core::YamlBinary{.bytes = std::as_bytes(std::span{payload.data(), payload.size()})};
+		ioEmitter << core::yaml::EndMap;
 	}
 	if (started)
-		ioEmitter << YAML::EndSeq;
+		ioEmitter << core::yaml::EndSeq;
 }
 
-auto readTilemapCells(const YAML::Node& iNode) -> std::unordered_map<uint64_t, SaveManager::TilemapCells> {
+auto readTilemapCells(const core::YamlNode& iNode) -> std::unordered_map<uint64_t, SaveManager::TilemapCells> {
 	std::unordered_map<uint64_t, SaveManager::TilemapCells> cells;
-	if (!iNode || !iNode.IsSequence())
+	if (!iNode || !iNode.isSequence())
 		return cells;
-	for (const auto& entry: iNode) {
+	for (const auto entry: iNode) {
 		if (!entry["uuid"] || !entry["payload"])
 			continue;
-		const auto binary = entry["payload"].as<YAML::Binary>();
-		cells[entry["uuid"].as<uint64_t>()] = SaveManager::TilemapCells{
-				.width = entry["width"] ? entry["width"].as<uint32_t>() : 0,
-				.height = entry["height"] ? entry["height"].as<uint32_t>() : 0,
-				.layerCount = entry["layers"] ? entry["layers"].as<uint32_t>() : 0,
-				.payload = std::string{reinterpret_cast<const char*>(binary.data()), binary.size()}};
+		std::string payload;
+		if (!core::decodeBase64(entry["payload"].as<std::string>(), payload)) {
+			OWL_CORE_WARN("SaveManager: Saved cells of tilemap {} are not base64, they are skipped.",
+						  entry["uuid"].as<uint64_t>())
+			continue;
+		}
+		cells[entry["uuid"].as<uint64_t>()] =
+				SaveManager::TilemapCells{.width = entry["width"] ? entry["width"].as<uint32_t>() : 0,
+										  .height = entry["height"] ? entry["height"].as<uint32_t>() : 0,
+										  .layerCount = entry["layers"] ? entry["layers"].as<uint32_t>() : 0,
+										  .payload = std::move(payload)};
 	}
 	return cells;
 }
@@ -124,8 +125,9 @@ auto SaveManager::restoreTilemapCells(Scene& ioScene, const std::unordered_map<u
 	size_t restored = 0;
 	for (const auto& [uuid, cells]: iCells) {
 		const auto entity = ioScene.findEntityByUUID(core::UUID{uuid});
-		auto* tilemap =
-				entity ? ioScene.registry.try_get<component::Tilemap>(static_cast<entt::entity>(entity)) : nullptr;
+		auto* tilemap = entity ? scene::RegistryAccess::get(ioScene).try_get<component::Tilemap>(
+										 static_cast<entt::entity>(entity))
+							   : nullptr;
 		if (tilemap == nullptr || !tilemap->asset) {
 			OWL_CORE_WARN("SaveManager: No tilemap {} to restore the saved cells into.", uuid)
 			continue;
@@ -175,8 +177,6 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 	try {
 		// Interpolated transforms lag the simulation: save the poses that match the saved velocities.
 		physics::PhysicCommand::syncSimulatedTransforms(*iScene);
-		const SceneSerializer serializer(iScene);
-		const std::string sceneYaml = serializer.serializeToString();
 
 		// Timestamp.
 		const auto now = std::chrono::system_clock::now();
@@ -188,33 +188,34 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 
 		// Build save file using a single Serializer.
 		const core::Serializer sOut;
-		sOut.getImpl()->emitter << YAML::BeginMap;
+		sOut.getImpl()->emitter << core::yaml::BeginMap;
 		emitFormatVersion(sOut.getImpl()->emitter, g_saveFormat);
-		sOut.getImpl()->emitter << YAML::Key << "OwlSave" << YAML::Value << YAML::BeginMap;
-		sOut.getImpl()->emitter << YAML::Key << "timestamp" << YAML::Value << timestamp;
-		sOut.getImpl()->emitter << YAML::Key << "scenePath" << YAML::Value << iScenePath;
-		sOut.getImpl()->emitter << YAML::EndMap;
+		sOut.getImpl()->emitter << core::yaml::Key << "OwlSave" << core::yaml::Value << core::yaml::BeginMap;
+		sOut.getImpl()->emitter << core::yaml::Key << "timestamp" << core::yaml::Value << timestamp;
+		sOut.getImpl()->emitter << core::yaml::Key << "scenePath" << core::yaml::Value << iScenePath;
+		sOut.getImpl()->emitter << core::yaml::EndMap;
 
 		// GameState (emitted directly).
 		iScene->getGameState().serialize(sOut);
 
-		// Scene data as embedded YAML node.
-		sOut.getImpl()->emitter << YAML::Key << "SceneData" << YAML::Value << YAML::Load(sceneYaml);
+		sOut.getImpl()->emitter << core::yaml::Key << "SceneData" << core::yaml::Value;
+		SceneSerializer(iScene).serialize(sOut);
 
 		// Widget values of the HUD asset.
 		if (const auto hud = iScene->getHud(); hud) {
-			sOut.getImpl()->emitter << YAML::Key << "HudData" << YAML::Value << YAML::BeginMap;
-			sOut.getImpl()->emitter << YAML::Key << "path" << YAML::Value << iScene->getEffectiveHudPath();
-			sOut.getImpl()->emitter << YAML::Key << "state" << YAML::Value
-									<< YAML::Load(SceneSerializer(hud, DocumentKind::Hud).serializeToString());
-			sOut.getImpl()->emitter << YAML::EndMap;
+			sOut.getImpl()->emitter << core::yaml::Key << "HudData" << core::yaml::Value << core::yaml::BeginMap;
+			sOut.getImpl()->emitter << core::yaml::Key << "path" << core::yaml::Value << iScene->getEffectiveHudPath();
+			sOut.getImpl()->emitter << core::yaml::Key << "state" << core::yaml::Value;
+			SceneSerializer(hud, DocumentKind::Hud).serialize(sOut);
+			sOut.getImpl()->emitter << core::yaml::EndMap;
 		}
 
 		emitTilemapCells(sOut.getImpl()->emitter, *iScene);
 
 		// Physics snapshots (velocities for dynamic bodies).
 		if (physics::PhysicCommand::isInitialized(*iScene)) {
-			sOut.getImpl()->emitter << YAML::Key << "PhysicsSnapshots" << YAML::Value << YAML::BeginSeq;
+			sOut.getImpl()->emitter << core::yaml::Key << "PhysicsSnapshots" << core::yaml::Value
+									<< core::yaml::BeginSeq;
 			for (const auto& entity: iScene->getAllEntities()) {
 				if (!entity.hasComponent<component::PhysicBody>())
 					continue;
@@ -222,26 +223,28 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 				if (body.type == SceneBody::BodyType::Static)
 					continue;
 				const auto snap = physics::PhysicCommand::getSnapshot(entity);
-				sOut.getImpl()->emitter << YAML::BeginMap;
-				sOut.getImpl()->emitter << YAML::Key << "uuid" << YAML::Value
+				sOut.getImpl()->emitter << core::yaml::BeginMap;
+				sOut.getImpl()->emitter << core::yaml::Key << "uuid" << core::yaml::Value
 										<< static_cast<uint64_t>(entity.getUUID());
-				sOut.getImpl()->emitter << YAML::Key << "vx" << YAML::Value << snap.linearVelocity.x();
-				sOut.getImpl()->emitter << YAML::Key << "vy" << YAML::Value << snap.linearVelocity.y();
+				sOut.getImpl()->emitter << core::yaml::Key << "vx" << core::yaml::Value << snap.linearVelocity.x();
+				sOut.getImpl()->emitter << core::yaml::Key << "vy" << core::yaml::Value << snap.linearVelocity.y();
 				if (body.dimension == SceneBody::Dimension::Space) {
-					sOut.getImpl()->emitter << YAML::Key << "vz" << YAML::Value << snap.linearVelocity.z();
-					sOut.getImpl()->emitter << YAML::Key << "avx" << YAML::Value << snap.angularVelocity.x();
-					sOut.getImpl()->emitter << YAML::Key << "avy" << YAML::Value << snap.angularVelocity.y();
+					sOut.getImpl()->emitter << core::yaml::Key << "vz" << core::yaml::Value << snap.linearVelocity.z();
+					sOut.getImpl()->emitter << core::yaml::Key << "avx" << core::yaml::Value
+											<< snap.angularVelocity.x();
+					sOut.getImpl()->emitter << core::yaml::Key << "avy" << core::yaml::Value
+											<< snap.angularVelocity.y();
 				}
-				sOut.getImpl()->emitter << YAML::Key << "av" << YAML::Value << snap.angularVelocity.z();
-				sOut.getImpl()->emitter << YAML::Key << "awake" << YAML::Value << snap.awake;
-				sOut.getImpl()->emitter << YAML::EndMap;
+				sOut.getImpl()->emitter << core::yaml::Key << "av" << core::yaml::Value << snap.angularVelocity.z();
+				sOut.getImpl()->emitter << core::yaml::Key << "awake" << core::yaml::Value << snap.awake;
+				sOut.getImpl()->emitter << core::yaml::EndMap;
 			}
-			sOut.getImpl()->emitter << YAML::EndSeq;
+			sOut.getImpl()->emitter << core::yaml::EndSeq;
 		}
 
-		sOut.getImpl()->emitter << YAML::EndMap;
+		sOut.getImpl()->emitter << core::yaml::EndMap;
 
-		if (const auto written = platform::writeFileAtomic(getSlotPath(iSlot), sOut.getImpl()->emitter.c_str());
+		if (const auto written = platform::writeFileAtomic(getSlotPath(iSlot), sOut.getImpl()->emitter.str());
 			!written) {
 			OWL_CORE_ERROR("SaveManager: Cannot write to slot {}: {}.", iSlot, describe(written.error()))
 			return false;
@@ -264,7 +267,8 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 			OWL_CORE_ERROR("SaveManager: No save file for slot {}.", iSlot)
 			return result;
 		}
-		YAML::Node root = YAML::LoadFile(path.string());
+		const auto document = core::YamlDocument::fromFile(path);
+		const auto root = document->getEditableRoot();
 		if (const auto version = upgradeYamlDocument(g_saveFormat, root, path.string()); !version) {
 			OWL_CORE_ERROR("SaveManager: Cannot load slot {}: {}.", iSlot, describe(version.error()))
 			result.formatError = version.error();
@@ -274,22 +278,20 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 		// Load GameState.
 		if (root["GameState"]) {
 			const core::Serializer gsNode;
-			gsNode.getImpl()->document = root;
+			gsNode.getImpl()->node = root.view();
 			iScene->getGameState().deserialize(gsNode);
 		}
 
 		// Load Scene.
 		if (root["SceneData"]) {
-			YAML::Emitter sceneEmitter;
-			sceneEmitter << root["SceneData"];
-			const std::string sceneYaml = sceneEmitter.c_str();
+			const std::string sceneYaml = root["SceneData"].emit();
 			const std::vector<uint8_t> sceneData(sceneYaml.begin(), sceneYaml.end());
 			const SceneSerializer serializer(iScene);
 			if (!serializer.deserializeFromBuffer(sceneData, "save_slot_" + std::to_string(iSlot)))
 				return result;
 		}
 
-		if (const auto hudData = root["HudData"]; hudData.IsMap())
+		if (const auto hudData = root["HudData"]; hudData.isMap())
 			restoreHud(*iScene, hudData);
 
 		result.tilemapCells = readTilemapCells(root["TilemapCells"]);
@@ -297,8 +299,8 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 		std::ignore = restoreTilemapCells(*iScene, result.tilemapCells);
 
 		// Load physics snapshots.
-		if (const auto snapNode = root["PhysicsSnapshots"]; snapNode && snapNode.IsSequence()) {
-			for (const auto& entry: snapNode) {
+		if (const auto snapNode = root["PhysicsSnapshots"].view(); snapNode.isSequence()) {
+			for (const auto entry: snapNode) {
 				if (!entry["uuid"])
 					continue;
 				const auto uuid = entry["uuid"].as<uint64_t>();
@@ -347,8 +349,8 @@ auto SaveManager::listSaves() -> std::vector<SaveInfo> {
 		if (!entry.is_regular_file(entryError) || entry.path().extension() != ".owl_save")
 			continue;
 		try {
-			const YAML::Node root = YAML::LoadFile(entry.path().string());
-			if (const auto header = root["OwlSave"]) {
+			const auto document = core::YamlDocument::fromFile(entry.path());
+			if (const auto header = document->getRoot()["OwlSave"]) {
 				SaveInfo info;
 				// Parse slot number from filename: save_N.owl_save
 				const std::string stem = entry.path().stem().string();
@@ -387,8 +389,8 @@ auto SaveManager::getScenePath(const uint32_t iSlot) -> std::string {
 		const auto path = getSlotPath(iSlot);
 		if (!exists(path))
 			return {};
-		const YAML::Node root = YAML::LoadFile(path.string());
-		if (const auto header = root["OwlSave"]; header && header["scenePath"])
+		const auto document = core::YamlDocument::fromFile(path);
+		if (const auto header = document->getRoot()["OwlSave"]; header && header["scenePath"])
 			return header["scenePath"].as<std::string>();
 	} catch (const std::exception& e) { OWL_CORE_WARN("SaveManager: Cannot read save slot {}: {}.", iSlot, e.what()) }
 	return {};

@@ -14,10 +14,7 @@
 #include <math/vectors.h>
 #include <sound/Mixer.h>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
+#include <core/YamlEmitter.h>
 
 #include <cstddef>
 #include <cstdint>

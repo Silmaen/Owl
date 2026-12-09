@@ -22,12 +22,13 @@ auto IsometricObject::getObject() const -> const renderer::IsometricObjectDef* {
 
 void IsometricObject::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;// IsometricObject
-	emitter << YAML::Key << "atlasPath" << YAML::Value << data::assets::toAssetReference(atlasPath.generic_string());
-	emitter << YAML::Key << "building" << YAML::Value << building;
-	emitter << YAML::Key << "color" << YAML::Value << color;
-	emitter << YAML::EndMap;// IsometricObject
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;// IsometricObject
+	emitter << core::yaml::Key << "atlasPath" << core::yaml::Value
+			<< data::assets::toAssetReference(atlasPath.generic_string());
+	emitter << core::yaml::Key << "building" << core::yaml::Value << building;
+	emitter << core::yaml::Key << "color" << core::yaml::Value << color;
+	emitter << core::yaml::EndMap;// IsometricObject
 }
 
 void IsometricObject::deserialize(const core::Serializer& iNode) {

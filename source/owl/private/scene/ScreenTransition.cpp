@@ -10,6 +10,8 @@
 #include "math/elementaryFunctions.h"
 #include "scene/ScreenTransition.h"
 
+#include "renderer/Renderer.h"
+
 #include "app/Application.h"
 #include "data/fonts/FontLibrary.h"
 #include "renderer/CameraOrtho.h"
@@ -39,8 +41,8 @@ auto isWipe(const ScreenTransition::Type iType) -> bool {
 	return false;
 }
 
-void renderOverlay(const ScreenTransition::Type iType, const float iProgress, const math::vec4& iColor, const float iVw,
-				   const float iVh) {
+void renderOverlay(renderer::Renderer& ioRenderer, const ScreenTransition::Type iType, const float iProgress,
+				   const math::vec4& iColor, const float iVw, const float iVh) {
 	if (isWipe(iType)) {
 		math::Transform bar;
 		bar.scale() = {iVw, iVh, 1.f};
@@ -65,7 +67,7 @@ void renderOverlay(const ScreenTransition::Type iType, const float iProgress, co
 				break;// `isWipe` already filtered these out.
 		}
 		bar.translation() = {cx, cy, 0.9f};
-		renderer::Renderer2D::drawQuad({.transform = bar, .color = iColor});
+		ioRenderer.get2D().drawQuad({.transform = bar, .color = iColor});
 		return;
 	}
 	float alpha = 1.f;
@@ -87,7 +89,7 @@ void renderOverlay(const ScreenTransition::Type iType, const float iProgress, co
 	fullscreen.translation() = {iVw * 0.5f, iVh * 0.5f, 0.9f};
 	fullscreen.scale() = {iVw, iVh, 1.f};
 	const math::vec4 tint{iColor.r(), iColor.g(), iColor.b(), iColor.a() * alpha};
-	renderer::Renderer2D::drawQuad({.transform = fullscreen, .color = tint});
+	ioRenderer.get2D().drawQuad({.transform = fullscreen, .color = tint});
 }
 
 auto contrastColor(const math::vec4& iCover) -> math::vec4 {
@@ -95,11 +97,12 @@ auto contrastColor(const math::vec4& iCover) -> math::vec4 {
 	return luma < 0.5f ? math::vec4{0.95f, 0.95f, 0.95f, 1.f} : math::vec4{0.05f, 0.05f, 0.05f, 1.f};
 }
 
-void renderLoadingScreen(const math::vec4& iColor, const float iElapsed, const float iVw, const float iVh) {
+void renderLoadingScreen(renderer::Renderer& ioRenderer, const math::vec4& iColor, const float iElapsed,
+						 const float iVw, const float iVh) {
 	math::Transform fullscreen;
 	fullscreen.translation() = {iVw * 0.5f, iVh * 0.5f, 0.9f};
 	fullscreen.scale() = {iVw, iVh, 1.f};
-	renderer::Renderer2D::drawQuad({.transform = fullscreen, .color = iColor});
+	ioRenderer.get2D().drawQuad({.transform = fullscreen, .color = iColor});
 
 	const auto fg = contrastColor(iColor);
 
@@ -123,7 +126,7 @@ void renderLoadingScreen(const math::vec4& iColor, const float iElapsed, const f
 		dotTr.translation() = {dotX, dotY, 0.91f};
 		dotTr.scale() = {dotSize, dotSize, 1.f};
 		const math::vec4 tint{fg.r(), fg.g(), fg.b(), fg.a() * alpha};
-		renderer::Renderer2D::drawQuad({.transform = dotTr, .color = tint});
+		ioRenderer.get2D().drawQuad({.transform = dotTr, .color = tint});
 	}
 
 	if (!app::Application::instanced())
@@ -135,8 +138,7 @@ void renderLoadingScreen(const math::vec4& iColor, const float iElapsed, const f
 	const float textHeight = std::min(iVw, iVh) * 0.04f;
 	textTr.translation() = {cx, cy - radius * 2.5f - textHeight * 0.5f, 0.91f};
 	textTr.scale() = {textHeight, textHeight, 1.f};
-	renderer::Renderer2D::drawString(
-			{.transform = textTr, .text = "Loading", .font = font, .color = fg, .entityId = -1});
+	ioRenderer.get2D().drawString({.transform = textTr, .text = "Loading", .font = font, .color = fg, .entityId = -1});
 }
 
 }// namespace
@@ -217,12 +219,13 @@ void ScreenTransition::update(const float iDeltaTime) {
 	}
 }
 
-void ScreenTransition::render(const float iViewportWidth, const float iViewportHeight) const {
+void ScreenTransition::render(renderer::Renderer& ioRenderer, const float iViewportWidth,
+							  const float iViewportHeight) const {
 	if (m_phase == Phase::Idle)
 		return;
 
 	const renderer::CameraOrtho cam(0.f, iViewportWidth, 0.f, iViewportHeight);
-	renderer::Renderer2D::beginScene(cam);
+	ioRenderer.get2D().beginScene(cam);
 
 	switch (m_phase) {
 		case Phase::Idle:
@@ -233,15 +236,15 @@ void ScreenTransition::render(const float iViewportWidth, const float iViewportH
 				const float progress = std::clamp(m_elapsed / m_duration, 0.f, 1.f);
 				// A wipe uncovers the screen as it progresses, as a fade in does.
 				const Type drawn = m_reducedMotion && isWipe(m_type) ? Type::FadeIn : m_type;
-				renderOverlay(drawn, progress, m_color, iViewportWidth, iViewportHeight);
+				renderOverlay(ioRenderer, drawn, progress, m_color, iViewportWidth, iViewportHeight);
 				break;
 			}
 		case Phase::Loading:
-			renderLoadingScreen(m_color, m_loadingHeld, iViewportWidth, iViewportHeight);
+			renderLoadingScreen(ioRenderer, m_color, m_loadingHeld, iViewportWidth, iViewportHeight);
 			break;
 	}
 
-	renderer::Renderer2D::endScene();
+	ioRenderer.get2D().endScene();
 }
 
 auto ScreenTransition::isActive() const -> bool { return m_phase != Phase::Idle; }

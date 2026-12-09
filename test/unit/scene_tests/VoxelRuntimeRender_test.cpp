@@ -60,14 +60,14 @@ protected:
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 		config.entries.push_back({.typeKey = "RendererVoxel", .name = "voxel_world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 		voxelCache().clear();
 	}
 
 	void TearDown() override {
 		voxelCache().clear();
-		renderer::Renderer::setRenderStack(renderer::RenderStack{});
+		app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{});
 	}
 
 	inline static shared<app::Application> s_app;
@@ -103,6 +103,7 @@ auto makeVoxelScene() -> shared<scene::Scene> {
 	tileset->tileHeight = 16;
 	tileset->tiles.resize(tileset->tileCount());
 	tileset->texture = renderer::gpu::Texture2D::create(
+			app::Application::get().getRenderer().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 	world.tileset = tileset;
 	sc->onViewportResize({1280, 720});
@@ -113,8 +114,8 @@ auto makeVoxelScene() -> shared<scene::Scene> {
 template<typename Frame>
 void frameThenUpload(Frame&& iFrame) {
 	iFrame();
-	EXPECT_EQ(renderer::RendererVoxel::getStatistics(voxelCache()).cachedMeshCount, 0u);
-	EXPECT_GE(renderer::RendererVoxel::getStatistics(voxelCache()).pendingJobCount, 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache()).cachedMeshCount, 0u);
+	EXPECT_GE(app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache()).pendingJobCount, 1u);
 	app::Application::get().getTaskScheduler().waitEmptyQueue();
 	iFrame();
 }
@@ -124,9 +125,9 @@ void frameThenUpload(Frame&& iFrame) {
 TEST_F(VoxelRuntimeRenderTest, RuntimeFrameMeshesAndDrawsVoxelWorld) {
 	const auto sc = makeVoxelScene();
 	sc->onStartRuntime();
-	EXPECT_EQ(renderer::RendererVoxel::getStatistics(voxelCache()).cachedMeshCount, 0u);
+	EXPECT_EQ(app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache()).cachedMeshCount, 0u);
 	frameThenUpload([&]() -> void { sc->onUpdateRuntime(makeStep(16)); });
-	const auto stats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto stats = app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache());
 	EXPECT_GE(stats.cachedMeshCount, 1u);
 	EXPECT_GE(stats.drawnMeshCount, 1u);
 	sc->onEndRuntime();
@@ -136,7 +137,7 @@ TEST_F(VoxelRuntimeRenderTest, PausedFrameKeepsDrawingVoxelWorld) {
 	const auto sc = makeVoxelScene();
 	sc->onStartRuntime();
 	frameThenUpload([&]() -> void { sc->onRenderRuntime(); });
-	const auto stats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto stats = app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache());
 	EXPECT_GE(stats.cachedMeshCount, 1u);
 	EXPECT_GE(stats.drawnMeshCount, 1u);
 	sc->onEndRuntime();
@@ -147,29 +148,30 @@ TEST_F(VoxelRuntimeRenderTest, EditorFrameUsesTheSamePreparation) {
 	renderer::CameraEditor camera{45.f, 1.778f, 0.1f, 1000.f};
 	camera.setViewportSize({1280, 720});
 	frameThenUpload([&]() -> void { sc->onUpdateEditor(makeStep(16), camera); });
-	EXPECT_GE(renderer::RendererVoxel::getStatistics(voxelCache()).cachedMeshCount, 1u);
+	EXPECT_GE(app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache()).cachedMeshCount, 1u);
 }
 
 TEST_F(VoxelRuntimeRenderTest, SynchronousModeMeshesInTheFrame) {
-	const auto previous = renderer::RendererVoxel::getMeshingConfig();
-	renderer::RendererVoxel::setMeshingConfig({.async = false});
+	const auto previous = app::Application::get().getRenderer().getVoxel().getMeshingConfig(voxelCache());
+	app::Application::get().getRenderer().getVoxel().setMeshingConfig(voxelCache(), {.async = false});
 	const auto sc = makeVoxelScene();
 	sc->onStartRuntime();
 	sc->onUpdateRuntime(makeStep(16));
-	const auto stats = renderer::RendererVoxel::getStatistics(voxelCache());
+	const auto stats = app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache());
 	EXPECT_GE(stats.cachedMeshCount, 1u);
 	EXPECT_GE(stats.drawnMeshCount, 1u);
 	EXPECT_EQ(stats.pendingJobCount, 0u);
 	sc->onEndRuntime();
-	renderer::RendererVoxel::setMeshingConfig(previous);
+	app::Application::get().getRenderer().getVoxel().setMeshingConfig(voxelCache(), previous);
 }
 
 TEST_F(VoxelRuntimeRenderTest, ATilesetWithReliefRoughnessAndOpacityMapsStillDraws) {
 	const auto sc = makeVoxelScene();
-	for (const auto [handle, world]: sc->registry.view<scene::component::VoxelWorld>().each()) {
+	for (const auto [handle, world]: sc->view<scene::component::VoxelWorld>().each()) {
 		std::ignore = handle;
 		const auto map = [] -> shared<renderer::gpu::Texture2D> {
 			return renderer::gpu::Texture2D::create(
+					app::Application::get().getRenderer().getDevice(),
 					renderer::gpu::Texture::Specification{.size = {64, 64},
 														  .format = renderer::gpu::ImageFormat::Rgba8});
 		};
@@ -179,6 +181,6 @@ TEST_F(VoxelRuntimeRenderTest, ATilesetWithReliefRoughnessAndOpacityMapsStillDra
 	}
 	sc->onStartRuntime();
 	frameThenUpload([&]() -> void { sc->onUpdateRuntime(makeStep(16)); });
-	EXPECT_GE(renderer::RendererVoxel::getStatistics(voxelCache()).drawnMeshCount, 1u);
+	EXPECT_GE(app::Application::get().getRenderer().getVoxel().getStatistics(voxelCache()).drawnMeshCount, 1u);
 	sc->onEndRuntime();
 }

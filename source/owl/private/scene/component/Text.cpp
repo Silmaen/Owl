@@ -15,24 +15,24 @@
 namespace owl::scene::component {
 
 void Text::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "color" << YAML::Value << color;
-	iOut.getImpl()->emitter << YAML::Key << "kerning" << YAML::Value << kerning;
-	iOut.getImpl()->emitter << YAML::Key << "lineSpacing" << YAML::Value << lineSpacing;
-	iOut.getImpl()->emitter << YAML::Key << "text" << YAML::Value << text;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "color" << core::yaml::Value << color;
+	iOut.getImpl()->emitter << core::yaml::Key << "kerning" << core::yaml::Value << kerning;
+	iOut.getImpl()->emitter << core::yaml::Key << "lineSpacing" << core::yaml::Value << lineSpacing;
+	iOut.getImpl()->emitter << core::yaml::Key << "text" << core::yaml::Value << text;
 	if (outlineWidth > 0.f) {
-		iOut.getImpl()->emitter << YAML::Key << "outlineColor" << YAML::Value << outlineColor;
-		iOut.getImpl()->emitter << YAML::Key << "outlineWidth" << YAML::Value << outlineWidth;
+		iOut.getImpl()->emitter << core::yaml::Key << "outlineColor" << core::yaml::Value << outlineColor;
+		iOut.getImpl()->emitter << core::yaml::Key << "outlineWidth" << core::yaml::Value << outlineWidth;
 	}
 	if (backgroundColor.a() > 0.f) {
-		iOut.getImpl()->emitter << YAML::Key << "backgroundColor" << YAML::Value << backgroundColor;
-		iOut.getImpl()->emitter << YAML::Key << "backgroundPadding" << YAML::Value << backgroundPadding;
+		iOut.getImpl()->emitter << core::yaml::Key << "backgroundColor" << core::yaml::Value << backgroundColor;
+		iOut.getImpl()->emitter << core::yaml::Key << "backgroundPadding" << core::yaml::Value << backgroundPadding;
 	}
 	if (font && !font->isDefault()) {
-		iOut.getImpl()->emitter << YAML::Key << "font" << YAML::Value << font->getName();
+		iOut.getImpl()->emitter << core::yaml::Key << "font" << core::yaml::Value << font->getName();
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void Text::deserialize(const core::Serializer& iNode) {

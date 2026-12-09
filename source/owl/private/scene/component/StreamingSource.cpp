@@ -18,10 +18,10 @@ namespace owl::scene::component {
 
 void StreamingSource::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key() << YAML::BeginMap;
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "radiusScale" << YAML::Value << radiusScale;
-	out << YAML::EndMap;
+	out << core::yaml::Key << key() << core::yaml::BeginMap;
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "radiusScale" << core::yaml::Value << radiusScale;
+	out << core::yaml::EndMap;
 }
 
 void StreamingSource::deserialize(const core::Serializer& iNode) {

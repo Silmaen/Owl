@@ -7,18 +7,16 @@
  */
 
 #include "Project.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <core/Core.h>
+#include <core/YamlEmitter.h>
 #include <data/assets/pack/ExtensionManifest.h>
 #include <data/assets/pack/ExtensionRegistry.h>
 #include <input/Input.h>
 #include <platform/AtomicFile.h>
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 #include <array>
 #include <cctype>
@@ -35,7 +33,7 @@ namespace {
 constexpr std::array<core::MigrationStep, 0> g_projectMigrations{};
 constexpr core::DocumentFormat g_projectFormat{.name = "Project", .migrations = g_projectMigrations};
 
-void readWindowSettings(const YAML::Node& iNode, Project::WindowSettings& oWindow) {
+void readWindowSettings(const core::YamlNode& iNode, Project::WindowSettings& oWindow) {
 	if (iNode["width"])
 		oWindow.width = iNode["width"].as<uint32_t>();
 	if (iNode["height"])
@@ -46,7 +44,7 @@ void readWindowSettings(const YAML::Node& iNode, Project::WindowSettings& oWindo
 		oWindow.resizable = iNode["resizable"].as<bool>();
 }
 
-void readSimulationSettings(const YAML::Node& iNode, scene::SimulationSettings& oSimulation) {
+void readSimulationSettings(const core::YamlNode& iNode, scene::SimulationSettings& oSimulation) {
 	if (iNode["tickRate"])
 		oSimulation.tickRate = iNode["tickRate"].as<float>();
 	if (iNode["maxTicksPerFrame"])
@@ -54,7 +52,7 @@ void readSimulationSettings(const YAML::Node& iNode, scene::SimulationSettings& 
 	oSimulation = oSimulation.clamped();
 }
 
-void readProjectConfig(const YAML::Node& iConfig, Project& oProject) {
+void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 	if (iConfig["name"])
 		oProject.name = iConfig["name"].as<std::string>();
 	if (iConfig["firstScene"])
@@ -84,11 +82,11 @@ void readProjectConfig(const YAML::Node& iConfig, Project& oProject) {
 	if (const auto simulation = iConfig["simulation"]; simulation)
 		readSimulationSettings(simulation, oProject.simulation);
 	if (const auto rules = iConfig["network"]; rules)
-		oProject.network = owl::network::MatchRules::fromYaml(YAML::Dump(rules));
+		oProject.network = owl::network::MatchRules::fromYaml(rules.emit());
 	if (const auto stack = iConfig["RendererStack"]; stack)
-		oProject.rendererStack = renderer::RendererStackConfig::fromYaml(YAML::Dump(stack));
-	if (const auto disabled = iConfig["disabledExtensions"]; disabled && disabled.IsSequence())
-		for (const auto& id: disabled) oProject.disabledExtensions.push_back(id.as<std::string>());
+		oProject.rendererStack = renderer::RendererStackConfig::fromYaml(stack.emit());
+	if (const auto disabled = iConfig["disabledExtensions"]; disabled && disabled.isSequence())
+		for (const auto id: disabled) oProject.disabledExtensions.push_back(id.as<std::string>());
 }
 
 }// namespace
@@ -110,8 +108,8 @@ auto Project::loadFromFile(const std::filesystem::path& iFile) -> bool {
 	}
 	Project loaded = *this;
 	try {
-		if (const YAML::Node data = YAML::Load(text); data["OwlProject"])
-			readProjectConfig(data["OwlProject"], loaded);
+		if (const core::YamlDocument document{text}; document.getRoot()["OwlProject"])
+			readProjectConfig(document.getRoot()["OwlProject"], loaded);
 	} catch (const std::exception& iEx) {
 		OWL_ERROR("Project: Cannot load '{}': {}.", iFile.string(), iEx.what())
 		return false;
@@ -142,7 +140,7 @@ auto Project::getAndroidPackage() const -> std::string {
 auto Project::loadGamepadMappings() const -> bool {
 	if (gamepadMappings.empty())
 		return true;
-	return input::Input::loadGamepadMappings(projectDirectory / gamepadMappings);
+	return appInput().loadGamepadMappings(projectDirectory / gamepadMappings);
 }
 
 auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const std::filesystem::path& iRunnerDir) const
@@ -181,54 +179,56 @@ auto Project::getEnabledExtensions() const -> std::vector<std::filesystem::path>
 }
 
 auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << std::string{core::g_FormatVersionKey} << YAML::Value << g_projectFormat.currentVersion();
-	out << YAML::Key << "OwlProject" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "name" << YAML::Value << name;
-	out << YAML::Key << "firstScene" << YAML::Value << firstScene;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << std::string{core::g_FormatVersionKey} << core::yaml::Value
+		<< g_projectFormat.currentVersion();
+	out << core::yaml::Key << "OwlProject" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "name" << core::yaml::Value << name;
+	out << core::yaml::Key << "firstScene" << core::yaml::Value << firstScene;
 	if (!defaultHud.empty())
-		out << YAML::Key << "DefaultHud" << YAML::Value << defaultHud;
+		out << core::yaml::Key << "DefaultHud" << core::yaml::Value << defaultHud;
 	if (!defaultHudTheme.empty())
-		out << YAML::Key << "DefaultHudTheme" << YAML::Value << defaultHudTheme;
+		out << core::yaml::Key << "DefaultHudTheme" << core::yaml::Value << defaultHudTheme;
 	if (!modScreen.empty())
-		out << YAML::Key << "ModScreen" << YAML::Value << modScreen;
+		out << core::yaml::Key << "ModScreen" << core::yaml::Value << modScreen;
 	if (!version.empty())
-		out << YAML::Key << "version" << YAML::Value << version;
+		out << core::yaml::Key << "version" << core::yaml::Value << version;
 	if (!author.empty())
-		out << YAML::Key << "author" << YAML::Value << author;
+		out << core::yaml::Key << "author" << core::yaml::Value << author;
 	if (!androidPackage.empty())
-		out << YAML::Key << "androidPackage" << YAML::Value << androidPackage;
+		out << core::yaml::Key << "androidPackage" << core::yaml::Value << androidPackage;
 	if (!description.empty())
-		out << YAML::Key << "description" << YAML::Value << description;
+		out << core::yaml::Key << "description" << core::yaml::Value << description;
 	if (!icon.empty())
-		out << YAML::Key << "icon" << YAML::Value << icon;
+		out << core::yaml::Key << "icon" << core::yaml::Value << icon;
 	if (!gamepadMappings.empty())
-		out << YAML::Key << "gamepadMappings" << YAML::Value << gamepadMappings;
-	out << YAML::Key << "window" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "width" << YAML::Value << window.width;
-	out << YAML::Key << "height" << YAML::Value << window.height;
-	out << YAML::Key << "fullscreen" << YAML::Value << window.fullscreen;
-	out << YAML::Key << "resizable" << YAML::Value << window.resizable;
-	out << YAML::EndMap;// window
+		out << core::yaml::Key << "gamepadMappings" << core::yaml::Value << gamepadMappings;
+	out << core::yaml::Key << "window" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "width" << core::yaml::Value << window.width;
+	out << core::yaml::Key << "height" << core::yaml::Value << window.height;
+	out << core::yaml::Key << "fullscreen" << core::yaml::Value << window.fullscreen;
+	out << core::yaml::Key << "resizable" << core::yaml::Value << window.resizable;
+	out << core::yaml::EndMap;// window
 	if (imGui)
-		out << YAML::Key << "imGui" << YAML::Value << true;
+		out << core::yaml::Key << "imGui" << core::yaml::Value << true;
 	if (simulation != scene::SimulationSettings{}) {
-		out << YAML::Key << "simulation" << YAML::Value << YAML::BeginMap;
-		out << YAML::Key << "tickRate" << YAML::Value << simulation.tickRate;
-		out << YAML::Key << "maxTicksPerFrame" << YAML::Value << simulation.maxTicksPerFrame;
-		out << YAML::EndMap;// simulation
+		out << core::yaml::Key << "simulation" << core::yaml::Value << core::yaml::BeginMap;
+		out << core::yaml::Key << "tickRate" << core::yaml::Value << simulation.tickRate;
+		out << core::yaml::Key << "maxTicksPerFrame" << core::yaml::Value << simulation.maxTicksPerFrame;
+		out << core::yaml::EndMap;// simulation
 	}
 	if (network != owl::network::MatchRules{})
-		out << YAML::Key << "network" << YAML::Value << YAML::Load(network.toYaml());
+		out << core::yaml::Key << "network" << core::yaml::Value << core::YamlDocument{network.toYaml()}.getRoot();
 	if (!rendererStack.isEmpty())
-		out << YAML::Key << "RendererStack" << YAML::Value << YAML::Load(rendererStack.toYaml());
+		out << core::yaml::Key << "RendererStack" << core::yaml::Value
+			<< core::YamlDocument{rendererStack.toYaml()}.getRoot();
 	if (!disabledExtensions.empty())
-		out << YAML::Key << "disabledExtensions" << YAML::Value << YAML::Flow << disabledExtensions;
-	out << YAML::EndMap;// OwlProject
-	out << YAML::EndMap;
+		out << core::yaml::Key << "disabledExtensions" << core::yaml::Value << core::yaml::Flow << disabledExtensions;
+	out << core::yaml::EndMap;// OwlProject
+	out << core::yaml::EndMap;
 
-	if (const auto written = platform::writeFileAtomic(iFile, out.c_str()); !written) {
+	if (const auto written = platform::writeFileAtomic(iFile, out.str()); !written) {
 		OWL_ERROR("Project: Cannot save '{}': {}.", iFile.string(), describe(written.error()))
 		return false;
 	}

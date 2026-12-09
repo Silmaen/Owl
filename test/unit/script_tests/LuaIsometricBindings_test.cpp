@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <renderer/RendererIsometric.h>
 #include <scene/Entity.h>
@@ -35,6 +36,7 @@ protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
 		m_scene = mkShared<scene::Scene>();
+		m_scene->setEngineContext(&m_context);
 		auto camera = m_scene->createEntity("Camera");
 		camera.getComponent<scene::component::Transform>().transform.translation() = {4.f, 4.f, 5.f};
 		camera.addComponent<scene::component::Camera>().primary = true;
@@ -70,6 +72,7 @@ protected:
 		return camera.worldToViewport(iPoint);
 	}
 
+	app::EngineContext m_context;
 	shared<scene::Scene> m_scene;
 	scene::Entity m_map;
 	shared<scene::TilemapAsset> m_asset;

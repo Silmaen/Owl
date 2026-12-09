@@ -17,21 +17,22 @@ namespace owl::scene::component {
 
 void UiToolCursor::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
 	if (texture)
-		emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
-	emitter << YAML::Key << "tint" << YAML::Value << tint;
+		emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
+	emitter << core::yaml::Key << "tint" << core::yaml::Value << tint;
 	emitVec2(emitter, "size", size);
 	emitVec2(emitter, "hotspot", hotspot);
-	emitter << YAML::Key << "active" << YAML::Value << active;
-	emitter << YAML::EndMap;
+	emitter << core::yaml::Key << "active" << core::yaml::Value << active;
+	emitter << core::yaml::EndMap;
 }
 
 void UiToolCursor::deserialize(const core::Serializer& iNode) {
 	const auto& node = iNode.getImpl()->node;
 	if (node["texture"])
-		texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(node["texture"].as<std::string>());
+		texture =
+				renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode, node["texture"].as<std::string>());
 	if (node["tint"])
 		tint = node["tint"].as<math::vec4>();
 	readVec2(node, "size", size);

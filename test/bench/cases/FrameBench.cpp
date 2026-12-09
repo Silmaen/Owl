@@ -10,6 +10,7 @@
 
 #include <physics/PhysicCommand.h>
 #include <renderer/CameraEditor.h>
+#include <renderer/Renderer.h>
 #include <renderer/Renderer2D.h>
 #include <scene/Entity.h>
 #include <scene/component/components.h>
@@ -44,7 +45,7 @@ void runEditorFrames(Runner& ioRunner) {
 		scn->onViewportResize({1280, 720});
 		const auto step = makeStep();
 		ioRunner.measure(name, count, [&]() -> void { scn->onUpdateEditor(step, camera); });
-		ioRunner.metric(name + "_quads", renderer::Renderer2D::getStats().quadCount, "quads (last frame)");
+		ioRunner.metric(name + "_quads", engineRenderer().get2D().getStats().quadCount, "quads (last frame)");
 	}
 }
 

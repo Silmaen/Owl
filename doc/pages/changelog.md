@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The frame passes of a scene (shadows, probes, environment, occlusion, world layers, pixel art, depth effects, post-process, outline, overlays) move to the private `scene::render::SceneRenderer`: `Scene.cpp` drops from 5 000 to about 1 500 lines, `Scene.h` from 3 200 to about 2 800, with the same images and scenario results.
+- `Scene::Status` is `Editing`, `Playing` or `Ended`: `Scene::endPlay(PlayOutcome)` ends a session with an outcome the game or the runner interprets (`getPlayOutcome`), the `Victory` and `Death` triggers end it with `victory` and `death` and the scene files are unchanged.
+- The `entt::registry` of a scene is private: `Scene::view<...>()`, `Scene::isValid()` and `Entity` reach the entities from the editor and the games, the engine internals through the private `scene::RegistryAccess`.
+- `core/Core.h` and `core/Assert.h` no longer include the logger (79 500 to 55 700 preprocessed lines): an assertion reports through `core::reportAssertion`, and `Scene.h` drops the shadow, probe, render-graph and lens-flare headers.
+- The Lua bindings, the component inspector, the viewport and the editor layer are split into one source file per theme, with no behaviour change.
 - The Owl Nest packages no longer ship `samples/`: the samples are downloaded from the online catalog, and a source-tree Owl Nest still lists them on the File screen.
 - Compiler warnings stop the build in CI only: `OWL_WARNINGS_AS_ERRORS` is ON when the `CI` environment variable is set, OFF in a local build, `-Weverything` kept everywhere.
 - The `chrome` profiler no longer flushes its file at every scope, only at the end of the session.
@@ -32,9 +37,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Build tools of the Conan profiles: CMake 4.5.1, pkgconf 3.0.7, Meson 1.12.1.
 - TinyGLTF 3.1.0 and its C API: `MeshLoader` reads the glTF images and external buffers itself (pack reader or disk), the parser bounds-checks every index and byte range.
 - Python tools: Conan 2.35, ruff 0.17, mypy 2.4.1, gcovr 8.9, pytest 9.2, Pillow 13, Rich 15 and their dependencies.
+- One YAML library: rapidyaml reads and writes every document, through the public `core::YamlNode`, `core::YamlRef` (in-place edits, the format migrations) and `core::YamlEmitter` (writes straight into a tree), so the undo snapshot, the save and the prefab merge no longer pay the yaml-cpp writer.
+- A save writes the scene and the HUD state straight into the save document, and a migrated scene or prefab is converted in its parsed tree, without writing text and parsing it again.
+- `computeWorldHash` hashes the binary values of the components through their serializers instead of their YAML text: the reference hashes of the replays and of the golden test change once.
+- Pack format 2: every `.owlpack` entry carries the XXH3-64 of its stored bytes, and `PackReader::readEntry` refuses a corrupted entry instead of reading it as valid; a pack of format 1 is packed again.
+- A prefab file takes the next `Version` when a save changes its entities, so `PrefabLink::syncedVersion` tells an outdated instance (`PrefabSerializer::isOutdated`, *Update from Prefab (changed)* in the hierarchy).
+- An `EntityLink` whose target was deleted stays unbound instead of moving to the first entity of the same name; only a link without UUID (old files, scripts) binds by name, and the inspector picks the target entity.
+- One asynchronous level load, `scene::LevelLoader`: the runner and the editor's `SceneDocument` both read and parse a teleport's level on a worker, the editor no longer stalls a frame on it.
+- The component traits (`scene::component::ComponentTraits`) and one list, `EngineComponents`, declare every engine component: the registry, the copy, the serialization and the optional components read it, in place of four hand-kept lists.
+- A reference to another entity is declared by its component (`entityRefs()`) and remapped by `ComponentRegistry` (`remapEntityRefs`): a duplicated subtree or a prefab instance points at its own copies.
+- `data::assets::AssetCache<T, Loader>` is the one cache of the sequence, data table, dialogue, behaviour tree and HUD theme libraries.
+- The render passes (`RenderPass`) and the ImGui renderer backend (`ImGuiBackend`) are private: `UiLayer` no longer sees the graphics API.
+- The voxel meshing configuration (`RendererVoxel::setMeshingConfig`) belongs to each voxel mesh cache instead of a global.
+- The renderer, the input and the sound system are instances owned by `app::EngineContext` and passed explicitly: the GPU factories take the `gpu::RenderDevice` first, the layer hooks (`onBeginFrame`, `onRender`, `onEndFrame`) and `RenderStack` take the `Renderer`, the camera controllers take the `Input`.
 
 ### Removed
 
+- `RenderCommand` (now `gpu::RenderDevice`), `SoundCommand` (merged into `sound::SoundSystem`) and the static `Renderer`, `Renderer2D`, `Renderer3D`, `Input` and `SoundSystem` APIs: the only process-wide value left is `gpu::getProcessApi()`.
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - The repository audit (`doc/audit/`, `AUDIT.md`): its open findings are the technical-debt page and the first lines of the v1.0.0 roadmap, its bench protocol is in `test/bench/README.md`.
 
 ### Fixed
@@ -187,6 +208,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - tinyobjloader and its local recipe.
 - CI: the `ready-watch` schedule and its `ReadyPipelines` action: its pipelines on `main` hid the status of the real ones; a draft marked ready is started with *Run pipeline*.
 
@@ -396,6 +419,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Box2D and the `OWL_PHYSICS_AVX2` option.
 
 ### Fixed
@@ -683,6 +708,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - The top-level `borderColor` / `borderWidth` keys of a `UiPanel`, which drew nothing: the border is `Box: borderWidth`.
 - CI: Windows GCC configuration, the `package-linux` and `package-linux-cross-arm64` presets (`cmake/CMakePresetsPackage.json`), the `release_preset` mechanism and the Windows-only coverage step.
 - Owl Nest: the Scene Flow view; the sample games chain their scenes from Lua, which it did not show.
@@ -793,6 +820,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - The emulated arm64 TeamCity build (*Clang (emulated)*, weekly) and its `linux-emulated` preset: the cross compiled arm64 build covers arm64.
 - `OWL_HELP_FETCH_BADGES` option: the help shows no remote badge.
 
@@ -879,6 +908,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Unused engine fonts, engine sample content (`engine_assets/{scenes,templates,textures,animations,tilesets}`) and
   unused Engine Demo assets and scenes.
 - `UiPanel::layout`, `spacing` and `padding` (a `UiLayout` arranges children).
@@ -964,6 +995,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Theme presets Dark, Dark Blue, Nord and Solarized, and the editor `theme.yml`.
 - DepManager (`depmanager.yml`, `cmake/Depmanager.cmake`, `ConfigureRemote`), the unused `tinyxml2`, `zeus` and
   `debugbreak` dependencies and the LeakSanitizer preset.
@@ -1010,6 +1043,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- yaml-cpp and its local Conan recipe.
+- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Chunk Inspector panel.
 
 ### Fixed

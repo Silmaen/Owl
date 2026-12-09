@@ -36,15 +36,18 @@ auto Canvas::getScale(const math::vec2& iScreenSize) const -> float {
 }
 
 void Canvas::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
-	iOut.getImpl()->emitter << YAML::Key << "space" << YAML::Value << std::string(magic_enum::enum_name(space));
-	iOut.getImpl()->emitter << YAML::Key << "sortOrder" << YAML::Value << sortOrder;
-	iOut.getImpl()->emitter << YAML::Key << "referenceResolution" << YAML::Value << YAML::Flow << YAML::BeginSeq
-							<< referenceResolution.x() << referenceResolution.y() << YAML::EndSeq;
-	iOut.getImpl()->emitter << YAML::Key << "scaleMode" << YAML::Value << std::string(magic_enum::enum_name(scaleMode));
-	iOut.getImpl()->emitter << YAML::Key << "wrapFocus" << YAML::Value << wrapFocus;
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << "space" << core::yaml::Value
+							<< std::string(magic_enum::enum_name(space));
+	iOut.getImpl()->emitter << core::yaml::Key << "sortOrder" << core::yaml::Value << sortOrder;
+	iOut.getImpl()->emitter << core::yaml::Key << "referenceResolution" << core::yaml::Value << core::yaml::Flow
+							<< core::yaml::BeginSeq << referenceResolution.x() << referenceResolution.y()
+							<< core::yaml::EndSeq;
+	iOut.getImpl()->emitter << core::yaml::Key << "scaleMode" << core::yaml::Value
+							<< std::string(magic_enum::enum_name(scaleMode));
+	iOut.getImpl()->emitter << core::yaml::Key << "wrapFocus" << core::yaml::Value << wrapFocus;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void Canvas::deserialize(const core::Serializer& iNode) {

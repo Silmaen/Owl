@@ -9,6 +9,7 @@
 #include "VoxelPalette.h"
 
 #include "../DockLayout.h"
+#include "core/Log.h"
 
 #include <gui/IconFont.h>
 #include <gui/UiLayer.h>
@@ -41,7 +42,7 @@ namespace {
 auto findVoxelWorld(const shared<scene::Scene>& iScene) -> scene::component::VoxelWorld* {
 	if (!iScene)
 		return nullptr;
-	const auto view = iScene->registry.view<scene::component::VoxelWorld>();
+	const auto view = iScene->view<scene::component::VoxelWorld>();
 	if (view.begin() == view.end())
 		return nullptr;
 	return &view.get<scene::component::VoxelWorld>(*view.begin());

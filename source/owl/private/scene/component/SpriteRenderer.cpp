@@ -14,31 +14,33 @@
 namespace owl::scene::component {
 
 void SpriteRenderer::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// SpriteRenderer
-	iOut.getImpl()->emitter << YAML::Key << "color" << YAML::Value << color;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// SpriteRenderer
+	iOut.getImpl()->emitter << core::yaml::Key << "color" << core::yaml::Value << color;
 	if (texture) {
 		if (std::abs(tilingFactor.x() - tilingFactor.y()) < 1e-6f)
-			iOut.getImpl()->emitter << YAML::Key << "tilingFactor" << YAML::Value << tilingFactor.x();
+			iOut.getImpl()->emitter << core::yaml::Key << "tilingFactor" << core::yaml::Value << tilingFactor.x();
 		else {
-			iOut.getImpl()->emitter << YAML::Key << "tilingFactor" << YAML::Value << YAML::Flow << YAML::BeginSeq
-									<< tilingFactor.x() << tilingFactor.y() << YAML::EndSeq;
+			iOut.getImpl()->emitter << core::yaml::Key << "tilingFactor" << core::yaml::Value << core::yaml::Flow
+									<< core::yaml::BeginSeq << tilingFactor.x() << tilingFactor.y()
+									<< core::yaml::EndSeq;
 		}
-		iOut.getImpl()->emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
+		iOut.getImpl()->emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
 	}
 	if (normalMap)
-		iOut.getImpl()->emitter << YAML::Key << "normalMap" << YAML::Value << normalMap->getSerializeString();
+		iOut.getImpl()->emitter << core::yaml::Key << "normalMap" << core::yaml::Value
+								<< normalMap->getSerializeString();
 	if (castShadows)
-		iOut.getImpl()->emitter << YAML::Key << "castShadows" << YAML::Value << castShadows;
+		iOut.getImpl()->emitter << core::yaml::Key << "castShadows" << core::yaml::Value << castShadows;
 	if (!lit)
-		iOut.getImpl()->emitter << YAML::Key << "lit" << YAML::Value << lit;
+		iOut.getImpl()->emitter << core::yaml::Key << "lit" << core::yaml::Value << lit;
 	if (raycastSize.x() > 0.f || raycastSize.y() > 0.f) {
-		iOut.getImpl()->emitter << YAML::Key << "raycastSize" << YAML::Value << YAML::Flow << YAML::BeginSeq
-								<< raycastSize.x() << raycastSize.y() << YAML::EndSeq;
+		iOut.getImpl()->emitter << core::yaml::Key << "raycastSize" << core::yaml::Value << core::yaml::Flow
+								<< core::yaml::BeginSeq << raycastSize.x() << raycastSize.y() << core::yaml::EndSeq;
 	}
 	if (raycastZOffset != 0.f)
-		iOut.getImpl()->emitter << YAML::Key << "raycastZOffset" << YAML::Value << raycastZOffset;
-	iOut.getImpl()->emitter << YAML::EndMap;// SpriteRenderer
+		iOut.getImpl()->emitter << core::yaml::Key << "raycastZOffset" << core::yaml::Value << raycastZOffset;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// SpriteRenderer
 }
 
 void SpriteRenderer::deserialize(const core::Serializer& iNode) {
@@ -52,10 +54,10 @@ void SpriteRenderer::deserialize(const core::Serializer& iNode) {
 	}
 	if (iNode.getImpl()->node["texture"])
 		texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(
-				iNode.getImpl()->node["texture"].as<std::string>());
+				iNode, iNode.getImpl()->node["texture"].as<std::string>());
 	if (iNode.getImpl()->node["normalMap"])
 		normalMap = renderer::gpu::Texture2D::createFromSerializedForDeserialize(
-				iNode.getImpl()->node["normalMap"].as<std::string>());
+				iNode, iNode.getImpl()->node["normalMap"].as<std::string>());
 	if (iNode.getImpl()->node["castShadows"])
 		castShadows = iNode.getImpl()->node["castShadows"].as<bool>();
 	if (iNode.getImpl()->node["lit"])

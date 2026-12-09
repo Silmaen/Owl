@@ -19,18 +19,18 @@ namespace owl::scene::component {
 
 void ProceduralSky::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// ProceduralSky
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "sunDirection" << YAML::Value << sunDirection;
-	out << YAML::Key << "turbidity" << YAML::Value << turbidity;
-	out << YAML::Key << "groundColor" << YAML::Value << groundColor;
-	out << YAML::Key << "nightColor" << YAML::Value << nightColor;
-	out << YAML::Key << "nightBrightness" << YAML::Value << nightBrightness;
-	out << YAML::Key << "stars" << YAML::Value << stars;
-	out << YAML::Key << "discSize" << YAML::Value << discSize;
-	out << YAML::Key << "resolution" << YAML::Value << resolution;
-	out << YAML::EndMap;// ProceduralSky
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// ProceduralSky
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "sunDirection" << core::yaml::Value << sunDirection;
+	out << core::yaml::Key << "turbidity" << core::yaml::Value << turbidity;
+	out << core::yaml::Key << "groundColor" << core::yaml::Value << groundColor;
+	out << core::yaml::Key << "nightColor" << core::yaml::Value << nightColor;
+	out << core::yaml::Key << "nightBrightness" << core::yaml::Value << nightBrightness;
+	out << core::yaml::Key << "stars" << core::yaml::Value << stars;
+	out << core::yaml::Key << "discSize" << core::yaml::Value << discSize;
+	out << core::yaml::Key << "resolution" << core::yaml::Value << resolution;
+	out << core::yaml::EndMap;// ProceduralSky
 }
 
 void ProceduralSky::deserialize(const core::Serializer& iNode) {

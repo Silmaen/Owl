@@ -16,6 +16,8 @@
 #include <span>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -43,11 +45,12 @@ class OWL_API LensFlare final {
 public:
 	/**
 	 * @brief
-	 *  Default constructor (deleted: static class).
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
 	 */
-	LensFlare() = delete;
+	explicit LensFlare(Renderer& ioRenderer);
 
-	~LensFlare() = default;
+	~LensFlare();
 
 	/**
 	 * @brief
@@ -86,13 +89,13 @@ public:
 	 * @brief
 	 *  Create the draws and the uniform block.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the draws and the uniform block.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
@@ -106,11 +109,10 @@ public:
 	 * @param[in] iFrameSize Size of the frame in pixels.
 	 * @return The colour with the flares, invalid when nothing flares (keep `iColor`).
 	 */
-	[[nodiscard]] static auto recordLensFlares(RenderGraph& ioGraph, RenderGraph::Resource iColor,
-											   RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
-											   const math::mat4& iViewProjection,
-											   std::span<const LensFlareSource> iSources,
-											   const math::vec2ui& iFrameSize) -> RenderGraph::Resource;
+	[[nodiscard]] auto recordLensFlares(RenderGraph& ioGraph, RenderGraph::Resource iColor,
+										RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
+										const math::mat4& iViewProjection, std::span<const LensFlareSource> iSources,
+										const math::vec2ui& iFrameSize) -> RenderGraph::Resource;
 
 	/**
 	 * @brief
@@ -131,8 +133,15 @@ public:
 	 * @param[in] iStrength The flare strength of the light.
 	 * @return The brightness.
 	 */
-	[[nodiscard]] static auto brightnessOf(float iIntensity, float iDistance, float iExposure, float iStrength)
-			-> float;
+	[[nodiscard]] auto brightnessOf(float iIntensity, float iDistance, float iExposure, float iStrength) -> float;
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

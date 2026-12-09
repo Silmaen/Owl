@@ -18,14 +18,14 @@ namespace owl::scene::component {
 
 void SimulationLod::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// SimulationLod
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "hysteresis" << YAML::Value << hysteresis;
-	out << YAML::Key << "coarseInterval" << YAML::Value << coarseInterval;
-	out << YAML::Key << "model" << YAML::Value << std::string(magic_enum::enum_name(model));
-	out << YAML::EndMap;// SimulationLod
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// SimulationLod
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "hysteresis" << core::yaml::Value << hysteresis;
+	out << core::yaml::Key << "coarseInterval" << core::yaml::Value << coarseInterval;
+	out << core::yaml::Key << "model" << core::yaml::Value << std::string(magic_enum::enum_name(model));
+	out << core::yaml::EndMap;// SimulationLod
 }
 
 void SimulationLod::deserialize(const core::Serializer& iNode) {

@@ -21,6 +21,8 @@
 #include <span>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -55,6 +57,23 @@ class OWL_API RendererMesh final {
 public:
 	/**
 	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit RendererMesh(Renderer& ioRenderer);
+
+	~RendererMesh();
+
+	RendererMesh(const RendererMesh&) = delete;
+
+	RendererMesh(RendererMesh&&) = delete;
+
+	auto operator=(const RendererMesh&) -> RendererMesh& = delete;
+
+	auto operator=(RendererMesh&&) -> RendererMesh& = delete;
+
+	/**
+	 * @brief
 	 *  Draw counters of the last `beginScene` / `endScene` pass, for diagnostics and headless tests.
 	 */
 	struct Statistics {
@@ -80,13 +99,13 @@ public:
 	 * @brief
 	 *  Create the culling pass of the opaque meshes (after `Renderer3D::init`).
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the GPU resources of the layer (before `Renderer3D::shutdown`).
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
@@ -94,14 +113,14 @@ public:
 	 * @param[in] iCamera The camera of the frame.
 	 * @param[in] iConfig The lighting of the layer.
 	 */
-	static void beginScene(const Camera& iCamera, const MeshLayerConfig& iConfig);
+	void beginScene(const Camera& iCamera, const MeshLayerConfig& iConfig);
 
 	/**
 	 * @brief
 	 *  Draw the opaque meshes queued since `beginScene`, one culled instanced draw per mesh, material and texture, then
 	 *  the blended ones back-to-front, and end the frame.
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
@@ -113,8 +132,8 @@ public:
 	 * @param[in] iParams Tint and entity id of the draw.
 	 * @param[in] iTransparent True to draw with alpha blending, after the opaque meshes.
 	 */
-	static void drawMesh(MeshResource& ioMesh, const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
-						 const MeshDrawParams& iParams, bool iTransparent);
+	void drawMesh(MeshResource& ioMesh, const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
+				  const MeshDrawParams& iParams, bool iTransparent);
 
 	/**
 	 * @brief
@@ -124,8 +143,7 @@ public:
 	 * @param[in] iModel The model (object-to-world) matrix.
 	 * @param[in] iParams Tint, entity id and material of the draw (the material must live until `endScene`).
 	 */
-	static void drawSubmesh(MeshResource& ioMesh, size_t iSubmesh, const math::mat4& iModel,
-							const MeshDrawParams& iParams);
+	void drawSubmesh(MeshResource& ioMesh, size_t iSubmesh, const math::mat4& iModel, const MeshDrawParams& iParams);
 
 	/**
 	 * @brief
@@ -136,8 +154,8 @@ public:
 	 * @param[in] iModel The model (object-to-world) matrix.
 	 * @param[in] iParams Tint, entity id and material of the draw (the material must live until `endScene`).
 	 */
-	static void drawSubmesh(MeshResource& ioMesh, size_t iSubmesh, size_t iLod, const math::mat4& iModel,
-							const MeshDrawParams& iParams);
+	void drawSubmesh(MeshResource& ioMesh, size_t iSubmesh, size_t iLod, const math::mat4& iModel,
+					 const MeshDrawParams& iParams);
 
 	/**
 	 * @brief
@@ -145,7 +163,7 @@ public:
 	 * @param[in] iMatrices The skin matrices (`data::animation::Skeleton::computeSkinMatrices`).
 	 * @return The first matrix of the palette, given to `drawSkinnedSubmesh`.
 	 */
-	[[nodiscard]] static auto pushSkin(std::span<const math::mat4> iMatrices) -> uint32_t;
+	[[nodiscard]] auto pushSkin(std::span<const math::mat4> iMatrices) -> uint32_t;
 
 	/**
 	 * @brief
@@ -157,8 +175,8 @@ public:
 	 * @param[in] iFirstMatrix First matrix of the palette (`pushSkin`).
 	 * @param[in] iParams Tint, entity id and material of the draw (the material must live until `endScene`).
 	 */
-	static void drawSkinnedSubmesh(MeshResource& ioMesh, size_t iSubmesh, size_t iLod, const math::mat4& iModel,
-								   uint32_t iFirstMatrix, const MeshDrawParams& iParams);
+	void drawSkinnedSubmesh(MeshResource& ioMesh, size_t iSubmesh, size_t iLod, const math::mat4& iModel,
+							uint32_t iFirstMatrix, const MeshDrawParams& iParams);
 
 	/**
 	 * @brief
@@ -167,21 +185,29 @@ public:
 	 * @param[in] iSize Size of the depth, in texels.
 	 * @param[in] iViewProjection View-projection the occluders were drawn with.
 	 */
-	static void buildOcclusion(const shared<gpu::Texture2D>& iDepth, const math::vec2ui& iSize,
-							   const math::mat4& iViewProjection);
+	void buildOcclusion(const shared<gpu::Texture2D>& iDepth, const math::vec2ui& iSize,
+						const math::mat4& iViewProjection);
 
 	/**
 	 * @brief
 	 *  Forget the occlusion pyramid (at the start of a frame).
 	 */
-	static void clearOcclusion();
+	void clearOcclusion();
 
 	/**
 	 * @brief
 	 *  Get the counters of the last pass.
 	 * @return The counters.
 	 */
-	[[nodiscard]] static auto getStatistics() -> Statistics;
+	[[nodiscard]] auto getStatistics() -> Statistics;
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

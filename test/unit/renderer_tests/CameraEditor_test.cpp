@@ -78,46 +78,44 @@ TEST(CameraEditor, Events) {
 TEST(CameraEditor, Frames) {
 	owl::core::Timestep ts;
 	CameraEditor cam(45, 1.5f, 0.1f, 15);
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	ts.update();
-	cam.onUpdate(ts);
+	cam.onUpdate(ts, input);
 	// Alt + left-drag rotates the camera in place: yaw changes, but the alt scheme never zooms.
-	owl::input::Input::injectKey(owl::input::key::LeftAlt);
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-	owl::input::Input::injectMousePos({0.f, 0.f});
+	input.injectKey(owl::input::key::LeftAlt);
+	input.injectMouseButton(owl::input::mouse::ButtonLeft);
+	input.injectMousePos({0.f, 0.f});
 	ts.update();
-	cam.onUpdate(ts);// anchor the drag origin
-	owl::input::Input::injectMousePos({10.f, 0.f});
+	cam.onUpdate(ts, input);// anchor the drag origin
+	input.injectMousePos({10.f, 0.f});
 	ts.update();
-	cam.onUpdate(ts);// drag right
+	cam.onUpdate(ts, input);// drag right
 	EXPECT_NE(cam.getYaw(), 0.f);
 	EXPECT_NEAR(cam.getDistance(), 10.f, 0.001f);
 	// A wheel scroll is what changes the distance.
 	owl::event::MouseScrolledEvent scrE(0.f, 4.f);
 	cam.onEvent(scrE);
 	EXPECT_LT(cam.getDistance(), 10.f);
-
-	owl::input::Input::invalidate();
 }
 
 TEST(CameraEditor, OrthographicFacesThePlaneAndKeepsItsFraming) {
 	CameraEditor cam(45, 1.5f, 0.1f, 100);
 	EXPECT_EQ(cam.getProjectionMode(), CameraEditor::Projection::Perspective);
 	EXPECT_NEAR(cam.getProjection()(3, 3), 0.f, 1e-6f);
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	owl::core::Timestep ts;
 	cam.setProjection(CameraEditor::Projection::Orthographic);
 	EXPECT_EQ(cam.getProjectionMode(), CameraEditor::Projection::Orthographic);
 	EXPECT_NEAR(cam.getProjection()(3, 3), 1.f, 1e-6f);
 	// An orbit drag does not rotate an orthographic view.
-	owl::input::Input::injectKey(owl::input::key::LeftControl);
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-	owl::input::Input::injectMousePos({0.f, 0.f});
+	input.injectKey(owl::input::key::LeftControl);
+	input.injectMouseButton(owl::input::mouse::ButtonLeft);
+	input.injectMousePos({0.f, 0.f});
 	ts.update();
-	cam.onUpdate(ts);
-	owl::input::Input::injectMousePos({40.f, 20.f});
+	cam.onUpdate(ts, input);
+	input.injectMousePos({40.f, 20.f});
 	ts.update();
-	cam.onUpdate(ts);
+	cam.onUpdate(ts, input);
 	EXPECT_FLOAT_EQ(cam.getYaw(), 0.f);
 	EXPECT_FLOAT_EQ(cam.getPitch(), 0.f);
 	// Zooming narrows the visible height.
@@ -125,7 +123,6 @@ TEST(CameraEditor, OrthographicFacesThePlaneAndKeepsItsFraming) {
 	owl::event::MouseScrolledEvent scroll(0.f, 4.f);
 	cam.onEvent(scroll);
 	EXPECT_GT(std::abs(cam.getProjection()(1, 1)), std::abs(before));
-	owl::input::Input::invalidate();
 }
 
 TEST(CameraEditor, FrameCentresAndFitsTheSphere) {
@@ -199,21 +196,21 @@ TEST(CameraEditor, LookFromPlacesTheEyeAndTheFacing) {
 }
 
 TEST(CameraEditor, NavigationScalesAndFiltersTheDrags) {
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	owl::core::Timestep ts;
-	const auto orbit = [&ts](CameraEditor& ioCam, const float iDx, const float iDy) -> void {
-		owl::input::Input::injectKey(owl::input::key::LeftControl);
-		owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-		owl::input::Input::injectMousePos({0.f, 0.f});
+	const auto orbit = [&ts, &input](CameraEditor& ioCam, const float iDx, const float iDy) -> void {
+		input.injectKey(owl::input::key::LeftControl);
+		input.injectMouseButton(owl::input::mouse::ButtonLeft);
+		input.injectMousePos({0.f, 0.f});
 		ts.update();
-		ioCam.onUpdate(ts);
-		owl::input::Input::injectMousePos({iDx, iDy});
+		ioCam.onUpdate(ts, input);
+		input.injectMousePos({iDx, iDy});
 		ts.update();
-		ioCam.onUpdate(ts);
+		ioCam.onUpdate(ts, input);
 		// The injections toggle: release the key and the button for the next drag.
-		owl::input::Input::injectKey(owl::input::key::LeftControl);
-		owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-		owl::input::Input::injectMousePos({0.f, 0.f});
+		input.injectKey(owl::input::key::LeftControl);
+		input.injectMouseButton(owl::input::mouse::ButtonLeft);
+		input.injectMousePos({0.f, 0.f});
 	};
 	CameraEditor reference(45, 1.5f, 0.1f, 100);
 	orbit(reference, 10.f, 10.f);
@@ -242,23 +239,22 @@ TEST(CameraEditor, NavigationScalesAndFiltersTheDrags) {
 	wheel.onEvent(scroll);
 	plain.onEvent(scroll);
 	EXPECT_NEAR(10.f - wheel.getDistance(), 0.5f * (10.f - plain.getDistance()), 1e-4f);
-	owl::input::Input::invalidate();
 }
 
 TEST(CameraEditor, DragsWithoutModifierLookAndPan) {
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	owl::core::Timestep ts;
-	const auto drag = [&ts](CameraEditor& ioCam, const owl::input::MouseCode iButton) -> void {
-		owl::input::Input::injectMouseButton(iButton);
-		owl::input::Input::injectMousePos({0.f, 0.f});
+	const auto drag = [&ts, &input](CameraEditor& ioCam, const owl::input::MouseCode iButton) -> void {
+		input.injectMouseButton(iButton);
+		input.injectMousePos({0.f, 0.f});
 		ts.update();
-		ioCam.onUpdate(ts);
-		owl::input::Input::injectMousePos({12.f, 6.f});
+		ioCam.onUpdate(ts, input);
+		input.injectMousePos({12.f, 6.f});
 		ts.update();
-		ioCam.onUpdate(ts);
+		ioCam.onUpdate(ts, input);
 		// The injection toggles: release the button for the next drag.
-		owl::input::Input::injectMouseButton(iButton);
-		owl::input::Input::injectMousePos({0.f, 0.f});
+		input.injectMouseButton(iButton);
+		input.injectMousePos({0.f, 0.f});
 	};
 	CameraEditor look(45, 1.5f, 0.1f, 100);
 	drag(look, owl::input::mouse::ButtonRight);
@@ -281,46 +277,44 @@ TEST(CameraEditor, DragsWithoutModifierLookAndPan) {
 			{.rotate = 1.f, .pan = 1.f, .zoom = 1.f, .invertY = false, .deadZone = 0.f, .mouseLook = false});
 	drag(brush, owl::input::mouse::ButtonRight);
 	EXPECT_FLOAT_EQ(brush.getYaw(), 0.f);
-	owl::input::Input::invalidate();
 }
 
 TEST(CameraEditor, RightButtonFliesWithTheLetterKeys) {
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	CameraEditor cam(45, 1.5f, 0.1f, 100);
-	EXPECT_FALSE(cam.isFlying());
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonRight);
-	owl::input::Input::injectKey(owl::input::key::W);
-	EXPECT_TRUE(cam.isFlying());
+	EXPECT_FALSE(cam.isFlying(input));
+	input.injectMouseButton(owl::input::mouse::ButtonRight);
+	input.injectKey(owl::input::key::W);
+	EXPECT_TRUE(cam.isFlying(input));
 	owl::core::Timestep ts;
 	ts.forceUpdate(std::chrono::milliseconds{100});
 	const auto focal = cam.getFocalPoint();
-	cam.onUpdate(ts);
+	cam.onUpdate(ts, input);
 	// The camera faces -Z: W moves it forward at the fly speed, the view does not turn.
 	EXPECT_NEAR(focal.z() - cam.getFocalPoint().z(), cam.getFlySpeed() * 0.1f, 1e-3f);
 	EXPECT_FLOAT_EQ(cam.getFocalPoint().x(), focal.x());
 	EXPECT_FLOAT_EQ(cam.getYaw(), 0.f);
-	owl::input::Input::injectKey(owl::input::key::W);
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonRight);
-	EXPECT_FALSE(cam.isFlying());
-	owl::input::Input::invalidate();
+	input.injectKey(owl::input::key::W);
+	input.injectMouseButton(owl::input::mouse::ButtonRight);
+	EXPECT_FALSE(cam.isFlying(input));
 }
 
 TEST(CameraEditor, LeftDragFollowsTheNavigationMode) {
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	owl::core::Timestep ts;
 	using LeftDrag = CameraEditor::LeftDrag;
-	const auto drag = [&ts](CameraEditor& ioCam, const LeftDrag iMode) -> void {
+	const auto drag = [&ts, &input](CameraEditor& ioCam, const LeftDrag iMode) -> void {
 		ioCam.setNavigation({.leftDrag = iMode});
-		owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-		owl::input::Input::injectMousePos({0.f, 0.f});
+		input.injectMouseButton(owl::input::mouse::ButtonLeft);
+		input.injectMousePos({0.f, 0.f});
 		ts.update();
-		ioCam.onUpdate(ts);
-		owl::input::Input::injectMousePos({12.f, 6.f});
+		ioCam.onUpdate(ts, input);
+		input.injectMousePos({12.f, 6.f});
 		ts.update();
-		ioCam.onUpdate(ts);
+		ioCam.onUpdate(ts, input);
 		// The injection toggles: release the button for the next drag.
-		owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-		owl::input::Input::injectMousePos({0.f, 0.f});
+		input.injectMouseButton(owl::input::mouse::ButtonLeft);
+		input.injectMousePos({0.f, 0.f});
 	};
 	CameraEditor orbit(45, 1.5f, 0.1f, 100);
 	const auto focal = orbit.getFocalPoint();
@@ -345,42 +339,42 @@ TEST(CameraEditor, LeftDragFollowsTheNavigationMode) {
 	drag(flat, LeftDrag::Orbit);
 	EXPECT_FLOAT_EQ(flat.getYaw(), 0.f);
 	EXPECT_GT((flat.getFocalPoint() - focal).norm(), 0.f);
-	owl::input::Input::invalidate();
 }
 
 TEST(CameraEditor, LeftLookFliesWithTheLetterKeys) {
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	CameraEditor cam(45, 1.5f, 0.1f, 100);
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-	EXPECT_FALSE(cam.isFlying());
+	input.injectMouseButton(owl::input::mouse::ButtonLeft);
+	EXPECT_FALSE(cam.isFlying(input));
 	cam.setNavigation({.leftDrag = CameraEditor::LeftDrag::Look});
-	EXPECT_TRUE(cam.isFlying());
-	owl::input::Input::injectKey(owl::input::key::E);
+	EXPECT_TRUE(cam.isFlying(input));
+	input.injectKey(owl::input::key::E);
 	owl::core::Timestep ts;
 	ts.forceUpdate(std::chrono::milliseconds{100});
 	const auto focal = cam.getFocalPoint();
-	cam.onUpdate(ts);
+	cam.onUpdate(ts, input);
 	EXPECT_NEAR(cam.getFocalPoint().y() - focal.y(), cam.getFlySpeed() * 0.1f, 1e-3f);
-	owl::input::Input::injectKey(owl::input::key::E);
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonLeft);
-	EXPECT_FALSE(cam.isFlying());
-	owl::input::Input::invalidate();
+	input.injectKey(owl::input::key::E);
+	input.injectMouseButton(owl::input::mouse::ButtonLeft);
+	EXPECT_FALSE(cam.isFlying(input));
 }
 
 TEST(CameraEditor, WheelWhileFlyingSetsTheSpeed) {
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::input::Input input(owl::window::Type::Null);
 	CameraEditor cam(45, 1.5f, 0.1f, 100);
 	const float distance = cam.getDistance();
 	const float speed = cam.getFlySpeed();
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonRight);
+	input.injectMouseButton(owl::input::mouse::ButtonRight);
+	owl::core::Timestep ts;
+	ts.forceUpdate(std::chrono::milliseconds(16));
+	cam.onUpdate(ts, input);// the camera learns it is flying
 	owl::event::MouseScrolledEvent faster(0.f, 2.f);
 	cam.onEvent(faster);
 	EXPECT_GT(cam.getFlySpeed(), speed);
 	EXPECT_FLOAT_EQ(cam.getDistance(), distance);
-	owl::input::Input::injectMouseButton(owl::input::mouse::ButtonRight);
+	input.injectMouseButton(owl::input::mouse::ButtonRight);
 	cam.setFlySpeed(1000.f);
 	EXPECT_FLOAT_EQ(cam.getFlySpeed(), 100.f);
-	owl::input::Input::invalidate();
 }
 
 TEST(CameraEditor, MoveByKeepsTheView) {

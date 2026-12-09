@@ -8,7 +8,7 @@
 
 #include "testHelper.h"
 
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/components.h>
@@ -21,15 +21,9 @@ using namespace owl;
 namespace {
 class WorldTransformPreparationFixture : public testing::Test {
 protected:
-	void SetUp() override {
-		core::Log::init(core::Log::Level::Off);
-		renderer::gpu::RenderCommand::create(renderer::gpu::RenderAPI::Type::Null);
-	}
+	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 
-	void TearDown() override {
-		renderer::gpu::RenderCommand::invalidate();
-		core::Log::invalidate();
-	}
+	void TearDown() override { core::Log::invalidate(); }
 };
 }// namespace
 

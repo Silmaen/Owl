@@ -35,8 +35,7 @@ void updateRaycastDynamicWalls(Scene& ioScene, const float iTimeStep) {
 		canInteract = true;
 	}
 
-	for (const auto view = ioScene.registry.view<component::Transform, component::RaycastDoor>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::RaycastDoor>(); const auto entity: view) {
 		const Entity ent{entity, &ioScene};
 		auto& door = view.get<component::RaycastDoor>(entity);
 		auto& [transform] = view.get<component::Transform>(entity);
@@ -87,8 +86,7 @@ void updateRaycastDynamicWalls(Scene& ioScene, const float iTimeStep) {
 	}
 
 	// Pushwalls — Idle → Moving → Final, one-shot.
-	for (const auto view = ioScene.registry.view<component::Transform, component::RaycastPushWall>();
-		 const auto entity: view) {
+	for (const auto view = ioScene.view<component::Transform, component::RaycastPushWall>(); const auto entity: view) {
 		const Entity ent{entity, &ioScene};
 		auto& push = view.get<component::RaycastPushWall>(entity);
 		auto& [transform] = view.get<component::Transform>(entity);

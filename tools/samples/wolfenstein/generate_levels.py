@@ -307,7 +307,7 @@ def tilemaps(level: Level) -> None:
 
 
 def fmt(value: float) -> str:
-    """A number as yaml-cpp writes it."""
+    """A number as the engine writes it."""
     return str(int(value)) if float(value).is_integer() else repr(round(value, 7))
 
 
@@ -380,7 +380,7 @@ def script(path: str, properties: list[tuple[str, str, str]] | None = None) -> s
     if properties:
         block += "\n  properties:"
         for name, kind, value in properties:
-            if ": " in value:  # quoted as yaml-cpp writes such a string
+            if ": " in value:  # quoted as the engine writes such a string
                 value = '"' + value.replace('"', '\\"') + '"'
             block += f"\n    - name: {name}\n      type: {kind}\n      value: {value}"
     return block

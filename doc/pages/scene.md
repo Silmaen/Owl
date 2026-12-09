@@ -14,6 +14,16 @@ Owl Engine uses an ECS built on [EnTT](https://github.com/skypjack/entt). A `Sce
 handles (`Entity` wraps `entt::entity` + `Scene*`). Each entity automatically receives
 five mandatory components: `ID`, `Tag`, `Transform`, `Visibility`, and `Hierarchy`.
 
+The registry is private: code outside the engine iterates the entities through `Scene::view<Components...>()`
+(optionally `entt::exclude<...>`), checks a handle with `Scene::isValid()` and reads or edits one entity through
+`Entity`. The engine internals that need groups, storages, signals or a raw `emplace` (systems, physics, scripts,
+serializers, renderer layers) reach the store through the private `scene::RegistryAccess`.
+
+`Scene` keeps the data, the hierarchy and the simulation; its frame is drawn by the private
+`scene::render::SceneRenderer` it owns, which records the passes of the renderer stack
+([Renderer](renderer.md#renderer-stack)) and keeps their state from frame to frame (shadow maps, reflection probes,
+environment, previous view of the motion blur).
+
 Scenes are serialized to and from YAML files (`.owl` extension).
 
 ## Entity Lifecycle
@@ -77,13 +87,15 @@ stateDiagram-v2
     Editing --> Playing : onStartRuntime()
     Playing --> Editing : onEndRuntime()
     Playing --> Playing : onUpdateRuntime() each frame
-    Playing --> Victory : Victory trigger
-    Playing --> Death : Death trigger
-    Victory --> Editing : onEndRuntime()
-    Death --> Editing : onEndRuntime()
+    Playing --> Ended : endPlay(outcome)
+    Ended --> Editing : onEndRuntime()
 ```
 
-`Editing` runs no simulation, `Playing` runs physics, scripts and triggers, `Victory` and `Death` show their overlay.
+`Editing` runs no simulation, `Playing` runs physics, scripts and triggers. `Scene::endPlay(PlayOutcome)` ends the
+session: the status becomes `Ended` and `Scene::getPlayOutcome()` holds the outcome until `onEndRuntime()`. An outcome
+is a `name` the game or the runner interprets and a `message` the `owl.game_over` system draws (empty for none);
+`Scene` gives no meaning to either. The `Victory` and `Death` triggers end the session with the outcomes `victory`
+("Victory!") and `death` ("You loose!"); the headless session stops a scenario once the session ended.
 
 ### Lifecycle Methods
 
@@ -100,7 +112,7 @@ stateDiagram-v2
 
 `onUpdateRuntime()` holds no gameplay: it advances the scene's simulation clock, runs the systems of the scene's
 `SystemSchedule` (`Scene::getSystems()`), phase by phase, then prepares the world transforms and renders. Within a
-phase, systems run in insertion order. Once the game is won or lost (`Victory` / `Death`), only the `Ended` phase
+phase, systems run in insertion order. Once the session ended (`Scene::endPlay`), only the `Ended` phase
 runs.
 
 A system has an `update` function, run once per frame, and an optional `tick` function, run once per fixed
@@ -120,7 +132,7 @@ flowchart LR
 | `Physics`     | `owl.physics` (one Jolt update and `on_collision` per tick)                                                                                        | Owns the physics step                     |
 | `PostPhysics` | `owl.drift`, `owl.animation`, `owl.sockets`, `owl.light_flicker`, `owl.entity_links`, `owl.triggers`, `owl.floating_origin`, `owl.world_streaming` | Last phase allowed to change the world    |
 | `Late`        | `owl.navigation`, `owl.sound`, `owl.sprite_animation`                                                                                              | Reads the settled world (caches armed)    |
-| `Ended`       | `owl.game_over` ("Victory!" / "You loose!" message)                                                                                                | Replaces every other phase once game over |
+| `Ended`       | `owl.game_over` (message of the play outcome)                                                                                                      | Replaces every other phase once game over |
 
 `owl.scripts` calls `on_update` in its `update` and `on_tick` in its `tick`; `owl.physics` steps the world in its
 `tick`. `Scene::getInputFrame()` gives the input of the running step (the tick frame in a `tick`, the frame one in an
@@ -233,7 +245,9 @@ flowchart LR
 ### Game components (open registry) {#component-registry}
 
 `scene::ComponentRegistry` lists every component the scene saves, loads, copies and shows in the editor: the engine
-ones first (in serialization order), then those a game registers at startup, before loading any scene. A game
+ones first (in serialization order), then those a game registers at startup, before loading any scene. The engine ones
+are the `scene::component::EngineComponents` list; each declares what the engine does with it in a
+`static constexpr ComponentTraits traits` member (`serializable`, `optional`, `copiable`, all true by default). A game
 component needs a `key()`, `serialize()` / `deserialize()` like the engine ones, and optionally a `name()`:
 
 ```c++
@@ -838,13 +852,13 @@ See [Lua Scripting > Trigger System](scripting.md) for callback details and exam
 | Field              | Type     | Default | Description                                                      |
 |--------------------|----------|---------|------------------------------------------------------------------|
 | `linkedEntityId`   | `UUID`   | `0`     | UUID of the entity to follow (written only once bound)           |
-| `linkedEntityName` | `string` | `""`    | Its name: display, and fallback when the UUID is unset or absent |
+| `linkedEntityName` | `string` | `""`    | Its name: display, and the binding of a link that has no UUID    |
 
 YAML key: `EntityLink`. The linked entity's world position is copied to this entity
-each frame, converting to local space when parented. The link binds by UUID first, so renaming the target keeps it;
-a link without UUID, or whose UUID is not in the scene (a prefab instantiated elsewhere), binds to the first entity
-with that name and takes its UUID. Saving a scene binds its name-only links, typing a new name in the inspector
-rebinds by name. `duplicateSubtree()` and prefab instantiation point the links between members of the copy at the
+each frame, converting to local space when parented. The link binds by UUID, so renaming the target keeps it, and a
+deleted target leaves it unbound: it never moves to another entity of the same name. Only a link without UUID (an old
+file, a link a script names) binds to the first entity with that name and takes its UUID; loading a format 1 scene and
+saving any scene bind those links. The inspector picks the target entity, by UUID. `duplicateSubtree()` and prefab instantiation point the links between members of the copy at the
 copies; links to entities outside it are kept. A link whose target does not exist is ignored, with one warning,
 until the target appears.
 
@@ -1743,6 +1757,11 @@ flowchart LR
     A -->|error| X
 ```
 
+A level a teleport asks for (`Scene::teleportRequest`) loads through `scene::LevelLoader`, in the runner and in the
+editor alike: `start` reads and parses it on a worker of the task scheduler (in place without an application), the
+running level keeps playing, and `poll` builds it on the main thread once the worker is done; a level that cannot be
+read or loaded leaves the running one playing. A request that applies the mods mounts them first.
+
 The loading calls return a `SceneLoadResult` (`owl::expected<void, SceneLoadError>`); `describe(error)` gives a
 readable reason.
 
@@ -1817,7 +1836,7 @@ WorldPartition:
     - {coords: [0, 0, -1], scene: scenes/cells/debris_a.owl}
 ```
 
-Components are written in the order of `SerializableComponents`. `Hierarchy` stores only `parentId`; children are
+Components are written in the order of `EngineComponents`. `Hierarchy` stores only `parentId`; children are
 rebuilt by `Scene::rebuildHierarchyChildren()`, which also performs the repairs above.
 
 ### Format versions and migrations
@@ -1849,7 +1868,9 @@ Scenes are at version 7, prefabs at version 6 (they share the first five steps):
 | 6 → 7 | `moveCameraSceneScript`   | The script of the primary camera moves to the scene's `SceneScript` key when its source (found in the asset folders or next to the scene) never names `entity_id`; a script that is not found stays |
 
 Tilemaps are at version 3 ([Tilemap storage](#tilemap-storage)). The prefab `Version` key is something else: it
-counts the edits of one prefab and feeds `PrefabLink::syncedVersion`. A save embeds its scene with the scene's own
+counts the edits of one prefab (a save whose entities differ from the file's takes the next one,
+`PrefabSerializer::nextVersion`) and feeds `PrefabLink::syncedVersion`; `PrefabSerializer::isOutdated` tells an
+instance synced with an older version. A save embeds its scene with the scene's own
 `FormatVersion`, and a `TilemapCells` list: the grid and the binary payload of each tilemap whose cells differ from
 its `.owltilemap` file, put back by `SaveManager::restoreTilemapCells` once the tilemaps are resolved, before
 `onStartRuntime()` builds their colliders.
@@ -1880,10 +1901,12 @@ A `core::DocumentFormat` is a name plus an ordered list of `core::MigrationStep`
 3. Change the writer to the new layout; it stamps the new version through `emitFormatVersion`.
 4. Keep an old-version file as a test fixture and check it loads through the migration.
 
-Scenes, prefabs and entity snapshots are read with rapidyaml (`core::YamlNode`, the reading rules of yaml-cpp):
-a document at the current version, or a format 1 one without a name-only `EntityLink`, is read directly; any other
-goes through the yaml-cpp migration chain (`upgradeDocumentText`) first. A new scene or prefab step must update that
-shortcut (`canReadWithoutMigration`).
+Every document is read and written with rapidyaml: `core::YamlDocument` parses a text (or a tree stored in binary)
+and `core::YamlNode` reads it, `core::YamlRef` edits it in place (the migration steps), `core::YamlEmitter` writes
+straight into a tree, turned into text only when a file is written. A scene or a prefab at the current version, or
+at an older one without anything to convert, is read directly; any other is migrated in place in the parsed tree
+(`upgradeYamlDocument`) and read from it. A new scene or prefab step must update that shortcut
+(`canReadWithoutMigration`).
 
 ### Scene script
 
@@ -1892,7 +1915,7 @@ A scene owns one optional script, the root `SceneScript:` key (`scriptPath` and 
 and gets `on_create`; each frame and tick it runs `on_update` / `on_tick` before the entity scripts of the
 `Scripts` phase; `on_destroy` runs at the end. It has the hooks of an entity script, reaches the world through
 `scene.*`, `entity.*`, `ui.*` and the other tables, and has no `entity_id`. The asset scanner packs it like any
-script, and a changed `.lua` file reloads it with the entity scripts. Components read their value from `getImpl()->node`; writing stays on yaml-cpp.
+script, and a changed `.lua` file reloads it with the entity scripts. Components read their value from `getImpl()->node` and write into `getImpl()->emitter`.
 
 ### Atomic writes
 

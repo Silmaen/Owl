@@ -11,6 +11,7 @@
 #include <app/Application.h>
 #include <data/fonts/Font.h>
 #include <data/fonts/FontLibrary.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <filesystem>
 
@@ -20,7 +21,8 @@ using namespace owl;
 TEST(FontCoverage, nonExistentFontFile) {
 	core::Log::init(core::Log::Level::Off);
 	// Constructing a Font with a nonexistent path should not crash.
-	const Font font(std::filesystem::path("/nonexistent/path/to/font.ttf"));
+	const renderer::gpu::RenderDevice device;
+	const Font font(device, std::filesystem::path("/nonexistent/path/to/font.ttf"));
 	EXPECT_EQ(font.getAtlasTexture(), nullptr);
 	EXPECT_TRUE(font.getName().empty());
 	EXPECT_FALSE(font.isDefault());

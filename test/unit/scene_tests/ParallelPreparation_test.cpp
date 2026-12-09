@@ -54,11 +54,11 @@ protected:
 	void SetUp() override {
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
-	void TearDown() override { renderer::Renderer::setRenderStack(renderer::RenderStack{}); }
+	void TearDown() override { app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{}); }
 
 	inline static shared<app::Application> s_app;
 };
@@ -121,10 +121,10 @@ auto makeTwins() -> TwinScenes {
 
 void expectSameFrame(const TwinScenes& iTwins) {
 	iTwins.serial->onRenderRuntime();
-	const auto serialQuads = renderer::Renderer2D::getStats().quadCount;
+	const auto serialQuads = app::Application::get().getRenderer().get2D().getStats().quadCount;
 	const auto serialStats = iTwins.serial->getCullingStatistics();
 	iTwins.parallel->onRenderRuntime();
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, serialQuads);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, serialQuads);
 	const auto parallelStats = iTwins.parallel->getCullingStatistics();
 	EXPECT_EQ(parallelStats.spritesIndexed, serialStats.spritesIndexed);
 	EXPECT_EQ(parallelStats.spritesInFrustum, serialStats.spritesInFrustum);
@@ -195,7 +195,7 @@ TEST_F(ParallelPreparationTest, followsCreationsAndDestructions) {
 	expectSameFrame(twins);
 	onBoth(twins, [](scene::Scene& ioScene, std::vector<scene::Entity>& ioEntities) -> void {
 		for (size_t i = 3; i < ioEntities.size(); i += 53) {
-			if (!ioScene.registry.valid(static_cast<entt::entity>(ioEntities[i])))
+			if (!ioScene.isValid(static_cast<entt::entity>(ioEntities[i])))
 				continue;
 			if (i % 2 == 0)
 				ioScene.destroyEntity(ioEntities[i]);

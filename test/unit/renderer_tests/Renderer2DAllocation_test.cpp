@@ -60,21 +60,21 @@ using namespace owl::renderer;
 #ifdef OWL_COUNT_ALLOCATIONS
 namespace {
 
-void drawFrame(const CameraOrtho& iCamera, const std::vector<math::Transform>& iTransforms,
+void drawFrame(Renderer2D& iRenderer, const CameraOrtho& iCamera, const std::vector<math::Transform>& iTransforms,
 			   const shared<gpu::Texture>& iTexture, const StringData& iText, const PolyLineData& iPolyLine) {
-	Renderer2D::beginScene(iCamera);
+	iRenderer.beginScene(iCamera);
 	for (const auto& tr: iTransforms) {
-		Renderer2D::drawQuad({.transform = tr, .color = {1.f, 0.5f, 0.2f, 1.f}});
-		Renderer2D::drawQuad({.transform = tr, .texture = iTexture});
-		Renderer2D::drawCircle({.transform = tr, .color = {1.f, 1.f, 1.f, 1.f}});
+		iRenderer.drawQuad({.transform = tr, .color = {1.f, 0.5f, 0.2f, 1.f}});
+		iRenderer.drawQuad({.transform = tr, .texture = iTexture});
+		iRenderer.drawCircle({.transform = tr, .color = {1.f, 1.f, 1.f, 1.f}});
 	}
 	for (size_t i = 0; i < 100; ++i) {
-		Renderer2D::drawRect({.transform = iTransforms[i]});
-		Renderer2D::drawPolyLine(iPolyLine);
+		iRenderer.drawRect({.transform = iTransforms[i]});
+		iRenderer.drawPolyLine(iPolyLine);
 	}
 	if (iText.font != nullptr)
-		Renderer2D::drawString(iText);
-	Renderer2D::endScene();
+		iRenderer.drawString(iText);
+	iRenderer.endScene();
 }
 
 }// namespace
@@ -90,34 +90,33 @@ TEST(Renderer2D, transientFrameDoesNotAllocate) {
 														 .useDebugging = false,
 														 .isDummy = true});
 	const auto font = app->getFontLibrary().getDefaultFont();
-	gpu::RenderCommand::create(gpu::RenderAPI::Type::Null);
-	Renderer::init();
+	owl::renderer::Renderer renderer{gpu::RenderAPI::Type::Null};
+	renderer.init();
 	const CameraOrtho camera(0, 300, 0, 400);
 	std::vector<math::Transform> transforms(12000);
 	for (size_t i = 0; i < transforms.size(); ++i)
 		transforms[i].translation() = {static_cast<float>(i % 300), static_cast<float>(i) / 300.f, 0.f};
-	const shared<gpu::Texture> texture =
-			gpu::Texture2D::create(gpu::Texture::Specification{.size = {4, 4}, .format = gpu::ImageFormat::Rgba8});
+	const shared<gpu::Texture> texture = gpu::Texture2D::create(
+			renderer.getDevice(), gpu::Texture::Specification{.size = {4, 4}, .format = gpu::ImageFormat::Rgba8});
 	const PolyLineData polyLine{.transform = {},
 								.points = {{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}, {1.f, 1.f, 0.f}, {0.f, 1.f, 0.f}},
 								.closed = true};
 	const StringData text{.transform = {}, .text = "Zero allocation \xc3\xa9t\xc3\xa9\n2D", .font = font};
 
-	drawFrame(camera, transforms, texture, text, polyLine);
-	Renderer2D::resetStats();
+	drawFrame(renderer.get2D(), camera, transforms, texture, text, polyLine);
+	renderer.get2D().resetStats();
 	g_allocations = 0;
 	g_counting = true;
-	drawFrame(camera, transforms, texture, text, polyLine);
+	drawFrame(renderer.get2D(), camera, transforms, texture, text, polyLine);
 	g_counting = false;
 
 	EXPECT_EQ(g_allocations.load(), 0u);
-	const auto stats = Renderer2D::getStats();
+	const auto stats = renderer.get2D().getStats();
 	// 24 000 quads and 12 000 circles, each with a transient matrix: two batches of 20 000 transients.
 	EXPECT_GE(stats.drawCalls, 4u);
 	EXPECT_EQ(stats.lineCount, 800u);
 
-	Renderer::shutdown();
-	gpu::RenderCommand::invalidate();
+	renderer.shutdown();
 	app::Application::invalidate();
 	app.reset();
 	core::Log::invalidate();

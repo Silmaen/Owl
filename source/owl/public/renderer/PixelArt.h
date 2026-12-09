@@ -16,6 +16,8 @@
 #include <string>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -65,6 +67,23 @@ class OWL_API PixelArtPass final {
 public:
 	/**
 	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit PixelArtPass(Renderer& ioRenderer);
+
+	~PixelArtPass();
+
+	PixelArtPass(const PixelArtPass&) = delete;
+
+	PixelArtPass(PixelArtPass&&) = delete;
+
+	auto operator=(const PixelArtPass&) -> PixelArtPass& = delete;
+
+	auto operator=(PixelArtPass&&) -> PixelArtPass& = delete;
+
+	/**
+	 * @brief
 	 *  Inputs of one composite.
 	 */
 	struct Inputs {
@@ -84,20 +103,28 @@ public:
 	 * @brief
 	 *  Create the composite draw (after the render API).
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the composite draw.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Draw the low-resolution layer over the bound target, colour, entity id (-1) and depth.
 	 * @param[in] iInputs The layer and its settings.
 	 */
-	static void draw(const Inputs& iInputs);
+	void draw(const Inputs& iInputs);
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

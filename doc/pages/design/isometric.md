@@ -88,7 +88,7 @@ the isometric sprites are in [2D complete](2d-complete.md).
 - Chunk buffers: per layer and 32 x 32 chunk, a persistent instance buffer of 32 bytes per tile (foot in map space,
   height of the lowest corner, depth bias, texture rectangle; `tile.slang`). What the cells of a map share (origin,
   sprite size, depth slope, entity id) is in the per-draw uniform block, so a moved map, a new camera or another
-  presentation rebuild nothing. `Scene::prepareTilemapRenderData` builds and uploads, before any layer draws, the
+  presentation rebuild nothing. `SceneRenderer::prepareTilemapRenderData` builds and uploads, before any layer draws, the
   chunks whose cell generation, corner-height generation (`TilemapAsset::getChunkHeightGeneration`, stamped on the up to
   four chunks around a changed corner) or tileset (layout, slope tables) changed: a static frame uploads nothing, a
   one-cell edit one chunk, and the frame draws one instanced call per chunk in view. A map drawn without a prepare is

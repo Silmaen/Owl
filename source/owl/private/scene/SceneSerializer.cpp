@@ -8,6 +8,7 @@
 #include "owlpch.h"
 
 #include "data/assets/AssetReference.h"
+#include "scene/RegistryAccess.h"
 #include "scene/SceneSerializer.h"
 
 #include "EntityLinkMigration.h"
@@ -144,13 +145,6 @@ auto toSceneLoadError(const core::FormatError iError) -> SceneLoadError {
 	return SceneLoadError::MigrationFailed;
 }
 
-void serializeEntity(const core::Serializer& iOut, const Entity& iEntity) {
-	iOut.getImpl()->emitter << YAML::BeginMap;// Entity
-	iOut.getImpl()->emitter << YAML::Key << "Entity" << YAML::Value << iEntity.getUUID();
-	component::serializeComponents(iEntity, iOut);
-	iOut.getImpl()->emitter << YAML::EndMap;// Entity
-}
-
 auto createEntityFromNode(const shared<Scene>& ioScene, const core::YamlNode& iNode, const uint64_t iUuid) -> Entity {
 	std::string name;
 	if (const auto tagComponent = iNode["Tag"]; tagComponent && tagComponent["tag"])
@@ -217,19 +211,19 @@ auto readFile(const std::filesystem::path& iFilepath) -> std::optional<std::vect
 	return bytes;
 }
 
-void serializePhysicsSettings(YAML::Emitter& ioEmitter, const PhysicsSettings& iSettings) {
+void serializePhysicsSettings(core::YamlEmitter& ioEmitter, const PhysicsSettings& iSettings) {
 	if (iSettings == PhysicsSettings{})
 		return;
-	ioEmitter << YAML::Key << "Physics" << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "solverSubSteps" << YAML::Value << iSettings.solverSubSteps;
-	ioEmitter << YAML::Key << "interpolate" << YAML::Value << iSettings.interpolate;
-	ioEmitter << YAML::Key << "workerCount" << YAML::Value << iSettings.workerCount;
-	ioEmitter << YAML::Key << "gravity" << YAML::Value << YAML::Flow << YAML::BeginSeq << iSettings.gravity.x()
-			  << iSettings.gravity.y() << iSettings.gravity.z() << YAML::EndSeq;
-	ioEmitter << YAML::Key << "railsTimeScale" << YAML::Value << iSettings.railsTimeScale;
-	ioEmitter << YAML::Key << "velocitySteps" << YAML::Value << iSettings.velocitySteps;
-	ioEmitter << YAML::Key << "positionSteps" << YAML::Value << iSettings.positionSteps;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::Key << "Physics" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "solverSubSteps" << core::yaml::Value << iSettings.solverSubSteps;
+	ioEmitter << core::yaml::Key << "interpolate" << core::yaml::Value << iSettings.interpolate;
+	ioEmitter << core::yaml::Key << "workerCount" << core::yaml::Value << iSettings.workerCount;
+	ioEmitter << core::yaml::Key << "gravity" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << iSettings.gravity.x() << iSettings.gravity.y() << iSettings.gravity.z() << core::yaml::EndSeq;
+	ioEmitter << core::yaml::Key << "railsTimeScale" << core::yaml::Value << iSettings.railsTimeScale;
+	ioEmitter << core::yaml::Key << "velocitySteps" << core::yaml::Value << iSettings.velocitySteps;
+	ioEmitter << core::yaml::Key << "positionSteps" << core::yaml::Value << iSettings.positionSteps;
+	ioEmitter << core::yaml::EndMap;
 }
 
 auto deserializePhysicsSettings(const core::YamlNode& iNode) -> PhysicsSettings {
@@ -249,17 +243,17 @@ auto deserializePhysicsSettings(const core::YamlNode& iNode) -> PhysicsSettings 
 	return settings.clamped();
 }
 
-void serializeFloatingOrigin(YAML::Emitter& ioEmitter, const Scene& iScene) {
+void serializeFloatingOrigin(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	const auto& settings = iScene.getFloatingOriginSettings();
 	const auto& origin = iScene.getWorldOrigin();
 	if (settings == FloatingOriginSettings{} && origin == math::vec3d{0.0, 0.0, 0.0})
 		return;
-	ioEmitter << YAML::Key << "FloatingOrigin" << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "enabled" << YAML::Value << settings.enabled;
-	ioEmitter << YAML::Key << "shiftRadius" << YAML::Value << settings.shiftRadius;
-	ioEmitter << YAML::Key << "origin" << YAML::Value << YAML::Flow << YAML::BeginSeq << origin.x() << origin.y()
-			  << origin.z() << YAML::EndSeq;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::Key << "FloatingOrigin" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "enabled" << core::yaml::Value << settings.enabled;
+	ioEmitter << core::yaml::Key << "shiftRadius" << core::yaml::Value << settings.shiftRadius;
+	ioEmitter << core::yaml::Key << "origin" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			  << origin.x() << origin.y() << origin.z() << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndMap;
 }
 
 void deserializeFloatingOrigin(Scene& ioScene, const core::YamlNode& iNode) {
@@ -275,34 +269,35 @@ void deserializeFloatingOrigin(Scene& ioScene, const core::YamlNode& iNode) {
 	ioScene.shiftWorldOrigin(origin);
 }
 
-void serializeSimulation(YAML::Emitter& ioEmitter, const Scene& iScene) {
+void serializeSimulation(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	if (iScene.getRandomSeed() == 0)
 		return;
-	ioEmitter << YAML::Key << "Simulation" << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "seed" << YAML::Value << iScene.getRandomSeed();
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::Key << "Simulation" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "seed" << core::yaml::Value << iScene.getRandomSeed();
+	ioEmitter << core::yaml::EndMap;
 }
 
 auto deserializeSimulationSeed(const core::YamlNode& iNode) -> uint64_t {
 	return iNode.isMap() ? iNode["seed"].as<uint64_t>(0) : 0;
 }
 
-void serializeMix(YAML::Emitter& ioEmitter, const sound::MixSettings& iMix) {
+void serializeMix(core::YamlEmitter& ioEmitter, const sound::MixSettings& iMix) {
 	if (iMix == sound::MixSettings{})
 		return;
-	ioEmitter << YAML::Key << "Mixer" << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "dopplerFactor" << YAML::Value << iMix.dopplerFactor;
-	ioEmitter << YAML::Key << "buses" << YAML::Value << YAML::BeginMap;
+	ioEmitter << core::yaml::Key << "Mixer" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "dopplerFactor" << core::yaml::Value << iMix.dopplerFactor;
+	ioEmitter << core::yaml::Key << "buses" << core::yaml::Value << core::yaml::BeginMap;
 	for (const sound::Bus bus: sound::g_allBuses) {
 		const auto& settings = iMix.getBus(bus);
-		ioEmitter << YAML::Key << std::string{sound::getBusName(bus)} << YAML::Value << YAML::Flow << YAML::BeginMap;
-		ioEmitter << YAML::Key << "volume" << YAML::Value << settings.volume;
-		ioEmitter << YAML::Key << "muted" << YAML::Value << settings.muted;
-		ioEmitter << YAML::Key << "solo" << YAML::Value << settings.solo;
-		ioEmitter << YAML::EndMap;
+		ioEmitter << core::yaml::Key << std::string{sound::getBusName(bus)} << core::yaml::Value << core::yaml::Flow
+				  << core::yaml::BeginMap;
+		ioEmitter << core::yaml::Key << "volume" << core::yaml::Value << settings.volume;
+		ioEmitter << core::yaml::Key << "muted" << core::yaml::Value << settings.muted;
+		ioEmitter << core::yaml::Key << "solo" << core::yaml::Value << settings.solo;
+		ioEmitter << core::yaml::EndMap;
 	}
-	ioEmitter << YAML::EndMap;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::EndMap;
+	ioEmitter << core::yaml::EndMap;
 }
 
 auto deserializeMix(const core::YamlNode& iNode) -> sound::MixSettings {
@@ -324,25 +319,25 @@ auto deserializeMix(const core::YamlNode& iNode) -> sound::MixSettings {
 	return mix.clamped();
 }
 
-void serializeWorldPartition(YAML::Emitter& ioEmitter, const Scene& iScene) {
+void serializeWorldPartition(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	const auto& settings = iScene.getWorldPartitionSettings();
 	if (settings == WorldPartitionSettings{})
 		return;
-	ioEmitter << YAML::Key << "WorldPartition" << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "enabled" << YAML::Value << settings.enabled;
-	ioEmitter << YAML::Key << "cellSize" << YAML::Value << settings.cellSize;
-	ioEmitter << YAML::Key << "loadRadius" << YAML::Value << settings.loadRadius;
-	ioEmitter << YAML::Key << "unloadRadius" << YAML::Value << settings.unloadRadius;
-	ioEmitter << YAML::Key << "cells" << YAML::Value << YAML::BeginSeq;
+	ioEmitter << core::yaml::Key << "WorldPartition" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "enabled" << core::yaml::Value << settings.enabled;
+	ioEmitter << core::yaml::Key << "cellSize" << core::yaml::Value << settings.cellSize;
+	ioEmitter << core::yaml::Key << "loadRadius" << core::yaml::Value << settings.loadRadius;
+	ioEmitter << core::yaml::Key << "unloadRadius" << core::yaml::Value << settings.unloadRadius;
+	ioEmitter << core::yaml::Key << "cells" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& cell: settings.cells) {
-		ioEmitter << YAML::Flow << YAML::BeginMap;
-		ioEmitter << YAML::Key << "coords" << YAML::Value << YAML::Flow << YAML::BeginSeq << cell.coords.x()
-				  << cell.coords.y() << cell.coords.z() << YAML::EndSeq;
-		ioEmitter << YAML::Key << "scene" << YAML::Value << data::assets::toAssetReference(cell.scene);
-		ioEmitter << YAML::EndMap;
+		ioEmitter << core::yaml::Flow << core::yaml::BeginMap;
+		ioEmitter << core::yaml::Key << "coords" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+				  << cell.coords.x() << cell.coords.y() << cell.coords.z() << core::yaml::EndSeq;
+		ioEmitter << core::yaml::Key << "scene" << core::yaml::Value << data::assets::toAssetReference(cell.scene);
+		ioEmitter << core::yaml::EndMap;
 	}
-	ioEmitter << YAML::EndSeq;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndMap;
 }
 
 void deserializeWorldPartition(Scene& ioScene, const core::YamlNode& iNode) {
@@ -383,28 +378,27 @@ void linkIntoHierarchy(Scene& ioScene, const Entity& iEntity) {
 			hierarchy.parentId = core::UUID{0};
 		}
 	}
-	for (const auto [handle, other]: ioScene.registry.view<component::Hierarchy>().each()) {
+	for (const auto [handle, other]: ioScene.view<component::Hierarchy>().each()) {
 		if (other.parentId != uuid)
 			continue;
-		if (const auto childId = ioScene.registry.get<component::ID>(handle).id;
+		if (const auto childId = scene::RegistryAccess::get(ioScene).get<component::ID>(handle).id;
 			std::ranges::find(hierarchy.childrenIds, childId) == hierarchy.childrenIds.end())
 			hierarchy.childrenIds.push_back(childId);
 	}
 }
 
-// The current value is written then read back, so that it compares with the incoming one structurally.
+// The current value is written into a tree, so that it compares with the incoming one structurally.
 auto isUnchanged(const core::Serializer& iCurrent, const std::string_view iKey, const core::YamlNode& iIncoming)
 		-> bool {
-	const core::YamlDocument current{iCurrent.getImpl()->emitter.c_str()};
-	return current.getRoot()[iKey].isSameAs(iIncoming);
+	return iCurrent.getImpl()->emitter.getRoot()[iKey].isSameAs(iIncoming);
 }
 
 template<typename Component>
 auto isComponentUnchanged(const Component& iComponent, const core::YamlNode& iIncoming) -> bool {
 	const core::Serializer sOut;
-	sOut.getImpl()->emitter << YAML::BeginMap;
+	sOut.getImpl()->emitter << core::yaml::BeginMap;
 	iComponent.serialize(sOut);
-	sOut.getImpl()->emitter << YAML::EndMap;
+	sOut.getImpl()->emitter << core::yaml::EndMap;
 	return isUnchanged(sOut, Component::key(), iIncoming);
 }
 
@@ -424,15 +418,16 @@ void applyComponent(Entity& ioEntity, const core::YamlNode& iEntityNode, const b
 		return;
 	auto& comp = ioEntity.addOrReplaceComponent<Component>();
 	iScratch.getImpl()->node = node;
+	bindEngineContext(iScratch, ioEntity);
 	comp.deserialize(iScratch);
 }
 
 auto isDescriptorUnchanged(const ComponentDescriptor& iDesc, const Entity& iEntity, const core::YamlNode& iIncoming)
 		-> bool {
 	const core::Serializer sOut;
-	sOut.getImpl()->emitter << YAML::BeginMap;
+	sOut.getImpl()->emitter << core::yaml::BeginMap;
 	iDesc.serialize(iEntity, sOut);
-	sOut.getImpl()->emitter << YAML::EndMap;
+	sOut.getImpl()->emitter << core::yaml::EndMap;
 	return isUnchanged(sOut, iDesc.key, iIncoming);
 }
 
@@ -461,10 +456,10 @@ auto serializeComponentByKey(const Entity& iEntity, const std::string_view iKey)
 	if (desc == all.end() || !desc->has(iEntity))
 		return {};
 	const core::Serializer sOut;
-	sOut.getImpl()->emitter << YAML::BeginMap;
+	sOut.getImpl()->emitter << core::yaml::BeginMap;
 	desc->serialize(iEntity, sOut);
-	sOut.getImpl()->emitter << YAML::EndMap;
-	return sOut.getImpl()->emitter.c_str();
+	sOut.getImpl()->emitter << core::yaml::EndMap;
+	return sOut.getImpl()->emitter.str();
 }
 
 }// namespace
@@ -473,44 +468,67 @@ auto SceneSerializer::format(const DocumentKind iKind) -> const core::DocumentFo
 
 auto SceneSerializer::serializeToString() const -> std::string {
 	const core::Serializer sOut;
-	sOut.getImpl()->emitter << YAML::BeginMap;
-	sOut.getImpl()->emitter << YAML::Key << std::string{rootKeyOf(m_kind)} << YAML::Value
-							<< (m_kind == DocumentKind::Prefab ? mp_scene->getPrefabName() : std::string{"untitled"});
-	emitFormatVersion(sOut.getImpl()->emitter, formatOf(m_kind));
+	serialize(sOut);
+	return sOut.getImpl()->emitter.str();
+}
+
+void SceneSerializer::serialize(const core::Serializer& ioOut) const {
+	ioOut.getImpl()->emitter << core::yaml::BeginMap;
+	ioOut.getImpl()->emitter << core::yaml::Key << std::string{rootKeyOf(m_kind)} << core::yaml::Value
+							 << (m_kind == DocumentKind::Prefab ? mp_scene->getPrefabName() : std::string{"untitled"});
+	emitFormatVersion(ioOut.getImpl()->emitter, formatOf(m_kind));
 	if (m_kind == DocumentKind::Prefab)
-		sOut.getImpl()->emitter << YAML::Key << "Version" << YAML::Value << mp_scene->getPrefabVersion();
+		ioOut.getImpl()->emitter << core::yaml::Key << "Version" << core::yaml::Value << mp_scene->getPrefabVersion();
 	mp_scene->assignEntityLinkIds();
 	if (m_kind == DocumentKind::Scene) {
 		if (const auto& hudPath = mp_scene->getHudPath(); hudPath)
-			sOut.getImpl()->emitter << YAML::Key << "Hud" << YAML::Value << data::assets::toAssetReference(*hudPath);
+			ioOut.getImpl()->emitter << core::yaml::Key << "Hud" << core::yaml::Value
+									 << data::assets::toAssetReference(*hudPath);
 		if (const auto& enabled = mp_scene->getEnabledRenderers(); !enabled.isEmpty()) {
-			sOut.getImpl()->emitter << YAML::Key << "EnabledRenderers" << YAML::Value
-									<< renderer::enabledToYaml(enabled);
+			ioOut.getImpl()->emitter << core::yaml::Key << "EnabledRenderers" << core::yaml::Value;
+			renderer::emitEnabled(ioOut.getImpl()->emitter, enabled);
 		}
-		serializePhysicsSettings(sOut.getImpl()->emitter, mp_scene->getPhysicsSettings());
-		serializeFloatingOrigin(sOut.getImpl()->emitter, *mp_scene);
-		serializeSimulation(sOut.getImpl()->emitter, *mp_scene);
-		serializeMix(sOut.getImpl()->emitter, mp_scene->getMixSettings());
-		serializeWorldPartition(sOut.getImpl()->emitter, *mp_scene);
+		serializePhysicsSettings(ioOut.getImpl()->emitter, mp_scene->getPhysicsSettings());
+		serializeFloatingOrigin(ioOut.getImpl()->emitter, *mp_scene);
+		serializeSimulation(ioOut.getImpl()->emitter, *mp_scene);
+		serializeMix(ioOut.getImpl()->emitter, mp_scene->getMixSettings());
+		serializeWorldPartition(ioOut.getImpl()->emitter, *mp_scene);
 	}
 	if (const auto& themePath = mp_scene->getHudThemePath(); m_kind != DocumentKind::Prefab && themePath)
-		sOut.getImpl()->emitter << YAML::Key << "HudTheme" << YAML::Value << data::assets::toAssetReference(*themePath);
+		ioOut.getImpl()->emitter << core::yaml::Key << "HudTheme" << core::yaml::Value
+								 << data::assets::toAssetReference(*themePath);
 	if (m_kind != DocumentKind::Prefab)
 		if (const auto& sceneScript = mp_scene->getSceneScript(); !sceneScript.scriptPath.empty())
-			sceneScript.serializeAs(sOut, "SceneScript");
-	sOut.getImpl()->emitter << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
+			sceneScript.serializeAs(ioOut, "SceneScript");
+	ioOut.getImpl()->emitter << core::yaml::Key << "Entities" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& entity: mp_scene->getAllEntities()) {
 		if (!entity)
 			continue;
-		serializeEntity(sOut, entity);
+		serializeEntity(entity, ioOut);
 	}
-	sOut.getImpl()->emitter << YAML::EndSeq;
-	sOut.getImpl()->emitter << YAML::EndMap;
-	return sOut.getImpl()->emitter.c_str();
+	ioOut.getImpl()->emitter << core::yaml::EndSeq;
+	ioOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 auto SceneSerializer::serialize(const std::filesystem::path& iFilepath) const -> bool {
-	if (const auto written = platform::writeFileAtomic(iFilepath, serializeToString()); !written) {
+	const core::Serializer sOut;
+	serialize(sOut);
+	if (m_kind == DocumentKind::Prefab) {
+		// A prefab whose entities changed takes the next version, so its instances know they are out of date.
+		if (const auto version =
+					PrefabSerializer::nextVersion(iFilepath, sOut.getImpl()->emitter.getRoot()["Entities"]);
+			version != mp_scene->getPrefabVersion()) {
+			mp_scene->setPrefabInfo(mp_scene->getPrefabName(), version);
+			const core::Serializer versioned;
+			serialize(versioned);
+			return writeText(iFilepath, versioned.getImpl()->emitter.str());
+		}
+	}
+	return writeText(iFilepath, sOut.getImpl()->emitter.str());
+}
+
+auto SceneSerializer::writeText(const std::filesystem::path& iFilepath, const std::string& iText) -> bool {
+	if (const auto written = platform::writeFileAtomic(iFilepath, iText); !written) {
 		OWL_CORE_ERROR("SceneSerializer: Unable to save scene '{}': {}.", iFilepath.string(), describe(written.error()))
 		return false;
 	}
@@ -549,21 +567,20 @@ auto SceneSerializer::parseBuffer(const std::vector<uint8_t>& iData, const std::
 	const std::string rootKey{rootKeyOf(iKind)};
 	try {
 		const std::string_view text{reinterpret_cast<const char*>(iData.data()), iData.size()};
-		auto document = mkShared<const core::YamlDocument>(text, iSourceName);
+		const auto document = mkShared<core::YamlDocument>(text, iSourceName);
 		if (const auto head = document->getRoot(); !head.isMap() || !head[rootKey].isScalar()) {
 			out.error = std::string{describe(SceneLoadError::NotAScene)};
 			out.failure = SceneLoadError::NotAScene;
 			return out;
 		}
 		if (!canReadWithoutMigration(document->getRoot(), docFormat)) {
-			std::string migrated{text};
 			const SceneScriptMigrationSource migrationSource{iSourceName};
-			if (const auto version = upgradeDocumentText(docFormat, migrated, iSourceName); !version) {
+			if (const auto version = upgradeYamlDocument(docFormat, document->getEditableRoot(), iSourceName);
+				!version) {
 				out.error = std::string{describe(version.error())};
 				out.failure = toSceneLoadError(version.error());
 				return out;
 			}
-			document = mkShared<const core::YamlDocument>(migrated, iSourceName);
 		}
 		out.serializer = mkShared<core::Serializer>();
 		out.serializer->getImpl()->source = document;
@@ -750,8 +767,15 @@ auto SceneSerializer::mergeParsed(const ParsedScene& iParsed, const math::vec3& 
 
 auto SceneSerializer::serializeEntityToString(const Entity& iEntity) -> std::string {
 	const core::Serializer sOut;
-	serializeEntity(sOut, iEntity);
-	return sOut.getImpl()->emitter.c_str();
+	serializeEntity(iEntity, sOut);
+	return sOut.getImpl()->emitter.str();
+}
+
+void SceneSerializer::serializeEntity(const Entity& iEntity, const core::Serializer& ioOut) {
+	ioOut.getImpl()->emitter << core::yaml::BeginMap;
+	ioOut.getImpl()->emitter << core::yaml::Key << "Entity" << core::yaml::Value << iEntity.getUUID();
+	component::serializeComponents(iEntity, ioOut);
+	ioOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 auto SceneSerializer::deserializeEntityFromString(const shared<Scene>& ioScene, const std::string& iYamlData) -> bool {
@@ -777,21 +801,33 @@ auto SceneSerializer::applyEntityFromString(const Entity& iEntity, const std::st
 	}
 	try {
 		const core::YamlDocument document{iYamlData};
-		const auto node = document.getRoot();
-		if (!node["Entity"] || core::UUID{node["Entity"].as<uint64_t>()} != iEntity.getUUID()) {
+		return applyEntity(iEntity, document.getRoot());
+	} catch (...) {
+		OWL_CORE_ERROR("SceneSerializer: Unable to apply entity data from string.")
+		return false;
+	}
+}
+
+auto SceneSerializer::applyEntity(const Entity& iEntity, const core::YamlNode& iNode) -> bool {
+	if (!iEntity) {
+		OWL_CORE_ERROR("SceneSerializer: Cannot apply entity data to an invalid entity.")
+		return false;
+	}
+	try {
+		if (!iNode["Entity"] || core::UUID{iNode["Entity"].as<uint64_t>()} != iEntity.getUUID()) {
 			OWL_CORE_ERROR("SceneSerializer: Entity data does not describe entity {}.",
 						   static_cast<uint64_t>(iEntity.getUUID()))
 			return false;
 		}
 		Entity entity = iEntity;
-		if (const auto tag = node["Tag"]; tag && tag["tag"])
+		if (const auto tag = iNode["Tag"]; tag && tag["tag"])
 			entity.getComponent<component::Tag>().tag = tag["tag"].as<std::string>();
 		const core::Serializer scratch;
-		applyComponent<component::Transform>(entity, node, true, scratch);
-		applyComponent<component::Visibility>(entity, node, true, scratch);
-		applyOptionalComponents(entity, node, scratch);
+		applyComponent<component::Transform>(entity, iNode, true, scratch);
+		applyComponent<component::Visibility>(entity, iNode, true, scratch);
+		applyOptionalComponents(entity, iNode, scratch);
 	} catch (...) {
-		OWL_CORE_ERROR("SceneSerializer: Unable to apply entity data from string.")
+		OWL_CORE_ERROR("SceneSerializer: Unable to apply entity data.")
 		return false;
 	}
 	return true;
@@ -807,8 +843,9 @@ auto SceneSerializer::serializeComponentToString(const Entity& iEntity, const st
 auto SceneSerializer::replaceComponentInString(const std::string& iEntityYaml, const std::string_view iComponentKey,
 											   const std::string& iComponentYaml) -> std::string {
 	try {
-		auto entity = YAML::Load(iEntityYaml);
-		if (!entity.IsMap()) {
+		core::YamlDocument document{iEntityYaml};
+		const auto entity = document.getEditableRoot();
+		if (!entity.isMap()) {
 			OWL_CORE_WARN("SceneSerializer: Entity data is not a map, cannot replace component '{}'.", iComponentKey)
 			return {};
 		}
@@ -816,16 +853,14 @@ auto SceneSerializer::replaceComponentInString(const std::string& iEntityYaml, c
 		if (iComponentYaml.empty()) {
 			entity.remove(key);
 		} else {
-			const auto component = YAML::Load(iComponentYaml);
-			if (!component[key]) {
+			const core::YamlDocument component{iComponentYaml};
+			if (!component.getRoot()[key]) {
 				OWL_CORE_WARN("SceneSerializer: Component data does not describe component '{}'.", iComponentKey)
 				return {};
 			}
-			entity[key] = component[key];
+			entity.getOrAdd(key).assign(component.getRoot()[key]);
 		}
-		YAML::Emitter out;
-		out << entity;
-		return out.c_str();
+		return document.emit();
 	} catch (const std::exception& e) {
 		OWL_CORE_WARN("SceneSerializer: Cannot replace component '{}': {}.", iComponentKey, e.what())
 		return {};

@@ -8,9 +8,11 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <renderer/Renderer3D.h>
 #include <renderer/gpu/PipelineState.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/gpu/null/DrawData.h>
 #include <renderer/gpu/null/RenderAPI.h>
 
@@ -78,18 +80,17 @@ TEST(PipelineState, nullBackendRecordsTheStateOfEachDraw) {
 
 TEST(PipelineState, renderer3DMeshesKeepTheirState) {
 	core::Log::init(core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
-	RenderCommand::init();
-	Renderer3D::init();
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
+	renderer.getDevice().init();
+	renderer.get3D().init();
 	const std::array<Mesh3DVertex, 3> vertices{};
 	const std::array<uint32_t, 3> indices{0, 1, 2};
-	const auto opaque = Renderer3D::createMesh(vertices, indices);
-	const auto water = Renderer3D::createMesh(vertices, indices, "voxel", Renderer3D::transparentMeshState);
+	const auto opaque = renderer.get3D().createMesh(vertices, indices);
+	const auto water = renderer.get3D().createMesh(vertices, indices, "voxel", Renderer3D::transparentMeshState);
 	ASSERT_TRUE(opaque);
 	ASSERT_TRUE(water);
 	EXPECT_EQ(opaque->getPipelineState(), Renderer3D::opaqueMeshState);
 	EXPECT_EQ(water->getPipelineState(), Renderer3D::transparentMeshState);
-	Renderer3D::shutdown();
-	RenderCommand::invalidate();
+	renderer.get3D().shutdown();
 	core::Log::invalidate();
 }

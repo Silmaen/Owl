@@ -9,6 +9,7 @@
 #include "CommandJournal.h"
 
 #include "CommandLine.h"
+#include "core/Log.h"
 
 #include <cstddef>
 #include <format>

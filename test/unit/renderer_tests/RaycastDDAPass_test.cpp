@@ -8,7 +8,9 @@
 
 #include "testHelper.h"
 
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/Renderer.h>
+
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/utils/RaycastDDAPass.h>
 
 #include <cstdint>
@@ -16,34 +18,32 @@
 
 TEST(RaycastDDAPass, initShutdownOnNullBackend) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::RaycastDDAPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	EXPECT_EQ(pass.getColumnCapacity(), 0u);
 	EXPECT_EQ(pass.getColumnHitBuffer(), nullptr);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(RaycastDDAPass, updateAllocatesGridAndMeta) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::RaycastDDAPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<int32_t> grid(8 * 8, -1);
 	std::vector<owl::renderer::utils::RaycastDDAPass::TileMeta> meta(4);
 	EXPECT_NO_THROW(pass.update(grid, 8, 8, meta));
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(RaycastDDAPass, dispatchAllocatesOutputBuffers) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::RaycastDDAPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	std::vector<int32_t> grid(8 * 8, -1);
 	std::vector<owl::renderer::utils::RaycastDDAPass::TileMeta> meta(1);
 	pass.update(grid, 8, 8, meta);
@@ -58,15 +58,14 @@ TEST(RaycastDDAPass, dispatchAllocatesOutputBuffers) {
 	EXPECT_NE(pass.getHitCountBuffer(), nullptr);
 	EXPECT_NE(pass.getZBufferBuffer(), nullptr);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(RaycastDDAPass, dispatchWithoutGridIsSafe) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::renderer::gpu::RenderCommand::create(owl::renderer::gpu::RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{owl::renderer::gpu::RenderAPI::Type::Null};
 	owl::renderer::utils::RaycastDDAPass pass;
-	pass.init();
+	pass.init(renderer.getDevice());
 	owl::renderer::utils::RaycastDDAPass::Params params;
 	params.numRays = 1280;
 	params.gridWidth = 8;
@@ -74,6 +73,5 @@ TEST(RaycastDDAPass, dispatchWithoutGridIsSafe) {
 	pass.dispatch(params);
 	EXPECT_EQ(pass.getColumnCapacity(), 0u);
 	pass.shutdown();
-	owl::renderer::gpu::RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }

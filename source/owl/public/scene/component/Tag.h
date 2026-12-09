@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 
@@ -19,6 +20,9 @@ namespace owl::scene::component {
  *  A tag component.
  */
 struct OWL_API Tag {
+	/// Carried by every entity, never copied: a copy gets its own name.
+	static constexpr ComponentTraits traits{.optional = false, .copiable = false};
+
 	/// The tag name.
 	std::string tag;
 

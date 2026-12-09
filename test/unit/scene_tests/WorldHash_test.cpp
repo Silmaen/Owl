@@ -117,10 +117,9 @@ TEST_F(WorldHashTest, CopyKeepsTheOrderOfTheEntitiesAndTheirComponents) {
 	}
 	const auto order = [](const Scene& iScene) -> std::vector<uint64_t> {
 		std::vector<uint64_t> ids;
-		for (const auto view = iScene.registry.view<component::ID>(); const auto entity: view)
+		for (const auto view = iScene.view<component::ID>(); const auto entity: view)
 			ids.push_back(static_cast<uint64_t>(view.get<component::ID>(entity).id));
-		for (const auto view = iScene.registry.view<component::ID, component::CircleRenderer>();
-			 const auto entity: view)
+		for (const auto view = iScene.view<component::ID, component::CircleRenderer>(); const auto entity: view)
 			ids.push_back(static_cast<uint64_t>(view.get<component::ID>(entity).id));
 		return ids;
 	};

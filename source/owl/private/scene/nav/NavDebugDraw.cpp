@@ -10,6 +10,8 @@
 
 #include "scene/nav/NavDebugDraw.h"
 
+#include "renderer/Renderer.h"
+
 #include "renderer/Renderer2D.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
@@ -41,7 +43,7 @@ constexpr size_t g_maxEdges = 40000;
 // The tilemap entities with a navigation profile, whose graph is up to date, handed to `iDraw`.
 template<typename Draw>
 void forEachNavigationMap(Scene& ioScene, Draw&& iDraw) {
-	for (const auto view = ioScene.registry.view<component::Tilemap>(); const auto entity: view) {
+	for (const auto view = ioScene.view<component::Tilemap>(); const auto entity: view) {
 		const auto& tilemap = view.get<component::Tilemap>(entity);
 		if (!tilemap.asset || tilemap.navigation.isEmpty())
 			continue;
@@ -60,30 +62,32 @@ constexpr math::vec4 g_cost{1.f, 0.90f, 0.20f, 1.f};
 constexpr math::vec4 g_picked{1.f, 1.f, 1.f, 1.f};
 
 // Arrow head at `iTip`, the shaft coming from `iTail`.
-void drawArrowHead(const math::vec3& iTail, const math::vec3& iTip, const math::vec4& iColor) {
+void drawArrowHead(renderer::Renderer& ioRenderer, const math::vec3& iTail, const math::vec3& iTip,
+				   const math::vec4& iColor) {
 	const auto along = (iTail - iTip) * 0.3f;
 	const math::vec3 side{-along.y(), along.x(), 0.f};
-	renderer::Renderer2D::drawLine({.point1 = iTip, .point2 = iTip + along + side * 0.5f, .color = iColor});
-	renderer::Renderer2D::drawLine({.point1 = iTip, .point2 = iTip + along - side * 0.5f, .color = iColor});
+	ioRenderer.get2D().drawLine({.point1 = iTip, .point2 = iTip + along + side * 0.5f, .color = iColor});
+	ioRenderer.get2D().drawLine({.point1 = iTip, .point2 = iTip + along - side * 0.5f, .color = iColor});
 }
 
 // Red cross centred on `iCenter`.
-void drawCross(const math::vec3& iCenter, const float iHalf, const math::vec4& iColor) {
-	renderer::Renderer2D::drawLine({.point1 = iCenter + math::vec3{-iHalf, -iHalf, 0.f},
-									.point2 = iCenter + math::vec3{iHalf, iHalf, 0.f},
-									.color = iColor});
-	renderer::Renderer2D::drawLine({.point1 = iCenter + math::vec3{-iHalf, iHalf, 0.f},
-									.point2 = iCenter + math::vec3{iHalf, -iHalf, 0.f},
-									.color = iColor});
+void drawCross(renderer::Renderer& ioRenderer, const math::vec3& iCenter, const float iHalf, const math::vec4& iColor) {
+	ioRenderer.get2D().drawLine({.point1 = iCenter + math::vec3{-iHalf, -iHalf, 0.f},
+								 .point2 = iCenter + math::vec3{iHalf, iHalf, 0.f},
+								 .color = iColor});
+	ioRenderer.get2D().drawLine({.point1 = iCenter + math::vec3{-iHalf, iHalf, 0.f},
+								 .point2 = iCenter + math::vec3{iHalf, -iHalf, 0.f},
+								 .color = iColor});
 }
 
 // Diamond around `iCenter`.
-void drawRing(const math::vec3& iCenter, const float iRadius, const math::vec4& iColor) {
+void drawRing(renderer::Renderer& ioRenderer, const math::vec3& iCenter, const float iRadius,
+			  const math::vec4& iColor) {
 	const std::array<math::vec3, 4> ring{
 			iCenter + math::vec3{-iRadius, 0.f, 0.f}, iCenter + math::vec3{0.f, -iRadius, 0.f},
 			iCenter + math::vec3{iRadius, 0.f, 0.f}, iCenter + math::vec3{0.f, iRadius, 0.f}};
 	for (size_t i = 0; i < ring.size(); ++i)
-		renderer::Renderer2D::drawLine({.point1 = ring[i], .point2 = ring[(i + 1) % ring.size()], .color = iColor});
+		ioRenderer.get2D().drawLine({.point1 = ring[i], .point2 = ring[(i + 1) % ring.size()], .color = iColor});
 }
 
 // Whether the profile cuts the side of a cell (any exception on it, seen from either end of the edge).
@@ -135,8 +139,8 @@ auto getCellCenter(const TilemapAsset& iAsset, const math::vec3& iOrigin, const 
 namespace {
 
 // One edge of the graph from a cell towards `iDirection`; true when a line was drawn.
-auto drawGraphEdge(const TilemapAsset& iAsset, const math::vec3& iOrigin, const NavMap& iMap, const uint32_t iX,
-				   const uint32_t iY, const Direction iDirection) -> bool {
+auto drawGraphEdge(renderer::Renderer& ioRenderer, const TilemapAsset& iAsset, const math::vec3& iOrigin,
+				   const NavMap& iMap, const uint32_t iX, const uint32_t iY, const Direction iDirection) -> bool {
 	const uint32_t nx = iX + static_cast<uint32_t>(offsetX(iDirection));
 	const uint32_t ny = iY + static_cast<uint32_t>(offsetY(iDirection));
 	const bool forward = iMap.getEdgeCost(iX, iY, iDirection) != 0;
@@ -147,47 +151,54 @@ auto drawGraphEdge(const TilemapAsset& iAsset, const math::vec3& iOrigin, const 
 		if (edited && iMap.isWalkable(nx, ny)) {
 			const auto from = getCellCenter(iAsset, iOrigin, iX, iY);
 			const auto to = getCellCenter(iAsset, iOrigin, nx, ny);
-			drawCross((from + to) * 0.5f, 0.12f, g_closed);
+			drawCross(ioRenderer, (from + to) * 0.5f, 0.12f, g_closed);
 		}
 		return false;
 	}
 	const auto from = getCellCenter(iAsset, iOrigin, iX, iY);
 	const auto to = getCellCenter(iAsset, iOrigin, nx, ny);
 	const auto& oneWayColor = edited ? g_edited : g_oneWay;
-	renderer::Renderer2D::drawLine(
-			{.point1 = from, .point2 = to, .color = forward && backward ? g_twoWay : oneWayColor});
+	ioRenderer.get2D().drawLine({.point1 = from, .point2 = to, .color = forward && backward ? g_twoWay : oneWayColor});
 	if (forward != backward)
-		drawArrowHead(forward ? from : to, forward ? to : from, oneWayColor);
+		drawArrowHead(ioRenderer, forward ? from : to, forward ? to : from, oneWayColor);
 	return true;
 }
 
 }// namespace
 
 void drawNavigationGraph(Scene& ioScene) {
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
 	size_t drawn = 0;
-	forEachNavigationMap(ioScene,
-						 [&](const TilemapAsset& iAsset, const math::vec3& iOrigin, NavWorld::Entry& iEntry) -> void {
-							 const auto& map = iEntry.map;
-							 const auto& profile = map.getProfile();
-							 const auto& size = map.getSize();
-							 for (uint32_t y = 0; y < size.y() && drawn < g_maxEdges; ++y) {
-								 for (uint32_t x = 0; x < size.x() && drawn < g_maxEdges; ++x) {
-									 if (!map.isWalkable(x, y))
-										 continue;
-									 for (const auto direction: {Direction::East, Direction::South})
-										 if (drawGraphEdge(iAsset, iOrigin, map, x, y, direction))
-											 ++drawn;
-								 }
-							 }
-							 for (const auto& entry: profile.overrides) {
-								 if (entry.cost > 0.f && map.isWalkable(entry.x, entry.y))
-									 drawRing(getCellCenter(iAsset, iOrigin, entry.x, entry.y), 0.2f, g_cost);
-							 }
-						 });
+	forEachNavigationMap(
+			ioScene, [&](const TilemapAsset& iAsset, const math::vec3& iOrigin, NavWorld::Entry& iEntry) -> void {
+				const auto& map = iEntry.map;
+				const auto& profile = map.getProfile();
+				const auto& size = map.getSize();
+				for (uint32_t y = 0; y < size.y() && drawn < g_maxEdges; ++y) {
+					for (uint32_t x = 0; x < size.x() && drawn < g_maxEdges; ++x) {
+						if (!map.isWalkable(x, y))
+							continue;
+						for (const auto direction: {Direction::East, Direction::South})
+							if (drawGraphEdge(ioRenderer, iAsset, iOrigin, map, x, y, direction))
+								++drawn;
+					}
+				}
+				for (const auto& entry: profile.overrides) {
+					if (entry.cost > 0.f && map.isWalkable(entry.x, entry.y))
+						drawRing(ioRenderer, getCellCenter(iAsset, iOrigin, entry.x, entry.y), 0.2f, g_cost);
+				}
+			});
 }
 
 void drawNavigationCellEditor(Scene& ioScene, const uint64_t iEntityKey, const uint32_t iX, const uint32_t iY,
 							  const std::optional<Direction> iPicked) {
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
 	forEachNavigationMap(
 			ioScene, [&](const TilemapAsset& iAsset, const math::vec3& iOrigin, NavWorld::Entry& iEntry) -> void {
 				if (&iEntry != ioScene.getNavigation().find(iEntityKey))
@@ -197,7 +208,7 @@ void drawNavigationCellEditor(Scene& ioScene, const uint64_t iEntityKey, const u
 				const auto base = map.getBaseCell(iAsset, iX, iY);
 				if (!base.has_value())
 					return;
-				drawRing(getCellCenter(iAsset, iOrigin, iX, iY), 0.12f, g_picked);
+				drawRing(ioRenderer, getCellCenter(iAsset, iOrigin, iX, iY), 0.12f, g_picked);
 				const auto center = getCellCenter(iAsset, iOrigin, iX, iY);
 				for (const auto side: directions) {
 					const auto nx = static_cast<int64_t>(iX) + offsetX(side);
@@ -216,24 +227,28 @@ void drawNavigationCellEditor(Scene& ioScene, const uint64_t iEntityKey, const u
 					const auto state = profile.getSideState(iX, iY, side);
 					const bool picked = iPicked.has_value() && *iPicked == side;
 					const auto color = picked ? g_picked : sideColor(state);
-					renderer::Renderer2D::drawLine({.point1 = inner, .point2 = outer, .color = color});
+					ioRenderer.get2D().drawLine({.point1 = inner, .point2 = outer, .color = color});
 					if (picked)
-						renderer::Renderer2D::drawLine({.point1 = inner + math::vec3{0.02f, 0.02f, 0.f},
-														.point2 = outer + math::vec3{0.02f, 0.02f, 0.f},
-														.color = color});
+						ioRenderer.get2D().drawLine({.point1 = inner + math::vec3{0.02f, 0.02f, 0.f},
+													 .point2 = outer + math::vec3{0.02f, 0.02f, 0.f},
+													 .color = color});
 					if (state == SideState::Closed) {
-						drawCross((inner + outer) * 0.5f, 0.1f, picked ? g_picked : g_closed);
+						drawCross(ioRenderer, (inner + outer) * 0.5f, 0.1f, picked ? g_picked : g_closed);
 						continue;
 					}
 					if (state != SideState::EnterOnly)
-						drawArrowHead(inner, outer, color);
+						drawArrowHead(ioRenderer, inner, outer, color);
 					if (state != SideState::ExitOnly)
-						drawArrowHead(outer, inner, color);
+						drawArrowHead(ioRenderer, outer, inner, color);
 				}
 			});
 }
 
 void drawNavigationRoutes(Scene& ioScene) {
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
 	forEachNavigationMap(
 			ioScene, [&](const TilemapAsset& iAsset, const math::vec3& iOrigin, NavWorld::Entry& iEntry) -> void {
 				for (const auto& [id, route]: iEntry.debugRoutes) {
@@ -245,8 +260,7 @@ void drawNavigationRoutes(Scene& ioScene) {
 						const auto from =
 								getCellCenter(iAsset, iOrigin, route.cells[i - 1].x(), route.cells[i - 1].y());
 						const auto to = getCellCenter(iAsset, iOrigin, route.cells[i].x(), route.cells[i].y());
-						renderer::Renderer2D::drawLine(
-								{.point1 = from + offset, .point2 = to + offset, .color = color});
+						ioRenderer.get2D().drawLine({.point1 = from + offset, .point2 = to + offset, .color = color});
 					}
 					// The stop: a diamond around the last cell.
 					const auto& last = route.cells.back();
@@ -255,17 +269,21 @@ void drawNavigationRoutes(Scene& ioScene) {
 							c + math::vec3{-0.3f, 0.f, 0.f}, c + math::vec3{0.f, -0.3f, 0.f},
 							c + math::vec3{0.3f, 0.f, 0.f}, c + math::vec3{0.f, 0.3f, 0.f}};
 					for (size_t i = 0; i < ring.size(); ++i)
-						renderer::Renderer2D::drawLine(
+						ioRenderer.get2D().drawLine(
 								{.point1 = ring[i], .point2 = ring[(i + 1) % ring.size()], .color = color});
 				}
 			});
 }
 
 void drawWalkAreas(Scene& ioScene) {
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
 	constexpr math::vec4 borderColor{0.3f, 0.95f, 0.45f, 1.f};
 	constexpr math::vec4 triangleColor{0.3f, 0.95f, 0.45f, 0.25f};
 	constexpr math::vec4 pathColor{1.f, 0.85f, 0.2f, 1.f};
-	for (const auto view = ioScene.registry.view<component::WalkArea>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::WalkArea>(); const auto handle: view) {
 		const Entity entity{handle, &ioScene};
 		const math::mat4 world = ioScene.getWorldTransform(entity)();
 		const auto& mesh = view.get<component::WalkArea>(handle).getMesh();
@@ -278,15 +296,15 @@ void drawWalkAreas(Scene& ioScene) {
 			for (size_t edge = 0; edge < 3; ++edge) {
 				if (triangle.neighbours[edge] < 0)
 					continue;
-				renderer::Renderer2D::drawLine({.point1 = point(triangle.vertices[edge]),
-												.point2 = point(triangle.vertices[(edge + 1) % 3]),
-												.color = triangleColor});
+				ioRenderer.get2D().drawLine({.point1 = point(triangle.vertices[edge]),
+											 .point2 = point(triangle.vertices[(edge + 1) % 3]),
+											 .color = triangleColor});
 			}
 		}
 		for (const auto& [from, to]: mesh.getBorderEdges())
-			renderer::Renderer2D::drawLine({.point1 = point(from), .point2 = point(to), .color = borderColor});
+			ioRenderer.get2D().drawLine({.point1 = point(from), .point2 = point(to), .color = borderColor});
 	}
-	for (const auto view = ioScene.registry.view<component::WalkAgent>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::WalkAgent>(); const auto handle: view) {
 		const auto& agent = view.get<component::WalkAgent>(handle);
 		if (!agent.isMoving())
 			continue;
@@ -294,7 +312,7 @@ void drawWalkAreas(Scene& ioScene) {
 		math::vec3 previous{world(0, 3), world(1, 3), world(2, 3) + 0.01f};
 		for (size_t index = agent.m_next; index < agent.m_path.size(); ++index) {
 			const math::vec3 next{agent.m_path[index].x(), agent.m_path[index].y(), previous.z()};
-			renderer::Renderer2D::drawLine({.point1 = previous, .point2 = next, .color = pathColor});
+			ioRenderer.get2D().drawLine({.point1 = previous, .point2 = next, .color = pathColor});
 			previous = next;
 		}
 	}
@@ -302,35 +320,37 @@ void drawWalkAreas(Scene& ioScene) {
 
 namespace {
 
-void drawLine(const math::vec3& iFrom, const math::vec3& iTo, const math::vec4& iColor) {
-	renderer::Renderer2D::drawLine({.point1 = iFrom, .point2 = iTo, .color = iColor});
+void drawLine(renderer::Renderer& ioRenderer, const math::vec3& iFrom, const math::vec3& iTo,
+			  const math::vec4& iColor) {
+	ioRenderer.get2D().drawLine({.point1 = iFrom, .point2 = iTo, .color = iColor});
 }
 
-void drawBox(const math::vec3& iMin, const math::vec3& iMax, const math::vec4& iColor) {
+void drawBox(renderer::Renderer& ioRenderer, const math::vec3& iMin, const math::vec3& iMax, const math::vec4& iColor) {
 	const std::array<math::vec3, 8> corners{
 			math::vec3{iMin.x(), iMin.y(), iMin.z()}, math::vec3{iMax.x(), iMin.y(), iMin.z()},
 			math::vec3{iMax.x(), iMin.y(), iMax.z()}, math::vec3{iMin.x(), iMin.y(), iMax.z()},
 			math::vec3{iMin.x(), iMax.y(), iMin.z()}, math::vec3{iMax.x(), iMax.y(), iMin.z()},
 			math::vec3{iMax.x(), iMax.y(), iMax.z()}, math::vec3{iMin.x(), iMax.y(), iMax.z()}};
 	for (size_t index = 0; index < 4; ++index) {
-		drawLine(corners[index], corners[(index + 1) % 4], iColor);
-		drawLine(corners[index + 4], corners[(index + 1) % 4 + 4], iColor);
-		drawLine(corners[index], corners[index + 4], iColor);
+		drawLine(ioRenderer, corners[index], corners[(index + 1) % 4], iColor);
+		drawLine(ioRenderer, corners[index + 4], corners[(index + 1) % 4 + 4], iColor);
+		drawLine(ioRenderer, corners[index], corners[index + 4], iColor);
 	}
 }
 
-void drawCircle(const math::vec3& iCentre, const float iRadius, const math::vec4& iColor) {
+void drawCircle(renderer::Renderer& ioRenderer, const math::vec3& iCentre, const float iRadius,
+				const math::vec4& iColor) {
 	constexpr size_t segments = 16;
 	for (size_t index = 0; index < segments; ++index) {
 		const float a0 = 2.f * std::numbers::pi_v<float> * static_cast<float>(index) / static_cast<float>(segments);
 		const float a1 = 2.f * std::numbers::pi_v<float> * static_cast<float>(index + 1) / static_cast<float>(segments);
-		drawLine(iCentre + math::vec3{iRadius * std::cos(a0), 0.f, iRadius * std::sin(a0)},
+		drawLine(ioRenderer, iCentre + math::vec3{iRadius * std::cos(a0), 0.f, iRadius * std::sin(a0)},
 				 iCentre + math::vec3{iRadius * std::cos(a1), 0.f, iRadius * std::sin(a1)}, iColor);
 	}
 }
 
 // An arc from start to end, raised by a quarter of its length, with an arrow head at the end when one way.
-void drawLink(const NavMeshLink& iLink, const math::vec4& iColor) {
+void drawLink(renderer::Renderer& ioRenderer, const NavMeshLink& iLink, const math::vec4& iColor) {
 	constexpr size_t segments = 8;
 	const float rise = (iLink.end - iLink.start).norm() * 0.25f;
 	math::vec3 previous = iLink.start;
@@ -338,55 +358,59 @@ void drawLink(const NavMeshLink& iLink, const math::vec4& iColor) {
 		const float t = static_cast<float>(index) / static_cast<float>(segments);
 		math::vec3 point = iLink.start + (iLink.end - iLink.start) * t;
 		point.y() += rise * 4.f * t * (1.f - t);
-		drawLine(previous, point, iColor);
+		drawLine(ioRenderer, previous, point, iColor);
 		previous = point;
 	}
-	drawCircle(iLink.start, 0.15f, iColor);
-	drawCircle(iLink.end, 0.15f, iColor);
+	drawCircle(ioRenderer, iLink.start, 0.15f, iColor);
+	drawCircle(ioRenderer, iLink.end, 0.15f, iColor);
 	if (iLink.bidirectional)
 		return;
 	const math::vec3 back = (iLink.start - iLink.end).normalized() * 0.4f;
 	const math::vec3 side{-back.z() * 0.5f, 0.f, back.x() * 0.5f};
-	drawLine(iLink.end, iLink.end + back + side, iColor);
-	drawLine(iLink.end, iLink.end + back - side, iColor);
+	drawLine(ioRenderer, iLink.end, iLink.end + back + side, iColor);
+	drawLine(ioRenderer, iLink.end, iLink.end + back - side, iColor);
 }
 
 
 // A circle on the plane of a steering agent: (x, y) in 2D, (x, z) on the ground and in space.
-void drawPlaneCircle(const math::vec3& iCentre, const float iRadius, const ai::SteeringPlane iPlane,
-					 const math::vec4& iColor) {
+void drawPlaneCircle(renderer::Renderer& ioRenderer, const math::vec3& iCentre, const float iRadius,
+					 const ai::SteeringPlane iPlane, const math::vec4& iColor) {
 	if (iPlane != ai::SteeringPlane::Plane2D) {
-		drawCircle(iCentre, iRadius, iColor);
+		drawCircle(ioRenderer, iCentre, iRadius, iColor);
 		return;
 	}
 	constexpr size_t segments = 16;
 	for (size_t index = 0; index < segments; ++index) {
 		const float a0 = 2.f * std::numbers::pi_v<float> * static_cast<float>(index) / static_cast<float>(segments);
 		const float a1 = 2.f * std::numbers::pi_v<float> * static_cast<float>(index + 1) / static_cast<float>(segments);
-		drawLine(iCentre + math::vec3{iRadius * std::cos(a0), iRadius * std::sin(a0), 0.f},
+		drawLine(ioRenderer, iCentre + math::vec3{iRadius * std::cos(a0), iRadius * std::sin(a0), 0.f},
 				 iCentre + math::vec3{iRadius * std::cos(a1), iRadius * std::sin(a1), 0.f}, iColor);
 	}
 }
 
 // Every steering agent: its radius, its velocity (one second ahead) and the line to its slot in a formation.
 void drawSteeringAgents(Scene& ioScene) {
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
 	constexpr math::vec4 agentColor{0.55f, 1.f, 0.45f, 1.f};
 	constexpr math::vec4 slotColor{0.55f, 1.f, 0.45f, 0.4f};
-	for (const auto view = ioScene.registry.view<component::SteeringAgent>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::SteeringAgent>(); const auto handle: view) {
 		const auto& agent = view.get<component::SteeringAgent>(handle);
 		const math::mat4 world = ioScene.getWorldTransform(Entity{handle, &ioScene})();
 		const math::vec3 centre{world(0, 3), world(1, 3), world(2, 3)};
-		drawPlaneCircle(centre, agent.radius, agent.plane, agentColor);
+		drawPlaneCircle(ioRenderer, centre, agent.radius, agent.plane, agentColor);
 		if (agent.plane == ai::SteeringPlane::Space)
-			drawPlaneCircle(centre, agent.radius, ai::SteeringPlane::Plane2D, agentColor);
+			drawPlaneCircle(ioRenderer, centre, agent.radius, ai::SteeringPlane::Plane2D, agentColor);
 		if (agent.m_velocity.normSq() > 1e-4f)
-			drawLine(centre, centre + agent.m_velocity, agentColor);
+			drawLine(ioRenderer, centre, centre + agent.m_velocity, agentColor);
 		if (agent.leader == core::UUID{0} || agent.weights.formation <= 0.f)
 			continue;
 		if (const Entity leader = ioScene.findEntityByUUID(agent.leader); leader) {
 			const math::mat4 lead = ioScene.getWorldTransform(leader)();
 			const math::vec4 slot = lead * math::vec4{agent.slot.x(), agent.slot.y(), agent.slot.z(), 1.f};
-			drawLine(centre, {slot.x(), slot.y(), slot.z()}, slotColor);
+			drawLine(ioRenderer, centre, {slot.x(), slot.y(), slot.z()}, slotColor);
 		}
 	}
 }
@@ -394,6 +418,10 @@ void drawSteeringAgents(Scene& ioScene) {
 }// namespace
 
 void drawNavMeshes(Scene& ioScene) {
+	auto* renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	auto& ioRenderer = *renderer;
 	constexpr math::vec4 boxColor{0.35f, 0.55f, 1.f, 0.35f};
 	constexpr math::vec4 borderColor{0.2f, 0.9f, 1.f, 1.f};
 	constexpr math::vec4 triangleColor{0.2f, 0.9f, 1.f, 0.25f};
@@ -402,13 +430,13 @@ void drawNavMeshes(Scene& ioScene) {
 	constexpr math::vec4 pathColor{1.f, 0.85f, 0.2f, 1.f};
 	const math::vec3 lift{0.f, 0.03f, 0.f};
 	const auto links = collectNavLinks(ioScene);
-	for (const auto view = ioScene.registry.view<component::NavMeshVolume>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::NavMeshVolume>(); const auto handle: view) {
 		const Entity entity{handle, &ioScene};
 		const auto& volume = view.get<component::NavMeshVolume>(handle);
 		math::vec3 boundsMin;
 		math::vec3 boundsMax;
 		getNavVolumeBounds(ioScene, entity, boundsMin, boundsMax);
-		drawBox(boundsMin, boundsMax, boxColor);
+		drawBox(ioRenderer, boundsMin, boundsMax, boxColor);
 		volume.setLinks(links);
 		const auto& mesh = volume.getMesh();
 		// A mesh of walk areas is drawn back in their plane (x, y).
@@ -421,35 +449,35 @@ void drawNavMeshes(Scene& ioScene) {
 				// Each inner edge once, from the triangle of the lower index.
 				if (triangle.neighbours[edge] < 0 || std::cmp_less(triangle.neighbours[edge], index))
 					continue;
-				drawLine(vertices[triangle.vertices[edge]] + lift, vertices[triangle.vertices[(edge + 1) % 3]] + lift,
-						 triangleColor);
+				drawLine(ioRenderer, vertices[triangle.vertices[edge]] + lift,
+						 vertices[triangle.vertices[(edge + 1) % 3]] + lift, triangleColor);
 			}
 		}
 		for (const auto& [from, to]: mesh.getBorderEdges())
-			drawLine(vertices[from] + lift, vertices[to] + lift, borderColor);
+			drawLine(ioRenderer, vertices[from] + lift, vertices[to] + lift, borderColor);
 	}
-	for (const auto& link: links) drawLink(link, linkColor);
-	for (const auto view = ioScene.registry.view<component::NavObstacle>(); const auto handle: view) {
+	for (const auto& link: links) drawLink(ioRenderer, link, linkColor);
+	for (const auto view = ioScene.view<component::NavObstacle>(); const auto handle: view) {
 		const auto& obstacle = view.get<component::NavObstacle>(handle);
 		const math::mat4 world = ioScene.getWorldTransform(Entity{handle, &ioScene})();
 		const math::vec3 base{world(0, 3), world(1, 3), world(2, 3)};
 		const math::vec3 top = base + math::vec3{0.f, obstacle.height, 0.f};
-		drawCircle(base, obstacle.radius, obstacleColor);
-		drawCircle(top, obstacle.radius, obstacleColor);
+		drawCircle(ioRenderer, base, obstacle.radius, obstacleColor);
+		drawCircle(ioRenderer, top, obstacle.radius, obstacleColor);
 		for (const float side: {-1.f, 1.f}) {
-			drawLine(base + math::vec3{side * obstacle.radius, 0.f, 0.f},
+			drawLine(ioRenderer, base + math::vec3{side * obstacle.radius, 0.f, 0.f},
 					 top + math::vec3{side * obstacle.radius, 0.f, 0.f}, obstacleColor);
-			drawLine(base + math::vec3{0.f, 0.f, side * obstacle.radius},
+			drawLine(ioRenderer, base + math::vec3{0.f, 0.f, side * obstacle.radius},
 					 top + math::vec3{0.f, 0.f, side * obstacle.radius}, obstacleColor);
 		}
 	}
-	for (const auto view = ioScene.registry.view<component::NavAgent>(); const auto handle: view) {
+	for (const auto view = ioScene.view<component::NavAgent>(); const auto handle: view) {
 		const auto& agent = view.get<component::NavAgent>(handle);
 		const math::mat4 world = ioScene.getWorldTransform(Entity{handle, &ioScene})();
 		math::vec3 previous{world(0, 3), world(1, 3), world(2, 3)};
-		drawCircle(previous + lift, agent.radius, pathColor);
+		drawCircle(ioRenderer, previous + lift, agent.radius, pathColor);
 		for (size_t index = agent.m_next; index < agent.m_path.size(); ++index) {
-			drawLine(previous + lift, agent.m_path[index].position + lift, pathColor);
+			drawLine(ioRenderer, previous + lift, agent.m_path[index].position + lift, pathColor);
 			previous = agent.m_path[index].position;
 		}
 	}

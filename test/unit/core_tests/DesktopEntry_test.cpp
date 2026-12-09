@@ -7,6 +7,7 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <core/Environment.h>
 #include <platform/DesktopEntry.h>

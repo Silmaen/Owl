@@ -9,6 +9,7 @@
 #include "cases/Cases.h"
 
 #include <renderer/CameraEditor.h>
+#include <renderer/Renderer.h>
 #include <renderer/Renderer2D.h>
 #include <scene/Entity.h>
 #include <scene/SceneSerializer.h>
@@ -57,8 +58,8 @@ void runSampleBenches(Runner& ioRunner) {
 		scn->onUpdateEditor(step, camera);
 		ioRunner.measure(std::format("sample/editor_update/{}", label), 1,
 						 [&]() -> void { scn->onUpdateEditor(step, camera); });
-		ioRunner.metric(std::format("sample/editor_update/{}_quads", label), renderer::Renderer2D::getStats().quadCount,
-						"Renderer2D quads (last frame)");
+		ioRunner.metric(std::format("sample/editor_update/{}_quads", label),
+						engineRenderer().get2D().getStats().quadCount, "Renderer2D quads (last frame)");
 	}
 }
 

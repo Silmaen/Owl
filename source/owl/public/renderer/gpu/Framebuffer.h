@@ -16,6 +16,7 @@
 #include <vector>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 
 class Texture2D;
 class TextureCube;
@@ -263,10 +264,11 @@ public:
 	/**
 	 * @brief
 	 *  Create the frame buffer.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iSpec Specifications.
 	 * @return The Frame buffer.
 	 */
-	static auto create(const FramebufferSpecification& iSpec) -> shared<Framebuffer>;
+	static auto create(const RenderDevice& iDevice, const FramebufferSpecification& iSpec) -> shared<Framebuffer>;
 
 protected:
 	/**

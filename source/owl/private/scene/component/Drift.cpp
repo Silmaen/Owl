@@ -16,13 +16,13 @@ namespace owl::scene::component {
 
 void Drift::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Drift
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "velocity" << YAML::Value << velocity;
-	out << YAML::Key << "range" << YAML::Value << range;
-	out << YAML::Key << "cameraFollow" << YAML::Value << cameraFollow;
-	out << YAML::EndMap;// Drift
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Drift
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "velocity" << core::yaml::Value << velocity;
+	out << core::yaml::Key << "range" << core::yaml::Value << range;
+	out << core::yaml::Key << "cameraFollow" << core::yaml::Value << cameraFollow;
+	out << core::yaml::EndMap;// Drift
 }
 
 void Drift::deserialize(const core::Serializer& iNode) {

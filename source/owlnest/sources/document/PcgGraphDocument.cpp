@@ -8,7 +8,9 @@
 
 #include "PcgGraphDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
+#include "core/Log.h"
 
 #include <gui/IconFont.h>
 #include <gui/Theme.h>
@@ -819,6 +821,7 @@ void PcgGraphDocument::renderPreview(const bool iTiles) {
 			if (image.texture)
 				gui::UiLayer::deferTextureRelease(image.texture);
 			image.texture = renderer::gpu::Texture2D::create(
+					appRenderer().getDevice(),
 					renderer::gpu::Texture::Specification{.size = result->size,
 														  .format = renderer::gpu::ImageFormat::Rgba8});
 			if (image.texture)

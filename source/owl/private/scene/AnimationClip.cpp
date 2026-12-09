@@ -8,9 +8,10 @@
 #include "owlpch.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
 #include "scene/AnimationClip.h"
+#include "scene/AppTexture.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -28,31 +29,32 @@ constexpr core::DocumentFormat g_animationClipFormat{.name = "AnimationClip", .m
 auto AnimationClip::format() -> const core::DocumentFormat& { return g_animationClipFormat; }
 
 namespace {
-void emitSpeedCurve(YAML::Emitter& ioEmitter, const math::Curve& iCurve) {
+void emitSpeedCurve(core::YamlEmitter& ioEmitter, const math::Curve& iCurve) {
 	if (iCurve.empty())
 		return;
-	ioEmitter << YAML::Key << "speedCurve";
-	ioEmitter << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "interpolation" << YAML::Value
+	ioEmitter << core::yaml::Key << "speedCurve";
+	ioEmitter << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "interpolation" << core::yaml::Value
 			  << std::string{magic_enum::enum_name(iCurve.getInterpolation())};
-	ioEmitter << YAML::Key << "keys" << YAML::Value << YAML::BeginSeq;
-	for (const auto& k: iCurve.keys()) ioEmitter << YAML::Flow << YAML::BeginSeq << k.time << k.value << YAML::EndSeq;
-	ioEmitter << YAML::EndSeq;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& k: iCurve.keys())
+		ioEmitter << core::yaml::Flow << core::yaml::BeginSeq << k.time << k.value << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndMap;
 }
 
-void readSpeedCurve(const YAML::Node& iNode, math::Curve& oCurve) {
+void readSpeedCurve(const core::YamlNode& iNode, math::Curve& oCurve) {
 	oCurve.clear();
-	if (!iNode || !iNode.IsMap())
+	if (!iNode || !iNode.isMap())
 		return;
 	if (const auto interp = iNode["interpolation"]) {
 		const auto cast = magic_enum::enum_cast<math::CurveInterpolation>(interp.as<std::string>());
 		if (cast.has_value())
 			oCurve.setInterpolation(cast.value());
 	}
-	if (const auto keys = iNode["keys"]; keys && keys.IsSequence()) {
-		for (const auto& entry: keys) {
-			if (entry.IsSequence() && entry.size() >= 2)
+	if (const auto keys = iNode["keys"]; keys && keys.isSequence()) {
+		for (const auto entry: keys) {
+			if (entry.isSequence() && entry.size() >= 2)
 				oCurve.addKey({entry[0].as<float>(), entry[1].as<float>()});
 		}
 	}
@@ -61,32 +63,33 @@ void readSpeedCurve(const YAML::Node& iNode, math::Curve& oCurve) {
 }// namespace
 
 auto AnimationClip::serializeToString(const std::string_view iName) const -> std::string {
-	YAML::Emitter emitter;
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "AnimationClip" << YAML::Value << std::string{iName};
+	core::YamlEmitter emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "AnimationClip" << core::yaml::Value << std::string{iName};
 	core::emitFormatVersion(emitter, g_animationClipFormat);
 	if (texture)
-		emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
-	emitter << YAML::Key << "columns" << YAML::Value << columns;
-	emitter << YAML::Key << "rows" << YAML::Value << rows;
-	emitter << YAML::Key << "firstFrame" << YAML::Value << firstFrame;
-	emitter << YAML::Key << "lastFrame" << YAML::Value << lastFrame;
-	emitter << YAML::Key << "frameDuration" << YAML::Value << frameDuration;
-	emitter << YAML::Key << "loop" << YAML::Value << loop;
+		emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
+	emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
+	emitter << core::yaml::Key << "rows" << core::yaml::Value << rows;
+	emitter << core::yaml::Key << "firstFrame" << core::yaml::Value << firstFrame;
+	emitter << core::yaml::Key << "lastFrame" << core::yaml::Value << lastFrame;
+	emitter << core::yaml::Key << "frameDuration" << core::yaml::Value << frameDuration;
+	emitter << core::yaml::Key << "loop" << core::yaml::Value << loop;
 	emitSpeedCurve(emitter, speedCurve);
-	emitter << YAML::EndMap;
-	return std::string{emitter.c_str()};
+	emitter << core::yaml::EndMap;
+	return std::string{emitter.str()};
 }
 
 auto AnimationClip::deserializeFromString(const std::string_view iYaml) -> bool {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iYaml});
-	} catch (const YAML::Exception& e) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iYaml});
+	} catch (const core::YamlError& e) {
 		OWL_CORE_ERROR("AnimationClip: Failed to parse YAML: {}.", e.what())
 		return false;
 	}
-	if (!root || !root.IsMap() || !root["AnimationClip"]) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root || !root.isMap() || !root["AnimationClip"]) {
 		OWL_CORE_WARN("AnimationClip: Document is not an animation clip.")
 		return false;
 	}
@@ -96,8 +99,7 @@ auto AnimationClip::deserializeFromString(const std::string_view iYaml) -> bool 
 	}
 	AnimationClip parsed;
 	if (root["texture"])
-		parsed.texture =
-				renderer::gpu::Texture2D::createFromSerializedForDeserialize(root["texture"].as<std::string>());
+		parsed.texture = loadApplicationTexture(root["texture"].as<std::string>());
 	if (root["columns"])
 		parsed.columns = std::max(1u, root["columns"].as<uint32_t>());
 	if (root["rows"])

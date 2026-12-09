@@ -9,6 +9,7 @@
 #include "Macro.h"
 
 #include "CommandLine.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 

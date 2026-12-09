@@ -12,6 +12,7 @@
 #include "../DockLayout.h"
 #include "../document/PcgGraphDocument.h"
 #include "../document/VisualScriptDocument.h"
+#include "core/Log.h"
 
 #include <data/assets/AssetMeta.h>
 #include <data/assets/pack/AssetScanner.h>

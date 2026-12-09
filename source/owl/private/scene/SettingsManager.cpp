@@ -17,13 +17,8 @@
 #include "scene/Accessibility.h"
 #include "scene/ScreenTransition.h"
 #include "sound/Bus.h"
-#include "sound/SoundCommand.h"
+#include "sound/SoundSystem.h"
 
-OWL_DIAG_PUSH
-OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
-OWL_DIAG_DISABLE_CLANG("-Wshadow")
-#include <yaml-cpp/yaml.h>
-OWL_DIAG_POP
 
 #include <cstdint>
 #include <fstream>
@@ -50,35 +45,35 @@ namespace {
 constexpr std::array<core::MigrationStep, 0> g_settingsMigrations{};
 constexpr core::DocumentFormat g_settingsFormat{.name = "Settings", .migrations = g_settingsMigrations};
 
-void serializeValue(YAML::Emitter& iOut, const std::string& iKey, const SettingsManager::Value& iValue) {
-	iOut << YAML::BeginMap;
-	iOut << YAML::Key << "key" << YAML::Value << iKey;
+void serializeValue(core::YamlEmitter& iOut, const std::string& iKey, const SettingsManager::Value& iValue) {
+	iOut << core::yaml::BeginMap;
+	iOut << core::yaml::Key << "key" << core::yaml::Value << iKey;
 	std::visit(
 			[&]<typename T0>(const T0& iVal) -> auto {
 				using T = std::decay_t<T0>;
 				if constexpr (std::is_same_v<T, int64_t>) {
-					iOut << YAML::Key << "type" << YAML::Value << "int";
-					iOut << YAML::Key << "value" << YAML::Value << iVal;
+					iOut << core::yaml::Key << "type" << core::yaml::Value << "int";
+					iOut << core::yaml::Key << "value" << core::yaml::Value << iVal;
 				} else if constexpr (std::is_same_v<T, float>) {
-					iOut << YAML::Key << "type" << YAML::Value << "float";
-					iOut << YAML::Key << "value" << YAML::Value << iVal;
+					iOut << core::yaml::Key << "type" << core::yaml::Value << "float";
+					iOut << core::yaml::Key << "value" << core::yaml::Value << iVal;
 				} else if constexpr (std::is_same_v<T, std::string>) {
-					iOut << YAML::Key << "type" << YAML::Value << "string";
-					iOut << YAML::Key << "value" << YAML::Value << iVal;
+					iOut << core::yaml::Key << "type" << core::yaml::Value << "string";
+					iOut << core::yaml::Key << "value" << core::yaml::Value << iVal;
 				} else if constexpr (std::is_same_v<T, bool>) {
-					iOut << YAML::Key << "type" << YAML::Value << "bool";
-					iOut << YAML::Key << "value" << YAML::Value << iVal;
+					iOut << core::yaml::Key << "type" << core::yaml::Value << "bool";
+					iOut << core::yaml::Key << "value" << core::yaml::Value << iVal;
 				}
 			},
 			iValue);
-	iOut << YAML::EndMap;
+	iOut << core::yaml::EndMap;
 }
 
-auto deserializeEntries(const YAML::Node& iNode) -> std::unordered_map<std::string, SettingsManager::Value> {
+auto deserializeEntries(const core::YamlNode& iNode) -> std::unordered_map<std::string, SettingsManager::Value> {
 	std::unordered_map<std::string, SettingsManager::Value> result;
-	if (!iNode || !iNode.IsSequence())
+	if (!iNode || !iNode.isSequence())
 		return result;
-	for (const auto& entry: iNode) {
+	for (const auto entry: iNode) {
 		if (!entry["key"] || !entry["type"] || !entry["value"])
 			continue;
 		const auto entryKey = entry["key"].as<std::string>();
@@ -94,13 +89,15 @@ auto deserializeEntries(const YAML::Node& iNode) -> std::unordered_map<std::stri
 	return result;
 }
 
-auto loadSettingsEntries(YAML::Node iRoot, const std::string_view iSection, const std::string_view iSourceName)
+auto loadSettingsEntries(core::YamlDocument& ioDocument, const std::string_view iSection,
+						 const std::string_view iSourceName)
 		-> std::optional<std::unordered_map<std::string, SettingsManager::Value>> {
-	if (!core::upgradeYamlDocument(g_settingsFormat, iRoot, iSourceName)) {
+	const auto root = ioDocument.getRoot();
+	if (!core::upgradeYamlDocument(g_settingsFormat, ioDocument.getEditableRoot(), iSourceName)) {
 		OWL_CORE_WARN("SettingsManager: Ignoring settings from '{}'.", iSourceName)
 		return std::nullopt;
 	}
-	const auto entries = iRoot[std::string{iSection}];
+	const auto entries = root[std::string{iSection}];
 	if (!entries)
 		return std::nullopt;
 	return deserializeEntries(entries);
@@ -114,14 +111,16 @@ void SettingsManager::loadDefaults(const std::filesystem::path& iPath) {
 	if (!exists(iPath))
 		return;
 	try {
-		if (auto entries = loadSettingsEntries(YAML::LoadFile(iPath.string()), "GameSettings", iPath.string()); entries)
+		const auto document = core::YamlDocument::fromFile(iPath);
+		if (auto entries = loadSettingsEntries(*document, "GameSettings", iPath.string()); entries)
 			m_defaults = std::move(*entries);
 	} catch (...) { OWL_CORE_WARN("SettingsManager: Failed to load game settings from '{}'.", iPath.string()) }
 }
 
 void SettingsManager::loadDefaultsFromString(const std::string& iContent) {
 	try {
-		if (auto entries = loadSettingsEntries(YAML::Load(iContent), "GameSettings", "<buffer>"); entries)
+		core::YamlDocument document{iContent};
+		if (auto entries = loadSettingsEntries(document, "GameSettings", "<buffer>"); entries)
 			m_defaults = std::move(*entries);
 	} catch (...) { OWL_CORE_WARN("SettingsManager: Failed to parse game settings from a string.") }
 }
@@ -131,7 +130,8 @@ void SettingsManager::loadUserSettings() {
 	if (!exists(path))
 		return;
 	try {
-		if (auto entries = loadSettingsEntries(YAML::LoadFile(path.string()), "UserSettings", path.string()); entries)
+		const auto document = core::YamlDocument::fromFile(path);
+		if (auto entries = loadSettingsEntries(*document, "UserSettings", path.string()); entries)
 			m_overrides = std::move(*entries);
 	} catch (...) { OWL_CORE_WARN("SettingsManager: Failed to load user settings from '{}'.", path.string()) }
 }
@@ -140,14 +140,14 @@ auto SettingsManager::saveUserSettings() const -> bool {
 	const auto path = getSettingsPath();
 	std::error_code ec;
 	create_directories(path.parent_path(), ec);
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_settingsFormat);
-	out << YAML::Key << "UserSettings" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "UserSettings" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& [key, value]: m_overrides) serializeValue(out, key, value);
-	out << YAML::EndSeq;
-	out << YAML::EndMap;
-	if (const auto written = platform::writeFileAtomic(path, out.c_str()); !written) {
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;
+	if (const auto written = platform::writeFileAtomic(path, out.str()); !written) {
 		OWL_CORE_ERROR("SettingsManager: Cannot save user settings to '{}': {}.", path.string(),
 					   describe(written.error()))
 		return false;
@@ -196,7 +196,7 @@ void SettingsManager::applyBuiltins() const {
 	if (m_windowOwned)
 		applyWindow();
 
-	if (auto* mixer = sound::SoundCommand::getMixer(); mixer != nullptr)
+	if (auto* mixer = app::Application::get().getEngineContext().getSound().getMixer(); mixer != nullptr)
 		applyVolumes(*mixer);
 
 	if (const auto language = getAs<std::string>(KeyLanguage); language.has_value())

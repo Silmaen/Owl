@@ -19,23 +19,24 @@
 namespace owl::scene::component {
 
 void RaycastPushWall::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;
 	if (!tilesetPath.empty())
-		iOut.getImpl()->emitter << YAML::Key << "tilesetPath" << YAML::Value
+		iOut.getImpl()->emitter << core::yaml::Key << "tilesetPath" << core::yaml::Value
 								<< data::assets::toAssetReference(tilesetPath);
-	iOut.getImpl()->emitter << YAML::Key << "tileIndex" << YAML::Value << tileIndex;
-	iOut.getImpl()->emitter << YAML::Key << "slideDirection" << YAML::Value << YAML::Flow << YAML::BeginSeq
-							<< slideDirection.x() << slideDirection.y() << YAML::EndSeq;
-	iOut.getImpl()->emitter << YAML::Key << "slideDistance" << YAML::Value << slideDistance;
-	iOut.getImpl()->emitter << YAML::Key << "slideSpeed" << YAML::Value << slideSpeed;
-	iOut.getImpl()->emitter << YAML::Key << "interactionAction" << YAML::Value << interactionAction;
-	iOut.getImpl()->emitter << YAML::Key << "interactionRange" << YAML::Value << interactionRange;
+	iOut.getImpl()->emitter << core::yaml::Key << "tileIndex" << core::yaml::Value << tileIndex;
+	iOut.getImpl()->emitter << core::yaml::Key << "slideDirection" << core::yaml::Value << core::yaml::Flow
+							<< core::yaml::BeginSeq << slideDirection.x() << slideDirection.y() << core::yaml::EndSeq;
+	iOut.getImpl()->emitter << core::yaml::Key << "slideDistance" << core::yaml::Value << slideDistance;
+	iOut.getImpl()->emitter << core::yaml::Key << "slideSpeed" << core::yaml::Value << slideSpeed;
+	iOut.getImpl()->emitter << core::yaml::Key << "interactionAction" << core::yaml::Value << interactionAction;
+	iOut.getImpl()->emitter << core::yaml::Key << "interactionRange" << core::yaml::Value << interactionRange;
 	if (state != State::Idle) {
-		iOut.getImpl()->emitter << YAML::Key << "state" << YAML::Value << (state == State::Final ? "Final" : "Moving");
-		iOut.getImpl()->emitter << YAML::Key << "currentOffset" << YAML::Value << currentOffset;
+		iOut.getImpl()->emitter << core::yaml::Key << "state" << core::yaml::Value
+								<< (state == State::Final ? "Final" : "Moving");
+		iOut.getImpl()->emitter << core::yaml::Key << "currentOffset" << core::yaml::Value << currentOffset;
 	}
-	iOut.getImpl()->emitter << YAML::EndMap;
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void RaycastPushWall::deserialize(const core::Serializer& iNode) {

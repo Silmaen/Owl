@@ -16,21 +16,21 @@ namespace owl::scene::component {
 
 void UiWindow::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "title" << YAML::Value << title;
-	emitter << YAML::Key << "titleBarHeight" << YAML::Value << titleBarHeight;
-	emitter << YAML::Key << "titleFontSize" << YAML::Value << titleFontSize;
-	emitter << YAML::Key << "bodyColor" << YAML::Value << bodyColor;
-	emitter << YAML::Key << "titleColor" << YAML::Value << titleColor;
-	emitter << YAML::Key << "titleTextColor" << YAML::Value << titleTextColor;
-	emitter << YAML::Key << "draggable" << YAML::Value << draggable;
-	emitter << YAML::Key << "closable" << YAML::Value << closable;
-	emitter << YAML::Key << "modal" << YAML::Value << modal;
-	emitter << YAML::Key << "onCloseCallback" << YAML::Value << onCloseCallback;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "title" << core::yaml::Value << title;
+	emitter << core::yaml::Key << "titleBarHeight" << core::yaml::Value << titleBarHeight;
+	emitter << core::yaml::Key << "titleFontSize" << core::yaml::Value << titleFontSize;
+	emitter << core::yaml::Key << "bodyColor" << core::yaml::Value << bodyColor;
+	emitter << core::yaml::Key << "titleColor" << core::yaml::Value << titleColor;
+	emitter << core::yaml::Key << "titleTextColor" << core::yaml::Value << titleTextColor;
+	emitter << core::yaml::Key << "draggable" << core::yaml::Value << draggable;
+	emitter << core::yaml::Key << "closable" << core::yaml::Value << closable;
+	emitter << core::yaml::Key << "modal" << core::yaml::Value << modal;
+	emitter << core::yaml::Key << "onCloseCallback" << core::yaml::Value << onCloseCallback;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 void UiWindow::deserialize(const core::Serializer& iNode) {

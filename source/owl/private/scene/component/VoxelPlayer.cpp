@@ -16,22 +16,22 @@ namespace owl::scene::component {
 
 void VoxelPlayer::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;// VoxelPlayer
-	emitter << YAML::Key << "WalkSpeed" << YAML::Value << walkSpeed;
-	emitter << YAML::Key << "RunSpeed" << YAML::Value << runSpeed;
-	emitter << YAML::Key << "JumpSpeed" << YAML::Value << jumpSpeed;
-	emitter << YAML::Key << "Gravity" << YAML::Value << gravity;
-	emitter << YAML::Key << "LookSpeed" << YAML::Value << lookSpeed;
-	emitter << YAML::Key << "MouseSensitivity" << YAML::Value << mouseSensitivity;
-	emitter << YAML::Key << "FlySpeed" << YAML::Value << flySpeed;
-	emitter << YAML::Key << "SuperSpeedMultiplier" << YAML::Value << superSpeedMultiplier;
-	emitter << YAML::Key << "HalfExtents" << YAML::Value << YAML::Flow << YAML::BeginSeq << halfExtents.x()
-			<< halfExtents.y() << halfExtents.z() << YAML::EndSeq;
-	emitter << YAML::Key << "Reach" << YAML::Value << reach;
-	emitter << YAML::Key << "PlaceBlock" << YAML::Value << static_cast<uint32_t>(placeBlock);
-	emitter << YAML::Key << "CaptureCursor" << YAML::Value << captureCursor;
-	emitter << YAML::EndMap;// VoxelPlayer
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;// VoxelPlayer
+	emitter << core::yaml::Key << "WalkSpeed" << core::yaml::Value << walkSpeed;
+	emitter << core::yaml::Key << "RunSpeed" << core::yaml::Value << runSpeed;
+	emitter << core::yaml::Key << "JumpSpeed" << core::yaml::Value << jumpSpeed;
+	emitter << core::yaml::Key << "Gravity" << core::yaml::Value << gravity;
+	emitter << core::yaml::Key << "LookSpeed" << core::yaml::Value << lookSpeed;
+	emitter << core::yaml::Key << "MouseSensitivity" << core::yaml::Value << mouseSensitivity;
+	emitter << core::yaml::Key << "FlySpeed" << core::yaml::Value << flySpeed;
+	emitter << core::yaml::Key << "SuperSpeedMultiplier" << core::yaml::Value << superSpeedMultiplier;
+	emitter << core::yaml::Key << "HalfExtents" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+			<< halfExtents.x() << halfExtents.y() << halfExtents.z() << core::yaml::EndSeq;
+	emitter << core::yaml::Key << "Reach" << core::yaml::Value << reach;
+	emitter << core::yaml::Key << "PlaceBlock" << core::yaml::Value << static_cast<uint32_t>(placeBlock);
+	emitter << core::yaml::Key << "CaptureCursor" << core::yaml::Value << captureCursor;
+	emitter << core::yaml::EndMap;// VoxelPlayer
 }
 
 void VoxelPlayer::deserialize(const core::Serializer& iNode) {

@@ -71,6 +71,9 @@ TEST_F(SceneDocumentStop, StoppingInATeleportedLevelGivesBackTheRenderersOfTheEd
 	request.pending = true;
 	request.levelName = "scenes/world_map.owl";
 	m_doc.handleTeleportRequest({64, 64});
+	// The level is read on a worker: the swap comes with the first request handled after it.
+	mp_app->getTaskScheduler().waitEmptyQueue();
+	m_doc.handleTeleportRequest({64, 64});
 	ASSERT_TRUE(m_doc.consumeSceneSwapped());
 	ASSERT_NE(m_doc.getActiveScene()->getEnabledRenderers().toYaml(), edited);
 

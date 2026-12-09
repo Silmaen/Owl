@@ -13,6 +13,8 @@
 #include "math/matrixCreation.h"
 
 namespace owl::renderer {
+class Renderer;
+
 /**
  * @brief
  *  Static renderer for drawing fullscreen background / skybox.
@@ -23,7 +25,12 @@ namespace owl::renderer {
  */
 class OWL_API BackgroundRenderer {
 public:
-	BackgroundRenderer() = default;
+	/**
+	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit BackgroundRenderer(Renderer& ioRenderer);
 
 	BackgroundRenderer(const BackgroundRenderer&) = delete;
 
@@ -33,19 +40,19 @@ public:
 
 	auto operator=(BackgroundRenderer&&) -> BackgroundRenderer& = delete;
 
-	~BackgroundRenderer() = default;
+	~BackgroundRenderer();
 
 	/**
 	 * @brief
 	 *  Initialize the background renderer.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Terminate the background renderer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
@@ -69,31 +76,39 @@ public:
 	 *  Store background data for deferred rendering.
 	 * @param[in] iData The background data.
 	 */
-	static void drawBackground(const BackgroundData& iData);
+	void drawBackground(const BackgroundData& iData);
 
 	/**
 	 * @brief
 	 *  Check if there is pending background data to draw.
 	 * @return True if drawBackground() was called this frame.
 	 */
-	static auto hasPending() -> bool;
+	auto hasPending() -> bool;
 
 	/**
 	 * @brief
 	 *  Get the pending background texture (for registering in Renderer2D's texture slots).
 	 * @return The texture, or nullptr if not applicable.
 	 */
-	static auto getPendingTexture() -> shared<gpu::Texture2D>;
+	auto getPendingTexture() -> shared<gpu::Texture2D>;
 
 	/**
 	 * @brief
 	 *  Flush pending background draw commands within an active batch.
 	 * @param[in] iTexIndex The texture slot index assigned by Renderer2D.
 	 *
-	 * Must be called between beginBatch/endBatch (inside Renderer2D::flush).
+	 * Must be called inside the render pass of `Renderer2D::flush`.
 	 * Clears pending state after drawing.
 	 */
-	static void flushPending(float iTexIndex);
+	void flushPending(float iTexIndex);
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

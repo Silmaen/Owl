@@ -47,33 +47,34 @@ auto UiText::getLayout(const math::vec2& iRectSize) const -> data::fonts::TextLa
 
 void UiText::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "text" << YAML::Value << text;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "text" << core::yaml::Value << text;
 	if (!textKey.empty())
-		emitter << YAML::Key << "textKey" << YAML::Value << textKey;
-	emitter << YAML::Key << "color" << YAML::Value << color;
-	emitter << YAML::Key << "fontSize" << YAML::Value << fontSize;
-	emitter << YAML::Key << "horizontalAlignment" << YAML::Value
+		emitter << core::yaml::Key << "textKey" << core::yaml::Value << textKey;
+	emitter << core::yaml::Key << "color" << core::yaml::Value << color;
+	emitter << core::yaml::Key << "fontSize" << core::yaml::Value << fontSize;
+	emitter << core::yaml::Key << "horizontalAlignment" << core::yaml::Value
 			<< std::string(magic_enum::enum_name(horizontalAlignment));
-	emitter << YAML::Key << "verticalAlignment" << YAML::Value << std::string(magic_enum::enum_name(verticalAlignment));
-	emitter << YAML::Key << "wrap" << YAML::Value << wrap;
-	emitter << YAML::Key << "fit" << YAML::Value << std::string(magic_enum::enum_name(fit));
-	emitter << YAML::Key << "minFontSize" << YAML::Value << minFontSize;
-	emitter << YAML::Key << "kerning" << YAML::Value << kerning;
-	emitter << YAML::Key << "lineSpacing" << YAML::Value << lineSpacing;
+	emitter << core::yaml::Key << "verticalAlignment" << core::yaml::Value
+			<< std::string(magic_enum::enum_name(verticalAlignment));
+	emitter << core::yaml::Key << "wrap" << core::yaml::Value << wrap;
+	emitter << core::yaml::Key << "fit" << core::yaml::Value << std::string(magic_enum::enum_name(fit));
+	emitter << core::yaml::Key << "minFontSize" << core::yaml::Value << minFontSize;
+	emitter << core::yaml::Key << "kerning" << core::yaml::Value << kerning;
+	emitter << core::yaml::Key << "lineSpacing" << core::yaml::Value << lineSpacing;
 	if (outlineWidth > 0.f) {
-		emitter << YAML::Key << "outlineColor" << YAML::Value << outlineColor;
-		emitter << YAML::Key << "outlineWidth" << YAML::Value << outlineWidth;
+		emitter << core::yaml::Key << "outlineColor" << core::yaml::Value << outlineColor;
+		emitter << core::yaml::Key << "outlineWidth" << core::yaml::Value << outlineWidth;
 	}
 	if (backgroundColor.a() > 0.f) {
-		emitter << YAML::Key << "backgroundColor" << YAML::Value << backgroundColor;
-		emitter << YAML::Key << "backgroundPadding" << YAML::Value << backgroundPadding;
+		emitter << core::yaml::Key << "backgroundColor" << core::yaml::Value << backgroundColor;
+		emitter << core::yaml::Key << "backgroundPadding" << core::yaml::Value << backgroundPadding;
 	}
 	if (font && !font->isDefault())
-		emitter << YAML::Key << "font" << YAML::Value << font->getName();
+		emitter << core::yaml::Key << "font" << core::yaml::Value << font->getName();
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 void UiText::deserialize(const core::Serializer& iNode) {

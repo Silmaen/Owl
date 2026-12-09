@@ -7,6 +7,8 @@
  */
 #include "owlpch.h"
 
+#include "data/sequence/SequenceLibrary.h"
+#include "scene/RegistryAccess.h"
 #include "scene/SequencePlayback.h"
 
 #include "app/EngineContext.h"
@@ -80,7 +82,7 @@ void takeCamera(const Entity& iPlayer, SequencePlayer& ioComponent) {
 	if (!target)
 		return;
 	ioComponent.m_replacedCameras.clear();
-	auto& registry = iPlayer.getScene()->registry;
+	auto& registry = scene::RegistryAccess::get(*iPlayer.getScene());
 	for (const auto view = registry.view<component::Camera, component::ID>(); const auto handle: view) {
 		auto& camera = view.get<component::Camera>(handle);
 		if (handle == static_cast<entt::entity>(target) || !camera.primary)
@@ -239,7 +241,7 @@ void updateSequencePlayers(Scene& ioScene, const float iSeconds) {
 	OWL_PROFILE_FUNCTION()
 
 	std::vector<entt::entity> players;
-	for (const auto view = ioScene.registry.view<SequencePlayer>(); const auto handle: view) players.push_back(handle);
+	for (const auto view = ioScene.view<SequencePlayer>(); const auto handle: view) players.push_back(handle);
 	for (const auto handle: players) {
 		const Entity entity{handle, &ioScene};
 		if (!entity || !entity.hasComponent<SequencePlayer>())

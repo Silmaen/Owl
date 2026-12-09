@@ -144,44 +144,42 @@ TEST(InputSampler, ResetDropsThePendingInput) {
 }
 
 TEST(InputLayer, InjectionIsMergedIntoTheState) {
-	Input::init(window::Type::Null);
-	Input::injectKey(key::W);
-	Input::injectMouseButton(mouse::ButtonRight);
-	Input::injectMousePos({12.f, 34.f});
-	const InputState state = Input::readState();
+	Input input(window::Type::Null);
+	input.injectKey(key::W);
+	input.injectMouseButton(mouse::ButtonRight);
+	input.injectMousePos({12.f, 34.f});
+	const InputState state = input.readState();
 	EXPECT_TRUE(state.isKeyPressed(key::W));
 	EXPECT_TRUE(state.isMouseButtonPressed(mouse::ButtonRight));
 	EXPECT_EQ(state.cursor, (math::vec2{12.f, 34.f}));
-	Input::resetInjection();
-	const InputState cleared = Input::readState();
+	input.resetInjection();
+	const InputState cleared = input.readState();
 	EXPECT_FALSE(cleared.isKeyPressed(key::W));
 	EXPECT_FALSE(cleared.isMouseButtonPressed(mouse::ButtonRight));
 	EXPECT_EQ(cleared.cursor, (math::vec2{0.f, 0.f}));
-	Input::invalidate();
 }
 
 TEST(InputLayer, InjectionWorksOnTheGlfwBackend) {
 	// No application window: the GLFW back-end reports no device, the injection still drives the input.
-	Input::init(window::Type::Glfw);
-	EXPECT_FALSE(Input::isKeyPressed(key::E));
-	Input::injectKey(key::E);
-	EXPECT_TRUE(Input::isKeyPressed(key::E));
-	EXPECT_TRUE(Input::readState().isKeyPressed(key::E));
-	Input::injectMousePos({3.f, 4.f});
-	EXPECT_EQ(Input::getMousePos(), (math::vec2{3.f, 4.f}));
-	Input::invalidate();
-	EXPECT_FALSE(Input::isKeyPressed(key::E));
+	Input input(window::Type::Glfw);
+	EXPECT_FALSE(input.isKeyPressed(key::E));
+	input.injectKey(key::E);
+	EXPECT_TRUE(input.isKeyPressed(key::E));
+	EXPECT_TRUE(input.readState().isKeyPressed(key::E));
+	input.injectMousePos({3.f, 4.f});
+	EXPECT_EQ(input.getMousePos(), (math::vec2{3.f, 4.f}));
+	input.resetInjection();
+	EXPECT_FALSE(input.isKeyPressed(key::E));
 }
 
 TEST(InputLayer, WheelBelongsToTheFrameItWasScrolledBefore) {
-	Input::init(window::Type::Null);
-	Input::addWheel({0.f, 1.f});
-	Input::addWheel({0.5f, 1.f});
-	EXPECT_EQ(Input::readState().wheel, (math::vec2{0.f, 0.f}));
-	Input::beginFrame();
-	EXPECT_EQ(Input::readState().wheel, (math::vec2{0.5f, 2.f}));
-	EXPECT_EQ(Input::readState().wheel, (math::vec2{0.5f, 2.f}));
-	Input::beginFrame();
-	EXPECT_EQ(Input::readState().wheel, (math::vec2{0.f, 0.f}));
-	Input::invalidate();
+	Input input(window::Type::Null);
+	input.addWheel({0.f, 1.f});
+	input.addWheel({0.5f, 1.f});
+	EXPECT_EQ(input.readState().wheel, (math::vec2{0.f, 0.f}));
+	input.beginFrame();
+	EXPECT_EQ(input.readState().wheel, (math::vec2{0.5f, 2.f}));
+	EXPECT_EQ(input.readState().wheel, (math::vec2{0.5f, 2.f}));
+	input.beginFrame();
+	EXPECT_EQ(input.readState().wheel, (math::vec2{0.f, 0.f}));
 }

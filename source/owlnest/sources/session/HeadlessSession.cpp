@@ -7,17 +7,19 @@
  */
 
 #include "HeadlessSession.h"
+#include "AppContext.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
 #include <input/ActionMap.h>
 #include <input/Input.h>
 #include <renderer/Renderer.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 #include <scene/SceneSerializer.h>
 #include <window/Window.h>
 
-#include <yaml-cpp/yaml.h>
+#include <core/YamlEmitter.h>
 
 #include <chrono>
 #include <cstddef>
@@ -62,20 +64,20 @@ HeadlessSession::HeadlessSession(const math::vec2ui iSize)
 	m_plugins.setContextProvider([this]() -> commands::CommandContext { return makeCommandContext(); });
 	// Without a window the GLFW input has nothing to poll: the Null input also takes the injected keys.
 	if (app::Application::instanced() && app::Application::get().getWindow().getType() == window::Type::Null)
-		input::Input::init(window::Type::Null);
+		app::Application::get().getEngineContext().setInput(mkUniq<input::Input>());
 }
 
 HeadlessSession::~HeadlessSession() {
 	m_plugins.unload();
 	if (m_playing && m_activeScene)
 		m_activeScene->onEndRuntime();
-	input::Input::resetInjection();
+	appInput().resetInjection();
 	m_activeScene.reset();
 	m_editScene.reset();
 	m_target.reset();
 	if (!app::Application::instanced())
 		return;
-	renderer::Renderer::setRenderStack(renderer::RenderStack{});
+	appRenderer().setRenderStack(renderer::RenderStack{});
 	auto& app = app::Application::get();
 	if (!m_project.empty())
 		app.removeAssetDirectory(m_project);
@@ -132,9 +134,10 @@ void HeadlessSession::loadProjectSettings() {
 	scene::SimulationSettings simulation = m_previousSimulation;
 	if (!m_project.empty()) {
 		try {
-			if (const auto project = YAML::LoadFile((m_project / "owl_project.yml").string())["OwlProject"]; project) {
+			const auto projectDocument = core::YamlDocument::fromFile(m_project / "owl_project.yml");
+			if (const auto project = projectDocument->getRoot()["OwlProject"]; project) {
 				if (const auto stack = project["RendererStack"]; stack)
-					m_rendererStack = renderer::RendererStackConfig::fromYaml(YAML::Dump(stack));
+					m_rendererStack = renderer::RendererStackConfig::fromYaml(stack.emit());
 				if (const auto settings = project["simulation"]; settings) {
 					if (const auto rate = settings["tickRate"]; rate)
 						simulation.tickRate = rate.as<float>();
@@ -154,8 +157,7 @@ void HeadlessSession::installRenderStack() const {
 	if (!m_activeScene)
 		return;
 	const auto& config = m_rendererStack.isEmpty() ? renderer::RendererStackConfig::makeDefault() : m_rendererStack;
-	renderer::Renderer::setRenderStack(
-			renderer::RenderStack::buildFromConfig(config, m_activeScene->getEnabledRenderers()));
+	appRenderer().setRenderStack(renderer::RenderStack::buildFromConfig(config, m_activeScene->getEnabledRenderers()));
 }
 
 auto HeadlessSession::getSessionUndo() -> SceneUndoManager* { return m_editScene ? &m_undo : nullptr; }
@@ -176,7 +178,8 @@ void HeadlessSession::ensureTarget() {
 		return;
 	using Format = renderer::gpu::AttachmentSpecification::Format;
 	using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
-	m_target = renderer::gpu::Framebuffer::create({.size = m_size,
+	m_target = renderer::gpu::Framebuffer::create(appRenderer().getDevice(),
+												  {.size = m_size,
 												   .attachments = {{Format::Surface, Tiling::Optimal},
 																   {Format::RedInteger, Tiling::Optimal},
 																   {Format::Depth32F, Tiling::Optimal}},
@@ -189,16 +192,16 @@ void HeadlessSession::playFrame(const core::Timestep& iStep) {
 	// Frames count, not seconds: the async work (texture decodes) ends before each frame.
 	app::Application::get().getTaskScheduler().waitEmptyQueue();
 	ensureTarget();
-	const auto drawsBefore = renderer::gpu::RenderCommand::getRenderCounters().drawCalls;
+	const auto drawsBefore = appRenderer().getDevice().getRenderCounters().drawCalls;
 	const auto start = std::chrono::steady_clock::now();
 	m_target->bind();
-	renderer::gpu::RenderCommand::setClearColor({0.1f, 0.1f, 0.1f, 1.f});
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor({0.1f, 0.1f, 0.1f, 1.f});
+	appRenderer().getDevice().clear();
 	m_activeScene->onViewportResize(m_size);
 	m_activeScene->onUpdateRuntime(iStep);
 	m_target->unbind();
 	const double frameMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-	m_statistics.addFrame(frameMs, renderer::gpu::RenderCommand::getRenderCounters().drawCalls - drawsBefore);
+	m_statistics.addFrame(frameMs, appRenderer().getDevice().getRenderCounters().drawCalls - drawsBefore);
 }
 
 auto HeadlessSession::startPlay(const PlayRequest& iRequest) -> expected<void, SessionFailure> {
@@ -222,8 +225,7 @@ auto HeadlessSession::startPlay(const PlayRequest& iRequest) -> expected<void, S
 		m_driver.beginFrame();
 		playFrame(m_driver.getTimestep());
 		done = m_driver.endFrame(m_statistics.lastFrameMs, m_statistics.lastDrawCalls, *m_activeScene);
-		const bool ended = m_activeScene->status == scene::Scene::Status::Victory ||
-						   m_activeScene->status == scene::Scene::Status::Death;
+		const bool ended = m_activeScene->status == scene::Scene::Status::Ended;
 		if (!done && (m_activeScene->quitRequested || ended)) {
 			interrupted = true;
 			done = true;
@@ -256,8 +258,8 @@ auto HeadlessSession::captureFrame() -> expected<FrameCapture, SessionFailure> {
 		return failure(SessionError::NoScene, "no scene to capture");
 	ensureTarget();
 	m_target->bind();
-	renderer::gpu::RenderCommand::setClearColor({0.1f, 0.1f, 0.1f, 1.f});
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor({0.1f, 0.1f, 0.1f, 1.f});
+	appRenderer().getDevice().clear();
 	m_activeScene->onViewportResize(m_size);
 	m_activeScene->onRenderRuntime();
 	m_target->unbind();

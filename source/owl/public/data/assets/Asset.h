@@ -23,24 +23,14 @@ namespace owl::data::assets {
  * @brief
  *  Concept to ensure DataType meets specific requirements.
  *
- * This concept checks that the DataType has:
- * - A static function `create` that takes a `std::filesystem::path`
- *   and returns a `shared<DataType>`.
- * - An internal class `Specification`.
- * - A static function `create` that takes a `DataType::Specification`
- *   and returns a `shared<DataType>`.
- * - A static function that gives the possible file extensions.
+ * This concept checks that the DataType has an internal class `Specification` and a static function that gives the
+ * possible file extensions. The library creates the assets through the factories it is given, else through the static
+ * `create` functions of the type (from a path and from a specification).
  */
 template<typename DataType>
 concept assetDataType = requires {
-	// Check for existence of static function create with std::filesystem::path.
-	{ DataType::create(std::declval<const std::filesystem::path&>()) } -> std::same_as<shared<DataType>>;
-
 	// Check for existence of internal class Specification.
 	typename DataType::Specification;
-
-	// Check for existence of static function create with DataType::Specification.
-	{ DataType::create(std::declval<const typename DataType::Specification&>()) } -> std::same_as<shared<DataType>>;
 
 	// check existence of a static function that gives the possible file extensions.
 	{ DataType::extension() } -> std::same_as<std::vector<std::string>>;

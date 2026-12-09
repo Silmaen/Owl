@@ -8,13 +8,14 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/SceneAudio.h>
 #include <scene/SceneSerializer.h>
 #include <scene/SettingsManager.h>
 #include <scene/component/components.h>
-#include <sound/SoundCommand.h>
+#include <sound/SoundSystem.h>
 #include <sound/null/SoundAPI.h>
 
 #include <numbers>
@@ -29,14 +30,13 @@ class SceneAudioTest : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		sound::SoundCommand::create(sound::SoundAPI::Type::Null);
-		sound::SoundCommand::init();
+		m_context.getSound().init();
 		m_scene = mkShared<scene::Scene>();
+		m_scene->setEngineContext(&m_context);
 	}
 
 	void TearDown() override {
 		m_scene.reset();
-		sound::SoundCommand::invalidate();
 		core::Log::invalidate();
 	}
 
@@ -44,13 +44,14 @@ protected:
 		const scene::SceneSerializer saver(m_scene);
 		const auto text = saver.serializeToString();
 		auto loaded = mkShared<scene::Scene>();
+		loaded->setEngineContext(&m_context);
 		const scene::SceneSerializer loader(loaded);
 		EXPECT_TRUE(loader.deserializeFromBuffer({text.begin(), text.end()}).has_value()) << text;
 		return loaded;
 	}
 
-	static auto backend() -> const sound::null::SoundAPI& {
-		return dynamic_cast<const sound::null::SoundAPI&>(*sound::SoundCommand::getBackend());
+	auto backend() -> const sound::null::SoundAPI& {
+		return dynamic_cast<const sound::null::SoundAPI&>(*m_context.getSound().getBackend());
 	}
 
 	static auto findByName(const shared<scene::Scene>& iScene, const std::string& iName) -> scene::Entity {
@@ -67,6 +68,7 @@ protected:
 		return listener;
 	}
 
+	mutable app::EngineContext m_context;
 	shared<scene::Scene> m_scene;
 };
 
@@ -148,7 +150,7 @@ TEST_F(SceneAudioTest, ListenerInsideAZoneHearsItsReverbAndFilter) {
 	zone.blendDistance = 2.f;
 	auto listener = makeListener({0.f, 0.f, 0.f});
 	scene::updateSceneAudio(*m_scene, 0.016f);
-	const auto* mixer = sound::SoundCommand::getMixer();
+	const auto* mixer = m_context.getSound().getMixer();
 	EXPECT_FLOAT_EQ(mixer->getEnvironment().wet, 1.f);
 	EXPECT_EQ(backend().getReverb(), sound::getReverbPreset(sound::ReverbPreset::Underwater));
 	EXPECT_FLOAT_EQ(mixer->getEnvironment().filter.gainHigh, 0.1f);
@@ -166,7 +168,7 @@ TEST_F(SceneAudioTest, DopplerVelocitiesIgnoreAnOriginShift) {
 	auto car = m_scene->createEntity("Car");
 	auto& [sound] = car.addComponent<scene::component::SoundSource>();
 	sound.spatial = true;
-	sound.runtimeHandle = sound::SoundCommand::play(nullptr, {.loop = true, .spatial = true});
+	sound.runtimeHandle = m_context.getSound().play(nullptr, {.loop = true, .spatial = true});
 	scene::updateSceneAudio(*m_scene, 0.5f);
 	car.getComponent<scene::component::Transform>().transform.translation() = {5.f, 0.f, 0.f};
 	scene::updateSceneAudio(*m_scene, 0.5f);
@@ -188,7 +190,7 @@ TEST_F(SceneAudioTest, AdaptiveMusicFollowsItsStateKeyAndLua) {
 	music.music.states = {{.name = "calm", .layers = {"pads"}, .stinger = {}},
 						  {.name = "danger", .layers = {}, .stinger = {}}};
 	m_scene->getGameState().set("threat", std::string{"calm"});
-	auto* mixer = sound::SoundCommand::getMixer();
+	auto* mixer = m_context.getSound().getMixer();
 	scene::startAdaptiveMusic(*m_scene, *mixer);
 	ASSERT_TRUE(music.runtimePlayer);
 	// The layer file is missing: the player does not run, the scene reports no state.
@@ -202,7 +204,7 @@ TEST_F(SceneAudioTest, SettingsGiveThePlayerVolumes) {
 	scene::SettingsManager settings;
 	settings.setDefault(scene::SettingsManager::KeyVolumeMusic, 0.25f);
 	settings.setDefault(scene::SettingsManager::KeyVolumeVoice, 0.5f);
-	auto* mixer = sound::SoundCommand::getMixer();
+	auto* mixer = m_context.getSound().getMixer();
 	settings.applyVolumes(*mixer);
 	EXPECT_FLOAT_EQ(mixer->getUserVolume(sound::Bus::Music), 0.25f);
 	EXPECT_FLOAT_EQ(mixer->getUserVolume(sound::Bus::Voice), 0.5f);
@@ -213,6 +215,6 @@ TEST_F(SceneAudioTest, SettingsGiveThePlayerVolumes) {
 TEST_F(SceneAudioTest, StartAppliesTheSceneMix) {
 	m_scene->getMixSettings().getBus(sound::Bus::Ambient).volume = 0.3f;
 	m_scene->onStartRuntime();
-	EXPECT_FLOAT_EQ(sound::SoundCommand::getMixer()->getBusVolume(sound::Bus::Ambient), 0.3f);
+	EXPECT_FLOAT_EQ(m_context.getSound().getMixer()->getBusVolume(sound::Bus::Ambient), 0.3f);
 	m_scene->onEndRuntime();
 }

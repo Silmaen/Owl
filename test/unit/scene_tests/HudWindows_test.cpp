@@ -504,7 +504,7 @@ protected:
 		core::Log::invalidate();
 	}
 
-	void SetUp() override { renderer::Renderer2D::resetStats(); }
+	void SetUp() override { app::Application::get().getRenderer().get2D().resetStats(); }
 
 	inline static shared<app::Application> s_app;
 };
@@ -516,11 +516,11 @@ TEST_F(HudWindowsPassTest, aWindowDrawsItsBodyBarAndCloseButton) {
 	auto canvas = makeCanvas(scn);
 	const auto window = makeWindow(scn, canvas, {10.f, 10.f}, {100.f, 80.f});
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	const auto closable = renderer::Renderer2D::getStats().quadCount;
-	renderer::Renderer2D::resetStats();
+	const auto closable = app::Application::get().getRenderer().get2D().getStats().quadCount;
+	app::Application::get().getRenderer().get2D().resetStats();
 	window.getComponent<UiWindow>().closable = false;
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	const auto fixed = renderer::Renderer2D::getStats().quadCount;
+	const auto fixed = app::Application::get().getRenderer().get2D().getStats().quadCount;
 	// Body and title bar, then the close button and its mark.
 	EXPECT_GE(fixed, 2u);
 	EXPECT_GT(closable, fixed);
@@ -532,13 +532,13 @@ TEST_F(HudWindowsPassTest, eachWindowIsABatchOfItsOwn) {
 	for (const auto x: {10.f, 40.f})
 		makeWidget(plain, plainCanvas, {x, 10.f}, {50.f, 50.f}).addComponent<scene::component::UiPanel>();
 	scene::ui::HudPass::render(plain, g_viewport, false);
-	const auto plainCalls = renderer::Renderer2D::getStats().drawCalls;
-	renderer::Renderer2D::resetStats();
+	const auto plainCalls = app::Application::get().getRenderer().get2D().getStats().drawCalls;
+	app::Application::get().getRenderer().get2D().resetStats();
 	scene::Scene windows;
 	const auto windowCanvas = makeCanvas(windows);
 	for (const auto x: {10.f, 40.f}) makeWindow(windows, windowCanvas, {x, 10.f}, {50.f, 50.f});
 	scene::ui::HudPass::render(windows, g_viewport, false);
-	EXPECT_GE(renderer::Renderer2D::getStats().drawCalls, plainCalls + 1u);
+	EXPECT_GE(app::Application::get().getRenderer().get2D().getStats().drawCalls, plainCalls + 1u);
 }
 
 TEST_F(HudWindowsPassTest, clippedContentStillDraws) {
@@ -546,11 +546,11 @@ TEST_F(HudWindowsPassTest, clippedContentStillDraws) {
 	auto canvas = makeCanvas(scn);
 	const auto window = makeWindow(scn, canvas, {10.f, 10.f}, {100.f, 80.f});
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	const auto empty = renderer::Renderer2D::getStats().quadCount;
-	renderer::Renderer2D::resetStats();
+	const auto empty = app::Application::get().getRenderer().get2D().getStats().quadCount;
+	app::Application::get().getRenderer().get2D().resetStats();
 	makeWidget(scn, window, {0.f, 0.f}, {500.f, 500.f}).addComponent<scene::component::UiPanel>();
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, empty + 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, empty + 1u);
 }
 
 TEST_F(HudWindowsPassTest, theToolCursorAndTheTooltipDrawOverTheHud) {
@@ -563,16 +563,16 @@ TEST_F(HudWindowsPassTest, theToolCursorAndTheTooltipDrawOverTheHud) {
 	cursor.addComponent<scene::component::UiToolCursor>();
 	// Nothing is drawn before the first mouse sample.
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 0u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 0u);
 	hover(scn, {150.f, 150.f}, 0.1f);
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, 0u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, 0u);
 	hover(scn, {150.f, 150.f}, 1.f);
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	const auto withTooltip = renderer::Renderer2D::getStats().quadCount;
+	const auto withTooltip = app::Application::get().getRenderer().get2D().getStats().quadCount;
 	EXPECT_GE(withTooltip, 1u);
-	renderer::Renderer2D::resetStats();
+	app::Application::get().getRenderer().get2D().resetStats();
 	cursor.getComponent<scene::component::UiToolCursor>().active = true;
 	scene::ui::HudPass::render(scn, g_viewport, false);
-	EXPECT_EQ(renderer::Renderer2D::getStats().quadCount, withTooltip + 1u);
+	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, withTooltip + 1u);
 }

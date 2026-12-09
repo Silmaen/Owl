@@ -59,7 +59,7 @@ protected:
 	void SetUp() override {
 		renderer::RendererStackConfig config;
 		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_world", .defaultConfig = {}});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 		// A file of its own: the environments the process keeps are keyed by the file.
 		m_hdri = std::filesystem::temp_directory_path() /
@@ -69,7 +69,7 @@ protected:
 	}
 
 	void TearDown() override {
-		renderer::Renderer::setRenderStack(renderer::RenderStack{});
+		app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{});
 		app::Application::get().getTaskScheduler().waitEmptyQueue();
 		std::error_code error;
 		std::filesystem::remove(m_hdri, error);

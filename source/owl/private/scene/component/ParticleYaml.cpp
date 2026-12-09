@@ -15,16 +15,16 @@
 
 namespace owl::scene::component::utils {
 
-void emitCurve(YAML::Emitter& ioEmitter, const char* iKey, const math::Curve& iCurve) {
+void emitCurve(core::YamlEmitter& ioEmitter, const char* iKey, const math::Curve& iCurve) {
 	if (iCurve.empty())
 		return;
-	ioEmitter << YAML::Key << iKey << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "interpolation" << YAML::Value
+	ioEmitter << core::yaml::Key << iKey << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "interpolation" << core::yaml::Value
 			  << std::string{magic_enum::enum_name(iCurve.getInterpolation())};
-	ioEmitter << YAML::Key << "keys" << YAML::Value << YAML::BeginSeq;
+	ioEmitter << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& key: iCurve.keys())
-		ioEmitter << YAML::Flow << YAML::BeginSeq << key.time << key.value << YAML::EndSeq;
-	ioEmitter << YAML::EndSeq << YAML::EndMap;
+		ioEmitter << core::yaml::Flow << core::yaml::BeginSeq << key.time << key.value << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndSeq << core::yaml::EndMap;
 }
 
 void readCurve(const core::YamlNode& iNode, math::Curve& oCurve) {
@@ -44,14 +44,14 @@ void readCurve(const core::YamlNode& iNode, math::Curve& oCurve) {
 	}
 }
 
-void emitGradient(YAML::Emitter& ioEmitter, const char* iKey, const renderer::ColorGradient& iGradient) {
+void emitGradient(core::YamlEmitter& ioEmitter, const char* iKey, const renderer::ColorGradient& iGradient) {
 	if (iGradient.keys.empty())
 		return;
-	ioEmitter << YAML::Key << iKey << YAML::Value << YAML::BeginSeq;
+	ioEmitter << core::yaml::Key << iKey << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& key: iGradient.keys)
-		ioEmitter << YAML::Flow << YAML::BeginSeq << key.time << key.color.x() << key.color.y() << key.color.z()
-				  << key.color.w() << YAML::EndSeq;
-	ioEmitter << YAML::EndSeq;
+		ioEmitter << core::yaml::Flow << core::yaml::BeginSeq << key.time << key.color.x() << key.color.y()
+				  << key.color.z() << key.color.w() << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndSeq;
 }
 
 void readGradient(const core::YamlNode& iNode, renderer::ColorGradient& oGradient) {

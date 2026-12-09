@@ -130,20 +130,6 @@ void RenderAPI::beginFrame() {
 	vkh.beginFrame();
 }
 
-void RenderAPI::beginBatch() {
-	auto& vkh = internal::VulkanHandler::get();
-	vkh.beginBatch();
-}
-
-void RenderAPI::endBatch() {
-	// The render pass stays open for the next batch on the same framebuffer (see the declaration).
-}
-
-void RenderAPI::nextSubpass() {
-	auto& vkh = internal::VulkanHandler::get();
-	vkh.nextSubpass();
-}
-
 void RenderAPI::endFrame() {
 	auto& vkh = internal::VulkanHandler::get();
 	if (vkh.getState() != internal::VulkanHandler::State::Running) {

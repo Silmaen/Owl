@@ -10,7 +10,7 @@
 
 #include "gui/Theme.h"
 
-#include "../math/YamlSerializers.h"
+#include "math/YamlSerializers.h"
 
 #include <array>
 #include <fstream>
@@ -98,7 +98,8 @@ void Theme::loadFromFile(const std::filesystem::path& iFile) {
 		OWL_CORE_ERROR("Theme: File '{}' does not have the theme format.", iFile.string())
 		return;
 	}
-	const YAML::Node data = YAML::LoadFile(iFile.string());
+	const auto dataDocument = core::YamlDocument::fromFile(iFile);
+	const auto data = dataDocument->getRoot();
 	const auto theme = data["Theme"];
 	if (!theme)
 		return;
@@ -111,18 +112,18 @@ void Theme::loadFromFile(const std::filesystem::path& iFile) {
 }
 
 void Theme::saveToFile(const std::filesystem::path& iFile) const {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Theme" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "Colors" << YAML::Value << YAML::BeginMap;
-	for (const auto& [key, member]: g_colorKeys) out << YAML::Key << key << YAML::Value << this->*member;
-	out << YAML::EndMap;
-	out << YAML::Key << "Shape" << YAML::Value << YAML::BeginMap;
-	for (const auto& [key, member]: g_sizeKeys) out << YAML::Key << key << YAML::Value << this->*member;
-	out << YAML::EndMap;
-	out << YAML::EndMap << YAML::EndMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
+	out << core::yaml::Key << "Theme" << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "Colors" << core::yaml::Value << core::yaml::BeginMap;
+	for (const auto& [key, member]: g_colorKeys) out << core::yaml::Key << key << core::yaml::Value << this->*member;
+	out << core::yaml::EndMap;
+	out << core::yaml::Key << "Shape" << core::yaml::Value << core::yaml::BeginMap;
+	for (const auto& [key, member]: g_sizeKeys) out << core::yaml::Key << key << core::yaml::Value << this->*member;
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap << core::yaml::EndMap;
 	std::ofstream fileOut(iFile);
-	fileOut << out.c_str();
+	fileOut << out.str();
 	fileOut.close();
 }
 

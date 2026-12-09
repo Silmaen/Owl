@@ -14,10 +14,10 @@
 namespace owl::scene::component {
 
 void Tag::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// Tag
-	iOut.getImpl()->emitter << YAML::Key << "tag" << YAML::Value << tag;
-	iOut.getImpl()->emitter << YAML::EndMap;// Tag
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// Tag
+	iOut.getImpl()->emitter << core::yaml::Key << "tag" << core::yaml::Value << tag;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// Tag
 }
 
 void Tag::deserialize(const core::Serializer& iNode) {

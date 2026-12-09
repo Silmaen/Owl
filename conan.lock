@@ -3,7 +3,6 @@
     "requires": [
         "zstd/1.6.0#ad6c506403c552ffd7b5fb66b3fd41ae%1795623282.111",
         "zlib/1.4#f51abf05ab684e2283b6d4c1243b624f%1793979742.583",
-        "yaml-cpp/0.9.0#11df113087a3dc10f4b2844b8cb81a08%1796486060.5298831",
         "xxhash/0.8.4#1145a3671b8dc9ab9101a8df0a5982de%1790862362.824",
         "xorg/system#87ea3cbfa907ff490f4ece2f5fa3dbb9%1781197504.821",
         "vulkan-utility-libraries/1.4.357.0#6a1f1df4866be5fc3829278c885273ed%1789471001.767",

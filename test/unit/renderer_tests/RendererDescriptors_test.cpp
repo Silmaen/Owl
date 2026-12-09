@@ -8,7 +8,9 @@
 
 #include "testHelper.h"
 
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/Renderer.h>
+
+#include <renderer/gpu/RenderDevice.h>
 #include <renderer/gpu/RendererDescriptors.h>
 
 #include <array>
@@ -26,19 +28,18 @@ TEST(RendererDescriptors, idIsStablePerName) {
 
 TEST(RendererDescriptors, idSurvivesDeclareAndRelease) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
 	const auto id = RendererDescriptors::getId("RendererDescriptorsTest.block");
 	const std::array bindings{BindingDecl{.binding = 0, .type = BindingType::UniformBuffer}};
-	RendererDescriptors::declare("RendererDescriptorsTest.block", bindings);
+	RendererDescriptors::declare(renderer.getDevice(), "RendererDescriptorsTest.block", bindings);
 	EXPECT_EQ(RendererDescriptors::getId("RendererDescriptorsTest.block"), id);
 	{
-		const RendererDescriptors::ScopedActive scoped{id};
-		const RendererDescriptors::ScopedActive unknown{std::numeric_limits<RendererId>::max()};
+		const RendererDescriptors::ScopedActive scoped{renderer.getDevice(), id};
+		const RendererDescriptors::ScopedActive unknown{renderer.getDevice(), std::numeric_limits<RendererId>::max()};
 	}
 	RendererDescriptors::release("RendererDescriptorsTest.block");
 	EXPECT_EQ(RendererDescriptors::getId("RendererDescriptorsTest.block"), id);
-	{ const RendererDescriptors::ScopedActive scoped{id}; }
+	{ const RendererDescriptors::ScopedActive scoped{renderer.getDevice(), id}; }
 	RendererDescriptors::releaseAll();
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }

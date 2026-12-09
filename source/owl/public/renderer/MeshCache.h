@@ -31,6 +31,8 @@ class StaticMesh;
 }// namespace owl::data::geometry
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -110,11 +112,12 @@ public:
 	/**
 	 * @brief
 	 *  Build the resource of a loaded mesh, uploading its base-colour image when it has one.
+	 * @param[in,out] ioRenderer The engine renderer the textures and the GPU meshes are created with.
 	 * @param[in] iFile The file the mesh was read from (empty for an asset pack entry).
 	 * @param[in] iLoaded The loaded mesh and material.
 	 * @param[in] iLods Levels of detail built when the loaded mesh has none (an uncooked file).
 	 */
-	MeshResource(std::filesystem::path iFile, const data::geometry::LoadedMesh& iLoaded,
+	MeshResource(Renderer& ioRenderer, std::filesystem::path iFile, const data::geometry::LoadedMesh& iLoaded,
 				 const data::geometry::LodSettings& iLods = {});
 
 	/**
@@ -289,6 +292,8 @@ public:
 	void markStale() { m_stale = true; }
 
 private:
+	/// The engine renderer the textures and the GPU meshes are created with.
+	Renderer* mp_renderer;
 	/// File the mesh was read from.
 	std::filesystem::path m_file;
 	/// Geometry in the renderer layout.
@@ -334,8 +339,9 @@ public:
 	/**
 	 * @brief
 	 *  Create an empty cache.
+	 * @param[in,out] ioRenderer The engine renderer the meshes are created with.
 	 */
-	MeshCache();
+	explicit MeshCache(Renderer& ioRenderer);
 
 	/**
 	 * @brief
@@ -389,6 +395,8 @@ public:
 	[[nodiscard]] auto size() const -> size_t { return m_entries.size(); }
 
 private:
+	/// The engine renderer the meshes are created with.
+	Renderer* mp_renderer;
 	/// One looked-up asset path.
 	struct Entry {
 		/// The mesh, null when the file could not be read.

@@ -26,7 +26,7 @@ void updateWorldStreaming(Scene& ioScene, [[maybe_unused]] const SystemContext& 
 	// Kept between frames: the sources of a frame never allocate once the vector has grown.
 	thread_local std::vector<StreamPoint> sSources;
 	sSources.clear();
-	for (const auto [handle, source]: ioScene.registry.view<component::StreamingSource>().each()) {
+	for (const auto [handle, source]: ioScene.view<component::StreamingSource>().each()) {
 		if (!source.enabled)
 			continue;
 		sSources.push_back({.position = ioScene.getEntityWorldPosition(Entity{handle, &ioScene}),

@@ -7,6 +7,7 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
 #include <gui/Guizmo.h>
 #include <gui/IconFont.h>

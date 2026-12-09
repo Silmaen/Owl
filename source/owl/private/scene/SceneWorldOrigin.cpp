@@ -97,8 +97,8 @@ void shiftAiPoints(entt::registry& ioRegistry, const math::vec3& iShift) {
 void Scene::syncWorldPositions() {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = registry.view<component::WorldPosition, component::Transform>(); const auto handle: view) {
-		if (!isRoot(registry, handle))
+	for (const auto view = m_registry.view<component::WorldPosition, component::Transform>(); const auto handle: view) {
+		if (!isRoot(m_registry, handle))
 			continue;
 		auto& world = view.get<component::WorldPosition>(handle);
 		auto& local = view.get<component::Transform>(handle).transform.translation();
@@ -118,24 +118,24 @@ void Scene::shiftWorldOrigin(const math::vec3d& iOrigin) {
 	syncWorldPositions();
 	const math::vec3 shift = toFloat(iOrigin - m_worldOrigin);
 	m_worldOrigin = iOrigin;
-	for (const auto view = registry.view<component::Transform>(); const auto handle: view) {
-		if (!isRoot(registry, handle))
+	for (const auto view = m_registry.view<component::Transform>(); const auto handle: view) {
+		if (!isRoot(m_registry, handle))
 			continue;
 		auto& local = view.get<component::Transform>(handle).transform.translation();
-		if (auto* world = registry.try_get<component::WorldPosition>(handle); world != nullptr) {
+		if (auto* world = m_registry.try_get<component::WorldPosition>(handle); world != nullptr) {
 			local = toFloat(world->position - m_worldOrigin);
 			markSynced(*world, local);
 		} else {
 			local = local - shift;
 		}
-		shiftBehaviourAnchors(registry, handle, shift);
+		shiftBehaviourAnchors(m_registry, handle, shift);
 	}
-	for (const auto [handle, emitter]: registry.view<component::ParticleEmitter>().each()) {
+	for (const auto [handle, emitter]: m_registry.view<component::ParticleEmitter>().each()) {
 		if (emitter.m_slot.system)
 			emitter.m_slot.system->shiftOrigin(shift);
 	}
-	for (const auto [handle, trail]: registry.view<component::Trail>().each()) trail.shiftOrigin(shift);
-	shiftAiPoints(registry, shift);
+	for (const auto [handle, trail]: m_registry.view<component::Trail>().each()) trail.shiftOrigin(shift);
+	shiftAiPoints(m_registry, shift);
 	physics::PhysicCommand::shiftOrigin(*this, shift);
 }
 

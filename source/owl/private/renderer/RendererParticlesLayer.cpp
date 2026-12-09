@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/RendererParticlesLayer.h"
 
 #include "math/matrixCreation.h"
@@ -56,25 +57,26 @@ void RendererParticlesLayer::registerWithFactory() {
 
 RendererParticlesLayer::RendererParticlesLayer(std::string iName) : m_name{std::move(iName)} {}
 
-void RendererParticlesLayer::onBeginFrame(const Camera& iCamera) {
+void RendererParticlesLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) {
 	if (m_projection == Projection::Raycast) {
-		RendererParticles::beginScene(makeRaycastCamera(iCamera, m_fovDegrees));
+		ioRenderer.getParticles().beginScene(makeRaycastCamera(iCamera, m_fovDegrees));
 		return;
 	}
-	RendererParticles::beginScene(iCamera);
+	ioRenderer.getParticles().beginScene(iCamera);
 }
 
-void RendererParticlesLayer::onRender([[maybe_unused]] scene::Scene& ioScene) {}
+void RendererParticlesLayer::onRender([[maybe_unused]] Renderer& ioRenderer, [[maybe_unused]] scene::Scene& ioScene) {}
 
-void RendererParticlesLayer::onEndFrame() { RendererParticles::endScene(); }
+void RendererParticlesLayer::onEndFrame(Renderer& ioRenderer) { ioRenderer.getParticles().endScene(); }
 
 void RendererParticlesLayer::applyConfig(const std::string& iConfig) {
-	const auto config = parseYamlText(iConfig);
-	if (!config || !config.IsMap())
+	const auto document = parseYamlText(iConfig);
+	const auto config = document->getRoot();
+	if (!config.isMap())
 		return;
-	if (const auto v = config["Projection"]; v && v.IsScalar())
+	if (const auto v = config["Projection"]; v && v.isScalar())
 		m_projection = parseProjection(v.as<std::string>());
-	if (const auto v = config["Fov"]; v && v.IsScalar())
+	if (const auto v = config["Fov"]; v && v.isScalar())
 		m_fovDegrees = std::clamp(v.as<float>(m_fovDegrees), 1.f, 179.f);
 }
 

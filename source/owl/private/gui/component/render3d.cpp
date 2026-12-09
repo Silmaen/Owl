@@ -1,0 +1,726 @@
+/**
+ * @file render3d.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "owlpch.h"
+
+#include "renderHelpers.h"
+
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "gui/FontPreviewCache.h"
+#include "gui/IconFont.h"
+#include "gui/UiLayer.h"
+#include "gui/component/render.h"
+#include "gui/utils.h"
+#include "gui/widgets/AssetField.h"
+#include "gui/widgets/Badge.h"
+#include "gui/widgets/Combo.h"
+#include "gui/widgets/CurveEditor.h"
+#include "gui/widgets/GradientEditor.h"
+#include "gui/widgets/IconButton.h"
+#include "gui/widgets/ImageTile.h"
+#include "gui/widgets/PropertyGrid.h"
+#include "gui/widgets/SectionHeader.h"
+#include "gui/widgets/Toggle.h"
+#include "input/ActionMap.h"
+#include "renderer/MaterialLibrary.h"
+#include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
+#include "renderer/RendererParticles.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/HudTheme.h"
+#include "scene/TilemapAsset.h"
+#include "scene/Tileset.h"
+#include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/nav/NavBake.h"
+#include "scene/ui/HudLayout.h"
+#include "script/ScriptEngine.h"
+#include "script/visual/VisualScript.h"
+#include "sound/AudioEffects.h"
+#include "sound/Bus.h"
+#include "sound/SoundCue.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <imgui_internal.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cctype>
+#include <cfloat>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <functional>
+#include <initializer_list>
+#include <numbers>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+
+using namespace owl::scene;
+using namespace owl::scene::component;
+
+namespace owl::gui::component {
+
+using namespace detail;
+
+namespace {
+// One field: its override box (when asked), its reset button, then its widget, greyed while not overridden.
+template<typename T, typename Draw>
+void materialField(MaterialEdit& ioEdit, const renderer::MaterialField iField, const char* iLabel, T& ioValue,
+				   const T* iInherited, const T& iDefault, Draw&& iDraw) {
+	const auto bit = static_cast<uint32_t>(iField);
+	bool overridden = true;
+	ImGui::PushID(iLabel);
+	if (ioEdit.boxes) {
+		overridden = (ioEdit.fields & bit) != 0;
+		bool checked = overridden;
+		if (ImGui::Checkbox("##override", &checked)) {
+			if (checked) {
+				if (iInherited != nullptr)
+					ioValue = *iInherited;
+				ioEdit.fields |= bit;
+			} else {
+				ioEdit.fields &= ~bit;
+			}
+			overridden = checked;
+			ioEdit.changed = true;
+		}
+		fieldTooltip("Override this field; unchecked, the material's value is used.");
+		ImGui::SameLine();
+	}
+	resetSlot(ioEdit, bit, ioEdit.boxes ? overridden : !std::equal_to<T>{}(ioValue, iDefault));
+	ImGui::PopID();
+	T shown = (overridden || iInherited == nullptr) ? ioValue : *iInherited;
+	ImGui::BeginDisabled(!overridden);
+	if (std::forward<Draw>(iDraw)(iLabel, shown) && overridden) {
+		ioValue = shown;
+		ioEdit.changed = true;
+	}
+	ImGui::EndDisabled();
+}
+
+// A field named by its member of `MaterialParameters`.
+template<typename T, typename Draw>
+void memberField(MaterialEdit& ioEdit, const renderer::MaterialField iField, const char* iLabel,
+				 T renderer::MaterialParameters::* iMember, Draw&& iDraw) {
+	materialField(ioEdit, iField, iLabel, ioEdit.values.*iMember,
+				  ioEdit.inherited != nullptr ? &(ioEdit.inherited->*iMember) : nullptr, defaultMaterial().*iMember,
+				  std::forward<Draw>(iDraw));
+}
+
+constexpr std::array<const char*, renderer::g_materialMapCount> g_materialMapLabels{
+		"Base colour map", "Metallic map", "Normal map", "Occlusion map", "Emissive map", "Roughness map"};
+
+// Colour of a field that is not a number: sRGB colour edit.
+template<typename Vec>
+auto drawColor(const char* iLabel, Vec& ioColor) -> bool {
+	if constexpr (std::is_same_v<Vec, math::vec4>)
+		return prop::ColorEdit4(iLabel, ioColor.data());
+	else
+		return prop::ColorEdit3(iLabel, ioColor.data());
+}
+
+// Name of a map or empty text for a file material slot.
+auto fileMaterialOf(const MeshRenderer& iComponent, const size_t iSlot) -> shared<const renderer::Material> {
+	if (!iComponent.mesh || iSlot >= iComponent.mesh->getSubmeshes().size())
+		return nullptr;
+	return iComponent.mesh->getFileMaterial(iSlot);
+}
+
+// Values a slot's overrides replace: its resolved material, else the material it names, else the file's.
+auto inheritedValuesOf(const MeshRenderer& iComponent, const MeshRenderer::MaterialSlot& iSlot, const size_t iIndex)
+		-> std::optional<renderer::MaterialParameters> {
+	if (iSlot.resolved)
+		return iSlot.resolved->getParameters();
+	if (!iSlot.material.empty() && app::Application::instanced()) {
+		if (const auto material = app::Application::get().getEngineContext().getMaterialLibrary().get(iSlot.material))
+			return material->getParameters();
+		return std::nullopt;
+	}
+	if (const auto material = fileMaterialOf(iComponent, iIndex))
+		return material->getParameters();
+	return std::nullopt;
+}
+
+// One material slot: the material asset, then the fields it overrides for this entity.
+auto renderMaterialSlot(const MeshRenderer& iComponent, MeshRenderer::MaterialSlot& ioSlot, const size_t iIndex)
+		-> bool {
+	bool changed = false;
+	ImGui::PushID(static_cast<int>(iIndex));
+	const auto fileMaterial = fileMaterialOf(iComponent, iIndex);
+	if (ioSlot.material.empty() && fileMaterial) {
+		ImGui::ColorButton("##fileColor", vec(fileMaterial->getParameters().baseColor),
+						   ImGuiColorEditFlags_AlphaPreview | ImGuiColorEditFlags_NoTooltip);
+		ImGui::SameLine();
+		ImGui::TextDisabled("File material");
+	}
+	if (assetPathRow("Material", ioSlot.material.generic_string(), "File material", "Open the material.")) {
+		ioSlot.material.clear();
+		changed = true;
+	}
+	if (std::filesystem::path dropped; extensionDropTarget({".owlmat"}, dropped)) {
+		ioSlot.material = dropped;
+		changed = true;
+	}
+	if (ImGui::TreeNodeEx("Overrides", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		const auto inherited = inheritedValuesOf(iComponent, ioSlot, iIndex);
+		if (renderMaterialFields(ioSlot.overrides.values, ioSlot.overrides.fields, true,
+								 inherited ? &*inherited : nullptr))
+			changed = true;
+		ImGui::TreePop();
+	}
+	ImGui::PopID();
+	if (changed)
+		ioSlot.invalidate();
+	return changed;
+}
+
+// The "Materials" section of a mesh renderer: one slot per submesh of the loaded mesh.
+void renderMaterialSlots(MeshRenderer& ioComponent) {
+	const size_t count = ioComponent.mesh ? ioComponent.mesh->getSubmeshes().size() : ioComponent.materials.size();
+	if (count == 0 ||
+		!ImGui::TreeNodeEx("Materials", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth))
+		return;
+	for (size_t index = 0; index < count; ++index) {
+		const auto label = std::format("Slot {}", index);
+		if (!ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth))
+			continue;
+		if (index < ioComponent.materials.size()) {
+			std::ignore = renderMaterialSlot(ioComponent, ioComponent.materials[index], index);
+		} else {
+			MeshRenderer::MaterialSlot scratch;
+			if (renderMaterialSlot(ioComponent, scratch, index)) {
+				ioComponent.materials.resize(index + 1);
+				ioComponent.materials[index] = std::move(scratch);
+			}
+		}
+		ImGui::TreePop();
+	}
+	ImGui::TreePop();
+}
+
+void renderLightShape(Light& ioComponent, const Light& iDefaults) {
+	if (ioComponent.type == Light::Type::Rectangle) {
+		resettable("Size", ioComponent.size, iDefaults.size, [](const char* iId, math::vec2& ioField) -> bool {
+			if (!prop::DragFloat2(iId, &ioField.x(), 0.01f, g_minAreaSize, 1000.f))
+				return false;
+			ioField = {std::max(ioField.x(), g_minAreaSize), std::max(ioField.y(), g_minAreaSize)};
+			return true;
+		});
+		fieldTooltip(
+				"Width (along X) and height (along Y) of the emitting rectangle, in world units: the power spreads "
+				"over it, a larger panel gives softer highlights and shadows.");
+	}
+	if (ioComponent.type == Light::Type::Disc || ioComponent.type == Light::Type::Sphere) {
+		resetFloat("Radius", ioComponent.radius, iDefaults.radius, 0.005f, g_minAreaSize, 1000.f);
+		fieldTooltip("Radius of the emitting disc or sphere, in world units: larger gives softer highlights and "
+					 "shadows.");
+	}
+	if (ioComponent.type == Light::Type::Spot) {
+		constexpr float maxAngle = 89.f;
+		if (resetDegrees("Inner Angle", ioComponent.innerAngle, iDefaults.innerAngle, 0.f, maxAngle))
+			ioComponent.outerAngle = std::max(ioComponent.outerAngle, ioComponent.innerAngle);
+		fieldTooltip("Half angle of the cone at full intensity, in degrees.");
+		if (resetDegrees("Outer Angle", ioComponent.outerAngle, iDefaults.outerAngle, 0.f, maxAngle))
+			ioComponent.innerAngle = std::min(ioComponent.innerAngle, ioComponent.outerAngle);
+		fieldTooltip("Half angle of the cone where the light reaches zero, in degrees.");
+	}
+}
+
+// A double field with its reset slot, dragged at a speed proportional to the value.
+auto resetDouble(const char* iLabel, double& ioValue, const double iDefault, const double iMin, const double iMax,
+				 const char* iFormat = "%.1f") -> bool {
+	return resettable(iLabel, ioValue, iDefault, [&](const char* iId, double& ioField) -> bool {
+		const float speed = static_cast<float>(std::max(std::abs(ioField) * 0.002, 0.01));
+		return prop::row(iId, [&](const char* iRowId) -> bool {
+			if (!ImGui::DragScalar(iRowId, ImGuiDataType_Double, &ioField, speed, &iMin, &iMax, iFormat))
+				return false;
+			ioField = std::clamp(ioField, iMin, iMax);
+			return true;
+		});
+	});
+}
+
+void renderPlanetShape(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetSettings defaults;
+	resetDouble("Radius", ioSettings.radius, defaults.radius, 1.0, 1e12, "%.1f m");
+	fieldTooltip("Radius of the sea surface, in metres (Earth: 6 371 000).");
+	resetFloat("Height Scale", ioSettings.heightScale, defaults.heightScale, 0.5f, 0.f, 1e7f, "%.1f m");
+	fieldTooltip("Height of the highest ground (a height value of 1) above the lowest (0), in metres.");
+	resetFloat("Sea Level", ioSettings.seaLevel, defaults.seaLevel, 0.005f, 0.f, 1.f);
+	fieldTooltip("Height value of the sea: lower ground is flattened to it and drawn as sea.");
+	resetFloat("Detail", ioSettings.detailAmplitude, defaults.detailAmplitude, 0.002f, 0.f, 1.f);
+	fieldTooltip("Amplitude of the noise added to the heights of the graph, in height values.");
+	resetFloat("Detail Frequency", ioSettings.detailFrequency, defaults.detailFrequency, 0.1f, 0.f, 10000.f);
+	fieldTooltip("Cycles of the detail noise around the planet.");
+}
+
+void renderPlanetLod(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetSettings defaults;
+	resetUint("Max Level", ioSettings.maxLevel, defaults.maxLevel, 0.1f, 0, renderer::g_planetMaxLevel);
+	fieldTooltip("Deepest level of the quadtree of a cube face: each level halves the chunks near the camera.");
+	resetFloat("LOD Factor", ioSettings.lodFactor, defaults.lodFactor, 0.01f, 0.5f, 16.f);
+	fieldTooltip("A chunk splits while the camera is closer than this many times its size: higher is finer.");
+	resetUint("Chunk Resolution", ioSettings.chunkResolution, defaults.chunkResolution, 0.2f, 2,
+			  renderer::g_planetMaxChunkResolution);
+	fieldTooltip("Quads along a side of a chunk.");
+	resetDouble("Scaled Space", ioSettings.scaledSpaceDistance, defaults.scaledSpaceDistance, 0.0, 1e15, "%.0f m");
+	fieldTooltip("Beyond this distance from its centre the planet is drawn shrunk toward the camera, its angular size "
+				 "kept, with the coarsest chunks only; 0 never.");
+}
+
+void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetSettings defaults;
+	resetColor("Sea", ioSettings.seaColor, defaults.seaColor);
+	resetColor("Low Land", ioSettings.lowColor, defaults.lowColor);
+	resetColor("High Land", ioSettings.highColor, defaults.highColor);
+	resetColor("Peaks", ioSettings.peakColor, defaults.peakColor);
+	fieldTooltip("Colours of the ground by height, from the sea floor to the peaks.");
+	resetCheckbox("Atmosphere", ioSettings.atmosphere, defaults.atmosphere);
+	fieldTooltip("Draw the atmosphere shell: the sky from the ground, the blue limb from orbit.");
+	if (!ioSettings.atmosphere)
+		return;
+	resetFloat("Thickness", ioSettings.atmosphereHeight, defaults.atmosphereHeight, 0.5f, 0.f, 1e8f, "%.1f m");
+	fieldTooltip("Height of the atmosphere above the sea surface, in metres (Earth: 100 000).");
+	resettable("Rayleigh", ioSettings.rayleighDepth, defaults.rayleighDepth,
+			   [](const char* iId, math::vec3& ioField) -> bool {
+				   return prop::DragFloat3(iId, ioField.data(), 0.001f, 0.f, 10.f, "%.3f");
+			   });
+	fieldTooltip("Optical depth of the air at the zenith per channel (red, green, blue): the colour of the sky.");
+	resetFloat("Haze", ioSettings.mieDepth, defaults.mieDepth, 0.001f, 0.f, 10.f);
+	fieldTooltip("Optical depth of the haze (Mie): the glow around the sun.");
+	resetFloat("Intensity", ioSettings.scatteringIntensity, defaults.scatteringIntensity, 0.01f, 0.f, 1000.f);
+	fieldTooltip("Strength of the scattered sunlight.");
+}
+}// namespace
+
+auto renderMaterialFields(renderer::MaterialParameters& ioValues, uint32_t& ioFields, const bool iShowOverrides,
+						  const renderer::MaterialParameters* iInherited) -> bool {
+	using Field = renderer::MaterialField;
+	using P = renderer::MaterialParameters;
+	MaterialEdit edit{.values = ioValues, .fields = ioFields, .inherited = iInherited, .boxes = iShowOverrides};
+	const auto unit = [](const char* iLabel, float& ioValue) -> bool { return drawUnitFloat(iLabel, ioValue); };
+	const auto channel = drawEnum<renderer::TextureChannel>;
+
+	const bool anything = iShowOverrides ? ioFields != 0 : ioValues.differingFields(defaultMaterial()) != 0;
+	ImGui::BeginDisabled(!anything);
+	if (ImGui::Button(std::format("{} Reset all", icon::rotateCcw).c_str()))
+		edit.reset = renderer::g_allMaterialFields;
+	fieldTooltip(iShowOverrides ? "Stop overriding every field." : "Give every field its default value.");
+	ImGui::EndDisabled();
+
+	ImGui::SeparatorText("Surface");
+	memberField(edit, Field::ShadingModel, "Shading", &P::shadingModel, drawEnum<renderer::ShadingModel>);
+	memberField(edit, Field::BaseColor, "Base colour", &P::baseColor, drawColor<math::vec4>);
+	memberField(edit, Field::Metallic, "Metallic", &P::metallic, unit);
+	memberField(edit, Field::Ior, "IOR", &P::ior, [](const char* iLabel, float& ioValue) -> bool {
+		return prop::DragFloat(iLabel, &ioValue, 0.005f, 1.f, 3.f, "%.3f");
+	});
+	fieldTooltip("Index of refraction of a dielectric: water 1.33, plastic and glass 1.5, diamond 2.42. Sets the "
+				 "reflection at normal incidence (4 % at 1.5); metals ignore it.");
+	memberField(edit, Field::Roughness, "Roughness", &P::roughness, unit);
+	memberField(edit, Field::NormalScale, "Normal scale", &P::normalScale,
+				[](const char* iLabel, float& ioValue) -> bool { return drawUnitFloat(iLabel, ioValue, 0.f, 4.f); });
+	memberField(edit, Field::NormalConvention, "Normal convention", &P::normalConvention,
+				drawEnum<renderer::NormalConvention>);
+	fieldTooltip("OpenGl when the green of the normal map points up the image (glTF, Blender, nor_gl), DirectX when "
+				 "it points down (Unreal, nor_dx).");
+	memberField(edit, Field::OcclusionStrength, "Occlusion", &P::occlusionStrength, unit);
+	memberField(edit, Field::DoubleSided, "Double sided", &P::doubleSided,
+				[](const char* iLabel, bool& ioValue) -> bool { return prop::Checkbox(iLabel, &ioValue); });
+
+	ImGui::SeparatorText("Maps");
+	const auto mapRow = [&](const renderer::MaterialMap iMap) -> void {
+		const auto index = static_cast<size_t>(iMap);
+		materialField(edit, renderer::mapField(iMap), g_materialMapLabels[index], ioValues.maps[index],
+					  iInherited != nullptr ? &iInherited->maps[index] : nullptr, defaultMaterial().maps[index],
+					  drawMapField);
+	};
+	mapRow(renderer::MaterialMap::BaseColor);
+	mapRow(renderer::MaterialMap::Metallic);
+	memberField(edit, Field::MetallicChannel, "Metallic channel", &P::metallicChannel, channel);
+	mapRow(renderer::MaterialMap::Roughness);
+	memberField(edit, Field::RoughnessChannel, "Roughness channel", &P::roughnessChannel, channel);
+	mapRow(renderer::MaterialMap::Occlusion);
+	memberField(edit, Field::OcclusionChannel, "Occlusion channel", &P::occlusionChannel, channel);
+	mapRow(renderer::MaterialMap::Normal);
+	mapRow(renderer::MaterialMap::Emissive);
+	const auto& occlusion = ioValues.maps[static_cast<size_t>(renderer::MaterialMap::Occlusion)];
+	ImGui::BeginDisabled(occlusion.empty());
+	if (ImGui::Button("Use the occlusion map as ARM")) {
+		ioValues.maps[static_cast<size_t>(renderer::MaterialMap::Metallic)] = occlusion;
+		ioValues.maps[static_cast<size_t>(renderer::MaterialMap::Roughness)] = occlusion;
+		ioValues.occlusionChannel = renderer::TextureChannel::R;
+		ioValues.roughnessChannel = renderer::TextureChannel::G;
+		ioValues.metallicChannel = renderer::TextureChannel::B;
+		if (iShowOverrides)
+			ioFields |= static_cast<uint32_t>(Field::MetallicMap) | static_cast<uint32_t>(Field::RoughnessMap) |
+						static_cast<uint32_t>(Field::MetallicChannel) | static_cast<uint32_t>(Field::RoughnessChannel) |
+						static_cast<uint32_t>(Field::OcclusionChannel);
+		edit.changed = true;
+	}
+	fieldTooltip("One image packing occlusion in R, roughness in G and metallic in B: it becomes the metallic and "
+				 "roughness maps too, each reading its channel.");
+	ImGui::EndDisabled();
+
+	ImGui::SeparatorText("Emission");
+	memberField(edit, Field::Emissive, "Emissive", &P::emissive, drawColor<math::vec3>);
+	memberField(edit, Field::EmissiveLuminance, "Luminance (cd/m2)", &P::emissiveLuminance,
+				[](const char* iLabel, float& ioValue) -> bool {
+					return prop::DragFloat(iLabel, &ioValue, 10.f, 0.f, 1.e7f, "%.0f", ImGuiSliderFlags_Logarithmic);
+				});
+
+	ImGui::SeparatorText("Layers");
+	memberField(edit, Field::Clearcoat, "Clearcoat", &P::clearcoat, unit);
+	memberField(edit, Field::ClearcoatRoughness, "Clearcoat roughness", &P::clearcoatRoughness, unit);
+	memberField(edit, Field::ClearcoatIor, "Clearcoat IOR", &P::clearcoatIor,
+				[](const char* iLabel, float& ioValue) -> bool {
+					return prop::DragFloat(iLabel, &ioValue, 0.005f, 1.f, 3.f, "%.3f");
+				});
+	memberField(edit, Field::SheenColor, "Sheen colour", &P::sheenColor, drawColor<math::vec3>);
+	memberField(edit, Field::SheenRoughness, "Sheen roughness", &P::sheenRoughness, unit);
+	memberField(edit, Field::Anisotropy, "Anisotropy", &P::anisotropy,
+				[](const char* iLabel, float& ioValue) -> bool { return drawUnitFloat(iLabel, ioValue, -1.f, 1.f); });
+	memberField(edit, Field::AnisotropyRotation, "Anisotropy rotation", &P::anisotropyRotation, drawDegrees);
+
+	const auto shading =
+			(iShowOverrides && iInherited != nullptr && (ioFields & static_cast<uint32_t>(Field::ShadingModel)) == 0)
+					? iInherited->shadingModel
+					: ioValues.shadingModel;
+	if (shading == renderer::ShadingModel::Toon) {
+		ImGui::SeparatorText("Toon");
+		memberField(edit, Field::ToonBands, "Bands", &P::toonBands, [](const char* iLabel, uint32_t& ioValue) -> bool {
+			int bands = static_cast<int>(ioValue);
+			if (!prop::DragInt(iLabel, &bands, 0.1f, 1, 16))
+				return false;
+			ioValue = static_cast<uint32_t>(std::clamp(bands, 1, 16));
+			return true;
+		});
+		memberField(edit, Field::ToonRim, "Rim", &P::toonRim, unit);
+	}
+
+	ImGui::SeparatorText("Alpha");
+	memberField(edit, Field::AlphaMode, "Alpha mode", &P::alphaMode, drawEnum<renderer::AlphaMode>);
+	memberField(edit, Field::AlphaCutoff, "Alpha cutoff", &P::alphaCutoff, unit);
+
+	if (edit.reset != 0) {
+		if (iShowOverrides)
+			ioFields &= ~edit.reset;
+		else
+			ioValues.copyFields(defaultMaterial(), edit.reset);
+	}
+	return edit.changed;
+}
+
+void renderProps(MeshRenderer& ioComponent) {
+	const auto& mesh = ioComponent.mesh;
+	auto preview = ioComponent.texture;
+	if (!preview && mesh)
+		preview = mesh->getBaseColorTexture();
+	if (assetPathRow("Mesh", ioComponent.meshPath.generic_string(), "drop a .gltf, .glb or .obj", "Open the mesh file.",
+					 preview))
+		ioComponent.setMeshPath({});
+	if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Mesh, dropped))
+		ioComponent.setMeshPath(dropped);
+	prop::ColorEdit4("Color", ioComponent.color.data());
+	fieldTooltip("Multiplies the base colour of the mesh material.");
+	widgets::textureField("Texture", ioComponent.texture, {100.f, 100.f},
+						  mesh ? mesh->getBaseColorTexture() : shared<renderer::gpu::Texture2D>{});
+	fieldTooltip("Replaces the base-colour texture of the mesh material; empty keeps the material's (shown faded).");
+	prop::Checkbox("Transparent", &ioComponent.transparent);
+	fieldTooltip("Draw with alpha blending (the colour alpha), after the opaque meshes and sorted back-to-front.");
+	renderMaterialSlots(ioComponent);
+	if (mesh) {
+		const auto& geometry = mesh->getGeometry();
+		ImGui::Text("Vertices: %zu, triangles: %zu", geometry.vertices.size(), geometry.indices.size() / 3);
+	} else if (!ioComponent.meshPath.empty()) {
+		ImGui::TextDisabled("(loaded on the next frame, or the file cannot be read: see the log)");
+	} else {
+		widgets::notice("No mesh: drop a .gltf, .glb or .obj file on the field.");
+	}
+}
+
+void renderProps(Environment& ioComponent) {
+	const Environment defaults;
+	if (assetPathRow("HDRI", ioComponent.hdri.generic_string(), "drop a .hdr", "Open the image.", nullptr, false))
+		ioComponent.hdri.clear();
+	if (std::filesystem::path dropped; extensionDropTarget({".hdr"}, dropped))
+		ioComponent.hdri = dropped;
+	fieldTooltip("Equirectangular HDR image lighting the 3D layers; empty lights them with the ambient colour.");
+	resetFloat("Luminance (cd/m2)", ioComponent.intensity, defaults.intensity, 10.f, 0.f, 1.e6f, "%.1f",
+			   ImGuiSliderFlags_Logarithmic);
+	fieldTooltip("Luminance of the sky: a pixel value of 1 of the image, or a white ambient, shines this bright. Clear "
+				 "day 10 000, overcast 2 000, dusk 100, night 0.01; 0 leaves only the lights.");
+	if (ioComponent.hdri.empty()) {
+		resetColor("Ambient", ioComponent.ambient, defaults.ambient);
+		fieldTooltip("Colour of the constant sky lighting the scene without an image.");
+	}
+	resetDegrees("Rotation", ioComponent.rotation, defaults.rotation, -360.f, 360.f);
+	fieldTooltip("Rotation of the image about the vertical axis, in degrees.");
+	resetCheckbox("Show Sky", ioComponent.showSky, defaults.showSky);
+	fieldTooltip("Draw the image behind the scene as its sky.");
+}
+
+void renderProps(Light& ioComponent) {
+	const Light defaults;
+	resetCheckbox("Enabled", ioComponent.enabled, defaults.enabled);
+	fieldTooltip("A light switched off keeps its settings and stops shining.");
+	const auto previousType = ioComponent.type;
+	resettable("Type", ioComponent.type, defaults.type, drawEnum<Light::Type>);
+	fieldTooltip("Directional: parallel rays like the sun. Point: radiates from its position. Spot: a point light "
+				 "restricted to a cone. Rectangle and Disc: a panel emitting from its -Z face, soft highlights and "
+				 "shadows. Sphere: a bulb of a given radius. It shines along -Z of the entity.");
+	const bool directional = ioComponent.type == Light::Type::Directional;
+	const float defaultIntensity = directional ? g_defaultSunIlluminance : g_defaultBulbPower;
+	// Switching between lux and lumens keeps a default value a default value of the new unit.
+	if (previousType != ioComponent.type &&
+		std::equal_to<float>{}(ioComponent.intensity,
+							   previousType == Light::Type::Directional ? g_defaultSunIlluminance : g_defaultBulbPower))
+		ioComponent.intensity = defaultIntensity;
+	resetColor("Color", ioComponent.color, defaults.color);
+	fieldTooltip("Colour of the light, as authored (sRGB): candle and fire about [1, 0.55, 0.25], tungsten bulb "
+				 "[1, 0.8, 0.6], noon sun white, overcast sky [0.85, 0.9, 1].");
+	if (directional) {
+		resetFloat("Illuminance (lx)", ioComponent.intensity, defaultIntensity, 100.f, 0.f, 200000.f, "%.1f",
+				   ImGuiSliderFlags_Logarithmic);
+		fieldTooltip("Light received by a surface facing it: noon sun 100 000 lx, overcast 10 000, sunrise 400, full "
+					 "moon 0.25.");
+	} else {
+		resetFloat("Power (lm)", ioComponent.intensity, defaultIntensity, 1.f, 0.f, 1.e6f, "%.1f",
+				   ImGuiSliderFlags_Logarithmic);
+		fieldTooltip("Luminous power: candle 12 lm, 60 W bulb 800, fireplace 2 000, street lamp 10 000. It falls off "
+					 "with the square of the distance.");
+		resetFloat("Range", ioComponent.range, defaults.range, 0.1f, 0.01f, 100000.0f);
+		fieldTooltip("Distance where the light is cut off smoothly, in world units (metres).");
+	}
+	renderLightShape(ioComponent, defaults);
+	if (directional) {
+		resettable("Angular Radius", ioComponent.angularRadius, defaults.angularRadius,
+				   [](const char* iId, float& ioField) -> bool {
+					   const float maxDegrees = math::degrees(g_maxAngularRadius);
+					   float degrees = math::degrees(ioField);
+					   if (!prop::DragFloat(iId, &degrees, 0.01f, 0.f, maxDegrees, "%.2f deg"))
+						   return false;
+					   ioField = math::radians(std::clamp(degrees, 0.f, maxDegrees));
+					   return true;
+				   });
+		fieldTooltip("Apparent radius of the light, in degrees: the sun about 0.27. Softens the shadows with the "
+					 "distance to their caster and widens the highlight; 0 for hard shadows.");
+	}
+	resetFloat("Lens Flare", ioComponent.flare, defaults.flare, 0.01f, 0.f, 1000.f);
+	fieldTooltip("Strength of the lens flare of the light for a camera with lens flares (post process); 0 never "
+				 "flares. A point light flares with the illuminance it gives at the camera.");
+	resetCheckbox("Cast Shadows", ioComponent.castShadows, defaults.castShadows);
+	fieldTooltip(directional ? "The first shadow-casting directional light of the scene shadows the 3D layers."
+							 : "Point, spot and area lights nearest to the camera cast shadows, within a budget per "
+							   "frame (4 spots and 4 cubes on OpenGL, 16 of each on Vulkan); the others light without "
+							   "shadow. An area light casts through a cube, softened by its size.");
+	if (!ioComponent.castShadows)
+		return;
+	if (directional) {
+		resetFloat("Shadow Distance", ioComponent.shadowDistance, defaults.shadowDistance, 0.5f, 1.0f, 100000.0f);
+		fieldTooltip("Distance from the camera the shadows cover, in world units.");
+		resettable("Cascades", ioComponent.cascadeCount, defaults.cascadeCount,
+				   [](const char* iId, uint32_t& ioField) -> bool {
+					   int cascades = static_cast<int>(ioField);
+					   if (!prop::DragInt(iId, &cascades, 0.1f, 1, 4))
+						   return false;
+					   ioField = static_cast<uint32_t>(std::clamp(cascades, 1, 4));
+					   return true;
+				   });
+		fieldTooltip("Number of shadow cascades, from 1 to 4: more give sharper shadows near the camera.");
+	}
+	resettable("Resolution", ioComponent.shadowResolution, defaults.shadowResolution,
+			   [](const char* iId, uint32_t& ioField) -> bool {
+				   bool changed = false;
+				   if (prop::BeginCombo(iId, std::to_string(ioField).c_str())) {
+					   for (const uint32_t resolution: {512u, 1024u, 2048u, 4096u}) {
+						   const bool isSelected = ioField == resolution;
+						   if (ImGui::Selectable(std::to_string(resolution).c_str(), isSelected)) {
+							   ioField = resolution;
+							   changed = true;
+						   }
+						   if (isSelected)
+							   ImGui::SetItemDefaultFocus();
+					   }
+					   ImGui::EndCombo();
+				   }
+				   return changed;
+			   });
+	fieldTooltip(directional ? "Size of each cascade's shadow map, in texels."
+							 : "Size of the shadow map (spot) or of each face of the shadow cube (point and area "
+							   "lights), in texels.");
+	resetFloat("Bias", ioComponent.shadowBias, defaults.shadowBias, 0.05f, 0.0f, 20.0f);
+	fieldTooltip("Depth bias against self-shadowing, in shadow-map texels along the surface normal.");
+}
+
+void renderProps(RenderTarget& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Draw the image each frame; off keeps the last one.");
+	prop::InputText("Target Name", &ioComponent.targetName);
+	fieldTooltip("Name a HUD UI Image gives in its Render Target field to show this image.");
+	std::array size{static_cast<int>(ioComponent.size.x()), static_cast<int>(ioComponent.size.y())};
+	if (prop::row("Size", [&](const char* iId) -> bool { return ImGui::DragInt2(iId, size.data(), 1.f, 1, 4096); }))
+		ioComponent.size = {static_cast<uint32_t>(std::clamp(size[0], 1, 4096)),
+							static_cast<uint32_t>(std::clamp(size[1], 1, 4096))};
+	fieldTooltip("Size of the image, in pixels. The camera of the entity draws into it: give it the same aspect.");
+	prop::ColorEdit4("Clear Color", &ioComponent.clearColor.x());
+	fieldTooltip("Colour of the image where nothing is drawn.");
+	static const renderer::RenderStack noStack;
+	const auto& stack =
+			app::Application::instanced() ? app::Application::get().getRenderer().getRenderStack() : noStack;
+	for (const auto& layer: stack.getLayers()) {
+		const std::string& name = layer->getName();
+		bool drawn = ioComponent.drawsLayer(name);
+		if (prop::Checkbox(std::format("Draw {}", name).c_str(), &drawn)) {
+			if (drawn)
+				std::erase(ioComponent.hiddenLayers, name);
+			else
+				ioComponent.hiddenLayers.push_back(name);
+		}
+		fieldTooltip(
+				"Whether the image shows this layer of the renderer stack (leave out the markers over the world).");
+	}
+}
+
+void renderProps(ProceduralSky& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Compute the sky from the sun; off goes back to the image or the ambient of the Environment.");
+	prop::DragFloat3("Sun Direction", &ioComponent.sunDirection.x(), 0.01f, -1.f, 1.f, "%.3f");
+	fieldTooltip("Direction towards the sun. A Day Night Cycle on the entity writes it from its time of day.");
+	prop::DragFloat("Turbidity", &ioComponent.turbidity, 0.05f, 1.7f, 10.f, "%.2f");
+	fieldTooltip("Haze of the air: 2 is a very clear sky, 10 a hazy one with a white horizon.");
+	prop::ColorEdit3("Ground Color", &ioComponent.groundColor.x());
+	fieldTooltip("Colour of the ground below the horizon, lit by the sky.");
+	prop::ColorEdit3("Night Color", &ioComponent.nightColor.x());
+	fieldTooltip("Colour of the night sky.");
+	prop::DragFloat("Night Brightness", &ioComponent.nightBrightness, 0.001f, 0.f, 1.f, "%.4f");
+	fieldTooltip("Brightness of the night sky against the zenith at noon (1): the light of the night.");
+	prop::DragFloat("Stars", &ioComponent.stars, 0.01f, 0.f, 10.f, "%.2f");
+	fieldTooltip("Brightness of the stars, 0 for none.");
+	prop::DragFloat("Disc Size", &ioComponent.discSize, 0.05f, 0.f, 20.f, "%.2f");
+	fieldTooltip("Angular diameter of the sun and moon discs, in degrees; 0 for none.");
+	int resolution = static_cast<int>(ioComponent.resolution);
+	if (prop::DragInt("Resolution", &resolution, 4.f, 64, 1024))
+		ioComponent.resolution = static_cast<uint32_t>(std::clamp(resolution, 64, 1024));
+	fieldTooltip("Width of the sky image in pixels, its height half of it. Sharper stars, a longer redraw.");
+}
+
+void renderProps(ReflectionProbe& ioComponent) {
+	const ReflectionProbe defaults;
+	resettable("Shape", ioComponent.shape, defaults.shape, drawEnum<ReflectionProbe::Shape>);
+	fieldTooltip("Volume where the probe replaces the reflections of the environment, centred on the entity and "
+				 "aligned on the world axes.");
+	if (ioComponent.shape == ReflectionProbe::Shape::Box) {
+		resettable("Extents", ioComponent.extents, defaults.extents, [](const char* iId, math::vec3& ioField) -> bool {
+			if (!prop::DragFloat3(iId, &ioField.x(), 0.01f, 0.01f, 10000.f))
+				return false;
+			ioField = {std::max(ioField.x(), 0.01f), std::max(ioField.y(), 0.01f), std::max(ioField.z(), 0.01f)};
+			return true;
+		});
+		fieldTooltip("Half size of the box along X, Y and Z, in world units: fit it to the walls of a room.");
+	} else {
+		resetFloat("Radius", ioComponent.radius, defaults.radius, 0.01f, 0.01f, 10000.f);
+		fieldTooltip("Radius of the sphere of influence, in world units.");
+	}
+	resetFloat("Blend Distance", ioComponent.blendDistance, defaults.blendDistance, 0.01f, 0.f, 1000.f);
+	fieldTooltip("Distance inside the volume over which the probe fades in from its border, blending with its "
+				 "neighbour or the environment.");
+	resetCheckbox("Parallax", ioComponent.parallax, defaults.parallax);
+	fieldTooltip("Project the reflections on the volume, so a room reflects its walls at the right place; off sees "
+				 "them as if infinitely far.");
+	resetFloat("Intensity", ioComponent.intensity, defaults.intensity, 0.01f, 0.f, 100.f);
+	fieldTooltip("Scale of the captured reflections.");
+	resettable("Resolution", ioComponent.resolution, defaults.resolution,
+			   [](const char* iId, uint32_t& ioField) -> bool {
+				   constexpr std::array<const char*, 6> sizes{"16", "32", "64", "128", "256", "512"};
+				   int current = std::clamp(std::countr_zero(ioField) - 4, 0, 5);
+				   if (!prop::Combo(iId, &current, std::span<const char* const>{sizes}))
+					   return false;
+				   ioField = 16u << static_cast<uint32_t>(current);
+				   return true;
+			   });
+	fieldTooltip("Size of each face of the captured cube, in texels: sharper mirror reflections, a longer capture.");
+	resetCheckbox("Realtime", ioComponent.realtime, defaults.realtime);
+	fieldTooltip("Capture the probe again while the scene runs, the realtime probes in turn, one per frame; off "
+				 "captures it once, when it moves or is baked.");
+	prop::row("Capture", [&](const char* /*iId*/) -> bool {
+		if (!ImGui::Button("Bake", {-FLT_MIN, 0.f}))
+			return false;
+		++ioComponent.captureRequest;
+		return true;
+	});
+	fieldTooltip("Capture the probe again, after the geometry or the lighting around it changed.");
+}
+
+void renderProps(Planet& ioComponent) {
+	const Planet defaults;
+	if (assetPathRow("Height Graph", ioComponent.graph, "drop a .owlpcg", "Edit the graph."))
+		ioComponent.graph.clear();
+	if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Any, dropped)) {
+		if (dropped.extension() == ".owlpcg")
+			ioComponent.graph = dropped.generic_string();
+	}
+	fieldTooltip("A PCG graph whose Write Heights node gives the relief; without one the detail noise alone shapes "
+				 "the ground.");
+	resettable("Seed", ioComponent.seed, defaults.seed, [](const char* iId, uint64_t& ioField) -> bool {
+		return prop::row(iId, [&](const char* iRowId) -> bool {
+			return ImGui::InputScalar(iRowId, ImGuiDataType_U64, &ioField);
+		});
+	});
+	fieldTooltip("Seed of the graph and of the detail noise: the same seed gives the same planet.");
+	resetUint("Height Resolution", ioComponent.heightResolution, defaults.heightResolution, 1.f,
+			  Planet::minHeightResolution, Planet::maxHeightResolution);
+	fieldTooltip("Side of the square the graph is evaluated on, in cells.");
+	auto& settings = ioComponent.settings;
+	if (ImGui::TreeNodeEx("Shape", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen)) {
+		renderPlanetShape(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Detail and Distance", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetLod(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Colours and Atmosphere", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetLook(settings);
+		ImGui::TreePop();
+	}
+	if (const auto& terrain = ioComponent.m_runtime.terrain; terrain) {
+		const auto& stats = terrain->getStats();
+		ImGui::TextDisabled("%u chunks drawn of %u selected, %u building, %u kept", stats.drawn, stats.selected,
+							stats.pending, stats.cached);
+	} else {
+		ImGui::TextDisabled("Drawn by a RendererPlanet layer of the renderer stack.");
+	}
+}
+
+void renderProps(StreamingSource& ioComponent) {
+	const StreamingSource defaults;
+	resetCheckbox("Enabled", ioComponent.enabled, defaults.enabled);
+	fieldTooltip("Stream the world partition cells around this entity; a scene without an enabled source streams "
+				 "around its primary camera.");
+	resetFloat("Radius Scale", ioComponent.radiusScale, defaults.radiusScale, 0.01f, StreamingSource::minRadiusScale,
+			   StreamingSource::maxRadiusScale);
+	fieldTooltip("Factor on the load and unload radii of the scene (World Partition, Scene Settings) for this source.");
+}
+
+}// namespace owl::gui::component

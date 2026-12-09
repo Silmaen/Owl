@@ -10,6 +10,7 @@
 
 #include <app/Application.h>
 #include <math/Transform.h>
+#include <math/YamlSerializers.h>
 #include <math/trigonometry.h>
 #include <renderer/CameraOrtho.h>
 #include <renderer/RenderLayerFactory.h>
@@ -19,7 +20,7 @@
 #include <scene/Tileset.h>
 #include <scene/component/Tilemap.h>
 
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "renderer/RendererParticlesLayer.h"
 #include "renderer/RendererRaycastLayer.h"
 
@@ -38,7 +39,6 @@ using owl::renderer::RaycastDynamicWallData;
 using owl::renderer::RaycastSpriteData;
 using owl::renderer::Renderer;
 using owl::renderer::RendererParticlesLayer;
-using owl::renderer::RendererRaycast;
 using owl::renderer::RendererRaycastLayer;
 using owl::renderer::RenderLayerFactory;
 using owl::scene::TilemapAsset;
@@ -46,8 +46,15 @@ using owl::scene::Tileset;
 using owl::scene::component::TilemapLayer;
 
 namespace {
+
+// The renderer of the running test.
+shared<Renderer> g_renderer;
+
+auto rend() -> Renderer& { return *g_renderer; }
+
 auto makeSpriteTexture() -> shared<owl::renderer::gpu::Texture2D> {
 	return owl::renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			owl::renderer::gpu::Texture::Specification{.size = {16, 16},
 													   .format = owl::renderer::gpu::ImageFormat::Rgba8});
 }
@@ -92,6 +99,7 @@ auto makeCorridorTilemap() -> TilemapAsset {
 	tileset->tileHeight = 16;
 	tileset->tiles.resize(tileset->tileCount());
 	tileset->texture = renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 	tm.tileset = tileset;
 
@@ -110,13 +118,13 @@ auto makeCorridorTilemap() -> TilemapAsset {
 /// Initialise the Null backend, the Renderer, Renderer2D, and RendererRaycast.
 auto bootRendererStack() -> void {
 	core::Log::init(core::Log::Level::Off);
-	renderer::gpu::RenderCommand::create(renderer::gpu::RenderAPI::Type::Null);
-	Renderer::init();
+	g_renderer = mkShared<Renderer>(renderer::gpu::RenderAPI::Type::Null);
+	rend().init();
 }
 
 auto teardownRendererStack() -> void {
-	Renderer::shutdown();
-	renderer::gpu::RenderCommand::invalidate();
+	rend().shutdown();
+	g_renderer.reset();
 	core::Log::invalidate();
 }
 
@@ -139,24 +147,16 @@ TEST(RendererRaycast, applyConfigParsesYaml) {
 	auto* layer = dynamic_cast<RendererRaycastLayer*>(layerBase.get());
 	ASSERT_NE(layer, nullptr);
 
-	YAML::Node cfg;
-	cfg["Fov"] = 90.f;
-	cfg["MaxDistance"] = 32.f;
-	cfg["NumRays"] = 320;
-	YAML::Node sky{YAML::NodeType::Sequence};
-	sky.push_back(0.1f);
-	sky.push_back(0.2f);
-	sky.push_back(0.3f);
-	sky.push_back(1.f);
-	cfg["CeilingColor"] = sky;
-	YAML::Node floor{YAML::NodeType::Sequence};
-	floor.push_back(0.4f);
-	floor.push_back(0.4f);
-	floor.push_back(0.4f);
-	floor.push_back(1.f);
-	cfg["FloorColor"] = floor;
+	core::YamlEmitter cfg;
+	cfg << core::yaml::BeginMap;
+	cfg << core::yaml::Key << "Fov" << core::yaml::Value << 90.f;
+	cfg << core::yaml::Key << "MaxDistance" << core::yaml::Value << 32.f;
+	cfg << core::yaml::Key << "NumRays" << core::yaml::Value << 320;
+	cfg << core::yaml::Key << "CeilingColor" << core::yaml::Value << math::vec4{0.1f, 0.2f, 0.3f, 1.f};
+	cfg << core::yaml::Key << "FloorColor" << core::yaml::Value << math::vec4{0.4f, 0.4f, 0.4f, 1.f};
+	cfg << core::yaml::EndMap;
 
-	layer->applyConfig(YAML::Dump(cfg));
+	layer->applyConfig(cfg.str());
 	const auto& parsed = layer->getConfig();
 	EXPECT_FLOAT_EQ(parsed.fovDegrees, 90.f);
 	EXPECT_FLOAT_EQ(parsed.maxDistance, 32.f);
@@ -186,12 +186,12 @@ TEST(RendererRaycast, drawWithEmptyTilemapDoesNothing) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	const TilemapAsset empty;
-	RendererRaycast::drawTilemapWalls(empty, math::Transform{}, /*iEntityId=*/-1);
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawTilemapWalls(empty, math::Transform{}, /*iEntityId=*/-1);
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.drawCalls, 0u);
 	EXPECT_EQ(stats.stripeCount, 0u);
 	EXPECT_EQ(stats.hitCount, 0u);
@@ -213,6 +213,7 @@ TEST(RendererRaycast, missAllRaysWhenSurroundedByEmptyCells) {
 	tileset->tileHeight = 16;
 	tileset->tiles.resize(1);
 	tileset->texture = renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {16, 16}, .format = renderer::gpu::ImageFormat::Rgba8});
 	tm.tileset = tileset;
 	TilemapLayer layer;
@@ -221,12 +222,12 @@ TEST(RendererRaycast, missAllRaysWhenSurroundedByEmptyCells) {
 	tm.layers.push_back(std::move(layer));
 
 	const RaycastConfig config = makeTestConfig(60.f, 8.f, 32);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 1);
-	RendererRaycast::endScene();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 1);
+	rend().getRaycast().endScene();
 
-	const auto stats = RendererRaycast::getStats();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.drawCalls, 1u);
 	EXPECT_EQ(stats.stripeCount, 32u);
 	EXPECT_EQ(stats.hitCount, 0u);
@@ -243,12 +244,12 @@ TEST(RendererRaycast, hitsWallRowFromBelow) {
 	const TilemapAsset tm = makeCorridorTilemap();
 
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 7);
-	RendererRaycast::endScene();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 7);
+	rend().getRaycast().endScene();
 
-	const auto stats = RendererRaycast::getStats();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.drawCalls, 1u);
 	EXPECT_EQ(stats.stripeCount, 64u);
 	// All 64 rays cast within ±30° of +Y should reach the row at y=5 within the
@@ -273,6 +274,7 @@ TEST(RendererRaycast, transparentTilesDoNotStopTheRay) {
 	tileset->tiles[1].collidable = true;
 	tileset->tiles[2].transparent = true;
 	tileset->texture = renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 
 	TilemapAsset tm;
@@ -295,12 +297,12 @@ TEST(RendererRaycast, transparentTilesDoNotStopTheRay) {
 
 	// Single ray straight ahead so we can count hits exactly.
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 1);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 1);
-	RendererRaycast::endScene();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 1);
+	rend().getRaycast().endScene();
 
-	const auto stats = RendererRaycast::getStats();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.stripeCount, 1u);
 	// Two stripes drawn for that single ray (transparent + opaque).
 	EXPECT_EQ(stats.hitCount, 2u);
@@ -321,6 +323,7 @@ TEST(RendererRaycast, transparentBudgetCapsTheStack) {
 	tileset->tiles.resize(tileset->tileCount());
 	tileset->tiles[1].transparent = true;
 	tileset->texture = renderer::gpu::Texture2D::create(
+			rend().getDevice(),
 			renderer::gpu::Texture::Specification{.size = {64, 64}, .format = renderer::gpu::ImageFormat::Rgba8});
 
 	TilemapAsset tm;
@@ -337,11 +340,11 @@ TEST(RendererRaycast, transparentBudgetCapsTheStack) {
 	tm.layers.push_back(std::move(layer));
 
 	const RaycastConfig config = makeTestConfig(60.f, 32.f, 1);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 1);
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 1);
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.stripeCount, 1u);
 	// Cap at kMaxTransparentHits = 8 — never more.
 	EXPECT_LE(stats.hitCount, 8u);
@@ -354,11 +357,11 @@ TEST(RendererRaycast, opaqueWallStopsRayLikeBeforePR3) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();// row 5 fully opaque
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 1);
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 1);
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.stripeCount, 64u);
 	EXPECT_EQ(stats.hitCount, 64u);// exactly one per ray
 	teardownRendererStack();
@@ -368,11 +371,11 @@ TEST(RendererRaycast, drawSpritesEmptySpanIsNoOp) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawSprites({});
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawSprites({});
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
 	teardownRendererStack();
@@ -382,16 +385,16 @@ TEST(RendererRaycast, drawSpritesCullsBehindCamera) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);// rotation=0 → forward = +Y
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastSpriteData behind{};
 	behind.worldPosition = {0.f, -2.f};// camera at origin facing +Y → -2 is behind
 	behind.worldSize = {1.f, 1.f};
 	behind.texture = makeSpriteTexture();
 	std::array sprites{behind};
-	RendererRaycast::drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
 	teardownRendererStack();
@@ -401,16 +404,16 @@ TEST(RendererRaycast, drawSpritesEmitsStripesWhenInFront) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastSpriteData front{};
 	front.worldPosition = {0.f, 3.f};// 3 cells ahead, no walls anywhere
 	front.worldSize = {1.f, 1.f};
 	front.texture = makeSpriteTexture();
 	std::array sprites{front};
-	RendererRaycast::drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 1u);
 	EXPECT_GT(stats.spriteStripeCount, 0u);
 	EXPECT_EQ(stats.spriteOccludedCount, 0u);
@@ -425,17 +428,17 @@ TEST(RendererRaycast, drawSpritesOccludedByWall) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 1);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 1);
 	RaycastSpriteData behindWall{};
 	behindWall.worldPosition = {0.f, 4.f};
 	behindWall.worldSize = {1.f, 1.f};
 	behindWall.texture = makeSpriteTexture();
 	std::array sprites{behindWall};
-	RendererRaycast::drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
 	EXPECT_GT(stats.spriteOccludedCount, 0u);
@@ -446,16 +449,16 @@ TEST(RendererRaycast, drawSpritesBeyondMaxDistanceIsCulled) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 5.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastSpriteData far{};
 	far.worldPosition = {0.f, 10.f};// 10 > maxDistance 5
 	far.worldSize = {1.f, 1.f};
 	far.texture = makeSpriteTexture();
 	std::array sprites{far};
-	RendererRaycast::drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
 	teardownRendererStack();
@@ -465,16 +468,16 @@ TEST(RendererRaycast, drawSpritesWithoutTextureIsSkipped) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastSpriteData noTex{};
 	noTex.worldPosition = {0.f, 3.f};
 	noTex.worldSize = {1.f, 1.f};
 	noTex.texture = nullptr;
 	std::array sprites{noTex};
-	RendererRaycast::drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
 	teardownRendererStack();
@@ -485,12 +488,12 @@ TEST(RendererRaycast, statsResetClearsAllCounters) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 32);
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 0);
-	RendererRaycast::endScene();
-	EXPECT_GT(RendererRaycast::getStats().stripeCount, 0u);
-	RendererRaycast::resetStats();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 0);
+	rend().getRaycast().endScene();
+	EXPECT_GT(rend().getRaycast().getStats().stripeCount, 0u);
+	rend().getRaycast().resetStats();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.drawCalls, 0u);
 	EXPECT_EQ(stats.stripeCount, 0u);
 	EXPECT_EQ(stats.hitCount, 0u);
@@ -509,11 +512,11 @@ TEST(RendererRaycast, drawDynamicWallsEmptySpanIsNoOp) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData>{});
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawDynamicWalls(std::span<const RaycastDynamicWallData>{});
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
 	teardownRendererStack();
@@ -523,16 +526,16 @@ TEST(RendererRaycast, drawDynamicWallsEmitsStripesWhenInFront) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastDynamicWallData door{};
 	door.worldCenter = {0.f, 3.f};// 3 cells ahead, 1-cell box, clear FOV
 	door.halfExtent = {0.5f, 0.5f};
 	door.texture = makeSpriteTexture();
 	std::array walls{door};
-	RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 1u);
 	EXPECT_GT(stats.dynamicWallStripeCount, 0u);
 }
@@ -544,17 +547,17 @@ TEST(RendererRaycast, drawDynamicWallsOccludedByCloserStaticWall) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 1);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 1);
 	RaycastDynamicWallData door{};
 	door.worldCenter = {0.f, 4.f};
 	door.halfExtent = {0.5f, 0.5f};
 	door.texture = makeSpriteTexture();
 	std::array walls{door};
-	RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
 	teardownRendererStack();
@@ -564,16 +567,16 @@ TEST(RendererRaycast, drawDynamicWallsBeyondMaxDistanceIsCulled) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 4.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastDynamicWallData door{};
 	door.worldCenter = {0.f, 10.f};// 10 > maxDistance 4
 	door.halfExtent = {0.5f, 0.5f};
 	door.texture = makeSpriteTexture();
 	std::array walls{door};
-	RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
 	teardownRendererStack();
@@ -583,16 +586,16 @@ TEST(RendererRaycast, drawDynamicWallsWithoutTextureIsSkipped) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	RaycastDynamicWallData door{};
 	door.worldCenter = {0.f, 3.f};
 	door.halfExtent = {0.5f, 0.5f};
 	door.texture = nullptr;
 	std::array walls{door};
-	RendererRaycast::drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDynamicWalls(std::span<const RaycastDynamicWallData>(walls.data(), walls.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
 	teardownRendererStack();
@@ -602,11 +605,11 @@ TEST(RendererRaycast, drawDoorsEmptySpanIsNoOp) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawDoors(std::span<const owl::renderer::RaycastDoorData>{});
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawDoors(std::span<const owl::renderer::RaycastDoorData>{});
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 0u);
 	EXPECT_EQ(stats.doorStripeCount, 0u);
 	teardownRendererStack();
@@ -619,8 +622,8 @@ TEST(RendererRaycast, drawDoorsClosedShowsLateralsAndPlate) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 128);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	owl::renderer::RaycastDoorData door{};
 	door.cellCenter = {0.f, 3.f};
 	door.openingDirection = 2;// East
@@ -628,9 +631,9 @@ TEST(RendererRaycast, drawDoorsClosedShowsLateralsAndPlate) {
 	door.faceTexture = makeSpriteTexture();
 	door.lateralTexture = makeSpriteTexture();
 	std::array doors{door};
-	RendererRaycast::drawDoors(std::span<const owl::renderer::RaycastDoorData>(doors.data(), doors.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDoors(std::span<const owl::renderer::RaycastDoorData>(doors.data(), doors.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 1u);
 	EXPECT_GT(stats.doorStripeCount, 0u);
 	teardownRendererStack();
@@ -643,8 +646,8 @@ TEST(RendererRaycast, drawDoorsOpenStillRendersLaterals) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 128);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	owl::renderer::RaycastDoorData door{};
 	door.cellCenter = {0.f, 3.f};
 	door.openingDirection = 2;// East
@@ -652,9 +655,9 @@ TEST(RendererRaycast, drawDoorsOpenStillRendersLaterals) {
 	door.faceTexture = makeSpriteTexture();
 	door.lateralTexture = makeSpriteTexture();
 	std::array doors{door};
-	RendererRaycast::drawDoors(std::span<const owl::renderer::RaycastDoorData>(doors.data(), doors.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDoors(std::span<const owl::renderer::RaycastDoorData>(doors.data(), doors.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 1u);
 	EXPECT_GT(stats.doorStripeCount, 0u);
 	teardownRendererStack();
@@ -664,16 +667,16 @@ TEST(RendererRaycast, drawDoorsWithoutTextureIsSkipped) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	owl::renderer::RaycastDoorData door{};
 	door.cellCenter = {0.f, 3.f};
 	door.faceTexture = nullptr;
 	door.lateralTexture = nullptr;
 	std::array doors{door};
-	RendererRaycast::drawDoors(std::span<const owl::renderer::RaycastDoorData>(doors.data(), doors.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawDoors(std::span<const owl::renderer::RaycastDoorData>(doors.data(), doors.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 0u);
 	EXPECT_EQ(stats.doorStripeCount, 0u);
 	teardownRendererStack();
@@ -687,11 +690,11 @@ TEST(RendererRaycast, fogDisabledByDefault) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 0);
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 0);
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_GT(stats.hitCount, 0u);
 	teardownRendererStack();
 }
@@ -707,11 +710,11 @@ TEST(RendererRaycast, fogConfiguredAppliesWithoutCrash) {
 	config.fogColor = {0.f, 0.f, 0.f, 1.f};
 	config.fogStart = 1.f;
 	config.fogEnd = 8.f;
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
-	RendererRaycast::drawTilemapWalls(tm, math::Transform{}, 0);
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
+	rend().getRaycast().drawTilemapWalls(tm, math::Transform{}, 0);
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_GT(stats.hitCount, 0u);
 	teardownRendererStack();
 }
@@ -725,8 +728,8 @@ TEST(RendererRaycast, backdropTextureEmitsScanlines) {
 	auto cfg = makeTestConfig(75.f, 16.f, 64);
 	cfg.floorTexture = makeSpriteTexture();
 	cfg.ceilingTexture = makeSpriteTexture();
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, cfg);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, cfg);
 	// Drawing an empty tilemap still triggers the backdrop emit on first use;
 	// route that explicitly via a sprite pass since the empty tilemap fast-path
 	// returns before the backdrop is needed.
@@ -735,9 +738,9 @@ TEST(RendererRaycast, backdropTextureEmitsScanlines) {
 	sprite.worldSize = {1.f, 1.f};
 	sprite.texture = makeSpriteTexture();
 	std::array sprites{sprite};
-	RendererRaycast::drawSprites(std::span<const owl::renderer::RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const owl::renderer::RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_GT(stats.backdropScanlineCount, 0u);
 	// Roughly one scanline per row across both halves (600 = floor + ceiling).
 	EXPECT_LE(stats.backdropScanlineCount, 600u);
@@ -750,16 +753,16 @@ TEST(RendererRaycast, backdropFallsBackToSolidWhenNoTexture) {
 	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
-	RendererRaycast::resetStats();
-	RendererRaycast::beginScene(cam, {800, 600}, config);
+	rend().getRaycast().resetStats();
+	rend().getRaycast().beginScene(cam, {800, 600}, config);
 	owl::renderer::RaycastSpriteData sprite{};
 	sprite.worldPosition = {0.f, 3.f};
 	sprite.worldSize = {1.f, 1.f};
 	sprite.texture = makeSpriteTexture();
 	std::array sprites{sprite};
-	RendererRaycast::drawSprites(std::span<const owl::renderer::RaycastSpriteData>(sprites.data(), sprites.size()));
-	RendererRaycast::endScene();
-	const auto stats = RendererRaycast::getStats();
+	rend().getRaycast().drawSprites(std::span<const owl::renderer::RaycastSpriteData>(sprites.data(), sprites.size()));
+	rend().getRaycast().endScene();
+	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.backdropScanlineCount, 0u);
 	teardownRendererStack();
 }

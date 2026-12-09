@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "scene/RegistryAccess.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -82,7 +83,7 @@ protected:
 
 	void TearDown() override {
 		meshCache().clear();
-		renderer::Renderer::setRenderStack(renderer::RenderStack{});
+		app::Application::get().getRenderer().setRenderStack(renderer::RenderStack{});
 	}
 
 	// A 2D world layer first, then the mesh layer, as the Engine Demo stack.
@@ -91,7 +92,7 @@ protected:
 		if (!iMeshFirst)
 			config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
 		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_world", .defaultConfig = iMeshConfig});
-		renderer::Renderer::setRenderStack(
+		app::Application::get().getRenderer().setRenderStack(
 				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
 	}
 
@@ -160,9 +161,9 @@ TEST_F(MeshRendererTest, framesDrawOpaqueThenBlendedMeshesSharingOneResource) {
 	EXPECT_EQ(meshCache().size(), 1u);
 	const auto resource = meshCache().find(cubePath());
 	ASSERT_NE(resource, nullptr);
-	for (const auto entity: sc->registry.view<scene::component::MeshRenderer>())
-		EXPECT_EQ(sc->registry.get<scene::component::MeshRenderer>(entity).mesh, resource);
-	const auto stats = renderer::RendererMesh::getStatistics();
+	for (const auto entity: sc->view<scene::component::MeshRenderer>())
+		EXPECT_EQ(scene::RegistryAccess::get(*sc).get<scene::component::MeshRenderer>(entity).mesh, resource);
+	const auto stats = app::Application::get().getRenderer().getMesh().getStatistics();
 	EXPECT_EQ(stats.opaqueDrawCount, cubeParts());
 	EXPECT_EQ(stats.transparentDrawCount, 2 * cubeParts());
 	sc->onEndRuntime();
@@ -172,8 +173,8 @@ TEST_F(MeshRendererTest, untaggedMeshesBelongToAFirstMeshLayer) {
 	useStack(true);
 	const auto sc = makeScene(false);
 	sc->onRenderRuntime();
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().opaqueDrawCount, cubeParts());
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().transparentDrawCount, 2 * cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().opaqueDrawCount, cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().transparentDrawCount, 2 * cubeParts());
 }
 
 TEST_F(MeshRendererTest, editorFramesDrawTheMeshLayerToo) {
@@ -182,8 +183,8 @@ TEST_F(MeshRendererTest, editorFramesDrawTheMeshLayerToo) {
 	renderer::CameraEditor camera{45.f, 1.778f, 0.1f, 1000.f};
 	camera.setViewportSize({320, 180});
 	sc->onUpdateEditor(makeStep(16), camera);
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().opaqueDrawCount, cubeParts());
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().transparentDrawCount, 2 * cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().opaqueDrawCount, cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().transparentDrawCount, 2 * cubeParts());
 }
 
 TEST_F(MeshRendererTest, aSecondEditorViewDrawsTheSameMeshes) {
@@ -192,8 +193,8 @@ TEST_F(MeshRendererTest, aSecondEditorViewDrawsTheSameMeshes) {
 	renderer::CameraEditor camera{45.f, 1.778f, 0.1f, 1000.f};
 	camera.setViewportSize({320, 180});
 	sc->renderEditorView(camera);
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().opaqueDrawCount, cubeParts());
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().transparentDrawCount, 2 * cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().opaqueDrawCount, cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().transparentDrawCount, 2 * cubeParts());
 }
 
 TEST_F(MeshRendererTest, anEditorViewRunsTheWorldThroughTheFrameGraph) {
@@ -203,13 +204,13 @@ TEST_F(MeshRendererTest, anEditorViewRunsTheWorldThroughTheFrameGraph) {
 	camera.setViewportSize({320, 180});
 	sc->onViewportResize({320, 180});
 	sc->renderEditorView(camera);
-	const auto passes = renderer::Renderer::getRenderGraph().getCompiledPasses();
+	const auto passes = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 	ASSERT_GE(passes.size(), 4u);
 	EXPECT_EQ(passes.front(), "scene clear");
 	EXPECT_EQ(passes[passes.size() - 3], "colour encode");
 	EXPECT_EQ(passes[passes.size() - 2], "entity ids and depth");
 	EXPECT_EQ(passes.back(), "overlays and HUD");
-	EXPECT_GE(renderer::Renderer::getRenderGraph().getPooledTargetCount(), 1u);
+	EXPECT_GE(app::Application::get().getRenderer().getRenderGraph().getPooledTargetCount(), 1u);
 }
 
 TEST_F(MeshRendererTest, aColourVisionFilterIsTheLastPassOfTheFrame) {
@@ -221,13 +222,13 @@ TEST_F(MeshRendererTest, aColourVisionFilterIsTheLastPassOfTheFrame) {
 	sc->setColorVisionPreview(
 			{.deficiency = renderer::ColorDeficiency::Tritanopia, .mode = renderer::ColorVisionMode::Simulate});
 	sc->renderEditorView(camera);
-	const auto passes = renderer::Renderer::getRenderGraph().getCompiledPasses();
+	const auto passes = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 	ASSERT_GE(passes.size(), 5u);
 	EXPECT_EQ(passes[passes.size() - 2], "overlays and HUD");
 	EXPECT_EQ(passes.back(), "colour vision");
 	sc->setColorVisionPreview({});
 	sc->renderEditorView(camera);
-	EXPECT_EQ(renderer::Renderer::getRenderGraph().getCompiledPasses().back(), "overlays and HUD");
+	EXPECT_EQ(app::Application::get().getRenderer().getRenderGraph().getCompiledPasses().back(), "overlays and HUD");
 }
 
 TEST_F(MeshRendererTest, occlusionCullingDrawsTheOccludersBeforeTheMeshLayer) {
@@ -235,7 +236,7 @@ TEST_F(MeshRendererTest, occlusionCullingDrawsTheOccludersBeforeTheMeshLayer) {
 		useStack(false, iConfig);
 		const auto sc = makeScene(true);
 		sc->onRenderRuntime();
-		return renderer::Renderer::getRenderGraph().getCompiledPasses();
+		return app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 	};
 	const auto plain = passesOf({});
 	EXPECT_EQ(std::ranges::find(plain, "occluder depth"), plain.end());
@@ -249,8 +250,8 @@ TEST_F(MeshRendererTest, occlusionCullingDrawsTheOccludersBeforeTheMeshLayer) {
 	EXPECT_LT(depth, pyramid);
 	EXPECT_LT(pyramid, meshes);
 	// The Null backend has no compute: the meshes are still drawn, culled by frustum only.
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().opaqueDrawCount, cubeParts());
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().occlusionLevelCount, 0u);
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().opaqueDrawCount, cubeParts());
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().occlusionLevelCount, 0u);
 }
 
 TEST_F(MeshRendererTest, aHotReloadedFileIsFetchedAgain) {
@@ -266,33 +267,33 @@ TEST_F(MeshRendererTest, aHotReloadedFileIsFetchedAgain) {
 	const auto after = meshCache().find(cubePath());
 	ASSERT_NE(after, nullptr);
 	EXPECT_NE(after, before);
-	for (const auto entity: sc->registry.view<scene::component::MeshRenderer>())
-		EXPECT_EQ(sc->registry.get<scene::component::MeshRenderer>(entity).mesh, after);
+	for (const auto entity: sc->view<scene::component::MeshRenderer>())
+		EXPECT_EQ(scene::RegistryAccess::get(*sc).get<scene::component::MeshRenderer>(entity).mesh, after);
 }
 
 TEST_F(MeshRendererTest, aMissingFileDrawsNothing) {
 	useStack(false);
 	const auto sc = makeScene(true);
-	for (const auto entity: sc->registry.view<scene::component::MeshRenderer>())
-		sc->registry.get<scene::component::MeshRenderer>(entity).setMeshPath("meshes/missing.glb");
+	for (const auto entity: sc->view<scene::component::MeshRenderer>())
+		scene::RegistryAccess::get(*sc).get<scene::component::MeshRenderer>(entity).setMeshPath("meshes/missing.glb");
 	sc->onRenderRuntime();
-	for (const auto entity: sc->registry.view<scene::component::MeshRenderer>())
-		EXPECT_EQ(sc->registry.get<scene::component::MeshRenderer>(entity).mesh, nullptr);
-	EXPECT_EQ(renderer::RendererMesh::getStatistics().opaqueDrawCount, 0u);
+	for (const auto entity: sc->view<scene::component::MeshRenderer>())
+		EXPECT_EQ(scene::RegistryAccess::get(*sc).get<scene::component::MeshRenderer>(entity).mesh, nullptr);
+	EXPECT_EQ(app::Application::get().getRenderer().getMesh().getStatistics().opaqueDrawCount, 0u);
 }
 
 TEST_F(MeshRendererTest, theMotionBlurFollowsTheCameraInPlayOnly) {
 	useStack(true);
 	const auto sc = makeScene(false);
-	for (const auto handle: sc->registry.view<scene::component::Camera>()) {
-		auto& camera = sc->registry.get<scene::component::Camera>(handle).camera;
+	for (const auto handle: sc->view<scene::component::Camera>()) {
+		auto& camera = scene::RegistryAccess::get(*sc).get<scene::component::Camera>(handle).camera;
 		auto post = camera.getPostProcess();
 		post.motionBlur = true;
 		post.depthOfField = true;
 		camera.setPostProcess(post);
 	}
 	const auto passCount = [](const std::string& iName) -> size_t {
-		const auto passes = renderer::Renderer::getRenderGraph().getCompiledPasses();
+		const auto passes = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 		return static_cast<size_t>(std::ranges::count(passes, iName));
 	};
 	sc->onRenderRuntime();
@@ -321,7 +322,7 @@ TEST_F(MeshRendererTest, anActorOfADepthSortedWalkAreaIsDrawnFlatInDepth) {
 		body.addComponent<scene::component::RendererTag>().rendererName = "mesh_world";
 		body.addComponent<scene::component::MeshRenderer>().setMeshPath(cubePath());
 		sc->onRenderRuntime();
-		return renderer::RendererMesh::getStatistics().flatDrawCount;
+		return app::Application::get().getRenderer().getMesh().getStatistics().flatDrawCount;
 	};
 	EXPECT_EQ(flatDraws(true, false), cubeParts());
 	EXPECT_EQ(flatDraws(true, true), cubeParts());
@@ -330,14 +331,14 @@ TEST_F(MeshRendererTest, anActorOfADepthSortedWalkAreaIsDrawnFlatInDepth) {
 
 TEST_F(MeshRendererTest, aPixelArtLayerIsDrawnSmallThenCompositedInPlay) {
 	useStack(false, "PixelHeight: 90\nPixelColorLevels: 6\nPixelOutline: [0, 0, 0, 1]");
-	const auto layer = renderer::Renderer::getRenderStack().findByName("mesh_world");
+	const auto layer = app::Application::get().getRenderer().getRenderStack().findByName("mesh_world");
 	ASSERT_NE(layer, nullptr);
 	EXPECT_EQ(layer->getPixelArt().height, 90u);
 	EXPECT_EQ(layer->getPixelArt().colorLevels, 6u);
 	const auto sc = makeScene(true);
 	sc->onStartRuntime();
 	sc->onRenderRuntime();
-	const auto passes = renderer::Renderer::getRenderGraph().getCompiledPasses();
+	const auto passes = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 	const auto meshes = std::ranges::find(passes, "mesh_world");
 	const auto depth = std::ranges::find(passes, "pixel art depth");
 	const auto composite = std::ranges::find(passes, "pixel art composite");
@@ -351,6 +352,6 @@ TEST_F(MeshRendererTest, aPixelArtLayerIsDrawnSmallThenCompositedInPlay) {
 	renderer::CameraEditor camera{45.f, 1.778f, 0.1f, 1000.f};
 	camera.setViewportSize({320, 180});
 	sc->renderEditorView(camera);
-	const auto edited = renderer::Renderer::getRenderGraph().getCompiledPasses();
+	const auto edited = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 	EXPECT_EQ(std::ranges::find(edited, "pixel art composite"), edited.end());
 }

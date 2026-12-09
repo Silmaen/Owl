@@ -11,6 +11,7 @@
 
 #include "physics/PhysicCommand.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/ID.h"
 #include "scene/component/LuaScript.h"
@@ -33,7 +34,7 @@ namespace {
 // The focus points, as the world streaming takes them: the enabled streaming sources, else the primary camera.
 void gatherFocus(Scene& ioScene, std::vector<math::vec3d>& oFocus) {
 	oFocus.clear();
-	for (const auto [handle, source]: ioScene.registry.view<component::StreamingSource>().each())
+	for (const auto [handle, source]: ioScene.view<component::StreamingSource>().each())
 		if (source.enabled)
 			oFocus.push_back(ioScene.getEntityWorldPosition(Entity{handle, &ioScene}));
 	if (oFocus.empty())
@@ -97,14 +98,14 @@ void coarseTick(const Entity& iEntity, component::SimulationLod& ioLod, const fl
 }// namespace
 
 auto isSimulationDemoted(const Scene& iScene, const entt::entity iEntity) -> bool {
-	const auto* lod = iScene.registry.try_get<component::SimulationLod>(iEntity);
+	const auto* lod = scene::RegistryAccess::get(iScene).try_get<component::SimulationLod>(iEntity);
 	return lod != nullptr && lod->m_demoted;
 }
 
 void tickSimulationLod(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	const auto view = ioScene.registry.view<component::SimulationLod, component::ID>();
+	const auto view = ioScene.view<component::SimulationLod, component::ID>();
 	if (view.begin() == view.end())
 		return;
 	// Kept between ticks: no allocation once grown.
@@ -118,7 +119,7 @@ void tickSimulationLod(Scene& ioScene, const SystemContext& iContext) {
 	const float tickSeconds = iContext.timeStep.getSeconds();
 	for (const auto& handle: sOrder | std::views::values) {
 		const Entity entity{handle, &ioScene};
-		if (!ioScene.registry.valid(handle) || !entity.hasComponent<component::SimulationLod>())
+		if (!ioScene.isValid(handle) || !entity.hasComponent<component::SimulationLod>())
 			continue;
 		auto& lod = entity.getComponent<component::SimulationLod>();
 		bool far = false;

@@ -11,7 +11,7 @@
 #include "input/ActionMap.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 #include "core/utils/LookupTable.h"
 #include "input/InputNames.h"
 #include "input/KeyCodes.h"
@@ -127,28 +127,30 @@ auto sourceKey(const BindingSource iSource) -> std::string_view {
 	return std::ranges::find(g_sourceKeys, iSource, &std::pair<BindingSource, std::string_view>::first)->second;
 }
 
-void emitBinding(YAML::Emitter& ioOut, const ActionBinding& iBinding) {
-	ioOut << YAML::Flow << YAML::BeginMap;
-	ioOut << YAML::Key << std::string{sourceKey(iBinding.source)} << YAML::Value << sourceCodeName(iBinding);
+void emitBinding(core::YamlEmitter& ioOut, const ActionBinding& iBinding) {
+	ioOut << core::yaml::Flow << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << std::string{sourceKey(iBinding.source)} << core::yaml::Value
+		  << sourceCodeName(iBinding);
 	if (iBinding.pad >= 0)
-		ioOut << YAML::Key << "pad" << YAML::Value << iBinding.pad;
+		ioOut << core::yaml::Key << "pad" << core::yaml::Value << iBinding.pad;
 	if (iBinding.component != BindingComponent::Both)
-		ioOut << YAML::Key << "component" << YAML::Value << (iBinding.component == BindingComponent::X ? "x" : "y");
+		ioOut << core::yaml::Key << "component" << core::yaml::Value
+			  << (iBinding.component == BindingComponent::X ? "x" : "y");
 	if (differs(iBinding.scale, 1.f))
-		ioOut << YAML::Key << "scale" << YAML::Value << iBinding.scale;
+		ioOut << core::yaml::Key << "scale" << core::yaml::Value << iBinding.scale;
 	if (isShaped(iBinding.source)) {
 		const AxisResponse defaults;
 		if (differs(iBinding.response.deadZone, defaults.deadZone))
-			ioOut << YAML::Key << "dead_zone" << YAML::Value << iBinding.response.deadZone;
+			ioOut << core::yaml::Key << "dead_zone" << core::yaml::Value << iBinding.response.deadZone;
 		if (iBinding.response.curve != defaults.curve) {
 			const auto* const found = core::utils::findEntry(g_curveNames, iBinding.response.curve,
 															 &std::pair<ResponseCurve, std::string_view>::first);
-			ioOut << YAML::Key << "curve" << YAML::Value << std::string{found->second};
+			ioOut << core::yaml::Key << "curve" << core::yaml::Value << std::string{found->second};
 		}
 		if (iBinding.response.curve == ResponseCurve::Custom)
-			ioOut << YAML::Key << "exponent" << YAML::Value << iBinding.response.exponent;
+			ioOut << core::yaml::Key << "exponent" << core::yaml::Value << iBinding.response.exponent;
 	}
-	ioOut << YAML::EndMap;
+	ioOut << core::yaml::EndMap;
 }
 
 auto parseIndex(const std::string& iText, const std::size_t iCount) -> std::optional<uint16_t> {
@@ -159,7 +161,7 @@ auto parseIndex(const std::string& iText, const std::size_t iCount) -> std::opti
 	return static_cast<uint16_t>(value);
 }
 
-auto parseSource(const YAML::Node& iNode, ActionBinding& oBinding) -> std::string {
+auto parseSource(const core::YamlNode& iNode, ActionBinding& oBinding) -> std::string {
 	bool found = false;
 	for (const auto& [source, key]: g_sourceKeys) {
 		const auto value = iNode[std::string{key}];
@@ -210,15 +212,15 @@ auto parseSource(const YAML::Node& iNode, ActionBinding& oBinding) -> std::strin
 				   "gamepad_stick, joystick_button, joystick_axis, touch_drag or touch_hold)";
 }
 
-auto parseBinding(const YAML::Node& iNode, ActionBinding& oBinding) -> std::string {
-	if (!iNode.IsMap())
+auto parseBinding(const core::YamlNode& iNode, ActionBinding& oBinding) -> std::string {
+	if (!iNode.isMap())
 		return "a binding is a map";
 	constexpr std::array<std::string_view, 16> known{
 			"key",           "mouse_button", "gamepad_button", "gamepad_axis", "gamepad_stick", "joystick_button",
 			"joystick_axis", "touch_drag",   "touch_hold",     "pad",          "component",     "scale",
 			"dead_zone",     "curve",        "exponent",       "description"};
-	for (const auto& item: iNode) {
-		if (const auto key = item.first.as<std::string>(); std::ranges::find(known, key) == known.end())
+	for (const auto item: iNode) {
+		if (const auto key = std::string{item.getKey()}; std::ranges::find(known, key) == known.end())
 			return std::format("unknown binding entry '{}'", key);
 	}
 	if (const auto error = parseSource(iNode, oBinding); !error.empty())
@@ -257,8 +259,8 @@ auto parseBinding(const YAML::Node& iNode, ActionBinding& oBinding) -> std::stri
 	return {};
 }
 
-auto parseAction(const YAML::Node& iNode, ActionDefinition& oAction) -> std::string {
-	if (!iNode.IsMap())
+auto parseAction(const core::YamlNode& iNode, ActionDefinition& oAction) -> std::string {
+	if (!iNode.isMap())
 		return "an action is a map (`name`, `type`, `bindings`)";
 	if (!iNode["name"])
 		return "an action has no `name`";
@@ -275,9 +277,9 @@ auto parseAction(const YAML::Node& iNode, ActionDefinition& oAction) -> std::str
 	else
 		return std::format("action '{}': unknown type '{}' (button, axis or vector)", oAction.name, type);
 	if (const auto bindings = iNode["bindings"]; bindings) {
-		if (!bindings.IsSequence())
+		if (!bindings.isSequence())
 			return std::format("action '{}': `bindings` is a list", oAction.name);
-		for (const auto& node: bindings) {
+		for (const auto node: bindings) {
 			ActionBinding binding;
 			if (const auto error = parseBinding(node, binding); !error.empty())
 				return std::format("action '{}': {}", oAction.name, error);
@@ -367,8 +369,9 @@ auto ActionMap::getDefault() -> shared<const ActionMap> {
 auto ActionMap::fromYaml(const std::string_view iText, const std::string_view iSourceName)
 		-> expected<ActionMap, std::string> {
 	try {
-		YAML::Node root = YAML::Load(std::string{iText});
-		if (!root.IsMap()) {
+		core::YamlDocument rootDocument{std::string{iText}};
+		const auto root = rootDocument.getEditableRoot();
+		if (!root.isMap()) {
 			OWL_CORE_WARN("ActionMap: '{}' is not a YAML map.", iSourceName)
 			return unexpected{std::format("{}: the document is not a map", iSourceName)};
 		}
@@ -378,9 +381,9 @@ auto ActionMap::fromYaml(const std::string_view iText, const std::string_view iS
 		}
 		ActionMap map;
 		if (const auto actions = root["actions"]; actions) {
-			if (!actions.IsSequence())
+			if (!actions.isSequence())
 				return unexpected{std::format("{}: `actions` is a list", iSourceName)};
-			for (const auto& node: actions) {
+			for (const auto node: actions) {
 				ActionDefinition action;
 				if (const auto error = parseAction(node, action); !error.empty()) {
 					OWL_CORE_WARN("ActionMap: Invalid action in '{}': {}.", iSourceName, error)
@@ -394,7 +397,7 @@ auto ActionMap::fromYaml(const std::string_view iText, const std::string_view iS
 			}
 		}
 		return map;
-	} catch (const YAML::Exception& iEx) {
+	} catch (const core::YamlError& iEx) {
 		OWL_CORE_WARN("ActionMap: Cannot parse '{}': {}.", iSourceName, iEx.what())
 		return unexpected{std::format("{}: {}", iSourceName, iEx.what())};
 	}
@@ -409,20 +412,20 @@ auto ActionMap::loadFile(const std::filesystem::path& iFile) -> expected<ActionM
 }
 
 auto ActionMap::toYaml() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_actionMapFormat);
-	out << YAML::Key << "actions" << YAML::Value << YAML::BeginSeq;
+	out << core::yaml::Key << "actions" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& action: m_actions) {
-		out << YAML::BeginMap;
-		out << YAML::Key << "name" << YAML::Value << action.name;
-		out << YAML::Key << "type" << YAML::Value << std::string{kindName(action.kind)};
-		out << YAML::Key << "bindings" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::BeginMap;
+		out << core::yaml::Key << "name" << core::yaml::Value << action.name;
+		out << core::yaml::Key << "type" << core::yaml::Value << std::string{kindName(action.kind)};
+		out << core::yaml::Key << "bindings" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& binding: action.bindings) emitBinding(out, binding);
-		out << YAML::EndSeq << YAML::EndMap;
+		out << core::yaml::EndSeq << core::yaml::EndMap;
 	}
-	out << YAML::EndSeq << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndSeq << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 auto ActionMap::saveFile(const std::filesystem::path& iFile) const -> bool {

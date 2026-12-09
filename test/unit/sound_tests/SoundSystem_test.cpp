@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/SoundSource.h>
@@ -15,88 +16,84 @@
 #include <sound/SoundHelper.h>
 #include <sound/SoundSystem.h>
 
+#include <filesystem>
+
 using namespace owl::sound;
 
 TEST(SoundSystem, creation) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundSystem::reset();
-	EXPECT_EQ(SoundSystem::getState(), SoundSystem::State::Created);
-	SoundSystem::init();
-	EXPECT_EQ(SoundSystem::getState(), SoundSystem::State::Error);
-	SoundCommand::create(SoundAPI::Type{255});
-	EXPECT_EQ(SoundSystem::getState(), SoundSystem::State::Error);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
-	EXPECT_EQ(SoundSystem::getState(), SoundSystem::State::Running);
-	SoundSystem::shutdown();
-	EXPECT_EQ(SoundSystem::getState(), SoundSystem::State::Stopped);
+	SoundSystem sound(SoundAPI::Type{255});
+	EXPECT_EQ(sound.getState(), SoundSystem::State::Created);
+	sound.init();
+	EXPECT_EQ(sound.getState(), SoundSystem::State::Error);
+	SoundSystem running(SoundAPI::Type::Null);
+	running.init();
+	EXPECT_EQ(running.getState(), SoundSystem::State::Running);
+	running.shutdown();
+	EXPECT_EQ(running.getState(), SoundSystem::State::Stopped);
 
-	SoundCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundSystem, fakeScene) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
-	const owl::shared<SoundData> data = SoundData::create("");
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
+	const owl::shared<SoundData> data = sound.createData(std::filesystem::path{});
 	EXPECT_EQ(data->getSystemId(), 0);
-	SoundCommand::playSound(data);
-	SoundCommand::frame(owl::core::Timestep{});
-	SoundCommand::invalidate();
+	sound.playSound(data);
+	sound.frame(owl::core::Timestep{});
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundSystem, playWithParams) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
-	const owl::shared<SoundData> data = SoundData::create("");
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
+	const owl::shared<SoundData> data = sound.createData(std::filesystem::path{});
 
 	const PlayParams params{.volume = 0.5f, .pitch = 1.2f, .loop = true, .spatial = true};
-	const SoundHandle handle = SoundCommand::play(data, params);
+	const SoundHandle handle = sound.play(data, params);
 	EXPECT_NE(handle, invalidSoundHandle);
 
 	// Null backend: isPlaying always returns false
-	EXPECT_FALSE(SoundCommand::isPlaying(handle));
+	EXPECT_FALSE(sound.isPlaying(handle));
 
 	// Verify these don't crash
-	SoundCommand::setVolume(handle, 0.8f);
-	SoundCommand::setPitch(handle, 0.9f);
-	SoundCommand::setLoop(handle, false);
-	SoundCommand::setPosition(handle, {1.0f, 2.0f, 3.0f});
-	SoundCommand::setVelocity(handle, {0.1f, 0.2f, 0.3f});
-	SoundCommand::pause(handle);
-	SoundCommand::resume(handle);
-	SoundCommand::stop(handle);
+	sound.setVolume(handle, 0.8f);
+	sound.setPitch(handle, 0.9f);
+	sound.setLoop(handle, false);
+	sound.setPosition(handle, {1.0f, 2.0f, 3.0f});
+	sound.setVelocity(handle, {0.1f, 0.2f, 0.3f});
+	sound.pause(handle);
+	sound.resume(handle);
+	sound.stop(handle);
 
-	SoundCommand::frame(owl::core::Timestep{});
-	SoundCommand::invalidate();
+	sound.frame(owl::core::Timestep{});
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundSystem, listenerControl) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
 
 	// The Null backend keeps no listener state: the calls only have to be accepted.
-	EXPECT_NO_THROW(SoundCommand::setListenerPosition({5.0f, 10.0f, 0.0f}));
-	EXPECT_NO_THROW(SoundCommand::setListenerOrientation({0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}));
+	EXPECT_NO_THROW(sound.setListenerPosition({5.0f, 10.0f, 0.0f}));
+	EXPECT_NO_THROW(sound.setListenerOrientation({0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}));
 
-	SoundCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundSystem, multipleHandles) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
-	const owl::shared<SoundData> data = SoundData::create("");
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
+	const owl::shared<SoundData> data = sound.createData(std::filesystem::path{});
 
-	const SoundHandle h1 = SoundCommand::play(data, PlayParams{});
-	const SoundHandle h2 = SoundCommand::play(data, PlayParams{.loop = true});
-	const SoundHandle h3 = SoundCommand::play(data, PlayParams{.spatial = true, .position = {1, 2, 3}});
+	const SoundHandle h1 = sound.play(data, PlayParams{});
+	const SoundHandle h2 = sound.play(data, PlayParams{.loop = true});
+	const SoundHandle h3 = sound.play(data, PlayParams{.spatial = true, .position = {1, 2, 3}});
 
 	EXPECT_NE(h1, invalidSoundHandle);
 	EXPECT_NE(h2, invalidSoundHandle);
@@ -104,35 +101,34 @@ TEST(SoundSystem, multipleHandles) {
 	EXPECT_NE(h1, h2);
 	EXPECT_NE(h2, h3);
 
-	SoundCommand::stop(h1);
-	SoundCommand::stop(h2);
-	SoundCommand::stop(h3);
+	sound.stop(h1);
+	sound.stop(h2);
+	sound.stop(h3);
 
-	SoundCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundSystem, invalidHandle) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
 
 	// Operations on invalid handle should not crash
-	SoundCommand::stop(invalidSoundHandle);
-	SoundCommand::pause(invalidSoundHandle);
-	SoundCommand::resume(invalidSoundHandle);
-	SoundCommand::setVolume(invalidSoundHandle, 1.0f);
-	SoundCommand::setPitch(invalidSoundHandle, 1.0f);
-	SoundCommand::setLoop(invalidSoundHandle, true);
-	SoundCommand::setPosition(invalidSoundHandle, {0, 0, 0});
-	SoundCommand::setVelocity(invalidSoundHandle, {0, 0, 0});
-	EXPECT_FALSE(SoundCommand::isPlaying(invalidSoundHandle));
+	sound.stop(invalidSoundHandle);
+	sound.pause(invalidSoundHandle);
+	sound.resume(invalidSoundHandle);
+	sound.setVolume(invalidSoundHandle, 1.0f);
+	sound.setPitch(invalidSoundHandle, 1.0f);
+	sound.setLoop(invalidSoundHandle, true);
+	sound.setPosition(invalidSoundHandle, {0, 0, 0});
+	sound.setVelocity(invalidSoundHandle, {0, 0, 0});
+	EXPECT_FALSE(sound.isPlaying(invalidSoundHandle));
 
 	// Operations without API should not crash
-	SoundCommand::invalidate();
-	SoundCommand::stop(42);
-	EXPECT_FALSE(SoundCommand::isPlaying(42));
-	EXPECT_EQ(SoundCommand::play(nullptr, PlayParams{}), invalidSoundHandle);
+	sound.shutdown();
+	sound.stop(42);
+	EXPECT_FALSE(sound.isPlaying(42));
+	EXPECT_EQ(sound.play(nullptr, PlayParams{}), invalidSoundHandle);
 
 	owl::core::Log::invalidate();
 }
@@ -148,10 +144,12 @@ TEST(SoundSystem, extensions) {
 
 TEST(SoundHelper, playAndStopEntitySound) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
+	owl::app::EngineContext context;
+	auto& sound = context.getSound();
+	sound.init();
 
 	auto scene = owl::mkShared<owl::scene::Scene>();
+	scene->setEngineContext(&context);
 	auto entity = scene->createEntity("SoundEntity");
 	auto& soundSrc = entity.addComponent<owl::scene::component::SoundSource>();
 	soundSrc.sound.soundAsset = "test.wav";
@@ -167,38 +165,39 @@ TEST(SoundHelper, playAndStopEntitySound) {
 	SoundHelper::stopEntitySound(entity);
 	EXPECT_EQ(soundSrc.sound.runtimeHandle, invalidSoundHandle);
 
-	SoundCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundHelper, entityWithoutComponent) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
+	owl::app::EngineContext context;
+	auto& sound = context.getSound();
+	sound.init();
 
 	auto scene = owl::mkShared<owl::scene::Scene>();
+	scene->setEngineContext(&context);
 	auto entity = scene->createEntity("NoSoundEntity");
 
 	// Should return invalidSoundHandle without crashing
 	EXPECT_EQ(SoundHelper::playEntitySound(entity), invalidSoundHandle);
 	SoundHelper::stopEntitySound(entity);// should not crash
 
-	SoundCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(SoundHelper, emptyAsset) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	SoundCommand::create(SoundAPI::Type::Null);
-	SoundSystem::init();
+	owl::app::EngineContext context;
+	auto& sound = context.getSound();
+	sound.init();
 
 	auto scene = owl::mkShared<owl::scene::Scene>();
+	scene->setEngineContext(&context);
 	auto entity = scene->createEntity("EmptyAsset");
 	auto& soundSrc = entity.addComponent<owl::scene::component::SoundSource>();
 	soundSrc.sound.soundAsset = "";
 
 	EXPECT_EQ(SoundHelper::playEntitySound(entity), invalidSoundHandle);
 
-	SoundCommand::invalidate();
 	owl::core::Log::invalidate();
 }

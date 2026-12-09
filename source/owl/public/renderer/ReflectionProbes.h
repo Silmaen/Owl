@@ -14,6 +14,8 @@
 #include <cstdint>
 
 namespace owl::renderer {
+class Renderer;
+
 
 /// Most prefiltered levels of a reflection probe cube.
 constexpr uint32_t g_maxProbeLevels = 6;
@@ -47,22 +49,39 @@ class OWL_API ReflectionProbes final {
 public:
 	/**
 	 * @brief
+	 *  Create the renderer of an engine renderer, not initialised yet (`init`).
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit ReflectionProbes(Renderer& ioRenderer);
+
+	~ReflectionProbes();
+
+	ReflectionProbes(const ReflectionProbes&) = delete;
+
+	ReflectionProbes(ReflectionProbes&&) = delete;
+
+	auto operator=(const ReflectionProbes&) -> ReflectionProbes& = delete;
+
+	auto operator=(ReflectionProbes&&) -> ReflectionProbes& = delete;
+
+	/**
+	 * @brief
 	 *  Create the full-screen draw and its uniform buffer.
 	 */
-	static void init();
+	void init();
 
 	/**
 	 * @brief
 	 *  Release the draw and its uniform buffer.
 	 */
-	static void shutdown();
+	void shutdown();
 
 	/**
 	 * @brief
 	 *  Check whether `init` ran.
 	 * @return True between `init` and `shutdown`.
 	 */
-	[[nodiscard]] static auto isReady() -> bool;
+	[[nodiscard]] auto isReady() -> bool;
 
 	/**
 	 * @brief
@@ -71,7 +90,7 @@ public:
 	 * @param[in] iFace The face, 0 to 5 (+X, -X, +Y, -Y, +Z, -Z).
 	 * @param[in] iLevel The level drawn, from 1.
 	 */
-	static void drawDownsampledFace(const shared<gpu::TextureCube>& iCapture, uint32_t iFace, uint32_t iLevel);
+	void drawDownsampledFace(const shared<gpu::TextureCube>& iCapture, uint32_t iFace, uint32_t iLevel);
 
 	/**
 	 * @brief
@@ -81,9 +100,16 @@ public:
 	 * @param[in] iFace The face, 0 to 5 (+X, -X, +Y, -Y, +Z, -Z).
 	 * @param[in] iLevel The level drawn, from 1.
 	 */
-	static void drawFilteredFace(const shared<gpu::TextureCube>& iCapture, uint32_t iFace, uint32_t iLevel);
+	void drawFilteredFace(const shared<gpu::TextureCube>& iCapture, uint32_t iFace, uint32_t iLevel);
 
 private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
+
 	/**
 	 * @brief
 	 *  Draw a face with the parameters of the shader.
@@ -92,7 +118,7 @@ private:
 	 * @param[in] iMode 0 downsample, 1 GGX filter.
 	 * @param[in] iLevel The level drawn.
 	 */
-	static void drawFace(const shared<gpu::TextureCube>& iCapture, uint32_t iFace, int32_t iMode, uint32_t iLevel);
+	void drawFace(const shared<gpu::TextureCube>& iCapture, uint32_t iFace, int32_t iMode, uint32_t iLevel);
 };
 
 }// namespace owl::renderer

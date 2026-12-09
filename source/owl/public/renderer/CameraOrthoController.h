@@ -14,6 +14,10 @@
 #include "input/Touch.h"
 #include "renderer/CameraOrtho.h"
 
+namespace owl::input {
+class Input;
+}// namespace owl::input
+
 namespace owl::renderer {
 /**
  * @brief
@@ -43,8 +47,9 @@ public:
 	 * @brief
 	 *  Frame function.
 	 * @param[in] iTimeStep Time step.
+	 * @param[in] iInput The input the camera reads.
 	 */
-	void onUpdate(const core::Timestep& iTimeStep);
+	void onUpdate(const core::Timestep& iTimeStep, const input::Input& iInput);
 
 	/**
 	 * @brief

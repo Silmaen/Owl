@@ -21,6 +21,8 @@ struct VoxelWorld;
 }// namespace owl::scene::component
 
 namespace owl::renderer {
+class Renderer;
+
 
 /**
  * @brief
@@ -121,7 +123,7 @@ public:
 	struct Statistics {
 		/// GPU chunk meshes (opaque + transparent) currently cached across every voxel world.
 		uint32_t cachedMeshCount = 0;
-		/// Chunk meshes submitted to `Renderer3D` since the last `beginScene`.
+		/// Chunk meshes submitted to `Renderer3D` since the last `beginPrepare`.
 		uint32_t drawnMeshCount = 0;
 		/// Meshing jobs queued or running on the task scheduler.
 		uint32_t pendingJobCount = 0;
@@ -145,24 +147,42 @@ public:
 
 	/**
 	 * @brief
+	 *  Create the voxel renderer of an engine renderer.
+	 * @param[in,out] ioRenderer The engine renderer holding this one.
+	 */
+	explicit RendererVoxel(Renderer& ioRenderer);
+
+	~RendererVoxel();
+
+	RendererVoxel(const RendererVoxel&) = delete;
+
+	RendererVoxel(RendererVoxel&&) = delete;
+
+	auto operator=(const RendererVoxel&) -> RendererVoxel& = delete;
+
+	auto operator=(RendererVoxel&&) -> RendererVoxel& = delete;
+
+
+	/**
+	 * @brief
 	 *  Begin a frame: bind the camera and push the lighting to `Renderer3D`.
 	 * @param[in] iCamera The camera whose view-projection drives the frame.
 	 * @param[in] iConfig The voxel layer configuration (lighting).
 	 */
-	static void beginScene(const Camera& iCamera, const VoxelConfig& iConfig);
+	void beginScene(const Camera& iCamera, const VoxelConfig& iConfig);
 
 	/**
 	 * @brief
 	 *  End a frame (restores depth state via `Renderer3D`).
 	 */
-	static void endScene();
+	void endScene();
 
 	/**
 	 * @brief
 	 *  Open a new upload budget window (call once per frame, before the `prepareWorld` calls of that frame).
 	 * @param[in,out] ioCache The mesh cache.
 	 */
-	static void beginPrepare(VoxelMeshCache& ioCache);
+	void beginPrepare(VoxelMeshCache& ioCache);
 
 	/**
 	 * @brief
@@ -173,7 +193,7 @@ public:
 	 * camera first. A chunk is held back while one of its neighbours is still being generated, since that
 	 * neighbour's arrival would invalidate the mesh. In synchronous mode every chunk is meshed and uploaded here.
 	 *
-	 * Must be called **outside** any render pass (`Scene::renderWithStack` does it before the first layer): it
+	 * Must be called **outside** any render pass (the scene renderer does it before the first layer): it
 	 * creates GPU buffers, pipelines and textures, which submit single-time command buffers and therefore must not
 	 * run while a frame's command buffer is being recorded. `drawVoxelWorld` then only binds and draws these cached
 	 * resources.
@@ -181,7 +201,7 @@ public:
 	 * @param[in,out] ioComponent The voxel world component (its chunks are only read).
 	 * @param[in] iEntityId The entity id (keys the per-entity mesh cache).
 	 */
-	static void prepareWorld(VoxelMeshCache& ioCache, scene::component::VoxelWorld& ioComponent, int iEntityId);
+	void prepareWorld(VoxelMeshCache& ioCache, scene::component::VoxelWorld& ioComponent, int iEntityId);
 
 	/**
 	 * @brief
@@ -191,8 +211,8 @@ public:
 	 * @param[in] iWorldTransform The entity world transform.
 	 * @param[in] iEntityId The entity id (keys the per-entity mesh cache, written to the picking attachment).
 	 */
-	static void drawVoxelWorld(VoxelMeshCache& ioCache, scene::component::VoxelWorld& ioComponent,
-							   const math::Transform& iWorldTransform, int iEntityId);
+	void drawVoxelWorld(VoxelMeshCache& ioCache, scene::component::VoxelWorld& ioComponent,
+						const math::Transform& iWorldTransform, int iEntityId);
 
 	/**
 	 * @brief
@@ -200,7 +220,7 @@ public:
 	 * @param[in] iCache The mesh cache.
 	 * @return The cached mesh count, the meshes drawn since the last `beginScene` and the meshing counters.
 	 */
-	[[nodiscard]] static auto getStatistics(const VoxelMeshCache& iCache) -> Statistics;
+	[[nodiscard]] auto getStatistics(const VoxelMeshCache& iCache) -> Statistics;
 
 	/**
 	 * @brief
@@ -210,22 +230,32 @@ public:
 	 * @param[in] iCoord The chunk coordinate.
 	 * @return The revision of the uploaded mesh, or `std::nullopt` while the chunk has no mesh yet.
 	 */
-	[[nodiscard]] static auto getMeshedRevision(const VoxelMeshCache& iCache, int iEntityId, const math::vec3i& iCoord)
+	[[nodiscard]] auto getMeshedRevision(const VoxelMeshCache& iCache, int iEntityId, const math::vec3i& iCoord)
 			-> std::optional<uint64_t>;
 
 	/**
 	 * @brief
-	 *  Set how chunk meshes are built and uploaded (shared by every cache).
+	 *  Set how the chunk meshes of a cache are built and uploaded.
+	 * @param[in,out] ioCache The cache (the one of the engine context).
 	 * @param[in] iConfig The meshing configuration.
 	 */
-	static void setMeshingConfig(const VoxelMeshingConfig& iConfig);
+	void setMeshingConfig(VoxelMeshCache& ioCache, const VoxelMeshingConfig& iConfig);
 
 	/**
 	 * @brief
-	 *  The current meshing configuration.
+	 *  The meshing configuration of a cache.
+	 * @param[in] iCache The cache.
 	 * @return The meshing configuration.
 	 */
-	[[nodiscard]] static auto getMeshingConfig() -> const VoxelMeshingConfig&;
+	[[nodiscard]] auto getMeshingConfig(const VoxelMeshCache& iCache) -> const VoxelMeshingConfig&;
+
+private:
+	/// State of the renderer.
+	struct Data;
+	/// The engine renderer holding this one.
+	Renderer& m_renderer;
+	/// The state (GPU resources, batches).
+	uniq<Data> mp_data;
 };
 
 }// namespace owl::renderer

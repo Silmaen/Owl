@@ -1,0 +1,1106 @@
+/**
+ * @file LuaEntityBindings.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "owlpch.h"
+
+#include "LuaBindingGroups.h"
+
+#include "EntityHandle.h"
+#include "LuaBindingHelpers.h"
+#include "LuaNetBindings.h"
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "core/Core.h"
+#include "core/Macros.h"
+#include "core/external/lua.h"
+#include "core/utils/LookupTable.h"
+#include "data/assets/AssetReference.h"
+#include "data/assets/AssetSearchPaths.h"
+#include "data/assets/pack/ExtensionRegistry.h"
+#include "data/assets/pack/ModManager.h"
+#include "data/dialogue/DialogueLibrary.h"
+#include "data/table/DataTableLibrary.h"
+#include "input/ActionFrame.h"
+#include "input/Gamepad.h"
+#include "input/Input.h"
+#include "input/InputFrame.h"
+#include "math/RandomStream.h"
+#include "math/elementaryFunctions.h"
+#include "physics/PhysicCommand.h"
+#include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
+#include "renderer/RendererIsometricLayer.h"
+#include "renderer/RendererParticles.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/Entity.h"
+#include "scene/PrefabSerializer.h"
+#include "scene/SaveManager.h"
+#include "scene/Scene.h"
+#include "scene/ScenePicking.h"
+#include "scene/ScreenTransition.h"
+#include "scene/ScriptedComponents.h"
+#include "scene/SequencePlayback.h"
+#include "scene/SettingsManager.h"
+#include "scene/TilemapTerrain.h"
+#include "scene/UiInputSystem.h"
+#include "scene/WorldStreamer.h"
+#include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/component/components.h"
+#include "scene/nav/NavBake.h"
+#include "scene/nav/NavWorld.h"
+#include "scene/nav/Pathfinder.h"
+#include "scene/nav/WalkQueries.h"
+#include "scene/pcg/PcgTilemap.h"
+#include "scene/ui/HudLayout.h"
+#include "script/LuaEngine.h"
+#include "script/LuaValues.h"
+#include "script/ScriptEngine.h"
+#include "sound/Bus.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <format>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace owl::script {
+
+using namespace detail;
+
+namespace {
+auto luaEntityIsDemoted(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && entity->hasComponent<scene::component::SimulationLod>() &&
+											entity->getComponent<scene::component::SimulationLod>().m_demoted
+									? 1
+									: 0);
+	return 1;
+}
+
+auto luaEntityHasComponent(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const std::string_view compName = luaL_checkstring(iState, 2);
+	bool has = false;
+	if (compName == "Transform")
+		has = entity->hasComponent<scene::component::Transform>();
+	else if (compName == "PhysicBody")
+		has = entity->hasComponent<scene::component::PhysicBody>();
+	else if (compName == "SpriteRenderer")
+		has = entity->hasComponent<scene::component::SpriteRenderer>();
+	else if (compName == "MeshRenderer")
+		has = entity->hasComponent<scene::component::MeshRenderer>();
+	else if (compName == "Light")
+		has = entity->hasComponent<scene::component::Light>();
+	else if (compName == "Light2D")
+		has = entity->hasComponent<scene::component::Light2D>();
+	else if (compName == "Camera")
+		has = entity->hasComponent<scene::component::Camera>();
+	else if (compName == "Text")
+		has = entity->hasComponent<scene::component::Text>();
+	else if (compName == "SoundSource")
+		has = entity->hasComponent<scene::component::SoundSource>();
+	else if (compName == "Canvas")
+		has = entity->hasComponent<scene::component::Canvas>();
+	else if (compName == "UiRect")
+		has = entity->hasComponent<scene::component::UiRect>();
+	else if (compName == "UiText")
+		has = entity->hasComponent<scene::component::UiText>();
+	else if (compName == "UiImage")
+		has = entity->hasComponent<scene::component::UiImage>();
+	else if (compName == "UiPanel")
+		has = entity->hasComponent<scene::component::UiPanel>();
+	else if (compName == "UiButton")
+		has = entity->hasComponent<scene::component::UiButton>();
+	else if (compName == "UiSlider")
+		has = entity->hasComponent<scene::component::UiSlider>();
+	else if (compName == "UiProgressBar")
+		has = entity->hasComponent<scene::component::UiProgressBar>();
+	else if (compName == "UiWindow")
+		has = entity->hasComponent<scene::component::UiWindow>();
+	else if (compName == "UiLayout")
+		has = entity->hasComponent<scene::component::UiLayout>();
+	else if (compName == "UiTooltip")
+		has = entity->hasComponent<scene::component::UiTooltip>();
+	else if (compName == "UiToolCursor")
+		has = entity->hasComponent<scene::component::UiToolCursor>();
+	else if (compName == "HudMarker")
+		has = entity->hasComponent<scene::component::HudMarker>();
+	else if (compName == "UiFocus")
+		has = entity->hasComponent<scene::component::UiFocus>();
+	else if (compName == "UiScrollView")
+		has = entity->hasComponent<scene::component::UiScrollView>();
+	else if (compName == "UiList")
+		has = entity->hasComponent<scene::component::UiList>();
+	else if (const auto* descriptor = scene::ComponentRegistry::find(std::string{compName}); descriptor != nullptr)
+		has = descriptor->has(*entity);
+	lua_pushboolean(iState, has ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityAddComponent(lua_State* iState) -> int {
+	const char* key = luaL_checkstring(iState, 2);
+	auto entity = findEntity(iState);
+	const auto* descriptor = scene::ComponentRegistry::find(key);
+	if (!entity || descriptor == nullptr || !descriptor->optional || !descriptor->add) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (!descriptor->has(*entity))
+		descriptor->add(*entity);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+// A table of named numbers (`{x = 1, y = 2}`) from the components of a vector or a colour.
+template<size_t Count>
+void pushNamedNumbers(lua_State* iState, const std::array<float, Count>& iValues,
+					  const std::array<const char*, Count>& iKeys) {
+	lua_createtable(iState, 0, static_cast<int>(Count));
+	for (size_t index = 0; index < Count; ++index) {
+		lua_pushnumber(iState, static_cast<double>(iValues[index]));
+		lua_setfield(iState, -2, iKeys[index]);
+	}
+}
+
+template<size_t Count>
+auto readNamedNumbers(lua_State* iState, const int iIndex, const std::array<const char*, Count>& iKeys,
+					  std::array<float, Count> ioValues) -> std::array<float, Count> {
+	if (lua_type(iState, iIndex) != LUA_TTABLE)
+		return ioValues;
+	for (size_t index = 0; index < Count; ++index) {
+		lua_getfield(iState, iIndex, iKeys[index]);
+		if (lua_isnumber(iState, -1) != 0)
+			ioValues[index] = static_cast<float>(lua_tonumber(iState, -1));
+		lua_pop(iState, 1);
+	}
+	return ioValues;
+}
+
+constexpr std::array<const char*, 2> g_vec2Keys{"x", "y"};
+
+constexpr std::array<const char*, 3> g_vec3Keys{"x", "y", "z"};
+
+constexpr std::array<const char*, 4> g_colorKeys{"r", "g", "b", "a"};
+
+void pushFieldValue(lua_State* iState, const script::ScriptProperty& iField) {
+	using Type = script::ScriptPropertyType;
+	switch (iField.type) {
+		case Type::Float:
+			lua_pushnumber(iState, static_cast<double>(std::get<float>(iField.value)));
+			return;
+		case Type::Int:
+			pushInteger(iState, std::get<int64_t>(iField.value));
+			return;
+		case Type::String:
+			lua_pushstring(iState, std::get<std::string>(iField.value).c_str());
+			return;
+		case Type::Bool:
+			lua_pushboolean(iState, std::get<bool>(iField.value) ? 1 : 0);
+			return;
+		case Type::Color:
+			pushNamedNumbers(iState, std::get<std::array<float, 4>>(iField.value), g_colorKeys);
+			return;
+		case Type::Vec2:
+			pushNamedNumbers(iState, std::get<std::array<float, 2>>(iField.value), g_vec2Keys);
+			return;
+		case Type::Vec3:
+			pushNamedNumbers(iState, std::get<std::array<float, 3>>(iField.value), g_vec3Keys);
+			return;
+		case Type::Entity:
+			pushEntity(iState, core::UUID{std::get<uint64_t>(iField.value)});
+			return;
+		case Type::Numbers:
+			{
+				const auto& numbers = std::get<std::vector<double>>(iField.value);
+				lua_createtable(iState, static_cast<int>(numbers.size()), 0);
+				for (size_t index = 0; index < numbers.size(); ++index) {
+					lua_pushnumber(iState, numbers[index]);
+					lua_rawseti(iState, -2, static_cast<int>(index + 1));
+				}
+				return;
+			}
+		case Type::Strings:
+			{
+				const auto& strings = std::get<std::vector<std::string>>(iField.value);
+				lua_createtable(iState, static_cast<int>(strings.size()), 0);
+				for (size_t index = 0; index < strings.size(); ++index) {
+					lua_pushstring(iState, strings[index].c_str());
+					lua_rawseti(iState, -2, static_cast<int>(index + 1));
+				}
+				return;
+			}
+	}
+}
+
+// The value at a stack index as the type of a field; false when it is of another type.
+auto readFieldValue(lua_State* iState, const int iIndex, script::ScriptProperty& ioField) -> bool {
+	using Type = script::ScriptPropertyType;
+	switch (ioField.type) {
+		case Type::Float:
+			if (lua_isnumber(iState, iIndex) == 0)
+				return false;
+			ioField.value = static_cast<float>(lua_tonumber(iState, iIndex));
+			return true;
+		case Type::Int:
+			if (lua_isnumber(iState, iIndex) == 0)
+				return false;
+			ioField.value = static_cast<int64_t>(lua_tonumber(iState, iIndex));
+			return true;
+		case Type::String:
+			if (lua_type(iState, iIndex) != LUA_TSTRING)
+				return false;
+			ioField.value = std::string{lua_tostring(iState, iIndex)};
+			return true;
+		case Type::Bool:
+			if (lua_type(iState, iIndex) != LUA_TBOOLEAN)
+				return false;
+			ioField.value = lua_toboolean(iState, iIndex) != 0;
+			return true;
+		case Type::Color:
+			if (lua_type(iState, iIndex) != LUA_TTABLE)
+				return false;
+			ioField.value =
+					readNamedNumbers(iState, iIndex, g_colorKeys, std::get<std::array<float, 4>>(ioField.value));
+			return true;
+		case Type::Vec2:
+			if (lua_type(iState, iIndex) != LUA_TTABLE)
+				return false;
+			ioField.value = readNamedNumbers(iState, iIndex, g_vec2Keys, std::get<std::array<float, 2>>(ioField.value));
+			return true;
+		case Type::Vec3:
+			if (lua_type(iState, iIndex) != LUA_TTABLE)
+				return false;
+			ioField.value = readNamedNumbers(iState, iIndex, g_vec3Keys, std::get<std::array<float, 3>>(ioField.value));
+			return true;
+		case Type::Entity:
+			{
+				auto* activeScene = getBoundScene(iState);
+				if (activeScene == nullptr || lua_isnumber(iState, iIndex) == 0)
+					return false;
+				ioField.value = static_cast<uint64_t>(
+						getEntityHandleUuid(*activeScene, static_cast<uint64_t>(lua_tonumber(iState, iIndex))));
+				return true;
+			}
+		case Type::Numbers:
+		case Type::Strings:
+			{
+				if (lua_type(iState, iIndex) != LUA_TTABLE)
+					return false;
+				std::vector<double> numbers;
+				std::vector<std::string> strings;
+				for (int index = 1; lua_rawgeti(iState, iIndex, index) != LUA_TNIL; ++index) {
+					if (lua_isnumber(iState, -1) != 0)
+						numbers.push_back(lua_tonumber(iState, -1));
+					if (lua_type(iState, -1) == LUA_TSTRING)
+						strings.emplace_back(lua_tostring(iState, -1));
+					lua_pop(iState, 1);
+				}
+				lua_pop(iState, 1);
+				if (ioField.type == Type::Numbers)
+					ioField.value = std::move(numbers);
+				else
+					ioField.value = std::move(strings);
+				return true;
+			}
+	}
+	return false;
+}
+
+auto luaEntityGetField(lua_State* iState) -> int {
+	const std::string key = luaL_checkstring(iState, 2);
+	const char* name = luaL_checkstring(iState, 3);
+	const auto entity = findEntity(iState);
+	const auto* values = entity ? scene::ScriptedComponents::get(*entity, key) : nullptr;
+	const auto* field = values != nullptr ? values->find(name) : nullptr;
+	if (field == nullptr) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	pushFieldValue(iState, *field);
+	return 1;
+}
+
+auto luaEntitySetField(lua_State* iState) -> int {
+	const std::string key = luaL_checkstring(iState, 2);
+	const char* name = luaL_checkstring(iState, 3);
+	luaL_checkany(iState, 4);
+	const auto entity = findEntity(iState);
+	auto* values = entity ? scene::ScriptedComponents::get(*entity, key) : nullptr;
+	auto* field = values != nullptr ? values->find(name) : nullptr;
+	lua_pushboolean(iState, field != nullptr && readFieldValue(iState, 4, *field) ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetName(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		lua_pushstring(iState, entity->getName().c_str());
+		return 1;
+	}
+	lua_pushstring(iState, "");
+	return 1;
+}
+
+auto luaEntityGetLink(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::EntityLink>()) {
+		auto& link = entity->getComponent<scene::component::EntityLink>();
+		const auto* activeScene = getBoundScene(iState);
+		if (activeScene != nullptr && activeScene->resolveEntityLink(link)) {
+			pushEntity(iState, link.linkedEntity);
+			return 1;
+		}
+	}
+	pushInteger(iState, 0);
+	return 1;
+}
+
+auto luaEntitySetTint(lua_State* iState) -> int {
+	const auto red = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto green = static_cast<float>(luaL_checknumber(iState, 3));
+	const auto blue = static_cast<float>(luaL_checknumber(iState, 4));
+	const auto alpha = static_cast<float>(luaL_optnumber(iState, 5, 1.0));
+	const auto entity = findEntity(iState);
+	const math::vec4 tint{red, green, blue, alpha};
+	if (entity && entity->hasComponent<scene::component::AnimatedSpriteRenderer>())
+		entity->getComponent<scene::component::AnimatedSpriteRenderer>().color = tint;
+	else if (entity && entity->hasComponent<scene::component::SpriteRenderer>())
+		entity->getComponent<scene::component::SpriteRenderer>().color = tint;
+	else if (entity && entity->hasComponent<scene::component::MeshRenderer>())
+		entity->getComponent<scene::component::MeshRenderer>().color = tint;
+	else if (entity && entity->hasComponent<scene::component::ParticleEmitter>())
+		entity->getComponent<scene::component::ParticleEmitter>().settings.color = tint;
+	else {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityGetTint(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity)
+		return 0;
+	math::vec4 tint;
+	if (entity->hasComponent<scene::component::AnimatedSpriteRenderer>())
+		tint = entity->getComponent<scene::component::AnimatedSpriteRenderer>().color;
+	else if (entity->hasComponent<scene::component::SpriteRenderer>())
+		tint = entity->getComponent<scene::component::SpriteRenderer>().color;
+	else if (entity->hasComponent<scene::component::MeshRenderer>())
+		tint = entity->getComponent<scene::component::MeshRenderer>().color;
+	else if (entity->hasComponent<scene::component::ParticleEmitter>())
+		tint = entity->getComponent<scene::component::ParticleEmitter>().settings.color;
+	else
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(tint.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(tint.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(tint.z()));
+	lua_pushnumber(iState, static_cast<lua_Number>(tint.w()));
+	return 4;
+}
+
+auto luaEntitySetMesh(lua_State* iState) -> int {
+	const char* path = luaL_checkstring(iState, 2);
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::MeshRenderer>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::MeshRenderer>().setMeshPath(data::assets::toAssetPath(path));
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityGetMesh(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::MeshRenderer>())
+		return 0;
+	lua_pushstring(iState, entity->getComponent<scene::component::MeshRenderer>().meshPath.generic_string().c_str());
+	return 1;
+}
+
+auto luaEntitySetMaterial(lua_State* iState) -> int {
+	const auto slot = static_cast<int64_t>(checkInteger(iState, 2));
+	const std::string path = data::assets::toAssetPath(luaL_checkstring(iState, 3));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::MeshRenderer>() || slot < -1) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& meshRenderer = entity->getComponent<scene::component::MeshRenderer>();
+	const size_t known = std::max(meshRenderer.materials.size(),
+								  meshRenderer.mesh ? meshRenderer.mesh->getSubmeshes().size() : size_t{0});
+	const size_t count = slot < 0 ? known : static_cast<size_t>(slot) + 1;
+	if (count == 0) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (meshRenderer.materials.size() < count)
+		meshRenderer.materials.resize(count);
+	for (size_t index = slot < 0 ? 0 : static_cast<size_t>(slot); index < count; ++index) {
+		meshRenderer.materials[index].material = path;
+		meshRenderer.materials[index].invalidate();
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityGetMaterial(lua_State* iState) -> int {
+	const auto slot = static_cast<int64_t>(checkInteger(iState, 2));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::MeshRenderer>() || slot < 0)
+		return 0;
+	const auto& materials = entity->getComponent<scene::component::MeshRenderer>().materials;
+	const auto index = static_cast<size_t>(slot);
+	lua_pushstring(iState, index < materials.size() ? materials[index].material.generic_string().c_str() : "");
+	return 1;
+}
+
+// The fields the light bindings reach on an entity's `Light`, or else its `Light2D` (range: the radius).
+struct LightFields {
+	math::vec3* color = nullptr;
+	float* intensity = nullptr;
+	bool* enabled = nullptr;
+	float* range = nullptr;
+};
+
+auto lightFieldsOf(const std::optional<scene::Entity>& iEntity) -> std::optional<LightFields> {
+	if (!iEntity)
+		return std::nullopt;
+	if (iEntity->hasComponent<scene::component::Light>()) {
+		auto& light = iEntity->getComponent<scene::component::Light>();
+		return LightFields{.color = &light.color,
+						   .intensity = &light.intensity,
+						   .enabled = &light.enabled,
+						   .range = &light.range};
+	}
+	if (iEntity->hasComponent<scene::component::Light2D>()) {
+		auto& light = iEntity->getComponent<scene::component::Light2D>();
+		return LightFields{.color = &light.color,
+						   .intensity = &light.intensity,
+						   .enabled = &light.enabled,
+						   .range = &light.radius};
+	}
+	return std::nullopt;
+}
+
+auto luaEntitySetLightColor(lua_State* iState) -> int {
+	const auto red = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto green = static_cast<float>(luaL_checknumber(iState, 3));
+	const auto blue = static_cast<float>(luaL_checknumber(iState, 4));
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (fields)
+		*fields->color = math::vec3{red, green, blue};
+	lua_pushboolean(iState, fields ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetLightColor(lua_State* iState) -> int {
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (!fields)
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(fields->color->x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(fields->color->y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(fields->color->z()));
+	return 3;
+}
+
+auto luaEntitySetLightIntensity(lua_State* iState) -> int {
+	const auto intensity = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (fields)
+		*fields->intensity = std::max(0.f, intensity);
+	lua_pushboolean(iState, fields ? 1 : 0);
+	return 1;
+}
+
+// The particle system of the entity's emitter, made when a script reaches it before its first frame.
+auto particleSystemOf(lua_State* iState) -> renderer::ParticleSystem* {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ParticleEmitter>())
+		return nullptr;
+	auto& emitter = entity->getComponent<scene::component::ParticleEmitter>();
+	if (!emitter.m_slot.system)
+		if (auto* renderer = rendererOf(iState); renderer != nullptr)
+			emitter.m_slot.system = renderer->getParticles().createSystem();
+	return emitter.m_slot.system.get();
+}
+
+// `entity.particles_<action>(id)`: one call of the entity's particle system.
+template<void (renderer::ParticleSystem::*Action)()>
+auto luaEntityParticles(lua_State* iState) -> int {
+	auto* const system = particleSystemOf(iState);
+	if (system != nullptr)
+		(system->*Action)();
+	lua_pushboolean(iState, system != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityParticlesEmit(lua_State* iState) -> int {
+	const auto count = checkInteger(iState, 2);
+	auto* const system = particleSystemOf(iState);
+	if (system != nullptr && count > 0)
+		system->emit(static_cast<uint32_t>(std::min<int64_t>(count, renderer::g_maxParticles)));
+	lua_pushboolean(iState, system != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityParticlesIsEmitting(lua_State* iState) -> int {
+	const auto* const system = particleSystemOf(iState);
+	if (system == nullptr)
+		return 0;
+	lua_pushboolean(iState, system->isEmitting() && system->isPlaying() ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetTimeOfDay(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::DayNightCycle>())
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(entity->getComponent<scene::component::DayNightCycle>().timeOfDay));
+	return 1;
+}
+
+auto luaEntityGetShipVelocity(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>())
+		return 0;
+	const auto& velocity = entity->getComponent<scene::component::ShipController>().m_velocity;
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.z()));
+	return 3;
+}
+
+auto luaEntitySetShipVelocity(lua_State* iState) -> int {
+	const math::vec3 velocity{static_cast<float>(luaL_checknumber(iState, 2)),
+							  static_cast<float>(luaL_checknumber(iState, 3)),
+							  static_cast<float>(luaL_checknumber(iState, 4))};
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::ShipController>().m_velocity = velocity;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityGetShipSpeed(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>())
+		return 0;
+	lua_pushnumber(iState,
+				   static_cast<lua_Number>(entity->getComponent<scene::component::ShipController>().getSpeed()));
+	return 1;
+}
+
+auto luaEntityGetShipThrottle(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>())
+		return 0;
+	lua_pushnumber(iState,
+				   static_cast<lua_Number>(entity->getComponent<scene::component::ShipController>().m_throttle));
+	return 1;
+}
+
+auto luaEntitySetShipThrottle(lua_State* iState) -> int {
+	const auto throttle = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& ship = entity->getComponent<scene::component::ShipController>();
+	ship.m_throttle = std::clamp(throttle, ship.throttleRate > 0.f ? ship.minThrottle : -1.f, 1.f);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntitySetShipTurn(lua_State* iState) -> int {
+	const math::vec2 turn{std::clamp(static_cast<float>(luaL_checknumber(iState, 2)), -1.f, 1.f),
+						  std::clamp(static_cast<float>(luaL_checknumber(iState, 3)), -1.f, 1.f)};
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::ShipController>().m_turnInput = turn;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntitySetShipAssist(lua_State* iState) -> int {
+	const bool assist = lua_toboolean(iState, 2) != 0;
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::ShipController>().flightAssist = assist;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntitySetShipInvertPitch(lua_State* iState) -> int {
+	const bool invert = lua_toboolean(iState, 2) != 0;
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::ShipController>().invertPitch = invert;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityIsShipAssistOn(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ShipController>())
+		return 0;
+	lua_pushboolean(iState, entity->getComponent<scene::component::ShipController>().flightAssist ? 1 : 0);
+	return 1;
+}
+
+auto luaEntitySetTimeOfDay(lua_State* iState) -> int {
+	const auto hours = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::DayNightCycle>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::DayNightCycle>().timeOfDay = std::fmod(std::fmod(hours, 24.f) + 24.f, 24.f);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityGetLightIntensity(lua_State* iState) -> int {
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (!fields)
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(*fields->intensity));
+	return 1;
+}
+
+auto luaEntitySetLightEnabled(lua_State* iState) -> int {
+	const bool enabled = lua_toboolean(iState, 2) != 0;
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (fields)
+		*fields->enabled = enabled;
+	lua_pushboolean(iState, fields ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityIsLightEnabled(lua_State* iState) -> int {
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (!fields)
+		return 0;
+	lua_pushboolean(iState, *fields->enabled ? 1 : 0);
+	return 1;
+}
+
+auto luaEntitySetLightRange(lua_State* iState) -> int {
+	const auto range = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto fields = lightFieldsOf(findEntity(iState));
+	if (fields)
+		*fields->range = std::max(0.01f, range);
+	lua_pushboolean(iState, fields ? 1 : 0);
+	return 1;
+}
+
+// The camera of the entity at argument 1, if it carries one.
+auto findCamera(lua_State* iState) -> scene::SceneCamera* {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Camera>())
+		return nullptr;
+	return &entity->getComponent<scene::component::Camera>().camera;
+}
+
+auto luaEntitySetCameraSize(lua_State* iState) -> int {
+	const auto size = static_cast<float>(luaL_checknumber(iState, 2));
+	auto* camera = findCamera(iState);
+	if (camera != nullptr)
+		camera->setOrthographicSize(std::max(0.01f, size));
+	lua_pushboolean(iState, camera != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetCameraSize(lua_State* iState) -> int {
+	const auto* camera = findCamera(iState);
+	if (camera == nullptr)
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(camera->getOrthographicSize()));
+	return 1;
+}
+
+auto luaEntitySetCameraFov(lua_State* iState) -> int {
+	const auto fov = static_cast<float>(luaL_checknumber(iState, 2));
+	auto* camera = findCamera(iState);
+	if (camera != nullptr)
+		camera->setPerspectiveVerticalFov(std::clamp(fov, 0.01f, 3.f));
+	lua_pushboolean(iState, camera != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetCameraFov(lua_State* iState) -> int {
+	const auto* camera = findCamera(iState);
+	if (camera == nullptr)
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(camera->getPerspectiveVerticalFov()));
+	return 1;
+}
+
+auto luaEntitySetHudMarkerLabel(lua_State* iState) -> int {
+	const std::string label = luaL_checkstring(iState, 2);
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::HudMarker>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::HudMarker>().label = label;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+using enum LuaType;
+
+}// namespace
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wmissing-designated-field-initializers")
+OWL_DIAG_DISABLE_GCC("-Wmissing-field-initializers")
+void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
+	const LuaValue entityId{.name = "entity_id", .type = Entity};
+	// clang-format off
+	std::vector<LuaBinding> bindings{
+		{.table = "entity", .name = "has_component", .function = guarded<luaEntityHasComponent>,
+		 .description = "Whether the entity has a component: `Transform`, `PhysicBody`, `SpriteRenderer`, "
+						"`MeshRenderer`, `Light`, `Light2D`, `Camera`, `Text`, `SoundSource`, `Canvas`, a `Ui*` "
+						"component, or any other by its YAML key (a game or mod component).",
+		 .params = {entityId, {"component", String}}, .returns = {{"has", Boolean}}},
+		{.table = "entity", .name = "add_component", .function = guarded<luaEntityAddComponent>,
+		 .description = "Add a component with its default values by YAML key (`SpriteRenderer`, `PhysicBody`, ...), "
+						"kept when the entity has it already; false for an unknown or mandatory component.",
+		 .params = {entityId, {"component", String}}, .returns = {{"added", Boolean}}},
+		{.table = "entity", .name = "get_field", .function = guarded<luaEntityGetField>,
+		 .description = "Value of a field of a component declared by a mod (`components` table of its entry script): a "
+						"number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list; nil when the entity "
+						"has no such component or field.",
+		 .params = {entityId, {"component", String}, {"field", String}}, .returns = {{"value", Any}}},
+		{.table = "entity", .name = "set_field", .function = guarded<luaEntitySetField>,
+		 .description = "Set a field of a component declared by a mod; false when the entity has no such component or "
+						"field, or the value is not of the type of the field.",
+		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
+		 .returns = {{"set", Boolean}}},
+		{.table = "entity", .name = "get_name", .function = guarded<luaEntityGetName>,
+		 .description = "Tag of the entity (empty when unknown).", .params = {entityId}, .returns = {{"name", String}}},
+		{.table = "entity", .name = "get_link", .function = guarded<luaEntityGetLink>,
+		 .description = "Entity an `EntityLink` of this entity points at (0 when it has none or the target is missing).",
+		 .params = {entityId}, .returns = {{"linked_id", Entity}}},
+		{.table = "entity", .name = "set_tint", .function = guarded<luaEntitySetTint>,
+		 .description = "Set the colour multiplied into a `SpriteRenderer`, `AnimatedSpriteRenderer`, `MeshRenderer` or "
+						"`ParticleEmitter` (hit flash, fade, a burst in the colour of what broke); false when the entity "
+						"has none of them. `a` is 1 when omitted.",
+		 .params = {entityId, {"r", Number}, {"g", Number}, {"b", Number}, {"a", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_sprite_frame", .function = guarded<luaIsometricSetSpriteFrame>,
+		 .description = "Show one frame (from 0, row by row) of the sheet of an `AnimatedSpriteRenderer` and stop its animation there, so one entity picks its picture from its heading; false when the entity has no such sprite.",
+		 .params = {entityId, {"frame", Integer}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_sprite_frame", .function = guarded<luaIsometricGetSpriteFrame>,
+		 .description = "Frame an `AnimatedSpriteRenderer` shows now; nothing when the entity has no such sprite.",
+		 .params = {entityId}, .returns = {{"frame", Integer}}},
+		{.table = "entity", .name = "get_tint", .function = guarded<luaEntityGetTint>,
+		 .description = "Colour multiplied into a `SpriteRenderer`, `AnimatedSpriteRenderer`, `MeshRenderer` or "
+						"`ParticleEmitter`; nothing when the entity has none of them.",
+		 .params = {entityId},
+		 .returns = {{"r", Number}, {"g", Number}, {"b", Number}, {"a", Number}}},
+		{.table = "entity", .name = "set_mesh", .function = guarded<luaEntitySetMesh>,
+		 .description = "Draw another mesh file (`.gltf`, `.glb`, `.obj`, asset path) with the entity's `MeshRenderer`, "
+						"loaded before the next frame; false when the entity has no `MeshRenderer`.",
+		 .params = {entityId, {"path", String}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_mesh", .function = guarded<luaEntityGetMesh>,
+		 .description = "Asset path of the mesh file of the entity's `MeshRenderer`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"path", String}}},
+		{.table = "entity", .name = "set_material", .function = guarded<luaEntitySetMaterial>,
+		 .description = "Give a submesh slot (0-based, -1 for every slot) of the entity's `MeshRenderer` a `.owlmat` "
+						"material (asset path, empty for the file's own material); false when the entity has no "
+						"`MeshRenderer` or the slot is invalid.",
+		 .params = {entityId, {"slot", Number}, {"path", String}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_material", .function = guarded<luaEntityGetMaterial>,
+		 .description = "Asset path of the `.owlmat` of a submesh slot (0-based) of the entity's `MeshRenderer`, empty "
+						"for the file's own material; nothing when it has no `MeshRenderer`.",
+		 .params = {entityId, {"slot", Number}}, .returns = {{"path", String}}},
+		{.table = "entity", .name = "set_light_color", .function = guarded<luaEntitySetLightColor>,
+		 .description = "Set the colour (sRGB, 0 to 1) of the entity's `Light` or `Light2D`; false when it has none.",
+		 .params = {entityId, {"r", Number}, {"g", Number}, {"b", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_light_color", .function = guarded<luaEntityGetLightColor>,
+		 .description = "Colour of the entity's `Light` or `Light2D`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"r", Number}, {"g", Number}, {"b", Number}}},
+		{.table = "entity", .name = "set_light_intensity", .function = guarded<luaEntitySetLightIntensity>,
+		 .description = "Set the intensity (at least 0) of the entity's `Light` or `Light2D`; false when it has "
+						"none.",
+		 .params = {entityId, {"intensity", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_light_intensity", .function = guarded<luaEntityGetLightIntensity>,
+		 .description = "Intensity of the entity's `Light` or `Light2D`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"intensity", Number}}},
+		{.table = "entity", .name = "set_light_enabled", .function = guarded<luaEntitySetLightEnabled>,
+		 .description = "Switch the entity's `Light` or `Light2D` on or off (it keeps its settings); false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_light_enabled", .function = guarded<luaEntityIsLightEnabled>,
+		 .description = "Whether the entity's `Light` or `Light2D` shines; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_camera_size", .function = guarded<luaEntitySetCameraSize>,
+		 .description = "Set the orthographic size (the height seen, in world units, at least 0.01) of the entity's "
+						"`Camera`, so one scene frames levels of any size; false when it has none.",
+		 .params = {entityId, {"size", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_camera_size", .function = guarded<luaEntityGetCameraSize>,
+		 .description = "Orthographic size of the entity's `Camera`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"size", Number}}},
+		{.table = "entity", .name = "set_camera_fov", .function = guarded<luaEntitySetCameraFov>,
+		 .description = "Set the vertical field of view (radians, from 0.01 to 3) of the entity's perspective "
+						"`Camera` (a zoom, a sprint); false when it has none.",
+		 .params = {entityId, {"fov", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_camera_fov", .function = guarded<luaEntityGetCameraFov>,
+		 .description = "Vertical field of view of the entity's `Camera`, in radians; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"fov", Number}}},
+		{.table = "entity", .name = "set_light_range", .function = guarded<luaEntitySetLightRange>,
+		 .description = "Set the range (world units, at least 0.01) of the entity's point or spot `Light`, or the "
+						"radius of its `Light2D`; false when it has neither.",
+		 .params = {entityId, {"range", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_behaviour_tree_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::BehaviourTreeAgent>>,
+		 .description = "Switch the entity's `BehaviourTreeAgent` on or off (off stops the tree and its walk); false "
+						"when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_behaviour_tree_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::BehaviourTreeAgent>>,
+		 .description = "Whether the entity's `BehaviourTreeAgent` runs; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_steering_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::SteeringAgent>>,
+		 .description = "Switch the entity's `SteeringAgent` on or off (it stays where it is while off); false when it "
+						"has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_steering_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::SteeringAgent>>,
+		 .description = "Whether the entity's `SteeringAgent` moves it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_flicker_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::LightFlicker>>,
+		 .description = "Switch the entity's `LightFlicker` on or off (the light keeps its authored values while off); "
+						"false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_flicker_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::LightFlicker>>,
+		 .description = "Whether the entity's `LightFlicker` runs; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "particles_play",
+		 .function = guarded<luaEntityParticles<&renderer::ParticleSystem::play>>,
+		 .description = "Start or resume the entity's `ParticleEmitter` (its emission and its particles); false when it "
+						"has none.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "particles_pause",
+		 .function = guarded<luaEntityParticles<&renderer::ParticleSystem::pause>>,
+		 .description = "Freeze the particles and the emission of the entity's `ParticleEmitter` where they are; false "
+						"when it has none.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "particles_stop",
+		 .function = guarded<luaEntityParticles<&renderer::ParticleSystem::stop>>,
+		 .description = "Stop the emission of the entity's `ParticleEmitter`; the living particles finish their life. "
+						"False when it has none.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "particles_restart",
+		 .function = guarded<luaEntityParticles<&renderer::ParticleSystem::restart>>,
+		 .description = "Kill the particles of the entity's `ParticleEmitter` and start its emission from the beginning; "
+						"false when it has none.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "particles_emit", .function = guarded<luaEntityParticlesEmit>,
+		 .description = "Spawn a burst of particles from the entity's `ParticleEmitter` at the next frame, emitting or "
+						"not; false when it has none.",
+		 .params = {entityId, {"count", Integer}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "particles_is_emitting", .function = guarded<luaEntityParticlesIsEmitting>,
+		 .description = "Whether the entity's `ParticleEmitter` plays and emits; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"emitting", Boolean}}},
+		{.table = "entity", .name = "set_trail_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Trail>>,
+		 .description = "Switch the entity's `Trail` on or off (off clears it); false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_oscillator_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Oscillator>>,
+		 .description = "Switch the entity's `Oscillator` on or off (it stays where it is while off); false when it "
+						"has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_oscillator_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::Oscillator>>,
+		 .description = "Whether the entity's `Oscillator` moves it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_patrol_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Patrol>>,
+		 .description = "Switch the entity's `Patrol` on or off (it stops where it is while off); false when it has "
+						"none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_patrol_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::Patrol>>,
+		 .description = "Whether the entity's `Patrol` walks it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_drift_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Drift>>,
+		 .description = "Switch the entity's `Drift` on or off (it stays where it is while off); false when it has "
+						"none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_drift_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::Drift>>,
+		 .description = "Whether the entity's `Drift` moves it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_gravity_source_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::GravitySource>>,
+		 .description = "Switch the entity's `GravitySource` field on or off; false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_gravity_source_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::GravitySource>>,
+		 .description = "Whether the entity's `GravitySource` pulls; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_simulation_lod_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::SimulationLod>>,
+		 .description = "Allow the entity's `SimulationLod` to demote it, or keep it fully simulated; false when it has "
+						"none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_simulation_lod_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::SimulationLod>>,
+		 .description = "Whether the entity's `SimulationLod` may demote it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "is_demoted", .function = guarded<luaEntityIsDemoted>,
+		 .description = "Whether the entity's `SimulationLod` demoted it: its script runs `on_coarse_tick` instead of "
+						"`on_update` and `on_tick`.",
+		 .params = {entityId}, .returns = {{"demoted", Boolean}}},
+		{.table = "entity", .name = "set_hud_marker_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::HudMarker>>,
+		 .description = "Show or hide the entity's `HudMarker`, the HUD icon anchored to it; false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_hud_marker_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::HudMarker>>,
+		 .description = "Whether the entity's `HudMarker` is drawn; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_hud_marker_label", .function = guarded<luaEntitySetHudMarkerLabel>,
+		 .description = "Set the label of the entity's `HudMarker`; false when it has none.",
+		 .params = {entityId, {"label", String}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_follow_target_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::FollowTarget>>,
+		 .description = "Switch the entity's `FollowTarget` on or off (it stays where it is while off); false when it "
+						"has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_follow_target_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::FollowTarget>>,
+		 .description = "Whether the entity's `FollowTarget` places it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "get_time_of_day", .function = guarded<luaEntityGetTimeOfDay>,
+		 .description = "Time of day of the entity's `DayNightCycle`, in hours from 0 to 24; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"hours", Number}}},
+		{.table = "entity", .name = "set_time_of_day", .function = guarded<luaEntitySetTimeOfDay>,
+		 .description = "Set the time of day of the entity's `DayNightCycle`, in hours (wrapped to 0 to 24); false when "
+						"it has none.",
+		 .params = {entityId, {"hours", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_day_night_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::DayNightCycle>>,
+		 .description = "Let the hours of the entity's `DayNightCycle` advance or freeze them; false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_day_night_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::DayNightCycle>>,
+		 .description = "Whether the hours of the entity's `DayNightCycle` advance; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_first_person_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::FirstPersonController>>,
+		 .description = "Switch the entity's `FirstPersonController` on or off (scripts move it while off); false "
+						"when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_first_person_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::FirstPersonController>>,
+		 .description = "Whether the entity's `FirstPersonController` walks it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_ship_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::ShipController>>,
+		 .description = "Switch the entity's `ShipController` on or off (scripts move it while off); false when it has "
+						"none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_ship_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::ShipController>>,
+		 .description = "Whether the entity's `ShipController` flies it; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "get_ship_velocity", .function = guarded<luaEntityGetShipVelocity>,
+		 .description = "Velocity of the entity's `ShipController` in world space, in metres per second; nothing when "
+						"it has none.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "entity", .name = "set_ship_velocity", .function = guarded<luaEntitySetShipVelocity>,
+		 .description = "Set the velocity of the entity's `ShipController` in world space, in metres per second (a "
+						"rebound, a knock); false when it has none.",
+		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_ship_speed", .function = guarded<luaEntityGetShipSpeed>,
+		 .description = "Speed of the entity's `ShipController`, in metres per second; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"speed", Number}}},
+		{.table = "entity", .name = "get_ship_throttle", .function = guarded<luaEntityGetShipThrottle>,
+		 .description = "Throttle of the entity's `ShipController`, from -1 (reverse) to 1 (full ahead): the thrust "
+						"input of the frame, or the persistent throttle with a `throttleRate`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"throttle", Number}}},
+		{.table = "entity", .name = "set_ship_throttle", .function = guarded<luaEntitySetShipThrottle>,
+		 .description = "Set the persistent throttle of the entity's `ShipController` (cut to 0, full ahead), from its "
+						"`minThrottle` to 1; false when it has none.",
+		 .params = {entityId, {"throttle", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_ship_turn", .function = guarded<luaEntitySetShipTurn>,
+		 .description = "Turn the entity's `ShipController` next frame on top of the `look` action, as shares of its "
+						"turn rate from -1 to 1: `x` turns right, `y` lowers the nose (screen directions, never "
+						"inverted); call it every frame of the turn. False when it has none.",
+		 .params = {entityId, {"x", Number}, {"y", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_ship_assist", .function = guarded<luaEntitySetShipAssist>,
+		 .description = "Switch the flight assist of the entity's `ShipController` on or off; false when it has none.",
+		 .params = {entityId, {"assist", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_ship_invert_pitch", .function = guarded<luaEntitySetShipInvertPitch>,
+		 .description = "Invert the pitch of the entity's `ShipController` (stick or mouse forward raises the nose); "
+						"false when it has none.",
+		 .params = {entityId, {"invert", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_ship_assist_on", .function = guarded<luaEntityIsShipAssistOn>,
+		 .description = "Whether the flight assist of the entity's `ShipController` stabilises it; nothing when it has "
+						"none.",
+		 .params = {entityId}, .returns = {{"assist", Boolean}}},
+		{.table = "entity", .name = "set_render_target_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::RenderTarget>>,
+		 .description = "Switch the entity's `RenderTarget` on or off (its image keeps the last frame while off); "
+						"false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_render_target_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::RenderTarget>>,
+		 .description = "Whether the entity's `RenderTarget` draws its image each frame; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+	};
+	// clang-format on
+	ioBindings.insert(ioBindings.end(), std::make_move_iterator(bindings.begin()),
+					  std::make_move_iterator(bindings.end()));
+}
+OWL_DIAG_POP
+
+}// namespace owl::script

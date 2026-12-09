@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "scene/RegistryAccess.h"
 #include "scene/ScriptedComponents.h"
 
 #include "component/ScriptValueYaml.h"
@@ -67,27 +68,28 @@ auto describeScripted(const std::string& iKey) -> ComponentDescriptor {
 	desc.key = iKey;
 	desc.name = iKey;
 	desc.has = [iKey](const Entity& iEntity) -> bool {
-		const auto* storage = storageOf(std::as_const(iEntity.getScene()->registry), iKey);
+		const auto* storage = storageOf(std::as_const(scene::RegistryAccess::get(*iEntity.getScene())), iKey);
 		return storage != nullptr && storage->contains(static_cast<entt::entity>(iEntity));
 	};
 	desc.add = [iKey](Entity& ioEntity) -> void {
-		storageOf(ioEntity.getScene()->registry, iKey).remove(static_cast<entt::entity>(ioEntity));
-		storageOf(ioEntity.getScene()->registry, iKey).emplace(static_cast<entt::entity>(ioEntity), defaultsOf(iKey));
+		storageOf(scene::RegistryAccess::get(*ioEntity.getScene()), iKey).remove(static_cast<entt::entity>(ioEntity));
+		storageOf(scene::RegistryAccess::get(*ioEntity.getScene()), iKey)
+				.emplace(static_cast<entt::entity>(ioEntity), defaultsOf(iKey));
 	};
 	desc.remove = [iKey](Entity& ioEntity) -> void {
-		storageOf(ioEntity.getScene()->registry, iKey).remove(static_cast<entt::entity>(ioEntity));
+		storageOf(scene::RegistryAccess::get(*ioEntity.getScene()), iKey).remove(static_cast<entt::entity>(ioEntity));
 	};
 	desc.serialize = [iKey](const Entity& iEntity, const core::Serializer& iOut) -> void {
 		const auto* values = ScriptedComponents::get(iEntity, iKey);
 		if (values == nullptr)
 			return;
 		auto& out = iOut.getImpl()->emitter;
-		out << YAML::Key << iKey << YAML::Value << YAML::BeginMap;
+		out << core::yaml::Key << iKey << core::yaml::Value << core::yaml::BeginMap;
 		for (const auto& field: values->fields) {
-			out << YAML::Key << field.name << YAML::Value;
+			out << core::yaml::Key << field.name << core::yaml::Value;
 			component::writeScriptValue(out, field);
 		}
-		out << YAML::EndMap;
+		out << core::yaml::EndMap;
 	};
 	desc.deserialize = [iKey](Entity& ioEntity, const core::Serializer& iNode) -> void {
 		auto values = defaultsOf(iKey);
@@ -96,7 +98,7 @@ auto describeScripted(const std::string& iKey) -> ComponentDescriptor {
 				if (const auto value = node[field.name]; value)
 					field.value = component::readScriptValue(value, field.type);
 		}
-		auto& storage = storageOf(ioEntity.getScene()->registry, iKey);
+		auto& storage = storageOf(scene::RegistryAccess::get(*ioEntity.getScene()), iKey);
 		storage.remove(static_cast<entt::entity>(ioEntity));
 		storage.emplace(static_cast<entt::entity>(ioEntity), std::move(values));
 	};
@@ -105,7 +107,7 @@ auto describeScripted(const std::string& iKey) -> ComponentDescriptor {
 		if (values == nullptr)
 			return;
 		auto copy = *values;
-		auto& storage = storageOf(oDst.getScene()->registry, iKey);
+		auto& storage = storageOf(scene::RegistryAccess::get(*oDst.getScene()), iKey);
 		storage.remove(static_cast<entt::entity>(oDst));
 		storage.emplace(static_cast<entt::entity>(oDst), std::move(copy));
 	};
@@ -195,7 +197,7 @@ auto ScriptedComponents::findType(const std::string& iKey) -> const ScriptedComp
 auto ScriptedComponents::get(const Entity& iEntity, const std::string& iKey) -> component::ScriptedComponent* {
 	if (!iEntity || findType(iKey) == nullptr)
 		return nullptr;
-	auto& storage = storageOf(iEntity.getScene()->registry, iKey);
+	auto& storage = storageOf(scene::RegistryAccess::get(*iEntity.getScene()), iKey);
 	const auto handle = static_cast<entt::entity>(iEntity);
 	return storage.contains(handle) ? &storage.get(handle) : nullptr;
 }
@@ -203,7 +205,7 @@ auto ScriptedComponents::get(const Entity& iEntity, const std::string& iKey) -> 
 auto ScriptedComponents::add(const Entity& iEntity, const std::string& iKey) -> component::ScriptedComponent* {
 	if (!iEntity || findType(iKey) == nullptr)
 		return nullptr;
-	auto& storage = storageOf(iEntity.getScene()->registry, iKey);
+	auto& storage = storageOf(scene::RegistryAccess::get(*iEntity.getScene()), iKey);
 	const auto handle = static_cast<entt::entity>(iEntity);
 	if (!storage.contains(handle))
 		storage.emplace(handle, defaultsOf(iKey));

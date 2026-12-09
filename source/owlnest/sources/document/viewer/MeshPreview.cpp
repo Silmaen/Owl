@@ -7,6 +7,7 @@
  */
 
 #include "MeshPreview.h"
+#include "AppContext.h"
 
 #include <data/geometry/MeshLoader.h>
 #include <math/linAlgebra.h>
@@ -14,7 +15,7 @@
 #include <renderer/ClipSpace.h>
 #include <renderer/Renderer3D.h>
 #include <renderer/RendererMesh.h>
-#include <renderer/gpu/RenderCommand.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <algorithm>
 #include <array>
@@ -136,40 +137,40 @@ void renderMeshPreview(renderer::gpu::Framebuffer& ioTarget, renderer::MeshResou
 					   const MeshShading iShading, const MeshPreviewOptions& iOptions) {
 	const auto& size = ioTarget.getSpecification().size;
 	const float aspect = size.y() > 0 ? static_cast<float>(size.x()) / static_cast<float>(size.y()) : 1.f;
-	const bool vulkan = renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
+	const bool vulkan = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
 	const auto camera = makeMeshPreviewCamera(ioMesh.getGeometry(), iOrbit, aspect, vulkan);
 	const math::mat4 world = orbitTransform(ioMesh.getGeometry(), iOrbit);
 	const math::vec4 back = world * math::vec4{0.f, 0.f, -1.f, 0.f};
 	// The sun comes from above and behind the viewer's left shoulder, so the faces in view are lit.
 	const math::vec3 sun = math::vec3{back.x() + 0.35f, back.y() - 0.8f, back.z()}.normalized();
 	ioTarget.bind();
-	renderer::gpu::RenderCommand::setClearColor(g_background);
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor(g_background);
+	appRenderer().getDevice().clear();
 	ioTarget.clearAttachment(1, -1);
-	renderer::RendererMesh::beginScene(camera, {.sunDirection = sun, .ambient = {0.32f, 0.32f, 0.36f}});
+	appRenderer().getMesh().beginScene(camera, {.sunDirection = sun, .ambient = {0.32f, 0.32f, 0.36f}});
 	const bool textured = iShading == MeshShading::Textured;
 	const bool skinned = ioMesh.isSkinned() && iOptions.skin.size() == ioMesh.getSkeleton()->getBoneCount();
 	if (skinned || iOptions.lod > 0) {
-		const uint32_t first = skinned ? renderer::RendererMesh::pushSkin(iOptions.skin) : 0;
+		const uint32_t first = skinned ? appRenderer().getMesh().pushSkin(iOptions.skin) : 0;
 		for (size_t index = 0; index < ioMesh.getSubmeshes().size(); ++index) {
 			const renderer::MeshDrawParams params{.tint = textured ? math::vec4{1.f, 1.f, 1.f, 1.f} : g_shadedTint,
 												  .entityId = -1,
 												  .material = textured ? ioMesh.getFileMaterial(index).get() : nullptr};
 			if (skinned)
-				renderer::RendererMesh::drawSkinnedSubmesh(ioMesh, index, iOptions.lod, math::identity<float, 4>(),
+				appRenderer().getMesh().drawSkinnedSubmesh(ioMesh, index, iOptions.lod, math::identity<float, 4>(),
 														   first, params);
 			else
-				renderer::RendererMesh::drawSubmesh(ioMesh, index, iOptions.lod, math::identity<float, 4>(), params);
+				appRenderer().getMesh().drawSubmesh(ioMesh, index, iOptions.lod, math::identity<float, 4>(), params);
 		}
-		renderer::RendererMesh::endScene();
+		appRenderer().getMesh().endScene();
 		ioTarget.unbind();
 		return;
 	}
-	renderer::RendererMesh::drawMesh(ioMesh, math::identity<float, 4>(),
+	appRenderer().getMesh().drawMesh(ioMesh, math::identity<float, 4>(),
 									 textured ? ioMesh.getBaseColorTexture() : shared<renderer::gpu::Texture2D>{},
 									 {.tint = textured ? ioMesh.getBaseColorFactor() : g_shadedTint, .entityId = -1},
 									 textured && ioMesh.getBaseColorFactor().a() < 1.f);
-	renderer::RendererMesh::endScene();
+	appRenderer().getMesh().endScene();
 	ioTarget.unbind();
 }
 
@@ -191,26 +192,26 @@ auto makePreviewShape(const PreviewShape iShape) -> shared<renderer::MeshResourc
 			std::span<const uint8_t>{bytes}, ".obj", iShape == PreviewShape::Sphere ? "sphere" : "cube");
 	if (!loaded.mesh)
 		return nullptr;
-	return mkShared<renderer::MeshResource>(std::filesystem::path{}, loaded);
+	return mkShared<renderer::MeshResource>(appRenderer(), std::filesystem::path{}, loaded);
 }
 
 void renderMaterialPreview(renderer::gpu::Framebuffer& ioTarget, renderer::MeshResource& ioMesh,
 						   const MeshOrbit& iOrbit, const renderer::Material& iMaterial) {
 	const auto& size = ioTarget.getSpecification().size;
 	const float aspect = size.y() > 0 ? static_cast<float>(size.x()) / static_cast<float>(size.y()) : 1.f;
-	const bool vulkan = renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
+	const bool vulkan = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
 	const auto camera = makeMeshPreviewCamera(ioMesh.getGeometry(), iOrbit, aspect, vulkan);
 	const math::mat4 world = orbitTransform(ioMesh.getGeometry(), iOrbit);
 	const math::vec4 back = world * math::vec4{0.f, 0.f, -1.f, 0.f};
 	const math::vec3 sun = math::vec3{back.x() + 0.35f, back.y() - 0.8f, back.z()}.normalized();
 	ioTarget.bind();
-	renderer::gpu::RenderCommand::setClearColor(g_background);
-	renderer::gpu::RenderCommand::clear();
+	appRenderer().getDevice().setClearColor(g_background);
+	appRenderer().getDevice().clear();
 	ioTarget.clearAttachment(1, -1);
-	renderer::RendererMesh::beginScene(camera, {.sunDirection = sun, .ambient = {0.32f, 0.32f, 0.36f}});
-	renderer::RendererMesh::drawSubmesh(ioMesh, 0, math::identity<float, 4>(),
+	appRenderer().getMesh().beginScene(camera, {.sunDirection = sun, .ambient = {0.32f, 0.32f, 0.36f}});
+	appRenderer().getMesh().drawSubmesh(ioMesh, 0, math::identity<float, 4>(),
 										{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = -1, .material = &iMaterial});
-	renderer::RendererMesh::endScene();
+	appRenderer().getMesh().endScene();
 	ioTarget.unbind();
 }
 

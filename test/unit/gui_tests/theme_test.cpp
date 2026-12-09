@@ -7,9 +7,10 @@
  */
 
 #include "testHelper.h"
+#include <core/Log.h>
 
+#include <core/YamlEmitter.h>
 #include <gui/Theme.h>
-#include <yaml-cpp/yaml.h>
 
 #include <filesystem>
 #include <fstream>
@@ -25,14 +26,14 @@ void touchFile(const char* iPath) {
 }
 
 void badYmlFile(const char* iPath) {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
-	out << YAML::Key << "Theme" << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "File" << YAML::Value << iPath;
-	out << YAML::EndMap;
-	out << YAML::EndMap;
+	owl::core::YamlEmitter out;
+	out << owl::core::yaml::BeginMap;
+	out << owl::core::yaml::Key << "Theme" << owl::core::yaml::Value << owl::core::yaml::BeginMap;
+	out << owl::core::yaml::Key << "File" << owl::core::yaml::Value << iPath;
+	out << owl::core::yaml::EndMap;
+	out << owl::core::yaml::EndMap;
 	std::ofstream ifs(iPath, std::ios::out);
-	ifs << out.c_str();
+	ifs << out.str();
 	ifs.close();
 }
 }// namespace

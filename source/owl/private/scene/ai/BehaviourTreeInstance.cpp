@@ -206,10 +206,9 @@ auto worldPosition(const Scene& iScene, const Entity& iEntity) -> math::vec3 {
 auto findPlayer(Scene& ioScene) -> Entity {
 	if (const Entity player = ioScene.getPrimaryPlayer(); player)
 		return player;
-	if (const auto walkers = ioScene.registry.view<component::FirstPersonController>();
-		walkers.begin() != walkers.end())
+	if (const auto walkers = ioScene.view<component::FirstPersonController>(); walkers.begin() != walkers.end())
 		return Entity{*walkers.begin(), &ioScene};
-	if (const auto voxels = ioScene.registry.view<component::VoxelPlayer>(); voxels.begin() != voxels.end())
+	if (const auto voxels = ioScene.view<component::VoxelPlayer>(); voxels.begin() != voxels.end())
 		return Entity{*voxels.begin(), &ioScene};
 	return {};
 }

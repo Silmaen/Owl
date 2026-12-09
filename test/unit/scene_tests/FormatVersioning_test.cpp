@@ -13,6 +13,7 @@
 // NOLINTEND
 #endif
 
+#include "NullRenderer.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -246,11 +247,11 @@ TEST_F(FormatVersioningTest, TilesetVersioning) {
 	const auto text = readText(path);
 	EXPECT_NE(text.find("FormatVersion: 1"), std::string::npos);
 	Tileset restored;
-	ASSERT_TRUE(restored.loadFromFile(path));
+	ASSERT_TRUE(restored.loadFromFile(test::nullRenderer(), path));
 	EXPECT_EQ(restored.rows, 3u);
 	EXPECT_TRUE(restored.tiles[4].collidable);
-	EXPECT_TRUE(Tileset{}.deserializeFromString(withoutVersion(text)));
-	EXPECT_FALSE(Tileset{}.deserializeFromString(withVersion(text, "2")));
+	EXPECT_TRUE(Tileset{}.deserializeFromString(test::nullRenderer(), withoutVersion(text)));
+	EXPECT_FALSE(Tileset{}.deserializeFromString(test::nullRenderer(), withVersion(text, "2")));
 }
 
 TEST_F(FormatVersioningTest, TilemapVersioning) {
@@ -382,7 +383,7 @@ TEST_F(FormatVersioningTest, EngineSampleAssetsStillLoad) {
 				EXPECT_TRUE(SceneSerializer(mkShared<Scene>()).deserialize(entry.path())) << entry.path();
 				++scenes;
 			} else if (entry.path().extension() == Tileset::fileExtension()) {
-				EXPECT_TRUE(Tileset{}.loadFromFile(entry.path())) << entry.path();
+				EXPECT_TRUE(Tileset{}.loadFromFile(test::nullRenderer(), entry.path())) << entry.path();
 			} else if (entry.path().extension() == AnimationClip::fileExtension()) {
 				EXPECT_TRUE(AnimationClip{}.loadFromFile(entry.path())) << entry.path();
 			}

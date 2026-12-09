@@ -164,8 +164,7 @@ void updateSplineFollowers(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
 	const float seconds = iContext.timeStep.getSeconds();
-	for (const auto view = ioScene.registry.view<component::SplineFollower, component::Transform>();
-		 const auto handle: view) {
+	for (const auto view = ioScene.view<component::SplineFollower, component::Transform>(); const auto handle: view) {
 		auto& follower = view.get<component::SplineFollower>(handle);
 		if (!follower.enabled || follower.spline == core::UUID{0})
 			continue;

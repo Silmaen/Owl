@@ -8,10 +8,12 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include "renderer/gpu/Texture.h"
 #include "renderer/gpu/null/Texture.h"
 
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
 
 #include <string>
 
@@ -91,59 +93,58 @@ TEST(TextureSpecifications, MipLevelCountCoversTheFullChain) {
 // short / unknown-prefix cases and returns nullptr.
 TEST(Texture, CreateFromSerializedShortAndUnknown) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	EXPECT_EQ(Texture2D::createFromSerialized(""), nullptr);
-	EXPECT_EQ(Texture2D::createFromSerialized("ab"), nullptr);
-	EXPECT_EQ(Texture2D::createFromSerialized("xxx:foo"), nullptr);
+	const RenderDevice device{RenderAPI::Type::Null};
+	EXPECT_EQ(Texture2D::createFromSerialized(device, ""), nullptr);
+	EXPECT_EQ(Texture2D::createFromSerialized(device, "ab"), nullptr);
+	EXPECT_EQ(Texture2D::createFromSerialized(device, "xxx:foo"), nullptr);
 	owl::core::Log::invalidate();
 }
 
 TEST(Texture, CreateFromString) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	// The test checks the textures without a render API, so start from none whatever ran before.
-	RenderCommand::invalidate();
+	// The test checks the textures without a render API: a device on an unknown API.
+	const RenderDevice unknown{RenderAPI::Type{255}};
 	{
-		const auto tex = Texture2D::createFromSerialized("");
+		const auto tex = Texture2D::createFromSerialized(unknown, "");
 		EXPECT_EQ(tex, nullptr);
 	}
 	{
-		const auto tex = Texture2D::createFromSerialized("superbob");
+		const auto tex = Texture2D::createFromSerialized(unknown, "superbob");
 		EXPECT_EQ(tex, nullptr);
 	}
 	{
 		// unitilialized renderer
-		const auto tex = Texture2D::createFromSerialized("emp:");
+		const auto tex = Texture2D::createFromSerialized(unknown, "emp:");
 		EXPECT_EQ(tex, nullptr);
 	}
-	RenderCommand::create(RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
 	{
-		const auto tex = Texture2D::createFromSerialized("emp:");
+		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), "emp:");
 		EXPECT_FALSE(tex->isLoaded());
 	}
 	{
-		const auto tex = Texture2D::createFromSerialized("siz:15:156:R8:true");
+		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), "siz:15:156:R8:true");
 		EXPECT_EQ(tex->getSpecification().format, ImageFormat::R8);
 	}
 	{
-		const auto tex = Texture2D::createFromSerialized("nam:bob");
+		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), "nam:bob");
 		EXPECT_EQ(tex, nullptr);
 	}
 	{
-		const auto tex = Texture2D::createFromSerialized("pat:bob");
+		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), "pat:bob");
 		EXPECT_EQ(tex, nullptr);
 	}
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }
 
 TEST(Texture, backendIdIsTheComparedIdentity) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	RenderCommand::create(RenderAPI::Type::Null);
+	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
 	{
-		const auto first = Texture2D::create(Texture2D::Specification{.size = {2, 2}});
-		const auto second = Texture2D::create(Texture2D::Specification{.size = {4, 4}});
+		const auto first = Texture2D::create(renderer.getDevice(), Texture2D::Specification{.size = {2, 2}});
+		const auto second = Texture2D::create(renderer.getDevice(), Texture2D::Specification{.size = {4, 4}});
 		EXPECT_EQ(first->getBackendId(), first->getRendererId());
 		EXPECT_EQ(*first == *second, first->getBackendId() == second->getBackendId());
 	}
-	RenderCommand::invalidate();
 	owl::core::Log::invalidate();
 }

@@ -56,7 +56,8 @@ FontLibrary::FontLibrary() : m_defaultFontName(g_DefaultFontName) {
 	m_fonts[m_defaultFontName] = nullptr;
 }
 
-void FontLibrary::init() {
+void FontLibrary::init(const renderer::gpu::RenderDevice& iDevice) {
+	mp_device = &iDevice;
 	m_fonts.clear();
 	loadFont(m_defaultFontName);
 	m_fonts["null"] = nullptr;
@@ -75,7 +76,8 @@ void FontLibrary::loadFont(const std::string& iName) {
 		const auto& reader = app::Application::get().getPackReader();
 		for (const auto& entry: reader.listEntries(data::assets::pack::AssetType::Font)) {
 			if (std::filesystem::path(entry).stem() == iName) {
-				m_fonts.emplace(iName, mkShared<Font>(entry, iName == m_defaultFontName, loadPackedSettings(entry)));
+				m_fonts.emplace(iName, mkShared<Font>(*mp_device, entry, iName == m_defaultFontName,
+													  loadPackedSettings(entry)));
 				return;
 			}
 		}
@@ -88,7 +90,7 @@ void FontLibrary::loadFont(const std::string& iName) {
 			if (!item.is_regular_file() || item.path().extension() != ".ttf")
 				continue;
 			if (item.path().stem() == iName) {
-				m_fonts.emplace(iName, mkShared<Font>(item.path(), iName == m_defaultFontName,
+				m_fonts.emplace(iName, mkShared<Font>(*mp_device, item.path(), iName == m_defaultFontName,
 													  FontSettings::loadForFont(item.path())));
 			}
 		}

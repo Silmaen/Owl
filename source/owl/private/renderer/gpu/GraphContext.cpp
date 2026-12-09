@@ -22,8 +22,8 @@
 
 namespace owl::renderer::gpu {
 
-auto GraphContext::create(void* ioWindow) -> uniq<GraphContext> {
-	const auto api = RenderCommand::getApi();
+auto GraphContext::create(const RenderAPI::Type iApi, void* ioWindow) -> uniq<GraphContext> {
+	const auto api = iApi;
 	switch (api) {
 		case RenderAPI::Type::Null:
 			return mkUniq<null::GraphContext>(ioWindow);

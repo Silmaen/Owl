@@ -9,6 +9,8 @@
 
 #include "data/fonts/Font.h"
 
+#include "renderer/gpu/RenderDevice.h"
+
 #include "app/Application.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "platform/UserDirectory.h"
@@ -220,18 +222,20 @@ auto generateAtlas(std::vector<msdf_atlas::GlyphGeometry>& ioGlyphs, const math:
 	return result;
 }
 
-auto createTexture(AtlasBitmap& ioBitmap) -> shared<renderer::gpu::Texture2D> {
+auto createTexture(const renderer::gpu::RenderDevice& iDevice, AtlasBitmap& ioBitmap)
+		-> shared<renderer::gpu::Texture2D> {
 	const renderer::gpu::Texture::Specification spec{.size = ioBitmap.size,
 													 .format = renderer::gpu::ImageFormat::Rgb8,
 													 .generateMips = false};
-	shared<renderer::gpu::Texture2D> texture = renderer::gpu::Texture2D::create(spec);
+	shared<renderer::gpu::Texture2D> texture = renderer::gpu::Texture2D::create(iDevice, spec);
 	texture->setData(ioBitmap.pixels.data(), static_cast<uint32_t>(ioBitmap.pixels.size()));
 	return texture;
 }
 }// namespace
 
-Font::Font(std::filesystem::path iPath, const bool iIsDefault, FontSettings iSettings)
-	: m_path{std::move(iPath)}, m_settings{std::move(iSettings)}, m_default{iIsDefault} {
+Font::Font(const renderer::gpu::RenderDevice& iDevice, std::filesystem::path iPath, const bool iIsDefault,
+		   FontSettings iSettings)
+	: mp_device{&iDevice}, m_path{std::move(iPath)}, m_settings{std::move(iSettings)}, m_default{iIsDefault} {
 	OWL_SCOPE_UNTRACK
 	const auto fontBytes = data::assets::readAssetBytes(m_path);
 	if (!fontBytes || fontBytes->empty()) {
@@ -291,7 +295,7 @@ Font::Font(std::filesystem::path iPath, const bool iIsDefault, FontSettings iSet
 		else
 			writeCachedAtlas(m_atlasCacheFile, stem, key, *bitmap);
 	}
-	m_atlasTexture = createTexture(*bitmap);
+	m_atlasTexture = createTexture(*mp_device, *bitmap);
 	m_name = stem;
 	m_data->denseAdvance = m_data->fontGeometry.getKerning().empty();
 	for (size_t code = 0; code < MsdfData::denseCount; ++code) {
@@ -317,7 +321,7 @@ auto Font::getPackedAtlasPath(const std::filesystem::path& iCacheFile) -> std::f
 
 void Font::reload(const FontSettings& iSettings) {
 	const auto path = m_path;
-	*this = Font(path, m_default, iSettings);
+	*this = Font(*mp_device, path, m_default, iSettings);
 }
 
 auto Font::hasGlyph(const char32_t iCodePoint) const -> bool {

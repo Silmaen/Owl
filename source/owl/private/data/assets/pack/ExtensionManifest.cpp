@@ -11,7 +11,7 @@
 #include "data/assets/pack/ExtensionManifest.h"
 
 #include "core/FormatVersionYaml.h"
-#include "core/external/yaml.h"
+#include "core/YamlEmitter.h"
 
 #include <algorithm>
 #include <array>
@@ -34,11 +34,11 @@ constexpr core::DocumentFormat g_manifestFormat{.name = "Extension manifest", .m
 constexpr std::string_view g_rootKey{"OwlExtension"};
 constexpr size_t g_maxIdLength{64};
 
-auto parseDependency(const YAML::Node& iNode) -> std::optional<ExtensionDependency> {
+auto parseDependency(const core::YamlNode& iNode) -> std::optional<ExtensionDependency> {
 	ExtensionDependency dependency;
-	if (iNode.IsScalar()) {
+	if (iNode.isScalar()) {
 		dependency.id = iNode.as<std::string>();
-	} else if (iNode.IsMap()) {
+	} else if (iNode.isMap()) {
 		get(iNode, "id", dependency.id);
 		if (const auto version = iNode["version"]; version) {
 			const auto parsed = ExtensionVersion::parse(version.as<std::string>());
@@ -52,7 +52,7 @@ auto parseDependency(const YAML::Node& iNode) -> std::optional<ExtensionDependen
 	return dependency;
 }
 
-auto readFields(const YAML::Node& iNode, ExtensionManifest& oManifest, const std::string_view iSourceName)
+auto readFields(const core::YamlNode& iNode, ExtensionManifest& oManifest, const std::string_view iSourceName)
 		-> std::optional<ManifestError> {
 	get(iNode, "id", oManifest.id);
 	if (!isValidExtensionId(oManifest.id)) {
@@ -81,8 +81,8 @@ auto readFields(const YAML::Node& iNode, ExtensionManifest& oManifest, const std
 		}
 		oManifest.kind = *parsed;
 	}
-	if (const auto dependencies = iNode["dependencies"]; dependencies && dependencies.IsSequence()) {
-		for (const auto& item: dependencies) {
+	if (const auto dependencies = iNode["dependencies"]; dependencies && dependencies.isSequence()) {
+		for (const auto item: dependencies) {
 			const auto dependency = parseDependency(item);
 			if (!dependency) {
 				OWL_CORE_WARN("Extensions: Manifest '{}' has an invalid dependency.", iSourceName)
@@ -171,14 +171,15 @@ auto isValidExtensionId(const std::string_view iId) -> bool {
 
 auto ExtensionManifest::parse(const std::string_view iText, const std::string_view iSourceName)
 		-> expected<ExtensionManifest, ManifestError> {
-	YAML::Node root;
+	uniq<core::YamlDocument> rootDocument;
 	try {
-		root = YAML::Load(std::string{iText});
-	} catch (const YAML::Exception& exception) {
+		rootDocument = mkUniq<core::YamlDocument>(std::string{iText});
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Extensions: Cannot parse manifest '{}': {}.", iSourceName, exception.what())
 		return unexpected{ManifestError::Unreadable};
 	}
-	if (!root.IsMap()) {
+	const auto root = rootDocument->getEditableRoot();
+	if (!root.isMap()) {
 		OWL_CORE_WARN("Extensions: Manifest '{}' is not a YAML map.", iSourceName)
 		return unexpected{ManifestError::Unreadable};
 	}
@@ -187,7 +188,7 @@ auto ExtensionManifest::parse(const std::string_view iText, const std::string_vi
 		return unexpected{ManifestError::NewerVersion};
 	}
 	const auto node = root[std::string{g_rootKey}];
-	if (!node || !node.IsMap()) {
+	if (!node || !node.isMap()) {
 		OWL_CORE_WARN("Extensions: Manifest '{}' has no '{}' map.", iSourceName, g_rootKey)
 		return unexpected{ManifestError::Unreadable};
 	}
@@ -195,7 +196,7 @@ auto ExtensionManifest::parse(const std::string_view iText, const std::string_vi
 	try {
 		if (const auto error = readFields(node, manifest, iSourceName); error)
 			return unexpected{*error};
-	} catch (const YAML::Exception& exception) {
+	} catch (const core::YamlError& exception) {
 		OWL_CORE_WARN("Extensions: Cannot read manifest '{}': {}.", iSourceName, exception.what())
 		return unexpected{ManifestError::Unreadable};
 	}
@@ -203,37 +204,37 @@ auto ExtensionManifest::parse(const std::string_view iText, const std::string_vi
 }
 
 auto ExtensionManifest::serialize() const -> std::string {
-	YAML::Emitter out;
-	out << YAML::BeginMap;
+	core::YamlEmitter out;
+	out << core::yaml::BeginMap;
 	core::emitFormatVersion(out, g_manifestFormat);
-	out << YAML::Key << std::string{g_rootKey} << YAML::Value << YAML::BeginMap;
-	out << YAML::Key << "id" << YAML::Value << id;
+	out << core::yaml::Key << std::string{g_rootKey} << core::yaml::Value << core::yaml::BeginMap;
+	out << core::yaml::Key << "id" << core::yaml::Value << id;
 	if (!name.empty())
-		out << YAML::Key << "name" << YAML::Value << name;
-	out << YAML::Key << "version" << YAML::Value << version.toString();
-	out << YAML::Key << "kind" << YAML::Value << std::string{getKindName(kind)};
-	out << YAML::Key << "loadOrder" << YAML::Value << loadOrder;
+		out << core::yaml::Key << "name" << core::yaml::Value << name;
+	out << core::yaml::Key << "version" << core::yaml::Value << version.toString();
+	out << core::yaml::Key << "kind" << core::yaml::Value << std::string{getKindName(kind)};
+	out << core::yaml::Key << "loadOrder" << core::yaml::Value << loadOrder;
 	if (!author.empty())
-		out << YAML::Key << "author" << YAML::Value << author;
+		out << core::yaml::Key << "author" << core::yaml::Value << author;
 	if (!description.empty())
-		out << YAML::Key << "description" << YAML::Value << description;
+		out << core::yaml::Key << "description" << core::yaml::Value << description;
 	if (!script.empty())
-		out << YAML::Key << "script" << YAML::Value << script;
+		out << core::yaml::Key << "script" << core::yaml::Value << script;
 	if (!editorScript.empty())
-		out << YAML::Key << "editorScript" << YAML::Value << editorScript;
+		out << core::yaml::Key << "editorScript" << core::yaml::Value << editorScript;
 	if (!dependencies.empty()) {
-		out << YAML::Key << "dependencies" << YAML::Value << YAML::BeginSeq;
+		out << core::yaml::Key << "dependencies" << core::yaml::Value << core::yaml::BeginSeq;
 		for (const auto& dependency: dependencies) {
-			out << YAML::BeginMap;
-			out << YAML::Key << "id" << YAML::Value << dependency.id;
-			out << YAML::Key << "version" << YAML::Value << dependency.minVersion.toString();
-			out << YAML::EndMap;
+			out << core::yaml::BeginMap;
+			out << core::yaml::Key << "id" << core::yaml::Value << dependency.id;
+			out << core::yaml::Key << "version" << core::yaml::Value << dependency.minVersion.toString();
+			out << core::yaml::EndMap;
 		}
-		out << YAML::EndSeq;
+		out << core::yaml::EndSeq;
 	}
-	out << YAML::EndMap;
-	out << YAML::EndMap;
-	return std::string{out.c_str()} + "\n";
+	out << core::yaml::EndMap;
+	out << core::yaml::EndMap;
+	return std::string{out.str()} + "\n";
 }
 
 }// namespace owl::data::assets::pack

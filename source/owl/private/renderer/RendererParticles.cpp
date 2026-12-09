@@ -9,11 +9,13 @@
 
 #include "renderer/RendererParticles.h"
 
+#include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/gpu/ComputeShader.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/StorageBuffer.h"
 #include "renderer/gpu/UniformBuffer.h"
@@ -43,13 +45,13 @@ struct ParticleGpuState {
 	uint32_t trailLength = 0;
 };
 
-namespace {
+inline namespace detail_rendererparticles {
 
 constexpr auto g_rendererKey = "particles";
 constexpr uint32_t g_sortSize = g_maxSortedParticles;
 constexpr uint32_t g_groupSize = 64;
 
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
@@ -81,6 +83,10 @@ struct SortItem {
 };
 
 struct InternalData {
+	// The renderer owning this state, its engine renderer and its device.
+	RendererParticles* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	shared<gpu::UniformBuffer> uniforms;
 	std::array<shared<gpu::DrawData>, 2> particleDraws;
 	std::array<shared<gpu::DrawData>, 2> trailDraws;
@@ -96,30 +102,29 @@ struct InternalData {
 	bool sceneOpen = false;
 };
 
-shared<InternalData> g_data;
 
-auto columnsOf(const math::mat4& iMatrix) -> std::array<math::vec4, 4> {
+static auto columnsOf(const math::mat4& iMatrix) -> std::array<math::vec4, 4> {
 	std::array<math::vec4, 4> columns{};
 	for (size_t col = 0; col < 4; ++col)
 		columns[col] = math::vec4{iMatrix(0, col), iMatrix(1, col), iMatrix(2, col), iMatrix(3, col)};
 	return columns;
 }
 
-auto drawIndexOf(const ParticleBlend iBlend) -> size_t { return iBlend == ParticleBlend::Alpha ? 1 : 0; }
+static auto drawIndexOf(const ParticleBlend iBlend) -> size_t { return iBlend == ParticleBlend::Alpha ? 1 : 0; }
 
-auto stateOf(const ParticleBlend iBlend) -> gpu::PipelineState {
+static auto stateOf(const ParticleBlend iBlend) -> gpu::PipelineState {
 	return {.blendMode = iBlend == ParticleBlend::Alpha ? gpu::BlendMode::Alpha : gpu::BlendMode::Additive,
 			.depthTest = true,
 			.depthWrite = false};
 }
 
-void fillTables(DrawUbo& ioUbo, const ParticleTables& iTables) {
+static void fillTables(DrawUbo& ioUbo, const ParticleTables& iTables) {
 	ioUbo.colors = iTables.color;
 	for (uint32_t index = 0; index < g_particleTableSize; ++index)
 		ioUbo.sizes[index / 4][index % 4] = iTables.size[index];
 }
 
-auto ensureGpuState(ParticleSystem& ioSystem) -> ParticleGpuState* {
+static auto ensureGpuState(InternalData& ioData, ParticleSystem& ioSystem) -> ParticleGpuState* {
 	const uint32_t capacity = ioSystem.getCapacity();
 	const uint32_t trail = ioSystem.getTrailLength();
 	if (capacity == 0)
@@ -129,13 +134,17 @@ auto ensureGpuState(ParticleSystem& ioSystem) -> ParticleGpuState* {
 	auto state = mkShared<ParticleGpuState>();
 	state->capacity = capacity;
 	state->trailLength = trail;
-	state->particles =
-			gpu::StorageBuffer::create(capacity * static_cast<uint32_t>(sizeof(GpuParticle)), 1, g_rendererKey);
+	state->particles = gpu::StorageBuffer::create(*ioData.device, capacity * static_cast<uint32_t>(sizeof(GpuParticle)),
+												  1, g_rendererKey);
 	state->trails = gpu::StorageBuffer::create(
-			std::max(capacity * trail, 1u) * static_cast<uint32_t>(sizeof(math::vec4)), 2, g_rendererKey);
-	state->order = gpu::StorageBuffer::create(g_sortSize * static_cast<uint32_t>(sizeof(SortItem)), 2, g_rendererKey);
-	state->step = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(ParticleStepParams)), 0, g_rendererKey);
-	state->sortParams = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(SortParams)), 0, g_rendererKey);
+			*ioData.device, std::max(capacity * trail, 1u) * static_cast<uint32_t>(sizeof(math::vec4)), 2,
+			g_rendererKey);
+	state->order = gpu::StorageBuffer::create(*ioData.device, g_sortSize * static_cast<uint32_t>(sizeof(SortItem)), 2,
+											  g_rendererKey);
+	state->step = gpu::StorageBuffer::create(*ioData.device, static_cast<uint32_t>(sizeof(ParticleStepParams)), 0,
+											 g_rendererKey);
+	state->sortParams =
+			gpu::StorageBuffer::create(*ioData.device, static_cast<uint32_t>(sizeof(SortParams)), 0, g_rendererKey);
 	if (!state->particles || !state->trails || !state->order || !state->step || !state->sortParams) {
 		OWL_CORE_ERROR("RendererParticles: Failed to create the buffers of a system of {} particles.", capacity)
 		return nullptr;
@@ -144,24 +153,33 @@ auto ensureGpuState(ParticleSystem& ioSystem) -> ParticleGpuState* {
 	return state.get();
 }
 
-auto makeDraw(const char* iShader, const std::vector<int32_t>& iVertices, std::vector<uint32_t> iIndices,
-			  const ParticleBlend iBlend) -> shared<gpu::DrawData> {
-	auto draw = gpu::DrawData::create();
+static auto makeDraw(InternalData& ioData, const char* iShader, const std::vector<int32_t>& iVertices,
+					 std::vector<uint32_t> iIndices, const ParticleBlend iBlend) -> shared<gpu::DrawData> {
+	auto draw = gpu::DrawData::create(*ioData.device);
 	draw->init({{"i_Index", gpu::ShaderDataType::Int}}, g_rendererKey, iIndices, iShader, stateOf(iBlend));
 	draw->setVertexData(iVertices.data(), static_cast<uint32_t>(iVertices.size() * sizeof(int32_t)));
 	return draw;
 }
 
-}// namespace
+}// namespace detail_rendererparticles
+
+struct RendererParticles::Data : InternalData {};
+
+RendererParticles::RendererParticles(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+RendererParticles::~RendererParticles() = default;
 
 void RendererParticles::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (g_data)
+	if (mp_data)
 		shutdown();
-	if (gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::Null)
+	if (m_renderer.getDevice().getApi() == gpu::RenderAPI::Type::Null)
 		return;
-	g_data = mkShared<InternalData>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 	const std::array<gpu::BindingDecl, 5> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
@@ -184,9 +202,10 @@ void RendererParticles::init() {
 							 .count = 1,
 							 .stages = gpu::ShaderStage::Vertex},
 	};
-	gpu::RendererDescriptors::declare(g_rendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_data->uniforms = gpu::UniformBuffer::create(static_cast<uint32_t>(sizeof(DrawUbo)), 0, g_rendererKey);
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	mp_data->uniforms = gpu::UniformBuffer::create(m_renderer.getDevice(), static_cast<uint32_t>(sizeof(DrawUbo)), 0,
+												   g_rendererKey);
 	const std::vector<int32_t> corners{0, 1, 2, 3};
 	std::vector<int32_t> ribbon(size_t{2} * (g_maxTrailPoints + 1));
 	for (size_t index = 0; index < ribbon.size(); ++index) ribbon[index] = static_cast<int32_t>(index);
@@ -197,57 +216,60 @@ void RendererParticles::init() {
 		for (const uint32_t offset: {0u, 1u, 2u, 2u, 1u, 3u}) ribbonIndices.push_back(first + offset);
 	}
 	for (const auto blend: {ParticleBlend::Additive, ParticleBlend::Alpha}) {
-		g_data->particleDraws[drawIndexOf(blend)] = makeDraw("particle", corners, {0, 1, 2, 2, 3, 0}, blend);
-		g_data->trailDraws[drawIndexOf(blend)] = makeDraw("particle_trail", ribbon, ribbonIndices, blend);
+		mp_data->particleDraws[drawIndexOf(blend)] = makeDraw(*mp_data, "particle", corners, {0, 1, 2, 2, 3, 0}, blend);
+		mp_data->trailDraws[drawIndexOf(blend)] = makeDraw(*mp_data, "particle_trail", ribbon, ribbonIndices, blend);
 	}
-	g_data->dummyParticles = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(GpuParticle)), 2, g_rendererKey);
-	g_data->dummyOrder = gpu::StorageBuffer::create(static_cast<uint32_t>(sizeof(SortItem)), 3, g_rendererKey);
-	g_data->entityTrail =
-			gpu::StorageBuffer::create(g_maxTrailPoints * static_cast<uint32_t>(sizeof(math::vec4)), 4, g_rendererKey);
-	g_data->white =
-			gpu::Texture2D::create(gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
+	mp_data->dummyParticles = gpu::StorageBuffer::create(m_renderer.getDevice(),
+														 static_cast<uint32_t>(sizeof(GpuParticle)), 2, g_rendererKey);
+	mp_data->dummyOrder = gpu::StorageBuffer::create(m_renderer.getDevice(), static_cast<uint32_t>(sizeof(SortItem)), 3,
+													 g_rendererKey);
+	mp_data->entityTrail = gpu::StorageBuffer::create(
+			m_renderer.getDevice(), g_maxTrailPoints * static_cast<uint32_t>(sizeof(math::vec4)), 4, g_rendererKey);
+	mp_data->white = gpu::Texture2D::create(
+			m_renderer.getDevice(), gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
 	uint32_t whiteData = 0xffffffff;
-	g_data->white->setData(&whiteData, sizeof(uint32_t));
-	g_data->simulate = gpu::ComputeShader::create("particle_simulate", g_rendererKey);
-	g_data->sortKeys = gpu::ComputeShader::create("particle_sort_keys", g_rendererKey);
-	g_data->sort = gpu::ComputeShader::create("bitonic_sort", "bitonic_sort");
-	if (!g_data->simulate || !g_data->sortKeys || !g_data->sort)
+	mp_data->white->setData(&whiteData, sizeof(uint32_t));
+	mp_data->simulate = gpu::ComputeShader::create(m_renderer.getDevice(), "particle_simulate", g_rendererKey);
+	mp_data->sortKeys = gpu::ComputeShader::create(m_renderer.getDevice(), "particle_sort_keys", g_rendererKey);
+	mp_data->sort = gpu::ComputeShader::create(m_renderer.getDevice(), "bitonic_sort", "bitonic_sort");
+	if (!mp_data->simulate || !mp_data->sortKeys || !mp_data->sort)
 		OWL_CORE_WARN("RendererParticles: Failed to create the compute shaders, the particles are not simulated.")
 }
 
 void RendererParticles::shutdown() {
-	if (!g_data)
+	if (!mp_data)
 		return;
-	g_data.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
-auto RendererParticles::isReady() -> bool { return g_data != nullptr; }
+auto RendererParticles::isReady() -> bool { return mp_data != nullptr; }
 
 auto RendererParticles::createSystem() -> shared<ParticleSystem> {
-	return mkShared<ParticleSystem>(g_data && g_data->simulate ? ParticleSystem::Path::Gpu : ParticleSystem::Path::Cpu);
+	return mkShared<ParticleSystem>(mp_data && mp_data->simulate ? ParticleSystem::Path::Gpu
+																 : ParticleSystem::Path::Cpu);
 }
 
 void RendererParticles::prepare(ParticleSystem& ioSystem, const ParticleEmitterSettings& iSettings,
 								const Camera& iCamera) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data || !g_data->simulate || ioSystem.getPath() != ParticleSystem::Path::Gpu)
+	if (!mp_data || !mp_data->simulate || ioSystem.getPath() != ParticleSystem::Path::Gpu)
 		return;
-	auto* const state = ensureGpuState(ioSystem);
+	auto* const state = ensureGpuState(*mp_data, ioSystem);
 	if (state == nullptr)
 		return;
 	if (ioSystem.hasPendingStep()) {
 		const auto& step = ioSystem.takeStep();
 		state->step->setData(&step, static_cast<uint32_t>(sizeof(ParticleStepParams)), 0);
-		g_data->simulate->bindStorageBuffer(0, state->step);
-		g_data->simulate->bindStorageBuffer(1, state->particles);
-		g_data->simulate->bindStorageBuffer(2, state->trails);
-		g_data->simulate->dispatch((state->capacity + g_groupSize - 1) / g_groupSize, 1, 1);
-		gpu::RenderCommand::storageBufferMemoryBarrier();
-		++g_data->stats.steps;
+		mp_data->simulate->bindStorageBuffer(0, state->step);
+		mp_data->simulate->bindStorageBuffer(1, state->particles);
+		mp_data->simulate->bindStorageBuffer(2, state->trails);
+		mp_data->simulate->dispatch((state->capacity + g_groupSize - 1) / g_groupSize, 1, 1);
+		m_renderer.getDevice().storageBufferMemoryBarrier();
+		++mp_data->stats.steps;
 	}
-	if (ioSystem.isIdle() || iSettings.blend != ParticleBlend::Alpha || !g_data->sortKeys || !g_data->sort)
+	if (ioSystem.isIdle() || iSettings.blend != ParticleBlend::Alpha || !mp_data->sortKeys || !mp_data->sort)
 		return;
 	const math::mat4 toWorld = inverse(iCamera.getView());
 	SortParams params{.eye = math::vec4{toWorld(0, 3), toWorld(1, 3), toWorld(2, 3), 1.f},
@@ -255,20 +277,20 @@ void RendererParticles::prepare(ParticleSystem& ioSystem, const ParticleEmitterS
 					  .emitter = columnsOf(ioSystem.getEmitterMatrix()),
 					  .config = {state->capacity, iSettings.space == ParticleSpace::Local ? 1u : 0u, 0, 0}};
 	state->sortParams->setData(&params, static_cast<uint32_t>(sizeof(SortParams)), 0);
-	g_data->sortKeys->bindStorageBuffer(0, state->sortParams);
-	g_data->sortKeys->bindStorageBuffer(1, state->particles);
-	g_data->sortKeys->bindStorageBuffer(2, state->order);
-	g_data->sortKeys->dispatch(g_sortSize / g_groupSize, 1, 1);
-	gpu::RenderCommand::storageBufferMemoryBarrier();
-	g_data->sort->bindStorageBuffer(0, state->order);
-	g_data->sort->dispatch(1, 1, 1);
-	gpu::RenderCommand::storageBufferMemoryBarrier();
+	mp_data->sortKeys->bindStorageBuffer(0, state->sortParams);
+	mp_data->sortKeys->bindStorageBuffer(1, state->particles);
+	mp_data->sortKeys->bindStorageBuffer(2, state->order);
+	mp_data->sortKeys->dispatch(g_sortSize / g_groupSize, 1, 1);
+	m_renderer.getDevice().storageBufferMemoryBarrier();
+	mp_data->sort->bindStorageBuffer(0, state->order);
+	mp_data->sort->dispatch(1, 1, 1);
+	m_renderer.getDevice().storageBufferMemoryBarrier();
 }
 
 void RendererParticles::beginScene(const Camera& iCamera) {
-	if (!g_data)
+	if (!mp_data)
 		return;
-	auto& ubo = g_data->ubo;
+	auto& ubo = mp_data->ubo;
 	const math::mat4 toWorld = inverse(iCamera.getView());
 	const bool perspective = std::abs(iCamera.getProjection()(3, 2)) > 1e-6f;
 	ubo.viewProjection = iCamera.getViewProjection();
@@ -277,87 +299,88 @@ void RendererParticles::beginScene(const Camera& iCamera) {
 	ubo.up = math::vec4{toWorld(0, 1), toWorld(1, 1), toWorld(2, 1), 0.f};
 	ubo.eye = math::vec4{toWorld(0, 3), toWorld(1, 3), toWorld(2, 3), perspective ? 1.f : 0.f};
 	ubo.forward = math::vec4{-toWorld(0, 2), -toWorld(1, 2), -toWorld(2, 2), 0.f};
-	g_data->sceneOpen = true;
+	mp_data->sceneOpen = true;
 }
 
-namespace {
+inline namespace detail_rendererparticles {
 
-void submit(const shared<gpu::DrawData>& iDraw, const uint32_t iIndexCount, const uint32_t iInstances,
-			const shared<gpu::StorageBuffer>& iParticles, const shared<gpu::StorageBuffer>& iOrder,
-			const shared<gpu::StorageBuffer>& iTrails, const shared<gpu::Texture2D>& iTexture) {
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	g_data->uniforms->setData(&g_data->ubo, static_cast<uint32_t>(sizeof(DrawUbo)), 0);
-	g_data->uniforms->bind();
+static void submit(InternalData& ioData, const shared<gpu::DrawData>& iDraw, const uint32_t iIndexCount,
+				   const uint32_t iInstances, const shared<gpu::StorageBuffer>& iParticles,
+				   const shared<gpu::StorageBuffer>& iOrder, const shared<gpu::StorageBuffer>& iTrails,
+				   const shared<gpu::Texture2D>& iTexture) {
+	const gpu::RendererDescriptors::ScopedActive scoped{(*ioData.device), blockId()};
+	ioData.uniforms->setData(&ioData.ubo, static_cast<uint32_t>(sizeof(DrawUbo)), 0);
+	ioData.uniforms->bind();
 	iParticles->bind(2u);
 	iOrder->bind(3u);
 	iTrails->bind(4u);
-	gpu::RenderCommand::beginBatch();
+	gpu::beginRenderPass((*ioData.device));
 	const std::array textures{iTexture};
-	gpu::RenderCommand::bindTextures(textures);
-	gpu::RenderCommand::drawDataInstanced(iDraw, iIndexCount, iInstances);
-	gpu::RenderCommand::endBatch();
+	(*ioData.device).bindTextures(textures);
+	(*ioData.device).drawDataInstanced(iDraw, iIndexCount, iInstances);
 }
 
-}// namespace
+}// namespace detail_rendererparticles
 
 void RendererParticles::drawSystem(const ParticleSystem& iSystem, const ParticleEmitterSettings& iSettings,
 								   const int32_t iEntityId) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data || !g_data->sceneOpen || iSystem.isIdle())
+	if (!mp_data || !mp_data->sceneOpen || iSystem.isIdle())
 		return;
 	const auto& state = iSystem.getGpuState();
 	if (!state || state->capacity == 0)
 		return;
-	auto& ubo = g_data->ubo;
+	auto& ubo = mp_data->ubo;
 	fillTables(ubo, ParticleTables::bake(iSettings));
 	const bool sorted = iSettings.blend == ParticleBlend::Alpha;
 	const bool local = iSettings.space == ParticleSpace::Local;
-	ubo.up.w() = std::max(iSettings.emissive, 0.f) * Renderer3D::getExposure();
+	ubo.up.w() = std::max(iSettings.emissive, 0.f) * m_renderer.get3D().getExposure();
 	ubo.emitter = columnsOf(iSystem.getEmitterMatrix());
 	ubo.config = {state->capacity, sorted ? 1u : 0u, iSettings.texture ? 1u : 0u, local ? 1u : 0u};
 	ubo.trail = {state->trailLength, 0, 0, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.trailWidth, 0.f), 0.f, 0.f, 0.f};
-	const auto& texture = iSettings.texture ? iSettings.texture : g_data->white;
-	const auto& order = sorted ? state->order : g_data->dummyOrder;
+	const auto& texture = iSettings.texture ? iSettings.texture : mp_data->white;
+	const auto& order = sorted ? state->order : mp_data->dummyOrder;
 	const size_t blend = drawIndexOf(iSettings.blend);
 	if (state->trailLength > 0)
-		submit(g_data->trailDraws[blend], state->trailLength * 6, state->capacity, state->particles, order,
+		submit(*mp_data, mp_data->trailDraws[blend], state->trailLength * 6, state->capacity, state->particles, order,
 			   state->trails, texture);
-	submit(g_data->particleDraws[blend], 6, state->capacity, state->particles, order, state->trails, texture);
-	++g_data->stats.systems;
-	g_data->stats.particles += state->capacity;
+	submit(*mp_data, mp_data->particleDraws[blend], 6, state->capacity, state->particles, order, state->trails,
+		   texture);
+	++mp_data->stats.systems;
+	mp_data->stats.particles += state->capacity;
 }
 
 void RendererParticles::drawTrail(const std::span<const math::vec4> iPoints, const TrailDrawSettings& iSettings,
 								  const int32_t iEntityId) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!g_data || !g_data->sceneOpen || iPoints.size() < 2 || iSettings.tables == nullptr)
+	if (!mp_data || !mp_data->sceneOpen || iPoints.size() < 2 || iSettings.tables == nullptr)
 		return;
 	const auto count = static_cast<uint32_t>(std::min<size_t>(iPoints.size(), g_maxTrailPoints));
-	auto& ubo = g_data->ubo;
+	auto& ubo = mp_data->ubo;
 	fillTables(ubo, *iSettings.tables);
-	ubo.up.w() = std::max(iSettings.emissive, 0.f) * Renderer3D::getExposure();
+	ubo.up.w() = std::max(iSettings.emissive, 0.f) * m_renderer.get3D().getExposure();
 	ubo.config = {0, 0, 0, 0};
 	ubo.trail = {0, 1, count, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.width, 0.f), 0.f, 0.f, 0.f};
-	g_data->entityTrail->setData(iPoints.data(), count * static_cast<uint32_t>(sizeof(math::vec4)), 0);
-	submit(g_data->trailDraws[drawIndexOf(iSettings.blend)], (count - 1) * 6, 1, g_data->dummyParticles,
-		   g_data->dummyOrder, g_data->entityTrail, g_data->white);
-	++g_data->stats.trails;
+	mp_data->entityTrail->setData(iPoints.data(), count * static_cast<uint32_t>(sizeof(math::vec4)), 0);
+	submit(*mp_data, mp_data->trailDraws[drawIndexOf(iSettings.blend)], (count - 1) * 6, 1, mp_data->dummyParticles,
+		   mp_data->dummyOrder, mp_data->entityTrail, mp_data->white);
+	++mp_data->stats.trails;
 }
 
 void RendererParticles::endScene() {
-	if (g_data)
-		g_data->sceneOpen = false;
+	if (mp_data)
+		mp_data->sceneOpen = false;
 }
 
-auto RendererParticles::getStats() -> Stats { return g_data ? g_data->stats : Stats{}; }
+auto RendererParticles::getStats() -> Stats { return mp_data ? mp_data->stats : Stats{}; }
 
 void RendererParticles::resetStats() {
-	if (g_data)
-		g_data->stats = {};
+	if (mp_data)
+		mp_data->stats = {};
 }
 
 }// namespace owl::renderer

@@ -22,17 +22,17 @@ namespace owl::scene::component {
 
 namespace {
 
-void emitSettings(YAML::Emitter& ioOut, const nav::NavMeshSettings& iSettings) {
-	ioOut << YAML::Key << "settings" << YAML::Value << YAML::BeginMap;
-	ioOut << YAML::Key << "cellSize" << YAML::Value << iSettings.cellSize;
-	ioOut << YAML::Key << "cellHeight" << YAML::Value << iSettings.cellHeight;
-	ioOut << YAML::Key << "agentHeight" << YAML::Value << iSettings.agentHeight;
-	ioOut << YAML::Key << "agentRadius" << YAML::Value << iSettings.agentRadius;
-	ioOut << YAML::Key << "maxClimb" << YAML::Value << iSettings.maxClimb;
-	ioOut << YAML::Key << "maxSlope" << YAML::Value << iSettings.maxSlope;
-	ioOut << YAML::Key << "minRegionArea" << YAML::Value << iSettings.minRegionArea;
-	ioOut << YAML::Key << "maxEdgeError" << YAML::Value << iSettings.maxEdgeError;
-	ioOut << YAML::EndMap;
+void emitSettings(core::YamlEmitter& ioOut, const nav::NavMeshSettings& iSettings) {
+	ioOut << core::yaml::Key << "settings" << core::yaml::Value << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "cellSize" << core::yaml::Value << iSettings.cellSize;
+	ioOut << core::yaml::Key << "cellHeight" << core::yaml::Value << iSettings.cellHeight;
+	ioOut << core::yaml::Key << "agentHeight" << core::yaml::Value << iSettings.agentHeight;
+	ioOut << core::yaml::Key << "agentRadius" << core::yaml::Value << iSettings.agentRadius;
+	ioOut << core::yaml::Key << "maxClimb" << core::yaml::Value << iSettings.maxClimb;
+	ioOut << core::yaml::Key << "maxSlope" << core::yaml::Value << iSettings.maxSlope;
+	ioOut << core::yaml::Key << "minRegionArea" << core::yaml::Value << iSettings.minRegionArea;
+	ioOut << core::yaml::Key << "maxEdgeError" << core::yaml::Value << iSettings.maxEdgeError;
+	ioOut << core::yaml::EndMap;
 }
 
 auto readSettings(const core::YamlNode& iNode) -> nav::NavMeshSettings {
@@ -54,19 +54,19 @@ auto readSettings(const core::YamlNode& iNode) -> nav::NavMeshSettings {
 
 void NavMeshVolume::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// NavMeshVolume
-	out << YAML::Key << "size" << YAML::Value << size;
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// NavMeshVolume
+	out << core::yaml::Key << "size" << core::yaml::Value << size;
 	emitSettings(out, settings);
-	out << YAML::Key << "sources" << YAML::Value << std::string(magic_enum::enum_name(sources));
+	out << core::yaml::Key << "sources" << core::yaml::Value << std::string(magic_enum::enum_name(sources));
 	// Flat lists keep a baked mesh of thousands of triangles on a few lines.
-	out << YAML::Key << "vertices" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+	out << core::yaml::Key << "vertices" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const auto& vertex: vertices) out << vertex.x() << vertex.y() << vertex.z();
-	out << YAML::EndSeq;
-	out << YAML::Key << "indices" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+	out << core::yaml::EndSeq;
+	out << core::yaml::Key << "indices" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 	for (const auto index: indices) out << index;
-	out << YAML::EndSeq;
-	out << YAML::EndMap;// NavMeshVolume
+	out << core::yaml::EndSeq;
+	out << core::yaml::EndMap;// NavMeshVolume
 }
 
 void NavMeshVolume::deserialize(const core::Serializer& iNode) {
@@ -114,17 +114,17 @@ void NavMeshVolume::setLinks(const std::vector<nav::NavMeshLink>& iLinks) const 
 
 void NavAgent::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// NavAgent
-	out << YAML::Key << "volume" << YAML::Value << static_cast<uint64_t>(volume);
-	out << YAML::Key << "speed" << YAML::Value << speed;
-	out << YAML::Key << "acceleration" << YAML::Value << acceleration;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "stoppingDistance" << YAML::Value << stoppingDistance;
-	out << YAML::Key << "avoidance" << YAML::Value << avoidance;
-	out << YAML::Key << "turn" << YAML::Value << turn;
-	out << YAML::Key << "speedParameter" << YAML::Value << speedParameter;
-	out << YAML::EndMap;// NavAgent
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// NavAgent
+	out << core::yaml::Key << "volume" << core::yaml::Value << static_cast<uint64_t>(volume);
+	out << core::yaml::Key << "speed" << core::yaml::Value << speed;
+	out << core::yaml::Key << "acceleration" << core::yaml::Value << acceleration;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "stoppingDistance" << core::yaml::Value << stoppingDistance;
+	out << core::yaml::Key << "avoidance" << core::yaml::Value << avoidance;
+	out << core::yaml::Key << "turn" << core::yaml::Value << turn;
+	out << core::yaml::Key << "speedParameter" << core::yaml::Value << speedParameter;
+	out << core::yaml::EndMap;// NavAgent
 }
 
 void NavAgent::deserialize(const core::Serializer& iNode) {
@@ -145,11 +145,11 @@ void NavAgent::deserialize(const core::Serializer& iNode) {
 
 void NavObstacle::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// NavObstacle
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "height" << YAML::Value << height;
-	out << YAML::EndMap;// NavObstacle
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// NavObstacle
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "height" << core::yaml::Value << height;
+	out << core::yaml::EndMap;// NavObstacle
 }
 
 void NavObstacle::deserialize(const core::Serializer& iNode) {
@@ -162,12 +162,12 @@ void NavObstacle::deserialize(const core::Serializer& iNode) {
 
 void NavLink::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// NavLink
-	out << YAML::Key << "end" << YAML::Value << end;
-	out << YAML::Key << "bidirectional" << YAML::Value << bidirectional;
-	out << YAML::Key << "costScale" << YAML::Value << costScale;
-	out << YAML::EndMap;// NavLink
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// NavLink
+	out << core::yaml::Key << "end" << core::yaml::Value << end;
+	out << core::yaml::Key << "bidirectional" << core::yaml::Value << bidirectional;
+	out << core::yaml::Key << "costScale" << core::yaml::Value << costScale;
+	out << core::yaml::EndMap;// NavLink
 }
 
 void NavLink::deserialize(const core::Serializer& iNode) {

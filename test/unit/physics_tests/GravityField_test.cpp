@@ -251,13 +251,13 @@ TEST_F(GravityFieldTest, TheSettingsAndTheComponentRoundTrip) {
 			SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>(text.begin(), text.end())).has_value());
 	EXPECT_FLOAT_EQ(loaded->getPhysicsSettings().gravity.z(), -3.f);
 	EXPECT_FLOAT_EQ(loaded->getPhysicsSettings().railsTimeScale, 12.f);
-	const auto sources = loaded->registry.view<component::GravitySource>();
+	const auto sources = loaded->view<component::GravitySource>();
 	ASSERT_EQ(sources.size(), 1u);
 	const auto& field = sources.get<component::GravitySource>(sources.front());
 	EXPECT_EQ(field.type, component::GravitySource::Type::Uniform);
 	EXPECT_FLOAT_EQ(field.range, 7.f);
 	EXPECT_FLOAT_EQ(field.direction.x(), 1.f);
-	const auto bodies = loaded->registry.view<component::PhysicBody>();
+	const auto bodies = loaded->view<component::PhysicBody>();
 	ASSERT_EQ(bodies.size(), 1u);
 	EXPECT_FLOAT_EQ(bodies.get<component::PhysicBody>(bodies.front()).body.gravityScale, 0.5f);
 	EXPECT_FALSE(bodies.get<component::PhysicBody>(bodies.front()).body.gravityFields);

@@ -13,10 +13,10 @@
 namespace owl::scene::component {
 
 void RendererTag::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// RendererTag
-	iOut.getImpl()->emitter << YAML::Key << "Name" << YAML::Value << rendererName;
-	iOut.getImpl()->emitter << YAML::EndMap;// RendererTag
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// RendererTag
+	iOut.getImpl()->emitter << core::yaml::Key << "Name" << core::yaml::Value << rendererName;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// RendererTag
 }
 
 void RendererTag::deserialize(const core::Serializer& iNode) {

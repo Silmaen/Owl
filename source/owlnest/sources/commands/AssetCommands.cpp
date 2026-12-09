@@ -8,7 +8,9 @@
 
 #include "AssetCommands.h"
 
+#include "AppContext.h"
 #include "CommandRegistry.h"
+#include "core/Log.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
@@ -264,7 +266,7 @@ void SetImportSettingsCommand::apply(const std::vector<AssetMeta>& iMetas) {
 	if (!app::Application::instanced())
 		return;
 	auto& registry = getRegistry();
-	auto& library = renderer::Renderer::getTextureLibrary();
+	auto& library = appRenderer().getTextureLibrary();
 	for (const auto& meta: iMetas) {
 		if (!registry.setMeta(meta))
 			continue;

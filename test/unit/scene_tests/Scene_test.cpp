@@ -9,6 +9,7 @@
 #include "input/null/Input.h"
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <input/Input.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -147,11 +148,12 @@ void createMinGameScene(Scene& ioScene) {
 TEST(Scene, RenderGame_loose) {
 	OWL_REQUIRE_MODULE(PHYSICS);
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::app::EngineContext context;
 	Scene sc;
+	sc.setEngineContext(&context);
 	createMinGameScene(sc);
 	// One 0.5 s physics step per frame, as the scenario was tuned for, and no interpolation lag.
-	sc.getSimulationClock().setSettings({.tickRate = 2.f});
+	context.setSimulationSettings({.tickRate = 2.f});
 	sc.getPhysicsSettings().interpolate = false;
 	owl::core::Timestep ts;
 	ts.forceUpdate(std::chrono::milliseconds(500));
@@ -160,8 +162,8 @@ TEST(Scene, RenderGame_loose) {
 	sc.onStartRuntime();
 	sc.onUpdateRuntime(ts);
 	EXPECT_EQ(sc.status, Scene::Status::Playing);
-	owl::input::Input::injectKey(owl::input::key::A);
-	owl::input::Input::injectKey(owl::input::key::Space);
+	context.getInput().injectKey(owl::input::key::A);
+	context.getInput().injectKey(owl::input::key::Space);
 
 	ts.forceUpdate(std::chrono::milliseconds(500));
 	sc.onUpdateRuntime(ts);
@@ -173,10 +175,10 @@ TEST(Scene, RenderGame_loose) {
 	ts.forceUpdate(std::chrono::milliseconds(500));
 	sc.onUpdateRuntime(ts);
 
-	EXPECT_EQ(sc.status, Scene::Status::Death);
+	EXPECT_EQ(sc.status, Scene::Status::Ended);
+	ASSERT_TRUE(sc.getPlayOutcome().has_value());
+	EXPECT_EQ(sc.getPlayOutcome()->name, "death");
 	sc.onEndRuntime();
-
-	owl::input::Input::invalidate();
 	owl::core::Log::invalidate();
 }
 
@@ -184,11 +186,12 @@ TEST(Scene, RenderGame_loose) {
 TEST(Scene, RenderGame_win) {
 	OWL_REQUIRE_MODULE(PHYSICS);
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::app::EngineContext context;
 	Scene sc;
+	sc.setEngineContext(&context);
 	createMinGameScene(sc);
 	// One 0.5 s physics step per frame, as the scenario was tuned for, and no interpolation lag.
-	sc.getSimulationClock().setSettings({.tickRate = 2.f});
+	context.setSimulationSettings({.tickRate = 2.f});
 	sc.getPhysicsSettings().interpolate = false;
 	owl::core::Timestep ts;
 	ts.forceUpdate(std::chrono::milliseconds(500));
@@ -197,7 +200,7 @@ TEST(Scene, RenderGame_win) {
 	sc.onStartRuntime();
 	sc.onUpdateRuntime(ts);
 	EXPECT_EQ(sc.status, Scene::Status::Playing);
-	owl::input::Input::injectKey(owl::input::key::D);
+	context.getInput().injectKey(owl::input::key::D);
 
 	ts.forceUpdate(std::chrono::milliseconds(500));
 	sc.onUpdateRuntime(ts);
@@ -209,10 +212,10 @@ TEST(Scene, RenderGame_win) {
 	ts.forceUpdate(std::chrono::milliseconds(500));
 	sc.onUpdateRuntime(ts);
 
-	EXPECT_EQ(sc.status, Scene::Status::Victory);
+	EXPECT_EQ(sc.status, Scene::Status::Ended);
+	ASSERT_TRUE(sc.getPlayOutcome().has_value());
+	EXPECT_EQ(sc.getPlayOutcome()->name, "victory");
 	sc.onEndRuntime();
-
-	owl::input::Input::invalidate();
 	owl::core::Log::invalidate();
 }
 
@@ -220,8 +223,9 @@ TEST(Scene, RenderGame_win) {
 // `Visibility.gameVisible` is false (or whose ancestor is hidden) is treated as gameplay-disabled.
 TEST(Scene, InvisibleTriggerDoesNotFire) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	owl::input::Input::init(owl::window::Type::Null);
+	owl::app::EngineContext context;
 	Scene sc;
+	sc.setEngineContext(&context);
 	createMinGameScene(sc);
 	// Hide the win zone — the player normally moves into it and triggers Victory.
 	for (const auto ent: sc.getAllEntities()) {
@@ -232,7 +236,7 @@ TEST(Scene, InvisibleTriggerDoesNotFire) {
 	ts.forceUpdate(std::chrono::milliseconds(500));
 	sc.onStartRuntime();
 	sc.onUpdateRuntime(ts);
-	owl::input::Input::injectKey(owl::input::key::D);
+	context.getInput().injectKey(owl::input::key::D);
 	for (int i = 0; i < 4; ++i) {
 		ts.forceUpdate(std::chrono::milliseconds(500));
 		sc.onUpdateRuntime(ts);
@@ -240,7 +244,5 @@ TEST(Scene, InvisibleTriggerDoesNotFire) {
 	// With the win zone hidden the scene must remain in Playing — never reach Victory.
 	EXPECT_EQ(sc.status, Scene::Status::Playing);
 	sc.onEndRuntime();
-
-	owl::input::Input::invalidate();
 	owl::core::Log::invalidate();
 }

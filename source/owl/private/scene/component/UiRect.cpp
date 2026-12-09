@@ -27,12 +27,12 @@ auto scaled(const math::vec2& iValue, const math::vec2& iFactor) -> math::vec2 {
 }
 
 // Written only when a number leaves the pixels, so a file without ratios stays as it was.
-void emitUnits(YAML::Emitter& ioEmitter, const char* iKey, const UiRect::Units& iUnits) {
+void emitUnits(core::YamlEmitter& ioEmitter, const char* iKey, const UiRect::Units& iUnits) {
 	if (iUnits.isPixels())
 		return;
-	ioEmitter << YAML::Key << iKey << YAML::Value << YAML::Flow << YAML::BeginSeq
+	ioEmitter << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
 			  << std::string{UiRect::getUnitName(iUnits.x)} << std::string{UiRect::getUnitName(iUnits.y)}
-			  << YAML::EndSeq;
+			  << core::yaml::EndSeq;
 }
 
 // An absent key, a wrong shape or an unknown name leaves pixels.
@@ -192,8 +192,8 @@ auto UiRect::computeBounds(const Bounds& iParent, const math::vec2& iScreen) con
 
 void UiRect::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
 	emitVec2(emitter, "anchorMin", anchorMin);
 	emitVec2(emitter, "anchorMax", anchorMax);
 	emitVec2(emitter, "pivot", pivot);
@@ -201,7 +201,7 @@ void UiRect::serialize(const core::Serializer& iOut) const {
 	emitVec2(emitter, "offset", anchorOffset);
 	emitUnits(emitter, "sizeUnit", sizeUnit);
 	emitUnits(emitter, "offsetUnit", offsetUnit);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 void UiRect::deserialize(const core::Serializer& iNode) {

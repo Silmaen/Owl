@@ -13,6 +13,7 @@
 #include "Scene.h"
 #include "core/FormatVersion.h"
 #include "core/Serializer.h"
+#include "core/YamlNode.h"
 #include "core/expected.h"
 #include "math/vectors.h"
 
@@ -128,6 +129,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Write the scene as the next value of a serializer being written, without any text in between.
+	 * @param[in] ioOut The serializer (its emitter, at a value position).
+	 */
+	void serialize(const core::Serializer& ioOut) const;
+
+	/**
+	 * @brief
 	 *  Load the scene from a file (read as the document the serializer was built for).
 	 *
 	 * Same validation and rollback as `applyParsed`.
@@ -204,6 +212,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Write a single entity as the next value of a serializer being written.
+	 * @param[in] iEntity The entity to serialize.
+	 * @param[in] ioOut The serializer (its emitter, at a value position).
+	 */
+	static void serializeEntity(const Entity& iEntity, const core::Serializer& ioOut);
+
+	/**
+	 * @brief
 	 *  Deserialize a single entity from a YAML string into a scene.
 	 * @param[in] ioScene The scene to create the entity in.
 	 * @param[in] iYamlData The YAML string (as produced by serializeEntityToString).
@@ -225,6 +241,15 @@ public:
 	 * @return True if successful; false when the YAML is invalid or describes another entity.
 	 */
 	[[nodiscard]] static auto applyEntityFromString(const Entity& iEntity, const std::string& iYamlData) -> bool;
+
+	/**
+	 * @brief
+	 *  Apply an entity held in a YAML tree onto an existing entity, in place (`applyEntityFromString`).
+	 * @param[in] iEntity The entity to update.
+	 * @param[in] iNode The entity map (`Entity: <uuid>` and its components).
+	 * @return True if successful; false when the tree describes another entity.
+	 */
+	[[nodiscard]] static auto applyEntity(const Entity& iEntity, const core::YamlNode& iNode) -> bool;
 
 	/**
 	 * @brief
@@ -254,6 +279,15 @@ public:
 													   const std::string& iComponentYaml) -> std::string;
 
 private:
+	/**
+	 * @brief
+	 *  Write a document atomically.
+	 * @param[in] iFilepath The file.
+	 * @param[in] iText The document.
+	 * @return True on success.
+	 */
+	static auto writeText(const std::filesystem::path& iFilepath, const std::string& iText) -> bool;
+
 	/// Parent Scene.
 	shared<Scene> mp_scene;
 	/// The document read and written.

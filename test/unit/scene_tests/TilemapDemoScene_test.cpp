@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "NullRenderer.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -79,7 +80,7 @@ TEST(TilemapDemoScene, loadsAndExposesExpectedShape) {
 
 	// The companion tileset asset deserialises and reports the expected collidable tiles.
 	Tileset tileset;
-	ASSERT_TRUE(tileset.loadFromFile(tilesetPath));
+	ASSERT_TRUE(tileset.loadFromFile(test::nullRenderer(), tilesetPath));
 	EXPECT_EQ(tileset.columns, 4u);
 	EXPECT_EQ(tileset.rows, 2u);
 	EXPECT_EQ(tileset.tileWidth, 64u);

@@ -127,7 +127,7 @@ void GameSession::clearMatch() {
 void GameSession::onRuntimeStart(scene::Scene& ioScene) {
 	clearMatch();
 	ioScene.getSimulationClock().setTickLimit(std::nullopt);
-	for (const auto view = ioScene.registry.view<Replicated>(); const auto handle: view)
+	for (const auto view = ioScene.view<Replicated>(); const auto handle: view)
 		m_sceneEntities.insert(uuidOf(scene::Entity{handle, &ioScene}));
 	if (m_matchStarting) {
 		m_matchStarting = false;
@@ -268,7 +268,7 @@ auto GameSession::viewpointsOf(scene::Scene& ioScene, const PlayerId iPlayer) co
 	std::vector<math::vec3> viewpoints;
 	if (const auto found = m_viewpoints.find(iPlayer); found != m_viewpoints.end())
 		viewpoints.push_back(found->second);
-	for (const auto view = ioScene.registry.view<Replicated>(); const auto handle: view) {
+	for (const auto view = ioScene.view<Replicated>(); const auto handle: view) {
 		if (view.get<Replicated>(handle).owner != iPlayer)
 			continue;
 		viewpoints.push_back(ioScene.getWorldTransform(scene::Entity{handle, &ioScene}).translation());
@@ -296,7 +296,7 @@ void GameSession::placeEntity(scene::Scene& ioScene, const scene::Entity& iEntit
 void GameSession::recordHits(scene::Scene& ioScene) {
 	const auto& clock = ioScene.getSimulationClock();
 	const double now = static_cast<double>(clock.getTotalTickCount()) * clock.getStepSeconds();
-	for (const auto view = ioScene.registry.view<Replicated>(); const auto handle: view) {
+	for (const auto view = ioScene.view<Replicated>(); const auto handle: view) {
 		const auto& replicated = view.get<Replicated>(handle);
 		if (replicated.hitRadius <= 0.f)
 			continue;
@@ -328,7 +328,7 @@ void GameSession::sendSnapshots(scene::Scene& ioScene) {
 		return;
 	m_snapshotTimer = std::fmod(m_snapshotTimer, period);
 	std::vector<InterestCandidate> candidates;
-	for (const auto view = ioScene.registry.view<Replicated>(); const auto handle: view) {
+	for (const auto view = ioScene.view<Replicated>(); const auto handle: view) {
 		const scene::Entity entity{handle, &ioScene};
 		if (ioScene.isPendingDestructionInTree(entity))
 			continue;
@@ -415,7 +415,7 @@ void GameSession::sendOwnedStates(scene::Scene& ioScene) {
 		return;
 	m_snapshotTimer = std::fmod(m_snapshotTimer, period);
 	std::vector<scene::Entity> owned;
-	for (const auto view = ioScene.registry.view<Replicated>(); const auto handle: view) {
+	for (const auto view = ioScene.view<Replicated>(); const auto handle: view) {
 		const auto& replicated = view.get<Replicated>(handle);
 		if (replicated.transform && replicated.authority == Replicated::Authority::Owner &&
 			replicated.owner == m_localPlayer)

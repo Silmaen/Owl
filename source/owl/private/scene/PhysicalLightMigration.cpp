@@ -23,21 +23,21 @@ namespace {
 constexpr float g_factorToPhysical = 1.2f * 32768.f;
 constexpr float g_pi = std::numbers::pi_v<float>;
 
-void scaleIntensity(YAML::Node ioComponent, const float iScale) {
+void scaleIntensity(const core::YamlRef& ioComponent, const float iScale) {
 	const float factor = ioComponent["intensity"] ? ioComponent["intensity"].as<float>() : 1.f;
-	ioComponent["intensity"] = factor * iScale;
+	ioComponent.getOrAdd("intensity").set(factor * iScale);
 }
 
 }// namespace
 
 auto convertToPhysicalLights(const core::Serializer& ioDocument) -> bool {
 	const auto entities = ioDocument.getImpl()->document["Entities"];
-	if (!entities || !entities.IsSequence())
+	if (!entities.isSequence())
 		return true;
-	for (auto entity: entities) {
-		if (!entity.IsMap())
+	for (const auto& entity: entities.children()) {
+		if (!entity.isMap())
 			continue;
-		if (auto light = entity["Light"]; light && light.IsMap()) {
+		if (const auto light = entity["Light"]; light.isMap()) {
 			const std::string type = light["type"] ? light["type"].as<std::string>("") : "Directional";
 			// The old lobe was scaled by pi and a point light did not fall off: this matches it at one metre.
 			if (type == "Point")
@@ -47,7 +47,7 @@ auto convertToPhysicalLights(const core::Serializer& ioDocument) -> bool {
 			else
 				scaleIntensity(light, g_pi * g_factorToPhysical);
 		}
-		if (auto environment = entity["Environment"]; environment && environment.IsMap())
+		if (const auto environment = entity["Environment"]; environment.isMap())
 			scaleIntensity(environment, g_factorToPhysical);
 	}
 	return true;

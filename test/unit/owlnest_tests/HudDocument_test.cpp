@@ -452,7 +452,7 @@ TEST_F(HudDocumentTest, AddWidgetInAnEmptySceneCreatesTheCanvas) {
 	HudDocument document;
 	const auto added = document.addWidget(*empty, emptyTarget, "panel", {100.f, 100.f});
 	ASSERT_TRUE(added.has_value()) << added.error().message;
-	EXPECT_EQ(empty->registry.view<scene::component::Canvas>().size(), 1u);
+	EXPECT_EQ(empty->view<scene::component::Canvas>().size(), 1u);
 	document.refreshLayout(*empty);
 	const auto entity = empty->findEntityByUUID(*added);
 	EXPECT_FLOAT_EQ(empty->getHudLayout().findNode(static_cast<entt::entity>(entity))->bounds.getCenter().x(), 100.f);

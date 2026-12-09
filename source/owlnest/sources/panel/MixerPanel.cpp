@@ -9,6 +9,7 @@
 #include "MixerPanel.h"
 
 #include "../DockLayout.h"
+#include "AppContext.h"
 
 #include <gui/IconFont.h>
 #include <gui/Theme.h>
@@ -18,7 +19,7 @@
 #include <gui/widgets/PropertyGrid.h>
 #include <gui/widgets/SectionHeader.h>
 #include <gui/widgets/Tooltip.h>
-#include <sound/SoundCommand.h>
+#include <sound/SoundSystem.h>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -93,7 +94,7 @@ void MixerPanel::runBusCommand(const sound::Bus iBus, const bool iPlaying, comma
 
 void MixerPanel::drawStrip(const sound::Bus iBus, const bool iPlaying) {
 	const auto& theme = gui::UiLayer::getTheme();
-	const auto* mixer = sound::SoundCommand::getMixer();
+	const auto* mixer = appSound().getMixer();
 	const auto& mix = m_scene->getMixSettings();
 	const sound::BusSettings settings = iPlaying && mixer != nullptr
 												? sound::BusSettings{.volume = mixer->getBusVolume(iBus),

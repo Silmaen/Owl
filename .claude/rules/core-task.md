@@ -16,5 +16,5 @@ paths:
 - No parallel-for helper: write `tf::Taskflow::for_each` at the call site the day a hot loop needs one (GCC quirk:
   it needs a `std::function`, not a raw lambda, when called from a non-inline context).
 - Third-party headers go through a wrapper in `private/core/external/` (`taskflow.h`, `lua.h`, `slang.h`,
-  `yaml.h`, `imgui.h`, `glfw3.h`, …) that suppresses their warnings; add one for any new noisy header.
+  `ryml.h`, `imgui.h`, `glfw3.h`, …) that suppresses their warnings; add one for any new noisy header.
 - An application that needs Taskflow directly links it in its own `CMakeLists.txt`.

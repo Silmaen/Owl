@@ -132,7 +132,7 @@ TEST(SystemSchedule, GameOverRunsOnlyTheEndedPhase) {
 	ASSERT_TRUE(scene.getSystems().add(
 			{.name = "game.pre", .phase = SystemPhase::PrePhysics, .update = recorder(log, "pre")}));
 	scene.onStartRuntime();
-	scene.status = Scene::Status::Victory;
+	scene.endPlay({.name = "victory", .message = "Victory!"});
 	scene.onUpdateRuntime(makeStep(16), false);
 	EXPECT_EQ(log, std::vector<std::string>{"ended"});
 	scene.onEndRuntime();
@@ -221,7 +221,7 @@ TEST(SystemSchedule, GameOverRunsNoTick) {
 	ASSERT_TRUE(scene.getSystems().add(
 			{.name = "game.tick", .phase = SystemPhase::Scripts, .tick = recorder(log, "tick")}));
 	scene.onStartRuntime();
-	scene.status = Scene::Status::Death;
+	scene.endPlay({.name = "death", .message = "You loose!"});
 	scene.onUpdateRuntime(makeStep(100), false);
 	EXPECT_TRUE(log.empty());
 	EXPECT_EQ(scene.getSimulationClock().getTotalTickCount(), 0u);

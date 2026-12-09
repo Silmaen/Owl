@@ -16,6 +16,7 @@
 #include <string>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 
 /**
  * @brief
@@ -90,12 +91,14 @@ public:
 	 *  Factory entry. Loads the Slang source at
 	 *  `engine_assets/shaders/<renderer>/<name>.slang`, compiles it to
 	 *  SPIR-V (compute stage), builds the backend-specific pipeline.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iShaderName Shader file name (without `.slang`).
 	 * @param[in] iRenderer Owning renderer name (directory under
 	 *  `engine_assets/shaders/`).
 	 * @return New `ComputeShader` instance, or nullptr on compile failure.
 	 */
-	static auto create(const std::string& iShaderName, const std::string& iRenderer) -> shared<ComputeShader>;
+	static auto create(const RenderDevice& iDevice, const std::string& iShaderName, const std::string& iRenderer)
+			-> shared<ComputeShader>;
 };
 
 }// namespace owl::renderer::gpu

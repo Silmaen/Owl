@@ -12,6 +12,7 @@
 
 #include "../commands/CommandRegistry.h"
 #include "../commands/DocumentCommands.h"
+#include "AppContext.h"
 
 #include <input/Input.h>
 #include <math/linAlgebra.h>
@@ -61,7 +62,7 @@ void drawMarker(const math::vec3& iCenter, const math::vec3& iRight, const math:
 	const math::vec3 c = iCenter - (iRight + iUp) * iSize;
 	const math::vec3 d = iCenter - (iRight - iUp) * iSize;
 	for (const auto& [from, to]: {std::pair{a, b}, std::pair{b, c}, std::pair{c, d}, std::pair{d, a}})
-		renderer::Renderer2D::drawLine({.point1 = from, .point2 = to, .color = iColor, .entityId = iEntityId});
+		appRenderer().get2D().drawLine({.point1 = from, .point2 = to, .color = iColor, .entityId = iEntityId});
 }
 
 // Distance from a ray to a segment, and the share of the segment where it is closest.
@@ -104,7 +105,7 @@ void Viewport::renderSplineOverlay(const shared<scene::Scene>& iScene) const {
 	constexpr math::vec4 selectedColor{1.f, 1.f, 1.f, 1.f};
 	const auto& polyline = spline.curve.getPolyline();
 	for (size_t index = 1; index < polyline.size(); ++index)
-		renderer::Renderer2D::drawLine({.point1 = transformPoint(world, polyline[index - 1]),
+		appRenderer().get2D().drawLine({.point1 = transformPoint(world, polyline[index - 1]),
 										.point2 = transformPoint(world, polyline[index]),
 										.color = curveColor,
 										.entityId = id});
@@ -115,7 +116,7 @@ void Viewport::renderSplineOverlay(const shared<scene::Scene>& iScene) const {
 		for (int step = 1; step <= steps; ++step) {
 			const float distance = length * static_cast<float>(step) / static_cast<float>(steps);
 			const math::vec3 next = transformPoint(world, spline.sample(distance, lane.name).position);
-			renderer::Renderer2D::drawLine({.point1 = previous, .point2 = next, .color = laneColor, .entityId = id});
+			appRenderer().get2D().drawLine({.point1 = previous, .point2 = next, .color = laneColor, .entityId = id});
 			previous = next;
 		}
 	}
@@ -131,7 +132,7 @@ void Viewport::renderSplineOverlay(const shared<scene::Scene>& iScene) const {
 		for (const auto handle: {Handle::TangentIn, Handle::TangentOut}) {
 			const math::vec3 tip = transformPoint(world, handlePosition(points[index], handle));
 			const bool active = selection.handle == handle;
-			renderer::Renderer2D::drawLine({.point1 = position, .point2 = tip, .color = handleColor, .entityId = id});
+			appRenderer().get2D().drawLine({.point1 = position, .point2 = tip, .color = handleColor, .entityId = id});
 			drawMarker(tip, right, up, size * (active ? 1.2f : 0.8f), active ? selectedColor : handleColor, id);
 		}
 	}
@@ -209,14 +210,14 @@ auto Viewport::onSplineClick() -> bool {
 		return false;
 	}
 	if (const auto handle = pickSplineHandle(); handle) {
-		const bool add = input::Input::isKeyPressed(input::key::LeftControl) && handle->second == Handle::Point;
+		const bool add = appInput().isKeyPressed(input::key::LeftControl) && handle->second == Handle::Point;
 		if (handle->second == Handle::Point || !selection.contains(selected.getUUID(), handle->first))
 			selection.select(selected.getUUID(), handle->first, add, handle->second);
 		else
 			selection.handle = handle->second;
 		return true;
 	}
-	if (input::Input::isKeyPressed(input::key::LeftShift)) {
+	if (appInput().isKeyPressed(input::key::LeftShift)) {
 		if (const auto distance = pickSplineDistance(); distance) {
 			const commands::CommandTarget target{.registry = &m_parent->getRegistry(),
 												 .scene = mp_document->getActiveScene(),
@@ -264,10 +265,10 @@ auto Viewport::renderSplineGizmo() -> bool {
 												   renderer::CameraEditor::Projection::Orthographic);
 	const auto& camera = getActiveCamera();
 	math::mat4 cameraProjection = camera.getProjection();
-	if (renderer::gpu::RenderCommand::getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
+	if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
 		cameraProjection(1, 1) *= -1.f;
 	math::mat4 gizmo = math::translate(math::identity<float, 4>(), transformPoint(world, centre));
-	const bool snap = input::Input::isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;
+	const bool snap = appInput().isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;
 	gui::Guizmo::manipulate(camera.getView(), cameraProjection, gui::Guizmo::Type::Translation, gizmo,
 							snap ? std::max(0.0001f, m_parent->getSettings().snapStep) : 0.f,
 							gui::Guizmo::Space::World);

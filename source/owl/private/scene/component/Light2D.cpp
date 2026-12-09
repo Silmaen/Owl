@@ -18,20 +18,20 @@ namespace owl::scene::component {
 
 void Light2D::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
-	out << YAML::Key << key();
-	out << YAML::BeginMap;// Light2D
-	out << YAML::Key << "type" << YAML::Value << std::string(magic_enum::enum_name(type));
-	out << YAML::Key << "enabled" << YAML::Value << enabled;
-	out << YAML::Key << "color" << YAML::Value << color;
-	out << YAML::Key << "intensity" << YAML::Value << intensity;
-	out << YAML::Key << "radius" << YAML::Value << radius;
-	out << YAML::Key << "falloff" << YAML::Value << falloff;
-	out << YAML::Key << "height" << YAML::Value << height;
-	out << YAML::Key << "innerAngle" << YAML::Value << innerAngle;
-	out << YAML::Key << "outerAngle" << YAML::Value << outerAngle;
-	out << YAML::Key << "castShadows" << YAML::Value << castShadows;
-	out << YAML::Key << "shadowSoftness" << YAML::Value << shadowSoftness;
-	out << YAML::EndMap;// Light2D
+	out << core::yaml::Key << key();
+	out << core::yaml::BeginMap;// Light2D
+	out << core::yaml::Key << "type" << core::yaml::Value << std::string(magic_enum::enum_name(type));
+	out << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
+	out << core::yaml::Key << "color" << core::yaml::Value << color;
+	out << core::yaml::Key << "intensity" << core::yaml::Value << intensity;
+	out << core::yaml::Key << "radius" << core::yaml::Value << radius;
+	out << core::yaml::Key << "falloff" << core::yaml::Value << falloff;
+	out << core::yaml::Key << "height" << core::yaml::Value << height;
+	out << core::yaml::Key << "innerAngle" << core::yaml::Value << innerAngle;
+	out << core::yaml::Key << "outerAngle" << core::yaml::Value << outerAngle;
+	out << core::yaml::Key << "castShadows" << core::yaml::Value << castShadows;
+	out << core::yaml::Key << "shadowSoftness" << core::yaml::Value << shadowSoftness;
+	out << core::yaml::EndMap;// Light2D
 }
 
 void Light2D::deserialize(const core::Serializer& iNode) {

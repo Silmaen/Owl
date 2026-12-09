@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "scene/RegistryAccess.h"
 #include "scene/ui/HudLayout.h"
 
 #include "app/EngineContext.h"
@@ -68,13 +69,13 @@ void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool
 	if (iViewport.x() == 0 || iViewport.y() == 0)
 		return;
 	m_canvases.clear();
-	for (const auto view = iScene.registry.view<component::Canvas>(); const auto entity: view) {
+	for (const auto view = iScene.view<component::Canvas>(); const auto entity: view) {
 		if (iScene.isEffectivelyVisible(Entity{entity, &iScene}, iEditorMode))
 			m_canvases.emplace_back(view.get<component::Canvas>(entity).sortOrder, entity);
 	}
 	// The entity breaks the ties so the order does not depend on the storage order.
 	std::ranges::sort(m_canvases);
-	const Pools pools{iScene.registry};
+	const Pools pools{scene::RegistryAccess::get(iScene)};
 	for (const auto& canvas: m_canvases | std::views::values) layoutCanvas(iScene, pools, canvas, iEditorMode);
 }
 

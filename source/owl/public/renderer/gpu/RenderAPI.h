@@ -239,14 +239,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Reset value for the batch to render.
-	 */
-	virtual void beginBatch() {}
-
-	/**
-	 * @brief
 	 *  Restrict the drawing of the next draws to a rectangle of the target (scissor), until `clearScissor`. It applies
-	 *  to the open batch only: a batch begun after an end starts with the whole target.
+	 *  to the open render pass only: the next one starts with the whole target.
 	 * @param[in] iPosition Top-left corner of the rectangle, in pixels from the top-left of the target (Y-down).
 	 * @param[in] iSize Size of the rectangle in pixels; a rectangle outside the target is cut.
 	 * @param[in] iTargetHeight Height of the target in pixels (OpenGL counts rows from the bottom).
@@ -260,18 +254,6 @@ public:
 	 */
 	virtual void clearScissor() {}
 
-
-	/**
-	 * @brief
-	 *  Ends draw call for the current batch.
-	 */
-	virtual void endBatch() {}
-
-	/**
-	 * @brief
-	 *  Change the subpass.
-	 */
-	virtual void nextSubpass() {}
 
 	/**
 	 * @brief

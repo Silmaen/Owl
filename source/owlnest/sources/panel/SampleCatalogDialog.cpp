@@ -8,6 +8,7 @@
 
 #include "SampleCatalogDialog.h"
 
+#include "AppContext.h"
 #include "NewProjectDialog.h"
 
 #include <app/Application.h>
@@ -226,7 +227,7 @@ auto SampleCatalogDialog::getThumbnail(const size_t iIndex) -> shared<renderer::
 	shared<renderer::gpu::Texture2D> texture;
 	std::error_code ec;
 	if (const auto file = getThumbnailFile(iIndex); !file.empty() && exists(file, ec))
-		texture = renderer::gpu::Texture2D::create(file);
+		texture = renderer::gpu::Texture2D::create(appRenderer().getDevice(), file);
 	if (texture || !m_thumbnailJob)
 		m_thumbnails.emplace(iIndex, texture);
 	return texture;

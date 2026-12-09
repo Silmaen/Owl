@@ -8,6 +8,7 @@
 
 #include "GamePackager.h"
 
+#include "core/Log.h"
 #include "packaging/GameArchive.h"
 #include "signing/AuthenticodeSigner.h"
 

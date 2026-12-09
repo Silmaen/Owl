@@ -11,6 +11,7 @@
 #include "EngineSystems.h"
 #include "math/elementaryFunctions.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
 #include "scene/nav/Avoidance.h"
@@ -177,8 +178,9 @@ void place(const Scene& iScene, const Walker& iWalker, const float iSeconds) {
 
 void trackObstacles(Scene& ioScene, const float iSeconds, std::vector<nav::AvoidanceBody>& oBodies) {
 	std::vector<std::tuple<uint64_t, entt::entity>> sorted;
-	for (const auto handle: ioScene.registry.view<component::NavObstacle, component::Transform, component::ID>())
-		sorted.emplace_back(static_cast<uint64_t>(ioScene.registry.get<component::ID>(handle).id), handle);
+	for (const auto handle: ioScene.view<component::NavObstacle, component::Transform, component::ID>())
+		sorted.emplace_back(static_cast<uint64_t>(scene::RegistryAccess::get(ioScene).get<component::ID>(handle).id),
+							handle);
 	std::ranges::sort(sorted);
 	for (const auto& [uuid, handle]: sorted) {
 		const Entity entity{handle, &ioScene};
@@ -203,15 +205,16 @@ void tickNavAgents(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
 	const float seconds = iContext.timeStep.getSeconds();
-	const auto volumes = ioScene.registry.view<component::NavMeshVolume>();
+	const auto volumes = ioScene.view<component::NavMeshVolume>();
 	if (volumes.begin() == volumes.end())
 		return;
 	const auto links = nav::collectNavLinks(ioScene);
 	for (const auto handle: volumes) volumes.get<component::NavMeshVolume>(handle).setLinks(links);
 
 	std::vector<std::tuple<uint64_t, entt::entity>> sorted;
-	for (const auto handle: ioScene.registry.view<component::NavAgent, component::Transform, component::ID>())
-		sorted.emplace_back(static_cast<uint64_t>(ioScene.registry.get<component::ID>(handle).id), handle);
+	for (const auto handle: ioScene.view<component::NavAgent, component::Transform, component::ID>())
+		sorted.emplace_back(static_cast<uint64_t>(scene::RegistryAccess::get(ioScene).get<component::ID>(handle).id),
+							handle);
 	std::ranges::sort(sorted);
 	std::vector<Walker> walkers;
 	walkers.reserve(sorted.size());

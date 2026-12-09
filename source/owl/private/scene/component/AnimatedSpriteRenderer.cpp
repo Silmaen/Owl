@@ -18,19 +18,19 @@
 namespace owl::scene::component {
 
 namespace {
-void emitSpeedCurve(YAML::Emitter& ioEmitter, const math::Curve& iCurve) {
+void emitSpeedCurve(core::YamlEmitter& ioEmitter, const math::Curve& iCurve) {
 	if (iCurve.empty())
 		return;
-	ioEmitter << YAML::Key << "speedCurve";
-	ioEmitter << YAML::Value << YAML::BeginMap;
-	ioEmitter << YAML::Key << "interpolation" << YAML::Value
+	ioEmitter << core::yaml::Key << "speedCurve";
+	ioEmitter << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "interpolation" << core::yaml::Value
 			  << std::string{magic_enum::enum_name(iCurve.getInterpolation())};
-	ioEmitter << YAML::Key << "keys" << YAML::Value << YAML::BeginSeq;
+	ioEmitter << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& key: iCurve.keys()) {
-		ioEmitter << YAML::Flow << YAML::BeginSeq << key.time << key.value << YAML::EndSeq;
+		ioEmitter << core::yaml::Flow << core::yaml::BeginSeq << key.time << key.value << core::yaml::EndSeq;
 	}
-	ioEmitter << YAML::EndSeq;
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndMap;
 }
 
 void readSpeedCurve(const core::YamlNode& iNode, math::Curve& oCurve) {
@@ -53,27 +53,27 @@ void readSpeedCurve(const core::YamlNode& iNode, math::Curve& oCurve) {
 }// namespace
 
 void AnimatedSpriteRenderer::serialize(const core::Serializer& iOut) const {
-	iOut.getImpl()->emitter << YAML::Key << key();
-	iOut.getImpl()->emitter << YAML::BeginMap;// AnimatedSpriteRenderer
-	iOut.getImpl()->emitter << YAML::Key << "color" << YAML::Value << color;
+	iOut.getImpl()->emitter << core::yaml::Key << key();
+	iOut.getImpl()->emitter << core::yaml::BeginMap;// AnimatedSpriteRenderer
+	iOut.getImpl()->emitter << core::yaml::Key << "color" << core::yaml::Value << color;
 	if (texture)
-		iOut.getImpl()->emitter << YAML::Key << "texture" << YAML::Value << texture->getSerializeString();
-	iOut.getImpl()->emitter << YAML::Key << "columns" << YAML::Value << columns;
-	iOut.getImpl()->emitter << YAML::Key << "rows" << YAML::Value << rows;
-	iOut.getImpl()->emitter << YAML::Key << "firstFrame" << YAML::Value << firstFrame;
-	iOut.getImpl()->emitter << YAML::Key << "lastFrame" << YAML::Value << lastFrame;
-	iOut.getImpl()->emitter << YAML::Key << "frameDuration" << YAML::Value << frameDuration;
-	iOut.getImpl()->emitter << YAML::Key << "loop" << YAML::Value << loop;
+		iOut.getImpl()->emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
+	iOut.getImpl()->emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
+	iOut.getImpl()->emitter << core::yaml::Key << "rows" << core::yaml::Value << rows;
+	iOut.getImpl()->emitter << core::yaml::Key << "firstFrame" << core::yaml::Value << firstFrame;
+	iOut.getImpl()->emitter << core::yaml::Key << "lastFrame" << core::yaml::Value << lastFrame;
+	iOut.getImpl()->emitter << core::yaml::Key << "frameDuration" << core::yaml::Value << frameDuration;
+	iOut.getImpl()->emitter << core::yaml::Key << "loop" << core::yaml::Value << loop;
 	if (!lit)
-		iOut.getImpl()->emitter << YAML::Key << "lit" << YAML::Value << lit;
+		iOut.getImpl()->emitter << core::yaml::Key << "lit" << core::yaml::Value << lit;
 	emitSpeedCurve(iOut.getImpl()->emitter, speedCurve);
 	if (raycastSize.x() > 0.f || raycastSize.y() > 0.f) {
-		iOut.getImpl()->emitter << YAML::Key << "raycastSize" << YAML::Value << YAML::Flow << YAML::BeginSeq
-								<< raycastSize.x() << raycastSize.y() << YAML::EndSeq;
+		iOut.getImpl()->emitter << core::yaml::Key << "raycastSize" << core::yaml::Value << core::yaml::Flow
+								<< core::yaml::BeginSeq << raycastSize.x() << raycastSize.y() << core::yaml::EndSeq;
 	}
 	if (raycastZOffset != 0.f)
-		iOut.getImpl()->emitter << YAML::Key << "raycastZOffset" << YAML::Value << raycastZOffset;
-	iOut.getImpl()->emitter << YAML::EndMap;// AnimatedSpriteRenderer
+		iOut.getImpl()->emitter << core::yaml::Key << "raycastZOffset" << core::yaml::Value << raycastZOffset;
+	iOut.getImpl()->emitter << core::yaml::EndMap;// AnimatedSpriteRenderer
 }
 
 void AnimatedSpriteRenderer::deserialize(const core::Serializer& iNode) {
@@ -81,7 +81,7 @@ void AnimatedSpriteRenderer::deserialize(const core::Serializer& iNode) {
 		color = iNode.getImpl()->node["color"].as<math::vec4>();
 	if (iNode.getImpl()->node["texture"])
 		texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(
-				iNode.getImpl()->node["texture"].as<std::string>());
+				iNode, iNode.getImpl()->node["texture"].as<std::string>());
 	if (iNode.getImpl()->node["columns"])
 		columns = iNode.getImpl()->node["columns"].as<uint32_t>();
 	if (iNode.getImpl()->node["rows"])

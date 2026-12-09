@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <input/Input.h>
 #include <scene/Scene.h>
@@ -39,9 +40,9 @@ class SceneInputFrameTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		input::Input::init(window::Type::Null);
+		scene.setEngineContext(&context);
 		scene.getSystems() = SystemSchedule{};
-		scene.getSimulationClock().setSettings({.tickRate = 100.f});
+		context.setSimulationSettings({.tickRate = 100.f});
 		ASSERT_TRUE(scene.getSystems().add({.name = "game.tick",
 											.phase = SystemPhase::Scripts,
 											.tick = [this](const Scene& iScene, const SystemContext&) -> void {
@@ -60,10 +61,10 @@ protected:
 
 	void TearDown() override {
 		scene.onEndRuntime();
-		input::Input::invalidate();
 		core::Log::invalidate();
 	}
 
+	app::EngineContext context;
 	Scene scene;
 	EdgeCounts counts;
 };
@@ -72,14 +73,14 @@ protected:
 
 TEST_F(SceneInputFrameTest, SeveralTicksPerFrameSeeOneEdge) {
 	scene.onStartRuntime();
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scene.onUpdateRuntime(makeStep(35), false);// three ticks
 	EXPECT_EQ(counts.tickPresses, 1);
 	EXPECT_EQ(counts.framePresses, 1);
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_EQ(counts.tickPresses, 1);
 	EXPECT_EQ(counts.framePresses, 1);
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scene.onUpdateRuntime(makeStep(35), false);
 	EXPECT_EQ(counts.tickReleases, 1);
 	EXPECT_EQ(counts.frameReleases, 1);
@@ -88,9 +89,9 @@ TEST_F(SceneInputFrameTest, SeveralTicksPerFrameSeeOneEdge) {
 TEST_F(SceneInputFrameTest, FramesWithoutTickLoseNoEdge) {
 	scene.onStartRuntime();
 	// A press and a release in two frames shorter than a tick.
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scene.onUpdateRuntime(makeStep(2), false);
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scene.onUpdateRuntime(makeStep(2), false);
 	EXPECT_EQ(counts.tickPresses, 0);
 	EXPECT_EQ(counts.framePresses, 1);
@@ -106,7 +107,7 @@ TEST_F(SceneInputFrameTest, FramesWithoutTickLoseNoEdge) {
 }
 
 TEST_F(SceneInputFrameTest, KeyHeldAtStartGivesNoEdge) {
-	input::Input::injectKey(input::key::E);
+	context.getInput().injectKey(input::key::E);
 	scene.onStartRuntime();
 	scene.onUpdateRuntime(makeStep(20), false);
 	EXPECT_EQ(counts.tickPresses, 0);

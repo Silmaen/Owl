@@ -22,15 +22,15 @@ namespace owl::scene::component {
 
 void UiLayout::serialize(const core::Serializer& iOut) const {
 	auto& emitter = iOut.getImpl()->emitter;
-	emitter << YAML::Key << key();
-	emitter << YAML::BeginMap;
-	emitter << YAML::Key << "arrangement" << YAML::Value << std::string(magic_enum::enum_name(arrangement));
-	emitter << YAML::Key << "crossAlign" << YAML::Value << std::string(magic_enum::enum_name(crossAlign));
-	emitter << YAML::Key << "spacing" << YAML::Value << spacing;
-	emitter << YAML::Key << "padding" << YAML::Value << padding;
-	emitter << YAML::Key << "columns" << YAML::Value << columns;
+	emitter << core::yaml::Key << key();
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "arrangement" << core::yaml::Value << std::string(magic_enum::enum_name(arrangement));
+	emitter << core::yaml::Key << "crossAlign" << core::yaml::Value << std::string(magic_enum::enum_name(crossAlign));
+	emitter << core::yaml::Key << "spacing" << core::yaml::Value << spacing;
+	emitter << core::yaml::Key << "padding" << core::yaml::Value << padding;
+	emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
 	emitVec2(emitter, "cellSize", cellSize);
-	emitter << YAML::EndMap;
+	emitter << core::yaml::EndMap;
 }
 
 void UiLayout::deserialize(const core::Serializer& iNode) {

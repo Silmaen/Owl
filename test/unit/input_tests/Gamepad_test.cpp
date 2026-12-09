@@ -172,51 +172,48 @@ TEST(Gamepad, SamplerKeepsShortPressesAndTakesTheLastAxes) {
 
 TEST(Gamepad, NullBackendInjection) {
 	core::Log::init(core::Log::Level::Off);
-	Input::init(window::Type::Null);
-	EXPECT_FALSE(Input::isGamepadConnected(0));
-	EXPECT_TRUE(Input::getGamepadName(0).empty());
-	EXPECT_FALSE(Input::getGamepadState(g_GamepadCount).connected);
-	EXPECT_TRUE(Input::getGamepadName(g_GamepadCount).empty());
+	Input input(window::Type::Null);
+	EXPECT_FALSE(input.isGamepadConnected(0));
+	EXPECT_TRUE(input.getGamepadName(0).empty());
+	EXPECT_FALSE(input.getGamepadState(g_GamepadCount).connected);
+	EXPECT_TRUE(input.getGamepadName(g_GamepadCount).empty());
 
-	Input::injectGamepadButton(3, gamepad::Y);
-	Input::injectGamepadAxis(3, gamepad::LeftX, -0.5f);
-	Input::injectGamepadButton(g_GamepadCount, gamepad::Y);
-	Input::injectGamepadAxis(g_GamepadCount, gamepad::LeftX, 1.f);
-	EXPECT_TRUE(Input::isGamepadConnected(3));
-	EXPECT_EQ(Input::getGamepadName(3), "Injected gamepad");
-	EXPECT_TRUE(Input::getGamepadState(3).isButtonPressed(gamepad::Y));
-	EXPECT_FLOAT_EQ(Input::getGamepadState(3).getAxis(gamepad::LeftX), -0.5f);
-	const auto state = Input::readState();
+	input.injectGamepadButton(3, gamepad::Y);
+	input.injectGamepadAxis(3, gamepad::LeftX, -0.5f);
+	input.injectGamepadButton(g_GamepadCount, gamepad::Y);
+	input.injectGamepadAxis(g_GamepadCount, gamepad::LeftX, 1.f);
+	EXPECT_TRUE(input.isGamepadConnected(3));
+	EXPECT_EQ(input.getGamepadName(3), "Injected gamepad");
+	EXPECT_TRUE(input.getGamepadState(3).isButtonPressed(gamepad::Y));
+	EXPECT_FLOAT_EQ(input.getGamepadState(3).getAxis(gamepad::LeftX), -0.5f);
+	const auto state = input.readState();
 	EXPECT_TRUE(state.isGamepadButtonPressed(3, gamepad::Y));
 	EXPECT_FALSE(state.isGamepadConnected(0));
 
-	Input::injectGamepadButton(3, gamepad::Y);
-	EXPECT_FALSE(Input::getGamepadState(3).isButtonPressed(gamepad::Y));
-	EXPECT_TRUE(Input::isGamepadConnected(3));
+	input.injectGamepadButton(3, gamepad::Y);
+	EXPECT_FALSE(input.getGamepadState(3).isButtonPressed(gamepad::Y));
+	EXPECT_TRUE(input.isGamepadConnected(3));
 
 	GamepadState unplugged;
 	unplugged.setButton(gamepad::A, true);
-	Input::injectGamepad(3, unplugged);
-	EXPECT_FALSE(Input::isGamepadConnected(3));
-	EXPECT_TRUE(Input::getGamepadName(3).empty());
-	Input::injectGamepad(g_GamepadCount, unplugged);
+	input.injectGamepad(3, unplugged);
+	EXPECT_FALSE(input.isGamepadConnected(3));
+	EXPECT_TRUE(input.getGamepadName(3).empty());
+	input.injectGamepad(g_GamepadCount, unplugged);
 
-	Input::resetInjection();
-	EXPECT_FALSE(Input::getGamepadState(3).isButtonPressed(gamepad::A));
-	EXPECT_FALSE(Input::isGamepadConnected(3));
-	Input::invalidate();
-	EXPECT_FALSE(Input::isGamepadConnected(0));
-	EXPECT_TRUE(Input::getGamepadName(0).empty());
+	input.resetInjection();
+	EXPECT_FALSE(input.getGamepadState(3).isButtonPressed(gamepad::A));
+	EXPECT_FALSE(input.isGamepadConnected(3));
+	EXPECT_FALSE(input.isGamepadConnected(0));
+	EXPECT_TRUE(input.getGamepadName(0).empty());
 	core::Log::invalidate();
 }
 
 TEST(Gamepad, MappingsAreCheckedThenHandedToTheBackend) {
 	core::Log::init(core::Log::Level::Off);
-	Input::invalidate();
-	EXPECT_FALSE(Input::addGamepadMappings(g_mapping));
-	Input::init(window::Type::Null);
-	EXPECT_FALSE(Input::addGamepadMappings("# nothing\n"));
-	EXPECT_TRUE(Input::addGamepadMappings(g_mapping));
+	Input input(window::Type::Null);
+	EXPECT_FALSE(input.addGamepadMappings("# nothing\n"));
+	EXPECT_TRUE(input.addGamepadMappings(g_mapping));
 
 	const auto dir = std::filesystem::temp_directory_path() / "owl_gamepad_test_mappings";
 	std::filesystem::remove_all(dir);
@@ -225,26 +222,24 @@ TEST(Gamepad, MappingsAreCheckedThenHandedToTheBackend) {
 		std::ofstream file(dir / "gamecontrollerdb.txt");
 		file << "# Test mappings\n" << g_mapping << "\n";
 	}
-	EXPECT_TRUE(Input::loadGamepadMappings(dir / "gamecontrollerdb.txt"));
-	EXPECT_FALSE(Input::loadGamepadMappings(dir / "missing.txt"));
-	EXPECT_FALSE(Input::loadGamepadMappings(dir));
+	EXPECT_TRUE(input.loadGamepadMappings(dir / "gamecontrollerdb.txt"));
+	EXPECT_FALSE(input.loadGamepadMappings(dir / "missing.txt"));
+	EXPECT_FALSE(input.loadGamepadMappings(dir));
 	std::filesystem::remove_all(dir);
-	Input::invalidate();
 	core::Log::invalidate();
 }
 
 TEST(Gamepad, GlfwBackendWithoutWindowReadsNoPad) {
 	core::Log::init(core::Log::Level::Off);
-	Input::init(window::Type::Glfw);
-	EXPECT_FALSE(Input::isGamepadConnected(0));
-	EXPECT_TRUE(Input::getGamepadName(0).empty());
-	EXPECT_FALSE(Input::readState().isGamepadConnected(0));
+	Input input(window::Type::Glfw);
+	EXPECT_FALSE(input.isGamepadConnected(0));
+	EXPECT_TRUE(input.getGamepadName(0).empty());
+	EXPECT_FALSE(input.readState().isGamepadConnected(0));
 #if OWL_WITH_RENDER
-	EXPECT_FALSE(Input::addGamepadMappings(g_mapping));
+	EXPECT_FALSE(input.addGamepadMappings(g_mapping));
 #endif
-	Input::injectGamepadButton(0, gamepad::A);
-	EXPECT_TRUE(Input::getGamepadState(0).isButtonPressed(gamepad::A));
-	Input::invalidate();
+	input.injectGamepadButton(0, gamepad::A);
+	EXPECT_TRUE(input.getGamepadState(0).isButtonPressed(gamepad::A));
 	core::Log::invalidate();
 }
 

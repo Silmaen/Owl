@@ -14,6 +14,7 @@
 #include <string>
 
 namespace owl::renderer::gpu {
+class RenderDevice;
 /**
  * @brief
  *  Shader Storage Buffer Object (SSBO). Larger than UBOs and writable from
@@ -83,12 +84,14 @@ public:
 	/**
 	 * @brief
 	 *  Create a backend-specific SSBO bound to a binding slot.
+	 * @param[in] iDevice The device the resource is created for.
 	 * @param[in] iSize Buffer size in bytes.
 	 * @param[in] iBinding Shader binding slot.
 	 * @param[in] iRenderer Owning renderer name (for descriptor namespacing).
 	 * @return New StorageBuffer instance.
 	 */
-	static auto create(uint32_t iSize, uint32_t iBinding, const std::string& iRenderer) -> shared<StorageBuffer>;
+	static auto create(const RenderDevice& iDevice, uint32_t iSize, uint32_t iBinding, const std::string& iRenderer)
+			-> shared<StorageBuffer>;
 };
 
 }// namespace owl::renderer::gpu

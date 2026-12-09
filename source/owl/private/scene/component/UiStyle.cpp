@@ -11,6 +11,7 @@
 #include "Vec2Yaml.h"
 #include "core/Macros.h"
 #include "math/YamlSerializers.h"
+#include "scene/AppTexture.h"
 #include "scene/component/UiStyle.h"
 
 #include <array>
@@ -41,32 +42,32 @@ auto getStylePropertyName(const UiStyleProperty iProperty) -> std::string_view {
 
 namespace utils {
 
-void emitBoxFields(YAML::Emitter& ioEmitter, const UiBox& iBox) {
+void emitBoxFields(core::YamlEmitter& ioEmitter, const UiBox& iBox) {
 	if (iBox.cornerRadius > 0.f)
-		ioEmitter << YAML::Key << "cornerRadius" << YAML::Value << iBox.cornerRadius;
+		ioEmitter << core::yaml::Key << "cornerRadius" << core::yaml::Value << iBox.cornerRadius;
 	if (iBox.bottomTint != g_plainBox.bottomTint)
-		ioEmitter << YAML::Key << "bottomTint" << YAML::Value << iBox.bottomTint;
+		ioEmitter << core::yaml::Key << "bottomTint" << core::yaml::Value << iBox.bottomTint;
 	if (iBox.borderWidth > 0.f) {
-		ioEmitter << YAML::Key << "borderColor" << YAML::Value << iBox.borderColor;
-		ioEmitter << YAML::Key << "borderWidth" << YAML::Value << iBox.borderWidth;
+		ioEmitter << core::yaml::Key << "borderColor" << core::yaml::Value << iBox.borderColor;
+		ioEmitter << core::yaml::Key << "borderWidth" << core::yaml::Value << iBox.borderWidth;
 	}
 	if (iBox.shadowColor.a() > 0.f) {
-		ioEmitter << YAML::Key << "shadowColor" << YAML::Value << iBox.shadowColor;
+		ioEmitter << core::yaml::Key << "shadowColor" << core::yaml::Value << iBox.shadowColor;
 		emitVec2(ioEmitter, "shadowOffset", iBox.shadowOffset);
-		ioEmitter << YAML::Key << "shadowBlur" << YAML::Value << iBox.shadowBlur;
+		ioEmitter << core::yaml::Key << "shadowBlur" << core::yaml::Value << iBox.shadowBlur;
 	}
 	if (iBox.texture) {
-		ioEmitter << YAML::Key << "texture" << YAML::Value << iBox.texture->getSerializeString();
-		ioEmitter << YAML::Key << "sliceInsets" << YAML::Value << iBox.sliceInsets;
+		ioEmitter << core::yaml::Key << "texture" << core::yaml::Value << iBox.texture->getSerializeString();
+		ioEmitter << core::yaml::Key << "sliceInsets" << core::yaml::Value << iBox.sliceInsets;
 	}
 }
 
-void emitBox(YAML::Emitter& ioEmitter, const UiBox& iBox) {
+void emitBox(core::YamlEmitter& ioEmitter, const UiBox& iBox) {
 	if (iBox.isPlain())
 		return;
-	ioEmitter << YAML::Key << "Box" << YAML::Value << YAML::BeginMap;
+	ioEmitter << core::yaml::Key << "Box" << core::yaml::Value << core::yaml::BeginMap;
 	emitBoxFields(ioEmitter, iBox);
-	ioEmitter << YAML::EndMap;
+	ioEmitter << core::yaml::EndMap;
 }
 
 void readBoxFields(const core::YamlNode& iNode, UiBox& ioBox) {
@@ -83,22 +84,21 @@ void readBoxFields(const core::YamlNode& iNode, UiBox& ioBox) {
 	readVec2(iNode, "shadowOffset", ioBox.shadowOffset);
 	ioBox.shadowBlur = iNode["shadowBlur"].as<float>(ioBox.shadowBlur);
 	if (iNode["texture"])
-		ioBox.texture =
-				renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode["texture"].as<std::string>());
+		ioBox.texture = loadApplicationTexture(iNode["texture"].as<std::string>());
 	if (iNode["sliceInsets"])
 		ioBox.sliceInsets = iNode["sliceInsets"].as<math::vec4>();
 }
 
 void readBox(const core::YamlNode& iNode, UiBox& ioBox) { readBoxFields(iNode["Box"], ioBox); }
 
-void emitStyleMask(YAML::Emitter& ioEmitter, const char* iKey, const uint32_t iMask) {
-	ioEmitter << YAML::Key << iKey << YAML::Value << YAML::Flow << YAML::BeginSeq;
+void emitStyleMask(core::YamlEmitter& ioEmitter, const char* iKey, const uint32_t iMask) {
+	ioEmitter << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 	for (uint8_t index = 0; index < g_uiStylePropertyCount; ++index) {
 		const auto property = static_cast<UiStyleProperty>(index);
 		if ((iMask & styleBit(property)) != 0)
 			ioEmitter << std::string{getStylePropertyName(property)};
 	}
-	ioEmitter << YAML::EndSeq;
+	ioEmitter << core::yaml::EndSeq;
 }
 
 auto readStyleMask(const core::YamlNode& iNode) -> uint32_t {
@@ -114,10 +114,10 @@ auto readStyleMask(const core::YamlNode& iNode) -> uint32_t {
 	return mask;
 }
 
-void emitStyleRef(YAML::Emitter& ioEmitter, const UiStyleRef& iStyle) {
+void emitStyleRef(core::YamlEmitter& ioEmitter, const UiStyleRef& iStyle) {
 	if (iStyle.name.empty() && iStyle.overrides == 0)
 		return;
-	ioEmitter << YAML::Key << "style" << YAML::Value << iStyle.name;
+	ioEmitter << core::yaml::Key << "style" << core::yaml::Value << iStyle.name;
 	if (iStyle.overrides != 0)
 		emitStyleMask(ioEmitter, "styleOverrides", iStyle.overrides);
 }

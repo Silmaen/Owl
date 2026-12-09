@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <renderer/RenderLayerFactory.h>
 
 #include <string>
@@ -20,9 +22,9 @@ public:
 	~FakeLayer() override = default;
 	[[nodiscard]] auto getName() const -> const std::string& override { return m_name; }
 	[[nodiscard]] auto getTypeKey() const -> const char* override { return "Fake"; }
-	void onBeginFrame(const owl::renderer::Camera&) override {}
-	void onRender(owl::scene::Scene&) override {}
-	void onEndFrame() override {}
+	void onBeginFrame(owl::renderer::Renderer&, const owl::renderer::Camera&) override {}
+	void onRender(owl::renderer::Renderer&, owl::scene::Scene&) override {}
+	void onEndFrame(owl::renderer::Renderer&) override {}
 	void applyConfig(const std::string&) override {}
 
 private:

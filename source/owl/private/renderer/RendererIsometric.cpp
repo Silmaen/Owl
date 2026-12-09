@@ -10,9 +10,11 @@
 #include "renderer/RendererIsometric.h"
 
 #include "renderer/IsometricObjects.h"
+#include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
-#include "renderer/gpu/RenderCommand.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/StorageBuffer.h"
 #include "renderer/gpu/UniformBuffer.h"
@@ -155,7 +157,7 @@ void IsometricCamera::recalculate() {
 
 // ---------------------------------------------------------------- Helpers
 
-namespace {
+inline namespace detail_rendererisometric {
 
 struct DepthKey {
 	float depth = 0.f;
@@ -163,13 +165,13 @@ struct DepthKey {
 	uint32_t index = 0;
 };
 
-auto isFarther(const DepthKey& iFirst, const DepthKey& iSecond) -> bool {
+static auto isFarther(const DepthKey& iFirst, const DepthKey& iSecond) -> bool {
 	if (iFirst.depth < iSecond.depth || iSecond.depth < iFirst.depth)
 		return iFirst.depth < iSecond.depth;
 	return iFirst.bias < iSecond.bias;
 }
 
-}// namespace
+}// namespace detail_rendererisometric
 
 auto getBackToFrontOrder(const IsometricCamera& iCamera, const std::span<const IsometricBillboard> iBillboards)
 		-> std::vector<uint32_t> {
@@ -217,7 +219,7 @@ auto pickIsometricCell(const IsometricCamera& iCamera, const math::vec2& iPixel,
 
 // ---------------------------------------------------------------- RendererIsometric
 
-namespace {
+inline namespace detail_rendererisometric {
 
 constexpr auto g_rendererKey = "RendererIsometric";
 constexpr auto g_shaderFolder = "isometric";
@@ -236,12 +238,16 @@ constexpr size_t g_opacitySlot = 30;
 constexpr uint32_t g_webGpuSlotDivisor = 2;
 
 // The slot counts of the active backend: the halves of the constants above on WebGPU.
-auto slotDivisor() -> uint32_t {
-	return gpu::RenderCommand::getApi() == gpu::RenderAPI::Type::WebGpu ? g_webGpuSlotDivisor : 1;
+static auto slotDivisor(const gpu::RenderDevice& iDevice) -> uint32_t {
+	return iDevice.getApi() == gpu::RenderAPI::Type::WebGpu ? g_webGpuSlotDivisor : 1;
 }
-auto maxTextureSlots() -> uint32_t { return g_maxTextureSlots / slotDivisor(); }
-auto litAlbedoSlots() -> uint32_t { return g_litAlbedoSlots / slotDivisor(); }
-auto opacitySlot() -> size_t { return g_opacitySlot / slotDivisor(); }
+static auto maxTextureSlots(const gpu::RenderDevice& iDevice) -> uint32_t {
+	return g_maxTextureSlots / slotDivisor(iDevice);
+}
+static auto litAlbedoSlots(const gpu::RenderDevice& iDevice) -> uint32_t {
+	return g_litAlbedoSlots / slotDivisor(iDevice);
+}
+static auto opacitySlot(const gpu::RenderDevice& iDevice) -> size_t { return g_opacitySlot / slotDivisor(iDevice); }
 // World height of a full texel of a depth atlas (`Z_RANGE` of `tools/iso_atlas`).
 constexpr float g_depthAtlasRange = 8.f;
 
@@ -343,6 +349,10 @@ struct PendingTilemap {
 };
 
 struct InternalState {
+	// The renderer owning this state, its engine renderer and its device.
+	RendererIsometric* owner = nullptr;
+	Renderer* renderer = nullptr;
+	gpu::RenderDevice* device = nullptr;
 	bool initialized = false;
 	shared<gpu::DrawData> opaqueDraw;
 	shared<gpu::DrawData> translucentDraw;
@@ -389,27 +399,26 @@ struct InternalState {
 	bool lit = false;
 };
 
-shared<InternalState> g_state;
 
-auto blockId() -> gpu::RendererId {
+static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
 	return sId;
 }
 
-auto isReady() -> bool { return g_state && g_state->initialized; }
+static auto isReady(const InternalState* iData) -> bool { return iData != nullptr && iData->initialized; }
 
-auto makeDraw(const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
+static auto makeDraw(InternalState& ioData, const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
 	std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-	auto draw = gpu::DrawData::create();
+	auto draw = gpu::DrawData::create(*ioData.device);
 	draw->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, g_shaderFolder, indices, g_shaderName, iState);
 	constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
 	draw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
 	return draw;
 }
 
-auto makeSpriteDraw() -> shared<gpu::DrawData> {
+static auto makeSpriteDraw(InternalState& ioData) -> shared<gpu::DrawData> {
 	std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-	auto draw = gpu::DrawData::create();
+	auto draw = gpu::DrawData::create(*ioData.device);
 	draw->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, g_shaderFolder, indices, g_spriteShaderName,
 			   {.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true});
 	constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
@@ -417,10 +426,10 @@ auto makeSpriteDraw() -> shared<gpu::DrawData> {
 	return draw;
 }
 
-auto frameTextureOf(const shared<gpu::Texture2D>& iTexture) -> uint16_t {
+static auto frameTextureOf(InternalState& ioData, const shared<gpu::Texture2D>& iTexture) -> uint16_t {
 	if (!iTexture)
 		return g_whiteTexture;
-	auto& state = *g_state;
+	auto& state = ioData;
 	if (iTexture.get() == state.lastTexture)
 		return state.lastFrameTexture;
 	const auto it = std::ranges::find(state.frameTextures, iTexture);
@@ -438,8 +447,8 @@ auto frameTextureOf(const shared<gpu::Texture2D>& iTexture) -> uint16_t {
 	return index;
 }
 
-void queueSprite(const uint16_t iFrameTexture, const IsometricSprite& iSprite) {
-	auto& state = *g_state;
+static void queueSprite(InternalState& ioData, const uint16_t iFrameTexture, const IsometricSprite& iSprite) {
+	auto& state = ioData;
 	const auto& viewport = state.camera.getViewportSize();
 	const math::vec4 rect = getSpriteScreenRect(state.camera, iSprite);
 	if (rect.z() < 0.f || rect.x() > static_cast<float>(viewport.x()) || rect.w() < 0.f ||
@@ -457,8 +466,8 @@ void queueSprite(const uint16_t iFrameTexture, const IsometricSprite& iSprite) {
 	state.sprites.push_back(item);
 }
 
-void queue(const IsometricBillboard& iBillboard) {
-	auto& state = *g_state;
+static void queue(InternalState& ioData, const IsometricBillboard& iBillboard) {
+	auto& state = ioData;
 	Queued item;
 	item.gpu.foot = math::vec4{iBillboard.foot.x(), iBillboard.foot.y(), iBillboard.foot.z(), iBillboard.depthBias};
 	item.gpu.size = math::vec4{iBillboard.size.x(), iBillboard.size.y(),
@@ -466,40 +475,44 @@ void queue(const IsometricBillboard& iBillboard) {
 	item.gpu.uv = iBillboard.textureCoords;
 	item.gpu.color = iBillboard.color;
 	item.gpu.entityId = iBillboard.entityId;
-	item.frameTexture = frameTextureOf(iBillboard.texture);
+	item.frameTexture = frameTextureOf(ioData, iBillboard.texture);
 	if (iBillboard.color.w() < 1.f)
 		state.translucent.push_back(item);
 	else
 		state.opaque.push_back(item);
 }
 
-auto slotCapacity() -> size_t { return g_state->lit ? litAlbedoSlots() : maxTextureSlots(); }
+static auto slotCapacity(InternalState& ioData) -> size_t {
+	return ioData.lit ? litAlbedoSlots(*ioData.device) : maxTextureSlots(*ioData.device);
+}
 
-auto findCompanion(const std::filesystem::path& iAlbedo, const std::string_view iSuffix) -> shared<gpu::Texture2D> {
+static auto findCompanion(InternalState& ioData, const std::filesystem::path& iAlbedo, const std::string_view iSuffix)
+		-> shared<gpu::Texture2D> {
 	const auto candidate =
 			iAlbedo.parent_path() / (iAlbedo.stem().string() + std::string{iSuffix} + iAlbedo.extension().string());
 	std::error_code error;
 	if (!std::filesystem::exists(candidate, error))
 		return nullptr;
-	return gpu::Texture2D::create(candidate);
+	return gpu::Texture2D::create(*ioData.device, candidate);
 }
 
-auto companionsOf(const shared<gpu::Texture2D>& iTexture) -> const InternalState::Companions& {
+static auto companionsOf(InternalState& ioData, const shared<gpu::Texture2D>& iTexture)
+		-> const InternalState::Companions& {
 	static const InternalState::Companions s_none;
 	if (!iTexture || iTexture->getPath().empty())
 		return s_none;
-	auto& cache = g_state->companions;
+	auto& cache = ioData.companions;
 	const auto key = iTexture->getPath().string();
 	if (const auto found = cache.find(key); found != cache.end())
 		return found->second;
-	return cache[key] = {.normal = findCompanion(iTexture->getPath(), "_normal"),
-						 .depth = findCompanion(iTexture->getPath(), "_depth")};
+	return cache[key] = {.normal = findCompanion(ioData, iTexture->getPath(), "_normal"),
+						 .depth = findCompanion(ioData, iTexture->getPath(), "_depth")};
 }
 
 // The lighting of the frame (`Scene::applyLighting2D`) into the scene block, its buffers bound to the draw.
-void applyLighting() {
-	auto& state = *g_state;
-	const auto& lighting = utils::getLighting2DState();
+static void applyLighting(InternalState& ioData) {
+	auto& state = ioData;
+	const auto& lighting = utils::getLighting2DState((*ioData.renderer).get2D());
 	state.lit = lighting.ambient.w() != 0.f && lighting.lights && lighting.shadows;
 	state.scene.light =
 			math::vec4{static_cast<float>(lighting.lightCount), state.lit ? 1.f : 0.f, g_depthAtlasRange, 0.f};
@@ -511,37 +524,37 @@ void applyLighting() {
 }
 
 // Bind the albedo slots, followed by their companions when the draw is lit.
-void bindSlots(const std::span<const shared<gpu::Texture2D>> iAlbedos,
-			   const shared<gpu::Texture2D>& iOpacity = nullptr) {
-	auto& state = *g_state;
+static void bindSlots(InternalState& ioData, const std::span<const shared<gpu::Texture2D>> iAlbedos,
+					  const shared<gpu::Texture2D>& iOpacity = nullptr) {
+	auto& state = ioData;
 	if (!state.lit && !iOpacity) {
-		gpu::RenderCommand::bindTextures(iAlbedos);
+		ioData.device->bindTextures(iAlbedos);
 		return;
 	}
 	auto& slots = state.litSlots;
 	if (!state.lit) {
 		slots.assign(iAlbedos.begin(), iAlbedos.end());
-		slots.resize(opacitySlot() + 1, state.whiteTexture);
-		slots[opacitySlot()] = iOpacity;
-		gpu::RenderCommand::bindTextures(slots);
+		slots.resize(opacitySlot(*ioData.device) + 1, state.whiteTexture);
+		slots[opacitySlot(*ioData.device)] = iOpacity;
+		ioData.device->bindTextures(slots);
 		return;
 	}
-	const size_t albedoSlots = litAlbedoSlots();
-	slots.assign(iOpacity ? opacitySlot() + 1 : 3 * albedoSlots, nullptr);
+	const size_t albedoSlots = litAlbedoSlots(*ioData.device);
+	slots.assign(iOpacity ? opacitySlot(*ioData.device) + 1 : 3 * albedoSlots, nullptr);
 	for (size_t index = 0; index < albedoSlots; ++index) {
 		const auto& albedo = index < iAlbedos.size() ? iAlbedos[index] : state.whiteTexture;
-		const auto& companions = companionsOf(albedo);
+		const auto& companions = companionsOf(ioData, albedo);
 		slots[index] = albedo;
 		slots[albedoSlots + index] = companions.normal ? companions.normal : state.noNormal;
 		slots[2 * albedoSlots + index] = companions.depth ? companions.depth : state.noDepth;
 	}
 	if (iOpacity)
-		slots[opacitySlot()] = iOpacity;
-	gpu::RenderCommand::bindTextures(slots);
+		slots[opacitySlot(*ioData.device)] = iOpacity;
+	ioData.device->bindTextures(slots);
 }
 
-void resetSlots() {
-	auto& state = *g_state;
+static void resetSlots(InternalState& ioData) {
+	auto& state = ioData;
 	state.batch.clear();
 	state.spriteBatch.clear();
 	state.slots.clear();
@@ -549,47 +562,47 @@ void resetSlots() {
 	state.slotOfFrameTexture.assign(state.frameTextures.size(), -1);
 }
 
-void flushBatch(const shared<gpu::DrawData>& iDraw) {
-	auto& state = *g_state;
+static void flushBatch(InternalState& ioData, const shared<gpu::DrawData>& iDraw) {
+	auto& state = ioData;
 	if (state.batch.empty())
 		return;
 	const auto count = static_cast<uint32_t>(state.batch.size());
 	state.scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
 	state.scene.ids[2] = 0;
 	state.sceneUbo->setData(&state.scene, sizeof(SceneUbo), 0);
-	bindSlots(state.slots);
+	bindSlots(ioData, state.slots);
 	state.instances->setData(state.batch.data(), static_cast<uint32_t>(count * sizeof(GpuInstance)), 0);
 	state.instances->bind();
-	gpu::RenderCommand::drawDataInstanced(iDraw, /*iIndexCount=*/6u, count);
+	ioData.device->drawDataInstanced(iDraw, /*iIndexCount=*/6u, count);
 	++state.stats.drawCallCount;
-	resetSlots();
+	resetSlots(ioData);
 }
 
-void flushSpriteBatch() {
-	auto& state = *g_state;
+static void flushSpriteBatch(InternalState& ioData) {
+	auto& state = ioData;
 	if (state.spriteBatch.empty())
 		return;
 	const auto count = static_cast<uint32_t>(state.spriteBatch.size());
 	state.scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
 	state.scene.ids[2] = 0;
 	state.sceneUbo->setData(&state.scene, sizeof(SceneUbo), 0);
-	bindSlots(state.slots);
+	bindSlots(ioData, state.slots);
 	state.spriteInstances->setData(state.spriteBatch.data(), static_cast<uint32_t>(count * sizeof(GpuSprite)), 0);
 	state.spriteInstances->bind();
-	gpu::RenderCommand::drawDataInstanced(state.spriteDraw, /*iIndexCount=*/6u, count);
+	ioData.device->drawDataInstanced(state.spriteDraw, /*iIndexCount=*/6u, count);
 	++state.stats.drawCallCount;
-	resetSlots();
+	resetSlots(ioData);
 }
 
-void emitSprite(const QueuedSprite& iItem) {
-	auto& state = *g_state;
+static void emitSprite(InternalState& ioData, const QueuedSprite& iItem) {
+	auto& state = ioData;
 	if (state.spriteBatch.size() >= RendererIsometric::maxSpritesPerBatch)
-		flushSpriteBatch();
+		flushSpriteBatch(ioData);
 	uint32_t slot = 0;
 	if (iItem.frameTexture != g_whiteTexture) {
 		if (state.slotOfFrameTexture[iItem.frameTexture] < 0) {
-			if (state.slots.size() >= slotCapacity())
-				flushSpriteBatch();
+			if (state.slots.size() >= slotCapacity(ioData))
+				flushSpriteBatch(ioData);
 			state.slotOfFrameTexture[iItem.frameTexture] = static_cast<int32_t>(state.slots.size());
 			state.slots.push_back(state.frameTextures[iItem.frameTexture]);
 		}
@@ -599,20 +612,20 @@ void emitSprite(const QueuedSprite& iItem) {
 	state.spriteBatch.back().texIndex = slot;
 }
 
-void setPassParams(const float iAlpha) {
-	auto& state = *g_state;
+static void setPassParams(InternalState& ioData, const float iAlpha) {
+	auto& state = ioData;
 	state.scene.params = math::vec4{iAlpha, state.snapZoom, state.snapOffset.x(), state.snapOffset.y()};
 }
 
-void emit(const Queued& iItem, const shared<gpu::DrawData>& iDraw) {
-	auto& state = *g_state;
+static void emit(InternalState& ioData, const Queued& iItem, const shared<gpu::DrawData>& iDraw) {
+	auto& state = ioData;
 	if (state.batch.size() >= RendererIsometric::maxBillboardsPerBatch)
-		flushBatch(iDraw);
+		flushBatch(ioData, iDraw);
 	uint32_t slot = 0;
 	if (iItem.frameTexture != g_whiteTexture) {
 		if (state.slotOfFrameTexture[iItem.frameTexture] < 0) {
-			if (state.slots.size() >= slotCapacity())
-				flushBatch(iDraw);
+			if (state.slots.size() >= slotCapacity(ioData))
+				flushBatch(ioData, iDraw);
 			state.slotOfFrameTexture[iItem.frameTexture] = static_cast<int32_t>(state.slots.size());
 			state.slots.push_back(state.frameTextures[iItem.frameTexture]);
 		}
@@ -622,30 +635,30 @@ void emit(const Queued& iItem, const shared<gpu::DrawData>& iDraw) {
 	state.batch.back().texIndex = slot;
 }
 
-void drawOpaquePass() {
-	auto& state = *g_state;
+static void drawOpaquePass(InternalState& ioData) {
+	auto& state = ioData;
 	if (state.opaque.empty())
 		return;
-	setPassParams(g_cutoutAlpha);
-	resetSlots();
-	for (const auto& item: state.opaque) emit(item, state.opaqueDraw);
-	flushBatch(state.opaqueDraw);
+	setPassParams(ioData, g_cutoutAlpha);
+	resetSlots(ioData);
+	for (const auto& item: state.opaque) emit(ioData, item, state.opaqueDraw);
+	flushBatch(ioData, state.opaqueDraw);
 	state.stats.opaqueCount += static_cast<uint32_t>(state.opaque.size());
 }
 
-void drawSpritePass() {
-	auto& state = *g_state;
+static void drawSpritePass(InternalState& ioData) {
+	auto& state = ioData;
 	if (state.sprites.empty())
 		return;
-	setPassParams(g_cutoutAlpha);
-	resetSlots();
-	for (const auto& item: state.sprites) emitSprite(item);
-	flushSpriteBatch();
+	setPassParams(ioData, g_cutoutAlpha);
+	resetSlots(ioData);
+	for (const auto& item: state.sprites) emitSprite(ioData, item);
+	flushSpriteBatch(ioData);
 	state.stats.spriteCount += static_cast<uint32_t>(state.sprites.size());
 }
 
-void drawTranslucentPass() {
-	auto& state = *g_state;
+static void drawTranslucentPass(InternalState& ioData) {
+	auto& state = ioData;
 	if (state.translucent.empty())
 		return;
 	auto& keys = state.translucentKeys;
@@ -656,16 +669,16 @@ void drawTranslucentPass() {
 				{.depth = state.camera.getViewDepth({foot.x(), foot.y(), foot.z()}), .bias = foot.w(), .index = index});
 	}
 	std::ranges::stable_sort(keys, isFarther);
-	setPassParams(g_translucentDiscardAlpha);
-	resetSlots();
-	for (const auto& key: keys) emit(state.translucent[key.index], state.translucentDraw);
-	flushBatch(state.translucentDraw);
+	setPassParams(ioData, g_translucentDiscardAlpha);
+	resetSlots(ioData);
+	for (const auto& key: keys) emit(ioData, state.translucent[key.index], state.translucentDraw);
+	flushBatch(ioData, state.translucentDraw);
 	state.stats.translucentCount += static_cast<uint32_t>(state.translucent.size());
 }
 
 // True when the screen box of a chunk, raised by the tallest sprite, misses the viewport.
-auto isChunkOutside(const IsometricCamera& iCamera, const math::vec3& iOrigin, const math::vec2ui& iFirst,
-					const math::vec2ui& iLast, const float iSpriteHeight) -> bool {
+static auto isChunkOutside(const IsometricCamera& iCamera, const math::vec3& iOrigin, const math::vec2ui& iFirst,
+						   const math::vec2ui& iLast, const float iSpriteHeight) -> bool {
 	const auto x0 = static_cast<float>(iFirst.x());
 	const auto y0 = static_cast<float>(iFirst.y());
 	const auto x1 = static_cast<float>(iLast.x());
@@ -684,22 +697,22 @@ auto isChunkOutside(const IsometricCamera& iCamera, const math::vec3& iOrigin, c
 		   minY - raise > static_cast<float>(viewport.y());
 }
 
-auto makeChunkDraw(const uint32_t iCapacity) -> shared<gpu::DrawData> {
+static auto makeChunkDraw(InternalState& ioData, const uint32_t iCapacity) -> shared<gpu::DrawData> {
 	const gpu::BufferLayout vertexLayout{{"i_CornerIndex", gpu::ShaderDataType::Int}};
 	const gpu::BufferLayout instanceLayout{{"i_Foot", gpu::ShaderDataType::Float4},
 										   {"i_UvRect", gpu::ShaderDataType::Float4}};
-	auto draw = gpu::DrawData::create();
+	auto draw = gpu::DrawData::create(*ioData.device);
 	draw->initInstanced(vertexLayout, instanceLayout, /*iVertexCapacity=*/4u, iCapacity, g_shaderFolder,
-						g_state->quadIndices, g_tileShaderName,
+						ioData.quadIndices, g_tileShaderName,
 						{.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true});
 	constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
 	draw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
-	g_state->prepareStats.uploadedBytes += corners.size() * sizeof(int32_t);
+	ioData.prepareStats.uploadedBytes += corners.size() * sizeof(int32_t);
 	return draw;
 }
 
 // Everything of a tileset that decides the slope variant and the texture rectangle of a tile.
-auto getTilesetSignature(const scene::Tileset& iTileset) -> uint64_t {
+static auto getTilesetSignature(const scene::Tileset& iTileset) -> uint64_t {
 	uint64_t hash = 14695981039346656037ull;
 	const auto mix = [&hash](const uint64_t iValue) -> void { hash = (hash ^ iValue) * 1099511628211ull; };
 	mix(iTileset.columns);
@@ -715,8 +728,8 @@ auto getTilesetSignature(const scene::Tileset& iTileset) -> uint64_t {
 	return hash;
 }
 
-void collectChunkTiles(const scene::TilemapAsset& iAsset, const TilemapLayer& iLayer, const math::vec2ui& iChunk,
-					   const float iLayerBias, std::vector<TileInstance>& oTiles) {
+static void collectChunkTiles(const scene::TilemapAsset& iAsset, const TilemapLayer& iLayer, const math::vec2ui& iChunk,
+							  const float iLayerBias, std::vector<TileInstance>& oTiles) {
 	oTiles.clear();
 	const auto* chunk = iLayer.getChunk(iChunk);
 	if (chunk == nullptr)
@@ -757,17 +770,17 @@ void collectChunkTiles(const scene::TilemapAsset& iAsset, const TilemapLayer& iL
 	}
 }
 
-void buildChunk(const scene::TilemapAsset& iAsset, const size_t iLayerIndex, const math::vec2ui& iChunk,
-				ChunkGpu& ioChunk, const bool iLate) {
-	auto& tiles = g_state->tileScratch;
+static void buildChunk(InternalState& ioData, const scene::TilemapAsset& iAsset, const size_t iLayerIndex,
+					   const math::vec2ui& iChunk, ChunkGpu& ioChunk, const bool iLate) {
+	auto& tiles = ioData.tileScratch;
 	collectChunkTiles(iAsset, iAsset.layers[iLayerIndex], iChunk,
 					  static_cast<float>(iLayerIndex) * RendererIsometric::tilemapLayerBias, tiles);
 	ioChunk.generation = iAsset.layers[iLayerIndex].getChunkGeneration(iChunk);
 	ioChunk.heightGeneration = iAsset.getChunkHeightGeneration(iChunk);
 	ioChunk.instanceCount = static_cast<uint32_t>(tiles.size());
-	++g_state->prepareStats.builtChunkCount;
+	++ioData.prepareStats.builtChunkCount;
 	if (iLate)
-		++g_state->prepareStats.lateBuiltChunkCount;
+		++ioData.prepareStats.lateBuiltChunkCount;
 	if (tiles.empty()) {
 		ioChunk.drawData.reset();
 		ioChunk.capacity = 0;
@@ -776,15 +789,15 @@ void buildChunk(const scene::TilemapAsset& iAsset, const size_t iLayerIndex, con
 	if (!ioChunk.drawData || ioChunk.capacity < ioChunk.instanceCount) {
 		ioChunk.capacity =
 				std::min(g_maxChunkInstances, std::bit_ceil(std::max(ioChunk.instanceCount, g_minChunkCapacity)));
-		ioChunk.drawData = makeChunkDraw(ioChunk.capacity);
+		ioChunk.drawData = makeChunkDraw(ioData, ioChunk.capacity);
 	}
 	const auto bytes = static_cast<uint32_t>(tiles.size() * sizeof(TileInstance));
 	ioChunk.drawData->setInstanceData(tiles.data(), bytes);
-	g_state->prepareStats.uploadedBytes += bytes;
+	ioData.prepareStats.uploadedBytes += bytes;
 }
 
-void syncLayer(const scene::TilemapAsset& iAsset, const size_t iLayerIndex, LayerGpu& ioLayer, const bool iStale,
-			   const bool iLate) {
+static void syncLayer(InternalState& ioData, const scene::TilemapAsset& iAsset, const size_t iLayerIndex,
+					  LayerGpu& ioLayer, const bool iStale, const bool iLate) {
 	const auto& layer = iAsset.layers[iLayerIndex];
 	const auto chunkGrid = layer.getChunkGridSize();
 	if (ioLayer.size != layer.getSize() || ioLayer.chunkGrid != chunkGrid) {
@@ -799,28 +812,28 @@ void syncLayer(const scene::TilemapAsset& iAsset, const size_t iLayerIndex, Laye
 			auto& chunk = ioLayer.chunks[static_cast<size_t>(cy) * chunkGrid.x() + cx];
 			if (iStale || chunk.generation != layer.getChunkGeneration({cx, cy}) ||
 				chunk.heightGeneration != iAsset.getChunkHeightGeneration({cx, cy}))
-				buildChunk(iAsset, iLayerIndex, {cx, cy}, chunk, iLate);
+				buildChunk(ioData, iAsset, iLayerIndex, {cx, cy}, chunk, iLate);
 			if (chunk.instanceCount > 0)
 				++ioLayer.occupiedChunkCount;
 		}
 	}
 }
 
-auto syncAsset(const scene::TilemapAsset& iAsset, const bool iLate) -> AssetGpu& {
-	auto& entry = g_state->cache[&iAsset];
-	entry.lastUsedPrepare = g_state->prepareIndex;
+static auto syncAsset(InternalState& ioData, const scene::TilemapAsset& iAsset, const bool iLate) -> AssetGpu& {
+	auto& entry = ioData.cache[&iAsset];
+	entry.lastUsedPrepare = ioData.prepareIndex;
 	if (entry.layers.size() != iAsset.layers.size())
 		entry.layers.resize(iAsset.layers.size());
 	const uint64_t signature = getTilesetSignature(*iAsset.tileset);
 	const bool stale = entry.tileset != iAsset.tileset.get() || entry.tilesetSignature != signature;
 	entry.tileset = iAsset.tileset.get();
 	entry.tilesetSignature = signature;
-	for (size_t i = 0; i < iAsset.layers.size(); ++i) syncLayer(iAsset, i, entry.layers[i], stale, iLate);
+	for (size_t i = 0; i < iAsset.layers.size(); ++i) syncLayer(ioData, iAsset, i, entry.layers[i], stale, iLate);
 	return entry;
 }
 
-void drawTilemapChunks(const PendingTilemap& iPending, const AssetGpu& iEntry) {
-	auto& state = *g_state;
+static void drawTilemapChunks(InternalState& ioData, const PendingTilemap& iPending, const AssetGpu& iEntry) {
+	auto& state = ioData;
 	const auto& asset = *iPending.asset;
 	const auto& tileset = *asset.tileset;
 	const auto& camera = state.camera;
@@ -834,7 +847,7 @@ void drawTilemapChunks(const PendingTilemap& iPending, const AssetGpu& iEntry) {
 	state.scene.ids = {iPending.entityId, gpu::Framebuffer::isLinearTargetBound() ? 1 : 0,
 					   tileset.opacityTexture ? 1 : 0, 0};
 	state.sceneUbo->setData(&state.scene, sizeof(SceneUbo), 0);
-	bindSlots(std::span{&tileset.texture, 1}, tileset.opacityTexture);
+	bindSlots(ioData, std::span{&tileset.texture, 1}, tileset.opacityTexture);
 	for (size_t index = 0; index < asset.layers.size(); ++index) {
 		if (!asset.layers[index].visible)
 			continue;
@@ -853,7 +866,7 @@ void drawTilemapChunks(const PendingTilemap& iPending, const AssetGpu& iEntry) {
 					++state.stats.culledChunkCount;
 					continue;
 				}
-				gpu::RenderCommand::drawDataInstanced(chunk.drawData, /*iIndexCount=*/6u, chunk.instanceCount);
+				ioData.device->drawDataInstanced(chunk.drawData, /*iIndexCount=*/6u, chunk.instanceCount);
 				++state.stats.drawCallCount;
 				state.stats.opaqueCount += chunk.instanceCount;
 			}
@@ -861,22 +874,32 @@ void drawTilemapChunks(const PendingTilemap& iPending, const AssetGpu& iEntry) {
 	}
 }
 
-void drawTilePass() {
-	auto& state = *g_state;
+static void drawTilePass(InternalState& ioData) {
+	auto& state = ioData;
 	if (state.tilemaps.empty())
 		return;
-	setPassParams(g_cutoutAlpha);
-	for (const auto& pending: state.tilemaps) drawTilemapChunks(pending, syncAsset(*pending.asset, true));
+	setPassParams(ioData, g_cutoutAlpha);
+	for (const auto& pending: state.tilemaps)
+		drawTilemapChunks(ioData, pending, syncAsset(ioData, *pending.asset, true));
 }
 
-}// namespace
+}// namespace detail_rendererisometric
+
+struct RendererIsometric::Data : InternalState {};
+
+RendererIsometric::RendererIsometric(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
+
+RendererIsometric::~RendererIsometric() = default;
 
 void RendererIsometric::init() {
 	OWL_PROFILE_FUNCTION()
 
-	if (isReady())
+	if (isReady(mp_data.get()))
 		return;
-	g_state = mkShared<InternalState>();
+	mp_data = mkUniq<Data>();
+	mp_data->owner = this;
+	mp_data->renderer = &m_renderer;
+	mp_data->device = &m_renderer.getDevice();
 	const std::array<gpu::BindingDecl, 5> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
@@ -900,41 +923,45 @@ void RendererIsometric::init() {
 							 .count = 1,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
-	gpu::RendererDescriptors::declare(g_rendererKey, bindings);
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
+	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 
-	g_state->opaqueDraw = makeDraw({.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true});
-	g_state->translucentDraw = makeDraw({.blendMode = gpu::BlendMode::Alpha, .depthTest = true, .depthWrite = false});
-	g_state->spriteDraw = makeSpriteDraw();
-	g_state->whiteTexture =
-			gpu::Texture2D::create(gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
+	mp_data->opaqueDraw =
+			makeDraw(*mp_data, {.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true});
+	mp_data->translucentDraw =
+			makeDraw(*mp_data, {.blendMode = gpu::BlendMode::Alpha, .depthTest = true, .depthWrite = false});
+	mp_data->spriteDraw = makeSpriteDraw(*mp_data);
+	mp_data->whiteTexture = gpu::Texture2D::create(
+			m_renderer.getDevice(), gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
 	uint32_t white = 0xffffffff;
-	g_state->whiteTexture->setData(&white, sizeof(uint32_t));
-	g_state->noNormal =
-			gpu::Texture2D::create(gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
+	mp_data->whiteTexture->setData(&white, sizeof(uint32_t));
+	mp_data->noNormal = gpu::Texture2D::create(
+			m_renderer.getDevice(), gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
 	uint32_t zero = 0;
-	g_state->noNormal->setData(&zero, sizeof(uint32_t));
-	g_state->noDepth =
-			gpu::Texture2D::create(gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
-	g_state->noDepth->setData(&zero, sizeof(uint32_t));
-	g_state->sceneUbo = gpu::UniformBuffer::create(sizeof(SceneUbo), 0, g_rendererKey);
-	g_state->instances = gpu::StorageBuffer::create(maxBillboardsPerBatch * sizeof(GpuInstance), 2, g_rendererKey);
-	g_state->spriteInstances = gpu::StorageBuffer::create(maxSpritesPerBatch * sizeof(GpuSprite), 2, g_rendererKey);
-	g_state->batch.reserve(maxBillboardsPerBatch);
-	g_state->initialized = true;
+	mp_data->noNormal->setData(&zero, sizeof(uint32_t));
+	mp_data->noDepth = gpu::Texture2D::create(
+			m_renderer.getDevice(), gpu::Texture2D::Specification{.size = {1, 1}, .format = gpu::ImageFormat::Rgba8});
+	mp_data->noDepth->setData(&zero, sizeof(uint32_t));
+	mp_data->sceneUbo = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(SceneUbo), 0, g_rendererKey);
+	mp_data->instances = gpu::StorageBuffer::create(m_renderer.getDevice(), maxBillboardsPerBatch * sizeof(GpuInstance),
+													2, g_rendererKey);
+	mp_data->spriteInstances = gpu::StorageBuffer::create(m_renderer.getDevice(),
+														  maxSpritesPerBatch * sizeof(GpuSprite), 2, g_rendererKey);
+	mp_data->batch.reserve(maxBillboardsPerBatch);
+	mp_data->initialized = true;
 }
 
 void RendererIsometric::shutdown() {
-	if (!g_state)
+	if (!mp_data)
 		return;
-	g_state.reset();
+	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
 }
 
 void RendererIsometric::beginScene(const IsometricCamera& iCamera) {
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
-	auto& state = *g_state;
+	auto& state = *mp_data;
 	state.camera = iCamera;
 	state.scene.view = iCamera.getView();
 	state.scene.projection = iCamera.getProjection();
@@ -955,9 +982,9 @@ void RendererIsometric::beginScene(const IsometricCamera& iCamera) {
 }
 
 void RendererIsometric::drawBillboard(const IsometricBillboard& iBillboard) {
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
-	queue(iBillboard);
+	queue(*mp_data, iBillboard);
 }
 
 void RendererIsometric::drawSprite(const shared<gpu::Texture2D>& iTexture, const IsometricSprite& iSprite) {
@@ -966,19 +993,19 @@ void RendererIsometric::drawSprite(const shared<gpu::Texture2D>& iTexture, const
 
 void RendererIsometric::drawSprites(const shared<gpu::Texture2D>& iTexture,
 									const std::span<const IsometricSprite> iSprites) {
-	if (!isReady() || iSprites.empty())
+	if (!isReady(mp_data.get()) || iSprites.empty())
 		return;
-	auto& state = *g_state;
-	const uint16_t frameTexture = frameTextureOf(iTexture);
+	auto& state = *mp_data;
+	const uint16_t frameTexture = frameTextureOf(*mp_data, iTexture);
 	state.sprites.reserve(state.sprites.size() + iSprites.size());
-	for (const auto& sprite: iSprites) queueSprite(frameTexture, sprite);
+	for (const auto& sprite: iSprites) queueSprite(*mp_data, frameTexture, sprite);
 }
 
 void RendererIsometric::drawObject(const IsometricObjectSet& iSet, const IsometricObjectDef& iObject,
 								   const math::vec3& iOrigin, const math::vec4& iColor, const int iEntityId) {
-	if (!isReady() || !iSet.getTexture())
+	if (!isReady(mp_data.get()) || !iSet.getTexture())
 		return;
-	const auto& state = *g_state;
+	const auto& state = *mp_data;
 	const auto& texture = iSet.getTexture();
 	const math::vec2ui textureSize = texture->getSize();
 	if (textureSize.x() == 0 || textureSize.y() == 0)
@@ -987,95 +1014,95 @@ void RendererIsometric::drawObject(const IsometricObjectSet& iSet, const Isometr
 	const auto sheetHeight = static_cast<float>(textureSize.y());
 	const float scale = static_cast<float>(state.camera.getConfig().tileSize.x()) / iSet.getTileWidth();
 	const uint32_t color = packColor(iColor);
-	const uint16_t frameTexture = frameTextureOf(texture);
+	const uint16_t frameTexture = frameTextureOf(*mp_data, texture);
 	const float halfU = 0.5f / sheetWidth;
 	const float halfV = 0.5f / sheetHeight;
 	for (const auto& slice: iObject.slices) {
 		const float rectWidth = slice.rect.z();
 		const float rectHeight = slice.rect.w();
-		queueSprite(frameTexture, {.foot = iOrigin + math::vec3{static_cast<float>(slice.cell.x() + 1),
-																static_cast<float>(slice.cell.y() + 1), 0.f},
-								   .size = {rectWidth * scale, rectHeight * scale},
-								   .anchor = {slice.anchor.x() / rectWidth, 1.f - slice.anchor.y() / rectHeight},
-								   .uvRect = {slice.rect.x() / sheetWidth + halfU,
-											  1.f - (slice.rect.y() + rectHeight) / sheetHeight + halfV,
-											  (slice.rect.x() + rectWidth) / sheetWidth - halfU,
-											  1.f - slice.rect.y() / sheetHeight - halfV},
-								   .color = color,
-								   .depthBias = spriteBias,
-								   .entityId = iEntityId});
+		queueSprite(*mp_data, frameTexture,
+					{.foot = iOrigin + math::vec3{static_cast<float>(slice.cell.x() + 1),
+												  static_cast<float>(slice.cell.y() + 1), 0.f},
+					 .size = {rectWidth * scale, rectHeight * scale},
+					 .anchor = {slice.anchor.x() / rectWidth, 1.f - slice.anchor.y() / rectHeight},
+					 .uvRect = {slice.rect.x() / sheetWidth + halfU,
+								1.f - (slice.rect.y() + rectHeight) / sheetHeight + halfV,
+								(slice.rect.x() + rectWidth) / sheetWidth - halfU,
+								1.f - slice.rect.y() / sheetHeight - halfV},
+					 .color = color,
+					 .depthBias = spriteBias,
+					 .entityId = iEntityId});
 	}
 }
 
 void RendererIsometric::drawTilemap(const scene::TilemapAsset& iAsset, const math::Transform& iWorldTransform,
 									const int iEntityId) {
-	if (!isReady() || !iAsset.tileset || !iAsset.tileset->texture || iAsset.layers.empty())
+	if (!isReady(mp_data.get()) || !iAsset.tileset || !iAsset.tileset->texture || iAsset.layers.empty())
 		return;
-	g_state->tilemaps.push_back({.asset = &iAsset, .origin = iWorldTransform.translation(), .entityId = iEntityId});
+	mp_data->tilemaps.push_back({.asset = &iAsset, .origin = iWorldTransform.translation(), .entityId = iEntityId});
 }
 
 void RendererIsometric::beginPrepare() {
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
-	++g_state->prepareIndex;
-	g_state->prepareStats = PrepareStatistics{};
-	std::erase_if(g_state->cache, [](const auto& iEntry) -> bool {
-		return iEntry.second.lastUsedPrepare + cacheEvictionPrepares < g_state->prepareIndex;
+	++mp_data->prepareIndex;
+	mp_data->prepareStats = PrepareStatistics{};
+	std::erase_if(mp_data->cache, [this](const auto& iEntry) -> bool {
+		return iEntry.second.lastUsedPrepare + cacheEvictionPrepares < mp_data->prepareIndex;
 	});
 }
 
 void RendererIsometric::prepareTilemap(const scene::TilemapAsset& iAsset) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!isReady() || iAsset.layers.empty() || !iAsset.tileset)
+	if (!isReady(mp_data.get()) || iAsset.layers.empty() || !iAsset.tileset)
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	syncAsset(iAsset, false);
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	syncAsset(*mp_data, iAsset, false);
 }
 
 void RendererIsometric::clearCache() {
-	if (g_state)
-		g_state->cache.clear();
+	if (mp_data)
+		mp_data->cache.clear();
 }
 
-auto RendererIsometric::getCachedAssetCount() -> size_t { return g_state ? g_state->cache.size() : 0; }
+auto RendererIsometric::getCachedAssetCount() -> size_t { return mp_data ? mp_data->cache.size() : 0; }
 
 auto RendererIsometric::getPrepareStatistics() -> PrepareStatistics {
-	return g_state ? g_state->prepareStats : PrepareStatistics{};
+	return mp_data ? mp_data->prepareStats : PrepareStatistics{};
 }
 
 void RendererIsometric::endScene() {
 	OWL_PROFILE_FUNCTION()
 
-	if (!isReady())
+	if (!isReady(mp_data.get()))
 		return;
-	auto& state = *g_state;
+	auto& state = *mp_data;
 	if (state.opaque.empty() && state.translucent.empty() && state.sprites.empty() && state.tilemaps.empty())
 		return;
-	const gpu::RendererDescriptors::ScopedActive scoped{blockId()};
-	applyLighting();
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	applyLighting(*mp_data);
 	if (state.lit) {
 		// Companions load before the batch: an upload inside it would close the render pass.
-		for (const auto& texture: state.frameTextures) std::ignore = companionsOf(texture);
-		for (const auto& pending: state.tilemaps) std::ignore = companionsOf(pending.asset->tileset->texture);
+		for (const auto& texture: state.frameTextures) std::ignore = companionsOf(*mp_data, texture);
+		for (const auto& pending: state.tilemaps) std::ignore = companionsOf(*mp_data, pending.asset->tileset->texture);
 	}
-	gpu::RenderCommand::beginBatch();
-	drawTilePass();
-	drawOpaquePass();
-	drawSpritePass();
-	drawTranslucentPass();
-	gpu::RenderCommand::endBatch();
+	gpu::beginRenderPass(m_renderer.getDevice());
+	drawTilePass(*mp_data);
+	drawOpaquePass(*mp_data);
+	drawSpritePass(*mp_data);
+	drawTranslucentPass(*mp_data);
 	state.opaque.clear();
 	state.translucent.clear();
 	state.sprites.clear();
 	state.tilemaps.clear();
 }
 
-auto RendererIsometric::getStatistics() -> Statistics { return g_state ? g_state->stats : Statistics{}; }
+auto RendererIsometric::getStatistics() -> Statistics { return mp_data ? mp_data->stats : Statistics{}; }
 
 void RendererIsometric::resetStats() {
-	if (g_state)
-		g_state->stats = Statistics{};
+	if (mp_data)
+		mp_data->stats = Statistics{};
 }
 
 }// namespace owl::renderer

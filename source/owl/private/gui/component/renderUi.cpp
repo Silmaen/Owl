@@ -1,0 +1,696 @@
+/**
+ * @file renderUi.cpp
+ * @author Silmaen
+ * @date 06/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "owlpch.h"
+
+#include "renderHelpers.h"
+
+#include "app/Application.h"
+#include "app/EngineContext.h"
+#include "gui/FontPreviewCache.h"
+#include "gui/IconFont.h"
+#include "gui/UiLayer.h"
+#include "gui/component/render.h"
+#include "gui/utils.h"
+#include "gui/widgets/AssetField.h"
+#include "gui/widgets/Badge.h"
+#include "gui/widgets/Combo.h"
+#include "gui/widgets/CurveEditor.h"
+#include "gui/widgets/GradientEditor.h"
+#include "gui/widgets/IconButton.h"
+#include "gui/widgets/ImageTile.h"
+#include "gui/widgets/PropertyGrid.h"
+#include "gui/widgets/SectionHeader.h"
+#include "gui/widgets/Toggle.h"
+#include "input/ActionMap.h"
+#include "renderer/MaterialLibrary.h"
+#include "renderer/MeshCache.h"
+#include "renderer/Renderer.h"
+#include "renderer/RendererParticles.h"
+#include "scene/ComponentRegistry.h"
+#include "scene/HudTheme.h"
+#include "scene/TilemapAsset.h"
+#include "scene/Tileset.h"
+#include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/nav/NavBake.h"
+#include "scene/ui/HudLayout.h"
+#include "script/ScriptEngine.h"
+#include "script/visual/VisualScript.h"
+#include "sound/AudioEffects.h"
+#include "sound/Bus.h"
+#include "sound/SoundCue.h"
+#include "sound/SoundHelper.h"
+#include "sound/SoundSystem.h"
+
+#include <imgui_internal.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cctype>
+#include <cfloat>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <functional>
+#include <initializer_list>
+#include <numbers>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+
+using namespace owl::scene;
+using namespace owl::scene::component;
+
+namespace owl::gui::component {
+
+using namespace detail;
+
+namespace {
+// Frame of the ratio units in reference pixels, from the last HUD layout (nothing when not laid out).
+auto unitFrameOf(const Entity& iOwner) -> std::optional<UiRect::Frame> {
+	const Scene* const scene = iOwner.getScene();
+	if (scene == nullptr)
+		return std::nullopt;
+	const auto& layout = scene->getHudLayout();
+	const auto* node = layout.findNode(static_cast<entt::entity>(iOwner));
+	if (node == nullptr || node->scale <= 0.f)
+		return std::nullopt;
+	const math::vec2 screen =
+			math::vec2{static_cast<float>(layout.getViewport().x()), static_cast<float>(layout.getViewport().y())} /
+			node->scale;
+	UiRect::Frame frame{.parent = {.position = {0.f, 0.f}, .size = screen}, .screen = screen};
+	if (node->parent != scene::ui::HudNode::noParent) {
+		const auto area = layout.getNodes()[node->parent].childArea();
+		frame.parent = {.position = area.position / node->scale, .size = area.size / node->scale};
+	}
+	return frame;
+}
+
+// A number and its unit on one row: the value first, the unit selector at its right.
+auto unitField(const char* iLabel, float& ioValue, UiRect::Unit& ioCurrent, UiRect::Unit& oPicked) -> bool {
+	static constexpr float unitWidth = 112.f;
+	const bool ratio = ioCurrent != UiRect::Unit::Pixels;
+	bool picked = false;
+	prop::row(iLabel, [&](const char* iId) -> bool {
+		ImGui::SetNextItemWidth(-(unitWidth + ImGui::GetStyle().ItemSpacing.x));
+		if (ratio)
+			ImGui::DragFloat(iId, &ioValue, 0.005f, -10.f, 10.f, "%.3f");
+		else
+			ImGui::DragFloat(iId, &ioValue, 1.0f, -10000.f, 10000.f, "%.3f");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(unitWidth);
+		const std::string unitId = std::string{"##unit"} + iLabel;
+		if (widgets::beginCombo(unitId.c_str(), std::string{magic_enum::enum_name(ioCurrent)}.c_str())) {
+			for (const auto value: magic_enum::enum_values<UiRect::Unit>()) {
+				if (ImGui::Selectable(std::string{magic_enum::enum_name(value)}.c_str(), value == ioCurrent)) {
+					oPicked = value;
+					picked = true;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		return picked;
+	});
+	return picked;
+}
+
+void textKeyPicker(std::string& ioKey) {
+	const auto* context = app::Application::instanced() ? &app::Application::get().getEngineContext() : nullptr;
+	if (prop::BeginCombo("Text Key", ioKey.empty() ? "(none)" : ioKey.c_str())) {
+		if (ImGui::Selectable("(none)", ioKey.empty()))
+			ioKey.clear();
+		if (context != nullptr)
+			for (const auto& entry: context->getLocalisation().strings) {
+				const auto label = entry.table.empty() ? entry.key : std::format("{}  ({})", entry.key, entry.table);
+				if (ImGui::Selectable(label.c_str(), entry.key == ioKey))
+					ioKey = entry.key;
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", std::string{context->translate(entry.key)}.c_str());
+			}
+		ImGui::EndCombo();
+	}
+	fieldTooltip("Localised text shown in place of Text, in the language of the game (strings of localisation.yml).");
+	if (!ioKey.empty() && context != nullptr)
+		ImGui::TextDisabled("%s: %s", context->getLanguage().c_str(), std::string{context->translate(ioKey)}.c_str());
+}
+
+using enum UiStyleProperty;
+
+// A widget being inspected and the style of the inspected scene's theme it follows.
+struct StyledWidget {
+	UiStyleRef& ref;
+	shared<const HudTheme> theme;
+	const HudStyle* style = nullptr;
+};
+
+auto styledWidget(UiStyleRef& ioRef) -> StyledWidget {
+	const Scene* scene = inspectedScene();
+	StyledWidget widget{.ref = ioRef, .theme = scene != nullptr ? scene->getHudTheme() : nullptr, .style = nullptr};
+	if (widget.theme && !ioRef.name.empty())
+		widget.style = widget.theme->findStyle(ioRef.name);
+	return widget;
+}
+
+auto colorData(math::vec4& ioColor) -> float* { return ioColor.data(); }
+
+// The style picker of a widget: the styles of the theme of the inspected scene.
+void stylePicker(StyledWidget& ioWidget) {
+	auto& name = ioWidget.ref.name;
+	if (prop::BeginCombo("Style", name.empty() ? "(none)" : name.c_str())) {
+		if (ImGui::Selectable("(none)", name.empty()))
+			name.clear();
+		if (ioWidget.theme)
+			for (const auto& style: ioWidget.theme->styles)
+				if (ImGui::Selectable(style.name.c_str(), style.name == name))
+					name = style.name;
+		ImGui::EndCombo();
+	}
+	fieldTooltip("Style of the HUD theme the widget follows (Scene Settings, else the project's default theme). A "
+				 "property the style sets is read only here until its box is ticked to override it.");
+	if (name.empty())
+		return;
+	if (!ioWidget.theme)
+		ImGui::TextDisabled("No HUD theme: choose one in Scene Settings or Project Settings.");
+	else if (ioWidget.theme->findStyle(name) == nullptr)
+		ImGui::TextDisabled("The theme has no style '%s': the widget keeps its own values.", name.c_str());
+}
+
+// A field the style may set: an override box before it, the field read only while the style's value applies.
+template<typename Draw>
+void styled(StyledWidget& ioWidget, const UiStyleProperty iProperty, Draw&& iDraw) {
+	if (ioWidget.style == nullptr || !ioWidget.style->defines(iProperty)) {
+		std::forward<Draw>(iDraw)();
+		return;
+	}
+	ImGui::PushID(static_cast<int>(iProperty));
+	bool overridden = (ioWidget.ref.overrides & styleBit(iProperty)) != 0;
+	if (ImGui::Checkbox("##override", &overridden)) {
+		if (overridden)
+			ioWidget.ref.overrides |= styleBit(iProperty);
+		else
+			ioWidget.ref.overrides &= ~styleBit(iProperty);
+	}
+	fieldTooltip("Override the style: unticked, the theme's value applies.");
+	ImGui::SameLine();
+	ImGui::BeginGroup();
+	ImGui::BeginDisabled(!overridden);
+	std::forward<Draw>(iDraw)();
+	ImGui::EndDisabled();
+	ImGui::EndGroup();
+	ImGui::PopID();
+}
+
+void boxFields(UiBox& ioBox, const std::function<void(UiStyleProperty, const std::function<void()>&)>& iField) {
+	iField(CornerRadius, [&ioBox]() -> void {
+		prop::DragFloat("Corner Radius", &ioBox.cornerRadius, 0.5f, 0.f, 500.f, "%.1f");
+		fieldTooltip("Radius of the rounded corners, in reference pixels (0: square).");
+	});
+	iField(Gradient, [&ioBox]() -> void {
+		prop::ColorEdit4("Bottom Tint", colorData(ioBox.bottomTint));
+		fieldTooltip("Multiplied with the fill colour at the bottom edge: a vertical gradient (white: flat).");
+	});
+	iField(Border, [&ioBox]() -> void {
+		prop::DragFloat("Border Width", &ioBox.borderWidth, 0.1f, 0.f, 50.f, "%.1f");
+		fieldTooltip("Border drawn inside the edge, in reference pixels (0: none).");
+		prop::ColorEdit4("Border Color", colorData(ioBox.borderColor));
+	});
+	iField(Shadow, [&ioBox]() -> void {
+		prop::ColorEdit4("Shadow Color", colorData(ioBox.shadowColor));
+		fieldTooltip("Soft shadow drawn outside the box; a zero alpha draws none.");
+		prop::DragFloat2("Shadow Offset", ioBox.shadowOffset.data(), 0.25f, -100.f, 100.f, "%.1f");
+		fieldTooltip("Offset of the shadow, right and down, in reference pixels.");
+		prop::DragFloat("Shadow Blur", &ioBox.shadowBlur, 0.25f, 0.f, 100.f, "%.1f");
+	});
+	iField(NineSlice, [&ioBox]() -> void {
+		widgets::textureField("Nine-Slice", ioBox.texture);
+		fieldTooltip(
+				"Background texture tinted by the fill colour; its borders keep their size, the middle stretches.");
+		if (ioBox.texture) {
+			prop::DragFloat4("Slice Insets", ioBox.sliceInsets.data(), 0.5f, 0.f, 4096.f, "%.0f");
+			fieldTooltip("Borders of the texture kept unstretched, in texture pixels: left, top, right, bottom.");
+		}
+	});
+}
+
+// The Box sub-section of a widget, each field behind the override box of its property.
+void boxProps(StyledWidget& ioWidget, UiBox& ioBox) {
+	if (!widgets::subHeader("Box"))
+		return;
+	boxFields(ioBox, [&ioWidget](const UiStyleProperty iProperty, const std::function<void()>& iDraw) -> void {
+		styled(ioWidget, iProperty, iDraw);
+	});
+}
+
+// A combo listing the UI entities of the scene by name, with a filter and a "none" entry.
+void uiEntityPicker(const char* iLabel, core::UUID& ioTarget, const Entity& iOwner) {
+	Scene* const scene = iOwner.getScene();
+	const Entity current = scene != nullptr && ioTarget != core::UUID{0} ? scene->findEntityByUUID(ioTarget) : Entity{};
+	std::string preview = ioTarget != core::UUID{0} ? "(missing)" : "(nearest)";
+	if (current)
+		preview = current.getName();
+	if (!prop::BeginCombo(iLabel, preview.c_str()))
+		return;
+	static ImGuiTextFilter s_filter;
+	s_filter.Draw("##filter", -FLT_MIN);
+	if (ImGui::Selectable("(nearest)", ioTarget == core::UUID{0}))
+		ioTarget = core::UUID{0};
+	if (scene != nullptr) {
+		for (const auto view = scene->view<UiRect, ID>(); const auto entity: view) {
+			const Entity candidate{entity, scene};
+			if (candidate == iOwner || !s_filter.PassFilter(candidate.getName().c_str()))
+				continue;
+			const auto uuid = view.get<ID>(entity).id;
+			ImGui::PushID(static_cast<int>(static_cast<uint64_t>(uuid) & 0x7fffffff));
+			if (ImGui::Selectable(candidate.getName().c_str(), uuid == ioTarget))
+				ioTarget = uuid;
+			ImGui::PopID();
+		}
+	}
+	ImGui::EndCombo();
+}
+}// namespace
+
+void renderProps(UiRect& ioComponent, const Entity& iOwner) {
+	const auto preset = ioComponent.getAnchor();
+	const std::string currentAnchor = preset ? std::string{magic_enum::enum_name(*preset)} : std::string{"Custom"};
+	if (prop::BeginCombo("Anchor Preset", currentAnchor.c_str())) {
+		for (const auto value: magic_enum::enum_values<UiRect::Anchor>()) {
+			if (ImGui::Selectable(std::string{magic_enum::enum_name(value)}.c_str(), preset == value))
+				ioComponent.setAnchor(value);
+		}
+		ImGui::EndCombo();
+	}
+	fieldTooltip("Shortcut putting both anchors on one point of the parent (Custom when they differ or stretch).");
+	prop::DragFloat2("Anchor Min", ioComponent.anchorMin.data(), 0.01f, 0.0f, 1.0f);
+	fieldTooltip("Anchor of the top-left corner in the parent: (0,0) = top-left, (1,1) = bottom-right.");
+	prop::DragFloat2("Anchor Max", ioComponent.anchorMax.data(), 0.01f, 0.0f, 1.0f);
+	fieldTooltip("Anchor of the bottom-right corner; distinct from Anchor Min, the widget stretches with its parent.");
+	prop::DragFloat2("Pivot", ioComponent.pivot.data(), 0.01f, 0.0f, 1.0f);
+	fieldTooltip("Point of the widget placed at the anchors plus the offset: (0,0) = top-left, (1,1) = bottom-right.");
+	// Changing a unit converts the value, so the widget keeps its place and size.
+	const auto frame = unitFrameOf(iOwner);
+	UiRect::Unit unit = UiRect::Unit::Pixels;
+	const auto field = [&](const char* iLabel, float& ioValue, UiRect::Units& ioUnits, const UiRect::Axis iAxis,
+						   const bool iSize) -> void {
+		auto current = ioUnits.get(iAxis);
+		if (!unitField(iLabel, ioValue, current, unit))
+			return;
+		if (frame && iSize)
+			ioComponent.convertSizeUnit(iAxis, unit, *frame);
+		else if (frame)
+			ioComponent.convertOffsetUnit(iAxis, unit, *frame);
+		else
+			ioUnits.set(iAxis, unit);
+	};
+	field("Width", ioComponent.size.x(), ioComponent.sizeUnit, UiRect::Axis::X, true);
+	fieldTooltip("Width added to the span of the anchors. Pixels (reference) or a ratio of the parent or screen width "
+				 "or height (0.25 = a quarter).");
+	field("Height", ioComponent.size.y(), ioComponent.sizeUnit, UiRect::Axis::Y, true);
+	fieldTooltip("Height added to the span of the anchors. Use ParentHeight for both to keep a square.");
+	field("Offset X", ioComponent.anchorOffset.x(), ioComponent.offsetUnit, UiRect::Axis::X, false);
+	fieldTooltip("Offset of the pivot from its anchor, to the right. Pixels or a ratio, as the size.");
+	field("Offset Y", ioComponent.anchorOffset.y(), ioComponent.offsetUnit, UiRect::Axis::Y, false);
+	fieldTooltip("Offset of the pivot from its anchor, downwards. Pixels or a ratio, as the size.");
+}
+
+void renderProps(UiText& ioComponent) {
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	textKeyPicker(ioComponent.textKey);
+	prop::InputTextMultiline("Text", &ioComponent.text, ImVec2(0, 60));
+	styled(widget, TextColor, [&]() -> void { prop::ColorEdit4("Color", colorData(ioComponent.color)); });
+	styled(widget, Font, [&]() -> void {
+		fontPicker(ioComponent.font);
+		fieldTooltip("Font of the text; the default font when none is chosen.");
+	});
+	styled(widget, FontSize, [&]() -> void {
+		prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 1.0f, 200.0f);
+		fieldTooltip("Ascender-to-descender height of the font, in pixels. Glyphs keep the font aspect ratio.");
+	});
+	enumCombo("Horizontal", ioComponent.horizontalAlignment);
+	fieldTooltip("Placement of each line in the rectangle.");
+	enumCombo("Vertical", ioComponent.verticalAlignment);
+	fieldTooltip("Placement of the block of lines in the rectangle; Baseline puts the first baseline on its centre.");
+	prop::Checkbox("Wrap", &ioComponent.wrap);
+	fieldTooltip("Break the lines on spaces to stay within the rectangle width.");
+	enumCombo("Fit", ioComponent.fit);
+	fieldTooltip(
+			"Text larger than the rectangle: Overflow draws it whole, Clip cuts it, Shrink reduces the font size.");
+	if (ioComponent.fit == data::fonts::TextFit::Shrink) {
+		prop::DragFloat("Min Font Size", &ioComponent.minFontSize, 0.5f, 1.0f, 200.0f);
+		fieldTooltip("Smallest font size Shrink may reach, in pixels.");
+	}
+	prop::DragFloat("Kerning", &ioComponent.kerning, 0.01f);
+	prop::DragFloat("Line Spacing", &ioComponent.lineSpacing, 0.01f);
+	styled(widget, Outline, [&]() -> void {
+		prop::DragFloat("Outline Width", &ioComponent.outlineWidth, 0.1f, 0.0f, 20.0f);
+		fieldTooltip("Outline around the glyphs, in reference pixels; 0 draws none. Keeps white text readable on a "
+					 "light background.");
+		if (ioComponent.outlineWidth > 0.f)
+			prop::ColorEdit4("Outline Color", colorData(ioComponent.outlineColor));
+	});
+	prop::ColorEdit4("Background", reinterpret_cast<float*>(&ioComponent.backgroundColor));
+	fieldTooltip("Box behind the text block; a zero alpha draws none.");
+	if (ioComponent.backgroundColor.a() > 0.f) {
+		prop::DragFloat("Background Padding", &ioComponent.backgroundPadding, 0.5f, 0.0f, 100.0f);
+		fieldTooltip("Margin between the text block and the edge of its background box, in reference pixels.");
+	}
+}
+
+void renderProps(UiImage& ioComponent) {
+	widgets::textureField("Texture", ioComponent.texture);
+	prop::InputText("Render Target", &ioComponent.renderTarget);
+	fieldTooltip("Name of a Render Target of the scene: the image shows what its camera sees (a minimap), in place of "
+				 "the texture. Empty to show the texture.");
+	prop::ColorEdit4("Tint", reinterpret_cast<float*>(&ioComponent.tint));
+	auto columns = static_cast<int>(ioComponent.columns);
+	if (prop::DragInt("Columns", &columns, 1.f, 1, 256))
+		ioComponent.columns = static_cast<uint32_t>(std::max(columns, 1));
+	fieldTooltip("Columns of the sprite sheet grid of the texture (1: the whole texture).");
+	auto rows = static_cast<int>(ioComponent.rows);
+	if (prop::DragInt("Rows", &rows, 1.f, 1, 256))
+		ioComponent.rows = static_cast<uint32_t>(std::max(rows, 1));
+	fieldTooltip("Rows of the sprite sheet grid of the texture.");
+	const auto lastFrame = static_cast<int>(ioComponent.columns * ioComponent.rows) - 1;
+	auto frame = static_cast<int>(ioComponent.frame);
+	if (prop::DragInt("Frame", &frame, 1.f, 0, lastFrame))
+		ioComponent.frame = static_cast<uint32_t>(std::clamp(frame, 0, lastFrame));
+	fieldTooltip("Frame of the grid shown, row-major from the top left (Lua: ui.set_image_frame).");
+}
+
+auto renderProps(HudStyle& ioStyle) -> bool {
+	const HudStyle before = ioStyle;
+	prop::InputText("Name", &ioStyle.name);
+	fieldTooltip("Name the widgets give in their Style field.");
+	// Each property behind a box: ticked, the style sets it on the widgets that follow it.
+	const auto field = [&ioStyle](const UiStyleProperty iProperty, const std::function<void()>& iDraw) -> void {
+		ImGui::PushID(static_cast<int>(iProperty));
+		bool defined = ioStyle.defines(iProperty);
+		if (ImGui::Checkbox("##defined", &defined))
+			ioStyle.setDefined(iProperty, defined);
+		fieldTooltip("Ticked, the style sets this property on its widgets; unticked, the widgets keep their own.");
+		ImGui::SameLine();
+		ImGui::BeginGroup();
+		ImGui::BeginDisabled(!defined);
+		iDraw();
+		ImGui::EndDisabled();
+		ImGui::EndGroup();
+		ImGui::PopID();
+	};
+	if (widgets::subHeader("Colours", true)) {
+		field(Background, [&ioStyle]() -> void {
+			prop::ColorEdit4("Background", colorData(ioStyle.background));
+			fieldTooltip(
+					"Panel background, button normal colour, slider track, bar background, list row, window body.");
+		});
+		field(Hover, [&ioStyle]() -> void { prop::ColorEdit4("Hover", colorData(ioStyle.hover)); });
+		field(Pressed, [&ioStyle]() -> void { prop::ColorEdit4("Pressed", colorData(ioStyle.pressed)); });
+		field(Disabled, [&ioStyle]() -> void { prop::ColorEdit4("Disabled", colorData(ioStyle.disabled)); });
+		field(Accent, [&ioStyle]() -> void {
+			prop::ColorEdit4("Accent", colorData(ioStyle.accent));
+			fieldTooltip("Slider and bar fill, selected list row, window title bar.");
+		});
+		field(Secondary, [&ioStyle]() -> void {
+			prop::ColorEdit4("Secondary", colorData(ioStyle.secondary));
+			fieldTooltip("Slider handle, alternate list row.");
+		});
+	}
+	if (widgets::subHeader("Text", true)) {
+		field(TextColor, [&ioStyle]() -> void { prop::ColorEdit4("Text Color", colorData(ioStyle.textColor)); });
+		field(Font, [&ioStyle]() -> void {
+			if (prop::BeginCombo("Font", ioStyle.font.empty() ? "(default)" : ioStyle.font.c_str())) {
+				if (ImGui::Selectable("(default)", ioStyle.font.empty()))
+					ioStyle.font.clear();
+				for (const auto& font: data::fonts::FontLibrary::getFoundFontNames())
+					if (ImGui::Selectable(font.c_str(), font == ioStyle.font))
+						ioStyle.font = font;
+				ImGui::EndCombo();
+			}
+		});
+		field(FontSize,
+			  [&ioStyle]() -> void { prop::DragFloat("Font Size", &ioStyle.fontSize, 0.5f, 1.f, 200.f, "%.1f"); });
+		field(Outline, [&ioStyle]() -> void {
+			prop::DragFloat("Outline Width", &ioStyle.outlineWidth, 0.1f, 0.f, 20.f, "%.1f");
+			prop::ColorEdit4("Outline Color", colorData(ioStyle.outlineColor));
+		});
+		field(Padding, [&ioStyle]() -> void {
+			prop::DragFloat("Padding", &ioStyle.padding, 0.5f, 0.f, 200.f, "%.1f");
+			fieldTooltip("Padding of the UiLayout of a panel following the style.");
+		});
+	}
+	if (widgets::subHeader("Box", true))
+		boxFields(ioStyle.box, field);
+	return !(ioStyle == before);
+}
+
+void renderProps(UiPanel& ioComponent) {
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, Background,
+		   [&]() -> void { prop::ColorEdit4("Background", colorData(ioComponent.backgroundColor)); });
+	prop::Checkbox("Clip Children", &ioComponent.clipChildren);
+	fieldTooltip("Cut the children at the panel edges (scissor).");
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiButton& ioComponent) {
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, Background, [&]() -> void {
+		prop::ColorEdit4("Normal Color", colorData(ioComponent.normalColor));
+		fieldTooltip("Button background color in the default (not hovered, not pressed) state.");
+	});
+	styled(widget, Hover, [&]() -> void {
+		prop::ColorEdit4("Hover Color", colorData(ioComponent.hoverColor));
+		fieldTooltip("Button background color when the mouse is hovering over it.");
+	});
+	styled(widget, Pressed, [&]() -> void {
+		prop::ColorEdit4("Pressed Color", colorData(ioComponent.pressedColor));
+		fieldTooltip("Button background color while the mouse button is held down.");
+	});
+	styled(widget, Disabled, [&]() -> void {
+		prop::ColorEdit4("Disabled Color", colorData(ioComponent.disabledColor));
+		fieldTooltip("Button background color when disabled (cannot be clicked).");
+	});
+	handlerRow("On Click Callback", ioComponent.onClickCallback, nullptr,
+			   "Lua function name to call when the button is clicked (e.g. on_play_clicked).");
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiSlider& ioComponent) {
+	prop::DragFloat("Value", &ioComponent.value, 0.01f, ioComponent.minValue, ioComponent.maxValue);
+	fieldTooltip("Current slider value, clamped between Min and Max.");
+	prop::DragFloat("Min", &ioComponent.minValue, 0.1f);
+	fieldTooltip("Minimum allowed value.");
+	prop::DragFloat("Max", &ioComponent.maxValue, 0.1f);
+	fieldTooltip("Maximum allowed value.");
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, Background, [&]() -> void { prop::ColorEdit4("Track Color", colorData(ioComponent.trackColor)); });
+	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Fill Color", colorData(ioComponent.fillColor)); });
+	styled(widget, Secondary, [&]() -> void { prop::ColorEdit4("Handle Color", colorData(ioComponent.handleColor)); });
+	prop::DragFloat("Step", &ioComponent.step, 0.01f, 0.0f, 1000.0f);
+	fieldTooltip(
+			"Change of the value per ui_left / ui_right press on the focused slider. 0: a twentieth of the range.");
+	handlerRow("On Value Changed", ioComponent.onValueChangedCallback, nullptr,
+			   "Lua function called when the value changes. Receives the new value in _slider_value.");
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiProgressBar& ioComponent) {
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	prop::DragFloat("Value", &ioComponent.value, 0.01f, 0.0f, 1.0f);
+	styled(widget, Background,
+		   [&]() -> void { prop::ColorEdit4("Background", colorData(ioComponent.backgroundColor)); });
+	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Fill Color", colorData(ioComponent.fillColor)); });
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiWindow& ioComponent) {
+	prop::InputText("Title", &ioComponent.title);
+	fieldTooltip("Text of the title bar.");
+	prop::DragFloat("Title Bar Height", &ioComponent.titleBarHeight, 0.5f, 0.0f, 200.0f);
+	fieldTooltip("Height of the title bar in reference pixels; the children are laid out under it.");
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, FontSize,
+		   [&]() -> void { prop::DragFloat("Title Font Size", &ioComponent.titleFontSize, 0.5f, 1.0f, 200.0f); });
+	styled(widget, Background, [&]() -> void { prop::ColorEdit4("Body Color", colorData(ioComponent.bodyColor)); });
+	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Title Color", colorData(ioComponent.titleColor)); });
+	styled(widget, TextColor,
+		   [&]() -> void { prop::ColorEdit4("Title Text Color", colorData(ioComponent.titleTextColor)); });
+	prop::Checkbox("Draggable", &ioComponent.draggable);
+	fieldTooltip("The title bar drags the window; it stays inside the screen.");
+	prop::Checkbox("Closable", &ioComponent.closable);
+	fieldTooltip("Show a close button that hides the window (ui.set_visible shows it again).");
+	prop::Checkbox("Modal", &ioComponent.modal);
+	fieldTooltip("While shown, the window keeps the focus and the mouse reaches nothing outside it (a dialog).");
+	handlerRow("On Close Callback", ioComponent.onCloseCallback, nullptr,
+			   "Lua function called when the close button is pressed.");
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiLayout& ioComponent) {
+	enumCombo("Arrangement", ioComponent.arrangement);
+	fieldTooltip("Row: left to right. Column: top to bottom. Grid: Columns per line, then the next line.");
+	enumCombo("Cross Align", ioComponent.crossAlign);
+	fieldTooltip("Placement of a child across the arrangement direction (in its cell for a grid).");
+	prop::DragFloat("Spacing", &ioComponent.spacing, 0.5f, 0.0f, 200.0f);
+	prop::DragFloat("Padding", &ioComponent.padding, 0.5f, 0.0f, 200.0f);
+	if (ioComponent.arrangement == UiLayout::Arrangement::Grid) {
+		auto columns = static_cast<int>(ioComponent.columns);
+		if (prop::DragInt("Columns", &columns, 1.0f, 1, 64))
+			ioComponent.columns = static_cast<uint32_t>(std::max(columns, 1));
+		prop::DragFloat2("Cell Size", ioComponent.cellSize.data(), 1.0f, 0.0f, 10000.0f);
+		fieldTooltip("Size of a cell in reference pixels; 0 on an axis takes the largest child.");
+	}
+}
+
+void renderProps(UiScrollView& ioComponent) {
+	prop::Checkbox("Vertical", &ioComponent.vertical);
+	fieldTooltip("The content scrolls up and down.");
+	prop::Checkbox("Horizontal", &ioComponent.horizontal);
+	fieldTooltip("The content scrolls left and right.");
+	prop::DragFloat2("Content Size", ioComponent.contentSize.data(), 1.0f, 0.0f, 100000.0f);
+	fieldTooltip("Size of the content in reference pixels; 0 on an axis takes the extent of the children a UiLayout "
+				 "of this widget places, else the view (nothing to scroll).");
+	prop::DragFloat2("Scroll Offset", ioComponent.scrollOffset.data(), 1.0f, 0.0f, 100000.0f);
+	fieldTooltip("Distance the content is scrolled by, in reference pixels; kept inside the content.");
+	prop::DragFloat("Wheel Step", &ioComponent.wheelStep, 0.5f, 1.0f, 1000.0f);
+	fieldTooltip("Scroll distance of one mouse wheel notch, in reference pixels.");
+	prop::Checkbox("Show Scroll Bar", &ioComponent.showScrollBar);
+	fieldTooltip("Draw the bars (they take room) when the content overflows.");
+	prop::DragFloat("Scroll Bar Width", &ioComponent.scrollBarWidth, 0.5f, 1.0f, 64.0f);
+	prop::ColorEdit4("Track Color", reinterpret_cast<float*>(&ioComponent.trackColor));
+	prop::ColorEdit4("Thumb Color", reinterpret_cast<float*>(&ioComponent.thumbColor));
+}
+
+void renderProps(UiList& ioComponent) {
+	auto count = static_cast<int>(ioComponent.itemCount);
+	if (prop::DragInt("Item Count", &count, 1.0f, 0, 1000000))
+		ioComponent.setCount(static_cast<uint32_t>(std::max(count, 0)));
+	fieldTooltip("Number of rows of the model; a script sets it with ui.list_set_count.");
+	prop::DragFloat("Row Height", &ioComponent.rowHeight, 0.5f, 1.0f, 500.0f);
+	prop::DragFloat("Row Spacing", &ioComponent.rowSpacing, 0.5f, 0.0f, 100.0f);
+	auto selected = static_cast<int>(ioComponent.selectedIndex);
+	if (prop::DragInt("Selected Index", &selected, 1.0f, -1, std::max(static_cast<int>(ioComponent.itemCount) - 1, -1)))
+		ioComponent.select(selected);
+	fieldTooltip("Selected row, 0 based (-1 for none).");
+	prop::DragFloat("Scroll Offset", &ioComponent.scrollOffset, 1.0f, 0.0f, 10000000.0f);
+	fieldTooltip("Distance the rows are scrolled by, in reference pixels; kept inside the content.");
+	prop::DragFloat("Wheel Step", &ioComponent.wheelStep, 0.5f, 1.0f, 1000.0f);
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, FontSize,
+		   [&]() -> void { prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 1.0f, 200.0f); });
+	styled(widget, Background, [&]() -> void { prop::ColorEdit4("Row Color", colorData(ioComponent.rowColor)); });
+	styled(widget, Secondary,
+		   [&]() -> void { prop::ColorEdit4("Alternate Row Color", colorData(ioComponent.rowAltColor)); });
+	styled(widget, Hover, [&]() -> void { prop::ColorEdit4("Hover Color", colorData(ioComponent.hoverColor)); });
+	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Selected Color", colorData(ioComponent.selectedColor)); });
+	styled(widget, TextColor, [&]() -> void { prop::ColorEdit4("Text Color", colorData(ioComponent.textColor)); });
+	prop::Checkbox("Show Scroll Bar", &ioComponent.showScrollBar);
+	prop::DragFloat("Scroll Bar Width", &ioComponent.scrollBarWidth, 0.5f, 1.0f, 64.0f);
+	prop::ColorEdit4("Track Color", reinterpret_cast<float*>(&ioComponent.trackColor));
+	prop::ColorEdit4("Thumb Color", reinterpret_cast<float*>(&ioComponent.thumbColor));
+	handlerRow("On Select", ioComponent.onSelectCallback, nullptr,
+			   "Lua function called when the selection changes. Reads _list_entity and _selected_index (1-based).");
+	handlerRow("On Bind", ioComponent.onBindCallback, nullptr,
+			   "Lua function called once for a row in view nobody filled. Reads _list_entity and _row_index "
+			   "(1-based); it fills the row with ui.list_set_row. A row not filled shows Item N.");
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiTooltip& ioComponent) {
+	prop::InputTextMultiline("Text", &ioComponent.text, ImVec2(0, 60));
+	fieldTooltip("Text shown near the mouse once the widget has been hovered for the delay.");
+	prop::DragFloat("Delay", &ioComponent.delay, 0.01f, 0.0f, 10.0f);
+	fieldTooltip("Hover time before the tooltip shows, in seconds.");
+	prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 1.0f, 200.0f);
+	prop::DragFloat("Padding", &ioComponent.padding, 0.5f, 0.0f, 100.0f);
+	prop::DragFloat2("Offset", ioComponent.offset.data(), 0.5f, -500.0f, 500.0f);
+	fieldTooltip("Offset of the box from the mouse, in reference pixels.");
+	prop::ColorEdit4("Background", reinterpret_cast<float*>(&ioComponent.backgroundColor));
+	prop::ColorEdit4("Text Color", reinterpret_cast<float*>(&ioComponent.textColor));
+}
+
+void renderProps(UiToolCursor& ioComponent) {
+	widgets::textureField("Texture", ioComponent.texture);
+	prop::ColorEdit4("Tint", reinterpret_cast<float*>(&ioComponent.tint));
+	prop::DragFloat2("Size", ioComponent.size.data(), 1.0f, 1.0f, 1024.0f);
+	fieldTooltip("Size of the sprite in reference pixels.");
+	prop::DragFloat2("Hotspot", ioComponent.hotspot.data(), 0.01f, 0.0f, 1.0f);
+	fieldTooltip("Point of the sprite put on the mouse: (0,0) = top-left, (1,1) = bottom-right.");
+	prop::Checkbox("Active", &ioComponent.active);
+	fieldTooltip("Drawn over the HUD in play; a script switches it with ui.set_tool_cursor.");
+}
+
+void renderProps(HudMarker& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Draw the marker; a script switches it with entity.set_hud_marker_enabled.");
+	widgets::textureField("Icon", ioComponent.icon);
+	fieldTooltip("Icon drawn over the entity; a diamond of the colour without one.");
+	prop::ColorEdit4("Color", reinterpret_cast<float*>(&ioComponent.color));
+	fieldTooltip("Colour multiplied with the icon, also the colour of the edge arrow.");
+	prop::DragFloat2("Size", ioComponent.size.data(), 1.0f, 1.0f, 512.0f, "%.0f");
+	fieldTooltip("Size of the icon in reference pixels (1280x720, scaled with the screen height).");
+	drawVec3Control("Offset", ioComponent.offset);
+	fieldTooltip("Anchor relative to the entity origin, in world units: above the head of a character.");
+	prop::InputText("Label", &ioComponent.label);
+	fieldTooltip("Text drawn under the icon; empty draws none.");
+	prop::ColorEdit4("Label Color", reinterpret_cast<float*>(&ioComponent.labelColor));
+	prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 4.0f, 128.0f, "%.1f");
+	fieldTooltip("Font size of the label, in reference pixels.");
+	prop::Checkbox("Show Distance", &ioComponent.showDistance);
+	fieldTooltip("Append the distance to the player (the camera without a Player) to the label.");
+	prop::DragFloat("Max Distance", &ioComponent.maxDistance, 0.5f, 0.0f, 100000.f, "%.1f");
+	fieldTooltip("Hide the marker farther than this distance from the player; 0 never hides it.");
+	prop::Checkbox("Off-screen Indicator", &ioComponent.offscreenIndicator);
+	fieldTooltip("Keep the marker on the screen edge with an arrow when the entity is out of view.");
+	ImGui::BeginDisabled(!ioComponent.offscreenIndicator);
+	prop::DragFloat("Edge Margin", &ioComponent.edgeMargin, 0.5f, 0.0f, 512.0f, "%.0f");
+	fieldTooltip("Distance between an edge marker and the screen border, in reference pixels.");
+	widgets::textureField("Arrow", ioComponent.arrow);
+	fieldTooltip("Sprite of the edge arrow, pointing right in the texture; a chevron of the colour without one.");
+	ImGui::EndDisabled();
+}
+
+void renderProps(UiFocus& ioComponent, const Entity& iOwner) {
+	prop::Checkbox("Focusable", &ioComponent.focusable);
+	fieldTooltip("Whether the keyboard and the gamepad can reach the widget.");
+	prop::Checkbox("Initial", &ioComponent.initial);
+	fieldTooltip("Takes the focus, shown, as soon as the scene plays; a lost focus restarts from it.");
+	uiEntityPicker("Up", ioComponent.up, iOwner);
+	fieldTooltip("Widget the focus goes to on ui_up. (nearest): the nearest one above.");
+	uiEntityPicker("Down", ioComponent.down, iOwner);
+	fieldTooltip("Widget the focus goes to on ui_down. (nearest): the nearest one below.");
+	uiEntityPicker("Left", ioComponent.left, iOwner);
+	fieldTooltip("Widget the focus goes to on ui_left. (nearest): the nearest one on the left.");
+	uiEntityPicker("Right", ioComponent.right, iOwner);
+	fieldTooltip("Widget the focus goes to on ui_right. (nearest): the nearest one on the right.");
+	handlerRow("On Focus", ioComponent.onFocusCallback, nullptr,
+			   "Lua function called when the widget takes the focus. Receives the widget id in _focused_entity.");
+	prop::ColorEdit4("Highlight", reinterpret_cast<float*>(&ioComponent.highlightColor));
+	prop::DragFloat("Thickness", &ioComponent.highlightThickness, 0.1f, 0.5f, 32.0f);
+	fieldTooltip("Thickness of the frame around the focused widget, in reference pixels.");
+}
+
+}// namespace owl::gui::component

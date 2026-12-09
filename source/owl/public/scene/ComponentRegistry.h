@@ -12,6 +12,7 @@
 #include "core/Serializer.h"
 #include "core/UUID.h"
 #include "scene/Entity.h"
+#include "scene/component/ComponentTraits.h"
 #include "scene/component/ID.h"
 
 #include <entt/entt.hpp>
@@ -39,6 +40,14 @@ concept isRegistrableComponent = std::is_copy_constructible_v<T> && std::is_defa
 									 { iComponent.serialize(iSerializer) } -> std::same_as<void>;
 									 { ioComponent.deserialize(iSerializer) } -> std::same_as<void>;
 								 };
+
+/**
+ * @brief
+ *  Give a serializer the engine context of the scene of an entity, before a component of the entity is read.
+ * @param[in] iNode The serializer the component reads.
+ * @param[in] iEntity The entity.
+ */
+OWL_API void bindEngineContext(const core::Serializer& iNode, const Entity& iEntity);
 
 /// Map from entity UUID to the entity of the destination registry, used to copy whole storages.
 using EntityRemap = std::unordered_map<core::UUID, entt::entity>;
@@ -72,6 +81,12 @@ struct OWL_API ComponentDescriptor {
 	std::function<void(Entity& oDst, const Entity& iSrc)> copy;
 	/// Copy every component of a registry into another one, entities matched by UUID (Play copy).
 	std::function<void(entt::registry& oDst, const entt::registry& iSrc, const EntityRemap& iRemap)> copyAll;
+	/**
+	 * @brief
+	 *  Point the entity references of the component at the copies (`iRemap`: original UUID to copy UUID); empty when
+	 *  the component references no entity.
+	 */
+	std::function<void(Entity& ioEntity, const std::unordered_map<core::UUID, core::UUID>& iRemap)> remapEntityRefs;
 	/// Optional inspector body drawn by the editor for a game component; returns true when it edited something.
 	std::function<bool(Entity& ioEntity)> inspect;
 };
@@ -128,6 +143,7 @@ public:
 				iEntity.getComponent<T>().serialize(iOut);
 		};
 		desc.deserialize = [](Entity& ioEntity, const core::Serializer& iNode) -> void {
+			bindEngineContext(iNode, ioEntity);
 			ioEntity.addOrReplaceComponent<T>().deserialize(iNode);
 		};
 		desc.copy = [](Entity& oDst, const Entity& iSrc) -> void {
@@ -147,6 +163,23 @@ public:
 					oDst.emplace_or_replace<T>(target->second, storage->get(entity));
 			}
 		};
+		if constexpr (component::hasEntityRefs<T>)
+			desc.remapEntityRefs = [](Entity& ioEntity,
+									  const std::unordered_map<core::UUID, core::UUID>& iRemap) -> void {
+				if (!ioEntity.hasComponent<T>())
+					return;
+				auto& comp = ioEntity.getComponent<T>();
+				bool changed = false;
+				for (const auto field: T::entityRefs()) {
+					if (const auto it = iRemap.find(comp.*field); it != iRemap.end()) {
+						comp.*field = it->second;
+						changed = true;
+					}
+				}
+				if constexpr (requires { comp.onEntityRefsRemapped(); })
+					if (changed)
+						comp.onEntityRefsRemapped();
+			};
 		return desc;
 	}
 

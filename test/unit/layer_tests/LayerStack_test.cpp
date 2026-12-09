@@ -8,6 +8,8 @@
 
 #include "testHelper.h"
 
+#include <renderer/Renderer.h>
+
 #include <app/layer/LayerStack.h>
 
 #include <iterator>
