@@ -337,10 +337,12 @@ void RendererParticles::drawSystem(const ParticleSystem& iSystem, const Particle
 	const bool local = iSettings.space == ParticleSpace::Local;
 	ubo.up.w() = std::max(iSettings.emissive, 0.f) * m_renderer.get3D().getExposure();
 	ubo.emitter = columnsOf(iSystem.getEmitterMatrix());
-	ubo.config = {state->capacity, sorted ? 1u : 0u, iSettings.texture ? 1u : 0u, local ? 1u : 0u};
+	const auto particleTexture =
+			iSettings.texture ? iSettings.texture : m_renderer.getTexture(iSettings.textureReference);
+	ubo.config = {state->capacity, sorted ? 1u : 0u, particleTexture ? 1u : 0u, local ? 1u : 0u};
 	ubo.trail = {state->trailLength, 0, 0, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.trailWidth, 0.f), 0.f, 0.f, 0.f};
-	const auto& texture = iSettings.texture ? iSettings.texture : mp_data->white;
+	const auto& texture = particleTexture ? particleTexture : mp_data->white;
 	const auto& order = sorted ? state->order : mp_data->dummyOrder;
 	const size_t blend = drawIndexOf(iSettings.blend);
 	if (state->trailLength > 0)

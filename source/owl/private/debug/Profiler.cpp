@@ -9,14 +9,17 @@
 
 #include "debug/Profiler.h"
 
-#include <iomanip>
 #ifdef OWL_PROFILER_TRACY
 #include "core/external/tracy.h"
 #endif
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <format>
 #include <mutex>
-#include <sstream>
 #include <thread>
+#include <vector>
 
 namespace owl::debug {
 
@@ -74,9 +77,56 @@ auto isProfilerConnected() noexcept -> bool {
 #endif
 }
 
+struct Profiler::ThreadBuffer {
+	ThreadBuffer() { get().attach(*this); }
+	~ThreadBuffer() { get().detach(*this); }
+	ThreadBuffer(const ThreadBuffer&) = delete;
+	ThreadBuffer(ThreadBuffer&&) = delete;
+	auto operator=(const ThreadBuffer&) -> ThreadBuffer& = delete;
+	auto operator=(ThreadBuffer&&) -> ThreadBuffer& = delete;
+
+	// Taken by its thread at each result and by the end of the session only: never waited for in between.
+	std::mutex mutex;
+	// The results of the session.
+	std::vector<ProfileResult> events;
+	// Number of the thread in the session file.
+	uint32_t thread = 0;
+};
+
 Profiler::Profiler() = default;
 
-Profiler::~Profiler() { endSession(); }
+// Out of line: an inline accessor would give the executable and the engine library one instance each on Windows.
+auto Profiler::get() -> Profiler& {
+	static Profiler instance;
+	return instance;
+}
+
+Profiler::~Profiler() {
+	// At exit: a failed write of the last session has nowhere to go.
+	try {
+		endSession();
+	} catch (...) { std::fputs("Profiler: The last session could not be written.\n", stderr); }
+}
+
+auto Profiler::localBuffer() -> ThreadBuffer& {
+	thread_local ThreadBuffer s_buffer;
+	return s_buffer;
+}
+
+void Profiler::attach(ThreadBuffer& ioBuffer) {
+	const std::lock_guard<std::mutex> lock(m_profilerMutex);
+	ioBuffer.thread = m_nextThread++;
+	m_buffers.push_back(&ioBuffer);
+}
+
+void Profiler::detach(ThreadBuffer& ioBuffer) {
+	const std::lock_guard<std::mutex> lock(m_profilerMutex);
+	std::erase(m_buffers, &ioBuffer);
+	const std::lock_guard<std::mutex> bufferLock(ioBuffer.mutex);
+	if (m_currentSession)
+		for (const auto& event: ioBuffer.events) m_finished.emplace_back(event, ioBuffer.thread);
+	ioBuffer.events.clear();
+}
 
 void Profiler::beginSession(const std::string& iName, const std::string& iFilepath) {
 	const std::lock_guard<std::mutex> lock(m_profilerMutex);
@@ -93,6 +143,7 @@ void Profiler::beginSession(const std::string& iName, const std::string& iFilepa
 	if (m_outputStream.is_open()) {
 		m_currentSession = mkUniq<ProfileSession>(iName);
 		writeHeader();
+		m_recording = true;
 	} else {
 		if (core::Log::initiated()) {// Edge case: BeginSession() might be  before Log::Init()
 			OWL_CORE_ERROR("Profiler: Could not open results file '{}'.", iFilepath)
@@ -106,23 +157,16 @@ void Profiler::endSession() {
 }
 
 void Profiler::writeProfile(const ProfileResult& iResult) {
-	std::stringstream json;
+	if (!m_recording.load(std::memory_order_relaxed))
+		return;
+	auto& buffer = localBuffer();
+	const std::lock_guard<std::mutex> lock(buffer.mutex);
+	buffer.events.push_back(iResult);
+}
 
-	json << std::setprecision(3) << std::fixed;
-	json << ",{";
-	json << R"("cat":"function",)";
-	json << "\"dur\":" << (iResult.elapsedTime.count()) << ',';
-	json << R"("name":")" << iResult.name << "\",";
-	json << R"("ph":"X",)";
-	json << "\"pid\":0,";
-	json << "\"tid\":" << iResult.threadId << ",";
-	json << "\"ts\":" << iResult.start.count();
-	json << "}";
-
-	const std::lock_guard<std::mutex> lock(m_profilerMutex);
-	if (m_currentSession) {
-		m_outputStream << json.str();
-	}
+void Profiler::writeEvent(const ProfileResult& iResult, const uint32_t iThread) {
+	m_outputStream << std::format(R"(,{{"cat":"function","dur":{},"name":"{}","ph":"X","pid":0,"tid":{},"ts":{:.3f}}})",
+								  iResult.elapsedTime.count(), iResult.name, iThread, iResult.start.count());
 }
 
 void Profiler::writeHeader() {
@@ -136,12 +180,19 @@ void Profiler::writeFooter() {
 }
 
 void Profiler::internalEndSession() {
-	if (m_currentSession) {
-		writeFooter();
-		m_outputStream.close();
-		m_currentSession.reset();
-		m_currentSession = nullptr;
+	if (!m_currentSession)
+		return;
+	m_recording = false;
+	for (auto* buffer: m_buffers) {
+		const std::lock_guard<std::mutex> bufferLock(buffer->mutex);
+		for (const auto& event: buffer->events) writeEvent(event, buffer->thread);
+		buffer->events.clear();
 	}
+	for (const auto& [event, thread]: m_finished) writeEvent(event, thread);
+	m_finished.clear();
+	writeFooter();
+	m_outputStream.close();
+	m_currentSession.reset();
 }
 
 ProfileTimer::ProfileTimer(const char* iName) : m_name(iName), m_startTimePoint{std::chrono::steady_clock::now()} {}

@@ -11,6 +11,10 @@
 #include <debug/Profiler.h>
 
 #include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <thread>
 
 using namespace owl::debug;
 
@@ -41,6 +45,29 @@ TEST(profiler, timer) {
 		ProfileTimer timer("toto2");
 		timer.stop();
 	});
+	owl::core::Log::invalidate();
+}
+
+TEST(profiler, theTimersOfEveryThreadReachTheFile) {
+	owl::core::Log::init(owl::core::Log::Level::Off);
+	auto& prof = Profiler::get();
+	const std::filesystem::path file("test_profile_threads.json");
+	{ const ProfileTimer before("before the session"); }
+	prof.beginSession("threads", file.string());
+	{ const ProfileTimer main("main scope"); }
+	std::thread worker([] -> void { const ProfileTimer timer("worker scope"); });
+	worker.join();
+	prof.endSession();
+	{ const ProfileTimer after("after the session"); }
+	std::stringstream text;
+	text << std::ifstream(file).rdbuf();
+	const std::string json = text.str();
+	EXPECT_NE(json.find(R"("name":"main scope")"), std::string::npos);
+	EXPECT_NE(json.find(R"("name":"worker scope")"), std::string::npos);
+	EXPECT_EQ(json.find("before the session"), std::string::npos);
+	EXPECT_EQ(json.find("after the session"), std::string::npos);
+	EXPECT_TRUE(json.ends_with("]}"));
+	remove(file);
 	owl::core::Log::invalidate();
 }
 

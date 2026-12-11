@@ -44,3 +44,16 @@ def test_reuse_runs_the_job_without_an_earlier_success(monkeypatch: pytest.Monke
     monkeypatch.setenv("CI_JOB_MANUAL", "true")
     monkeypatch.setattr(gitlab, "_api_get", lambda path: JOBS if path.startswith("jobs") else {"diffs": []})
     assert Reuse().run(PresetConfig("linux-clang-debug")) == 1
+
+
+def test_a_compare_that_timed_out_is_no_same_tree(monkeypatch: pytest.MonkeyPatch, in_merge_request: None) -> None:
+    def fake_get(path: str) -> object:
+        if path.startswith("jobs"):
+            return JOBS
+        if "from=other" in path:
+            return {"diffs": [], "compare_timeout": True}
+        return {"diffs": [], "overflow": True}
+
+    monkeypatch.setattr(gitlab, "_api_get", fake_get)
+    assert gitlab.same_tree_success() is None
+    assert Reuse().run(PresetConfig("linux-clang-debug")) == 1

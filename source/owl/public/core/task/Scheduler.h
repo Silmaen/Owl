@@ -54,11 +54,20 @@ public:
 
 	/**
 	 * @brief
-	 *  Insert Task to the queue.
+	 *  Insert Task to the queue, after the waiting tasks of its priority or a higher one.
 	 * @param iTask Task to push.
 	 * @return The task ID for external follow.
 	 */
 	auto pushTask(Task&& iTask) -> size_t;
+
+	/**
+	 * @brief
+	 *  Cancel a task: a waiting one never starts, a running one is asked to stop through its stop token; neither
+	 *  runs its termination.
+	 * @param[in] iTaskId The task's ID.
+	 * @return True when the task was waiting or running.
+	 */
+	auto cancelTask(size_t iTaskId) -> bool;
 
 	/**
 	 * @brief
@@ -150,6 +159,13 @@ public:
 	 *  Clear the Timer list.
 	 */
 	void clearTimers();
+
+	/**
+	 * @brief
+	 *  The private implementation, for the engine modules that share its thread pool (the physics solver).
+	 * @return The implementation, opaque outside the engine.
+	 */
+	[[nodiscard]] auto getImplementation() -> SchedulerImpl& { return *mp_impl; }
 
 private:
 	/// Private implementation hiding Taskflow internals.

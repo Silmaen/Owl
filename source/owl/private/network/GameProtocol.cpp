@@ -9,8 +9,12 @@
 #include "owlpch.h"
 
 #include "GameProtocol.h"
+#include "scene/Entity.h"
+
+#include <magic_enum/magic_enum.hpp>
 
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -83,5 +87,77 @@ auto readValue(ByteReader& ioReader) -> std::optional<script::CallValue> {
 	}
 	return std::nullopt;
 }
+
+void writeKind(ByteWriter& ioWriter, const Message iKind) {
+	ioWriter.clear();
+	ioWriter.writeU8(static_cast<uint8_t>(iKind));
+}
+
+void writePlayer(ByteWriter& ioWriter, const PlayerInfo& iPlayer) {
+	ioWriter.writeU32(iPlayer.id);
+	ioWriter.writeString(iPlayer.name);
+	ioWriter.writeU8(iPlayer.ready ? 1 : 0);
+	ioWriter.writeU8(static_cast<uint8_t>(iPlayer.inputType));
+	ioWriter.writeU32(iPlayer.profile.cpuThreads);
+	ioWriter.writeF32(iPlayer.profile.frameMs);
+	ioWriter.writeU8(iPlayer.connected ? 1 : 0);
+}
+
+auto readPlayer(ByteReader& ioReader) -> std::optional<PlayerInfo> {
+	const auto id = ioReader.readU32();
+	auto name = ioReader.readString();
+	const auto ready = ioReader.readU8();
+	const auto input = ioReader.readU8();
+	const auto threads = ioReader.readU32();
+	const auto frameMs = ioReader.readF32();
+	const auto connected = ioReader.readU8();
+	if (!id || !name || !ready || !input || !threads || !frameMs || !connected)
+		return std::nullopt;
+	const auto inputType = magic_enum::enum_cast<InputType>(*input);
+	return PlayerInfo{.id = *id,
+					  .name = std::move(*name),
+					  .ready = *ready != 0,
+					  .inputType = inputType.value_or(InputType::KeyboardMouse),
+					  .profile = {.cpuThreads = *threads, .frameMs = *frameMs},
+					  .connected = *connected != 0};
+}
+
+auto capPlayerName(std::string iName) -> std::string {
+	if (iName.size() <= g_MaxNameBytes)
+		return iName;
+	size_t size = g_MaxNameBytes;
+	while (size > 0 && (static_cast<uint8_t>(iName[size]) & 0xC0U) == 0x80U) --size;
+	iName.resize(size);
+	return iName;
+}
+
+void writeVec3(ByteWriter& ioWriter, const math::vec3& iValue) {
+	ioWriter.writeF32(iValue.x());
+	ioWriter.writeF32(iValue.y());
+	ioWriter.writeF32(iValue.z());
+}
+
+auto readVec3(ByteReader& ioReader) -> std::optional<math::vec3> {
+	const auto x = ioReader.readF32();
+	const auto y = ioReader.readF32();
+	const auto z = ioReader.readF32();
+	if (!x || !y || !z)
+		return std::nullopt;
+	return math::vec3{*x, *y, *z};
+}
+
+auto describeRefusal(const RefuseReason iReason) -> std::string {
+	switch (iReason) {
+		case RefuseReason::MatchFull:
+			return "match_full";
+		case RefuseReason::InputType:
+			return "input_type";
+		case RefuseReason::MatchStarted:
+			return "match_started";
+	}
+	return "refused";
+}
+
+auto uuidOf(const scene::Entity& iEntity) -> uint64_t { return static_cast<uint64_t>(iEntity.getUUID()); }
 
 }// namespace owl::network::protocol

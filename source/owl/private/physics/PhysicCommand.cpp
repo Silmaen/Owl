@@ -7,10 +7,12 @@
  */
 #include "owlpch.h"
 
+#include "CellRects.h"
 #include "GravityField.h"
 #include "JoltWorld.h"
 #include "SolverTaskPool.h"
 #include "app/EngineContext.h"
+#include "core/task/SchedulerImpl.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/MeshCache.h"
 #include "scene/Entity.h"
@@ -185,13 +187,17 @@ public:
 		contacts.erase(iContact);
 		if (const auto it = touching.find(ordered(pair)); it != touching.end() && --it->second == 0) {
 			touching.erase(it);
-			collisionEvents.push_back({.entityA = pair.first, .entityB = pair.second, .ended = true, .sensor = sensor});
+			if (!isSilent(pair))
+				collisionEvents.push_back(
+						{.entityA = pair.first, .entityB = pair.second, .ended = true, .sensor = sensor});
 		}
 	}
 
 
 	// A pair that ended earlier in the frame and touches again only jittered: neither change is reported.
 	void reportBegin(const std::pair<core::UUID, core::UUID>& iPair, const bool iSensor) {
+		if (isSilent(iPair))
+			return;
 		const auto key = ordered(iPair);
 		for (size_t i = collisionEvents.size(); i > frameEventsStart; --i) {
 			const auto& event = collisionEvents[i - 1];
@@ -409,6 +415,12 @@ public:
 		writeRootPose(ioTransform, iPose);
 	}
 
+	// A pair with the sensor of a `Trigger`: the trigger reports it itself (`SceneTrigger`), the scripts get no event.
+	[[nodiscard]] auto isSilent(const std::pair<core::UUID, core::UUID>& iPair) const -> bool {
+		return triggerOwners.contains(static_cast<uint64_t>(iPair.first)) ||
+			   triggerOwners.contains(static_cast<uint64_t>(iPair.second));
+	}
+
 	// The partners of a body that goes away stop touching it.
 	void forgetContacts(const core::UUID iEntity, const bool iSensor) {
 		std::erase_if(contacts, [this, iEntity](const auto& iEntry) -> bool {
@@ -424,6 +436,8 @@ public:
 			if (first != entity && second != entity)
 				return false;
 			const core::UUID other{first == entity ? second : first};
+			if (isSilent({iEntity, other}))
+				return true;
 			collisionEvents.push_back({.entityA = iEntity,
 									   .entityB = other,
 									   .ended = true,
@@ -498,7 +512,11 @@ public:
 
 	// The collider of an entity's PhysicBody at its world pose, without its parts.
 	[[nodiscard]] static auto describe(scene::Scene& ioScene, const scene::Entity& iEntity) -> BodyDescription {
-		const auto& sbody = iEntity.getComponent<scene::component::PhysicBody>().body;
+		return describe(ioScene, iEntity, iEntity.getComponent<scene::component::PhysicBody>().body);
+	}
+
+	[[nodiscard]] static auto describe(scene::Scene& ioScene, const scene::Entity& iEntity,
+									   const scene::SceneBody& sbody) -> BodyDescription {
 		const math::Transform worldTransform = ioScene.getWorldTransform(iEntity);
 		const bool space = sbody.dimension == scene::SceneBody::Dimension::Space;
 		const auto& scale = worldTransform.scale();
@@ -832,23 +850,79 @@ public:
 									.meshVertices = {},
 									.meshIndices = {},
 									.parts = {}};
-		for (const auto& layer: assetData.layers) {
-			for (uint32_t y = 0; y < assetData.height; ++y) {
-				for (uint32_t x = 0; x < assetData.width; ++x) {
-					const int32_t tileIdx = layer.getTile(x, y);
-					if (tileIdx < 0 || !tileset.isCollidable(static_cast<uint32_t>(tileIdx)))
-						continue;
-					description.boxes.push_back(
-							{.halfExtents = half,
-							 .offset = {(originX + static_cast<float>(x) * cellSize) * worldTransform.scale().x(),
-										(originY - static_cast<float>(y) * cellSize) * worldTransform.scale().y()}});
-				}
-			}
+		const uint32_t width = assetData.width;
+		std::vector<uint8_t> solid(static_cast<size_t>(width) * assetData.height, 0);
+		for (const auto& layer: assetData.layers)
+			for (uint32_t y = 0; y < assetData.height; ++y)
+				for (uint32_t x = 0; x < width; ++x)
+					if (const int32_t tileIdx = layer.getTile(x, y);
+						tileIdx >= 0 && tileset.isCollidable(static_cast<uint32_t>(tileIdx)))
+						solid[(static_cast<size_t>(y) * width) + x] = 1;
+		// The solid cells as rectangles, each grown along its row then down: fewer boxes, no edge between two cells.
+		for (const auto& [x, y, columns, rows]: mergeCells(solid, width, assetData.height)) {
+			const float centreX = static_cast<float>(x) + (static_cast<float>(columns) - 1.f) * 0.5f;
+			const float centreY = static_cast<float>(y) + (static_cast<float>(rows) - 1.f) * 0.5f;
+			description.boxes.push_back(
+					{.halfExtents = {half.x() * static_cast<float>(columns), half.y() * static_cast<float>(rows)},
+					 .offset = {(originX + centreX * cellSize) * worldTransform.scale().x(),
+								(originY - centreY * cellSize) * worldTransform.scale().y()}});
 		}
 		if (description.boxes.empty())
 			return;
 		if (const uint64_t bodyId = create(description, entity); bodyId != 0)
 			tilemapBodies[iEntity] = bodyId;
+	}
+
+	// A kinematic sensor per `Trigger` without a body, in the dimension of the player's body; none without one.
+	void createTriggerSensors(scene::Scene& ioScene) {
+		const scene::Entity player = ioScene.getPrimaryPlayer();
+		if (!player || !player.hasComponent<scene::component::PhysicBody>())
+			return;
+		scene::SceneBody sensor;
+		sensor.type = scene::SceneBody::BodyType::Kinematic;
+		sensor.sensor = true;
+		sensor.dimension = player.getComponent<scene::component::PhysicBody>().body.dimension;
+		for (const auto handle: ioScene.view<scene::component::Trigger, scene::component::Transform>()) {
+			const scene::Entity entity{handle, &ioScene};
+			if (entity.hasComponent<scene::component::PhysicBody>() ||
+				entity.getComponent<scene::component::Trigger>().trigger.type ==
+						scene::SceneTrigger::TriggerType::Timer)
+				continue;
+			auto description = describe(ioScene, entity, sensor);
+			description.detectsAll = true;
+			// Owned before the body exists: its first contacts are silent too.
+			triggerOwners.insert(static_cast<uint64_t>(entity.getUUID()));
+			if (const uint64_t bodyId = create(description, entity); bodyId != 0)
+				triggerSensors[handle] = {bodyId, ioScene.getWorldTransform(entity)};
+			else
+				triggerOwners.erase(static_cast<uint64_t>(entity.getUUID()));
+		}
+	}
+
+	// The sensors follow their trigger, moved by a script or a parent; the one of a destroyed trigger goes.
+	void placeTriggerSensors(scene::Scene& ioScene) {
+		std::erase_if(triggerSensors, [this, &ioScene](auto& ioEntry) -> bool {
+			auto& [bodyId, placed] = ioEntry.second;
+			if (!ioScene.isValid(ioEntry.first) ||
+				!scene::RegistryAccess::get(ioScene).all_of<scene::component::Trigger>(ioEntry.first)) {
+				if (const auto owner = bodyOwners.find(bodies[bodyId]); owner != bodyOwners.end())
+					triggerOwners.erase(static_cast<uint64_t>(owner->second));
+				release(bodyId);
+				return true;
+			}
+			const math::Transform world = ioScene.getWorldTransform(scene::Entity{ioEntry.first, &ioScene});
+			if (world.translation() == placed.translation() && world.rotation() == placed.rotation())
+				return false;
+			placed = world;
+			if (const auto body = find(bodyId); body) {
+				if (spaceBodies.contains(*body))
+					jolt->setSpacePose(*body, {.position = world.translation(),
+											   .rotation = JoltWorld::toRotation(world.rotation())});
+				else
+					jolt->setPose(*body, poseOf(world));
+			}
+			return false;
+		});
 	}
 
 	// Created a frame late, once the entity is set up; the bodies before the parts that merge into them.
@@ -1117,6 +1191,10 @@ public:
 	uint64_t nextId = 1;
 	std::unordered_map<uint64_t, uint32_t> bodies;
 	std::unordered_map<entt::entity, uint64_t> tilemapBodies;
+	// The sensor of each `Trigger` without a body of its own, and the world transform it was last placed at.
+	std::unordered_map<entt::entity, std::pair<uint64_t, math::Transform>> triggerSensors;
+	// UUIDs of the entities whose `Trigger` is a sensor: their contacts report no event.
+	std::unordered_set<uint64_t> triggerOwners;
 	std::vector<entt::entity> pendingBodies;
 	std::unordered_map<uint32_t, core::UUID> bodyOwners;
 	std::map<BodyContact, TrackedContact> contacts;
@@ -1222,8 +1300,13 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	for (const auto [e, body]: ioScene.view<scene::component::PhysicBody>().each())
 		if (body.body.type == scene::SceneBody::BodyType::Dynamic)
 			++dynamicBodies;
-	if (const uint32_t workers = world->settings.getEffectiveWorkerCount(dynamicBodies); workers > 1)
-		world->taskPool = mkUniq<SolverTaskPool>(workers);
+	if (const uint32_t workers = world->settings.getEffectiveWorkerCount(dynamicBodies); workers > 1) {
+		// The workers of the task scheduler when the scene has one: one thread pool for the whole engine.
+		if (auto* scheduler = ioScene.getTaskScheduler(); scheduler != nullptr)
+			world->taskPool = mkUniq<SolverTaskPool>(scheduler->getImplementation().executor, workers);
+		else
+			world->taskPool = mkUniq<SolverTaskPool>(workers);
+	}
 	world->jolt = mkUniq<JoltWorld>(world->taskPool.get());
 	world->jolt->setGravity(world->settings.gravity);
 	world->jolt->setSolverIterations(world->settings.velocitySteps, world->settings.positionSteps);
@@ -1233,6 +1316,7 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 		world->createPhysicBody(ioScene, e);
 	for (const auto e: ioScene.view<scene::component::Tilemap, scene::component::Transform>())
 		world->createTilemapBody(ioScene, e);
+	world->createTriggerSensors(ioScene);
 	for (const auto view = ioScene.view<scene::component::RaycastDoor, scene::component::Transform>();
 		 const auto e: view) {
 		const scene::Entity entity{e, &ioScene};
@@ -1286,6 +1370,7 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 	}
 	auto& impl = *world;
 	impl.createPendingBodies(ioScene);
+	impl.placeTriggerSensors(ioScene);
 	impl.holdBodies();
 	if (impl.settings.interpolate)
 		impl.capturePrevious();
@@ -1971,6 +2056,23 @@ auto PhysicCommand::getCenterOfMass(const scene::Entity& iEntity) -> math::vec3f
 		return {0.f, 0.f, 0.f};
 	const auto body = world->bodyOf(*iEntity.getScene(), static_cast<entt::entity>(iEntity));
 	return body ? world->jolt->getCenterOfMass(*body) : math::vec3f{0.f, 0.f, 0.f};
+}
+
+}// namespace owl::physics
+
+namespace owl::physics {
+
+auto PhysicCommand::isTouching(const scene::Scene& iScene, const scene::Entity& iFirst, const scene::Entity& iSecond)
+		-> bool {
+	const auto* const world = iScene.getPhysicsWorld();
+	if (world == nullptr || !iFirst || !iSecond)
+		return false;
+	return world->touching.contains(PhysicsWorld::ordered({iFirst.getUUID(), iSecond.getUUID()}));
+}
+
+auto PhysicCommand::hasTriggerSensor(const scene::Scene& iScene, const scene::Entity& iEntity) -> bool {
+	const auto* const world = iScene.getPhysicsWorld();
+	return world != nullptr && iEntity && world->triggerSensors.contains(static_cast<entt::entity>(iEntity));
 }
 
 }// namespace owl::physics

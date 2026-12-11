@@ -8,7 +8,6 @@
 
 #pragma once
 #include "core/Timestep.h"
-#include "renderer/CameraOrtho.h"
 #include "renderer/gpu/Framebuffer.h"
 
 #include <string>
@@ -81,8 +80,6 @@ protected:
 	shared<renderer::gpu::Framebuffer> mp_framebuffer;
 	/// Size of the viewport.
 	math::vec2ui m_viewportSize = {0, 0};
-	/// The camera.
-	shared<renderer::CameraOrtho> m_camera;
 	/// Lower-left viewport corner in screen pixels.
 	math::vec2 m_viewportLower = {0.0f, 0.0f};
 	/// Upper-right viewport corner in screen pixels.

@@ -52,10 +52,12 @@ struct WidgetBox {
  * @param[in] iBox Box of the widget.
  * @param[in] iPart Part of the widget drawn.
  * @param[in] iScale Scale of the canvas.
+ * @param[in] iTexture Texture of a box that names it only (`UiBox::textureReference`), resolved by the renderer.
  * @return The data, flagged plain when nothing but a flat rectangle is left.
  */
 [[nodiscard]] OWL_API auto makeWidgetBox(const math::Transform& iTransform, const math::vec4& iColor,
-										 const component::UiBox& iBox, BoxPart iPart, float iScale) -> WidgetBox;
+										 const component::UiBox& iBox, BoxPart iPart, float iScale,
+										 const shared<renderer::gpu::Texture2D>& iTexture = nullptr) -> WidgetBox;
 
 /**
  * @brief

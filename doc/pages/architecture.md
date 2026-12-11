@@ -367,6 +367,11 @@ The engine includes a task scheduler backed by [Taskflow](https://github.com/tas
 - **Public API** (`core/task/`): `Task`, `Scheduler`, `Timer`
 - **Private implementation**: `SchedulerImpl` owns a `tf::Executor` (thread pool sized to `hardware_concurrency`)
 - Taskflow is a PRIVATE dependency — not exposed in public headers
+- A `Task` runs its action on a worker, then its termination on the main thread at the next `frame()`; an action that
+  throws runs the failure callback instead (`Task::State::Failed`, an error log without one)
+- `Task::setPriority` (`High`, `Normal`, `Low`) orders the waiting tasks; `Scheduler::cancelTask` drops a waiting task
+  and asks a running one to stop through the `std::stop_token` its action takes; a cancelled task runs no callback
+- `waitRunning` and `waitEmptyQueue` block on the tasks' futures instead of spinning
 - `Scheduler::parallelFor(count, minChunk, body)` splits `[0, count)` into contiguous chunks run by the calling thread
   and at most 7 workers (waking more costs more than it shares), and returns once every chunk is done
 

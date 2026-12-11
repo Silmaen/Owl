@@ -11,7 +11,7 @@
 #include "Vec2Yaml.h"
 #include "core/Macros.h"
 #include "math/YamlSerializers.h"
-#include "scene/AppTexture.h"
+#include "renderer/gpu/Texture.h"
 #include "scene/component/UiStyle.h"
 
 #include <array>
@@ -34,6 +34,10 @@ const UiBox g_plainBox{};
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 auto UiBox::operator==(const UiBox& iOther) const -> bool = default;
+
+auto UiBox::getTextureReference() const -> std::string {
+	return texture ? texture->getSerializeString() : textureReference;
+}
 OWL_DIAG_POP
 
 auto getStylePropertyName(const UiStyleProperty iProperty) -> std::string_view {
@@ -56,8 +60,8 @@ void emitBoxFields(core::YamlEmitter& ioEmitter, const UiBox& iBox) {
 		emitVec2(ioEmitter, "shadowOffset", iBox.shadowOffset);
 		ioEmitter << core::yaml::Key << "shadowBlur" << core::yaml::Value << iBox.shadowBlur;
 	}
-	if (iBox.texture) {
-		ioEmitter << core::yaml::Key << "texture" << core::yaml::Value << iBox.texture->getSerializeString();
+	if (const auto reference = iBox.getTextureReference(); !reference.empty()) {
+		ioEmitter << core::yaml::Key << "texture" << core::yaml::Value << reference;
 		ioEmitter << core::yaml::Key << "sliceInsets" << core::yaml::Value << iBox.sliceInsets;
 	}
 }
@@ -84,7 +88,7 @@ void readBoxFields(const core::YamlNode& iNode, UiBox& ioBox) {
 	readVec2(iNode, "shadowOffset", ioBox.shadowOffset);
 	ioBox.shadowBlur = iNode["shadowBlur"].as<float>(ioBox.shadowBlur);
 	if (iNode["texture"])
-		ioBox.texture = loadApplicationTexture(iNode["texture"].as<std::string>());
+		ioBox.textureReference = iNode["texture"].as<std::string>();
 	if (iNode["sliceInsets"])
 		ioBox.sliceInsets = iNode["sliceInsets"].as<math::vec4>();
 }

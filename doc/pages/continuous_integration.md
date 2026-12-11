@@ -167,10 +167,36 @@ Code Style and Linux Clang Release run on documentation-only merge requests beca
   document and package.
 - **Coverage** is a Cobertura report plus the `coverage:` regex of the job. The `Coverage` action fails the job when
   the line coverage of the engine (without backends, `gcovr.cfg`) is more than one point below the last successful
-  job of the same name on `main`, read through the GitLab API (`OWL_GITLAB_API_TOKEN`).
+  job of the same name on `main`, read through the GitLab API (`OWL_GITLAB_API_TOKEN`); without the token the job
+  fails. The raw figures (`gcovr-raw.cfg`: the engine with its backends, the backends alone, Owl Nest) are logged
+  next to it and gate nothing.
+- **Coverage jobs** (`linux-gcc-debug`, `linux-clang-debug`) leave the image tests out (label `render`): they measure
+  the graphics backends `gcovr.cfg` leaves out of the gate, run in the release jobs, and took 5 to 6 minutes of the
+  merge request's debug job.
+- **CI code coverage**: Code Style runs the pytest suites of `ci/` with pytest-cov and logs how much of `ci/` they
+  cover; the figure is measured, not gated.
 - **Benchmarks** compare with `test/bench/baseline/<preset>.json`; only the runner tagged `bench` measures them. A
   pipeline run by hand with `BENCH_CALIBRATE=true` (and `BENCH_ROUNDS=<n>`) publishes a proposed baseline instead
   (see `test/bench/README.md`).
+
+## Build images {#ci-images}
+
+Every image a job runs in, and the development image of `docker_run.sh`, is pinned by its digest
+(`registry.argawaen.net/builder/<image>@sha256:…`), the same digest in every file (`ci/tests/test_image_pins.py`). A
+new image reaches the CI only through a commit that bumps its digest: the tree changes, so `Reuse` never takes a
+verdict given in another image. Read the digest of a pushed image with
+`docker buildx imagetools inspect registry.argawaen.net/builder/<image>:latest --format '{{.Manifest.Digest}}'`.
+
+## GitHub status and nightly triage {#ci-github-triage}
+
+- `github-pending` (first) and `github-success` or `github-failure` (last) publish the state of the pipeline on its
+  commit in the GitHub mirror (`PublishStatus`, check `gitlab/pipeline`, linked to the pipeline). They need
+  `GITHUB_STATUS_TOKEN`; without it, or when GitHub refuses, they warn and pass. GitLab gives no job the credentials of
+  the push mirror: the variable holds a copy of the mirror's token, which needs the *Commit statuses: write*
+  permission (`repo:status` for a classic token) besides *Contents: write*.
+- The last job of a nightly, `nightly-triage` (`NightlyTriage`), writes `output/nightly-triage.md`: the failures to
+  fix the next morning, apart from the jobs marked unstable. A job is marked unstable with `allow_failure: true` and the
+  reason in a comment above it: it fails without turning the nightly red, and the triage still lists it.
 
 ## Runners and secrets
 

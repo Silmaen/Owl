@@ -28,7 +28,7 @@
   extends: .build-linux
   stage: build
   needs: []
-  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:0e2d07c90c07a8030996ca465375122cc35cc8916ddf46cfa539b4acce70f172
   variables:
     PRESET: linux-cross-arm64
 
@@ -117,7 +117,7 @@
   extends: [.build-linux, .release-archives]
   stage: package
   needs: []
-  image: registry.argawaen.net/builder/builder-android-ubuntu2604
+  image: registry.argawaen.net/builder/builder-android-ubuntu2604@sha256:6d4ad7f35f9b72acb8738bb8c06ac71c5ba0e37184edbed5123110ffaae9480b
   variables:
     PRESET: android-arm64
     OWL_CI_PACKAGE: "true"
@@ -138,7 +138,7 @@
   extends: [.build-linux, .release-archives]
   stage: package
   needs: []
-  image: registry.argawaen.net/builder/builder-web-ubuntu2604
+  image: registry.argawaen.net/builder/builder-web-ubuntu2604@sha256:71b5a23293216beab859810605bda0132656f5a3487d99bb8b5ce19362b4c7f9
   variables:
     PRESET: web-release
     OWL_CI_PACKAGE: "true"
@@ -199,7 +199,7 @@
   extends: [.build-linux, .release-archives]
   stage: package
   needs: []
-  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:0e2d07c90c07a8030996ca465375122cc35cc8916ddf46cfa539b4acce70f172
   variables:
     PRESET: linux-cross-arm64
     OWL_CI_PACKAGE: "true"
@@ -228,7 +228,7 @@
 .night-smoke-web:
   extends: .linux
   stage: smoke
-  image: registry.argawaen.net/builder/builder-web-ubuntu2604
+  image: registry.argawaen.net/builder/builder-web-ubuntu2604@sha256:71b5a23293216beab859810605bda0132656f5a3487d99bb8b5ce19362b4c7f9
   needs:
     - job: package-linux-x64
     - job: web-release
@@ -240,7 +240,7 @@
 .night-smoke-android:
   extends: .linux
   stage: smoke
-  image: registry.argawaen.net/builder/builder-android-ubuntu2604
+  image: registry.argawaen.net/builder/builder-android-ubuntu2604@sha256:6d4ad7f35f9b72acb8738bb8c06ac71c5ba0e37184edbed5123110ffaae9480b
   needs:
     - job: package-linux-x64
     - job: android-arm64
@@ -302,3 +302,16 @@
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
       poetry run python3 ci_action.py PackageSamples linux-clang-release -- --input=output/build $SOURCE
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishSamples linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN"'
+
+# The morning triage: the failures to fix apart from the unstable jobs (`allow_failure: true`, reason in a comment).
+.night-nightly-triage:
+  extends: .linux
+  stage: release
+  when: always
+  interruptible: false
+  script:
+    - poetry run python3 ci_action.py NightlyTriage linux-clang-release
+  artifacts:
+    when: always
+    paths: [output/nightly-triage.md]
+    expire_in: 30 days

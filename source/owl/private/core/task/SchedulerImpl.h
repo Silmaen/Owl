@@ -78,6 +78,12 @@ struct SchedulerImpl {
 	 * @param[in] iTreatQueue Whether to dequeue and launch new tasks.
 	 */
 	void frameInternal(bool iTreatQueue = true);
+
+	/**
+	 * @brief
+	 *  Block until every running task's action returned (its callbacks run at the next frame).
+	 */
+	void waitForRunning() const;
 };
 
 }// namespace owl::core::task

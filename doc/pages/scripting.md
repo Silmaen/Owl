@@ -689,6 +689,10 @@ sequenceDiagram
 The scene binding (`ScriptInstance::setScene`) makes the bindings act on that scene only, so the scripts of several
 scenes run side by side.
 
+Each scripted entity has a Lua state of its own, for isolation. An engine table (`scene`, `transform`, `net`...) is
+created in a state the first time its script reads it, so a state pays only for the tables its script uses: an empty
+script costs about 64 KiB (`owl_bench`, `script/memory/bytes_per_instance`).
+
 ### Spawned entities {#spawned-entities}
 
 The entities of `scene.spawn_prefab` exist as soon as the call returns (their transform and components can be set),

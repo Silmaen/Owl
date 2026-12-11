@@ -188,6 +188,10 @@ auto s = mkShared<Scene>();     // not std::make_shared<Scene>()
 auto w = mkUniq<Window>();      // not std::make_unique<Window>()
 ```
 
+Ownership: `uniq<>` by default; `shared<>` only when the object is shared for real: an asset or GPU resource the
+caches and factories hand out (`Texture2D::create`, `Framebuffer::create`), an object a background task keeps alive
+(captured by its lambda), or one another module keeps (the editor's debugger). A pimpl is a `uniq<>`.
+
 ## Class Structure
 
 1. Doxygen `@brief` comment

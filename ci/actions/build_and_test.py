@@ -9,11 +9,13 @@ _OPEN_STEPS = {"Test", "Coverage"}
 """Steps whose log section is not folded in GitLab: the ones a reader opens the job for."""
 
 
-def test_label_exclude() -> str:
+def test_label_exclude(coverage: bool = False) -> str:
     """
-    The labels a build job leaves out: `slow` (the nightly slow suite runs them) and the content tests of the projects
-    it does not test (`ci.utils.content_tests`).
+    The labels a build job leaves out: `slow` (the nightly slow suite runs them), the content tests of the projects
+    it does not test (`ci.utils.content_tests`) and, in a coverage job, the image tests (`render`): they measure the
+    graphics backends `gcovr.cfg` leaves out of the gate, and the release jobs run them.
 
+    :param coverage: Whether the job measures the coverage.
     :return: The CTest label regular expression.
     """
     from ci.utils.content_tests import label_exclude, tested_projects
@@ -24,7 +26,8 @@ def test_label_exclude() -> str:
         log.info("BuildAndTest: every content test runs.")
     else:
         log.info(f"BuildAndTest: content tests of {', '.join(sorted(tested)) if tested else 'no project'}.")
-    return f"slow|{content}" if content else "slow"
+    base = "slow|render" if coverage else "slow"
+    return f"{base}|{content}" if content else base
 
 
 class BuildAndTest(BaseAction):
@@ -86,7 +89,7 @@ class BuildAndTest(BaseAction):
         steps: list[tuple[BaseAction, list[str] | None]] = [(Clean(), None), (Build(), None)]
         # A package job tests nothing: the build jobs of the stage `build` test the same presets.
         if preset.run_tests and not package_requested():
-            steps.append((Test(), [f"--label_exclude={test_label_exclude()}"]))
+            steps.append((Test(), [f"--label_exclude={test_label_exclude(preset.run_coverage)}"]))
             if preset.run_coverage:
                 steps.append((Coverage(), None))
         if preset.run_documentation:

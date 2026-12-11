@@ -119,6 +119,8 @@ auto throwingCallbacks() -> const ryml::Callbacks& {
 	static const ryml::Callbacks callbacks = [] -> ryml::Callbacks {
 		ryml::Callbacks cb;
 		cb.set_error_basic(&throwBasic).set_error_parse(&throwParse).set_error_visit(&throwVisit);
+		// Global too: the reference resolver reports an alias without anchor through them, not the tree's.
+		ryml::set_callbacks(cb);
 		return cb;
 	}();
 	return callbacks;

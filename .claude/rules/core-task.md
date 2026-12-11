@@ -12,7 +12,8 @@ paths:
 - `SchedulerImpl` (pimpl) owns a `tf::Executor` sized to `hardware_concurrency()`.
 - `Scheduler` is main-thread only (no mutex); worker tasks run on the pool; termination callbacks run on
   the main thread during `poll()`.
-- Task results cross the boundary through a `std::promise` / `std::future` bridge, not `tf::Future`.
+- Task results cross the boundary through a `std::promise` / `std::future` bridge, not `tf::Future`; an exception of
+  the action travels in the promise and makes the task `Failed` (failure callback, never the termination).
 - No parallel-for helper: write `tf::Taskflow::for_each` at the call site the day a hot loop needs one (GCC quirk:
   it needs a `std::function`, not a raw lambda, when called from a non-inline context).
 - Third-party headers go through a wrapper in `private/core/external/` (`taskflow.h`, `lua.h`, `slang.h`,

@@ -32,6 +32,8 @@ namespace {
 constexpr float g_minSpeed = 0.05f;
 // The behaviours ask for a change of velocity; the agent makes it in a quarter of a second (then `maxAcceleration`).
 constexpr float g_responseRate = 4.f;
+// Most movers an agent steers with (flocking and avoidance): the nearest ones.
+constexpr size_t g_MaxNeighbours = 16;
 
 using ai::SteeringBody;
 using component::SteeringAgent;
@@ -152,9 +154,8 @@ public:
 								.position = getWorldPosition(m_scene, entity),
 								.velocity = agent.m_velocity,
 								.cell = 0});
-			const float reach =
-					std::max(agent.neighbourRadius, 2.f * agent.radius + 2.f * agent.maxSpeed * agent.lookAhead);
-			m_cellSize = std::max(m_cellSize, reach);
+			// Cells of the flock radius: a crowd finds its nearest neighbours in the first ring around an agent.
+			m_cellSize = std::max(m_cellSize, std::max(agent.neighbourRadius, 2.f * agent.radius));
 		}
 		for (auto& mover: m_movers) mover.cell = cellKey(cellOf(mover.position, m_cellSize));
 		m_grid.reserve(m_movers.size());
@@ -254,29 +255,88 @@ private:
 		return seen(iMover, agent.targetPoint, {0.f, 0.f, 0.f}, 0.f);
 	}
 
-	// The flock members and the volumes around a mover, from the 27 cells around its own.
+	// The nearest movers within the avoidance reach, ring after ring of cells, stopped once the rings cover them.
+	void gatherNearest(const Mover& iMover) {
+		const auto& agent = *iMover.agent;
+		const float reach =
+				std::max(agent.neighbourRadius, 2.f * agent.radius + 2.f * agent.maxSpeed * agent.lookAhead);
+		const auto rings = static_cast<int64_t>(std::ceil(reach / m_cellSize));
+		// An agent on a plane sees the cells of its plane only: another floor or depth is not a neighbour.
+		const Span span{.y = agent.plane != ai::SteeringPlane::Ground, .z = agent.plane != ai::SteeringPlane::Plane2D};
+		const auto centre = cellOf(iMover.position, m_cellSize);
+		m_nearest.clear();
+		const auto side = static_cast<size_t>((2 * rings) + 1);
+		if (side * (span.y ? side : 1) * (span.z ? side : 1) > m_movers.size()) {
+			scanAll(iMover, centre, rings, span);
+			keepNearest();
+			return;
+		}
+		for (int64_t ring = 0; ring <= rings; ++ring) {
+			scanRing(iMover, centre, ring, span);
+			keepNearest();
+			const float covered = static_cast<float>(ring) * m_cellSize;
+			if (m_nearest.size() == g_MaxNeighbours &&
+				std::get<0>(*std::ranges::max_element(m_nearest)) <= covered * covered)
+				return;
+		}
+	}
+
+	// The axes a ring spreads along besides x.
+	struct Span {
+		bool y = true;
+		bool z = true;
+	};
+
+	void consider(const Mover& iMover, const uint32_t iIndex) {
+		if (const auto& other = m_movers[iIndex]; other.entity != iMover.entity)
+			m_nearest.emplace_back((other.position - iMover.position).normSq(), iIndex);
+	}
+
+	void keepNearest() {
+		if (m_nearest.size() > g_MaxNeighbours) {
+			std::ranges::nth_element(m_nearest, m_nearest.begin() + g_MaxNeighbours);
+			m_nearest.resize(g_MaxNeighbours);
+		}
+	}
+
+	// Few movers and many cells to read: the movers of the same cells, in one pass over all of them.
+	void scanAll(const Mover& iMover, const std::array<int64_t, 3>& iCentre, const int64_t iRings, const Span& iSpan) {
+		for (uint32_t index = 0; index < m_movers.size(); ++index) {
+			const auto cell = cellOf(m_movers[index].position, m_cellSize);
+			if (std::abs(cell[0] - iCentre[0]) <= iRings && std::abs(cell[1] - iCentre[1]) <= (iSpan.y ? iRings : 0) &&
+				std::abs(cell[2] - iCentre[2]) <= (iSpan.z ? iRings : 0))
+				consider(iMover, index);
+		}
+	}
+
+	// The movers of the shell of one ring: the cells inside were read with the rings before.
+	void scanRing(const Mover& iMover, const std::array<int64_t, 3>& iCentre, const int64_t iRing, const Span& iSpan) {
+		const int64_t ringY = iSpan.y ? iRing : 0;
+		const int64_t ringZ = iSpan.z ? iRing : 0;
+		for (int64_t dx = -iRing; dx <= iRing; ++dx)
+			for (int64_t dy = -ringY; dy <= ringY; ++dy)
+				for (int64_t dz = -ringZ; dz <= ringZ; ++dz)
+					if (std::max({std::abs(dx), std::abs(dy), std::abs(dz)}) == iRing)
+						readCell(iMover, cellKey({iCentre[0] + dx, iCentre[1] + dy, iCentre[2] + dz}));
+	}
+
+	void readCell(const Mover& iMover, const uint64_t iKey) {
+		const auto first = std::ranges::lower_bound(m_grid, std::tuple{iKey, uint32_t{0}});
+		for (auto it = first; it != m_grid.end() && std::get<0>(*it) == iKey; ++it) consider(iMover, std::get<1>(*it));
+	}
+
+	// The flock members and the volumes around a mover, from the cells around its own.
 	void collectAround(const Mover& iMover) {
 		m_flock.clear();
 		m_volumes.clear();
 		const auto& agent = *iMover.agent;
-		const auto centre = cellOf(iMover.position, m_cellSize);
-		m_nearby.clear();
-		for (int64_t dx = -1; dx <= 1; ++dx) {
-			for (int64_t dy = -1; dy <= 1; ++dy) {
-				for (int64_t dz = -1; dz <= 1; ++dz) {
-					const uint64_t key = cellKey({centre[0] + dx, centre[1] + dy, centre[2] + dz});
-					const auto first = std::ranges::lower_bound(m_grid, std::tuple{key, uint32_t{0}});
-					for (auto it = first; it != m_grid.end() && std::get<0>(*it) == key; ++it)
-						m_nearby.push_back(std::get<1>(*it));
-				}
-			}
-		}
+		gatherNearest(iMover);
 		// The movers in UUID order whatever the cell they sit in: the sums stay the same on every target.
+		m_nearby.clear();
+		for (const auto& [distance, index]: m_nearest) m_nearby.push_back(index);
 		std::ranges::sort(m_nearby);
 		for (const auto index: m_nearby) {
 			const auto& other = m_movers[index];
-			if (other.entity == iMover.entity)
-				continue;
 			const SteeringBody body = seen(iMover, other.position, other.velocity, other.agent->radius);
 			m_volumes.push_back(body);
 			if (other.agent->flock == agent.flock && (body.position - iMover.position).norm() < agent.neighbourRadius)
@@ -300,6 +360,8 @@ private:
 	std::vector<SteeringBody> m_obstacles;
 	// Movers in the cells around the current one.
 	std::vector<uint32_t> m_nearby;
+	// Squared distance and index of the movers around the current one, the nearest kept.
+	std::vector<std::tuple<float, uint32_t>> m_nearest;
 	// Flock members of the current mover.
 	std::vector<SteeringBody> m_flock;
 	// Volumes around the current mover.

@@ -233,7 +233,7 @@ void renderProps(SoundSource& ioComponent) {
 	const bool canPlay = audio != nullptr && !ioComponent.sound.soundAsset.empty() &&
 						 audio->getApiState() == sound::SoundAPI::State::Ready;
 	ImGui::BeginDisabled(!canPlay);
-	if (ImGui::Button(playing ? "Stop##soundPreview" : "Play##soundPreview")) {
+	if (ImGui::Button(playing ? "Stop##soundPreview" : "Play##soundPreview") && audio != nullptr) {
 		if (playing) {
 			audio->stop(s_previewHandle);
 			s_previewHandle = sound::invalidSoundHandle;

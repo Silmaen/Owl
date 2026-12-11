@@ -86,6 +86,8 @@ struct BodyDescription {
 	float restitution = 0.f;
 	/// The body detects the others without stopping them.
 	bool sensor = false;
+	/// A sensor that detects the kinematic and static bodies too, not only the dynamic ones.
+	bool detectsAll = false;
 	/// Collision layer, 0 to `scene::SceneBody::layerCount - 1`.
 	uint8_t layer = 0;
 	/// Layers the body collides with, one bit per layer.

@@ -392,7 +392,7 @@ auto luaUiListSetRow(lua_State* iState) -> int {
 	auto& row = list.rows[static_cast<size_t>(index) - 1];
 	row.text = text;
 	row.detail = detail;
-	row.icon = list.loadIcon(icon);
+	scene::component::UiList::setIcon(row, icon, entity->getScene()->getRenderer());
 	row.bound = true;
 	return 0;
 }

@@ -13,6 +13,8 @@
 #include "core/external/taskflow.h"
 
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -167,12 +169,28 @@ public:
 
 	explicit TaskflowJobSystem(SolverTaskPool& ioPool)
 		: JobSystemWithBarrier(JPH::cMaxPhysicsBarriers), m_executor{ioPool.getExecutor()},
-		  m_concurrency{static_cast<int>(ioPool.getWorkerCount()) + 1} {
+		  m_concurrency{static_cast<int>(ioPool.getWorkerCount()) + 1},
+		  mp_pending{mkShared<Pending>(JPH::cMaxPhysicsJobs)} {
 		m_jobs.Init(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsJobs);
 	}
 
-	// A job run by the stepping thread can leave its Taskflow task behind, still to release it: wait for those tasks.
-	~TaskflowJobSystem() override { m_executor.wait_for_all(); }
+	// The stepping thread ran every job on its barriers: release the ones no worker started, wait for the running.
+	~TaskflowJobSystem() override {
+		mp_pending->alive.store(false);
+		reclaim();
+		std::unique_lock<std::mutex> lock{mp_pending->mutex};
+		mp_pending->idle.wait(lock, [this]() -> bool { return mp_pending->running.load() == 0; });
+	}
+
+	// After a step every job ran: release those whose task never started, or busy workers let the storage fill up.
+	void reclaim() {
+		const uint32_t used = m_slotsUsed.load();
+		for (uint32_t slot = 0; slot < used; ++slot) {
+			auto& state = mp_pending->states[slot];
+			if (uint8_t queued = g_Queued; state.load() == g_Queued && state.compare_exchange_strong(queued, g_Free))
+				m_jobs.Get(slot).Release();
+		}
+	}
 
 	[[nodiscard]] auto GetMaxConcurrency() const -> int override { return m_concurrency; }
 
@@ -181,7 +199,10 @@ public:
 		uint32_t index = Jobs::cInvalidObjectIndex;
 		while (index == Jobs::cInvalidObjectIndex)
 			index = m_jobs.ConstructObject(iName, iColor, this, iFunction, iDependencies);
-		Job* job = &m_jobs.Get(index);
+		SlotJob* job = &m_jobs.Get(index);
+		job->slot = index;
+		for (uint32_t used = m_slotsUsed.load();
+			 index >= used && !m_slotsUsed.compare_exchange_weak(used, index + 1);) {}
 		JobHandle handle(job);
 		if (iDependencies == 0)
 			QueueJob(job);
@@ -194,11 +215,21 @@ public:
 	}
 
 protected:
+	// Lock-free: a task runs its job only if it claims the job's slot first, else it touches the shared states only.
 	void QueueJob(Job* iJob) override {
 		iJob->AddRef();
-		m_executor.silent_async([iJob]() -> void {
-			iJob->Execute();
-			iJob->Release();
+		const uint32_t slot = static_cast<SlotJob*>(iJob)->slot;
+		mp_pending->states[slot].store(g_Queued);
+		m_executor.silent_async([pending = mp_pending, iJob, slot]() -> void {
+			pending->running.fetch_add(1);
+			if (uint8_t queued = g_Queued; pending->states[slot].compare_exchange_strong(queued, g_Free)) {
+				iJob->Execute();
+				iJob->Release();
+			}
+			if (pending->running.fetch_sub(1) == 1 && !pending->alive.load()) {
+				const std::scoped_lock<std::mutex> lock{pending->mutex};
+				pending->idle.notify_all();
+			}
 		});
 	}
 
@@ -206,16 +237,37 @@ protected:
 		for (JPH::uint i = 0; i < iCount; ++i) QueueJob(iJobs[i]);
 	}
 
-	void FreeJob(Job* iJob) override { m_jobs.DestructObject(iJob); }
+	void FreeJob(Job* iJob) override { m_jobs.DestructObject(static_cast<SlotJob*>(iJob)); }
 
 private:
-	using Jobs = JPH::FixedSizeFreeList<Job>;
+	// A job that knows its index in the storage, the slot of its state.
+	struct SlotJob final : Job {
+		using Job::Job;
+		uint32_t slot = 0;
+	};
+	using Jobs = JPH::FixedSizeFreeList<SlotJob>;
+	static constexpr uint8_t g_Free = 0;
+	static constexpr uint8_t g_Queued = 1;
+	// The state of every job slot, shared with the tasks: a task starting after the job system is gone does nothing.
+	struct Pending {
+		explicit Pending(const uint32_t iSlots) : states(iSlots) {}
+		std::vector<std::atomic<uint8_t>> states;
+		std::atomic<uint32_t> running{0};
+		std::atomic<bool> alive{true};
+		// Taken only to wake the destructor.
+		std::mutex mutex;
+		std::condition_variable idle;
+	};
 	// Executor of the world's pool.
 	tf::Executor& m_executor;
 	// Workers plus the stepping thread.
 	int m_concurrency;
 	// Storage of the jobs.
 	Jobs m_jobs;
+	// One past the highest slot a job took: `reclaim` reads no further.
+	std::atomic<uint32_t> m_slotsUsed{0};
+	// The jobs queued on the executor.
+	shared<Pending> mp_pending;
 };
 
 // Contacts arrive from Jolt's jobs in any order; they are sorted after the step.
@@ -517,9 +569,11 @@ struct JoltWorld::Impl {
 		system->SetGravity({0.f, -9.81f, 0.f});
 		system->SetContactListener(&contacts);
 		system->SetBodyActivationListener(&activations);
-		if (ipPool != nullptr)
-			jobs = mkUniq<TaskflowJobSystem>(*ipPool);
-		else
+		if (ipPool != nullptr) {
+			auto pooled = mkUniq<TaskflowJobSystem>(*ipPool);
+			pooledJobs = pooled.get();
+			jobs = std::move(pooled);
+		} else
 			jobs = mkUniq<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs);
 	}
 
@@ -553,6 +607,8 @@ struct JoltWorld::Impl {
 	JPH::TempAllocatorImpl temp{g_TempAllocatorBytes};
 	// Jobs of a step.
 	uniq<JPH::JobSystem> jobs;
+	// The same jobs when they run on a pool, null when the step runs alone.
+	TaskflowJobSystem* pooledJobs = nullptr;
 	// The simulated world, destroyed before the jobs and the listener it uses.
 	uniq<JPH::PhysicsSystem> system;
 	// The broad phase is built once, before the first step, over the bodies of the loaded scene.
@@ -600,6 +656,7 @@ auto JoltWorld::createBody(const BodyDescription& iDescription) -> std::optional
 		settings.mEnhancedInternalEdgeRemoval = true;
 	}
 	settings.mIsSensor = iDescription.sensor;
+	settings.mCollideKinematicVsNonDynamic = iDescription.sensor && iDescription.detectsAll;
 	settings.mFriction = iDescription.friction;
 	settings.mRestitution = iDescription.restitution;
 	settings.mLinearDamping = 0.f;
@@ -695,6 +752,8 @@ void JoltWorld::step(const float iSeconds, const uint32_t iCollisionSteps) {
 		mp_impl->system->OptimizeBroadPhase();
 	const auto error = mp_impl->system->Update(iSeconds, static_cast<int>(std::max(iCollisionSteps, 1u)),
 											   &mp_impl->temp, mp_impl->jobs.get());
+	if (mp_impl->pooledJobs != nullptr)
+		mp_impl->pooledJobs->reclaim();
 	if (error != JPH::EPhysicsUpdateError::None)
 		OWL_CORE_WARN_ONCE("Physics: Step overflowed the world limits (error {:#x}).", static_cast<uint32_t>(error))
 }

@@ -498,6 +498,21 @@ private:
 	void sendHello();
 	/**
 	 * @brief
+	 *  Host: read a lobby update of a client, kept while the lobby is open.
+	 */
+	void readHello(PlayerId iFrom, ByteReader& ioReader);
+	/**
+	 * @brief
+	 *  Host: read the world hash a client computed for a lockstep tick.
+	 */
+	void readClientHash(PlayerId iFrom, ByteReader& ioReader);
+	/**
+	 * @brief
+	 *  Host: read the lockstep input of a client and relay it to the others.
+	 */
+	void readClientInput(PlayerId iFrom, ByteReader& ioReader);
+	/**
+	 * @brief
 	 *  Host: read the entities a client decides.
 	 */
 	void readOwnedStates(scene::Scene& ioScene, PlayerId iFrom, ByteReader& ioReader);
@@ -541,6 +556,15 @@ private:
 	 *  Mark a desync and tell the scripts.
 	 */
 	void reportDesync(uint64_t iTick);
+	/**
+	 * @brief
+	 *  Host: whether a lockstep input or hash of a player may be for a tick: a player of the lockstep match, a tick
+	 *  between the oldest one compared and a window after the ticks known to every player.
+	 * @param[in] iFrom The player who sent it.
+	 * @param[in] iTick The tick.
+	 * @return True when the message is kept.
+	 */
+	[[nodiscard]] auto isLockstepTickExpected(PlayerId iFrom, uint64_t iTick) const -> bool;
 	/**
 	 * @brief
 	 *  Lockstep: hold the clock at the last tick every player's input is known for.
@@ -635,6 +659,10 @@ private:
 	bool m_leavePending = false;
 	/// Client: why the host refused it, before the kick.
 	std::optional<RefuseReason> m_refusal;
+	/// Host: a client updated the lobby since it was last sent.
+	bool m_rosterDirty = false;
+	/// Host: time since the lobby was last sent, in seconds.
+	float m_rosterTimer = 0.f;
 	/// Client: time since the local player was last sent to the lobby, in seconds.
 	float m_helloTimer = 0.f;
 	/// Host: players to kick after the events of the update.

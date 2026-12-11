@@ -13,26 +13,23 @@
 #include <debug/TrackerClient.h>
 #include <math/matrices.h>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <thread>
+#include <vector>
 
 using namespace owl::debug;
 
 namespace {
-/// Probe whether the engine's global `operator new` overrides actually
-/// intercept allocations from this test executable. On Windows with shared
-/// libraries the overrides live inside `OwlEngine.dll` and the test exe's
-/// own allocations bypass them; on custom-allocator sanitisers the runtime
-/// owns `new`/`delete` outright. In both cases the static
-/// `OWL_TRACKER_ACTIVE` macro is true but the tracker doesn't see anything,
-/// so the assertions that "an alloc was recorded" would spuriously fail.
+/// Probe whether the engine's global `operator new` overrides intercept the allocations of this test executable. On
+/// Windows with shared libraries the overrides live inside `OwlEngine.dll`: the executable's `new` bypasses them while
+/// the engine's own threads still allocate through them, so only the probe's own chunk tells. With a sanitiser's
+/// allocator or the tracker option off, nothing is recorded at all.
 auto trackerIsObservingThisExecutable() -> bool {
-	TrackerAPI::checkState();// reset the per-tick counters
-	auto probe = owl::mkShared<int>(0);
-	const auto& after = TrackerAPI::checkState();
-	static_cast<void>(probe);
-	return after.allocationCalls > 0;
+	auto probe = owl::mkUniq<int>(0);
+	return TrackerAPI::globals().index.contains(probe.get());
 }
 }// namespace
 
@@ -65,22 +62,22 @@ TEST(Tracker, stacktrace) {
 		SUCCEED() << "Tracker not intercepting allocations on this build / platform";
 		return;
 	}
-	{
-		const auto& globals = TrackerAPI::globals();
-		const size_t initialAlloc = globals.allocs.size();
-		EXPECT_EQ(globals.allocationCalls - globals.deallocationCalls, initialAlloc);
-		{
-			auto mat = owl::mkShared<owl::math::mat2>();
-			EXPECT_EQ(globals.allocs.size(), initialAlloc + 1);
-			EXPECT_FALSE(globals.allocs.back().toStr(false, true).empty());
-			mat.reset();
-			EXPECT_LT(std::abs(static_cast<int64_t>(globals.allocs.size()) - static_cast<int64_t>(initialAlloc)), 2);
-		}
-		EXPECT_LT(std::abs(static_cast<int64_t>(globals.allocationCalls) -
-						   static_cast<int64_t>(globals.deallocationCalls) - static_cast<int64_t>(initialAlloc)),
-				  2);
-		EXPECT_LT(std::abs(static_cast<int64_t>(globals.allocs.size()) - static_cast<int64_t>(initialAlloc)), 2);
-	}
+	// Each call is a snapshot: the figures match its chunks, a later allocation shows in the next one only.
+	const auto initial = TrackerAPI::globals();
+	const size_t initialAlloc = initial.allocs.size();
+	EXPECT_EQ(initial.allocationCalls - initial.deallocationCalls, initialAlloc);
+	auto mat = owl::mkUniq<owl::math::mat2>();
+	// NOLINTNEXTLINE(misc-const-correctness): the snapshot index is keyed by `void*`.
+	void* const location = mat.get();
+	const auto held = TrackerAPI::globals();
+	ASSERT_TRUE(held.index.contains(location));
+	EXPECT_FALSE(initial.index.contains(location));
+	EXPECT_FALSE(held.index.at(location)->toStr(false, true).empty());
+	EXPECT_EQ(held.allocationCalls - held.deallocationCalls, held.allocs.size());
+	mat.reset();
+	const auto released = TrackerAPI::globals();
+	EXPECT_FALSE(released.index.contains(location));
+	EXPECT_EQ(released.allocationCalls - released.deallocationCalls, released.allocs.size());
 }
 
 TEST(MemorySize, formatting) {
@@ -96,4 +93,33 @@ TEST(MemorySize, formatting) {
 	EXPECT_STREQ(owl::core::utils::sizeToString(st).c_str(), "77.24 GB");
 	st += 1024ull * 1024ull * 1024ull * 1024ull;
 	EXPECT_STREQ(owl::core::utils::sizeToString(st).c_str(), "1.08 TB");
+}
+
+TEST(Tracker, threadsAllocatingAtOnceKeepTheTotalsConsistent) {
+	if (!trackerIsObservingThisExecutable())
+		GTEST_SKIP() << "The tracker does not see the allocations of this executable.";
+	const auto before = TrackerAPI::totals();
+	std::vector<std::thread> threads;
+	for (int thread = 0; thread < 8; ++thread)
+		threads.emplace_back([] -> void {
+			for (int round = 0; round < 2000; ++round) {
+				// Written and read through a volatile: the compiler may not elide the allocation.
+				const auto block = owl::mkUniq<std::array<char, 48>>();
+				volatile char* bytes = block->data();
+				bytes[0] = static_cast<char>(round);
+				static_cast<void>(bytes[0]);
+			}
+		});
+	for (auto& thread: threads) thread.join();
+	const auto after = TrackerAPI::totals();
+	EXPECT_GE(after.allocationCalls - before.allocationCalls, 16000U);
+	EXPECT_GE(after.deallocationCalls - before.deallocationCalls, 16000U);
+	EXPECT_GE(after.memoryPeek, after.allocatedMemory);
+	const auto snapshot = TrackerAPI::globals();
+	EXPECT_EQ(snapshot.allocs.size(), snapshot.index.size());
+}
+
+TEST(Tracker, totalsWithoutTheTrackerAreReadable) {
+	const auto totals = TrackerAPI::totals();
+	EXPECT_GE(totals.memoryPeek, totals.allocatedMemory);
 }

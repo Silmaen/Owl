@@ -8,9 +8,13 @@
 
 #include "testHelper.h"
 
+#include "network/GameProtocol.h"
+
 #include <app/EngineContext.h>
 #include <core/Log.h>
 #include <network/GameSession.h>
+#include <network/LoopbackTransport.h>
+#include <network/NetClient.h>
 #include <scene/Entity.h>
 #include <scene/GameState.h>
 #include <scene/Scene.h>
@@ -18,11 +22,14 @@
 #include <scene/component/components.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <random>
+#include <span>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -36,6 +43,7 @@ namespace {
 
 // Keeps what the session tells the scripts, and answers the remote calls.
 constexpr auto g_Script = R"(
+net.remote('hello', 'add')
 function on_player_join(player)
 	gamestate.set('joined', player)
 end
@@ -53,6 +61,9 @@ end
 function add(a, b)
 	gamestate.set('sum', a + b)
 	gamestate.set('sum_sender', net.get_sender())
+end
+function secret(a)
+	gamestate.set('secret', a)
 end
 function on_desync(tick)
 	gamestate.set('desync', tick)
@@ -155,6 +166,45 @@ protected:
 			play(*peer, iExtra);
 		}
 		pump();
+	}
+
+	// A client written by hand, sending what it likes to the host.
+	struct Hostile {
+		uniq<NetClient> client;
+
+		void send(const uint8_t iChannel, const std::span<const uint8_t> iBytes) const {
+			std::ignore = client->send(iChannel, Delivery::Reliable, iBytes);
+		}
+	};
+
+	// A hand-written client joined to the lobby of a host, ready, playing like it.
+	auto joinHostile(Peer& ioHost, const std::string& iName = "Mallory") const -> Hostile {
+		Hostile hostile{mkUniq<NetClient>(mkUniq<LoopbackTransport>(), SessionConfig{.gameId = "test.session",
+																					 .gameVersion = 1,
+																					 .maxClients = 1,
+																					 .handshakeTimeout = 5.f,
+																					 .reconnectGrace = 10.f,
+																					 .reconnectInterval = 1.f})};
+		EXPECT_TRUE(hostile.client->connect("localhost", ioHost.session().getPort()).has_value());
+		pumpWith(hostile, 6);
+		EXPECT_TRUE(hostile.client->getClientId().has_value());
+		ByteWriter writer;
+		protocol::writeKind(writer, protocol::Message::Hello);
+		PlayerInfo player;
+		player.name = iName;
+		player.ready = true;
+		protocol::writePlayer(writer, player);
+		hostile.send(protocol::g_ControlChannel, writer.getBytes());
+		pumpWith(hostile, 2);
+		return hostile;
+	}
+
+	// Updates the peers and the hand-written client.
+	void pumpWith(const Hostile& iHostile, const int iFrames) const {
+		for (int index = 0; index < iFrames; ++index) {
+			for (const auto& peer: m_peers) peer->scene->onUpdateRuntime(frame(), false);
+			iHostile.client->onUpdate(frame());
+		}
 	}
 
 	std::filesystem::path m_dir;
@@ -262,6 +312,18 @@ TEST_F(GameSessionTest, RemoteCallsRunWhereTheyAreSent) {
 	EXPECT_EQ(host.state("sum_sender"), scene::GameState::Value{int64_t{client.session().getLocalPlayer()}});
 	EXPECT_EQ(client.state("sum"), scene::GameState::Value{5.5f});
 	EXPECT_GE(host.session().getStats().rpcSent, 1U);
+	EXPECT_GE(host.session().getStats().rpcReceived, 1U);
+}
+
+TEST_F(GameSessionTest, ACallOfAnUndeclaredFunctionIsDropped) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	auto [host, client] = lobby();
+	const std::vector<script::CallValue> args{int64_t{7}};
+	EXPECT_TRUE(client.session().sendRpc(RpcTarget::All, 0, g_Scripted, "secret", args, Delivery::Reliable));
+	EXPECT_TRUE(host.session().sendRpc(RpcTarget::Server, 0, g_Scripted, "secret", args, Delivery::Reliable));
+	pump();
+	EXPECT_FALSE(host.state("secret").has_value());
+	EXPECT_FALSE(client.state("secret").has_value());
 	EXPECT_GE(host.session().getStats().rpcReceived, 1U);
 }
 
@@ -428,6 +490,109 @@ TEST_F(GameSessionTest, ADesyncIsReported) {
 	ASSERT_TRUE(host.session().getStats().desyncTick.has_value());
 	EXPECT_TRUE(client.session().getStats().desyncTick.has_value());
 	EXPECT_TRUE(host.state("desync").has_value());
+}
+
+TEST_F(GameSessionTest, AHostileNameIsCut) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	auto& host = addPeer();
+	ASSERT_TRUE(host.session().host(0).has_value());
+	const auto hostile = joinHostile(host, std::string(500, 'x'));
+	const auto* player = host.session().findPlayer(*hostile.client->getClientId());
+	ASSERT_NE(player, nullptr);
+	EXPECT_EQ(player->name.size(), protocol::g_MaxNameBytes);
+	EXPECT_TRUE(player->ready);
+}
+
+TEST_F(GameSessionTest, RandomBytesFromAClientLeaveTheHostStanding) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	auto [host, client] = lobby();
+	const auto hostile = joinHostile(host);
+	std::mt19937 random{42};// NOLINT(bugprone-random-generator-seed): a fixed seed keeps the test reproducible
+	std::uniform_int_distribution<int> byte{0, 255};
+	std::uniform_int_distribution<int> length{0, 48};
+	for (int round = 0; round < 400; ++round) {
+		std::vector<uint8_t> bytes(static_cast<size_t>(length(random)));
+		for (auto& value: bytes) value = static_cast<uint8_t>(byte(random));
+		if (!bytes.empty() && round % 2 == 0)
+			bytes.front() = static_cast<uint8_t>(round % 41);// a known kind, then garbage
+		hostile.send(static_cast<uint8_t>(round % 4), bytes);
+		if (round % 20 == 0)
+			pumpWith(hostile, 1);
+	}
+	pumpWith(hostile, 6);
+	EXPECT_EQ(host.session().getRole(), NetRole::Host);
+	EXPECT_EQ(client.session().getRole(), NetRole::Client);
+	EXPECT_EQ(host.session().getMatchState(), MatchState::Lobby);
+}
+
+TEST_F(GameSessionTest, ALockstepClientCannotSendInputsPastTheTickWindow) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	MatchRules rules;
+	rules.model = NetModel::Lockstep;
+	rules.inputDelay = 1;
+	rules.hashInterval = 10;
+	auto& host = addPeer(rules);
+	ASSERT_TRUE(host.session().host(0).has_value());
+	const auto hostile = joinHostile(host);
+	host.session().setReady(true);
+	pumpWith(hostile, 2);
+	ASSERT_TRUE(host.session().startMatch("match.owl").has_value());
+	pumpWith(hostile, 2);
+	m_scripted = false;
+	play(host);
+	ASSERT_EQ(host.session().getMatchState(), MatchState::Playing);
+	// Inputs for far more ticks than the window, and a wrong world hash for a tick past it.
+	const auto player = *hostile.client->getClientId();
+	ByteWriter writer;
+	for (uint64_t tick = 0; tick < 400; ++tick) {
+		protocol::writeKind(writer, protocol::Message::Input);
+		writer.writeU64(tick);
+		writer.writeU32(player);
+		writePlayerInput(writer, {});
+		hostile.send(protocol::g_LockstepChannel, writer.getBytes());
+	}
+	protocol::writeKind(writer, protocol::Message::Hash);
+	writer.writeU64(200);
+	writer.writeU64(0xDEAD);
+	hostile.send(protocol::g_ControlChannel, writer.getBytes());
+	pumpWith(hostile, 300);
+	const uint64_t ticks = host.scene->getSimulationClock().getTotalTickCount();
+	EXPECT_GT(ticks, 30U);
+	EXPECT_LT(ticks, 200U);
+	EXPECT_FALSE(host.session().getStats().desyncTick.has_value());
+}
+
+TEST_F(GameSessionTest, AWrongHashInTheWindowIsADesync) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	MatchRules rules;
+	rules.model = NetModel::Lockstep;
+	rules.inputDelay = 1;
+	rules.hashInterval = 10;
+	auto& host = addPeer(rules);
+	ASSERT_TRUE(host.session().host(0).has_value());
+	const auto hostile = joinHostile(host);
+	host.session().setReady(true);
+	pumpWith(hostile, 2);
+	ASSERT_TRUE(host.session().startMatch("match.owl").has_value());
+	pumpWith(hostile, 2);
+	m_scripted = false;
+	play(host);
+	const auto player = *hostile.client->getClientId();
+	ByteWriter writer;
+	for (uint64_t tick = 0; tick < 30; ++tick) {
+		protocol::writeKind(writer, protocol::Message::Input);
+		writer.writeU64(tick);
+		writer.writeU32(player);
+		writePlayerInput(writer, {});
+		hostile.send(protocol::g_LockstepChannel, writer.getBytes());
+	}
+	protocol::writeKind(writer, protocol::Message::Hash);
+	writer.writeU64(10);
+	writer.writeU64(0xDEAD);
+	hostile.send(protocol::g_ControlChannel, writer.getBytes());
+	pumpWith(hostile, 60);
+	ASSERT_TRUE(host.session().getStats().desyncTick.has_value());
+	EXPECT_EQ(*host.session().getStats().desyncTick, 10U);
 }
 
 TEST_F(GameSessionTest, SimulatedConditionsDelayTheMessages) {

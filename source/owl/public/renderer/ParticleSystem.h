@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <vector>
 
 /**
@@ -147,6 +148,11 @@ struct OWL_API ParticleEmitterSettings {
 	ParticleSpace space = ParticleSpace::World;
 	/// Texture of a particle; none draws a soft disc.
 	shared<gpu::Texture2D> texture;
+	/**
+	 * Reference of the texture read from a file, resolved by the renderer that draws the particles while `texture`
+	 * is null.
+	 */
+	std::string textureReference;
 	/// Points of the ribbon trail each particle leaves behind; 0 draws no trail.
 	uint32_t trailLength = 0;
 	/// Seconds between two points of a trail.

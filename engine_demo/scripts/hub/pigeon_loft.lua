@@ -76,6 +76,7 @@ function on_loft_interact()
 	showSession()
 end
 
+net.remote("flap")
 function flap(player)
 	flaps = flaps + 1
 	gamestate.set("pigeon_flaps", flaps)

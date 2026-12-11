@@ -245,9 +245,15 @@ def same_tree_success(job_name: str | None = None, same_commit: bool = False) ->
     if same_commit:
         return candidates.get(sha)
     for commit, job in list(candidates.items())[:_REUSE_CANDIDATES]:
-        # Straight: the two trees against each other, whatever their history. No diff, same tree.
+        # Straight: the two trees against each other, whatever their history. No diff, same tree; a compare that
+        # timed out lists no diff either, and proves nothing.
         compare = _api_get(f"repository/compare?from={commit}&to={sha}&straight=true")
-        if isinstance(compare, dict) and compare.get("diffs") == []:
+        if (
+            isinstance(compare, dict)
+            and compare.get("diffs") == []
+            and not compare.get("compare_timeout", False)
+            and not compare.get("overflow", False)
+        ):
             return job
     return None
 

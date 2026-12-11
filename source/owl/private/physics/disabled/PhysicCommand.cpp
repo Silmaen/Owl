@@ -211,4 +211,15 @@ auto PhysicCommand::followRails([[maybe_unused]] const scene::Entity& iEntity, c
 	return iVelocity;
 }
 
+auto PhysicCommand::isTouching([[maybe_unused]] const scene::Scene& iScene,
+							   [[maybe_unused]] const scene::Entity& iFirst,
+							   [[maybe_unused]] const scene::Entity& iSecond) -> bool {
+	return false;
+}
+
+auto PhysicCommand::hasTriggerSensor([[maybe_unused]] const scene::Scene& iScene,
+									 [[maybe_unused]] const scene::Entity& iEntity) -> bool {
+	return false;
+}
+
 }// namespace owl::physics

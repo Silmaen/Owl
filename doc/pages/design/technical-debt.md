@@ -7,12 +7,8 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 
 ## Engine context and public API {#technical-debt-context}
 
-- The YAML readers without an engine context (widget boxes, particle looks, HUD themes, animation clips, list icons)
-  resolve their textures through the application's renderer (`scene::loadApplicationTexture`): they resolve by GUID at
-  draw time. The clip-space helpers read the graphics API of the process (`gpu::getProcessApi()`), the one process-wide
-  value left.
-- `shared<>` is the default ownership, single owners included: `uniq<>` by default, `shared<>` for assets, measured
-  before touching a hot path.
+- The clip-space helpers read the graphics API of the process (`gpu::getProcessApi()`), the one process-wide value
+  left.
 
 ## Editor editing {#technical-debt-editor}
 
@@ -54,31 +50,7 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 
 ## Simulation and scripts {#technical-debt-simulation}
 
-- A flock of 1 000 agents costs 9.8 ms per frame against 2 ms targeted: the neighbour grid cell comes from the avoidance
-  reach (about 10 m, 400 neighbours sorted per agent); it comes from the neighbour radius, with the k nearest
-  neighbours and no full sort.
-- A dense 2D scene costs 3 to 6 times a Box2D step on one thread: Jolt stays the 2D engine; the settings of a dense 2D
-  scene (`solverSubSteps`, workers) are documented and measured.
-- The `Trigger` component is tested by hand-made AABB next to the Jolt sensors, a tilemap is one box per cell: `Trigger`
-  becomes a sensor, tilemap cells merge into rectangles.
-- Each simulated scene creates its own solver `tf::Executor` next to the one of the `Scheduler`: one shared executor,
-  keeping the deterministic order.
-- The task queue runs the termination of a failed action as a success, waits by `yield`, has neither priority nor
-  cancellation: exceptions propagate, priority and cancellation added, Taskflow kept.
-- A Luau state costs 126 KiB per scripted entity (one state per entity is kept, for isolation): what weighs in it is
-  measured and reduced.
 - Outside an update pass, `isEffectivelyVisible` walks the parent chain: only a very deep hierarchy pays it.
-
-## Network sessions {#technical-debt-network}
-
-- The host takes the tick of an `Input` or `Hash` message as sent, in any state: a client grows the lockstep buffer and
-  the hash table without bound, and every `Hello` broadcasts the roster, with no cap on the name: messages checked
-  against the session state and a tick window.
-- An `Rpc` message calls any global Lua function of the host by name: only functions a script declares remote.
-- The ENet intercept gives a datagram the address of any peer with the same source port, the WebSocket client connects
-  without a timeout and keeps its finished reader threads until `close`, which joins them on the main thread.
-- `GameSession.cpp` and `GameSessionMatch.cpp` (about 1 400 lines together) mix the lobby, the lockstep, the snapshots
-  and the hits; the protocol decoders have no direct test, nor a hostile client.
 
 ## Game packaging {#technical-debt-export}
 
@@ -108,30 +80,8 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 
 ## Debugging tools {#technical-debt-tools}
 
-- The memory tracker (`OWL_ENABLE_MEMORY_TRACKER`) locks one global mutex per `new` and `delete`, reads `globals()`
-  without a lock and returns an unchecked `malloc`: replaced by Tracy or heaptrack.
-- The `chrome` profiler formats a `std::stringstream` and takes a lock at every scope: a per-thread buffer, written at
-  the end of the session.
 - The build image lacks `heaptrack`, `renderdoccmd`, `hyperfine`, `tracy-profiler` and `tracy-capture`: added by the
   maintainer.
-
-## CI and coverage {#technical-debt-ci}
-
-- `gcovr.cfg` excludes the Vulkan, OpenGL, OpenAL and GLFW backends although the image tests run them, and measures
-  `source/owl/` only: the coverage of the backends and of `source/owlnest` is published next to the gate figure.
-- The coverage drop gate compares the filtered figure only and only warns without its reference or token: the raw figure
-  is published too, and a missing token fails in CI.
-- The `ci/` wrapper (about 8 500 lines, 3 000 more of pytest) has no measured coverage.
-- `Reuse` takes an empty `diffs` of the GitLab compare as the same tree, `compare_timeout` included.
-- The `.*Dialog.*` pattern of `gcovr.cfg`, meant for `FileDialog`, takes the dialogue module out of the coverage.
-- Public headers without a test: `OutlinePass`, `NetworkHook`, `NavDebugDraw`, `BehaviourTreeLibrary`, `LookupTable`,
-  `GradientEditor`.
-- A ready merge request waits 84 to 88 minutes, 41 to 61 of them for `linux-gcc-debug` and its coverage: the coverage
-  runs in parallel or sampled.
-- The CI builds on `builder-ubuntu2604`, `docker_run.sh` on `devel-ubuntu2604:latest`, neither pinned: the image is
-  pinned by digest and part of the reuse key.
-- A red nightly blocks nothing: each failure is triaged the next morning, an unstable job is marked as such.
-- The pipelines are not visible from GitHub: their status is published on the GitHub mirror.
 
 ## Build {#technical-debt-build}
 

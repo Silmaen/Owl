@@ -196,6 +196,8 @@ A script calls a function of another machine's script: `net.rpc_server(entity, n
 `net.rpc_client(player, entity, name, ...)` and `net.rpc_all(entity, name, ...)` (every machine, the caller's
 included), reliable, plus `_unreliable` variants sent once (a late or lost call is dropped).
 
+- A script lists the functions other machines may call with `net.remote(name, ...)`: a call of a function it did not
+  declare is dropped with a warning, offline too, so a client never runs an arbitrary global function of the host.
 - The entity is the one whose script runs the function; `0` is the scene script. `net.uuid(entity)` gives an entity's
   identity as text, the same on every machine, and `scene.find_by_uuid` finds it back.
 - Arguments are nil, booleans, numbers and strings.
@@ -204,6 +206,8 @@ included), reliable, plus `_unreliable` variants sent once (a late or lost call 
 - Offline, the calls run locally, so a game plays the same without a session.
 
 ```lua
+net.remote("flap")
+
 function on_interact()
     net.rpc_all(entity_id, "flap", net.get_local_player())
 end

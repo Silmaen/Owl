@@ -8,11 +8,20 @@
 
 #pragma once
 
+#include "core/Core.h"
+#include "math/vectors.h"
 #include "network/ByteStream.h"
+#include "network/Match.h"
 #include "script/CallValue.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
+
+namespace owl::scene {
+class Entity;
+}// namespace owl::scene
 
 namespace owl::network::protocol {
 
@@ -27,6 +36,12 @@ constexpr uint8_t g_LockstepChannel = 3;
 
 /// Most arguments of a remote procedure call.
 constexpr uint8_t g_MaxRpcArgs = 32;
+
+/// Longest player name of the lobby, in bytes.
+constexpr size_t g_MaxNameBytes = 32;
+
+/// Seconds between two lobby updates of a client (its machine measure goes on).
+constexpr float g_HelloPeriod = 2.f;
 
 /// First byte of every game session message.
 enum struct Message : uint8_t {
@@ -52,7 +67,7 @@ enum struct Message : uint8_t {
  * @param[in,out] ioWriter The writer.
  * @param[in] iValue The value.
  */
-void writeValue(ByteWriter& ioWriter, const script::CallValue& iValue);
+OWL_API void writeValue(ByteWriter& ioWriter, const script::CallValue& iValue);
 
 /**
  * @brief
@@ -60,7 +75,7 @@ void writeValue(ByteWriter& ioWriter, const script::CallValue& iValue);
  * @param[in,out] ioReader The reader.
  * @return The value, none when the bytes are truncated or of an unknown kind.
  */
-[[nodiscard]] auto readValue(ByteReader& ioReader) -> std::optional<script::CallValue>;
+[[nodiscard]] OWL_API auto readValue(ByteReader& ioReader) -> std::optional<script::CallValue>;
 
 /**
  * @brief
@@ -68,7 +83,7 @@ void writeValue(ByteWriter& ioWriter, const script::CallValue& iValue);
  * @param[in,out] ioWriter The writer.
  * @param[in] iValue The value.
  */
-void writeF64(ByteWriter& ioWriter, double iValue);
+OWL_API void writeF64(ByteWriter& ioWriter, double iValue);
 
 /**
  * @brief
@@ -76,6 +91,70 @@ void writeF64(ByteWriter& ioWriter, double iValue);
  * @param[in,out] ioReader The reader.
  * @return The value, none when the bytes are truncated.
  */
-[[nodiscard]] auto readF64(ByteReader& ioReader) -> std::optional<double>;
+[[nodiscard]] OWL_API auto readF64(ByteReader& ioReader) -> std::optional<double>;
+
+/**
+ * @brief
+ *  Clear a writer and write the kind of a message.
+ * @param[in,out] ioWriter The writer.
+ * @param[in] iKind The kind.
+ */
+OWL_API void writeKind(ByteWriter& ioWriter, Message iKind);
+
+/**
+ * @brief
+ *  Write a player of the lobby.
+ * @param[in,out] ioWriter The writer.
+ * @param[in] iPlayer The player.
+ */
+OWL_API void writePlayer(ByteWriter& ioWriter, const PlayerInfo& iPlayer);
+
+/**
+ * @brief
+ *  Read a player of the lobby.
+ * @param[in,out] ioReader The reader.
+ * @return The player, none when the bytes are truncated; an unknown input type reads as keyboard and mouse.
+ */
+[[nodiscard]] OWL_API auto readPlayer(ByteReader& ioReader) -> std::optional<PlayerInfo>;
+
+/**
+ * @brief
+ *  Cut a player name to `g_MaxNameBytes`, at a UTF-8 character boundary.
+ * @param[in] iName The name.
+ * @return The name, cut.
+ */
+[[nodiscard]] OWL_API auto capPlayerName(std::string iName) -> std::string;
+
+/**
+ * @brief
+ *  Write a vector.
+ * @param[in,out] ioWriter The writer.
+ * @param[in] iValue The vector.
+ */
+OWL_API void writeVec3(ByteWriter& ioWriter, const math::vec3& iValue);
+
+/**
+ * @brief
+ *  Read a vector.
+ * @param[in,out] ioReader The reader.
+ * @return The vector, none when the bytes are truncated.
+ */
+[[nodiscard]] OWL_API auto readVec3(ByteReader& ioReader) -> std::optional<math::vec3>;
+
+/**
+ * @brief
+ *  Name of a refusal, as the scripts read it.
+ * @param[in] iReason The reason.
+ * @return The name (`match_full`...).
+ */
+[[nodiscard]] auto describeRefusal(RefuseReason iReason) -> std::string;
+
+/**
+ * @brief
+ *  The identity of an entity on every machine.
+ * @param[in] iEntity The entity.
+ * @return Its UUID.
+ */
+[[nodiscard]] auto uuidOf(const scene::Entity& iEntity) -> uint64_t;
 
 }// namespace owl::network::protocol

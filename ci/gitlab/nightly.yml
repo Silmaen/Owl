@@ -69,3 +69,7 @@ assemble-nest:
 
 sample-catalog:
   extends: .night-sample-catalog
+
+
+nightly-triage:
+  extends: .night-nightly-triage

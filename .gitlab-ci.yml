@@ -175,6 +175,43 @@ code-style:
     reports:
       codequality: output/code-quality/code-style.json
 
+# --- GitHub status ----------------------------------------------------------------------------------------------
+
+# The state of the pipeline on its commit in the GitHub mirror (`PublishStatus`, `GITHUB_STATUS_TOKEN`: a token that
+# may write the commit statuses of the mirror; without it the jobs pass and publish nothing).
+.github-status:
+  extends: [.linux]
+  interruptible: false
+  variables:
+    GIT_DEPTH: "1"
+
+github-pending:
+  extends: [.github-status, .always]
+  stage: .pre
+  needs: []
+  script:
+    - poetry run python3 ci_action.py PublishStatus linux-clang-release -- --state=pending
+
+github-success:
+  extends: [.github-status]
+  stage: .post
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+      when: never
+    - when: on_success
+  script:
+    - poetry run python3 ci_action.py PublishStatus linux-clang-release -- --state=success
+
+github-failure:
+  extends: [.github-status]
+  stage: .post
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+      when: never
+    - when: on_failure
+  script:
+    - poetry run python3 ci_action.py PublishStatus linux-clang-release -- --state=failure
+
 # --- Builds -----------------------------------------------------------------------------------------------------
 
 # The fast verdict, on drafts and documentation-only merge requests too (it builds Doxygen): the release tree and
@@ -339,6 +376,9 @@ package-linux-arm64:
 
 package-windows-x64:
   extends: [.nightly-on-demand, .night-package-windows-x64]
+
+nightly-triage:
+  extends: [.nightly-on-demand, .night-nightly-triage]
 
 smoke-web:
   extends: .on-demand

@@ -23,6 +23,7 @@
 
 #include <magic_enum/magic_enum.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -280,6 +281,27 @@ auto luaNetGetSender(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaNetRemote(lua_State* iState) -> int {
+	const int count = lua_gettop(iState);
+	for (int index = 1; index <= std::max(count, 1); ++index) luaL_checkstring(iState, index);
+	lua_pushglobaltable(iState);
+	lua_pushstring(iState, g_RemoteFunctionsTable);
+	if (lua_rawget(iState, -2) != LUA_TTABLE) {
+		lua_pop(iState, 1);
+		lua_newtable(iState);
+		lua_pushstring(iState, g_RemoteFunctionsTable);
+		lua_pushvalue(iState, -2);
+		lua_rawset(iState, -4);
+	}
+	for (int index = 1; index <= count; ++index) {
+		lua_pushvalue(iState, index);
+		lua_pushboolean(iState, 1);
+		lua_rawset(iState, -3);
+	}
+	lua_pop(iState, 2);
+	return 0;
+}
+
 auto luaNetUuid(lua_State* iState) -> int {
 	const auto entity = entityAt(iState, 1);
 	const auto text = entity.has_value() ? std::to_string(static_cast<uint64_t>(entity->getUUID())) : std::string{"0"};
@@ -500,6 +522,10 @@ void appendNetworkBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "As `rpc_client`, sent once.", .params = {player, target, function, args}, .returns = {sent}},
 		{.table = "net", .name = "rpc_all_unreliable", .function = guarded<luaNetRpc<network::RpcTarget::All, network::Delivery::Unreliable>>,
 		 .description = "As `rpc_all`, sent once.", .params = {target, function, args}, .returns = {sent}},
+		{.table = "net", .name = "remote", .function = guarded<luaNetRemote>,
+		 .description = "Declare global functions of this script callable by the `rpc_*` calls, from this machine or "
+						"another one: a call of an undeclared function is dropped.",
+		 .params = {{.name = "name", .type = String}, {.name = "...", .type = String, .optional = true}}},
 		{.table = "net", .name = "get_sender", .function = guarded<luaNetGetSender>,
 		 .description = "Player who sent the remote call running now (the local player outside one).",
 		 .returns = {player}},

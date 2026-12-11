@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <unordered_map>
 
 /**
  * @brief
@@ -189,6 +190,15 @@ public:
 	 * @return The texture library.
 	 */
 	auto getTextureLibrary() -> TextureLibrary&;
+
+	/**
+	 * @brief
+	 *  The texture of a serialized reference (path, `nam:` name or `gid:` GUID), loaded once into the texture library
+	 *  and shared afterwards: what a component read without an engine context resolves at draw time.
+	 * @param[in] iReference The serialized reference.
+	 * @return The texture, loading in the background with an application; null for an empty or unknown reference.
+	 */
+	[[nodiscard]] auto getTexture(const std::string& iReference) -> shared<gpu::Texture2D>;
 
 	/**
 	 * @brief
@@ -367,6 +377,8 @@ private:
 	uniq<SceneData> mp_sceneData;
 	/// Actual library of textures.
 	uniq<TextureLibrary> mp_textureLibrary;
+	/// Textures of the references `getTexture` resolved, by reference: a draw finds them without an allocation.
+	std::unordered_map<std::string, shared<gpu::Texture2D>> m_textureReferences;
 	/// Active renderer stack (may be empty — the direct `Renderer2D` path is then used).
 	RenderStack m_renderStack;
 	/// Frame graph of the scene renders.

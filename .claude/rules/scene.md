@@ -13,8 +13,9 @@ User-facing reference: `doc/pages/scene.md`. Keep it in sync when behaviour chan
 
 - `Scene::getRenderer()` and `getSound()` give the instances of the engine context (null without one). Component
   deserializers read textures through the serializer's engine context (`core::Serializer::setEngineContext`,
-  `ComponentRegistry` `bindEngineContext`); a YAML reader without a context goes through the private
-  `scene::loadApplicationTexture` (the application's renderer).
+  `ComponentRegistry` `bindEngineContext`); a YAML reader without a context (widget boxes, particle looks, HUD themes,
+  animation clips, list icons) keeps the texture reference only, resolved at draw time by the drawing renderer
+  (`Renderer::getTexture`).
 - A component is declared by `scene::component::ComponentTraits` and listed once in `EngineComponents` (`components.h`);
   its entity references are declared by `entityRefs()` and remapped by `ComponentRegistry` (`remapEntityRefs`).
 

@@ -10,6 +10,7 @@
 
 #include "network/Transport.h"
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <mutex>
@@ -130,6 +131,8 @@ public:
 
 	/// Path of the WebSocket endpoint.
 	static constexpr std::string_view g_path = "/owl";
+	/// Time a client waits for the server to open the connection, or for a frame of its handshake.
+	static constexpr std::chrono::seconds g_ConnectTimeout{5};
 
 	/// What the backend keeps of one connection (`WebSocketTransport.cpp`).
 	struct Link;
@@ -168,6 +171,12 @@ public:
 	auto track(shared<Link> iLink) -> PeerId;
 
 private:
+	/**
+	 * @brief
+	 *  Joins the reader threads of the client connections that ended (main thread).
+	 */
+	void reapReaders();
+
 	/// Guards the queue, the peers and the counters.
 	mutable std::mutex m_mutex;
 	/// Events not polled yet.

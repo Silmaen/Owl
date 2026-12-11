@@ -17,7 +17,6 @@
 #include <exception>
 #include <format>
 #include <future>
-#include <thread>
 
 namespace owl::core::task {
 
@@ -43,9 +42,29 @@ Scheduler::~Scheduler() {
 auto Scheduler::pushTask(Task&& iTask) -> size_t {
 	const size_t taskId = mp_impl->nextTaskId;
 	iTask.m_taskId = taskId;
-	mp_impl->tasksQueue.push_back(mkShared<Task>(std::move(iTask)));
+	const auto priority = iTask.getPriority();
+	auto& queue = mp_impl->tasksQueue;
+	// First task of a lower priority: the new one goes before it, after its peers.
+	const auto place = std::ranges::find_if(
+			queue, [priority](const shared<Task>& iWaiting) -> bool { return iWaiting->getPriority() > priority; });
+	queue.insert(place, mkShared<Task>(std::move(iTask)));
 	++mp_impl->nextTaskId;
 	return taskId;
+}
+
+auto Scheduler::cancelTask(const size_t iTaskId) -> bool {
+	const auto matches = [iTaskId](const shared<Task>& iTask) -> bool { return iTask->m_taskId == iTaskId; };
+	if (const auto waiting = std::ranges::find_if(mp_impl->tasksQueue, matches); waiting != mp_impl->tasksQueue.end()) {
+		(*waiting)->m_state = Task::State::Cancelled;
+		mp_impl->tasksQueue.erase(waiting);
+		return true;
+	}
+	if (const auto running = std::ranges::find_if(mp_impl->runningTasks, matches);
+		running != mp_impl->runningTasks.end()) {
+		(*running)->m_stop.request_stop();
+		return true;
+	}
+	return false;
 }
 
 void Scheduler::frame(const Timestep& iTimestep) {
@@ -60,17 +79,16 @@ void Scheduler::frame(const Timestep& iTimestep) {
 
 void Scheduler::waitRunning() {
 	while (!mp_impl->runningTasks.empty()) {
+		mp_impl->waitForRunning();
 		mp_impl->frameInternal(false);
-		if (!mp_impl->runningTasks.empty())
-			std::this_thread::yield();
 	}
 }
 
 void Scheduler::waitEmptyQueue() {
-	while (!mp_impl->tasksQueue.empty() || !mp_impl->runningTasks.empty()) {
+	mp_impl->frameInternal();
+	while (!mp_impl->runningTasks.empty()) {
+		mp_impl->waitForRunning();
 		mp_impl->frameInternal();
-		if (!mp_impl->tasksQueue.empty() || !mp_impl->runningTasks.empty())
-			std::this_thread::yield();
 	}
 }
 
@@ -148,13 +166,17 @@ auto Scheduler::pushTimer(const TimerParam& iTimerParam) -> weak<Timer> {
 
 void Scheduler::clearTimers() { mp_impl->timers.clear(); }
 
+void SchedulerImpl::waitForRunning() const {
+	for (const auto& task: runningTasks) task->m_future.wait();
+}
+
 void SchedulerImpl::frameInternal(const bool iTreatQueue) {
 	// Poll all running tasks.
 	for (const auto& task: runningTasks) { task->poll(); }
 
 	// Check finished tasks.
 	std::erase_if(runningTasks,
-				  [](const shared<Task>& iTask) -> bool { return iTask->getState() == Task::State::Terminated; });
+				  [](const shared<Task>& iTask) -> bool { return iTask->getState() != Task::State::Running; });
 
 	// Launch new tasks from the queue using the Taskflow executor.
 	while (iTreatQueue && !tasksQueue.empty() && (runningTasks.size() < maxRunningTasks)) {
@@ -162,9 +184,11 @@ void SchedulerImpl::frameInternal(const bool iTreatQueue) {
 		// Bridge std::promise to keep std::future<void> in the public Task header.
 		auto promise = mkShared<std::promise<void>>();
 		task->m_future = promise->get_future();
-		executor.silent_async([action = task->m_action, promise]() -> void {
-			action();
-			promise->set_value();
+		executor.silent_async([action = task->m_action, stop = task->m_stop.get_token(), promise]() -> void {
+			try {
+				action(stop);
+				promise->set_value();
+			} catch (...) { promise->set_exception(std::current_exception()); }
 		});
 		task->m_state = Task::State::Running;
 		runningTasks.push_back(std::move(task));

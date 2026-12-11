@@ -45,7 +45,8 @@ The default stays `none` in every build type: the macros cost nothing and nothin
 meant for a **Release** build (the Debug build has coverage flags and measures something else). Its client is built
 with `TRACY_ON_DEMAND`: until a profiler connects, zones are not recorded and nothing is buffered, so a `tracy` build
 can stay on for a whole session and be attached to when a problem shows up. `OWL_ENABLE_PROFILING=ON` is deprecated
-and means `chrome`.
+and means `chrome`. The `chrome` backend keeps the scopes of each thread in a buffer of that thread and writes the file once,
+when the session ends: a scope costs no lock that another thread waits for, and no formatting.
 
 ```bash
 ./docker_run.sh cmake --preset linux-clang-release -S . -B output/build/linux-clang-release-tracy -DOWL_PROFILER=tracy
@@ -88,10 +89,16 @@ Not covered yet: Lua zones (`TracyLua`), lock contention (`LockableBase`), log m
 
 ## Memory tracker
 
-`OWL_ENABLE_MEMORY_TRACKER` is **off in every build type**, Debug included: it takes a global mutex and records two
-list nodes and two map entries per live allocation, which doubles the live allocation set and skews any Debug
-timing. Turn it on for a leak report at exit, the Owl Nest memory readout, or Tracy's memory view;
-`OWL_ENABLE_STACKTRACE` implies it.
+`OWL_ENABLE_MEMORY_TRACKER` is **off in every build type**, Debug included: it records one map entry per live
+allocation, which doubles the live allocation set and skews any Debug timing. Turn it on for a leak report at exit,
+the Owl Nest memory readout, or Tracy's memory view; `OWL_ENABLE_STACKTRACE` implies it.
+
+- Each `new` and `delete` updates atomic figures and one of 64 shards of the live chunks, chosen by address, under
+  that shard's lock only: threads allocating at once rarely wait for each other. A failed `malloc` throws
+  `std::bad_alloc`.
+- `TrackerAPI::totals()` reads the figures without a lock (the Owl Nest readout, every frame); `globals()` and
+  `checkState()` return a snapshot with the live chunks, taken with every shard held, so its figures match its chunks.
+- `ScopeUntrack` and `ScopeTrack` nest per thread.
 
 ## Logs on hot paths
 

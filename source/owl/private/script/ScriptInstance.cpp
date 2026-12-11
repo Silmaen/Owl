@@ -355,6 +355,10 @@ auto ScriptInstance::hasFunction(const std::string& iName) const -> bool {
 	return isValid() && mp_impl->engine.hasFunction(iName);
 }
 
+auto ScriptInstance::isRemoteFunction(const std::string& iName) const -> bool {
+	return isValid() && mp_impl->engine.isRemoteFunction(iName);
+}
+
 auto ScriptInstance::getProbeValues() const -> std::vector<WatchValue> {
 	if (!isValid())
 		return {};

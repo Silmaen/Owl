@@ -275,22 +275,16 @@ void EditorLayer::renderStats(const core::Timestep& iTimeStep) {
 								  debug::isProfilerConnected() ? " (connected)" : "")
 							  .c_str());
 #ifdef OWL_TRACKER_ACTIVE
-	ImGui::Text("%s", std::format("Current used memory: {}",
-								  core::utils::sizeToString(debug::TrackerAPI::globals().allocatedMemory))
-							  .c_str());
+	const auto memory = debug::TrackerAPI::totals();
 	ImGui::Text("%s",
-				std::format("Max used memory: {}", core::utils::sizeToString(debug::TrackerAPI::globals().memoryPeek))
-						.c_str());
-	ImGui::Text("%s", std::format("Allocation calls: {}", debug::TrackerAPI::globals().allocationCalls).c_str());
-	ImGui::Text("%s", std::format("Deallocation calls: {}", debug::TrackerAPI::globals().deallocationCalls).c_str());
-	ImGui::Text("%s",
-				std::format("Frame allocation: {}", debug::TrackerAPI::globals().allocationCalls - m_lastAllocCalls)
-						.c_str());
-	ImGui::Text("%s", std::format("Frame deallocation: {}",
-								  debug::TrackerAPI::globals().deallocationCalls - m_lastDeallocCalls)
-							  .c_str());
-	m_lastAllocCalls = debug::TrackerAPI::globals().allocationCalls;
-	m_lastDeallocCalls = debug::TrackerAPI::globals().deallocationCalls;
+				std::format("Current used memory: {}", core::utils::sizeToString(memory.allocatedMemory)).c_str());
+	ImGui::Text("%s", std::format("Max used memory: {}", core::utils::sizeToString(memory.memoryPeek)).c_str());
+	ImGui::Text("%s", std::format("Allocation calls: {}", memory.allocationCalls).c_str());
+	ImGui::Text("%s", std::format("Deallocation calls: {}", memory.deallocationCalls).c_str());
+	ImGui::Text("%s", std::format("Frame allocation: {}", memory.allocationCalls - m_lastAllocCalls).c_str());
+	ImGui::Text("%s", std::format("Frame deallocation: {}", memory.deallocationCalls - m_lastDeallocCalls).c_str());
+	m_lastAllocCalls = memory.allocationCalls;
+	m_lastDeallocCalls = memory.deallocationCalls;
 #else
 	ImGui::TextUnformatted("Memory tracker off (OWL_ENABLE_MEMORY_TRACKER).");
 #endif

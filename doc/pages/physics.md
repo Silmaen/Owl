@@ -125,7 +125,8 @@ used), then for each entity with a `PhysicBody` and a `Transform`:
    linear and angular damping at 0;
 3. the maps `bodyId` → Jolt body and Jolt body → entity UUID.
 
-Collidable tilemaps (one static compound body, a box per collidable cell), raycast doors and pushwalls (kinematic
+Collidable tilemaps (one static compound body, the collidable cells merged into rectangles, so a body slides along
+a wall without meeting the edge between two cells), raycast doors and pushwalls (kinematic
 boxes) get bodies the same way, owned by their entity. Then bodies follow
 their components: a `PhysicBody` added while running gets its body at the next `step()`, a copied one never shares
 the source's body, and removing the component (or a `Tilemap`, door, pushwall) or its entity destroys the body; a
@@ -226,16 +227,17 @@ sequenceDiagram
 
 ## Multi-threaded Solver {#multi-threaded-solver}
 
-Jolt runs its collision and solver jobs on a Taskflow executor (`SolverTaskPool`, private to the engine), owned by
-each multi-threaded world and destroyed with it.
+Jolt runs its collision and solver jobs on a Taskflow executor (`SolverTaskPool`, private to the engine).
 
 - **Worker count.** `workerCount = 1` keeps the single-threaded path (no task pool). `0` (automatic) uses
   half the hardware threads, at most 4, but only for worlds of at least 250 dynamic bodies counted at `init()`:
   below that, dispatching the tasks costs as much as it saves. `PhysicCommand::getWorkerCount(scene)` reports the
   count in use.
-- **Dedicated executor.** The pool does not share the `core::task::Scheduler` threads: a long Scheduler job holding
-  a worker would stall the step. The pose copies to the entities (`parallelFor`) run their last range on the
-  calling thread.
+- **Shared executor.** A world of a scene with a task scheduler (`Scene::getTaskScheduler`, the application's) runs
+  on the scheduler's Taskflow workers: one thread pool for the engine. A scene without one (a test, a tool) owns its
+  pool. A long scheduler job holding every worker never stalls a step: the stepping thread runs the Jolt jobs of its
+  barriers itself, and the ranges of the pose copies no worker took; a world destroyed while its tasks still wait
+  for a worker releases them instead of waiting.
 - **Reproducibility.** The result does not depend on the worker count: Jolt is built cross-platform deterministic
   (no FMA, `-ffp-contract=off`), so a scene gives the same bits on x86_64 and arm64, on every run and for every
   `workerCount`. Contact events are sorted by body, so their order is the same too.
@@ -326,7 +328,7 @@ owning entities; Owl Engine counts the touching shape pairs of every entity pair
 (`entityA`, `entityB` UUIDs) only when the count goes from 0 to 1. The events gathered since the last
 `takeCollisionEvents()` record a pair at most once (with `frame()`, once per frame even if it touches, separates and
 touches again within that frame's steps). Contact-removed events decrement the count, so a body
-resting on the ground, or a player crossing the cells of a tilemap (one box per cell), yields one collision,
+resting on the ground, or a player crossing a tilemap (one body for all its cells), yields one collision,
 not one per frame or per cell. `destroyBody()` forgets every pair of the destroyed entity.
 
 The `owl.physics` system calls `Scene::dispatchCollisionEvents()` right after each `step()`: it takes
@@ -519,8 +521,13 @@ A jump applies only when the vertical velocity is near zero (on the ground); `Pl
 
 ## Trigger Collision
 
-Triggers react when the primary player overlaps them: after the physics step (`owl.triggers`, phase
-`PostPhysics`) the scene intersects the axis-aligned boxes of each `Trigger` and of the player.
+Triggers react when the primary player overlaps them, read after the physics step (`owl.triggers`, phase
+`PostPhysics`). When the player has a `PhysicBody`, every `Trigger` without a body of its own (and not a timer) is a
+kinematic Jolt sensor of its box, in the dimension of the player's body, which follows its entity: the trigger is
+touched while Jolt reports a contact between the sensor and the player (`PhysicCommand::isTouching`). Its contacts are
+no collision event, the trigger calls `on_trigger_enter` / `on_trigger_exit` itself. A player without a Jolt body (a
+first-person or voxel walker), or a build without the physics module, keeps the test of the axis-aligned boxes of the
+trigger and of the player.
 
 | Trigger Type | Effect                                                    |
 |--------------|-----------------------------------------------------------|

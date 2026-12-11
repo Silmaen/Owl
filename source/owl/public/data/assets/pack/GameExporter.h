@@ -36,7 +36,7 @@ enum struct ExportTarget : uint8_t {
 	LinuxX64,
 	/// Linux arm64: the runner executable, its libraries and `launch.sh`.
 	LinuxArm64,
-	/// Windows x64: the runner executable and its DLLs, zipped when the exporting Owl Nest runs on Windows.
+	/// Windows x64: the runner executable and its DLLs.
 	WindowsX64,
 };
 

@@ -255,8 +255,8 @@ TEST_F(LuaSandbox, blockingBindingRestartsTheTimeQuota) {
 TEST_F(LuaSandbox, aWaitInTheHostIsNotChargedToTheScript) {
 	static constexpr luaL_Reg funcs[] = {{"slow", slowBinding}, {nullptr, nullptr}};
 	LuaEngine::registerGuardedTable(engine.getState(), "disk", funcs);
-	// 150 ms blocked, three budgets of wall clock time but almost no processor time: the call goes on.
-	ASSERT_TRUE(run("function waiting() for i = 1, 5 do disk.slow() end end\n"));
+	// 90 ms blocked, past the budget with no processor time: the call goes on, under the 200 ms wall limit on Windows too.
+	ASSERT_TRUE(run("function waiting() for i = 1, 3 do disk.slow() end end\n"));
 	EXPECT_TRUE(engine.callFunction("waiting"));
 }
 

@@ -61,13 +61,17 @@ The target is the `target` entity, else the point `targetPoint`. Set a weight ab
 
 ### Flocking {#ai-steering-flocking}
 
-The flock of an agent is the agents of the same `flock` name closer than `neighbourRadius`. Set `separation`,
+The flock of an agent is the agents of the same `flock` name closer than `neighbourRadius`, the 16 nearest at most, so
+a crowd costs the same per agent as a small group. An agent on `Plane2D` or `Ground` only sees the agents near its own
+depth or floor. Set `separation`,
 `alignment` and `cohesion` together, with `wander` or a target for the direction. An agent with an empty `flock` flocks
 with the other agents of an empty name.
 
 ### Avoidance {#ai-steering-avoidance}
 
-`avoidance` looks at every other agent (flock or not) and every `NavObstacle` in range. The volume met first, at the time
+`avoidance` looks at the 16 nearest other agents (flock or not) within the reach of a `lookAhead` at full speed, and
+at every `NavObstacle`. They are searched ring after ring of cells of the flock radius, so a crowd reads only the ring
+around an agent and a lone agent its whole reach. The volume met first, at the time
 of the closest approach of the two spheres, pushes the agent sideways out of its way. Agents use `radius`, obstacles
 their own radius. It works in the three planes, so two birds in `Space` avoid each other too.
 

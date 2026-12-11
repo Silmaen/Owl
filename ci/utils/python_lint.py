@@ -13,7 +13,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from ci import root
+from ci import log, root
 
 _RUFF_RE = re.compile(r"^(?P<path>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+): (?P<msg>.+)$")
 _RUFF_FORMAT_RE = re.compile(r"^Would reformat: (?P<path>.+)$")
@@ -94,6 +94,20 @@ def parse_pytest(output: str) -> list[Finding]:
     ]
 
 
+_COVERAGE_TOTAL_RE = re.compile(r"^TOTAL\s+\d+\s+\d+\s+(?P<percent>\d+(?:\.\d+)?)%", re.MULTILINE)
+
+
+def parse_coverage_total(output: str) -> float | None:
+    """
+    Read the total line coverage of the `--cov-report=term` table of pytest-cov.
+
+    :param output: The tool's standard output.
+    :return: The percentage, None when the table is missing.
+    """
+    match = _COVERAGE_TOTAL_RE.search(output)
+    return float(match["percent"]) if match else None
+
+
 def unexplained_exit(tool: str, code: int, findings: list[Finding], output: str) -> list[Finding]:
     """
     Turn a failing tool run that produced no parsable finding into one finding.
@@ -129,10 +143,17 @@ def lint_python() -> list[Finding]:
         ("ruff", ["ruff", "check", "--output-format=concise", "--no-fix"], parse_ruff),
         ("ruff-format", ["ruff", "format", "--check"], parse_ruff_format),
         ("mypy", ["mypy", "--no-error-summary"], parse_mypy),
-        ("pytest", ["pytest", "-q", "-rf", "-p", "no:cacheprovider"], parse_pytest),
+        # The coverage of the CI code is measured, not gated.
+        (
+            "pytest",
+            ["pytest", "-q", "-rf", "-p", "no:cacheprovider", "--cov=ci", "--cov-report=term", "--no-cov-on-fail"],
+            parse_pytest,
+        ),
     )
     findings: list[Finding] = []
     for tool, args, parse in checks:
         code, output = _run(args)
         findings += unexplained_exit(tool, code, parse(output), output)
+        if tool == "pytest" and (percent := parse_coverage_total(output)) is not None:
+            log.info(f"code-style: the CI code (ci/) is {percent:g} % covered by its tests.")
     return findings

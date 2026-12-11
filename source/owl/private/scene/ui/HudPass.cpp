@@ -126,6 +126,12 @@ private:
 
 	// The engine renderer drawing the shapes.
 	renderer::Renderer* mp_renderer;
+
+public:
+	// The renderer the shapes are drawn with.
+	[[nodiscard]] auto getRenderer() const -> renderer::Renderer& { return *mp_renderer; }
+
+private:
 	bool m_boxed = false;
 	float m_rank = -1.f;
 	float m_depth = 0.f;
@@ -141,7 +147,9 @@ void drawStyledBox(renderer::Renderer& ioRenderer, const math::Transform& iTrans
 		ioOrder.drawShape({.transform = iTransform, .color = iColor, .entityId = iEntityId}, iRank);
 		return;
 	}
-	auto data = makeWidgetBox(iTransform, iColor, iBox, iPart, iScale);
+	// A box read without an engine context names its texture: the renderer that draws it loads it, once.
+	auto data = makeWidgetBox(iTransform, iColor, iBox, iPart, iScale,
+							  iBox.texture ? nullptr : ioRenderer.getTexture(iBox.textureReference));
 	if (data.plain) {
 		ioOrder.drawShape({.transform = data.box.transform, .color = iColor, .entityId = iEntityId}, iRank);
 		return;
@@ -293,13 +301,16 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 	const auto* row = iList.findRow(iRow);
 	const float margin = 6.f * iScale;
 	float left = iRowBox.position.x() + margin;
-	if (row != nullptr && row->icon) {
+	shared<renderer::gpu::Texture2D> icon;
+	if (row != nullptr)
+		icon = row->icon ? row->icon : ioOrder.getRenderer().getTexture(row->iconReference);
+	if (icon) {
 		const float side = std::max(0.f, iRowBox.size.y() - 4.f * iScale);
 		const component::UiRect::Bounds iconBox{.position = {left, iRowBox.position.y() + 2.f * iScale},
 												.size = {side, side}};
 		ioOrder.drawShape({.transform = pixelTransform(iconBox, iHeight),
 						   .color = {1.f, 1.f, 1.f, 1.f},
-						   .texture = row->icon,
+						   .texture = icon,
 						   .entityId = iEntityId},
 						  iRank);
 		left += side + margin;
@@ -819,41 +830,53 @@ void drawOverlays(renderer::Renderer& ioRenderer, Scene& ioScene, Scene* iHud, c
 }// namespace
 
 auto makeWidgetBox(const math::Transform& iTransform, const math::vec4& iColor, const component::UiBox& iBox,
-				   const BoxPart iPart, const float iScale) -> WidgetBox {
-	component::UiBox box = iBox;
+				   const BoxPart iPart, const float iScale, const shared<renderer::gpu::Texture2D>& iTexture)
+		-> WidgetBox {
 	math::Transform transform = iTransform;
+	float cornerRadius = iBox.cornerRadius;
+	float borderWidth = iBox.borderWidth;
+	math::vec4 shadowColor = iBox.shadowColor;
+	const shared<renderer::gpu::Texture2D>* texture = nullptr;
+	if (iBox.texture)
+		texture = &iBox.texture;
+	else if (iTexture)
+		texture = &iTexture;
+	bool textured = texture != nullptr || !iBox.textureReference.empty();
 	if (iPart != BoxPart::Whole)
-		box.shadowColor.a() = 0.f;
+		shadowColor.a() = 0.f;
 	if (iPart == BoxPart::Inner) {
-		const float inset = box.borderWidth * iScale;
+		const float inset = borderWidth * iScale;
 		transform.scale().x() = std::max(0.f, std::abs(transform.scale().x()) - 2.f * inset);
 		transform.scale().y() = std::max(0.f, std::abs(transform.scale().y()) - 2.f * inset);
-		box.cornerRadius = std::max(0.f, box.cornerRadius - box.borderWidth);
-		box.texture.reset();
-		box.borderWidth = 0.f;
+		cornerRadius = std::max(0.f, cornerRadius - borderWidth);
+		texture = nullptr;
+		textured = false;
+		borderWidth = 0.f;
 	}
-	WidgetBox result{.box = {.transform = transform}, .plain = box.isPlain()};
+	const auto& tint = iBox.bottomTint;
+	const bool plain = cornerRadius <= 0.f && borderWidth <= 0.f && shadowColor.a() <= 0.f && !textured &&
+					   tint.x() >= 1.f && tint.y() >= 1.f && tint.z() >= 1.f && tint.w() >= 1.f;
+	WidgetBox result{.box = {.transform = transform}, .plain = plain};
 	if (result.plain)
 		return result;
 	auto& data = result.box;
 	data.size = {std::abs(transform.scale().x()), std::abs(transform.scale().y())};
 	data.topColor = iColor;
-	data.bottomColor = {iColor.x() * box.bottomTint.x(), iColor.y() * box.bottomTint.y(),
-						iColor.z() * box.bottomTint.z(), iColor.w() * box.bottomTint.w()};
-	data.cornerRadius = box.cornerRadius * iScale;
-	data.borderWidth = box.borderWidth * iScale;
-	data.borderColor = box.borderColor;
-	data.shadowColor = box.shadowColor;
-	data.shadowOffset = math::vec2{box.shadowOffset.x(), -box.shadowOffset.y()} * iScale;
-	data.shadowBlur = box.shadowBlur * iScale;
-	if (box.texture && box.texture->isLoaded()) {
-		const auto textureSize = box.texture->getSize();
+	data.bottomColor = {iColor.x() * tint.x(), iColor.y() * tint.y(), iColor.z() * tint.z(), iColor.w() * tint.w()};
+	data.cornerRadius = cornerRadius * iScale;
+	data.borderWidth = borderWidth * iScale;
+	data.borderColor = iBox.borderColor;
+	data.shadowColor = shadowColor;
+	data.shadowOffset = math::vec2{iBox.shadowOffset.x(), -iBox.shadowOffset.y()} * iScale;
+	data.shadowBlur = iBox.shadowBlur * iScale;
+	if (texture != nullptr && *texture && (*texture)->isLoaded()) {
+		const auto textureSize = (*texture)->getSize();
 		const auto width = static_cast<float>(textureSize.x());
 		const auto height = static_cast<float>(textureSize.y());
-		data.texture = box.texture;
-		data.sliceInsets = box.sliceInsets * iScale;
-		data.sliceUv = {box.sliceInsets.x() / width, box.sliceInsets.y() / height, box.sliceInsets.z() / width,
-						box.sliceInsets.w() / height};
+		data.texture = *texture;
+		data.sliceInsets = iBox.sliceInsets * iScale;
+		data.sliceUv = {iBox.sliceInsets.x() / width, iBox.sliceInsets.y() / height, iBox.sliceInsets.z() / width,
+						iBox.sliceInsets.w() / height};
 	}
 	return result;
 }

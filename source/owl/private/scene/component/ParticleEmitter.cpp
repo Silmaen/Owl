@@ -12,7 +12,7 @@
 #include "ParticleYaml.h"
 #include "core/SerializerImpl.h"
 #include "math/YamlSerializers.h"
-#include "scene/AppTexture.h"
+#include "renderer/gpu/Texture.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -70,7 +70,7 @@ void readLook(const core::YamlNode& iNode, renderer::ParticleEmitterSettings& io
 	readEnum(iNode["blend"], ioSettings.blend);
 	readEnum(iNode["space"], ioSettings.space);
 	if (iNode["texture"])
-		ioSettings.texture = loadApplicationTexture(iNode["texture"].as<std::string>());
+		ioSettings.textureReference = iNode["texture"].as<std::string>();
 	readValue(iNode["trailLength"], ioSettings.trailLength);
 	ioSettings.trailLength = std::min(ioSettings.trailLength, renderer::g_maxParticleTrail);
 	readValue(iNode["trailInterval"], ioSettings.trailInterval);
@@ -109,8 +109,9 @@ void ParticleEmitter::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "emissive" << core::yaml::Value << set.emissive;
 	out << core::yaml::Key << "blend" << core::yaml::Value << std::string{magic_enum::enum_name(set.blend)};
 	out << core::yaml::Key << "space" << core::yaml::Value << std::string{magic_enum::enum_name(set.space)};
-	if (set.texture)
-		out << core::yaml::Key << "texture" << core::yaml::Value << set.texture->getSerializeString();
+	if (const auto reference = set.texture ? set.texture->getSerializeString() : set.textureReference;
+		!reference.empty())
+		out << core::yaml::Key << "texture" << core::yaml::Value << reference;
 	out << core::yaml::Key << "trailLength" << core::yaml::Value << set.trailLength;
 	out << core::yaml::Key << "trailInterval" << core::yaml::Value << set.trailInterval;
 	out << core::yaml::Key << "trailWidth" << core::yaml::Value << set.trailWidth;

@@ -17,7 +17,6 @@
 #include "data/assets/AssetSearchPaths.h"
 #include "math/YamlSerializers.h"
 #include "platform/AtomicFile.h"
-#include "scene/AppTexture.h"
 #include "scene/Entity.h"
 #include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
@@ -98,8 +97,7 @@ void emitStyle(core::YamlEmitter& ioOut, const HudStyle& iStyle) {
 		ioOut << core::yaml::Key << "shadowBlur" << core::yaml::Value << box.shadowBlur;
 	}
 	if (has(UiStyleProperty::NineSlice)) {
-		ioOut << core::yaml::Key << "texture" << core::yaml::Value
-			  << (box.texture ? box.texture->getSerializeString() : "");
+		ioOut << core::yaml::Key << "texture" << core::yaml::Value << box.getTextureReference();
 		ioOut << core::yaml::Key << "sliceInsets" << core::yaml::Value << box.sliceInsets;
 	}
 	ioOut << core::yaml::EndMap;
@@ -145,8 +143,7 @@ auto readStyle(const core::YamlNode& iNode) -> HudStyle {
 	readDefined(iNode, "sliceInsets", style, UiStyleProperty::NineSlice, box.sliceInsets);
 	if (const auto texture = iNode["texture"]; texture) {
 		style.setDefined(UiStyleProperty::NineSlice, true);
-		if (const auto reference = texture.as<std::string>(std::string{}); !reference.empty())
-			box.texture = loadApplicationTexture(reference);
+		box.textureReference = texture.as<std::string>(std::string{});
 	}
 	return style;
 }
@@ -176,6 +173,7 @@ void applyBox(const component::UiStyleRef& iRef, const HudStyle& iStyle, compone
 	take(iRef, iStyle, UiStyleProperty::Shadow, ioBox.shadowOffset, box.shadowOffset);
 	take(iRef, iStyle, UiStyleProperty::Shadow, ioBox.shadowBlur, box.shadowBlur);
 	take(iRef, iStyle, UiStyleProperty::NineSlice, ioBox.texture, box.texture);
+	take(iRef, iStyle, UiStyleProperty::NineSlice, ioBox.textureReference, box.textureReference);
 	take(iRef, iStyle, UiStyleProperty::NineSlice, ioBox.sliceInsets, box.sliceInsets);
 }
 

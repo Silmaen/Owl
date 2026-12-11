@@ -10,8 +10,8 @@
 #include "core/FormatVersionYaml.h"
 #include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
+#include "renderer/gpu/Texture.h"
 #include "scene/AnimationClip.h"
-#include "scene/AppTexture.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -67,8 +67,8 @@ auto AnimationClip::serializeToString(const std::string_view iName) const -> std
 	emitter << core::yaml::BeginMap;
 	emitter << core::yaml::Key << "AnimationClip" << core::yaml::Value << std::string{iName};
 	core::emitFormatVersion(emitter, g_animationClipFormat);
-	if (texture)
-		emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
+	if (const auto reference = texture ? texture->getSerializeString() : textureReference; !reference.empty())
+		emitter << core::yaml::Key << "texture" << core::yaml::Value << reference;
 	emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
 	emitter << core::yaml::Key << "rows" << core::yaml::Value << rows;
 	emitter << core::yaml::Key << "firstFrame" << core::yaml::Value << firstFrame;
@@ -99,7 +99,7 @@ auto AnimationClip::deserializeFromString(const std::string_view iYaml) -> bool 
 	}
 	AnimationClip parsed;
 	if (root["texture"])
-		parsed.texture = loadApplicationTexture(root["texture"].as<std::string>());
+		parsed.textureReference = root["texture"].as<std::string>();
 	if (root["columns"])
 		parsed.columns = std::max(1u, root["columns"].as<uint32_t>());
 	if (root["rows"])

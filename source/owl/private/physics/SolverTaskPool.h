@@ -25,8 +25,9 @@ namespace owl::physics {
  * @brief
  *  Taskflow executor of one physics world: Jolt's jobs during a step, the pose copies between steps.
  *
- * The executor is dedicated to the solver instead of shared with `core::task::Scheduler`: a long Scheduler job
- * holding a worker would stall the physics step until it ends. Jolt's results do not depend on the worker count.
+ * The executor is the one of the scene's `core::task::Scheduler` when it has one, else its own. A long Scheduler job
+ * holding every worker never stalls a step: the stepping thread runs the work no worker took. Jolt's results do not
+ * depend on the worker count.
  */
 class SolverTaskPool final {
 public:
@@ -40,16 +41,27 @@ public:
 
 	/**
 	 * @brief
-	 *  Start the worker threads.
+	 *  Start worker threads of its own.
 	 * @param[in] iWorkerCount Number of worker threads, at least 2.
 	 */
 	explicit SolverTaskPool(uint32_t iWorkerCount);
 
 	/**
 	 * @brief
-	 *  Join the worker threads.
+	 *  Share an executor that outlives the pool (the one of the task scheduler).
+	 * @param[in,out] ioExecutor The executor.
+	 * @param[in] iWorkerCount Number of workers to use, at least 2 and at most those of the executor.
 	 */
+	SolverTaskPool(tf::Executor& ioExecutor, uint32_t iWorkerCount);
+
 	~SolverTaskPool();
+
+	/**
+	 * @brief
+	 *  Whether the executor is the task scheduler's.
+	 * @return True when borrowed.
+	 */
+	[[nodiscard]] auto isShared() const -> bool { return mp_owned == nullptr; }
 
 	/**
 	 * @brief
@@ -67,8 +79,9 @@ public:
 
 	/**
 	 * @brief
-	 *  Run a function over `[0, iCount)` split into at most `workerCount` ranges, the last one on the calling
-	 *  thread; return when every range has run. Call it between steps.
+	 *  Run a function over `[0, iCount)` split into at most `workerCount` ranges, taken by the workers and by the
+	 *  calling thread, which runs every range no worker started; return when every range has run. Call it between
+	 *  steps.
 	 * @tparam Fn Callable taking the range bounds `(begin, end)`.
 	 * @param[in] iCount Number of items.
 	 * @param[in] iMinRange Minimum number of items per range.
@@ -101,8 +114,10 @@ private:
 
 	/// Number of worker threads.
 	uint32_t m_workerCount;
+	/// The executor of its own, null when shared.
+	uniq<tf::Executor> mp_owned;
 	/// Taskflow executor running the ranges.
-	uniq<tf::Executor> mp_executor;
+	tf::Executor* mp_executor;
 };
 
 }// namespace owl::physics

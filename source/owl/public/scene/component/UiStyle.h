@@ -42,8 +42,20 @@ struct OWL_API UiBox {
 	float shadowBlur = 8.f;
 	/// Nine-slice texture of the background, tinted by the fill colour (none when null).
 	shared<renderer::gpu::Texture2D> texture;
+	/**
+	 * Reference of the nine-slice texture read from a file, resolved by the renderer that draws the box while
+	 * `texture` is null.
+	 */
+	std::string textureReference;
 	/// Borders of the nine-slice texture kept unstretched, in texture pixels: left, top, right, bottom.
 	math::vec4 sliceInsets{0.f, 0.f, 0.f, 0.f};
+
+	/**
+	 * @brief
+	 *  The serialized reference of the nine-slice texture: the loaded texture's, else the one read from a file.
+	 * @return The reference, empty without a texture.
+	 */
+	[[nodiscard]] auto getTextureReference() const -> std::string;
 
 	/**
 	 * @brief
@@ -52,12 +64,13 @@ struct OWL_API UiBox {
 	 */
 	[[nodiscard]] auto isPlain() const -> bool {
 		return cornerRadius <= 0.f && borderWidth <= 0.f && shadowColor.a() <= 0.f && !texture &&
-			   bottomTint.x() >= 1.f && bottomTint.y() >= 1.f && bottomTint.z() >= 1.f && bottomTint.w() >= 1.f;
+			   textureReference.empty() && bottomTint.x() >= 1.f && bottomTint.y() >= 1.f && bottomTint.z() >= 1.f &&
+			   bottomTint.w() >= 1.f;
 	}
 
 	/**
 	 * @brief
-	 *  Compare two boxes (the texture by identity).
+	 *  Compare two boxes (the texture by identity, its reference by text).
 	 * @param[in] iOther The other box.
 	 * @return True when every field is the same.
 	 */

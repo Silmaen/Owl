@@ -6,17 +6,23 @@
  * All modification must get authorization from the author.
  */
 
+#include "debug/Tracker.h"
+#include "core/utils/StringUtils.h"
 #include "owlpch.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <format>
 #include <iterator>
 #include <mutex>
-#include <stack>
-
-#include "debug/Tracker.h"
-
-#include "core/utils/StringUtils.h"
+#include <new>
+#include <optional>
+#include <unordered_map>
+#include <utility>
 
 #ifdef OWL_STACKTRACE
 #include <cpptrace/cpptrace.hpp>
@@ -39,7 +45,6 @@
 #endif
 namespace {
 thread_local bool g_AntiLoop = false;
-std::mutex g_TrackerMutex;
 
 class AntiLoopScope {
 public:
@@ -59,42 +64,32 @@ private:
 	bool m_previous;
 };
 
-class TrackerState {
-public:
-	~TrackerState() = default;
+// The `ScopeUntrack` / `ScopeTrack` nesting of each thread: a bit per level, the deepest one decides.
+struct TrackStack {
+	// One bit per open scope, 1 for tracking.
+	uint64_t bits = 0;
+	// Open scopes, at most 64 are told apart.
+	uint32_t depth = 0;
 
-	TrackerState(const TrackerState&) = delete;
-
-	TrackerState(TrackerState&&) = delete;
-
-	auto operator=(const TrackerState&) -> TrackerState& = delete;
-
-	auto operator=(TrackerState&&) -> TrackerState& = delete;
-
-	static auto get() -> TrackerState& {
-		static TrackerState instance;
-		return instance;
+	void push(const bool iTrack) {
+		if (depth < 64)
+			bits = iTrack ? bits | (uint64_t{1} << depth) : bits & ~(uint64_t{1} << depth);
+		++depth;
 	}
 
-	void pushTrack(const bool iState) { m_doTrack.push(iState); }
-
-	void popTrack() {
-		if (m_doTrack.size() > 1)
-			m_doTrack.pop();
+	void pop() {
+		if (depth > 0)
+			--depth;
 	}
 
 	[[nodiscard]] auto canTrack() const -> bool {
-		if (m_doTrack.empty())
+		if (depth == 0)
 			return true;
-		return m_doTrack.top();
+		return ((bits >> (std::min(depth, 64U) - 1)) & 1U) != 0;
 	}
-
-private:
-	// states of tracking
-	std::stack<bool> m_doTrack;
-
-	TrackerState() { m_doTrack.push(true); }
 };
+
+thread_local TrackStack g_TrackStack;
 
 }// namespace
 #if defined(OWL_TRACKER_ACTIVE) && (!defined(__cpp_sized_deallocation) || __cpp_sized_deallocation == 0)
@@ -105,19 +100,25 @@ void operator delete(void* iMemory, size_t iSize) OWL_DEALLOC_EXCEPT;
 // NOLINTBEGIN(*-no-malloc,cppcoreguidelines-owning-memory)
 #ifdef OWL_TRACKER_ACTIVE
 auto operator new(const size_t iSize) -> void* {
-	void* mem = malloc(iSize);
+	void* mem = malloc(iSize == 0 ? 1 : iSize);
+	if (mem == nullptr)
+		throw std::bad_alloc{};
 	owl::debug::TrackerAPI::allocate(mem, iSize);
 	OWL_TRACKER_PROFILE_ALLOC(mem, iSize)
 	return mem;
 }
 
 void operator delete(void* iMemory, size_t iSize) OWL_DEALLOC_EXCEPT {
+	if (iMemory == nullptr)
+		return;
 	OWL_TRACKER_PROFILE_FREE(iMemory)
 	owl::debug::TrackerAPI::deallocate(iMemory, iSize);
 	free(iMemory);
 }
 
 void operator delete(void* iMemory) OWL_DEALLOC_EXCEPT {
+	if (iMemory == nullptr)
+		return;
 	OWL_TRACKER_PROFILE_FREE(iMemory)
 	owl::debug::TrackerAPI::deallocate(iMemory);
 	free(iMemory);
@@ -128,68 +129,104 @@ void operator delete(void* iMemory) OWL_DEALLOC_EXCEPT {
 namespace owl::debug {
 
 namespace {
-class StateManager {
-public:
-	static void allocate() {
-		s_globalAllocationState = mkShared<AllocationState>();
-		s_currentAllocationState = mkShared<AllocationState>();
-		s_lastAllocationState = mkShared<AllocationState>();
-	}
+// Most live chunks share one lock only when their addresses fall in the same shard.
+constexpr size_t g_ShardCount = 64;
 
-	static void pushMemory(void* iLocation, const size_t iSize) {
-		const AntiLoopScope antiLoop;
-		const std::lock_guard<std::mutex> lock{g_TrackerMutex};
-		if (!s_globalAllocationState)
-			allocate();
-		s_currentAllocationState->pushMemory(iLocation, iSize);
-		s_globalAllocationState->pushMemory(iLocation, iSize);
-	}
-
-	static void freeMemory(void* iLocation, const size_t iSize) {
-		const AntiLoopScope antiLoop;
-		const std::lock_guard<std::mutex> lock{g_TrackerMutex};
-		if (!s_currentAllocationState)
-			return;
-		s_currentAllocationState->freeMemory(iLocation, iSize);
-		s_globalAllocationState->freeMemory(iLocation, iSize);
-	}
-
-	static void swapCurrent() {
-		const AntiLoopScope antiLoop;
-		const std::lock_guard<std::mutex> lock{g_TrackerMutex};
-		if (!s_lastAllocationState)
-			allocate();
-		s_lastAllocationState->resetState();
-		std::swap(s_currentAllocationState, s_lastAllocationState);
-	}
-
-	[[nodiscard]] static auto getLastAllocationState() -> const AllocationState& {
-		const AntiLoopScope antiLoop;
-		const std::lock_guard<std::mutex> lock{g_TrackerMutex};
-		if (!s_lastAllocationState)
-			allocate();
-		return *s_lastAllocationState;
-	}
-
-	[[nodiscard]] static auto getGlobalAllocationState() -> const AllocationState& {
-		const AntiLoopScope antiLoop;
-		const std::lock_guard<std::mutex> lock{g_TrackerMutex};
-		if (!s_globalAllocationState)
-			allocate();
-		return *s_globalAllocationState;
-	}
-
-private:
-	// Global Memory allocation state's info.
-	static shared<AllocationState> s_globalAllocationState;
-	// Current Memory allocation state's info.
-	static shared<AllocationState> s_currentAllocationState;
-	// Last Memory allocation state's info.
-	static shared<AllocationState> s_lastAllocationState;
+// A live chunk and the period it was allocated in.
+struct LiveChunk {
+	AllocationInfo info;
+	uint64_t period = 0;
 };
-shared<AllocationState> StateManager::s_globalAllocationState;
-shared<AllocationState> StateManager::s_currentAllocationState;
-shared<AllocationState> StateManager::s_lastAllocationState;
+
+struct Shard {
+	std::mutex mutex;
+	std::unordered_map<void*, LiveChunk> live;
+};
+
+// Never destroyed: a static destructor still allocating after it would find it gone.
+auto shards() -> std::array<Shard, g_ShardCount>& {
+	alignas(std::array<Shard, g_ShardCount>) static std::byte s_storage[sizeof(std::array<Shard, g_ShardCount>)];
+	// NOLINTNEXTLINE(cppcoreguidelines-owning-memory): placed in static storage on purpose, never deleted
+	static auto* s_shards = new (s_storage) std::array<Shard, g_ShardCount>{};
+	return *s_shards;
+}
+
+auto shardOf(void* iLocation) -> Shard& {
+	const auto address = reinterpret_cast<uintptr_t>(iLocation);
+	return shards()[(address >> 4U) % g_ShardCount];
+}
+
+// The figures, updated without a lock.
+struct Counters {
+	std::atomic<size_t> allocated{0};
+	std::atomic<size_t> calls{0};
+	std::atomic<size_t> releases{0};
+	std::atomic<size_t> peek{0};
+	std::atomic<uint64_t> period{0};
+	std::atomic<size_t> periodCalls{0};
+	std::atomic<size_t> periodReleases{0};
+};
+
+auto counters() -> Counters& {
+	static Counters s_counters;
+	return s_counters;
+}
+
+void recordAllocation(void* iLocation, const size_t iSize) {
+	const AntiLoopScope antiLoop;
+	auto& figures = counters();
+	const uint64_t period = figures.period.load(std::memory_order_relaxed);
+	// Built before the lock: with stack traces it walks the stack.
+	LiveChunk chunk{.info = AllocationInfo{iLocation, iSize}, .period = period};
+	auto& shard = shardOf(iLocation);
+	// The figures change under the shard's lock: `globals()`, holding every shard, sees them match the chunks.
+	const std::lock_guard<std::mutex> lock{shard.mutex};
+	// A live address handed out again was freed by a `delete` the tracker never saw (another module's): released now.
+	if (const auto stale = shard.live.find(iLocation); stale != shard.live.end()) {
+		figures.releases.fetch_add(1, std::memory_order_relaxed);
+		figures.allocated.fetch_sub(stale->second.info.size, std::memory_order_relaxed);
+		if (stale->second.period == period)
+			figures.periodReleases.fetch_add(1, std::memory_order_relaxed);
+		stale->second = chunk;
+	} else
+		shard.live.emplace(iLocation, chunk);
+	figures.calls.fetch_add(1, std::memory_order_relaxed);
+	figures.periodCalls.fetch_add(1, std::memory_order_relaxed);
+	const size_t now = figures.allocated.fetch_add(iSize, std::memory_order_relaxed) + iSize;
+	for (size_t peek = figures.peek.load(std::memory_order_relaxed);
+		 now > peek && !figures.peek.compare_exchange_weak(peek, now, std::memory_order_relaxed);) {}
+}
+
+void recordRelease(void* iLocation) {
+	const AntiLoopScope antiLoop;
+	auto& figures = counters();
+	auto& shard = shardOf(iLocation);
+	const std::lock_guard<std::mutex> lock{shard.mutex};
+	const auto found = shard.live.find(iLocation);
+	// A chunk allocated before the tracker or by another module's `new`: nothing to count.
+	if (found == shard.live.end())
+		return;
+	const size_t size = found->second.info.size;
+	const uint64_t period = found->second.period;
+	shard.live.erase(found);
+	figures.releases.fetch_add(1, std::memory_order_relaxed);
+	figures.allocated.fetch_sub(size, std::memory_order_relaxed);
+	if (period == figures.period.load(std::memory_order_relaxed))
+		figures.periodReleases.fetch_add(1, std::memory_order_relaxed);
+}
+
+// The live chunks, of one period or of all of them; the caller holds every shard.
+void collectChunks(AllocationState& oState, const std::optional<uint64_t>& iPeriod) {
+	for (auto& shard: shards()) {
+		for (const auto& [location, chunk]: shard.live) {
+			if (iPeriod.has_value() && chunk.period != *iPeriod)
+				continue;
+			oState.allocs.push_back(chunk.info);
+			oState.index.insert_or_assign(location, std::prev(oState.allocs.end()));
+		}
+	}
+}
+
 }// namespace
 #ifdef OWL_STACKTRACE
 struct TraceInternal {
@@ -211,35 +248,69 @@ struct TraceInternal {
 
 // =========================== TrackerAPI =================================
 void TrackerAPI::allocate(void* iMemoryPtr, const size_t iSize) {
-	if (g_AntiLoop)
+	if (g_AntiLoop || !g_TrackStack.canTrack())
 		return;
-	g_AntiLoop = true;
-	if (!TrackerState::get().canTrack()) {
-		g_AntiLoop = false;
+	recordAllocation(iMemoryPtr, iSize);
+}
+
+void TrackerAPI::deallocate(void* iMemoryPtr, [[maybe_unused]] const size_t iSize) {
+	if (g_AntiLoop || !g_TrackStack.canTrack())
 		return;
+	recordRelease(iMemoryPtr);
+}
+
+namespace {
+
+// Every shard locked, in a fixed order: no allocation changes the figures meanwhile.
+struct AllShards {
+	AllShards() {
+		for (auto& shard: shards()) shard.mutex.lock();
 	}
-	StateManager::pushMemory(iMemoryPtr, iSize);
-	g_AntiLoop = false;
-}
-
-void TrackerAPI::deallocate(void* iMemoryPtr, const size_t iSize) {
-	if (g_AntiLoop)
-		return;
-	g_AntiLoop = true;
-	if (!TrackerState::get().canTrack()) {
-		g_AntiLoop = false;
-		return;
+	~AllShards() {
+		for (auto& shard: shards()) shard.mutex.unlock();
 	}
-	StateManager::freeMemory(iMemoryPtr, iSize);
-	g_AntiLoop = false;
+	AllShards(const AllShards&) = delete;
+	AllShards(AllShards&&) = delete;
+	auto operator=(const AllShards&) -> AllShards& = delete;
+	auto operator=(AllShards&&) -> AllShards& = delete;
+};
+
+}// namespace
+
+auto TrackerAPI::checkState() -> AllocationState {
+	const AntiLoopScope antiLoop;
+	auto& figures = counters();
+	AllocationState state;
+	const AllShards locked;
+	const uint64_t ended = figures.period.fetch_add(1, std::memory_order_relaxed);
+	state.allocationCalls = figures.periodCalls.exchange(0, std::memory_order_relaxed);
+	state.deallocationCalls = figures.periodReleases.exchange(0, std::memory_order_relaxed);
+	collectChunks(state, ended);
+	for (const auto& chunk: state.allocs) state.allocatedMemory += chunk.size;
+	state.memoryPeek = state.allocatedMemory;
+	return state;
 }
 
-auto TrackerAPI::checkState() -> const AllocationState& {
-	StateManager::swapCurrent();
-	return StateManager::getLastAllocationState();
+auto TrackerAPI::globals() -> AllocationState {
+	const AntiLoopScope antiLoop;
+	AllocationState state;
+	const AllShards locked;
+	const auto figures = totals();
+	state.allocatedMemory = figures.allocatedMemory;
+	state.allocationCalls = figures.allocationCalls;
+	state.deallocationCalls = figures.deallocationCalls;
+	state.memoryPeek = figures.memoryPeek;
+	collectChunks(state, std::nullopt);
+	return state;
 }
 
-auto TrackerAPI::globals() -> const AllocationState& { return StateManager::getGlobalAllocationState(); }
+auto TrackerAPI::totals() -> AllocationTotals {
+	const auto& figures = counters();
+	return {.allocatedMemory = figures.allocated.load(std::memory_order_relaxed),
+			.allocationCalls = figures.calls.load(std::memory_order_relaxed),
+			.deallocationCalls = figures.releases.load(std::memory_order_relaxed),
+			.memoryPeek = figures.peek.load(std::memory_order_relaxed)};
+}
 
 // =========================== Allocation Info =================================
 AllocationInfo::AllocationInfo(void* iLocation, const size_t iSize) : location{iLocation}, size{iSize} {
@@ -302,7 +373,7 @@ auto AllocationInfo::toStr([[maybe_unused]] const bool iTracePrint, [[maybe_unus
 }
 
 // =========================== Allocation state =================================
-AllocationState::~AllocationState() { g_AntiLoop = true; }
+AllocationState::~AllocationState() = default;
 
 void AllocationState::pushMemory(void* iLocation, size_t iSize) {
 	allocationCalls++;
@@ -337,29 +408,13 @@ void AllocationState::resetState() {
 }
 
 // =========================== scopes ==============================
-ScopeUntrack::ScopeUntrack() {
-	g_AntiLoop = true;
-	TrackerState::get().pushTrack(false);
-	g_AntiLoop = false;
-}
+ScopeUntrack::ScopeUntrack() { g_TrackStack.push(false); }
 
-ScopeUntrack::~ScopeUntrack() {
-	g_AntiLoop = true;
-	TrackerState::get().popTrack();
-	g_AntiLoop = false;
-}
+ScopeUntrack::~ScopeUntrack() { g_TrackStack.pop(); }
 
-ScopeTrack::ScopeTrack() {
-	g_AntiLoop = true;
-	TrackerState::get().pushTrack(true);
-	g_AntiLoop = false;
-}
+ScopeTrack::ScopeTrack() { g_TrackStack.push(true); }
 
-ScopeTrack::~ScopeTrack() {
-	g_AntiLoop = true;
-	TrackerState::get().popTrack();
-	g_AntiLoop = false;
-}
+ScopeTrack::~ScopeTrack() { g_TrackStack.pop(); }
 
 }// namespace owl::debug
 

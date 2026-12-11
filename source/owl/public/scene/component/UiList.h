@@ -32,6 +32,8 @@ struct OWL_API UiListRow {
 	std::string detail;
 	/// Icon drawn at the left of the row (none when null).
 	shared<renderer::gpu::Texture2D> icon;
+	/// Reference of the icon, resolved by the renderer that draws the row while `icon` is null.
+	std::string iconReference;
 	/// Whether the row was filled (or asked for, which `UiList::onBindCallback` does once).
 	bool bound = false;
 };
@@ -94,8 +96,6 @@ struct OWL_API UiList {
 	int32_t hoverIndex = -1;
 	/// Whether the next layout scrolls the selected row into view (runtime only).
 	bool revealSelected = false;
-	/// Textures loaded for the row icons, by path (runtime only).
-	std::unordered_map<std::string, shared<renderer::gpu::Texture2D>> iconCache;
 
 	/**
 	 * @brief
@@ -128,11 +128,13 @@ struct OWL_API UiList {
 
 	/**
 	 * @brief
-	 *  Load an icon, once per path.
-	 * @param[in] iPath The texture path as the scene files write it.
-	 * @return The texture, null when the path is empty.
+	 *  Set the icon of a row from its reference: the renderer's texture, shared through its texture library, or the
+	 *  reference alone for the renderer that draws the row.
+	 * @param[in,out] ioRow The row.
+	 * @param[in] iReference The texture reference as the scene files write it, empty for none.
+	 * @param[in] ipRenderer The renderer of the scene, null without an engine context.
 	 */
-	auto loadIcon(const std::string& iPath) -> shared<renderer::gpu::Texture2D>;
+	static void setIcon(UiListRow& ioRow, const std::string& iReference, renderer::Renderer* ipRenderer);
 
 	/**
 	 * @brief

@@ -103,7 +103,7 @@ TEST_F(TarGzFixture, ALinuxExportIsArchivedBesideTheFolder) {
 
 TEST_F(TarGzFixture, TargetsWithoutADistributableArchiveGiveNothing) {
 	using data::assets::pack::ExportTarget;
-	for (const auto target: {ExportTarget::WindowsX64, ExportTarget::Android, ExportTarget::Web}) {
+	for (const auto target: {ExportTarget::Android, ExportTarget::Web}) {
 		const auto result = packaging::archiveExportedGame(target, m_game, m_root);
 		EXPECT_TRUE(result.files.empty());
 		EXPECT_TRUE(result.warnings.empty());

@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly job `sample-catalog` and its chain from merge requests (a rehearsal off `main`, nothing published).
 - `PackageSamples` and `PublishSamples` refuse a catalog the delivery site would refuse (names, images, bundle limits), before any upload.
 - The delivery site serves the sample catalog (OwlDelivery 0.5.2): [Sample catalog](design/sample-catalog.md) lists its rules on names, levels, images and deletion.
+- `PublishStatus` and the `github-*` jobs publish the GitLab pipeline state on the GitHub mirror (`GITHUB_STATUS_TOKEN`).
+- `NightlyTriage` and the `nightly-triage` job list each night's failures to fix apart from the jobs marked unstable (`allow_failure`).
+- `Task` priorities (`High`, `Normal`, `Low`), a failure callback, and `Scheduler::cancelTask` with a `std::stop_token` for the actions that watch it.
+- `net.remote(name, ...)` declares the functions of a script that a remote call may run; a call of any other function is dropped ([Networking](networking.md#networking-rpc)).
 
 ### Changed
 
@@ -28,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Owl Nest packages no longer ship `samples/`: the samples are downloaded from the online catalog, and a source-tree Owl Nest still lists them on the File screen.
 - Compiler warnings stop the build in CI only: `OWL_WARNINGS_AS_ERRORS` is ON when the `CI` environment variable is set, OFF in a local build, `-Weverything` kept everywhere.
 - The `chrome` profiler no longer flushes its file at every scope, only at the end of the session.
+- An audit of the 115 `shared<>` members of the engine headers keeps them shared (assets, GPU resources, objects of background tasks) and drops the unused camera of `BaseDrawPanel`; the C++ style states `uniq<>` by default.
+- Widget boxes, particle looks, HUD themes, animation clips and list icons read from a file keep their texture reference, resolved at draw time by the drawing renderer (`Renderer::getTexture`) instead of the application's.
+- The memory tracker shards its live chunks by address with atomic figures instead of one global mutex, checks `malloc`, and returns snapshots; `TrackerAPI::totals()` reads the figures without a lock.
+- The `chrome` profiler keeps each thread's scopes in a buffer of its own, formatted and written when the session ends, instead of a global lock and a `std::stringstream` per scope.
 - A mermaid diagram the help renderer cannot draw shows an error image in the help instead of failing the configure; the new CodeStyle `mermaid` check names its page and line.
 - The clang-tidy cognitive-complexity threshold drops from 75 to 40, the 88 functions above it split into helpers.
 - Destructors and defaulted or deleted special members carry no comment in the headers: the Doxygen filter writes their brief, 657 filler comments removed.
@@ -50,6 +58,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The render passes (`RenderPass`) and the ImGui renderer backend (`ImGuiBackend`) are private: `UiLayer` no longer sees the graphics API.
 - The voxel meshing configuration (`RendererVoxel::setMeshingConfig`) belongs to each voxel mesh cache instead of a global.
 - The renderer, the input and the sound system are instances owned by `app::EngineContext` and passed explicitly: the GPU factories take the `gpu::RenderDevice` first, the layer hooks (`onBeginFrame`, `onRender`, `onEndFrame`) and `RenderStack` take the `Renderer`, the camera controllers take the `Input`.
+- A `Trigger` without a body is a Jolt sensor when the player has a `PhysicBody`: its overlap comes from the contacts (`PhysicCommand::isTouching`, `hasTriggerSensor`), the box test stays for walkers without a body.
+- The collidable cells of a tilemap are merged into rectangles (`physics::mergeCells`): fewer boxes, no edge between two cells.
+- The physics solver runs on the workers of the scene's task scheduler, one thread pool for the engine; a scheduler job holding every worker no longer stalls a step nor the end of a world.
+- Steering agents flock and avoid with their 16 nearest neighbours, those of their own plane only, found ring after ring of flock-radius cells: 1 000 agents step in 2.3 ms instead of 9.0 ms.
+- A Lua state creates an engine table at its first use: an empty script costs 64 KiB instead of 146 KiB.
+- The `Coverage` action logs the raw line coverage (`gcovr-raw.cfg`: the engine with its backends, the backends, Owl Nest) next to the gate figure, and fails in GitLab CI without `OWL_GITLAB_API_TOKEN`.
+- Code Style measures the coverage of the CI code (`ci/`, 72 % of the lines) with pytest-cov 7.1, new in the Poetry dev group.
+- `gcovr.cfg` leaves out `FileDialog` only, no longer the dialogue module.
+- Tests of `core::utils::findEntry`, the gradient editor widget, `OutlinePass`, `NetworkHook`, `NavDebugDraw` and `BehaviourTreeLibrary`.
+- The game session is split into its session, lobby, lockstep and replication sources, its wire decoders tested directly and against a hostile client.
+- The Windows export writes its `.zip` from any host with the zip writer of the Android packages, instead of PowerShell on a Windows Owl Nest only.
 
 ### Removed
 
@@ -60,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The coverage jobs leave the image tests out (`render`): they measure the backends the gate excludes, and the merge request debug job loses 5 to 6 minutes.
+- Every CI image and the `docker_run.sh` image are pinned by digest, checked by `ci/tests/test_image_pins.py`; a new image comes with a commit, so `Reuse` never mixes two images.
+- `Reuse` no longer takes a GitLab compare that timed out or overflowed, which lists no diff, for the same tree.
+- A task whose action throws no longer runs its termination as a success; `waitRunning` and `waitEmptyQueue` block instead of spinning.
+- The host of a game session checks every client message against the session state: lockstep inputs and hashes in a tick window, lobby updates in the lobby, names cut to 32 bytes, lobby broadcasts gathered.
+- ENet takes a datagram from another address as the peer its header names, never as any peer of the same port.
+- The WebSocket client gives up a connection after 5 s and joins the reader of a finished connection at the next update.
 - Bench: every case warms up for at least 50 ms (`--warmup-ms`), so a short case no longer lands on a core still ramping up its frequency.
 - Owl Nest refuses to save a scene in Play or Pause, which wrote the running copy over the scene file.
 - A scene is marked saved only once its file is written, up to the state written: a cancelled Save As or a failed write keeps it dirty.
@@ -67,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network reconnection tokens come from the system entropy source, no longer predictable from a 32-bit seed.
 - A plugin panel with a section or a property grid no longer trips ImGui's ID stack check (*Mismatching PushID/PopID*).
 - glTF accessors check their 64-bit offsets before indexing, so the Web build (32-bit `size_t`) compiles and rejects a buffer overflow.
+- A YAML alias without anchor (`*`) raises a `YamlError` instead of aborting: the reference resolver reports through the rapidyaml global callbacks.
 
 ### Security
 

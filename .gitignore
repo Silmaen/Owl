@@ -59,3 +59,6 @@ agent-*
 
 # Conan package test build folder
 test/package/build/
+
+# pytest-cov data of the CI code coverage
+.coverage

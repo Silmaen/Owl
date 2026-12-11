@@ -43,7 +43,7 @@ def names(steps: list[tuple[str, list[str] | None]]) -> list[str]:
 def test_debug_tree_measures_its_coverage(steps: list[tuple[str, list[str] | None]]) -> None:
     assert BuildAndTest().run(PresetConfig("linux-gcc-debug")) == 0
     assert names(steps) == ["Clean", "Build", "Test", "Coverage"]
-    assert ("Test", ["--label_exclude=slow"]) in steps
+    assert ("Test", ["--label_exclude=slow|render"]) in steps
 
 
 def test_release_tree_is_documented_and_packaged_on_main_only(
@@ -234,11 +234,18 @@ def test_a_merge_request_leaves_out_the_content_tests_of_the_games_it_does_not_c
     monkeypatch.setattr(gitlab, "merge_request_changes", lambda: ["samples/breakout/scripts/ball.lua"])
     assert BuildAndTest().run(PresetConfig("linux-gcc-debug")) == 0
     exclude = dict(steps)["Test"]
-    assert exclude is not None and exclude[0].startswith("--label_exclude=slow|^content_(")
+    assert exclude is not None and exclude[0].startswith("--label_exclude=slow|render|^content_(")
     assert "breakout" not in exclude[0].split("|")
     assert "|sokoban|" in exclude[0]
 
     steps.clear()
     monkeypatch.setenv("OWL_CI_CONTENT_TESTS", "true")
     assert BuildAndTest().run(PresetConfig("linux-gcc-debug")) == 0
-    assert ("Test", ["--label_exclude=slow"]) in steps
+    assert ("Test", ["--label_exclude=slow|render"]) in steps
+
+
+def test_a_coverage_job_leaves_the_image_tests_out() -> None:
+    from ci.actions.build_and_test import test_label_exclude
+
+    assert test_label_exclude(coverage=True).startswith("slow|render")
+    assert "render" not in test_label_exclude(coverage=False).split("|")[:2]

@@ -336,14 +336,16 @@ auto getBoundScene(lua_State* iState) -> scene::Scene* {
 	return static_cast<scene::Scene*>(LuaEngine::getHostPointer(iState));
 }
 
-void registerBindings(lua_State* iState) {
-	OWL_PROFILE_FUNCTION()
+namespace {
 
-	struct Registration {
-		std::string table;
-		std::deque<std::string> names;
-		std::vector<luaL_Reg> functions;
-	};
+// The functions of an engine table, registered into a Lua state.
+struct Registration {
+	std::string table;
+	std::deque<std::string> names;
+	std::vector<luaL_Reg> functions;
+};
+
+auto getRegistrations() -> const std::vector<Registration>& {
 	static const auto s_registrations = []() -> std::vector<Registration> {
 		std::vector<Registration> tables;
 		// No reallocation: the registered names point into each deque.
@@ -360,9 +362,48 @@ void registerBindings(lua_State* iState) {
 		}
 		return tables;
 	}();
-	for (const auto& registration: s_registrations)
-		LuaEngine::registerTable(iState, registration.table.c_str(), registration.functions.data(),
-								 static_cast<int>(registration.functions.size() - 1));
+	return s_registrations;
+}
+
+void registerTable(lua_State* iState, const Registration& iRegistration) {
+	LuaEngine::registerTable(iState, iRegistration.table.c_str(), iRegistration.functions.data(),
+							 static_cast<int>(iRegistration.functions.size() - 1));
+}
+
+// `__index` of the globals: an engine table is created at its first read, a state pays only for those it uses.
+auto loadEngineTable(lua_State* iState) -> int {
+	if (lua_type(iState, 2) == LUA_TSTRING) {
+		const std::string_view name = lua_tostring(iState, 2);
+		const auto& registrations = getRegistrations();
+		if (const auto found = std::ranges::find(registrations, name, &Registration::table);
+			found != registrations.end()) {
+			registerTable(iState, *found);
+			lua_pushvalue(iState, 2);
+			lua_rawget(iState, 1);
+			return 1;
+		}
+	}
+	lua_pushnil(iState);
+	return 1;
+}
+
+}// namespace
+
+void registerBindings(lua_State* iState) {
+	OWL_PROFILE_FUNCTION()
+
+	lua_pushglobaltable(iState);
+	for (const auto& registration: getRegistrations()) {
+		// A standard library table (`math`) gets the engine functions at once; the others wait for their first use.
+		if (lua_rawgetfield(iState, -1, registration.table.c_str()) == LUA_TTABLE)
+			registerTable(iState, registration);
+		lua_pop(iState, 1);
+	}
+	lua_createtable(iState, 0, 1);
+	lua_pushcfunction(iState, loadEngineTable);
+	lua_setfield(iState, -2, "__index");
+	lua_setmetatable(iState, -2);
+	lua_pop(iState, 1);
 	// `tr` is the one global binding: translated texts appear in most lines of a game's scripts.
 	lua_pushcfunction(iState, guarded<luaLocaleTr>);
 	lua_setglobal(iState, "tr");

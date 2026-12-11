@@ -9,6 +9,7 @@
 
 #include "renderer/Renderer.h"
 
+#include "data/assets/AssetReference.h"
 #include "renderer/BackgroundRenderer.h"
 #include "renderer/ColorEncoder.h"
 #include "renderer/ColorVision.h"
@@ -180,5 +181,21 @@ void Renderer::onWindowResized(const uint32_t iWidth, const uint32_t iHeight) {
 auto Renderer::getShaderLibrary() -> ShaderLibrary& { return mp_device->getShaderLibrary(); }
 
 auto Renderer::getTextureLibrary() -> TextureLibrary& { return *mp_textureLibrary; }
+
+auto Renderer::getTexture(const std::string& iReference) -> shared<gpu::Texture2D> {
+	if (iReference.empty())
+		return nullptr;
+	if (const auto found = m_textureReferences.find(iReference); found != m_textureReferences.end())
+		return found->second;
+	const auto serialized = data::assets::fromTextureReference(iReference);
+	auto texture = mp_textureLibrary->exists(serialized)
+						   ? mp_textureLibrary->get(serialized)
+						   : gpu::Texture2D::createFromSerializedForDeserialize(*this, iReference);
+	// Without an application the loader leaves the library alone: keep the texture there too.
+	if (texture && !mp_textureLibrary->exists(serialized))
+		mp_textureLibrary->add(serialized, texture);
+	m_textureReferences.emplace(iReference, texture);
+	return texture;
+}
 
 }// namespace owl::renderer

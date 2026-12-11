@@ -17,9 +17,9 @@ events:
   - {frame: 296, keys: [Space]}
   - {frame: 306, keys: []}
 checkpoints:
-  - [60, 0xc794d10872cbd026]
-  - [120, 0xa3041af93bb6c280]
-  - [180, 0x7b5347deb5329fc1]
-  - [240, 0x2f42ee11e0528d37]
-  - [300, 0xa6339bd6d3d8a4c8]
-  - [360, 0x94e8b671e3c2c7de]
+  - [60, 0x0e7e2887fa81a311]
+  - [120, 0x1fa05de254a92223]
+  - [180, 0x4acd9dc7800e0b9a]
+  - [240, 0xe91398bc2d95380d]
+  - [300, 0xd7d0b73f8780126e]
+  - [360, 0xc59fe7541f2bf8fa]

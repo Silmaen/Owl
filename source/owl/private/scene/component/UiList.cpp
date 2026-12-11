@@ -10,7 +10,7 @@
 #include "UiStyleYaml.h"
 #include "core/SerializerImpl.h"
 #include "math/YamlSerializers.h"
-#include "scene/AppTexture.h"
+#include "renderer/Renderer.h"
 #include "scene/component/UiList.h"
 
 #include <algorithm>
@@ -30,10 +30,7 @@ void UiList::setCount(const uint32_t iCount) {
 	hoverIndex = -1;
 }
 
-void UiList::invalidateRows() {
-	rows.clear();
-	iconCache.clear();
-}
+void UiList::invalidateRows() { rows.clear(); }
 
 auto UiList::select(const int64_t iIndex) -> bool {
 	const int32_t wanted = iIndex >= 0 && iIndex < static_cast<int64_t>(itemCount) ? static_cast<int32_t>(iIndex) : -1;
@@ -48,14 +45,9 @@ auto UiList::findRow(const size_t iIndex) const -> const UiListRow* {
 	return iIndex < rows.size() && rows[iIndex].bound ? &rows[iIndex] : nullptr;
 }
 
-auto UiList::loadIcon(const std::string& iPath) -> shared<renderer::gpu::Texture2D> {
-	if (iPath.empty())
-		return nullptr;
-	if (const auto found = iconCache.find(iPath); found != iconCache.end())
-		return found->second;
-	auto texture = loadApplicationTexture(iPath);
-	iconCache.emplace(iPath, texture);
-	return texture;
+void UiList::setIcon(UiListRow& ioRow, const std::string& iReference, renderer::Renderer* ipRenderer) {
+	ioRow.iconReference = iReference;
+	ioRow.icon = ipRenderer != nullptr ? ipRenderer->getTexture(iReference) : nullptr;
 }
 
 void UiList::serialize(const core::Serializer& iOut) const {

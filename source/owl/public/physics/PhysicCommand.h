@@ -191,6 +191,31 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether the bodies of two entities touch now, a sensor and the body inside it included.
+	 * @param[in] iScene The scene.
+	 * @param[in] iFirst One entity.
+	 * @param[in] iSecond The other.
+	 * @return True while at least one contact between them lasts; false without a world.
+	 */
+	[[nodiscard]] static auto isTouching(const scene::Scene& iScene, const scene::Entity& iFirst,
+										 const scene::Entity& iSecond) -> bool;
+
+	/**
+	 * @brief
+	 *  Whether the `Trigger` of an entity is a sensor of the world.
+	 *
+	 * `init()` gives a kinematic sensor, in the dimension of the primary player's body, to every `Trigger` that has no
+	 * `PhysicBody` and is not a timer, when that player has a body: the trigger then reads its overlap with the
+	 * player from the contacts. The sensor follows its entity; its contacts are no `CollisionEvent`, the trigger calls
+	 * its scripts itself.
+	 * @param[in] iScene The scene.
+	 * @param[in] iEntity The entity of the trigger.
+	 * @return True when it has a sensor.
+	 */
+	[[nodiscard]] static auto hasTriggerSensor(const scene::Scene& iScene, const scene::Entity& iEntity) -> bool;
+
+	/**
+	 * @brief
 	 *  What a ray or a moving shape met first.
 	 */
 	struct QueryHit {

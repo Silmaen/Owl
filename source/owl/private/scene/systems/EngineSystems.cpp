@@ -80,11 +80,13 @@ auto getTriggerPlayer(Scene& ioScene) -> Entity {
 	return {};
 }
 
-// Whether the player reaches the trigger: aimed at (first-person interaction), body box in 3D, else 2D collider.
+// Whether the player reaches the trigger: aimed at (first-person interaction), its sensor, body box in 3D, else 2D box.
 auto isTouching(Scene& ioScene, const Entity& iEntity, const Entity& iPlayer, const SceneTrigger::TriggerType iType)
 		-> bool {
 	if (iType == SceneTrigger::TriggerType::Interaction && iPlayer.hasComponent<component::FirstPersonController>())
 		return iPlayer.getComponent<component::FirstPersonController>().m_target == iEntity.getUUID();
+	if (physics::PhysicCommand::hasTriggerSensor(ioScene, iEntity))
+		return physics::PhysicCommand::isTouching(ioScene, iEntity, iPlayer);
 	if (isWalker(iPlayer))
 		return getBodyBox(iEntity, ioScene.getWorldTransform(iEntity))
 				.intersect(getBodyBox(iPlayer, ioScene.getWorldTransform(iPlayer)));

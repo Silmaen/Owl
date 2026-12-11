@@ -27,6 +27,9 @@ struct lua_State;
 struct luaL_Reg;
 
 namespace owl::script {
+
+/// Global table of the functions a script declared remote (`net.remote`): name to true.
+inline constexpr const char* g_RemoteFunctionsTable = "__owl_remote";
 /**
  * @brief
  *  Outcome of the last host call into Lua.
@@ -247,6 +250,14 @@ public:
 	 * @return True if the global is a function.
 	 */
 	[[nodiscard]] auto hasFunction(const std::string& iName) const -> bool;
+
+	/**
+	 * @brief
+	 *  Check whether the script declared a global function remote (`net.remote`).
+	 * @param[in] iName Function name.
+	 * @return True when the function exists and is declared remote.
+	 */
+	[[nodiscard]] auto isRemoteFunction(const std::string& iName) const -> bool;
 
 	/**
 	 * @brief

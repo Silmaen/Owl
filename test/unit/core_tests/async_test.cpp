@@ -10,11 +10,17 @@
 
 #include <core/task/Scheduler.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <stdexcept>
+#include <stop_token>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace owl::core;
@@ -235,4 +241,101 @@ TEST(SchedulerParallelFor, smallCountRunsOnTheCaller) {
 		EXPECT_EQ(iEnd, 10u);
 	});
 	EXPECT_EQ(chunks, 1u);
+}
+
+TEST(core_task, AFailedActionRunsTheFailureNotTheTermination) {
+	Scheduler scheduler;
+	bool ended = false;
+	std::string error;
+	scheduler.pushTask(Task([] [[noreturn]] -> void { throw std::runtime_error("broken"); },
+							[&] -> void { ended = true; },
+							[&](const std::exception_ptr& iError) -> void {
+								try {
+									std::rethrow_exception(iError);
+								} catch (const std::runtime_error& failure) { error = failure.what(); }
+							}));
+	scheduler.waitEmptyQueue();
+	EXPECT_FALSE(ended);
+	EXPECT_EQ(error, "broken");
+	EXPECT_TRUE(scheduler.isTaskFinished(1));
+	// Without a failure callback, the failure is logged and the termination still does not run.
+	scheduler.pushTask(Task([] [[noreturn]] -> void { throw 42; }, [&] -> void { ended = true; }));
+	scheduler.waitEmptyQueue();
+	EXPECT_FALSE(ended);
+}
+
+TEST(core_task, ANewTaskHasTheNormalPriorityAndNoError) {
+	Task task([] -> void {});
+	EXPECT_EQ(task.getPriority(), Task::Priority::Normal);
+	EXPECT_EQ(task.getError(), nullptr);
+	EXPECT_EQ(task.getState(), Task::State::Waiting);
+	task.setPriority(Task::Priority::Low);
+	EXPECT_EQ(task.getPriority(), Task::Priority::Low);
+}
+
+TEST(core_task, AWaitingTaskIsCancelled) {
+	Scheduler scheduler;
+	bool ran = false;
+	const auto id = scheduler.pushTask(Task([&] -> void { ran = true; }, [&] -> void { ran = true; }));
+	EXPECT_TRUE(scheduler.cancelTask(id));
+	EXPECT_FALSE(scheduler.cancelTask(id));
+	EXPECT_FALSE(scheduler.isTaskInQueue(id));
+	scheduler.waitEmptyQueue();
+	EXPECT_FALSE(ran);
+	EXPECT_FALSE(scheduler.cancelTask(999));
+}
+
+TEST(core_task, ARunningTaskStopsWhenCancelled) {
+	Scheduler scheduler;
+	std::atomic<bool> started{false};
+	bool ended = false;
+	const auto id = scheduler.pushTask(Task(
+			[&](const std::stop_token& iStop) -> void {
+				started = true;
+				while (!iStop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			},
+			[&] -> void { ended = true; }));
+	Timestep ts;
+	ts.forceUpdate(std::chrono::milliseconds(16));
+	scheduler.frame(ts);
+	waitUntil([&] -> bool { return started.load(); });
+	EXPECT_TRUE(scheduler.isTaskRunning(id));
+	EXPECT_TRUE(scheduler.cancelTask(id));
+	scheduler.waitRunning();
+	EXPECT_FALSE(ended);
+	EXPECT_TRUE(scheduler.isTaskFinished(id));
+}
+
+TEST(core_task, AHighPriorityTaskStartsFirst) {
+	Scheduler scheduler;
+	const auto slots = std::max(std::thread::hardware_concurrency(), 1u);
+	// Every slot taken by a task waiting for its release.
+	std::vector<owl::uniq<std::atomic<bool>>> releases;
+	for (uint32_t index = 0; index < slots; ++index) {
+		auto& release = releases.emplace_back(owl::mkUniq<std::atomic<bool>>(false));
+		scheduler.pushTask(Task([flag = release.get()] -> void { flag->wait(false); }));
+	}
+	Timestep ts;
+	ts.forceUpdate(std::chrono::milliseconds(16));
+	scheduler.frame(ts);
+	const auto low = scheduler.pushTask(std::move(Task([] -> void {}).setPriority(Task::Priority::Low)));
+	const auto normal = scheduler.pushTask(Task([] -> void {}));
+	const auto high = scheduler.pushTask(std::move(Task([] -> void {}).setPriority(Task::Priority::High)));
+	scheduler.frame(ts);
+	EXPECT_TRUE(scheduler.isTaskInQueue(high));
+	// One slot frees: the high priority task takes it.
+	releases.front()->store(true);
+	releases.front()->notify_all();
+	waitUntil([&] -> bool {
+		scheduler.frame(ts);
+		return !scheduler.isTaskInQueue(high);
+	});
+	EXPECT_TRUE(scheduler.isTaskInQueue(normal));
+	EXPECT_TRUE(scheduler.isTaskInQueue(low));
+	for (const auto& release: releases) {
+		release->store(true);
+		release->notify_all();
+	}
+	scheduler.waitEmptyQueue();
+	EXPECT_TRUE(scheduler.isTaskFinished(low));
 }

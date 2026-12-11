@@ -2,7 +2,7 @@
 
 unchanged:
   tags: [linux, docker, amd64]
-  image: registry.argawaen.net/builder/builder-ubuntu2604
+  image: registry.argawaen.net/builder/builder-ubuntu2604@sha256:c4b3fb864f7f1ca947312698abfaf16f557d5f26b3dbe2c67cd2efc9dcd62722
   variables:
     GIT_STRATEGY: none
   script:

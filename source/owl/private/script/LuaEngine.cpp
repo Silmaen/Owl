@@ -824,7 +824,8 @@ auto LuaEngine::callGuarded(lua_State* iState, int (*iFunction)(lua_State*)) -> 
 
 void LuaEngine::registerTable(lua_State* iState, const char* iTableName, const luaL_Reg* iFunctions, const int iCount) {
 	lua_pushglobaltable(iState);
-	if (lua_getfield(iState, -1, iTableName) == LUA_TTABLE) {
+	// Raw: the globals load the engine tables on first use (`__index`), which calls this function.
+	if (lua_rawgetfield(iState, -1, iTableName) == LUA_TTABLE) {
 		// A standard library table (`math`) keeps its functions, the engine ones replace or extend them.
 		setFunctions(iState, iFunctions);
 		lua_pop(iState, 2);
@@ -1061,6 +1062,21 @@ auto LuaEngine::hasFunction(const std::string& iName) const -> bool {
 	const bool isFunc = lua_isfunction(mp_state, -1) != 0;
 	lua_pop(mp_state, 1);
 	return isFunc;
+}
+
+auto LuaEngine::isRemoteFunction(const std::string& iName) const -> bool {
+	if (!hasFunction(iName))
+		return false;
+	pushRawGlobal(g_RemoteFunctionsTable);
+	bool declared = false;
+	if (lua_istable(mp_state, -1)) {
+		pushName(iName);
+		lua_rawget(mp_state, -2);
+		declared = lua_toboolean(mp_state, -1) != 0;
+		lua_pop(mp_state, 1);
+	}
+	lua_pop(mp_state, 1);
+	return declared;
 }
 
 auto LuaEngine::callFunction(const std::string_view iName) const -> bool {

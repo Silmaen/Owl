@@ -110,6 +110,8 @@ struct WebSocketTransport::Link {
 	uniq<httplib::ws::WebSocketClient> client;
 	// Client side: the thread reading the client.
 	std::thread reader;
+	// Client side: whether the reader returned, so that the main thread joins it at once.
+	std::atomic<bool> readerDone{false};
 	// Bytes sent.
 	uint64_t bytesSent = 0;
 	// Bytes received.
@@ -249,18 +251,22 @@ auto WebSocketTransport::connect(const std::string& iHost, const uint16_t iPort)
 		OWL_CORE_WARN("WebSocket: Bad server address '{}'.", url)
 		return unexpected{NetworkError::ResolveFailed};
 	}
+	link->client->set_connection_timeout(g_ConnectTimeout);
+	link->client->set_read_timeout(g_ConnectTimeout);
 	const auto peer = track(link);
-	// The reader outlives the peer: the transport keeps its link until close() joins it.
+	// The reader outlives the peer: the transport keeps its link until the main thread joins it.
+	reapReaders();
 	m_clients.push_back(link);
 	auto* raw = link.get();
 	link->reader = std::thread([this, raw, peer] -> void {
 		if (!raw->client->connect()) {
 			drop(peer, DisconnectReason::Refused);
-			return;
+		} else {
+			push(connectedEvent(peer));
+			readFrames(*this, peer, *raw->client);
+			drop(peer, DisconnectReason::Graceful);
 		}
-		push(connectedEvent(peer));
-		readFrames(*this, peer, *raw->client);
-		drop(peer, DisconnectReason::Graceful);
+		raw->readerDone = true;
 	});
 #endif
 	m_connecting = true;
@@ -338,7 +344,20 @@ auto WebSocketTransport::send(const PeerId iPeer, const uint8_t iChannel, [[mayb
 	return {};
 }
 
+void WebSocketTransport::reapReaders() {
+#ifndef OWL_PLATFORM_WEB
+	std::erase_if(m_clients, [](const shared<Link>& iLink) -> bool {
+		if (!iLink->readerDone)
+			return false;
+		if (iLink->reader.joinable())
+			iLink->reader.join();
+		return true;
+	});
+#endif
+}
+
 void WebSocketTransport::poll(std::vector<TransportEvent>& oEvents) {
+	reapReaders();
 	const std::scoped_lock<std::mutex> lock{m_mutex};
 	while (!m_events.empty()) {
 		oEvents.push_back(std::move(m_events.front()));

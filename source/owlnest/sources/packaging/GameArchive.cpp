@@ -10,6 +10,7 @@
 
 #include "AppImage.h"
 #include "TarGz.h"
+#include "Zip.h"
 
 #include <core/Log.h>
 
@@ -68,6 +69,14 @@ auto archiveExportedGame(const ExportTarget iTarget, const std::filesystem::path
 						 const std::filesystem::path& iRunnerDir) -> ArchiveResult {
 	ArchiveResult result;
 	const auto target = data::assets::pack::resolveExportTarget(iTarget);
+	if (target == ExportTarget::WindowsX64) {
+		const auto archive = besideTheGame(iGameDir, ".zip");
+		if (writeZip(iGameDir, archive))
+			result.files.emplace_back(archive);
+		else
+			result.warnings.emplace_back("The zip archive could not be written");
+		return result;
+	}
 	if (target != ExportTarget::LinuxX64 && target != ExportTarget::LinuxArm64)
 		return result;
 

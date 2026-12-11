@@ -52,8 +52,8 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   of the demo statuses, a private registry, a `Core.h` without the logger ([Changelog](changelog.md))
 - ![Done][done] Debt: one declaration per component, entity references remapped by the registry, the bindings,
   inspector and editor aggregators split per module ([Changelog](changelog.md))
-- ![In Progress][progress] Debt: renderer, sound and input in an injected `EngineContext`, one asset cache template, no
-  Vulkan notion in the public API ([Debt](design/technical-debt.md#technical-debt-context))
+- ![Done][done] Debt: renderer, sound and input in an injected `EngineContext`, one asset cache template, no
+  Vulkan notion in the public API ([Changelog](changelog.md))
 - ![Done][done] Debt: one YAML library, a fast writer, saves without a re-parse, a binary world hash
   ([Changelog](changelog.md))
 - ![Done][done] Debt: checksummed packs, versioned prefabs, links without a name fallback, one level loader
@@ -64,20 +64,20 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   ([Debt](design/technical-debt.md#technical-debt-documents))
 - ![Planned][planned] Debt: targeted Vulkan barriers, indirect raycast draw, swapchain recreation, OpenGL count draws
   ([Debt](design/technical-debt.md#technical-debt-rendering))
-- ![Planned][planned] Debt: flock grid, dense 2D physics, `Trigger` as a sensor, shared executor, task errors, Luau
+- ![Done][done] Debt: flock grid, dense 2D physics, `Trigger` as a sensor, shared executor, task errors, Luau
   state size ([Debt](design/technical-debt.md#technical-debt-simulation))
-- ![Planned][planned] Debt: network messages checked against the session state, declared remote calls, ENet and
-  WebSocket defaults ([Debt](design/technical-debt.md#technical-debt-network))
+- ![Done][done] Debt: network messages checked against the session state, declared remote calls, ENet and
+  WebSocket defaults ([Changelog](changelog.md))
 - ![Planned][planned] Debt: export errors reported, zip64 and 64-bit SquashFS, streamed Android packaging, hostile
   archive tests ([Debt](design/technical-debt.md#technical-debt-export))
 - ![Planned][planned] Debt: pooled OpenAL sources and streamed sounds
   ([Debt](design/technical-debt.md#technical-debt-audio))
 - ![Planned][planned] Debt: compact voxel chunks and vertices, uniform chunks meshed at once
   ([Debt](design/technical-debt.md#technical-debt-voxel))
-- ![Planned][planned] Debt: memory tracker and `chrome` profiler replaced or fixed, profiling tools in the build image
+- ![In Progress][progress] Debt: memory tracker and `chrome` profiler replaced or fixed, profiling tools in the build image
   ([Debt](design/technical-debt.md#technical-debt-tools))
-- ![Planned][planned] Debt: backend and editor coverage published, gates that fail on a tool error, faster merge
-  requests, pinned image, nightly triage, CI seen from GitHub ([Debt](design/technical-debt.md#technical-debt-ci))
+- ![Done][done] Debt: backend and editor coverage published, gates that fail on a tool error, faster merge
+  requests, pinned image, nightly triage, CI seen from GitHub ([Changelog](changelog.md))
 - ![Planned][planned] Debt: Windows runtime DLLs through `$<TARGET_RUNTIME_DLLS>` alone
   ([Debt](design/technical-debt.md#technical-debt-build))
 - ![Planned][planned] Debt: the prose of the help pages checked against Owl Nest

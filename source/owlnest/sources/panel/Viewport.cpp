@@ -721,7 +721,7 @@ void Viewport::renderCameraMenu() {
 		moveWorldOriginTo(m_isometric ? m_isoCamera.getTarget() : m_editorCamera.getFocalPoint());
 	if (gui::widgets::menuItem(
 				{.glyph = gui::icon::globe, .label = "Move World Origin to Selection", .enabled = hasSelection}) &&
-		mp_document->getActiveScene())
+		m_parent != nullptr && mp_document->getActiveScene())
 		moveWorldOriginTo(
 				mp_document->getActiveScene()->getWorldTransform(m_parent->getSelectedEntity()).translation());
 	if (gui::widgets::menuItem(

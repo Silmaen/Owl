@@ -178,7 +178,25 @@ struct OWL_API AllocationState {
 
 /**
  * @brief
+ *  Figures of the memory tracker, without the chunks.
+ */
+struct OWL_API AllocationTotals {
+	/// Bytes allocated now.
+	std::size_t allocatedMemory = 0;
+	/// Allocation calls.
+	std::size_t allocationCalls = 0;
+	/// De-allocation calls.
+	std::size_t deallocationCalls = 0;
+	/// Most bytes allocated at once.
+	std::size_t memoryPeek = 0;
+};
+
+/**
+ * @brief
  *  Simple API to manipulate the memory tracker.
+ *
+ * Each `new` and `delete` updates atomic figures and one of 64 shards of the live chunks, chosen by address, under
+ * that shard's lock only: threads allocating at once rarely wait for each other.
  */
 class OWL_API TrackerAPI {
 public:
@@ -200,17 +218,25 @@ public:
 
 	/**
 	 * @brief
-	 *  Reset current memory state monitor and give the previous status.
-	 * @return Status since last call to check.
+	 *  Start a new period and give the one that ends: its calls, the bytes still held of what it allocated and those
+	 *  chunks.
+	 * @return A copy of the period's state, consistent while other threads allocate.
 	 */
-	static auto checkState() -> const AllocationState&;
+	static auto checkState() -> AllocationState;
 
 	/**
 	 * @brief
-	 *  Get the memory state since the start of the program.
-	 * @return Memory state.
+	 *  The memory state since the start of the program, every chunk still allocated included.
+	 * @return A copy, consistent while other threads allocate; it walks every live chunk, `totals()` does not.
 	 */
-	static auto globals() -> const AllocationState&;
+	static auto globals() -> AllocationState;
+
+	/**
+	 * @brief
+	 *  The figures since the start of the program, without the chunks: read without a lock, cheap every frame.
+	 * @return The figures.
+	 */
+	static auto totals() -> AllocationTotals;
 };
 
 // ---------- Scope utilities --------------------

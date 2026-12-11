@@ -1,5 +1,5 @@
 /**
- * @file GameSessionMatch.cpp
+ * @file GameSessionReplication.cpp
  * @author Silmaen
  * @date 15/11/2026
  * Copyright (c) 2026 All rights reserved.
@@ -14,18 +14,14 @@
 #include "scene/Entity.h"
 #include "scene/Scene.h"
 #include "scene/SceneSerializer.h"
-#include "scene/WorldHash.h"
 #include "scene/component/Hierarchy.h"
 #include "scene/component/PhysicBody.h"
 #include "scene/component/Replicated.h"
 #include "scene/component/Transform.h"
 
-#include <magic_enum/magic_enum.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <functional>
 #include <iterator>
 #include <numbers>
 #include <optional>
@@ -33,7 +29,6 @@
 #include <string>
 #include <tuple>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 namespace owl::network {
@@ -45,30 +40,6 @@ using scene::component::Replicated;
 
 // Most transforms a client keeps per entity.
 constexpr size_t g_MaxSamples = 32;
-// Ticks of world hashes the host keeps waiting for the clients' ones, in hash intervals.
-constexpr uint64_t g_HashHistory = 8;
-
-void writeKind(ByteWriter& ioWriter, const Message iKind) {
-	ioWriter.clear();
-	ioWriter.writeU8(static_cast<uint8_t>(iKind));
-}
-
-void writeVec3(ByteWriter& ioWriter, const math::vec3& iValue) {
-	ioWriter.writeF32(iValue.x());
-	ioWriter.writeF32(iValue.y());
-	ioWriter.writeF32(iValue.z());
-}
-
-auto readVec3(ByteReader& ioReader) -> std::optional<math::vec3> {
-	const auto x = ioReader.readF32();
-	const auto y = ioReader.readF32();
-	const auto z = ioReader.readF32();
-	if (!x || !y || !z)
-		return std::nullopt;
-	return math::vec3{*x, *y, *z};
-}
-
-auto uuidOf(const scene::Entity& iEntity) -> uint64_t { return static_cast<uint64_t>(iEntity.getUUID()); }
 
 // The shortest turn from one angle to another, so that an interpolation never spins the long way.
 auto lerpAngle(const float iFrom, const float iTo, const float iShare) -> float {
@@ -83,10 +54,10 @@ auto lerpAngle(const float iFrom, const float iTo, const float iShare) -> float 
 
 void writeEntry(ByteWriter& ioWriter, const scene::Entity& iEntity) {
 	const auto& transform = iEntity.getComponent<scene::component::Transform>().transform;
-	ioWriter.writeU64(uuidOf(iEntity));
-	writeVec3(ioWriter, transform.translation());
-	writeVec3(ioWriter, transform.rotation());
-	writeVec3(ioWriter, transform.scale());
+	ioWriter.writeU64(protocol::uuidOf(iEntity));
+	protocol::writeVec3(ioWriter, transform.translation());
+	protocol::writeVec3(ioWriter, transform.rotation());
+	protocol::writeVec3(ioWriter, transform.scale());
 }
 
 // Whether a client decides the entity itself: it owns it and decides it, or predicts it.
@@ -108,127 +79,6 @@ void collectSubtree(const scene::Scene& iScene, const scene::Entity& iRoot, std:
 
 }// namespace
 
-void GameSession::clearMatch() {
-	m_currentTick.reset();
-	m_playableEnd = 0;
-	m_hostHashes.clear();
-	m_clientHashes.clear();
-	m_interest.clear();
-	m_hits.clear();
-	m_views.clear();
-	m_sceneEntities.clear();
-	m_snapshotTimer = 0.f;
-	m_tracks.clear();
-	m_serverTime = 0.0;
-	m_sinceSnapshot = 0.0;
-	m_heldBodies.clear();
-}
-
-void GameSession::onRuntimeStart(scene::Scene& ioScene) {
-	clearMatch();
-	ioScene.getSimulationClock().setTickLimit(std::nullopt);
-	for (const auto view = ioScene.view<Replicated>(); const auto handle: view)
-		m_sceneEntities.insert(uuidOf(scene::Entity{handle, &ioScene}));
-	if (m_matchStarting) {
-		m_matchStarting = false;
-		m_state = MatchState::Playing;
-		m_stats.desyncTick.reset();
-		m_stats.stalledFrames = 0;
-		if (m_matchSeed != 0)
-			ioScene.setRandomSeed(m_matchSeed);
-		if (m_role == NetRole::Host)
-			broadcastRoster();
-		queueHook("on_match_start");
-		OWL_CORE_INFO("GameSession: Match started ({}).", magic_enum::enum_name(m_rules.model))
-	}
-	if (m_state == MatchState::Playing && m_rules.model == NetModel::Lockstep) {
-		std::vector<PlayerId> players;
-		players.reserve(m_players.size() + 1);
-		for (const auto& player: m_players) players.push_back(player.id);
-		if (players.empty())
-			players.push_back(m_localPlayer);
-		m_lockstep.reset(players, m_rules.inputDelay);
-	}
-}
-
-void GameSession::limitTicks(scene::Scene& ioScene) {
-	auto& clock = ioScene.getSimulationClock();
-	if (m_state != MatchState::Playing || m_rules.model != NetModel::Lockstep) {
-		if (clock.getTickLimit().has_value())
-			clock.setTickLimit(std::nullopt);
-		return;
-	}
-	m_playableEnd = m_lockstep.getPlayableEnd(m_playableEnd);
-	if (clock.getTotalTickCount() >= m_playableEnd)
-		++m_stats.stalledFrames;
-	clock.setTickLimit(m_playableEnd);
-}
-
-void GameSession::onTick(scene::Scene& ioScene, const uint64_t iTick) {
-	if (m_state != MatchState::Playing || m_rules.model != NetModel::Lockstep)
-		return;
-	m_currentTick = iTick;
-	if (iTick > 0 && iTick % m_rules.hashInterval == 0) {
-		const uint64_t hash = scene::computeWorldHash(ioScene);
-		if (m_role == NetRole::Host) {
-			m_hostHashes[iTick] = hash;
-			compareHashes(iTick);
-		} else if (m_role == NetRole::Client) {
-			writeKind(m_writer, Message::Hash);
-			m_writer.writeU64(iTick);
-			m_writer.writeU64(hash);
-			std::ignore = mp_client->send(protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
-		}
-	}
-	const uint64_t target = iTick + m_rules.inputDelay;
-	const PlayerInput& input = ioScene.getActions().getStates();
-	writeKind(m_writer, Message::Input);
-	m_writer.writeU64(target);
-	m_writer.writeU32(m_localPlayer);
-	writePlayerInput(m_writer, input);
-	sendToServerOrAll(protocol::g_LockstepChannel, Delivery::Reliable, m_writer.getBytes());
-	m_lockstep.put(target, m_localPlayer, input);
-	m_lockstep.discardBefore(iTick);
-}
-
-auto GameSession::getPlayerInput(const PlayerId iPlayer) const -> const PlayerInput* {
-	if (!m_currentTick.has_value())
-		return nullptr;
-	return m_lockstep.get(*m_currentTick, iPlayer);
-}
-
-void GameSession::compareHashes(const uint64_t iTick) {
-	const auto host = m_hostHashes.find(iTick);
-	const auto clients = m_clientHashes.find(iTick);
-	if (host == m_hostHashes.end() || clients == m_clientHashes.end())
-		return;
-	for (const auto& [player, hash]: clients->second) {
-		if (hash == host->second)
-			continue;
-		OWL_CORE_WARN("GameSession: Player {} desynchronised at tick {} (world hash {:#018x}, host {:#018x}).", player,
-					  iTick, hash, host->second)
-		if (!m_stats.desyncTick.has_value()) {
-			writeKind(m_writer, Message::Desync);
-			m_writer.writeU64(iTick);
-			mp_server->broadcast(protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
-		}
-		reportDesync(iTick);
-		break;
-	}
-	const uint64_t keep =
-			iTick > g_HashHistory * m_rules.hashInterval ? iTick - g_HashHistory * m_rules.hashInterval : 0;
-	m_hostHashes.erase(m_hostHashes.begin(), m_hostHashes.lower_bound(keep));
-	m_clientHashes.erase(m_clientHashes.begin(), m_clientHashes.lower_bound(keep));
-}
-
-void GameSession::reportDesync(const uint64_t iTick) {
-	if (m_stats.desyncTick.has_value())
-		return;
-	m_stats.desyncTick = iTick;
-	OWL_CORE_WARN("GameSession: The simulation diverged at tick {}.", iTick)
-	queueHook("on_desync", {static_cast<int64_t>(iTick)});
-}
-
 auto GameSession::setOwner(const scene::Entity& iEntity, const PlayerId iPlayer) -> bool {
 	if (!iEntity || !iEntity.hasComponent<Replicated>()) {
 		OWL_CORE_WARN("GameSession: Only a replicated entity has an owner.")
@@ -240,8 +90,8 @@ auto GameSession::setOwner(const scene::Entity& iEntity, const PlayerId iPlayer)
 	}
 	iEntity.getComponent<Replicated>().owner = iPlayer;
 	if (mp_server != nullptr) {
-		writeKind(m_writer, Message::Owner);
-		m_writer.writeU64(uuidOf(iEntity));
+		protocol::writeKind(m_writer, Message::Owner);
+		m_writer.writeU64(protocol::uuidOf(iEntity));
 		m_writer.writeU32(iPlayer);
 		mp_server->broadcast(protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
 	}
@@ -283,7 +133,7 @@ void GameSession::placeEntity(scene::Scene& ioScene, const scene::Entity& iEntit
 	transform.scale() = iSample.scale;
 	if (!iEntity.hasComponent<scene::component::PhysicBody>() || !physics::PhysicCommand::isInitialized(ioScene))
 		return;
-	const uint64_t uuid = uuidOf(iEntity);
+	const uint64_t uuid = protocol::uuidOf(iEntity);
 	if (!m_heldBodies.contains(uuid)) {
 		if (iEntity.getComponent<scene::component::PhysicBody>().body.type == scene::SceneBody::BodyType::Dynamic)
 			physics::PhysicCommand::setSimulated(iEntity, false);
@@ -301,7 +151,8 @@ void GameSession::recordHits(scene::Scene& ioScene) {
 		if (replicated.hitRadius <= 0.f)
 			continue;
 		const scene::Entity entity{handle, &ioScene};
-		m_hits.record(now, uuidOf(entity), ioScene.getWorldTransform(entity).translation(), replicated.hitRadius);
+		m_hits.record(now, protocol::uuidOf(entity), ioScene.getWorldTransform(entity).translation(),
+					  replicated.hitRadius);
 	}
 	m_hits.prune(now - static_cast<double>(m_rules.lagCompensationWindow));
 	m_hostTime = now;
@@ -333,7 +184,7 @@ void GameSession::sendSnapshots(scene::Scene& ioScene) {
 		if (ioScene.isPendingDestructionInTree(entity))
 			continue;
 		const auto& replicated = view.get<Replicated>(handle);
-		candidates.push_back({.entity = uuidOf(entity),
+		candidates.push_back({.entity = protocol::uuidOf(entity),
 							  .position = ioScene.getWorldTransform(entity).translation(),
 							  .relevance = replicated.relevance,
 							  .priority = replicated.priority});
@@ -359,7 +210,7 @@ void GameSession::sendSnapshot(scene::Scene& ioScene, const PlayerId iPlayer,
 		if (const auto entity = ioScene.findEntityByUUID(core::UUID{uuid});
 			entity && (relevant.contains(uuid) || !entity.hasComponent<Replicated>()))
 			continue;
-		writeKind(m_writer, Message::Despawn);
+		protocol::writeKind(m_writer, Message::Despawn);
 		m_writer.writeU64(uuid);
 		sendReliable();
 		view.spawned.erase(uuid);
@@ -375,12 +226,12 @@ void GameSession::sendSnapshot(scene::Scene& ioScene, const PlayerId iPlayer,
 			std::vector<scene::Entity> subtree;
 			collectSubtree(ioScene, entity, subtree);
 			for (const auto& member: subtree) {
-				writeKind(m_writer, Message::Spawn);
-				m_writer.writeU64(uuidOf(member));
+				protocol::writeKind(m_writer, Message::Spawn);
+				m_writer.writeU64(protocol::uuidOf(member));
 				m_writer.writeU64(static_cast<uint64_t>(member.getComponent<scene::component::Hierarchy>().parentId));
 				m_writer.writeString(scene::SceneSerializer::serializeEntityToString(member));
 				sendReliable();
-				view.spawned.insert(uuidOf(member));
+				view.spawned.insert(protocol::uuidOf(member));
 			}
 		}
 		for (const auto& key: replicated.components) {
@@ -390,7 +241,7 @@ void GameSession::sendSnapshot(scene::Scene& ioScene, const PlayerId iPlayer,
 			if (state.empty() || sentHash == hash)
 				continue;
 			sentHash = hash;
-			writeKind(m_writer, Message::ComponentState);
+			protocol::writeKind(m_writer, Message::ComponentState);
 			m_writer.writeU64(uuid);
 			m_writer.writeString(key);
 			m_writer.writeString(state);
@@ -401,7 +252,7 @@ void GameSession::sendSnapshot(scene::Scene& ioScene, const PlayerId iPlayer,
 			entries.push_back(entity);
 	}
 	const auto& clock = ioScene.getSimulationClock();
-	writeKind(m_writer, Message::Snapshot);
+	protocol::writeKind(m_writer, Message::Snapshot);
 	protocol::writeF64(m_writer, static_cast<double>(clock.getTotalTickCount()) * clock.getStepSeconds());
 	m_writer.writeU16(static_cast<uint16_t>(entries.size()));
 	for (const auto& entity: entries) writeEntry(m_writer, entity);
@@ -423,7 +274,7 @@ void GameSession::sendOwnedStates(scene::Scene& ioScene) {
 	}
 	if (owned.empty())
 		return;
-	writeKind(m_writer, Message::OwnerState);
+	protocol::writeKind(m_writer, Message::OwnerState);
 	m_writer.writeU16(static_cast<uint16_t>(owned.size()));
 	for (const auto& entity: owned) writeEntry(m_writer, entity);
 	std::ignore = mp_client->send(protocol::g_StateChannel, Delivery::Unreliable, m_writer.getBytes());
@@ -435,9 +286,9 @@ void GameSession::readOwnedStates(scene::Scene& ioScene, const PlayerId iFrom, B
 		return;
 	for (uint16_t index = 0; index < *count; ++index) {
 		const auto uuid = ioReader.readU64();
-		const auto translation = readVec3(ioReader);
-		const auto rotation = readVec3(ioReader);
-		const auto scale = readVec3(ioReader);
+		const auto translation = protocol::readVec3(ioReader);
+		const auto rotation = protocol::readVec3(ioReader);
+		const auto scale = protocol::readVec3(ioReader);
 		if (!uuid || !translation || !rotation || !scale)
 			return;
 		const auto entity = ioScene.findEntityByUUID(core::UUID{*uuid});
@@ -462,9 +313,9 @@ void GameSession::readSnapshot(scene::Scene& ioScene, ByteReader& ioReader) {
 	}
 	for (uint16_t index = 0; index < *count; ++index) {
 		const auto uuid = ioReader.readU64();
-		const auto translation = readVec3(ioReader);
-		const auto rotation = readVec3(ioReader);
-		const auto scale = readVec3(ioReader);
+		const auto translation = protocol::readVec3(ioReader);
+		const auto rotation = protocol::readVec3(ioReader);
+		const auto scale = protocol::readVec3(ioReader);
 		if (!uuid || !translation || !rotation || !scale)
 			return;
 		const auto entity = ioScene.findEntityByUUID(core::UUID{*uuid});

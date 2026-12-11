@@ -32,8 +32,8 @@ struct ArchiveResult {
  *  Pack an exported game folder into the distributable files of its target, beside the folder.
  *
  *  A desktop Linux game becomes a portable `<game>.tar.gz` and an `<game>-<arch>.AppImage`; the AppImage needs the
- *  `OwlAppImageRuntime` of the target in the runner folder. Targets with no archive of their own (the game is the
- *  folder, a Windows `.zip`, an Android `.apk` or the Web files) give nothing. Shared by Owl Nest *Pack Game* and
+ *  `OwlAppImageRuntime` of the target in the runner folder. A Windows game becomes a `<game>.zip`, from any host. The
+ *  other targets give nothing (an Android `.apk` is written apart, the Web game is its folder). Shared by Owl Nest *Pack Game* and
  *  `OwlNest --export`, so both ship the same files.
  * @param[in] iTarget The export target (`Host` resolved to the running platform).
  * @param[in] iGameDir The exported game folder.

@@ -632,16 +632,6 @@ void writeLinuxLauncher(const std::filesystem::path& iGameDir, const std::string
 	addExecPermission(iGameDir / "launch.sh");
 }
 
-#ifdef OWL_PLATFORM_WINDOWS
-auto createZipArchive(const std::filesystem::path& iSourceDir, const std::filesystem::path& iOutputZip) -> bool {
-	const auto cmd = std::format(
-			"powershell -NoProfile -Command \"Compress-Archive -Path '{}\\*' -DestinationPath '{}' -Force\"",
-			iSourceDir.string(), iOutputZip.string());
-	// NOLINTNEXTLINE(bugprone-command-processor) No zip API: use PowerShell.
-	return std::system(cmd.c_str()) == 0;
-}
-#endif
-
 void report(const GameExporter::ProgressCallback& iProgress, const float iFraction, const std::string& iMessage) {
 	if (iProgress)
 		iProgress(iFraction, iMessage);
@@ -1047,12 +1037,6 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 		addExecPermission(result.executable);
 		writeLinuxLauncher(result.gameDirectory, result.executable.filename().string());
 	}
-#ifdef OWL_PLATFORM_WINDOWS
-	if (windows && !createZipArchive(result.gameDirectory, result.gameDirectory.parent_path() / (baseName + ".zip"))) {
-		OWL_CORE_WARN("GameExporter: Cannot create the zip archive of '{}'.", result.gameDirectory.string())
-		result.warnings.emplace_back("The zip archive of the game cannot be created");
-	}
-#endif
 	finishReport(result, iSettings, assets);
 	report(iProgress, 1.f, "Done.");
 	const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime).count();

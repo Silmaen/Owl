@@ -58,8 +58,8 @@ done
 if [[ $# -eq 0 ]]; then
 	set -- bash
 fi
-default_image="registry.argawaen.net/builder/devel-ubuntu2604:latest"
-[[ -n "${adb}" ]] && default_image="registry.argawaen.net/builder/builder-android-ubuntu2604:latest"
+default_image="registry.argawaen.net/builder/devel-ubuntu2604@sha256:9f5bb7f3eb92754513bbb04434d238333d4e4d224fd77e25d99422af51666283"
+[[ -n "${adb}" ]] && default_image="registry.argawaen.net/builder/builder-android-ubuntu2604@sha256:6d4ad7f35f9b72acb8738bb8c06ac71c5ba0e37184edbed5123110ffaae9480b"
 image="${OWL_DOCKER_IMAGE:-${default_image}}"
 
 mkdir -p "${docker_home}"

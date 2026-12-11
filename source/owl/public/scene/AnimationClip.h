@@ -78,6 +78,8 @@ public:
 
 	/// Spritesheet texture (may be null while the asset is being authored).
 	shared<renderer::gpu::Texture2D> texture;
+	/// Reference of the spritesheet read from a file, for the renderer that shows the clip while `texture` is null.
+	std::string textureReference;
 	/// Number of columns in the spritesheet grid (>= 1).
 	uint32_t columns = 1;
 	/// Number of rows in the spritesheet grid (>= 1).

@@ -76,3 +76,12 @@ def test_parsed_findings_and_clean_runs_are_kept_as_they_are() -> None:
 
     assert unexplained_exit("ruff", 1, found, "") == found
     assert unexplained_exit("mypy", 0, [], "Success") == []
+
+
+def test_the_coverage_total_is_read_from_the_term_report() -> None:
+    from ci.utils.python_lint import parse_coverage_total
+
+    output = "Name    Stmts   Miss  Cover\n----\nci/a.py   10   5   50%\nTOTAL   8512   2043   76%\n"
+    assert parse_coverage_total(output) == 76.0
+    assert parse_coverage_total("TOTAL   10   1   90.5%") == 90.5
+    assert parse_coverage_total("3 passed") is None

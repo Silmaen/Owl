@@ -9,6 +9,7 @@
 
 #include "core/Log.h"
 #include "core/Macros.h"
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace owl::debug {
 
@@ -108,7 +110,7 @@ using FloatingPointMicroseconds = std::chrono::duration<double, std::micro>;
  *  Data for profiling result.
  */
 struct ProfileResult {
-	std::string name;///< Result's name.
+	const char* name = "";///< Result's name, a string that outlives the session (a literal).
 	FloatingPointMicroseconds start;///< Data's starting time point.
 	std::chrono::microseconds elapsedTime;///< Data's elapsed time.
 	std::thread::id threadId;///< Data's thread ID.
@@ -168,10 +170,7 @@ public:
 	 *  Singleton accessor.
 	 * @return This instance.
 	 */
-	static auto get() -> Profiler& {
-		static Profiler instance;
-		return instance;
-	}
+	static auto get() -> Profiler&;
 
 private:
 	/**
@@ -205,8 +204,49 @@ private:
 	 * @note: you must already own lock on m_Mutex before calling InternalEndSession().
 	 */
 	void internalEndSession();
-	/// Mutex.
+
+	/// The results of one thread, written at the end of the session.
+	struct ThreadBuffer;
+
+	/**
+	 * @brief
+	 *  The buffer of the calling thread, registered at its first use.
+	 * @return The buffer.
+	 */
+	static auto localBuffer() -> ThreadBuffer&;
+
+	/**
+	 * @brief
+	 *  Register the buffer of a new thread.
+	 * @param[in,out] ioBuffer The buffer.
+	 */
+	void attach(ThreadBuffer& ioBuffer);
+
+	/**
+	 * @brief
+	 *  Keep the results of a thread that ends, and forget its buffer.
+	 * @param[in,out] ioBuffer The buffer.
+	 */
+	void detach(ThreadBuffer& ioBuffer);
+
+	/**
+	 * @brief
+	 *  Write one result.
+	 * @param[in] iResult The result.
+	 * @param[in] iThread The number of its thread in the session file.
+	 */
+	void writeEvent(const ProfileResult& iResult, uint32_t iThread);
+
+	/// Guards the session, the file and the list of the buffers.
 	std::mutex m_profilerMutex;
+	/// Whether a session records: the timers write nothing otherwise.
+	std::atomic<bool> m_recording{false};
+	/// The buffers of the living threads.
+	std::vector<ThreadBuffer*> m_buffers;
+	/// The results of the threads that ended during the session, with their thread number.
+	std::vector<std::pair<ProfileResult, uint32_t>> m_finished;
+	/// Number given to the next thread.
+	uint32_t m_nextThread = 0;
 	/// Actual running session.
 	uniq<ProfileSession> m_currentSession{nullptr};
 	/// Output file stream.

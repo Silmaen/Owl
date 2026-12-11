@@ -42,20 +42,21 @@ constexpr uint32_t g_TimeoutMaximumMs = 10000;
 // Identifier stored in an ENet peer's user data.
 auto peerIdOf(const ENetPeer* iPeer) -> PeerId { return static_cast<PeerId>(reinterpret_cast<uintptr_t>(iPeer->data)); }
 
-// A host on two interfaces may answer from another address than the one called: take its port's datagrams as its own.
+// A host on two interfaces answers from another address: a datagram is its header's peer's when the ports match.
 auto ENET_CALLBACK acceptOtherSourceAddress(ENetHost* ioHost, [[maybe_unused]] ENetEvent* oEvent) -> int {
 	auto& received = ioHost->receivedAddress;
-	const std::span peers{ioHost->peers, ioHost->peerCount};
-	if (std::ranges::any_of(peers, [&received](const ENetPeer& iPeer) -> bool {
-			return iPeer.state != ENET_PEER_STATE_DISCONNECTED && iPeer.address.host == received.host &&
-				   iPeer.address.port == received.port;
-		}))
+	if (ioHost->receivedDataLength < sizeof(enet_uint16))
 		return 0;
-	const auto match = std::ranges::find_if(peers, [&received](const ENetPeer& iPeer) -> bool {
-		return iPeer.state != ENET_PEER_STATE_DISCONNECTED && iPeer.address.port == received.port;
-	});
-	if (match != peers.end())
-		received.host = match->address.host;
+	enet_uint16 header = 0;
+	std::memcpy(&header, ioHost->receivedData, sizeof(header));
+	const auto peerIndex = static_cast<size_t>(ENET_NET_TO_HOST_16(header) &
+											   ~(ENET_PROTOCOL_HEADER_FLAG_MASK | ENET_PROTOCOL_HEADER_SESSION_MASK));
+	if (peerIndex >= ioHost->peerCount)
+		return 0;
+	const std::span peers{ioHost->peers, ioHost->peerCount};
+	if (const ENetPeer& peer = peers[peerIndex];
+		peer.state != ENET_PEER_STATE_DISCONNECTED && peer.address.port == received.port)
+		received.host = peer.address.host;
 	return 0;
 }
 

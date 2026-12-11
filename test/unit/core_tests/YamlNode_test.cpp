@@ -56,6 +56,11 @@ TEST(YamlNode, IndexingAScalarThrows) {
 	EXPECT_EQ(root["list"].as<int>(7), 7);
 }
 
+TEST(YamlNode, AnAliasWithoutAnchorThrows) {
+	EXPECT_THROW(YamlDocument{"*"}, YamlError);
+	EXPECT_THROW(YamlDocument{"key: *missing"}, YamlError);
+}
+
 TEST(YamlNode, Booleans) {
 	const YamlDocument doc{"[true, True, TRUE, yes, On, y, false, No, OFF, n, tRue, 1]"};
 	const auto root = doc.getRoot();

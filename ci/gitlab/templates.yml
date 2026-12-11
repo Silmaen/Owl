@@ -8,12 +8,13 @@
 # Linux ones `SYS_PTRACE` + `seccomp=unconfined` for the sanitizers and qemu-user (binfmt_misc) for the arm64 tests,
 # so these files never set them. Secrets are project CI/CD variables, masked: OWL_DEPLOY_URL, OWL_DEPLOY_LOGIN,
 # OWL_DEPLOY_PASSWORD, OWL_CONAN_CACHE_URL, CONAN_LOGIN_USERNAME_OWL_CACHE, CONAN_PASSWORD_OWL_CACHE,
-# OWL_GITLAB_API_TOKEN (a project access token with `read_api`, for the coverage reference and the nightly gate).
+# OWL_GITLAB_API_TOKEN (a project access token with `read_api`, for the coverage reference, the nightly gate and its
+# triage), GITHUB_STATUS_TOKEN (a GitHub token allowed to write the commit statuses of the mirror).
 
 variables:
   # In the project directory so that GitLab's cache carries the virtual environment.
   POETRY_CACHE_DIR: $CI_PROJECT_DIR/.cache/pypoetry
-  LINUX_IMAGE: registry.argawaen.net/builder/builder-ubuntu2604
+  LINUX_IMAGE: registry.argawaen.net/builder/builder-ubuntu2604@sha256:c4b3fb864f7f1ca947312698abfaf16f557d5f26b3dbe2c67cd2efc9dcd62722
   # The Conan binary cache is filled with every binary a job builds; skipped when OWL_CONAN_CACHE_URL is unset.
   OWL_CONAN_CACHE_UPLOAD: "ON"
   # Every preset of a runner shares one ccache: at the 5 GiB default it evicted itself and rebuilt from scratch.

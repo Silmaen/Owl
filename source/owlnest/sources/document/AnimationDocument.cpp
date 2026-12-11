@@ -8,6 +8,7 @@
 
 #include "AnimationDocument.h"
 
+#include "AppContext.h"
 #include "EditorLayer.h"
 #include "core/Log.h"
 
@@ -157,6 +158,8 @@ auto AnimationDocument::loadFromFile(const std::filesystem::path& iPath) -> bool
 		OWL_CORE_ERROR("AnimationDocument: Failed to load '{}'.", iPath.string())
 		return false;
 	}
+	if (!m_clip.texture)
+		m_clip.texture = appRenderer().getTexture(m_clip.textureReference);
 	m_path = iPath;
 	refreshSavedSnapshot();
 	m_currentFrame = m_clip.firstFrame;

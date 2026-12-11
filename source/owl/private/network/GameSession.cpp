@@ -10,26 +10,20 @@
 
 #include "GameProtocol.h"
 #include "network/GameSession.h"
-#include "scene/Entity.h"
 #include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
-#include "scene/component/LuaScript.h"
 #include "scene/component/Replicated.h"
-#include "script/ScriptInstance.h"
 
 #include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <format>
-#include <optional>
 #include <span>
 #include <string>
 #include <thread>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 namespace owl::network {
 
@@ -37,63 +31,11 @@ namespace {
 
 using protocol::Message;
 
-// Seconds between two lobby updates of a client (its machine measure goes on).
-constexpr float g_HelloPeriod = 2.f;
 // Weight of the last frame in the mean frame duration.
 constexpr float g_FrameWeight = 0.05f;
 
-void writeKind(ByteWriter& ioWriter, const Message iKind) {
-	ioWriter.clear();
-	ioWriter.writeU8(static_cast<uint8_t>(iKind));
-}
-
-void writePlayer(ByteWriter& ioWriter, const PlayerInfo& iPlayer) {
-	ioWriter.writeU32(iPlayer.id);
-	ioWriter.writeString(iPlayer.name);
-	ioWriter.writeU8(iPlayer.ready ? 1 : 0);
-	ioWriter.writeU8(static_cast<uint8_t>(iPlayer.inputType));
-	ioWriter.writeU32(iPlayer.profile.cpuThreads);
-	ioWriter.writeF32(iPlayer.profile.frameMs);
-	ioWriter.writeU8(iPlayer.connected ? 1 : 0);
-}
-
-auto readPlayer(ByteReader& ioReader) -> std::optional<PlayerInfo> {
-	const auto id = ioReader.readU32();
-	auto name = ioReader.readString();
-	const auto ready = ioReader.readU8();
-	const auto input = ioReader.readU8();
-	const auto threads = ioReader.readU32();
-	const auto frameMs = ioReader.readF32();
-	const auto connected = ioReader.readU8();
-	if (!id || !name || !ready || !input || !threads || !frameMs || !connected)
-		return std::nullopt;
-	const auto inputType = magic_enum::enum_cast<InputType>(*input);
-	return PlayerInfo{.id = *id,
-					  .name = std::move(*name),
-					  .ready = *ready != 0,
-					  .inputType = inputType.value_or(InputType::KeyboardMouse),
-					  .profile = {.cpuThreads = *threads, .frameMs = *frameMs},
-					  .connected = *connected != 0};
-}
-
-// Calls a script function when the script defines it.
-void callIfDefined(const scene::component::LuaScript& iScript, const std::string& iName,
-				   const std::span<const script::CallValue> iArgs) {
-	if (iScript.instance && iScript.instance->isValid() && iScript.instance->hasFunction(iName))
-		std::ignore = iScript.instance->callFunction(iName, iArgs);
-}
-
-auto describeRefusal(const RefuseReason iReason) -> std::string {
-	switch (iReason) {
-		case RefuseReason::MatchFull:
-			return "match_full";
-		case RefuseReason::InputType:
-			return "input_type";
-		case RefuseReason::MatchStarted:
-			return "match_started";
-	}
-	return "refused";
-}
+// Seconds between two lobbies the host sends for lobby updates of its clients (a join or a leave is sent at once).
+constexpr float g_RosterPeriod = 0.25f;
 
 auto describeLeave(const LeaveReason iReason) -> std::string {
 	switch (iReason) {
@@ -132,7 +74,7 @@ void GameSession::setLocalName(const std::string& iName) {
 	if (m_role == NetRole::Host)
 		broadcastRoster();
 	else if (m_role == NetRole::Client && m_state != MatchState::Idle)
-		m_helloTimer = g_HelloPeriod;
+		m_helloTimer = protocol::g_HelloPeriod;
 }
 
 void GameSession::setLocalInputType(const InputType iType) {
@@ -140,7 +82,7 @@ void GameSession::setLocalInputType(const InputType iType) {
 	if (m_role == NetRole::Host)
 		broadcastRoster();
 	else if (m_role == NetRole::Client && m_state != MatchState::Idle)
-		m_helloTimer = g_HelloPeriod;
+		m_helloTimer = protocol::g_HelloPeriod;
 }
 
 auto GameSession::makeTransport() -> expected<uniq<Transport>, NetworkError> {
@@ -231,260 +173,12 @@ void GameSession::leave() {
 
 auto GameSession::getPort() const -> uint16_t { return mp_server != nullptr ? mp_server->getPort() : 0; }
 
-auto GameSession::findPlayer(const PlayerId iPlayer) const -> const PlayerInfo* {
-	const auto found = std::ranges::find(m_players, iPlayer, &PlayerInfo::id);
-	return found == m_players.end() ? nullptr : &*found;
-}
-
-void GameSession::setReady(const bool iReady) {
-	m_local.ready = iReady;
-	if (m_role == NetRole::Host)
-		broadcastRoster();
-	else if (m_role == NetRole::Client && m_state != MatchState::Idle)
-		m_helloTimer = g_HelloPeriod;
-}
-
-auto GameSession::isEveryoneReady() const -> bool {
-	return !m_players.empty() && std::ranges::all_of(m_players, &PlayerInfo::ready);
-}
-
-auto GameSession::startMatch(const std::string& iScene, const uint64_t iSeed) -> expected<void, StartError> {
-	if (m_role != NetRole::Host) {
-		OWL_CORE_WARN("GameSession: Only the host starts a match.")
-		return unexpected{StartError::NotHost};
-	}
-	if (m_state != MatchState::Lobby) {
-		OWL_CORE_WARN("GameSession: The match has started already.")
-		return unexpected{StartError::NotInLobby};
-	}
-	if (iScene.empty()) {
-		OWL_CORE_WARN("GameSession: No scene to start the match in.")
-		return unexpected{StartError::NoScene};
-	}
-	if (!isEveryoneReady()) {
-		OWL_CORE_WARN("GameSession: A player is not ready.")
-		return unexpected{StartError::NotReady};
-	}
-	for (const auto& player: m_players) {
-		if (!player.profile.meets(m_rules.minimum)) {
-			OWL_CORE_WARN("GameSession: The machine of {} ({} threads, {:.1f} ms a frame) is below the minimum.",
-						  player.name, player.profile.cpuThreads, player.profile.frameMs)
-			return unexpected{StartError::BelowMinimum};
-		}
-	}
-	m_matchScene = iScene;
-	m_matchSeed = iSeed;
-	writeKind(m_writer, Message::Start);
-	m_writer.writeString(iScene);
-	m_writer.writeU64(iSeed);
-	m_writer.writeU8(static_cast<uint8_t>(m_rules.model));
-	m_writer.writeU32(m_rules.inputDelay);
-	m_writer.writeU32(m_rules.hashInterval);
-	mp_server->broadcast(protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
-	m_loadPending = true;
-	OWL_CORE_INFO("GameSession: Match starts in {} with {} players.", iScene, m_players.size())
-	return {};
-}
-
-void GameSession::kick(const PlayerId iPlayer) {
-	if (m_role == NetRole::Host && iPlayer != g_HostPlayer)
-		m_pendingKicks.push_back(iPlayer);
-}
-
-void GameSession::refuse(const PlayerId iPlayer, const RefuseReason iReason) {
-	OWL_CORE_INFO("GameSession: Player {} refused ({}).", iPlayer, describeRefusal(iReason))
-	writeKind(m_writer, Message::Refused);
-	m_writer.writeU8(static_cast<uint8_t>(iReason));
-	std::ignore = mp_server->send(iPlayer, protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
-	m_pendingKicks.push_back(iPlayer);
-}
-
 void GameSession::sendToServerOrAll(const uint8_t iChannel, const Delivery iDelivery,
 									const std::span<const uint8_t> iBytes) {
 	if (mp_server != nullptr)
 		mp_server->broadcast(iChannel, iDelivery, iBytes);
 	else if (mp_client != nullptr)
 		std::ignore = mp_client->send(iChannel, iDelivery, iBytes);
-}
-
-void GameSession::sendHello() {
-	m_helloTimer = 0.f;
-	if (mp_client == nullptr)
-		return;
-	writeKind(m_writer, Message::Hello);
-	writePlayer(m_writer, m_local);
-	std::ignore = mp_client->send(protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
-}
-
-auto GameSession::upsertPlayer(const PlayerId iPlayer) -> PlayerInfo& {
-	if (const auto found = std::ranges::find(m_players, iPlayer, &PlayerInfo::id); found != m_players.end())
-		return *found;
-	PlayerInfo added;
-	added.id = iPlayer;
-	added.name = std::format("Player {}", iPlayer);
-	m_players.push_back(std::move(added));
-	std::ranges::sort(m_players, {}, &PlayerInfo::id);
-	return *std::ranges::find(m_players, iPlayer, &PlayerInfo::id);
-}
-
-void GameSession::broadcastRoster() {
-	if (mp_server == nullptr)
-		return;
-	if (auto found = std::ranges::find(m_players, g_HostPlayer, &PlayerInfo::id); found != m_players.end())
-		*found = m_local;
-	writeKind(m_writer, Message::Roster);
-	m_writer.writeU8(static_cast<uint8_t>(m_state));
-	m_writer.writeU16(static_cast<uint16_t>(m_players.size()));
-	for (const auto& player: m_players) writePlayer(m_writer, player);
-	mp_server->broadcast(protocol::g_ControlChannel, Delivery::Reliable, m_writer.getBytes());
-	queueHook("on_lobby_changed");
-}
-
-void GameSession::readRoster(ByteReader& ioReader) {
-	const auto state = ioReader.readU8();
-	const auto count = ioReader.readU16();
-	if (!state || !count)
-		return;
-	std::vector<PlayerInfo> players;
-	for (uint16_t index = 0; index < *count; ++index) {
-		auto player = readPlayer(ioReader);
-		if (!player.has_value())
-			return;
-		players.push_back(std::move(*player));
-	}
-	for (const auto& player: players) {
-		if (findPlayer(player.id) == nullptr && player.id != m_localPlayer && !m_players.empty())
-			queueHook("on_player_join", {int64_t{player.id}});
-	}
-	for (const auto& player: m_players) {
-		if (std::ranges::find(players, player.id, &PlayerInfo::id) == players.end())
-			queueHook("on_player_leave", {int64_t{player.id}});
-	}
-	m_players = std::move(players);
-	if (m_state == MatchState::Idle)
-		m_state = magic_enum::enum_cast<MatchState>(*state).value_or(MatchState::Lobby);
-	queueHook("on_lobby_changed");
-}
-
-void GameSession::queueHook(const std::string& iName, std::vector<script::CallValue> iArgs) {
-	m_calls.push_back({.sender = m_localPlayer, .entity = std::nullopt, .function = iName, .args = std::move(iArgs)});
-}
-
-void GameSession::dispatchCalls(scene::Scene& ioScene) {
-	if (m_calls.empty())
-		return;
-	// A call may queue others: they run at the next frame.
-	const auto calls = std::exchange(m_calls, {});
-	for (const auto& call: calls) {
-		m_rpcSender = call.sender;
-		if (!call.entity.has_value()) {
-			callIfDefined(ioScene.getSceneScript(), call.function, call.args);
-			callIfDefined(ioScene.getHudScript(), call.function, call.args);
-			for (const auto view = ioScene.view<scene::component::LuaScript>(); const auto handle: view) {
-				if (const scene::Entity entity{handle, &ioScene}; !ioScene.isPendingDestructionInTree(entity))
-					callIfDefined(view.get<scene::component::LuaScript>(handle), call.function, call.args);
-			}
-		} else if (*call.entity == 0) {
-			callIfDefined(ioScene.getSceneScript(), call.function, call.args);
-		} else if (const auto entity = ioScene.findEntityByUUID(core::UUID{*call.entity});
-				   entity && entity.hasComponent<scene::component::LuaScript>()) {
-			callIfDefined(entity.getComponent<scene::component::LuaScript>(), call.function, call.args);
-		}
-	}
-	m_rpcSender.reset();
-}
-
-auto GameSession::sendRpc(const RpcTarget iTarget, const PlayerId iTo, const uint64_t iEntity,
-						  const std::string& iFunction, const std::span<const script::CallValue> iArgs,
-						  const Delivery iDelivery) -> bool {
-	if (iArgs.size() > protocol::g_MaxRpcArgs) {
-		OWL_CORE_WARN("GameSession: Call of {} with {} arguments, {} at most.", iFunction, iArgs.size(),
-					  protocol::g_MaxRpcArgs)
-		return false;
-	}
-	const auto queueLocal = [&]() -> void {
-		m_calls.push_back({.sender = m_localPlayer,
-						   .entity = iEntity,
-						   .function = iFunction,
-						   .args = {iArgs.begin(), iArgs.end()}});
-	};
-	const auto encode = [&]() -> std::span<const uint8_t> {
-		writeKind(m_writer, Message::Rpc);
-		m_writer.writeU8(static_cast<uint8_t>(iTarget));
-		m_writer.writeU32(iTo);
-		m_writer.writeU32(m_localPlayer);
-		m_writer.writeU64(iEntity);
-		m_writer.writeString(iFunction);
-		m_writer.writeU8(static_cast<uint8_t>(iDelivery));
-		m_writer.writeU8(static_cast<uint8_t>(iArgs.size()));
-		for (const auto& arg: iArgs) protocol::writeValue(m_writer, arg);
-		return m_writer.getBytes();
-	};
-	++m_stats.rpcSent;
-	const bool toSelf = iTarget == RpcTarget::Client && iTo == m_localPlayer;
-	if (m_role == NetRole::Offline || toSelf || (m_role == NetRole::Host && iTarget == RpcTarget::Server)) {
-		queueLocal();
-		return true;
-	}
-	if (iTarget == RpcTarget::All)
-		queueLocal();
-	const auto bytes = encode();
-	if (m_role == NetRole::Host) {
-		if (iTarget == RpcTarget::All)
-			mp_server->broadcast(protocol::g_RpcChannel, iDelivery, bytes);
-		else if (!mp_server->send(iTo, protocol::g_RpcChannel, iDelivery, bytes).has_value()) {
-			OWL_CORE_WARN("GameSession: No player {} to call {} on.", iTo, iFunction)
-			return false;
-		}
-		return true;
-	}
-	return mp_client->send(protocol::g_RpcChannel, iDelivery, bytes).has_value();
-}
-
-void GameSession::routeRpc(const PlayerId iFrom, ByteReader& ioReader) {
-	const auto target = ioReader.readU8();
-	const auto to = ioReader.readU32();
-	const auto sender = ioReader.readU32();
-	const auto entity = ioReader.readU64();
-	auto function = ioReader.readString();
-	const auto delivery = ioReader.readU8();
-	const auto argc = ioReader.readU8();
-	if (!target || !to || !sender || !entity || !function || !delivery || !argc || *argc > protocol::g_MaxRpcArgs ||
-		*target > static_cast<uint8_t>(RpcTarget::All))
-		return;
-	std::vector<script::CallValue> args;
-	args.reserve(*argc);
-	for (uint8_t index = 0; index < *argc; ++index) {
-		auto value = protocol::readValue(ioReader);
-		if (!value.has_value())
-			return;
-		args.push_back(std::move(*value));
-	}
-	++m_stats.rpcReceived;
-	const auto rpcTarget = static_cast<RpcTarget>(*target);
-	// The host trusts the link a call came on, not the sender it claims.
-	const PlayerId caller = m_role == NetRole::Host ? iFrom : *sender;
-	const auto mode = *delivery == 0 ? Delivery::Reliable : Delivery::Unreliable;
-	if (m_role == NetRole::Host && (rpcTarget == RpcTarget::All || (rpcTarget == RpcTarget::Client && *to != 0))) {
-		writeKind(m_writer, Message::Rpc);
-		m_writer.writeU8(*target);
-		m_writer.writeU32(*to);
-		m_writer.writeU32(caller);
-		m_writer.writeU64(*entity);
-		m_writer.writeString(*function);
-		m_writer.writeU8(*delivery);
-		m_writer.writeU8(*argc);
-		for (const auto& arg: args) protocol::writeValue(m_writer, arg);
-		if (rpcTarget == RpcTarget::Client) {
-			std::ignore = mp_server->send(*to, protocol::g_RpcChannel, mode, m_writer.getBytes());
-			return;
-		}
-		for (const auto client: mp_server->getClients()) {
-			if (client != caller)
-				std::ignore = mp_server->send(client, protocol::g_RpcChannel, mode, m_writer.getBytes());
-		}
-	}
-	m_calls.push_back({.sender = caller, .entity = entity, .function = std::move(*function), .args = std::move(args)});
 }
 
 void GameSession::observeFrame(const float iFrameSeconds) {
@@ -533,15 +227,19 @@ void GameSession::updateServer(scene::Scene& ioScene, const core::Timestep& iTim
 				break;
 			case ServerEvent::Kind::Message:
 				onClientMessage(ioScene, event.client, event.channel, event.payload);
-				if (event.channel == protocol::g_ControlChannel && !event.payload.empty() &&
-					event.payload.front() == static_cast<uint8_t>(Message::Hello))
-					rosterChanged = true;
 				break;
 		}
 	}
 	for (const auto player: std::exchange(m_pendingKicks, {})) mp_server->kick(player);
-	if (rosterChanged)
+	// The lobby updates of the clients are gathered: a client sending them in a loop does not flood the others.
+	m_rosterTimer += iTimeStep.getSeconds();
+	if (m_rosterDirty && m_rosterTimer >= g_RosterPeriod)
+		rosterChanged = true;
+	if (rosterChanged) {
 		broadcastRoster();
+		m_rosterDirty = false;
+		m_rosterTimer = 0.f;
+	}
 }
 
 void GameSession::onClientMessage(scene::Scene& ioScene, const PlayerId iFrom, const uint8_t iChannel,
@@ -552,22 +250,12 @@ void GameSession::onClientMessage(scene::Scene& ioScene, const PlayerId iFrom, c
 		return;
 	switch (static_cast<Message>(*kind)) {
 		case Message::Hello:
-			if (auto player = readPlayer(reader); player.has_value()) {
-				if (!m_rules.crossplay && player->inputType != m_local.inputType) {
-					refuse(iFrom, RefuseReason::InputType);
-					return;
-				}
-				auto& known = upsertPlayer(iFrom);
-				player->id = iFrom;
-				player->connected = known.connected;
-				known = std::move(*player);
-			}
+			if (iChannel == protocol::g_ControlChannel)
+				readHello(iFrom, reader);
 			return;
 		case Message::Hash:
-			if (const auto tick = reader.readU64(), hash = reader.readU64(); tick && hash) {
-				m_clientHashes[*tick][iFrom] = *hash;
-				compareHashes(*tick);
-			}
+			if (iChannel == protocol::g_ControlChannel)
+				readClientHash(iFrom, reader);
 			return;
 		case Message::Rpc:
 			if (iChannel == protocol::g_RpcChannel)
@@ -577,25 +265,9 @@ void GameSession::onClientMessage(scene::Scene& ioScene, const PlayerId iFrom, c
 			readOwnedStates(ioScene, iFrom, reader);
 			return;
 		case Message::Input:
-			{
-				const auto tick = reader.readU64();
-				if (const auto player = reader.readU32(); tick && player) {
-					auto input = readPlayerInput(reader);
-					if (!input.has_value())
-						return;
-					writeKind(m_writer, Message::Input);
-					m_writer.writeU64(*tick);
-					m_writer.writeU32(iFrom);
-					writePlayerInput(m_writer, *input);
-					for (const auto client: mp_server->getClients()) {
-						if (client != iFrom)
-							std::ignore = mp_server->send(client, protocol::g_LockstepChannel, Delivery::Reliable,
-														  m_writer.getBytes());
-					}
-					m_lockstep.put(*tick, iFrom, *input);
-				}
-				return;
-			}
+			if (iChannel == protocol::g_LockstepChannel)
+				readClientInput(iFrom, reader);
+			return;
 		case Message::Roster:
 		case Message::Refused:
 		case Message::Start:
@@ -629,8 +301,8 @@ void GameSession::updateClient(scene::Scene& ioScene, const core::Timestep& iTim
 				break;
 			case ClientEvent::Kind::Left:
 				OWL_CORE_INFO("GameSession: Left the session ({}).", describeLeave(event.reason))
-				queueHook("on_disconnected",
-						  {m_refusal.has_value() ? describeRefusal(*m_refusal) : describeLeave(event.reason)});
+				queueHook("on_disconnected", {m_refusal.has_value() ? protocol::describeRefusal(*m_refusal)
+																	: describeLeave(event.reason)});
 				m_leavePending = true;
 				break;
 			case ClientEvent::Kind::Message:
@@ -646,7 +318,7 @@ void GameSession::updateClient(scene::Scene& ioScene, const core::Timestep& iTim
 		return;
 	}
 	m_helloTimer += m_frameSeconds;
-	if (m_state == MatchState::Lobby && m_helloTimer >= g_HelloPeriod)
+	if (m_state == MatchState::Lobby && m_helloTimer >= protocol::g_HelloPeriod)
 		sendHello();
 }
 
@@ -718,18 +390,6 @@ void GameSession::onServerMessage(scene::Scene& ioScene, [[maybe_unused]] const 
 			OWL_CORE_WARN_ONCE("GameSession: The host sent a client message.")
 			return;
 	}
-}
-
-void GameSession::beginMatch(scene::Scene& ioScene) {
-	m_loadPending = false;
-	if (!m_matchScene.has_value())
-		return;
-	m_matchStarting = true;
-	ioScene.teleportRequest.pending = true;
-	ioScene.teleportRequest.levelName = *m_matchScene;
-	ioScene.teleportRequest.targetName.clear();
-	ioScene.teleportRequest.initialVelocity = {0.f, 0.f};
-	ioScene.teleportRequest.rotationDelta = 0.f;
 }
 
 void GameSession::onFrameBegin(scene::Scene& ioScene, const core::Timestep& iTimeStep) {

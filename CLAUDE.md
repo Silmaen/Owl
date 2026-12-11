@@ -15,7 +15,7 @@ changing a subsystem. The known technical debt, fixed first in v1.0.0, is listed
 
 Every compiler, CMake, CTest, Poetry, clang-tidy or clang-format call runs **inside the build image**
 through `./docker_run.sh`, which mirrors CLion's *Docker Owl* toolchain (image
-`registry.argawaen.net/builder/devel-ubuntu2604:latest`, your UID/GID, repo mounted at its host path,
+`registry.argawaen.net/builder/devel-ubuntu2604`, pinned by digest, your UID/GID, repo mounted at its host path,
 `$HOME` = `../fake_home` → `/fhome` holding the Poetry venv, the Conan cache and ccache). Never build
 natively, never install a tool on the host; if a tool is missing from the image, say so.
 

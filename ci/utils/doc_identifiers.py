@@ -64,6 +64,7 @@ _CODE_ROOTS: tuple[str, ...] = (
     "DoxyfileTemplate",
     "pyproject.toml",
     "gcovr.cfg",
+    "gcovr-raw.cfg",
 )
 """Tracked paths whose words count as code."""
 
