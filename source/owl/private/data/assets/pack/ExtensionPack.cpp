@@ -208,14 +208,17 @@ auto writeExtensionPack(const std::filesystem::path& iSourceFolder, const std::f
 		manifest.editorScript.clear();
 		const auto text = manifest.serialize();
 		writer.addData({text.begin(), text.end()}, std::string{g_extensionManifestEntry}, AssetType::Other);
-	} else {
-		writer.addFile(iSourceFolder / g_extensionManifestEntry, std::string{g_extensionManifestEntry},
-					   AssetType::Other);
+	} else if (!writer.addFile(iSourceFolder / g_extensionManifestEntry, std::string{g_extensionManifestEntry},
+							   AssetType::Other)) {
+		return unexpected{ExtensionLoadError::WriteFailed};
 	}
 	for (const auto& entry: pack->listEntries()) {
 		if (iContent == ExtensionContent::Game && isEditorEntry(pack->getManifest(), entry))
 			continue;
-		writer.addFile(iSourceFolder / entry, entry, getPackAssetType(entry));
+		if (!writer.addFile(iSourceFolder / entry, entry, getPackAssetType(entry))) {
+			OWL_CORE_WARN("Extensions: Cannot read '{}'.", (iSourceFolder / entry).string())
+			return unexpected{ExtensionLoadError::WriteFailed};
+		}
 		++written;
 	}
 	if (iOutputFile.has_parent_path())

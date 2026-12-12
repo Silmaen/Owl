@@ -157,7 +157,7 @@ TEST_F(PackWriterReaderTest, file_round_trip) {
 	}
 
 	PackWriter writer;
-	writer.addFile(srcFile, "assets/source.txt", AssetType::Other);
+	ASSERT_TRUE(writer.addFile(srcFile, "assets/source.txt", AssetType::Other));
 	ASSERT_TRUE(writer.write(packPath));
 
 	PackReader reader;
@@ -306,7 +306,7 @@ TEST_F(PackWriterReaderTest, writer_clear) {
 
 TEST_F(PackWriterReaderTest, add_nonexistent_file) {
 	PackWriter writer;
-	writer.addFile(m_tempDir / "does_not_exist.txt", "ghost.txt", AssetType::Other);
+	EXPECT_FALSE(writer.addFile(m_tempDir / "does_not_exist.txt", "ghost.txt", AssetType::Other));
 	EXPECT_EQ(writer.entryCount(), 0u);
 }
 

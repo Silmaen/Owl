@@ -11,6 +11,7 @@
 #include "app/Application.h"
 #include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
+#include "data/assets/AssetSearchPaths.h"
 #include "data/dialogue/Dialogue.h"
 #include "data/fonts/FontLibrary.h"
 #include "data/fonts/FontSettings.h"
@@ -48,9 +49,8 @@ auto makeRelativePath(const std::filesystem::path& iAbsolute) -> std::string {
 	if (!app::Application::instanced())
 		return iAbsolute.filename().string();
 	for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories()) {
-		if (iAbsolute.string().starts_with(assetsPath.string())) {
+		if (isInDirectory(iAbsolute, assetsPath))
 			return relative(iAbsolute, assetsPath).generic_string();
-		}
 	}
 	return iAbsolute.filename().string();
 }

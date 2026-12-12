@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "Bytes.h"
+
 #include <zlib.h>
 
 #include <cstddef>
@@ -20,32 +22,19 @@
 
 namespace owl::nest::packaging {
 
-/// Raw bytes of a file being written.
-using Bytes = std::vector<uint8_t>;
-
 /// Offsets and sizes of a zip without zip64 stay below 4 GiB.
 constexpr size_t g_zipLimit = 0xffffffffULL;
 
-/**
- * @brief
- *  Append a little-endian 16-bit value.
- * @param[in,out] ioOut The bytes appended to.
- * @param[in] iValue The value; its low 16 bits are written.
- */
-inline void putU16(Bytes& ioOut, const uint32_t iValue) {
-	ioOut.push_back(static_cast<uint8_t>(iValue));
-	ioOut.push_back(static_cast<uint8_t>(iValue >> 8u));
-}
+/// Deflate level of the packages: much faster than 9 on a game, for an archive barely bigger.
+constexpr int g_zipLevel = 6;
 
 /**
  * @brief
- *  Append a little-endian 32-bit value.
- * @param[in,out] ioOut The bytes appended to.
- * @param[in] iValue The value.
+ *  Whether a file is compressed already (a pack, an image, a sound, an archive): a package stores it as is.
+ * @param[in] iName The file name, its extension tells.
+ * @return True for a compressed format.
  */
-inline void putU32(Bytes& ioOut, const uint32_t iValue) {
-	for (uint32_t i = 0; i < 4; ++i) ioOut.push_back(static_cast<uint8_t>(iValue >> (8 * i)));
-}
+[[nodiscard]] auto isCompressedFormat(const std::filesystem::path& iName) -> bool;
 
 /**
  * @brief
@@ -60,7 +49,7 @@ public:
 	 *  A builder deflating at the given zlib level.
 	 * @param[in] iLevel The zlib compression level of the deflated entries.
 	 */
-	explicit ZipBuilder(const int iLevel = Z_BEST_COMPRESSION) : m_level{iLevel} {}
+	explicit ZipBuilder(const int iLevel = g_zipLevel) : m_level{iLevel} {}
 
 	/**
 	 * @brief

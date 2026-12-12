@@ -228,9 +228,9 @@ TEST(GameExporter, SanitizeFilename) {
 }
 
 TEST(GameExporter, ErrorMessages) {
-	for (const auto error:
-		 {ExportError::NoAssets, ExportError::OutputDirectory, ExportError::PackWrite, ExportError::RunnerNotFound,
-		  ExportError::RunnerCopy, ExportError::Cancelled, ExportError::CookFailed, ExportError::ExtensionWrite})
+	for (const auto error: {ExportError::NoAssets, ExportError::OutputDirectory, ExportError::PackWrite,
+							ExportError::RunnerNotFound, ExportError::RunnerCopy, ExportError::Cancelled,
+							ExportError::CookFailed, ExportError::ExtensionWrite, ExportError::FileRead})
 		EXPECT_FALSE(GameExporter::getErrorMessage(error).empty());
 }
 

@@ -150,7 +150,12 @@ void GamePackager::packScene(const std::filesystem::path& iScenePath) {
 				state->setMessage("Writing pack (" + std::to_string(assets.size()) + " assets)...");
 
 				data::assets::pack::PackWriter writer;
-				for (const auto& ref: assets) writer.addFile(ref.diskPath, ref.packPath, ref.assetType);
+				for (const auto& ref: assets) {
+					if (!writer.addFile(ref.diskPath, ref.packPath, ref.assetType)) {
+						state->setError("Cannot read " + ref.diskPath.string());
+						return;
+					}
+				}
 
 				const bool writeOk = writer.write(
 						outputPath, data::assets::pack::PackFlags::Default,

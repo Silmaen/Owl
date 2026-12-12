@@ -17,6 +17,7 @@
 #include <exception>
 #include <format>
 #include <future>
+#include <utility>
 
 namespace owl::core::task {
 
@@ -181,14 +182,15 @@ void SchedulerImpl::frameInternal(const bool iTreatQueue) {
 	// Launch new tasks from the queue using the Taskflow executor.
 	while (iTreatQueue && !tasksQueue.empty() && (runningTasks.size() < maxRunningTasks)) {
 		auto& task = tasksQueue.front();
-		// Bridge std::promise to keep std::future<void> in the public Task header.
-		auto promise = mkShared<std::promise<void>>();
+		// The exception is the value of the future: `get` moves it to the main thread, the worker keeps no reference.
+		auto promise = mkShared<std::promise<std::exception_ptr>>();
 		task->m_future = promise->get_future();
 		executor.silent_async([action = task->m_action, stop = task->m_stop.get_token(), promise]() -> void {
+			std::exception_ptr error;
 			try {
 				action(stop);
-				promise->set_value();
-			} catch (...) { promise->set_exception(std::current_exception()); }
+			} catch (...) { error = std::current_exception(); }
+			promise->set_value(std::move(error));
 		});
 		task->m_state = Task::State::Running;
 		runningTasks.push_back(std::move(task));

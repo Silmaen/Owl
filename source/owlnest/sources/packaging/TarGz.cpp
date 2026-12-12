@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -24,6 +25,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace owl::nest::packaging {
@@ -43,14 +45,21 @@ auto octal(const std::string_view iField) -> uint64_t {
 	return value;
 }
 
-// A `key=value` record of a PAX extended header (`<length> path=<name>\n`).
+// A `key=value` record of a PAX extended header (`<length> path=<name>\n`); empty on a malformed record.
 auto paxValue(const std::string& iRecords, const std::string_view iKey) -> std::string {
 	size_t pos = 0;
 	while (pos < iRecords.size()) {
 		const auto space = iRecords.find(' ', pos);
-		if (space == std::string::npos)
+		if (space == std::string::npos || space == pos)
 			break;
-		const auto length = std::stoul(iRecords.substr(pos, space - pos));
+		size_t length = 0;
+		const char* digits = iRecords.data() + pos;
+		if (const auto [end, error] = std::from_chars(digits, iRecords.data() + space, length);
+			error != std::errc{} || end != iRecords.data() + space)
+			break;
+		// The record holds its length, a space, `key=value` and a newline.
+		if (length < space - pos + 2 || length > iRecords.size() - pos)
+			break;
 		const auto record = iRecords.substr(space + 1, length - (space - pos) - 2);
 		if (record.starts_with(iKey) && record.size() > iKey.size() && record[iKey.size()] == '=')
 			return record.substr(iKey.size() + 1);
@@ -62,7 +71,7 @@ auto paxValue(const std::string& iRecords, const std::string_view iKey) -> std::
 // A path of the archive that stays inside the destination.
 auto safePath(const std::string& iName) -> bool {
 	const std::filesystem::path path{iName};
-	if (path.is_absolute() || path.has_root_name())
+	if (path.is_absolute() || path.has_root_name() || path.has_root_directory())
 		return false;
 	return std::ranges::none_of(path, [](const auto& iPart) -> bool { return iPart == ".."; });
 }
@@ -75,6 +84,20 @@ auto field(const std::string_view iHeader, const size_t iOffset, const size_t iL
 
 auto readExactly(gzFile iFile, char* oData, const size_t iSize) -> bool {
 	return gzread(iFile, oData, static_cast<unsigned>(iSize)) == static_cast<int>(iSize);
+}
+
+// The content of an entry, grown as it is read: a size the archive does not hold fails at its end, unallocated.
+auto readContent(gzFile iFile, const uint64_t iSize, std::string& oContent) -> bool {
+	constexpr uint64_t chunk = uint64_t{1} << 20U;
+	oContent.clear();
+	while (oContent.size() < iSize) {
+		const auto count = static_cast<size_t>(std::min(chunk, iSize - oContent.size()));
+		const auto at = oContent.size();
+		oContent.resize(at + count);
+		if (!readExactly(iFile, oContent.data() + at, count))
+			return false;
+	}
+	return true;
 }
 
 // Write a right-justified, NUL-terminated octal number into a header field.
@@ -244,32 +267,44 @@ auto writeTarGz(const std::filesystem::path& iSourceDir, const std::filesystem::
 		const std::array<char, 2 * g_tarBlock> trailer{};
 		ok = writeBlock(file, trailer.data(), trailer.size());
 	}
-	gzclose(file);
+	if (gzclose(file) != Z_OK && ok) {
+		OWL_CORE_WARN("Packaging: Cannot finish the archive '{}'.", iOutputFile.string())
+		ok = false;
+	}
 	return ok;
 }
 
 auto extractTarGz(const std::filesystem::path& iArchive, const std::filesystem::path& iDestination) -> bool {
 	gzFile file = gzopen(iArchive.string().c_str(), "rb");
-	if (file == nullptr)
+	if (file == nullptr) {
+		OWL_CORE_WARN("Packaging: Cannot open the archive '{}'.", iArchive.string())
 		return false;
+	}
 	std::array<char, g_tarBlock> header{};
 	std::string longName;
 	std::string longLink;
 	bool ok = true;
-	while (ok && readExactly(file, header.data(), g_tarBlock)) {
+	while (ok) {
+		if (!readExactly(file, header.data(), g_tarBlock)) {
+			OWL_CORE_WARN("Packaging: '{}' ends without its trailer.", iArchive.string())
+			ok = false;
+			break;
+		}
 		if (header[0] == '\0')
 			break;
 		const std::string_view view{header.data(), g_tarBlock};
 		const auto size = octal(view.substr(124, 12));
 		const char type = header[156];
-		std::string content(size, '\0');
-		ok = size == 0 || readExactly(file, content.data(), size);
+		std::string content;
+		ok = readContent(file, size, content);
 		const auto padding = (g_tarBlock - size % g_tarBlock) % g_tarBlock;
 		std::array<char, g_tarBlock> skip{};
 		if (ok && padding > 0)
 			ok = readExactly(file, skip.data(), padding);
-		if (!ok)
+		if (!ok) {
+			OWL_CORE_WARN("Packaging: '{}' is truncated.", iArchive.string())
 			break;
+		}
 		if (type == 'x') {
 			longName = paxValue(content, "path");
 			longLink = paxValue(content, "linkpath");

@@ -20,6 +20,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 using namespace owl;
 using namespace owl::nest::packaging;
@@ -184,3 +185,57 @@ TEST_F(SquashFsFixture, SevenZipReadsTheImage) {
 	EXPECT_EQ(readFile(out / "AppRun"), "#!/bin/sh\necho app\n");
 }
 #endif
+
+TEST_F(SquashFsFixture, ALinkLeavingTheDestinationIsRefused) {
+	for (const auto* target: {"../../outside", "/etc/passwd"}) {
+		SquashFsBuilder builder;
+		builder.addText("inside.txt", "inside", false);
+		builder.addLink("escape", target);
+		const auto image = m_root / "escape.squashfs";
+		{
+			std::ofstream out(image, std::ios::binary);
+			ASSERT_TRUE(builder.write(out));
+		}
+		std::string error;
+		EXPECT_FALSE(extractSquashFs(image, 0, m_root / "out", error)) << target;
+		EXPECT_NE(error.find("outside"), std::string::npos) << error;
+		std::filesystem::remove_all(m_root / "out");
+	}
+	std::error_code ec;
+	std::filesystem::create_symlink("probe", m_root / "probe", ec);
+	if (ec)
+		GTEST_SKIP() << "Symbolic links unavailable: " << ec.message();
+	SquashFsBuilder builder;
+	builder.addText("sub/file.txt", "file", false);
+	builder.addLink("sub/up", "../sub/file.txt");
+	const auto image = m_root / "inside.squashfs";
+	{
+		std::ofstream out(image, std::ios::binary);
+		ASSERT_TRUE(builder.write(out));
+	}
+	std::string error;
+	EXPECT_TRUE(extractSquashFs(image, 0, m_root / "in", error)) << error;
+}
+
+TEST_F(SquashFsFixture, ATruncatedOrAlteredImageFailsCleanly) {
+	const auto image = m_root / "game.squashfs";
+	ASSERT_TRUE(writeImage(image));
+	const auto content = readFile(image);
+	const auto broken = m_root / "broken.squashfs";
+	std::string error;
+	writeFile(broken, content.substr(0, content.size() / 2));
+	EXPECT_FALSE(extractSquashFs(broken, 0, m_root / "half", error));
+	// Every altered byte of the tables either extracts or fails with a reason, under the destination only.
+	for (size_t at = 96; at < content.size(); at += content.size() / 23 + 1) {
+		auto altered = content;
+		altered[at] = static_cast<char>(~altered[at]);
+		writeFile(broken, altered);
+		error.clear();
+		const auto destination = m_root / "altered" / "out";
+		if (!extractSquashFs(broken, 0, destination, error)) {
+			EXPECT_FALSE(error.empty()) << at;
+		}
+		EXPECT_FALSE(std::filesystem::exists(m_root / "altered" / "outside")) << at;
+		std::filesystem::remove_all(m_root / "altered");
+	}
+}

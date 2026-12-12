@@ -1,10 +1,17 @@
 """Regression detection of the `Bench` action."""
 
+from pathlib import Path
+
+import pytest
+
 from ci.actions.bench import (
     baseline_changes,
     best_of,
+    check_governors,
     compare,
+    cpu_governors,
     exact_results,
+    governor_problem,
     medians,
     proposed_medians,
     proposed_report,
@@ -108,3 +115,31 @@ def test_the_refreshed_baseline_takes_the_round_median_of_the_failures_and_adds_
     rounds = [_report(slang__all=880.0), _report(slang__all=860.0), _report(slang__all=870.0)]
     refreshed = refreshed_baseline(baseline, current, rounds, ["slang/all"])
     assert medians(refreshed) == {"slang/all": 870.0, "scene/create": 100.0, "culling/query": 50.0}
+
+
+def _cpus(tmp_path: Path, *governors: str) -> Path:
+    for index, governor in enumerate(governors):
+        folder = tmp_path / f"cpu{index}" / "cpufreq"
+        folder.mkdir(parents=True)
+        (folder / "scaling_governor").write_text(f"{governor}\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_the_governors_are_read_per_cpu(tmp_path: Path) -> None:
+    assert cpu_governors(_cpus(tmp_path, "performance", "schedutil")) == {"cpu0": "performance", "cpu1": "schedutil"}
+
+
+def test_only_a_governor_other_than_performance_is_a_problem() -> None:
+    assert governor_problem({}) is None
+    assert governor_problem({"cpu0": "performance", "cpu1": "performance"}) is None
+    problem = governor_problem({"cpu0": "schedutil", "cpu1": "performance", "cpu2": "schedutil"})
+    assert problem is not None
+    assert "schedutil (2 CPU)" in problem
+
+
+def test_a_wrong_governor_stops_the_bench_in_ci_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cpus = _cpus(tmp_path, "schedutil")
+    monkeypatch.delenv("GITLAB_CI", raising=False)
+    assert check_governors(cpus)
+    monkeypatch.setenv("GITLAB_CI", "true")
+    assert not check_governors(cpus)

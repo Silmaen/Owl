@@ -54,17 +54,9 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 
 ## Game packaging {#technical-debt-export}
 
-- `PackWriter::addFile` returns nothing and skips an unreadable file with a log line; the Android `readFile` returns an
-  empty buffer on failure; the APK, AAB, Authenticode and keystore writers check the stream before it is flushed,
-  `signExecutable` rewrites the `.exe` in place, `writeTarGz` ignores `gzclose`: an export reports success after a
-  failure. Each step returns its error into the `ExportReport`.
 - The zip writer of the APK and AAB has no zip64, SquashFS writes 32-bit table offsets: a game over 4 GiB or 65 535
   files is written corrupt without an error.
-- An APK or AAB holds the whole game three to four times in memory and deflates every file at level 9, PNG and Ogg
-  included; `readFile` is written four times, the little-endian helpers in four files.
-- `AssetScanner` tests the assets folder as a string prefix (`assets_extra/` passes as inside); the cook cache key
-  ignores the scene format version, only the hand-bumped cooker versions invalidate it.
-- The archive readers (`extractTarGz`, `extractSquashFs`) have no malformed or hostile archive test.
+- An APK or AAB holds the whole game three to four times in memory: the files streamed from the disk to the archive.
 
 ## Audio {#technical-debt-audio}
 
@@ -82,11 +74,6 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 
 - The build image lacks `heaptrack`, `renderdoccmd`, `hyperfine`, `tracy-profiler` and `tracy-capture`: added by the
   maintainer.
-
-## Build {#technical-debt-build}
-
-- Windows copies the Vulkan, Slang and OpenAL DLLs by hand next to `$<TARGET_RUNTIME_DLLS>`: `$<TARGET_RUNTIME_DLLS>`
-  alone.
 
 ## Documentation {#technical-debt-docs}
 

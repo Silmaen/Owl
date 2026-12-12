@@ -8,6 +8,8 @@
 
 #include "ApkSigner.h"
 
+#include "packaging/Bytes.h"
+
 #include <core/Log.h>
 
 #include <openssl/bio.h>
@@ -22,8 +24,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <span>
 #include <string>
 #include <utility>
@@ -44,24 +44,16 @@ constexpr size_t g_chunk = size_t{1} << 20u;
 constexpr std::array<uint8_t, 16> g_blockMagic = {'A', 'P', 'K', ' ', 'S', 'i', 'g', ' ',
 												  'B', 'l', 'o', 'c', 'k', ' ', '4', '2'};
 
-using Bytes = std::vector<uint8_t>;
-
-void putU32(Bytes& ioOut, const uint32_t iValue) {
-	for (uint32_t i = 0; i < 4; ++i) ioOut.push_back(static_cast<uint8_t>(iValue >> (8 * i)));
-}
-
-void putU64(Bytes& ioOut, const uint64_t iValue) {
-	for (uint32_t i = 0; i < 8; ++i) ioOut.push_back(static_cast<uint8_t>(iValue >> (8 * i)));
-}
+using packaging::Bytes;
+using packaging::putU32;
+using packaging::putU64;
+using packaging::readBytes;
+using packaging::readU32;
+using packaging::writeBytes;
 
 void putPrefixed(Bytes& ioOut, const std::span<const uint8_t> iData) {
 	putU32(ioOut, static_cast<uint32_t>(iData.size()));
 	ioOut.insert(ioOut.end(), iData.begin(), iData.end());
-}
-
-auto readU32(const std::span<const uint8_t> iData, const size_t iOffset) -> uint32_t {
-	return static_cast<uint32_t>(iData[iOffset]) | static_cast<uint32_t>(iData[iOffset + 1]) << 8u |
-		   static_cast<uint32_t>(iData[iOffset + 2]) << 16u | static_cast<uint32_t>(iData[iOffset + 3]) << 24u;
 }
 
 auto sha256(const std::span<const uint8_t> iPrefix, const std::span<const uint8_t> iData) -> Bytes {
@@ -162,11 +154,6 @@ auto publicDerOf(EVP_PKEY* iKey) -> Bytes {
 	return der;
 }
 
-auto readFile(const std::filesystem::path& iFile) -> Bytes {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 // A debug keystore as the Android tools make one: RSA 2048, self-signed for 30 years.
 auto createDebugKeystore(const std::filesystem::path& iFile) -> bool {
 	auto* key = EVP_RSA_gen(2048);
@@ -193,15 +180,11 @@ auto createDebugKeystore(const std::filesystem::path& iFile) -> bool {
 	auto* store = ok ? PKCS12_create("android", "androiddebugkey", key, certificate, nullptr, 0, 0, 0, 0, 0) : nullptr;
 	ok = store != nullptr;
 	if (ok) {
-		std::error_code ec;
-		std::filesystem::create_directories(iFile.parent_path(), ec);
 		const int length = i2d_PKCS12(store, nullptr);
 		Bytes der(static_cast<size_t>(std::max(length, 0)));
 		auto* out = der.data();
 		i2d_PKCS12(store, &out);
-		std::ofstream file(iFile, std::ios::binary);
-		file.write(reinterpret_cast<const char*>(der.data()), static_cast<std::streamsize>(der.size()));
-		ok = file.good();
+		ok = length > 0 && writeBytes(iFile, der);
 	}
 	PKCS12_free(store);
 	X509_free(certificate);
@@ -232,7 +215,7 @@ SigningKey::~SigningKey() { EVP_PKEY_free(static_cast<EVP_PKEY*>(mp_key)); }
 
 auto SigningKey::load(const std::filesystem::path& iFile, const std::string& iPassword)
 		-> expected<SigningKey, SigningError> {
-	const auto content = readFile(iFile);
+	const auto content = readBytes(iFile).value_or(Bytes{});
 	const auto* in = content.data();
 	auto* store = content.empty() ? nullptr : d2i_PKCS12(nullptr, &in, static_cast<long>(content.size()));
 	EVP_PKEY* key = nullptr;

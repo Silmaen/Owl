@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `Bench` action fails before measuring when a CI runner's CPU governor is not `performance`, instead of reporting a false threefold regression of the multithreaded benchmarks.
+- The APK, the App Bundle and the Windows zip store the compressed formats as they are (pack, mod, PNG, JPEG, Ogg, MP3...) and deflate the rest at level 6 instead of 9: the game's pack is no longer deflated a second time.
+- The packaging writers of Owl Nest share one set of little-endian helpers and one file reader and writer (`packaging/Bytes.h`).
+- Windows binaries copy the DLLs of their link graph (`$<TARGET_RUNTIME_DLLS>`) instead of Conan's runtime deployer and hand copies; the Slang recipe lists the DLLs Slang loads itself.
 - The frame passes of a scene (shadows, probes, environment, occlusion, world layers, pixel art, depth effects, post-process, outline, overlays) move to the private `scene::render::SceneRenderer`: `Scene.cpp` drops from 5 000 to about 1 500 lines, `Scene.h` from 3 200 to about 2 800, with the same images and scenario results.
 - `Scene::Status` is `Editing`, `Playing` or `Ended`: `Scene::endPlay(PlayOutcome)` ends a session with an outcome the game or the runner interprets (`getPlayOutcome`), the `Victory` and `Death` triggers end it with `victory` and `death` and the scene files are unchanged.
 - The `entt::registry` of a scene is private: `Scene::view<...>()`, `Scene::isValid()` and `Entity` reach the entities from the editor and the games, the engine internals through the private `scene::RegistryAccess`.
@@ -79,6 +83,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The exception of a failed `Task` travels as the value of its future, moved to the main thread: the worker no longer frees it while the failure callback reads it (ThreadSanitizer report of the nightly).
+- An export fails on a file it cannot read or write instead of reporting success: `PackWriter::addFile` returns whether it read the file (`ExportError::FileRead`), the APK and AAB writers return `Read`, and the APK, AAB, zip, keystore and signed `.exe` are written atomically and checked once on the device.
+- `writeTarGz` fails when zlib cannot finish the archive (`gzclose`), and `PackWriter::write` when the pack cannot be flushed.
+- `AssetScanner` places a file in an assets folder by its path components: `assets_extra/` is no longer taken for `assets/`.
+- A cooked scene, HUD or prefab is cooked again when its format version changes: the cook cache key holds the format versions.
+- `extractTarGz` reads an entry as it comes, so a size the archive does not hold fails without allocating it, and skips a malformed PAX record instead of throwing.
+- `extractTarGz` refuses an entry rooted at `/`, which leaves the destination for the root of its drive on Windows.
+- `extractSquashFs` refuses a symbolic link that points outside the destination, a directory listed twice and an image of more than a million entries.
 - The coverage jobs leave the image tests out (`render`): they measure the backends the gate excludes, and the merge request debug job loses 5 to 6 minutes.
 - Every CI image and the `docker_run.sh` image are pinned by digest, checked by `ci/tests/test_image_pins.py`; a new image comes with a commit, so `Reuse` never mixes two images.
 - `Reuse` no longer takes a GitLab compare that timed out or overflowed, which lists no diff, for the same tree.

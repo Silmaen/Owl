@@ -134,8 +134,8 @@ private:
 	State m_state = State::Waiting;
 	/// The order of the start.
 	Priority m_priority = Priority::Normal;
-	/// The future function.
-	std::future<void> m_future;
+	/// The end of the action, with the exception it threw (null when it returned).
+	std::future<std::exception_ptr> m_future;
 	/// What to run.
 	CancellableAction m_action;
 	/// What to do when terminated.

@@ -240,12 +240,6 @@ if (${PROJECT_PREFIX}_CONAN_INSTALL)
         set(${PROJECT_PREFIX}_SHARED_LIB_ROOTS "${_owl_conan_home}/p" CACHE INTERNAL "")
     endif ()
 
-    # Windows has no RPATH: copy every shared library of the dependencies next to the binaries.
-    set(_owl_conan_deploy)
-    if (WIN32)
-        set(_owl_conan_deploy --deployer=runtime_deploy "--deployer-folder=${CMAKE_BINARY_DIR}/bin")
-    endif ()
-
     # Host settings and options go through a generated profile rather than the command line: on
     # Windows `poetry` is a `.cmd` shim, and cmd.exe splits an argument like `&:shared=True` at `&`.
     # The emsdk running this build, not the one the profile was written with (no ABI compatibility between versions).
@@ -315,7 +309,6 @@ if (${PROJECT_PREFIX}_CONAN_INSTALL)
             --build=${${PROJECT_PREFIX}_CONAN_BUILD}
             ${_owl_conan_update}
             ${_owl_conan_lock}
-            ${_owl_conan_deploy}
             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
             RESULT_VARIABLE _owl_conan_install_result)
 

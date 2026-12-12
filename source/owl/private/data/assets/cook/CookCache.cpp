@@ -12,6 +12,8 @@
 
 #include "core/YamlEmitter.h"
 #include "platform/AtomicFile.h"
+#include "scene/PrefabSerializer.h"
+#include "scene/SceneSerializer.h"
 
 #include <xxhash.h>
 
@@ -32,6 +34,12 @@ auto settingsOf(const AssetMeta& iMeta) -> std::string {
 	if (iMeta.importer == Importer::Texture)
 		settings += std::format(":{}:{}:{}", iMeta.texture.nearest, magic_enum::enum_name(iMeta.texture.compression),
 								iMeta.texture.mips);
+	// A cooked document is upgraded to the current formats: a new format version cooks it again.
+	if (iMeta.importer == Importer::Document)
+		settings +=
+				std::format(":{}:{}:{}", scene::SceneSerializer::format(scene::DocumentKind::Scene).currentVersion(),
+							scene::SceneSerializer::format(scene::DocumentKind::Hud).currentVersion(),
+							scene::PrefabSerializer::format().currentVersion());
 	if (iMeta.importer == Importer::Mesh && iMeta.mesh.lods > 0)
 		settings += std::format(":{}:{}:{}", iMeta.mesh.lods, iMeta.mesh.lodReduction, iMeta.mesh.lodScreenSize);
 	return settings;

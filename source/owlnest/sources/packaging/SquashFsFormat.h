@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "Bytes.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -72,17 +74,6 @@ inline void appendLe(std::vector<uint8_t>& ioBuffer, const uint64_t iValue, cons
 	for (size_t i = 0; i < iBytes; ++i) ioBuffer.push_back(static_cast<uint8_t>((iValue >> (8U * i)) & 0xFFU));
 }
 
-/**
- * @brief
- *  Read a little-endian integer.
- * @param[in] iData The first byte of the integer.
- * @param[in] iBytes Its width in bytes.
- * @return The value.
- */
-[[nodiscard]] inline auto readLe(const uint8_t* iData, const size_t iBytes) -> uint64_t {
-	uint64_t value = 0;
-	for (size_t i = 0; i < iBytes; ++i) value |= static_cast<uint64_t>(iData[i]) << (8U * i);
-	return value;
-}
+using packaging::readLe;
 
 }// namespace owl::nest::packaging::squashfs

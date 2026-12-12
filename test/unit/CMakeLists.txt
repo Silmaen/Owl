@@ -259,13 +259,9 @@ foreach (child ${children})
                     endif ()
                 endforeach ()
             endif ()
-            if (${PROJECT_PREFIX}_BUILD_SHARED AND WIN32)
-                # Copy every runtime DLL the test binary's full link graph pulls in next to the executable: a test
-                # may surface transitive DLLs the engine's own post-build copy did not see (gtest is static).
-                add_custom_command(TARGET ${PROJECT_PREFIX_LOWER}_${child}_unit_test POST_BUILD
-                        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_RUNTIME_DLLS:${PROJECT_PREFIX_LOWER}_${child}_unit_test>" "${CMAKE_BINARY_DIR}/bin"
-                        COMMAND_EXPAND_LISTS
-                )
+            if (WIN32)
+                # A test may link DLLs no program of the tree links.
+                target_import_so_files(${PROJECT_PREFIX_LOWER}_${child}_unit_test)
             endif ()
 
             add_dependencies(All_Tests ${PROJECT_PREFIX_LOWER}_${child}_unit_test)

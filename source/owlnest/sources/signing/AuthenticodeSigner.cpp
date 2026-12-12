@@ -8,6 +8,8 @@
 
 #include "AuthenticodeSigner.h"
 
+#include "packaging/Bytes.h"
+
 #include <core/Log.h>
 
 #include <openssl/evp.h>
@@ -18,9 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <fstream>
 #include <initializer_list>
-#include <iterator>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -33,7 +33,12 @@ namespace owl::nest::signing {
 
 namespace {
 
-using Bytes = std::vector<uint8_t>;
+using packaging::Bytes;
+using packaging::readBytes;
+using packaging::readU16;
+using packaging::readU32;
+using packaging::setU32;
+using packaging::writeBytes;
 
 constexpr std::array<uint8_t, 9> g_oidSha256{0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01};
 constexpr std::array<uint8_t, 9> g_oidRsa{0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01};
@@ -48,18 +53,6 @@ constexpr uint16_t g_certificateRevision = 0x0200;
 constexpr uint16_t g_certificatePkcs = 0x0002;
 constexpr size_t g_certificateDirectory = 4;
 constexpr size_t g_alignment = 8;
-
-auto getU16(const std::span<const uint8_t> iData, const size_t iOffset) -> uint32_t {
-	return static_cast<uint32_t>(iData[iOffset]) | static_cast<uint32_t>(iData[iOffset + 1]) << 8u;
-}
-
-auto getU32(const std::span<const uint8_t> iData, const size_t iOffset) -> uint32_t {
-	return getU16(iData, iOffset) | getU16(iData, iOffset + 2) << 16u;
-}
-
-void setU32(Bytes& ioData, const size_t iOffset, const uint32_t iValue) {
-	for (uint32_t i = 0; i < 4; ++i) ioData[iOffset + i] = static_cast<uint8_t>(iValue >> (8 * i));
-}
 
 void append(Bytes& ioOut, const std::span<const uint8_t> iData) {
 	ioOut.insert(ioOut.end(), iData.begin(), iData.end());
@@ -112,15 +105,15 @@ auto parsePe(const std::span<const uint8_t> iImage) -> std::optional<PeLayout> {
 	constexpr size_t dosHeader = 64;
 	if (iImage.size() < dosHeader || iImage[0] != 'M' || iImage[1] != 'Z')
 		return std::nullopt;
-	const size_t coff = static_cast<size_t>(getU32(iImage, 0x3C)) + 4;
-	if (coff + 20 > iImage.size() || getU32(iImage, coff - 4) != 0x00004550)
+	const size_t coff = static_cast<size_t>(readU32(iImage, 0x3C)) + 4;
+	if (coff + 20 > iImage.size() || readU32(iImage, coff - 4) != 0x00004550)
 		return std::nullopt;
-	const size_t sectionCount = getU16(iImage, coff + 2);
-	const size_t optionalSize = getU16(iImage, coff + 16);
+	const size_t sectionCount = readU16(iImage, coff + 2);
+	const size_t optionalSize = readU16(iImage, coff + 16);
 	const size_t optional = coff + 20;
 	if (optional + optionalSize > iImage.size() || optionalSize < 96)
 		return std::nullopt;
-	const auto magic = getU16(iImage, optional);
+	const auto magic = readU16(iImage, optional);
 	if (magic != 0x10b && magic != 0x20b)
 		return std::nullopt;
 	const size_t directories = optional + (magic == 0x20b ? 112 : 96);
@@ -128,17 +121,17 @@ auto parsePe(const std::span<const uint8_t> iImage) -> std::optional<PeLayout> {
 		return std::nullopt;
 	PeLayout layout;
 	layout.checksum = optional + 64;
-	layout.headersSize = getU32(iImage, optional + 60);
+	layout.headersSize = readU32(iImage, optional + 60);
 	layout.certificateEntry = directories + g_certificateDirectory * 8;
-	layout.certificateOffset = getU32(iImage, layout.certificateEntry);
-	layout.certificateSize = getU32(iImage, layout.certificateEntry + 4);
+	layout.certificateOffset = readU32(iImage, layout.certificateEntry);
+	layout.certificateSize = readU32(iImage, layout.certificateEntry + 4);
 	const size_t table = optional + optionalSize;
 	if (table + sectionCount * 40 > iImage.size() || layout.headersSize > iImage.size())
 		return std::nullopt;
 	for (size_t i = 0; i < sectionCount; ++i) {
 		const size_t entry = table + i * 40;
-		const size_t size = getU32(iImage, entry + 16);
-		const size_t pointer = getU32(iImage, entry + 20);
+		const size_t size = readU32(iImage, entry + 16);
+		const size_t pointer = readU32(iImage, entry + 20);
 		if (size == 0)
 			continue;
 		if (pointer + size > iImage.size())
@@ -185,7 +178,7 @@ auto checksumOf(const std::span<const uint8_t> iImage, const size_t iChecksumOff
 	for (size_t i = 0; i < iImage.size(); i += 2) {
 		if (i == iChecksumOffset || i == iChecksumOffset + 2)
 			continue;
-		const uint64_t word = i + 1 < iImage.size() ? getU16(iImage, i) : iImage[i];
+		const uint64_t word = i + 1 < iImage.size() ? readU16(iImage, i) : iImage[i];
 		sum += word;
 		sum = (sum & 0xffffffffu) + (sum >> 32u);
 	}
@@ -258,11 +251,6 @@ auto makeSignedData(const Bytes& iDigest, const android::SigningKey& iKey) -> By
 	return der(0x30, concat({oid(g_oidSignedData), der(0xA0, signedData)}));
 }
 
-auto readFile(const std::filesystem::path& iFile) -> Bytes {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 }// namespace
 
 auto getErrorMessage(const AuthenticodeError iError) -> std::string_view {
@@ -288,7 +276,10 @@ auto getAuthenticodeDigest(const std::span<const uint8_t> iImage) -> std::vector
 
 auto signExecutable(const std::filesystem::path& iExecutable, const android::SigningKey& iKey)
 		-> expected<void, AuthenticodeError> {
-	auto image = readFile(iExecutable);
+	auto read = readBytes(iExecutable);
+	if (!read)
+		return unexpected{AuthenticodeError::File};
+	auto image = std::move(*read);
 	const auto layout = parsePe(image);
 	if (!layout) {
 		OWL_CORE_WARN("Authenticode: '{}' is not a Windows executable.", iExecutable.string())
@@ -321,9 +312,7 @@ auto signExecutable(const std::filesystem::path& iExecutable, const android::Sig
 	setU32(image, layout->checksum, 0);
 	setU32(image, layout->checksum, checksumOf(image, layout->checksum));
 
-	std::ofstream out(iExecutable, std::ios::binary | std::ios::trunc);
-	out.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
-	if (!out.good()) {
+	if (!writeBytes(iExecutable, image)) {
 		OWL_CORE_WARN("Authenticode: Cannot write '{}'.", iExecutable.string())
 		return unexpected{AuthenticodeError::File};
 	}

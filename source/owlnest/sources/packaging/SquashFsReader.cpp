@@ -19,8 +19,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace owl::nest::packaging {
@@ -30,6 +32,8 @@ namespace {
 using namespace squashfs;
 
 constexpr int g_maxDepth = 64;
+// Most entries an image may hold.
+constexpr size_t g_maxEntries = 1U << 20U;
 // Largest symbolic link target and file name an image may hold.
 constexpr size_t g_maxName = 4096;
 
@@ -210,6 +214,7 @@ public:
 		  m_dirs{ioImage, ioImage.getSuperblock().dirTable} {}
 
 	auto run(const std::filesystem::path& iDestination) -> bool {
+		m_root = std::filesystem::absolute(iDestination).lexically_normal();
 		Inode root;
 		if (!readInodeAt(m_image.getSuperblock().rootRef, root))
 			return false;
@@ -319,6 +324,8 @@ private:
 		std::filesystem::create_directories(iPath, ec);
 		if (ec || iDepth > g_maxDepth || iDirectory.dirSize < 3)
 			return m_image.fail("cannot create '" + iPath.string() + "'");
+		if (iDirectory.dirSize > 3 && !m_listed.emplace(iDirectory.dirBlock, iDirectory.dirOffset).second)
+			return m_image.fail("a directory is listed twice");
 		std::vector<uint8_t> listing(iDirectory.dirSize - 3U);
 		if (!m_dirs.seek(iDirectory.dirBlock, iDirectory.dirOffset) || !m_dirs.read(listing.data(), listing.size()))
 			return false;
@@ -336,6 +343,8 @@ private:
 					return m_image.fail("a directory listing is truncated");
 				const std::string name(reinterpret_cast<const char*>(listing.data() + position + 8), nameSize);
 				position += 8 + nameSize;
+				if (++m_entries > g_maxEntries)
+					return m_image.fail("the image holds too many entries");
 				if (!isSafeName(name))
 					return m_image.fail("an entry has an unsafe name");
 				Inode child;
@@ -357,7 +366,10 @@ private:
 				return extractFile(iChild, iPath);
 			case InodeType::Symlink:
 				{
+					if (!isInside(iPath.parent_path() / iChild.target))
+						return m_image.fail("a symbolic link points outside the image");
 					std::error_code ec;
+					std::filesystem::remove(iPath, ec);
 					std::filesystem::create_symlink(iChild.target, iPath, ec);
 					return !ec || m_image.fail("cannot create the link '" + iPath.string() + "'");
 				}
@@ -365,8 +377,20 @@ private:
 		return false;
 	}
 
+	// A path that stays under the destination once its `..` are resolved.
+	[[nodiscard]] auto isInside(const std::filesystem::path& iPath) const -> bool {
+		const auto relative = std::filesystem::absolute(iPath).lexically_normal().lexically_relative(m_root);
+		return !relative.empty() && *relative.begin() != "..";
+	}
+
 	// The image read.
 	Image& m_image;
+	// The destination folder, absolute.
+	std::filesystem::path m_root;
+	// The non-empty directory listings already extracted (block, offset): an image with a cycle is refused.
+	std::set<std::pair<uint32_t, uint32_t>> m_listed;
+	// Entries extracted so far.
+	size_t m_entries{0};
 	// The inode table.
 	MetaCursor m_inodes;
 	// The directory table.

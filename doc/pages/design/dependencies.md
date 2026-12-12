@@ -140,7 +140,9 @@ Every dependency is built by the Windows agent's own MSYS2 compiler.
 - `libmp3lame` local recipe: MinGW Clang builds with autotools (ConanCenter takes every Windows Clang for clang-cl).
 - ImGuizmo and plutovg are shared, and the imgui backends and `imgui_stdlib` compiled into the engine drop their API
   macro: a shared imgui declares them `dllimport`.
-- Shared libraries: Windows has no RPATH, so `conan install` runs the `runtime_deploy` deployer into `<build>/bin`.
+- Shared libraries: Windows has no RPATH, so each binary copies `$<TARGET_RUNTIME_DLLS>` next to it (a DLL not named after its
+  library, as glfw's and plutovg's, gets its own `SHARED` import target); the `slang` recipe
+  lists in `slang_RUNTIME_FILES` (a CMake build module) the DLLs and standard modules Slang loads at run time.
 - Lockfile: `conan.lock` is resolved with the Linux profiles; on Windows `--lockfile-partial` lets the Windows-only
   requirements resolve. Extend the lockfile from a Windows agent before dropping `--lockfile-partial`.
 

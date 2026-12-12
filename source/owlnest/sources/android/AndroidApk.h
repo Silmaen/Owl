@@ -33,6 +33,8 @@ enum struct ApkError : uint8_t {
 	Signing,
 	/// The APK file could not be written.
 	Write,
+	/// A file of the game or of the runner could not be read.
+	Read,
 };
 
 /**

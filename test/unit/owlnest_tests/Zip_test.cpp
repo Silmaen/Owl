@@ -72,7 +72,9 @@ auto readZip(const packaging::Bytes& iZip) -> std::map<std::string, std::string>
 		const uint32_t local = u32(iZip, at + 42);
 		const std::string name{reinterpret_cast<const char*>(&iZip[at + 46]), nameLength};
 		const size_t data = local + 30 + u16(iZip, local + 26) + u16(iZip, local + 28);
-		entries[name] = inflateRaw(&iZip[data], packed, size);
+		const bool stored = u16(iZip, at + 10) == 0;
+		entries[name] = stored ? std::string{reinterpret_cast<const char*>(&iZip[data]), size}
+							   : inflateRaw(&iZip[data], packed, size);
 		at += 46 + nameLength + u16(iZip, at + 30) + u16(iZip, at + 32);
 	}
 	return entries;
@@ -125,4 +127,19 @@ TEST_F(ZipFixture, AWindowsExportIsZippedBesideTheGame) {
 	EXPECT_EQ(result.files.front(), m_root / "My Game.zip");
 	EXPECT_TRUE(result.warnings.empty());
 	EXPECT_EQ(readZip(readBytes(m_root / "My Game.zip")).size(), 3u);
+}
+
+TEST_F(ZipFixture, CompressedFormatsAreStored) {
+	EXPECT_TRUE(packaging::isCompressedFormat("My Game.owlpack"));
+	EXPECT_TRUE(packaging::isCompressedFormat("textures/Hero.PNG"));
+	EXPECT_TRUE(packaging::isCompressedFormat("music/theme.ogg"));
+	EXPECT_FALSE(packaging::isCompressedFormat("runner.yml"));
+	EXPECT_FALSE(packaging::isCompressedFormat("libOwlEngine.so"));
+	const auto archive = m_root / "game.zip";
+	ASSERT_TRUE(packaging::writeZip(m_game, archive));
+	const auto zip = readBytes(archive);
+	// The local header of the pack, the first entry by name, says stored (method 0), its size unchanged.
+	ASSERT_GT(zip.size(), 30u);
+	EXPECT_EQ(u16(zip, 8), 0u);
+	EXPECT_EQ(u32(zip, 18), 8u);
 }

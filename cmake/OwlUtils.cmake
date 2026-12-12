@@ -1,5 +1,25 @@
+# The shared libraries a program or a shared library needs, copied next to it: importSharedLibs.py on Linux, the DLLs
+# of its link graph ($<TARGET_RUNTIME_DLLS>) on Windows.
 function(target_import_so_files TARGET)
-    if (${PROJECT_PREFIX}_PLATFORM_LINUX)
+    if (${PROJECT_PREFIX}_PLATFORM_WINDOWS)
+        get_target_property(TARGET_TYPE ${TARGET} TYPE)
+        if (${TARGET_TYPE} STREQUAL "EXECUTABLE" OR ${TARGET_TYPE} STREQUAL "SHARED_LIBRARY")
+            add_custom_command(TARGET ${TARGET} POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different -t "$<TARGET_FILE_DIR:${TARGET}>"
+                    "$<TARGET_RUNTIME_DLLS:${TARGET}>"
+                    COMMAND_EXPAND_LISTS
+                    COMMENT "Copy the DLLs of ${TARGET}"
+            )
+            if (${TARGET_TYPE} STREQUAL "EXECUTABLE" AND CMAKE_OBJDUMP)
+                add_custom_command(TARGET ${TARGET} POST_BUILD
+                        COMMAND ${CMAKE_COMMAND} "-DOWL_CHECK_FILE=$<TARGET_FILE:${TARGET}>"
+                        "-DOWL_CHECK_DIR=$<TARGET_FILE_DIR:${TARGET}>" "-DOWL_CHECK_OBJDUMP=${CMAKE_OBJDUMP}"
+                        -P "${PROJECT_SOURCE_DIR}/cmake/CheckRuntimeDlls.cmake"
+                        COMMENT "Check the DLLs of ${TARGET}"
+                )
+            endif ()
+        endif ()
+    elseif (${PROJECT_PREFIX}_PLATFORM_LINUX)
         get_target_property(TARGET_TYPE ${TARGET} TYPE)
         if (${TARGET_TYPE} STREQUAL "EXECUTABLE" OR ${TARGET_TYPE} STREQUAL "SHARED_LIBRARY")
             message(STATUS "Target: ${TARGET} of type ${TARGET_TYPE}: copy additional shared libs.")
@@ -124,6 +144,84 @@ function(owl_conan_imgui_bindings)
     target_compile_definitions(${BindingsTarget} PUBLIC IMGUI_IMPL_API=)
 endfunction()
 
+# A shared Conan package on Windows whose DLL does not carry the name of its library (glfw3.dll for glfw3dll,
+# libplutovg-1.dll for plutovg): CMakeDeps imports that library UNKNOWN, which $<TARGET_RUNTIME_DLLS> skips. Its single
+# unnamed DLL is imported SHARED and linked to the package target; an ambiguous package stops the configuration.
+function(owl_conan_unnamed_dll Package ModuleTarget)
+    string(TOUPPER "${${PROJECT_PREFIX}_CONAN_BUILD_TYPE}" BuildType)
+    if (NOT ${PROJECT_PREFIX}_PLATFORM_WINDOWS)
+        return()
+    endif ()
+    # The data variables carry the Conan package name (glfw, libsndfile), not the CMake file name (glfw3, SndFile).
+    file(GLOB DataFiles "${${Package}_DIR}/${Package}-*-data.cmake")
+    set(Prefix)
+    foreach (DataFile IN LISTS DataFiles)
+        file(STRINGS "${DataFile}" TypeLine REGEX "^set\\([A-Za-z0-9_.+-]+_LIBRARY_TYPE_${BuildType} ")
+        if (TypeLine MATCHES "^set\\(([A-Za-z0-9_.+-]+)_LIBRARY_TYPE_${BuildType} ")
+            set(Prefix ${CMAKE_MATCH_1})
+        endif ()
+    endforeach ()
+    if (NOT Prefix)
+        return()
+    endif ()
+    # A dependency found through this package (plutovg through lunasvg) has no owl_target_link_libraries call of its own.
+    foreach (Dependency IN LISTS ${Prefix}_FIND_DEPENDENCY_NAMES)
+        owl_conan_unnamed_dll(${Dependency} ${ModuleTarget})
+    endforeach ()
+    if (NOT "${${Prefix}_LIBRARY_TYPE_${BuildType}}" STREQUAL "SHARED")
+        return()
+    endif ()
+    get_target_property(Aliased ${ModuleTarget} ALIASED_TARGET)
+    if (Aliased)
+        set(ModuleTarget ${Aliased})
+    endif ()
+    set(DllTarget owl_dll::${Package})
+    if (TARGET ${DllTarget})
+        target_link_libraries(${ModuleTarget} INTERFACE ${DllTarget})
+        return()
+    endif ()
+    set(Dlls)
+    foreach (BinDir IN LISTS ${Prefix}_BIN_DIRS_${BuildType})
+        file(GLOB Found "${BinDir}/*.dll")
+        list(APPEND Dlls ${Found})
+    endforeach ()
+    set(Unnamed)
+    foreach (Lib IN LISTS ${Prefix}_LIBS_${BuildType})
+        set(Named)
+        foreach (Dll IN LISTS Dlls)
+            get_filename_component(DllName "${Dll}" NAME)
+            if (DllName STREQUAL "${Lib}.dll" OR DllName STREQUAL "lib${Lib}.dll")
+                set(Named "${Dll}")
+            endif ()
+        endforeach ()
+        if (Named)
+            list(REMOVE_ITEM Dlls "${Named}")
+        else ()
+            list(APPEND Unnamed ${Lib})
+        endif ()
+    endforeach ()
+    if (NOT Unnamed)
+        return()
+    endif ()
+    list(LENGTH Unnamed UnnamedCount)
+    list(LENGTH Dlls DllCount)
+    if (NOT UnnamedCount EQUAL 1 OR NOT DllCount EQUAL 1)
+        message(FATAL_ERROR "${Package}: the DLLs '${Dlls}' do not match the libraries '${Unnamed}' by name; "
+                "describe them in the recipe so that $<TARGET_RUNTIME_DLLS> copies them.")
+    endif ()
+    find_library(_owl_implib_${Package} NAMES ${Unnamed} PATHS ${${Prefix}_LIB_DIRS_${BuildType}}
+            NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+    if (NOT _owl_implib_${Package})
+        message(FATAL_ERROR "${Package}: no import library '${Unnamed}' in '${${Prefix}_LIB_DIRS_${BuildType}}'.")
+    endif ()
+    add_library(${DllTarget} SHARED IMPORTED GLOBAL)
+    set_target_properties(${DllTarget} PROPERTIES
+            IMPORTED_LOCATION "${Dlls}"
+            IMPORTED_IMPLIB "${_owl_implib_${Package}}")
+    target_link_libraries(${ModuleTarget} INTERFACE ${DllTarget})
+    message(STATUS "${Package}: ${Dlls} imported as the DLL of ${Unnamed}.")
+endfunction()
+
 function(owl_target_link_libraries Target LinkType Module)
     set(FindPackageArgs "")
     set(ModuleTarget "${Module}::${Module}")
@@ -174,6 +272,7 @@ function(owl_target_link_libraries Target LinkType Module)
                     "${IncludeDir}/${${PROJECT_PREFIX}_CONAN_INCLUDE_SUBDIR_${Module}}")
         endforeach ()
     endif ()
+    owl_conan_unnamed_dll(${Package} ${ModuleTarget})
     if (Module STREQUAL "imgui")
         owl_conan_imgui_bindings()
         # Build tree only: the bindings are compiled into the engine, the installed package does not export them.

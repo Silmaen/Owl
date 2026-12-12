@@ -223,8 +223,9 @@ TEST_F(FontUnicode, gameReadsTheAtlasBakedInItsPack) {
 	EXPECT_EQ(Font::getPackedAtlasPath(atlas), std::filesystem::path("cache") / "font" / atlas.filename());
 	const auto pack = m_dir / "game.owlpack";
 	data::assets::pack::PackWriter writer;
-	writer.addFile(m_font, "fonts/OwlUnicodeTest.ttf", data::assets::pack::AssetType::Font);
-	writer.addFile(atlas, Font::getPackedAtlasPath(atlas).generic_string(), data::assets::pack::AssetType::Other);
+	ASSERT_TRUE(writer.addFile(m_font, "fonts/OwlUnicodeTest.ttf", data::assets::pack::AssetType::Font));
+	ASSERT_TRUE(writer.addFile(atlas, Font::getPackedAtlasPath(atlas).generic_string(),
+							   data::assets::pack::AssetType::Other));
 	ASSERT_TRUE(writer.write(pack));
 	clearCache();
 	ASSERT_TRUE(m_app->openPack(pack));
@@ -240,7 +241,7 @@ TEST_F(FontUnicode, gameReadsTheAtlasBakedInItsPack) {
 TEST_F(FontUnicode, gameWithoutBakedAtlasWritesNoCache) {
 	const auto pack = m_dir / "game.owlpack";
 	data::assets::pack::PackWriter writer;
-	writer.addFile(m_font, "fonts/OwlUnicodeTest.ttf", data::assets::pack::AssetType::Font);
+	ASSERT_TRUE(writer.addFile(m_font, "fonts/OwlUnicodeTest.ttf", data::assets::pack::AssetType::Font));
 	ASSERT_TRUE(writer.write(pack));
 	ASSERT_TRUE(m_app->openPack(pack));
 	{

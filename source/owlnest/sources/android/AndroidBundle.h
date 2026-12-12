@@ -33,6 +33,8 @@ enum struct BundleError : uint8_t {
 	Signing,
 	/// The bundle file could not be written.
 	Write,
+	/// A file of the game or of the runner could not be read.
+	Read,
 };
 
 /**

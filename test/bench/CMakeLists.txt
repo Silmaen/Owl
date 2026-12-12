@@ -17,3 +17,6 @@ endif ()
 # MCP round trips through the editor's server, on a headless session.
 target_link_libraries(${OWL_BENCH} PRIVATE ${CMAKE_PROJECT_NAME}NestMcp)
 target_compile_definitions(${OWL_BENCH} PRIVATE OWL_BENCH_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if (WIN32)
+    target_import_so_files(${OWL_BENCH})
+endif ()

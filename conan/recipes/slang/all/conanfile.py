@@ -1,5 +1,6 @@
 import os
 import shutil
+import textwrap
 
 from conan import ConanFile
 from conan.errors import ConanInvalidConfiguration
@@ -23,6 +24,8 @@ class SlangConan(ConanFile):
     topics = ("shader", "spirv", "vulkan", "pre-built")
     package_type = "shared-library"
     settings = "os", "arch", "compiler", "build_type"
+    # slang.dll loads these with LoadLibrary: outside the link graph, so outside $<TARGET_RUNTIME_DLLS>.
+    _runtime_loaded = ("slang-compiler", "slang-glslang", "slang-glsl-module")
 
     def layout(self):
         self.folders.source = "src"
@@ -59,8 +62,31 @@ class SlangConan(ConanFile):
         modules_from = "bin" if self.settings.os == "Windows" else "lib"
         copy(self, "*", os.path.join(self.build_folder, modules_from, modules),
              os.path.join(self.package_folder, "lib", modules))
+        if self.settings.os == "Windows":
+            self._write_runtime_module(modules)
+
+    @property
+    def _runtime_module(self):
+        return os.path.join("lib", "cmake", "slang-runtime.cmake")
+
+    def _write_runtime_module(self, modules):
+        dlls = "\n".join(f'        "${{_slang_root}}/bin/{name}.dll"' for name in self._runtime_loaded)
+        content = textwrap.dedent("""\
+            # What Slang loads at run time from the folder of slang.dll: its other DLLs and its standard modules.
+            get_filename_component(_slang_root "${{CMAKE_CURRENT_LIST_DIR}}/../.." ABSOLUTE)
+            set(slang_RUNTIME_FILES
+            {dlls}
+                    "${{_slang_root}}/lib/{modules}")
+            unset(_slang_root)
+            """).format(dlls=dlls, modules=modules)
+        path = os.path.join(self.package_folder, self._runtime_module)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(content)
 
     def package_info(self):
         self.cpp_info.set_property("cmake_file_name", "slang")
         self.cpp_info.set_property("cmake_target_name", "slang::slang")
         self.cpp_info.libs = ["slang"]
+        if self.settings.os == "Windows":
+            self.cpp_info.set_property("cmake_build_modules", [self._runtime_module])

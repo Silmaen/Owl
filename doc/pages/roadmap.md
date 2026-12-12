@@ -68,7 +68,7 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   state size ([Debt](design/technical-debt.md#technical-debt-simulation))
 - ![Done][done] Debt: network messages checked against the session state, declared remote calls, ENet and
   WebSocket defaults ([Changelog](changelog.md))
-- ![Planned][planned] Debt: export errors reported, zip64 and 64-bit SquashFS, streamed Android packaging, hostile
+- ![In Progress][progress] Debt: export errors reported, zip64 and 64-bit SquashFS, streamed Android packaging, hostile
   archive tests ([Debt](design/technical-debt.md#technical-debt-export))
 - ![Planned][planned] Debt: pooled OpenAL sources and streamed sounds
   ([Debt](design/technical-debt.md#technical-debt-audio))
@@ -78,8 +78,7 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   ([Debt](design/technical-debt.md#technical-debt-tools))
 - ![Done][done] Debt: backend and editor coverage published, gates that fail on a tool error, faster merge
   requests, pinned image, nightly triage, CI seen from GitHub ([Changelog](changelog.md))
-- ![Planned][planned] Debt: Windows runtime DLLs through `$<TARGET_RUNTIME_DLLS>` alone
-  ([Debt](design/technical-debt.md#technical-debt-build))
+- ![Done][done] Debt: Windows runtime DLLs through `$<TARGET_RUNTIME_DLLS>` alone ([Changelog](changelog.md))
 - ![Planned][planned] Debt: the prose of the help pages checked against Owl Nest
   ([Debt](design/technical-debt.md#technical-debt-docs))
 - ![Done][done] Sample games out of the Owl Nest package, published on the site and browsed from Owl Nest

@@ -13,22 +13,23 @@
 
 namespace owl::data::assets::pack {
 
-void PackWriter::addFile(const std::filesystem::path& iSourceFile, const std::string& iPackPath,
-						 const AssetType iType) {
+auto PackWriter::addFile(const std::filesystem::path& iSourceFile, const std::string& iPackPath, const AssetType iType)
+		-> bool {
 	std::ifstream file(iSourceFile, std::ios::binary | std::ios::ate);
 	if (!file.is_open()) {
-		OWL_CORE_WARN("Pack: Cannot open '{}', file skipped.", iSourceFile.string())
-		return;
+		OWL_CORE_WARN("Pack: Cannot open '{}'.", iSourceFile.string())
+		return false;
 	}
 	const auto size = static_cast<size_t>(file.tellg());
 	file.seekg(0);
 	std::vector<uint8_t> data(size);
 	file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(size));
 	if (!file.good() && !file.eof()) {
-		OWL_CORE_WARN("Pack: Cannot read '{}', file skipped.", iSourceFile.string())
-		return;
+		OWL_CORE_WARN("Pack: Cannot read '{}'.", iSourceFile.string())
+		return false;
 	}
 	m_entries.push_back({iPackPath, std::move(data), iType});
+	return true;
 }
 
 void PackWriter::addData(const std::vector<uint8_t>& iData, const std::string& iPackPath, const AssetType iType) {
@@ -120,8 +121,12 @@ auto PackWriter::write(const std::filesystem::path& iOutputFile, const PackFlags
 	// Rewrite header with final values.
 	file.seekp(0);
 	file.write(reinterpret_cast<const char*>(&header), sizeof(PackHeader));
-
-	return file.good();
+	file.close();
+	if (file.fail()) {
+		OWL_CORE_ERROR("Pack: Cannot finish writing '{}'.", iOutputFile.string())
+		return false;
+	}
+	return true;
 }
 
 }// namespace owl::data::assets::pack

@@ -14,6 +14,10 @@ produces the file to commit.
 The calibration mode (`--calibrate=true --rounds=<n>`) runs `owl_bench` several times and never compares: it proposes
 a baseline (the median of the round medians, `output/bench/<preset>.proposed-baseline.json`) and the thresholds of the
 benchmarks whose spread between rounds exceeds their current one (`<preset>.proposed-thresholds.json`).
+
+Both modes first read the CPU frequency governors: a governor other than `performance` lets the cores of a thread
+pool idle at their lowest frequency, which slows the multithreaded benchmarks about threefold. In a GitLab CI job the
+action then fails at once; elsewhere it warns and measures.
 """
 
 from __future__ import annotations
@@ -22,12 +26,18 @@ import json
 import math
 import shutil
 import statistics
+from collections import Counter
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from pathlib import Path
 
 from ci import log, root
 from ci.actions.base.action import BaseAction, PresetConfig
+from ci.utils.gitlab import in_gitlab_ci
 from ci.utils.run import run_command
+
+CPU_SYSFS = Path("/sys/devices/system/cpu")
+EXPECTED_GOVERNOR = "performance"
 
 DEFAULT_THRESHOLD = 0.15
 DEFAULT_ROUNDS = 5
@@ -223,6 +233,53 @@ def proposed_thresholds(
     }
 
 
+def cpu_governors(cpu_dir: Path = CPU_SYSFS) -> dict[str, str]:
+    """Read the frequency governor of each CPU.
+
+    :param cpu_dir: The `cpu` folder of sysfs.
+    :return: The governor of each CPU by name (`cpu0`…), empty without cpufreq.
+    """
+    governors: dict[str, str] = {}
+    for file in sorted(cpu_dir.glob("cpu[0-9]*/cpufreq/scaling_governor")):
+        try:
+            governors[file.parent.parent.name] = file.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+    return governors
+
+
+def governor_problem(governors: dict[str, str]) -> str | None:
+    """Describe the CPUs whose governor makes the timings incomparable.
+
+    :param governors: The governor of each CPU, from `cpu_governors`.
+    :return: A message naming the CPUs and the fix, or None when every governor is `performance`.
+    """
+    wrong = Counter(governor for governor in governors.values() if governor != EXPECTED_GOVERNOR)
+    if not wrong:
+        return None
+    found = ", ".join(f"{governor} ({count} CPU)" for governor, count in sorted(wrong.items()))
+    return (
+        f"Bench: CPU frequency governor {found} instead of {EXPECTED_GOVERNOR}: the multithreaded timings are not "
+        f"comparable to the baseline. On the host: boot with cpufreq.default_governor={EXPECTED_GOVERNOR}."
+    )
+
+
+def check_governors(cpu_dir: Path = CPU_SYSFS) -> bool:
+    """Log the governor problem, if any.
+
+    :param cpu_dir: The `cpu` folder of sysfs.
+    :return: False when the action must stop: a governor problem inside a GitLab CI job.
+    """
+    problem = governor_problem(cpu_governors(cpu_dir))
+    if problem is None:
+        return True
+    if in_gitlab_ci():
+        log.error(problem)
+        return False
+    log.warning(problem)
+    return True
+
+
 class Bench(BaseAction):
     """Run `owl_bench` for a preset and compare it to the baseline, or calibrate the baseline and thresholds.
 
@@ -289,6 +346,8 @@ class Bench(BaseAction):
         binary = (preset.get_build_dir() / "bin" / "owl_bench").resolve()
         if not binary.is_file():
             log.error(f"Bench: {binary} not found; build the preset with OWL_BENCHMARK=ON first.")
+            return 1
+        if not check_governors():
             return 1
         out_dir = root / "output" / "bench"
         out_dir.mkdir(parents=True, exist_ok=True)

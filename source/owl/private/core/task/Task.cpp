@@ -56,9 +56,7 @@ Task::~Task() {
 void Task::poll() {
 	if (m_state != State::Running || m_future.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
 		return;
-	try {
-		m_future.get();
-	} catch (...) { m_error = std::current_exception(); }
+	m_error = m_future.get();
 	if (m_error) {
 		m_state = State::Failed;
 		if (m_failure)

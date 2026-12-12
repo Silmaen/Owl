@@ -280,37 +280,9 @@ endif ()
 # additional windows libs
 if (${PROJECT_PREFIX}_PLATFORM_WINDOWS)
     target_link_libraries(${ENGINE_NAME} PUBLIC Mf Mfplat Mfreadwrite)
-
-    if (${PROJECT_PREFIX}_BUILD_SHARED)
-        add_custom_command(TARGET ${ENGINE_NAME} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_RUNTIME_DLLS:${ENGINE_NAME}>" "$<TARGET_FILE_DIR:${ENGINE_NAME}>"
-                COMMAND_EXPAND_LISTS
-                COMMENT "Copy the shared dll"
-        )
-    else ()
-        if (${PROJECT_PREFIX}_MODULE_RENDER)
-            set(vulkan_libs
-                    vulkan-1
-            )
-            foreach (l_lib ${vulkan_libs})
-                add_custom_command(TARGET ${ENGINE_NAME} POST_BUILD
-                        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${VulkanLoader_DIR}/../../bin/${l_lib}.dll" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                        COMMAND_EXPAND_LISTS
-                        COMMENT "Copy the vulkan shared dll"
-                )
-            endforeach ()
-        endif ()
-        if (${PROJECT_PREFIX}_MODULE_AUDIO)
-            add_custom_command(TARGET ${ENGINE_NAME} POST_BUILD
-                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OpenAL_DIR}/../../../bin/OpenAL32$<$<CONFIG:Debug>:d>.dll" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-                    COMMAND_EXPAND_LISTS
-                    COMMENT "Copy the OpenAL shared dll"
-            )
-        endif ()
-    endif ()
-elseif (${PROJECT_PREFIX}_PLATFORM_LINUX)
-    target_import_so_files(${ENGINE_NAME})
-elseif (${PROJECT_PREFIX}_PLATFORM_ANDROID)
+endif ()
+target_import_so_files(${ENGINE_NAME})
+if (${PROJECT_PREFIX}_PLATFORM_ANDROID)
     # Native activity glue: compiled into the application library, whose android_main it calls (app/EntryPoint.h);
     # the engine only reads its android_app structure. -u keeps ANativeActivity_onCreate, which nothing references.
     add_library(${PROJECT_PREFIX_LOWER}_android_glue STATIC

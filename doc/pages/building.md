@@ -177,9 +177,13 @@ output to that console (`platform::attachParentConsole`, called by the entry poi
 wait for it (`start /wait OwlRunner.exe --smoke-test` in cmd, `Start-Process -Wait` in PowerShell) or pipe its output
 (`.\OwlRunner.exe --smoke-test | Out-Host`).
 
-Windows has no RPATH: Conan's runtime deployer copies every DLL of the dependencies next to the binaries at configure
-time, `source/shader_compiler/CMakeLists.txt` adds the Slang standard modules, and the package leaves out `slang-llvm.dll` (CPU targets,
-never loaded by the engine).
+Windows has no RPATH: every program, the engine DLL and the test binaries copy the DLLs of their link graph
+(`$<TARGET_RUNTIME_DLLS>`, `target_import_so_files` in `cmake/OwlUtils.cmake`) next to them after their link. A Conan DLL whose name differs from its library (`glfw3.dll`,
+`libplutovg-1.dll`) is imported `SHARED` by `owl_conan_unnamed_dll`, else CMakeDeps would leave it out; after its link, each program
+checks that every DLL it imports is found (`cmake/CheckRuntimeDlls.cmake`). Slang loads
+`slang-compiler.dll`, `slang-glslang.dll`, `slang-glsl-module.dll` and its standard modules itself: its recipe lists them
+(`slang_RUNTIME_FILES`), copied at configure time by `source/shader_compiler/CMakeLists.txt`; `slang-llvm.dll` (CPU
+targets, never loaded by the engine) is not.
 
 A package holds `assets/` (fonts, shaders, project templates, logo, help and, for Owl Nest, the editor sounds, trigger
 icons and SVG icons, rasterized at run time in the theme's colours), and `engine_demo/`; generators and test

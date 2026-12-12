@@ -134,6 +134,8 @@ enum struct ExportError : uint8_t {
 	CookFailed,
 	/// An extension pack could not be written as a mod of the game.
 	ExtensionWrite,
+	/// A project file to pack (settings, actions, gamepad mappings, font atlas) could not be read.
+	FileRead,
 };
 
 /**

@@ -38,8 +38,10 @@ public:
 	 * @param[in] iSourceFile Path to the source file.
 	 * @param[in] iPackPath Relative path inside the pack.
 	 * @param[in] iType The asset type.
+	 * @return False (with a warning) when the file cannot be read: nothing is added.
 	 */
-	void addFile(const std::filesystem::path& iSourceFile, const std::string& iPackPath, AssetType iType);
+	[[nodiscard]] auto addFile(const std::filesystem::path& iSourceFile, const std::string& iPackPath, AssetType iType)
+			-> bool;
 
 	/**
 	 * @brief

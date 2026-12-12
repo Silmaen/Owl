@@ -11,20 +11,24 @@
 #include <core/Log.h>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
 namespace owl::nest::packaging {
 
-namespace {
-
-// Level 6: much faster than 9 on a game folder, for an archive barely bigger.
-constexpr int g_zipLevel = 6;
-
-}// namespace
+auto isCompressedFormat(const std::filesystem::path& iName) -> bool {
+	static constexpr std::array<std::string_view, 14> compressed{".owlpack", ".owlmod", ".png", ".jpg",  ".jpeg",
+																 ".webp",    ".ogg",    ".mp3", ".opus", ".flac",
+																 ".zip",     ".gz",     ".zst", ".xz"};
+	auto extension = iName.extension().string();
+	std::ranges::transform(extension, extension.begin(),
+						   [](const char iChar) -> char { return static_cast<char>(std::tolower(iChar)); });
+	return std::ranges::find(compressed, extension) != compressed.end();
+}
 
 auto writeZip(const std::filesystem::path& iSourceDir, const std::filesystem::path& iOutputFile) -> bool {
 	std::error_code ec;
@@ -42,28 +46,20 @@ auto writeZip(const std::filesystem::path& iSourceDir, const std::filesystem::pa
 	}
 	std::ranges::sort(files);
 	const auto base = iSourceDir.parent_path();
-	ZipBuilder zip{g_zipLevel};
+	ZipBuilder zip;
 	for (const auto& file: files) {
-		std::ifstream in(file, std::ios::binary);
-		const Bytes content{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-		if (in.bad() || content.size() >= g_zipLimit) {
+		const auto content = readBytes(file);
+		if (!content || content->size() >= g_zipLimit) {
 			OWL_CORE_WARN("Packaging: Cannot add '{}' to the zip.", file.string())
 			return false;
 		}
-		zip.add(std::filesystem::relative(file, base, ec).generic_string(), content, true);
+		zip.add(std::filesystem::relative(file, base, ec).generic_string(), *content, !isCompressedFormat(file));
 		if (!zip.fits()) {
 			OWL_CORE_WARN("Packaging: '{}' is too big for a zip without zip64.", iSourceDir.string())
 			return false;
 		}
 	}
-	const auto archive = zip.finish();
-	std::ofstream out(iOutputFile, std::ios::binary | std::ios::trunc);
-	out.write(reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size()));
-	if (!out) {
-		OWL_CORE_WARN("Packaging: Cannot write the archive '{}'.", iOutputFile.string())
-		return false;
-	}
-	return true;
+	return writeBytes(iOutputFile, zip.finish());
 }
 
 }// namespace owl::nest::packaging

@@ -23,10 +23,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
-#include <iterator>
 #include <map>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -253,7 +252,7 @@ auto sha256Hex(const std::span<const uint8_t> iData) -> std::string {
 
 }// namespace
 
-auto detail::collectGameAssets(const std::filesystem::path& iGameDirectory) -> GameAssets {
+auto detail::collectGameAssets(const std::filesystem::path& iGameDirectory) -> std::optional<GameAssets> {
 	std::vector<std::filesystem::path> paths;
 	for (const auto& entry: std::filesystem::recursive_directory_iterator(iGameDirectory))
 		if (entry.is_regular_file() && entry.path().filename() != data::assets::pack::g_exportReportFile)
@@ -264,7 +263,10 @@ auto detail::collectGameAssets(const std::filesystem::path& iGameDirectory) -> G
 	std::string listing;
 	for (const auto& path: paths) {
 		const auto name = path.generic_string();
-		auto content = readFile(iGameDirectory / path);
+		auto read = readBytes(iGameDirectory / path);
+		if (!read)
+			return std::nullopt;
+		auto content = std::move(*read);
 		identity.insert(identity.end(), name.begin(), name.end());
 		identity.insert(identity.end(), content.begin(), content.end());
 		listing += name + "\n";
@@ -284,6 +286,8 @@ auto getErrorMessage(const ApkError iError) -> std::string_view {
 			return "the APK could not be signed";
 		case ApkError::Write:
 			return "the APK could not be written";
+		case ApkError::Read:
+			return "a file of the game or of the runner could not be read";
 	}
 	return "unknown error";
 }
@@ -391,7 +395,10 @@ auto writeApk(const std::filesystem::path& iGameDirectory, const std::filesystem
 	ZipBuilder zip;
 	zip.add("AndroidManifest.xml", makeBinaryManifest(manifest), true);
 	if (manifest.hasIcon) {
-		zip.add("res/mipmap/icon.png", readFile(iIcon), false);
+		const auto icon = readBytes(iIcon);
+		if (!icon)
+			return unexpected{ApkError::Read};
+		zip.add("res/mipmap/icon.png", *icon, false);
 		zip.add("resources.arsc", makeIconResources(manifest.package), false);
 	}
 	std::vector<std::filesystem::path> sharedLibraries;
@@ -399,27 +406,32 @@ auto writeApk(const std::filesystem::path& iGameDirectory, const std::filesystem
 		if (entry.is_regular_file() && entry.path().extension() == ".so")
 			sharedLibraries.push_back(entry.path());
 	std::ranges::sort(sharedLibraries);
-	for (const auto& library: sharedLibraries)
-		zip.add(std::format("lib/{}/{}", g_abi, library.filename().string()), readFile(library), true);
+	for (const auto& library: sharedLibraries) {
+		const auto content = readBytes(library);
+		if (!content)
+			return unexpected{ApkError::Read};
+		zip.add(std::format("lib/{}/{}", g_abi, library.filename().string()), *content, true);
+	}
 
 	const auto assets = collectGameAssets(iGameDirectory);
-	for (const auto& [name, content]: assets.files) zip.add("assets/" + name, content, true);
+	if (!assets) {
+		OWL_CORE_WARN("AndroidApk: The game in '{}' cannot be read.", iGameDirectory.string())
+		return unexpected{ApkError::Read};
+	}
+	for (const auto& [name, content]: assets->files)
+		zip.add("assets/" + name, content, !packaging::isCompressedFormat(name));
 	zip.add(std::format("assets/{}", g_assetList),
-			std::span{reinterpret_cast<const uint8_t*>(assets.list.data()), assets.list.size()}, true);
+			std::span{reinterpret_cast<const uint8_t*>(assets->list.data()), assets->list.size()}, true);
 
 	const auto signedApk = signApk(zip.finish(), iKey);
 	if (!signedApk)
 		return unexpected{ApkError::Signing};
-	std::error_code ec;
-	std::filesystem::create_directories(iOutput.parent_path(), ec);
-	std::ofstream out(iOutput, std::ios::binary);
-	out.write(reinterpret_cast<const char*>(signedApk->data()), static_cast<std::streamsize>(signedApk->size()));
-	if (!out.good()) {
+	if (!writeBytes(iOutput, *signedApk)) {
 		OWL_CORE_WARN("AndroidApk: Cannot write '{}'.", iOutput.string())
 		return unexpected{ApkError::Write};
 	}
 	OWL_CORE_INFO("AndroidApk: {} written ({} libraries, {} game files, {:.1f} MiB).", iOutput.string(),
-				  sharedLibraries.size(), assets.files.size(),
+				  sharedLibraries.size(), assets->files.size(),
 				  static_cast<double>(signedApk->size()) / (1024.0 * 1024.0))
 	return {};
 }

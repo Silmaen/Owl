@@ -82,6 +82,8 @@ flowchart LR
 - Agent: pinned to `linux-build-hephaistos` (8 cores). The committed baseline is the median of the 5 rounds of the
   calibration of 2026-10-21 (build 39286, in `context.baseline_runs`), on the lights and cascaded shadows code. Timings from another agent do not compare (artemis is 20 % faster but
   varies 10.7 % between runs, against 1.7 % here).
+- CPU governor: `performance` on every core, set at boot by `cpufreq.default_governor=performance` on the kernel
+  command line; the action fails before measuring in CI with any other governor.
 - Every group is in the baseline, `mcp`, `path` and `hud/frame/1000_row_list` included.
 
 ```bash

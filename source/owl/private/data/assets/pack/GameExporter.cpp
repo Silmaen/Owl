@@ -456,7 +456,7 @@ auto shaderTargetNamesOf([[maybe_unused]] const ExportTarget iTarget) -> std::ve
 #endif
 
 // Bakes the MSDF atlas of the scene and HUD fonts into the pack, so that the game does not build it at start.
-auto bakeFontAtlases(const std::vector<AssetReference>& iTextFonts, PackWriter& ioWriter) -> size_t {
+auto bakeFontAtlases(const std::vector<AssetReference>& iTextFonts, PackWriter& ioWriter) -> std::optional<size_t> {
 	size_t baked = 0;
 	// The atlas is baked on the CPU: a Null device holds the texture the font makes of it.
 	const renderer::gpu::RenderDevice bakeDevice;
@@ -467,7 +467,8 @@ auto bakeFontAtlases(const std::vector<AssetReference>& iTextFonts, PackWriter& 
 			OWL_CORE_WARN("GameExporter: No atlas for font '{}', the game generates it at start.", ref.packPath)
 			continue;
 		}
-		ioWriter.addFile(atlas, fonts::Font::getPackedAtlasPath(atlas).generic_string(), AssetType::Other);
+		if (!ioWriter.addFile(atlas, fonts::Font::getPackedAtlasPath(atlas).generic_string(), AssetType::Other))
+			return std::nullopt;
 		++baked;
 	}
 	return baked;
@@ -752,6 +753,8 @@ auto GameExporter::getErrorMessage(const ExportError iError) -> std::string_view
 			return "an asset could not be cooked, see the log";
 		case ExportError::ExtensionWrite:
 			return "an extension pack could not be written as a mod, see the log";
+		case ExportError::FileRead:
+			return "a project file to pack cannot be read";
 	}
 	return "unknown error";
 }
@@ -917,7 +920,9 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 	}
 	std::ignore = cache.saveManifest();
 	const auto bakedFonts = bakeFontAtlases(textFonts, writer);
-	OWL_CORE_DEBUG("GameExporter: {} font atlas(es) baked.", bakedFonts)
+	if (!bakedFonts)
+		return unexpected{ExportError::FileRead};
+	OWL_CORE_DEBUG("GameExporter: {} font atlas(es) baked.", *bakedFonts)
 	result.cookedAssets = cache.getStats().cooked;
 	result.cacheHits = cache.getStats().hits;
 	if (app::Application::instanced()) {
@@ -925,10 +930,12 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 		writer.addData(std::vector<uint8_t>(index.begin(), index.end()), std::string{g_assetIndexEntry},
 					   AssetType::Other);
 	}
-	if (const auto settingsPath = iSettings.projectDirectory / "game_settings.yml"; exists(settingsPath))
-		writer.addFile(settingsPath, "game_settings.yml", AssetType::Other);
-	if (const auto actionsPath = iSettings.projectDirectory / input::ActionMap::fileName; exists(actionsPath))
-		writer.addFile(actionsPath, std::string{input::ActionMap::fileName}, AssetType::Other);
+	if (const auto settingsPath = iSettings.projectDirectory / "game_settings.yml";
+		exists(settingsPath) && !writer.addFile(settingsPath, "game_settings.yml", AssetType::Other))
+		return unexpected{ExportError::FileRead};
+	if (const auto actionsPath = iSettings.projectDirectory / input::ActionMap::fileName;
+		exists(actionsPath) && !writer.addFile(actionsPath, std::string{input::ActionMap::fileName}, AssetType::Other))
+		return unexpected{ExportError::FileRead};
 	if (const auto localisationPath = iSettings.projectDirectory / localisation::Localisation::fileName;
 		exists(localisationPath)) {
 		if (const auto localised = localisation::Localisation::loadFile(localisationPath); localised.has_value()) {
@@ -945,7 +952,8 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 	if (!iSettings.gamepadMappings.empty()) {
 		if (const auto mappingsPath = iSettings.projectDirectory / iSettings.gamepadMappings; exists(mappingsPath)) {
 			mappingsEntry = std::filesystem::path{iSettings.gamepadMappings}.generic_string();
-			writer.addFile(mappingsPath, mappingsEntry, AssetType::Other);
+			if (!writer.addFile(mappingsPath, mappingsEntry, AssetType::Other))
+				return unexpected{ExportError::FileRead};
 		} else {
 			OWL_CORE_WARN("GameExporter: Gamepad mapping file '{}' not found, not packed.", iSettings.gamepadMappings)
 			result.warnings.push_back(std::format("Gamepad mapping file '{}' not found", iSettings.gamepadMappings));

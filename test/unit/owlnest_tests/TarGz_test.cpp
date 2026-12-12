@@ -11,6 +11,13 @@
 #include "packaging/GameArchive.h"
 #include "packaging/TarGz.h"
 
+#include <zlib.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -33,6 +40,38 @@ auto readFile(const std::filesystem::path& iFile) -> std::string {
 	std::ifstream in(iFile, std::ios::binary);
 	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
+
+// A tar header block of a raw entry: the reader sees exactly the fields a hostile archive sets.
+auto rawHeader(const std::string_view iName, const char iType, const uint64_t iSize, const std::string_view iLink = {})
+		-> std::string {
+	std::string header(512, '\0');
+	header.replace(0, std::min<size_t>(iName.size(), 100), iName.substr(0, 100));
+	std::array<char, 13> size{};
+	std::snprintf(size.data(), size.size(), "%011llo", static_cast<unsigned long long>(iSize));
+	header.replace(124, 11, size.data(), 11);
+	header[156] = iType;
+	header.replace(157, std::min<size_t>(iLink.size(), 100), iLink.substr(0, 100));
+	header.replace(257, 5, "ustar");
+	return header;
+}
+
+// The blocks of an entry with its content, padded to whole blocks.
+auto rawEntry(const std::string_view iName, const char iType, const std::string_view iContent,
+			  const std::string_view iLink = {}) -> std::string {
+	auto entry = rawHeader(iName, iType, iContent.size(), iLink);
+	entry += iContent;
+	entry.append((512 - iContent.size() % 512) % 512, '\0');
+	return entry;
+}
+
+void writeGz(const std::filesystem::path& iFile, const std::string& iTar) {
+	std::filesystem::create_directories(iFile.parent_path());
+	gzFile file = gzopen(iFile.string().c_str(), "wb");
+	gzwrite(file, iTar.data(), static_cast<unsigned>(iTar.size()));
+	gzclose(file);
+}
+
+const std::string g_trailer(1024, '\0');
 
 class TarGzFixture : public ::testing::Test {
 protected:
@@ -108,4 +147,39 @@ TEST_F(TarGzFixture, TargetsWithoutADistributableArchiveGiveNothing) {
 		EXPECT_TRUE(result.files.empty());
 		EXPECT_TRUE(result.warnings.empty());
 	}
+}
+
+TEST_F(TarGzFixture, AnEntryLeavingTheDestinationIsRefused) {
+	const auto archive = m_root / "hostile.tar.gz";
+	for (const auto* name: {"../outside.txt", "/tmp/owl_outside.txt", "sub/../../outside.txt"}) {
+		writeGz(archive, rawEntry(name, '0', "evil") + g_trailer);
+		EXPECT_FALSE(packaging::extractTarGz(archive, m_root / "out")) << name;
+	}
+	writeGz(archive, rawEntry("link", '2', "", "../../etc") + g_trailer);
+	EXPECT_FALSE(packaging::extractTarGz(archive, m_root / "out"));
+	EXPECT_FALSE(std::filesystem::exists(m_root / "outside.txt"));
+}
+
+TEST_F(TarGzFixture, ASizeTheArchiveDoesNotHoldFails) {
+	const auto archive = m_root / "hostile.tar.gz";
+	// 8 GiB announced, a few bytes held: the read fails at the end of the stream, nothing that big is allocated.
+	writeGz(archive, rawHeader("big.bin", '0', 077777777777ULL) + std::string(512, 'x'));
+	EXPECT_FALSE(packaging::extractTarGz(archive, m_root / "out"));
+	writeGz(archive, rawEntry("file.txt", '0', "content"));
+	EXPECT_FALSE(packaging::extractTarGz(archive, m_root / "out"));
+	EXPECT_FALSE(packaging::extractTarGz(m_root / "missing.tar.gz", m_root / "out"));
+}
+
+TEST_F(TarGzFixture, MalformedPaxRecordsAreIgnored) {
+	const auto archive = m_root / "pax.tar.gz";
+	for (const auto* records: {"abc path=x\n", "0 path=x\n", "99999 path=x\n", "3 path=x\n", " path=x\n"}) {
+		writeGz(archive, rawEntry("pax", 'x', records) + rawEntry("plain.txt", '0', "plain") + g_trailer);
+		std::filesystem::remove_all(m_root / "out");
+		ASSERT_TRUE(packaging::extractTarGz(archive, m_root / "out")) << records;
+		EXPECT_EQ(readFile(m_root / "out" / "plain.txt"), "plain") << records;
+	}
+	writeGz(archive, rawEntry("pax", 'x', "19 path=long/n.txt\n") + rawEntry("short", '0', "named") + g_trailer);
+	std::filesystem::remove_all(m_root / "out");
+	ASSERT_TRUE(packaging::extractTarGz(archive, m_root / "out"));
+	EXPECT_EQ(readFile(m_root / "out" / "long" / "n.txt"), "named");
 }

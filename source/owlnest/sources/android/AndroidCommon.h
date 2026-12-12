@@ -16,8 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -34,6 +33,9 @@ namespace owl::nest::android::detail {
 using packaging::Bytes;
 using packaging::putU16;
 using packaging::putU32;
+using packaging::readBytes;
+using packaging::setU32;
+using packaging::writeBytes;
 using packaging::ZipBuilder;
 
 constexpr std::string_view g_androidUri = "http://schemas.android.com/apk/res/android";
@@ -58,10 +60,6 @@ constexpr uint8_t g_typeIntHex = 0x11;
 constexpr uint8_t g_typeBoolean = 0x12;
 
 inline void putU8(Bytes& ioOut, const uint8_t iValue) { ioOut.push_back(iValue); }
-
-inline void setU32(Bytes& ioOut, const size_t iOffset, const uint32_t iValue) {
-	for (uint32_t i = 0; i < 4; ++i) ioOut[iOffset + i] = static_cast<uint8_t>(iValue >> (8 * i));
-}
 
 struct XmlAttribute {
 	std::string name;
@@ -98,11 +96,6 @@ inline auto flag(std::string iName, const uint32_t iResource, const bool iValue)
 	return value(std::move(iName), iResource, g_typeBoolean, iValue ? g_none : 0);
 }
 
-inline auto readFile(const std::filesystem::path& iFile) -> Bytes {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 /**
  * @brief
  *  The files of an exported game as an Android package holds them under `assets/`, and the list the engine reads to
@@ -119,9 +112,9 @@ struct GameAssets {
  * @brief
  *  Read the files of an exported game; the export report stays on the workstation, the game never reads it.
  * @param[in] iGameDirectory The exported game folder.
- * @return The files and their list.
+ * @return The files and their list, or nothing when a file cannot be read.
  */
-[[nodiscard]] auto collectGameAssets(const std::filesystem::path& iGameDirectory) -> GameAssets;
+[[nodiscard]] auto collectGameAssets(const std::filesystem::path& iGameDirectory) -> std::optional<GameAssets>;
 
 /**
  * @brief

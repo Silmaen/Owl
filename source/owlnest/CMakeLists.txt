@@ -204,13 +204,6 @@ owl_windows_application(${OWL_PROJECT} "Owl Nest, the editor of Owl Engine")
 
 target_import_so_files(${OWL_PROJECT})
 
-if (${PROJECT_PREFIX}_BUILD_SHARED AND WIN32)
-    add_custom_command(TARGET ${OWL_PROJECT} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_RUNTIME_DLLS:${OWL_PROJECT}>" "$<TARGET_FILE_DIR:${OWL_PROJECT}>"
-            COMMAND_EXPAND_LISTS
-    )
-endif ()
-
 # The runtime of the AppImage of a Linux game: a static executable that unpacks the SquashFS image appended to it and runs
 # its AppRun, without FUSE. It travels with the runner of every Linux target (the runner archive, the Nest package).
 set(OWL_APPIMAGE_RUNTIME ${CMAKE_PROJECT_NAME}AppImageRuntime)

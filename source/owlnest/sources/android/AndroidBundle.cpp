@@ -20,7 +20,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -234,6 +233,8 @@ auto getErrorMessage(const BundleError iError) -> std::string_view {
 			return "the App Bundle could not be signed";
 		case BundleError::Write:
 			return "the App Bundle could not be written";
+		case BundleError::Read:
+			return "a file of the game or of the runner could not be read";
 	}
 	return "unknown error";
 }
@@ -307,7 +308,10 @@ auto writeBundle(const std::filesystem::path& iGameDirectory, const std::filesys
 	entries.emplace_back("BundleConfig.pb", makeBundleConfig());
 	entries.emplace_back("base/manifest/AndroidManifest.xml", makeProtoManifest(manifest));
 	if (manifest.hasIcon) {
-		entries.emplace_back("base/res/mipmap/icon.png", readFile(iIcon));
+		auto icon = readBytes(iIcon);
+		if (!icon)
+			return unexpected{BundleError::Read};
+		entries.emplace_back("base/res/mipmap/icon.png", std::move(*icon));
 		entries.emplace_back("base/resources.pb", makeProtoResources(manifest.package));
 	}
 	std::vector<std::filesystem::path> sharedLibraries;
@@ -315,11 +319,19 @@ auto writeBundle(const std::filesystem::path& iGameDirectory, const std::filesys
 		if (entry.is_regular_file() && entry.path().extension() == ".so")
 			sharedLibraries.push_back(entry.path());
 	std::ranges::sort(sharedLibraries);
-	for (const auto& library: sharedLibraries)
-		entries.emplace_back(std::format("base/lib/{}/{}", g_abi, library.filename().string()), readFile(library));
+	for (const auto& library: sharedLibraries) {
+		auto content = readBytes(library);
+		if (!content)
+			return unexpected{BundleError::Read};
+		entries.emplace_back(std::format("base/lib/{}/{}", g_abi, library.filename().string()), std::move(*content));
+	}
 	auto assets = collectGameAssets(iGameDirectory);
-	for (auto& [name, content]: assets.files) entries.emplace_back("base/assets/" + name, std::move(content));
-	entries.emplace_back(std::format("base/assets/{}", g_assetList), Bytes(assets.list.begin(), assets.list.end()));
+	if (!assets) {
+		OWL_CORE_WARN("AndroidBundle: The game in '{}' cannot be read.", iGameDirectory.string())
+		return unexpected{BundleError::Read};
+	}
+	for (auto& [name, content]: assets->files) entries.emplace_back("base/assets/" + name, std::move(content));
+	entries.emplace_back(std::format("base/assets/{}", g_assetList), Bytes(assets->list.begin(), assets->list.end()));
 
 	const auto jar = signJar(entries, iKey);
 	if (!jar) {
@@ -330,19 +342,15 @@ auto writeBundle(const std::filesystem::path& iGameDirectory, const std::filesys
 	zip.add("META-INF/MANIFEST.MF", asBytes(jar->manifest), true);
 	zip.add("META-INF/CERT.SF", asBytes(jar->signatureFile), true);
 	zip.add("META-INF/CERT.RSA", jar->signatureBlock, true);
-	for (const auto& [name, content]: entries) zip.add(name, content, true);
+	for (const auto& [name, content]: entries) zip.add(name, content, !packaging::isCompressedFormat(name));
 	const auto bundle = zip.finish();
 
-	std::error_code ec;
-	std::filesystem::create_directories(iOutput.parent_path(), ec);
-	std::ofstream out(iOutput, std::ios::binary);
-	out.write(reinterpret_cast<const char*>(bundle.data()), static_cast<std::streamsize>(bundle.size()));
-	if (!out.good()) {
+	if (!writeBytes(iOutput, bundle)) {
 		OWL_CORE_WARN("AndroidBundle: Cannot write '{}'.", iOutput.string())
 		return unexpected{BundleError::Write};
 	}
 	OWL_CORE_INFO("AndroidBundle: {} written ({} libraries, {} game files, {:.1f} MiB).", iOutput.string(),
-				  sharedLibraries.size(), assets.files.size(), static_cast<double>(bundle.size()) / (1024.0 * 1024.0))
+				  sharedLibraries.size(), assets->files.size(), static_cast<double>(bundle.size()) / (1024.0 * 1024.0))
 	return {};
 }
 

@@ -178,6 +178,9 @@ Code Style and Linux Clang Release run on documentation-only merge requests beca
 - **Benchmarks** compare with `test/bench/baseline/<preset>.json`; only the runner tagged `bench` measures them. A
   pipeline run by hand with `BENCH_CALIBRATE=true` (and `BENCH_ROUNDS=<n>`) publishes a proposed baseline instead
   (see `test/bench/README.md`).
+  The bench job fails before measuring when a CPU of its runner has a frequency governor other than `performance`:
+  the cores of a thread pool would idle at their lowest frequency and the multithreaded benchmarks run about three
+  times slower. The runner boots with `cpufreq.default_governor=performance` so a reboot or a kernel upgrade keeps it.
 
 ## Build images {#ci-images}
 
