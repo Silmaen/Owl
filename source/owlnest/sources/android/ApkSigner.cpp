@@ -24,6 +24,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <ios>
 #include <span>
 #include <string>
 #include <utility>
@@ -69,23 +71,45 @@ auto sha256(const std::span<const uint8_t> iPrefix, const std::span<const uint8_
 }
 
 // The v2 / v3 content digest: SHA-256 of the 1 MiB chunks of the entries, the central directory and the end record.
-auto contentDigest(const std::array<std::span<const uint8_t>, 3>& iSections) -> Bytes {
-	Bytes chunks;
-	uint32_t count = 0;
-	for (const auto& section: iSections) {
-		for (size_t offset = 0; offset < section.size(); offset += g_chunk) {
-			const auto chunk = section.subspan(offset, std::min(g_chunk, section.size() - offset));
-			Bytes prefix{0xa5};
-			putU32(prefix, static_cast<uint32_t>(chunk.size()));
-			const auto digest = sha256(prefix, chunk);
-			chunks.insert(chunks.end(), digest.begin(), digest.end());
-			++count;
-		}
+class ContentDigest {
+public:
+	void addChunk(const std::span<const uint8_t> iChunk) {
+		Bytes prefix{0xa5};
+		putU32(prefix, static_cast<uint32_t>(iChunk.size()));
+		const auto digest = sha256(prefix, iChunk);
+		m_chunks.insert(m_chunks.end(), digest.begin(), digest.end());
+		++m_count;
 	}
-	Bytes prefix{0x5a};
-	putU32(prefix, count);
-	return sha256(prefix, chunks);
-}
+
+	void addSection(const std::span<const uint8_t> iSection) {
+		for (size_t offset = 0; offset < iSection.size(); offset += g_chunk)
+			addChunk(iSection.subspan(offset, std::min(g_chunk, iSection.size() - offset)));
+	}
+
+	// The first bytes of a file, read chunk by chunk.
+	auto addFile(const std::filesystem::path& iFile, const uint64_t iSize) -> bool {
+		std::ifstream in(iFile, std::ios::binary);
+		Bytes chunk(g_chunk);
+		for (uint64_t offset = 0; offset < iSize; offset += g_chunk) {
+			const auto size = static_cast<size_t>(std::min<uint64_t>(g_chunk, iSize - offset));
+			in.read(reinterpret_cast<char*>(chunk.data()), static_cast<std::streamsize>(size));
+			if (!in)
+				return false;
+			addChunk({chunk.data(), size});
+		}
+		return true;
+	}
+
+	[[nodiscard]] auto finish() const -> Bytes {
+		Bytes prefix{0x5a};
+		putU32(prefix, m_count);
+		return sha256(prefix, m_chunks);
+	}
+
+private:
+	Bytes m_chunks;
+	uint32_t m_count = 0;
+};
 
 // One signer of a v2 (`iV3` false) or v3 signature block.
 auto makeSigner(const Bytes& iDigest, const SigningKey& iKey, const bool iV3) -> Bytes {
@@ -282,22 +306,20 @@ auto SigningKey::sign(const std::span<const uint8_t> iData) const -> std::vector
 	return signature;
 }
 
-auto signApk(const std::span<const uint8_t> iZip, const SigningKey& iKey)
-		-> expected<std::vector<uint8_t>, SigningError> {
+auto makeSigningBlock(const packaging::ZipSections& iZip, const SigningKey& iKey) -> expected<Bytes, SigningError> {
 	constexpr size_t endRecordSize = 22;
-	if (iZip.size() < endRecordSize || readU32(iZip, iZip.size() - endRecordSize) != 0x06054b50) {
-		OWL_CORE_WARN("ApkSigner: No end of central directory (an archive comment is not supported).")
+	if (iZip.endRecord.size() != endRecordSize || readU32(iZip.endRecord, 0) != 0x06054b50) {
+		OWL_CORE_WARN("ApkSigner: No end of central directory without zip64.")
 		return unexpected{SigningError::Archive};
 	}
-	const size_t endRecord = iZip.size() - endRecordSize;
-	const size_t centralDirectory = readU32(iZip, endRecord + 16);
-	if (centralDirectory > endRecord) {
-		OWL_CORE_WARN("ApkSigner: Central directory out of the archive.")
+	ContentDigest content;
+	if (!content.addFile(iZip.file, iZip.entriesSize)) {
+		OWL_CORE_WARN("ApkSigner: Cannot read the entries of '{}'.", iZip.file.string())
 		return unexpected{SigningError::Archive};
 	}
-	const auto digest =
-			contentDigest({iZip.subspan(0, centralDirectory),
-						   iZip.subspan(centralDirectory, endRecord - centralDirectory), iZip.subspan(endRecord)});
+	content.addSection(iZip.directory);
+	content.addSection(iZip.endRecord);
+	const auto digest = content.finish();
 	const auto v2 = makeSigner(digest, iKey, false);
 	const auto v3 = makeSigner(digest, iKey, true);
 	if (v2.empty() || v3.empty()) {
@@ -316,14 +338,7 @@ auto signApk(const std::span<const uint8_t> iZip, const SigningKey& iKey)
 	block.insert(block.end(), pairs.begin(), pairs.end());
 	putU64(block, blockSize);
 	block.insert(block.end(), g_blockMagic.begin(), g_blockMagic.end());
-
-	std::vector<uint8_t> apk(iZip.begin(), iZip.begin() + static_cast<std::ptrdiff_t>(centralDirectory));
-	apk.insert(apk.end(), block.begin(), block.end());
-	apk.insert(apk.end(), iZip.begin() + static_cast<std::ptrdiff_t>(centralDirectory), iZip.end());
-	const auto movedDirectory = static_cast<uint32_t>(centralDirectory + block.size());
-	const size_t patchedEnd = apk.size() - endRecordSize + 16;
-	for (uint32_t i = 0; i < 4; ++i) apk[patchedEnd + i] = static_cast<uint8_t>(movedDirectory >> (8 * i));
-	return apk;
+	return block;
 }
 
 }// namespace owl::nest::android

@@ -166,7 +166,7 @@ TEST_F(VoxelStreamingTest, ChunkGeneratedWithOldParametersIsDropped) {
 	runUntilIdle();
 	data::voxel::Chunk expected(math::vec3i{0, 0, 0});
 	data::voxel::TerrainGenerator{world().terrain}.generateChunk(expected, math::vec3i{0, 0, 0});
-	EXPECT_EQ(world().world.getChunk(math::vec3i{0, 0, 0})->blocks(), expected.blocks());
+	EXPECT_EQ(world().world.getChunk(math::vec3i{0, 0, 0})->getBlocks(), expected.getBlocks());
 	m_scene->onEndRuntime();
 }
 

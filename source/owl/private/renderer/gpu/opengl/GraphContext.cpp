@@ -7,12 +7,14 @@
  */
 #include "owlpch.h"
 
+#include "core/Macros.h"
 #include "core/external/opengl46.h"
 
 #include "GpuProfiler.h"
 #include "GraphContext.h"
 
 #include <cstdint>
+#include <string_view>
 
 #ifdef OWL_PLATFORM_LINUX
 #include <dlfcn.h>
@@ -29,6 +31,28 @@ void keepGlLibrariesLoaded() {
 		dlopen(library, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE);
 }
 #endif
+
+// On OpenGL 4.5, the count variant of the indirect draws comes from GL_ARB_indirect_parameters, same entry point.
+void loadIndirectCountExtension() {
+	if (glad_glMultiDrawElementsIndirectCount != nullptr)
+		return;
+	GLint count = 0;
+	glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+	for (GLint i = 0; i < count; ++i) {
+		const auto* name = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
+		if (name == nullptr || std::string_view{name} != "GL_ARB_indirect_parameters")
+			continue;
+
+		OWL_DIAG_PUSH
+		OWL_DIAG_DISABLE_CLANG17("-Wcast-function-type-strict")
+		glad_glMultiDrawElementsIndirectCount = reinterpret_cast<PFNGLMULTIDRAWELEMENTSINDIRECTCOUNTPROC>(
+				glfwGetProcAddress("glMultiDrawElementsIndirectCountARB"));
+		OWL_DIAG_POP
+
+		OWL_CORE_DEBUG("OpenGL: Indirect count draws through GL_ARB_indirect_parameters.")
+		return;
+	}
+}
 
 }// namespace
 
@@ -49,6 +73,7 @@ void GraphContext::init() {
 	m_version = gladLoadGL(reinterpret_cast<GLADloadfunc>(glfwGetProcAddress));
 #endif
 	OWL_CORE_ASSERT(m_version, "Failed to initialize GLAD for OpenGL")
+	loadIndirectCountExtension();
 	GpuProfiler::init();
 	OWL_CORE_DEBUG("OpenGL: Graphics context initiated.")
 	OWL_CORE_INFO("OpenGL: Device information.")

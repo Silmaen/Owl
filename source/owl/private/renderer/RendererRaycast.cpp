@@ -355,14 +355,18 @@ static auto emitWallStripesGpu(State& ioData, const WallStripeContext& iCtx) -> 
 	if (const auto& colBuf = ioData.ddaPass->getColumnHitBuffer())
 		colBuf->bind(/*iBinding=*/3u);
 	ioData.tileUvRectsSsbo->bind(/*iBinding=*/4u);
+	const auto& instances = ioData.ddaPass->getStripeInstanceBuffer();
+	const auto& draw = ioData.ddaPass->getStripeDrawBuffer();
+	if (!instances || !draw)
+		return false;
+	instances->bind(/*iBinding=*/7u);
 
 	gpu::beginRenderPass(*ioData.device);
 	const auto atlas = std::dynamic_pointer_cast<gpu::Texture2D>(iCtx.atlas);
 	const std::array textures{atlas, iCtx.opacity ? iCtx.opacity : atlas};
 	ioData.device->bindTextures(textures);
 
-	const uint32_t instanceCount = iCtx.numRays * utils::RaycastDDAPass::kMaxHitsPerColumn;
-	ioData.device->drawDataInstanced(ioData.stripeDrawData, /*iIndexCount=*/6u, instanceCount);
+	ioData.device->drawIndexedIndirectAt(ioData.stripeDrawData, draw, 0);
 	return true;
 }
 
@@ -431,7 +435,7 @@ void RendererRaycast::init() {
 	mp_data->ddaPass->init(m_renderer.getDevice());
 
 	{
-		const std::array<gpu::BindingDecl, 5> bindings{
+		const std::array<gpu::BindingDecl, 6> bindings{
 				gpu::BindingDecl{.binding = 0,
 								 .type = gpu::BindingType::UniformBuffer,
 								 .count = 1,
@@ -449,6 +453,10 @@ void RendererRaycast::init() {
 								 .count = 1,
 								 .stages = gpu::ShaderStage::Vertex},
 				gpu::BindingDecl{.binding = 4,
+								 .type = gpu::BindingType::StorageBuffer,
+								 .count = 1,
+								 .stages = gpu::ShaderStage::Vertex},
+				gpu::BindingDecl{.binding = 7,
 								 .type = gpu::BindingType::StorageBuffer,
 								 .count = 1,
 								 .stages = gpu::ShaderStage::Vertex},

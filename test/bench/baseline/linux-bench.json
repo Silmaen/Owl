@@ -2474,13 +2474,13 @@
     {
       "name": "voxel/generate_chunk/surface",
       "items": 4096,
-      "batch": 166,
+      "batch": 138,
       "samples": 15,
-      "median_ns": 71403.5,
-      "p25_ns": 71376.4,
-      "p75_ns": 72022.5,
-      "min_ns": 71328.2,
-      "max_ns": 72068.7
+      "median_ns": 87325.1,
+      "p25_ns": 87005.7,
+      "p75_ns": 87337.7,
+      "min_ns": 86770.4,
+      "max_ns": 87390.9
     },
     {
       "name": "voxel/generate_chunk/underground",

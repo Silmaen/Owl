@@ -39,12 +39,10 @@ void copyNeighbor(const Chunk& iChunk, const int32_t iDx, const int32_t iDy, con
 	const auto [x0, x1] = localRange(iDx);
 	const auto [y0, y1] = localRange(iDy);
 	const auto [z0, z1] = localRange(iDz);
-	const auto& blocks = iChunk.blocks();
 	for (int32_t y = y0; y <= y1; ++y) {
 		for (int32_t z = z0; z <= z1; ++z) {
 			for (int32_t x = x0; x <= x1; ++x)
-				oPadded[paddedIndex(x + iDx * k_Size, y + iDy * k_Size, z + iDz * k_Size)] = blocks[localIndex(
-						static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(z))];
+				oPadded[paddedIndex(x + iDx * k_Size, y + iDy * k_Size, z + iDz * k_Size)] = iChunk.getBlock(x, y, z);
 		}
 	}
 }

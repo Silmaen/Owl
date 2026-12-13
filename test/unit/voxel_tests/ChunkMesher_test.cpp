@@ -310,3 +310,18 @@ TEST_F(ChunkMesherFixture, VerticesCarryTheBlockSurface) {
 	}
 	EXPECT_EQ(stoneVertices, 24u);
 }
+
+TEST_F(ChunkMesherFixture, AUniformChunkBuriedInStoneHasNoFaceAndOneInTheOpenHasSix) {
+	const Registry r;
+	Chunk chunk;
+	chunk.fill(r.stone);
+	ASSERT_TRUE(chunk.isUniform());
+	const BlockId stone = r.stone;
+	const auto buried =
+			ChunkMesher::meshByKind(chunk, r.reg, [stone](int32_t, int32_t, int32_t) -> BlockId { return stone; });
+	EXPECT_TRUE(buried.opaque.isEmpty());
+	EXPECT_TRUE(buried.transparent.isEmpty());
+	const auto open =
+			ChunkMesher::meshByKind(chunk, r.reg, [](int32_t, int32_t, int32_t) -> BlockId { return g_AirBlock; });
+	EXPECT_EQ(open.opaque.quadCount(), 6u);
+}

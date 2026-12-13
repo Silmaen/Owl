@@ -25,6 +25,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -200,15 +201,17 @@ struct JarFiles {
 };
 
 // MANIFEST.MF, the signature file listing the digest of each of its sections, and the PKCS #7 block signing it.
-auto signJar(const std::vector<std::pair<std::string, Bytes>>& iEntries, const SigningKey& iKey)
-		-> std::optional<JarFiles> {
+auto signJar(const std::vector<ZipEntry>& iEntries, const SigningKey& iKey) -> std::optional<JarFiles> {
 	JarFiles files;
 	files.manifest = "Manifest-Version: 1.0\r\nCreated-By: Owl Nest\r\n\r\n";
 	std::vector<std::pair<std::string, std::string>> sections;
-	for (const auto& [name, data]: iEntries) {
-		auto section = wrapLine("Name: " + name) + wrapLine("SHA-256-Digest: " + base64(sha256(data))) + "\r\n";
+	for (const auto& entry: iEntries) {
+		const auto digest = sha256Of(entry.content);
+		if (!digest)
+			return std::nullopt;
+		auto section = wrapLine("Name: " + entry.name) + wrapLine("SHA-256-Digest: " + base64(*digest)) + "\r\n";
 		files.manifest += section;
-		sections.emplace_back(name, std::move(section));
+		sections.emplace_back(entry.name, std::move(section));
 	}
 	files.signatureFile = "Signature-Version: 1.0\r\nCreated-By: Owl Nest\r\n" +
 						  wrapLine("SHA-256-Digest-Manifest: " + base64(sha256(asBytes(files.manifest)))) + "\r\n";
@@ -216,8 +219,10 @@ auto signJar(const std::vector<std::pair<std::string, Bytes>>& iEntries, const S
 		files.signatureFile +=
 				wrapLine("Name: " + name) + wrapLine("SHA-256-Digest: " + base64(sha256(asBytes(section)))) + "\r\n";
 	files.signatureBlock = iKey.signPkcs7(asBytes(files.signatureFile));
-	if (files.signatureBlock.empty())
+	if (files.signatureBlock.empty()) {
+		OWL_CORE_WARN("AndroidBundle: OpenSSL could not sign the JAR signature file.")
 		return std::nullopt;
+	}
 	return files;
 }
 
@@ -304,53 +309,55 @@ auto writeBundle(const std::filesystem::path& iGameDirectory, const std::filesys
 	auto manifest = iManifest;
 	manifest.hasIcon = !iIcon.empty() && is_regular_file(iIcon);
 
-	std::vector<std::pair<std::string, Bytes>> entries;
-	entries.emplace_back("BundleConfig.pb", makeBundleConfig());
-	entries.emplace_back("base/manifest/AndroidManifest.xml", makeProtoManifest(manifest));
+	std::vector<ZipEntry> entries;
+	entries.push_back({.name = "BundleConfig.pb", .content = makeBundleConfig(), .compress = true});
+	entries.push_back(
+			{.name = "base/manifest/AndroidManifest.xml", .content = makeProtoManifest(manifest), .compress = true});
 	if (manifest.hasIcon) {
-		auto icon = readBytes(iIcon);
-		if (!icon)
-			return unexpected{BundleError::Read};
-		entries.emplace_back("base/res/mipmap/icon.png", std::move(*icon));
-		entries.emplace_back("base/resources.pb", makeProtoResources(manifest.package));
+		entries.push_back({.name = "base/res/mipmap/icon.png", .content = iIcon, .compress = false});
+		entries.push_back(
+				{.name = "base/resources.pb", .content = makeProtoResources(manifest.package), .compress = true});
 	}
 	std::vector<std::filesystem::path> sharedLibraries;
 	for (const auto& entry: std::filesystem::directory_iterator(libraries))
 		if (entry.is_regular_file() && entry.path().extension() == ".so")
 			sharedLibraries.push_back(entry.path());
 	std::ranges::sort(sharedLibraries);
-	for (const auto& library: sharedLibraries) {
-		auto content = readBytes(library);
-		if (!content)
-			return unexpected{BundleError::Read};
-		entries.emplace_back(std::format("base/lib/{}/{}", g_abi, library.filename().string()), std::move(*content));
-	}
-	auto assets = collectGameAssets(iGameDirectory);
+	for (const auto& library: sharedLibraries)
+		entries.push_back({.name = std::format("base/lib/{}/{}", g_abi, library.filename().string()),
+						   .content = library,
+						   .compress = true});
+	const auto assets = collectGameAssets(iGameDirectory);
 	if (!assets) {
 		OWL_CORE_WARN("AndroidBundle: The game in '{}' cannot be read.", iGameDirectory.string())
 		return unexpected{BundleError::Read};
 	}
-	for (auto& [name, content]: assets->files) entries.emplace_back("base/assets/" + name, std::move(content));
-	entries.emplace_back(std::format("base/assets/{}", g_assetList), Bytes(assets->list.begin(), assets->list.end()));
+	for (const auto& [name, file]: assets->files)
+		entries.push_back({.name = "base/assets/" + name, .content = file, .compress = true});
+	entries.push_back({.name = std::format("base/assets/{}", g_assetList),
+					   .content = Bytes(assets->list.begin(), assets->list.end()),
+					   .compress = true});
+	for (auto& entry: entries) entry.compress = !packaging::isCompressedFormat(entry.name);
 
 	const auto jar = signJar(entries, iKey);
 	if (!jar) {
 		OWL_CORE_WARN("AndroidBundle: The JAR signature failed.")
 		return unexpected{BundleError::Signing};
 	}
-	ZipBuilder zip;
-	zip.add("META-INF/MANIFEST.MF", asBytes(jar->manifest), true);
-	zip.add("META-INF/CERT.SF", asBytes(jar->signatureFile), true);
-	zip.add("META-INF/CERT.RSA", jar->signatureBlock, true);
-	for (const auto& [name, content]: entries) zip.add(name, content, !packaging::isCompressedFormat(name));
-	const auto bundle = zip.finish();
-
-	if (!writeBytes(iOutput, bundle)) {
+	ZipWriter zip{iOutput};
+	const auto signature = std::array{
+			ZipEntry{.name = "META-INF/MANIFEST.MF", .content = Bytes(jar->manifest.begin(), jar->manifest.end())},
+			ZipEntry{.name = "META-INF/CERT.SF",
+					 .content = Bytes(jar->signatureFile.begin(), jar->signatureFile.end())},
+			ZipEntry{.name = "META-INF/CERT.RSA", .content = jar->signatureBlock}};
+	for (const auto& entry: signature) std::ignore = zip.add(entry);
+	for (const auto& entry: entries) std::ignore = zip.add(entry);
+	if (const auto written = zip.finish(); !written) {
 		OWL_CORE_WARN("AndroidBundle: Cannot write '{}'.", iOutput.string())
-		return unexpected{BundleError::Write};
+		return unexpected{written.error() == packaging::ZipError::Read ? BundleError::Read : BundleError::Write};
 	}
 	OWL_CORE_INFO("AndroidBundle: {} written ({} libraries, {} game files, {:.1f} MiB).", iOutput.string(),
-				  sharedLibraries.size(), assets->files.size(), static_cast<double>(bundle.size()) / (1024.0 * 1024.0))
+				  sharedLibraries.size(), assets->files.size(), static_cast<double>(zip.getSize()) / (1024.0 * 1024.0))
 	return {};
 }
 

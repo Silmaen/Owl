@@ -36,6 +36,8 @@ constexpr int g_maxDepth = 64;
 constexpr size_t g_maxEntries = 1U << 20U;
 // Largest symbolic link target and file name an image may hold.
 constexpr size_t g_maxName = 4096;
+// Longest directory listing read: every entry of the image in one folder, a header each, names of 256 bytes.
+constexpr size_t g_maxListingBytes = g_maxEntries * (12 + 8 + 256);
 
 // The fields of the superblock the reader uses.
 struct Superblock {
@@ -231,46 +233,42 @@ private:
 		if (!m_inodes.read(header.data(), header.size()))
 			return false;
 		oInode = {};
-		const auto kind = readLe(header.data(), 2);
-		if (kind < 1 || kind > 3)
-			return m_image.fail("an inode of an unsupported kind");
-		oInode.type = static_cast<InodeType>(kind);
+		const auto kind = static_cast<InodeType>(readLe(header.data(), 2));
 		oInode.mode = static_cast<uint16_t>(readLe(header.data() + 2, 2));
-		switch (oInode.type) {
-			case InodeType::Directory:
+		switch (kind) {
+			case InodeType::LongDirectory:
 				{
-					std::array<uint8_t, 16> body{};
+					std::array<uint8_t, 24> body{};
 					if (!m_inodes.read(body.data(), body.size()))
 						return false;
-					oInode.dirBlock = static_cast<uint32_t>(readLe(body.data(), 4));
-					oInode.dirSize = static_cast<uint32_t>(readLe(body.data() + 8, 2));
-					oInode.dirOffset = static_cast<uint32_t>(readLe(body.data() + 10, 2));
+					oInode.type = InodeType::Directory;
+					oInode.dirSize = static_cast<uint32_t>(readLe(body.data() + 4, 4));
+					oInode.dirBlock = static_cast<uint32_t>(readLe(body.data() + 8, 4));
+					oInode.dirOffset = static_cast<uint32_t>(readLe(body.data() + 18, 2));
+					if (oInode.dirSize > g_maxListingBytes)
+						return m_image.fail("a directory listing is too long");
 					return true;
 				}
-			case InodeType::File:
+			case InodeType::LongFile:
 				{
-					std::array<uint8_t, 16> body{};
+					std::array<uint8_t, 40> body{};
 					if (!m_inodes.read(body.data(), body.size()))
 						return false;
-					if (readLe(body.data() + 4, 4) != g_noFragment)
+					if (readLe(body.data() + 28, 4) != g_noFragment)
 						return m_image.fail("fragments are not supported");
-					oInode.blocksStart = readLe(body.data(), 4);
-					oInode.fileSize = readLe(body.data() + 12, 4);
-					const auto blockSize = m_image.getSuperblock().blockSize;
-					const auto count = static_cast<size_t>((oInode.fileSize + blockSize - 1) / blockSize);
-					std::vector<uint8_t> raw(count * 4);
-					if (!m_inodes.read(raw.data(), raw.size()))
-						return false;
-					oInode.blocks.reserve(count);
-					for (size_t i = 0; i < count; ++i)
-						oInode.blocks.push_back(static_cast<uint32_t>(readLe(raw.data() + i * 4, 4)));
-					return true;
+					oInode.blocksStart = readLe(body.data(), 8);
+					oInode.fileSize = readLe(body.data() + 8, 8);
+					return readBlockList(oInode);
 				}
+			case InodeType::Directory:
+			case InodeType::File:
+				return m_image.fail("a basic file or directory inode, which Owl does not write");
 			case InodeType::Symlink:
 				{
 					std::array<uint8_t, 8> body{};
 					if (!m_inodes.read(body.data(), body.size()))
 						return false;
+					oInode.type = InodeType::Symlink;
 					const auto size = static_cast<size_t>(readLe(body.data() + 4, 4));
 					if (size > g_maxName)
 						return m_image.fail("a symbolic link target is too long");
@@ -279,6 +277,22 @@ private:
 				}
 		}
 		return m_image.fail("an inode of an unsupported kind");
+	}
+
+	// The block sizes following a file inode; the file holds a block per started block size.
+	auto readBlockList(Inode& ioInode) -> bool {
+		ioInode.type = InodeType::File;
+		const auto blockSize = m_image.getSuperblock().blockSize;
+		const uint64_t count = (ioInode.fileSize + blockSize - 1) / blockSize;
+		if (count > m_image.getSuperblock().bytesUsed)
+			return m_image.fail("a file is larger than the image");
+		std::vector<uint8_t> raw(static_cast<size_t>(count) * 4);
+		if (!m_inodes.read(raw.data(), raw.size()))
+			return false;
+		ioInode.blocks.reserve(static_cast<size_t>(count));
+		for (size_t i = 0; i < count; ++i)
+			ioInode.blocks.push_back(static_cast<uint32_t>(readLe(raw.data() + i * 4, 4)));
+		return true;
 	}
 
 	auto extractFile(const Inode& iInode, const std::filesystem::path& iPath) -> bool {
@@ -361,8 +375,10 @@ private:
 	auto extractChild(const Inode& iChild, const std::filesystem::path& iPath, const int iDepth) -> bool {
 		switch (iChild.type) {
 			case InodeType::Directory:
+			case InodeType::LongDirectory:
 				return extractDirectory(iChild, iPath, iDepth + 1);
 			case InodeType::File:
+			case InodeType::LongFile:
 				return extractFile(iChild, iPath);
 			case InodeType::Symlink:
 				{

@@ -12,6 +12,7 @@
 #include "math/vectors.h"
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace owl::data::voxel {
@@ -90,6 +91,13 @@ public:
 	 * @return The block id, or `g_AirBlock` outside the padded range.
 	 */
 	[[nodiscard]] auto getBlock(int32_t iX, int32_t iY, int32_t iZ) const -> BlockId;
+
+	/**
+	 * @brief
+	 *  Get the padded block grid: the chunk and one cell of each neighbour on every side.
+	 * @return `g_PaddedChunkSize` cubed ids, chunk-local `(x, y, z)` at `((y + 1) * P + z + 1) * P + x + 1`.
+	 */
+	[[nodiscard]] auto getPaddedBlocks() const noexcept -> std::span<const BlockId> { return m_padded; }
 
 private:
 	/// Copy of the captured chunk (its coordinate is the captured one).

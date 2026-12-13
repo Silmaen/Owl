@@ -11,6 +11,7 @@
 #include "data/voxel/Block.h"
 #include "math/vectors.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -76,8 +77,9 @@ constexpr uint32_t g_ChunkVolume = g_ChunkSize * g_ChunkSize * g_ChunkSize;
  * @brief
  *  A fixed-size cubic block of voxels (`g_ChunkSize` cubed `BlockId` values).
  *
- * A chunk owns nothing but block ids and a dirty flag; metadata (textures,
- * opacity, collision) lives in the shared `BlockRegistry`. The chunk knows its
+ * A chunk owns block ids, their packed metadata and a dirty flag; what a block is (textures, opacity, collision)
+ * lives in the shared `BlockRegistry`. A uniform chunk (all air, all stone) stores one cell and no grid; otherwise the
+ * grid holds a byte per cell indexing a palette of the distinct cells, two bytes past 256 of them. The chunk knows its
  * own coordinate purely for debugging and editor display — ownership and
  * neighbour resolution are the `VoxelWorld`'s responsibility.
  */
@@ -222,17 +224,31 @@ public:
 
 	/**
 	 * @brief
-	 *  Direct read access to the linear block array for fast iteration (meshing).
-	 * @return The block array, laid out per `localIndex`.
+	 *  Get every block id, laid out per `localIndex`.
+	 * @return A copy of the block grid.
 	 */
-	[[nodiscard]] auto blocks() const noexcept -> const std::vector<BlockId>& { return m_blocks; }
+	[[nodiscard]] auto getBlocks() const -> std::vector<BlockId>;
 
 	/**
 	 * @brief
-	 *  Direct read access to the linear metadata array for fast iteration (meshing).
-	 * @return The packed-metadata array, laid out per `localIndex`.
+	 *  Get every packed metadata word, laid out per `localIndex`.
+	 * @return A copy of the metadata grid.
 	 */
-	[[nodiscard]] auto metadata() const noexcept -> const std::vector<PackedMeta>& { return m_meta; }
+	[[nodiscard]] auto getMetadata() const -> std::vector<PackedMeta>;
+
+	/**
+	 * @brief
+	 *  Whether every cell holds the same block and metadata (an empty, a full or an underground chunk).
+	 * @return True for a uniform chunk, which stores no grid.
+	 */
+	[[nodiscard]] auto isUniform() const noexcept -> bool { return m_narrow.empty() && m_wide.empty(); }
+
+	/**
+	 * @brief
+	 *  Get the bytes the cells take in memory: none for a uniform chunk, a byte or two per cell and a palette otherwise.
+	 * @return The size of the storage in bytes.
+	 */
+	[[nodiscard]] auto getStorageSize() const noexcept -> size_t;
 
 	/**
 	 * @brief
@@ -255,10 +271,63 @@ public:
 private:
 	/// Chunk coordinate (for debug / editor display only; not authoritative for ownership).
 	math::vec3i m_coord{0, 0, 0};
-	/// Linear block storage of `g_ChunkVolume` ids, laid out per `localIndex`.
-	std::vector<BlockId> m_blocks;
-	/// Linear metadata storage of `g_ChunkVolume` packed words, laid out per `localIndex` (parallel to `m_blocks`).
-	std::vector<PackedMeta> m_meta;
+	/**
+	 * @brief
+	 *  A block and its metadata, one palette entry.
+	 */
+	struct Cell {
+		/// The block id.
+		BlockId block = g_AirBlock;
+		/// The packed metadata.
+		PackedMeta meta = g_DefaultMeta;
+
+		/**
+		 * @brief
+		 *  Compare two cells.
+		 * @param[in] iOther The other cell.
+		 * @return True when both fields match.
+		 */
+		auto operator==(const Cell& iOther) const -> bool = default;
+	};
+
+	/**
+	 * @brief
+	 *  Get the cell at a linear index.
+	 * @param[in] iIndex The index, per `localIndex`.
+	 * @return The cell.
+	 */
+	[[nodiscard]] auto cellAt(uint32_t iIndex) const -> Cell;
+
+	/**
+	 * @brief
+	 *  Write a cell, leaving the uniform form or growing the palette as needed.
+	 * @param[in] iIndex The index, per `localIndex`.
+	 * @param[in] iCell The cell.
+	 */
+	void setCell(uint32_t iIndex, const Cell& iCell);
+
+	/**
+	 * @brief
+	 *  Rebuild the storage from full grids: uniform when every cell matches, else the smallest palette.
+	 * @param[in] iBlocks The block ids.
+	 * @param[in] iMeta The metadata words.
+	 */
+	void assign(const std::vector<BlockId>& iBlocks, const std::vector<PackedMeta>& iMeta);
+
+	/**
+	 * @brief
+	 *  Drop the palette entries no cell uses, and come back to the uniform form when one is left.
+	 */
+	void compact();
+
+	/// The distinct cells, indexed by the grid; the one cell of a uniform chunk.
+	std::vector<Cell> m_palette{Cell{}};
+	/// Palette index of each cell while the palette holds at most 256 entries, else empty.
+	std::vector<uint8_t> m_narrow;
+	/// Palette index of each cell once the palette outgrows 256 entries, else empty.
+	std::vector<uint16_t> m_wide;
+	/// Palette entry of the last `setCell`, tried before the palette search.
+	uint16_t m_lastEntry = 0;
 	/// True when the chunk changed since the last `markClean`.
 	bool m_dirty = false;
 	/// Number of non-air blocks (keeps `isEmpty` constant time).

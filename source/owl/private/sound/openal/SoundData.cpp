@@ -7,7 +7,9 @@
  */
 #include "owlpch.h"
 
+#include "MemoryFile.h"
 #include "SoundData.h"
+#include "SoundStream.h"
 
 #include "core/external/openal.h"
 #include "data/assets/AssetSearchPaths.h"
@@ -34,40 +36,6 @@ enum struct SoundDataType : uint8_t {
 };
 
 namespace {
-
-// libsndfile reads the sound from memory: a pack entry or a file read whole.
-struct MemoryFile {
-	const std::vector<uint8_t>* bytes = nullptr;///< The encoded sound.
-	sf_count_t position = 0;///< Read cursor.
-};
-
-auto memoryLength(void* iUser) -> sf_count_t {
-	return static_cast<sf_count_t>(static_cast<MemoryFile*>(iUser)->bytes->size());
-}
-
-auto memorySeek(const sf_count_t iOffset, const int iWhence, void* iUser) -> sf_count_t {
-	auto* file = static_cast<MemoryFile*>(iUser);
-	const auto size = static_cast<sf_count_t>(file->bytes->size());
-	sf_count_t target = iOffset;
-	if (iWhence == SEEK_CUR)
-		target += file->position;
-	else if (iWhence == SEEK_END)
-		target += size;
-	file->position = std::clamp<sf_count_t>(target, 0, size);
-	return file->position;
-}
-
-auto memoryRead(void* oBuffer, const sf_count_t iCount, void* iUser) -> sf_count_t {
-	auto* file = static_cast<MemoryFile*>(iUser);
-	const auto count = std::clamp<sf_count_t>(iCount, 0, static_cast<sf_count_t>(file->bytes->size()) - file->position);
-	std::memcpy(oBuffer, file->bytes->data() + file->position, static_cast<size_t>(count));
-	file->position += count;
-	return count;
-}
-
-auto memoryWrite(const void* /*iBuffer*/, sf_count_t /*iCount*/, void* /*iUser*/) -> sf_count_t { return 0; }
-
-auto memoryTell(void* iUser) -> sf_count_t { return static_cast<MemoryFile*>(iUser)->position; }
 
 auto sfFormatConvert(const int iSfFormat) -> SoundDataType {
 	switch (iSfFormat & SF_FORMAT_SUBMASK) {
@@ -294,18 +262,15 @@ auto readSamples(SNDFILE* const iFile, const SoundDataType iSampleFormat, const 
 }// namespace
 
 SoundData::SoundData(const Specification& iSpecifications) : sound::SoundData{iSpecifications} {
-	const auto bytes = data::assets::readAssetBytes(m_specification.file);
-	if (!bytes) {
+	auto read = data::assets::readAssetBytes(m_specification.file);
+	if (!read) {
 		OWL_CORE_WARN("SoundData: File '{}' not found in the pack nor the asset folders.",
 					  m_specification.file.string())
 		return;
 	}
-	SF_VIRTUAL_IO io{.get_filelen = memoryLength,
-					 .seek = memorySeek,
-					 .read = memoryRead,
-					 .write = memoryWrite,
-					 .tell = memoryTell};
-	MemoryFile memory{.bytes = &*bytes};
+	const auto bytes = mkShared<const std::vector<uint8_t>>(std::move(*read));
+	auto io = detail::memoryIo();
+	detail::MemoryFile memory{.bytes = bytes.get()};
 	SF_INFO sfInfo{};
 	auto* const file = sf_open_virtual(&io, SFM_READ, &sfInfo, &memory);
 	if (file == nullptr) {
@@ -355,6 +320,24 @@ SoundData::SoundData(const Specification& iSpecifications) : sound::SoundData{iS
 		return;
 	}
 
+	if (const auto decodedBytes = frameCount * byteblockalign;
+		splblockalign == 1 && decodedBytes > static_cast<sf_count_t>(g_streamThreshold)) {
+		const auto loop = getLoopFrames(m_specification, firstFrame, frameCount, sfInfo.samplerate);
+		mp_stream = mkUniq<StreamSource>(StreamSource{.bytes = bytes,
+													  .file = m_specification.file,
+													  .format = format,
+													  .sampleRate = sfInfo.samplerate,
+													  .channels = sfInfo.channels,
+													  .floating = sampleFormat == SoundDataType::Float,
+													  .firstFrame = firstFrame,
+													  .frameCount = frameCount,
+													  .loopStart = loop ? loop->first : 0,
+													  .loopEnd = loop ? loop->second : frameCount});
+		sf_close(file);
+		OWL_CORE_DEBUG("SoundData: Streaming '{}' ({}, {} Hz).", m_specification.file.string(), alFormatName(format),
+					   sfInfo.samplerate)
+		return;
+	}
 	/* Decode the whole audio file to a buffer. */
 	std::vector<char> buffer(static_cast<size_t>(frameCount / splblockalign * byteblockalign));
 	const sf_count_t numFrames = readSamples(file, sampleFormat, frameCount, align, buffer);

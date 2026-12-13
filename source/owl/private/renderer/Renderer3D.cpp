@@ -821,6 +821,20 @@ auto Renderer3D::createMesh(std::span<const Mesh3DVertex> iVertices, std::span<c
 	return draw;
 }
 
+auto Renderer3D::createVoxelMesh(std::span<const VoxelMeshVertex> iVertices, std::span<const uint32_t> iIndices,
+								 const gpu::PipelineState& iState) -> MeshHandle {
+	auto draw = gpu::DrawData::create(m_renderer.getDevice());
+	std::vector<uint32_t> indices{iIndices.begin(), iIndices.end()};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	draw->init({{"i_Position", gpu::ShaderDataType::Float3},
+				{"i_Packed", gpu::ShaderDataType::Int},
+				{"i_Surface", gpu::ShaderDataType::Int},
+				{"i_TileRect", gpu::ShaderDataType::Int2}},
+			   k_ShaderFolder, indices, "voxel", iState);
+	draw->setVertexData(iVertices.data(), static_cast<uint32_t>(iVertices.size() * sizeof(VoxelMeshVertex)));
+	return draw;
+}
+
 auto Renderer3D::createSkinnedMesh(std::span<const SkinnedMesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
 								   const gpu::PipelineState& iState) -> MeshHandle {
 	auto draw = gpu::DrawData::create(m_renderer.getDevice());

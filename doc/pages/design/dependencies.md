@@ -122,6 +122,9 @@ and `cpack` ships them. Slang also loads files that `ldd` cannot see (`libslang-
   configuration crosses the public API as YAML text (`RendererStackEntry::defaultConfig`, `RenderLayer::applyConfig`).
 - Shared only: a static OwlEngine exports `OwlEnginePrivate` and every private dependency; the recipe refuses
   `shared=False`.
+- The local rapidyaml recipe checks the bound of the annotation array of the parser without the assertions: a YAML
+  text is untrusted (packs, saves), three tags or anchors on one node would overflow it; the error goes through the
+  throwing callbacks of `core::YamlNode`, and the other assertions stay off (they slow the parse by about 25 %).
 - `libOwlEngine.so` keeps `$ORIGIN` as its only RPATH, so GNU ld finds its own shared dependencies (glfw, OpenAL Soft,
   libsndfile, Slang, Vulkan loader) only through `LD_LIBRARY_PATH`: `test_package` builds in Conan's run environment.
   A Conan consumer does the same (or links with lld, which does not resolve them).
@@ -179,7 +182,7 @@ The `DependencyReport` CI action lists what lags behind ConanCenter or upstream.
 | nlohmann_json         | 3.12.0          | ConanCenter           | header  | Owl Nest (`nest`): MCP dispatcher                                              |
 | openal                | 1.25.2          | local recipe          | shared  | `openal-soft`, ConanCenter stops at 1.24.3; LGPL: shared                       |
 | openssl               | 4.1.1           | ConanCenter           | static  | Owl Nest (`nest`): HTTPS of the runner downloads, SHA-256 of the archives      |
-| rapidyaml             | 0.15.2          | ConanCenter           | static  | Every YAML read and write (`core::YamlNode`, `core::YamlEmitter`); c4core      |
+| rapidyaml             | 0.15.2          | local recipe          | static  | ConanCenter's, plus the annotation bound check; every YAML read and write      |
 | slang                 | 2026.23.1       | local recipe          | shared  | Upstream release binaries                                                      |
 | spdlog                | 1.17.0          | ConanCenter           | static  | `use_std_fmt`: no fmt dependency                                               |
 | spirv-cross           | 1.4.357.0       | ConanCenter           | static  | Only the core/glsl/cpp/reflect components                                      |

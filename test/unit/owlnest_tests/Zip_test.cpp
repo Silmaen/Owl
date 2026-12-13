@@ -11,11 +11,15 @@
 #include "packaging/GameArchive.h"
 #include "packaging/Zip.h"
 
+#include <core/expected.h>
+
 #include <zlib.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -142,4 +146,68 @@ TEST_F(ZipFixture, CompressedFormatsAreStored) {
 	ASSERT_GT(zip.size(), 30u);
 	EXPECT_EQ(u16(zip, 8), 0u);
 	EXPECT_EQ(u32(zip, 18), 8u);
+}
+
+TEST_F(ZipFixture, ALargeFileIsStreamedInChunks) {
+	std::string content;
+	uint32_t state = 7;
+	for (size_t i = 0; i < 3'000'000; ++i) {
+		state = state * 1664525U + 1013904223U;
+		content.push_back(static_cast<char>('a' + (state >> 28U)));
+	}
+	writeFile(m_game / "big.txt", content);
+	const auto archive = m_root / "game.zip";
+	ASSERT_TRUE(packaging::writeZip(m_game, archive));
+	EXPECT_EQ(readZip(readBytes(archive)).at("My Game/big.txt"), content);
+}
+
+TEST_F(ZipFixture, ManyEntriesGetZip64Records) {
+	const auto archive = m_root / "many.zip";
+	constexpr uint64_t count = packaging::g_zipEntryLimit + 10;
+	{
+		packaging::ZipWriter zip{archive};
+		for (uint64_t i = 0; i < count; ++i)
+			ASSERT_TRUE(zip.add({.name = std::format("f{}", i), .content = packaging::Bytes{1, 2}, .compress = false}));
+		ASSERT_TRUE(zip.finish());
+	}
+	const auto zip = readBytes(archive);
+	const size_t end = zip.size() - 22;
+	ASSERT_EQ(u32(zip, end), 0x06054b50u);
+	EXPECT_EQ(u16(zip, end + 10), 0xffffu);
+	// The locator before the end record points at the zip64 end record, which holds the real count.
+	ASSERT_EQ(u32(zip, end - 20), 0x07064b50u);
+	const size_t zip64End = u32(zip, end - 12);
+	ASSERT_EQ(u32(zip, zip64End), 0x06064b50u);
+	EXPECT_EQ(u32(zip, zip64End + 32), count);
+#ifndef OWL_PLATFORM_WINDOWS
+	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the archive against 7-Zip.
+	if (std::system("command -v 7z > /dev/null 2>&1") == 0) {
+		const auto command = std::format("7z t '{}' > '{}' 2>&1", archive.string(), (m_root / "7z.log").string());
+		// NOLINTNEXTLINE(bugprone-command-processor) The test checks the archive against 7-Zip.
+		EXPECT_EQ(std::system(command.c_str()), 0);
+	}
+#endif
+}
+
+TEST_F(ZipFixture, WithoutZip64TooManyEntriesFailAndWriteNothing) {
+	const auto archive = m_root / "small.zip";
+	{
+		packaging::ZipWriter zip{archive, false};
+		owl::expected<void, packaging::ZipError> added;
+		for (size_t i = 0; i <= packaging::g_zipEntryLimit && added; ++i)
+			added = zip.add({.name = std::format("f{}", i), .content = packaging::Bytes{1}, .compress = false});
+		ASSERT_FALSE(added);
+		EXPECT_EQ(added.error(), packaging::ZipError::TooLarge);
+		EXPECT_FALSE(zip.finish());
+	}
+	EXPECT_FALSE(std::filesystem::exists(archive));
+	EXPECT_EQ(std::distance(std::filesystem::directory_iterator{m_root}, std::filesystem::directory_iterator{}), 1);
+}
+
+TEST_F(ZipFixture, AMissingFileFailsTheArchive) {
+	packaging::ZipWriter zip{m_root / "missing.zip"};
+	const auto added = zip.add({.name = "gone", .content = m_root / "gone.bin", .compress = true});
+	ASSERT_FALSE(added);
+	EXPECT_EQ(added.error(), packaging::ZipError::Read);
+	EXPECT_FALSE(zip.isGood());
 }

@@ -61,6 +61,12 @@ TEST(YamlNode, AnAliasWithoutAnchorThrows) {
 	EXPECT_THROW(YamlDocument{"key: *missing"}, YamlError);
 }
 
+TEST(YamlNode, MoreAnnotationsThanANodeHoldsThrow) {
+	EXPECT_THROW(YamlDocument{"!a\n!b\n!c\n!d"}, YamlError);
+	EXPECT_THROW(YamlDocument{"&a\n&b\n&c\nvalue"}, YamlError);
+	EXPECT_EQ(YamlDocument{"!tag\n&anchor\nvalue"}.getRoot().as<std::string>(), "value");
+}
+
 TEST(YamlNode, Booleans) {
 	const YamlDocument doc{"[true, True, TRUE, yes, On, y, false, No, OFF, n, tRue, 1]"};
 	const auto root = doc.getRoot();

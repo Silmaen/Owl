@@ -18,14 +18,21 @@ static const int VOXEL_OPACITY_SLOT = MAP_METALLIC;
 static const int VOXEL_OPACITY_BIT = 1;// MaterialMap::Metallic in the map mask.
 static const float VOXEL_MAX_LUMINANCE = 100000.0f;// data::voxel::g_MaxBlockLuminance.
 
+// A compact vertex (renderer::VoxelMeshVertex): face, AO and tile-space UV packed in one integer, the atlas cell in
+// four 16-bit unsigned normalized values.
 struct VertexInput {
 	[[vk::location(0)]] float3 position : POSITION;
-	[[vk::location(1)]] float3 normal : NORMAL;
-	[[vk::location(2)]] float2 uv : TEXCOORD0;
-	[[vk::location(3)]] int texIndex : TEXCOORD1;
-	[[vk::location(4)]] float4 tileRect : TEXCOORD2;
-	[[vk::location(5)]] float ao : TEXCOORD3;
+	[[vk::location(1)]] int packed : TEXCOORD0;
+	[[vk::location(2)]] int surface : TEXCOORD1;
+	[[vk::location(3)]] int2 tileRect : TEXCOORD2;
 };
+
+static const float3 kFaceNormals[6] = {
+	float3(1.0f, 0.0f, 0.0f), float3(-1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f),
+	float3(0.0f, -1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f), float3(0.0f, 0.0f, -1.0f),
+};
+
+float2 unpackUnorm16(uint iValue) { return float2(iValue & 0xFFFFu, iValue >> 16) / 65535.0f; }
 
 struct FragmentInput {
 	[[vk::location(0)]] float3 normal : NORMAL;
@@ -54,11 +61,12 @@ VertexOutput vertexMain(VertexInput input) {
 	output.svPosition = mul(gScene.viewProjection, float4(position, 1.0f));
 	output.frag.position = position;
 	output.frag.clipDepth = output.svPosition.zw;
-	output.frag.normal = normalize(mul((float3x3) gScene.model, input.normal));
-	output.frag.uv = input.uv;
-	output.frag.surface = input.texIndex;
-	output.frag.tileRect = input.tileRect;
-	output.frag.ao = input.ao;
+	const uint packed = asuint(input.packed);
+	output.frag.normal = normalize(mul((float3x3) gScene.model, kFaceNormals[min(packed & 7u, 5u)]));
+	output.frag.uv = float2((packed >> 11) & 31u, (packed >> 16) & 31u);
+	output.frag.surface = input.surface;
+	output.frag.tileRect = float4(unpackUnorm16(asuint(input.tileRect.x)), unpackUnorm16(asuint(input.tileRect.y)));
+	output.frag.ao = float((packed >> 3) & 0xFFu) / 255.0f;
 	return output;
 }
 

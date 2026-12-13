@@ -143,7 +143,12 @@ Design of the export for the five targets; the platforms themselves are in
   (`android::writeApk`): the stripped libraries of the Android runner, the binary `AndroidManifest.xml` the Nest writes
   (package name, label, version, a `NativeActivity` requiring Vulkan 1.3), a `resources.arsc` holding the project icon,
   the game's assets and `owl_assets.txt`; stored entries aligned on 4 bytes, signed with the schemes v2 and v3
-  ([Signing](#game-export-signing)). Games are developed on the desktop, never on the device.
+  ([Signing](#game-export-signing)). Games are developed on the desktop, never on the device. An APK has no zip64: a
+  game over 4 GiB or 65 535 files fails with `ApkError::TooLarge` and goes into the App Bundle.
+- The APK, the App Bundle and the Windows `.zip` are written by `packaging::ZipWriter`: each file streamed from the disk
+  to a temporary archive in 1 MiB chunks, its local header patched afterwards, zip64 records where an offset, a size or
+  the entry count needs them, the temporary file moved over the target at the end. The SquashFS of the AppImage
+  writes extended inodes (64-bit data offsets and sizes, 32-bit directory listings).
 - The same export writes the App Bundle Google Play takes (`android::writeBundle`, the **App Bundle** option or `--aab`):
   one base module holding the manifest in the protocol buffer form of `aapt2 --proto-format`, `resources.pb` for the
   icon, `BundleConfig.pb`, the libraries and the game files, signed as a JAR (`META-INF/MANIFEST.MF`, `.SF` and a

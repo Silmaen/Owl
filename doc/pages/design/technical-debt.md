@@ -40,35 +40,12 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 - Every Vulkan transfer of a frame (upload, clear outside a pass, transition, copy, picking) is wrapped in a full
   `ALL_COMMANDS` barrier (`recordFullBarrier`): barriers per resource and stage, derived from the frame graph,
   synchronization2.
-- The GPU raycaster draws the worst case (`numRays * kMaxHitsPerColumn` instances): an indirect draw fed by the hit
-  counter.
-- The OpenGL count variant of `drawIndexedIndirect` needs OpenGL 4.6 and is skipped on 4.5: on 4.5 it draws through
-  `GL_ARB_indirect_parameters` when the driver has it, and an image test covers it.
 - Multisampling is accepted on the swapchain only, every off-screen target has one sample: anti-aliasing goes through
   the post-process, which the renderer page says.
-- Swapchain recreation passes no `oldSwapchain`: it passes the previous one.
 
 ## Simulation and scripts {#technical-debt-simulation}
 
 - Outside an update pass, `isEffectivelyVisible` walks the parent chain: only a very deep hierarchy pays it.
-
-## Game packaging {#technical-debt-export}
-
-- The zip writer of the APK and AAB has no zip64, SquashFS writes 32-bit table offsets: a game over 4 GiB or 65 535
-  files is written corrupt without an error.
-- An APK or AAB holds the whole game three to four times in memory: the files streamed from the disk to the archive.
-
-## Audio {#technical-debt-audio}
-
-- Each play allocates an OpenAL source (`alGenSources`), reclaimed only on `AL_OUT_OF_MEMORY`, and decodes the whole
-  file: a pool of sources and streaming for long sounds.
-
-## Voxel memory {#technical-debt-voxel}
-
-- A chunk holds 8 KiB of block ids and 8 KiB of metadata even when empty, a CPU vertex is 44 bytes: palette or RLE
-  storage, no array for an empty chunk, compact vertices.
-- A uniform chunk (full or underground) costs as much to mesh as a surface chunk, the mesher calls a `std::function` per
-  neighbour: a shortcut for uniform chunks and a direct access with a copied border.
 
 ## Debugging tools {#technical-debt-tools}
 

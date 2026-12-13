@@ -8,13 +8,18 @@
 #include "owlpch.h"
 
 #include "SoundAPI.h"
+#include "SoundData.h"
 
 #include "core/external/openal.h"
 #include <debug/Profiler.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <ranges>
+#include <utility>
+#include <vector>
 
 namespace owl::sound::openal {
 
@@ -158,6 +163,9 @@ SoundAPI::~SoundAPI() {
 	OWL_PROFILE_FUNCTION()
 
 	stopAll();
+	if (!m_freeSources.empty())
+		alDeleteSources(static_cast<ALsizei>(m_freeSources.size()), m_freeSources.data());
+	m_freeSources.clear();
 	releaseEfx();
 
 	if (g_Device.context != nullptr) {
@@ -171,36 +179,78 @@ SoundAPI::~SoundAPI() {
 	setState(State::Created);
 }
 
-void SoundAPI::playSound(const shared<SoundData>& iData) { play(iData, PlayParams{}); }
+void SoundAPI::playSound(const shared<sound::SoundData>& iData) { play(iData, PlayParams{}); }
 
-auto SoundAPI::play(const shared<SoundData>& iData, const PlayParams& iParams) -> SoundHandle {
-	OWL_PROFILE_FUNCTION()
-
-	if (iData == nullptr) {
-		OWL_CORE_WARN("OpenAL: Cannot play, the sound data is null.")
-		return invalidSoundHandle;
+auto SoundAPI::acquireSource() -> std::optional<uint32_t> {
+	if (!m_freeSources.empty()) {
+		const uint32_t source = m_freeSources.back();
+		m_freeSources.pop_back();
+		return source;
 	}
-	const auto bufferId = static_cast<uint32_t>(iData->getSystemId());
 	uint32_t source = 0;
 	// Drop an error left by an earlier call, so it is not read as the one of alGenSources.
 	alGetError();
 	alGenSources(1, &source);
 	ALenum err = alGetError();
 	if (err == AL_OUT_OF_MEMORY && reclaimSource()) {
+		if (!m_freeSources.empty()) {
+			source = m_freeSources.back();
+			m_freeSources.pop_back();
+			return source;
+		}
 		alGenSources(1, &source);
 		err = alGetError();
 	}
 	if (err != AL_NO_ERROR) {
 		OWL_CORE_ERROR("OpenAL: alGenSources failed while playing: {} ({} sources playing).", alGetString(err),
-					   m_handleToSource.size())
+					   m_voices.size())
+		return std::nullopt;
+	}
+	return source;
+}
+
+void SoundAPI::releaseSource(const uint32_t iSource) {
+	alSourceStop(iSource);
+	alSourcei(iSource, AL_BUFFER, 0);
+	if (g_Efx.available) {
+		alSourcei(iSource, AL_DIRECT_FILTER, AL_FILTER_NULL);
+		alSource3i(iSource, AL_AUXILIARY_SEND_FILTER, static_cast<ALint>(AL_EFFECTSLOT_NULL), 0,
+				   static_cast<ALint>(AL_FILTER_NULL));
+	}
+	m_freeSources.push_back(iSource);
+}
+
+auto SoundAPI::play(const shared<sound::SoundData>& iData, const PlayParams& iParams) -> SoundHandle {
+	OWL_PROFILE_FUNCTION()
+
+	if (iData == nullptr) {
+		OWL_CORE_WARN("OpenAL: Cannot play, the sound data is null.")
 		return invalidSoundHandle;
 	}
-
-	alSourcei(source, AL_BUFFER, static_cast<ALint>(bufferId));
+	const auto* openAlData = dynamic_cast<const openal::SoundData*>(iData.get());
+	const auto* streamSource = openAlData != nullptr ? openAlData->getStreamSource() : nullptr;
+	uniq<SoundStream> stream;
+	if (streamSource != nullptr) {
+		stream = mkUniq<SoundStream>(*streamSource);
+		if (!stream->isValid()) {
+			OWL_CORE_WARN("OpenAL: Cannot stream '{}'.", iData->getFile().string())
+			return invalidSoundHandle;
+		}
+	}
+	const auto acquired = acquireSource();
+	if (!acquired)
+		return invalidSoundHandle;
+	const uint32_t source = *acquired;
 	alSourcef(source, AL_GAIN, iParams.volume);
 	alSourcef(source, AL_PITCH, iParams.pitch);
-	alSourcei(source, AL_LOOPING, iParams.loop ? AL_TRUE : AL_FALSE);
-
+	if (stream) {
+		stream->setLoop(iParams.loop);
+		alSourcei(source, AL_LOOPING, AL_FALSE);
+		stream->start(source);
+	} else {
+		alSourcei(source, AL_BUFFER, static_cast<ALint>(iData->getSystemId()));
+		alSourcei(source, AL_LOOPING, iParams.loop ? AL_TRUE : AL_FALSE);
+	}
 	if (iParams.spatial) {
 		alSourcei(source, AL_SOURCE_RELATIVE, AL_FALSE);
 		alSource3f(source, AL_POSITION, iParams.position.x(), iParams.position.y(), iParams.position.z());
@@ -211,10 +261,11 @@ auto SoundAPI::play(const shared<SoundData>& iData, const PlayParams& iParams) -
 	} else {
 		alSourcei(source, AL_SOURCE_RELATIVE, AL_TRUE);
 		alSource3f(source, AL_POSITION, 0.0f, 0.0f, 0.0f);
+		alSource3f(source, AL_VELOCITY, 0.0f, 0.0f, 0.0f);
+		alSourcef(source, AL_ROLLOFF_FACTOR, 0.0f);
 	}
-
 	const SoundHandle handle = m_nextHandle++;
-	m_handleToSource[handle] = source;
+	m_voices[handle] = Voice{.source = source, .stream = std::move(stream)};
 	if (!iParams.filter.isNeutral())
 		setFilter(handle, iParams.filter);
 	alSourcePlay(source);
@@ -222,47 +273,51 @@ auto SoundAPI::play(const shared<SoundData>& iData, const PlayParams& iParams) -
 }
 
 void SoundAPI::stop(const SoundHandle iHandle) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end()) {
-		alSourceStop(it->second);
-		alDeleteSources(1, &it->second);
-		m_handleToSource.erase(it);
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end()) {
+		releaseSource(it->second.source);
+		m_voices.erase(it);
 	}
 	releaseFilter(iHandle);
 }
 
 void SoundAPI::pause(const SoundHandle iHandle) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSourcePause(it->second);
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
+		alSourcePause(it->second.source);
 }
 
 void SoundAPI::resume(const SoundHandle iHandle) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSourcePlay(it->second);
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
+		alSourcePlay(it->second.source);
 }
 
 void SoundAPI::setVolume(const SoundHandle iHandle, const float iVolume) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSourcef(it->second, AL_GAIN, iVolume);
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
+		alSourcef(it->second.source, AL_GAIN, iVolume);
 }
 
 void SoundAPI::setPitch(const SoundHandle iHandle, const float iPitch) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSourcef(it->second, AL_PITCH, iPitch);
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
+		alSourcef(it->second.source, AL_PITCH, iPitch);
 }
 
 void SoundAPI::setLoop(const SoundHandle iHandle, const bool iLoop) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSourcei(it->second, AL_LOOPING, iLoop ? AL_TRUE : AL_FALSE);
+	const auto it = m_voices.find(iHandle);
+	if (it == m_voices.end())
+		return;
+	if (it->second.stream)
+		it->second.stream->setLoop(iLoop);
+	else
+		alSourcei(it->second.source, AL_LOOPING, iLoop ? AL_TRUE : AL_FALSE);
 }
 
 void SoundAPI::setPosition(const SoundHandle iHandle, const math::vec3f& iPosition) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSource3f(it->second, AL_POSITION, iPosition.x(), iPosition.y(), iPosition.z());
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
+		alSource3f(it->second.source, AL_POSITION, iPosition.x(), iPosition.y(), iPosition.z());
 }
 
 void SoundAPI::setVelocity(const SoundHandle iHandle, const math::vec3f& iVelocity) {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end())
-		alSource3f(it->second, AL_VELOCITY, iVelocity.x(), iVelocity.y(), iVelocity.z());
+	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
+		alSource3f(it->second.source, AL_VELOCITY, iVelocity.x(), iVelocity.y(), iVelocity.z());
 }
 
 void SoundAPI::setListenerPosition(const math::vec3f& iPosition) {
@@ -277,11 +332,8 @@ void SoundAPI::setListenerOrientation(const math::vec3f& iForward, const math::v
 void SoundAPI::setListenerGain(const float iGain) { alListenerf(AL_GAIN, iGain); }
 
 void SoundAPI::stopAll() {
-	for (auto& source: m_handleToSource | std::views::values) {
-		alSourceStop(source);
-		alDeleteSources(1, &source);
-	}
-	m_handleToSource.clear();
+	for (const auto& voice: m_voices | std::views::values) releaseSource(voice.source);
+	m_voices.clear();
 	for (auto& filter: m_handleToFilter | std::views::values) g_Efx.deleteFilters(1, &filter);
 	m_handleToFilter.clear();
 }
@@ -294,11 +346,11 @@ void SoundAPI::releaseFilter(const SoundHandle iHandle) {
 }
 
 void SoundAPI::setFilter(const SoundHandle iHandle, const Filter& iFilter) {
-	const auto it = m_handleToSource.find(iHandle);
-	if (it == m_handleToSource.end() || !g_Efx.available)
+	const auto it = m_voices.find(iHandle);
+	if (it == m_voices.end() || !g_Efx.available)
 		return;
 	if (iFilter.isNeutral()) {
-		alSourcei(it->second, AL_DIRECT_FILTER, AL_FILTER_NULL);
+		alSourcei(it->second.source, AL_DIRECT_FILTER, AL_FILTER_NULL);
 		releaseFilter(iHandle);
 		return;
 	}
@@ -323,14 +375,14 @@ void SoundAPI::setFilter(const SoundHandle iHandle, const Filter& iFilter) {
 		g_Efx.filterf(filter, AL_BANDPASS_GAINLF, clamped.gainLow);
 		g_Efx.filterf(filter, AL_BANDPASS_GAINHF, clamped.gainHigh);
 	}
-	alSourcei(it->second, AL_DIRECT_FILTER, static_cast<ALint>(filter));
+	alSourcei(it->second.source, AL_DIRECT_FILTER, static_cast<ALint>(filter));
 }
 
 void SoundAPI::setEnvironmentSend(const SoundHandle iHandle, const bool iSend) {
-	const auto it = m_handleToSource.find(iHandle);
-	if (it == m_handleToSource.end() || !g_Efx.available)
+	const auto it = m_voices.find(iHandle);
+	if (it == m_voices.end() || !g_Efx.available)
 		return;
-	alSource3i(it->second, AL_AUXILIARY_SEND_FILTER,
+	alSource3i(it->second.source, AL_AUXILIARY_SEND_FILTER,
 			   iSend ? static_cast<ALint>(g_Efx.slot) : static_cast<ALint>(AL_EFFECTSLOT_NULL), 0,
 			   static_cast<ALint>(AL_FILTER_NULL));
 }
@@ -361,15 +413,16 @@ void SoundAPI::setListenerVelocity(const math::vec3f& iVelocity) {
 
 void SoundAPI::setDopplerFactor(const float iFactor) { alDopplerFactor(std::max(0.f, iFactor)); }
 
-auto SoundAPI::hasSource(const SoundHandle iHandle) const -> bool { return m_handleToSource.contains(iHandle); }
+auto SoundAPI::hasSource(const SoundHandle iHandle) const -> bool { return m_voices.contains(iHandle); }
 
 auto SoundAPI::isPlaying(const SoundHandle iHandle) const -> bool {
-	if (const auto it = m_handleToSource.find(iHandle); it != m_handleToSource.end()) {
-		ALint state = 0;
-		alGetSourcei(it->second, AL_SOURCE_STATE, &state);
-		return state == AL_PLAYING;
-	}
-	return false;
+	const auto it = m_voices.find(iHandle);
+	if (it == m_voices.end())
+		return false;
+	ALint state = 0;
+	alGetSourcei(it->second.source, AL_SOURCE_STATE, &state);
+	return state == AL_PLAYING ||
+		   (it->second.stream && state != AL_PAUSED && !it->second.stream->isFinished(it->second.source));
 }
 
 void SoundAPI::frame(const core::Timestep&) {
@@ -378,29 +431,39 @@ void SoundAPI::frame(const core::Timestep&) {
 	releaseStoppedSources();
 }
 
+auto SoundAPI::isAlive(const Voice& iPlaying) -> bool {
+	if (iPlaying.stream)
+		return !iPlaying.stream->isFinished(iPlaying.source);
+	ALint state = 0;
+	alGetSourcei(iPlaying.source, AL_SOURCE_STATE, &state);
+	return state != AL_STOPPED;
+}
+
 void SoundAPI::releaseStoppedSources() {
-	std::erase_if(m_handleToSource, [this](const auto& iEntry) -> bool {
-		ALint state = 0;
-		alGetSourcei(iEntry.second, AL_SOURCE_STATE, &state);
-		if (state != AL_STOPPED)
+	for (const auto& voice: m_voices | std::views::values)
+		if (voice.stream)
+			voice.stream->update(voice.source);
+	std::erase_if(m_voices, [this](const auto& iEntry) -> bool {
+		if (isAlive(iEntry.second))
 			return false;
-		alDeleteSources(1, &iEntry.second);
+		releaseSource(iEntry.second.source);
 		releaseFilter(iEntry.first);
 		return true;
 	});
 }
 
 auto SoundAPI::reclaimSource() -> bool {
-	const size_t before = m_handleToSource.size();
+	const size_t before = m_voices.size();
 	releaseStoppedSources();
-	if (m_handleToSource.size() < before)
+	if (m_voices.size() < before)
 		return true;
 	// Every source plays: cut the oldest one-shot sound, the least missed.
 	std::optional<SoundHandle> oldest;
-	for (const auto& [handle, source]: m_handleToSource) {
+	for (const auto& [handle, voice]: m_voices) {
 		ALint looping = AL_FALSE;
-		alGetSourcei(source, AL_LOOPING, &looping);
-		if (looping == AL_FALSE && (!oldest.has_value() || handle < *oldest))
+		alGetSourcei(voice.source, AL_LOOPING, &looping);
+		const bool loops = voice.stream ? voice.stream->isLooping() : looping != AL_FALSE;
+		if (!loops && (!oldest.has_value() || handle < *oldest))
 			oldest = handle;
 	}
 	if (!oldest.has_value())

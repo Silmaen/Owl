@@ -271,7 +271,9 @@ textured stripes, no fish-eye via perpendicular distance). Relative to a pixel-p
 
 1. **Drawing path** — Wolfenstein 3D wrote pixels directly to a 320×200 VGA buffer. Owl Engine emits textured stripes through
    the GPU: the per-column DDA runs as a compute pre-pass (`RaycastDDAPass` / `raycast_dda.slang`) and every wall stripe
-   is drawn in a single instanced call (`raycast_stripe.slang`); the visible sprites are one more instanced call
+   is drawn in a single indexed indirect call (`raycast_stripe.slang`): the pre-pass lists one instance per hit it
+   found and sums their count into the draw command, so the draw costs the hits, not the columns times the hit cap;
+   the visible sprites are one more instanced call
    (`raycast_sprite.slang`, see *Sprites* below). The Null backend keeps a CPU walk + per-column
    `Renderer2D::drawQuad` fallback so the headless test suite stays green.
 2. **Floors and ceilings** — shipped: a textured per-scanline backdrop (`emitTexturedBackdrop`), with a solid-colour

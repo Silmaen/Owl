@@ -127,6 +127,20 @@ TEST_F(SquashFsFixture, AFolderRoundTripsThroughAnImage) {
 #endif
 }
 
+TEST_F(SquashFsFixture, AFolderListingOver64KiBRoundTrips) {
+	// 2 000 names of 40 bytes: a listing of about 96 KiB, more than a basic directory inode describes.
+	const auto folder = m_source / "crowd";
+	for (int i = 0; i < 2000; ++i)
+		writeFile(folder / std::format("a_rather_long_file_name_for_entry_{:04}.txt", i), std::to_string(i));
+	const auto image = m_root / "crowd.squashfs";
+	ASSERT_TRUE(writeImage(image));
+	const auto out = m_root / "out";
+	std::string error;
+	ASSERT_TRUE(extractSquashFs(image, 0, out, error)) << error;
+	EXPECT_EQ(readFile(out / "crowd" / "a_rather_long_file_name_for_entry_0000.txt"), "0");
+	EXPECT_EQ(readFile(out / "crowd" / "a_rather_long_file_name_for_entry_1999.txt"), "1999");
+}
+
 TEST_F(SquashFsFixture, TheImageFollowsWhatTheStreamAlreadyHolds) {
 	const auto image = m_root / "prefixed.bin";
 	const std::string prefix(1000, 'P');

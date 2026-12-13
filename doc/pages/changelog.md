@@ -83,8 +83,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A YAML text with three tags or anchors on one node is refused instead of corrupting the parser: the local rapidyaml recipe checks the bound of its annotation array, found by the tilemap fuzzer.
+- The nightly static analyzer has three hours, the time a full scope takes on the slower runner.
 - The exception of a failed `Task` travels as the value of its future, moved to the main thread: the worker no longer frees it while the failure callback reads it (ThreadSanitizer report of the nightly).
 - An export fails on a file it cannot read or write instead of reporting success: `PackWriter::addFile` returns whether it read the file (`ExportError::FileRead`), the APK and AAB writers return `Read`, and the APK, AAB, zip, keystore and signed `.exe` are written atomically and checked once on the device.
+- The GPU raycaster draws its wall stripes indirectly, one instance per hit listed by the DDA pass, instead of `numRays * kMaxHitsPerColumn` instances ([Raycaster](raycaster_method.md)).
+- A Vulkan swapchain recreation hands the previous swapchain to the new one (`oldSwapchain`), and OpenGL 4.5 draws the count variant of `drawIndexedIndirect` through `GL_ARB_indirect_parameters` instead of skipping it.
+- Voxel chunk meshes upload 28-byte vertices (`VoxelMeshVertex`, `Renderer3D::createVoxelMesh`) instead of 56-byte `Mesh3DVertex` ones ([Voxel](voxel.md)).
+- A voxel chunk stores a palette and a byte per cell, none for a uniform chunk, instead of 16 KiB each; the mesher reads one padded grid instead of a `std::function` per neighbour and meshes a uniform chunk on its border only ([Voxel](voxel.md)).
+- OpenAL sources come from a pool instead of one `alGenSources` per play, and a sound over 4 MiB decoded streams through queued buffers instead of being decoded whole ([Sound](sound.md)).
+- An OpenAL `SoundData` can no longer be copied, which deleted its buffer twice.
+- The APK, the App Bundle and the Windows `.zip` are streamed file by file to the disk (`packaging::ZipWriter`) with zip64 where needed, instead of holding the game three to four times in memory; an APK over 4 GiB or 65 535 files fails with `ApkError::TooLarge` instead of being written corrupt.
+- The AppImage SquashFS writes extended inodes, so a file over 4 GiB, data past 4 GiB or a folder listing over 64 KiB is written instead of corrupt or refused.
 - `writeTarGz` fails when zlib cannot finish the archive (`gzclose`), and `PackWriter::write` when the pack cannot be flushed.
 - `AssetScanner` places a file in an assets folder by its path components: `assets_extra/` is no longer taken for `assets/`.
 - A cooked scene, HUD or prefab is cooked again when its format version changes: the cook cache key holds the format versions.

@@ -75,8 +75,9 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
   `computeLtcTable`, rewritten by `OWL_LTC_TABLE_UPDATE=1 bin/owl_renderer_tests_unit_test
   --gtest_filter=AreaLights.WriteTheStoredTable` (the file lands in the build directory, copy it over). Change the
   fit and regenerate together.
-- **Voxel vertices carry the block surface in `textureIndex`** (`data::voxel::packSurface`, decoded by `voxel.slang`);
-  the atlas is always the draw's slot 1. Change the packing on both sides together.
+- **Voxel vertices are compact** (`VoxelMeshVertex`, 28 bytes, `Renderer3D::createVoxelMesh`): face, AO and tile UV in
+  `packed`, the block surface in `surface` (`data::voxel::packSurface`), the atlas cell in 16-bit unorm pairs, all
+  decoded by `voxel.slang`; the atlas is always the draw's slot 1. Change the packing on both sides together.
 - **A draw's vertex buffer is sized from its index count**: each submesh gets its own compact vertex buffer, never the
   whole mesh's vertices with a sub-range of indices.
 - **Colour factors are stored sRGB as authored** (material base colour, emissive, sheen, tint) and converted to linear in

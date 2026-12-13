@@ -26,8 +26,11 @@ flowchart LR
 | `Chunk`         | A fixed `16³` cube of `BlockId` values with dirty tracking.             |
 | `VoxelWorld`    | A sparse, unbounded map of chunks keyed by chunk coordinate.            |
 
-A chunk stores only bare `BlockId` values; everything else (textures, opacity, collision) is looked up in the shared
-`BlockRegistry`. This keeps chunk storage compact and lets the same world be re-skinned by swapping registries.
+A chunk stores only `BlockId` values and their metadata; everything else (textures, opacity, collision) is looked up in
+the shared `BlockRegistry`, so the same world can be re-skinned by swapping registries. A uniform chunk (sky, solid
+underground) stores one cell and no grid (`Chunk::isUniform`); any other holds a palette of its distinct
+`(BlockId, PackedMeta)` pairs and one byte per cell indexing it, two bytes past 256 pairs: about 4 KiB instead of 16
+(`Chunk::getStorageSize`).
 
 ## Block Types and the Registry
 
@@ -156,8 +159,10 @@ Three techniques keep the geometry small and shaded:
 
 - **Hidden-face culling** — a face is emitted only when it is *visible*: the neighbour across it is non-opaque
   **and** a different block. Interior faces, shared faces between identical blocks, and faces hidden by an opaque
-  neighbour are skipped. Faces on the chunk border are culled against the adjacent chunk through the
-  `NeighborProvider` callback (the isolated overload treats everything outside the chunk as air).
+  neighbour are skipped. Faces on the chunk border are culled against the adjacent chunk: the mesher reads one padded
+  `18³` grid, the border copied once from the `ChunkNeighborhood` or from the `NeighborProvider` callback (the
+  isolated overload treats everything outside the chunk as air). A uniform chunk is meshed on its six border layers
+  only, the faces between its own cells being hidden.
 - **Greedy meshing** — coplanar visible faces of the same block type merge into the largest possible rectangle, so
   a solid 16³ chunk collapses to **6 quads** (one per outer face) instead of thousands. Merged quads carry tiled
   UVs (`(0,0)`..`(w,h)`) so the per-face texture repeats across the rectangle.
@@ -255,7 +260,7 @@ sequenceDiagram
     Main->>Main: scan chunks, revision without mesh or job, nearest first
     Main->>Main: capture ChunkNeighborhood (chunk + 26-neighbour shell)
     Main->>Worker: push job (copy, registry snapshot, atlas grid)
-    Worker->>Worker: meshByKind + Mesh3DVertex conversion
+    Worker->>Worker: meshByKind + VoxelMeshVertex packing
     Worker-->>Main: result (revision, CPU vertices) under a mutex
     Main->>Main: next frame: revision still current? upload within the budget, else drop
 ```
@@ -290,8 +295,8 @@ editor scene had in flight.
 ### Per-block metadata
 
 Each cell stores, alongside its `BlockId`, a 16-bit metadata word (`data::voxel::BlockMeta`): a `BlockOrientation` plus
-a free gameplay/editor `state` byte. The chunk keeps a metadata array parallel to its block array, so the storage is a
-`(BlockId, PackedMeta)` pair per cell. Orientation never changes a block's geometry, collision, or opacity — it only
+a free gameplay/editor `state` byte. Each cell of the chunk is a `(BlockId, PackedMeta)` pair, an entry of the
+chunk palette. Orientation never changes a block's geometry, collision, or opacity — it only
 remaps which per-face texture appears on each world face (`orientedFace`), so a single block type can read as a pillar
 laid along any axis (`AxisX` / `AxisZ`) or a horizontally-facing block (`YawCw90` / `Yaw180` / `YawCcw90`). The greedy
 mesher includes orientation in its merge key, so adjacent blocks textured differently never merge into one quad. The

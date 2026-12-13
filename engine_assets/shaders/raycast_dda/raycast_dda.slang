@@ -10,6 +10,8 @@
 //   binding 1 : SSBO read-only  — tileGrid[]   (int32_t, row-major, -1 = empty)
 //   binding 2 : SSBO read-only  — tileMeta[]   (TileMeta — wallHeight + flags)
 //   binding 3 : SSBO read-write — hitCount[col] (uint per column)
+//   binding 6 : SSBO read-write — stripe instances (uint per hit)
+//   binding 7 : SSBO read-write — indexed indirect draw of the stripes
 //   binding 4 : SSBO read-write — zBuffer[col] (float, +∞ for misses)
 //   binding 5 : SSBO read-write — columnHits[col * kMaxHits + k] (ColumnHit)
 //
@@ -66,6 +68,27 @@ RWStructuredBuffer<float> zBuffer;
 
 [[vk::binding(5)]]
 RWStructuredBuffer<ColumnHit> columnHits;
+
+// The stripe instances drawn: `col * kMaxHits + k`, one per hit, each column's hits kept together and in order.
+// Each storage buffer has an element type of its own (NVIDIA binds the buffers sharing one to the same data).
+struct StripeInstance {
+	uint packed;
+};
+
+[[vk::binding(6)]]
+RWStructuredBuffer<StripeInstance> stripeInstances;
+
+// The indexed indirect draw of the stripes; the CPU resets the instance count before the dispatch.
+struct StripeDraw {
+	uint indexCount;
+	uint instanceCount;
+	uint firstIndex;
+	int vertexOffset;
+	uint firstInstance;
+};
+
+[[vk::binding(7)]]
+RWStructuredBuffer<StripeDraw> stripeDraw;
 
 int fetchTile(uint mapX, uint mapY, RaycastParams p) {
 	if (mapX >= p.gridWidth || mapY >= p.gridHeight)
@@ -147,4 +170,10 @@ void computeMain(uint3 dispatchID : SV_DispatchThreadID) {
 			break;
 	}
 	hitCount[col] = localHitCount;
+	if (localHitCount == 0u)
+		return;
+	uint first = 0u;
+	InterlockedAdd(stripeDraw[0].instanceCount, localHitCount, first);
+	for (uint k = 0u; k < localHitCount; ++k)
+		stripeInstances[first + k].packed = col * kMaxHits + k;
 }

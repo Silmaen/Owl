@@ -52,7 +52,7 @@ TEST(TerrainGenerator, Deterministic) {
 	Chunk cb{math::vec3i{1, 0, -2}};
 	a.generateChunk(ca);
 	b.generateChunk(cb);
-	EXPECT_EQ(ca.blocks(), cb.blocks());
+	EXPECT_EQ(ca.getBlocks(), cb.getBlocks());
 }
 
 TEST(TerrainGenerator, FarAboveIsAir) {

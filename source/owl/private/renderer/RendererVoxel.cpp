@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <mutex>
@@ -48,7 +49,7 @@ struct TileGrid {
 };
 
 struct CpuMesh {
-	std::vector<Mesh3DVertex> vertices;
+	std::vector<VoxelMeshVertex> vertices;
 	std::vector<uint32_t> indices;
 };
 
@@ -142,18 +143,37 @@ auto tileRectFor(const TileGrid& iGrid, const uint16_t iTileIndex) -> math::vec4
 					  1.f / static_cast<float>(cols) - 2.f * halfU, 1.f / static_cast<float>(rows) - 2.f * halfV};
 }
 
+auto unorm16(const float iValue) -> uint32_t {
+	return static_cast<uint32_t>(std::lround(std::clamp(iValue, 0.f, 1.f) * 65535.f));
+}
+
+auto packPair(const float iLow, const float iHigh) -> uint32_t { return unorm16(iLow) | (unorm16(iHigh) << 16u); }
+
+// Face of an axis-aligned normal, in the order of the `voxel` shader: +X, -X, +Y, -Y, +Z, -Z.
+auto faceOf(const math::vec3& iNormal) -> uint32_t {
+	if (iNormal.x() != 0.f)
+		return iNormal.x() > 0.f ? 0u : 1u;
+	if (iNormal.y() != 0.f)
+		return iNormal.y() > 0.f ? 2u : 3u;
+	return iNormal.z() > 0.f ? 4u : 5u;
+}
+
 auto toCpuMesh(const data::voxel::ChunkMesh& iMesh, const math::vec3& iOrigin, const TileGrid& iGrid) -> CpuMesh {
 	CpuMesh result;
 	if (iMesh.isEmpty())
 		return result;
 	result.vertices.reserve(iMesh.vertices.size());
-	for (const auto& v: iMesh.vertices)
-		result.vertices.push_back(Mesh3DVertex{.position = v.position + iOrigin,
-											   .normal = v.normal,
-											   .uv = v.uv,
-											   .textureIndex = v.surface,
-											   .tileRect = tileRectFor(iGrid, static_cast<uint16_t>(v.textureIndex)),
-											   .ao = v.ao});
+	for (const auto& v: iMesh.vertices) {
+		const math::vec4 rect = tileRectFor(iGrid, static_cast<uint16_t>(v.textureIndex));
+		const auto ao = static_cast<uint32_t>(std::lround(std::clamp(v.ao, 0.f, 1.f) * 255.f));
+		const auto u = static_cast<uint32_t>(std::lround(v.uv.x())) & 31u;
+		const auto w = static_cast<uint32_t>(std::lround(v.uv.y())) & 31u;
+		result.vertices.push_back(VoxelMeshVertex{.position = v.position + iOrigin,
+												  .packed = faceOf(v.normal) | (ao << 3u) | (u << 11u) | (w << 16u),
+												  .surface = v.surface,
+												  .tileOrigin = packPair(rect.x(), rect.y()),
+												  .tileSize = packPair(rect.z(), rect.w())});
+	}
 	result.indices = iMesh.indices;
 	return result;
 }
@@ -177,7 +197,7 @@ auto buildResult(const data::voxel::ChunkNeighborhood& iNeighborhood, const data
 auto upload(Renderer3D& ioRenderer, const CpuMesh& iMesh, const gpu::PipelineState& iState) -> Renderer3D::MeshHandle {
 	if (iMesh.indices.empty())
 		return nullptr;
-	return ioRenderer.createMesh(iMesh.vertices, iMesh.indices, "voxel", iState);
+	return ioRenderer.createVoxelMesh(iMesh.vertices, iMesh.indices, iState);
 }
 
 auto hasGeometry(const MeshResult& iResult) -> bool {

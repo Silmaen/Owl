@@ -23,7 +23,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
+#include <ios>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -31,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace owl::nest::android {
@@ -241,16 +244,55 @@ auto detail::manifestTree(const ApkManifest& iManifest) -> XmlDocument {
 
 namespace {
 
-auto sha256Hex(const std::span<const uint8_t> iData) -> std::string {
-	std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
-	unsigned int length = 0;
-	EVP_Digest(iData.data(), iData.size(), digest.data(), &length, EVP_sha256(), nullptr);
-	std::string hex;
-	for (unsigned int i = 0; i < length; ++i) hex += std::format("{:02x}", digest[i]);
-	return hex;
+// Feeds a file to a digest, chunk by chunk.
+auto digestFile(EVP_MD_CTX* ioContext, const std::filesystem::path& iFile) -> bool {
+	std::ifstream in(iFile, std::ios::binary);
+	if (!in) {
+		OWL_CORE_WARN("AndroidApk: Cannot open '{}'.", iFile.string())
+		return false;
+	}
+	Bytes chunk(size_t{1} << 20u);
+	while (in) {
+		in.read(reinterpret_cast<char*>(chunk.data()), static_cast<std::streamsize>(chunk.size()));
+		EVP_DigestUpdate(ioContext, chunk.data(), static_cast<size_t>(in.gcount()));
+	}
+	if (in.bad()) {
+		OWL_CORE_WARN("AndroidApk: Cannot read '{}'.", iFile.string())
+		return false;
+	}
+	return true;
 }
 
+// A SHA-256 context freed with its scope.
+struct Sha256 {
+	Sha256(const Sha256&) = delete;
+	Sha256(Sha256&&) = delete;
+	auto operator=(const Sha256&) -> Sha256& = delete;
+	auto operator=(Sha256&&) -> Sha256& = delete;
+	Sha256() : context{EVP_MD_CTX_new()} { EVP_DigestInit_ex(context, EVP_sha256(), nullptr); }
+	~Sha256() { EVP_MD_CTX_free(context); }
+
+	[[nodiscard]] auto finish() const -> Bytes {
+		Bytes digest(EVP_MAX_MD_SIZE);
+		unsigned int length = 0;
+		EVP_DigestFinal_ex(context, digest.data(), &length);
+		digest.resize(length);
+		return digest;
+	}
+
+	EVP_MD_CTX* context;
+};
+
 }// namespace
+
+auto detail::sha256Of(const packaging::ZipContent& iContent) -> std::optional<Bytes> {
+	const Sha256 digest;
+	if (const auto* bytes = std::get_if<Bytes>(&iContent))
+		EVP_DigestUpdate(digest.context, bytes->data(), bytes->size());
+	else if (!digestFile(digest.context, std::get<std::filesystem::path>(iContent)))
+		return std::nullopt;
+	return digest.finish();
+}
 
 auto detail::collectGameAssets(const std::filesystem::path& iGameDirectory) -> std::optional<GameAssets> {
 	std::vector<std::filesystem::path> paths;
@@ -259,20 +301,19 @@ auto detail::collectGameAssets(const std::filesystem::path& iGameDirectory) -> s
 			paths.push_back(relative(entry.path(), iGameDirectory));
 	std::ranges::sort(paths);
 	GameAssets assets;
-	Bytes identity;
+	const Sha256 identity;
 	std::string listing;
 	for (const auto& path: paths) {
 		const auto name = path.generic_string();
-		auto read = readBytes(iGameDirectory / path);
-		if (!read)
+		EVP_DigestUpdate(identity.context, name.data(), name.size());
+		if (!digestFile(identity.context, iGameDirectory / path))
 			return std::nullopt;
-		auto content = std::move(*read);
-		identity.insert(identity.end(), name.begin(), name.end());
-		identity.insert(identity.end(), content.begin(), content.end());
 		listing += name + "\n";
-		assets.files.emplace_back(name, std::move(content));
+		assets.files.emplace_back(name, iGameDirectory / path);
 	}
-	assets.list = std::format("{}\n{}", sha256Hex(identity), listing);
+	std::string hex;
+	for (const auto byte: identity.finish()) hex += std::format("{:02x}", byte);
+	assets.list = std::format("{}\n{}", hex, listing);
 	return assets;
 }
 
@@ -288,6 +329,8 @@ auto getErrorMessage(const ApkError iError) -> std::string_view {
 			return "the APK could not be written";
 		case ApkError::Read:
 			return "a file of the game or of the runner could not be read";
+		case ApkError::TooLarge:
+			return "the game does not fit an APK (4 GiB, 65 535 files): export an App Bundle";
 	}
 	return "unknown error";
 }
@@ -392,47 +435,63 @@ auto writeApk(const std::filesystem::path& iGameDirectory, const std::filesystem
 	}
 	auto manifest = iManifest;
 	manifest.hasIcon = !iIcon.empty() && is_regular_file(iIcon);
-	ZipBuilder zip;
-	zip.add("AndroidManifest.xml", makeBinaryManifest(manifest), true);
+	std::vector<ZipEntry> entries;
+	entries.push_back({.name = "AndroidManifest.xml", .content = makeBinaryManifest(manifest), .compress = true});
 	if (manifest.hasIcon) {
-		const auto icon = readBytes(iIcon);
-		if (!icon)
-			return unexpected{ApkError::Read};
-		zip.add("res/mipmap/icon.png", *icon, false);
-		zip.add("resources.arsc", makeIconResources(manifest.package), false);
+		entries.push_back({.name = "res/mipmap/icon.png", .content = iIcon, .compress = false});
+		entries.push_back(
+				{.name = "resources.arsc", .content = makeIconResources(manifest.package), .compress = false});
 	}
 	std::vector<std::filesystem::path> sharedLibraries;
 	for (const auto& entry: std::filesystem::directory_iterator(libraries))
 		if (entry.is_regular_file() && entry.path().extension() == ".so")
 			sharedLibraries.push_back(entry.path());
 	std::ranges::sort(sharedLibraries);
-	for (const auto& library: sharedLibraries) {
-		const auto content = readBytes(library);
-		if (!content)
-			return unexpected{ApkError::Read};
-		zip.add(std::format("lib/{}/{}", g_abi, library.filename().string()), *content, true);
-	}
-
+	for (const auto& library: sharedLibraries)
+		entries.push_back({.name = std::format("lib/{}/{}", g_abi, library.filename().string()),
+						   .content = library,
+						   .compress = true});
 	const auto assets = collectGameAssets(iGameDirectory);
 	if (!assets) {
 		OWL_CORE_WARN("AndroidApk: The game in '{}' cannot be read.", iGameDirectory.string())
 		return unexpected{ApkError::Read};
 	}
-	for (const auto& [name, content]: assets->files)
-		zip.add("assets/" + name, content, !packaging::isCompressedFormat(name));
-	zip.add(std::format("assets/{}", g_assetList),
-			std::span{reinterpret_cast<const uint8_t*>(assets->list.data()), assets->list.size()}, true);
+	for (const auto& [name, file]: assets->files)
+		entries.push_back(
+				{.name = "assets/" + name, .content = file, .compress = !packaging::isCompressedFormat(name)});
+	entries.push_back({.name = std::format("assets/{}", g_assetList),
+					   .content = Bytes(assets->list.begin(), assets->list.end()),
+					   .compress = true});
 
-	const auto signedApk = signApk(zip.finish(), iKey);
-	if (!signedApk)
-		return unexpected{ApkError::Signing};
-	if (!writeBytes(iOutput, *signedApk)) {
+	ZipWriter zip{iOutput, false};
+	const auto toApkError = [](const packaging::ZipError iError) -> ApkError {
+		switch (iError) {
+			case packaging::ZipError::Read:
+				return ApkError::Read;
+			case packaging::ZipError::Write:
+				return ApkError::Write;
+			case packaging::ZipError::TooLarge:
+				return ApkError::TooLarge;
+			case packaging::ZipError::Block:
+				return ApkError::Signing;
+		}
+		return ApkError::Write;
+	};
+	for (const auto& entry: entries)
+		if (const auto added = zip.add(entry); !added)
+			return unexpected{toApkError(added.error())};
+	const auto written = zip.finish([&iKey](const packaging::ZipSections& iSections) -> std::optional<Bytes> {
+		auto block = makeSigningBlock(iSections, iKey);
+		if (!block)
+			return std::nullopt;
+		return std::move(*block);
+	});
+	if (!written) {
 		OWL_CORE_WARN("AndroidApk: Cannot write '{}'.", iOutput.string())
-		return unexpected{ApkError::Write};
+		return unexpected{toApkError(written.error())};
 	}
 	OWL_CORE_INFO("AndroidApk: {} written ({} libraries, {} game files, {:.1f} MiB).", iOutput.string(),
-				  sharedLibraries.size(), assets->files.size(),
-				  static_cast<double>(signedApk->size()) / (1024.0 * 1024.0))
+				  sharedLibraries.size(), assets->files.size(), static_cast<double>(zip.getSize()) / (1024.0 * 1024.0))
 	return {};
 }
 

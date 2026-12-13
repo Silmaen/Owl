@@ -8,10 +8,13 @@
 
 #pragma once
 
+#include "SoundStream.h"
 #include "sound/SoundAPI.h"
 
 #include <cstdint>
+#include <optional>
 #include <unordered_map>
+#include <vector>
 
 /**
  * @brief
@@ -123,7 +126,18 @@ public:
 private:
 	/**
 	 * @brief
-	 *  Delete the sources that finished playing.
+	 *  A playing sound: its source, and the stream feeding it for a long sound.
+	 */
+	struct Voice {
+		/// The OpenAL source.
+		uint32_t source = 0;
+		/// The stream queueing the samples of a long sound, null for a sound played from its buffer.
+		uniq<SoundStream> stream;
+	};
+
+	/**
+	 * @brief
+	 *  Feed the streams and return the sources that finished playing to the pool.
 	 */
 	void releaseStoppedSources();
 
@@ -137,6 +151,28 @@ private:
 
 	/**
 	 * @brief
+	 *  Take a source from the pool, or create one.
+	 * @return The source, nothing when the device has none left.
+	 */
+	auto acquireSource() -> std::optional<uint32_t>;
+
+	/**
+	 * @brief
+	 *  Stop a source and put it back in the pool, its buffers and effects detached.
+	 * @param[in] iSource The source.
+	 */
+	void releaseSource(uint32_t iSource);
+
+	/**
+	 * @brief
+	 *  Whether a voice still plays or waits for its stream.
+	 * @param[in] iPlaying The voice.
+	 * @return False once the sound ended.
+	 */
+	[[nodiscard]] static auto isAlive(const Voice& iPlaying) -> bool;
+
+	/**
+	 * @brief
 	 *  Delete the EFX filter of a source, if it has one.
 	 * @param[in] iHandle The sound handle.
 	 */
@@ -144,8 +180,10 @@ private:
 
 	/// EFX filter of each filtered source, by handle.
 	std::unordered_map<SoundHandle, uint32_t> m_handleToFilter;
-	/// Mapping from SoundHandle to OpenAL source ID.
-	std::unordered_map<SoundHandle, uint32_t> m_handleToSource;
+	/// The playing sounds, by handle.
+	std::unordered_map<SoundHandle, Voice> m_voices;
+	/// Sources stopped and ready to play again.
+	std::vector<uint32_t> m_freeSources;
 	/// Next handle counter.
 	SoundHandle m_nextHandle = 1;
 };

@@ -612,13 +612,15 @@ flowchart LR
     Camera["Camera params<br/>(cell-space)"] --> DDA
     DDA -->|hitCount[]<br/>columnHits[]<br/>zBuffer[]| Stripe["raycast_stripe.slang<br/>(vertex + fragment)"]
     Tileset["Tileset atlas +<br/>per-tile UV rects"] --> Stripe
-    Stripe -->|drawDataInstanced<br/>numRays × kMaxHits| FB["Framebuffer"]
+    Stripe -->|drawIndexedIndirectAt<br/>one instance per hit| FB["Framebuffer"]
 ```
 
-- The compute pass writes `hitCount[col]`, `columnHits[col × maxHits + k]` and `zBuffer[col]`, one thread per column.
-- The stripe shader runs `numRays × kMaxHits` instances: each unpacks `(col, localK)` from `SV_InstanceID`, reads the
-  hits back to front (painter's order), builds the stripe from `perpDist`, `wallHeight` and the pixel-space view
-  projection, and samples `tileUvRects[tileIndex]`; slots past `hitCount[col]` emit an off-screen zero-area quad.
+- The compute pass writes `hitCount[col]`, `columnHits[col × maxHits + k]` and `zBuffer[col]`, one thread per column,
+  then lists its hits as stripe instances (`col × maxHits + k`, a column's hits together and in order) and adds their
+  count to the instance count of the indirect draw command, which the CPU resets before the dispatch.
+- The stripe shader runs one instance per hit: each unpacks `(col, localK)` from the instance list, reads the hits back
+  to front (painter's order), builds the stripe from `perpDist`, `wallHeight` and the pixel-space view projection, and
+  samples `tileUvRects[tileIndex]`.
 - UV rects, grid and tile metadata upload on a cache miss only (key `(tilemap, tileset, layer)`).
 - Doors and pushwalls need each column's opaque depth: the CPU walks the same DDA (`cpuWalkColumn`, no
   stripes), cheaper than reading `zBuffer[]` back mid-frame. The Null backend keeps a CPU fallback with the same

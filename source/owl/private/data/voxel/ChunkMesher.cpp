@@ -12,7 +12,10 @@
 #include "data/voxel/ChunkNeighborhood.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace owl::data::voxel {
 
@@ -75,21 +78,40 @@ auto maskIndex(const int32_t iU, const int32_t iV) -> size_t {
 	return static_cast<size_t>(iU) + static_cast<size_t>(iV) * g_ChunkSize;
 }
 
-auto sampleBlock(const Chunk& iChunk, const ChunkMesher::NeighborProvider& iNeighbor, const int32_t iX,
-				 const int32_t iY, const int32_t iZ) -> BlockId {
-	if (iX >= 0 && iX < k_Size && iY >= 0 && iY < k_Size && iZ >= 0 && iZ < k_Size)
-		return iChunk.getBlock(iX, iY, iZ);
-	return iNeighbor(iX, iY, iZ);
+// The chunk and one cell of its neighbours on every side, read directly: chunk-local coordinates in [-1, g_ChunkSize].
+struct Grid {
+	std::span<const BlockId> blocks;
+
+	[[nodiscard]] auto at(const int32_t iX, const int32_t iY, const int32_t iZ) const -> BlockId {
+		constexpr auto padded = static_cast<size_t>(g_PaddedChunkSize);
+		return blocks[(static_cast<size_t>(iY + 1) * padded + static_cast<size_t>(iZ + 1)) * padded +
+					  static_cast<size_t>(iX + 1)];
+	}
+};
+
+// The padded grid of a chunk whose neighbours come from a provider, called once per border cell.
+auto paddedFrom(const Chunk& iChunk, const ChunkMesher::NeighborProvider& iNeighbor) -> std::vector<BlockId> {
+	constexpr auto padded = static_cast<int32_t>(g_PaddedChunkSize);
+	std::vector<BlockId> blocks(static_cast<size_t>(padded) * padded * padded, g_AirBlock);
+	size_t index = 0;
+	for (int32_t y = -1; y <= k_Size; ++y) {
+		for (int32_t z = -1; z <= k_Size; ++z) {
+			for (int32_t x = -1; x <= k_Size; ++x, ++index) {
+				const bool inside = x >= 0 && x < k_Size && y >= 0 && y < k_Size && z >= 0 && z < k_Size;
+				blocks[index] = inside ? iChunk.getBlock(x, y, z) : iNeighbor(x, y, z);
+			}
+		}
+	}
+	return blocks;
 }
 
-auto occludesAt(const Chunk& iChunk, const BlockRegistry& iRegistry, const ChunkMesher::NeighborProvider& iNeighbor,
-				const int32_t iAxis, const int32_t iU, const int32_t iV, const int32_t iLayer, const int32_t iUu,
-				const int32_t iVv) -> bool {
+auto occludesAt(const Grid& iGrid, const BlockRegistry& iRegistry, const int32_t iAxis, const int32_t iU,
+				const int32_t iV, const int32_t iLayer, const int32_t iUu, const int32_t iVv) -> bool {
 	std::array<int32_t, 3> coord{0, 0, 0};
 	coord[static_cast<size_t>(iAxis)] = iLayer;
 	coord[static_cast<size_t>(iU)] = iUu;
 	coord[static_cast<size_t>(iV)] = iVv;
-	return iRegistry.isOpaque(sampleBlock(iChunk, iNeighbor, coord[0], coord[1], coord[2]));
+	return iRegistry.isOpaque(iGrid.at(coord[0], coord[1], coord[2]));
 }
 
 auto cornerLevel(const bool iSide1, const bool iSide2, const bool iCorner) -> uint8_t {
@@ -99,25 +121,23 @@ auto cornerLevel(const bool iSide1, const bool iSide2, const bool iCorner) -> ui
 			3 - (static_cast<int32_t>(iSide1) + static_cast<int32_t>(iSide2) + static_cast<int32_t>(iCorner)));
 }
 
-auto faceAo(const Chunk& iChunk, const BlockRegistry& iRegistry, const ChunkMesher::NeighborProvider& iNeighbor,
-			const int32_t iAxis, const int32_t iU, const int32_t iV, const int32_t iOuterLayer, const int32_t iCu,
-			const int32_t iCv) -> std::array<uint8_t, 4> {
+auto faceAo(const Grid& iGrid, const BlockRegistry& iRegistry, const int32_t iAxis, const int32_t iU, const int32_t iV,
+			const int32_t iOuterLayer, const int32_t iCu, const int32_t iCv) -> std::array<uint8_t, 4> {
 	std::array<uint8_t, 4> ao{};
 	constexpr std::array<std::array<int32_t, 2>, 4> corners{{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
 	for (size_t c = 0; c < 4; ++c) {
 		const int32_t uOff = corners[c][0] == 0 ? -1 : 1;
 		const int32_t vOff = corners[c][1] == 0 ? -1 : 1;
-		const bool side1 = occludesAt(iChunk, iRegistry, iNeighbor, iAxis, iU, iV, iOuterLayer, iCu + uOff, iCv);
-		const bool side2 = occludesAt(iChunk, iRegistry, iNeighbor, iAxis, iU, iV, iOuterLayer, iCu, iCv + vOff);
-		const bool corner =
-				occludesAt(iChunk, iRegistry, iNeighbor, iAxis, iU, iV, iOuterLayer, iCu + uOff, iCv + vOff);
+		const bool side1 = occludesAt(iGrid, iRegistry, iAxis, iU, iV, iOuterLayer, iCu + uOff, iCv);
+		const bool side2 = occludesAt(iGrid, iRegistry, iAxis, iU, iV, iOuterLayer, iCu, iCv + vOff);
+		const bool corner = occludesAt(iGrid, iRegistry, iAxis, iU, iV, iOuterLayer, iCu + uOff, iCv + vOff);
 		ao[c] = cornerLevel(side1, side2, corner);
 	}
 	return ao;
 }
 
-void buildSliceMask(const Chunk& iChunk, const BlockRegistry& iRegistry, const ChunkMesher::NeighborProvider& iNeighbor,
-					const int32_t iAxis, const int32_t iU, const int32_t iV, const int32_t iLayer, const int32_t iStep,
+void buildSliceMask(const Chunk& iChunk, const Grid& iGrid, const BlockRegistry& iRegistry, const int32_t iAxis,
+					const int32_t iU, const int32_t iV, const int32_t iLayer, const int32_t iStep,
 					const BlockClass iClass, const bool iAmbientOcclusion, std::vector<MaskCell>& oMask) {
 	std::ranges::fill(oMask, MaskCell{});
 	for (int32_t vv = 0; vv < k_Size; ++vv) {
@@ -126,19 +146,19 @@ void buildSliceMask(const Chunk& iChunk, const BlockRegistry& iRegistry, const C
 			coord[static_cast<size_t>(iAxis)] = iLayer;
 			coord[static_cast<size_t>(iU)] = uu;
 			coord[static_cast<size_t>(iV)] = vv;
-			const BlockId own = iChunk.getBlock(coord[0], coord[1], coord[2]);
+			const BlockId own = iGrid.at(coord[0], coord[1], coord[2]);
 			if (iRegistry.isAir(own) || !matchesClass(iRegistry, own, iClass))
 				continue;
 			const BlockOrientation orientation = unpackMeta(iChunk.getMeta(coord[0], coord[1], coord[2])).orientation;
 			const int32_t outer = iLayer + iStep;
 			coord[static_cast<size_t>(iAxis)] = outer;
-			const BlockId neighbor = sampleBlock(iChunk, iNeighbor, coord[0], coord[1], coord[2]);
+			const BlockId neighbor = iGrid.at(coord[0], coord[1], coord[2]);
 			if (!iRegistry.isOpaque(neighbor) && neighbor != own)
-				oMask[maskIndex(uu, vv)] = MaskCell{
-						.block = own,
-						.orientation = orientation,
-						.ao = iAmbientOcclusion ? faceAo(iChunk, iRegistry, iNeighbor, iAxis, iU, iV, outer, uu, vv)
-												: std::array<uint8_t, 4>{3, 3, 3, 3}};
+				oMask[maskIndex(uu, vv)] =
+						MaskCell{.block = own,
+								 .orientation = orientation,
+								 .ao = iAmbientOcclusion ? faceAo(iGrid, iRegistry, iAxis, iU, iV, outer, uu, vv)
+														 : std::array<uint8_t, 4>{3, 3, 3, 3}};
 		}
 	}
 }
@@ -225,9 +245,13 @@ void emitSliceQuads(std::vector<MaskCell>& ioMask, ChunkMesh& ioMesh, const int3
 	}
 }
 
-auto meshImpl(const Chunk& iChunk, const BlockRegistry& iRegistry, const ChunkMesher::NeighborProvider& iNeighbor,
-			  const BlockClass iClass, const bool iAmbientOcclusion) -> ChunkMesh {
+// A uniform chunk hides every face between its own cells: only its boundary layers can show one.
+auto meshImpl(const Chunk& iChunk, const Grid& iGrid, const BlockRegistry& iRegistry, const BlockClass iClass,
+			  const bool iAmbientOcclusion) -> ChunkMesh {
 	ChunkMesh out;
+	if (iChunk.isEmpty())
+		return out;
+	const bool uniform = iChunk.isUniform();
 	std::vector<MaskCell> mask(static_cast<size_t>(k_Size) * k_Size);
 	for (int32_t axis = 0; axis < 3; ++axis) {
 		const int32_t u = (axis + 1) % 3;
@@ -237,8 +261,9 @@ auto meshImpl(const Chunk& iChunk, const BlockRegistry& iRegistry, const ChunkMe
 			const int32_t step = positive ? 1 : -1;
 			const math::vec3 normal = buildNormal(axis, positive);
 			const BlockFace face = faceForAxisDir(axis, positive);
-			for (int32_t layer = 0; layer < k_Size; ++layer) {
-				buildSliceMask(iChunk, iRegistry, iNeighbor, axis, u, v, layer, step, iClass, iAmbientOcclusion, mask);
+			const int32_t boundary = positive ? k_Size - 1 : 0;
+			for (int32_t layer = uniform ? boundary : 0; layer < (uniform ? boundary + 1 : k_Size); ++layer) {
+				buildSliceMask(iChunk, iGrid, iRegistry, axis, u, v, layer, step, iClass, iAmbientOcclusion, mask);
 				const float plane = positive ? static_cast<float>(layer + 1) : static_cast<float>(layer);
 				emitSliceQuads(mask, out, axis, u, v, plane, normal, face, iRegistry, !positive);
 			}
@@ -246,32 +271,34 @@ auto meshImpl(const Chunk& iChunk, const BlockRegistry& iRegistry, const ChunkMe
 	}
 	return out;
 }
+
+auto meshSet(const Chunk& iChunk, const Grid& iGrid, const BlockRegistry& iRegistry, const bool iAmbientOcclusion)
+		-> ChunkMeshSet {
+	return ChunkMeshSet{.opaque = meshImpl(iChunk, iGrid, iRegistry, BlockClass::Opaque, iAmbientOcclusion),
+						.transparent = meshImpl(iChunk, iGrid, iRegistry, BlockClass::NonOpaque, iAmbientOcclusion)};
+}
+
 }// namespace
 
 auto ChunkMesher::mesh(const Chunk& iChunk, const BlockRegistry& iRegistry, const NeighborProvider& iNeighbor)
 		-> ChunkMesh {
-	return meshImpl(iChunk, iRegistry, iNeighbor, BlockClass::All, true);
+	const auto padded = paddedFrom(iChunk, iNeighbor);
+	return meshImpl(iChunk, Grid{padded}, iRegistry, BlockClass::All, true);
 }
 
 auto ChunkMesher::mesh(const Chunk& iChunk, const BlockRegistry& iRegistry) -> ChunkMesh {
-	return meshImpl(
-			iChunk, iRegistry, [](int32_t, int32_t, int32_t) -> BlockId { return g_AirBlock; }, BlockClass::All, true);
+	return mesh(iChunk, iRegistry, [](int32_t, int32_t, int32_t) -> BlockId { return g_AirBlock; });
 }
 
 auto ChunkMesher::meshByKind(const Chunk& iChunk, const BlockRegistry& iRegistry, const NeighborProvider& iNeighbor,
 							 const bool iAmbientOcclusion) -> ChunkMeshSet {
-	return ChunkMeshSet{.opaque = meshImpl(iChunk, iRegistry, iNeighbor, BlockClass::Opaque, iAmbientOcclusion),
-						.transparent =
-								meshImpl(iChunk, iRegistry, iNeighbor, BlockClass::NonOpaque, iAmbientOcclusion)};
+	const auto padded = paddedFrom(iChunk, iNeighbor);
+	return meshSet(iChunk, Grid{padded}, iRegistry, iAmbientOcclusion);
 }
 
 auto ChunkMesher::meshByKind(const ChunkNeighborhood& iNeighborhood, const BlockRegistry& iRegistry,
 							 const bool iAmbientOcclusion) -> ChunkMeshSet {
-	const NeighborProvider neighbor = [&iNeighborhood](const int32_t iX, const int32_t iY,
-													   const int32_t iZ) -> BlockId {
-		return iNeighborhood.getBlock(iX, iY, iZ);
-	};
-	return meshByKind(iNeighborhood.getChunk(), iRegistry, neighbor, iAmbientOcclusion);
+	return meshSet(iNeighborhood.getChunk(), Grid{iNeighborhood.getPaddedBlocks()}, iRegistry, iAmbientOcclusion);
 }
 
 }// namespace owl::data::voxel

@@ -86,7 +86,8 @@ TEST(PipelineState, renderer3DMeshesKeepTheirState) {
 	const std::array<Mesh3DVertex, 3> vertices{};
 	const std::array<uint32_t, 3> indices{0, 1, 2};
 	const auto opaque = renderer.get3D().createMesh(vertices, indices);
-	const auto water = renderer.get3D().createMesh(vertices, indices, "voxel", Renderer3D::transparentMeshState);
+	const std::array<VoxelMeshVertex, 3> voxelVertices{};
+	const auto water = renderer.get3D().createVoxelMesh(voxelVertices, indices, Renderer3D::transparentMeshState);
 	ASSERT_TRUE(opaque);
 	ASSERT_TRUE(water);
 	EXPECT_EQ(opaque->getPipelineState(), Renderer3D::opaqueMeshState);

@@ -100,13 +100,13 @@ void runGeneration(Runner& ioRunner, const Palette& iPalette) {
 						 [&]() -> void {
 							 chunk.fill(data::voxel::g_AirBlock);
 							 generator.generateChunk(chunk);
-							 doNotOptimize(chunk.blocks().data());
+							 doNotOptimize(chunk.getStorageSize());
 						 });
 	}
-	ioRunner.metric(
-			"voxel/chunk_storage_bytes",
-			static_cast<double>(data::voxel::g_ChunkVolume * (sizeof(BlockId) + sizeof(data::voxel::PackedMeta))),
-			"bytes (blocks + meta, excluding mesh)");
+	Chunk surface(math::vec3i{0, 0, 0});
+	generator.generateChunk(surface);
+	ioRunner.metric("voxel/chunk_storage_bytes", static_cast<double>(surface.getStorageSize()),
+					"bytes of a surface chunk (palette and indices, excluding mesh)");
 }
 
 void runMeshing(Runner& ioRunner, const Palette& iPalette) {

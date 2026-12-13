@@ -14,6 +14,11 @@ buffers, playback is driven through opaque `SoundHandle` values ([Supported Form
 backend is silent but keeps the state of every source and of the listener (gains, filters, reverb, velocities), so the
 mixing logic runs and is tested headless.
 
+On OpenAL, a sound whose played part takes more than 4 MiB once decoded (about 24 s of 16-bit stereo) keeps its
+encoded bytes and is decoded while it plays, a quarter of a second at a time into four queued buffers, one stream per
+playing instance; shorter sounds are decoded whole into one buffer. Sources come from a pool: a finished sound gives
+its source back instead of deleting it, and when the device has none left the oldest sound that does not loop is cut.
+
 ## Architecture
 
 The same backend abstraction as the renderer and input modules ([Architecture](architecture.md)):

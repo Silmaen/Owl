@@ -332,16 +332,12 @@ private:
 				write(std::vector<uint8_t>(block.begin(), block.begin() + static_cast<std::ptrdiff_t>(got)), true);
 			}
 		}
-		if (oSize > 0xFFFFFFFFULL) {
-			OWL_CORE_WARN("SquashFs: A file is larger than 4 GiB.")
-			return false;
-		}
 		return true;
 	}
 
-	static auto header(const Node& iNode) -> std::vector<uint8_t> {
+	static auto header(const Node& iNode, const InodeType iType) -> std::vector<uint8_t> {
 		std::vector<uint8_t> bytes;
-		appendLe(bytes, static_cast<uint16_t>(typeOf(iNode)), 2);
+		appendLe(bytes, static_cast<uint16_t>(iType), 2);
 		appendLe(bytes, modeOf(iNode), 2);
 		appendLe(bytes, 0, 2);
 		appendLe(bytes, 0, 2);
@@ -355,7 +351,7 @@ private:
 		for (auto& [name, child]: ioNode.children)
 			if (!emit(*child, ioNode.number))
 				return false;
-		auto bytes = header(ioNode);
+		std::vector<uint8_t> bytes;
 		switch (ioNode.kind) {
 			case Kind::File:
 				{
@@ -364,14 +360,19 @@ private:
 					uint64_t size = 0;
 					if (!writeData(ioNode, blocks, size))
 						return false;
-					appendLe(bytes, start, 4);
+					bytes = header(ioNode, InodeType::LongFile);
+					appendLe(bytes, start, 8);
+					appendLe(bytes, size, 8);
+					appendLe(bytes, 0, 8);
+					appendLe(bytes, 1, 4);
 					appendLe(bytes, g_noFragment, 4);
 					appendLe(bytes, 0, 4);
-					appendLe(bytes, size, 4);
+					appendLe(bytes, g_noXattr, 4);
 					for (const auto block: blocks) appendLe(bytes, block, 4);
 					break;
 				}
 			case Kind::Link:
+				bytes = header(ioNode, InodeType::Symlink);
 				appendLe(bytes, 1, 4);
 				appendLe(bytes, ioNode.text.size(), 4);
 				bytes.insert(bytes.end(), ioNode.text.begin(), ioNode.text.end());
@@ -386,11 +387,15 @@ private:
 					const auto subdirectories = std::ranges::count_if(ioNode.children, [](const auto& iChild) -> bool {
 						return iChild.second->kind == Kind::Directory;
 					});
+					const uint64_t links = static_cast<uint64_t>(subdirectories) + 2;
+					bytes = header(ioNode, InodeType::LongDirectory);
+					appendLe(bytes, links, 4);
+					appendLe(bytes, listing.size() + 3, 4);
 					appendLe(bytes, where.block, 4);
-					appendLe(bytes, static_cast<uint64_t>(subdirectories) + 2, 4);
-					appendLe(bytes, listing.size() + 3, 2);
-					appendLe(bytes, where.offset, 2);
 					appendLe(bytes, iParent, 4);
+					appendLe(bytes, 0, 2);
+					appendLe(bytes, where.offset, 2);
+					appendLe(bytes, g_noXattr, 4);
 					break;
 				}
 		}
@@ -434,7 +439,7 @@ private:
 			}
 			first = last;
 		}
-		if (oListing.size() > g_maxListing) {
+		if (oListing.size() > g_maxLongListing) {
 			OWL_CORE_WARN("SquashFs: A folder holds too many entries for one directory inode.")
 			return false;
 		}

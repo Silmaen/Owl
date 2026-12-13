@@ -36,7 +36,8 @@ using packaging::putU32;
 using packaging::readBytes;
 using packaging::setU32;
 using packaging::writeBytes;
-using packaging::ZipBuilder;
+using packaging::ZipEntry;
+using packaging::ZipWriter;
 
 constexpr std::string_view g_androidUri = "http://schemas.android.com/apk/res/android";
 constexpr std::string_view g_abi = "arm64-v8a";
@@ -102,19 +103,28 @@ inline auto flag(std::string iName, const uint32_t iResource, const bool iValue)
  *  extract them at the first launch.
  */
 struct GameAssets {
-	/// Path in the game folder and content of each file, sorted by path.
-	std::vector<std::pair<std::string, Bytes>> files;
+	/// Path in the game folder and file on the disk of each file, sorted by path.
+	std::vector<std::pair<std::string, std::filesystem::path>> files;
 	/// The `owl_assets.txt` content: a hash of the files, then one path per line.
 	std::string list;
 };
 
 /**
  * @brief
- *  Read the files of an exported game; the export report stays on the workstation, the game never reads it.
+ *  List the files of an exported game and hash them, streamed from the disk; the export report stays on the
+ *  workstation, the game never reads it.
  * @param[in] iGameDirectory The exported game folder.
  * @return The files and their list, or nothing when a file cannot be read.
  */
 [[nodiscard]] auto collectGameAssets(const std::filesystem::path& iGameDirectory) -> std::optional<GameAssets>;
+
+/**
+ * @brief
+ *  The SHA-256 of a zip entry content, a file streamed from the disk.
+ * @param[in] iContent The content.
+ * @return The digest, or nothing when the file cannot be read.
+ */
+[[nodiscard]] auto sha256Of(const packaging::ZipContent& iContent) -> std::optional<Bytes>;
 
 /**
  * @brief

@@ -225,7 +225,7 @@ void RenderAPI::drawIndexedIndirect(const shared<DrawData>& iData,
 		return;
 	}
 	if (glad_glMultiDrawElementsIndirectCount == nullptr) {
-		OWL_CORE_WARN_ONCE("OpenGL: drawIndexedIndirect needs OpenGL 4.6 (glMultiDrawElementsIndirectCount), skipped.")
+		OWL_CORE_WARN_ONCE("OpenGL: drawIndexedIndirect needs OpenGL 4.6 or GL_ARB_indirect_parameters, skipped.")
 		return;
 	}
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, cmdSsbo->getHandle());

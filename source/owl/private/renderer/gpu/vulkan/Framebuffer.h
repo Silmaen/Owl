@@ -328,6 +328,8 @@ private:
 	uint32_t m_currentImage = 0;
 	/// Swapchain handle (only set on the on-screen framebuffer).
 	VkSwapchainKHR m_swapChain = nullptr;
+	/// The swapchain being replaced, handed to the new one at a recreation, then destroyed.
+	VkSwapchainKHR m_oldSwapChain = nullptr;
 	/// Number of images in the swapchain.
 	uint32_t m_swapChainImageCount = 0;
 	/// Serial of the last frame a batch was opened in.

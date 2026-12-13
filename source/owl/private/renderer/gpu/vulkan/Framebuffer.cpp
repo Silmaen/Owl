@@ -21,6 +21,7 @@
 #include "renderer/ClipSpace.h"
 
 #include <cstring>
+#include <utility>
 
 namespace owl::renderer::gpu::vulkan {
 
@@ -97,6 +98,7 @@ void Framebuffer::invalidate() {
 	if (isMainTarget()) {
 		const auto& vkc = internal::VulkanCore::get();
 		internal::FrameProfiler::get().deviceWaitIdle(vkc.getLogicalDevice());
+		m_oldSwapChain = std::exchange(m_swapChain, nullptr);
 	}
 	cleanup();
 	createImages();
@@ -418,9 +420,13 @@ void Framebuffer::createImages() {
 				.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
 				.presentMode = vkc.getPresentMode(),
 				.clipped = VK_TRUE,
-				.oldSwapchain = VK_NULL_HANDLE};
-		if (const VkResult result = vkCreateSwapchainKHR(vkc.getLogicalDevice(), &createInfo, nullptr, &m_swapChain);
-			result != VK_SUCCESS) {
+				.oldSwapchain = m_oldSwapChain};
+		const VkResult result = vkCreateSwapchainKHR(vkc.getLogicalDevice(), &createInfo, nullptr, &m_swapChain);
+		// The device is idle: the retired swapchain goes as soon as its successor exists, or failed to.
+		if (m_oldSwapChain != nullptr)
+			vkDestroySwapchainKHR(vkc.getLogicalDevice(), std::exchange(m_oldSwapChain, nullptr), nullptr);
+		if (result != VK_SUCCESS) {
+			m_swapChain = nullptr;
 			OWL_CORE_ERROR("Vulkan: Framebuffer '{}' cannot create the swapchain ({}).", m_specs.debugName,
 						   internal::resultString(result))
 			return;

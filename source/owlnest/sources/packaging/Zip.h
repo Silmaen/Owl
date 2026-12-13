@@ -9,21 +9,27 @@
 #pragma once
 
 #include "Bytes.h"
+#include "OutputFile.h"
 
-#include <zlib.h>
+#include <core/expected.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
-#include <utility>
+#include <variant>
 #include <vector>
 
 namespace owl::nest::packaging {
 
-/// Offsets and sizes of a zip without zip64 stay below 4 GiB.
-constexpr size_t g_zipLimit = 0xffffffffULL;
+/// Largest offset or size a zip field holds without zip64.
+constexpr uint64_t g_zipLimit = 0xffffffffULL;
+
+/// Most entries a zip holds without zip64.
+constexpr size_t g_zipEntryLimit = 0xffff;
 
 /// Deflate level of the packages: much faster than 9 on a game, for an archive barely bigger.
 constexpr int g_zipLevel = 6;
@@ -38,154 +44,174 @@ constexpr int g_zipLevel = 6;
 
 /**
  * @brief
- *  A zip written in memory: deflated entries, or stored ones aligned for `mmap` (the 0xd935 extra field of zipalign).
- *
- *  No zip64: the archive and each entry stay under 4 GiB, `fits` tells whether they still do.
+ *  Why a zip could not be written.
  */
-class ZipBuilder {
-public:
-	/**
-	 * @brief
-	 *  A builder deflating at the given zlib level.
-	 * @param[in] iLevel The zlib compression level of the deflated entries.
-	 */
-	explicit ZipBuilder(const int iLevel = g_zipLevel) : m_level{iLevel} {}
-
-	/**
-	 * @brief
-	 *  Append an entry.
-	 * @param[in] iName The path of the entry in the archive, with `/` separators.
-	 * @param[in] iData The content.
-	 * @param[in] iCompress Deflate the content, else store it aligned.
-	 * @param[in] iAlignment The alignment of a stored content.
-	 */
-	void add(const std::string& iName, const std::span<const uint8_t> iData, const bool iCompress,
-			 const size_t iAlignment = 4) {
-		const auto crc = static_cast<uint32_t>(crc32(0, iData.data(), static_cast<uInt>(iData.size())));
-		Bytes stored;
-		std::span<const uint8_t> payload = iData;
-		if (iCompress) {
-			stored = deflateRaw(iData, m_level);
-			payload = stored;
-		}
-		const auto offset = static_cast<uint32_t>(m_data.size());
-		Bytes extra;
-		if (!iCompress) {
-			const size_t dataStart = m_data.size() + 30 + iName.size() + 6;
-			const size_t padding = (iAlignment - dataStart % iAlignment) % iAlignment;
-			putU16(extra, 0xd935);
-			putU16(extra, static_cast<uint32_t>(2 + padding));
-			putU16(extra, static_cast<uint32_t>(iAlignment));
-			extra.insert(extra.end(), padding, 0);
-		}
-		putU32(m_data, 0x04034b50);
-		putHeaderFields(m_data, iCompress, crc, payload.size(), iData.size(), iName.size());
-		putU16(m_data, static_cast<uint32_t>(extra.size()));
-		m_data.insert(m_data.end(), iName.begin(), iName.end());
-		m_data.insert(m_data.end(), extra.begin(), extra.end());
-		m_data.insert(m_data.end(), payload.begin(), payload.end());
-		m_entries.push_back({.name = iName,
-							 .compressed = iCompress,
-							 .crc = crc,
-							 .packedSize = payload.size(),
-							 .size = iData.size(),
-							 .offset = offset});
-	}
-
-	/**
-	 * @brief
-	 *  Whether the entries written so far still fit the 32-bit offsets and sizes of a zip without zip64.
-	 * @return True when the central directory can still be written.
-	 */
-	[[nodiscard]] auto fits() const -> bool { return m_data.size() < g_zipLimit; }
-
-	/**
-	 * @brief
-	 *  Write the central directory and hand the archive over.
-	 * @return The bytes of the archive.
-	 */
-	[[nodiscard]] auto finish() -> Bytes {
-		const auto directory = static_cast<uint32_t>(m_data.size());
-		for (const auto& entry: m_entries) {
-			putU32(m_data, 0x02014b50);
-			putU16(m_data, 20);
-			putHeaderFields(m_data, entry.compressed, entry.crc, entry.packedSize, entry.size, entry.name.size());
-			putU16(m_data, 0);
-			putU16(m_data, 0);
-			putU16(m_data, 0);
-			putU16(m_data, 0);
-			putU32(m_data, 0);
-			putU32(m_data, entry.offset);
-			m_data.insert(m_data.end(), entry.name.begin(), entry.name.end());
-		}
-		const auto directorySize = static_cast<uint32_t>(m_data.size() - directory);
-		putU32(m_data, 0x06054b50);
-		putU16(m_data, 0);
-		putU16(m_data, 0);
-		putU16(m_data, static_cast<uint32_t>(m_entries.size()));
-		putU16(m_data, static_cast<uint32_t>(m_entries.size()));
-		putU32(m_data, directorySize);
-		putU32(m_data, directory);
-		putU16(m_data, 0);
-		return std::move(m_data);
-	}
-
-private:
-	struct Entry {
-		std::string name;
-		bool compressed = false;
-		uint32_t crc = 0;
-		size_t packedSize = 0;
-		size_t size = 0;
-		uint32_t offset = 0;
-	};
-
-	// Version, flags, method, time, date (1980-01-01), CRC, sizes and name length of a local or central header.
-	static void putHeaderFields(Bytes& ioOut, const bool iCompress, const uint32_t iCrc, const size_t iPacked,
-								const size_t iSize, const size_t iNameLength) {
-		putU16(ioOut, 20);
-		putU16(ioOut, 0x0800);
-		putU16(ioOut, iCompress ? 8 : 0);
-		putU16(ioOut, 0);
-		putU16(ioOut, 0x21);
-		putU32(ioOut, iCrc);
-		putU32(ioOut, static_cast<uint32_t>(iPacked));
-		putU32(ioOut, static_cast<uint32_t>(iSize));
-		putU16(ioOut, static_cast<uint32_t>(iNameLength));
-	}
-
-	static auto deflateRaw(const std::span<const uint8_t> iData, const int iLevel) -> Bytes {
-		z_stream stream{};
-		deflateInit2(&stream, iLevel, Z_DEFLATED, -15, 9, Z_DEFAULT_STRATEGY);
-		Bytes out(deflateBound(&stream, static_cast<uLong>(iData.size())));
-		stream.next_in = const_cast<Bytef*>(iData.data());// zlib's input is not const.
-		stream.avail_in = static_cast<uInt>(iData.size());
-		stream.next_out = out.data();
-		stream.avail_out = static_cast<uInt>(out.size());
-		deflate(&stream, Z_FINISH);
-		out.resize(stream.total_out);
-		deflateEnd(&stream);
-		return out;
-	}
-
-	/// The archive written so far.
-	Bytes m_data;
-	/// The entries of the central directory.
-	std::vector<Entry> m_entries;
-	/// The zlib level of the deflated entries.
-	int m_level;
+enum struct ZipError : uint8_t {
+	/// The content of an entry could not be read, or changed while it was read.
+	Read,
+	/// The archive could not be written.
+	Write,
+	/// The archive needs zip64 and may not use it.
+	TooLarge,
+	/// The block before the central directory could not be made.
+	Block,
 };
 
 /**
  * @brief
- *  Write a folder as a zip, from any host, without an external archiver.
+ *  The content of a zip entry: bytes in memory, or a file streamed from the disk.
+ */
+using ZipContent = std::variant<Bytes, std::filesystem::path>;
+
+/**
+ * @brief
+ *  An entry to write: its path in the archive, its content, and whether it is deflated.
+ */
+struct ZipEntry {
+	/// The path of the entry in the archive, with `/` separators.
+	std::string name;
+	/// The content.
+	ZipContent content;
+	/// Deflate the content, else store it aligned.
+	bool compress = true;
+};
+
+/**
+ * @brief
+ *  The sections of a finished zip before its central directory is written, the input of an APK signature.
+ */
+struct ZipSections {
+	/// The file holding the entries, flushed: its first `entriesSize` bytes.
+	std::filesystem::path file;
+	/// Size of the entries, the offset of the central directory.
+	uint64_t entriesSize = 0;
+	/// The central directory.
+	std::span<const uint8_t> directory;
+	/// The end of central directory record (with its zip64 records when there are).
+	std::span<const uint8_t> endRecord;
+};
+
+/**
+ * @brief
+ *  The block a signer inserts between the entries and the central directory, empty on failure.
+ */
+using ZipBlockMaker = std::function<std::optional<Bytes>(const ZipSections&)>;
+
+/**
+ * @brief
+ *  A zip streamed to a file: deflated entries, or stored ones aligned for `mmap` (the 0xd935 extra field of zipalign).
  *
- *  The folder and its subtree are stored under the folder's own name, so the archive extracts to a single directory;
- *  entries are sorted by path with a fixed date, the archive is deterministic. Used by the Windows game export to write
- *  the `<game>.zip` beside the exported folder.
- * @param[in] iSourceDir The folder archived; its name becomes the top-level directory of the archive.
- * @param[in] iOutputFile The `.zip` file to write.
- * @return True on success; false on a read or write error or past 4 GiB.
+ *  A file entry is read and deflated in chunks, its local header patched once its CRC and size are known, so the
+ *  archive never lives in memory. Zip64 records are written when an offset, a size or the entry count requires them;
+ *  without zip64 (an APK), such an archive fails with an error. The file replaces the target at `finish` only.
+ */
+class ZipWriter final {
+public:
+	ZipWriter(const ZipWriter&) = delete;
+
+	ZipWriter(ZipWriter&&) = delete;
+
+	auto operator=(const ZipWriter&) -> ZipWriter& = delete;
+
+	auto operator=(ZipWriter&&) -> ZipWriter& = delete;
+
+	/**
+	 * @brief
+	 *  Open a zip to write.
+	 * @param[in] iOutput The archive to write.
+	 * @param[in] iZip64 Whether the archive may use zip64.
+	 * @param[in] iLevel The zlib compression level of the deflated entries.
+	 */
+	explicit ZipWriter(const std::filesystem::path& iOutput, bool iZip64 = true, int iLevel = g_zipLevel);
+
+	~ZipWriter();
+
+	/**
+	 * @brief
+	 *  Whether the temporary file is open and nothing failed so far.
+	 * @return True while the archive can be written.
+	 */
+	[[nodiscard]] auto isGood() const -> bool { return !m_error; }
+
+	/**
+	 * @brief
+	 *  Append an entry.
+	 * @param[in] iEntry The entry.
+	 * @param[in] iAlignment The alignment of a stored content.
+	 * @return Nothing, the error otherwise (and every later call fails).
+	 */
+	auto add(const ZipEntry& iEntry, size_t iAlignment = 4) -> expected<void, ZipError>;
+
+	/**
+	 * @brief
+	 *  Write the central directory and replace the target with the archive.
+	 * @param[in] iBlock Makes a block inserted before the central directory (an APK signing block), when given.
+	 * @return Nothing, the error otherwise.
+	 */
+	auto finish(const ZipBlockMaker& iBlock = {}) -> expected<void, ZipError>;
+
+	/**
+	 * @brief
+	 *  Get the size of the archive written so far.
+	 * @return The size in bytes.
+	 */
+	[[nodiscard]] auto getSize() const -> uint64_t { return m_file.getSize(); }
+
+private:
+	/// An entry of the central directory.
+	struct Directory {
+		/// Path in the archive.
+		std::string name;
+		/// Whether the content is deflated.
+		bool compressed = false;
+		/// CRC-32 of the content.
+		uint32_t crc = 0;
+		/// Size in the archive.
+		uint64_t packedSize = 0;
+		/// Size of the content.
+		uint64_t size = 0;
+		/// Offset of the local header.
+		uint64_t offset = 0;
+	};
+
+	/**
+	 * @brief
+	 *  Write the content of an entry after its local header, deflated or not.
+	 * @param[in] iContent The content.
+	 * @param[in] iCompress Whether to deflate it.
+	 * @param[in,out] ioEntry The entry receiving its CRC and sizes.
+	 * @return Nothing, the error otherwise.
+	 */
+	auto writeContent(const ZipContent& iContent, bool iCompress, Directory& ioEntry) -> expected<void, ZipError>;
+
+	/**
+	 * @brief
+	 *  Fail the archive with a message.
+	 * @param[in] iError The error.
+	 * @param[in] iMessage The cause.
+	 * @return The error.
+	 */
+	auto fail(ZipError iError, const std::string& iMessage) -> unexpected<ZipError>;
+
+	/// The temporary file of the archive.
+	OutputFile m_file;
+	/// The entries of the central directory.
+	std::vector<Directory> m_entries;
+	/// Whether zip64 records may be written.
+	bool m_zip64;
+	/// The zlib level of the deflated entries.
+	int m_level;
+	/// The first error, once something failed.
+	std::optional<ZipError> m_error;
+};
+
+/**
+ * @brief
+ *  Write a folder as a zip, the folder itself at its root, files sorted, mode and dates fixed: the same folder gives
+ *  the same bytes.
+ * @param[in] iSourceDir The folder to archive.
+ * @param[in] iOutputFile The zip to write.
+ * @return False when the folder cannot be read or the zip written.
  */
 [[nodiscard]] auto writeZip(const std::filesystem::path& iSourceDir, const std::filesystem::path& iOutputFile) -> bool;
 

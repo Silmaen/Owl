@@ -193,6 +193,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Stripe instance SSBO: `col * kMaxHitsPerColumn + k` for each hit, a column's hits together and in order.
+	 * @return The SSBO (null before the first dispatch).
+	 */
+	[[nodiscard]] auto getStripeInstanceBuffer() const -> shared<gpu::StorageBuffer> { return m_stripeInstancesBuffer; }
+
+	/**
+	 * @brief
+	 *  Indexed indirect draw command of the stripes, its instance count the number of hits of the frame.
+	 * @return The SSBO holding one command.
+	 */
+	[[nodiscard]] auto getStripeDrawBuffer() const -> shared<gpu::StorageBuffer> { return m_stripeDrawBuffer; }
+
+	/**
+	 * @brief
 	 *  Number of columns the output buffers can hold (= `iParams.numRays`
 	 *  from the last `dispatch()` call).
 	 * @return Column count.
@@ -214,6 +228,10 @@ private:
 	shared<gpu::StorageBuffer> m_zBufferBuffer;
 	/// Column-hits SSBO (output, sized to columnCapacity * kMaxHitsPerColumn).
 	shared<gpu::StorageBuffer> m_columnHitsBuffer;
+	/// Stripe instances SSBO (output, sized to columnCapacity * kMaxHitsPerColumn).
+	shared<gpu::StorageBuffer> m_stripeInstancesBuffer;
+	/// Indexed indirect draw command of the stripes (instance count summed by the shader).
+	shared<gpu::StorageBuffer> m_stripeDrawBuffer;
 	/// Grid capacity in cells.
 	uint32_t m_gridCapacity = 0;
 	/// Tile meta capacity in entries.

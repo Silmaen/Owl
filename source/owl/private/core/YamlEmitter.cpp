@@ -101,10 +101,12 @@ auto keyOf(ryml::Tree& ioTree, const ryml::id_type iId, const NodeKey& iKey) -> 
 	return {};
 }
 
-// Prepare a node to take a new content: children gone, its own key kept.
+// Prepare a node to take a new content: children and type gone (a value cannot become a container), key kept.
 auto clearNode(ryml::Tree& ioTree, const ryml::id_type iId) -> NodeKey {
 	ioTree.remove_children(iId);
-	return {.kind = ioTree.has_key(iId) ? NodeKey::Kind::Own : NodeKey::Kind::None, .text = {}};
+	const bool hasKey = ioTree.has_key(iId);
+	ioTree._set_flags(iId, hasKey ? ryml::type_bits{ryml::KEY} : ryml::type_bits{ryml::NOTYPE});
+	return {.kind = hasKey ? NodeKey::Kind::Own : NodeKey::Kind::None, .text = {}};
 }
 
 void writeScalar(ryml::Tree& ioTree, const ryml::id_type iId, const NodeKey& iKey, const std::string_view iText,

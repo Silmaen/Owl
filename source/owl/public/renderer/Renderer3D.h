@@ -45,12 +45,33 @@ struct Mesh3DVertex {
 	math::vec3 normal;
 	/// Texture coordinate sampled from the selected texture slot.
 	math::vec2 uv;
-	/// Index into the bound texture array (`0` is the default white texture); `voxel` reads the packed block surface.
+	/// Index into the bound texture array (`0` is the default white texture).
 	uint32_t textureIndex = 0;
-	/// Atlas sub-rect `(uMin, vMin, uSize, vSize)` the UV maps into (`mesh3d`), or tiled into with `frac` (`voxel`); `{0,0,1,1}` = full texture.
+	/// Atlas sub-rect `(uMin, vMin, uSize, vSize)` the UV maps into; `{0,0,1,1}` = full texture.
 	math::vec4 tileRect{0.f, 0.f, 1.f, 1.f};
 	/// Per-vertex ambient-occlusion multiplier of the lighting in `[0, 1]` (`1` = unoccluded).
 	float ao = 1.f;
+};
+
+/**
+ * @brief
+ *  A vertex of a voxel chunk mesh, drawn by the `voxel` shader: 28 bytes.
+ */
+struct VoxelMeshVertex {
+	/// World-space position (the chunk origin baked in).
+	math::vec3 position;
+	/**
+	 * @brief
+	 *  Face (bits 0-2: +X, -X, +Y, -Y, +Z, -Z), ambient occlusion (bits 3-10, `0..255`), tile-space u and v (bits
+	 *  11-15 and 16-20, `0..16` across a merged quad).
+	 */
+	uint32_t packed = 0;
+	/// Block surface packed by `data::voxel::packSurface`.
+	uint32_t surface = 0;
+	/// Atlas cell `(uMin, vMin)`, 16-bit unsigned normalized each, u in the low half.
+	uint32_t tileOrigin = 0;
+	/// Atlas cell `(uSize, vSize)`, 16-bit unsigned normalized each, u in the low half.
+	uint32_t tileSize = 0;
 };
 
 /**
@@ -562,13 +583,24 @@ public:
 	 * geometry changes. An empty index span yields a handle that draws nothing.
 	 * @param[in] iVertices The mesh vertices.
 	 * @param[in] iIndices Triangle indices into `iVertices`.
-	 * @param[in] iShaderName Shader used to draw the mesh (defaults to `mesh3d`; e.g. `voxel` for frac-tiled faces).
+	 * @param[in] iShaderName Shader used to draw the mesh (`mesh3d` by default).
 	 * @param[in] iState Pipeline state of every draw of the mesh (`transparentMeshState` for blended geometry).
 	 * @return A handle usable with `drawMesh`.
 	 */
 	[[nodiscard]] auto createMesh(std::span<const Mesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
 								  const std::string& iShaderName = "mesh3d",
 								  const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
+
+	/**
+	 * @brief
+	 *  Upload a voxel chunk mesh to the GPU, drawn by the `voxel` shader with `drawMesh` or `drawMeshes`.
+	 * @param[in] iVertices The compact vertices.
+	 * @param[in] iIndices Triangle indices into `iVertices`.
+	 * @param[in] iState Pipeline state of every draw of the mesh (`transparentMeshState` for blended geometry).
+	 * @return A handle usable with `drawMesh`.
+	 */
+	[[nodiscard]] auto createVoxelMesh(std::span<const VoxelMeshVertex> iVertices, std::span<const uint32_t> iIndices,
+									   const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
 
 	/**
 	 * @brief

@@ -68,12 +68,10 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   state size ([Debt](design/technical-debt.md#technical-debt-simulation))
 - ![Done][done] Debt: network messages checked against the session state, declared remote calls, ENet and
   WebSocket defaults ([Changelog](changelog.md))
-- ![In Progress][progress] Debt: export errors reported, zip64 and 64-bit SquashFS, streamed Android packaging, hostile
-  archive tests ([Debt](design/technical-debt.md#technical-debt-export))
-- ![Planned][planned] Debt: pooled OpenAL sources and streamed sounds
-  ([Debt](design/technical-debt.md#technical-debt-audio))
-- ![Planned][planned] Debt: compact voxel chunks and vertices, uniform chunks meshed at once
-  ([Debt](design/technical-debt.md#technical-debt-voxel))
+- ![Done][done] Debt: export errors reported, zip64 and 64-bit SquashFS, streamed Android packaging, hostile
+  archive tests ([Game export](design/game-export.md#game-export-targets))
+- ![Done][done] Debt: pooled OpenAL sources and streamed sounds ([Sound](sound.md))
+- ![Done][done] Debt: compact voxel chunks and vertices, uniform chunks meshed at once ([Voxel](voxel.md))
 - ![In Progress][progress] Debt: memory tracker and `chrome` profiler replaced or fixed, profiling tools in the build image
   ([Debt](design/technical-debt.md#technical-debt-tools))
 - ![Done][done] Debt: backend and editor coverage published, gates that fail on a tool error, faster merge

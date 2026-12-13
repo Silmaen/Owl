@@ -23,6 +23,10 @@ constexpr uint32_t kBindingMeta = 2;
 constexpr uint32_t kBindingHitCount = 3;
 constexpr uint32_t kBindingZBuffer = 4;
 constexpr uint32_t kBindingColumnHits = 5;
+constexpr uint32_t kBindingStripeInstances = 6;
+constexpr uint32_t kBindingStripeDraw = 7;
+// Index count, instance count, first index, vertex offset, first instance of the stripe draw.
+constexpr std::array<uint32_t, 5> kStripeDrawReset{6, 0, 0, 0, 0};
 }// namespace
 
 void RaycastDDAPass::init(gpu::RenderDevice& ioDevice) {
@@ -36,8 +40,10 @@ void RaycastDDAPass::init(gpu::RenderDevice& ioDevice) {
 	}
 	m_paramsBuffer =
 			gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(Params)), kBindingParams, kRenderer);
-	if (m_paramsBuffer == nullptr) {
-		OWL_CORE_ERROR("RaycastDDAPass: Cannot create the params SSBO.")
+	m_stripeDrawBuffer = gpu::StorageBuffer::create(*mp_device, static_cast<uint32_t>(sizeof(kStripeDrawReset)),
+													kBindingStripeDraw, kRenderer);
+	if (m_paramsBuffer == nullptr || m_stripeDrawBuffer == nullptr) {
+		OWL_CORE_ERROR("RaycastDDAPass: Cannot create the params or the stripe draw SSBO.")
 		m_shader.reset();
 		return;
 	}
@@ -52,6 +58,8 @@ void RaycastDDAPass::shutdown() {
 	m_hitCountBuffer.reset();
 	m_zBufferBuffer.reset();
 	m_columnHitsBuffer.reset();
+	m_stripeInstancesBuffer.reset();
+	m_stripeDrawBuffer.reset();
 	m_gridCapacity = 0;
 	m_metaCapacity = 0;
 	m_columnCapacity = 0;
@@ -108,7 +116,11 @@ void RaycastDDAPass::dispatch(const Params& iParams) {
 		m_hitCountBuffer = gpu::StorageBuffer::create(*mp_device, hitBytes, kBindingHitCount, kRenderer);
 		m_zBufferBuffer = gpu::StorageBuffer::create(*mp_device, zBytes, kBindingZBuffer, kRenderer);
 		m_columnHitsBuffer = gpu::StorageBuffer::create(*mp_device, colBytes, kBindingColumnHits, kRenderer);
-		if (m_hitCountBuffer == nullptr || m_zBufferBuffer == nullptr || m_columnHitsBuffer == nullptr) {
+		m_stripeInstancesBuffer = gpu::StorageBuffer::create(
+				*mp_device, iParams.numRays * kMaxHitsPerColumn * static_cast<uint32_t>(sizeof(uint32_t)),
+				kBindingStripeInstances, kRenderer);
+		if (m_hitCountBuffer == nullptr || m_zBufferBuffer == nullptr || m_columnHitsBuffer == nullptr ||
+			m_stripeInstancesBuffer == nullptr) {
 			OWL_CORE_ERROR_ONCE("RaycastDDAPass: Cannot grow the output buffers to {} columns.", iParams.numRays)
 			return;
 		}
@@ -116,6 +128,7 @@ void RaycastDDAPass::dispatch(const Params& iParams) {
 	}
 
 	m_paramsBuffer->setData(&iParams, static_cast<uint32_t>(sizeof(Params)), 0);
+	m_stripeDrawBuffer->setData(kStripeDrawReset.data(), static_cast<uint32_t>(sizeof(kStripeDrawReset)), 0);
 
 	m_shader->bindStorageBuffer(kBindingParams, m_paramsBuffer);
 	m_shader->bindStorageBuffer(kBindingGrid, m_gridBuffer);
@@ -123,6 +136,8 @@ void RaycastDDAPass::dispatch(const Params& iParams) {
 	m_shader->bindStorageBuffer(kBindingHitCount, m_hitCountBuffer);
 	m_shader->bindStorageBuffer(kBindingZBuffer, m_zBufferBuffer);
 	m_shader->bindStorageBuffer(kBindingColumnHits, m_columnHitsBuffer);
+	m_shader->bindStorageBuffer(kBindingStripeInstances, m_stripeInstancesBuffer);
+	m_shader->bindStorageBuffer(kBindingStripeDraw, m_stripeDrawBuffer);
 
 	const uint32_t workgroups = (iParams.numRays + kWorkgroupSize - 1) / kWorkgroupSize;
 	m_shader->dispatch(workgroups, 1, 1);

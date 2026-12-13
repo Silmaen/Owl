@@ -9,11 +9,12 @@
 //   binding 2 : SSBO — hitCount[col]            (uint per column)
 //   binding 3 : SSBO — columnHits[col*maxHits + k] (ColumnHit per slot)
 //   binding 4 : SSBO — tileUvRects[tileIndex]   (float4: uvLeft, uvBottom, uvRight, uvTop)
+//   binding 7 : SSBO — stripe instances, `col * maxHits + localK` per drawn instance
 //
-// Painter's order: instance `localK = iid % maxHits` indexes the hit list
-// back-to-front, so `localK=0` picks the FARTHEST hit (rendered first) and
-// the closest hit ends up on top. Slots past `hitCount[col]` emit a
-// zero-area quad off-screen so the rasteriser drops them cheaply.
+// The draw is indirect: one instance per hit the DDA pass found, listed by it.
+// Painter's order: `localK` indexes the hit list back-to-front, so `localK=0`
+// picks the FARTHEST hit (rendered first) and the closest hit ends up on top;
+// a column's instances are listed together and in that order.
 
 struct StripeParams {
 	column_major float4x4 viewProjection;
@@ -65,6 +66,14 @@ StructuredBuffer<ColumnHit> gColumnHits;
 [[vk::binding(4)]]
 StructuredBuffer<float4> gTileUvRects;
 
+// Each storage buffer has an element type of its own (NVIDIA binds the buffers sharing one to the same data).
+struct StripeInstance {
+	uint packed;
+};
+
+[[vk::binding(7)]]
+StructuredBuffer<StripeInstance> gStripeInstances;
+
 struct VertexInput {
 	[[vk::location(0)]] int cornerIndex : POSITION;
 };
@@ -102,8 +111,9 @@ float3 srgbToLinear(float3 c) {
 [shader("vertex")]
 VertexOutput vertexMain(VertexInput input, uint iid : SV_InstanceID) {
 	VertexOutput output;
-	const uint col = iid / gParams.maxHits;
-	const uint localK = iid % gParams.maxHits;
+	const uint packed = gStripeInstances[iid].packed;
+	const uint col = packed / gParams.maxHits;
+	const uint localK = packed % gParams.maxHits;
 
 	bool degenerate = (col >= gParams.numRays);
 	uint hits = 0u;

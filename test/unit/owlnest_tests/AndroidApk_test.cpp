@@ -200,14 +200,23 @@ TEST_F(AndroidApkFixture, WithoutRunnerNoApkIsWritten) {
 	EXPECT_EQ(noGame.error(), ApkError::NoGame);
 }
 
-TEST(ApkSigner, ANonZipIsRefused) {
+TEST(ApkSigner, ANonZipOrAnUnreadableOneIsRefused) {
 	const auto key =
 			SigningKey::loadOrCreateDebug(std::filesystem::temp_directory_path() / "owl_apk_key" / "debug.p12");
 	ASSERT_TRUE(key.has_value());
-	const std::vector<uint8_t> notZip(64, 0x42);
-	const auto signedApk = signApk(notZip, *key);
-	ASSERT_FALSE(signedApk.has_value());
-	EXPECT_EQ(signedApk.error(), SigningError::Archive);
+	const std::vector<uint8_t> notEnd(22, 0x42);
+	const auto block = makeSigningBlock({.file = {}, .entriesSize = 0, .directory = {}, .endRecord = notEnd}, *key);
+	ASSERT_FALSE(block.has_value());
+	EXPECT_EQ(block.error(), SigningError::Archive);
+	std::vector<uint8_t> end(22, 0);
+	end[0] = 0x50;
+	end[1] = 0x4b;
+	end[2] = 0x05;
+	end[3] = 0x06;
+	const auto unreadable =
+			makeSigningBlock({.file = "missing.zip", .entriesSize = 16, .directory = {}, .endRecord = end}, *key);
+	ASSERT_FALSE(unreadable.has_value());
+	EXPECT_EQ(unreadable.error(), SigningError::Archive);
 	std::filesystem::remove_all(std::filesystem::temp_directory_path() / "owl_apk_key");
 }
 

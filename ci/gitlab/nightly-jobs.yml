@@ -72,10 +72,12 @@
   variables:
     TOOL: tidy
 
+# The full scope (every translation unit) takes 1 h 20 on hephaistos and over 2 h on artemis.
 .night-static-analyzer:
   extends: .analysis
   stage: analysis
   needs: []
+  timeout: 3h
   variables:
     TOOL: analyzer
 

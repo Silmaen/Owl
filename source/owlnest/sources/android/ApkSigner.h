@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "packaging/Zip.h"
+
 #include <core/expected.h>
 
 #include <cstdint>
@@ -120,13 +122,13 @@ private:
 
 /**
  * @brief
- *  Sign a zip as an APK with the signature schemes v2 and v3 (Android 7 and later), the APK Signing Block inserted
- *  before the central directory.
- * @param[in] iZip The aligned, unsigned archive.
+ *  The APK Signing Block of a zip, with the signature schemes v2 and v3 (Android 7 and later), to insert before its
+ *  central directory (`packaging::ZipWriter::finish`).
+ * @param[in] iZip The sections of the aligned, unsigned archive, without zip64.
  * @param[in] iKey The key.
- * @return The signed APK, the error otherwise.
+ * @return The signing block, the error otherwise.
  */
-[[nodiscard]] auto signApk(std::span<const uint8_t> iZip, const SigningKey& iKey)
+[[nodiscard]] auto makeSigningBlock(const packaging::ZipSections& iZip, const SigningKey& iKey)
 		-> expected<std::vector<uint8_t>, SigningError>;
 
 }// namespace owl::nest::android

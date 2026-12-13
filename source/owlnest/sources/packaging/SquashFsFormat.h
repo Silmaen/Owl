@@ -17,7 +17,8 @@
 /**
  * @brief
  *  On-disk constants of the SquashFS 4.0 subset Owl reads and writes: zstd compression, no fragments, no extended
- *  attributes, directories, regular files and symbolic links.
+ *  attributes, directories, regular files and symbolic links; files and directories as extended inodes (64-bit data
+ *  offsets and sizes, 32-bit listings).
  *
  *  Standard C++ only, so the AppImage runtime builds it without the engine.
  */
@@ -47,12 +48,14 @@ constexpr uint32_t g_noFragment = 0xFFFFFFFFU;
 constexpr uint32_t g_storedBlock = 1U << 24U;
 /// Bit of a metadata block header telling the block is stored uncompressed.
 constexpr uint16_t g_storedMeta = 0x8000;
-/// Largest directory listing a basic directory inode can describe.
-constexpr size_t g_maxListing = 65532;
+/// Largest directory listing an extended directory inode can describe.
+constexpr size_t g_maxLongListing = 0xFFFFFFFCULL;
+/// Extended attribute index of an inode that has none.
+constexpr uint32_t g_noXattr = 0xFFFFFFFFU;
 
 /**
  * @brief
- *  Inode kinds: the basic variants.
+ *  Inode kinds: the basic variants and the extended file and directory.
  */
 enum struct InodeType : uint8_t {
 	/// A directory.
@@ -61,6 +64,10 @@ enum struct InodeType : uint8_t {
 	File = 2,
 	/// A symbolic link.
 	Symlink = 3,
+	/// An extended directory: a listing of 32-bit size, the kind Owl writes.
+	LongDirectory = 8,
+	/// An extended file: 64-bit data start and size, the kind Owl writes.
+	LongFile = 9,
 };
 
 /**

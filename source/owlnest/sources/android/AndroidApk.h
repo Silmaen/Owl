@@ -35,6 +35,8 @@ enum struct ApkError : uint8_t {
 	Write,
 	/// A file of the game or of the runner could not be read.
 	Read,
+	/// The game does not fit an APK (4 GiB, 65 535 files): an App Bundle holds it.
+	TooLarge,
 };
 
 /**
