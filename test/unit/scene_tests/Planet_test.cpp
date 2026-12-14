@@ -19,6 +19,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -102,6 +104,9 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.atmosphere = false;
 	planet.settings.lowColor = {0.1f, 0.2f, 0.3f};
 	planet.settings.scaledSpaceDistance = 5e7;
+	planet.collision.enabled = false;
+	planet.collision.patchSize = 12.5f;
+	planet.collision.patchResolution = 6;
 	const auto text = SceneSerializer(scene).serializeToString();
 	const auto loaded = mkShared<Scene>();
 	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
@@ -112,6 +117,45 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.seed, 99u);
 	EXPECT_EQ(read.heightResolution, 64u);
 	EXPECT_EQ(read.settings, planet.settings.clamped());
+	EXPECT_EQ(read.collision, planet.collision);
+}
+
+TEST_F(PlanetTest, CollisionSettingsAreClamped) {
+	component::PlanetCollision collision;
+	collision.patchSize = -3.f;
+	collision.patchResolution = 1000;
+	const auto clamped = collision.clamped();
+	EXPECT_FLOAT_EQ(clamped.patchSize, component::PlanetCollision::minPatchSize);
+	EXPECT_EQ(clamped.patchResolution, component::PlanetCollision::maxPatchResolution);
+	collision.patchSize = std::numeric_limits<float>::quiet_NaN();
+	EXPECT_FLOAT_EQ(collision.clamped().patchSize, component::PlanetCollision{}.patchSize);
+}
+
+TEST_F(PlanetTest, TheGroundIsReadInTheFrameOfThePlanet) {
+	auto scene = mkShared<Scene>();
+	scene->shiftWorldOrigin({5e8, 0.0, 0.0});
+	auto planet = scene->createEntity("Planet");
+	auto& component = planet.addComponent<component::Planet>();
+	component.settings.radius = 2000.0;
+	component.settings.heightScale = 100.f;
+	component.settings.seaLevel = 0.f;
+	planet.addComponent<component::WorldPosition>().position = {5e8 + 100.0, 0.0, 0.0};
+	planet.getComponent<component::Transform>().transform.rotation() = {0.f, 0.f, std::numbers::pi_v<float> * 0.5f};
+	scene->syncWorldPositions();
+	const auto frame = component::getPlanetFrame(*scene, planet);
+	EXPECT_DOUBLE_EQ(frame.centre.x(), 5e8 + 100.0);
+	// A quarter turn around Z: the planet's X axis points along the world Y.
+	EXPECT_NEAR(frame.axisX.y(), 1.0, 1e-6);
+	EXPECT_NEAR(frame.axisY.x(), -1.0, 1e-6);
+	const math::vec3d point{5e8 + 100.0, 3000.0, 0.0};
+	EXPECT_LT((frame.toWorld(frame.toLocal(point)) - point).norm(), 1e-6);
+	const auto ground = component::getPlanetGround(planet, point);
+	ASSERT_TRUE(ground.has_value());
+	const math::vec3d local = frame.toLocal(ground->point);
+	EXPECT_NEAR(local.x(), component.getSurface()->getSurfaceRadius({1.0, 0.0, 0.0}), 1e-3);
+	EXPECT_NEAR(ground->height, local.norm() - 2000.0, 1e-6);
+	EXPECT_GT(ground->normal.y(), 0.5);
+	EXPECT_FALSE(component::getPlanetGround(scene->createEntity("Rock"), point).has_value());
 }
 
 TEST_F(PlanetTest, TheSurfaceIsMadeAgainOnlyWhenItsSourceChanges) {

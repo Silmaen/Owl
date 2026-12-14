@@ -230,7 +230,8 @@ auto SceneRenderer::layerHasContent(const std::string& iLayerName, const bool iI
 			anyInView<component::CircleRenderer>(m_scene.m_registry, matches) ||
 			anyInView<component::Text>(m_scene.m_registry, matches) ||
 			anyInView<component::VoxelWorld>(m_scene.m_registry, matches) ||
-			anyInView<component::MeshRenderer>(m_scene.m_registry, matches))
+			anyInView<component::MeshRenderer>(m_scene.m_registry, matches) ||
+			anyInView<component::Polyline>(m_scene.m_registry, matches))
 			return true;
 		if (anyInView<component::ParticleEmitter>(m_scene.m_registry, matchesEffect) ||
 			anyInView<component::Trail>(m_scene.m_registry, matchesEffect) ||
@@ -978,6 +979,50 @@ struct SceneRenderer::Render2DContext {
 		}
 	}
 
+	// Polylines are one pixel wide on a 2D layer: their width is a 3D-layer setting.
+	void drawPolylines() const {
+		for (const auto view = scene.m_registry.view<component::Transform, component::Polyline>(); auto entity: view) {
+			const auto& line = view.get<component::Polyline>(entity);
+			const auto count =
+					static_cast<uint32_t>(std::min<size_t>(line.points.size(), component::Polyline::g_maxPoints));
+			if (!line.enabled || count < 2)
+				continue;
+			const Entity ent{entity, &scene};
+			if (!accepts(ent))
+				continue;
+			const bool local = line.space == component::Polyline::Space::Local;
+			const math::mat4 model = local ? scene.getWorldTransform(ent)() : math::identity<float, 4>();
+			const auto place = [&](const math::vec3d& iPoint) -> math::vec3 {
+				if (local) {
+					const math::vec4 world =
+							model * math::vec4{static_cast<float>(iPoint.x()), static_cast<float>(iPoint.y()),
+											   static_cast<float>(iPoint.z()), 1.f};
+					return {world.x(), world.y(), world.z()};
+				}
+				const math::vec3d delta = iPoint - scene.m_worldOrigin;
+				return {static_cast<float>(delta.x()), static_cast<float>(delta.y()), static_cast<float>(delta.z())};
+			};
+			const float depth = sortDepthOf(ent, -1);
+			const math::vec3 first = place(line.points[0]);
+			math::vec3 previous = first;
+			for (uint32_t index = 1; index < count; ++index) {
+				const math::vec3 current = place(line.points[index]);
+				self.rendering().get2D().drawLine({.point1 = previous,
+												   .point2 = current,
+												   .color = line.color,
+												   .entityId = static_cast<int>(entity),
+												   .depth = depth});
+				previous = current;
+			}
+			if (line.closed && count > 2)
+				self.rendering().get2D().drawLine({.point1 = previous,
+												   .point2 = first,
+												   .color = line.color,
+												   .entityId = static_cast<int>(entity),
+												   .depth = depth});
+		}
+	}
+
 	// Pushwall plates override the entity's scale to a 1-cell square, so the cached world matrix doesn't match.
 	void drawPushWalls() const {
 		for (const auto view = scene.m_registry.view<component::Transform, component::RaycastPushWall>();
@@ -1054,6 +1099,7 @@ void SceneRenderer::render2D(const bool iEditorMode) {
 	context.drawAnimatedSprites();
 	context.drawCircles();
 	context.drawTexts();
+	context.drawPolylines();
 	context.drawPushWalls();
 	context.drawDoors();
 }
@@ -1220,6 +1266,41 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 			else
 				rendering().getMesh().drawSubmesh(mesh, index, lod, model, params);
 		}
+	}
+	renderPolylines(iEditorMode);
+}
+
+void SceneRenderer::renderPolylines(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	const auto view = m_scene.m_registry.view<component::Transform, component::Polyline>();
+	if (view.begin() == view.end() || rendering().get3D().isShadowPass())
+		return;
+	const float viewportHeight =
+			mp_drawnTarget != nullptr && mp_drawnTarget->m_framebuffer
+					? static_cast<float>(mp_drawnTarget->m_framebuffer->getSpecification().size.y())
+					: static_cast<float>(m_scene.m_viewportSize.y());
+	for (const auto entity: view) {
+		const auto& line = view.get<component::Polyline>(entity);
+		if (!line.enabled || line.points.size() < 2)
+			continue;
+		const Entity ent{entity, &m_scene};
+		if (!m_scene.isEffectivelyVisible(ent, iEditorMode) || !layerAccepts(ent))
+			continue;
+		if (m_meshFilterRoot != entt::null && !m_scene.isInSubtree(entity, m_meshFilterRoot))
+			continue;
+		renderer::PolylineDrawSettings settings{.color = line.color,
+												.width = line.width,
+												.screenWidth = line.screenWidth,
+												.viewportHeight = viewportHeight,
+												.emissive = line.emissive,
+												.closed = line.closed,
+												.model = std::nullopt,
+												.origin = m_scene.m_worldOrigin,
+												.entityId = static_cast<int32_t>(entity)};
+		if (line.space == component::Polyline::Space::Local)
+			settings.model = m_scene.getWorldTransform(ent)();
+		rendering().getMesh().drawPolyline(line.points, settings);
 	}
 }
 

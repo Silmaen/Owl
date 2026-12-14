@@ -23,6 +23,11 @@ namespace owl::scene {
  * set by the project). Rendered transforms are blended between the last two steps when `interpolate` is set.
  */
 struct OWL_API PhysicsSettings {
+	/// What the gravity sources pull with, in the solver and in the trajectory predictions.
+	enum struct GravityModel : uint8_t {
+		Sum,///< Every field reaching a body adds up: several sources pull together.
+		Patched///< Only the uniform fields and the source whose sphere of influence holds the body, as on rails.
+	};
 	/// Highest accepted collision step count.
 	static constexpr uint32_t maxSolverSubSteps = 16;
 	/// Highest accepted solver thread count.
@@ -56,6 +61,8 @@ struct OWL_API PhysicsSettings {
 	uint32_t velocitySteps = 10;
 	/// Position iterations of the solver in each collision step, against the drift of the joints.
 	uint32_t positionSteps = 2;
+	/// What the gravity sources pull with; `Patched` gives the solver the conics of the time warp.
+	GravityModel gravityModel = GravityModel::Sum;
 
 	/**
 	 * @brief

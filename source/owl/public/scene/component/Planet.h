@@ -12,9 +12,122 @@
 #include "renderer/PlanetTerrain.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
+namespace owl::scene {
+class Entity;
+class Scene;
+}// namespace owl::scene
+
 namespace owl::scene::component {
+
+/**
+ * @brief
+ *  How the physics collides with a planet: static terrain patches built from the height function around the dynamic
+ *  bodies near the ground.
+ */
+struct OWL_API PlanetCollision {
+	/// The terrain collides with the dynamic bodies and stops the physics rays.
+	bool enabled = true;
+	/// Side of a collider patch on the ground, in metres.
+	float patchSize = 32.f;
+	/// Quads along a side of a collider patch.
+	uint32_t patchResolution = 16;
+
+	/// Smallest patch side, in metres.
+	static constexpr float minPatchSize = 1.f;
+	/// Largest patch side, in metres.
+	static constexpr float maxPatchSize = 4096.f;
+	/// Fewest quads along a patch side.
+	static constexpr uint32_t minPatchResolution = 1;
+	/// Most quads along a patch side.
+	static constexpr uint32_t maxPatchResolution = 64;
+
+	/**
+	 * @brief
+	 *  Copy of these settings with every field brought into its accepted range.
+	 * @return The clamped settings.
+	 */
+	[[nodiscard]] auto clamped() const -> PlanetCollision;
+
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The settings to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetCollision& iOther) const -> bool;
+};
+
+/**
+ * @brief
+ *  Where a planet stands in the world: its centre in double precision and the axes of its entity's rotation (its
+ *  scale is ignored). The terrain is defined in this frame.
+ */
+struct OWL_API PlanetFrame {
+	/// Centre of the planet in the world, in metres.
+	math::vec3d centre{0.0, 0.0, 0.0};
+	/// World direction of the planet's X axis.
+	math::vec3d axisX{1.0, 0.0, 0.0};
+	/// World direction of the planet's Y axis.
+	math::vec3d axisY{0.0, 1.0, 0.0};
+	/// World direction of the planet's Z axis.
+	math::vec3d axisZ{0.0, 0.0, 1.0};
+
+	/**
+	 * @brief
+	 *  A world direction seen in the planet frame.
+	 * @param[in] iDirection The world direction.
+	 * @return The direction in the planet frame.
+	 */
+	[[nodiscard]] auto toLocalDirection(const math::vec3d& iDirection) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  A direction of the planet frame seen in the world.
+	 * @param[in] iDirection The direction in the planet frame.
+	 * @return The world direction.
+	 */
+	[[nodiscard]] auto toWorldDirection(const math::vec3d& iDirection) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  A world position relative to the centre, in the planet frame.
+	 * @param[in] iPosition The world position.
+	 * @return The offset from the centre, in the planet frame.
+	 */
+	[[nodiscard]] auto toLocal(const math::vec3d& iPosition) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  A point of the planet frame in the world.
+	 * @param[in] iOffset The offset from the centre, in the planet frame.
+	 * @return The world position.
+	 */
+	[[nodiscard]] auto toWorld(const math::vec3d& iOffset) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Comparison operator.
+	 * @param[in] iOther The other frame.
+	 * @return True when both frames are the same.
+	 */
+	auto operator==(const PlanetFrame& iOther) const -> bool;
+};
+
+/**
+ * @brief
+ *  The ground of a planet under a point.
+ */
+struct OWL_API PlanetGround {
+	/// The ground point (the sea surface over the sea).
+	math::vec3d point{0.0, 0.0, 0.0};
+	/// Unit normal of the ground there, pointing up.
+	math::vec3d normal{0.0, 1.0, 0.0};
+	/// Height of the ground above the sea surface, in metres (0 at sea).
+	double height = 0.0;
+};
 
 /**
  * @brief
@@ -77,6 +190,8 @@ struct OWL_API Planet {
 	std::string graph;
 	/// Seed of the graph and of the detail noise.
 	uint64_t seed = 0;
+	/// Collision of the terrain with the physics.
+	PlanetCollision collision;
 	/// Side of the square region the graph is evaluated on, in cells.
 	uint32_t heightResolution = 256;
 	/// Runtime: surface and terrain.
@@ -129,7 +244,35 @@ struct OWL_API Planet {
 	 * @return The terrain.
 	 */
 	auto getTerrain() -> renderer::PlanetTerrain&;
+
+	/**
+	 * @brief
+	 *  The ground under a point, along the line to the centre, in the planet frame.
+	 * @param[in] iOffset The point, relative to the centre in the planet frame.
+	 * @return The ground point, its normal (both in the planet frame) and its height above the sea.
+	 */
+	[[nodiscard]] auto getGround(const math::vec3d& iOffset) -> PlanetGround;
 };
+
+/**
+ * @brief
+ *  The frame of a planet entity: its world position (`WorldPosition` for a root entity) and its world rotation.
+ * @param[in] iScene The scene of the entity.
+ * @param[in] iPlanet The planet entity.
+ * @return The frame, the world frame at the origin for an invalid entity.
+ */
+[[nodiscard]] OWL_API auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame;
+
+/**
+ * @brief
+ *  The ground of a planet under a world position, along the line to its centre.
+ * @param[in] iPlanet The entity holding the `Planet`.
+ * @param[in] iPosition The world position, in metres.
+ * @return The ground point, its normal (in the world) and its height above the sea; none when the entity has no
+ *  `Planet`.
+ */
+[[nodiscard]] OWL_API auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition)
+		-> std::optional<PlanetGround>;
 
 /**
  * @brief

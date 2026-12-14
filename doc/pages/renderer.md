@@ -818,6 +818,17 @@ The `RendererMesh` layer reads these keys (editable in the Owl Nest Scene Settin
   (`RendererMesh::Statistics::flatDrawCount`).
 - **Packs**: `AssetScanner` adds the mesh file of every `MeshRenderer`, the buffers and images a `.gltf` names, the
   texture override and the materials of the slots.
+- **Polylines** (`scene::component::Polyline`, [Scene components](scene.md#polyline-component)):
+  `RendererMesh::drawPolyline` queues a line; at `endScene` they are drawn after the opaque meshes and before the
+  blended ones, depth tested without writing the depth (`renderer::utils::PolylinePass`, shader
+  `engine_assets/shaders/polyline/polyline.slang`). Each point is made relative to the camera in double precision on the CPU (world points
+  minus `PolylineDrawSettings::origin`, the world origin of the scene, minus the eye), and the shader projects them with
+  the projection times the view rotation only: a line far from the world origin keeps its shape. Each segment is one
+  instance of a quad facing the camera; the points of a line are padded with their neighbours, so two segments share
+  their corner vertices. A width in pixels (`screenWidth`) is scaled by the depth of each corner. Every point of the frame
+  goes into one storage buffer uploaded once; the staging keeps its capacity from a frame to the next. Shadow passes skip
+  the lines; `RendererMesh::Statistics::polylineCount` counts them. A 2D layer draws the same component one pixel wide
+  through `Renderer2D::drawLine`.
 
 ## Materials {#renderer-materials}
 

@@ -29,8 +29,8 @@ constexpr std::array<std::string_view, 12> g_baseFolders{
 		"tilemap_instanced", "particles", "lens_flare", "bitonic_sort", "pixel_art"};
 constexpr std::array<std::string_view, 3> g_raycastFolders{"raycast_dda", "raycast_stripe", "raycast_sprite"};
 constexpr std::array<std::string_view, 1> g_isometricFolders{"isometric"};
-constexpr std::array<std::string_view, 5> g_renderer3DFolders{"renderer3D", "mesh_culling", "hiz_build", "probe_filter",
-															  "planet"};
+constexpr std::array<std::string_view, 6> g_renderer3DFolders{"renderer3D",   "mesh_culling", "hiz_build",
+															  "probe_filter", "planet",       "polyline"};
 
 }// namespace
 

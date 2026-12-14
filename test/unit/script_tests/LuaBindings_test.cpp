@@ -1402,6 +1402,37 @@ TEST(LuaBindings, sceneReadsTheWorldPartitionAndThePlanetAltitude) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, sceneReadsTheGroundOfAPlanet) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	auto planet = scn->createEntity("Planet");
+	auto& body = planet.addComponent<scene::component::Planet>();
+	body.settings.radius = 1000.0;
+	body.settings.detailAmplitude = 0.f;
+	body.settings.seaLevel = 0.25f;
+	body.settings.heightScale = 40.f;
+	const std::string script = std::format("gy = 0\nny = 0\nheight = 0\nmissing = 1\n"
+										   "function on_create()\n"
+										   "  local x, y, z, nx, n, nz, h = scene.get_planet_ground({}, 0, 1500, 0)\n"
+										   "  gy = y\n"
+										   "  ny = n\n"
+										   "  height = h\n"
+										   "  missing = select('#', scene.get_planet_ground(0, 0, 1500, 0))\n"
+										   "end\n",
+										   static_cast<int64_t>(getEntityHandle(*scn, planet)));
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "planet_ground_test", static_cast<uint64_t>(planet.getUUID())));
+	inst.onCreate();
+	// Without a height map the value is 0.5: 0.25 above the sea, 10 m of ground.
+	EXPECT_NEAR(inst.getPropertyFloat("gy").value_or(0), 1010.f, 1e-3f);
+	EXPECT_NEAR(inst.getPropertyFloat("ny").value_or(0), 1.f, 1e-4f);
+	EXPECT_NEAR(inst.getPropertyFloat("height").value_or(0), 10.f, 1e-3f);
+	EXPECT_NEAR(inst.getPropertyFloat("missing").value_or(1), 0.f, 1e-6f);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, hudMarkerSwitchAndLabel) {
 	core::Log::init(core::Log::Level::Off);
 	auto scn = mkShared<scene::Scene>();

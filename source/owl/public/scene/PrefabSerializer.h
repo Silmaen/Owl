@@ -54,6 +54,23 @@ public:
 
 	/**
 	 * @brief
+	 *  Serialize an entity subtree as a template of its own, atomically: the root written without a parent at its world
+	 *  placement, the `PrefabLink`s of the subtree left out.
+	 *
+	 * For a subtree taken from a running game (a child entity, a prefab instance): instantiating the file gives the
+	 * subtree as it stands in the world. The entity references between members are remapped at instantiation.
+	 * @param[in] iRootEntity The root entity of the subtree.
+	 * @param[in] iScene The scene containing the entity.
+	 * @param[in] iFilepath Path to write the .owlprefab file.
+	 * @param[in] iPrefabName Human-readable name for the prefab.
+	 * @return True on success; on failure the previous file is left untouched.
+	 */
+	[[nodiscard]] static auto serializeDetached(const Entity& iRootEntity, const Scene& iScene,
+												const std::filesystem::path& iFilepath, const std::string& iPrefabName)
+			-> bool;
+
+	/**
+	 * @brief
 	 *  Serialize an entity subtree to a YAML string.
 	 * @param[in] iRootEntity The root entity of the subtree.
 	 * @param[in] iScene The scene containing the entity.

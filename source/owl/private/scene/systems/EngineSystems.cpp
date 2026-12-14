@@ -161,6 +161,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 	add("owl.simulation_lod", SystemPhase::Scripts, nullptr, &tickSimulationLod);
 	add("owl.scripts", SystemPhase::Scripts, &updateScripts, &tickScripts);
 	add("owl.behaviour_trees", SystemPhase::Scripts, nullptr, &tickBehaviourTrees);
+	add("owl.orbits", SystemPhase::PrePhysics, nullptr, &tickOrbits);
 	add("owl.oscillators", SystemPhase::PrePhysics, &updateOscillators, &tickOscillators);
 	add("owl.patrols", SystemPhase::PrePhysics, &updatePatrols);
 	add("owl.spline_followers", SystemPhase::PrePhysics, &updateSplineFollowers);

@@ -239,6 +239,29 @@ auto PlanetSurface::getSurfaceRadius(const math::vec3d& iDirection) const -> dou
 	return m_settings.radius + getHeightOf(getValue(iDirection));
 }
 
+auto PlanetSurface::getGroundNormal(const math::vec3d& iDirection) const -> math::vec3d {
+	constexpr double spacing = 0.5;
+	const math::vec3d helper = std::abs(iDirection.y()) < 0.9 ? math::vec3d{0.0, 1.0, 0.0} : math::vec3d{1.0, 0.0, 0.0};
+	const math::vec3d first = (helper ^ iDirection).normalized();
+	const math::vec3d second = iDirection ^ first;
+	const double angle = spacing / m_settings.radius;
+	const auto groundAt = [this, &iDirection, angle](const math::vec3d& iTangent, const double iSign) -> math::vec3d {
+		const math::vec3d direction = (iDirection + iTangent * (angle * iSign)).normalized();
+		return direction * getSurfaceRadius(direction);
+	};
+	math::vec3d normal =
+			(groundAt(first, 1.0) - groundAt(first, -1.0)) ^ (groundAt(second, 1.0) - groundAt(second, -1.0));
+	if (normal * iDirection < 0.0)
+		normal = normal * -1.0;
+	const double length = normal.norm();
+	return length > 0.0 ? normal * (1.0 / length) : iDirection;
+}
+
+auto PlanetSurface::getMaxSurfaceRadius() const -> double {
+	// The detail noise stays within its amplitude around the map value, which stays within [0, 1].
+	return m_settings.radius + getHeightOf(1.f + m_settings.detailAmplitude);
+}
+
 auto PlanetChunkKey::packed() const -> uint64_t {
 	constexpr uint64_t mask = (uint64_t{1} << 28u) - 1;
 	return static_cast<uint64_t>(face & 7u) << 61u | static_cast<uint64_t>(level & 31u) << 56u | (x & mask) << 28u |
@@ -262,6 +285,45 @@ auto cubeToSphere(const uint8_t iFace, const double iU, const double iV) -> math
 							 cube.z() * std::sqrt(std::max(0.0, 1.0 - x2 / 2.0 - y2 / 2.0 + x2 * y2 / 3.0))};
 	const double length = sphere.norm();
 	return length > 0.0 ? sphere * (1.0 / length) : normal;
+}
+
+auto sphereToCube(const math::vec3d& iDirection) -> PlanetFacePoint {
+	const double length = iDirection.norm();
+	const math::vec3d direction = length > 0.0 ? iDirection * (1.0 / length) : math::vec3d{1.0, 0.0, 0.0};
+	const double ax = std::abs(direction.x());
+	const double ay = std::abs(direction.y());
+	const double az = std::abs(direction.z());
+	uint8_t face = 0;
+	if (ax >= ay && ax >= az)
+		face = direction.x() >= 0.0 ? 0 : 1;
+	else if (ay >= az)
+		face = direction.y() >= 0.0 ? 2 : 3;
+	else
+		face = direction.z() >= 0.0 ? 4 : 5;
+	const auto& [normal, right, up] = g_faces[face];
+	const double along = direction * normal;
+	// The gnomonic projection starts the iterations close to the spherified cube point.
+	double u = std::clamp((direction * right) / along, -1.0, 1.0);
+	double v = std::clamp((direction * up) / along, -1.0, 1.0);
+	constexpr double step = 1e-7;
+	constexpr uint32_t iterations = 6;
+	for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
+		const math::vec3d point = cubeToSphere(face, u, v);
+		const math::vec3d error = direction - point;
+		const math::vec3d du = (cubeToSphere(face, u + step, v) - point) * (1.0 / step);
+		const math::vec3d dv = (cubeToSphere(face, u, v + step) - point) * (1.0 / step);
+		const double a = du * du;
+		const double b = du * dv;
+		const double c = dv * dv;
+		const double determinant = a * c - b * b;
+		if (!(std::abs(determinant) > 0.0))
+			break;
+		const double eu = du * error;
+		const double ev = dv * error;
+		u = std::clamp(u + (c * eu - b * ev) / determinant, -1.0, 1.0);
+		v = std::clamp(v + (a * ev - b * eu) / determinant, -1.0, 1.0);
+	}
+	return {.face = face, .u = u, .v = v};
 }
 
 auto getChunkDirection(const PlanetChunkKey& iKey) -> math::vec3d {

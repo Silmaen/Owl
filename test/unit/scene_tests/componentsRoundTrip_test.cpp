@@ -959,6 +959,34 @@ TEST(ComponentRoundTrip, GravitySource) {
 			});
 }
 
+TEST(ComponentRoundTrip, Orbit) {
+	roundTrip(
+			"Orbit",
+			[](scene::Entity& iEnt) -> void {
+				auto& orbit = iEnt.addComponent<scene::component::Orbit>();
+				orbit.enabled = false;
+				orbit.parent = core::UUID{4242};
+				orbit.semiMajorAxis = 12'000'000.5;
+				orbit.eccentricity = 0.25;
+				orbit.inclination = 12.5;
+				orbit.ascendingNode = 40.0;
+				orbit.periapsisArgument = 90.0;
+				orbit.meanAnomaly = 180.0;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::Orbit>());
+				const auto& orbit = iEnt.getComponent<scene::component::Orbit>();
+				EXPECT_FALSE(orbit.enabled);
+				EXPECT_EQ(orbit.parent, core::UUID{4242});
+				EXPECT_DOUBLE_EQ(orbit.semiMajorAxis, 12'000'000.5);
+				EXPECT_DOUBLE_EQ(orbit.eccentricity, 0.25);
+				EXPECT_DOUBLE_EQ(orbit.inclination, 12.5);
+				EXPECT_DOUBLE_EQ(orbit.ascendingNode, 40.0);
+				EXPECT_DOUBLE_EQ(orbit.periapsisArgument, 90.0);
+				EXPECT_DOUBLE_EQ(orbit.meanAnomaly, 180.0);
+			});
+}
+
 TEST(ComponentRoundTrip, SimulationLod) {
 	roundTrip(
 			"SimulationLod",
@@ -1227,4 +1255,57 @@ TEST(ComponentRoundTrip, FairPlayBounds) {
 							1e-5f);
 				EXPECT_TRUE(iEnt.getComponent<scene::component::Visibility>().gameplay);
 			});
+}
+
+TEST(ComponentRoundTrip, Persistent) {
+	roundTrip(
+			"Persistent",
+			[](scene::Entity& iEnt) -> void { iEnt.addComponent<scene::component::Persistent>().enabled = false; },
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::Persistent>());
+				EXPECT_FALSE(iEnt.getComponent<scene::component::Persistent>().enabled);
+			});
+}
+
+TEST(ComponentRoundTrip, Polyline) {
+	roundTrip(
+			"Polyline",
+			[](scene::Entity& iEnt) -> void {
+				auto& line = iEnt.addComponent<scene::component::Polyline>();
+				line.enabled = false;
+				line.space = scene::component::Polyline::Space::Local;
+				line.closed = true;
+				line.color = {0.2f, 0.4f, 1.f, 0.5f};
+				line.width = 3.f;
+				line.screenWidth = true;
+				line.emissive = 200.f;
+				line.points = {{1.0e7 + 0.125, -2.0, 3.0}, {4.0, 5.0, 6.0}, {7.0, 8.0, 9.0}};
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::Polyline>());
+				const auto& line = iEnt.getComponent<scene::component::Polyline>();
+				EXPECT_FALSE(line.enabled);
+				EXPECT_EQ(line.space, scene::component::Polyline::Space::Local);
+				EXPECT_TRUE(line.closed);
+				EXPECT_FLOAT_EQ(line.color.w(), 0.5f);
+				EXPECT_FLOAT_EQ(line.width, 3.f);
+				EXPECT_TRUE(line.screenWidth);
+				EXPECT_FLOAT_EQ(line.emissive, 200.f);
+				ASSERT_EQ(line.points.size(), 3u);
+				EXPECT_DOUBLE_EQ(line.points[0].x(), 1.0e7 + 0.125);
+				EXPECT_DOUBLE_EQ(line.points[2].z(), 9.0);
+				EXPECT_EQ(line.segmentCount(), 3u);
+			});
+}
+
+TEST(Polyline, SegmentCountFollowsThePointsAndTheClosure) {
+	scene::component::Polyline line;
+	EXPECT_EQ(line.segmentCount(), 0u);
+	line.points = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}};
+	EXPECT_EQ(line.segmentCount(), 1u);
+	line.closed = true;
+	// Two points close onto the same segment.
+	EXPECT_EQ(line.segmentCount(), 1u);
+	line.points = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}};
+	EXPECT_EQ(line.segmentCount(), 3u);
 }

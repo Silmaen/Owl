@@ -1,0 +1,75 @@
+Scene: Orbital Mechanics
+FormatVersion: 7
+SceneScript:
+  scriptPath: orbits/orbital_mechanics.lua
+FloatingOrigin:
+  enabled: true
+  shiftRadius: 2000
+  origin: [700000, 0, 0]
+Physics:
+  gravity: [0, 0, 0]
+  railsTimeScale: 10
+  gravityModel: Patched
+Entities:
+  - Entity: 7300000000000000001
+    Tag:
+      tag: Homeworld
+    Transform:
+      translation: [-700000, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [0, 0, 0]}
+    GravitySource: {type: Spherical, enabled: true, strength: 9.81, radius: 600000, range: 0, direction: [0, -1, 0]}
+  - Entity: 7300000000000000002
+    Tag:
+      tag: Satellite
+    Transform:
+      translation: [11300000, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [12000000, 0, 0]}
+    GravitySource: {type: Spherical, enabled: true, strength: 1.63, radius: 200000, range: 0, direction: [0, -1, 0]}
+    Orbit:
+      enabled: true
+      parent: 7300000000000000001
+      semiMajorAxis: 12000000
+      eccentricity: 0
+      inclination: 0
+      ascendingNode: 0
+      periapsisArgument: 0
+      meanAnomaly: 0
+  - Entity: 7300000000000000003
+    Tag:
+      tag: Craft
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Sphere
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    StreamingSource:
+      enabled: true
+      radiusScale: 1
+  - Entity: 7300000000000000004
+    Tag:
+      tag: Probe
+    Transform:
+      translation: [11300000, 300000, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Sphere
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5

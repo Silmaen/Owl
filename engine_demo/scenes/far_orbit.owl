@@ -678,6 +678,7 @@ Entities:
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
     WorldPosition: {position: [149600000000, -36000, -75000]}
+    GravitySource: {type: Point, enabled: true, strength: 9.81, radius: 30000, range: 40000, direction: [0, -1, 0]}
     Planet:
       graph: gid:3841b47d8b9a3652:pcg/planet_heights.owlpcg
       seed: 42
@@ -700,5 +701,98 @@ Entities:
       mieDepth: 0.02
       scatteringIntensity: 3
       scaledSpaceDistance: 2000000
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000200
+    Tag:
+      tag: Probe0
+    Transform:
+      translation: [0, 3000, 2000]
+      rotation: [0, 0, 0]
+      scale: [0.8, 0.8, 0.8]
+    WorldPosition: {position: [149600000000, 3000, 2000]}
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [1, 0.62, 0.3, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0.1
+      friction: 0.8
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000201
+    Tag:
+      tag: Probe1
+    Transform:
+      translation: [4, 3000, 2000]
+      rotation: [0, 0, 0]
+      scale: [0.8, 0.8, 0.8]
+    WorldPosition: {position: [149600000004, 3000, 2000]}
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [1, 0.62, 0.3, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0.1
+      friction: 0.8
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000202
+    Tag:
+      tag: Probe2
+    Transform:
+      translation: [8, 3000, 2000]
+      rotation: [0, 0, 0]
+      scale: [0.8, 0.8, 0.8]
+    WorldPosition: {position: [149600000008, 3000, 2000]}
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [1, 0.62, 0.3, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0.1
+      friction: 0.8
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000100
+    Tag:
+      tag: MoonletPath
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Polyline:
+      enabled: true
+      space: World
+      closed: true
+      color: [0.35, 0.85, 1, 0.8]
+      width: 2
+      screenWidth: true
+      emissive: 0
+      points: []
+    LuaScript:
+      scriptPath: gid:5c2e9a17d04b83f6:scripts/orbit/orbit_path.lua
+      properties:
+        - {name: centre, type: string, value: Moon}
+        - {name: body, type: string, value: Moonlet0}
+        - {name: point_count, type: int, value: 360}
     Visibility:
       gameVisible: true

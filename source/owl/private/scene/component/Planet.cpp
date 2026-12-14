@@ -9,14 +9,19 @@
 
 #include "scene/component/Planet.h"
 
+#include "core/Macros.h"
 #include "core/SerializerImpl.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "math/YamlSerializers.h"
+#include "scene/Entity.h"
+#include "scene/Scene.h"
 #include "scene/pcg/PcgGraph.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -73,7 +78,51 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	ioSettings = ioSettings.clamped();
 }
 
+void emitCollision(core::YamlEmitter& ioOut, const PlanetCollision& iCollision) {
+	ioOut << core::yaml::Key << "collision" << core::yaml::Value << iCollision.enabled;
+	ioOut << core::yaml::Key << "collisionPatchSize" << core::yaml::Value << iCollision.patchSize;
+	ioOut << core::yaml::Key << "collisionPatchResolution" << core::yaml::Value << iCollision.patchResolution;
+}
+
+void readCollision(const core::YamlNode& iNode, PlanetCollision& ioCollision) {
+	readValue(iNode["collision"], ioCollision.enabled);
+	readValue(iNode["collisionPatchSize"], ioCollision.patchSize);
+	readValue(iNode["collisionPatchResolution"], ioCollision.patchResolution);
+	ioCollision = ioCollision.clamped();
+}
+
 }// namespace
+
+auto PlanetCollision::clamped() const -> PlanetCollision {
+	PlanetCollision out = *this;
+	out.patchSize =
+			std::isfinite(patchSize) ? std::clamp(patchSize, minPatchSize, maxPatchSize) : PlanetCollision{}.patchSize;
+	out.patchResolution = std::clamp(patchResolution, minPatchResolution, maxPatchResolution);
+	return out;
+}
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+auto PlanetCollision::operator==(const PlanetCollision& iOther) const -> bool = default;
+
+auto PlanetFrame::operator==(const PlanetFrame& iOther) const -> bool = default;
+OWL_DIAG_POP
+
+auto PlanetFrame::toLocalDirection(const math::vec3d& iDirection) const -> math::vec3d {
+	return {iDirection * axisX, iDirection * axisY, iDirection * axisZ};
+}
+
+auto PlanetFrame::toWorldDirection(const math::vec3d& iDirection) const -> math::vec3d {
+	return axisX * iDirection.x() + axisY * iDirection.y() + axisZ * iDirection.z();
+}
+
+auto PlanetFrame::toLocal(const math::vec3d& iPosition) const -> math::vec3d {
+	return toLocalDirection(iPosition - centre);
+}
+
+auto PlanetFrame::toWorld(const math::vec3d& iOffset) const -> math::vec3d {
+	return centre + toWorldDirection(iOffset);
+}
 
 void Planet::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
@@ -82,6 +131,7 @@ void Planet::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
 	out << core::yaml::Key << "heightResolution" << core::yaml::Value << heightResolution;
 	emitSettings(out, settings);
+	emitCollision(out, collision);
 	out << core::yaml::EndMap;
 }
 
@@ -96,6 +146,8 @@ void Planet::deserialize(const core::Serializer& iNode) {
 	readValue(node["heightResolution"], heightResolution);
 	heightResolution = std::clamp(heightResolution, minHeightResolution, maxHeightResolution);
 	readSettings(node, settings);
+	collision = {};
+	readCollision(node, collision);
 	m_runtime = PlanetRuntime{};
 }
 
@@ -148,6 +200,42 @@ auto Planet::getTerrain() -> renderer::PlanetTerrain& {
 		m_runtime.terrain = mkShared<renderer::PlanetTerrain>();
 	m_runtime.terrain->setSurface(getSurface());
 	return *m_runtime.terrain;
+}
+
+auto Planet::getGround(const math::vec3d& iOffset) -> PlanetGround {
+	const auto& surface = *getSurface();
+	const double distance = iOffset.norm();
+	const math::vec3d direction = distance > 0.0 ? iOffset * (1.0 / distance) : math::vec3d{0.0, 1.0, 0.0};
+	return {.point = direction * surface.getSurfaceRadius(direction),
+			.normal = surface.getGroundNormal(direction),
+			.height = surface.getHeightOf(surface.getValue(direction))};
+}
+
+auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame {
+	if (!iPlanet)
+		return {};
+	const math::vec3 euler = iScene.getWorldTransform(iPlanet).rotation();
+	const double cx = std::cos(static_cast<double>(euler.x()));
+	const double sx = std::sin(static_cast<double>(euler.x()));
+	const double cy = std::cos(static_cast<double>(euler.y()));
+	const double sy = std::sin(static_cast<double>(euler.y()));
+	const double cz = std::cos(static_cast<double>(euler.z()));
+	const double sz = std::sin(static_cast<double>(euler.z()));
+	// The columns of Rz * Ry * Rx: X applied first, then Y, then Z, as `math::Transform` composes them.
+	return {.centre = iScene.getEntityWorldPosition(iPlanet),
+			.axisX = {cz * cy, sz * cy, -sy},
+			.axisY = {cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx},
+			.axisZ = {cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx}};
+}
+
+auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition) -> std::optional<PlanetGround> {
+	if (!iPlanet || iPlanet.getScene() == nullptr || !iPlanet.hasComponent<Planet>())
+		return std::nullopt;
+	const PlanetFrame frame = getPlanetFrame(*iPlanet.getScene(), iPlanet);
+	const auto ground = iPlanet.getComponent<Planet>().getGround(frame.toLocal(iPosition));
+	return PlanetGround{.point = frame.toWorld(ground.point),
+						.normal = frame.toWorldDirection(ground.normal),
+						.height = ground.height};
 }
 
 }// namespace owl::scene::component

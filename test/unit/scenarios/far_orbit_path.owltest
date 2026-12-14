@@ -1,0 +1,9 @@
+# The path of the first moonlet: a closed `Polyline` of 360 points around the moon, one astronomical unit from the
+# world's zero, rewritten by its script each frame from the double world positions of the moon and the moonlet.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 30
+  - expect: {entity: MoonletPath, exists: true}
+  - expect: {gamestate: orbit_path_points, equals: 360}
+  - frames: 60
+  - expect: {gamestate: orbit_path_points, equals: 360}

@@ -128,6 +128,7 @@ struct Light2D;
 struct LightFlicker;
 struct ParticleEmitter;
 struct Trail;
+struct Polyline;
 struct Planet;
 struct StreamingSource;
 struct Oscillator;
@@ -146,6 +147,8 @@ struct SteeringAgent;
 struct SequencePlayer;
 struct Drift;
 struct GravitySource;
+struct Orbit;
+struct Atmosphere;
 struct SimulationLod;
 struct WorldPosition;
 struct FollowTarget;
@@ -156,6 +159,7 @@ struct ReflectionProbe;
 struct FirstPersonController;
 struct ShipController;
 struct Replicated;
+struct Persistent;
 struct Environment;
 struct NativeScript;
 struct PhysicBody;
@@ -2529,6 +2533,9 @@ template<>
 OWL_API void Scene::onComponentAdded<component::Trail>(const Entity& iEntity, component::Trail& ioComponent);
 
 template<>
+OWL_API void Scene::onComponentAdded<component::Polyline>(const Entity& iEntity, component::Polyline& ioComponent);
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Planet>(const Entity& iEntity, component::Planet& ioComponent);
 
 template<>
@@ -2590,6 +2597,10 @@ template<>
 OWL_API void Scene::onComponentAdded<component::GravitySource>(const Entity& iEntity,
 															   component::GravitySource& ioComponent);
 
+template<>
+OWL_API void Scene::onComponentAdded<component::Orbit>(const Entity& iEntity, component::Orbit& ioComponent);
+template<>
+OWL_API void Scene::onComponentAdded<component::Atmosphere>(const Entity& iEntity, component::Atmosphere& ioComponent);
 template<>
 OWL_API void Scene::onComponentAdded<component::SimulationLod>(const Entity& iEntity,
 															   component::SimulationLod& ioComponent);
@@ -2768,6 +2779,9 @@ OWL_API void Scene::onComponentAdded<component::ShipController>(const Entity& iE
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Replicated>(const Entity& iEntity, component::Replicated& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Persistent>(const Entity& iEntity, component::Persistent& ioComponent);
 /// @endcond
 
 }// namespace owl::scene

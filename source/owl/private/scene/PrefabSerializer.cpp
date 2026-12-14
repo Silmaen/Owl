@@ -280,6 +280,32 @@ auto PrefabSerializer::serialize(const Entity& iRootEntity, const Scene& iScene,
 	return true;
 }
 
+auto PrefabSerializer::serializeDetached(const Entity& iRootEntity, const Scene& iScene,
+										 const std::filesystem::path& iFilepath, const std::string& iPrefabName)
+		-> bool {
+	if (!iRootEntity)
+		return false;
+	// A copy of the subtree in a scene of its own, where the root has no parent.
+	const auto copy = mkShared<Scene>();
+	for (const auto& entity: collectSubtreeBFS(iRootEntity, iScene)) {
+		if (!SceneSerializer::deserializeEntityFromString(copy, SceneSerializer::serializeEntityToString(entity))) {
+			OWL_CORE_ERROR("Prefab: Entity '{}' could not be copied into '{}'.", entity.getName(), iFilepath.string())
+			return false;
+		}
+	}
+	auto root = copy->findEntityByUUID(iRootEntity.getUUID());
+	if (!root)
+		return false;
+	auto& hierarchy = root.getComponent<component::Hierarchy>();
+	hierarchy.parentId = core::UUID{0};
+	root.getComponent<component::Transform>().transform = iScene.getWorldTransform(iRootEntity);
+	for (auto& entity: copy->getAllEntities()) {
+		if (entity.hasComponent<component::PrefabLink>())
+			entity.removeComponent<component::PrefabLink>();
+	}
+	return serialize(root, *copy, iFilepath, iPrefabName);
+}
+
 auto PrefabSerializer::instantiate(const std::filesystem::path& iFilepath, const shared<Scene>& ioScene,
 								   const std::string& iAssetRelativePath) -> Entity {
 	try {

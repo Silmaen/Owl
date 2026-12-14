@@ -1,0 +1,21 @@
+# Orbital mechanics at the scale of a planet: a craft on a circular orbit 100 km above a planet of 600 km, a probe
+# 300 km from a moon that orbits the planet 12 000 km away. The time warps 100 000 times for about ten orbits of the
+# craft: its orbit keeps its size to the metre, and the probe stays with the moon whose sphere of influence holds it.
+scene: ../test_helper/assets/scenarios/orbits/orbital_mechanics.owl
+assets: ../test_helper/assets/scenarios
+steps:
+  - frames: 15
+  - expect: {gamestate: orbit_rails, equals: 0}
+  - expect: {gamestate: craft_on_planet, equals: 1}
+  - expect: {gamestate: probe_on_moon, equals: 1}
+  - expect: {gamestate: craft_eccentricity, less: 0.0001}
+  - frames: 10
+  - expect: {gamestate: orbit_rails, equals: 1}
+  - frames: 20
+  - expect: {gamestate: orbit_rails, equals: 0}
+  - expect: {gamestate: orbit_ticks, greater: 140}
+  - expect: {gamestate: craft_on_planet, equals: 1}
+  - expect: {gamestate: craft_axis_drift, less: 1}
+  - expect: {gamestate: craft_radius_error, less: 5}
+  - expect: {gamestate: probe_on_moon, equals: 1}
+  - expect: {gamestate: probe_radius_error, less: 100}

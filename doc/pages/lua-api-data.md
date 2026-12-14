@@ -1,4 +1,4 @@
-# Lua API: Splines and data tables {#page-lua-api-data}
+# Lua API: Splines, polylines and data tables {#page-lua-api-data}
 
 [TOC]
 
@@ -23,6 +23,21 @@ Splines sampled by distance, and the entities following them.
 | `spline.set_speed(entity_id: entity, speed: number)`                                   | `done: boolean`                       | Set the speed of the entity's `SplineFollower` (negative goes backwards); false when it has none.                                                  |
 | `spline.is_waiting(entity_id: entity)`                                                 | `waiting: boolean`                    | Whether the entity's `SplineFollower` waits at one of its stops; nothing when it has none.                                                         |
 | `spline.set_lane(entity_id: entity, lane: string)`                                     | `done: boolean`                       | Move the entity's `SplineFollower` to a lane of its spline (empty: the curve itself); false when it has none.                                      |
+
+## `polyline`
+
+Points, colour and width of the `Polyline` lines drawn in the world, rewritten each frame without allocating.
+
+| Function                                                                                 | Returns                               | Description                                                                                                                                                                                                                                    |
+|------------------------------------------------------------------------------------------|---------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `polyline.set_points(entity_id: entity, coordinates: table)`                             | `done: boolean`                       | Replace the points of the entity's `Polyline` by a flat list `{x1, y1, z1, x2, ...}` (world positions in double precision, or local ones in `Local` space); a list reused each frame allocates nothing. False when the entity has no polyline. |
+| `polyline.set_point(entity_id: entity, index: integer, x: number, y: number, z: number)` | `done: boolean`                       | Move point `index` (from 1) of the entity's `Polyline`; one past the last appends it. False for an index out of the line or an entity without polyline.                                                                                        |
+| `polyline.get_point(entity_id: entity, index: integer)`                                  | `x: number`, `y: number`, `z: number` | Position of point `index` (from 1) of the entity's `Polyline`; nothing out of the line.                                                                                                                                                        |
+| `polyline.get_count(entity_id: entity)`                                                  | `count: integer`                      | Number of points of the entity's `Polyline`; nothing when it has none.                                                                                                                                                                         |
+| `polyline.set_count(entity_id: entity, count: integer)`                                  | `done: boolean`                       | Cut or extend the entity's `Polyline` to `count` points (new ones repeat the last point), to fill it with `set_point`; false when it has none.                                                                                                 |
+| `polyline.set_color(entity_id: entity, r: number, g: number, b: number, [a: number])`    | `done: boolean`                       | Colour of the entity's `Polyline`, sRGB, alpha 1 by default; false when it has none.                                                                                                                                                           |
+| `polyline.set_width(entity_id: entity, width: number, [screen: boolean])`                | `done: boolean`                       | Width of the entity's `Polyline`: world units, or pixels kept on screen when `screen` is true; false when it has none.                                                                                                                         |
+| `polyline.set_closed(entity_id: entity, closed: boolean)`                                | `done: boolean`                       | Whether the last point of the entity's `Polyline` joins the first one; false when it has none.                                                                                                                                                 |
 
 ## `datatable`
 

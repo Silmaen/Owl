@@ -19,13 +19,16 @@ Values kept across levels and stored in saves.
 
 Save slots (applied after the frame).
 
-| Function                          | Returns           | Description                                                                        |
-|-----------------------------------|-------------------|------------------------------------------------------------------------------------|
-| `save.save_game(slot: integer)`   |                   | Save the level and the game state to a slot after this frame.                      |
-| `save.load_game(slot: integer)`   |                   | Load a slot after this frame; the level keeps running when the slot does not load. |
-| `save.has_save(slot: integer)`    | `exists: boolean` | Whether a slot holds a save.                                                       |
-| `save.delete_save(slot: integer)` |                   | Delete the save of a slot.                                                         |
-| `save.list_saves()`               | `saves: table`    | Every save, as a list of `{slot, timestamp, scene}`.                               |
+| Function                                             | Returns           | Description                                                                                                                                                                                                                                                       |
+|------------------------------------------------------|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `save.save_game(slot: integer)`                      |                   | Save the level and the game state to a slot after this frame.                                                                                                                                                                                                     |
+| `save.load_game(slot: integer)`                      |                   | Load a slot after this frame; the level keeps running when the slot does not load.                                                                                                                                                                                |
+| `save.has_save(slot: integer)`                       | `exists: boolean` | Whether a slot holds a save.                                                                                                                                                                                                                                      |
+| `save.delete_save(slot: integer)`                    |                   | Delete the save of a slot.                                                                                                                                                                                                                                        |
+| `save.list_saves()`                                  | `saves: table`    | Every save, as a list of `{slot, timestamp, scene}`.                                                                                                                                                                                                              |
+| `save.write_prefab(entity_id: entity, name: string)` | `path: string`    | Write the entity and its children as a prefab of the game (`prefabs/` of its user directory, replacing one of that name), its root at its world place; the path for `scene.spawn_prefab`, nil when the name (letters, digits, `_`, `-`) or the entity is refused. |
+| `save.list_prefabs()`                                | `prefabs: table`  | Every prefab the game wrote, as a list of `{name, path}` sorted by name.                                                                                                                                                                                          |
+| `save.delete_prefab(name: string)`                   | `done: boolean`   | Delete a prefab the game wrote; false when there was none.                                                                                                                                                                                                        |
 
 ## `settings`
 

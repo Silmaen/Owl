@@ -19,6 +19,8 @@
 #include <renderer/gpu/RenderDevice.h>
 
 #include <filesystem>
+#include <span>
+#include <vector>
 
 using namespace owl;
 using namespace owl::renderer;
@@ -172,6 +174,19 @@ TEST_F(MeshCacheTest, rendererMeshDrawsOpaqueThenBlendedAtTheEnd) {
 	EXPECT_EQ(rend().getMesh().getStatistics().opaqueDrawCount, 1u);
 	EXPECT_EQ(rend().getMesh().getStatistics().transparentDrawCount, 2u);
 	EXPECT_NE(rend().get3D().getWhiteTexture(), nullptr);
+}
+
+TEST_F(MeshCacheTest, rendererMeshQueuesPolylinesOutsideTheShadowPass) {
+	const CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
+	rend().getMesh().beginScene(camera, {});
+	const std::vector<math::vec3d> points{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}};
+	PolylineDrawSettings closedLine;
+	closedLine.closed = true;
+	closedLine.entityId = 7;
+	rend().getMesh().drawPolyline(points, closedLine);
+	rend().getMesh().drawPolyline(std::span{points}.first(1), {});
+	EXPECT_EQ(rend().getMesh().getStatistics().polylineCount, 1u);
+	rend().getMesh().endScene();
 }
 
 TEST_F(MeshCacheTest, rendererMeshGroupsOpaqueInstancesAndCullsThem) {

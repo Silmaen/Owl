@@ -40,6 +40,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                 |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`                                                      |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                          |
+| Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                           |
 
 Heights below `seaLevel` are flattened to it and drawn as sea.
 
@@ -75,10 +76,27 @@ Beyond `scaledSpaceDistance` from its centre (at least twice the radius when set
 camera, so that it keeps its angular size and stays within the depth range, with the level-0 chunks only. Nearer, it is
 drawn at full scale and the detail takes over as the eye approaches.
 
+## Collision {#planets-collision}
+
+With `collision` on, the ground (the sea surface over the sea) is solid for the physics: dynamic bodies land and rest
+on the relief, get `on_collision` with the planet entity, and physics rays stop on it. The colliders are patches built
+from the height function around each dynamic body near the ground, in the frame of the planet entity, independent of
+the camera and of the drawn chunks ([Physics](physics.md#planet-terrain)). The drawn chunks and the patches sample the
+same heights at different spacings: on a coarse level of detail a body may seem to float or sink by the difference;
+raise `maxLevel` near the ground.
+
+Gravity is not part of the planet: put a `GravitySource` (`Point`, `radius` the planet radius, a `range`) on the
+entity, or use the world gravity on a small planet.
+
 ## Precision {#planets-precision}
 
 Model matrices are in the float space of the scene: keep a floating origin ([World positions](scene.md#world-positions))
 when the planet is large or far from zero, so that the camera and the chunks stay near the origin.
+
+A chunk side is `π / 2 × radius / 2^level`, its quads that divided by `chunkResolution`: on a planet of 600 km, 230 m
+quads at the default `maxLevel` 8, 1.8 m at level 15, 6 cm at the deepest level 20. The chunks are meshed in double
+around their centre, so the deepest level keeps its precision; the height function reads its direction in single
+precision, which steps the relief by a few centimetres at that radius.
 
 ## In Owl Nest {#planets-in-owl-nest}
 
@@ -87,8 +105,13 @@ when the planet is large or far from zero, so that the camera and the chunks sta
 - The Planet inspector groups **Shape**, **Detail and Distance**, **Colours and Atmosphere**, then the **Height Graph**
   (a dropped `.owlpcg`), the **Seed** and the **Height Resolution**; every edit is an undo step.
 - A planet is picked in the viewport like a mesh.
+- The **Collision** group switches the collision and sets the patch size and resolution; with the planet selected, the
+  viewport outlines its collider patches: the live ones in Play, those the dynamic bodies of the scene would ask for
+  in Edit.
 
 ## Lua {#planets-lua}
 
 `scene.get_planet_altitude(planet_id, entity_id)` gives the height of an entity above the ground (the sea surface over
 the sea) of a planet, in metres ([Lua API](lua-api-scene.md)). The Engine Demo far orbit shows it in its HUD.
+`scene.get_planet_ground(planet_id, x, y, z)` gives the ground under a world position: the point, its normal and its
+height above the sea. In the far orbit, L flies to a landing site of Cinder where three probes drop onto the relief.

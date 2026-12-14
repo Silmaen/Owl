@@ -326,7 +326,7 @@ read). Its scripts are created and get `on_create` at the next safe point of the
 of the frame), never inside the call; its bodies join the physics world, its animations play, its timer triggers
 start and its `playOnStart` sounds play. A spawned entity is destroyed like any other with `scene.destroy_entity`;
 one destroyed in the frame it was spawned never starts. The export packs every prefab whose path is quoted in a script, one of its modules or a script
-property. `entity.add_component(id, key)` adds a component with its default values by YAML key:
+property. A prefab the game wrote itself (`save.write_prefab`) spawns from its `user://prefabs/<name>.owlprefab` path. `entity.add_component(id, key)` adds a component with its default values by YAML key:
 
 ```lua
 local WAVE = { "prefabs/enemy.owlprefab", "prefabs/enemy.owlprefab", "prefabs/boss.owlprefab" }
@@ -510,6 +510,21 @@ widget values, the body velocities and the cells of every tilemap changed since 
 (`tilemap.set_cell`, roads and buildings laid in game): the load puts them back before the colliders are built. The
 scene of a save keeps the edited chunks of a procedural `VoxelWorld`, the tilemap an entity shows, a slid
 `RaycastPushWall` and a `RaycastDoor` that is not closed.
+
+`save.write_prefab(entity, name)` writes an entity and its children as a prefab of the game, in
+`games/<game>/prefabs/` beside the saves, and returns its path (`user://prefabs/<name>.owlprefab`) for
+`scene.spawn_prefab`; `save.list_prefabs()` lists them as `{name, path}` and `save.delete_prefab(name)` removes one
+([Prefabs written by the game](scene.md#user-prefabs)):
+
+```lua
+local path = save.write_prefab(tower_id, "my_tower")
+if path ~= nil then
+    scene.spawn_prefab(path, 4.0, 0.0, 0.0)
+end
+```
+
+An entity marked persistent (`entity.set_persistent(id, true)`, or a `Persistent` component in the editor) goes with
+the game to the next level, with its children ([Persistent](scene.md#persistent-component)).
 
 ### `settings`
 

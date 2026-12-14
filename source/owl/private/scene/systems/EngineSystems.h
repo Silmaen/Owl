@@ -98,6 +98,15 @@ void updateWalkAgents(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
+ *  Advance the entities with an `Orbit` along their orbits, parents first, and place them around their parents
+ *  (`owl.orbits`).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iContext The tick context.
+ */
+void tickOrbits(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
  *  Demote the entities with a `SimulationLod` far from the focus, promote the ones it nears, and run the coarse ticks
  *  of the demoted ones (`owl.simulation_lod`).
  * @param[in,out] ioScene The scene.

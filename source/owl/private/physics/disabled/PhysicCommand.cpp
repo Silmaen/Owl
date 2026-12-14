@@ -117,6 +117,11 @@ auto PhysicCommand::raycast([[maybe_unused]] const scene::Scene& iScene, [[maybe
 	return std::nullopt;
 }
 
+auto PhysicCommand::getPlanetPatches([[maybe_unused]] const scene::Scene& iScene,
+									 [[maybe_unused]] const scene::Entity& iPlanet) -> std::vector<PlanetPatchKey> {
+	return {};
+}
+
 auto PhysicCommand::shapeCast([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const QueryShape& iShape,
 							  [[maybe_unused]] const math::vec3f& iOrigin,
 							  [[maybe_unused]] const math::vec3f& iDirection, [[maybe_unused]] const float iDistance,
@@ -175,7 +180,50 @@ auto PhysicCommand::getCenterOfMass([[maybe_unused]] const scene::Entity& iEntit
 auto PhysicCommand::getGravityAt(const scene::Scene& iScene, const math::vec3f& iPoint) -> math::vec3f {
 	std::vector<FieldSource> sources;
 	gatherFieldSources(iScene, {}, sources);
-	return iScene.getPhysicsSettings().clamped().gravity + fieldAcceleration(sources, iPoint, core::UUID{0});
+	const math::vec3d point =
+			iScene.getWorldOrigin() + math::vec3d{static_cast<double>(iPoint.x()), static_cast<double>(iPoint.y()),
+												  static_cast<double>(iPoint.z())};
+	const auto settings = iScene.getPhysicsSettings().clamped();
+	return settings.gravity + fieldAcceleration(sources, point, core::UUID{0},
+												settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched);
+}
+
+auto PhysicCommand::getOrbit(const scene::Entity& iEntity) -> std::optional<OrbitInfo> {
+	if (!iEntity)
+		return std::nullopt;
+	const auto& scene = *iEntity.getScene();
+	std::vector<FieldSource> sources;
+	gatherFieldSources(scene, {}, sources);
+	const float scale = iEntity.hasComponent<scene::component::PhysicBody>()
+								? iEntity.getComponent<scene::component::PhysicBody>().body.gravityScale
+								: 1.f;
+	return describeOrbit(iEntity, sources,
+						 {.position = scene.getEntityWorldPosition(iEntity), .velocity = {0.0, 0.0, 0.0}}, scale);
+}
+
+auto PhysicCommand::getOrbitPath(const scene::Entity& iEntity, const uint32_t iPoints) -> std::vector<math::vec3d> {
+	const auto orbit = getOrbit(iEntity);
+	if (!orbit)
+		return {};
+	const auto& scene = *iEntity.getScene();
+	const scene::Entity source = scene.findEntityByUUID(orbit->source);
+	if (!source)
+		return {};
+	return sampleOrbit(*orbit, scene.getEntityWorldPosition(source), std::min(iPoints, maxOrbitPathPoints));
+}
+
+auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)
+		-> std::optional<AtmosphereSample> {
+	std::vector<AirSource> air;
+	gatherAirSources(iScene, air);
+	const auto found = airAt(air, iPoint);
+	if (!found)
+		return std::nullopt;
+	const auto& source = air[found->first];
+	return AtmosphereSample{.source = source.owner,
+							.altitude = found->second,
+							.density = source.air.getDensity(found->second),
+							.pressure = source.air.getPressure(found->second, source.surfaceGravity)};
 }
 
 auto PhysicCommand::predictTrajectory(const scene::Entity& iEntity, const uint32_t iSteps) -> std::vector<math::vec3f> {
@@ -194,7 +242,9 @@ auto PhysicCommand::predictTrajectory(const scene::Entity& iEntity, const uint32
 							.plane = sbody.dimension == scene::SceneBody::Dimension::Plane,
 							.stepSeconds = static_cast<float>(scene.getSimulationClock().getStepSeconds()),
 							.subSteps = settings.solverSubSteps,
-							.self = iEntity.getUUID()};
+							.patched = settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched,
+							.self = iEntity.getUUID(),
+							.origin = scene.getWorldOrigin()};
 	return predictPath(sources, path, scene.getWorldTransform(iEntity).translation(), {0.f, 0.f, 0.f},
 					   std::min(iSteps, maxPredictionSteps));
 }

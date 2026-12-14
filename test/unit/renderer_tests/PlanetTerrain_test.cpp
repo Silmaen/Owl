@@ -283,3 +283,48 @@ TEST(PlanetTerrain, ThePlanetLayerBelongsToThe3DFamily) {
 	renderer.getPlanet().endScene();
 	EXPECT_EQ(renderer.getPlanet().getStats().atmospheres, 0u);
 }
+
+TEST(PlanetTerrain, SphereToCubeInvertsCubeToSphere) {
+	for (uint8_t face = 0; face < g_planetFaces; ++face)
+		for (const double u: {-0.99, -0.5, 0.0, 0.31, 0.98})
+			for (const double v: {-0.97, -0.2, 0.0, 0.66, 0.99}) {
+				const auto point = sphereToCube(cubeToSphere(face, u, v) * 37.0);
+				EXPECT_EQ(point.face, face);
+				EXPECT_NEAR(point.u, u, 1e-12);
+				EXPECT_NEAR(point.v, v, 1e-12);
+			}
+}
+
+TEST(PlanetTerrain, TheDeepestLevelGivesCentimetreQuadsOnALargePlanet) {
+	PlanetSettings settings;
+	settings.radius = 600'000.0;
+	settings.heightScale = 3000.f;
+	settings.chunkResolution = 16;
+	settings.maxLevel = g_planetMaxLevel;
+	const PlanetSurface surface{settings, {}, 11};
+	const PlanetChunkKey deepest{.face = 4, .level = g_planetMaxLevel, .x = 312'345, .y = 701'234};
+	const double quad = getChunkSize(deepest, settings.radius) / settings.chunkResolution;
+	EXPECT_LT(quad, 0.06);
+	EXPECT_GT(getChunkSize({.face = 4, .level = PlanetSettings{}.maxLevel, .x = 0, .y = 0}, settings.radius) /
+					  settings.chunkResolution,
+			  200.0);
+	const auto mesh = buildPlanetChunk(surface, deepest);
+	// Every ground vertex sits on the height function to the tenth of a millimetre, the quads stay distinct.
+	for (uint32_t index = 0; index < 17 * 17; ++index) {
+		const auto& vertex = mesh.vertices[index].position;
+		const math::vec3d point = mesh.center + toDouble(vertex);
+		EXPECT_NEAR(point.norm(), surface.getSurfaceRadius(point.normalized()), 1e-4);
+	}
+	const auto& first = mesh.vertices[0].position;
+	const auto& second = mesh.vertices[1].position;
+	EXPECT_NEAR((second - first).norm(), static_cast<float>(quad), 0.01f);
+}
+
+TEST(PlanetTerrain, TheGroundNormalPointsUpOnAFlatPlanet) {
+	PlanetSettings settings;
+	settings.heightScale = 0.f;
+	const PlanetSurface surface{settings, {}, 1};
+	const math::vec3d direction = math::vec3d{0.2, -0.7, 0.4}.normalized();
+	EXPECT_LT((surface.getGroundNormal(direction) - direction).norm(), 1e-6);
+	EXPECT_DOUBLE_EQ(surface.getMaxSurfaceRadius(), settings.radius);
+}

@@ -1,0 +1,12 @@
+# The far orbit: L flies the ship over a landing site of Cinder and drops three probes there. Cinder's gravity pulls them
+# down and its terrain collision stops them: they rest on the relief, and a physics ray cast down by the site meets the
+# planet's ground.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - expect: {gamestate: orbit_landing, equals: 0}
+  - input: {key: L, frames: 1}
+  - frames: 600
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_ground_hit, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}

@@ -9,7 +9,9 @@
 #pragma once
 
 #include "core/Core.h"
+#include "math/Orbit.h"
 #include "physics/PhysicsSettings.h"
+#include "physics/PlanetCollision.h"
 #include "scene/PhysicsSnapshot.h"
 #include "scene/Scene.h"
 #include "scene/SceneBody.h"
@@ -231,6 +233,17 @@ public:
 
 	/**
 	 * @brief
+	 *  The terrain patches a planet has in a scene's world: the static colliders streamed around the dynamic bodies
+	 *  near its ground (`Planet::collision`).
+	 * @param[in] iScene The scene.
+	 * @param[in] iPlanet The planet entity.
+	 * @return The patch keys in order, none without a world or without collision.
+	 */
+	[[nodiscard]] static auto getPlanetPatches(const scene::Scene& iScene, const scene::Entity& iPlanet)
+			-> std::vector<PlanetPatchKey>;
+
+	/**
+	 * @brief
 	 *  A sphere (a disc in the XY plane) or a box, for the shape casts and overlap queries.
 	 */
 	struct QueryShape {
@@ -246,7 +259,9 @@ public:
 	 * @brief
 	 *  The first body a ray meets in a scene's world, sensors ignored.
 	 *
-	 * A 2D query is a 3D one in the plane z = 0: it meets the 2D bodies and the 3D ones crossing the plane.
+	 * A 2D query is a 3D one in the plane z = 0: it meets the 2D bodies and the 3D ones crossing the plane. With layer
+	 * 0 in the mask, the ground of the planets with collision stops the ray too, wherever it is (the hit names the
+	 * planet entity).
 	 * @param[in] iScene The scene.
 	 * @param[in] iOrigin Start of the ray.
 	 * @param[in] iDirection Direction of the ray (normalized here).
@@ -565,6 +580,70 @@ public:
 
 	/// Highest accepted step count of `predictTrajectory()`.
 	static constexpr uint32_t maxPredictionSteps = 100000;
+
+	/**
+	 * @brief
+	 *  The orbit of a body around the source whose sphere of influence holds it.
+	 */
+	struct OrbitInfo {
+		/// Entity of the orbited source.
+		core::UUID source;
+		/// The elements of the orbit, in the Y-up frame (`math::OrbitFrame`).
+		math::OrbitElements elements;
+		/// Gravitational parameter of the source, scaled by the gravity factor of the body.
+		double gravitationalParameter = 0.0;
+		/// Radius of the sphere of influence of the source; infinity for the heaviest.
+		double sphereOfInfluence = 0.0;
+		/// State of the body relative to the source, in double.
+		math::OrbitState state;
+	};
+
+	/**
+	 * @brief
+	 *  The orbit an entity follows: a dynamic body around the source whose sphere of influence holds it (its exact
+	 *  arc during a time warp), an entity with an `Orbit` around its parent.
+	 * @param[in] iEntity The entity.
+	 * @return The orbit; none without a point or spherical source holding the entity.
+	 */
+	[[nodiscard]] static auto getOrbit(const scene::Entity& iEntity) -> std::optional<OrbitInfo>;
+
+	/**
+	 * @brief
+	 *  Points along the orbit of an entity (`getOrbit`), from where it is: a whole ellipse, or the arc up to where it
+	 *  leaves the sphere of influence of its source.
+	 * @param[in] iEntity The entity.
+	 * @param[in] iPoints Number of points, at most `maxOrbitPathPoints`.
+	 * @return World positions, in double; empty without an orbit.
+	 */
+	[[nodiscard]] static auto getOrbitPath(const scene::Entity& iEntity, uint32_t iPoints) -> std::vector<math::vec3d>;
+
+	/// Highest accepted point count of `getOrbitPath()`.
+	static constexpr uint32_t maxOrbitPathPoints = 4096;
+
+	/**
+	 * @brief
+	 *  The air at a point.
+	 */
+	struct AtmosphereSample {
+		/// Entity of the `Atmosphere`.
+		core::UUID source;
+		/// Altitude over its surface, in metres.
+		double altitude = 0.0;
+		/// Density, in kilograms per cubic metre.
+		double density = 0.0;
+		/// Pressure, in pascals.
+		double pressure = 0.0;
+	};
+
+	/**
+	 * @brief
+	 *  The air at a point: the `Atmosphere` of lowest altitude whose top is above it.
+	 * @param[in] iScene The scene.
+	 * @param[in] iPoint The point, in world coordinates.
+	 * @return The air; none outside every atmosphere.
+	 */
+	[[nodiscard]] static auto getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)
+			-> std::optional<AtmosphereSample>;
 
 	/**
 	 * @brief

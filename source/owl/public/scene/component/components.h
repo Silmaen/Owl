@@ -11,6 +11,7 @@
 #include "AdaptiveMusic.h"
 #include "AnimatedSpriteRenderer.h"
 #include "Animator.h"
+#include "Atmosphere.h"
 #include "BackgroundTexture.h"
 #include "BehaviourTreeAgent.h"
 #include "Camera.h"
@@ -37,13 +38,16 @@
 #include "MeshSockets.h"
 #include "NativeScript.h"
 #include "NavMeshVolume.h"
+#include "Orbit.h"
 #include "Oscillator.h"
 #include "ParticleEmitter.h"
 #include "Patrol.h"
+#include "Persistent.h"
 #include "PhysicBody.h"
 #include "PhysicJoint.h"
 #include "Planet.h"
 #include "Player.h"
+#include "Polyline.h"
 #include "PrefabLink.h"
 #include "ProceduralSky.h"
 #include "RaycastDoor.h"
@@ -106,12 +110,13 @@ using EngineComponents =
 				   Text, Tilemap, IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera,
 				   BackgroundTexture, Visibility, Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic,
 				   LuaScript, PrefabLink, RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer,
-				   LightFlicker, ParticleEmitter, Trail, Planet, StreamingSource, Oscillator, Patrol, Spline,
+				   LightFlicker, ParticleEmitter, Trail, Polyline, Planet, StreamingSource, Oscillator, Patrol, Spline,
 				   SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink,
-				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, SimulationLod, FollowTarget,
-				   RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe, FirstPersonController, ShipController,
-				   Replicated, UiButton, UiImage, UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout,
-				   UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList, NativeScript>;
+				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit, Atmosphere,
+				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
+				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
+				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,
+				   UiFocus, UiScrollView, UiList, NativeScript>;
 
 namespace detail {
 /**

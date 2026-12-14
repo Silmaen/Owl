@@ -14,6 +14,7 @@
 #include "math/Frustum.h"
 #include "renderer/Material.h"
 #include "renderer/utils/MeshCullingPass.h"
+#include "renderer/utils/PolylinePass.h"
 
 #include <algorithm>
 #include <array>
@@ -77,6 +78,7 @@ struct FrameData {
 	shared<gpu::StorageBuffer> skinBuffer;
 	uint32_t skinCapacity = 0;
 	utils::MeshCullingPass culling;
+	utils::PolylinePass polylines;
 	RendererMesh::Statistics stats;
 };
 
@@ -250,11 +252,15 @@ RendererMesh::RendererMesh(Renderer& ioRenderer) : m_renderer{ioRenderer}, mp_da
 
 RendererMesh::~RendererMesh() = default;
 
-void RendererMesh::init() { mp_data->culling.init(m_renderer.getDevice()); }
+void RendererMesh::init() {
+	mp_data->culling.init(m_renderer.getDevice());
+	mp_data->polylines.init(m_renderer.getDevice());
+}
 
 void RendererMesh::shutdown() {
 	auto& data = *mp_data;
 	data.culling.shutdown();
+	data.polylines.shutdown();
 	data.instanceBuffer.reset();
 	data.instanceCapacity = 0;
 	data.skinBuffer.reset();
@@ -278,6 +284,7 @@ void RendererMesh::beginScene(const Camera& iCamera, const MeshLayerConfig& iCon
 	data.opaque.clear();
 	data.skinned.clear();
 	data.skinMatrices.clear();
+	data.polylines.begin(iCamera.getProjection(), iCamera.getView());
 	data.stats = {};
 }
 
@@ -289,6 +296,7 @@ void RendererMesh::endScene() {
 	const bool skin = uploadSkin(*mp_data);
 	if (skin)
 		flushSkinned(*mp_data);
+	data.polylines.flush(m_renderer.get3D().getExposure());
 	std::ranges::sort(data.transparent,
 					  [](const QueuedMesh& iA, const QueuedMesh& iB) -> bool { return iA.distanceSq > iB.distanceSq; });
 	for (const auto& queued: data.transparent) {
@@ -330,6 +338,13 @@ void RendererMesh::drawMesh(MeshResource& ioMesh, const math::mat4& iModel, cons
 										  .params = params,
 										  .distanceSq = delta.normSq(),
 										  .firstMatrix = -1});
+}
+
+void RendererMesh::drawPolyline(const std::span<const math::vec3d> iPoints, const PolylineDrawSettings& iSettings) {
+	if (m_renderer.get3D().isShadowPass())
+		return;
+	if (mp_data->polylines.push(iPoints, iSettings))
+		++mp_data->stats.polylineCount;
 }
 
 void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, const math::mat4& iModel,

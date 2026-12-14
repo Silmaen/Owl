@@ -172,7 +172,8 @@ auto luaSceneSpawnPrefab(lua_State* iState) -> int {
 		pushInteger(iState, 0);
 		return 1;
 	}
-	const auto text = data::assets::readAssetText(path);
+	const auto text = scene::SaveManager::isUserPrefabPath(path) ? scene::SaveManager::readUserPrefab(path)
+																 : data::assets::readAssetText(path);
 	if (!text) {
 		OWL_CORE_WARN("Lua: Prefab '{}' not found, nothing spawned.", path)
 		pushInteger(iState, 0);
@@ -253,6 +254,20 @@ auto luaSceneGetPlanetAltitude(lua_State* iState) -> int {
 			distance > 0.0 ? surface->getSurfaceRadius(offset * (1.0 / distance)) : surface->getSettings().radius;
 	lua_pushnumber(iState, static_cast<lua_Number>(distance - ground));
 	return 1;
+}
+
+auto luaSceneGetPlanetGround(lua_State* iState) -> int {
+	const auto planet = entityAt(iState, 1).value_or(scene::Entity{});
+	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
+	if (getBoundScene(iState) == nullptr)
+		return 0;
+	const auto ground = scene::component::getPlanetGround(planet, position);
+	if (!ground)
+		return 0;
+	for (const double value: {ground->point.x(), ground->point.y(), ground->point.z(), ground->normal.x(),
+							  ground->normal.y(), ground->normal.z(), ground->height})
+		lua_pushnumber(iState, static_cast<lua_Number>(value));
+	return 7;
 }
 
 auto luaSceneGetViewportSize(lua_State* iState) -> int {
@@ -598,8 +613,9 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "scene", .name = "destroy_entity", .function = guarded<luaSceneDestroyEntity>,
 		 .description = "Destroy an entity and its children at the end of the frame.", .params = {entityId}},
 		{.table = "scene", .name = "spawn_prefab", .function = blocking<luaSceneSpawnPrefab>,
-		 .description = "Instantiate a prefab asset (`.owlprefab`) at runtime, its root placed at a position when one is "
-						"given; its scripts get `on_create` before or after the scripts of the frame. 0 on failure.",
+		 .description = "Instantiate a prefab asset (`.owlprefab`), or one the game wrote (`user://prefabs/<name>`, "
+						"`save.write_prefab`), at runtime, its root placed at a position when one is given; its scripts get "
+						"`on_create` before or after the scripts of the frame. 0 on failure.",
 		 .params = {{"prefab_path", String}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
 		 .returns = {{"entity_id", Entity}}},
 		{.table = "scene", .name = "pick_entity", .function = guarded<luaScenePickEntity>,
@@ -623,6 +639,13 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"it, 0 when either entity is missing.",
 		 .params = {{"planet_id", Entity}, {"entity_id", Entity}},
 		 .returns = {{"altitude", Number}}},
+		{.table = "scene", .name = "get_planet_ground", .function = guarded<luaSceneGetPlanetGround>,
+		 .description = "Ground of a planet under a world position, along the line to its centre, in double "
+						"precision: the ground point (the sea surface over the sea), its unit normal and its height above "
+						"the sea in metres; nothing when the entity is not a planet.",
+		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"nx", Number}, {"ny", Number}, {"nz", Number},
+					 {"height", Number}}},
 		{.table = "scene", .name = "get_viewport_size", .function = guarded<luaSceneGetViewportSize>,
 		 .description = "Size of the viewport the scene is drawn into, in pixels (the window, or the game panel of "
 						"Owl Nest); zeros before the first frame.",

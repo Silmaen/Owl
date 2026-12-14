@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace owl::renderer {
@@ -47,11 +48,36 @@ struct MeshLayerConfig {
 
 /**
  * @brief
- *  Draws static meshes (`scene::component::MeshRenderer`) on top of `Renderer3D`.
+ *  How `RendererMesh::drawPolyline` draws a line.
+ */
+struct OWL_API PolylineDrawSettings {
+	/// Colour of the line, sRGB as authored, alpha in `w`.
+	math::vec4 color{1.f, 1.f, 1.f, 1.f};
+	/// Width of the line: world units, or pixels with `screenWidth`.
+	float width = 0.1f;
+	/// Whether `width` is in pixels.
+	bool screenWidth = false;
+	/// Height of the target in pixels, for a width in pixels.
+	float viewportHeight = 0.f;
+	/// Luminance added to the colour, in nits.
+	float emissive = 0.f;
+	/// Whether the last point joins the first one.
+	bool closed = false;
+	/// Model matrix of points given relative to an entity; without one the points are world positions.
+	std::optional<math::mat4> model;
+	/// World position of the float space of the scene (its world origin), subtracted from world points.
+	math::vec3d origin{0.0, 0.0, 0.0};
+	/// Entity id written for the picking.
+	int32_t entityId = -1;
+};
+
+/**
+ * @brief
+ *  Draws static meshes (`scene::component::MeshRenderer`) and world-space polylines on top of `Renderer3D`.
  *
- * Opaque meshes are drawn as they are submitted; blended ones are queued and drawn at `endScene`, sorted
- * back-to-front by the distance of their bounding-box centre to the camera. A static facade like the other
- * renderers; it keeps no GPU resource of its own.
+ * Opaque meshes are grouped into instanced draws at `endScene`; polylines follow them; blended meshes come last,
+ * sorted back-to-front by the distance of their bounding-box centre to the camera. Its GPU resources are the culling
+ * pass of the opaque meshes and the polyline draw.
  */
 class OWL_API RendererMesh final {
 public:
@@ -93,6 +119,8 @@ public:
 		uint32_t lodDrawCount = 0;
 		/// Submeshes drawn flat in depth (`MeshDrawParams::flatDepth`).
 		uint32_t flatDrawCount = 0;
+		/// Polylines queued by `drawPolyline`.
+		uint32_t polylineCount = 0;
 	};
 
 	/**
@@ -121,6 +149,21 @@ public:
 	 *  the blended ones back-to-front, and end the frame.
 	 */
 	void endScene();
+
+	/**
+	 * @brief
+	 *  Queue a polyline for `endScene`, drawn after the opaque meshes and before the blended ones: a ribbon facing the
+	 *  camera, depth tested without writing the depth. Nothing is queued in a shadow pass.
+	 *
+	 * The points are made relative to the camera in double precision (`PolylineDrawSettings::origin`), so a line far
+	 * from the world origin keeps its shape; at most `g_maxPolylinePoints` of them are drawn.
+	 * @param[in] iPoints The points: world positions, or positions relative to `PolylineDrawSettings::model`.
+	 * @param[in] iSettings How the line is drawn.
+	 */
+	void drawPolyline(std::span<const math::vec3d> iPoints, const PolylineDrawSettings& iSettings);
+
+	/// Most points of one polyline drawn by `drawPolyline`.
+	static constexpr uint32_t g_maxPolylinePoints = 65536;
 
 	/**
 	 * @brief

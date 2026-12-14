@@ -971,6 +971,9 @@ void scanHud(const std::string& iHudPath, const std::string& iSource, std::set<s
 void followPrefab(const std::string& iName, const std::string& iSource,// NOLINT(misc-no-recursion)
 				  std::set<std::string>& ioVisitedScenes, std::vector<AssetReference>& ioAssets,
 				  std::vector<std::string>* ioWarnings) {
+	// A prefab the game writes at run time (`save.write_prefab`) lives in the user directory, not in the pack.
+	if (iName.starts_with("user://"))
+		return;
 	const auto ref = resolveDataAsset(iName);
 	if (!ref) {
 		pushWarning(ioWarnings, "Prefab", iName, iSource);

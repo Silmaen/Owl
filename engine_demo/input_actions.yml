@@ -27,6 +27,10 @@ actions:
     type: button
     bindings:
       - {key: J}
+  - name: orbit_land
+    type: button
+    bindings:
+      - {key: L}
   - name: orbit_warp_up
     type: button
     bindings:

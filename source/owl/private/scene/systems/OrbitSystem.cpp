@@ -1,0 +1,113 @@
+/**
+ * @file OrbitSystem.cpp
+ * @author Silmaen
+ * @date 13/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+#include "owlpch.h"
+
+#include "EngineSystems.h"
+
+#include "math/Orbit.h"
+#include "scene/Entity.h"
+#include "scene/Scene.h"
+#include "scene/component/GravitySource.h"
+#include "scene/component/ID.h"
+#include "scene/component/Orbit.h"
+#include "scene/component/WorldPosition.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <unordered_map>
+#include <vector>
+
+namespace owl::scene::systems {
+
+namespace {
+
+// Deeper chains of parents are cut: a moon of a moon of a planet of a star is four.
+constexpr uint32_t g_MaxOrbitDepth = 16;
+constexpr double g_RadiansToDegrees = 180.0 / std::numbers::pi;
+
+struct OrbitEntry {
+	Entity entity;
+	uint32_t depth = 0;
+	uint64_t uuid = 0;
+};
+
+// Gravitational parameter of the source of an orbited entity; 0 without an enabled central field.
+auto parameterOf(const Entity& iParent) -> double {
+	if (!iParent.hasComponent<component::GravitySource>())
+		return 0.0;
+	const auto& source = iParent.getComponent<component::GravitySource>();
+	if (!source.enabled || source.type == component::GravitySource::Type::Uniform)
+		return 0.0;
+	return source.getGravitationalParameter();
+}
+
+}// namespace
+
+void tickOrbits(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
+	std::vector<OrbitEntry> entries;
+	std::unordered_map<uint64_t, uint64_t> parents;
+	for (const auto [handle, orbit, id]: ioScene.view<component::Orbit, component::ID>().each()) {
+		if (!orbit.enabled || orbit.parent == core::UUID{0})
+			continue;
+		entries.push_back({.entity = Entity{handle, &ioScene}, .depth = 0, .uuid = static_cast<uint64_t>(id.id)});
+		parents[static_cast<uint64_t>(id.id)] = static_cast<uint64_t>(orbit.parent);
+	}
+	if (entries.empty())
+		return;
+	// Parents first: an entity is as deep as its chain of orbiting parents.
+	for (auto& entry: entries) {
+		uint64_t current = entry.uuid;
+		while (entry.depth < g_MaxOrbitDepth) {
+			const auto found = parents.find(current);
+			if (found == parents.end())
+				break;
+			current = found->second;
+			++entry.depth;
+		}
+	}
+	std::ranges::sort(entries, [](const OrbitEntry& iA, const OrbitEntry& iB) -> bool {
+		return iA.depth != iB.depth ? iA.depth < iB.depth : iA.uuid < iB.uuid;
+	});
+	// The duration of the tick, warped or not, in double.
+	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getRailsFactor();
+	for (auto& entry: entries) {
+		auto& orbit = entry.entity.getComponent<component::Orbit>();
+		const Entity parent = ioScene.findEntityByUUID(orbit.parent);
+		const double mu = parent ? parameterOf(parent) : 0.0;
+		if (mu <= 0.0)
+			continue;
+		const math::vec3d parentPosition = ioScene.getEntityWorldPosition(parent);
+		const math::vec3d parentVelocity = parent.hasComponent<component::Orbit>()
+												   ? parent.getComponent<component::Orbit>().m_velocity
+												   : math::vec3d{0.0, 0.0, 0.0};
+		if (orbit.m_placed) {
+			orbit.m_previousPosition = ioScene.getEntityWorldPosition(entry.entity);
+			orbit.m_previousVelocity = orbit.m_velocity;
+		}
+		auto elements = orbit.getElements();
+		if (!orbit.m_placed) {
+			// The authored anomaly is where the tick starts.
+			const auto start = math::toOrbitState(elements, mu);
+			orbit.m_previousPosition = parentPosition + start.position;
+			orbit.m_previousVelocity = parentVelocity + start.velocity;
+			orbit.m_placed = true;
+		}
+		elements = math::advanceOrbit(elements, mu, seconds);
+		orbit.meanAnomaly = elements.meanAnomaly * g_RadiansToDegrees;
+		const auto state = math::toOrbitState(elements, mu);
+		orbit.m_velocity = parentVelocity + state.velocity;
+		if (!entry.entity.hasComponent<component::WorldPosition>())
+			entry.entity.addComponent<component::WorldPosition>();
+		entry.entity.getComponent<component::WorldPosition>().position = parentPosition + state.position;
+	}
+	ioScene.syncWorldPositions();
+}
+
+}// namespace owl::scene::systems

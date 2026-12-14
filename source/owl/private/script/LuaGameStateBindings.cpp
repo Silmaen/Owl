@@ -211,6 +211,40 @@ auto luaSaveListSaves(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaSaveWritePrefab(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const char* name = luaL_checkstring(iState, 2);
+	const auto* activeScene = getBoundScene(iState);
+	const auto path = activeScene != nullptr && entity ? scene::SaveManager::writePrefab(*entity, *activeScene, name)
+													   : std::nullopt;
+	if (!path) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_pushlstring(iState, path->data(), path->size());
+	return 1;
+}
+
+auto luaSaveListPrefabs(lua_State* iState) -> int {
+	const auto names = scene::SaveManager::listPrefabs();
+	lua_createtable(iState, static_cast<int>(names.size()), 0);
+	for (size_t i = 0; i < names.size(); ++i) {
+		lua_createtable(iState, 0, 2);
+		lua_pushstring(iState, names[i].c_str());
+		lua_setfield(iState, -2, "name");
+		const auto path = std::format("{}{}.owlprefab", scene::SaveManager::g_userPrefabScheme, names[i]);
+		lua_pushlstring(iState, path.data(), path.size());
+		lua_setfield(iState, -2, "path");
+		lua_rawseti(iState, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+
+auto luaSaveDeletePrefab(lua_State* iState) -> int {
+	lua_pushboolean(iState, scene::SaveManager::deletePrefab(luaL_checkstring(iState, 1)) ? 1 : 0);
+	return 1;
+}
+
 auto luaSettingsSet(lua_State* iState) -> int {
 	const char* key = luaL_checkstring(iState, 1);
 	auto* settings = settingsOf(iState);
@@ -361,6 +395,17 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Delete the save of a slot.", .params = {{"slot", Integer}}},
 		{.table = "save", .name = "list_saves", .function = blocking<luaSaveListSaves>,
 		 .description = "Every save, as a list of `{slot, timestamp, scene}`.", .returns = {{"saves", Table}}},
+		{.table = "save", .name = "write_prefab", .function = blocking<luaSaveWritePrefab>,
+		 .description = "Write the entity and its children as a prefab of the game (`prefabs/` of its user directory, "
+						"replacing one of that name), its root at its world place; the path for `scene.spawn_prefab`, nil "
+						"when the name (letters, digits, `_`, `-`) or the entity is refused.",
+		 .params = {{"entity_id", Entity}, {"name", String}}, .returns = {{"path", String}}},
+		{.table = "save", .name = "list_prefabs", .function = blocking<luaSaveListPrefabs>,
+		 .description = "Every prefab the game wrote, as a list of `{name, path}` sorted by name.",
+		 .returns = {{"prefabs", Table}}},
+		{.table = "save", .name = "delete_prefab", .function = blocking<luaSaveDeletePrefab>,
+		 .description = "Delete a prefab the game wrote; false when there was none.", .params = {{"name", String}},
+		 .returns = {{"done", Boolean}}},
 		{.table = "locale", .name = "tr", .function = guarded<luaLocaleTr>,
 		 .description = "Text of a key in the language of the game, else in the fallback language, else the key; "
 						"also the global `tr`.",

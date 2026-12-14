@@ -296,6 +296,71 @@ TEST_F(GravityFieldTest, AWarpPutsTheBodiesOnTheirArcs) {
 	scene.onEndRuntime();
 }
 
+TEST_F(GravityFieldTest, ALongWarpFarFromTheOriginDoesNotDrift) {
+	// A planet of 600 km and a body on a circular orbit 100 km above it, the world origin on the body.
+	Scene scene;
+	toSpace(scene);
+	scene.getPhysicsSettings().railsTimeScale = 10.f;
+	constexpr float planetRadius = 600'000.f;
+	constexpr double orbitRadius = 700'000.0;
+	auto planet = addSource(scene, component::GravitySource::Type::Spherical, {0.f, 0.f, 0.f}, 9.81f, planetRadius);
+	planet.addComponent<component::WorldPosition>().position = {0.0, 0.0, 0.0};
+	scene.shiftWorldOrigin({orbitRadius, 0.0, 0.0});
+	const auto ball = addBall(scene, {0.f, 0.f, 0.f});
+	const double mu = planet.getComponent<component::GravitySource>().getGravitationalParameter();
+	// The body starts at the float speed the solver holds.
+	const auto speed = static_cast<float>(std::sqrt(mu / orbitRadius));
+	const math::OrbitState start{.position = {orbitRadius, 0.0, 0.0},
+								 .velocity = {0.0, 0.0, -static_cast<double>(speed)}};
+	scene.onStartRuntime();
+	PhysicCommand::setVelocity3D(ball, {0.f, 0.f, -speed});
+	scene.setTimeScale(100'000.f);
+	const auto ticksBefore = scene.getSimulationClock().getTotalTickCount();
+	for (int frame = 0; frame < 12; ++frame) scene.onUpdateRuntime(makeFrame(), false);
+	ASSERT_TRUE(PhysicCommand::isOnRails(scene));
+	const auto ticks = scene.getSimulationClock().getTotalTickCount() - ticksBefore;
+	const double seconds =
+			static_cast<double>(ticks) * scene.getSimulationClock().getStepSeconds() * scene.getRailsFactor();
+	const double period = math::toOrbitElements(start, mu).getPeriod(mu);
+	ASSERT_GT(seconds, 5.0 * period);
+	const auto expected = math::propagateKepler(start, mu, seconds);
+	PhysicCommand::syncSimulatedTransforms(scene);
+	const math::vec3d local{static_cast<double>(worldPositionOf(ball).x()),
+							static_cast<double>(worldPositionOf(ball).y()),
+							static_cast<double>(worldPositionOf(ball).z())};
+	const auto got = scene.getWorldOrigin() + local;
+	EXPECT_LT((got - expected.position).norm(), 1.0);
+	scene.onEndRuntime();
+}
+
+TEST_F(GravityFieldTest, OnRailsABodyOrbitsTheSourceWhoseSphereOfInfluenceHoldsIt) {
+	// A moon of a hundredth of the planet's mass, 1000 units away: its sphere of influence reaches 158 units, but
+	// beyond 100 units the planet pulls harder. A body 130 units from the moon still orbits the moon.
+	Scene scene;
+	toSpace(scene);
+	addSource(scene, component::GravitySource::Type::Point, {0.f, 0.f, 0.f}, 100.f, 100.f);
+	addSource(scene, component::GravitySource::Type::Point, {1000.f, 0.f, 0.f}, 1.f, 100.f);
+	const double moonMu = 10'000.0;
+	const auto ball = addBall(scene, {1130.f, 0.f, 0.f});
+	scene.onStartRuntime();
+	const auto speed = static_cast<float>(std::sqrt(moonMu / 130.0));
+	PhysicCommand::setVelocity3D(ball, {0.f, 0.f, -speed});
+	scene.setTimeScale(80.f);
+	const auto ticksBefore = scene.getSimulationClock().getTotalTickCount();
+	for (int frame = 0; frame < 10; ++frame) scene.onUpdateRuntime(makeFrame(), false);
+	ASSERT_TRUE(PhysicCommand::isOnRails(scene));
+	const auto ticks = scene.getSimulationClock().getTotalTickCount() - ticksBefore;
+	const double seconds =
+			static_cast<double>(ticks) * scene.getSimulationClock().getStepSeconds() * scene.getRailsFactor();
+	const auto expected = math::propagateKepler(
+			{.position = {130.0, 0.0, 0.0}, .velocity = {0.0, 0.0, -static_cast<double>(speed)}}, moonMu, seconds);
+	PhysicCommand::syncSimulatedTransforms(scene);
+	const auto position = worldPositionOf(ball);
+	EXPECT_NEAR(position.x() - 1000.f, static_cast<float>(expected.position.x()), 0.05f);
+	EXPECT_NEAR(position.z(), static_cast<float>(expected.position.z()), 0.05f);
+	scene.onEndRuntime();
+}
+
 TEST_F(GravityFieldTest, ASleepingBodyStaysPutOnRails) {
 	Scene scene;
 	auto ground = scene.createEntity("ground");
@@ -362,4 +427,32 @@ end
 	scene.onEndRuntime();
 	std::error_code error;
 	std::filesystem::remove_all(dir, error);
+}
+
+TEST_F(GravityFieldTest, ThePatchedModelPullsWithTheDominantSourceOnly) {
+	Scene scene;
+	toSpace(scene);
+	addSource(scene, component::GravitySource::Type::Point, {0.f, 0.f, 0.f}, 100.f, 100.f);
+	addSource(scene, component::GravitySource::Type::Point, {1000.f, 0.f, 0.f}, 1.f, 100.f);
+	const math::vec3f point{1130.f, 0.f, 0.f};
+	const auto summed = PhysicCommand::getGravityAt(scene, point);
+	scene.getPhysicsSettings().gravityModel = PhysicsSettings::GravityModel::Patched;
+	const auto patched = PhysicCommand::getGravityAt(scene, point);
+	// Within the moon's sphere of influence: its pull alone, toward -X.
+	EXPECT_NEAR(patched.x(), -10'000.f / (130.f * 130.f), 1e-4f);
+	EXPECT_LT(summed.x(), patched.x() - 0.5f);
+	// Beyond it, the planet alone.
+	const auto far = PhysicCommand::getGravityAt(scene, {1300.f, 0.f, 0.f});
+	EXPECT_NEAR(far.x(), -1'000'000.f / (1300.f * 1300.f), 1e-3f);
+}
+
+TEST_F(GravityFieldTest, TheGravityModelRoundTrips) {
+	const auto scene = mkShared<Scene>();
+	scene->getPhysicsSettings().gravityModel = PhysicsSettings::GravityModel::Patched;
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(
+			SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>(text.begin(), text.end())).has_value());
+	EXPECT_EQ(loaded->getPhysicsSettings().gravityModel, PhysicsSettings::GravityModel::Patched);
+	EXPECT_NE(PhysicsSettings{}, loaded->getPhysicsSettings());
 }

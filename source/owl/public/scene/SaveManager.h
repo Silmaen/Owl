@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -157,6 +158,71 @@ public:
 	 * @return The scene path, or empty string if not found.
 	 */
 	[[nodiscard]] static auto getScenePath(uint32_t iSlot) -> std::string;
+
+	/// Scheme of the paths of the prefabs a game wrote (`user://prefabs/<name>.owlprefab`).
+	static constexpr const char* g_userPrefabScheme = "user://prefabs/";
+
+	/**
+	 * @brief
+	 *  Get the directory of the prefabs the game writes, next to its saves.
+	 * @return `<game directory>/prefabs` (created if it does not exist).
+	 */
+	[[nodiscard]] static auto getPrefabDirectory() -> std::filesystem::path;
+
+	/**
+	 * @brief
+	 *  Tell whether a name can name a user prefab: 1 to 64 letters, digits, `_` or `-`, so that it never leaves the
+	 *  prefab directory.
+	 * @param[in] iName The name.
+	 * @return True when the name is accepted.
+	 */
+	[[nodiscard]] static auto isValidPrefabName(std::string_view iName) -> bool;
+
+	/**
+	 * @brief
+	 *  Write an entity subtree of a running game as a user prefab, atomically (`PrefabSerializer::serializeDetached`).
+	 *
+	 * The prefab is a template of its own: its root has no parent and the world placement of the entity, the entity
+	 * references between its members follow the copies when it is spawned, and the prefab links of the subtree are
+	 * dropped.
+	 * @param[in] iRoot The root of the subtree.
+	 * @param[in] iScene The scene holding it.
+	 * @param[in] iName The name of the prefab (see `isValidPrefabName`); an existing prefab of that name is replaced.
+	 * @return The path to give `scene.spawn_prefab` (`user://prefabs/<name>.owlprefab`), or nothing on failure.
+	 */
+	[[nodiscard]] static auto writePrefab(const Entity& iRoot, const Scene& iScene, const std::string& iName)
+			-> std::optional<std::string>;
+
+	/**
+	 * @brief
+	 *  List the prefabs the game wrote.
+	 * @return Their names, sorted.
+	 */
+	[[nodiscard]] static auto listPrefabs() -> std::vector<std::string>;
+
+	/**
+	 * @brief
+	 *  Delete a prefab the game wrote.
+	 * @param[in] iName The name of the prefab.
+	 * @return True when a file was removed.
+	 */
+	static auto deletePrefab(const std::string& iName) -> bool;
+
+	/**
+	 * @brief
+	 *  Tell whether a path names a user prefab (`user://prefabs/...`).
+	 * @param[in] iPath The path.
+	 * @return True for the scheme of the user prefabs.
+	 */
+	[[nodiscard]] static auto isUserPrefabPath(std::string_view iPath) -> bool;
+
+	/**
+	 * @brief
+	 *  Read the text of a user prefab.
+	 * @param[in] iPath Its path (`user://prefabs/<name>.owlprefab`, the extension optional).
+	 * @return The text, or nothing when the path is not a valid user prefab or the file cannot be read.
+	 */
+	[[nodiscard]] static auto readUserPrefab(std::string_view iPath) -> std::optional<std::string>;
 
 private:
 	/// The game name.

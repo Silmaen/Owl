@@ -384,6 +384,126 @@ auto luaSplineSetLane(lua_State* iState) -> int {
 	return 1;
 }
 
+auto polylineOf(lua_State* iState) -> scene::component::Polyline* {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Polyline>())
+		return nullptr;
+	return &entity->getComponent<scene::component::Polyline>();
+}
+
+// Point count asked by a script, within the limit of a line.
+auto checkPointCount(lua_State* iState, const int iArg) -> size_t {
+	const auto count = checkInteger(iState, iArg);
+	return static_cast<size_t>(std::clamp<int64_t>(count, 0, scene::component::Polyline::g_maxPoints));
+}
+
+auto luaPolylineSetPoints(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	auto* line = polylineOf(iState);
+	if (line == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const size_t count =
+			std::min<size_t>(static_cast<size_t>(lua_objlen(iState, 2)) / 3, scene::component::Polyline::g_maxPoints);
+	// The vector keeps its capacity: a line rewritten each frame at the same length allocates nothing.
+	line->points.resize(count);
+	for (size_t index = 0; index < count; ++index) {
+		auto& point = line->points[index];
+		for (int axis = 0; axis < 3; ++axis) {
+			lua_rawgeti(iState, 2, static_cast<int>(index * 3) + axis + 1);
+			point[static_cast<size_t>(axis)] = lua_tonumber(iState, -1);
+			lua_pop(iState, 1);
+		}
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPolylineSetPoint(lua_State* iState) -> int {
+	const auto index = checkInteger(iState, 2);
+	const math::vec3d point{luaL_checknumber(iState, 3), luaL_checknumber(iState, 4), luaL_checknumber(iState, 5)};
+	auto* line = polylineOf(iState);
+	// An index one past the end appends a point.
+	if (line == nullptr || index < 1 || static_cast<size_t>(index) > line->points.size() + 1 ||
+		static_cast<size_t>(index) > scene::component::Polyline::g_maxPoints) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (static_cast<size_t>(index) == line->points.size() + 1)
+		line->points.push_back(point);
+	else
+		line->points[static_cast<size_t>(index) - 1] = point;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPolylineGetPoint(lua_State* iState) -> int {
+	const auto index = checkInteger(iState, 2);
+	const auto* line = polylineOf(iState);
+	if (line == nullptr || index < 1 || static_cast<size_t>(index) > line->points.size())
+		return 0;
+	const auto& point = line->points[static_cast<size_t>(index) - 1];
+	lua_pushnumber(iState, point.x());
+	lua_pushnumber(iState, point.y());
+	lua_pushnumber(iState, point.z());
+	return 3;
+}
+
+auto luaPolylineGetCount(lua_State* iState) -> int {
+	const auto* line = polylineOf(iState);
+	if (line == nullptr)
+		return 0;
+	pushInteger(iState, static_cast<int64_t>(line->points.size()));
+	return 1;
+}
+
+auto luaPolylineSetCount(lua_State* iState) -> int {
+	const auto count = checkPointCount(iState, 2);
+	auto* line = polylineOf(iState);
+	if (line == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	// New points repeat the last one (the origin of an empty line) until the script places them.
+	const math::vec3d fill = line->points.empty() ? math::vec3d{0.0, 0.0, 0.0} : line->points.back();
+	line->points.resize(count, fill);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPolylineSetColor(lua_State* iState) -> int {
+	const math::vec4 color{
+			static_cast<float>(luaL_checknumber(iState, 2)), static_cast<float>(luaL_checknumber(iState, 3)),
+			static_cast<float>(luaL_checknumber(iState, 4)), static_cast<float>(luaL_optnumber(iState, 5, 1.0))};
+	auto* line = polylineOf(iState);
+	if (line != nullptr)
+		line->color = color;
+	lua_pushboolean(iState, line != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaPolylineSetWidth(lua_State* iState) -> int {
+	const auto width = static_cast<float>(luaL_checknumber(iState, 2));
+	const bool screen = lua_toboolean(iState, 3) != 0;
+	auto* line = polylineOf(iState);
+	if (line != nullptr) {
+		line->width = std::max(width, 0.f);
+		line->screenWidth = screen;
+	}
+	lua_pushboolean(iState, line != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaPolylineSetClosed(lua_State* iState) -> int {
+	const bool closed = lua_toboolean(iState, 2) != 0;
+	auto* line = polylineOf(iState);
+	if (line != nullptr)
+		line->closed = closed;
+	lua_pushboolean(iState, line != nullptr ? 1 : 0);
+	return 1;
+}
+
 using enum LuaType;
 
 }// namespace
@@ -425,6 +545,37 @@ void appendAnimationBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "socket", .name = "get_position", .function = guarded<luaSocketGetPosition>,
 		 .description = "World position of a socket of the entity, following its bone; nothing when it has no such socket.",
 		 .params = {entityId, {"socket", String}}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "polyline", .name = "set_points", .function = guarded<luaPolylineSetPoints>,
+		 .description = "Replace the points of the entity's `Polyline` by a flat list `{x1, y1, z1, x2, ...}` (world "
+						"positions in double precision, or local ones in `Local` space); a list reused each frame "
+						"allocates nothing. False when the entity has no polyline.",
+		 .params = {entityId, {"coordinates", Table}}, .returns = {{"done", Boolean}}},
+		{.table = "polyline", .name = "set_point", .function = guarded<luaPolylineSetPoint>,
+		 .description = "Move point `index` (from 1) of the entity's `Polyline`; one past the last appends it. False "
+						"for an index out of the line or an entity without polyline.",
+		 .params = {entityId, {"index", Integer}, {"x", Number}, {"y", Number}, {"z", Number}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "polyline", .name = "get_point", .function = guarded<luaPolylineGetPoint>,
+		 .description = "Position of point `index` (from 1) of the entity's `Polyline`; nothing out of the line.",
+		 .params = {entityId, {"index", Integer}}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "polyline", .name = "get_count", .function = guarded<luaPolylineGetCount>,
+		 .description = "Number of points of the entity's `Polyline`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"count", Integer}}},
+		{.table = "polyline", .name = "set_count", .function = guarded<luaPolylineSetCount>,
+		 .description = "Cut or extend the entity's `Polyline` to `count` points (new ones repeat the last point), "
+						"to fill it with `set_point`; false when it has none.",
+		 .params = {entityId, {"count", Integer}}, .returns = {{"done", Boolean}}},
+		{.table = "polyline", .name = "set_color", .function = guarded<luaPolylineSetColor>,
+		 .description = "Colour of the entity's `Polyline`, sRGB, alpha 1 by default; false when it has none.",
+		 .params = {entityId, {"r", Number}, {"g", Number}, {"b", Number}, {"a", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "polyline", .name = "set_width", .function = guarded<luaPolylineSetWidth>,
+		 .description = "Width of the entity's `Polyline`: world units, or pixels kept on screen when `screen` is "
+						"true; false when it has none.",
+		 .params = {entityId, {"width", Number}, {"screen", Boolean, true}}, .returns = {{"done", Boolean}}},
+		{.table = "polyline", .name = "set_closed", .function = guarded<luaPolylineSetClosed>,
+		 .description = "Whether the last point of the entity's `Polyline` joins the first one; false when it has none.",
+		 .params = {entityId, {"closed", Boolean}}, .returns = {{"done", Boolean}}},
 		{.table = "spline", .name = "get_length", .function = guarded<luaSplineGetLength>,
 		 .description = "Length of the entity's `Spline`, in the units of the entity; nothing when it has none.",
 		 .params = {entityId}, .returns = {{"length", Number}}},

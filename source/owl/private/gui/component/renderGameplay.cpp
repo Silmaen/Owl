@@ -291,6 +291,13 @@ void renderProps(Replicated& ioComponent) {
 	ImGui::TreePop();
 }
 
+void renderProps(Persistent& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Carry the entity and its children to the next level, with their components and their place; an "
+				 "entity of the same UUID there is replaced by it. Saves keep it like the rest of the level.");
+	ImGui::TextDisabled("Velocities and script locals start again in the next level.");
+}
+
 void renderProps(Patrol& ioComponent) {
 	prop::Checkbox("Enabled", &ioComponent.enabled);
 	fieldTooltip("Switch the patrol off to keep the entity where it is.");
@@ -416,6 +423,61 @@ void renderProps(SimulationLod& ioComponent) {
 				 "around the strongest gravity source, on each coarse tick.");
 	if (ioComponent.m_demoted)
 		ImGui::TextDisabled("Demoted");
+}
+
+void renderProps(Orbit& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Switch the orbit off to leave the entity where it is.");
+	auto parent = static_cast<uint64_t>(ioComponent.parent);
+	prop::row("Parent", [&](const char*) -> bool {
+		if (scriptEntityPicker(parent, ImGui::GetContentRegionAvail().x)) {
+			ioComponent.parent = core::UUID{parent};
+			return true;
+		}
+		return false;
+	});
+	fieldTooltip("Entity orbited: its Gravity Source gives the pull; an orbiting parent moves first.");
+	const auto doubleField = [](const char* iLabel, double& ioValue, const double iSpeed, const double iMin,
+								const double iMax, const char* iFormat, const char* iTooltip) -> void {
+		prop::row(iLabel, [&](const char* iId) -> bool {
+			if (!ImGui::DragScalar(iId, ImGuiDataType_Double, &ioValue, static_cast<float>(iSpeed), &iMin, &iMax,
+								   iFormat))
+				return false;
+			ioValue = std::clamp(ioValue, iMin, iMax);
+			return true;
+		});
+		fieldTooltip(iTooltip);
+	};
+	doubleField("Semi-Major Axis", ioComponent.semiMajorAxis,
+				std::max(std::abs(ioComponent.semiMajorAxis) * 0.002, 0.01), -1e15, 1e15, "%.1f",
+				"Half the long axis of the orbit, in world units; negative on a hyperbola.");
+	doubleField("Eccentricity", ioComponent.eccentricity, 0.001, 0.0, 10.0, "%.4f",
+				"0 for a circle, below 1 for an ellipse, above 1 for a hyperbola (the entity does not come back).");
+	doubleField("Inclination", ioComponent.inclination, 0.1, 0.0, 180.0, "%.2f deg",
+				"Tilt of the orbit over the XZ plane; above 90 the orbit turns backwards.");
+	doubleField("Ascending Node", ioComponent.ascendingNode, 0.1, 0.0, 360.0, "%.2f deg",
+				"Where the orbit rises through the XZ plane, measured from +X.");
+	doubleField("Periapsis Argument", ioComponent.periapsisArgument, 0.1, 0.0, 360.0, "%.2f deg",
+				"Where the closest point lies, measured from the ascending node.");
+	doubleField("Mean Anomaly", ioComponent.meanAnomaly, 0.1, -360.0, 360.0, "%.2f deg",
+				"Where the entity starts on its orbit: 0 at the closest point, 180 at the farthest.");
+	if (ioComponent.eccentricity < 1.0 && ioComponent.semiMajorAxis > 0.0)
+		ImGui::TextDisabled("Periapsis %.1f, apoapsis %.1f", ioComponent.getElements().getPeriapsis(),
+							ioComponent.getElements().getApoapsis());
+}
+
+void renderProps(Atmosphere& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Switch the air off: the bodies fly through it without drag.");
+	if (prop::DragFloat("Surface Density", &ioComponent.surfaceDensity, 0.005f, 0.f, 1000.f, "%.3f kg/m3"))
+		ioComponent.surfaceDensity = std::max(ioComponent.surfaceDensity, 0.f);
+	fieldTooltip("Density of the air at the surface (the radius of the Gravity Source): 1.225 on Earth.");
+	if (prop::DragFloat("Scale Height", &ioComponent.scaleHeight, 10.f, Atmosphere::minScaleHeight, 1.e7f, "%.0f m"))
+		ioComponent.scaleHeight = std::max(ioComponent.scaleHeight, Atmosphere::minScaleHeight);
+	fieldTooltip("Climb over which the density falls by a factor e (2.7): about 8500 m on Earth.");
+	if (prop::DragFloat("Height", &ioComponent.height, 100.f, 0.f, 1.e8f, "%.0f m"))
+		ioComponent.height = std::max(ioComponent.height, 0.f);
+	fieldTooltip("Altitude of the top of the air: above it nothing slows the bodies.");
 }
 
 void renderProps(FollowTarget& ioComponent) {

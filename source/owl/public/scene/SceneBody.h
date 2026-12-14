@@ -107,6 +107,8 @@ public:
 	float gravityScale{1.f};
 	/// The body feels the `GravitySource` fields; off leaves it to the world gravity only.
 	bool gravityFields = true;
+	/// Drag coefficient times the reference area, in square metres: how hard an `Atmosphere` slows the body; 0 none.
+	float dragArea{0.f};
 };
 
 }// namespace owl::scene

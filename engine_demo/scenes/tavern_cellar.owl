@@ -830,3 +830,28 @@ Entities:
       slot: [0, 0, -2]
     Visibility:
       gameVisible: true
+  - Entity: 3950000000000000090
+    Tag:
+      tag: CellarFirefly
+    Transform:
+      translation: [2.4, 2.1, 1.8]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [0.7, 1, 0.45]
+      intensity: 6
+      range: 1.8
+      castShadows: false
+    LightFlicker:
+      style: Pulse
+      amplitude: 0.6
+      speed: 1.4
+      seed: 5
+    Oscillator: {enabled: true, offset: [0.3, 0.25, 0.2], period: 2.5, phase: 0, easing: Smooth}
+    Persistent: {enabled: true}
+    LuaScript:
+      scriptPath: gid:8d41c6b20f97e35a:scripts/tavern/cellar_firefly.lua
+    Visibility:
+      gameVisible: true

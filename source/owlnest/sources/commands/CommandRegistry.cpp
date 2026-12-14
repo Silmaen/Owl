@@ -921,6 +921,14 @@ auto setPhysicsSettings(const shared<scene::Scene>& ioScene, const CommandArgs& 
 		after.velocitySteps = static_cast<uint32_t>(std::max<int64_t>(*steps, 0));
 	if (const auto steps = iArgs.get<int64_t>("position_steps"); steps)
 		after.positionSteps = static_cast<uint32_t>(std::max<int64_t>(*steps, 0));
+	if (const auto model = iArgs.getText("gravity_model"); !model.empty()) {
+		if (model == "Sum")
+			after.gravityModel = scene::PhysicsSettings::GravityModel::Sum;
+		else if (model == "Patched")
+			after.gravityModel = scene::PhysicsSettings::GravityModel::Patched;
+		else
+			return fail(CommandError::InvalidArgument, "`gravity_model` must be `Sum` or `Patched`");
+	}
 	after = after.clamped();
 	if (after == before)
 		return fail(CommandError::NotApplicable, "the scene already has these physics settings");
@@ -1902,7 +1910,11 @@ CommandRegistry::CommandRegistry() {
 				   .description = "Velocity iterations of the solver, 1 to 64: more keep long chains of joints stiff."},
 				  {.name = "position_steps",
 				   .type = ArgType::Integer,
-				   .description = "Position iterations of the solver, 1 to 64, against the drift of the joints."}},
+				   .description = "Position iterations of the solver, 1 to 64, against the drift of the joints."},
+				  {.name = "gravity_model",
+				   .type = ArgType::Text,
+				   .description = "`Sum` adds every gravity field; `Patched` keeps the uniform fields and the source "
+								  "whose sphere of influence holds the body, as on rails."}},
 		 .factory = setPhysicsSettings});
 	add({.name = "scene.set_script",
 		 .description = "Choose the script the scene owns (`SceneScript`), with its property values; empty removes "

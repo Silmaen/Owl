@@ -20,10 +20,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PublishStatus` and the `github-*` jobs publish the GitLab pipeline state on the GitHub mirror (`GITHUB_STATUS_TOKEN`).
 - `NightlyTriage` and the `nightly-triage` job list each night's failures to fix apart from the jobs marked unstable (`allow_failure`).
 - `Task` priorities (`High`, `Normal`, `Low`), a failure callback, and `Scheduler::cancelTask` with a `std::stop_token` for the actions that watch it.
+- Scene gravity model `Patched` (`PhysicsSettings::gravityModel`, *Gravity Model* in *Scene Settings*, `gravity_model` of `scene.set_physics_settings`): a body feels only the source whose sphere of influence holds it, as on rails ([Gravity](physics.md#gravity)).
+- `Atmosphere` component and `PhysicBody` `dragArea`: an exponential air around a gravity source slows the bodies with a drag area; `PhysicCommand::getAtmosphereAt`, Lua `physics.get_atmosphere` and `physics.set_drag_area` ([Atmosphere and drag](physics.md#atmosphere-drag)).
+- `Orbit` component and `owl.orbits` system: an entity follows a Keplerian orbit around a parent with a `GravitySource`, parents first, its orbit drawn in the Owl Nest viewport ([Orbit](scene.md#orbit-component)).
+- `PhysicCommand::getOrbit` and `getOrbitPath`, Lua `physics.get_orbit` and `physics.get_orbit_path`: the orbit of a body around the source whose sphere of influence holds it, and its path ([Orbits](physics.md#orbits)).
+- Orbital elements in `math/Orbit.h`: `toOrbitElements`, `toOrbitState`, `advanceOrbit`, the periapsis, apoapsis, period, mean motion and true anomaly of an orbit, and `sphereOfInfluence`.
 - `net.remote(name, ...)` declares the functions of a script that a remote call may run; a call of any other function is dropped ([Networking](networking.md#networking-rpc)).
+- `save.write_prefab(entity, name)` writes an entity subtree of the running game as a prefab in the user directory, which `scene.spawn_prefab` spawns back from `user://prefabs/<name>.owlprefab`; `save.list_prefabs` and `save.delete_prefab` list and remove them ([Scene](scene.md#user-prefabs)).
+- `Persistent` component, edited in the inspector and set by `entity.set_persistent`: the entity and its children go with the game to the next level and stay in its saves ([Scene](scene.md#persistent-component)).
+- `Polyline` component: a line through double-precision world points, drawn by the 3D layer camera-relative (it holds its shape far from the world origin) with a world or screen width, one pixel wide on a 2D layer; its inspector edits, moves and deletes points and makes rings ([Scene](scene.md#polyline-component)).
+- `polyline` Lua table: `set_points`, `set_point`, `get_point`, `get_count`, `set_count`, `set_color`, `set_width` and `set_closed`, rewriting a line each frame without allocating ([Lua reference](lua-api-data.md)).
+- Engine Demo: the cellar firefly is persistent and follows the player to the tavern; P keeps a copy of it as a prefab of the game.
+- Engine Demo: the far orbit draws the path of a moonlet as a closed 360-point polyline rewritten each frame.
+- Planet terrain collision: static mesh patches built from the height function around the dynamic bodies near the ground, in the planet frame and the same on every run, so bodies land and rest on the relief and get `on_collision` with the planet (`Planet` `collision`, `collisionPatchSize`, `collisionPatchResolution`, [Physics](physics.md#planet-terrain)).
+- `PhysicCommand::raycast` meets the ground of the planets with collision anywhere, marched on the height function, and `PhysicCommand::getPlanetPatches` lists the live terrain patches.
+- Lua `scene.get_planet_ground` (and its visual script node): the ground point, normal and height of a planet under a world position.
+- Owl Nest: a **Collision** group in the Planet inspector and the collider patches outlined in the viewport when the planet is selected.
+- Engine Demo far orbit: L flies to a landing site of Cinder where three probes drop and rest on the relief (scenario `far_orbit_landing`).
 
 ### Changed
 
+- On rails a body follows the source whose sphere of influence holds it, not the one that pulls hardest ([Time warp](physics.md#time-warp)).
+- The gravity sources are read at their world position in double, and a body on rails keeps its arc in double from the step it begins: a long warp far from the origin no longer drifts.
 - The `Bench` action fails before measuring when a CI runner's CPU governor is not `performance`, instead of reporting a false threefold regression of the multithreaded benchmarks.
 - The APK, the App Bundle and the Windows zip store the compressed formats as they are (pack, mod, PNG, JPEG, Ogg, MP3...) and deflate the rest at level 6 instead of 9: the game's pack is no longer deflated a second time.
 - The packaging writers of Owl Nest share one set of little-endian helpers and one file reader and writer (`packaging/Bytes.h`).
@@ -85,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A YAML text with three tags or anchors on one node is refused instead of corrupting the parser: the local rapidyaml recipe checks the bound of its annotation array, found by the tilemap fuzzer.
 - The nightly static analyzer has three hours, the time a full scope takes on the slower runner.
+- A dynamic body is no longer capped at 500 m/s (the Jolt default) but at 100 km/s, above the speed of an orbit.
 - The exception of a failed `Task` travels as the value of its future, moved to the main thread: the worker no longer frees it while the failure callback reads it (ThreadSanitizer report of the nightly).
 - An export fails on a file it cannot read or write instead of reporting success: `PackWriter::addFile` returns whether it read the file (`ExportError::FileRead`), the APK and AAB writers return `Read`, and the APK, AAB, zip, keystore and signed `.exe` are written atomically and checked once on the device.
 - The GPU raycaster draws its wall stripes indirectly, one instance per hit listed by the DDA pass, instead of `numRays * kMaxHitsPerColumn` instances ([Raycaster](raycaster_method.md)).

@@ -178,6 +178,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Unit normal of the ground (or the sea) in a direction, from the ground points half a metre around it.
+	 * @param[in] iDirection Unit direction from the centre.
+	 * @return The normal, pointing up.
+	 */
+	[[nodiscard]] auto getGroundNormal(const math::vec3d& iDirection) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Highest radius the ground can reach: the sea radius plus the largest height of a value.
+	 * @return The radius, in metres.
+	 */
+	[[nodiscard]] auto getMaxSurfaceRadius() const -> double;
+
+	/**
+	 * @brief
 	 *  The clamped settings.
 	 * @return The settings.
 	 */
@@ -254,6 +269,28 @@ struct OWL_API PlanetChunkKey {
  * @return The unit direction.
  */
 [[nodiscard]] OWL_API auto cubeToSphere(uint8_t iFace, double iU, double iV) -> math::vec3d;
+
+/**
+ * @brief
+ *  A point of a cube face.
+ */
+struct OWL_API PlanetFacePoint {
+	/// Cube face, 0 to 5: +X, -X, +Y, -Y, +Z, -Z.
+	uint8_t face = 0;
+	/// Coordinate across the face in [-1, 1].
+	double u = 0.0;
+	/// Coordinate along the face in [-1, 1].
+	double v = 0.0;
+};
+
+/**
+ * @brief
+ *  Point of a cube face for a direction, the inverse of `cubeToSphere` (a fixed number of Newton iterations, the
+ *  same result on every run).
+ * @param[in] iDirection Direction from the centre, not zero (normalised here).
+ * @return The face point.
+ */
+[[nodiscard]] OWL_API auto sphereToCube(const math::vec3d& iDirection) -> PlanetFacePoint;
 
 /**
  * @brief

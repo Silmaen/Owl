@@ -788,6 +788,30 @@ auto luaEntitySetHudMarkerLabel(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySetPersistent(lua_State* iState) -> int {
+	const bool persistent = lua_toboolean(iState, 2) != 0;
+	auto entity = findEntity(iState);
+	if (!entity) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (entity->hasComponent<scene::component::Persistent>())
+		entity->getComponent<scene::component::Persistent>().enabled = persistent;
+	else if (persistent)
+		entity->addComponent<scene::component::Persistent>();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityIsPersistent(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && entity->hasComponent<scene::component::Persistent>() &&
+											entity->getComponent<scene::component::Persistent>().enabled
+									? 1
+									: 0);
+	return 1;
+}
+
 using enum LuaType;
 
 }// namespace
@@ -951,6 +975,13 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Trail>>,
 		 .description = "Switch the entity's `Trail` on or off (off clears it); false when it has none.",
 		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_persistent", .function = guarded<luaEntitySetPersistent>,
+		 .description = "Carry the entity and its children to the next level (a `Persistent` component, added when "
+						"missing), or stop carrying it; false when the entity does not exist.",
+		 .params = {entityId, {"persistent", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_persistent", .function = guarded<luaEntityIsPersistent>,
+		 .description = "Whether the entity is carried to the next level by an enabled `Persistent` component.",
+		 .params = {entityId}, .returns = {{"persistent", Boolean}}},
 		{.table = "entity", .name = "set_oscillator_enabled",
 		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Oscillator>>,
 		 .description = "Switch the entity's `Oscillator` on or off (it stays where it is while off); false when it "

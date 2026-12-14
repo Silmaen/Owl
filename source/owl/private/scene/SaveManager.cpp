@@ -18,11 +18,13 @@
 #include "platform/AtomicFile.h"
 #include "platform/UserDirectory.h"
 #include "scene/Entity.h"
+#include "scene/PrefabSerializer.h"
 #include "scene/SceneSerializer.h"
 #include "scene/TilemapAsset.h"
 #include "scene/component/PhysicBody.h"
 #include "scene/component/Tilemap.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -31,10 +33,13 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <tuple>
+#include <vector>
 
 namespace owl::scene {
 
@@ -382,6 +387,82 @@ void SaveManager::deleteSave(const uint32_t iSlot) {
 	std::error_code error;
 	if (std::filesystem::remove(path, error); error)
 		OWL_CORE_WARN("SaveManager: Cannot delete '{}': {}.", path.string(), error.message())
+}
+
+auto SaveManager::getPrefabDirectory() -> std::filesystem::path {
+	const auto directory = platform::getGameDirectory(s_gameName) / "prefabs";
+	std::error_code error;
+	if (!exists(directory, error) && !create_directories(directory, error) && error)
+		OWL_CORE_WARN("SaveManager: Cannot create the prefab directory '{}': {}.", directory.string(), error.message())
+	return directory;
+}
+
+auto SaveManager::isValidPrefabName(const std::string_view iName) -> bool {
+	constexpr size_t maxLength = 64;
+	if (iName.empty() || iName.size() > maxLength)
+		return false;
+	return std::ranges::all_of(iName, [](const char iChar) -> bool {
+		return (iChar >= 'a' && iChar <= 'z') || (iChar >= 'A' && iChar <= 'Z') || (iChar >= '0' && iChar <= '9') ||
+			   iChar == '_' || iChar == '-';
+	});
+}
+
+auto SaveManager::writePrefab(const Entity& iRoot, const Scene& iScene, const std::string& iName)
+		-> std::optional<std::string> {
+	if (!isValidPrefabName(iName)) {
+		OWL_CORE_WARN("SaveManager: '{}' is not a prefab name (1 to 64 letters, digits, '_' or '-').", iName)
+		return std::nullopt;
+	}
+	if (!iRoot) {
+		OWL_CORE_WARN("SaveManager: No entity to write as prefab '{}'.", iName)
+		return std::nullopt;
+	}
+	if (!PrefabSerializer::serializeDetached(iRoot, iScene, getPrefabDirectory() / (iName + ".owlprefab"), iName))
+		return std::nullopt;
+	return std::format("{}{}.owlprefab", g_userPrefabScheme, iName);
+}
+
+auto SaveManager::listPrefabs() -> std::vector<std::string> {
+	std::vector<std::string> names;
+	const auto directory = getPrefabDirectory();
+	std::error_code error;
+	for (auto it = std::filesystem::directory_iterator(directory, error);
+		 !error && it != std::filesystem::directory_iterator{}; it.increment(error)) {
+		std::error_code entryError;
+		if (const auto& entry = *it; entry.is_regular_file(entryError) && entry.path().extension() == ".owlprefab" &&
+									 isValidPrefabName(entry.path().stem().string()))
+			names.push_back(entry.path().stem().string());
+	}
+	std::ranges::sort(names);
+	return names;
+}
+
+auto SaveManager::deletePrefab(const std::string& iName) -> bool {
+	if (!isValidPrefabName(iName))
+		return false;
+	std::error_code error;
+	const bool removed = std::filesystem::remove(getPrefabDirectory() / (iName + ".owlprefab"), error);
+	if (error)
+		OWL_CORE_WARN("SaveManager: Cannot delete the prefab '{}': {}.", iName, error.message())
+	return removed;
+}
+
+auto SaveManager::isUserPrefabPath(const std::string_view iPath) -> bool {
+	return iPath.starts_with(g_userPrefabScheme);
+}
+
+auto SaveManager::readUserPrefab(const std::string_view iPath) -> std::optional<std::string> {
+	if (!isUserPrefabPath(iPath))
+		return std::nullopt;
+	std::string_view name = iPath.substr(std::string_view{g_userPrefabScheme}.size());
+	if (name.ends_with(".owlprefab"))
+		name.remove_suffix(std::string_view{".owlprefab"}.size());
+	if (!isValidPrefabName(name))
+		return std::nullopt;
+	std::ifstream file(getPrefabDirectory() / (std::string{name} + ".owlprefab"), std::ios::binary);
+	if (!file.is_open())
+		return std::nullopt;
+	return std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 
 auto SaveManager::getScenePath(const uint32_t iSlot) -> std::string {

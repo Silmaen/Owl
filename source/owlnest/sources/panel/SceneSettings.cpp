@@ -557,7 +557,21 @@ void SceneSettings::renderPhysicsSection() const {
 		std::ignore = gui::widgets::propertyFloat("Rails Time Scale", edited.railsTimeScale, defaults.railsTimeScale,
 												  0.1f, "%.1f",
 												  "Time scale above which the time warps: the moving bodies leave the "
-												  "solver and follow their arcs around the strongest gravity source.");
+												  "solver and follow their arcs around the source whose sphere of "
+												  "influence holds them.");
+		gui::widgets::propertyLabel("Gravity Model", "Sum: every gravity field adds up. Patched: only the uniform "
+													 "fields and the source whose sphere of influence holds the "
+													 "body, the conics of the time warp.");
+		constexpr std::array<const char*, 2> models{"Sum", "Patched"};
+		const auto current = static_cast<size_t>(edited.gravityModel);
+		if (gui::widgets::beginCombo("##gravityModel", models[std::min(current, models.size() - 1)])) {
+			for (size_t index = 0; index < models.size(); ++index)
+				if (ImGui::Selectable(models[index], index == current))
+					edited.gravityModel = static_cast<scene::PhysicsSettings::GravityModel>(index);
+			ImGui::EndCombo();
+		}
+		if (gui::widgets::propertyReset(edited.gravityModel != defaults.gravityModel))
+			edited.gravityModel = defaults.gravityModel;
 		gui::widgets::endProperties();
 	}
 	ImGui::TextDisabled("One step per simulation tick (%.0f Hz, Project Settings). Applied when Play starts.",
@@ -567,14 +581,17 @@ void SceneSettings::renderPhysicsSection() const {
 	if (edited == before)
 		return;
 	const commands::CommandTarget target{.registry = mp_commands, .scene = m_scene, .undo = mp_undoManager};
-	std::ignore = target.execute("scene.set_physics_settings",
-								 {{"solver_sub_steps", static_cast<int64_t>(edited.solverSubSteps)},
-								  {"worker_count", static_cast<int64_t>(edited.workerCount)},
-								  {"interpolate", edited.interpolate},
-								  {"gravity", math::vec3{edited.gravity}},
-								  {"rails_time_scale", static_cast<double>(edited.railsTimeScale)},
-								  {"velocity_steps", static_cast<int64_t>(edited.velocitySteps)},
-								  {"position_steps", static_cast<int64_t>(edited.positionSteps)}});
+	std::ignore = target.execute(
+			"scene.set_physics_settings",
+			{{"solver_sub_steps", static_cast<int64_t>(edited.solverSubSteps)},
+			 {"worker_count", static_cast<int64_t>(edited.workerCount)},
+			 {"interpolate", edited.interpolate},
+			 {"gravity", math::vec3{edited.gravity}},
+			 {"rails_time_scale", static_cast<double>(edited.railsTimeScale)},
+			 {"velocity_steps", static_cast<int64_t>(edited.velocitySteps)},
+			 {"position_steps", static_cast<int64_t>(edited.positionSteps)},
+			 {"gravity_model",
+			  std::string{edited.gravityModel == scene::PhysicsSettings::GravityModel::Patched ? "Patched" : "Sum"}}});
 }
 
 void SceneSettings::renderSimulationSection() const {

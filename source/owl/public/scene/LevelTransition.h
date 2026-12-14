@@ -11,6 +11,7 @@
 #include "Scene.h"
 #include "SceneSerializer.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -69,12 +70,27 @@ public:
 
 	/**
 	 * @brief
-	 *  Build the next level from a parsed file, carrying over the game state of the current one.
+	 *  Build the next level from a parsed file, carrying over the game state and the persistent entities of the current
+	 *  one (`carryPersistentEntities`).
 	 * @param[in] iParsed The parsed level.
 	 * @param[in] iCurrent The level being left (only read).
 	 * @return The new level, not started; nullptr (error logged with its fix) when the file does not load.
 	 */
 	[[nodiscard]] static auto loadLevel(const ParsedScene& iParsed, const Scene& iCurrent) -> shared<Scene>;
+
+	/**
+	 * @brief
+	 *  Copy the persistent subtrees of a level into the next one (`component::Persistent`).
+	 *
+	 * Each enabled `Persistent` entity without a persistent ancestor is copied with its children, their UUIDs and their
+	 * components; it becomes a root of the next level at its world placement (the shift between the world origins of
+	 * both levels included). An entity of the next level with the UUID of a copied one is destroyed first, with its
+	 * children.
+	 * @param[in] iFrom The level being left (only read).
+	 * @param[in,out] ioTo The next level, not started.
+	 * @return The number of entities copied.
+	 */
+	static auto carryPersistentEntities(const Scene& iFrom, const shared<Scene>& ioTo) -> size_t;
 
 	/**
 	 * @brief

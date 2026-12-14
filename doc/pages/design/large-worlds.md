@@ -43,6 +43,11 @@ User reference: [Gravity](../physics.md#gravity), [Time Warp](../physics.md#time
   propagation (`math::propagateKepler`, conic arcs around the dominant source) and come back when the warp drops
 - Simulation level of detail: `SimulationLod`, entities far from the focus follow a coarse model supplied by the game,
   on a slower tick; promotion and demotion are events, deterministic on the simulation
+- Spheres of influence (Laplace) and a patched gravity model: the solver can follow the conics of the time warp
+- Atmospheres: an exponential density around a source, the drag of the bodies with a drag area, read from Lua
+- Orbits of the sources themselves: `Orbit` moves a moon around its planet and a planet around its star, parents first
+- Orbital elements both ways (`math/Orbit.h`), the orbit of a body and its path in C++ and Lua (`getOrbit`,
+  `getOrbitPath`)
 
 | Decision                                                                                                                                  | Why                                                                                         |
 |-------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|
@@ -51,12 +56,14 @@ User reference: [Gravity](../physics.md#gravity), [Time Warp](../physics.md#time
 | Types: `Uniform` (zones), `Point` (inverse square), `Spherical` (a solid ball inside its `radius`)                                        | A planet surface and a black hole come from the same component; no singularity inside       |
 | Trajectory prediction integrates as the solver does, collisions ignored, sources where they stand                                         | The drawn path matches what the solver does until the first contact                         |
 | Rails are closed-form Kepler orbits in universal variables, in double, with the deterministic maths                                       | One evaluation for any warp duration; the same bits on every target                         |
-| Patched conics: each body follows the strongest `Point` or `Spherical` source at its position; a uniform pull gives a parabola            | No n-body integration on rails; cheap and predictable                                       |
+| Patched conics: each body follows the smallest sphere of influence holding it (Laplace's radius around the parent source); a uniform pull gives a parabola | No n-body integration on rails; the source changes where the orbit around it is the better one |
+| A railed arc is kept in double from its epoch and evaluated for the whole time since                                                     | No rounding from step to step: a long warp far from the origin does not drift               |
 | The time warp caps the ticks at `railsTimeScale` and lengthens each one by `getRailsFactor()`                                             | The tick count per frame stays bounded at any scale                                         |
 | On rails the solver stops: sleeping bodies stay, a body reaching a source's `radius` stops on it, moving sources carry their orbiters     | A conic means nothing under the surface, and the stopped solver cannot catch a landing      |
 | A demoted body sleeps held by the solver (`setSimulated`) instead of being removed                                                        | Snapshots, joints and contacts stay consistent; promotion needs no rebuild                  |
 | The focus is every enabled `StreamingSource`, else the primary camera; `hysteresis` separates demotion from promotion                     | Same focus as the world partition; no switching on the edge                                 |
 | `owl.simulation_lod` runs on the tick in the `Scripts` phase before `owl.scripts`, in a fixed entity order                                | Promotions and demotions fall on the same ticks in a replay                                 |
+| An `Orbit` stores its advancing mean anomaly in the component, moved on the tick before the physics, parents first                       | Saves, copies and replays keep the sky as it is; the bodies see the sources where they stand |
 | A demoted script gets `on_coarse_tick(dt)` instead of `on_update` and `on_tick`; the `Rails` model follows the arc, `Hold` stays          | The game supplies the coarse model; the engine only decides when it runs                    |
 
 ## Planetary terrain {#planetary-terrain}
@@ -69,8 +76,11 @@ A renderer-stack layer, like the voxel and isometric ones, composing with the 3D
 - Heights from a PCG graph (`output.height`) and a triplanar detail noise
 - Atmospheric scattering (single scattering, Rayleigh and Mie), seen from the ground and from orbit
 - Scaled space: far planets drawn shrunk toward the camera, level-0 chunks only
-- Owl Nest: inspector, creation, picking; Lua `scene.get_planet_altitude`
-- No physics collision on the chunks, no height map read from an image file, no starfield behind the planet
+- Owl Nest: inspector, creation, picking, collider patch outlines; Lua `scene.get_planet_altitude`,
+  `scene.get_planet_ground`
+- Physics collision: static mesh patches streamed from the height function around the dynamic bodies, in the planet
+  frame, deterministic; physics rays marched on the height function
+- No height map read from an image file, no starfield behind the planet
 
 ## World partition {#world-partition}
 

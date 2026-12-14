@@ -264,6 +264,14 @@ private:
 	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
 	 */
 	void renderMeshes(bool iEditorMode);
+
+	/**
+	 * @brief
+	 *  Queue the `Polyline`s of the current 3D layer on the mesh renderer (`RendererMesh::drawPolyline`), their world
+	 *  points taken from the world origin of the scene.
+	 * @param[in] iEditorMode Whether the editor visibility applies.
+	 */
+	void renderPolylines(bool iEditorMode);
 	/**
 	 * @brief
 	 *  Get the fraction of the screen height a mesh covers, seen from the camera of the last main pass.

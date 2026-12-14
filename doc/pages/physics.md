@@ -58,6 +58,7 @@ until `destroy(scene)`, `onEndRuntime()` or its destructor, so nothing dangles. 
 | friction      | `float`     | `0.5`       | Surface friction coefficient                                    |
 | gravityScale  | `float`     | `1.0`       | Share of the gravity felt, 0 for none (see [Gravity](#gravity)) |
 | gravityFields | `bool`      | `true`      | Feels the `GravitySource` fields; off leaves the world gravity  |
+| dragArea      | `float`     | `0`         | Drag coefficient times area, m²: how hard an `Atmosphere` slows the body |
 | bodyId        | `uint64_t`  | `0`         | Runtime-only internal id (not serialized)                       |
 
 `bodyId` is assigned by `PhysicCommand::init()` and maps to the Jolt body of the body table.
@@ -371,6 +372,28 @@ meets 2D bodies and the 3D ones crossing it. Overlaps return entity ids in a fix
 The hit is `{entity, x, y, [z], nx, ny, [nz], distance}` (`z` and `nz` in 3D). Each function takes an optional `mask`
 of layers to test.
 
+## Planet Terrain {#planet-terrain}
+
+The ground of a `Planet` ([Planets](planets.md#planets-collision)) collides on layer 0 while its `collision` is on. It
+has no body of its own: around every dynamic body within reach of the ground (the radius of its bounds plus twice its
+motion over a step), the physics builds static triangle-mesh **patches** from the height function, before the solver
+step. A patch is a cell of a fixed grid on each cube face, about `collisionPatchSize` metres on a side and
+`collisionPatchResolution` quads across, computed in double precision around its middle; a patch nobody asks for goes
+after 30 steps. The patches depend on the bodies only, never on the camera nor on the drawn level of detail, and are
+built in the order of the planet UUIDs and of the patch keys, so every run gets the same bodies.
+
+- The patches are owned by the planet entity: a body landing gets `on_collision(planet_id)` once, whichever patches it
+  touches, and `PhysicCommand::isTouching` sees the pair; a patch going away ends only its own contacts.
+- They stand in the frame of the planet entity (its world position and rotation): a planet that moves or turns carries
+  them, waking what rests on them, and a move of the world origin shifts them with the other bodies.
+- A sleeping body keeps its patches.
+- `PhysicCommand::raycast` (Lua `physics.raycast_3d`) with layer 0 in its mask also meets the ground where no patch
+  stands: the ray is marched through the shell of the relief in steps of a patch cell, then refined; the hit names the
+  planet entity. Shape casts and overlaps meet the patches only.
+- `PhysicCommand::getPlanetPatches(scene, planet)` lists the live patches; `physics/PlanetCollision.h` holds the pure
+  functions (`selectPlanetPatches`, `buildPlanetPatch`, `castRayOnPlanet`).
+- A state saved by `saveState` restores onto the same patches only (`restoreState` needs the same bodies).
+
 ## Joints {#joints}
 
 The `PhysicJoint` component (YAML key `PhysicJoint`, inspector *Physics Joint*) links its entity to another body or to
@@ -453,7 +476,10 @@ A `GravitySource` ([Scene](scene.md#gravity-source-component)) is centred on its
 | `Point`     | Toward the entity, `strength` at `radius` and falling with the square of the distance |
 | `Spherical` | As `Point` outside `radius`; inside, a solid ball pulling less toward its centre      |
 
-Several sources add up. `range` bounds the reach of a source (0: the whole scene). A body opts out of the fields with
+Several sources add up. `range` bounds the reach of a source (0: the whole scene). With the scene's **gravity model**
+(`PhysicsSettings::gravityModel`, *Gravity Model* in *Scene Settings*) set to `Patched` instead of `Sum`, a body feels
+the uniform fields and only the source whose sphere of influence holds it ([Time warp](#time-warp)): the solver and the
+predictions then follow the same conics as the time warp, and an orbit no longer jumps when the warp starts or ends. A body opts out of the fields with
 `gravityFields` off (it keeps the world gravity), and out of every gravity with `gravityScale` 0.
 
 ```c++
@@ -477,15 +503,53 @@ come faster. Above it the time **warps**: the ticks run at `railsTimeScale` at m
 (`PhysicCommand::isOnRails`, Lua `physics.is_on_rails`):
 
 - the solver stops stepping: no contact begins or ends;
-- every awake dynamic body follows its conic arc around the strongest `Point` or `Spherical` source at its position,
-  or the parabola of the uniform pull, for the warped duration of the step, its rotation held;
+- every awake dynamic body follows its conic arc around the `Point` or `Spherical` source whose sphere of influence
+  holds it, or the parabola of the uniform pull when that pull is stronger, its rotation held;
 - a sleeping body stays where it rests;
 - a body reaching the surface (`radius`) of its source stops on it;
 - a source that moves (an orbiting moon) carries its orbiters along.
 
 The arcs are closed-form Kepler orbits (`math::propagateKepler`, `math::propagateUniform` in `math/Orbit.h`), so any
-warp duration costs one evaluation. When the scale drops back to `railsTimeScale` or below, the bodies are in the solver
+warp duration costs one evaluation. An arc is kept in double from the step it begins: each step evaluates it for the
+whole time since, so a long warp far from the origin rounds nothing from step to step. It begins again when the body
+changes source, is moved by a script, or its pull changes.
+
+The **sphere of influence** of a source is where its orbit is the better approximation. The heaviest `Point` or
+`Spherical` source reaches everywhere; each lighter one orbits the heavier source with the smallest sphere of influence
+around it, and reaches Laplace's radius `d (m / M)^0.4` around it (`math::sphereOfInfluence`, `d` the distance between
+them); a `range` bounds it. A body follows the smallest sphere of influence that holds it: a moon a hundredth of its
+planet's mass keeps its orbiters out to 16 % of its distance to the planet, where the planet already pulls harder. When the scale drops back to `railsTimeScale` or below, the bodies are in the solver
 again with the velocity of their arc.
+
+## Orbits {#orbits}
+
+`PhysicCommand::getOrbit(entity)` gives the orbit an entity follows: a dynamic body around the source whose sphere of
+influence holds it (its exact arc during a time warp), an entity with an [`Orbit`](scene.md#orbit-component) around its
+parent. `OrbitInfo` holds the source, the elements (`math::OrbitElements`: semi-major axis, eccentricity, inclination,
+ascending node, argument of periapsis, mean anomaly; periapsis, apoapsis, period and true anomaly from them), the
+gravitational parameter, the sphere of influence of the source and the state relative to it, in double.
+`PhysicCommand::getOrbitPath(entity, points)` samples it from where the entity is: the whole ellipse, or the arc up to
+where it leaves the sphere of influence. `math/Orbit.h` converts states and elements both ways (`toOrbitElements`,
+`toOrbitState`, `advanceOrbit`).
+
+Lua `physics.get_orbit(id)` returns the elements as a table, angles in degrees, and `physics.get_orbit_path(id, points)`
+the points `{x, y, z}` in world coordinates ([reference](lua-api-physics.md)).
+
+An entity with an `Orbit` moves on the fixed tick before the physics: a planet around its star, a moon around its
+planet. A body orbiting it, in the solver or on rails, follows the moving source; on rails its arc is taken relative to
+where the source stood at the start of the tick.
+
+## Atmosphere and drag {#atmosphere-drag}
+
+A dynamic body with a **drag area** (`PhysicBody` `dragArea`, *Drag Area* in the inspector: the drag coefficient times
+the area facing the flow, in m²) inside an [`Atmosphere`](scene.md#atmosphere-component) is pushed at every fixed step
+by `-0.5 ρ |v| v dragArea`: `ρ` the density at its altitude, `v` its velocity relative to the entity of the atmosphere
+(its `Orbit` velocity when it moves). The force never exceeds what stops the body in one step. A body in several
+atmospheres feels the one of lowest altitude. The drag is not applied on rails: a time warp in the air keeps the conic.
+
+`PhysicCommand::getAtmosphereAt(scene, point)` reads the air at a world point (source, altitude, density, pressure of an
+isothermal air: `ρ g H`). Lua `physics.get_atmosphere(x, y, z)` returns the density, the pressure and the altitude, nil
+outside every atmosphere, and `physics.set_drag_area(id, area)` changes the drag area in Play (a parachute opening).
 
 ## Simulation Level of Detail {#simulation-lod}
 

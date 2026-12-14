@@ -8,6 +8,7 @@
 
 #include "cases/Cases.h"
 
+#include <physics/PlanetCollision.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/Renderer.h>
 #include <scene/Scene.h>
@@ -54,6 +55,25 @@ void runLargeWorldBenches(Runner& ioRunner) {
 	ioRunner.measure("planet/build_chunk/16", 1, [&]() -> void {
 		const auto mesh = renderer::buildPlanetChunk(*surface, key);
 		doNotOptimize(mesh.vertices.size());
+	});
+	// Terrain collision around a body resting on the ground: the patches it asks for, one patch built, a ray down.
+	const scene::component::PlanetCollision collision;
+	const math::vec3d up{0.0, 1.0, 0.0};
+	const math::vec3d onGround = up * (surface->getSurfaceRadius(up) + 1.0);
+	std::vector<physics::PlanetPatchKey> patches;
+	ioRunner.measure("planet/collision/select_patches", 1, [&]() -> void {
+		patches.clear();
+		physics::selectPlanetPatches(*surface, collision, onGround, 2.0, patches);
+		doNotOptimize(patches.size());
+	});
+	const auto patchKey = physics::findPlanetPatch(up, physics::getPlanetPatchCount(6.4e6, collision.patchSize));
+	ioRunner.measure("planet/collision/build_patch/16", 1, [&]() -> void {
+		const auto patch = physics::buildPlanetPatch(*surface, collision, patchKey);
+		doNotOptimize(patch.vertices.size());
+	});
+	ioRunner.measure("planet/collision/raycast/100m", 1, [&]() -> void {
+		const auto hit = physics::castRayOnPlanet(*surface, collision, onGround + up * 99.0, up * -1.0, 200.0);
+		doNotOptimize(hit.has_value());
 	});
 	// The frame of a planet whose chunks are all built: selection, draw list, cache upkeep.
 	renderer::PlanetTerrain terrain;

@@ -32,6 +32,8 @@ namespace owl::physics {
 namespace {
 
 constexpr uint32_t g_MaxBodies = 65536;
+// Highest speed of a body, in metres per second: well above the escape speed of a star.
+constexpr float g_MaxLinearVelocity = 100'000.f;
 constexpr uint32_t g_MaxBodyPairs = 65536;
 constexpr uint32_t g_MaxContactConstraints = 32768;
 constexpr uint32_t g_TempAllocatorBytes = 32u * 1024u * 1024u;
@@ -661,6 +663,8 @@ auto JoltWorld::createBody(const BodyDescription& iDescription) -> std::optional
 	settings.mRestitution = iDescription.restitution;
 	settings.mLinearDamping = 0.f;
 	settings.mAngularDamping = 0.f;
+	// Jolt caps a body at 500 m/s by default, below the speed of an orbit.
+	settings.mMaxLinearVelocity = g_MaxLinearVelocity;
 	const JPH::BodyID id = mp_impl->bodies().CreateAndAddBody(
 			settings, motion == JPH::EMotionType::Static ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
 	if (id.IsInvalid()) {
@@ -738,6 +742,16 @@ auto JoltWorld::getMass(const uint32_t iBody) const -> float {
 auto JoltWorld::getCenterOfMass(const uint32_t iBody) const -> math::vec3f {
 	const auto centre = mp_impl->bodies().GetCenterOfMassPosition(toBodyId(iBody));
 	return {static_cast<float>(centre.GetX()), static_cast<float>(centre.GetY()), static_cast<float>(centre.GetZ())};
+}
+
+auto JoltWorld::getBounds(const uint32_t iBody) const -> std::pair<math::vec3f, math::vec3f> {
+	const auto bounds = mp_impl->bodies().GetTransformedShape(toBodyId(iBody)).GetWorldSpaceBounds();
+	if (!bounds.IsValid())
+		return {getSpacePose(iBody).position, {0.f, 0.f, 0.f}};
+	const auto centre = bounds.GetCenter();
+	const auto extent = bounds.GetExtent();
+	return {{static_cast<float>(centre.GetX()), static_cast<float>(centre.GetY()), static_cast<float>(centre.GetZ())},
+			{extent.GetX(), extent.GetY(), extent.GetZ()}};
 }
 
 void JoltWorld::setSolverIterations(const uint32_t iVelocitySteps, const uint32_t iPositionSteps) {
@@ -860,9 +874,18 @@ auto JoltWorld::getSpacePose(const uint32_t iBody) const -> SpacePose {
 }
 
 void JoltWorld::setSpacePose(const uint32_t iBody, const SpacePose& iPose) {
-	mp_impl->bodies().SetPositionAndRotation(toBodyId(iBody),
-											 JPH::RVec3(iPose.position.x(), iPose.position.y(), iPose.position.z()),
-											 toQuat(iPose.rotation), JPH::EActivation::Activate);
+	auto& bodies = mp_impl->bodies();
+	const auto id = toBodyId(iBody);
+	const bool isStatic = bodies.GetMotionType(id) == JPH::EMotionType::Static;
+	// A static body does not wake what rests on it: the bodies around where it was and where it goes are woken.
+	auto bounds = isStatic ? bodies.GetTransformedShape(id).GetWorldSpaceBounds() : JPH::AABox{};
+	bodies.SetPositionAndRotation(id, JPH::RVec3(iPose.position.x(), iPose.position.y(), iPose.position.z()),
+								  toQuat(iPose.rotation), JPH::EActivation::Activate);
+	if (!isStatic)
+		return;
+	bounds.Encapsulate(bodies.GetTransformedShape(id).GetWorldSpaceBounds());
+	bounds.ExpandBy(JPH::Vec3::sReplicate(g_WakeMargin));
+	bodies.ActivateBodiesInAABox(bounds, {}, {});
 }
 
 auto JoltWorld::getSpaceVelocity(const uint32_t iBody) const -> math::vec3f {

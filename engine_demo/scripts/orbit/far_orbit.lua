@@ -10,12 +10,15 @@
 -- scene's world gravity is zero): launched on circular orbits at the first update, they follow them in the solver.
 -- Period and comma raise and lower the time warp (1, 10, 100, 1000): above the scene's rails time scale the moonlets go
 -- on rails, their conic arcs computed in closed form. At the relay their `SimulationLod` demotes them: they keep
--- orbiting on a coarse tick and are back in the solver on the return.
+-- orbiting on a coarse tick and are back in the solver on the return. L flies the ship over a landing site of Cinder
+-- and drops three probes there: Cinder's `GravitySource` pulls them down, its terrain collision stops them on the
+-- relief, and a physics ray cast down by the site meets the ground.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
 -- entity.get_ship_throttle, entity.is_ship_assist_on, ui.set_progress, ui.set_visible, physics.get_gravity,
--- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted.
+-- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
+-- physics.set_transform, physics.raycast_3d.
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -27,6 +30,11 @@ properties = {
     { name = "docked_delay", type = "float", default = 1.5, min = 0 },
     { name = "moon", type = "string", default = "Moon" },
     { name = "moonlet_count", type = "int", default = 3, min = 0 },
+    { name = "probe_count", type = "int", default = 3, min = 0 },
+    -- Direction of the landing site from the centre of the planet.
+    { name = "site_x", type = "float", default = 0.0 },
+    { name = "site_y", type = "float", default = 1.0 },
+    { name = "site_z", type = "float", default = 0.0 },
 }
 
 local warp_levels = { 1, 10, 100, 1000 }
@@ -36,6 +44,8 @@ local moon_id = 0
 local moonlets = {}
 local moonlet_radii = {}
 local launched = false
+local probes = {}
+local site = nil
 
 local readout_id = 0
 local objective_id = 0
@@ -71,7 +81,14 @@ function on_create()
             moonlets[#moonlets + 1] = id
         end
     end
+    for index = 0, probe_count - 1 do
+        local id = scene.find_entity("Probe" .. index)
+        if id ~= 0 then
+            probes[#probes + 1] = id
+        end
+    end
     gamestate.set("orbit_docked", 0)
+    gamestate.set("orbit_landing", 0)
     ui.transition_fade_in(0.4)
 end
 
@@ -132,6 +149,47 @@ local function launch_moonlets()
     gamestate.set("orbit_launched", 1)
 end
 
+-- Fly over the landing site and drop the probes above it, from the ground point and normal of the planet there.
+local function land()
+    if planet_id == 0 then
+        return
+    end
+    local cx, cy, cz = transform.get_world_position(planet_id)
+    local far = 1.0e7
+    local gx, gy, gz, nx, ny, nz = scene.get_planet_ground(planet_id, cx + site_x * far, cy + site_y * far, cz + site_z * far)
+    if gx == nil then
+        return
+    end
+    site = { x = gx, y = gy, z = gz, nx = nx, ny = ny, nz = nz }
+    transform.set_world_position(camera_id, gx + nx * 25, gy + ny * 25, gz + nz * 25 + 40)
+    transform.set_rotation(camera_id, -0.56, 0, 0)
+    local ox, oy, oz = scene.get_world_origin()
+    for index, id in ipairs(probes) do
+        local up = 4 + 2 * index
+        local side = (index - 2) * 2.5
+        physics.set_transform(id, gx + nx * up + side - ox, gy + ny * up - oy, gz + nz * up - oz, 0.4 * index, 0.7, 0)
+        physics.set_velocity(id, 0, 0, 0)
+    end
+    gamestate.set("orbit_landing", 1)
+end
+
+-- The probes resting on the ground, and a ray cast down by the site meeting the planet.
+local function update_landing()
+    local resting = 0
+    for _, id in ipairs(probes) do
+        local altitude = scene.get_planet_altitude(planet_id, id)
+        local vx, vy, vz = physics.get_velocity(id)
+        if altitude > -0.5 and altitude < 2.5 and math.sqrt(vx * vx + vy * vy + vz * vz) < 0.2 then
+            resting = resting + 1
+        end
+    end
+    gamestate.set("orbit_probes_resting", resting)
+    local ox, oy, oz = scene.get_world_origin()
+    local hit = physics.raycast_3d(site.x + site.nx * 60 - ox, site.y + site.ny * 60 - oy, site.z + site.nz * 60 + 12 - oz,
+        -site.nx, -site.ny, -site.nz, 200)
+    gamestate.set("orbit_ground_hit", (hit ~= nil and hit.entity == planet_id) and 1 or 0)
+end
+
 -- The time warp and the moonlets: warp level, rails, demoted count and how far the orbits drifted.
 local function update_warp()
     if input.is_action_just_pressed("orbit_warp_up") and warp_index < #warp_levels then
@@ -186,6 +244,13 @@ function on_update(dt)
         at_relay = not at_relay
         x = x + step
         transform.set_world_position(camera_id, x, y, z)
+    end
+    if input.is_action_just_pressed("orbit_land") then
+        land()
+        x, y, z = transform.get_world_position(camera_id)
+    end
+    if site ~= nil then
+        update_landing()
     end
     local distance = debris_distance(x, y, z)
     update_dashboard(distance)

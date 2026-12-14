@@ -168,6 +168,11 @@ void renderProps(PhysicBody& ioComponent) {
 	prop::Checkbox("Gravity Fields", &ioComponent.body.gravityFields);
 	fieldTooltip("Feel the fields of the Gravity Source components; off leaves the body to the world gravity of the "
 				 "scene (Scene Settings, Physics).");
+	if (prop::DragFloat("Drag Area", &ioComponent.body.dragArea, 0.01f, 0.f, 1.e6f, "%.2f m2"))
+		ioComponent.body.dragArea = std::max(ioComponent.body.dragArea, 0.f);
+	fieldTooltip(
+			"Drag coefficient times the area facing the flow (about 0.5 for a sphere of 1 m2): how hard the air of "
+			"an Atmosphere slows the body; 0 for none.");
 	prop::Checkbox("Part of Parent Body", &ioComponent.body.part);
 	fieldTooltip("Merge this collider into the body of the nearest ancestor with a Physical body: one rigid assembly "
 				 "whose mass and centre of mass add the parts up. The type, sensor, layers and surface of the part "

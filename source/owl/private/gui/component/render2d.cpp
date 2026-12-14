@@ -74,6 +74,7 @@
 #include <unordered_map>
 #include <utility>
 #include <variant>
+#include <vector>
 
 using namespace owl::scene;
 using namespace owl::scene::component;
@@ -658,6 +659,132 @@ void renderProps(Trail& ioComponent) {
 	fieldTooltip("Luminance added to the colour: with the bloom of the camera the trail glows.");
 	resettable("Blend", ioComponent.blend, defaults.blend, drawEnum<renderer::ParticleBlend>);
 	fieldTooltip("Additive: added to the scene; Alpha: blended over it.");
+}
+
+namespace {
+// Points of the inspected polyline picked in its list (one polyline at a time).
+struct PolylineSelection {
+	const Polyline* owner = nullptr;
+	std::vector<size_t> points;
+	[[nodiscard]] auto contains(const size_t iIndex) const -> bool {
+		return std::ranges::find(points, iIndex) != points.end();
+	}
+};
+
+auto polylineSelection() -> PolylineSelection& {
+	static PolylineSelection sSelection;
+	return sSelection;
+}
+
+void renderPolylineTools(Polyline& ioComponent, PolylineSelection& ioSelection) {
+	static math::vec3 sOffset{0.f, 0.f, 0.f};
+	prop::DragFloat3("Offset", sOffset.data(), 0.05f, 0.f, 0.f, "%.2f");
+	fieldTooltip("Translation applied by Move: to the selected points, or to every point when none is selected.");
+	if (ImGui::Button(ioSelection.points.empty() ? "Move All" : "Move Selected", {-FLT_MIN, 0.f})) {
+		const math::vec3d offset{static_cast<double>(sOffset.x()), static_cast<double>(sOffset.y()),
+								 static_cast<double>(sOffset.z())};
+		for (size_t index = 0; index < ioComponent.points.size(); ++index)
+			if (ioSelection.points.empty() || ioSelection.contains(index))
+				ioComponent.points[index] += offset;
+	}
+	ImGui::BeginDisabled(ioSelection.points.empty());
+	if (ImGui::Button("Delete Selected", {-FLT_MIN, 0.f})) {
+		std::vector<math::vec3d> kept;
+		kept.reserve(ioComponent.points.size());
+		for (size_t index = 0; index < ioComponent.points.size(); ++index)
+			if (!ioSelection.contains(index))
+				kept.push_back(ioComponent.points[index]);
+		ioComponent.points = std::move(kept);
+		ioSelection.points.clear();
+	}
+	ImGui::EndDisabled();
+	if (ImGui::Button("Clear", {-FLT_MIN, 0.f})) {
+		ioComponent.points.clear();
+		ioSelection.points.clear();
+	}
+	static float sRadius = 5.f;
+	static uint32_t sCount = 64;
+	if (widgets::subHeader("Ring")) {
+		prop::DragFloat("Radius", &sRadius, 0.1f, 0.f, 1.e9f, "%.2f");
+		std::ignore = resetUint("Points", sCount, 64, 1.f, 3, 4096);
+		if (ImGui::Button("Make Ring", {-FLT_MIN, 0.f})) {
+			ioComponent.points.resize(sCount);
+			for (uint32_t index = 0; index < sCount; ++index) {
+				const double angle = 2.0 * std::numbers::pi * static_cast<double>(index) / static_cast<double>(sCount);
+				ioComponent.points[index] = {static_cast<double>(sRadius) * std::cos(angle), 0.0,
+											 static_cast<double>(sRadius) * std::sin(angle)};
+			}
+			ioComponent.closed = true;
+			ioSelection.points.clear();
+		}
+		fieldTooltip("Replace the points by a closed ring around the origin of the space, in the XZ plane.");
+	}
+}
+}// namespace
+
+void renderProps(Polyline& ioComponent) {
+	const Polyline defaults;
+	resetCheckbox("Enabled", ioComponent.enabled, defaults.enabled);
+	fieldTooltip("Draw the line.");
+	enumCombo("Space", ioComponent.space);
+	fieldTooltip("World: the points are world positions (double precision), the transform of the entity is ignored. "
+				 "Local: the points are relative to the entity and follow it.");
+	resetCheckbox("Closed", ioComponent.closed, defaults.closed);
+	fieldTooltip("Join the last point to the first one.");
+	prop::ColorEdit4("Color", ioComponent.color.data());
+	fieldTooltip("Colour of the line; its alpha blends it over the scene.");
+	resetFloat("Width", ioComponent.width, defaults.width, 0.005f, 0.f, 1.e6f);
+	fieldTooltip("Width of the ribbon drawn by a 3D layer: world units, or pixels with Screen Width. A 2D layer draws "
+				 "the line one pixel wide.");
+	resetCheckbox("Screen Width", ioComponent.screenWidth, defaults.screenWidth);
+	fieldTooltip("Keep the width on screen, in pixels, whatever the distance of the line.");
+	resetFloat("Emissive", ioComponent.emissive, defaults.emissive, 1.f, 0.f, 1000000.f, "%.0f nits");
+	fieldTooltip("Luminance added to the colour: with the bloom of the camera the line glows.");
+	auto& selection = polylineSelection();
+	if (selection.owner != &ioComponent) {
+		selection.owner = &ioComponent;
+		selection.points.clear();
+	}
+	std::erase_if(selection.points, [&](const size_t iIndex) -> bool { return iIndex >= ioComponent.points.size(); });
+	if (!widgets::subHeader(std::format("Points ({})###points", ioComponent.points.size()).c_str(), true))
+		return;
+	std::optional<size_t> removed;
+	ImGuiListClipper clipper;
+	clipper.Begin(static_cast<int>(ioComponent.points.size()));
+	while (clipper.Step()) {
+		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+			const auto index = static_cast<size_t>(row);
+			ImGui::PushID(row);
+			if (ImGui::Selectable(std::format("Point {}", index).c_str(), selection.contains(index),
+								  ImGuiSelectableFlags_AllowOverlap,
+								  {ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight(), 0.f})) {
+				if (!ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift)
+					selection.points.clear();
+				if (const auto found = std::ranges::find(selection.points, index); found != selection.points.end())
+					selection.points.erase(found);
+				else
+					selection.points.push_back(index);
+			}
+			ImGui::SameLine();
+			if (removeButton("Delete the point"))
+				removed = index;
+			prop::InputDouble3("Position", &ioComponent.points[index].x());
+			ImGui::PopID();
+		}
+	}
+	if (removed) {
+		eraseAt(ioComponent.points, removed);
+		selection.points.clear();
+	}
+	if (ImGui::Button("Add Point", {-FLT_MIN, 0.f})) {
+		const math::vec3d next = ioComponent.points.empty() ? math::vec3d{0.0, 0.0, 0.0}
+															: ioComponent.points.back() + math::vec3d{1.0, 0.0, 0.0};
+		ioComponent.points.push_back(next);
+	}
+	fieldTooltip(
+			"Append a point one unit after the last one. Click a point to select it, Ctrl+click to select several; "
+			"scripts rewrite the points at run time (polyline.set_point).");
+	renderPolylineTools(ioComponent, selection);
 }
 
 }// namespace owl::gui::component

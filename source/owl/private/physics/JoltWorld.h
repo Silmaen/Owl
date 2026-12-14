@@ -504,6 +504,14 @@ public:
 
 	/**
 	 * @brief
+	 *  World bounding box of a body's collider.
+	 * @param[in] iBody The body.
+	 * @return The centre of the box and its half size.
+	 */
+	[[nodiscard]] auto getBounds(uint32_t iBody) const -> std::pair<math::vec3f, math::vec3f>;
+
+	/**
+	 * @brief
 	 *  Set the solver iterations of every step: more keep long chains of joints stiff.
 	 * @param[in] iVelocitySteps Velocity iterations.
 	 * @param[in] iPositionSteps Position iterations.

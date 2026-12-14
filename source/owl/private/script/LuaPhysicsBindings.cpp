@@ -74,6 +74,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -302,6 +303,76 @@ auto luaPhysicsPredictTrajectory(lua_State* iState) -> int {
 		lua_rawseti(iState, -2, static_cast<int>(i) + 1);
 	}
 	return 1;
+}
+
+void setNumberField(lua_State* iState, const char* iName, const double iValue) {
+	lua_pushnumber(iState, static_cast<lua_Number>(iValue));
+	lua_setfield(iState, -2, iName);
+}
+
+auto luaPhysicsGetOrbit(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto orbit = entity ? physics::PhysicCommand::getOrbit(*entity) : std::nullopt;
+	if (!orbit) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	constexpr double degrees = 180.0 / std::numbers::pi;
+	const auto& elements = orbit->elements;
+	lua_createtable(iState, 0, 13);
+	pushEntity(iState, orbit->source);
+	lua_setfield(iState, -2, "source");
+	setNumberField(iState, "semi_major_axis", elements.semiMajorAxis);
+	setNumberField(iState, "eccentricity", elements.eccentricity);
+	setNumberField(iState, "inclination", elements.inclination * degrees);
+	setNumberField(iState, "ascending_node", elements.ascendingNode * degrees);
+	setNumberField(iState, "periapsis_argument", elements.periapsisArgument * degrees);
+	setNumberField(iState, "mean_anomaly", elements.meanAnomaly * degrees);
+	setNumberField(iState, "true_anomaly", elements.getTrueAnomaly() * degrees);
+	setNumberField(iState, "periapsis", elements.getPeriapsis());
+	setNumberField(iState, "apoapsis", elements.getApoapsis());
+	setNumberField(iState, "period", elements.getPeriod(orbit->gravitationalParameter));
+	setNumberField(iState, "sphere_of_influence", orbit->sphereOfInfluence);
+	setNumberField(iState, "distance", orbit->state.position.norm());
+	setNumberField(iState, "speed", orbit->state.velocity.norm());
+	return 1;
+}
+
+auto luaPhysicsGetOrbitPath(lua_State* iState) -> int {
+	const auto points = static_cast<uint32_t>(std::clamp<int64_t>(
+			checkInteger(iState, 2), 0, static_cast<int64_t>(physics::PhysicCommand::maxOrbitPathPoints)));
+	const auto entity = findEntity(iState);
+	const auto path = entity ? physics::PhysicCommand::getOrbitPath(*entity, points) : std::vector<math::vec3d>{};
+	lua_createtable(iState, static_cast<int>(path.size()), 0);
+	for (size_t i = 0; i < path.size(); ++i) {
+		lua_createtable(iState, 0, 3);
+		setNumberField(iState, "x", path[i].x());
+		setNumberField(iState, "y", path[i].y());
+		setNumberField(iState, "z", path[i].z());
+		lua_rawseti(iState, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+
+auto luaPhysicsGetAtmosphere(lua_State* iState) -> int {
+	const math::vec3d point{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
+	const auto* boundScene = getBoundScene(iState);
+	const auto air = boundScene != nullptr ? physics::PhysicCommand::getAtmosphereAt(*boundScene, point) : std::nullopt;
+	if (!air) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_pushnumber(iState, static_cast<lua_Number>(air->density));
+	lua_pushnumber(iState, static_cast<lua_Number>(air->pressure));
+	lua_pushnumber(iState, static_cast<lua_Number>(air->altitude));
+	return 3;
+}
+
+auto luaPhysicsSetDragArea(lua_State* iState) -> int {
+	const auto area = static_cast<float>(std::max(luaL_checknumber(iState, 2), 0.0));
+	if (auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::PhysicBody>())
+		entity->getComponent<scene::component::PhysicBody>().body.dragArea = area;
+	return 0;
 }
 
 auto luaPhysicsIsOnRails(lua_State* iState) -> int {
@@ -664,6 +735,26 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Future positions `{x, y}` (with z for a 3D body) of the body under the gravity, one per fixed "
 						"step, collisions ignored.",
 		 .params = {entityId, {"steps", Integer}}, .returns = {{"points", Table}}},
+		{.table = "physics", .name = "get_orbit", .function = guarded<luaPhysicsGetOrbit>,
+		 .description = "Orbit of the entity around the source whose sphere of influence holds it (its parent for an "
+						"`Orbit`): `{source, semi_major_axis, eccentricity, inclination, ascending_node, "
+						"periapsis_argument, mean_anomaly, true_anomaly, periapsis, apoapsis, period, "
+						"sphere_of_influence, distance, speed}`, angles in degrees, distances from the centre of the "
+						"source; nil without a source.",
+		 .params = {entityId}, .returns = {{"orbit", Table, true}}},
+		{.table = "physics", .name = "get_orbit_path", .function = guarded<luaPhysicsGetOrbitPath>,
+		 .description = "World positions `{x, y, z}` along the orbit of the entity from where it is: the whole ellipse, "
+						"or the arc until it leaves the sphere of influence of its source.",
+		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}},
+		{.table = "physics", .name = "get_atmosphere", .function = guarded<luaPhysicsGetAtmosphere>,
+		 .description = "Air at a world point, of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
+						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
+		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}},
+		{.table = "physics", .name = "set_drag_area", .function = guarded<luaPhysicsSetDragArea>,
+		 .description = "Drag coefficient times the area facing the flow, in m2: how hard an `Atmosphere` slows the "
+						"body (an open parachute raises it); 0 for none.",
+		 .params = {entityId, {"area", Number}}},
 		{.table = "physics", .name = "is_on_rails", .function = guarded<luaPhysicsIsOnRails>,
 		 .description = "Whether the last physics step ran on rails: a time warp beyond the scene's rails time scale.",
 		 .returns = {{"on_rails", Boolean}}},

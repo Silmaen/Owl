@@ -288,6 +288,22 @@ void renderPlanetLod(renderer::PlanetSettings& ioSettings) {
 				 "kept, with the coarsest chunks only; 0 never.");
 }
 
+void renderPlanetCollision(PlanetCollision& ioCollision) {
+	const PlanetCollision defaults;
+	resetCheckbox("Collision", ioCollision.enabled, defaults.enabled);
+	fieldTooltip("The ground collides with the dynamic bodies and stops the physics rays (layer 0).");
+	if (!ioCollision.enabled)
+		return;
+	resetFloat("Patch Size", ioCollision.patchSize, defaults.patchSize, 0.5f, PlanetCollision::minPatchSize,
+			   PlanetCollision::maxPatchSize, "%.1f m");
+	fieldTooltip("Side of a collider patch on the ground: the patches are built around each dynamic body near the "
+				 "ground.");
+	resetUint("Patch Resolution", ioCollision.patchResolution, defaults.patchResolution, 0.2f,
+			  PlanetCollision::minPatchResolution, PlanetCollision::maxPatchResolution);
+	fieldTooltip("Quads along a side of a collider patch: the patch size over this is the spacing of the ground "
+				 "samples.");
+}
+
 void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
 	resetColor("Sea", ioSettings.seaColor, defaults.seaColor);
@@ -702,6 +718,10 @@ void renderProps(Planet& ioComponent) {
 	}
 	if (ImGui::TreeNodeEx("Colours and Atmosphere", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetLook(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Collision", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetCollision(ioComponent.collision);
 		ImGui::TreePop();
 	}
 	if (const auto& terrain = ioComponent.m_runtime.terrain; terrain) {

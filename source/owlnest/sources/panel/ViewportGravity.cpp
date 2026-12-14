@@ -10,9 +10,11 @@
 #include "EditorLayer.h"
 #include "Viewport.h"
 
+#include <math/Orbit.h>
 #include <physics/PhysicCommand.h>
 #include <renderer/Renderer2D.h>
 #include <scene/component/GravitySource.h>
+#include <scene/component/Orbit.h>
 #include <scene/component/PhysicBody.h>
 #include <scene/component/SimulationLod.h>
 
@@ -44,6 +46,44 @@ void drawRing(const math::vec3& iCentre, const float iRadius, const math::vec4& 
 	}
 }
 
+// Segments of a drawn orbit.
+constexpr uint32_t g_OrbitSegments = 128;
+// Mean anomaly reached on each side of the periapsis by a drawn hyperbola.
+constexpr double g_OpenOrbitReach = 6.0;
+
+auto toFloat(const math::vec3d& iVector) -> math::vec3 {
+	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
+}
+
+// The orbit of an entity around its parent, and where the entity starts on it.
+void drawOrbit(const scene::Scene& iScene, const scene::Entity& iEntity, const math::vec4& iColor, const int iId) {
+	const auto& orbit = iEntity.getComponent<scene::component::Orbit>();
+	const scene::Entity parent = iScene.findEntityByUUID(orbit.parent);
+	if (!parent || !parent.hasComponent<scene::component::GravitySource>())
+		return;
+	const double mu = parent.getComponent<scene::component::GravitySource>().getGravitationalParameter();
+	if (mu <= 0.0)
+		return;
+	const math::vec3 centre = iScene.getWorldTransform(parent).translation();
+	auto elements = orbit.getElements();
+	const bool closed = elements.isClosed();
+	const double first = closed ? 0.0 : -g_OpenOrbitReach;
+	const double span = closed ? 2.0 * std::numbers::pi : 2.0 * g_OpenOrbitReach;
+	const auto pointAt = [&](const double iMean) -> math::vec3 {
+		elements.meanAnomaly = iMean;
+		return centre + toFloat(math::toOrbitState(elements, mu).position);
+	};
+	math::vec3 previous = pointAt(first);
+	for (uint32_t segment = 1; segment <= g_OrbitSegments; ++segment) {
+		const math::vec3 next =
+				pointAt(first + span * static_cast<double>(segment) / static_cast<double>(g_OrbitSegments));
+		appRenderer().get2D().drawLine({.point1 = previous, .point2 = next, .color = iColor, .entityId = iId});
+		previous = next;
+	}
+	const math::vec3 start = pointAt(orbit.getElements().meanAnomaly);
+	appRenderer().get2D().drawLine({.point1 = centre, .point2 = start, .color = iColor * 0.6f, .entityId = iId});
+}
+
 }// namespace
 
 void Viewport::renderGravityOverlay(const shared<scene::Scene>& iScene) const {
@@ -71,6 +111,8 @@ void Viewport::renderGravityOverlay(const shared<scene::Scene>& iScene) const {
 			drawRing(centre, source.radius, surfaceColor, id);
 		drawRing(centre, source.range, reachColor, id);
 	}
+	if (selected.hasComponent<scene::component::Orbit>())
+		drawOrbit(*iScene, selected, {0.4f, 0.75f, 1.f, 1.f}, id);
 	if (selected.hasComponent<scene::component::SimulationLod>()) {
 		const auto& lod = selected.getComponent<scene::component::SimulationLod>();
 		drawRing(centre, lod.radius, lodColor, id);

@@ -182,6 +182,21 @@ TEST_F(SceneSettingsCommandsTest, SetRandomSeedUndoesAndRejectsBadSeeds) {
 	EXPECT_EQ(scene->getRandomSeed(), 77u);
 }
 
+TEST_F(SceneSettingsCommandsTest, SetPhysicsSettingsPicksTheGravityModel) {
+	const CommandRegistry registry;
+	auto scene = mkShared<scene::Scene>();
+	SceneUndoManager undo;
+	ASSERT_TRUE(
+			registry.execute("scene.set_physics_settings", {{"gravity_model", std::string{"Patched"}}}, scene, undo));
+	EXPECT_EQ(scene->getPhysicsSettings().gravityModel, scene::PhysicsSettings::GravityModel::Patched);
+	const auto wrong =
+			registry.execute("scene.set_physics_settings", {{"gravity_model", std::string{"Orbits"}}}, scene, undo);
+	ASSERT_FALSE(wrong);
+	EXPECT_EQ(wrong.error().error, CommandError::InvalidArgument);
+	undo.undo(*scene);
+	EXPECT_EQ(scene->getPhysicsSettings().gravityModel, scene::PhysicsSettings::GravityModel::Sum);
+}
+
 TEST_F(SceneSettingsCommandsTest, SetPhysicsSettingsMergesTheFieldsAndUndoes) {
 	const CommandRegistry registry;
 	auto scene = mkShared<scene::Scene>();

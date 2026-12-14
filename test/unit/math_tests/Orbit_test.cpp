@@ -96,3 +96,125 @@ TEST(Orbit, SameInputsGiveTheSameBits) {
 	EXPECT_EQ(first.position.x(), second.position.x());
 	EXPECT_EQ(first.velocity.y(), second.velocity.y());
 }
+
+namespace {
+
+void expectSameState(const OrbitState& iA, const OrbitState& iB, const double iPositionTolerance,
+					 const double iVelocityTolerance) {
+	EXPECT_NEAR(iA.position.x(), iB.position.x(), iPositionTolerance);
+	EXPECT_NEAR(iA.position.y(), iB.position.y(), iPositionTolerance);
+	EXPECT_NEAR(iA.position.z(), iB.position.z(), iPositionTolerance);
+	EXPECT_NEAR(iA.velocity.x(), iB.velocity.x(), iVelocityTolerance);
+	EXPECT_NEAR(iA.velocity.y(), iB.velocity.y(), iVelocityTolerance);
+	EXPECT_NEAR(iA.velocity.z(), iB.velocity.z(), iVelocityTolerance);
+}
+
+}// namespace
+
+TEST(OrbitElements, CircularEquatorialOrbitOfTheYUpWorld) {
+	// On XZ, turning counter-clockwise seen from +Y: from +X toward -Z.
+	const double radius = 100.0;
+	const OrbitState state{.position = {radius, 0.0, 0.0}, .velocity = {0.0, 0.0, -std::sqrt(g_Mu / radius)}};
+	const auto elements = toOrbitElements(state, g_Mu);
+	EXPECT_NEAR(elements.semiMajorAxis, radius, 1e-9);
+	EXPECT_NEAR(elements.eccentricity, 0.0, 1e-9);
+	EXPECT_NEAR(elements.inclination, 0.0, 1e-12);
+	EXPECT_NEAR(elements.meanAnomaly, 0.0, 1e-12);
+	EXPECT_TRUE(elements.isClosed());
+	EXPECT_NEAR(elements.getPeriapsis(), radius, 1e-9);
+	EXPECT_NEAR(elements.getApoapsis(), radius, 1e-9);
+	EXPECT_NEAR(elements.getPeriod(g_Mu), period(radius), 1e-9);
+	expectSameState(toOrbitState(elements, g_Mu), state, 1e-9, 1e-12);
+}
+
+TEST(OrbitElements, RetrogradeOrbitHasInclinationAbovePiOverTwo) {
+	const double radius = 100.0;
+	const OrbitState state{.position = {radius, 0.0, 0.0}, .velocity = {0.0, 0.0, std::sqrt(g_Mu / radius)}};
+	const auto elements = toOrbitElements(state, g_Mu);
+	EXPECT_NEAR(elements.inclination, std::numbers::pi, 1e-9);
+	expectSameState(toOrbitState(elements, g_Mu), state, 1e-9, 1e-12);
+}
+
+TEST(OrbitElements, InclinedEllipseRoundTrips) {
+	const OrbitState state{.position = {80.0, 10.0, 5.0}, .velocity = {-1.5, 7.0, 0.5}};
+	const auto elements = toOrbitElements(state, g_Mu);
+	EXPECT_TRUE(elements.isClosed());
+	EXPECT_GT(elements.eccentricity, 0.0);
+	EXPECT_GT(elements.inclination, 0.0);
+	EXPECT_LT(elements.getPeriapsis(), elements.getApoapsis());
+	expectSameState(toOrbitState(elements, g_Mu), state, 1e-8, 1e-10);
+}
+
+TEST(OrbitElements, ElementsRoundTrip) {
+	const OrbitElements elements{.semiMajorAxis = 250.0,
+								 .eccentricity = 0.3,
+								 .inclination = 0.7,
+								 .ascendingNode = 1.1,
+								 .periapsisArgument = 2.3,
+								 .meanAnomaly = 4.0};
+	const auto back = toOrbitElements(toOrbitState(elements, g_Mu), g_Mu);
+	EXPECT_NEAR(back.semiMajorAxis, elements.semiMajorAxis, 1e-8);
+	EXPECT_NEAR(back.eccentricity, elements.eccentricity, 1e-12);
+	EXPECT_NEAR(back.inclination, elements.inclination, 1e-12);
+	EXPECT_NEAR(back.ascendingNode, elements.ascendingNode, 1e-12);
+	EXPECT_NEAR(back.periapsisArgument, elements.periapsisArgument, 1e-10);
+	EXPECT_NEAR(back.meanAnomaly, elements.meanAnomaly, 1e-10);
+}
+
+TEST(OrbitElements, HyperbolaRoundTrips) {
+	const OrbitState state{.position = {50.0, 0.0, 3.0}, .velocity = {2.0, 1.0, -20.0}};
+	const auto elements = toOrbitElements(state, g_Mu);
+	EXPECT_FALSE(elements.isClosed());
+	EXPECT_LT(elements.semiMajorAxis, 0.0);
+	EXPECT_TRUE(std::isinf(elements.getApoapsis()));
+	EXPECT_TRUE(std::isinf(elements.getPeriod(g_Mu)));
+	EXPECT_GT(elements.getPeriapsis(), 0.0);
+	expectSameState(toOrbitState(elements, g_Mu), state, 1e-8, 1e-10);
+}
+
+TEST(OrbitElements, AdvanceMatchesThePropagation) {
+	const OrbitState state{.position = {80.0, 10.0, 5.0}, .velocity = {-1.5, 7.0, 0.5}};
+	const auto elements = toOrbitElements(state, g_Mu);
+	for (const double seconds: {0.5, 17.0, 1234.5, -40.0}) {
+		const auto advanced = toOrbitState(advanceOrbit(elements, g_Mu, seconds), g_Mu);
+		expectSameState(advanced, propagateKepler(state, g_Mu, seconds), 1e-6, 1e-8);
+	}
+	const auto hyperbola = OrbitState{.position = {50.0, 0.0, 3.0}, .velocity = {2.0, 1.0, -20.0}};
+	const auto open = toOrbitElements(hyperbola, g_Mu);
+	expectSameState(toOrbitState(advanceOrbit(open, g_Mu, 12.0), g_Mu), propagateKepler(hyperbola, g_Mu, 12.0), 1e-6,
+					1e-8);
+}
+
+TEST(OrbitElements, TrueAnomalyIsZeroAtPeriapsisAndPiAtApoapsis) {
+	OrbitElements elements{.semiMajorAxis = 200.0, .eccentricity = 0.5};
+	EXPECT_NEAR(elements.getTrueAnomaly(), 0.0, 1e-12);
+	elements.meanAnomaly = std::numbers::pi;
+	EXPECT_NEAR(std::abs(elements.getTrueAnomaly()), std::numbers::pi, 1e-9);
+	EXPECT_NEAR(toOrbitState(elements, g_Mu).position.norm(), elements.getApoapsis(), 1e-8);
+}
+
+TEST(OrbitElements, TwoDimensionalFrame) {
+	const OrbitFrame plane{.reference = {1.0, 0.0, 0.0}, .pole = {0.0, 0.0, 1.0}};
+	const OrbitState state = circular(100.0);
+	const auto elements = toOrbitElements(state, g_Mu, plane);
+	EXPECT_NEAR(elements.inclination, 0.0, 1e-12);
+	expectSameState(toOrbitState(elements, g_Mu, plane), state, 1e-9, 1e-12);
+}
+
+TEST(OrbitElements, DegenerateInputs) {
+	const auto none = toOrbitElements({}, g_Mu);
+	EXPECT_EQ(none.eccentricity, 0.0);
+	const auto radial = toOrbitElements({.position = {10.0, 0.0, 0.0}, .velocity = {1.0, 0.0, 0.0}}, g_Mu);
+	EXPECT_TRUE(std::isfinite(radial.eccentricity));
+	const auto state = toOrbitState({}, 0.0);
+	EXPECT_EQ(state.position.norm(), 0.0);
+	EXPECT_EQ(OrbitElements{}.getMeanMotion(0.0), 0.0);
+}
+
+TEST(OrbitElements, SphereOfInfluence) {
+	// Earth and Moon: about 66 000 km.
+	const double soi = sphereOfInfluence(384'400'000.0, 4.9048695e12, 3.986004418e14);
+	EXPECT_NEAR(soi / 1000.0, 66'100.0, 200.0);
+	EXPECT_TRUE(std::isinf(sphereOfInfluence(1.0, 1.0, 0.0)));
+	EXPECT_EQ(sphereOfInfluence(1.0, 0.0, 1.0), 0.0);
+}

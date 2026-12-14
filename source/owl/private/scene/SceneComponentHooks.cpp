@@ -92,6 +92,10 @@ OWL_API void Scene::onComponentAdded<component::Trail>([[maybe_unused]] const En
 													   [[maybe_unused]] component::Trail& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::Polyline>([[maybe_unused]] const Entity& iEntity,
+														  [[maybe_unused]] component::Polyline& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Planet>([[maybe_unused]] const Entity& iEntity,
 														[[maybe_unused]] component::Planet& ioComponent) {}
 
@@ -169,6 +173,17 @@ template<>
 OWL_API void Scene::onComponentAdded<component::GravitySource>([[maybe_unused]] const Entity& iEntity,
 															   [[maybe_unused]] component::GravitySource& ioComponent) {
 }
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Orbit>([[maybe_unused]] const Entity& iEntity,
+													   component::Orbit& ioComponent) {
+	ioComponent.m_placed = false;
+	ioComponent.m_velocity = {0.0, 0.0, 0.0};
+}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Atmosphere>([[maybe_unused]] const Entity& iEntity,
+															[[maybe_unused]] component::Atmosphere& ioComponent) {}
 
 template<>
 OWL_API void Scene::onComponentAdded<component::SimulationLod>([[maybe_unused]] const Entity& iEntity,
@@ -389,6 +404,10 @@ Scene::onComponentAdded<component::ShipController>([[maybe_unused]] const Entity
 template<>
 OWL_API void Scene::onComponentAdded<component::Replicated>([[maybe_unused]] const Entity& iEntity,
 															[[maybe_unused]] component::Replicated& ioComponent) {}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Persistent>([[maybe_unused]] const Entity& iEntity,
+															[[maybe_unused]] component::Persistent& ioComponent) {}
 
 template<>
 OWL_API void Scene::onComponentAdded<component::VoxelPlayer>([[maybe_unused]] const Entity& iEntity,

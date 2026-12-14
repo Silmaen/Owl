@@ -1,0 +1,17 @@
+# The firefly of the cellar is persistent: P writes it as a prefab of the game and spawns a copy of it, then the ladder
+# climbs to the tavern and both fireflies come along.
+scene: ../../../engine_demo/scenes/tavern_cellar.owl
+project: ../../../engine_demo
+steps:
+  - frames: 30
+  - expect: {entity: CellarFirefly, exists: true}
+  - input: {key: P, frames: 1}
+  - frames: 5
+  - expect: {gamestate: firefly_copies, equals: 1}
+  - {command: entity.set_transform, args: {entity: CellarPlayer, translation: [2.9, 1.6, 2.2], rotation: [0, 3.1416, 0]}}
+  - frames: 30
+  - input: {key: E, frames: 3}
+  - frames: 150
+  - expect: {entity: TavernCamera, exists: true}
+  - expect: {entity: CellarFirefly, exists: true}
+  - expect: {gamestate: firefly_copies, equals: 1}

@@ -665,6 +665,42 @@ resolved lazily like a tilemap, from the open pack first, then the asset directo
 
 YAML key: `BackgroundTexture`. Only the first entity with this component is rendered.
 
+#### Polyline {#polyline-component}
+
+A line through points drawn in the world: a path, a route, a range ring, a measured distance.
+
+| Field         | Type            | Default        | Description                                                                 |
+|---------------|-----------------|----------------|-----------------------------------------------------------------------------|
+| `enabled`     | `bool`          | `true`         | Whether the line is drawn                                                   |
+| `points`      | `vector<vec3d>` | `[]`           | The points, double precision, at most 65 536                                |
+| `space`       | `Space`         | `World`        | `World`: world positions, the transform ignored; `Local`: follow the entity |
+| `closed`      | `bool`          | `false`        | The last point joins the first one                                          |
+| `color`       | `vec4`          | `{1, 1, 1, 1}` | Colour, sRGB as authored; its alpha blends the line                         |
+| `width`       | `float`         | `0.1`          | World units, or pixels with `screenWidth`                                   |
+| `screenWidth` | `bool`          | `false`        | Keep the width on screen whatever the distance                              |
+| `emissive`    | `float`         | `0`            | Luminance added to the colour, in nits (the bloom makes it glow)            |
+
+YAML key: `Polyline`. A `RendererMesh` layer draws it as a ribbon facing the camera, its points made relative to the
+camera in double precision, so a line of world points a hundred million kilometres from the world's zero keeps its
+shape with the floating origin ([Renderer](renderer.md#renderer-meshes)); a 2D layer draws it one pixel wide. Scripts
+rewrite the points with the `polyline` table ([Lua reference](lua-api-data.md)): `polyline.set_points` from a flat
+list of coordinates, `polyline.set_point` one at a time; neither allocates once the line has its length. In Owl Nest
+the inspector lists the points (select several with Ctrl+click), moves or deletes the selected ones, clears the list
+and makes a ring of a radius and a point count.
+
+```yaml
+Polyline:
+  space: World
+  closed: true
+  color: [0.35, 0.85, 1, 0.8]
+  width: 2
+  screenWidth: true
+  points:
+    - [149600000350, -60, -420]
+    - [149600000220, -60, -290]
+    - [149600000090, -60, -420]
+```
+
 ### Camera Component
 
 | Field              | Type                  | Default | Description                                                                |
@@ -861,6 +897,20 @@ file, a link a script names) binds to the first entity with that name and takes 
 saving any scene bind those links. The inspector picks the target entity, by UUID. `duplicateSubtree()` and prefab instantiation point the links between members of the copy at the
 copies; links to entities outside it are kept. A link whose target does not exist is ignored, with one warning,
 until the target appears.
+
+#### Persistent {#persistent-component}
+
+| Field     | Type   | Default | Description                                    |
+|-----------|--------|---------|------------------------------------------------|
+| `enabled` | `bool` | `true`  | Whether the entity is carried to the next level |
+
+YAML key: `Persistent`. When the game goes to another level (a teleport trigger, `scene.load_scene`), each enabled
+persistent entity without a persistent ancestor is copied into the new level with its children, their UUIDs and their
+components (`LevelTransition::carryPersistentEntities`): a carried player, a companion, an inventory. It becomes a
+root of the new level at its world placement (the shift between the world origins of both levels included); an entity
+of the new level with the same UUID is replaced by it, so a level that authors the entity does not get it twice.
+Saves keep it like any entity of the level. Its runtime state starts again: velocities, script locals (its scripts get
+`on_create` in the new level). Scripts mark an entity with `entity.set_persistent` ([Lua reference](lua-api-entities.md)).
 
 #### NativeScript
 
@@ -1210,6 +1260,41 @@ the world gravity and scaled by each body's `gravityScale`; the fields and the t
 | `radius`    | `float` | `10`         | Distance where the pull is `strength` (the surface of a planet); at least 0.001         |
 | `range`     | `float` | `0`          | Distance beyond which nothing is pulled; 0 reaches the whole scene                      |
 | `direction` | `vec3`  | `[0, -1, 0]` | Direction of a `Uniform` pull, world space                                              |
+
+#### Orbit {#orbit-component}
+
+YAML key: `Orbit`, system `owl.orbits` (`PrePhysics` phase, on the fixed tick, before the physics). The entity moves
+along a Keplerian orbit around `parent`, whose `GravitySource` gives the pull: each tick advances `meanAnomaly` by the
+duration of the tick (warped durations included) and places the entity at the world position of the parent plus its
+position on the orbit, in double (`WorldPosition`, added when missing). A parent with an `Orbit` moves first, so a moon
+follows its planet around its star; the bodies on rails around a moving source are carried with it
+([Physics](physics.md#orbits)). The angles are measured in the Y-up frame: the equatorial plane is XZ, an inclination of
+0 turns counter-clockwise seen from +Y. The entity is a root and carries no dynamic body. Owl Nest draws the orbit of
+the selected entity in the viewport.
+
+| Field               | Type     | Default | Description                                                                 |
+|---------------------|----------|---------|-----------------------------------------------------------------------------|
+| `enabled`           | `bool`   | `true`  | Off leaves the entity where it is                                           |
+| `parent`            | entity   | none    | Entity orbited, with a `GravitySource`                                      |
+| `semiMajorAxis`     | `double` | `1000`  | Half the long axis, in world units; negative on a hyperbola                 |
+| `eccentricity`      | `double` | `0`     | 0 for a circle, below 1 for an ellipse, above 1 for a hyperbola             |
+| `inclination`       | `double` | `0`     | Tilt over the XZ plane, in degrees; above 90 the orbit is retrograde        |
+| `ascendingNode`     | `double` | `0`     | Where the orbit rises through the XZ plane, from +X, in degrees             |
+| `periapsisArgument` | `double` | `0`     | Where the closest point lies, from the ascending node, in degrees           |
+| `meanAnomaly`       | `double` | `0`     | Where the entity is on its orbit, in degrees: 0 at the closest point        |
+
+#### Atmosphere {#atmosphere-component}
+
+YAML key: `Atmosphere`. The air around a gravity source: its density falls exponentially from the `radius` of the
+`GravitySource` of the same entity, and it slows the dynamic bodies that have a drag area (`PhysicBody` `dragArea`,
+[Physics](physics.md#atmosphere-drag)). It is not drawn: the `Planet` atmosphere is its picture.
+
+| Field            | Type    | Default | Description                                                          |
+|------------------|---------|---------|----------------------------------------------------------------------|
+| `enabled`        | `bool`  | `true`  | Off lets the bodies fly through without drag                         |
+| `surfaceDensity` | `float` | `1.225` | Density at the surface, in kg/m³                                     |
+| `scaleHeight`    | `float` | `5000`  | Altitude over which the density falls by a factor e, in metres       |
+| `height`         | `float` | `70000` | Altitude of the top of the air, in metres; above it the density is 0 |
 
 #### SimulationLod {#simulation-lod-component}
 
@@ -1646,6 +1731,17 @@ instance hierarchy survive.
 the instance only are kept. `revertComponent()` reverts a single component and clears its override.
 `recordOverrides()` compares an entity with its state before an edit and marks the changed components;
 `findInstanceRoot()` finds the instance an entity belongs to.
+
+#### Prefabs written by the game {#user-prefabs}
+
+A running game writes an entity subtree as a prefab of its own with `SaveManager::writePrefab` (Lua
+`save.write_prefab(entity, name)`): a built contraption, a decorated room, a creature the player designed. The file goes
+to `games/<game>/prefabs/<name>.owlprefab` of the [user directory](architecture.md#architecture-user-directory), next to
+the saves, through `PrefabSerializer::serializeDetached`: its root has no parent and the world placement of the entity,
+the prefab links of the subtree are left out, and the entity references between its members follow the copies when
+it is spawned. The name is 1 to 64 letters, digits, `_` or `-`, so a file never leaves that folder. The prefab is
+named `user://prefabs/<name>.owlprefab`, the path `scene.spawn_prefab` takes; `SaveManager::listPrefabs` and
+`deletePrefab` (`save.list_prefabs`, `save.delete_prefab`) list and remove them. The export packs none of them.
 
 ## Transform Hierarchy
 

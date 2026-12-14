@@ -14,8 +14,12 @@
 #include "physics/PhysicCommand.h"
 #include "scene/Entity.h"
 #include "scene/SaveManager.h"
+#include "scene/SceneSerializer.h"
+#include "scene/component/Hierarchy.h"
+#include "scene/component/Persistent.h"
 #include "scene/component/Tag.h"
 #include "scene/component/Transform.h"
+#include "scene/component/WorldPosition.h"
 
 #include <array>
 #include <cmath>
@@ -25,6 +29,7 @@
 #include <fstream>
 #include <ios>
 #include <optional>
+#include <queue>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,7 +47,85 @@ auto readFile(const std::filesystem::path& iPath, std::vector<uint8_t>& oBytes) 
 	file.read(reinterpret_cast<char*>(oBytes.data()), static_cast<std::streamsize>(size));
 	return static_cast<bool>(file);
 }
+// Whether an ancestor of an entity is carried too (its subtree carries the entity).
+auto hasPersistentAncestor(const Scene& iScene, const Entity& iEntity) -> bool {
+	auto parentId = iEntity.getComponent<component::Hierarchy>().parentId;
+	// A corrupted hierarchy that loops stops at the number of entities.
+	for (size_t depth = 0; parentId != core::UUID{0} && depth < iScene.getEntityCount(); ++depth) {
+		const Entity parent = iScene.findEntityByUUID(parentId);
+		if (!parent)
+			return false;
+		if (parent.hasComponent<component::Persistent>() && parent.getComponent<component::Persistent>().enabled)
+			return true;
+		parentId = parent.getComponent<component::Hierarchy>().parentId;
+	}
+	return false;
+}
+
+// The subtree of an entity, parents before children.
+auto subtreeOf(const Scene& iScene, const Entity& iRoot) -> std::vector<Entity> {
+	std::vector<Entity> result;
+	std::queue<Entity> queue;
+	queue.push(iRoot);
+	while (!queue.empty()) {
+		const auto current = queue.front();
+		queue.pop();
+		result.push_back(current);
+		for (const auto& child: iScene.getChildren(current)) queue.push(child);
+	}
+	return result;
+}
+
 }// namespace
+
+auto LevelTransition::carryPersistentEntities(const Scene& iFrom, const shared<Scene>& ioTo) -> size_t {
+	std::vector<Entity> roots;
+	if (iFrom.view<component::Persistent>().empty())
+		return 0;
+	for (const auto& entity: iFrom.getAllEntities()) {
+		if (entity.hasComponent<component::Persistent>() && entity.getComponent<component::Persistent>().enabled &&
+			!hasPersistentAncestor(iFrom, entity))
+			roots.push_back(entity);
+	}
+	size_t copied = 0;
+	const math::vec3d originShift = iFrom.getWorldOrigin() - ioTo->getWorldOrigin();
+	for (const auto& root: roots) {
+		const auto subtree = subtreeOf(iFrom, root);
+		for (const auto& entity: subtree) {
+			if (auto existing = ioTo->findEntityByUUID(entity.getUUID()); existing)
+				ioTo->destroyEntityWithChildren(existing);
+		}
+		for (const auto& entity: subtree) {
+			if (!SceneSerializer::deserializeEntityFromString(ioTo, SceneSerializer::serializeEntityToString(entity))) {
+				OWL_CORE_WARN("LevelTransition: Persistent entity '{}' could not be copied to the next level.",
+							  entity.getName())
+				continue;
+			}
+			++copied;
+		}
+		// The root leaves its parent: it keeps its place in the world, the origin of the next level taken into account.
+		auto copy = ioTo->findEntityByUUID(root.getUUID());
+		if (!copy)
+			continue;
+		auto& hierarchy = copy.getComponent<component::Hierarchy>();
+		if (hierarchy.parentId != core::UUID{0}) {
+			if (const Entity parent = ioTo->findEntityByUUID(hierarchy.parentId); parent) {
+				auto& siblings = parent.getComponent<component::Hierarchy>().childrenIds;
+				std::erase(siblings, copy.getUUID());
+			}
+			hierarchy.parentId = core::UUID{0};
+		}
+		auto& transform = copy.getComponent<component::Transform>().transform;
+		transform = iFrom.getWorldTransform(root);
+		if (!copy.hasComponent<component::WorldPosition>())
+			transform.translation() +=
+					math::vec3{static_cast<float>(originShift.x()), static_cast<float>(originShift.y()),
+							   static_cast<float>(originShift.z())};
+	}
+	if (copied > 0)
+		OWL_CORE_INFO("LevelTransition: {} persistent entities carried to the next level.", copied)
+	return copied;
+}
 
 auto LevelTransition::resolveLevelName(const std::string& iLevelName) -> std::string {
 	if (std::filesystem::path(iLevelName).extension() == ".owl")
@@ -96,6 +179,7 @@ auto LevelTransition::loadLevel(const ParsedScene& iParsed, const Scene& iCurren
 		return nullptr;
 	}
 	level->getGameState() = iCurrent.getGameState();
+	std::ignore = carryPersistentEntities(iCurrent, level);
 	return level;
 }
 

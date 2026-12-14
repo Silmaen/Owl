@@ -418,6 +418,8 @@ auto componentIconName(const char* iCompName) -> const char* {
 			{"Mesh Renderer", "gltf_icon"},
 			{"Ship Controller", "comp_fly_camera"},
 			{"Replicated", "comp_link"},
+			{"Persistent", "comp_link"},
+			{"Polyline", "comp_link"},
 	};
 	if (const auto it = map.find(iCompName); it != map.end())
 		return it->second;

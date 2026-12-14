@@ -639,6 +639,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw the terrain collider patches of the selected planet: the live ones in Play, those the dynamic bodies of the
+	 *  scene would ask for in Edit.
+	 * @param[in] iScene The scene being edited or played.
+	 */
+	void renderPlanetCollisionOverlay(const shared<scene::Scene>& iScene) const;
+
+	/**
+	 * @brief
 	 *  Point of the plane of the selected `WalkArea` under the cursor, in the space of the entity.
 	 * @return The point, or nothing when the cursor misses the plane.
 	 */

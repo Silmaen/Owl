@@ -175,24 +175,24 @@
     {
       "name": "frame/editor_update/flat1000",
       "items": 1000,
-      "batch": 152,
+      "batch": 123,
       "samples": 15,
-      "median_ns": 78125.4,
-      "p25_ns": 78073.2,
-      "p75_ns": 78171.1,
-      "min_ns": 78025.2,
-      "max_ns": 78402.9
+      "median_ns": 96665.7,
+      "p25_ns": 96419.8,
+      "p75_ns": 96945.3,
+      "min_ns": 96201.2,
+      "max_ns": 97119.4
     },
     {
       "name": "frame/editor_update/flat10000",
       "items": 10000,
-      "batch": 16,
+      "batch": 13,
       "samples": 15,
-      "median_ns": 676599.9,
-      "p25_ns": 674834.2,
-      "p75_ns": 678204.1,
-      "min_ns": 673924.1,
-      "max_ns": 682052.1
+      "median_ns": 830230.2,
+      "p25_ns": 828825.2,
+      "p75_ns": 831731.8,
+      "min_ns": 825448.5,
+      "max_ns": 834254.2
     },
     {
       "name": "frame/editor_update/flat50000",
@@ -329,24 +329,24 @@
     {
       "name": "frame/runtime_update/render_flat1000",
       "items": 1000,
-      "batch": 127,
+      "batch": 99,
       "samples": 15,
-      "median_ns": 93718.9,
-      "p25_ns": 93704.9,
-      "p75_ns": 93737.9,
-      "min_ns": 93684.2,
-      "max_ns": 93773.3
+      "median_ns": 114300.0,
+      "p25_ns": 114240.7,
+      "p75_ns": 114359.2,
+      "min_ns": 114197.7,
+      "max_ns": 114481.3
     },
     {
       "name": "frame/runtime_update/render_flat10000",
       "items": 10000,
-      "batch": 15,
+      "batch": 12,
       "samples": 15,
-      "median_ns": 703235.4,
-      "p25_ns": 702471.8,
-      "p75_ns": 704648.5,
-      "min_ns": 698802.7,
-      "max_ns": 706126.9
+      "median_ns": 860612.3,
+      "p25_ns": 858979.8,
+      "p75_ns": 861607.6,
+      "min_ns": 856241.4,
+      "max_ns": 862690.2
     },
     {
       "name": "hud/frame/1000_row_list",
@@ -2784,22 +2784,22 @@
       "items": 10,
       "batch": 1,
       "samples": 15,
-      "median_ns": 4230931.5,
-      "p25_ns": 4205568.0,
-      "p75_ns": 4241203.6,
-      "min_ns": 4198680.5,
-      "max_ns": 4280198.9
+      "median_ns": 4891600.0,
+      "p25_ns": 4857656.0,
+      "p75_ns": 4948522.0,
+      "min_ns": 4806950.0,
+      "max_ns": 5023325.0
     },
     {
       "name": "physics/time_warp/rails_frame/100_bodies",
       "items": 10,
       "batch": 1,
       "samples": 15,
-      "median_ns": 6576280.1,
-      "p25_ns": 6554533.4,
-      "p75_ns": 6602366.0,
-      "min_ns": 6500185.9,
-      "max_ns": 6638806.4
+      "median_ns": 8113182.0,
+      "p25_ns": 8054513.5,
+      "p75_ns": 8202651.0,
+      "min_ns": 7887100.0,
+      "max_ns": 8400586.0
     },
     {
       "name": "replay/live/100_bodies",
@@ -2943,6 +2943,39 @@
       "p75_ns": 10857.0,
       "min_ns": 10795.9,
       "max_ns": 10874.5
+    },
+    {
+      "name": "planet/collision/select_patches",
+      "items": 1,
+      "batch": 1443,
+      "samples": 15,
+      "median_ns": 8245.8,
+      "p25_ns": 8245.3,
+      "p75_ns": 8249.7,
+      "min_ns": 8244.4,
+      "max_ns": 8313.5
+    },
+    {
+      "name": "planet/collision/build_patch/16",
+      "items": 1,
+      "batch": 150,
+      "samples": 15,
+      "median_ns": 79825.1,
+      "p25_ns": 79808.3,
+      "p75_ns": 79837.6,
+      "min_ns": 79798.5,
+      "max_ns": 80609.2
+    },
+    {
+      "name": "planet/collision/raycast/100m",
+      "items": 1,
+      "batch": 509,
+      "samples": 15,
+      "median_ns": 23506.5,
+      "p25_ns": 23499.2,
+      "p75_ns": 23509.3,
+      "min_ns": 23487.0,
+      "max_ns": 23520.8
     }
   ],
   "metrics": [

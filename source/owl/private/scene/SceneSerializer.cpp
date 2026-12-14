@@ -33,6 +33,8 @@
 #include "sound/Bus.h"
 #include "sound/Mixer.h"
 
+#include <magic_enum/magic_enum.hpp>
+
 #include <cstdint>
 #include <exception>
 #include <format>
@@ -223,6 +225,9 @@ void serializePhysicsSettings(core::YamlEmitter& ioEmitter, const PhysicsSetting
 	ioEmitter << core::yaml::Key << "railsTimeScale" << core::yaml::Value << iSettings.railsTimeScale;
 	ioEmitter << core::yaml::Key << "velocitySteps" << core::yaml::Value << iSettings.velocitySteps;
 	ioEmitter << core::yaml::Key << "positionSteps" << core::yaml::Value << iSettings.positionSteps;
+	if (iSettings.gravityModel != PhysicsSettings::GravityModel::Sum)
+		ioEmitter << core::yaml::Key << "gravityModel" << core::yaml::Value
+				  << std::string(magic_enum::enum_name(iSettings.gravityModel));
 	ioEmitter << core::yaml::EndMap;
 }
 
@@ -240,6 +245,10 @@ auto deserializePhysicsSettings(const core::YamlNode& iNode) -> PhysicsSettings 
 	settings.railsTimeScale = iNode["railsTimeScale"].as<float>(settings.railsTimeScale);
 	settings.velocitySteps = iNode["velocitySteps"].as<uint32_t>(settings.velocitySteps);
 	settings.positionSteps = iNode["positionSteps"].as<uint32_t>(settings.positionSteps);
+	if (const auto model = magic_enum::enum_cast<PhysicsSettings::GravityModel>(
+				iNode["gravityModel"].as<std::string>(std::string{}));
+		model)
+		settings.gravityModel = *model;
 	return settings.clamped();
 }
 
