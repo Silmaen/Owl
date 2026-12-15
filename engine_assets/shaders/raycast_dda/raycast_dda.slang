@@ -81,7 +81,12 @@ RWStructuredBuffer<StripeInstance> stripeInstances;
 // The indexed indirect draw of the stripes; the CPU resets the instance count before the dispatch.
 struct StripeDraw {
 	uint indexCount;
+#if defined(BACKEND_WEBGPU)
+	// WGSL increments only an atomic type, of the same size.
+	Atomic<uint> instanceCount;
+#else
 	uint instanceCount;
+#endif
 	uint firstIndex;
 	int vertexOffset;
 	uint firstInstance;
@@ -172,8 +177,12 @@ void computeMain(uint3 dispatchID : SV_DispatchThreadID) {
 	hitCount[col] = localHitCount;
 	if (localHitCount == 0u)
 		return;
+#if defined(BACKEND_WEBGPU)
+	const uint first = stripeDraw[0].instanceCount.add(localHitCount);
+#else
 	uint first = 0u;
 	InterlockedAdd(stripeDraw[0].instanceCount, localHitCount, first);
+#endif
 	for (uint k = 0u; k < localHitCount; ++k)
 		stripeInstances[first + k].packed = col * kMaxHits + k;
 }

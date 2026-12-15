@@ -140,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin panel with a section or a property grid no longer trips ImGui's ID stack check (*Mismatching PushID/PopID*).
 - glTF accessors check their 64-bit offsets before indexing, so the Web build (32-bit `size_t`) compiles and rejects a buffer overflow.
 - A YAML alias without anchor (`*`) raises a `YamlError` instead of aborting: the reference resolver reports through the rapidyaml global callbacks.
+- The GPU raycast compiles for WebGPU again (atomic instance count in WGSL), and a test compiles every engine shader for every target.
 
 ### Security
 

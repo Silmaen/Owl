@@ -24,6 +24,7 @@ OWL_DIAG_POP
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -217,6 +218,30 @@ TEST(SlangCompute, shippedShadersGiveEachStorageBufferItsOwnBlockType) {
 						<< name << ": " << buffer.name << " shares its block type with another storage buffer";
 				blockTypes.push_back(blockType);
 			}
+		}
+		++checked;
+	}
+	EXPECT_GE(checked, 10u);
+	owl::core::Log::invalidate();
+}
+
+TEST(SlangCompute, shippedShadersCompileForEveryTarget) {
+	OWL_REQUIRE_SHADER_COMPILER;
+	// An exported game bakes every engine shader for its target: WGSL refuses what SPIR-V accepts (non-atomic atomics).
+	owl::core::Log::init(owl::core::Log::Level::Off);
+	uint32_t checked = 0;
+	for (const auto& entry: std::filesystem::recursive_directory_iterator(findRoot() / "engine_assets" / "shaders")) {
+		if (entry.path().extension() != ".slang")
+			continue;
+		const auto name = entry.path().stem().string();
+		const auto source = owl::renderer::utils::readShaderSource(entry.path());
+		for (const auto target:
+			 {owl::renderer::utils::ShaderTarget::Vulkan, owl::renderer::utils::ShaderTarget::OpenGl,
+			  owl::renderer::utils::ShaderTarget::VulkanAndroid, owl::renderer::utils::ShaderTarget::WebGpu}) {
+			const auto folder = owl::renderer::utils::getShaderTargetFolder(target);
+			EXPECT_TRUE(owl::renderer::utils::compileShader(source, std::format("{}_{}_targets", name, folder), target)
+								.success)
+					<< name << " for " << folder;
 		}
 		++checked;
 	}
