@@ -246,8 +246,9 @@ auto luaSceneGetPlanetAltitude(lua_State* iState) -> int {
 		lua_pushnumber(iState, 0.0);
 		return 1;
 	}
+	// The relief turns with the planet: the direction is read in its frame.
 	const math::vec3d offset =
-			activeScene->getEntityWorldPosition(entity) - activeScene->getEntityWorldPosition(planet);
+			scene::component::getPlanetFrame(*activeScene, planet).toLocal(activeScene->getEntityWorldPosition(entity));
 	const double distance = offset.norm();
 	const auto& surface = planet.getComponent<scene::component::Planet>().getSurface();
 	const double ground =
@@ -268,6 +269,18 @@ auto luaSceneGetPlanetGround(lua_State* iState) -> int {
 							  ground->normal.y(), ground->normal.z(), ground->height})
 		lua_pushnumber(iState, static_cast<lua_Number>(value));
 	return 7;
+}
+
+auto luaSceneGetCarriedVelocity(lua_State* iState) -> int {
+	const auto entity = entityAt(iState, 1).value_or(scene::Entity{});
+	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
+	const auto* boundScene = getBoundScene(iState);
+	const math::vec3d velocity = boundScene != nullptr
+										 ? scene::component::getCarriedVelocity(*boundScene, entity, position)
+										 : math::vec3d{0.0, 0.0, 0.0};
+	for (const double value: {velocity.x(), velocity.y(), velocity.z()})
+		lua_pushnumber(iState, static_cast<lua_Number>(value));
+	return 3;
 }
 
 auto luaSceneGetViewportSize(lua_State* iState) -> int {
@@ -646,6 +659,11 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"nx", Number}, {"ny", Number}, {"nz", Number},
 					 {"height", Number}}},
+		{.table = "scene", .name = "get_carried_velocity", .function = guarded<luaSceneGetCarriedVelocity>,
+		 .description = "Velocity of a world point carried by an entity: its `Orbit` velocity plus the turn of its "
+						"`Spin`; the ground of a turning planet moves at it. Zeros for an entity that does not move.",
+		 .params = {{"entity_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
+		 .returns = {{"vx", Number}, {"vy", Number}, {"vz", Number}}},
 		{.table = "scene", .name = "get_viewport_size", .function = guarded<luaSceneGetViewportSize>,
 		 .description = "Size of the viewport the scene is drawn into, in pixels (the window, or the game panel of "
 						"Owl Nest); zeros before the first frame.",

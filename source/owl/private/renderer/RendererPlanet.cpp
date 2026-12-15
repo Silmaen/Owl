@@ -87,12 +87,13 @@ struct FrameData {
 };
 
 
-static auto modelOf(const math::vec3d& iTranslation, const double iScale) -> math::mat4 {
+// The columns of the model are the planet axes at the drawn scale.
+static auto modelOf(const math::vec3d& iTranslation, const double iScale, const PlanetDrawParams& iParams)
+		-> math::mat4 {
 	math::mat4 model = math::identity<float, 4>();
-	const auto scale = static_cast<float>(iScale);
-	model(0, 0) = scale;
-	model(1, 1) = scale;
-	model(2, 2) = scale;
+	const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
+	for (uint8_t column = 0; column < 3; ++column)
+		for (uint8_t row = 0; row < 3; ++row) model(row, column) = static_cast<float>((*axes[column])[row] * iScale);
 	model(0, 3) = static_cast<float>(iTranslation.x());
 	model(1, 3) = static_cast<float>(iTranslation.y());
 	model(2, 3) = static_cast<float>(iTranslation.z());
@@ -249,7 +250,9 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		++data.stats.chunks;
 		if (!chunk.mesh || !m_renderer.get3D().isReady())
 			continue;
-		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(origin + chunk.center * scale, scale), textures,
+		const math::vec3d turned =
+				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
+		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(origin + turned * scale, scale, iParams), textures,
 									{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId});
 	}
 	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);

@@ -679,6 +679,8 @@ Entities:
       scale: [1, 1, 1]
     WorldPosition: {position: [149600000000, -36000, -75000]}
     GravitySource: {type: Point, enabled: true, strength: 9.81, radius: 30000, range: 40000, direction: [0, -1, 0]}
+    Spin: {enabled: true, axis: [1, 0, 0], period: 86400, angle: 0}
+    Atmosphere: {enabled: true, surfaceDensity: 1.225, scaleHeight: 1200, height: 4000}
     Planet:
       graph: gid:3841b47d8b9a3652:pcg/planet_heights.owlpcg
       seed: 42

@@ -15,6 +15,7 @@
 #include "math/YamlSerializers.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
+#include "scene/component/Spin.h"
 #include "scene/pcg/PcgGraph.h"
 
 #include <algorithm>
@@ -214,6 +215,12 @@ auto Planet::getGround(const math::vec3d& iOffset) -> PlanetGround {
 auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame {
 	if (!iPlanet)
 		return {};
+	if (iPlanet.hasComponent<Spin>()) {
+		// The spin keeps the rotation in double: its float Euler angles would shake the ground by centimetres.
+		PlanetFrame frame{.centre = iScene.getEntityWorldPosition(iPlanet)};
+		iPlanet.getComponent<Spin>().getAxes(frame.axisX, frame.axisY, frame.axisZ);
+		return frame;
+	}
 	const math::vec3 euler = iScene.getWorldTransform(iPlanet).rotation();
 	const double cx = std::cos(static_cast<double>(euler.x()));
 	const double sx = std::sin(static_cast<double>(euler.x()));

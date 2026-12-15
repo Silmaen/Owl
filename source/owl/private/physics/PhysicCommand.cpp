@@ -502,12 +502,17 @@ public:
 			jolt->setSpacePose(*body, iPose);
 	}
 
+	void movePatch(const uint64_t iBodyId, const SpacePose& iPose, const double iSeconds) override {
+		if (const auto body = find(iBodyId); body)
+			jolt->moveKinematic(*body, iPose, static_cast<float>(iSeconds));
+	}
+
 	// Margin added to the reach of a body asking for terrain patches, in metres.
 	static constexpr float g_patchMargin = 0.5f;
 
 	// Every dynamic body asks, awake or asleep: what rests on the ground keeps its patches.
-	void streamPlanetPatches(scene::Scene& ioScene, const double iStepSeconds) {
-		planetColliders.trackPlanets(ioScene, *this);
+	void streamPlanetPatches(scene::Scene& ioScene, const double iStepSeconds, const bool iWarped) {
+		planetColliders.trackPlanets(ioScene, *this, iStepSeconds, iWarped);
 		if (!planetColliders.hasPlanets())
 			return;
 		planetProbes.clear();
@@ -1129,12 +1134,13 @@ public:
 			const auto* sbody = isFree(iScene, tracked);
 			if (sbody == nullptr || sbody->dragArea <= 0.f)
 				continue;
-			const auto air = airAt(airSources, toWorldPoint(iScene, jolt->getSpacePose(tracked.body).position));
+			const math::vec3d point = toWorldPoint(iScene, jolt->getSpacePose(tracked.body).position);
+			const auto air = airAt(airSources, point);
 			if (!air)
 				continue;
 			const auto& source = airSources[air->first];
 			const double density = source.air.getDensity(air->second);
-			const math::vec3d relative = toDouble(jolt->getSpaceVelocity(tracked.body)) - source.velocity;
+			const math::vec3d relative = toDouble(jolt->getSpaceVelocity(tracked.body)) - source.windAt(point);
 			const double speed = relative.norm();
 			if (density <= 0.0 || speed <= 0.0)
 				continue;
@@ -1160,8 +1166,18 @@ public:
 		math::OrbitState epoch;
 		// Time since the epoch.
 		double elapsed = 0.0;
-		// The body rests on the surface of its source.
+		// Orbit elements of the epoch state, around the source.
+		math::OrbitElements elements;
+		// Offset from the source after the last step, along the arc.
+		math::vec3d relative{0.0, 0.0, 0.0};
+		// Height of the body's centre over the ground it would rest on, from its bounds at the epoch.
+		double lift = 0.0;
+		// The body rests on the ground of its source.
 		bool landed = false;
+		// Where it rests, in the frame of its source: it turns with it.
+		math::vec3d landedLocal{0.0, 0.0, 0.0};
+		// Its axes when it rests, in the frame of its source.
+		scene::component::PlanetFrame landedAxes;
 		// World state after the last step.
 		math::OrbitState world;
 		// Jolt position read back after the last write: another position means the body was moved meanwhile.
@@ -1230,7 +1246,39 @@ public:
 			const auto origin = sourceState(ioRailed, iByOwner, iIndex, false);
 			track.epoch = {.position = railed.start.position - origin.position,
 						   .velocity = railed.start.velocity - origin.velocity};
+			track.elements = math::toOrbitElements(track.epoch, iArc.gravitationalParameter);
+			track.relative = track.epoch.position;
+			track.lift = liftOf(railed.body, track.epoch.position);
 		}
+	}
+
+	// Height of a body's centre over the ground it rests on, along a direction: its bounds seen along it.
+	[[nodiscard]] auto liftOf(const uint32_t iBody, const math::vec3d& iUp) const -> double {
+		const auto [centre, half] = jolt->getBounds(iBody);
+		const double norm = iUp.norm();
+		if (norm <= 0.0)
+			return static_cast<double>(half.norm());
+		const math::vec3d up = iUp / norm;
+		return std::abs(static_cast<double>(half.x()) * up.x()) + std::abs(static_cast<double>(half.y()) * up.y()) +
+			   std::abs(static_cast<double>(half.z()) * up.z());
+	}
+
+	// Below this height over its resting place and this speed over the ground, a body starting an arc stays put.
+	static constexpr double g_restHeight = 0.05;
+	static constexpr double g_restSpeed = 0.5;
+
+	// A body rests on the ground at a point of its arc: it stays there, in the frame of its source, turned as it was.
+	void land(RailsTrack& ioTrack, const uint32_t iBody, const RailsGround& iGround, const math::vec3d& iRelative,
+			  const double iBeforeEnd, const double iLift) const {
+		math::vec3d local = iGround.toLocal(iRelative, iBeforeEnd);
+		if (const double norm = local.norm(); norm > 0.0)
+			local *= (iGround.radiusAt(local) + iLift) / norm;
+		ioTrack.landed = true;
+		ioTrack.landedLocal = local;
+		const auto axes = rotationFrame(jolt->getSpacePose(iBody).rotation);
+		ioTrack.landedAxes = {.axisX = iGround.toLocal(axes.axisX, iBeforeEnd),
+							  .axisY = iGround.toLocal(axes.axisY, iBeforeEnd),
+							  .axisZ = iGround.toLocal(axes.axisZ, iBeforeEnd)};
 	}
 
 	// Moves a railed body, carried along with its source when that source is a railed body that already moved.
@@ -1238,22 +1286,48 @@ public:
 					 const size_t iIndex, const double iSeconds) const {
 		auto& railed = ioRailed[iIndex];
 		auto& track = *railed.track;
+		const double from = track.elapsed;
 		track.elapsed += iSeconds;
 		if (!track.arc.source) {
 			track.world = followArc(track.arc, fieldSources, track.epoch, track.elapsed);
 		} else {
-			math::OrbitState relative = track.epoch;
+			const auto& ground = railsGrounds[*track.arc.source];
 			if (!track.landed) {
-				relative = followArc(track.arc, fieldSources, track.epoch, track.elapsed);
-				if (relative.velocity.normSq() == 0.0) {
-					// Stopped on the surface: it rests there, relative to its source.
-					track.landed = true;
-					track.epoch = relative;
+				const double lift = track.lift;
+				const auto resting = [&]() -> bool {
+					const math::vec3d groundVelocity = ground.angularVelocity ^ track.epoch.position;
+					const double rest = ground.radiusAt(ground.toLocal(track.epoch.position, track.elapsed)) + lift;
+					return track.epoch.position.norm() <= rest + g_restHeight &&
+						   (track.epoch.velocity - groundVelocity).norm() <= g_restSpeed;
+				};
+				const auto moved = followArc(track.arc, fieldSources, track.epoch, track.elapsed);
+				const bool stopped = moved.velocity.normSq() == 0.0;
+				const RailsSpan span{.from = from,
+									 .to = track.elapsed,
+									 .fromDistance = track.relative.norm(),
+									 .toDistance = stopped ? 0.0 : moved.position.norm()};
+				track.relative = moved.position;
+				if (from == 0.0 && resting()) {
+					land(track, railed.body, ground, track.epoch.position, track.elapsed, lift);
+				} else if (const auto hit = findLanding(track.arc, track.epoch, track.elements, span, ground, lift)) {
+					land(track, railed.body, ground,
+						 math::propagateKepler(track.epoch, track.arc.gravitationalParameter, *hit).position,
+						 track.elapsed - *hit, lift);
+				} else if (stopped) {
+					// Stopped on the sphere of the source: it rests there.
+					land(track, railed.body, ground, moved.position, 0.0, lift);
+				} else {
+					const auto origin = sourceState(ioRailed, iByOwner, iIndex, true);
+					track.world = {.position = origin.position + moved.position,
+								   .velocity = origin.velocity + moved.velocity};
 				}
 			}
-			const auto origin = sourceState(ioRailed, iByOwner, iIndex, true);
-			track.world = {.position = origin.position + relative.position,
-						   .velocity = origin.velocity + relative.velocity};
+			if (track.landed) {
+				const auto origin = sourceState(ioRailed, iByOwner, iIndex, true);
+				const math::vec3d relative = ground.toWorld(track.landedLocal);
+				track.world = {.position = origin.position + relative,
+							   .velocity = origin.velocity + (ground.angularVelocity ^ relative)};
+			}
 		}
 		if (railed.plane)
 			track.world.velocity.z() = 0.0;
@@ -1328,6 +1402,7 @@ public:
 	// The solver stops; the awake dynamic bodies follow their arcs for the warped duration of the step.
 	void railsStep(const scene::Scene& iScene, const double iSeconds) {
 		gatherSources(iScene);
+		gatherRailsGrounds(iScene, fieldSources, railsGrounds);
 		const math::vec3f worldGravity = settings.gravity;
 		std::vector<RailedBody> railed;
 		std::unordered_map<uint64_t, size_t> byOwner;
@@ -1357,8 +1432,19 @@ public:
 								  jolt->getGravityFactor(body.body), body.fields));
 		}
 		moveAllOnRails(railed, byOwner, iSeconds);
-		for (const auto& body: railed)
+		for (const auto& body: railed) {
+			if (const auto& track = *body.track; track.landed && track.arc.source && !body.plane) {
+				// A resting body turns with its ground.
+				const auto& ground = railsGrounds[*track.arc.source];
+				const scene::component::PlanetFrame axes{.axisX = ground.toWorld(track.landedAxes.axisX),
+														 .axisY = ground.toWorld(track.landedAxes.axisY),
+														 .axisZ = ground.toWorld(track.landedAxes.axisZ)};
+				jolt->setSpacePose(body.body, {.position = jolt->getSpacePose(body.body).position,
+											   .rotation = frameRotation(axes)});
+				jolt->setSpaceAngularVelocity(body.body, toFloat(ground.angularVelocity));
+			}
 			writeTrack(iScene, body.body, *body.track, body.plane, body.planeZ, toFloat(body.track->world.velocity));
+		}
 		// A body out of the solver or gone has no arc to keep.
 		railsTracks = std::move(kept);
 	}
@@ -1394,6 +1480,8 @@ public:
 	std::vector<FieldSource> fieldSources;
 	// Atmospheres of the step, reused from step to step.
 	std::vector<AirSource> airSources;
+	// Grounds of the gravity sources on a step on rails, in the order of the sources.
+	std::vector<RailsGround> railsGrounds;
 	// Arcs of the bodies on rails during a time warp, by Jolt body; cleared by a step in the solver.
 	std::unordered_map<uint32_t, RailsTrack> railsTracks;
 	// Arcs of the held bodies moved by `followRails`, by Jolt body; dropped when the body is simulated again.
@@ -1539,7 +1627,8 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	}
 	for (const auto e: ioScene.view<scene::component::PhysicJoint>()) world->pendingJoints.push_back(e);
 	world->createPendingJoints(ioScene);
-	world->planetColliders.trackPlanets(ioScene, *world);
+	// No step yet: the planets are read where they stand.
+	world->planetColliders.trackPlanets(ioScene, *world, ioScene.getSimulationClock().getStepSeconds(), true);
 	// Bodies follow their components from now on: added ones are created, removed ones destroyed.
 	world->connect(scene::RegistryAccess::get(ioScene));
 }
@@ -1570,8 +1659,8 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 	if (impl.settings.interpolate)
 		impl.capturePrevious();
 	const double stepSeconds = ioScene.getSimulationClock().getStepSeconds();
-	impl.streamPlanetPatches(ioScene, stepSeconds);
 	impl.onRails = ioScene.getRailsFactor() > 1.0;
+	impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
 	if (impl.onRails)
 		impl.railsStep(ioScene, stepSeconds * ioScene.getRailsFactor());
 	else {
@@ -1596,7 +1685,8 @@ void PhysicCommand::writeFrameTransforms(scene::Scene& ioScene) {
 	}
 	auto& impl = *world;
 	impl.lastStepCount = std::exchange(impl.stepsSinceWrite, 0);
-	impl.alpha = impl.settings.interpolate ? ioScene.getSimulationClock().getAlpha() : 1.f;
+	// On rails a tick spans seconds of warped time: a blended pose would lag far behind the moved sources.
+	impl.alpha = impl.settings.interpolate && !impl.onRails ? ioScene.getSimulationClock().getAlpha() : 1.f;
 	if (impl.lastStepCount > 0 || impl.settings.interpolate)
 		impl.writeTransforms(ioScene, impl.alpha);
 }
@@ -2069,6 +2159,7 @@ auto PhysicCommand::followRails(const scene::Entity& iEntity, const math::vec3f&
 	const auto& scene = *iEntity.getScene();
 	const auto& sbody = iEntity.getComponent<scene::component::PhysicBody>().body;
 	world->gatherSources(scene);
+	gatherRailsGrounds(scene, world->fieldSources, world->railsGrounds);
 	const bool plane = sbody.dimension == scene::SceneBody::Dimension::Plane;
 	const float planeZ = world->jolt->getSpacePose(*body).position.z();
 	std::vector<PhysicsWorld::RailedBody> railed{

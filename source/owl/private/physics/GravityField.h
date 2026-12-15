@@ -12,6 +12,7 @@
 #include "core/UUID.h"
 #include "math/Orbit.h"
 #include "physics/PhysicCommand.h"
+#include "renderer/PlanetTerrain.h"
 #include "scene/component/Atmosphere.h"
 #include "scene/component/GravitySource.h"
 
@@ -128,6 +129,94 @@ struct RailsArc {
 
 /**
  * @brief
+ *  The ground of a gravity source as the rails see it: the terrain of its `Planet` when it collides, else the sphere of
+ *  its `radius`; turned by its rotation, which goes on at its angular velocity.
+ */
+struct RailsGround {
+	/// Terrain of the planet; none for the sphere of `lowest`.
+	shared<const renderer::PlanetSurface> surface;
+	/// Lowest ground radius: the sea surface, or the sphere.
+	double lowest = 0.0;
+	/// Highest ground radius: the top of the relief.
+	double highest = 0.0;
+	/// World directions of the source axes at the end of the step.
+	math::vec3d axisX{1.0, 0.0, 0.0};
+	/// World direction of the source's Y axis at the end of the step.
+	math::vec3d axisY{0.0, 1.0, 0.0};
+	/// World direction of the source's Z axis at the end of the step.
+	math::vec3d axisZ{0.0, 0.0, 1.0};
+	/// Angular velocity of the source, in radians per second.
+	math::vec3d angularVelocity{0.0, 0.0, 0.0};
+
+	/**
+	 * @brief
+	 *  A world offset from the centre seen in the source frame some time before the end of the step.
+	 * @param[in] iRelative The world offset from the centre.
+	 * @param[in] iBeforeEnd Time before the end of the step, in seconds.
+	 * @return The offset in the source frame.
+	 */
+	[[nodiscard]] auto toLocal(const math::vec3d& iRelative, double iBeforeEnd) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  An offset of the source frame seen in the world at the end of the step.
+	 * @param[in] iLocal The offset in the source frame.
+	 * @return The world offset from the centre.
+	 */
+	[[nodiscard]] auto toWorld(const math::vec3d& iLocal) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Radius of the ground under a direction of the source frame.
+	 * @param[in] iLocal A direction of the source frame (any length).
+	 * @return The ground radius.
+	 */
+	[[nodiscard]] auto radiusAt(const math::vec3d& iLocal) const -> double;
+};
+
+/**
+ * @brief
+ *  The ground of each source of a scene, in the order of the sources.
+ * @param[in] iScene The scene.
+ * @param[in] iSources The gathered sources.
+ * @param[out] oGrounds The grounds, cleared first.
+ */
+void gatherRailsGrounds(const scene::Scene& iScene, std::span<const FieldSource> iSources,
+						std::vector<RailsGround>& oGrounds);
+
+/**
+ * @brief
+ *  A span of time along an arc, with how far its ends are from the centre of the source.
+ */
+struct RailsSpan {
+	/// Start of the span, in seconds since the epoch.
+	double from = 0.0;
+	/// End of the span (the end of the step), in seconds since the epoch.
+	double to = 0.0;
+	/// Distance from the centre at the start.
+	double fromDistance = 0.0;
+	/// Distance from the centre at the end; 0 when the arc goes under the sphere of the source.
+	double toDistance = 0.0;
+};
+
+/**
+ * @brief
+ *  The first time an arc around a source meets its ground, within a span of time: the coarse samples find where the
+ *  body goes under the top of the relief, then a march finer than the relief finds the ground.
+ * @param[in] iArc The arc, around a source.
+ * @param[in] iEpoch The state at the epoch of the arc, relative to the source.
+ * @param[in] iElements The orbit elements of the epoch state.
+ * @param[in] iSpan The span searched.
+ * @param[in] iGround The ground of the source.
+ * @param[in] iLift Height of the body's centre over the ground when it rests, in metres.
+ * @return The time since the epoch when the body touches the ground; none when it does not in the span.
+ */
+[[nodiscard]] auto findLanding(const RailsArc& iArc, const math::OrbitState& iEpoch,
+							   const math::OrbitElements& iElements, const RailsSpan& iSpan, const RailsGround& iGround,
+							   double iLift) -> std::optional<double>;
+
+/**
+ * @brief
  *  Carry a state relative to the orbited source along an arc; a body reaching the surface of the source stops on it.
  * @param[in] iArc The arc.
  * @param[in] iSources The sources of the arc.
@@ -182,12 +271,24 @@ struct PathSettings {
  *  An `Atmosphere` of a scene, where its entity stands.
  */
 struct AirSource {
+	/**
+	 * @brief
+	 *  Velocity of the air at a point: the entity's plus its turn.
+	 * @param[in] iPoint The world point.
+	 * @return The world velocity of the air there.
+	 */
+	[[nodiscard]] auto windAt(const math::vec3d& iPoint) const -> math::vec3d {
+		return velocity + (angularVelocity ^ (iPoint - position));
+	}
+
 	/// UUID of the entity of the atmosphere.
 	core::UUID owner;
 	/// World position of the entity.
 	math::vec3d position{0.0, 0.0, 0.0};
 	/// Velocity of the entity: its `Orbit`'s, zero otherwise.
 	math::vec3d velocity{0.0, 0.0, 0.0};
+	/// Angular velocity of the entity, its `Spin`'s: the air turns with it.
+	math::vec3d angularVelocity{0.0, 0.0, 0.0};
 	/// Radius of the surface: the `radius` of the `GravitySource` of the entity, 0 without one.
 	double radius = 0.0;
 	/// Pull at the surface: the `strength` of the `GravitySource` of the entity, 0 without one.

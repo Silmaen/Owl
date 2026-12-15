@@ -45,6 +45,8 @@ struct OWL_API Orbit {
 	/// Mean anomaly, in degrees: where the entity is on its orbit; advanced by the `owl.orbits` system in Play.
 	double meanAnomaly = 0.0;
 
+	/// Runtime: world position of the entity after the last tick, exact (it is drawn blended between two ticks).
+	math::vec3d m_position{0.0, 0.0, 0.0};
 	/// Runtime: world velocity of the entity at the last tick, its parent's included.
 	math::vec3d m_velocity{0.0, 0.0, 0.0};
 	/// Runtime: world position of the entity before the last tick.

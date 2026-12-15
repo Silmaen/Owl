@@ -182,6 +182,12 @@ OWL_API void Scene::onComponentAdded<component::Orbit>([[maybe_unused]] const En
 }
 
 template<>
+OWL_API void Scene::onComponentAdded<component::Spin>([[maybe_unused]] const Entity& iEntity,
+													  component::Spin& ioComponent) {
+	ioComponent.m_ticked = false;
+}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Atmosphere>([[maybe_unused]] const Entity& iEntity,
 															[[maybe_unused]] component::Atmosphere& ioComponent) {}
 

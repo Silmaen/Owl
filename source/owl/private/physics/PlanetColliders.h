@@ -47,7 +47,7 @@ public:
 
 	/**
 	 * @brief
-	 *  Create the static body of a patch, owned by the planet entity.
+	 *  Create the kinematic body of a patch, owned by the planet entity.
 	 * @param[in] iDescription The body.
 	 * @param[in] iPlanet UUID of the planet entity.
 	 * @return The body id, 0 when the body was refused.
@@ -63,15 +63,41 @@ public:
 
 	/**
 	 * @brief
-	 *  Move the body of a patch.
+	 *  Put the body of a patch at a pose at once, still.
 	 * @param[in] iBodyId The body id.
 	 * @param[in] iPose The pose.
 	 */
 	virtual void placePatch(uint64_t iBodyId, const SpacePose& iPose) = 0;
 
+	/**
+	 * @brief
+	 *  Move the body of a patch to a pose over the next step: it takes the velocity that brings it there, and the
+	 *  bodies resting on it are carried by that ground.
+	 * @param[in] iBodyId The body id.
+	 * @param[in] iPose The pose at the end of the step.
+	 * @param[in] iSeconds Duration of the step.
+	 */
+	virtual void movePatch(uint64_t iBodyId, const SpacePose& iPose, double iSeconds) = 0;
+
 protected:
 	PatchHost() = default;
 };
+
+/**
+ * @brief
+ *  The rotation whose columns are the axes of a frame.
+ * @param[in] iFrame The frame (its centre is ignored).
+ * @return The unit quaternion (x, y, z, w).
+ */
+[[nodiscard]] auto frameRotation(const scene::component::PlanetFrame& iFrame) -> math::vec4f;
+
+/**
+ * @brief
+ *  The axes of a rotation.
+ * @param[in] iRotation A unit quaternion (x, y, z, w).
+ * @return The frame of its axes, centred at the origin.
+ */
+[[nodiscard]] auto rotationFrame(const math::vec4f& iRotation) -> scene::component::PlanetFrame;
 
 /**
  * @brief
@@ -101,8 +127,10 @@ struct PlanetWorldHit {
 
 /**
  * @brief
- *  The terrain colliders of the planets of a scene: static mesh patches built from the height function around the
- *  dynamic bodies near the ground, in the frame of their planet entity.
+ *  The terrain colliders of the planets of a scene: kinematic mesh patches built from the height function around the
+ *  dynamic bodies near the ground, in the frame of their planet entity. A planet moved by its `Orbit` or its `Spin`
+ *  moves its patches over each step, so the ground has the velocity of the planet surface; during a warp, or for a
+ *  planet moved otherwise (a script, the editor), they are placed at once.
  *
  * The patches depend on the bodies only, never on the camera or the drawn level of detail, and are created in the
  * order of the planet UUIDs and of the patch keys: every run builds the same bodies.
@@ -115,11 +143,14 @@ public:
 	/**
 	 * @brief
 	 *  Follow the planets of the scene: the patches of a planet whose surface or collision settings changed, or which
-	 *  is gone or switched off, are released; those of a planet that moved or turned are placed again.
+	 *  is gone or switched off, are released; the others move with their planet over the step, or are placed at once
+	 *  during a warp.
 	 * @param[in,out] ioScene The scene.
 	 * @param[in,out] ioHost The physics world.
+	 * @param[in] iSeconds Duration of the solver step.
+	 * @param[in] iWarped The step is on rails: the solver does not run.
 	 */
-	void trackPlanets(scene::Scene& ioScene, PatchHost& ioHost);
+	void trackPlanets(scene::Scene& ioScene, PatchHost& ioHost, double iSeconds, bool iWarped);
 
 	/**
 	 * @brief
@@ -177,8 +208,12 @@ private:
 		scene::component::PlanetCollision collision;
 		/// Where the planet stands.
 		scene::component::PlanetFrame frame;
-		/// World rotation of the entity, a unit quaternion (x, y, z, w).
-		math::vec4f rotation{0.f, 0.f, 0.f, 1.f};
+		/// Where the planet stood at the previous step.
+		scene::component::PlanetFrame previousFrame;
+		/// The frame was read once: the previous one is meaningful.
+		bool placed = false;
+		/// The planet moves on its own (`Orbit`, `Spin`): its patches move over the steps; else they are placed.
+		bool moving = false;
 		/// Live patches, by key.
 		std::map<PlanetPatchKey, Patch> patches;
 	};
@@ -187,12 +222,12 @@ private:
 	 * @brief
 	 *  Pose of a patch body.
 	 * @param[in] iScene The scene (its world origin).
-	 * @param[in] iPlanet The planet.
+	 * @param[in] iFrame Where the planet stands.
 	 * @param[in] iCentre Middle of the patch, in the planet frame.
 	 * @return The pose, in scene space.
 	 */
-	[[nodiscard]] static auto poseOf(const scene::Scene& iScene, const Tracked& iPlanet, const math::vec3d& iCentre)
-			-> SpacePose;
+	[[nodiscard]] static auto poseOf(const scene::Scene& iScene, const scene::component::PlanetFrame& iFrame,
+									 const math::vec3d& iCentre) -> SpacePose;
 
 	/**
 	 * @brief
@@ -206,6 +241,10 @@ private:
 	std::map<uint64_t, Tracked> m_planets;
 	/// Patches asked for in the current step, reused.
 	std::vector<PlanetPatchKey> m_wanted;
+	/// Duration of the current solver step.
+	double m_seconds = 0.0;
+	/// The current step is on rails.
+	bool m_warped = false;
 };
 
 }// namespace owl::physics

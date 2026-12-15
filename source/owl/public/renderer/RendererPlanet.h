@@ -40,6 +40,12 @@ struct OWL_API PlanetDrawParams {
 	PlanetPlacement placement;
 	/// Eye position in the space of the model matrices (the scene's float space), in double.
 	math::vec3d eye{0.0, 0.0, 0.0};
+	/// World direction of the planet's X axis: the terrain is turned by the planet's rotation.
+	math::vec3d axisX{1.0, 0.0, 0.0};
+	/// World direction of the planet's Y axis.
+	math::vec3d axisY{0.0, 1.0, 0.0};
+	/// World direction of the planet's Z axis.
+	math::vec3d axisZ{0.0, 0.0, 1.0};
 	/// Entity id written for picking.
 	int32_t entityId = -1;
 };

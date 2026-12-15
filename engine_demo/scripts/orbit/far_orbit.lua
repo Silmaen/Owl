@@ -12,13 +12,15 @@
 -- on rails, their conic arcs computed in closed form. At the relay their `SimulationLod` demotes them: they keep
 -- orbiting on a coarse tick and are back in the solver on the return. L flies the ship over a landing site of Cinder
 -- and drops three probes there: Cinder's `GravitySource` pulls them down, its terrain collision stops them on the
--- relief, and a physics ray cast down by the site meets the ground.
+-- relief, and a physics ray cast down by the site meets the ground. Cinder turns on itself once a day (`Spin`, about
+-- the world X axis): the probes start with the ground under them and rest on it as it turns, under the time warp too,
+-- and its `Atmosphere` holds air at the site.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
 -- entity.get_ship_throttle, entity.is_ship_assist_on, ui.set_progress, ui.set_visible, physics.get_gravity,
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
--- physics.set_transform, physics.raycast_3d.
+-- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere.
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -167,23 +169,30 @@ local function land()
     for index, id in ipairs(probes) do
         local up = 4 + 2 * index
         local side = (index - 2) * 2.5
-        physics.set_transform(id, gx + nx * up + side - ox, gy + ny * up - oy, gz + nz * up - oz, 0.4 * index, 0.7, 0)
-        physics.set_velocity(id, 0, 0, 0)
+        local px, py, pz = gx + nx * up + side, gy + ny * up, gz + nz * up
+        physics.set_transform(id, px - ox, py - oy, pz - oz, 0.4 * index, 0.7, 0)
+        -- Cinder turns: a probe starts with the ground under it.
+        physics.set_velocity(id, scene.get_carried_velocity(planet_id, px, py, pz))
     end
     gamestate.set("orbit_landing", 1)
 end
 
--- The probes resting on the ground, and a ray cast down by the site meeting the planet.
+-- The probes resting on the turning ground, the air at the site, and a ray cast down by the site meeting the planet.
 local function update_landing()
     local resting = 0
     for _, id in ipairs(probes) do
         local altitude = scene.get_planet_altitude(planet_id, id)
+        local px, py, pz = transform.get_world_position(id)
+        local gx, gy, gz = scene.get_carried_velocity(planet_id, px, py, pz)
         local vx, vy, vz = physics.get_velocity(id)
+        vx, vy, vz = vx - gx, vy - gy, vz - gz
         if altitude > -0.5 and altitude < 2.5 and math.sqrt(vx * vx + vy * vy + vz * vz) < 0.2 then
             resting = resting + 1
         end
     end
     gamestate.set("orbit_probes_resting", resting)
+    local density = physics.get_atmosphere(site.x, site.y, site.z)
+    gamestate.set("orbit_site_air", density ~= nil and density > 0.5 and 1 or 0)
     local ox, oy, oz = scene.get_world_origin()
     local hit = physics.raycast_3d(site.x + site.nx * 60 - ox, site.y + site.ny * 60 - oy, site.z + site.nz * 60 + 12 - oz,
         -site.nx, -site.ny, -site.nz, 200)

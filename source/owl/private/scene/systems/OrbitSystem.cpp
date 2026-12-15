@@ -10,11 +10,14 @@
 #include "EngineSystems.h"
 
 #include "math/Orbit.h"
+#include "physics/PhysicCommand.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
 #include "scene/component/GravitySource.h"
 #include "scene/component/ID.h"
 #include "scene/component/Orbit.h"
+#include "scene/component/Spin.h"
+#include "scene/component/Transform.h"
 #include "scene/component/WorldPosition.h"
 
 #include <algorithm>
@@ -48,9 +51,27 @@ auto parameterOf(const Entity& iParent) -> double {
 	return source.getGravitationalParameter();
 }
 
+// Turns the spinning entities by the tick and writes their rotation.
+void tickSpins(Scene& ioScene, const double iSeconds) {
+	for (const auto [handle, spin, transform]: ioScene.view<component::Spin, component::Transform>().each()) {
+		if (!spin.enabled)
+			continue;
+		const double turn = iSeconds / spin.period * 360.0;
+		spin.m_previousAngle = spin.angle;
+		// The angle stays within one turn: its double keeps the same precision on every day.
+		spin.angle = std::fmod(spin.angle + turn, 360.0);
+		spin.m_angle = spin.angle;
+		spin.m_ticked = true;
+		transform.transform.rotation() = spin.getEulerAngles();
+	}
+}
+
 }// namespace
 
 void tickOrbits(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
+	// The duration of the tick, warped or not, in double.
+	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getRailsFactor();
+	tickSpins(ioScene, seconds);
 	std::vector<OrbitEntry> entries;
 	std::unordered_map<uint64_t, uint64_t> parents;
 	for (const auto [handle, orbit, id]: ioScene.view<component::Orbit, component::ID>().each()) {
@@ -75,8 +96,6 @@ void tickOrbits(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) 
 	std::ranges::sort(entries, [](const OrbitEntry& iA, const OrbitEntry& iB) -> bool {
 		return iA.depth != iB.depth ? iA.depth < iB.depth : iA.uuid < iB.uuid;
 	});
-	// The duration of the tick, warped or not, in double.
-	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getRailsFactor();
 	for (auto& entry: entries) {
 		auto& orbit = entry.entity.getComponent<component::Orbit>();
 		const Entity parent = ioScene.findEntityByUUID(orbit.parent);
@@ -105,9 +124,54 @@ void tickOrbits(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) 
 		orbit.m_velocity = parentVelocity + state.velocity;
 		if (!entry.entity.hasComponent<component::WorldPosition>())
 			entry.entity.addComponent<component::WorldPosition>();
-		entry.entity.getComponent<component::WorldPosition>().position = parentPosition + state.position;
+		orbit.m_position = parentPosition + state.position;
+		entry.entity.getComponent<component::WorldPosition>().position = orbit.m_position;
 	}
 	ioScene.syncWorldPositions();
+}
+
+void restoreOrbitPoses(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
+	bool moved = false;
+	for (const auto [handle, orbit, world]: ioScene.view<component::Orbit, component::WorldPosition>().each()) {
+		if (!orbit.enabled || !orbit.m_placed)
+			continue;
+		world.position = orbit.m_position;
+		moved = true;
+	}
+	for (const auto [handle, spin, transform]: ioScene.view<component::Spin, component::Transform>().each()) {
+		if (!spin.enabled || !spin.m_ticked)
+			continue;
+		spin.angle = spin.m_angle;
+		transform.transform.rotation() = spin.getEulerAngles();
+	}
+	if (moved)
+		ioScene.syncWorldPositions();
+}
+
+void blendOrbitPoses(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
+	const auto alpha = static_cast<double>(physics::PhysicCommand::getInterpolationAlpha(ioScene));
+	if (alpha >= 1.0)
+		return;
+	bool moved = false;
+	for (const auto [handle, orbit, world]: ioScene.view<component::Orbit, component::WorldPosition>().each()) {
+		if (!orbit.enabled || !orbit.m_placed)
+			continue;
+		world.position = orbit.m_previousPosition + (orbit.m_position - orbit.m_previousPosition) * alpha;
+		moved = true;
+	}
+	for (const auto [handle, spin, transform]: ioScene.view<component::Spin, component::Transform>().each()) {
+		if (!spin.enabled || !spin.m_ticked)
+			continue;
+		double turn = spin.m_angle - spin.m_previousAngle;
+		if (turn > 180.0)
+			turn -= 360.0;
+		else if (turn < -180.0)
+			turn += 360.0;
+		spin.angle = spin.m_previousAngle + turn * alpha;
+		transform.transform.rotation() = spin.getEulerAngles();
+	}
+	if (moved)
+		ioScene.syncWorldPositions();
 }
 
 }// namespace owl::scene::systems

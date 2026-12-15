@@ -14,6 +14,7 @@
 #include "scene/component/components.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <ranges>
@@ -36,10 +37,58 @@ auto toFloat(const math::vec3d& iVector) -> math::vec3f {
 
 PatchHost::~PatchHost() = default;
 
-auto PlanetColliders::poseOf(const scene::Scene& iScene, const Tracked& iPlanet, const math::vec3d& iCentre)
-		-> SpacePose {
-	return {.position = toFloat(iPlanet.frame.toWorld(iCentre) - iScene.getWorldOrigin()),
-			.rotation = iPlanet.rotation};
+auto frameRotation(const scene::component::PlanetFrame& iFrame) -> math::vec4f {
+	const auto& x = iFrame.axisX;
+	const auto& y = iFrame.axisY;
+	const auto& z = iFrame.axisZ;
+	double qx = 0.0;
+	double qy = 0.0;
+	double qz = 0.0;
+	double qw = 1.0;
+	if (const double trace = x.x() + y.y() + z.z(); trace > 0.0) {
+		const double s = std::sqrt(trace + 1.0) * 2.0;
+		qw = 0.25 * s;
+		qx = (y.z() - z.y()) / s;
+		qy = (z.x() - x.z()) / s;
+		qz = (x.y() - y.x()) / s;
+	} else if (x.x() > y.y() && x.x() > z.z()) {
+		const double s = std::sqrt(1.0 + x.x() - y.y() - z.z()) * 2.0;
+		qw = (y.z() - z.y()) / s;
+		qx = 0.25 * s;
+		qy = (y.x() + x.y()) / s;
+		qz = (z.x() + x.z()) / s;
+	} else if (y.y() > z.z()) {
+		const double s = std::sqrt(1.0 + y.y() - x.x() - z.z()) * 2.0;
+		qw = (z.x() - x.z()) / s;
+		qx = (y.x() + x.y()) / s;
+		qy = 0.25 * s;
+		qz = (z.y() + y.z()) / s;
+	} else {
+		const double s = std::sqrt(1.0 + z.z() - x.x() - y.y()) * 2.0;
+		qw = (x.y() - y.x()) / s;
+		qx = (z.x() + x.z()) / s;
+		qy = (z.y() + y.z()) / s;
+		qz = 0.25 * s;
+	}
+	const double norm = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+	return {static_cast<float>(qx / norm), static_cast<float>(qy / norm), static_cast<float>(qz / norm),
+			static_cast<float>(qw / norm)};
+}
+
+auto rotationFrame(const math::vec4f& iRotation) -> scene::component::PlanetFrame {
+	const auto x = static_cast<double>(iRotation.x());
+	const auto y = static_cast<double>(iRotation.y());
+	const auto z = static_cast<double>(iRotation.z());
+	const auto w = static_cast<double>(iRotation.w());
+	return {.centre = {0.0, 0.0, 0.0},
+			.axisX = {1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)},
+			.axisY = {2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)},
+			.axisZ = {2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)}};
+}
+
+auto PlanetColliders::poseOf(const scene::Scene& iScene, const scene::component::PlanetFrame& iFrame,
+							 const math::vec3d& iCentre) -> SpacePose {
+	return {.position = toFloat(iFrame.toWorld(iCentre) - iScene.getWorldOrigin()), .rotation = frameRotation(iFrame)};
 }
 
 void PlanetColliders::releaseAll(Tracked& ioPlanet, PatchHost& ioHost) {
@@ -47,9 +96,12 @@ void PlanetColliders::releaseAll(Tracked& ioPlanet, PatchHost& ioHost) {
 	ioPlanet.patches.clear();
 }
 
-void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost) {
+void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost, const double iSeconds,
+								   const bool iWarped) {
 	OWL_PROFILE_FUNCTION()
 
+	m_seconds = iSeconds;
+	m_warped = iWarped;
 	std::vector<uint64_t> seen;
 	for (const auto [handle, planet]: ioScene.view<scene::component::Planet>().each()) {
 		if (!planet.collision.enabled)
@@ -67,12 +119,21 @@ void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost) {
 			tracked.collision = collision;
 		}
 		const auto frame = scene::component::getPlanetFrame(ioScene, entity);
-		if (frame == tracked.frame)
-			continue;
+		const bool moved = !tracked.placed || frame != tracked.frame;
+		tracked.previousFrame = tracked.placed ? tracked.frame : frame;
 		tracked.frame = frame;
-		tracked.rotation = JoltWorld::toRotation(ioScene.getWorldTransform(entity).rotation());
-		for (const auto& patch: tracked.patches | std::views::values)
-			ioHost.placePatch(patch.bodyId, poseOf(ioScene, tracked, patch.centre));
+		tracked.placed = true;
+		tracked.moving = (entity.hasComponent<scene::component::Orbit>() &&
+						  entity.getComponent<scene::component::Orbit>().enabled) ||
+						 (entity.hasComponent<scene::component::Spin>() &&
+						  entity.getComponent<scene::component::Spin>().enabled);
+		for (const auto& patch: tracked.patches | std::views::values) {
+			// A moving planet moves every step, still or not: a patch keeps the velocity of its last move.
+			if (tracked.moving && !m_warped)
+				ioHost.movePatch(patch.bodyId, poseOf(ioScene, tracked.frame, patch.centre), m_seconds);
+			else if (moved)
+				ioHost.placePatch(patch.bodyId, poseOf(ioScene, tracked.frame, patch.centre));
+		}
 	}
 	std::ranges::sort(seen);
 	for (auto it = m_planets.begin(); it != m_planets.end();) {
@@ -114,14 +175,19 @@ void PlanetColliders::stream(const scene::Scene& iScene, const std::span<const B
 			}
 			const auto mesh = buildPlanetPatch(*tracked.surface, tracked.collision, key);
 			BodyDescription description;
-			description.type = scene::SceneBody::BodyType::Static;
+			description.type = scene::SceneBody::BodyType::Kinematic;
 			description.dimension = scene::SceneBody::Dimension::Space;
-			description.spacePose = poseOf(iScene, tracked, mesh.centre);
+			// A new patch starts where the ground was at the previous step and moves with it over this one.
+			const bool moves = tracked.moving && !m_warped;
+			description.spacePose = poseOf(iScene, moves ? tracked.previousFrame : tracked.frame, mesh.centre);
 			description.shape = scene::SceneBody::Shape::Mesh;
 			description.meshVertices = mesh.vertices;
 			description.meshIndices = mesh.indices;
-			if (const uint64_t bodyId = ioHost.createPatch(description, core::UUID{uuid}); bodyId != 0)
+			if (const uint64_t bodyId = ioHost.createPatch(description, core::UUID{uuid}); bodyId != 0) {
+				if (moves)
+					ioHost.movePatch(bodyId, poseOf(iScene, tracked.frame, mesh.centre), m_seconds);
 				tracked.patches.emplace(key, Patch{.bodyId = bodyId, .centre = mesh.centre, .idleSteps = 0});
+			}
 		}
 	}
 }

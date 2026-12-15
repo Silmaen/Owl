@@ -15,6 +15,8 @@
 #include "scene/Scene.h"
 #include "scene/component/ID.h"
 #include "scene/component/Orbit.h"
+#include "scene/component/Planet.h"
+#include "scene/component/Spin.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,6 +42,22 @@ auto isCentral(const FieldSource& iSource) -> bool {
 
 auto pullOf(const FieldSource& iSource, const math::vec3d& iPoint) -> math::vec3f {
 	return iSource.field.getAcceleration(toFloat(iPoint - iSource.position));
+}
+
+// Whether an arc goes through its periapsis between two times since its epoch; true when that cannot be told.
+auto passesPeriapsis(const math::OrbitElements& iElements, const double iGravitationalParameter, const double iFrom,
+					 const double iTo) -> bool {
+	// Near the parabola the mean anomaly does not tell where the periapsis is.
+	constexpr double parabolicBand = 1e-6;
+	const double motion = iElements.getMeanMotion(iGravitationalParameter);
+	if (motion <= 0.0 || std::abs(iElements.eccentricity - 1.0) < parabolicBand)
+		return true;
+	const double from = iElements.meanAnomaly + motion * iFrom;
+	const double to = iElements.meanAnomaly + motion * iTo;
+	if (!iElements.isClosed())
+		return from <= 0.0 && to >= 0.0;
+	constexpr double turn = 2.0 * std::numbers::pi;
+	return std::ceil(from / turn) * turn <= to;
 }
 
 }// namespace
@@ -171,6 +189,131 @@ auto followArc(const RailsArc& iArc, const std::span<const FieldSource> iSources
 	return moved;
 }
 
+auto RailsGround::toLocal(const math::vec3d& iRelative, const double iBeforeEnd) const -> math::vec3d {
+	math::vec3d world = iRelative;
+	// Some time before the end the source had turned less: turn the offset forward to the frame of the end.
+	if (const double rate = angularVelocity.norm(); rate > 0.0 && iBeforeEnd != 0.0) {
+		const math::vec3d axis = angularVelocity / rate;
+		const double angle = rate * iBeforeEnd;
+		const double c = math::cos(angle);
+		const double s = math::sin(angle);
+		world = iRelative * c + (axis ^ iRelative) * s + axis * ((axis * iRelative) * (1.0 - c));
+	}
+	return {world * axisX, world * axisY, world * axisZ};
+}
+
+auto RailsGround::toWorld(const math::vec3d& iLocal) const -> math::vec3d {
+	return axisX * iLocal.x() + axisY * iLocal.y() + axisZ * iLocal.z();
+}
+
+auto RailsGround::radiusAt(const math::vec3d& iLocal) const -> double {
+	if (!surface)
+		return lowest;
+	const double norm = iLocal.norm();
+	if (norm <= 0.0)
+		return lowest;
+	return surface->getSurfaceRadius(iLocal / norm);
+}
+
+void gatherRailsGrounds(const scene::Scene& iScene, const std::span<const FieldSource> iSources,
+						std::vector<RailsGround>& oGrounds) {
+	oGrounds.clear();
+	auto& scene = const_cast<scene::Scene&>(iScene);
+	for (const auto& source: iSources) {
+		RailsGround ground;
+		ground.lowest = static_cast<double>(std::max(source.field.radius, scene::component::GravitySource::minRadius));
+		ground.highest = ground.lowest;
+		if (const scene::Entity entity = scene.findEntityByUUID(source.owner); entity) {
+			const auto frame = scene::component::getPlanetFrame(iScene, entity);
+			ground.axisX = frame.axisX;
+			ground.axisY = frame.axisY;
+			ground.axisZ = frame.axisZ;
+			if (entity.hasComponent<scene::component::Spin>())
+				ground.angularVelocity = entity.getComponent<scene::component::Spin>().getAngularVelocity();
+			if (entity.hasComponent<scene::component::Planet>()) {
+				if (auto& planet = entity.getComponent<scene::component::Planet>(); planet.collision.enabled) {
+					ground.surface = planet.getSurface();
+					if (ground.surface) {
+						ground.lowest = ground.surface->getSettings().radius;
+						ground.highest = ground.surface->getMaxSurfaceRadius();
+					}
+				}
+			}
+		}
+		oGrounds.push_back(std::move(ground));
+	}
+}
+
+auto findLanding(const RailsArc& iArc, const math::OrbitState& iEpoch, const math::OrbitElements& iElements,
+				 const RailsSpan& iSpan, const RailsGround& iGround, const double iLift) -> std::optional<double> {
+	// Samples finding where the body goes under the top of the relief.
+	constexpr uint32_t coarseSamples = 64;
+	// Halvings of a bracketed crossing: well under a millimetre on any step.
+	constexpr uint32_t halvings = 48;
+	// Most march steps through the relief in one step on rails.
+	constexpr double maxMarchSteps = 8192.0;
+	const double from = iSpan.from;
+	const double to = iSpan.to;
+	if (!iArc.source || to <= from)
+		return std::nullopt;
+	const double mu = iArc.gravitationalParameter;
+	const double top = iGround.highest + iLift;
+	if (iElements.getPeriapsis() > top)
+		return std::nullopt;
+	const auto stateAt = [&](const double iTime) -> math::OrbitState {
+		return math::propagateKepler(iEpoch, mu, iTime);
+	};
+	const auto under = [&](const double iTime) -> bool {
+		const math::vec3d relative = stateAt(iTime).position;
+		return relative.norm() <= iGround.radiusAt(iGround.toLocal(relative, to - iTime)) + iLift;
+	};
+	const auto bisect = [&](double ioAbove, double ioBelow, const auto& iIsBelow) -> double {
+		for (uint32_t step = 0; step < halvings; ++step) {
+			const double middle = 0.5 * (ioAbove + ioBelow);
+			if (iIsBelow(middle))
+				ioBelow = middle;
+			else
+				ioAbove = middle;
+		}
+		return ioBelow;
+	};
+	const auto underTop = [&](const double iTime) -> bool { return stateAt(iTime).position.norm() <= top; };
+	double entry = from;
+	const bool startsUnder = iSpan.fromDistance <= top;
+	// Off the periapsis the distance is monotonic: a step that does not pass it is nearest the centre at an end.
+	if (!startsUnder && iSpan.toDistance > top && !passesPeriapsis(iElements, mu, from, to))
+		return std::nullopt;
+	if (!startsUnder) {
+		std::optional<double> found;
+		double previous = from;
+		for (uint32_t sample = 1; sample <= coarseSamples; ++sample) {
+			const double time = from + (to - from) * static_cast<double>(sample) / coarseSamples;
+			if (underTop(time)) {
+				found = bisect(previous, time, underTop);
+				break;
+			}
+			previous = time;
+		}
+		if (!found)
+			return std::nullopt;
+		entry = *found;
+	}
+	if (under(entry))
+		return entry;
+	// The march moves the body by a quarter of the relief at most per step.
+	const double band = std::max(top - (iGround.lowest + iLift), 1.0);
+	const double speed = std::max(stateAt(entry).velocity.norm(), 1e-3);
+	const double step = std::max(band / (4.0 * speed), (to - entry) / maxMarchSteps);
+	double before = entry;
+	while (before < to) {
+		const double time = std::min(before + step, to);
+		if (under(time))
+			return bisect(before, time, under);
+		before = time;
+	}
+	return std::nullopt;
+}
+
 auto predictPath(const std::span<const FieldSource> iSources, const PathSettings& iSettings,
 				 const math::vec3f& iPosition, const math::vec3f& iVelocity, const uint32_t iSteps)
 		-> std::vector<math::vec3f> {
@@ -218,6 +361,8 @@ void gatherAirSources(const scene::Scene& iScene, std::vector<AirSource>& oAir) 
 		if (entity.hasComponent<scene::component::Orbit>())
 			if (const auto& orbit = entity.getComponent<scene::component::Orbit>(); orbit.enabled && orbit.m_placed)
 				source.velocity = orbit.m_velocity;
+		if (entity.hasComponent<scene::component::Spin>())
+			source.angularVelocity = entity.getComponent<scene::component::Spin>().getAngularVelocity();
 		oAir.push_back(source);
 	}
 	std::ranges::sort(oAir, {}, [](const AirSource& iAir) -> uint64_t { return static_cast<uint64_t>(iAir.owner); });

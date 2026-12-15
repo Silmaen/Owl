@@ -428,6 +428,16 @@ public:
 
 	/**
 	 * @brief
+	 *  Move a kinematic 3D body to a pose over the next step: it takes the linear and angular velocities that bring it
+	 *  there, which the bodies touching it feel.
+	 * @param[in] iBody The body id.
+	 * @param[in] iPose The pose at the end of the step.
+	 * @param[in] iSeconds Duration of the step.
+	 */
+	void moveKinematic(uint32_t iBody, const SpacePose& iPose, float iSeconds);
+
+	/**
+	 * @brief
 	 *  Linear velocity of a body in space.
 	 * @param[in] iBody The body id.
 	 * @return The velocity.

@@ -623,6 +623,13 @@ OWL_API void renderProps(scene::component::Atmosphere& ioComponent);
 
 /**
  * @brief
+ *  Draw the properties of a spin.
+ * @param[in,out] ioComponent The component.
+ */
+OWL_API void renderProps(scene::component::Spin& ioComponent);
+
+/**
+ * @brief
  *  Render the properties of a world position component.
  * @param[in,out] ioComponent The component to render.
  */
@@ -931,7 +938,7 @@ using DrawableComponents = std::tuple<
 		scene::component::WalkBehind, scene::component::NavMeshVolume, scene::component::NavAgent,
 		scene::component::NavObstacle, scene::component::NavLink, scene::component::BehaviourTreeAgent,
 		scene::component::SteeringAgent, scene::component::SequencePlayer, scene::component::Drift,
-		scene::component::GravitySource, scene::component::Orbit, scene::component::Atmosphere,
+		scene::component::GravitySource, scene::component::Orbit, scene::component::Spin, scene::component::Atmosphere,
 		scene::component::SimulationLod, scene::component::FollowTarget, scene::component::RenderTarget,
 		scene::component::ProceduralSky, scene::component::DayNightCycle, scene::component::ReflectionProbe,
 		scene::component::FirstPersonController, scene::component::ShipController, scene::component::Replicated,

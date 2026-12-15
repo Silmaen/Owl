@@ -965,6 +965,27 @@ TEST(ComponentRoundTrip, GravitySource) {
 			});
 }
 
+TEST(ComponentRoundTrip, Spin) {
+	roundTrip(
+			"Spin",
+			[](scene::Entity& iEnt) -> void {
+				auto& spin = iEnt.addComponent<scene::component::Spin>();
+				spin.enabled = false;
+				spin.axis = {0.f, 0.8f, 0.6f};
+				spin.period = -86'164.1;
+				spin.angle = 123.25;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::Spin>());
+				const auto& spin = iEnt.getComponent<scene::component::Spin>();
+				EXPECT_FALSE(spin.enabled);
+				EXPECT_FLOAT_EQ(spin.axis.y(), 0.8f);
+				EXPECT_FLOAT_EQ(spin.axis.z(), 0.6f);
+				EXPECT_DOUBLE_EQ(spin.period, -86'164.1);
+				EXPECT_DOUBLE_EQ(spin.angle, 123.25);
+			});
+}
+
 TEST(ComponentRoundTrip, Orbit) {
 	roundTrip(
 			"Orbit",

@@ -1286,11 +1286,32 @@ the selected entity in the viewport.
 | `periapsisArgument` | `double` | `0`     | Where the closest point lies, from the ascending node, in degrees           |
 | `meanAnomaly`       | `double` | `0`     | Where the entity is on its orbit, in degrees: 0 at the closest point        |
 
+#### Spin {#spin-component}
+
+YAML key: `Spin`, system `owl.orbits` (`PrePhysics` phase, on the fixed tick, before the physics, ahead of the orbits).
+The entity turns on itself: each tick advances `angle` by the duration of the tick (warped durations included) and
+writes the rotation of the entity, whose +Y axis (the pole) points along `axis` and which turns about it by `angle`. The
+rotation is kept in double: the frame of a `Planet` (its terrain, its collision patches, its drawing) is read from the
+`Spin`, not from the float Euler angles of the `Transform`. The bodies resting on a spinning planet turn with it, under
+a time warp too, and its `Atmosphere` turns with it ([Physics](physics.md#planet-terrain)). Like the bodies, an entity
+with a `Spin` or an `Orbit` is drawn blended between its last two ticks when the physics interpolates, and its exact
+pose comes back before the next ticks. `getCarriedVelocity(scene, entity, point)` (Lua `scene.get_carried_velocity`)
+gives the velocity of a point carried by an entity: its `Orbit` velocity plus the turn of its `Spin`. The entity is a
+root.
+
+| Field     | Type     | Default     | Description                                                             |
+|-----------|----------|-------------|-------------------------------------------------------------------------|
+| `enabled` | `bool`   | `true`      | Off leaves the rotation as it is                                        |
+| `axis`    | `vec3`   | `[0, 1, 0]` | World direction of the pole, the axis the entity turns about            |
+| `period`  | `double` | `21600`     | Time of one turn, in seconds (a sidereal day); negative turns backwards |
+| `angle`   | `double` | `0`         | Angle turned about the axis, in degrees                                 |
+
 #### Atmosphere {#atmosphere-component}
 
 YAML key: `Atmosphere`. The air around a gravity source: its density falls exponentially from the `radius` of the
 `GravitySource` of the same entity, and it slows the dynamic bodies that have a drag area (`PhysicBody` `dragArea`,
-[Physics](physics.md#atmosphere-drag)). It is not drawn: the `Planet` atmosphere is its picture.
+[Physics](physics.md#atmosphere-drag)). It turns with the `Spin` of its entity. It is not drawn: the `Planet` atmosphere
+is its picture.
 
 | Field            | Type    | Default | Description                                                          |
 |------------------|---------|---------|----------------------------------------------------------------------|

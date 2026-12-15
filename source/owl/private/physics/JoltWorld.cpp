@@ -652,6 +652,12 @@ auto JoltWorld::createBody(const BodyDescription& iDescription) -> std::optional
 		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
 		settings.mMassPropertiesOverride.mMass = *mass;
 	}
+	// Jolt has no mass for a triangle mesh; a kinematic body is never pushed, any mass will do.
+	if (motion == JPH::EMotionType::Kinematic && iDescription.shape == scene::SceneBody::Shape::Mesh) {
+		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
+		settings.mMassPropertiesOverride.mMass = 1.f;
+		settings.mMassPropertiesOverride.mInertia = JPH::Mat44::sIdentity();
+	}
 	if (motion == JPH::EMotionType::Dynamic) {
 		settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
 		// A body sliding over a row of tilemap cells must not catch on the edges between two cells.
@@ -871,6 +877,14 @@ auto JoltWorld::getSpacePose(const uint32_t iBody) const -> SpacePose {
 	JPH::Quat rotation;
 	mp_impl->bodies().GetPositionAndRotation(toBodyId(iBody), position, rotation);
 	return {.position = {position.GetX(), position.GetY(), position.GetZ()}, .rotation = fromQuat(rotation)};
+}
+
+void JoltWorld::moveKinematic(const uint32_t iBody, const SpacePose& iPose, const float iSeconds) {
+	if (iSeconds <= 0.f)
+		return;
+	mp_impl->bodies().MoveKinematic(toBodyId(iBody),
+									JPH::RVec3(iPose.position.x(), iPose.position.y(), iPose.position.z()),
+									toQuat(iPose.rotation), iSeconds);
 }
 
 void JoltWorld::setSpacePose(const uint32_t iBody, const SpacePose& iPose) {

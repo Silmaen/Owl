@@ -480,6 +480,31 @@ void renderProps(Atmosphere& ioComponent) {
 	fieldTooltip("Altitude of the top of the air: above it nothing slows the bodies.");
 }
 
+void renderProps(Spin& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Switch the spin off to leave the rotation of the entity as it is.");
+	widgets::propertyVec3("Axis", ioComponent.axis, {0.f, 1.f, 0.f}, 0.01f,
+						  "World direction of the pole: the entity's +Y points along it and it turns about it.");
+	const auto doubleField = [](const char* iLabel, double& ioValue, const double iSpeed, const double iMin,
+								const double iMax, const char* iFormat, const char* iTooltip) -> bool {
+		const bool changed = prop::row(iLabel, [&](const char* iId) -> bool {
+			if (!ImGui::DragScalar(iId, ImGuiDataType_Double, &ioValue, static_cast<float>(iSpeed), &iMin, &iMax,
+								   iFormat))
+				return false;
+			ioValue = std::clamp(ioValue, iMin, iMax);
+			return true;
+		});
+		fieldTooltip(iTooltip);
+		return changed;
+	};
+	if (doubleField("Period", ioComponent.period, std::max(std::abs(ioComponent.period) * 0.002, 0.1), -1e9, 1e9,
+					"%.1f s", "Time of one turn (a day); negative turns the other way.") &&
+		std::abs(ioComponent.period) < Spin::minPeriod)
+		ioComponent.period = ioComponent.period < 0.0 ? -Spin::minPeriod : Spin::minPeriod;
+	doubleField("Angle", ioComponent.angle, 0.1, -360.0, 360.0, "%.2f deg",
+				"Where the entity starts its turn; advanced in Play.");
+}
+
 void renderProps(FollowTarget& ioComponent) {
 	prop::Checkbox("Enabled", &ioComponent.enabled);
 	fieldTooltip("Switch the follow off to leave the entity where it is.");

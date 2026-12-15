@@ -62,6 +62,7 @@
 #include "SimulationLod.h"
 #include "SoundListener.h"
 #include "SoundSource.h"
+#include "Spin.h"
 #include "Spline.h"
 #include "SpriteRenderer.h"
 #include "SteeringAgent.h"
@@ -112,7 +113,7 @@ using EngineComponents =
 				   LuaScript, PrefabLink, RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer,
 				   LightFlicker, ParticleEmitter, Trail, Polyline, Planet, StreamingSource, Oscillator, Patrol, Spline,
 				   SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink,
-				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit, Atmosphere,
+				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit, Spin, Atmosphere,
 				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
 				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,

@@ -488,9 +488,10 @@ void SceneRenderer::preparePlanetRenderData() {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, editorMode))
 			continue;
-		const math::vec3d center = m_scene.getEntityWorldPosition(entity);
-		const auto placement = renderer::placePlanet(planet.settings, center - eye);
-		planet.getTerrain().update(rendering(), eye - center, placement.scaledSpace, m_scene.mp_taskScheduler);
+		const auto frame = component::getPlanetFrame(m_scene, entity);
+		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
+		// The terrain is chosen in the planet frame: it turns with the planet.
+		planet.getTerrain().update(rendering(), frame.toLocal(eye), placement.scaledSpace, m_scene.mp_taskScheduler);
 	}
 }
 
@@ -532,11 +533,15 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			(!m_currentLayerName.empty() && !isPlanetOfLayer(rendering(), entity, m_currentLayerName)) ||
 			!planet.m_runtime.terrain)
 			continue;
-		const auto placement = renderer::placePlanet(planet.settings, m_scene.getEntityWorldPosition(entity) - eye);
+		const auto frame = component::getPlanetFrame(m_scene, entity);
+		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain,
 										   {.settings = &planet.m_runtime.terrain->getSurface()->getSettings(),
 											.placement = placement,
 											.eye = eyeLocal,
+											.axisX = frame.axisX,
+											.axisY = frame.axisY,
+											.axisZ = frame.axisZ,
 											.entityId = static_cast<int32_t>(handle)});
 	}
 }

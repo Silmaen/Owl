@@ -98,12 +98,30 @@ void updateWalkAgents(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
- *  Advance the entities with an `Orbit` along their orbits, parents first, and place them around their parents
- *  (`owl.orbits`).
+ *  Turn the entities with a `Spin`, then advance the entities with an `Orbit` along their orbits, parents first, and
+ *  place them around their parents (`owl.orbits`).
  * @param[in,out] ioScene The scene.
  * @param[in] iContext The tick context.
  */
 void tickOrbits(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
+ *  Put the entities with an `Orbit` or a `Spin` back at their exact pose of the last tick, before the next ticks
+ *  (`owl.orbit_poses`).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iContext The frame context.
+ */
+void restoreOrbitPoses(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
+ *  Draw the entities with an `Orbit` or a `Spin` between their last two ticks, by the fraction of a tick the physics
+ *  bodies are blended by (`owl.orbit_blend`).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iContext The frame context.
+ */
+void blendOrbitPoses(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief

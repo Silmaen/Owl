@@ -56,7 +56,12 @@ auto addOrbit(Entity& ioEntity, const Entity& iParent, const double iAxis, const
 	return orbit;
 }
 
-auto worldOf(const Entity& iEntity) -> math::vec3d { return iEntity.getComponent<component::WorldPosition>().position; }
+// The exact world position: an orbiting entity is drawn blended between its last two ticks.
+auto worldOf(const Entity& iEntity) -> math::vec3d {
+	if (iEntity.hasComponent<component::Orbit>() && iEntity.getComponent<component::Orbit>().m_placed)
+		return iEntity.getComponent<component::Orbit>().m_position;
+	return iEntity.getComponent<component::WorldPosition>().position;
+}
 
 auto parameterOf(const Entity& iEntity) -> double {
 	return iEntity.getComponent<component::GravitySource>().getGravitationalParameter();

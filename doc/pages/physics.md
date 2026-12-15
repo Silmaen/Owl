@@ -376,7 +376,7 @@ of layers to test.
 
 The ground of a `Planet` ([Planets](planets.md#planets-collision)) collides on layer 0 while its `collision` is on. It
 has no body of its own: around every dynamic body within reach of the ground (the radius of its bounds plus twice its
-motion over a step), the physics builds static triangle-mesh **patches** from the height function, before the solver
+motion over a step), the physics builds kinematic triangle-mesh **patches** from the height function, before the solver
 step. A patch is a cell of a fixed grid on each cube face, about `collisionPatchSize` metres on a side and
 `collisionPatchResolution` quads across, computed in double precision around its middle; a patch nobody asks for goes
 after 30 steps. The patches depend on the bodies only, never on the camera nor on the drawn level of detail, and are
@@ -384,8 +384,19 @@ built in the order of the planet UUIDs and of the patch keys, so every run gets 
 
 - The patches are owned by the planet entity: a body landing gets `on_collision(planet_id)` once, whichever patches it
   touches, and `PhysicCommand::isTouching` sees the pair; a patch going away ends only its own contacts.
-- They stand in the frame of the planet entity (its world position and rotation): a planet that moves or turns carries
-  them, waking what rests on them, and a move of the world origin shifts them with the other bodies.
+- They stand in the frame of the planet entity (its world position and rotation, in double through its
+  [`Spin`](scene.md#spin-component)). A planet moved by its `Orbit` or its `Spin` moves them over each step, so the
+  ground has the velocity of the planet surface and carries what rests on it by friction; a new patch starts where the
+  ground was at the previous step. A planet moved otherwise (a script, the editor), and every planet during a time warp,
+  places them at once. A move of the world origin shifts them with the other bodies.
+- On rails a body lands on the relief, not on the sphere of the `GravitySource`: the step looks along the arc for the
+  first time the body meets the ground of the turning planet (coarse samples down to the top of the relief, then a
+  march finer than the relief), so a fall that would cross the planet in one warped step stops on its ground. An arc
+  whose periapsis stays over the relief, or a step that stays over it at both ends without passing the periapsis, is
+  not searched. A body
+  resting on the ground when the warp starts stays where it is. A landed body is fixed in the frame of its planet,
+  turned with it, and leaves the warp with the velocity of the ground under it. The poses of the bodies are not
+  blended between two warped ticks.
 - A sleeping body keeps its patches.
 - `PhysicCommand::raycast` (Lua `physics.raycast_3d`) with layer 0 in its mask also meets the ground where no patch
   stands: the ray is marched through the shell of the relief in steps of a patch cell, then refined; the hit names the
@@ -543,8 +554,8 @@ where the source stood at the start of the tick.
 
 A dynamic body with a **drag area** (`PhysicBody` `dragArea`, *Drag Area* in the inspector: the drag coefficient times
 the area facing the flow, in m²) inside an [`Atmosphere`](scene.md#atmosphere-component) is pushed at every fixed step
-by `-0.5 ρ |v| v dragArea`: `ρ` the density at its altitude, `v` its velocity relative to the entity of the atmosphere
-(its `Orbit` velocity when it moves). The force never exceeds what stops the body in one step. A body in several
+by `-0.5 ρ |v| v dragArea`: `ρ` the density at its altitude, `v` its velocity relative to the air, which moves with the
+entity of the atmosphere (its `Orbit` velocity) and turns with its `Spin`. The force never exceeds what stops the body in one step. A body in several
 atmospheres feels the one of lowest altitude. The drag is not applied on rails: a time warp in the air keeps the conic.
 
 `PhysicCommand::getAtmosphereAt(scene, point)` reads the air at a world point (source, altitude, density, pressure of an

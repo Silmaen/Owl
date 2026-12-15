@@ -149,6 +149,7 @@ struct Drift;
 struct GravitySource;
 struct Orbit;
 struct Atmosphere;
+struct Spin;
 struct SimulationLod;
 struct WorldPosition;
 struct FollowTarget;
@@ -2631,6 +2632,8 @@ template<>
 OWL_API void Scene::onComponentAdded<component::Orbit>(const Entity& iEntity, component::Orbit& ioComponent);
 template<>
 OWL_API void Scene::onComponentAdded<component::Atmosphere>(const Entity& iEntity, component::Atmosphere& ioComponent);
+template<>
+OWL_API void Scene::onComponentAdded<component::Spin>(const Entity& iEntity, component::Spin& ioComponent);
 template<>
 OWL_API void Scene::onComponentAdded<component::SimulationLod>(const Entity& iEntity,
 															   component::SimulationLod& ioComponent);

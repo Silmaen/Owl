@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Task` priorities (`High`, `Normal`, `Low`), a failure callback, and `Scheduler::cancelTask` with a `std::stop_token` for the actions that watch it.
 - Scene gravity model `Patched` (`PhysicsSettings::gravityModel`, *Gravity Model* in *Scene Settings*, `gravity_model` of `scene.set_physics_settings`): a body feels only the source whose sphere of influence holds it, as on rails ([Gravity](physics.md#gravity)).
 - `Atmosphere` component and `PhysicBody` `dragArea`: an exponential air around a gravity source slows the bodies with a drag area; `PhysicCommand::getAtmosphereAt`, Lua `physics.get_atmosphere` and `physics.set_drag_area` ([Atmosphere and drag](physics.md#atmosphere-drag)).
+- `Spin` component: an entity turns on itself about a pole at a steady period, in double; a `Planet` with one turns its terrain, its drawing, its collision and its air with it ([Spin](scene.md#spin-component)).
+- `getCarriedVelocity` and Lua `scene.get_carried_velocity`: the velocity of a point carried by an entity, its `Orbit` velocity plus the turn of its `Spin`.
+- Engine Demo far orbit: Cinder turns once a day and holds air; the dropped probes rest on its turning ground, under the time warp too (scenario `far_orbit_landing`).
 - `Orbit` component and `owl.orbits` system: an entity follows a Keplerian orbit around a parent with a `GravitySource`, parents first, its orbit drawn in the Owl Nest viewport ([Orbit](scene.md#orbit-component)).
 - `PhysicCommand::getOrbit` and `getOrbitPath`, Lua `physics.get_orbit` and `physics.get_orbit_path`: the orbit of a body around the source whose sphere of influence holds it, and its path ([Orbits](physics.md#orbits)).
 - Orbital elements in `math/Orbit.h`: `toOrbitElements`, `toOrbitState`, `advanceOrbit`, the periapsis, apoapsis, period, mean motion and true anomaly of an orbit, and `sphereOfInfluence`.
@@ -41,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The terrain patches of a planet moved by its `Orbit` or its `Spin` are kinematic bodies moved over each step: the ground has the velocity of the planet surface and carries what rests on it ([Planet Terrain](physics.md#planet-terrain)).
+- On rails a body lands on the relief of a planet, found along its arc in the turning frame, instead of the sphere of its `GravitySource`, stays fixed on the ground as the planet turns, and leaves the warp with the ground velocity.
+- An entity with an `Orbit` or a `Spin` is drawn blended between its last two ticks like the physics bodies; the bodies are no longer blended between two warped ticks.
+- The drag of an `Atmosphere` is taken against air turning with the `Spin` of its entity.
 - On rails a body follows the source whose sphere of influence holds it, not the one that pulls hardest ([Time warp](physics.md#time-warp)).
 - The gravity sources are read at their world position in double, and a body on rails keeps its arc in double from the step it begins: a long warp far from the origin no longer drifts.
 - Vulkan synchronises through `vkCmdPipelineBarrier2` scoped to the stages and accesses of each transfer, submission and storage write instead of `ALL_COMMANDS` barriers (the device needs `synchronization2`), and the Vulkan image tests fail on a synchronisation hazard.
@@ -105,6 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Lua `scene.get_planet_altitude` reads the relief in the frame of the planet: a turned planet gave the height of another place.
 - A scenario that does not exit 15 s after its verdict (times `OWL_SCRIPT_TIME_SCALE`) ends with that verdict and the last message logged, instead of running into the CTest timeout on Windows, where the scaled 120 s limit exceeded it.
 - A YAML text with three tags or anchors on one node is refused instead of corrupting the parser: the local rapidyaml recipe checks the bound of its annotation array, found by the tilemap fuzzer.
 - The nightly static analyzer has three hours, the time a full scope takes on the slower runner.

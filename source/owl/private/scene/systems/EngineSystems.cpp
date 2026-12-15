@@ -158,6 +158,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 				{.name = iName, .phase = iPhase, .update = std::move(iUpdate), .tick = std::move(iTick)});
 	};
 	add("owl.physics_poses", SystemPhase::Scripts, &restorePhysicsPoses);
+	add("owl.orbit_poses", SystemPhase::Scripts, &restoreOrbitPoses);
 	add("owl.simulation_lod", SystemPhase::Scripts, nullptr, &tickSimulationLod);
 	add("owl.scripts", SystemPhase::Scripts, &updateScripts, &tickScripts);
 	add("owl.behaviour_trees", SystemPhase::Scripts, nullptr, &tickBehaviourTrees);
@@ -177,6 +178,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 	});
 	add("owl.player_input", SystemPhase::PrePhysics, nullptr, &updatePlayerInput);
 	add("owl.physics", SystemPhase::Physics, &updatePhysics, &tickPhysics);
+	add("owl.orbit_blend", SystemPhase::PostPhysics, &blendOrbitPoses);
 	add("owl.drift", SystemPhase::PostPhysics, &updateDrifts);
 	add("owl.follow_target", SystemPhase::PostPhysics, &updateFollowTargets);
 	add("owl.sequences", SystemPhase::PostPhysics, [](Scene& ioScene, const SystemContext& iContext) -> void {

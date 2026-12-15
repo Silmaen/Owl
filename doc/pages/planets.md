@@ -30,7 +30,8 @@ to the project stack when it has none.
 ## Planet component {#planets-planet-component}
 
 YAML key `Planet`. The centre of the planet is the world position of the entity: its `WorldPosition` for a root entity
-([World positions](scene.md#world-positions)). The settings are written flat in the component.
+([World positions](scene.md#world-positions)); its terrain turns with the rotation of the entity, kept in double by a
+[`Spin`](scene.md#spin-component) for a planet turning on itself. The settings are written flat in the component.
 
 | Group      | Fields                                                                                                                                                            |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
