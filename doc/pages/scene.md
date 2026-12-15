@@ -749,6 +749,9 @@ YAML key: `Camera`. See [Renderer > Camera System](renderer.md).
 | `lensFlareSpacing`             | `float` | `0.45`      | Distance between two ghosts, a fraction of the line centre to light                              |
 | `lensFlareHalo`                | `float` | `0.6`       | Radius of the halo around the centre, a fraction of the image height                             |
 | `lensFlareSize`                | `float` | `0.12`      | Size of the glow at a light, a fraction of the image height                                      |
+| `antiAliasing`                 | `bool`  | `false`     | Smooth the edges of the image (FXAA), before the overlays and the HUD                            |
+| `antiAliasingThreshold`        | `float` | `0.125`     | Contrast under which a pixel is not an edge, 0.063 to 0.333                                      |
+| `antiAliasingSubpixel`         | `float` | `0.75`      | Smoothing of the details thinner than a pixel, 0 to 1                                            |
 
 `postProcess` sits inside the `camera` map next to `toneMapping`; every key is optional. The passes and their order are in
 [Renderer > Post-process](renderer.md#renderer-post-process).
@@ -1766,9 +1769,11 @@ worldTransform = parentWorldTransform * localTransform
 
 ### Visibility Inheritance
 
-An entity with a hidden ancestor is hidden: `Scene::isEffectivelyVisible()` walks the chain. During an update tick
-it reads what `prepareWorldTransforms()` computed for both modes (one walk in total); outside it (tests, inspector)
-the cache is bypassed and the state is always fresh.
+An entity with a hidden ancestor is hidden: `Scene::isEffectivelyVisible()` reads what the last
+`prepareWorldTransforms()` computed for both modes (one walk in total), and walks the chain only when a visibility or
+the hierarchy changed since. `Scene::setVisible(entity, visible, editorMode)` changes a flag in place and tells the
+scene; adding, replacing or removing a `Visibility` or a `Hierarchy` tells it through the registry, and code that edits
+either in place (the inspector, a parent link written by hand) calls `Scene::markVisibilityChanged()`.
 
 ### Hierarchy Operations
 
@@ -2075,7 +2080,7 @@ Per-update-tick caches shared by the component-group scans of a frame:
 
 | Cache                            | Key                      | Gated by                                                      | Cleared at                   |
 |----------------------------------|--------------------------|---------------------------------------------------------------|------------------------------|
-| Visibility in `m_worldNodes`     | entity index, both modes | `m_inUpdatePass`                                              | After mutators               |
+| Visibility in `m_worldNodes`     | entity index, both modes | no visibility nor hierarchy change since the last prepare     | At the next prepare          |
 | `m_layerContentCacheFirst`       | layer name               | `m_inUpdatePass`                                              | After mutators               |
 | `m_layerContentCacheNotFirst`    | layer name               | `m_inUpdatePass`                                              | After mutators               |
 | World matrices in `m_worldNodes` | entity index             | checked per read, trusted while `m_worldTransformCacheActive` | Never (recomposed on change) |

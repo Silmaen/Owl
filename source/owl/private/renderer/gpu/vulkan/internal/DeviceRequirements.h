@@ -60,6 +60,8 @@ struct DeviceSupport {
 	bool shaderSampledImageArrayNonUniformIndexing = false;
 	/// Vulkan 1.3 feature `shaderDemoteToHelperInvocation` (`discard` in Slang shaders).
 	bool shaderDemoteToHelperInvocation = false;
+	/// Vulkan 1.3 feature `synchronization2` (`vkCmdPipelineBarrier2`).
+	bool synchronization2 = false;
 };
 
 /**

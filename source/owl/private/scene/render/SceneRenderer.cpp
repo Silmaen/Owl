@@ -18,8 +18,10 @@
 #include "math/Frustum.h"
 #include "math/elementaryFunctions.h"
 #include "physics/PhysicCommand.h"
+#include "renderer/AntiAliasing.h"
 #include "renderer/BackgroundRenderer.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/ClipSpace.h"
 #include "renderer/ColorEncoder.h"
 #include "renderer/MaterialLibrary.h"
 #include "renderer/PostProcess.h"
@@ -142,7 +144,8 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	viewRotation(0, 3) = 0.0f;
 	viewRotation(1, 3) = 0.0f;
 	viewRotation(2, 3) = 0.0f;
-	m_inverseViewRotation = inverse(iCamera.getProjection() * viewRotation);
+	m_inverseViewRotation = inverse(
+			renderer::toDeviceClipSpace(rendering().getDevice(), iCamera, iCamera.getProjection() * viewRotation));
 	renderWithStack(iCamera);
 }
 
@@ -182,8 +185,7 @@ auto SceneRenderer::projectToViewport(const Entity& iEntity, const math::vec3& i
 		if (tag == nullptr ? index == 0 : layers[index]->getName() == tag->rendererName)
 			return layers[index]->projectToViewport(*mp_renderCamera, iViewport, iWorld);
 	}
-	return renderer::projectToViewport(mp_renderCamera->getViewProjection(), iViewport, iWorld,
-									   renderer::getActiveClipSpace());
+	return renderer::projectToViewport(mp_renderCamera->getViewProjection(), iViewport, iWorld);
 }
 
 auto SceneRenderer::getViewerPosition() const -> std::optional<math::vec3> {
@@ -290,15 +292,18 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 		ioBuilder.read(sceneColor);
 		ioBuilder.write(target);
 	};
+	// The anti-aliasing reads the whole encoded world: the encoding then goes to a target of its own.
+	const Graph::Resource encoded =
+			post.antiAliasing ? graph.createTarget("encoded frame", Graph::TargetFormat::Display) : target;
 	graph.addPass(
 			"colour encode",
-			[targets = m_postTargets, target](Graph::PassBuilder& ioBuilder) -> void {
+			[targets = m_postTargets, encoded](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.read(targets.sceneColor);
 				if (targets.bloom.isValid())
 					ioBuilder.read(targets.bloom);
 				if (targets.exposure.isValid())
 					ioBuilder.read(targets.exposure);
-				ioBuilder.write(target);
+				ioBuilder.write(encoded);
 			},
 			[this](const Graph::PassContext& iContext) -> void {
 				const auto& targets = m_postTargets;
@@ -314,6 +319,18 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 						 .exposure = targets.exposure.isValid() ? iContext.getTexture(targets.exposure) : nullptr,
 						 .staticGrain = m_frameAccessibility.reducedMotion});
 			});
+	if (post.antiAliasing) {
+		graph.addPass(
+				"anti-aliasing",
+				[encoded, target](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.read(encoded);
+					ioBuilder.write(target);
+				},
+				[encoded, this](const Graph::PassContext& iContext) -> void {
+					rendering().getAntiAliasing().draw(iContext.getTexture(encoded), mp_renderCamera->getPostProcess(),
+													   iContext.getSize());
+				});
+	}
 	if (!m_drawingRenderTarget)
 		recordOutlinePasses(graph, target);
 	// The display target takes the entity ids and the depth of the world, for picking and the depth-tested overlays.
@@ -404,7 +421,8 @@ void SceneRenderer::renderTargets() {
 		viewRotation(0, 3) = 0.0f;
 		viewRotation(1, 3) = 0.0f;
 		viewRotation(2, 3) = 0.0f;
-		m_inverseViewRotation = inverse(camera.getProjection() * viewRotation);
+		m_inverseViewRotation = inverse(
+				renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection() * viewRotation));
 		m_drawingRenderTarget = true;
 		mp_drawnTarget = &target;
 		renderWithStack(camera);

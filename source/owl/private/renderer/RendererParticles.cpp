@@ -9,6 +9,7 @@
 
 #include "renderer/RendererParticles.h"
 
+#include "renderer/ClipSpace.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/gpu/ComputeShader.h"
@@ -293,7 +294,7 @@ void RendererParticles::beginScene(const Camera& iCamera) {
 	auto& ubo = mp_data->ubo;
 	const math::mat4 toWorld = inverse(iCamera.getView());
 	const bool perspective = std::abs(iCamera.getProjection()(3, 2)) > 1e-6f;
-	ubo.viewProjection = iCamera.getViewProjection();
+	ubo.viewProjection = toDeviceClipSpace(m_renderer.getDevice(), iCamera, iCamera.getViewProjection());
 	ubo.right = math::vec4{toWorld(0, 0), toWorld(1, 0), toWorld(2, 0),
 						   gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f};
 	ubo.up = math::vec4{toWorld(0, 1), toWorld(1, 1), toWorld(2, 1), 0.f};

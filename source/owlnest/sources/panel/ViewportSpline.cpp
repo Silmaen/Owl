@@ -264,9 +264,7 @@ auto Viewport::renderSplineGizmo() -> bool {
 							m_isometric || m_editorCamera.getProjectionMode() ==
 												   renderer::CameraEditor::Projection::Orthographic);
 	const auto& camera = getActiveCamera();
-	math::mat4 cameraProjection = camera.getProjection();
-	if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
-		cameraProjection(1, 1) *= -1.f;
+	const math::mat4& cameraProjection = camera.getProjection();
 	math::mat4 gizmo = math::translate(math::identity<float, 4>(), transformPoint(world, centre));
 	const bool snap = appInput().isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;
 	gui::Guizmo::manipulate(camera.getView(), cameraProjection, gui::Guizmo::Type::Translation, gizmo,

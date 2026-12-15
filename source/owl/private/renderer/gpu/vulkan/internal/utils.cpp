@@ -137,56 +137,69 @@ void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, const VkDevi
 }
 
 namespace {
-constexpr auto layoutToAccFlag(const VkImageLayout& iLayout) -> VkAccessFlags {
+constexpr auto layoutToAccFlag(const VkImageLayout& iLayout) -> VkAccessFlags2 {
 	if (iLayout == VK_IMAGE_LAYOUT_UNDEFINED)
-		return VK_ACCESS_NONE;
+		return VK_ACCESS_2_NONE;
 	if (iLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
-		return VK_ACCESS_NONE;
+		return VK_ACCESS_2_NONE;
 	if (iLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-		return VK_ACCESS_TRANSFER_WRITE_BIT;
+		return VK_ACCESS_2_TRANSFER_WRITE_BIT;
 	if (iLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
-		return VK_ACCESS_TRANSFER_READ_BIT;
+		return VK_ACCESS_2_TRANSFER_READ_BIT;
 	if (iLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-		return VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		return VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
 	if (iLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-		return VK_ACCESS_SHADER_READ_BIT;
-	return VK_ACCESS_NONE;
+		return VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+	return VK_ACCESS_2_NONE;
 }
 
-constexpr auto layoutToStgFlag(const VkImageLayout& iLayout) -> VkPipelineStageFlags {
+constexpr auto layoutToStgFlag(const VkImageLayout& iLayout) -> VkPipelineStageFlags2 {
 	if (iLayout == VK_IMAGE_LAYOUT_UNDEFINED)
-		return VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		return VK_PIPELINE_STAGE_2_NONE;
 	if (iLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL || iLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
-		return VK_PIPELINE_STAGE_TRANSFER_BIT;
+		return VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
 	if (iLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-		return VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		return VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
 	if (iLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-		return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		return VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 	if (iLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
-		return VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-	return VK_PIPELINE_STAGE_NONE;
+		return VK_PIPELINE_STAGE_2_NONE;
+	return VK_PIPELINE_STAGE_2_NONE;
+}
+void recordImageBarrier(VkCommandBuffer iCmd, const VkImageMemoryBarrier2& iBarrier) {
+	const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+									  .pNext = nullptr,
+									  .dependencyFlags = 0,
+									  .memoryBarrierCount = 0,
+									  .pMemoryBarriers = nullptr,
+									  .bufferMemoryBarrierCount = 0,
+									  .pBufferMemoryBarriers = nullptr,
+									  .imageMemoryBarrierCount = 1,
+									  .pImageMemoryBarriers = &iBarrier};
+	vkCmdPipelineBarrier2(iCmd, &dependency);
 }
 }// namespace
 
 void imageBarrier(VkCommandBuffer iCmd, VkImage iImage, const VkImageAspectFlags iAspect,
-				  const VkImageLayout iOldLayout, const VkImageLayout iNewLayout, const VkPipelineStageFlags iSrcStage,
-				  const VkAccessFlags iSrcAccess, const VkPipelineStageFlags iDstStage, const VkAccessFlags iDstAccess,
-				  const uint32_t iLevelCount, const uint32_t iLayerCount) {
-	const VkImageMemoryBarrier barrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-									   .pNext = nullptr,
-									   .srcAccessMask = iSrcAccess,
-									   .dstAccessMask = iDstAccess,
-									   .oldLayout = iOldLayout,
-									   .newLayout = iNewLayout,
-									   .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-									   .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-									   .image = iImage,
-									   .subresourceRange = {.aspectMask = iAspect,
-															.baseMipLevel = 0,
-															.levelCount = iLevelCount,
-															.baseArrayLayer = 0,
-															.layerCount = iLayerCount}};
-	vkCmdPipelineBarrier(iCmd, iSrcStage, iDstStage, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+				  const VkImageLayout iOldLayout, const VkImageLayout iNewLayout, const VkPipelineStageFlags2 iSrcStage,
+				  const VkAccessFlags2 iSrcAccess, const VkPipelineStageFlags2 iDstStage,
+				  const VkAccessFlags2 iDstAccess, const uint32_t iLevelCount, const uint32_t iLayerCount) {
+	recordImageBarrier(iCmd, {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+							  .pNext = nullptr,
+							  .srcStageMask = iSrcStage,
+							  .srcAccessMask = iSrcAccess,
+							  .dstStageMask = iDstStage,
+							  .dstAccessMask = iDstAccess,
+							  .oldLayout = iOldLayout,
+							  .newLayout = iNewLayout,
+							  .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+							  .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+							  .image = iImage,
+							  .subresourceRange = {.aspectMask = iAspect,
+												   .baseMipLevel = 0,
+												   .levelCount = iLevelCount,
+												   .baseArrayLayer = 0,
+												   .layerCount = iLayerCount}});
 }
 
 void transitionImageLayout(VkCommandBuffer iCmd, VkImage iImage, const VkImageLayout iOldLayout,
@@ -198,22 +211,22 @@ void transitionImageLayout(VkCommandBuffer iCmd, VkImage iImage, const VkImageLa
 
 void generateMipmaps(VkCommandBuffer iCmd, VkImage iImage, const math::vec2ui& iSize, const uint32_t iLevelCount) {
 	const auto levelBarrier = [&](const uint32_t iLevel, const VkImageLayout iOld, const VkImageLayout iNew) -> void {
-		const VkImageMemoryBarrier barrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-										   .pNext = nullptr,
-										   .srcAccessMask = layoutToAccFlag(iOld),
-										   .dstAccessMask = layoutToAccFlag(iNew),
-										   .oldLayout = iOld,
-										   .newLayout = iNew,
-										   .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-										   .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-										   .image = iImage,
-										   .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-																.baseMipLevel = iLevel,
-																.levelCount = 1,
-																.baseArrayLayer = 0,
-																.layerCount = 1}};
-		vkCmdPipelineBarrier(iCmd, layoutToStgFlag(iOld), layoutToStgFlag(iNew), 0, 0, nullptr, 0, nullptr, 1,
-							 &barrier);
+		recordImageBarrier(iCmd, {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+								  .pNext = nullptr,
+								  .srcStageMask = layoutToStgFlag(iOld),
+								  .srcAccessMask = layoutToAccFlag(iOld),
+								  .dstStageMask = layoutToStgFlag(iNew),
+								  .dstAccessMask = layoutToAccFlag(iNew),
+								  .oldLayout = iOld,
+								  .newLayout = iNew,
+								  .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+								  .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+								  .image = iImage,
+								  .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+													   .baseMipLevel = iLevel,
+													   .levelCount = 1,
+													   .baseArrayLayer = 0,
+													   .layerCount = 1}});
 	};
 	auto width = static_cast<int32_t>(iSize.x());
 	auto height = static_cast<int32_t>(iSize.y());

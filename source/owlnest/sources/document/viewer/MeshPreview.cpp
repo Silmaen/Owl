@@ -12,7 +12,6 @@
 #include <data/geometry/MeshLoader.h>
 #include <math/linAlgebra.h>
 #include <math/matrixCreation.h>
-#include <renderer/ClipSpace.h>
 #include <renderer/Renderer3D.h>
 #include <renderer/RendererMesh.h>
 #include <renderer/gpu/RenderDevice.h>
@@ -120,14 +119,13 @@ auto orbitTransform(const renderer::MeshGeometry& iGeometry, const MeshOrbit& iO
 }
 }// namespace
 
-auto makeMeshPreviewCamera(const renderer::MeshGeometry& iGeometry, const MeshOrbit& iOrbit, const float iAspect,
-						   const bool iVulkanClip) -> renderer::Camera {
+auto makeMeshPreviewCamera(const renderer::MeshGeometry& iGeometry, const MeshOrbit& iOrbit, const float iAspect)
+		-> renderer::Camera {
 	const float radius = boundingRadius(iGeometry);
 	const float distance = orbitDistance(iGeometry, iOrbit);
-	const auto projection = renderer::toClipSpace(
+	const auto projection =
 			math::perspectiveReversedZ(g_fov, std::max(iAspect, 0.01f),
-									   std::max(distance - radius * 2.f, distance * 0.01f), distance + radius * 2.f),
-			iVulkanClip ? renderer::ClipSpace::Vulkan : renderer::ClipSpace::OpenGl);
+									   std::max(distance - radius * 2.f, distance * 0.01f), distance + radius * 2.f);
 	renderer::Camera camera{projection};
 	camera.setTransform(orbitTransform(iGeometry, iOrbit));
 	return camera;
@@ -137,8 +135,7 @@ void renderMeshPreview(renderer::gpu::Framebuffer& ioTarget, renderer::MeshResou
 					   const MeshShading iShading, const MeshPreviewOptions& iOptions) {
 	const auto& size = ioTarget.getSpecification().size;
 	const float aspect = size.y() > 0 ? static_cast<float>(size.x()) / static_cast<float>(size.y()) : 1.f;
-	const bool vulkan = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
-	const auto camera = makeMeshPreviewCamera(ioMesh.getGeometry(), iOrbit, aspect, vulkan);
+	const auto camera = makeMeshPreviewCamera(ioMesh.getGeometry(), iOrbit, aspect);
 	const math::mat4 world = orbitTransform(ioMesh.getGeometry(), iOrbit);
 	const math::vec4 back = world * math::vec4{0.f, 0.f, -1.f, 0.f};
 	// The sun comes from above and behind the viewer's left shoulder, so the faces in view are lit.
@@ -174,15 +171,14 @@ void renderMeshPreview(renderer::gpu::Framebuffer& ioTarget, renderer::MeshResou
 	ioTarget.unbind();
 }
 
-auto projectToCanvas(const math::mat4& iViewProjection, const math::vec3& iPoint, const math::vec2& iCanvasSize,
-					 const bool iVulkanClip) -> std::optional<math::vec2> {
+auto projectToCanvas(const math::mat4& iViewProjection, const math::vec3& iPoint, const math::vec2& iCanvasSize)
+		-> std::optional<math::vec2> {
 	const math::vec4 clip = iViewProjection * math::vec4{iPoint.x(), iPoint.y(), iPoint.z(), 1.f};
 	if (clip.w() <= 1e-6f)
 		return std::nullopt;
 	const float x = clip.x() / clip.w();
 	const float y = clip.y() / clip.w();
-	const float down = iVulkanClip ? y * 0.5f + 0.5f : 0.5f - y * 0.5f;
-	return math::vec2{(x * 0.5f + 0.5f) * iCanvasSize.x(), down * iCanvasSize.y()};
+	return math::vec2{(x * 0.5f + 0.5f) * iCanvasSize.x(), (0.5f - y * 0.5f) * iCanvasSize.y()};
 }
 
 auto makePreviewShape(const PreviewShape iShape) -> shared<renderer::MeshResource> {
@@ -199,8 +195,7 @@ void renderMaterialPreview(renderer::gpu::Framebuffer& ioTarget, renderer::MeshR
 						   const MeshOrbit& iOrbit, const renderer::Material& iMaterial) {
 	const auto& size = ioTarget.getSpecification().size;
 	const float aspect = size.y() > 0 ? static_cast<float>(size.x()) / static_cast<float>(size.y()) : 1.f;
-	const bool vulkan = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
-	const auto camera = makeMeshPreviewCamera(ioMesh.getGeometry(), iOrbit, aspect, vulkan);
+	const auto camera = makeMeshPreviewCamera(ioMesh.getGeometry(), iOrbit, aspect);
 	const math::mat4 world = orbitTransform(ioMesh.getGeometry(), iOrbit);
 	const math::vec4 back = world * math::vec4{0.f, 0.f, -1.f, 0.f};
 	const math::vec3 sun = math::vec3{back.x() + 0.35f, back.y() - 0.8f, back.z()}.normalized();

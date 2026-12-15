@@ -12,6 +12,7 @@
 #include "math/Transform.h"
 #include "math/trigonometry.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/ClipSpace.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2D.h"
 #include "renderer/gpu/DrawData.h"
@@ -523,7 +524,7 @@ void RendererRaycast::beginScene(const Camera& iCamera, const math::vec2ui& iVie
 	// Stripes are pixel-space, like Renderer2D's raycast layer setup — match its ortho instead of the world VP.
 	const CameraOrtho ortho(0.f, static_cast<float>(mp_data->viewport.x()), 0.f,
 							static_cast<float>(mp_data->viewport.y()));
-	mp_data->viewProjection = ortho.getViewProjection();
+	mp_data->viewProjection = toDeviceClipSpace(m_renderer.getDevice(), ortho.getViewProjection());
 
 	const math::mat4 invView = inverse(iCamera.getView());
 	const math::vec4 worldPos = invView * math::vec4{0.f, 0.f, 0.f, 1.f};

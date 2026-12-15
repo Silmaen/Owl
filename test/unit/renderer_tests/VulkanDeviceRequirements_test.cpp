@@ -36,7 +36,8 @@ auto suitableDevice() -> DeviceSupport {
 			.wideLines = true,
 			.shaderDrawParameters = true,
 			.shaderSampledImageArrayNonUniformIndexing = true,
-			.shaderDemoteToHelperInvocation = true};
+			.shaderDemoteToHelperInvocation = true,
+			.synchronization2 = true};
 }
 
 auto contains(const std::vector<std::string>& iList, const std::string& iPart) -> bool {
@@ -60,6 +61,7 @@ TEST(VulkanDeviceRequirements, vulkan12DeviceIsRejectedWithItsVersion) {
 	device.shaderDrawParameters = false;
 	device.shaderSampledImageArrayNonUniformIndexing = false;
 	device.shaderDemoteToHelperInvocation = false;
+	device.synchronization2 = false;
 	const auto missing = getMissingRequirements(device);
 	ASSERT_EQ(missing.size(), 1u);
 	EXPECT_EQ(missing.front(), "Vulkan 1.3.0 (device has 1.2.198)");
@@ -69,10 +71,11 @@ TEST(VulkanDeviceRequirements, everyMissingFeatureIsListed) {
 	DeviceSupport device;
 	device.apiVersion = makeApiVersion(1, 3, 0);
 	const auto missing = getMissingRequirements(device);
-	EXPECT_EQ(missing.size(), 11u);
-	for (const auto* name: {"VK_KHR_swapchain", "graphics queue", "present queue", "surface format", "present mode",
-							"samplerAnisotropy", "independentBlend", "wideLines", "shaderDrawParameters",
-							"shaderSampledImageArrayNonUniformIndexing", "shaderDemoteToHelperInvocation"}) {
+	EXPECT_EQ(missing.size(), 12u);
+	for (const auto* name:
+		 {"VK_KHR_swapchain", "graphics queue", "present queue", "surface format", "present mode", "samplerAnisotropy",
+		  "independentBlend", "wideLines", "shaderDrawParameters", "shaderSampledImageArrayNonUniformIndexing",
+		  "shaderDemoteToHelperInvocation", "synchronization2"}) {
 		EXPECT_TRUE(contains(missing, name)) << name;
 	}
 }

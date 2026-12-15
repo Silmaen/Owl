@@ -10,7 +10,6 @@
 #include "renderer/CameraEditor.h"
 
 #include "input/Input.h"
-#include "renderer/ClipSpace.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,8 +22,8 @@ Camera::~Camera() = default;
 void Camera::updateViewProjection() { m_viewProjection = m_projection * m_view; }
 
 CameraEditor::CameraEditor(const float iFov, const float iAspectRatio, const float iNearClip, const float iFarClip)
-	: Camera(toActiveClipSpace(math::perspectiveReversedZ(math::radians(iFov), iAspectRatio, iNearClip, iFarClip))),
-	  m_fov(iFov), m_aspectRatio(iAspectRatio), m_nearClip(iNearClip), m_farClip(iFarClip) {
+	: Camera(math::perspectiveReversedZ(math::radians(iFov), iAspectRatio, iNearClip, iFarClip)), m_fov(iFov),
+	  m_aspectRatio(iAspectRatio), m_nearClip(iNearClip), m_farClip(iFarClip) {
 	updateView();
 }
 
@@ -152,7 +151,6 @@ void CameraEditor::updateProjection() {
 	} else {
 		m_projection = math::perspectiveReversedZ(math::radians(m_fov), m_aspectRatio, m_nearClip, m_farClip);
 	}
-	m_projection = toActiveClipSpace(m_projection);
 	updateViewProjection();
 }
 

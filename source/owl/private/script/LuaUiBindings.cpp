@@ -133,8 +133,8 @@ auto luaUiGetText(lua_State* iState) -> int {
 }
 
 auto luaUiSetVisible(lua_State* iState) -> int {
-	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::Visibility>())
-		entity->getComponent<scene::component::Visibility>().gameVisible = lua_toboolean(iState, 2) != 0;
+	if (const auto entity = findEntity(iState); entity && entity->getScene() != nullptr)
+		entity->getScene()->setVisible(*entity, lua_toboolean(iState, 2) != 0, false);
 	return 0;
 }
 

@@ -200,6 +200,16 @@ void renderPostProcess(renderer::Camera& ioCamera) {
 		changed |= resetFloat("Glow size", settings.lensFlareSize, defaults.lensFlareSize, 0.002f, 0.f, 1.f);
 		fieldTooltip("Size of the glow and streaks at a light, as a fraction of the image height.");
 	}
+	changed |= resetCheckbox("Anti-aliasing", settings.antiAliasing, defaults.antiAliasing);
+	fieldTooltip("The jagged edges of the image are smoothed (FXAA), before the overlays and the HUD.");
+	if (settings.antiAliasing) {
+		changed |= resetFloat("Edge threshold", settings.antiAliasingThreshold, defaults.antiAliasingThreshold, 0.001f,
+							  0.063f, 0.333f, "%.3f");
+		fieldTooltip("Contrast under which a pixel is left as it is: lower smooths fainter edges.");
+		changed |= resetFloat("Subpixel smoothing", settings.antiAliasingSubpixel, defaults.antiAliasingSubpixel,
+							  0.005f, 0.f, 1.f);
+		fieldTooltip("Smoothing of the details thinner than a pixel, 0 none to 1 soft.");
+	}
 	ImGui::TreePop();
 	if (changed)
 		ioCamera.setPostProcess(settings);

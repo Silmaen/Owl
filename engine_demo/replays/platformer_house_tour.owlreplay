@@ -3,7 +3,7 @@ scene: scenes/platformer_house.owl
 seed: 7
 tick_rate: 60
 max_ticks_per_frame: 8
-start_hash: 0x7b50ec2e672a62b8
+start_hash: 0x8da0d6a7278c3859
 start: {}
 durations:
   - [16666666, 366]
@@ -17,9 +17,9 @@ events:
   - {frame: 296, keys: [Space]}
   - {frame: 306, keys: []}
 checkpoints:
-  - [60, 0x0e7e2887fa81a311]
-  - [120, 0x1fa05de254a92223]
-  - [180, 0x4acd9dc7800e0b9a]
-  - [240, 0xe91398bc2d95380d]
-  - [300, 0xd7d0b73f8780126e]
-  - [360, 0xc59fe7541f2bf8fa]
+  - [60, 0x9917f8c1cdc6a3c9]
+  - [120, 0xc3d1981809a244ec]
+  - [180, 0xb6b2abef8268aec2]
+  - [240, 0xa635f850e7fd74f2]
+  - [300, 0xc61b9a280156a8e9]
+  - [360, 0xd9a0340dbe5ed950]

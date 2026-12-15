@@ -196,10 +196,9 @@ void RenderAPI::drawIndexedIndirectAt(const shared<DrawData>& iData, const share
 
 void RenderAPI::storageBufferMemoryBarrier() {
 	auto& handler = internal::VulkanHandler::get();
-	// The barrier is recorded outside any render pass, between every earlier and every later command.
 	if (!handler.isRecording())
 		return;
-	handler.recordTransfer([](VkCommandBuffer) -> void {});
+	handler.recordStorageBarrier();
 }
 
 auto RenderAPI::hasGpuTimestamps() const -> bool { return internal::FrameProfiler::get().isSupported(); }

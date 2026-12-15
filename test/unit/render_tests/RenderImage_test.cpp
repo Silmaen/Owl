@@ -109,8 +109,10 @@ auto getOutputDir() -> std::filesystem::path {
 auto getDriverEnvironment(const std::string& iBackend) -> std::string {
 	const auto softwareCpu = std::format(R"(GALLIUM_OVERRIDE_CPU_CAPS=sse4.1 MESA_SHADER_CACHE_DIR="{}")",
 										 (getOutputDir() / "mesa_shader_cache").string());
+	// The Vulkan runs check the synchronization too: a missing barrier fails the test (`SYNC-HAZARD`).
 	if (iBackend == "vulkan")
-		return std::format("{} VK_ICD_FILENAMES={}", softwareCpu, getVulkanIcd().string());
+		return std::format("{} VK_ICD_FILENAMES={} VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true", softwareCpu,
+						   getVulkanIcd().string());
 	return std::format("{} LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa",
 					   softwareCpu);
 }
@@ -190,6 +192,7 @@ TEST_P(RenderImage, matchesReference) {
 	ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
 	EXPECT_NE(log.find("llvmpipe"), std::string::npos) << "Not rendered by a software driver, log: " << logFile;
 	EXPECT_EQ(log.find("VUID-"), std::string::npos) << "Vulkan validation messages, log: " << logFile;
+	EXPECT_EQ(log.find("SYNC-HAZARD"), std::string::npos) << "Vulkan synchronization hazards, log: " << logFile;
 	EXPECT_EQ(log.find("could not start, falling back"), std::string::npos)
 			<< "The requested backend did not start, log: " << logFile;
 	if (backend == "vulkan") {
@@ -468,6 +471,14 @@ INSTANTIATE_TEST_SUITE_P(LensEffects, RenderImage,
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });
 
+// The mesh scene through the post-process anti-aliasing (FXAA): the edges of the crates and the ground blend with
+// what is behind them.
+INSTANTIATE_TEST_SUITE_P(AntiAliasing, RenderImage,
+						 testing::Values(RenderCase{"antialiasing", "vulkan"}, RenderCase{"antialiasing", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // The lights scene moved 2^20 m away on x and z: camera-relative rendering keeps the meshes, lights and shadows as
 // precise as at the origin (the uploaded matrices never hold the far-away translation).
 INSTANTIATE_TEST_SUITE_P(FarOrigin, RenderImage,
@@ -513,6 +524,7 @@ TEST_P(RenderPick, entityUnderEachPixel) {
 	const auto log = readFile(logFile);
 	ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
 	EXPECT_EQ(log.find("VUID-"), std::string::npos) << "Vulkan validation messages, log: " << logFile;
+	EXPECT_EQ(log.find("SYNC-HAZARD"), std::string::npos) << "Vulkan synchronization hazards, log: " << logFile;
 	for (const auto& [pixel, tag]: picks)
 		EXPECT_NE(log.find(std::format("FrameBench: Pick {},{} -> {}.", pixel.x(), pixel.y(), tag)), std::string::npos)
 				<< "Pixel " << pixel.x() << "," << pixel.y() << " should pick " << tag << ", log: " << logFile;

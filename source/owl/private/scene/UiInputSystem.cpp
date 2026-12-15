@@ -341,7 +341,7 @@ void closeWindow(Scene& ioSurface, const Scene* iActive, const Entity& iWindow) 
 	invokeLuaCallback(&ioSurface, iActive, iWindow, iWindow.getComponent<component::UiWindow>().onCloseCallback,
 					  static_cast<uint64_t>(iWindow.getUUID()));
 	if (ioSurface.isValid(static_cast<entt::entity>(iWindow)))
-		iWindow.getComponent<component::Visibility>().gameVisible = false;
+		ioSurface.setVisible(iWindow, false, false);
 }
 
 // A click on a window raises it, then its title bar closes or drags it.

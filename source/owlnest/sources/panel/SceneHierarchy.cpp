@@ -56,6 +56,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -741,10 +742,14 @@ void SceneHierarchy::drawEntityNode(const scene::Entity& iEntity) {
 			gui::widgets::itemTooltip(iTip);
 		};
 		const float right = row.max.x() - 4.f;
+		const bool wasEditorVisible = editorVisible;
+		const bool wasGameVisible = gameVisible;
 		toggleButton("##edVis", editorVisible ? gui::icon::eye : gui::icon::eyeOff, editorVisible,
 					 "Visible in the editor", right - side * 2.f);
 		toggleButton("##gameVis", gameVisible ? gui::icon::video : gui::icon::videoOff, gameVisible,
 					 "Visible in the game", right - side);
+		if (editorVisible != wasEditorVisible || gameVisible != wasGameVisible)
+			m_context->markVisibilityChanged();
 		ImGui::SetCursorScreenPos(cursor);
 		gui::UiLayer::popTextStyle();
 	}
@@ -1053,6 +1058,21 @@ struct PluginDrawers {
 	}
 };
 
+// The inspector edits in place: a visibility edit tells the scene.
+template<isNamedComponent T>
+void drawProps(T& ioComponent, scene::Entity& ioEntity) {
+	if constexpr (std::same_as<T, scene::component::Visibility>) {
+		const scene::component::Visibility before = ioComponent;
+		gui::component::renderProps(ioComponent);
+		if (before != ioComponent)
+			ioEntity.getScene()->markVisibilityChanged();
+	} else if constexpr (requires { gui::component::renderProps(ioComponent, ioEntity); }) {
+		gui::component::renderProps(ioComponent, ioEntity);
+	} else {
+		gui::component::renderProps(ioComponent);
+	}
+}
+
 template<isNamedComponent T>
 void drawComponent(scene::Entity& ioEntity, SceneUndoManager* iUndoManager, const commands::CommandTarget& iCommands,
 				   InspectorEditTracker& ioInspector, const PluginDrawers& iPlugins) {
@@ -1082,10 +1102,7 @@ void drawComponent(scene::Entity& ioEntity, SceneUndoManager* iUndoManager, cons
 		// A plugin drawer edits through commands of its own: the edit tracker stays out of it.
 		if (open && !iPlugins.draw(ioEntity, std::string{T::key()})) {
 			ioInspector.beginComponent(ioEntity, T::key());
-			if constexpr (requires { gui::component::renderProps(component, ioEntity); })
-				gui::component::renderProps(component, ioEntity);
-			else
-				gui::component::renderProps(component);
+			drawProps(component, ioEntity);
 			ioInspector.endComponent(T::key(), T::name(), iCommands);
 		}
 		if (open)

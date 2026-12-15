@@ -157,14 +157,13 @@ auto socketMatrix(const shared<const data::animation::Skeleton>& iSkeleton, cons
 void MeshDocument::drawSkeletonOverlay(const math::vec2& iMin, const math::vec2& iSize) const {
 	if (!m_showSkeleton || !m_mesh)
 		return;
-	const bool vulkan = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan;
 	const auto camera = viewer::makeMeshPreviewCamera(m_mesh->getGeometry(), m_orbit,
-													  iSize.y() > 0.f ? iSize.x() / iSize.y() : 1.f, vulkan);
+													  iSize.y() > 0.f ? iSize.x() / iSize.y() : 1.f);
 	const math::mat4 viewProjection = camera.getViewProjection();
 	auto* draw = ImGui::GetWindowDrawList();
 	const auto toScreen = [&](const math::mat4& iMatrix) -> std::optional<ImVec2> {
 		const auto point =
-				viewer::projectToCanvas(viewProjection, {iMatrix(0, 3), iMatrix(1, 3), iMatrix(2, 3)}, iSize, vulkan);
+				viewer::projectToCanvas(viewProjection, {iMatrix(0, 3), iMatrix(1, 3), iMatrix(2, 3)}, iSize);
 		if (!point)
 			return std::nullopt;
 		return ImVec2{iMin.x() + point->x(), iMin.y() + point->y()};

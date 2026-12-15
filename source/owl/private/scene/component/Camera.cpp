@@ -59,6 +59,9 @@ void writePostProcess(core::YamlEmitter& iOut, const renderer::PostProcessSettin
 	iOut << core::yaml::Key << "lensFlareSpacing" << core::yaml::Value << iSettings.lensFlareSpacing;
 	iOut << core::yaml::Key << "lensFlareHalo" << core::yaml::Value << iSettings.lensFlareHalo;
 	iOut << core::yaml::Key << "lensFlareSize" << core::yaml::Value << iSettings.lensFlareSize;
+	iOut << core::yaml::Key << "antiAliasing" << core::yaml::Value << iSettings.antiAliasing;
+	iOut << core::yaml::Key << "antiAliasingThreshold" << core::yaml::Value << iSettings.antiAliasingThreshold;
+	iOut << core::yaml::Key << "antiAliasingSubpixel" << core::yaml::Value << iSettings.antiAliasingSubpixel;
 	iOut << core::yaml::EndMap;
 }
 
@@ -101,6 +104,9 @@ auto readPostProcess(const core::YamlNode& iNode) -> renderer::PostProcessSettin
 	readInto(iNode, "lensFlareSpacing", settings.lensFlareSpacing);
 	readInto(iNode, "lensFlareHalo", settings.lensFlareHalo);
 	readInto(iNode, "lensFlareSize", settings.lensFlareSize);
+	readInto(iNode, "antiAliasing", settings.antiAliasing);
+	readInto(iNode, "antiAliasingThreshold", settings.antiAliasingThreshold);
+	readInto(iNode, "antiAliasingSubpixel", settings.antiAliasingSubpixel);
 	return settings;
 }
 

@@ -172,3 +172,24 @@ TEST_F(DeepHierarchyFixture, CachedVisibilityInheritedDuringUpdate) {
 	EXPECT_TRUE(shown.back().getComponent<scene::component::Trigger>().trigger.isTimerRunning());
 	sc.onEndRuntime();
 }
+
+TEST_F(DeepHierarchyFixture, PreparedVisibilityFollowsEveryChange) {
+	scene::Scene sc;
+	auto chain = makeChain(sc, 10);
+	sc.prepareWorldTransforms();
+	EXPECT_TRUE(sc.isEffectivelyVisible(chain.back(), /*iEditorMode=*/false));
+	sc.setVisible(chain.front(), false, false);
+	EXPECT_FALSE(sc.isEffectivelyVisible(chain.back(), /*iEditorMode=*/false));
+	EXPECT_TRUE(sc.isEffectivelyVisible(chain.back(), /*iEditorMode=*/true));
+	sc.prepareWorldTransforms();
+	EXPECT_FALSE(sc.isEffectivelyVisible(chain.back(), /*iEditorMode=*/false));
+	// A replaced component and a new parent tell the scene too.
+	chain.front().addOrReplaceComponent<scene::component::Visibility>();
+	EXPECT_TRUE(sc.isEffectivelyVisible(chain.back(), /*iEditorMode=*/false));
+	auto hidden = sc.createEntity("hidden");
+	sc.setVisible(hidden, false, false);
+	sc.prepareWorldTransforms();
+	sc.setParent(chain[5], hidden);
+	EXPECT_FALSE(sc.isEffectivelyVisible(chain.back(), /*iEditorMode=*/false));
+	EXPECT_TRUE(sc.isEffectivelyVisible(chain[4], /*iEditorMode=*/false));
+}

@@ -174,3 +174,9 @@ TEST(LocalShadows, Renderer3DGivesEachShadowedLightItsEntry) {
 	renderer.get3D().shutdown();
 	core::Log::invalidate();
 }
+
+TEST(LocalShadows, OnlyThePointFacesAreCubeFaces) {
+	for (const auto& camera: computePointShadowFaces(math::vec3{0.f, 2.f, 0.f}, 5.f).cameras)
+		EXPECT_TRUE(camera.isCubeFace());
+	EXPECT_FALSE(computeSpotShadowCamera({0.f, 2.f, 0.f}, {0.f, -1.f, 0.f}, 0.5f, 5.f).isCubeFace());
+}

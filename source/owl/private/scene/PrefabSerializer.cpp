@@ -184,6 +184,7 @@ auto instantiateDocument(const shared<const core::YamlDocument>& iDocument, Scen
 		instanceEntities.push_back(newEntity);
 	}
 	// Phase 4: Copy components from temp entities to new entities and remap hierarchy UUIDs.
+	ioScene.markVisibilityChanged();
 	for (size_t index = 0; index < orderedEntities.size(); ++index) {
 		const auto& srcEntity = orderedEntities[index];
 		auto dstEntity = instanceEntities[index];
@@ -443,6 +444,7 @@ auto createInstanceEntity(Scene& ioScene, const Entity& iPrefabEntity,
 		return entity;
 	if (const auto parent = ioScene.findEntityByUUID(core::UUID{found->second}); parent) {
 		entity.getComponent<component::Hierarchy>().parentId = parent.getUUID();
+		ioScene.markVisibilityChanged();
 		parent.getComponent<component::Hierarchy>().childrenIds.push_back(entity.getUUID());
 	}
 	return entity;

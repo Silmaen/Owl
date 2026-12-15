@@ -9,7 +9,6 @@
 
 #include "scene/SceneCamera.h"
 
-#include "renderer/ClipSpace.h"
 
 #include <cmath>
 
@@ -68,7 +67,6 @@ void SceneCamera::recalculateProjection() {
 		m_projection = math::orthoReversedZ(orthoLeft, orthoRight, orthoBottom, orthoTop, m_orthographicNear,
 											m_orthographicFar);
 	}
-	m_projection = renderer::toActiveClipSpace(m_projection);
 }
 
 SceneCamera::~SceneCamera() = default;

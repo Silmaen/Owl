@@ -115,8 +115,9 @@ setup and tools: [MCP server](mcp.md); design: [MCP server design](design/mcp-se
 string tables; Null window, renderer, sound and input) and plays steps that inject inputs and check the world, at a fixed time step. Asynchronous work is finished
 before every frame, so a scenario counts frames, not seconds, and gives the same result on any machine. It exits
 with 0 when every expectation holds and no error was logged, 1 otherwise, 2 on a file it cannot read. A watchdog
-ends a run that plays no frame for 120 s (times `OWL_SCRIPT_TIME_SCALE`), or that does not exit as long after its
-verdict, with code 7 and the phase, step and frame where it stalled. In `test/unit/scenarios/`, a first line `# slow`
+ends a run that plays no frame for 120 s (times `OWL_SCRIPT_TIME_SCALE`) with code 7 and the phase, step and frame
+where it stalled, and a run that does not exit 15 s (times the same factor) after its verdict with that verdict and
+the last message logged, or the destruction of the static objects after `main`. In `test/unit/scenarios/`, a first line `# slow`
 labels the scenario `slow`: it runs in the nightly suite only.
 
 ```yaml

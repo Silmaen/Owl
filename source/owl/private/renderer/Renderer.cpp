@@ -10,6 +10,7 @@
 #include "renderer/Renderer.h"
 
 #include "data/assets/AssetReference.h"
+#include "renderer/AntiAliasing.h"
 #include "renderer/BackgroundRenderer.h"
 #include "renderer/ColorEncoder.h"
 #include "renderer/ColorVision.h"
@@ -55,8 +56,8 @@ Renderer::Renderer(const gpu::RenderAPI::Type iType)
 	  mp_background{mkUniq<BackgroundRenderer>(*this)}, mp_postProcess{mkUniq<PostProcess>(*this)},
 	  mp_lensFlare{mkUniq<LensFlare>(*this)}, mp_reflectionProbes{mkUniq<ReflectionProbes>(*this)},
 	  mp_colorEncoder{mkUniq<ColorEncoder>(*this)}, mp_colorVision{mkUniq<ColorVision>(*this)},
-	  mp_outline{mkUniq<OutlinePass>(*this)}, mp_pixelArt{mkUniq<PixelArtPass>(*this)},
-	  mp_voxel{mkUniq<RendererVoxel>(*this)} {}
+	  mp_antiAliasing{mkUniq<AntiAliasing>(*this)}, mp_outline{mkUniq<OutlinePass>(*this)},
+	  mp_pixelArt{mkUniq<PixelArtPass>(*this)}, mp_voxel{mkUniq<RendererVoxel>(*this)} {}
 
 Renderer::~Renderer() {
 	if (m_internalState == State::Running)
@@ -97,6 +98,7 @@ void Renderer::initShaders(const ShaderProgressCallback& iProgress, const Render
 	mp_background->init();
 	mp_colorEncoder->init();
 	mp_colorVision->init();
+	mp_antiAliasing->init();
 	mp_outline->init();
 	mp_pixelArt->init();
 	mp_postProcess->init();
@@ -149,6 +151,7 @@ void Renderer::shutdown() {
 	mp_postProcess->shutdown();
 	mp_pixelArt->shutdown();
 	mp_outline->shutdown();
+	mp_antiAliasing->shutdown();
 	mp_colorVision->shutdown();
 	mp_colorEncoder->shutdown();
 	mp_background->shutdown();

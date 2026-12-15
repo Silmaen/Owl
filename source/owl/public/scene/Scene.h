@@ -729,12 +729,30 @@ public:
 
 	/**
 	 * @brief
-	 *  Check if an entity is effectively visible (walks parent chain).
+	 *  Check if an entity is effectively visible: the visibility computed by the last `prepareWorldTransforms()` while
+	 *  no visibility nor hierarchy changed since, else a walk of the parent chain.
 	 * @param[in] iEntity The entity.
 	 * @param[in] iEditorMode True if checking editor visibility, false for game visibility.
 	 * @return True if the entity and all its ancestors are visible.
 	 */
 	[[nodiscard]] auto isEffectivelyVisible(const Entity& iEntity, bool iEditorMode) const -> bool;
+
+	/**
+	 * @brief
+	 *  Show or hide an entity, in game or in the editor: the way to change a `Visibility` in place.
+	 * @param[in] iEntity The entity.
+	 * @param[in] iVisible True to show it.
+	 * @param[in] iEditorMode True for the editor visibility, false for the game one.
+	 */
+	void setVisible(const Entity& iEntity, bool iVisible, bool iEditorMode) const;
+
+	/**
+	 * @brief
+	 *  Tell the scene a `Visibility` or a `Hierarchy` changed in place (an inspector edit, a parent link written by
+	 *  hand): the effective visibility computed before is no longer trusted. Adding, replacing or removing either
+	 *  component tells it already.
+	 */
+	void markVisibilityChanged() const noexcept { ++m_visibilityGeneration; }
 
 	/**
 	 * @brief
@@ -2085,6 +2103,10 @@ private:
 	mutable bool m_worldMoved = true;
 	/// Current world pass; bumped by every `prepareWorldTransforms()` call.
 	mutable uint32_t m_worldPass = 1;
+	/// Bumped by every change of a visibility or of the hierarchy.
+	mutable uint64_t m_visibilityGeneration = 0;
+	/// `m_visibilityGeneration` when the last `prepareWorldTransforms()` computed the effective visibilities.
+	mutable uint64_t m_preparedVisibilityGeneration = ~uint64_t{0};
 	/// True while `prepareWorldTransforms()` runs: entries checked in the current pass are trusted and get a slot.
 	mutable bool m_preparingWorlds = false;
 	/**
@@ -2221,6 +2243,14 @@ private:
 	 * @param[in] iEntity The entity.
 	 */
 	void onSpatialComponentChanged(entt::registry& ioRegistry, entt::entity iEntity);
+
+	/**
+	 * @brief
+	 *  Registry hook: a `Visibility` or a `Hierarchy` came, changed or went.
+	 * @param[in,out] ioRegistry The registry.
+	 * @param[in] iEntity The entity.
+	 */
+	void onVisibilityChanged(entt::registry& ioRegistry, entt::entity iEntity) const;
 
 	/**
 	 * @brief

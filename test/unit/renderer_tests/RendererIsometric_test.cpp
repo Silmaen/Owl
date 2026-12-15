@@ -67,15 +67,14 @@ auto teardownRendererStack() -> void {
 	core::Log::invalidate();
 }
 
-// Viewport pixel (top left origin, Y down) of a world point through a view-projection in a clip-space convention.
-auto projectToPixel(const math::mat4& iViewProjection, const math::vec3& iWorld, const math::vec2ui& iViewport,
-					const CameraOrtho::ClipSpace iClipSpace) -> math::vec2 {
+// Viewport pixel (top left origin, Y down) of a world point through a view-projection, NDC Y up.
+auto projectToPixel(const math::mat4& iViewProjection, const math::vec3& iWorld, const math::vec2ui& iViewport)
+		-> math::vec2 {
 	const math::vec4 clip = iViewProjection * math::vec4{iWorld.x(), iWorld.y(), iWorld.z(), 1.f};
 	const float ndcX = clip.x() / clip.w();
 	const float ndcY = clip.y() / clip.w();
-	const float downY = iClipSpace == CameraOrtho::ClipSpace::Vulkan ? ndcY : -ndcY;
 	return {(ndcX + 1.f) * 0.5f * static_cast<float>(iViewport.x()),
-			(downY + 1.f) * 0.5f * static_cast<float>(iViewport.y())};
+			(1.f - ndcY) * 0.5f * static_cast<float>(iViewport.y())};
 }
 
 auto ndcDepth(const math::mat4& iViewProjection, const math::vec3& iWorld) -> float {
@@ -190,21 +189,19 @@ TEST(RendererIsometric, viewIsYawAndPitchOfAMirroredWorld) {
 	EXPECT_NEAR(rows[2].z(), std::sin(pitch), 1e-5f);
 }
 
-TEST(RendererIsometric, cameraMatchesHelpersOnBothClipSpaces) {
+TEST(RendererIsometric, cameraMatchesHelpers) {
 	const IsometricCamera camera = makeCamera();
 	const math::vec2ui viewport = camera.getViewportSize();
-	for (const auto clipSpace: {CameraOrtho::ClipSpace::OpenGl, CameraOrtho::ClipSpace::Vulkan}) {
-		for (const int32_t level: {-1, 0, 2}) {
-			IsometricCamera zoomed = camera;
-			zoomed.setZoomLevel(level);
-			const math::mat4 viewProjection = IsometricCamera::makeProjection(viewport, zoomed.getZoom(), clipSpace) *
-											  IsometricCamera::makeView(zoomed.getConfig(), zoomed.getTarget());
-			for (const auto& world: {math::vec3{4.f, 3.f, 0.f}, math::vec3{6.f, 1.f, 0.f}, math::vec3{2.f, 5.f, 2.f}}) {
-				const math::vec2 expected = zoomed.worldToViewport(world);
-				const math::vec2 actual = projectToPixel(viewProjection, world, viewport, clipSpace);
-				EXPECT_NEAR(actual.x(), expected.x(), 1e-2f);
-				EXPECT_NEAR(actual.y(), expected.y(), 1e-2f);
-			}
+	for (const int32_t level: {-1, 0, 2}) {
+		IsometricCamera zoomed = camera;
+		zoomed.setZoomLevel(level);
+		const math::mat4 viewProjection = IsometricCamera::makeProjection(viewport, zoomed.getZoom()) *
+										  IsometricCamera::makeView(zoomed.getConfig(), zoomed.getTarget());
+		for (const auto& world: {math::vec3{4.f, 3.f, 0.f}, math::vec3{6.f, 1.f, 0.f}, math::vec3{2.f, 5.f, 2.f}}) {
+			const math::vec2 expected = zoomed.worldToViewport(world);
+			const math::vec2 actual = projectToPixel(viewProjection, world, viewport);
+			EXPECT_NEAR(actual.x(), expected.x(), 1e-2f);
+			EXPECT_NEAR(actual.y(), expected.y(), 1e-2f);
 		}
 	}
 	const math::vec2 centre = camera.worldToViewport(camera.getTarget());
@@ -219,17 +216,14 @@ TEST(RendererIsometric, depthIsUsableAndNearerIsLarger) {
 	const math::vec3 above{3.f, 2.f, 3.f};
 	EXPECT_GT(camera.getViewDepth(front), camera.getViewDepth(back));
 	EXPECT_GT(camera.getViewDepth(above), camera.getViewDepth(back));
-	for (const auto clipSpace: {CameraOrtho::ClipSpace::OpenGl, CameraOrtho::ClipSpace::Vulkan}) {
-		const math::mat4 viewProjection =
-				IsometricCamera::makeProjection(camera.getViewportSize(), camera.getZoom(), clipSpace) *
-				IsometricCamera::makeView(camera.getConfig(), camera.getTarget());
-		for (const auto& point: {back, front, above}) {
-			const float depth = ndcDepth(viewProjection, point);
-			EXPECT_GT(depth, renderer::g_farDepth);
-			EXPECT_LT(depth, renderer::g_nearDepth);
-		}
-		EXPECT_GT(ndcDepth(viewProjection, front), ndcDepth(viewProjection, back));
+	const math::mat4 viewProjection = IsometricCamera::makeProjection(camera.getViewportSize(), camera.getZoom()) *
+									  IsometricCamera::makeView(camera.getConfig(), camera.getTarget());
+	for (const auto& point: {back, front, above}) {
+		const float depth = ndcDepth(viewProjection, point);
+		EXPECT_GT(depth, renderer::g_farDepth);
+		EXPECT_LT(depth, renderer::g_nearDepth);
 	}
+	EXPECT_GT(ndcDepth(viewProjection, front), ndcDepth(viewProjection, back));
 }
 
 TEST(RendererIsometric, viewportRoundTripPanAndZoom) {

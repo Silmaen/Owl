@@ -48,7 +48,6 @@
 #include <math/matrixCreation.h>
 #include <network/GameSession.h>
 #include <owlgui.h>
-#include <renderer/ClipSpace.h>
 #include <renderer/MeshCache.h>
 #include <renderer/RenderLayer.h>
 #include <renderer/RenderStack.h>
@@ -214,9 +213,7 @@ auto Viewport::renderWaypointGizmo() -> bool {
 							m_isometric || m_editorCamera.getProjectionMode() ==
 												   renderer::CameraEditor::Projection::Orthographic);
 	const auto& camera = getActiveCamera();
-	math::mat4 cameraProjection = camera.getProjection();
-	if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
-		cameraProjection(1, 1) *= -1.f;
+	const math::mat4& cameraProjection = camera.getProjection();
 	const math::vec3 world = transformPoint(space, {waypoint.x(), waypoint.y(), z});
 	math::mat4 handle = math::Transform{world, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}}();
 	const bool snap = appInput().isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;
@@ -299,9 +296,7 @@ auto Viewport::renderSocketGizmo() -> bool {
 							m_isometric || m_editorCamera.getProjectionMode() ==
 												   renderer::CameraEditor::Projection::Orthographic);
 	const auto& camera = getActiveCamera();
-	math::mat4 cameraProjection = camera.getProjection();
-	if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
-		cameraProjection(1, 1) *= -1.f;
+	const math::mat4& cameraProjection = camera.getProjection();
 	math::mat4 handle = frame * found->offset();
 	const auto type = m_gizmoType == gui::Guizmo::Type::None ? gui::Guizmo::Type::Translation : m_gizmoType;
 	const bool snap = appInput().isKeyPressed(input::key::LeftControl) || m_parent->getSettings().snapEnabled;

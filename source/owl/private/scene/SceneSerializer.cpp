@@ -374,6 +374,7 @@ void deserializeWorldPartition(Scene& ioScene, const core::YamlNode& iNode) {
 }
 
 void linkIntoHierarchy(Scene& ioScene, const Entity& iEntity) {
+	ioScene.markVisibilityChanged();
 	const core::UUID uuid = iEntity.getUUID();
 	auto& hierarchy = iEntity.getComponent<component::Hierarchy>();
 	if (hierarchy.parentId != core::UUID{0}) {

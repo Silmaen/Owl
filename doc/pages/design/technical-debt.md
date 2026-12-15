@@ -5,11 +5,6 @@
 The known defects of the engine, the editor and the CI, fixed first in [v1.0.0](../roadmap.md): each section is one
 roadmap line. An item leaves this page in the pull request that fixes it.
 
-## Engine context and public API {#technical-debt-context}
-
-- The clip-space helpers read the graphics API of the process (`gpu::getProcessApi()`), the one process-wide value
-  left.
-
 ## Editor editing {#technical-debt-editor}
 
 - The scene hierarchy selects one entity: no multi-selection, so no move or delete of a group, and no copy and paste of
@@ -37,15 +32,8 @@ roadmap line. An item leaves this page in the pull request that fixes it.
 
 ## Rendering {#technical-debt-rendering}
 
-- Every Vulkan transfer of a frame (upload, clear outside a pass, transition, copy, picking) is wrapped in a full
-  `ALL_COMMANDS` barrier (`recordFullBarrier`): barriers per resource and stage, derived from the frame graph,
-  synchronization2.
-- Multisampling is accepted on the swapchain only, every off-screen target has one sample: anti-aliasing goes through
-  the post-process, which the renderer page says.
-
-## Simulation and scripts {#technical-debt-simulation}
-
-- Outside an update pass, `isEffectivelyVisible` walks the parent chain: only a very deep hierarchy pays it.
+- The Vulkan transfers and the submissions order memory with barriers scoped to stages, not to the resources they
+  touch: barriers per resource, derived from the reads and writes the frame graph declares.
 
 ## Debugging tools {#technical-debt-tools}
 

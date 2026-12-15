@@ -20,7 +20,8 @@ User-facing references: `doc/pages/renderer.md`, `doc/pages/voxel.md`, `doc/page
   `ComputeShader`, `TextureCube`, `RendererDescriptors::declare`, `ScopedActive`) take the device first.
 - Layer hooks take the renderer: `onBeginFrame(Renderer&, camera)`, `onRender(Renderer&, scene)`,
   `onEndFrame(Renderer&)`. Render passes and the ImGui backend are private (`private/renderer/gpu/`).
-- `gpu::getProcessApi()` (the graphics API of the process, read by the clip-space helpers) is the only global left.
+- Cameras are neutral (NDC Y up on every backend); a matrix reaches the device clip space only at its GPU upload, through
+  `renderer::toDeviceClipSpace(device, camera, matrix)`. A new upload of a camera matrix goes through it.
 
 ## Before touching a working render path
 
@@ -38,6 +39,9 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
 - **2D lights: SSBO bindings 5 (lights) and 6 (shadow rows) in every 2D-family block.** `Renderer2D` owns the buffers and the
   quad, tilemap and isometric blocks declare the same two bindings, because OpenGL storage binding points are global: a
   block must never bind its own SSBO at 5 or 6. Isometric lit texture slots: albedo 0-9, normal +10, depth +20, tileset opacity map 30.
+- **Vulkan barriers are synchronization2, scoped to stages** (`VulkanHandler::recordBeforeTransfer` /
+  `recordAfterTransfer` / `recordSubmissionBarrier` / `recordStorageBarrier`, `imageBarrier`): never an
+  `ALL_COMMANDS` / `MEMORY_*` barrier. The Vulkan image tests run syncval and fail on a `SYNC-HAZARD`.
 - **Vulkan: one command buffer per frame, two frames in flight.** Batches share a render pass in it (kept
   open across batches on one framebuffer, closed by a framebuffer change, a transfer, a compute dispatch or the frame
   end), never a submission; the frame is submitted once at `endFrame`. Never wait on a queue or the device in a frame:
@@ -68,7 +72,7 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
   shaders sample 32 textures at most: 24 2D slots + 8 cubes there (`g_openGlLocalShadowBudget`), larger arrays on
   Vulkan (`BACKEND_VULKAN`). Change a slot in the shaders and in `Renderer3D` together.
 - **Cube faces are drawn in the OpenGL clip space on every backend** (point shadows, reflection probe captures: the
-  cameras of `computePointShadowFaces`, never `toActiveClipSpace`), so a face lands in the cube as the sampling expects.
+  cameras of `computePointShadowFaces`, marked `setCubeFace(true)`, which `toDeviceClipSpace` leaves alone), so a face lands in the cube as the sampling expects.
   On Vulkan those faces wind backwards: `Renderer3D::beginScene` sets `Scene3D.origin.w = -1` and `mesh3d` inverts
   `SV_IsFrontFace` with it; a new shader that reads the front face does the same.
 - **The LTC table is fitted, not hand-written**: `source/owl/private/renderer/LtcTable.cpp` is the output of
@@ -115,7 +119,7 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
   `bindPipeline`), after the draw's SSBO binds; every declared binding is written, unbound ones with a default
   resource. Never write a set when the textures are bound: the storage buffers are bound after them.
 - **Reversed-Z everywhere.** Build every projection through `renderer/ClipSpace.h` (`math::perspectiveReversedZ` /
-  `orthoReversedZ` then `toActiveClipSpace`), never `math::perspective` / `ortho` for rendering; compare GREATER, clear
+  `orthoReversedZ`, `toDeviceClipSpace` at the upload), never `math::perspective` / `ortho` for rendering; compare GREATER, clear
   to `g_farDepth`, the Hi-Z pyramid keeps the minimum depth, frustum planes are near `z <= w`, far `z >= 0`.
 - **Camera-relative 3D.** The mesh3d / voxel shaders work relative to `Scene3D.origin`: never upload a world
   view-projection to them (`projection * cameraRelativeView(view)` only), give lights and shadow cascades relative to the

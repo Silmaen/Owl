@@ -215,6 +215,7 @@ void Scene::prepareWorldTransforms() const {
 
 	++m_worldPass;
 	m_preparingWorlds = true;
+	m_preparedVisibilityGeneration = m_visibilityGeneration;
 	// A scene of a few big subtrees (a wide hierarchy) gains nothing from one task per root.
 	if (const auto* hierarchies = m_registry.storage<component::Hierarchy>();
 		mp_taskScheduler != nullptr && hierarchies != nullptr && hierarchies->size() >= m_parallelMinEntities &&
@@ -432,8 +433,8 @@ auto Scene::getWorldMatrices() const -> std::span<const math::mat4> { return m_w
 auto Scene::isEffectivelyVisible(const Entity& iEntity, const bool iEditorMode) const -> bool {
 	const size_t mode = iEditorMode ? 1 : 0;
 	const auto handle = static_cast<entt::entity>(iEntity);
-	// In an update pass, prepareWorldTransforms() has just computed the inherited visibility of every entity.
-	if (m_inUpdatePass) {
+	// The last prepareWorldTransforms() computed the inherited visibility of every entity: valid while nothing changed.
+	if (m_preparedVisibilityGeneration == m_visibilityGeneration) {
 		if (const size_t index = denseIndex(handle); index < m_worldNodes.size()) {
 			if (const auto& node = m_worldNodes[index]; node.handle == handle && node.visibilityPass == m_worldPass)
 				return node.visible[mode];
@@ -462,6 +463,22 @@ auto Scene::isEffectivelyVisible(const Entity& iEntity, const bool iEditorMode) 
 			return true;
 		current = parent;
 	}
+}
+
+void Scene::setVisible(const Entity& iEntity, const bool iVisible, const bool iEditorMode) const {
+	if (!iEntity || !iEntity.hasComponent<component::Visibility>())
+		return;
+	auto& visibility = iEntity.getComponent<component::Visibility>();
+	bool& flag = iEditorMode ? visibility.editorVisible : visibility.gameVisible;
+	if (flag == iVisible)
+		return;
+	flag = iVisible;
+	markVisibilityChanged();
+}
+
+void Scene::onVisibilityChanged([[maybe_unused]] entt::registry& ioRegistry,
+								[[maybe_unused]] const entt::entity iEntity) const {
+	markVisibilityChanged();
 }
 
 namespace {

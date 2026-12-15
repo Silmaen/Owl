@@ -30,7 +30,7 @@ auto toVec3(const math::vec4& iPoint) -> math::vec3 {
 }
 
 auto lightProjection(const float iRadius, const float iFar) -> math::mat4 {
-	return toActiveClipSpace(math::orthoReversedZ(-iRadius, iRadius, -iRadius, iRadius, 0.f, iFar));
+	return math::orthoReversedZ(-iRadius, iRadius, -iRadius, iRadius, 0.f, iFar);
 }
 
 }// namespace

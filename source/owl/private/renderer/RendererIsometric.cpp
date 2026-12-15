@@ -9,6 +9,7 @@
 
 #include "renderer/RendererIsometric.h"
 
+#include "renderer/ClipSpace.h"
 #include "renderer/IsometricObjects.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
@@ -141,17 +142,15 @@ auto IsometricCamera::makeView(const IsometricConfig& iConfig, const math::vec3&
 	return view;
 }
 
-auto IsometricCamera::makeProjection(const math::vec2ui& iViewport, const float iZoom,
-									 const CameraOrtho::ClipSpace iClipSpace) -> math::mat4 {
+auto IsometricCamera::makeProjection(const math::vec2ui& iViewport, const float iZoom) -> math::mat4 {
 	const float halfWidth = static_cast<float>(std::max(1u, iViewport.x())) * 0.5f / iZoom;
 	const float halfHeight = static_cast<float>(std::max(1u, iViewport.y())) * 0.5f / iZoom;
-	return CameraOrtho::makeProjection(-halfWidth, halfWidth, -halfHeight, halfHeight, -depthRange, depthRange,
-									   iClipSpace);
+	return CameraOrtho::makeProjection(-halfWidth, halfWidth, -halfHeight, halfHeight, -depthRange, depthRange);
 }
 
 void IsometricCamera::recalculate() {
 	m_view = makeView(m_config, m_target);
-	m_projection = makeProjection(m_viewportSize, getZoom(), CameraOrtho::getActiveClipSpace());
+	m_projection = makeProjection(m_viewportSize, getZoom());
 	m_viewProjection = m_projection * m_view;
 }
 
@@ -964,7 +963,7 @@ void RendererIsometric::beginScene(const IsometricCamera& iCamera) {
 	auto& state = *mp_data;
 	state.camera = iCamera;
 	state.scene.view = iCamera.getView();
-	state.scene.projection = iCamera.getProjection();
+	state.scene.projection = toDeviceClipSpace(m_renderer.getDevice(), iCamera.getProjection());
 	const float pitch = getIsometricPitch(iCamera.getConfig());
 	state.uprightSlope = std::tan(pitch);
 	state.flatSlope = -1.f / std::tan(pitch);

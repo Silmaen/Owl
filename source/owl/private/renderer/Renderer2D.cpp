@@ -11,6 +11,7 @@
 
 #include "app/Application.h"
 #include "renderer/BackgroundRenderer.h"
+#include "renderer/ClipSpace.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererTilemap.h"
 #include "renderer/gpu/DrawData.h"
@@ -576,7 +577,8 @@ void Renderer2D::beginScene(const Camera& iCamera) {
 
 	{
 		const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
-		mp_data->cameraBuffer.viewProjection = iCamera.getViewProjection();
+		mp_data->cameraBuffer.viewProjection =
+				toDeviceClipSpace(m_renderer.getDevice(), iCamera, iCamera.getViewProjection());
 		mp_data->cameraBuffer.flags[0] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
 		mp_data->cameraBuffer.flags[2] = 0;
 		mp_data->cameraBuffer.flags[3] = 0;

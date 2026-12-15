@@ -11,7 +11,6 @@
 #include "renderer/LocalShadows.h"
 
 #include "math/matrixCreation.h"
-#include "renderer/ClipSpace.h"
 #include "renderer/gpu/RenderDevice.h"
 
 #include <algorithm>
@@ -67,6 +66,7 @@ auto computePointShadowFaces(const math::vec3& iPosition, const float iRange) ->
 			math::perspectiveReversedZ(std::numbers::pi_v<float> / 2.f, 1.f, g_localShadowNear, farPlane(iRange));
 	for (size_t face = 0; face < g_faceAxes.size(); ++face) {
 		result.cameras[face] = Camera{projection};
+		result.cameras[face].setCubeFace(true);
 		result.cameras[face].setTransform(cameraWorld(iPosition, g_faceAxes[face].forward, g_faceAxes[face].up));
 	}
 	result.depth = math::vec2{-projection(2, 2), projection(2, 3)};
@@ -79,8 +79,7 @@ auto computeSpotShadowCamera(const math::vec3& iPosition, const math::vec3& iDir
 	const float halfAngle = std::clamp(iOuterAngle, degree, 85.f * degree);
 	const math::vec3 forward = iDirection.normSq() > 1e-8f ? iDirection.normalized() : math::vec3{0.f, 0.f, -1.f};
 	const math::vec3 worldUp = std::abs(forward.y()) > 0.99f ? math::vec3{1.f, 0.f, 0.f} : math::vec3{0.f, 1.f, 0.f};
-	Camera camera{
-			toActiveClipSpace(math::perspectiveReversedZ(2.f * halfAngle, 1.f, g_localShadowNear, farPlane(iRange)))};
+	Camera camera{math::perspectiveReversedZ(2.f * halfAngle, 1.f, g_localShadowNear, farPlane(iRange))};
 	camera.setTransform(cameraWorld(iPosition, forward, worldUp));
 	return camera;
 }

@@ -580,27 +580,30 @@ void Renderer3D::beginScene(const Camera& iCamera) {
 
 	gpu::beginRenderPass(m_renderer.getDevice());
 	auto& data = *mp_data;
-	data.viewProjection = iCamera.getViewProjection();
+	const auto& device = m_renderer.getDevice();
+	data.viewProjection = toDeviceClipSpace(device, iCamera, iCamera.getViewProjection());
 	const math::vec4 eye = inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3 origin{eye.x(), eye.y(), eye.z()};
-	// A projection left in the OpenGL clip space on a flipping backend (the cube faces of a probe) winds faces backwards.
-	const bool flipping = toActiveClipSpace(math::identity<float, 4>())(1, 1) < 0.f;
-	const bool mirrored = flipping && iCamera.getProjection()(1, 1) > 0.f;
+	// A cube face keeps the OpenGL clip space: on a flipping device, it winds faces backwards.
+	const bool mirrored = iCamera.isCubeFace() && getClipSpace(device) == ClipSpace::Vulkan;
 	data.scene.origin = math::vec4{origin.x(), origin.y(), origin.z(), mirrored ? -1.f : 1.f};
-	data.scene.viewProjection = iCamera.getProjection() * cameraRelativeView(iCamera.getView());
+	data.scene.viewProjection =
+			toDeviceClipSpace(device, iCamera, iCamera.getProjection() * cameraRelativeView(iCamera.getView()));
 	if (data.shadowPass)
 		return;
 	// Only the small offset between the two eyes enters a matrix: a far-away scene keeps precise shadows.
 	for (size_t index = 0; index < data.cascades.size(); ++index)
 		data.lighting.cascades[index] =
-				data.cascades[index] * math::translate(math::identity<float, 4>(), origin - data.cascadeOrigins[index]);
+				toDeviceClipSpace(device, data.cascades[index] * math::translate(math::identity<float, 4>(),
+																				 origin - data.cascadeOrigins[index]));
 	const auto& row = data.worldViewDepthRow;
 	data.lighting.viewDepthRow = math::vec4{
 			row.x(), row.y(), row.z(), row.w() + row.x() * origin.x() + row.y() * origin.y() + row.z() * origin.z()};
 	for (size_t index = 0; index < data.localShadows.spots.size(); ++index) {
 		const auto& spot = data.localShadows.spots[index];
 		data.lighting.localShadows[index].viewProjection =
-				spot.relativeViewProjection * math::translate(math::identity<float, 4>(), origin - spot.origin);
+				toDeviceClipSpace(device, spot.relativeViewProjection *
+												  math::translate(math::identity<float, 4>(), origin - spot.origin));
 	}
 	for (size_t index = 0; index < data.probes.size(); ++index) {
 		const auto& position = data.probes[index].position;

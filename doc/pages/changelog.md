@@ -37,11 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lua `scene.get_planet_ground` (and its visual script node): the ground point, normal and height of a planet under a world position.
 - Owl Nest: a **Collision** group in the Planet inspector and the collider patches outlined in the viewport when the planet is selected.
 - Engine Demo far orbit: L flies to a landing site of Cinder where three probes drop and rest on the relief (scenario `far_orbit_landing`).
+- Post-process anti-aliasing (FXAA) per camera, `antiAliasing` in the post-process settings and the Camera inspector, for the world before the overlays and the HUD ([Renderer](renderer.md#renderer-post-process)).
 
 ### Changed
 
 - On rails a body follows the source whose sphere of influence holds it, not the one that pulls hardest ([Time warp](physics.md#time-warp)).
 - The gravity sources are read at their world position in double, and a body on rails keeps its arc in double from the step it begins: a long warp far from the origin no longer drifts.
+- Vulkan synchronises through `vkCmdPipelineBarrier2` scoped to the stages and accesses of each transfer, submission and storage write instead of `ALL_COMMANDS` barriers (the device needs `synchronization2`), and the Vulkan image tests fail on a synchronisation hazard.
+- `Scene::isEffectivelyVisible` reads the visibility of the last world pass outside an update too, until a visibility or the hierarchy changes (`Scene::setVisible`, `Scene::markVisibilityChanged`); picking and the navigation bake no longer walk the parent chains.
+- Neutral cameras: every projection keeps NDC Y up, the Vulkan flip happens at the GPU upload (`renderer::toDeviceClipSpace`), so `gpu::getProcessApi()` and the editor's gizmo and picking flips are gone.
 - The `Bench` action fails before measuring when a CI runner's CPU governor is not `performance`, instead of reporting a false threefold regression of the multithreaded benchmarks.
 - The APK, the App Bundle and the Windows zip store the compressed formats as they are (pack, mod, PNG, JPEG, Ogg, MP3...) and deflate the rest at level 6 instead of 9: the game's pack is no longer deflated a second time.
 - The packaging writers of Owl Nest share one set of little-endian helpers and one file reader and writer (`packaging/Bytes.h`).
@@ -101,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A scenario that does not exit 15 s after its verdict (times `OWL_SCRIPT_TIME_SCALE`) ends with that verdict and the last message logged, instead of running into the CTest timeout on Windows, where the scaled 120 s limit exceeded it.
 - A YAML text with three tags or anchors on one node is refused instead of corrupting the parser: the local rapidyaml recipe checks the bound of its annotation array, found by the tilemap fuzzer.
 - The nightly static analyzer has three hours, the time a full scope takes on the slower runner.
 - A dynamic body is no longer capped at 500 m/s (the Jolt default) but at 100 km/s, above the speed of an orbit.

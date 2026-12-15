@@ -30,6 +30,14 @@ struct OWL_API Visibility {
 
 	/**
 	 * @brief
+	 *  Compare two visibilities.
+	 * @param[in] iOther The other visibility.
+	 * @return True when every flag matches.
+	 */
+	auto operator==(const Visibility& iOther) const -> bool = default;
+
+	/**
+	 * @brief
 	 *  Get the display name for this component.
 	 * @return The display name.
 	 */

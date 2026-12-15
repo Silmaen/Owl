@@ -225,14 +225,12 @@ public:
 
 	/**
 	 * @brief
-	 *  Build the projection matrix of a viewport at a zoom, in a clip-space convention.
+	 *  Build the projection matrix of a viewport at a zoom.
 	 * @param[in] iViewport The viewport size, in pixels.
 	 * @param[in] iZoom The zoom factor.
-	 * @param[in] iClipSpace The convention of the target backend.
-	 * @return The projection matrix (view pixels to clip space).
+	 * @return The projection matrix (view pixels to clip space, NDC Y up).
 	 */
-	[[nodiscard]] static auto makeProjection(const math::vec2ui& iViewport, float iZoom,
-											 CameraOrtho::ClipSpace iClipSpace) -> math::mat4;
+	[[nodiscard]] static auto makeProjection(const math::vec2ui& iViewport, float iZoom) -> math::mat4;
 
 private:
 	/**

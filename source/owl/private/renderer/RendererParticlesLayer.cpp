@@ -12,7 +12,6 @@
 
 #include "math/matrixCreation.h"
 #include "math/trigonometry.h"
-#include "renderer/ClipSpace.h"
 #include "renderer/RenderLayerFactory.h"
 #include "renderer/RenderStackYaml.h"
 #include "renderer/RendererParticles.h"
@@ -93,8 +92,7 @@ auto RendererParticlesLayer::makeRaycastCamera(const Camera& iCamera, const floa
 	const math::vec2 right = planar(toWorld * math::vec4{1.f, 0.f, 0.f, 0.f}, {1.f, 0.f});
 	const float halfTan = std::tan(math::radians(iFovDegrees) * 0.5f);
 	// A wall one unit high at one unit fills the screen height: the vertical half-angle has a tangent of 0.5.
-	Camera camera{toActiveClipSpace(
-			math::perspectiveReversedZ(2.f * std::atan(0.5f), 2.f * halfTan, g_raycastNear, g_raycastFar))};
+	Camera camera{math::perspectiveReversedZ(2.f * std::atan(0.5f), 2.f * halfTan, g_raycastNear, g_raycastFar)};
 	math::mat4 transform = math::identity<float, 4>();
 	transform(0, 0) = right.x();
 	transform(1, 0) = right.y();

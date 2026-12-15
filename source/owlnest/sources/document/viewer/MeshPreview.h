@@ -42,11 +42,10 @@ struct MeshOrbit {
  * @param[in] iGeometry The geometry framed (its bounds).
  * @param[in] iOrbit The orbit of the camera.
  * @param[in] iAspect Width over height of the view.
- * @param[in] iVulkanClip Use the Vulkan clip space (depth from 0 to 1, Y down).
  * @return The camera.
  */
 [[nodiscard]] auto makeMeshPreviewCamera(const renderer::MeshGeometry& iGeometry, const MeshOrbit& iOrbit,
-										 float iAspect, bool iVulkanClip) -> renderer::Camera;
+										 float iAspect) -> renderer::Camera;
 
 /**
  * @brief
@@ -83,11 +82,10 @@ enum struct PreviewShape : uint8_t {
  * @param[in] iViewProjection View-projection of the preview camera (`makeMeshPreviewCamera`).
  * @param[in] iPoint The point, in mesh space.
  * @param[in] iCanvasSize Size of the canvas, in pixels.
- * @param[in] iVulkanClip True when the projection flips Y (Vulkan).
  * @return The point in canvas pixels from the top-left corner, nothing behind the camera.
  */
 [[nodiscard]] auto projectToCanvas(const math::mat4& iViewProjection, const math::vec3& iPoint,
-								   const math::vec2& iCanvasSize, bool iVulkanClip) -> std::optional<math::vec2>;
+								   const math::vec2& iCanvasSize) -> std::optional<math::vec2>;
 
 /**
  * @brief

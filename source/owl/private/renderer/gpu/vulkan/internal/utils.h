@@ -226,8 +226,8 @@ void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, VkDeviceSize
  * @param[in] iLayerCount Number of array layers, from layer 0 (6 for a cube).
  */
 void imageBarrier(VkCommandBuffer iCmd, VkImage iImage, VkImageAspectFlags iAspect, VkImageLayout iOldLayout,
-				  VkImageLayout iNewLayout, VkPipelineStageFlags iSrcStage, VkAccessFlags iSrcAccess,
-				  VkPipelineStageFlags iDstStage, VkAccessFlags iDstAccess, uint32_t iLevelCount = 1,
+				  VkImageLayout iNewLayout, VkPipelineStageFlags2 iSrcStage, VkAccessFlags2 iSrcAccess,
+				  VkPipelineStageFlags2 iDstStage, VkAccessFlags2 iDstAccess, uint32_t iLevelCount = 1,
 				  uint32_t iLayerCount = 1);
 
 /**

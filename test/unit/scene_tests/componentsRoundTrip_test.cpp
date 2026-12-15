@@ -554,6 +554,9 @@ TEST(ComponentRoundTrip, CameraPostProcess) {
 				settings.lensFlareSpacing = 0.3f;
 				settings.lensFlareHalo = 0.5f;
 				settings.lensFlareSize = 0.2f;
+				settings.antiAliasing = true;
+				settings.antiAliasingThreshold = 0.2f;
+				settings.antiAliasingSubpixel = 0.4f;
 				cam.camera.setPostProcess(settings);
 			},
 			[](const scene::Entity& iEnt) -> void {
@@ -588,6 +591,9 @@ TEST(ComponentRoundTrip, CameraPostProcess) {
 				EXPECT_FLOAT_EQ(settings.lensFlareSpacing, 0.3f);
 				EXPECT_FLOAT_EQ(settings.lensFlareHalo, 0.5f);
 				EXPECT_FLOAT_EQ(settings.lensFlareSize, 0.2f);
+				EXPECT_TRUE(settings.antiAliasing);
+				EXPECT_FLOAT_EQ(settings.antiAliasingThreshold, 0.2f);
+				EXPECT_FLOAT_EQ(settings.antiAliasingSubpixel, 0.4f);
 			});
 }
 

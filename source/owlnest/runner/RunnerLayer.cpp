@@ -672,7 +672,7 @@ auto RunnerLayer::stepScenario() -> bool {
 	m_scenario.reset();
 	m_activeScene.reset();
 	if (auto* watchdog = ScenarioWatchdog::get(); watchdog != nullptr)
-		watchdog->onShutdown();
+		watchdog->onShutdown(app.getExitCode());
 	app.close();
 	return false;
 }

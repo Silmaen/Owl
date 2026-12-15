@@ -48,6 +48,7 @@ auto getMissingRequirements(const DeviceSupport& iSupport) -> std::vector<std::s
 	require(missing, iSupport.shaderDrawParameters, "shaderDrawParameters");
 	require(missing, iSupport.shaderSampledImageArrayNonUniformIndexing, "shaderSampledImageArrayNonUniformIndexing");
 	require(missing, iSupport.shaderDemoteToHelperInvocation, "shaderDemoteToHelperInvocation");
+	require(missing, iSupport.synchronization2, "synchronization2");
 	return missing;
 }
 

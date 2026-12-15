@@ -11,7 +11,6 @@
 #include "core/Macros.h"
 #include "math/vectors.h"
 #include "renderer/Camera.h"
-#include "renderer/ClipSpace.h"
 #include "renderer/PixelArt.h"
 
 #include <string>
@@ -55,16 +54,13 @@ struct OWL_API ViewportPoint {
 /**
  * @brief
  *  Project a world point through a view-projection matrix.
- * @param[in] iViewProjection The view-projection matrix.
+ * @param[in] iViewProjection The view-projection matrix, NDC Y up (as every camera builds it).
  * @param[in] iViewport The viewport size in pixels.
  * @param[in] iWorld The world point.
- * @param[in] iClipSpace The convention the matrix was built for: NDC Y up (`OpenGl`) or Y down (`Vulkan`, the
- * cameras of the Vulkan backend).
  * @return Its place in the viewport.
  */
 [[nodiscard]] OWL_API auto projectToViewport(const math::mat4& iViewProjection, const math::vec2ui& iViewport,
-											 const math::vec3& iWorld, ClipSpace iClipSpace = ClipSpace::OpenGl)
-		-> ViewportPoint;
+											 const math::vec3& iWorld) -> ViewportPoint;
 
 /**
  * @brief
@@ -202,8 +198,7 @@ public:
 	 */
 	[[nodiscard]] virtual auto projectToViewport(const Camera& iCamera, const math::vec2ui& iViewport,
 												 const math::vec3& iWorld) const -> ViewportPoint {
-		return renderer::projectToViewport(getEffectiveViewProjection(iCamera), iViewport, iWorld,
-										   getActiveClipSpace());
+		return renderer::projectToViewport(getEffectiveViewProjection(iCamera), iViewport, iWorld);
 	}
 
 	/**

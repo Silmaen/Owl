@@ -393,13 +393,5 @@ private:
 	/// Background colour of the last `setClearColor`.
 	math::vec4 m_clearColor;
 };
-/**
- * @brief
- *  The graphics API the process draws with: the one of the last device initialised, Null before. A process draws with
- *  one graphics API (a fallback replaces the device before anything is drawn), so the clip-space conventions of the
- *  cameras (`renderer::getActiveClipSpace`) follow it without a device at hand.
- * @return The graphics API.
- */
-[[nodiscard]] OWL_API auto getProcessApi() -> RenderAPI::Type;
 
 }// namespace owl::renderer::gpu

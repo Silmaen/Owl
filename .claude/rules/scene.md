@@ -65,7 +65,8 @@ Every entity carries the mandatory `Hierarchy` component (`parentId` UUID + `chi
 `parentId == 0`.
 
 - `component::Transform` is the **local** transform; world = `Scene::getWorldTransform()`.
-- Visibility is inherited: `Scene::isEffectivelyVisible()`.
+- Visibility is inherited: `Scene::isEffectivelyVisible()`, cached until a change. Change a flag through
+  `Scene::setVisible`; code that edits a `Visibility` or a `Hierarchy` in place calls `Scene::markVisibilityChanged()`.
 - `Scene::setParent()` rejects cycles and recomputes the local transform to keep the world position.
 - `destroyEntity()` reparents children to the grandparent; `destroyEntityWithChildren()` cascades.
   Both are immediate (editor). Runtime code (Lua, triggers) must use `destroyEntityDeferred()`: the

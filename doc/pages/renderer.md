@@ -19,8 +19,7 @@ its device outlives every GPU resource of the context) and reaches each renderer
 `getColorVision()`, `getOutline()`, `getPixelArt()` and `getVoxel()`. A scene reaches it by `Scene::getRenderer()` (null
 without a context), the editor and the runner by `nest::appRenderer()`. The GPU factories take the device first
 (`Texture2D::create(device, …)`, `Framebuffer::create`, `UniformBuffer`, `StorageBuffer`, `Shader`, `ComputeShader`,
-`TextureCube`, `DrawData`); the graphics API of the process (`gpu::getProcessApi()`) is the only global left, read by the
-clip-space helpers.
+`TextureCube`, `DrawData`).
 
 - Up to **20,000 instances per batch**, split automatically; quads, circles and glyphs drawn with an explicit
   transform share 20,000 transient matrices per batch.
@@ -1058,6 +1057,9 @@ component under `camera.postProcess`.
 | `lensFlareSpacing`             | `0.45`      | Distance between two ghosts, a fraction of the line centre to light                                        |
 | `lensFlareHalo`                | `0.6`       | Radius of the halo around the centre, a fraction of the image height                                       |
 | `lensFlareSize`                | `0.12`      | Size of the glow at a light, a fraction of the image height                                                |
+| `antiAliasing`                 | `false`     | Smooth the edges of the image (FXAA), before the overlays and the HUD                                      |
+| `antiAliasingThreshold`        | `0.125`     | Contrast, relative to the brightest pixel around, under which a pixel is not an edge                       |
+| `antiAliasingSubpixel`         | `0.75`      | Smoothing of the details thinner than a pixel, 0 to 1                                                      |
 
 - **Exposure.** The exposure is `1 / (1.2 · 2^EV100)` (`exposureOf`, default `g_defaultEv100` = 15), applied to every
   physical light value before shading ([Lights and shadows](#renderer-lights)); `exposure` then adds an EV
@@ -1092,6 +1094,13 @@ component under `camera.postProcess`.
   clamp, vignette (towards the linearised `vignetteColor`), film grain (a hash per cell of `filmGrainSize` pixels,
   new each frame, strongest in the mid-tones), then the sRGB encoding and finally the LUT looked up on the encoded
   colour and mixed in by `lutContribution`.
+- **Anti-aliasing.** The off-screen targets have one sample, multisampling is accepted on the swapchain only: the
+  anti-aliasing of the world goes through the post-process. With `antiAliasing` the encode pass writes a `Display`
+  target of its own, then `AntiAliasing::draw` (`engine_assets/shaders/post_process/fxaa.slang`, FXAA 3.11 quality)
+  draws it into the frame: a pixel whose luma contrast stays under `antiAliasingThreshold` times the brightest around
+  is kept, an edge is walked to both ends (up to 8 steps) and the pixel blends across it by its distance to the
+  nearest end, a detail thinner than a pixel by its contrast to the average around (`antiAliasingSubpixel`). The
+  outlines, the overlays and the HUD are drawn after it, sharp.
 - **LUT.** `ColorLut::parse` reads an Adobe / Resolve `.cube` (`LUT_3D_SIZE`, `DOMAIN_MIN` / `DOMAIN_MAX`);
   `PostProcess::getLut` stores it as a 2D strip texture (`toStrip`) once per asset path.
 - **Lifecycle.** `PostProcess::init` / `shutdown` create and release its draw, uniform block and cached LUTs.
@@ -1151,7 +1160,7 @@ naming the device, its Vulkan version and what it lacks:
 - `VK_KHR_swapchain`, a graphics queue, a queue presenting to the window surface, a surface format and a present mode;
 - Vulkan 1.0 features `samplerAnisotropy`, `independentBlend` and `wideLines`;
 - Vulkan 1.1 `shaderDrawParameters`, Vulkan 1.2 `shaderSampledImageArrayNonUniformIndexing`, Vulkan 1.3
-  `shaderDemoteToHelperInvocation`.
+  `shaderDemoteToHelperInvocation` and `synchronization2`.
 
 `drawIndirectCount` (Vulkan 1.2) is optional: without it `drawIndexedIndirect` is skipped with a warning. The selected
 device is logged once at startup: `Vulkan: Using <device> (<type>), driver <version> (<driver name>), Vulkan <version>.`
@@ -1182,6 +1191,13 @@ A renderer's descriptor set is written at draw time, from the UBO, SSBO and text
 binding its layout declares is written: a binding nothing was bound to gets a default resource (1x1 white texture,
 zeroed uniform or storage buffer). With the validation layers on (`--validation` in the frame bench, *Use Debugging*
 in Owl Nest), the sample scenes run with zero message on NVIDIA, Intel and lavapipe; keep it that way.
+
+The backend synchronises with `vkCmdPipelineBarrier2` (synchronization2), each barrier scoped to the stages and the
+accesses it orders: a submission opens on the writes of the earlier ones (attachments, storage, copies); a transfer
+(upload, clear outside a pass, copy, picking) waits for the earlier draws, dispatches and copies, and its writes reach
+the later vertex fetches, shader reads, attachments, indirect commands and copies; `storageBufferMemoryBarrier` orders
+the storage writes before their readers; a layout transition is an image barrier of its two layouts. The Vulkan image
+tests run with the synchronisation validation (`VK_KHRONOS_VALIDATION_VALIDATE_SYNC`) and fail on a `SYNC-HAZARD`.
 
 ### Shader hot reload {#renderer-shader-hot-reload}
 
@@ -1736,18 +1752,19 @@ Depth is **reversed-Z** on both backends: in [0, 1], 1 at the near plane (`g_nea
 (`g_farDepth`), compared GREATER, cleared to 0, in a `Depth32F` float buffer. OpenGL gets the same range through
 `glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE)`. `math::perspectiveReversedZ` (an infinite far gives the infinite far
 plane) and `math::orthoReversedZ` build the projections; `math::perspective` and `math::ortho` stay the generic
-GL-style maths. `renderer/ClipSpace.h` is the one place a camera goes through:
+GL-style maths. Every camera is **neutral**: its projection has NDC Y up whatever the device, so the picking, the HUD
+markers, the gizmos and the culling read it as is. A matrix goes to the clip space of the device only when it is sent to
+the GPU, through `renderer/ClipSpace.h`:
 
-| Helper                 | Role                                                                                |
-|------------------------|-------------------------------------------------------------------------------------|
-| `ClipSpace`            | `OpenGl` or `Vulkan`, differing only in NDC Y (`CameraOrtho::ClipSpace` aliases it) |
-| `getActiveClipSpace()` | The clip space of the active backend                                                |
-| `toClipSpace()`        | Converts a reversed-Z projection to a given clip space                              |
-| `toActiveClipSpace()`  | Same for the active backend (Vulkan negates the Y row)                              |
-| `cameraRelativeView()` | The view without its translation, for camera-relative rendering                     |
+| Helper                 | Role                                                                                     |
+|------------------------|------------------------------------------------------------------------------------------|
+| `ClipSpace`            | `OpenGl` or `Vulkan`, differing only in NDC Y                                            |
+| `getClipSpace()`       | The clip space of a device                                                               |
+| `toClipSpace()`        | Converts a matrix starting with a projection to a given clip space (Vulkan negates row Y) |
+| `toDeviceClipSpace()`  | Same for the device it is sent to; a cube-face camera (`Camera::isCubeFace`) keeps OpenGL |
+| `cameraRelativeView()` | The view without its translation, for camera-relative rendering                          |
 
-The scene, editor, orthographic and isometric cameras, the shadow cascades and the mesh preview all build their
-projection this way. `math::Frustum` and `FrustumCullingPass::extractFrustumPlanes` use the reversed-Z planes (near
+Each renderer converts in its `beginScene` (camera buffers, shadow cascades and spots, sky, reprojection, occlusion). `math::Frustum` and `FrustumCullingPass::extractFrustumPlanes` use the reversed-Z planes (near
 `z <= w`, far `z >= 0`); `Frustum::classify` keeps a box lying on a plane, such as a sprite on an orthographic near plane.
 
 ### CameraOrtho

@@ -113,7 +113,8 @@ auto PhysicalDeviceCapabilities::getSupport() const -> DeviceSupport {
 			.shaderDrawParameters = features11.shaderDrawParameters == VK_TRUE,
 			.shaderSampledImageArrayNonUniformIndexing =
 					features12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE,
-			.shaderDemoteToHelperInvocation = features13.shaderDemoteToHelperInvocation == VK_TRUE};
+			.shaderDemoteToHelperInvocation = features13.shaderDemoteToHelperInvocation == VK_TRUE,
+			.synchronization2 = features13.synchronization2 == VK_TRUE};
 }
 
 auto PhysicalDeviceCapabilities::getVersionString() const -> std::string {

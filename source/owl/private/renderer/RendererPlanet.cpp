@@ -215,7 +215,8 @@ auto RendererPlanet::isReady() -> bool { return mp_data != nullptr; }
 
 void RendererPlanet::beginScene(const Camera& iCamera) {
 	auto& data = (*mp_frame);
-	data.relativeViewProjection = iCamera.getProjection() * cameraRelativeView(iCamera.getView());
+	data.relativeViewProjection = toDeviceClipSpace(m_renderer.getDevice(), iCamera,
+													iCamera.getProjection() * cameraRelativeView(iCamera.getView()));
 	data.atmospheres.clear();
 	data.open = true;
 }

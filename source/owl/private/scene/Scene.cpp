@@ -192,6 +192,12 @@ Scene::Scene()
 	  mp_engineContext{app::Application::instanced() ? &app::Application::get().getEngineContext() : nullptr},
 	  mp_taskScheduler{app::Application::instanced() ? &app::Application::get().getTaskScheduler() : nullptr},
 	  mp_sceneRenderer{mkUniq<render::SceneRenderer>(*this)} {
+	m_registry.on_construct<component::Visibility>().connect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_update<component::Visibility>().connect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_destroy<component::Visibility>().connect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_construct<component::Hierarchy>().connect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_update<component::Hierarchy>().connect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_destroy<component::Hierarchy>().connect<&Scene::onVisibilityChanged>(*this);
 	m_registry.on_construct<component::Transform>().connect<&Scene::onWorldLayoutChanged>(*this);
 	m_registry.on_destroy<component::Transform>().connect<&Scene::onWorldLayoutChanged>(*this);
 	m_registry.on_construct<component::Hierarchy>().connect<&Scene::onWorldLayoutChanged>(*this);
@@ -208,6 +214,12 @@ Scene::Scene()
 }
 
 Scene::~Scene() {
+	m_registry.on_construct<component::Visibility>().disconnect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_update<component::Visibility>().disconnect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_destroy<component::Visibility>().disconnect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_construct<component::Hierarchy>().disconnect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_update<component::Hierarchy>().disconnect<&Scene::onVisibilityChanged>(*this);
+	m_registry.on_destroy<component::Hierarchy>().disconnect<&Scene::onVisibilityChanged>(*this);
 	m_registry.on_construct<component::Transform>().disconnect<&Scene::onWorldLayoutChanged>(*this);
 	m_registry.on_destroy<component::Transform>().disconnect<&Scene::onWorldLayoutChanged>(*this);
 	m_registry.on_construct<component::Hierarchy>().disconnect<&Scene::onWorldLayoutChanged>(*this);
@@ -356,6 +368,7 @@ void Scene::destroyEntity(Entity& ioEntity) {
 			continue;
 		const math::Transform childWorld = getWorldTransform(child);
 		child.getComponent<component::Hierarchy>().parentId = grandParent ? grandParentId : core::UUID{0};
+		markVisibilityChanged();
 		child.getComponent<component::Transform>().transform = math::Transform{toGrandParent * childWorld()};
 		adopted.push_back(childId);
 	}
@@ -1289,6 +1302,7 @@ void Scene::setParent(const Entity& iChild, const Entity& iNewParent) const {
 	}
 	// Set new parent.
 	parentId = iNewParent.getUUID();
+	markVisibilityChanged();
 	iNewParent.getComponent<component::Hierarchy>().childrenIds.push_back(childUuid);
 	// Recompute local transform: local = inverse(newParentWorld) * currentWorld.
 	const math::mat4 newLocal = math::inverse(*newParentWorld) * currentWorld;
@@ -1309,6 +1323,7 @@ void Scene::unparent(const Entity& iChild) const {
 		std::erase(c_ids, iChild.getUUID());
 	}
 	parentId = core::UUID{0};
+	markVisibilityChanged();
 	// Store world transform as the new local transform.
 	iChild.getComponent<component::Transform>().transform = currentWorld;
 }

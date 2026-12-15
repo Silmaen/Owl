@@ -25,16 +25,14 @@ void CameraOrtho::setProjection(const float iLeft, const float iRight, const flo
 								const float iNear, const float iFar) {
 	OWL_PROFILE_FUNCTION()
 
-	m_projection = makeProjection(iLeft, iRight, iBottom, iTop, iNear, iFar, getActiveClipSpace());
+	m_projection = makeProjection(iLeft, iRight, iBottom, iTop, iNear, iFar);
 	m_viewProjection = m_projection * m_view;
 }
 
 auto CameraOrtho::makeProjection(const float iLeft, const float iRight, const float iBottom, const float iTop,
-								 const float iNear, const float iFar, const ClipSpace iClipSpace) -> math::mat4 {
-	return toClipSpace(math::orthoReversedZ(iLeft, iRight, iBottom, iTop, iNear, iFar), iClipSpace);
+								 const float iNear, const float iFar) -> math::mat4 {
+	return math::orthoReversedZ(iLeft, iRight, iBottom, iTop, iNear, iFar);
 }
-
-auto CameraOrtho::getActiveClipSpace() -> ClipSpace { return renderer::getActiveClipSpace(); }
 
 void CameraOrtho::recalculateViewMatrix() {
 	OWL_PROFILE_FUNCTION()

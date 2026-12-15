@@ -18,6 +18,7 @@
 #include "math/elementaryFunctions.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/AreaLights.h"
+#include "renderer/ClipSpace.h"
 #include "renderer/ColorEncoder.h"
 #include "renderer/OutlinePass.h"
 #include "renderer/PostProcess.h"
@@ -464,7 +465,10 @@ auto SceneRenderer::recordDepthEffects(renderer::RenderGraph& ioGraph,
 		const math::vec4 previousEye = inverse(m_previousView->view) * math::vec4{0.f, 0.f, 0.f, 1.f};
 		if ((eye - previousEye).normSq() < jump * jump)
 			reprojection = rendering().getPostProcess().getReprojection(
-					camera.getProjection(), camera.getView(), m_previousView->projection, m_previousView->view);
+					renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection()),
+					camera.getView(),
+					renderer::toDeviceClipSpace(rendering().getDevice(), camera, m_previousView->projection),
+					m_previousView->view);
 	}
 	if (tracked)
 		m_previousView = PreviousView{.projection = camera.getProjection(), .view = camera.getView()};
@@ -489,7 +493,8 @@ auto SceneRenderer::recordDepthEffects(renderer::RenderGraph& ioGraph,
 	}
 	if (flares > 0) {
 		if (const auto flared = rendering().getLensFlare().recordLensFlares(
-					ioGraph, color, m_postDepth, post, camera.getViewProjection(),
+					ioGraph, color, m_postDepth, post,
+					renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getViewProjection()),
 					std::span{m_flareSources.data(), flares}, iFrameSize);
 			flared.isValid())
 			color = flared;
@@ -839,7 +844,9 @@ void SceneRenderer::recordOcclusionPasses(renderer::RenderGraph& ioGraph) {
 			},
 			[this, depth, size](const Graph::PassContext& iContext) -> void {
 				rendering().getMesh().buildOcclusion(iContext.getTexture(depth), size,
-													 mp_renderCamera->getViewProjection());
+													 renderer::toDeviceClipSpace(rendering().getDevice(),
+																				 *mp_renderCamera,
+																				 mp_renderCamera->getViewProjection()));
 			});
 }
 

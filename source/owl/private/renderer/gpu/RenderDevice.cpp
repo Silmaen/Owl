@@ -13,18 +13,10 @@
 
 namespace owl::renderer::gpu {
 
-namespace {
-RenderAPI::Type g_processApi = RenderAPI::Type::Null;
-}// namespace
-
-auto getProcessApi() -> RenderAPI::Type { return g_processApi; }
-
 void RenderDevice::init() {
 	if (!m_renderAPI)
 		return;
 	m_renderAPI->init();
-	if (m_renderAPI->getState() == RenderAPI::State::Ready)
-		g_processApi = m_renderAPI->getApi();
 }
 
 RenderDevice::RenderDevice(const RenderAPI::Type iType)

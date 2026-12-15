@@ -119,8 +119,7 @@ Owl Engine uses a backend abstraction: each platform API sits behind an object, 
 application starts. No backend is a global: `app::EngineContext` owns the `renderer::Renderer` (and its
 `gpu::RenderDevice`, the first member, which outlives every GPU resource of the context), the `input::Input` and the
 `sound::SoundSystem`, reached by `getRenderer()`, `getInput()` and `getSound()` and passed explicitly to what uses them
-(the GPU factories take the device first). Only the graphics API of the process stays process-wide
-(`gpu::getProcessApi()`, read by the clip-space helpers).
+(the GPU factories take the device first).
 
 ```mermaid
 flowchart TD

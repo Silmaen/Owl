@@ -11,7 +11,6 @@
 #include "scene/ScenePicking.h"
 
 #include "math/box.h"
-#include "renderer/ClipSpace.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
@@ -155,9 +154,7 @@ auto getViewRay(const Scene& iScene, const math::vec2& iPixel) -> std::optional<
 	if (!camera)
 		return std::nullopt;
 	const math::mat4 world = iScene.getWorldTransform(camera)();
-	math::mat4 projection = camera.getComponent<component::Camera>().camera.getProjection();
-	if (renderer::getActiveClipSpace() == renderer::ClipSpace::Vulkan)
-		projection = renderer::toClipSpace(projection, renderer::ClipSpace::Vulkan);
+	const math::mat4& projection = camera.getComponent<component::Camera>().camera.getProjection();
 	const math::mat4 unproject = math::inverse(projection * math::inverse(world));
 	const auto viewport = viewportOf(iScene);
 	const float ndcX = 2.f * iPixel.x() / static_cast<float>(viewport.x()) - 1.f;

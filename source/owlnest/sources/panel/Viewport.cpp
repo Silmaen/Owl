@@ -541,10 +541,10 @@ void Viewport::renderEntityContextMenu(const scene::Entity& iSelected) {
 	if (gui::widgets::menuItem({.glyph = gui::icon::copy, .label = "Duplicate", .shortcut = duplicateKey.c_str()}))
 		std::ignore = m_parent->runAction("entity.duplicate");
 	if (iSelected.hasComponent<scene::component::Visibility>()) {
-		auto& visibility = iSelected.getComponent<scene::component::Visibility>();
+		const auto& visibility = iSelected.getComponent<scene::component::Visibility>();
 		if (gui::widgets::menuItem({.glyph = visibility.editorVisible ? gui::icon::eyeOff : gui::icon::eye,
 									.label = visibility.editorVisible ? "Hide in the Editor" : "Show in the Editor"}))
-			visibility.editorVisible = !visibility.editorVisible;
+			iSelected.getScene()->setVisible(iSelected, !visibility.editorVisible, true);
 	}
 	ImGui::Separator();
 	const auto deleteKey = m_parent->getActionShortcut("entity.delete");
@@ -772,9 +772,7 @@ void Viewport::renderGizmo() {
 													   renderer::CameraEditor::Projection::Orthographic);
 
 		const auto& camera = getActiveCamera();
-		math::mat4 cameraProjection = camera.getProjection();
-		if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Vulkan)
-			cameraProjection(1, 1) *= -1.f;
+		const math::mat4& cameraProjection = camera.getProjection();
 		const math::mat4 cameraView = camera.getView();
 
 		auto& tc = selectedEntity.getComponent<scene::component::Transform>();

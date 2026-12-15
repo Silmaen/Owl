@@ -90,6 +90,12 @@ struct PostProcessSettings {
 	float lensFlareHalo = 0.6f;
 	/// Size of the glow at a light, as a fraction of the frame height.
 	float lensFlareSize = 0.12f;
+	/// Whether the edges of the image are smoothed (FXAA on the encoded frame, before the overlays and the HUD).
+	bool antiAliasing = false;
+	/// Local contrast, relative to the brightest pixel around, under which a pixel is not an edge (0.063 to 0.333).
+	float antiAliasingThreshold = 0.125f;
+	/// Smoothing of the details thinner than a pixel, 0 none to 1 soft.
+	float antiAliasingSubpixel = 0.75f;
 };
 
 /**
@@ -186,6 +192,21 @@ public:
 	 */
 	void setPostProcess(const PostProcessSettings& iSettings) { m_postProcess = iSettings; }
 
+	/**
+	 * @brief
+	 *  Whether the camera renders a cube face: a cube is sampled by direction, so its faces keep the OpenGL clip space
+	 *  on every device (`toDeviceClipSpace`).
+	 * @return True for a cube face.
+	 */
+	[[nodiscard]] auto isCubeFace() const -> bool { return m_cubeFace; }
+
+	/**
+	 * @brief
+	 *  Mark the camera as rendering a cube face, or not.
+	 * @param[in] iCubeFace True for a cube face.
+	 */
+	void setCubeFace(const bool iCubeFace) { m_cubeFace = iCubeFace; }
+
 protected:
 	/**
 	 * @brief
@@ -202,5 +223,7 @@ protected:
 	ToneMapping m_toneMapping = ToneMapping::None;
 	/// Post-process stack.
 	PostProcessSettings m_postProcess;
+	/// True when the camera renders a cube face.
+	bool m_cubeFace = false;
 };
 }// namespace owl::renderer

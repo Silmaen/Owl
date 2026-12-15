@@ -11,7 +11,9 @@
 #include <math/linAlgebra.h>
 #include <math/matrixCreation.h>
 #include <math/trigonometry.h>
+#include <renderer/Camera.h>
 #include <renderer/ClipSpace.h>
+#include <renderer/gpu/RenderDevice.h>
 
 #include <cstddef>
 
@@ -27,6 +29,25 @@ TEST(ClipSpace, VulkanNegatesTheYRowOnly) {
 		EXPECT_FLOAT_EQ(vulkan(1, column), -projection(1, column));
 		EXPECT_FLOAT_EQ(vulkan(2, column), projection(2, column));
 	}
+}
+
+TEST(ClipSpace, AnOpenGlStyleDeviceKeepsTheCameraMatrices) {
+	const gpu::RenderDevice device{gpu::RenderAPI::Type::Null};
+	EXPECT_EQ(getClipSpace(device), ClipSpace::OpenGl);
+	const auto projection = math::perspectiveReversedZ(math::radians(60.f), 1.5f, 0.1f, 100.f);
+	EXPECT_EQ(toDeviceClipSpace(device, projection), projection);
+	const Camera camera{projection};
+	EXPECT_FALSE(camera.isCubeFace());
+	EXPECT_EQ(toDeviceClipSpace(device, camera, camera.getViewProjection()), camera.getViewProjection());
+}
+
+TEST(ClipSpace, ACubeFaceKeepsTheOpenGlClipSpace) {
+	const gpu::RenderDevice device{gpu::RenderAPI::Type::Null};
+	const auto projection = math::perspectiveReversedZ(math::radians(90.f), 1.f, 0.1f, 10.f);
+	Camera face{projection};
+	face.setCubeFace(true);
+	EXPECT_TRUE(face.isCubeFace());
+	EXPECT_EQ(toDeviceClipSpace(device, face, projection), projection);
 }
 
 TEST(ClipSpace, CameraRelativeViewKeepsTheRotationAndDropsTheEye) {

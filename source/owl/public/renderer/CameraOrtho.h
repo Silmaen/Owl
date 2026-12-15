@@ -9,7 +9,6 @@
 #pragma once
 
 #include "Camera.h"
-#include "ClipSpace.h"
 #include "core/Core.h"
 
 #include <cstdint>
@@ -53,8 +52,6 @@ public:
 	 */
 	void setProjection(float iLeft, float iRight, float iBottom, float iTop, float iNear = -1.0f, float iFar = 1.0f);
 
-	/// Clip-space convention of a projection matrix.
-	using ClipSpace = renderer::ClipSpace;
 
 	/**
 	 * @brief
@@ -65,18 +62,11 @@ public:
 	 * @param[in] iTop Top of the screen's coordinate.
 	 * @param[in] iNear The near distance.
 	 * @param[in] iFar The far distance.
-	 * @param[in] iClipSpace The convention of the target backend.
 	 * @return The projection matrix.
 	 */
 	[[nodiscard]] static auto makeProjection(float iLeft, float iRight, float iBottom, float iTop, float iNear,
-											 float iFar, ClipSpace iClipSpace) -> math::mat4;
+											 float iFar) -> math::mat4;
 
-	/**
-	 * @brief
-	 *  Clip-space convention of the active render backend.
-	 * @return `Vulkan` on the Vulkan backend, `OpenGl` otherwise.
-	 */
-	[[nodiscard]] static auto getActiveClipSpace() -> ClipSpace;
 
 	/**
 	 * @brief

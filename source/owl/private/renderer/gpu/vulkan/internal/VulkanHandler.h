@@ -281,6 +281,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Record, outside any render pass, the barrier between the storage writes of the earlier dispatches and draws and
+	 *  the later reads of the storage (indirect commands, vertex fetches, shaders) and copies.
+	 */
+	void recordStorageBarrier();
+
+	/**
+	 * @brief
 	 *  Record transfer commands in the frame command buffer, or in a one-shot command buffer outside a frame.
 	 *
 	 *  The commands run after every earlier GPU access and before every later one (memory barriers on both sides);
@@ -472,10 +479,26 @@ private:
 
 	/**
 	 * @brief
-	 *  Record a memory barrier between every earlier and every later command.
+	 *  Record the barrier opening a submission: the writes of the earlier submissions (attachments, storage, copies)
+	 *  before every read and write of this one.
 	 * @param[in] iCmd Command buffer.
 	 */
-	static void recordFullBarrier(VkCommandBuffer iCmd);
+	static void recordSubmissionBarrier(VkCommandBuffer iCmd);
+
+	/**
+	 * @brief
+	 *  Record the barrier before a transfer: the earlier draws, dispatches and copies before its copies and clears.
+	 * @param[in] iCmd Command buffer.
+	 */
+	static void recordBeforeTransfer(VkCommandBuffer iCmd);
+
+	/**
+	 * @brief
+	 *  Record the barrier after a transfer: its writes before the later vertex fetches, shader reads, attachments,
+	 *  indirect commands and copies.
+	 * @param[in] iCmd Command buffer.
+	 */
+	static void recordAfterTransfer(VkCommandBuffer iCmd);
 
 	/**
 	 * @brief

@@ -51,6 +51,7 @@ auto HierarchySlot::capture(const scene::Entity& iEntity, const scene::Scene& iS
 }
 
 void HierarchySlot::restore(const scene::Entity& iEntity, scene::Scene& ioScene) const {
+	ioScene.markVisibilityChanged();
 	const auto uuid = iEntity.getUUID();
 	auto& hierarchy = iEntity.getComponent<scene::component::Hierarchy>();
 	if (const auto oldParent = ioScene.findEntityByUUID(hierarchy.parentId); oldParent)

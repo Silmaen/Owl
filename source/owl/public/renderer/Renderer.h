@@ -53,6 +53,7 @@ class LensFlare;
 class ReflectionProbes;
 class ColorEncoder;
 class ColorVision;
+class AntiAliasing;
 class OutlinePass;
 class PixelArtPass;
 class RendererVoxel;
@@ -339,6 +340,13 @@ public:
 
 	/**
 	 * @brief
+	 *  The post-process anti-aliasing.
+	 * @return The pass.
+	 */
+	[[nodiscard]] auto getAntiAliasing() -> AntiAliasing& { return *mp_antiAliasing; }
+
+	/**
+	 * @brief
 	 *  The selection outline pass.
 	 * @return The renderer.
 	 */
@@ -414,6 +422,8 @@ private:
 	uniq<ColorEncoder> mp_colorEncoder;
 	/// The colour-vision filter.
 	uniq<ColorVision> mp_colorVision;
+	/// The post-process anti-aliasing.
+	uniq<AntiAliasing> mp_antiAliasing;
 	/// The selection outline pass.
 	uniq<OutlinePass> mp_outline;
 	/// The pixel-art pass.

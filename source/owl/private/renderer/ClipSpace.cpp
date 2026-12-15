@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "renderer/Camera.h"
 #include "renderer/ClipSpace.h"
 #include "renderer/gpu/RenderDevice.h"
 
@@ -14,8 +15,8 @@
 
 namespace owl::renderer {
 
-auto getActiveClipSpace() -> ClipSpace {
-	return gpu::getProcessApi() == gpu::RenderAPI::Type::Vulkan ? ClipSpace::Vulkan : ClipSpace::OpenGl;
+auto getClipSpace(const gpu::RenderDevice& iDevice) -> ClipSpace {
+	return iDevice.getApi() == gpu::RenderAPI::Type::Vulkan ? ClipSpace::Vulkan : ClipSpace::OpenGl;
 }
 
 auto toClipSpace(const math::mat4& iProjection, const ClipSpace iClipSpace) -> math::mat4 {
@@ -26,8 +27,13 @@ auto toClipSpace(const math::mat4& iProjection, const ClipSpace iClipSpace) -> m
 	return projection;
 }
 
-auto toActiveClipSpace(const math::mat4& iProjection) -> math::mat4 {
-	return toClipSpace(iProjection, getActiveClipSpace());
+auto toDeviceClipSpace(const gpu::RenderDevice& iDevice, const math::mat4& iMatrix) -> math::mat4 {
+	return toClipSpace(iMatrix, getClipSpace(iDevice));
+}
+
+auto toDeviceClipSpace(const gpu::RenderDevice& iDevice, const Camera& iCamera, const math::mat4& iMatrix)
+		-> math::mat4 {
+	return iCamera.isCubeFace() ? iMatrix : toDeviceClipSpace(iDevice, iMatrix);
 }
 
 auto cameraRelativeView(const math::mat4& iView) -> math::mat4 {

@@ -14,6 +14,10 @@
 #include <cstdint>
 
 namespace owl::renderer {
+class Camera;
+namespace gpu {
+class RenderDevice;
+}// namespace gpu
 
 /**
  * @brief
@@ -36,10 +40,11 @@ constexpr float g_farDepth = 0.f;
 
 /**
  * @brief
- *  Clip-space convention of the active render backend.
+ *  Clip-space convention of a device.
+ * @param[in] iDevice The device.
  * @return `Vulkan` on the Vulkan backend, `OpenGl` otherwise.
  */
-[[nodiscard]] OWL_API auto getActiveClipSpace() -> ClipSpace;
+[[nodiscard]] OWL_API auto getClipSpace(const gpu::RenderDevice& iDevice) -> ClipSpace;
 
 /**
  * @brief
@@ -52,11 +57,24 @@ constexpr float g_farDepth = 0.f;
 
 /**
  * @brief
- *  Adapt a reversed-Z projection to the clip space of the active backend.
- * @param[in] iProjection The projection, NDC Y up.
- * @return The projection for the active backend.
+ *  Adapt a matrix starting with a projection (NDC Y up, as every camera builds it) to the clip space of the device it
+ *  is sent to.
+ * @param[in] iDevice The device the matrix is sent to.
+ * @param[in] iMatrix The projection, or a product it starts (view projection, model view projection).
+ * @return The matrix for the device.
  */
-[[nodiscard]] OWL_API auto toActiveClipSpace(const math::mat4& iProjection) -> math::mat4;
+[[nodiscard]] OWL_API auto toDeviceClipSpace(const gpu::RenderDevice& iDevice, const math::mat4& iMatrix) -> math::mat4;
+
+/**
+ * @brief
+ *  Adapt a matrix starting with the projection of a camera to the clip space of the device it is sent to.
+ * @param[in] iDevice The device the matrix is sent to.
+ * @param[in] iCamera The camera the projection comes from: a cube face keeps the OpenGL clip space.
+ * @param[in] iMatrix The projection, or a product it starts.
+ * @return The matrix for the device.
+ */
+[[nodiscard]] OWL_API auto toDeviceClipSpace(const gpu::RenderDevice& iDevice, const Camera& iCamera,
+											 const math::mat4& iMatrix) -> math::mat4;
 
 /**
  * @brief

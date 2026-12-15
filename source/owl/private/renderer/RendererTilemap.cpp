@@ -10,6 +10,7 @@
 
 #include "renderer/RendererTilemap.h"
 
+#include "renderer/ClipSpace.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
@@ -410,7 +411,7 @@ void RendererTilemap::beginScene(const Camera& iCamera) {
 		return;
 	resetStats();
 	mp_data->pending.clear();
-	mp_data->viewProjection = iCamera.getViewProjection();
+	mp_data->viewProjection = toDeviceClipSpace(m_renderer.getDevice(), iCamera, iCamera.getViewProjection());
 	const math::vec4 eye = math::inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	mp_data->cameraPosition = {eye.x(), eye.y()};
 }
