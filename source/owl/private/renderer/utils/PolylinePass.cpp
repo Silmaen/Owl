@@ -71,14 +71,10 @@ void PolylinePass::shutdown() {
 	gpu::RendererDescriptors::release(g_blockKey);
 }
 
-void PolylinePass::begin(const math::mat4& iProjection, const math::mat4& iView) {
+void PolylinePass::begin(const math::mat4& iProjection, const math::mat4& iView, const ClipSpace iClipSpace) {
 	m_points.clear();
 	m_lines.clear();
-	math::mat4 rotation = iView;
-	rotation(0, 3) = 0.f;
-	rotation(1, 3) = 0.f;
-	rotation(2, 3) = 0.f;
-	m_viewProjection = iProjection * rotation;
+	m_viewProjection = toClipSpace(iProjection * cameraRelativeView(iView), iClipSpace);
 	const math::mat4 toWorld = inverse(iView);
 	m_eye = {static_cast<double>(toWorld(0, 3)), static_cast<double>(toWorld(1, 3)),
 			 static_cast<double>(toWorld(2, 3))};
@@ -114,14 +110,14 @@ auto PolylinePass::push(const std::span<const math::vec3d> iPoints, const Polyli
 	} else {
 		m_points.push_back(relative(iPoints[count - 1]));
 	}
-	const float pixelScale = iSettings.screenWidth && iSettings.viewportHeight > 0.f
-									 ? 2.f / (m_projectionScale * iSettings.viewportHeight)
-									 : 0.f;
+	const float pixelScale =
+			iSettings.viewportHeight > 0.f ? 2.f / (m_projectionScale * iSettings.viewportHeight) : 0.f;
 	m_lines.push_back({.first = first,
 					   .segments = closed ? count : count - 1,
 					   .color = iSettings.color,
 					   .width = std::max(iSettings.width, 0.f),
 					   .pixelScale = pixelScale,
+					   .screenWidth = iSettings.screenWidth && pixelScale > 0.f,
 					   .emissive = std::max(iSettings.emissive, 0.f),
 					   .entityId = iSettings.entityId});
 	return true;
@@ -149,7 +145,7 @@ void PolylinePass::flush(const float iExposure) {
 					  .color = line.color,
 					  .forward = math::vec4{m_forward.x(), m_forward.y(), m_forward.z(), m_perspective ? 1.f : 0.f},
 					  .params = math::vec4{line.width, line.pixelScale, line.emissive * iExposure, linear},
-					  .ids = {static_cast<int32_t>(line.first), line.entityId, 0, 0}};
+					  .ids = {static_cast<int32_t>(line.first), line.entityId, line.screenWidth ? 1 : 0, 0}};
 		m_uniforms->setData(&params, static_cast<uint32_t>(sizeof(Params)), 0);
 		m_uniforms->bind();
 		m_pointBuffer->bind(g_pointBinding);

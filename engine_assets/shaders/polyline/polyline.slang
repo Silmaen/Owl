@@ -11,9 +11,9 @@ struct PolylineParams {
 	column_major float4x4 viewProjection;// projection * view rotation: camera-relative positions.
 	float4 color;   // sRGB, alpha in w.
 	float4 forward; // xyz view direction, w 1 for a perspective camera.
-	float4 params;  // x width, y world size of a pixel at unit depth (0: width in world units), z pre-exposed emissive,
+	float4 params;  // x width, y world size of a pixel at unit depth (0: unknown, hard edges), z pre-exposed emissive,
 	                // w 1 when the target stores linear colour.
-	int4 ids;       // x first point of the line in gPoints, y entity id.
+	int4 ids;       // x first point of the line in gPoints, y entity id, z 1 when the width is in pixels.
 };
 
 [[vk::binding(0)]]
@@ -32,6 +32,8 @@ struct VertexInput {
 
 struct FragmentInput {
 	[[vk::location(0)]] float4 color : COLOR;
+	// Across the ribbon: 0 on the line, 1 on its edge, beyond it on the antialiased margin.
+	[[vk::location(1)]] float edge : TEXCOORD0;
 };
 
 struct VertexOutput {
@@ -62,11 +64,18 @@ VertexOutput vertexMain(VertexInput input, uint segment : SV_InstanceID) {
 	float3 side = cross(tangent, toEye);
 	float sideLength = length(side);
 	side = sideLength > 1e-12f ? side / sideLength : float3(0.0f, 1.0f, 0.0f);
-	float width = gParams.params.x;
-	if (gParams.params.y > 0.0f)
-		width *= gParams.params.y * (perspective ? max(dot(position, gParams.forward.xyz), 0.0f) : 1.0f);
-	output.svPosition = mul(gParams.viewProjection, float4(position + side * (0.5f * width * sideSign), 1.0f));
-	output.frag.color = gParams.color;
+	// World size of a pixel at the point.
+	float pixel = gParams.params.y * (perspective ? max(dot(position, gParams.forward.xyz), 0.0f) : 1.0f);
+	float width = gParams.params.x * (gParams.ids.z != 0 ? pixel : 1.0f);
+	// A line thinner than a pixel is drawn one pixel wide and fainter, so it neither flickers nor vanishes.
+	float drawn = max(width, pixel);
+	float coverage = drawn > 0.0f ? width / drawn : 1.0f;
+	float halfWidth = 0.5f * drawn;
+	// One more pixel on each side holds the soft edge.
+	float reach = halfWidth + pixel;
+	output.svPosition = mul(gParams.viewProjection, float4(position + side * (reach * sideSign), 1.0f));
+	output.frag.color = float4(gParams.color.rgb, gParams.color.a * coverage);
+	output.frag.edge = sideSign * (halfWidth > 0.0f ? reach / halfWidth : 1.0f);
 	return output;
 }
 
@@ -74,6 +83,12 @@ VertexOutput vertexMain(VertexInput input, uint segment : SV_InstanceID) {
 FragmentOutput fragmentMain(FragmentInput input) {
 	FragmentOutput output;
 	float4 color = input.color;
+	// Coverage of the pixel by the ribbon: a ramp one pixel wide centred on its edge.
+	float distance = abs(input.edge);
+	float ramp = max(fwidth(input.edge), 1e-6f);
+	color.a *= saturate((1.0f - distance) / ramp + 0.5f);
+	if (color.a <= 0.0f)
+		discard;
 	if (gParams.params.w != 0.0f)
 		color.rgb = srgbToLinear(color.rgb) * (1.0f + gParams.params.z);
 	output.color = color;

@@ -12,9 +12,9 @@
 -- on rails, their conic arcs computed in closed form. At the relay their `SimulationLod` demotes them: they keep
 -- orbiting on a coarse tick and are back in the solver on the return. L flies the ship over a landing site of Cinder
 -- and drops three probes there: Cinder's `GravitySource` pulls them down, its terrain collision stops them on the
--- relief, and a physics ray cast down by the site meets the ground. Cinder turns on itself once a day (`Spin`, about
--- the world X axis): the probes start with the ground under them and rest on it as it turns, under the time warp too,
--- and its `Atmosphere` holds air at the site.
+-- relief, and a physics ray cast down by the site meets the ground. Cinder turns on itself every five minutes (`Spin`,
+-- about an axis 14 degrees off the vertical, a short day so the turn shows): the probes start with the ground under
+-- them and rest on it as it turns, under the time warp too, and its `Atmosphere` holds air at the site.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
@@ -191,11 +191,16 @@ local function update_landing()
         end
     end
     gamestate.set("orbit_probes_resting", resting)
-    local density = physics.get_atmosphere(site.x, site.y, site.z)
+    -- The site turns with Cinder: the first probe rests on it, the air and the ray are read there.
+    local px, py, pz = transform.get_world_position(probes[1])
+    local density = physics.get_atmosphere(px, py, pz)
     gamestate.set("orbit_site_air", density ~= nil and density > 0.5 and 1 or 0)
+    local cx, cy, cz = transform.get_world_position(planet_id)
+    local ux, uy, uz = px - cx, py - cy, pz - cz
+    local length = math.sqrt(ux * ux + uy * uy + uz * uz)
+    ux, uy, uz = ux / length, uy / length, uz / length
     local ox, oy, oz = scene.get_world_origin()
-    local hit = physics.raycast_3d(site.x + site.nx * 60 - ox, site.y + site.ny * 60 - oy, site.z + site.nz * 60 + 12 - oz,
-        -site.nx, -site.ny, -site.nz, 200)
+    local hit = physics.raycast_3d(px + ux * 60 - ox, py + uy * 60 - oy, pz + uz * 60 + 12 - oz, -ux, -uy, -uz, 200)
     gamestate.set("orbit_ground_hit", (hit ~= nil and hit.entity == planet_id) and 1 or 0)
 end
 

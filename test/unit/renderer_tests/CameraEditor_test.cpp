@@ -9,6 +9,7 @@
 #include "testHelper.h"
 
 #include <input/Input.h>
+#include <math/linAlgebra.h>
 #include <renderer/CameraEditor.h>
 #include <window/Window.h>
 
@@ -423,4 +424,24 @@ TEST(CameraEditor, PinchNeverGoesBelowTheMinimumDistance) {
 	gesture.pinch = 1000.f;
 	cam.onGesture(gesture);
 	EXPECT_FLOAT_EQ(cam.getDistance(), 1.f);
+}
+
+TEST(CameraEditor, PerspectiveFarClipReachesFarAway) {
+	CameraEditor cam(45.f, 1.f, 0.1f, 1000.f);
+	cam.setViewportSize({800, 800});
+	EXPECT_FLOAT_EQ(cam.getPerspectiveFarClip(), 1000.f);
+	const auto nearOnly = cam.getProjection();
+	cam.setPerspectiveFarClip(1.e10f);
+	EXPECT_FLOAT_EQ(cam.getPerspectiveFarClip(), 1.e10f);
+	// A point 80 km ahead, beyond the default far clip, falls in front of the new far plane (reversed Z: depth > 0).
+	const auto clip = cam.getProjection() * owl::math::vec4{0.f, 0.f, -80'000.f, 1.f};
+	EXPECT_GT(clip.z() / clip.w(), 0.f);
+	const auto clipped = nearOnly * owl::math::vec4{0.f, 0.f, -80'000.f, 1.f};
+	EXPECT_LT(clipped.z() / clipped.w(), 0.f);
+	// The orthographic view keeps the far clip of the construction.
+	cam.setProjection(CameraEditor::Projection::Orthographic);
+	const auto ortho = cam.getProjection() * owl::math::vec4{0.f, 0.f, -2000.f, 1.f};
+	EXPECT_LT(ortho.z() / ortho.w(), 0.f);
+	cam.setPerspectiveFarClip(0.f);
+	EXPECT_FLOAT_EQ(cam.getPerspectiveFarClip(), 1000.f);
 }

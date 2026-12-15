@@ -1,7 +1,7 @@
 # The far orbit: L flies the ship over a landing site of Cinder and drops three probes there. Cinder's gravity pulls them
 # down and its terrain collision stops them: they rest on the relief, and a physics ray cast down by the site meets the
 # planet's ground. Cinder turns on itself: the probes rest on the moving ground, still after a time warp to 1000 that
-# turns the planet under them by four degrees, and the site has air.
+# turns the planet under them several times, and the site has air.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40

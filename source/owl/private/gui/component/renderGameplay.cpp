@@ -483,8 +483,8 @@ void renderProps(Atmosphere& ioComponent) {
 void renderProps(Spin& ioComponent) {
 	prop::Checkbox("Enabled", &ioComponent.enabled);
 	fieldTooltip("Switch the spin off to leave the rotation of the entity as it is.");
-	widgets::propertyVec3("Axis", ioComponent.axis, {0.f, 1.f, 0.f}, 0.01f,
-						  "World direction of the pole: the entity's +Y points along it and it turns about it.");
+	prop::DragFloat3("Axis", &ioComponent.axis.x(), 0.01f, -1.f, 1.f, "%.2f");
+	fieldTooltip("World direction of the pole: the entity's +Y points along it and it turns about it.");
 	const auto doubleField = [](const char* iLabel, double& ioValue, const double iSpeed, const double iMin,
 								const double iMax, const char* iFormat, const char* iTooltip) -> bool {
 		const bool changed = prop::row(iLabel, [&](const char* iId) -> bool {

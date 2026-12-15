@@ -11,6 +11,7 @@
 #include <math/matrixCreation.h>
 #include <renderer/utils/PolylinePass.h>
 
+#include <cstdint>
 #include <vector>
 
 using namespace owl;
@@ -80,4 +81,21 @@ TEST(PolylinePass, ShortLinesAreRefusedAndTheQueueRestartsEachFrame) {
 	pass.begin(math::identity<float, 4>(), math::identity<float, 4>());
 	EXPECT_EQ(pass.getQueuedCount(), 0u);
 	EXPECT_TRUE(pass.getStagedPoints().empty());
+}
+
+TEST(PolylinePass, TheMatrixFollowsTheClipSpaceOfTheDevice) {
+	utils::PolylinePass pass;
+	const auto projection = math::perspectiveReversedZ(1.f, 1.5f, 0.1f, 1000.f);
+	pass.begin(projection, viewAt(1000.f));
+	const math::mat4 openGl = pass.getViewProjection();
+	pass.begin(projection, viewAt(1000.f), ClipSpace::Vulkan);
+	const math::mat4 vulkan = pass.getViewProjection();
+	for (uint8_t column = 0; column < 4; ++column) {
+		EXPECT_FLOAT_EQ(vulkan(0, column), openGl(0, column));
+		EXPECT_FLOAT_EQ(vulkan(1, column), -openGl(1, column));
+		EXPECT_FLOAT_EQ(vulkan(2, column), openGl(2, column));
+	}
+	// The view translation stays out: the points are relative to the camera.
+	EXPECT_FLOAT_EQ(openGl(0, 3), 0.f);
+	EXPECT_FLOAT_EQ(openGl(1, 3), 0.f);
 }

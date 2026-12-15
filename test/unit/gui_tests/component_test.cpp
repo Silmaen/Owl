@@ -51,6 +51,16 @@ TEST(Component, render) {
 	renderProps(trig);
 	EntityLink elink;
 	renderProps(elink);
+	GravitySource gravity;
+	renderProps(gravity);
+	Orbit orbit;
+	renderProps(orbit);
+	Spin spin;
+	renderProps(spin);
+	Atmosphere atmosphere;
+	renderProps(atmosphere);
+	WorldPosition worldPosition;
+	renderProps(worldPosition);
 
 	layer.end();
 	layer.onDetach();

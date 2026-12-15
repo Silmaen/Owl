@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "renderer/ClipSpace.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererMesh.h"
 #include "renderer/gpu/RenderDevice.h"
@@ -284,7 +285,8 @@ void RendererMesh::beginScene(const Camera& iCamera, const MeshLayerConfig& iCon
 	data.opaque.clear();
 	data.skinned.clear();
 	data.skinMatrices.clear();
-	data.polylines.begin(iCamera.getProjection(), iCamera.getView());
+	data.polylines.begin(iCamera.getProjection(), iCamera.getView(),
+						 iCamera.isCubeFace() ? ClipSpace::OpenGl : getClipSpace(m_renderer.getDevice()));
 	data.stats = {};
 }
 

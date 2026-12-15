@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Atmosphere` component and `PhysicBody` `dragArea`: an exponential air around a gravity source slows the bodies with a drag area; `PhysicCommand::getAtmosphereAt`, Lua `physics.get_atmosphere` and `physics.set_drag_area` ([Atmosphere and drag](physics.md#atmosphere-drag)).
 - `Spin` component: an entity turns on itself about a pole at a steady period, in double; a `Planet` with one turns its terrain, its drawing, its collision and its air with it ([Spin](scene.md#spin-component)).
 - `getCarriedVelocity` and Lua `scene.get_carried_velocity`: the velocity of a point carried by an entity, its `Orbit` velocity plus the turn of its `Spin`.
-- Engine Demo far orbit: Cinder turns once a day and holds air; the dropped probes rest on its turning ground, under the time warp too (scenario `far_orbit_landing`).
+- Engine Demo far orbit: Cinder turns every five minutes on a tilted axis and holds air; the dropped probes rest on its turning ground, under the time warp too (scenario `far_orbit_landing`).
 - `Orbit` component and `owl.orbits` system: an entity follows a Keplerian orbit around a parent with a `GravitySource`, parents first, its orbit drawn in the Owl Nest viewport ([Orbit](scene.md#orbit-component)).
 - `PhysicCommand::getOrbit` and `getOrbitPath`, Lua `physics.get_orbit` and `physics.get_orbit_path`: the orbit of a body around the source whose sphere of influence holds it, and its path ([Orbits](physics.md#orbits)).
 - Orbital elements in `math/Orbit.h`: `toOrbitElements`, `toOrbitState`, `advanceOrbit`, the periapsis, apoapsis, period, mean motion and true anomaly of an orbit, and `sphereOfInfluence`.

@@ -149,7 +149,8 @@ void CameraEditor::updateProjection() {
 		const float halfWidth = halfHeight * m_aspectRatio;
 		m_projection = math::orthoReversedZ(-halfWidth, halfWidth, -halfHeight, halfHeight, m_nearClip, m_farClip);
 	} else {
-		m_projection = math::perspectiveReversedZ(math::radians(m_fov), m_aspectRatio, m_nearClip, m_farClip);
+		m_projection =
+				math::perspectiveReversedZ(math::radians(m_fov), m_aspectRatio, m_nearClip, getPerspectiveFarClip());
 	}
 	updateViewProjection();
 }
@@ -210,6 +211,11 @@ void CameraEditor::setProjection(const Projection iProjection) {
 		m_yaw = 0.f;
 	}
 	updateView();
+	updateProjection();
+}
+
+void CameraEditor::setPerspectiveFarClip(const float iFarClip) {
+	m_perspectiveFarClip = std::max(iFarClip, 0.f);
 	updateProjection();
 }
 

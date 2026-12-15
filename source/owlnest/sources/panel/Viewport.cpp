@@ -61,6 +61,7 @@
 #include <scene/TilemapTerrain.h>
 #include <scene/Tileset.h>
 #include <scene/WorldStreamer.h>
+#include <scene/component/Planet.h>
 #include <scene/component/RaycastDoor.h>
 #include <scene/component/RaycastPushWall.h>
 #include <scene/component/RendererTag.h>
@@ -97,6 +98,13 @@ namespace owl::nest::panel {
 using namespace detail;
 
 namespace {
+// How far the editor sees in a scene holding planets: as far as their game cameras, kilometres away.
+constexpr float g_planetFarClip = 1.e10f;
+
+auto editorFarClipOf(const scene::Scene& iScene) -> float {
+	return iScene.view<scene::component::Planet>().empty() ? 0.f : g_planetFarClip;
+}
+
 // Time a seek re-simulates per editor frame, so the editor stays responsive while it rewinds.
 constexpr std::chrono::microseconds g_SeekBudget{25000};
 
@@ -339,6 +347,7 @@ void Viewport::onUpdate(const core::Timestep& iTimeStep) {
 					activeScene->setEditorHudVisible(m_parent->getSettings().showHud);
 				}
 				followWorldOrigin(*activeScene);
+				m_editorCamera.setPerspectiveFarClip(editorFarClipOf(*activeScene));
 				updateSelectionOutline(activeScene);
 				activeScene->onUpdateEditor(iTimeStep, getActiveCamera());
 				break;

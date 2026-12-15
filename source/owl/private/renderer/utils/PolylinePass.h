@@ -10,6 +10,7 @@
 #include "core/Core.h"
 #include "math/matrices.h"
 #include "math/vectors.h"
+#include "renderer/ClipSpace.h"
 #include "renderer/RendererMesh.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/StorageBuffer.h"
@@ -53,10 +54,12 @@ public:
 	/**
 	 * @brief
 	 *  Start a frame: forget the lines of the previous one and keep the camera.
-	 * @param[in] iProjection Projection of the camera.
+	 * @param[in] iProjection Projection of the camera (NDC Y up).
 	 * @param[in] iView View of the camera.
+	 * @param[in] iClipSpace Clip space of the device the lines are drawn on.
 	 */
-	OWL_API void begin(const math::mat4& iProjection, const math::mat4& iView);
+	OWL_API void begin(const math::mat4& iProjection, const math::mat4& iView,
+					   ClipSpace iClipSpace = ClipSpace::OpenGl);
 
 	/**
 	 * @brief
@@ -96,6 +99,13 @@ public:
 	 */
 	[[nodiscard]] auto getQueuedCount() const -> size_t { return m_lines.size(); }
 
+	/**
+	 * @brief
+	 *  The matrix the lines are drawn with: the projection times the view rotation, in the clip space of the device.
+	 * @return The view projection.
+	 */
+	[[nodiscard]] auto getViewProjection() const -> const math::mat4& { return m_viewProjection; }
+
 private:
 	/// A queued line.
 	struct Line {
@@ -107,8 +117,10 @@ private:
 		math::vec4 color{1.f, 1.f, 1.f, 1.f};
 		/// Width, in world units or in pixels.
 		float width = 0.f;
-		/// World size of a pixel at unit depth when the width is in pixels, 0 otherwise.
+		/// World size of a pixel at unit depth, 0 when the viewport is unknown (no antialiased edge).
 		float pixelScale = 0.f;
+		/// The width is in pixels.
+		bool screenWidth = false;
 		/// Emissive luminance, in nits.
 		float emissive = 0.f;
 		/// Entity id written for the picking.
@@ -124,7 +136,7 @@ private:
 		math::vec4 forward{0.f, 0.f, -1.f, 1.f};
 		/// Width, pixel size, pre-exposed emissive, linear target flag.
 		math::vec4 params{0.f, 0.f, 0.f, 0.f};
-		/// First point, entity id.
+		/// First point, entity id, width in pixels flag.
 		std::array<int32_t, 4> ids{0, -1, 0, 0};
 	};
 	/// The device, null before `init`.

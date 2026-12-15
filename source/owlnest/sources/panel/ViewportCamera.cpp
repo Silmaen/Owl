@@ -31,6 +31,7 @@
 #include <scene/component/Light.h>
 #include <scene/component/MeshRenderer.h>
 #include <scene/component/NavMeshVolume.h>
+#include <scene/component/Planet.h>
 #include <scene/component/ReflectionProbe.h>
 #include <scene/component/ReverbZone.h>
 #include <scene/component/SequencePlayer.h>
@@ -311,6 +312,10 @@ void Viewport::frameSelection() {
 	math::Transform world = activeScene->getWorldTransform(selected);
 	// A unit quad scaled by the transform: half its diagonal encloses it.
 	float radius = 0.5f * std::sqrt(world.scale().x() * world.scale().x() + world.scale().y() * world.scale().y());
+	if (selected.hasComponent<scene::component::Planet>()) {
+		const auto& settings = selected.getComponent<scene::component::Planet>().settings;
+		radius = static_cast<float>(settings.radius) + settings.heightScale;
+	}
 	// A walk area is framed on its floors, which lie anywhere around its entity.
 	if (selected.hasComponent<scene::component::WalkArea>()) {
 		const auto& vertices = selected.getComponent<scene::component::WalkArea>().getMesh().getVertices();

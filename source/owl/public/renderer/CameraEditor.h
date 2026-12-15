@@ -246,6 +246,22 @@ public:
 
 	/**
 	 * @brief
+	 *  Set how far the perspective view sees; the orthographic view keeps the far clip given at construction.
+	 * @param[in] iFarClip The far clip distance of the perspective view; 0 for the one given at construction.
+	 */
+	void setPerspectiveFarClip(float iFarClip);
+
+	/**
+	 * @brief
+	 *  How far the perspective view sees.
+	 * @return The far clip distance of the perspective view.
+	 */
+	[[nodiscard]] auto getPerspectiveFarClip() const -> float {
+		return m_perspectiveFarClip > 0.f ? m_perspectiveFarClip : m_farClip;
+	}
+
+	/**
+	 * @brief
 	 *  Set the camera viewport size.
 	 * @param[in] iSize New size.
 	 */
@@ -423,6 +439,8 @@ private:
 	float m_nearClip = 0.1f;
 	/// Far clipping distance.
 	float m_farClip = 1000.0f;
+	/// Far clipping distance of the perspective view; 0 for `m_farClip`.
+	float m_perspectiveFarClip = 0.f;
 
 	/// Camera position.
 	math::vec3 m_position = {0.0f, 0.0f, 0.0f};

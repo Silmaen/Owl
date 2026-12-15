@@ -487,6 +487,14 @@ INSTANTIATE_TEST_SUITE_P(FarOrigin, RenderImage,
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });
 
+// World and local polylines 2^20 m from the origin: a square drawn two pixels wide over the left crate and an arch of
+// world width on the right; a projection given in the wrong clip space would mirror them.
+INSTANTIATE_TEST_SUITE_P(Polyline, RenderImage,
+						 testing::Values(RenderCase{"polyline", "vulkan"}, RenderCase{"polyline", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // PBR materials under an HDR environment: gold, plastic, rough steel, clearcoat paint, an emissive and a toon sphere,
 // the environment drawn as the sky, the PBR Neutral tone mapping.
 INSTANTIATE_TEST_SUITE_P(Pbr, RenderImage, testing::Values(RenderCase{"pbr", "vulkan"}, RenderCase{"pbr", "opengl"}),
