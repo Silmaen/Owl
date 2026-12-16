@@ -16,6 +16,7 @@
 #include "scene/Scene.h"
 #include "scene/SceneBody.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -316,6 +317,14 @@ public:
 	 * @return The angle in radians or the position; 0 for another joint or without one.
 	 */
 	[[nodiscard]] static auto getJointPosition(const scene::Entity& iEntity) -> float;
+
+	/**
+	 * @brief
+	 *  Offset of a six-degree-of-freedom joint of an entity from the pose it was built in, in the frame of the joint.
+	 * @param[in] iEntity The entity with the joint.
+	 * @return Three translations and three rotation angles (radians); zeros for another joint or without one.
+	 */
+	[[nodiscard]] static auto getJointPose(const scene::Entity& iEntity) -> std::array<float, 6>;
 
 	/**
 	 * @brief

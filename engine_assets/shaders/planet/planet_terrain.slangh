@@ -1,0 +1,151 @@
+// Surface block of the planet terrain, compiled into a variant of mesh3d (see RendererPlanet): the ground is coloured
+// per pixel by layers (sea, sand, grass, rock, snow) weighted by altitude, slope, latitude and a regional noise, the
+// layer textures sampled triplanar in planet-local coordinates. The weights are those of computePlanetLayerWeights
+// (renderer/PlanetTerrain.h): change both together.
+//
+// Inputs: the vertices carry the height value in uv.x. The material block carries the planet of the draw:
+//   graph[0]: xyz centre of the chunk relative to the eye (drawn scale), w: 1 / drawn scale.
+//   graph[1..3]: xyz world direction of the planet X, Y and Z axes.
+//   graph[4]: xyz centre of the chunk in the planet frame, in metres.
+//   graph[5]: xyz the same, modulo the texture period.
+// The layer table is the texture of slot 5 (eight RGBA32F texels, nearest): the sea (rgb, w sea level), the four layers
+// (rgb colour, w repeats per period, 0 without texture), rock and snow thresholds, beach, polar snow, biome strength and
+// frequency, seed offset and fade distances. The layer textures are the slots 1 to 4.
+
+static const int PLANET_TABLE_SLOT = 5;
+static const float PLANET_TEXTURE_PERIOD = 16384.0f;
+
+float4 planetTable(int index) {
+	return gTextures[PLANET_TABLE_SLOT].SampleLevel(float2((float(index) + 0.5f) / 8.0f, 0.5f), 0.0f);
+}
+
+float planetHash(float3 p) {
+	p = frac(p * 0.3183099f + 0.1f);
+	p *= 17.0f;
+	return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+// Value noise in [0, 1].
+float planetNoise(float3 x) {
+	float3 i = floor(x);
+	float3 f = frac(x);
+	f = f * f * (3.0f - 2.0f * f);
+	float n000 = planetHash(i);
+	float n100 = planetHash(i + float3(1, 0, 0));
+	float n010 = planetHash(i + float3(0, 1, 0));
+	float n110 = planetHash(i + float3(1, 1, 0));
+	float n001 = planetHash(i + float3(0, 0, 1));
+	float n101 = planetHash(i + float3(1, 0, 1));
+	float n011 = planetHash(i + float3(0, 1, 1));
+	float n111 = planetHash(i + float3(1, 1, 1));
+	return lerp(lerp(lerp(n000, n100, f.x), lerp(n010, n110, f.x), f.y),
+				lerp(lerp(n001, n101, f.x), lerp(n011, n111, f.x), f.y), f.z);
+}
+
+float planetRamp(float from, float to, float x) {
+	if (to <= from)
+		return x >= from ? 1.0f : 0.0f;
+	float t = saturate((x - from) / (to - from));
+	return t * t * (3.0f - 2.0f * t);
+}
+
+// Triplanar sample of a layer texture at the planet-local coordinate q (in repeats), explicit gradients so that the
+// branches on the weights stay legal.
+float3 planetTriplanar(int slot, float3 q, float3 dqx, float3 dqy, float3 w) {
+	float3 sum = float3(0.0f, 0.0f, 0.0f);
+	if (w.x > 0.01f)
+		sum += w.x * gTextures[slot].SampleGrad(q.yz, dqx.yz, dqy.yz).rgb;
+	if (w.y > 0.01f)
+		sum += w.y * gTextures[slot].SampleGrad(q.xz, dqx.xz, dqy.xz).rgb;
+	if (w.z > 0.01f)
+		sum += w.z * gTextures[slot].SampleGrad(q.xy, dqx.xy, dqy.xy).rgb;
+	return sum / max(w.x + w.y + w.z, 0.001f);
+}
+
+// The colour of a layer at this pixel: its table colour, times its texture while the pixel is within fade distance.
+float3 planetLayerColor(int layer, float weight, float fade, float3 reduced, float3 localNormalWeights,
+						float3 dReducedX, float3 dReducedY) {
+	float4 entry = planetTable(1 + layer);
+	float3 color = authoredColor(entry.rgb);
+	if (entry.w > 0.5f && fade > 0.0f && weight > 0.004f) {
+		float scale = entry.w / PLANET_TEXTURE_PERIOD;
+		float3 texel = planetTriplanar(1 + layer, reduced * scale, dReducedX * scale, dReducedY * scale,
+									   localNormalWeights);
+		color = lerp(color, color * (2.0f * authoredColor(texel)), fade);
+	}
+	return color;
+}
+
+MaterialSurface evaluateSurface(SurfaceInput input) {
+	float4 centre = gMaterial.graph[0];
+	float3 axisX = gMaterial.graph[1].xyz;
+	float3 axisY = gMaterial.graph[2].xyz;
+	float3 axisZ = gMaterial.graph[3].xyz;
+	float3 offsetWorld = input.position - centre.xyz;
+	float3 offset = float3(dot(offsetWorld, axisX), dot(offsetWorld, axisY), dot(offsetWorld, axisZ)) * centre.w;
+	float3 direction = normalize(gMaterial.graph[4].xyz + offset);
+	float3 up = axisX * direction.x + axisY * direction.y + axisZ * direction.z;
+	float3 normal = normalize(input.normal);
+	float steepness = 1.0f - saturate(dot(normal, up));
+
+	float4 sea = planetTable(0);
+	float4 snowRock = planetTable(5);
+	float4 shore = planetTable(6);
+	float4 extra = planetTable(7);
+	float value = input.uv.x;
+	float altitude = (value - sea.w) / max(1.0f - sea.w, 0.0001f);
+
+	// The derivatives are taken before any branch on the pixel.
+	float3 reduced = gMaterial.graph[5].xyz + offset;
+	float3 dx = ddx(reduced);
+	float3 dy = ddy(reduced);
+	float3 color;
+	if (altitude <= 0.0f) {
+		float3 deep = sea.rgb * lerp(0.45f, 1.0f, saturate(sea.w > 0.0f ? value / sea.w : 1.0f));
+		color = authoredColor(deep);
+	} else {
+		float bias = (planetNoise(direction * shore.w + extra.x) - 0.5f) * 2.0f * shore.z;
+		float latitude = abs(direction.y);
+		float snowLine = snowRock.z - shore.y * latitude * latitude + bias * 0.25f;
+		float sandWidth = shore.x * (1.0f + 4.0f * max(bias, 0.0f));
+		float rock = planetRamp(snowRock.x, snowRock.x + snowRock.y, steepness);
+		float snowAmount = planetRamp(snowLine, snowLine + snowRock.w, altitude);
+		float sandAmount = 1.0f - planetRamp(0.0f, sandWidth, altitude);
+		float flatness = 1.0f - rock;
+		float weights[4];
+		weights[0] = flatness * (1.0f - snowAmount) * sandAmount;
+		weights[1] = flatness * (1.0f - snowAmount) * (1.0f - sandAmount);
+		weights[2] = rock;
+		weights[3] = flatness * snowAmount;
+
+		float eyeDistance = length(input.position) * centre.w;
+		float fade = 1.0f - planetRamp(extra.y, extra.z, eyeDistance);
+		float3 localNormal = abs(float3(dot(normal, axisX), dot(normal, axisY), dot(normal, axisZ)));
+		float3 w = pow(localNormal, 4.0f);
+		w /= max(w.x + w.y + w.z, 0.0001f);
+		color = float3(0.0f, 0.0f, 0.0f);
+		for (int layer = 0; layer < 4; layer++) {
+			if (weights[layer] > 0.0f)
+				color += weights[layer] * planetLayerColor(layer, weights[layer], fade, reduced, w, dx, dy);
+		}
+	}
+
+	MaterialSurface m;
+	m.base = float4(color, 1.0f);
+	m.normal = input.normal;
+	m.metallic = gMaterial.factors.x;
+	m.roughness = gMaterial.factors.y;
+	m.occlusion = input.ao;
+	m.emissive = float3(0.0f, 0.0f, 0.0f);
+	m.clearcoat = 0.0f;
+	m.clearcoatRoughness = 0.0f;
+	m.sheenColor = float3(0.0f, 0.0f, 0.0f);
+	m.sheenRoughness = 0.0f;
+	m.anisotropy = 0.0f;
+	m.anisotropyRotation = 0.0f;
+	return m;
+}
+
+float3 evaluateVertexOffset(VertexSurfaceInput input) {
+	return float3(0.0f, 0.0f, 0.0f);
+}

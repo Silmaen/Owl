@@ -61,10 +61,10 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 // Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
 constexpr uint32_t g_warmupFrames = 10;
 // The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
-constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},
-								  std::string_view{"mesh"},           std::string_view{"mixed"},
-								  std::string_view{"particles"},      std::string_view{"particles_2d"},
-								  std::string_view{"planet_surface"}, std::string_view{"voxel"}};
+constexpr std::array g_slowScenes{
+		std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},  std::string_view{"mesh"},
+		std::string_view{"mixed"},          std::string_view{"particles"},     std::string_view{"particles_2d"},
+		std::string_view{"planet_surface"}, std::string_view{"planet_layers"}, std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
@@ -569,8 +569,8 @@ INSTANTIATE_TEST_SUITE_P(
 // scaled space; from the ground, the horizon under the sky of the same atmosphere.
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
-										 RenderCase{"planet_surface", "vulkan"},
-										 RenderCase{"planet_surface", "opengl"}),
+										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
+										 RenderCase{"planet_layers", "vulkan"}, RenderCase{"planet_layers", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

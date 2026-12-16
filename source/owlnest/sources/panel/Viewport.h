@@ -631,6 +631,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw the wheels of the selected entity's vehicle: each suspension from its attachment point down to the rest
+	 *  position of the wheel, and the wheel as a circle.
+	 * @param[in] iScene The scene being edited.
+	 */
+	void renderWheelOverlay(const shared<scene::Scene>& iScene) const;
+
+	/**
+	 * @brief
 	 *  Draw the gravity of the selection: the radius and the reach of a gravity source, the predicted path of a dynamic
 	 *  body under the fields, the full-simulation radius of a simulation level of detail.
 	 * @param[in] iScene The scene being edited or played.

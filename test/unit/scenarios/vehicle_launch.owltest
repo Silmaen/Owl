@@ -1,0 +1,16 @@
+# A vehicle of two hundred parts built on the ground of a turning planet of 600 km: it rests on the moving ground,
+# then its engines take it straight up through the air, over toward the east, and into an orbit above the air, whole.
+scene: ../test_helper/assets/scenarios/vehicles/acceptance.owl
+assets: ../test_helper/assets/scenarios
+steps:
+  - frames: 5
+  - input: {key: D1, frames: 2}
+  - frames: 130
+  - expect: {gamestate: launch_rest_speed, less: 0.3}
+  - expect: {gamestate: launch_rest_altitude, less: 3}
+  - frames: 12000
+  - expect: {gamestate: vehicle_state, equals: done}
+  - expect: {gamestate: launch_orbit, equals: 1}
+  - expect: {gamestate: launch_periapsis, greater: 650000}
+  - expect: {gamestate: launch_parts, equals: 199}
+  - expect: {gamestate: launch_apoapsis, less: 1200000}

@@ -866,8 +866,15 @@ YAML key: `PhysicBody`; fields, defaults and lifecycle in [Physics](physics.md#p
 
 #### PhysicJoint
 
-Links the entity's body to another body or to the world: `Fixed`, `Distance`, `Hinge` or `Slider`, with limits and a
-motor. YAML key: `PhysicJoint`; see [Physics](physics.md#joints).
+Links the entity's body to another body or to the world: `Fixed`, `Distance`, `Hinge`, `Slider` or `SixDof` (each
+translation and rotation free, limited or locked, with a rest spring), with limits and a motor. YAML key:
+`PhysicJoint`; see [Physics](physics.md#joints).
+
+#### WheeledVehicle
+
+Wheels and landing gear on the dynamic 3D body of the entity: a list of wheels (attachment point, radius, width,
+suspension, `steerable`, `driven`, `braked`), `up`, `forward`, `engineTorque`, `brakeTorque` and `maxSteerAngle`.
+YAML key: `WheeledVehicle`; see [Physics](physics.md#vehicles).
 
 #### Trigger
 
@@ -1824,7 +1831,9 @@ one the renderer and the physics see ([Large worlds](design/large-worlds.md)).
 `Scene::syncWorldPositions()` applies the first rows: in the editor every frame, in Play at start and in the
 `owl.floating_origin` system. When the scene's floating origin is enabled (`FloatingOrigin:` key, Scene Settings),
 that system moves the origin onto the primary camera once the camera is farther than `shiftRadius` (2000 by default)
-from it; the origin itself is saved with the scene. A child keeps its local transform and follows its parent.
+from it; the origin itself is saved with the scene. A child keeps its local transform and follows its parent. A scene
+without a camera keeps its origin: a body far from it loses the precision of its float position (a metre at
+10 000 km), so a headless run gives the scene a camera that follows the body (`test/unit/scenarios/vehicle_*.owltest`).
 
 A shift keeps the running simulation going where it was:
 

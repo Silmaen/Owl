@@ -412,11 +412,12 @@ the world:
 
 | Field                        | Used by         | Description                                                   |
 |------------------------------|-----------------|---------------------------------------------------------------|
-| Type                         | All             | `Fixed`, `Distance`, `Hinge` or `Slider`                      |
+| Type                         | All             | `Fixed`, `Distance`, `Hinge`, `Slider` or `SixDof`            |
 | Connected entity             | All             | The other body; none = the world                              |
 | Anchor                       | All             | Joint point, in the frame of the entity                       |
 | Connected Anchor             | `Distance`      | Joint point on the connected body                             |
-| Spring frequency, damping    | `Distance`      | A spring instead of a rod                                     |
+| Spring frequency, damping    | Distance, SixDof | A spring instead of a rod; the rest-pose spring of a SixDof  |
+| Move X/Y/Z, Turn X/Y/Z       | `SixDof`        | `Free`, `Limited` (lower, upper) or `Locked`, per axis        |
 | Axis                         | Hinge, Slider   | A 2D hinge turns around Z, a 2D slider stays in the plane     |
 | Limited, lower, upper        | Hinge, Slider   | Angle or position limits                                      |
 | Motor, speed, force          | Hinge, Slider   | Drives the joint to the speed, up to the force                |
@@ -437,6 +438,47 @@ to 0 and both entities get `on_joint_break(other_id)` (`other_id` is 0 for the w
 `PhysicCommand::takeJointBreaks(scene)` lists the breaks with the load they held. A broken joint is built again only
 when Play starts again. A long chain of joints sags under its own weight at the default solver iterations: raise
 `velocitySteps` (and `solverSubSteps`) in the scene settings.
+
+### Six-degree-of-freedom joint {#sixdof}
+
+A `SixDof` joint (Jolt `SixDOFConstraint`) lets each of the three translations and three rotations of the frame of its
+entity be `Free`, `Limited` between a lower and an upper value (radians for a rotation, from the pose the joint is
+built in) or `Locked`. With a spring frequency above 0 the limited axes are sprung back to that pose with the damping
+ratio given: a suspension arm, a swaying antenna, a landing leg. It breaks like the other joints (the spring included in
+its load). Lua `physics.add_joint(..., "sixdof", ...)` makes one with every axis locked, `physics.set_joint_axis(id,
+axis, mode, [lower], [upper])` (`x`, `y`, `z`, `rx`, `ry`, `rz`) and `physics.set_joint_spring(id, frequency, damping)`
+shape it (the joint is built again at the next step), and `physics.get_joint_pose(id)` reads its three translations and
+three angles. A scene saved before this type reads as it did: the new keys (`linearMode`, `angularMode`, the limits) are
+optional and written for a `SixDof` only.
+
+## Wheeled Vehicles {#vehicles}
+
+The `WheeledVehicle` component (YAML key `WheeledVehicle`, inspector *Wheeled Vehicle*) puts wheels on the dynamic 3D
+`PhysicBody` of its entity: a list of wheels, each with an attachment point, a radius and width, a suspension (length,
+travel, spring frequency and damping) and the flags `steerable`, `driven` and `braked`, plus the vehicle's `up` and
+`forward` in its own frame, `engineTorque`, `brakeTorque` and `maxSteerAngle`. Landing gear is the same component with
+wheels that are not driven.
+
+The wheels are built on Jolt's `VehicleConstraint` with its wheeled controller (a ray per wheel along the down of the
+vehicle, a spring and damper, tyre friction with longitudinal and lateral slip, an engine, an automatic gearbox and
+a differential per pair of driven wheels). The choice over wheels made of bodies and sprung six-degree-of-freedom
+joints is that a ray, a tyre model and a gearbox keep a vehicle stable and cheap (one body, no wheel bodies to jitter),
+which a body per wheel does not; the sprung joint stays for what has no tyre: arms, legs, antennas. The engine, the
+clutch and the wheels weigh the same share of the vehicle whatever its mass, so a toy car and a truck drive alike
+with a torque in proportion.
+
+The gravity of a vehicle is the world gravity plus the `GravitySource` fields at its position, times the gravity
+scale of its body, given to Jolt each step (`OverrideGravity`): the vehicle's world up is the opposite of it, not -Y,
+so a car rests on its suspension on a planet whose ground curves away. The body is not pulled twice (its Jolt gravity
+factor is 0 while the vehicle exists, `PhysicBody::gravityScale` applies to the vehicle's gravity).
+
+The controls are `throttle` (-1 reverse to 1), `steering` (-1 left to 1 right) and `brake` (0 to 1), set by the
+component or by Lua `physics.set_vehicle_input(id, throttle, steering, [brake])`. Each step the runtime state comes
+back: `m_speed` along `forward` (`physics.get_vehicle_speed(id)`) and per wheel the contact, suspension length, steering
+angle, spin angle and spin speed (`physics.get_wheel(id, index)`, `physics.get_wheel_count(id)`). Owl Nest draws the
+wheels of the selected vehicle in the viewport (attachment point, suspension, wheel circle). A vehicle needs a dynamic
+3D body: without one it is not built and a warning is logged. The positions and sizes of the wheels are in world units
+(the scale of the entity does not apply to them), and the vehicle is not simulated during a time warp on rails.
 
 ## Forces and Torques {#forces}
 

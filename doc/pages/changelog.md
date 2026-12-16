@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SceneJoint::Type::SixDof`: a sprung six-degree-of-freedom joint on Jolt, each translation and rotation free, limited or locked, with a rest spring, breakable; Lua `physics.set_joint_axis`, `set_joint_spring`, `get_joint_pose` and the `sixdof` kind of `physics.add_joint` ([Joints](physics.md#sixdof)).
+- `WheeledVehicle` component: wheels and landing gear on a dynamic 3D body (Jolt wheeled vehicle, sprung suspension, tyres, engine, steering, brakes) under the gravity of the body, a planet included; Lua `physics.set_vehicle_input`, `get_vehicle_speed`, `get_wheel_count` and `get_wheel`; its wheels are drawn in the Owl Nest viewport ([Wheeled Vehicles](physics.md#vehicles)).
+- Engine Demo tavern: a toy car on the floor, driven with I, K, J, L and B (scenario `tavern_toy_car`).
+- Textured planet terrain: `Planet` `layered` colours the ground per pixel from sand, grass, rock and snow layers (colour, tiling albedo texture) weighted by altitude, slope, latitude and a regional noise, sampled triplanar in planet-local coordinates and faded to plain colours from afar; Cinder in the Engine Demo uses it ([Planets](planets.md#planets-terrain-layers)).
+- Owl Nest **Terrain Layers** group in the Planet inspector: every layer field, dropped textures, the thresholds and the fade distances.
+- `MeshDrawParams::program` and `programValues` draw a mesh with an engine surface block compiled into the `mesh3d` shader.
 - Owl Nest **Online Sample Games** dialog: browses the sample catalog of the runner server, downloads a sample's sources as a new project and opens it, or a built game for a platform, each checked by size and SHA-256 ([Sample catalog](design/sample-catalog.md)).
 - The File screen reaches it from the **Online sample games** entry, the **Browse the online sample games...** button and the command palette action `file.onlineSamples`.
 - `PackageSamples` and `PublishSamples` CI actions: every sample as a source archive and as a game exported by the Linux Owl Nest for each target, a `catalog.json` and its bundle, pushed to the delivery server ([Continuous integration](continuous_integration.md)).
@@ -24,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Atmosphere` component and `PhysicBody` `dragArea`: an exponential air around a gravity source slows the bodies with a drag area; `PhysicCommand::getAtmosphereAt`, Lua `physics.get_atmosphere` and `physics.set_drag_area` ([Atmosphere and drag](physics.md#atmosphere-drag)).
 - `Spin` component: an entity turns on itself about a pole at a steady period, in double; a `Planet` with one turns its terrain, its drawing, its collision and its air with it ([Spin](scene.md#spin-component)).
 - `getCarriedVelocity` and Lua `scene.get_carried_velocity`: the velocity of a point carried by an entity, its `Orbit` velocity plus the turn of its `Spin`.
+- Engine Demo far orbit: a satellite circles Cinder on an `Orbit`, and M opens a map high over Cinder with the markers and the satellite's orbit (scenario `far_orbit_map`).
+- Acceptance scenarios of a vehicle of two hundred parts built in game, at the scale of a planet of 600 km: take-off from the turning ground into orbit, landing on the relief of an orbiting moon, save and reload in orbit, written as a prefab and flown again (`vehicle_*.owltest`).
+- Benchmarks of a vehicle of two hundred parts: the step of its compound body and a stage of fifty parts leaving it.
 - Engine Demo far orbit: Cinder turns every five minutes on a tilted axis and holds air; the dropped probes rest on its turning ground, under the time warp too (scenario `far_orbit_landing`).
 - `Orbit` component and `owl.orbits` system: an entity follows a Keplerian orbit around a parent with a `GravitySource`, parents first, its orbit drawn in the Owl Nest viewport ([Orbit](scene.md#orbit-component)).
 - `PhysicCommand::getOrbit` and `getOrbitPath`, Lua `physics.get_orbit` and `physics.get_orbit_path`: the orbit of a body around the source whose sphere of influence holds it, and its path ([Orbits](physics.md#orbits)).

@@ -91,6 +91,7 @@
 #include "VoxelPlayer.h"
 #include "VoxelWorld.h"
 #include "WalkArea.h"
+#include "WheeledVehicle.h"
 #include "WorldPosition.h"
 
 #include <concepts>
@@ -117,7 +118,7 @@ using EngineComponents =
 				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
 				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,
-				   UiFocus, UiScrollView, UiList, NativeScript>;
+				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle>;
 
 namespace detail {
 /**

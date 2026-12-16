@@ -192,3 +192,42 @@ TEST_F(PlanetSpinTest, AStepPassingThePeriapsisUnderTheGroundLands) {
 	EXPECT_NEAR(local.norm(), groundRadius(planet, scene.getEntityWorldPosition(box)) + 0.5, 0.05);
 	scene.onEndRuntime();
 }
+
+TEST_F(PlanetSpinTest, ABodyRestsOnTheGroundOfAnOrbitingPlanet) {
+	Scene scene;
+	scene.getPhysicsSettings().gravityModel = PhysicsSettings::GravityModel::Patched;
+	auto star = scene.createEntity("Star");
+	// The planet starts at the world origin: its ground keeps the precision of the float positions.
+	star.addComponent<component::WorldPosition>().position = {-1.0e6, 0.0, 0.0};
+	auto& field = star.addComponent<component::GravitySource>();
+	field.type = component::GravitySource::Type::Spherical;
+	field.radius = 1000.f;
+	// 500 m/s on a circular orbit of 1000 km.
+	field.strength = 2.5e5f;
+	auto planet = addPlanet(scene, 3600.0);
+	planet.getComponent<component::Spin>().enabled = false;
+	auto& orbit = planet.addComponent<component::Orbit>();
+	orbit.parent = star.getUUID();
+	orbit.semiMajorAxis = 1.0e6;
+	const double ground = groundRadius(planet, {2000.0, 0.0, 0.0});
+	auto box = addBox(scene, {static_cast<float>(ground) + 1.f, 0.f, 0.f});
+	scene.onStartRuntime();
+	runFrames(scene, 1);
+	const auto carried = [&]() -> math::vec3d {
+		return component::getCarriedVelocity(scene, planet, scene.getEntityWorldPosition(box));
+	};
+	const auto start = carried();
+	PhysicCommand::setVelocity3D(
+			box, {static_cast<float>(start.x()), static_cast<float>(start.y()), static_cast<float>(start.z())});
+	runFrames(scene, 180);
+	const math::vec3d settled = localOf(scene, planet, box);
+	runFrames(scene, 300);
+	EXPECT_LT((localOf(scene, planet, box) - settled).norm(), 0.3);
+	const auto velocity = PhysicCommand::getVelocity3D(box);
+	const auto now = carried();
+	const math::vec3d relative{static_cast<double>(velocity.x()) - now.x(), static_cast<double>(velocity.y()) - now.y(),
+							   static_cast<double>(velocity.z()) - now.z()};
+	EXPECT_LT(relative.norm(), 0.2);
+	EXPECT_TRUE(PhysicCommand::isTouching(scene, box, planet));
+	scene.onEndRuntime();
+}

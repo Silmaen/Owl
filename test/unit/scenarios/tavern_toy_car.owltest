@@ -1,0 +1,14 @@
+# The toy car on the tavern floor (a WheeledVehicle on four sprung wheels): I drives it forward along the left wall, then
+# B brakes it to a stop.
+scene: ../../../engine_demo/scenes/tavern.owl
+project: ../../../engine_demo
+steps:
+  - frames: 60
+  - expect: {entity: ToyCar, translation.z: {equals: 3, tolerance: 0.15}}
+  - expect: {entity: ToyCar, translation.y: {less: 0.35}}
+  - input: {key: I, frames: 90}
+  - expect: {entity: ToyCar, translation.z: {less: 1.5}}
+  - expect: {gamestate: toy_car_speed, greater: 0.5}
+  - input: {key: B, frames: 150}
+  - expect: {gamestate: toy_car_speed, equals: 0, tolerance: 0.1}
+  - expect: {entity: ToyCar, translation.z: {greater: -3}}

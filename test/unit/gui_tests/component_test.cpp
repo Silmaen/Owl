@@ -57,10 +57,22 @@ TEST(Component, render) {
 	renderProps(orbit);
 	Spin spin;
 	renderProps(spin);
+	WheeledVehicle vehicle;
+	vehicle.wheels.emplace_back();
+	vehicle.wheels.emplace_back();
+	renderProps(vehicle);
+	PhysicJoint sprung;
+	sprung.joint.type = owl::scene::SceneJoint::Type::SixDof;
+	sprung.joint.linearMode[1] = owl::scene::SceneJoint::AxisMode::Limited;
+	renderProps(sprung);
 	Atmosphere atmosphere;
 	renderProps(atmosphere);
 	WorldPosition worldPosition;
 	renderProps(worldPosition);
+	Planet planet;
+	renderProps(planet);
+	planet.settings.layered = true;
+	renderProps(planet);
 
 	layer.end();
 	layer.onDetach();

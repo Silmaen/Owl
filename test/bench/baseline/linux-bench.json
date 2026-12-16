@@ -1935,24 +1935,24 @@
     {
       "name": "script/on_update/empty/1_instance",
       "items": 1,
-      "batch": 99423,
+      "batch": 83787,
       "samples": 15,
-      "median_ns": 120.0,
-      "p25_ns": 119.9,
-      "p75_ns": 120.1,
-      "min_ns": 119.6,
-      "max_ns": 120.2
+      "median_ns": 140.7,
+      "p25_ns": 140.3,
+      "p75_ns": 141.3,
+      "min_ns": 139.3,
+      "max_ns": 142.9
     },
     {
       "name": "script/on_update/empty/1_instance_no_quota",
       "items": 1,
-      "batch": 88023,
+      "batch": 84578,
       "samples": 15,
-      "median_ns": 120.6,
-      "p25_ns": 120.5,
-      "p75_ns": 120.7,
-      "min_ns": 120.3,
-      "max_ns": 123.2
+      "median_ns": 141.5,
+      "p25_ns": 141.3,
+      "p75_ns": 142.1,
+      "min_ns": 140.2,
+      "max_ns": 143.2
     },
     {
       "name": "script/on_update/get_set_position/1000_instances",
@@ -2595,13 +2595,13 @@
     {
       "name": "voxel/mesh_by_kind/terrain_underground/no_ao",
       "items": 1,
-      "batch": 18,
+      "batch": 13,
       "samples": 15,
-      "median_ns": 645768.6,
-      "p25_ns": 645628.9,
-      "p75_ns": 646090.6,
-      "min_ns": 645442.6,
-      "max_ns": 647227.6
+      "median_ns": 849812.8,
+      "p25_ns": 836803.3,
+      "p75_ns": 868740.3,
+      "min_ns": 795442.8,
+      "max_ns": 891783.2
     },
     {
       "name": "voxel/scene_copy/405chunks",
@@ -2976,6 +2976,28 @@
       "p75_ns": 23509.3,
       "min_ns": 23487.0,
       "max_ns": 23520.8
+    },
+    {
+      "name": "physics/compound/vehicle_step/200_parts",
+      "items": 60,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 1032211.0,
+      "p25_ns": 1031198.0,
+      "p75_ns": 1032594.5,
+      "min_ns": 1029067.0,
+      "max_ns": 1036820.0
+    },
+    {
+      "name": "physics/compound/stage_separation/50_parts",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 8947247.0,
+      "p25_ns": 8930449.5,
+      "p75_ns": 8970399.5,
+      "min_ns": 8913932.0,
+      "max_ns": 9090424.0
     }
   ],
   "metrics": [

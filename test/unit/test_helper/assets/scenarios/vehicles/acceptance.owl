@@ -1,0 +1,66 @@
+Scene: Vehicle Acceptance
+FormatVersion: 7
+SceneScript:
+  scriptPath: vehicles/acceptance.lua
+FloatingOrigin:
+  enabled: true
+  shiftRadius: 2000
+  origin: [0, 0, 600000]
+Physics:
+  gravity: [0, 0, 0]
+  railsTimeScale: 10
+  gravityModel: Patched
+Entities:
+  - Entity: 7400000000000000010
+    Tag:
+      tag: Homeworld
+    Transform:
+      translation: [0, 0, -600000]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [0, 0, 0]}
+    GravitySource: {type: Spherical, enabled: true, strength: 9.81, radius: 600000, range: 0, direction: [0, -1, 0]}
+    Spin: {enabled: true, axis: [0, 1, 0], period: 21600, angle: 0}
+    Atmosphere: {enabled: true, surfaceDensity: 1.225, scaleHeight: 5600, height: 40000}
+    Planet:
+      seed: 11
+      radius: 600000
+      heightScale: 3000
+      seaLevel: 0.3
+      collision: true
+  - Entity: 7400000000000000011
+    Tag:
+      tag: Moon
+    Transform:
+      translation: [12000000, 0, -600000]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [12000000, 0, 0]}
+    GravitySource: {type: Spherical, enabled: true, strength: 1.63, radius: 200000, range: 0, direction: [0, -1, 0]}
+    Orbit:
+      enabled: true
+      parent: 7400000000000000010
+      semiMajorAxis: 12000000
+      eccentricity: 0
+      inclination: 0
+      ascendingNode: 0
+      periapsisArgument: 0
+      meanAnomaly: 0
+    Planet:
+      seed: 23
+      radius: 200000
+      heightScale: 1500
+      seaLevel: 0
+      collision: true
+  - Entity: 7400000000000000012
+    Tag:
+      tag: Camera
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera: {projectionType: Perspective, perspectiveFOV: 0.785398185, perspectiveNear: 0.1, perspectiveFar: 10000000000,
+        orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+      primary: true
+      fixedAspectRatio: false

@@ -165,6 +165,7 @@ struct Environment;
 struct NativeScript;
 struct PhysicBody;
 struct PhysicJoint;
+struct WheeledVehicle;
 struct Player;
 struct PrefabLink;
 struct RaycastDoor;
@@ -2815,6 +2816,10 @@ OWL_API void Scene::onComponentAdded<component::Replicated>(const Entity& iEntit
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Persistent>(const Entity& iEntity, component::Persistent& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::WheeledVehicle>(const Entity& iEntity,
+																component::WheeledVehicle& ioComponent);
 /// @endcond
 
 }// namespace owl::scene

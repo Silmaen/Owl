@@ -304,6 +304,50 @@ void renderPlanetCollision(PlanetCollision& ioCollision) {
 				 "samples.");
 }
 
+void renderPlanetLayers(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetSettings defaults;
+	resetCheckbox("Layered", ioSettings.layered, defaults.layered);
+	fieldTooltip("Colour the ground per pixel from layers chosen by altitude, slope, latitude and a regional noise, "
+				 "instead of the colour ramp above.");
+	if (!ioSettings.layered)
+		return;
+	constexpr std::array<const char*, renderer::g_planetLayerCount> names{"Sand", "Grass", "Rock", "Snow"};
+	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& layer = ioSettings.layers[index];
+		const auto& base = defaults.layers[index];
+		resetColor(std::format("{} Colour", names[index]).c_str(), layer.color, base.color);
+		fieldTooltip("Tint of the layer, and its colour seen from afar where the texture fades out.");
+		std::ignore = drawMapField(std::format("{} Texture", names[index]).c_str(), layer.texture);
+		fieldTooltip("Albedo texture tiled on the ground, drop an image; empty for the plain colour.");
+		resetFloat(std::format("{} Tiling", names[index]).c_str(), layer.tiling, base.tiling, 0.1f, 0.01f,
+				   renderer::g_planetMaxLayerTiling, "%.2f m");
+		fieldTooltip("Length of the ground one repeat of the texture covers, in metres.");
+		ImGui::PopID();
+	}
+	resetFloat("Rock Slope", ioSettings.rockSlope, defaults.rockSlope, 0.002f, 0.f, 1.f, "%.3f");
+	fieldTooltip("Steepness (1 minus the cosine of the angle with the planet up) where the rock starts.");
+	resetFloat("Rock Blend", ioSettings.rockBlend, defaults.rockBlend, 0.002f, 0.f, 1.f, "%.3f");
+	fieldTooltip("Steepness range over which the rock takes over.");
+	resetFloat("Snow Altitude", ioSettings.snowAltitude, defaults.snowAltitude, 0.005f, 0.f, 1.f);
+	fieldTooltip(
+			"Altitude above the sea (0 at the sea, 1 at the highest ground) where the snow starts on the equator.");
+	resetFloat("Snow Blend", ioSettings.snowBlend, defaults.snowBlend, 0.005f, 0.f, 1.f);
+	fieldTooltip("Altitude range over which the snow takes over.");
+	resetFloat("Beach Width", ioSettings.beachWidth, defaults.beachWidth, 0.002f, 0.f, 1.f, "%.3f");
+	fieldTooltip("Altitude range of the sand along the shores.");
+	resetFloat("Polar Snow", ioSettings.polarSnow, defaults.polarSnow, 0.005f, 0.f, 1.f);
+	fieldTooltip("Altitude the snow line drops by at the poles.");
+	resetFloat("Biome Strength", ioSettings.biomeStrength, defaults.biomeStrength, 0.005f, 0.f, 1.f);
+	fieldTooltip("Strength of the regional noise moving the snow line and the sand.");
+	resetFloat("Biome Frequency", ioSettings.biomeFrequency, defaults.biomeFrequency, 0.05f, 0.f, 1000.f);
+	fieldTooltip("Cycles of the regional noise around the planet.");
+	resetFloat("Texture Fade Start", ioSettings.textureFadeStart, defaults.textureFadeStart, 1.f, 0.f, 1e9f, "%.0f m");
+	fieldTooltip("Distance from which the layer textures start to fade to their plain colours.");
+	resetFloat("Texture Fade End", ioSettings.textureFadeEnd, defaults.textureFadeEnd, 1.f, 0.f, 1e9f, "%.0f m");
+	fieldTooltip("Distance from which only the plain colours remain.");
+}
+
 void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
 	resetColor("Sea", ioSettings.seaColor, defaults.seaColor);
@@ -718,6 +762,10 @@ void renderProps(Planet& ioComponent) {
 	}
 	if (ImGui::TreeNodeEx("Colours and Atmosphere", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetLook(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Terrain Layers", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetLayers(settings);
 		ImGui::TreePop();
 	}
 	if (ImGui::TreeNodeEx("Collision", ImGuiTreeNodeFlags_SpanAvailWidth)) {

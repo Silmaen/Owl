@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <mutex>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -39,6 +40,35 @@ constexpr uint8_t g_planetFaces = 6;
 constexpr uint32_t g_planetMaxLevel = 20;
 /// Most quads along a chunk side.
 constexpr uint32_t g_planetMaxChunkResolution = 64;
+/// Land layers of a layered planet: sand, grass, rock and snow, in this order.
+constexpr size_t g_planetLayerCount = 4;
+/// Largest tiling scale of a layer texture, in metres.
+constexpr float g_planetMaxLayerTiling = 16384.f;
+/// Length, in metres, over which the layer textures repeat a whole number of times.
+constexpr float g_planetTexturePeriod = 16384.f;
+
+/**
+ * @brief
+ *  One land layer of a layered planet: a colour, an optional tiling albedo texture.
+ *
+ * The colour tints the texture and is what the layer looks like from afar, where the texture fades out.
+ */
+struct OWL_API PlanetLayer {
+	/// Colour of the layer (sRGB as authored).
+	math::vec3 color{1.f, 1.f, 1.f};
+	/// Albedo texture, a serialized texture reference (`nam:` or `pat:`); empty for the plain colour.
+	std::string texture;
+	/// Length of the ground, in metres, one repeat of the texture covers.
+	float tiling = 8.f;
+
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The layer to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetLayer& iOther) const -> bool;
+};
 
 /**
  * @brief
@@ -71,6 +101,34 @@ struct OWL_API PlanetSettings {
 	math::vec3 highColor{0.45f, 0.38f, 0.3f};
 	/// Colour of the peaks.
 	math::vec3 peakColor{0.93f, 0.93f, 0.95f};
+	/// Colour the ground by layers (sand, grass, rock, snow) chosen per pixel instead of by the colour ramp.
+	bool layered = false;
+	/// The land layers: sand, grass, rock, snow.
+	std::array<PlanetLayer, g_planetLayerCount> layers{
+			PlanetLayer{.color = {0.76f, 0.69f, 0.48f}, .texture = {}, .tiling = 6.f},
+			PlanetLayer{.color = {0.33f, 0.47f, 0.2f}, .texture = {}, .tiling = 8.f},
+			PlanetLayer{.color = {0.45f, 0.4f, 0.35f}, .texture = {}, .tiling = 12.f},
+			PlanetLayer{.color = {0.93f, 0.93f, 0.95f}, .texture = {}, .tiling = 6.f}};
+	/// Steepness (1 minus the cosine of the angle with the planet up) where the rock starts.
+	float rockSlope = 0.12f;
+	/// Steepness range over which the rock takes over.
+	float rockBlend = 0.12f;
+	/// Land altitude (0 at the sea, 1 at the highest ground) where the snow starts on the equator.
+	float snowAltitude = 0.7f;
+	/// Altitude range over which the snow takes over.
+	float snowBlend = 0.12f;
+	/// Land altitude range of the sand along the shores.
+	float beachWidth = 0.06f;
+	/// Altitude the snow line drops by at the poles.
+	float polarSnow = 0.6f;
+	/// Strength of the regional noise moving the snow line and the sand, from 0 to 1.
+	float biomeStrength = 0.4f;
+	/// Cycles of the regional noise around the planet.
+	float biomeFrequency = 3.f;
+	/// Distance, in metres, from which the layer textures start to fade to their plain colours.
+	float textureFadeStart = 800.f;
+	/// Distance, in metres, from which only the plain colours remain.
+	float textureFadeEnd = 3000.f;
 	/// Draw the atmosphere shell.
 	bool atmosphere = true;
 	/// Thickness of the atmosphere above the sea surface, in metres.
@@ -99,6 +157,60 @@ struct OWL_API PlanetSettings {
 	 */
 	auto operator==(const PlanetSettings& iOther) const -> bool;
 };
+
+/**
+ * @brief
+ *  What decides the layers of a point of the ground.
+ */
+struct OWL_API PlanetLayerInput {
+	/// Altitude above the sea, 0 at the sea and 1 at the highest ground; negative under the sea.
+	float altitude = 0.f;
+	/// Steepness: 1 minus the cosine of the angle between the ground normal and the planet up.
+	float steepness = 0.f;
+	/// Latitude, 0 on the equator and 1 at the poles.
+	float latitude = 0.f;
+	/// Regional noise in [0, 1], 0.5 for none.
+	float biome = 0.5f;
+};
+
+/**
+ * @brief
+ *  Weight of each layer at a point of the ground; they sum to 1.
+ */
+struct OWL_API PlanetLayerWeights {
+	/// Sea.
+	float sea = 0.f;
+	/// Sand.
+	float sand = 0.f;
+	/// Grass.
+	float grass = 0.f;
+	/// Rock.
+	float rock = 0.f;
+	/// Snow.
+	float snow = 0.f;
+};
+
+/**
+ * @brief
+ *  Weights of the layers at a point: sea under the sea level; on land, rock on steep ground, snow on high and flat
+ *  ground (lower at the poles and where the regional noise is low), sand along the shores, grass elsewhere.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iInput What the point looks like.
+ * @return The weights, summing to 1.
+ */
+[[nodiscard]] OWL_API auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput)
+		-> PlanetLayerWeights;
+
+/**
+ * @brief
+ *  The layer table the terrain shader reads: eight RGBA texels, the sea, the four layers, the thresholds, the
+ *  regional noise and the fade distances.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iSeed Seed of the planet, which offsets the regional noise.
+ * @return 32 floats.
+ */
+[[nodiscard]] OWL_API auto buildPlanetLayerTable(const PlanetSettings& iSettings, uint64_t iSeed)
+		-> std::array<float, 32>;
 
 /**
  * @brief
@@ -510,6 +622,13 @@ public:
 	 */
 	[[nodiscard]] auto getColorRamp() const -> const shared<gpu::Texture2D>& { return m_colorRamp; }
 
+	/**
+	 * @brief
+	 *  The layer table texture of a layered planet (created on the first update with a GPU backend).
+	 * @return The texture, or null for a planet drawn by the colour ramp.
+	 */
+	[[nodiscard]] auto getLayerTable() const -> const shared<gpu::Texture2D>& { return m_layerTable; }
+
 	/// Chunks built on the calling thread per update without a scheduler.
 	static constexpr uint32_t g_syncBuildBudget = 24;
 	/// Chunk builds handed to the scheduler per update.
@@ -580,6 +699,8 @@ private:
 	std::vector<std::pair<double, PlanetChunkKey>> m_missing;
 	/// The colour ramp texture.
 	shared<gpu::Texture2D> m_colorRamp;
+	/// Layer table of a layered planet.
+	shared<gpu::Texture2D> m_layerTable;
 	/// Number of updates.
 	uint64_t m_frame = 0;
 	/// Counters.

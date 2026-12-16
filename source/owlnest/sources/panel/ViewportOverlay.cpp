@@ -340,6 +340,7 @@ void Viewport::renderOverlay() const {
 		renderSplineOverlay(activeScene);
 		renderWalkAreaOverlay(activeScene);
 		renderJointOverlay(activeScene);
+		renderWheelOverlay(activeScene);
 		renderGravityOverlay(activeScene);
 		renderPlanetCollisionOverlay(activeScene);
 		renderSequenceOverlay(activeScene);

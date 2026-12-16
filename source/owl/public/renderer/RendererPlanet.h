@@ -8,15 +8,26 @@
 #pragma once
 
 #include "Camera.h"
+#include "MaterialGraph.h"
 #include "PlanetTerrain.h"
 #include "core/Core.h"
 #include "math/vectors.h"
 
+#include <array>
 #include <cstdint>
+#include <string>
 
 namespace owl::renderer {
 class Renderer;
 
+
+/**
+ * @brief
+ *  The surface block of the planet terrain as a program of the `mesh3d` shader, its key the hash of the code.
+ * @param[in] iCode The expanded text of `shaders/planet/planet_terrain.slangh`.
+ * @return The program, empty without code.
+ */
+[[nodiscard]] OWL_API auto makePlanetTerrainProgram(std::string iCode) -> MaterialProgram;
 
 /**
  * @brief
@@ -48,6 +59,8 @@ struct OWL_API PlanetDrawParams {
 	math::vec3d axisZ{0.0, 0.0, 1.0};
 	/// Entity id written for picking.
 	int32_t entityId = -1;
+	/// Albedo textures of the layers of a layered planet (null for a layer without one).
+	std::array<shared<gpu::Texture2D>, g_planetLayerCount> layerTextures{};
 };
 
 /**

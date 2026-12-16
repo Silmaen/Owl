@@ -15,18 +15,25 @@
 -- relief, and a physics ray cast down by the site meets the ground. Cinder turns on itself every five minutes (`Spin`,
 -- about an axis 14 degrees off the vertical, a short day so the turn shows): the probes start with the ground under
 -- them and rest on it as it turns, under the time warp too, and its `Atmosphere` holds air at the site.
+-- A satellite circles Cinder on an `Orbit` (elements in the scene, no script moves it). M opens the map: the cockpit
+-- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
+-- drawn as a `Polyline` show; M again puts the camera back where it was.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
 -- entity.get_ship_throttle, entity.is_ship_assist_on, ui.set_progress, ui.set_visible, physics.get_gravity,
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
--- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere.
+-- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
+-- physics.get_orbit_path, entity.set_hud_marker_enabled, entity.set_ship_enabled, polyline.set_points.
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
     { name = "camera", type = "string", default = "OrbitCamera" },
     { name = "relay_offset", type = "float", default = 400000000.0 },  -- metres from the station to the relay, along x
     { name = "planet", type = "string", default = "Cinder" },
+    { name = "satellite", type = "string", default = "Satellite" },
+    { name = "map_height", type = "float", default = 120000.0 },   -- metres over Cinder of the map camera
+    { name = "map_distance", type = "float", default = 200000.0 }, -- metres back from Cinder, along +Z
     { name = "debris", type = "string", default = "Debris" },
     { name = "dock_distance", type = "float", default = 6.0, min = 0.5 },
     { name = "docked_delay", type = "float", default = 1.5, min = 0 },
@@ -48,6 +55,11 @@ local moonlet_radii = {}
 local launched = false
 local probes = {}
 local site = nil
+local satellite_id = 0
+local satellite_path_id = 0
+local map_on = false
+local cockpit_view = nil
+local map_coords = {}
 
 local readout_id = 0
 local objective_id = 0
@@ -74,6 +86,8 @@ function on_create()
     assist_off_id = ui.find("AssistOff")
     camera_id = scene.find_entity(camera)
     planet_id = scene.find_entity(planet)
+    satellite_id = scene.find_entity(satellite)
+    satellite_path_id = scene.find_entity("SatellitePath")
     debris_id = scene.find_entity(debris)
     warp_id = ui.find("WarpText")
     moon_id = scene.find_entity(moon)
@@ -204,6 +218,49 @@ local function update_landing()
     gamestate.set("orbit_ground_hit", (hit ~= nil and hit.entity == planet_id) and 1 or 0)
 end
 
+-- The map: the camera high over Cinder, the markers and the satellite's orbit shown; back to the cockpit after.
+local function set_map(on)
+    map_on = on
+    entity.set_ship_enabled(camera_id, not on)
+    entity.set_hud_marker_enabled(planet_id, on)
+    entity.set_hud_marker_enabled(satellite_id, on)
+    gamestate.set("orbit_map", on and 1 or 0)
+    if on then
+        local x, y, z = transform.get_world_position(camera_id)
+        local rx, ry, rz = transform.get_rotation(camera_id)
+        cockpit_view = { x = x, y = y, z = z, rx = rx, ry = ry, rz = rz }
+        local cx, cy, cz = transform.get_world_position(planet_id)
+        transform.set_world_position(camera_id, cx, cy + map_height, cz + map_distance)
+        transform.set_rotation(camera_id, -math.atan(map_height / map_distance), 0, 0)
+        return
+    end
+    polyline.set_points(satellite_path_id, {})
+    if cockpit_view ~= nil then
+        transform.set_world_position(camera_id, cockpit_view.x, cockpit_view.y, cockpit_view.z)
+        transform.set_rotation(camera_id, cockpit_view.rx, cockpit_view.ry, cockpit_view.rz)
+        local x, y, z = transform.get_world_position(camera_id)
+        gamestate.set("orbit_cockpit_error", math.sqrt((x - cockpit_view.x) ^ 2 + (y - cockpit_view.y) ^ 2
+            + (z - cockpit_view.z) ^ 2))
+    end
+end
+
+-- In the map, the satellite's orbit from where it is; its distance to Cinder and the camera's for the scenario.
+local function update_map()
+    local path = physics.get_orbit_path(satellite_id, 128)
+    for index, point in ipairs(path) do
+        map_coords[index * 3 - 2] = point.x
+        map_coords[index * 3 - 1] = point.y
+        map_coords[index * 3] = point.z
+    end
+    polyline.set_points(satellite_path_id, map_coords)
+    local cx, cy, cz = transform.get_world_position(planet_id)
+    local sx, sy, sz = transform.get_world_position(satellite_id)
+    local x, y, z = transform.get_world_position(camera_id)
+    gamestate.set("orbit_map_points", #path)
+    gamestate.set("orbit_satellite_distance", math.sqrt((sx - cx) ^ 2 + (sy - cy) ^ 2 + (sz - cz) ^ 2))
+    gamestate.set("orbit_map_distance", math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2 + (z - cz) ^ 2))
+end
+
 -- The time warp and the moonlets: warp level, rails, demoted count and how far the orbits drifted.
 local function update_warp()
     if input.is_action_just_pressed("orbit_warp_up") and warp_index < #warp_levels then
@@ -252,6 +309,14 @@ function on_update(dt)
         launch_moonlets()
     end
     update_warp()
+    if input.is_action_just_pressed("orbit_map") then
+        set_map(not map_on)
+    end
+    if map_on then
+        update_map()
+        ui.set_text(objective_id, "Map: M goes back to the cockpit")
+        return
+    end
     local x, y, z = transform.get_world_position(camera_id)
     if input.is_action_just_pressed("orbit_jump") then
         local step = at_relay and -relay_offset or relay_offset

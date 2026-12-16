@@ -1,0 +1,221 @@
+Prefab: VehicleHull
+Version: 1
+Entities:
+- Entity: 7400000000000000001
+  Tag:
+    tag: Hull
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Hierarchy: {}
+  PhysicBody:
+    type: Dynamic
+    dimension: Space
+    shape: Box
+    fixedRotation: false
+    colliderSize: [2, 2, 2]
+    density: 1
+    restitution: 0
+    friction: 0.8
+  MeshSockets:
+    sockets:
+      - {name: s000, bone: '', translation: [-1, 1.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s001, bone: '', translation: [-1, 1.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s002, bone: '', translation: [-1, 1.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s003, bone: '', translation: [-1, 1.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s004, bone: '', translation: [-1, 1.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s005, bone: '', translation: [-0.5, 1.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s006, bone: '', translation: [-0.5, 1.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s007, bone: '', translation: [-0.5, 1.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s008, bone: '', translation: [-0.5, 1.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s009, bone: '', translation: [-0.5, 1.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s010, bone: '', translation: [0, 1.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s011, bone: '', translation: [0, 1.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s012, bone: '', translation: [0, 1.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s013, bone: '', translation: [0, 1.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s014, bone: '', translation: [0, 1.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s015, bone: '', translation: [0.5, 1.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s016, bone: '', translation: [0.5, 1.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s017, bone: '', translation: [0.5, 1.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s018, bone: '', translation: [0.5, 1.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s019, bone: '', translation: [0.5, 1.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s020, bone: '', translation: [1, 1.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s021, bone: '', translation: [1, 1.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s022, bone: '', translation: [1, 1.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s023, bone: '', translation: [1, 1.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s024, bone: '', translation: [1, 1.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s025, bone: '', translation: [-1, 1.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s026, bone: '', translation: [-1, 1.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s027, bone: '', translation: [-1, 1.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s028, bone: '', translation: [-1, 1.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s029, bone: '', translation: [-1, 1.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s030, bone: '', translation: [-0.5, 1.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s031, bone: '', translation: [-0.5, 1.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s032, bone: '', translation: [-0.5, 1.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s033, bone: '', translation: [-0.5, 1.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s034, bone: '', translation: [-0.5, 1.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s035, bone: '', translation: [0, 1.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s036, bone: '', translation: [0, 1.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s037, bone: '', translation: [0, 1.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s038, bone: '', translation: [0, 1.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s039, bone: '', translation: [0, 1.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s040, bone: '', translation: [0.5, 1.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s041, bone: '', translation: [0.5, 1.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s042, bone: '', translation: [0.5, 1.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s043, bone: '', translation: [0.5, 1.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s044, bone: '', translation: [0.5, 1.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s045, bone: '', translation: [1, 1.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s046, bone: '', translation: [1, 1.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s047, bone: '', translation: [1, 1.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s048, bone: '', translation: [1, 1.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s049, bone: '', translation: [1, 1.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s050, bone: '', translation: [-1, 2.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s051, bone: '', translation: [-1, 2.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s052, bone: '', translation: [-1, 2.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s053, bone: '', translation: [-1, 2.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s054, bone: '', translation: [-1, 2.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s055, bone: '', translation: [-0.5, 2.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s056, bone: '', translation: [-0.5, 2.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s057, bone: '', translation: [-0.5, 2.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s058, bone: '', translation: [-0.5, 2.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s059, bone: '', translation: [-0.5, 2.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s060, bone: '', translation: [0, 2.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s061, bone: '', translation: [0, 2.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s062, bone: '', translation: [0, 2.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s063, bone: '', translation: [0, 2.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s064, bone: '', translation: [0, 2.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s065, bone: '', translation: [0.5, 2.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s066, bone: '', translation: [0.5, 2.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s067, bone: '', translation: [0.5, 2.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s068, bone: '', translation: [0.5, 2.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s069, bone: '', translation: [0.5, 2.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s070, bone: '', translation: [1, 2.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s071, bone: '', translation: [1, 2.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s072, bone: '', translation: [1, 2.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s073, bone: '', translation: [1, 2.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s074, bone: '', translation: [1, 2.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s075, bone: '', translation: [-1, 2.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s076, bone: '', translation: [-1, 2.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s077, bone: '', translation: [-1, 2.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s078, bone: '', translation: [-1, 2.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s079, bone: '', translation: [-1, 2.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s080, bone: '', translation: [-0.5, 2.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s081, bone: '', translation: [-0.5, 2.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s082, bone: '', translation: [-0.5, 2.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s083, bone: '', translation: [-0.5, 2.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s084, bone: '', translation: [-0.5, 2.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s085, bone: '', translation: [0, 2.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s086, bone: '', translation: [0, 2.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s087, bone: '', translation: [0, 2.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s088, bone: '', translation: [0, 2.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s089, bone: '', translation: [0, 2.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s090, bone: '', translation: [0.5, 2.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s091, bone: '', translation: [0.5, 2.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s092, bone: '', translation: [0.5, 2.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s093, bone: '', translation: [0.5, 2.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s094, bone: '', translation: [0.5, 2.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s095, bone: '', translation: [1, 2.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s096, bone: '', translation: [1, 2.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s097, bone: '', translation: [1, 2.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s098, bone: '', translation: [1, 2.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s099, bone: '', translation: [1, 2.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s100, bone: '', translation: [-1, 3.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s101, bone: '', translation: [-1, 3.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s102, bone: '', translation: [-1, 3.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s103, bone: '', translation: [-1, 3.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s104, bone: '', translation: [-1, 3.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s105, bone: '', translation: [-0.5, 3.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s106, bone: '', translation: [-0.5, 3.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s107, bone: '', translation: [-0.5, 3.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s108, bone: '', translation: [-0.5, 3.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s109, bone: '', translation: [-0.5, 3.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s110, bone: '', translation: [0, 3.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s111, bone: '', translation: [0, 3.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s112, bone: '', translation: [0, 3.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s113, bone: '', translation: [0, 3.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s114, bone: '', translation: [0, 3.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s115, bone: '', translation: [0.5, 3.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s116, bone: '', translation: [0.5, 3.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s117, bone: '', translation: [0.5, 3.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s118, bone: '', translation: [0.5, 3.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s119, bone: '', translation: [0.5, 3.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s120, bone: '', translation: [1, 3.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s121, bone: '', translation: [1, 3.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s122, bone: '', translation: [1, 3.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s123, bone: '', translation: [1, 3.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s124, bone: '', translation: [1, 3.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s125, bone: '', translation: [-1, 3.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s126, bone: '', translation: [-1, 3.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s127, bone: '', translation: [-1, 3.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s128, bone: '', translation: [-1, 3.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s129, bone: '', translation: [-1, 3.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s130, bone: '', translation: [-0.5, 3.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s131, bone: '', translation: [-0.5, 3.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s132, bone: '', translation: [-0.5, 3.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s133, bone: '', translation: [-0.5, 3.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s134, bone: '', translation: [-0.5, 3.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s135, bone: '', translation: [0, 3.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s136, bone: '', translation: [0, 3.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s137, bone: '', translation: [0, 3.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s138, bone: '', translation: [0, 3.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s139, bone: '', translation: [0, 3.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s140, bone: '', translation: [0.5, 3.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s141, bone: '', translation: [0.5, 3.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s142, bone: '', translation: [0.5, 3.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s143, bone: '', translation: [0.5, 3.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s144, bone: '', translation: [0.5, 3.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s145, bone: '', translation: [1, 3.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s146, bone: '', translation: [1, 3.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s147, bone: '', translation: [1, 3.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s148, bone: '', translation: [1, 3.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s149, bone: '', translation: [1, 3.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s150, bone: '', translation: [-1, 4.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s151, bone: '', translation: [-1, 4.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s152, bone: '', translation: [-1, 4.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s153, bone: '', translation: [-1, 4.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s154, bone: '', translation: [-1, 4.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s155, bone: '', translation: [-0.5, 4.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s156, bone: '', translation: [-0.5, 4.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s157, bone: '', translation: [-0.5, 4.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s158, bone: '', translation: [-0.5, 4.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s159, bone: '', translation: [-0.5, 4.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s160, bone: '', translation: [0, 4.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s161, bone: '', translation: [0, 4.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s162, bone: '', translation: [0, 4.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s163, bone: '', translation: [0, 4.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s164, bone: '', translation: [0, 4.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s165, bone: '', translation: [0.5, 4.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s166, bone: '', translation: [0.5, 4.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s167, bone: '', translation: [0.5, 4.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s168, bone: '', translation: [0.5, 4.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s169, bone: '', translation: [0.5, 4.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s170, bone: '', translation: [1, 4.25, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s171, bone: '', translation: [1, 4.25, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s172, bone: '', translation: [1, 4.25, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s173, bone: '', translation: [1, 4.25, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s174, bone: '', translation: [1, 4.25, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s175, bone: '', translation: [-1, 4.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s176, bone: '', translation: [-1, 4.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s177, bone: '', translation: [-1, 4.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s178, bone: '', translation: [-1, 4.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s179, bone: '', translation: [-1, 4.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s180, bone: '', translation: [-0.5, 4.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s181, bone: '', translation: [-0.5, 4.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s182, bone: '', translation: [-0.5, 4.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s183, bone: '', translation: [-0.5, 4.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s184, bone: '', translation: [-0.5, 4.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s185, bone: '', translation: [0, 4.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s186, bone: '', translation: [0, 4.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s187, bone: '', translation: [0, 4.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s188, bone: '', translation: [0, 4.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s189, bone: '', translation: [0, 4.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s190, bone: '', translation: [0.5, 4.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s191, bone: '', translation: [0.5, 4.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s192, bone: '', translation: [0.5, 4.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s193, bone: '', translation: [0.5, 4.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s194, bone: '', translation: [0.5, 4.75, 1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s195, bone: '', translation: [1, 4.75, -1], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s196, bone: '', translation: [1, 4.75, -0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s197, bone: '', translation: [1, 4.75, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+      - {name: s198, bone: '', translation: [1, 4.75, 0.5], rotation: [0, 0, 0], scale: [1, 1, 1]}

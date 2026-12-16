@@ -104,6 +104,14 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.atmosphere = false;
 	planet.settings.lowColor = {0.1f, 0.2f, 0.3f};
 	planet.settings.scaledSpaceDistance = 5e7;
+	planet.settings.layered = true;
+	planet.settings.layers[2].texture = "nam:textures/rock.png";
+	planet.settings.layers[2].tiling = 33.f;
+	planet.settings.layers[3].color = {0.5f, 0.6f, 0.7f};
+	planet.settings.rockSlope = 0.3f;
+	planet.settings.snowAltitude = 0.55f;
+	planet.settings.biomeFrequency = 7.f;
+	planet.settings.textureFadeEnd = 9000.f;
 	planet.collision.enabled = false;
 	planet.collision.patchSize = 12.5f;
 	planet.collision.patchResolution = 6;
@@ -117,6 +125,9 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.seed, 99u);
 	EXPECT_EQ(read.heightResolution, 64u);
 	EXPECT_EQ(read.settings, planet.settings.clamped());
+	EXPECT_TRUE(read.settings.layered);
+	EXPECT_EQ(read.settings.layers[2].texture, "nam:textures/rock.png");
+	EXPECT_FLOAT_EQ(read.settings.layers[2].tiling, 33.f);
 	EXPECT_EQ(read.collision, planet.collision);
 }
 
@@ -196,4 +207,20 @@ TEST_F(PlanetTest, ThePlanetCentreIsItsWorldPosition) {
 	planet.addComponent<component::WorldPosition>().position = {2e9, 5.0, 0.0};
 	EXPECT_DOUBLE_EQ(scene->getEntityWorldPosition(planet).x(), 2e9);
 	EXPECT_DOUBLE_EQ(scene->getEntityWorldPosition(planet).y(), 5.0);
+}
+
+TEST_F(PlanetTest, ALayerlessPlanetFileReadsWithTheDefaultLayers) {
+	const auto scene = mkShared<Scene>();
+	scene->createEntityWithUUID(12, "Old").addComponent<component::Planet>();
+	std::string text = SceneSerializer(scene).serializeToString();
+	for (const char* key: {"layered", "rockSlope"}) {
+		const auto at = text.find(std::string{key} + ":");
+		ASSERT_NE(at, std::string::npos);
+		text.erase(at, text.find('\n', at) - at);
+	}
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	const auto& read = loaded->findEntityByUUID(12).getComponent<component::Planet>();
+	EXPECT_FALSE(read.settings.layered);
+	EXPECT_FLOAT_EQ(read.settings.rockSlope, renderer::PlanetSettings{}.rockSlope);
 }

@@ -179,6 +179,106 @@ void renderProps(PhysicBody& ioComponent) {
 				 "are the ones of the assembly; Lua physics.detach breaks it off.");
 }
 
+namespace {
+
+void renderAxisMode(const char* iLabel, SceneJoint::AxisMode& ioMode, float& ioLower, float& ioUpper,
+					const float iSpeed, const float iBound) {
+	ImGui::PushID(iLabel);
+	enumCombo(iLabel, ioMode);
+	fieldTooltip("Free moves without bound, Limited moves between the two limits and returns to rest by the spring, "
+				 "Locked does not move.");
+	if (ioMode == SceneJoint::AxisMode::Limited) {
+		prop::DragFloat("Lower", &ioLower, iSpeed, -iBound, iBound, "%.3f");
+		fieldTooltip("Smallest value of the axis, from the pose the joint starts in (radians for a rotation).");
+		prop::DragFloat("Upper", &ioUpper, iSpeed, -iBound, iBound, "%.3f");
+		fieldTooltip("Largest value of the axis, from the pose the joint starts in (radians for a rotation).");
+	}
+	ImGui::PopID();
+}
+
+void renderSixDofAxes(SceneJoint& ioJoint) {
+	prop::DragFloat("Spring Frequency", &ioJoint.springFrequency, 0.01f, 0.f, 60.f, "%.2f Hz");
+	fieldTooltip("Spring that brings the limited axes back to the pose the joint starts in; 0 leaves them loose.");
+	prop::DragFloat("Spring Damping", &ioJoint.springDamping, 0.005f, 0.f, 1.f);
+	fieldTooltip("Damping ratio of the spring: 0 bounces forever, 1 stops without bouncing.");
+	constexpr std::array<const char*, 3> linearNames{"Move X", "Move Y", "Move Z"};
+	constexpr std::array<const char*, 3> angularNames{"Turn X", "Turn Y", "Turn Z"};
+	for (std::size_t axis = 0; axis < 3; ++axis) {
+		renderAxisMode(linearNames[axis], ioJoint.linearMode[axis], ioJoint.linearLower[axis],
+					   ioJoint.linearUpper[axis], 0.01f, 1000.f);
+	}
+	for (std::size_t axis = 0; axis < 3; ++axis) {
+		renderAxisMode(angularNames[axis], ioJoint.angularMode[axis], ioJoint.angularLower[axis],
+					   ioJoint.angularUpper[axis], 0.01f, std::numbers::pi_v<float>);
+	}
+}
+
+void renderWheel(WheeledVehicle::Wheel& ioWheel) {
+	drawVec3Control("Attachment", ioWheel.attachment, 0.f);
+	fieldTooltip("Top of the suspension, in the frame of this entity.");
+	prop::DragFloat("Radius", &ioWheel.radius, 0.005f, 0.01f, 100.f, "%.3f");
+	fieldTooltip("Radius of the wheel.");
+	prop::DragFloat("Width", &ioWheel.width, 0.005f, 0.01f, 100.f, "%.3f");
+	fieldTooltip("Width of the wheel.");
+	prop::DragFloat("Suspension Length", &ioWheel.suspensionLength, 0.005f, 0.02f, 100.f, "%.3f");
+	fieldTooltip("Length of the suspension fully extended, from the attachment point to the wheel centre.");
+	prop::DragFloat("Suspension Travel", &ioWheel.suspensionTravel, 0.005f, 0.01f, 100.f, "%.3f");
+	fieldTooltip("How far the suspension compresses before it hits its stop.");
+	prop::DragFloat("Suspension Frequency", &ioWheel.suspensionFrequency, 0.01f, 0.1f, 60.f, "%.2f Hz");
+	fieldTooltip("Frequency of the suspension spring: the higher, the stiffer.");
+	prop::DragFloat("Suspension Damping", &ioWheel.suspensionDamping, 0.005f, 0.f, 2.f);
+	fieldTooltip("Damping ratio of the suspension spring: 0 bounces forever, 1 stops without bouncing.");
+	prop::Checkbox("Steerable", &ioWheel.steerable);
+	fieldTooltip("The steering turns this wheel.");
+	prop::Checkbox("Driven", &ioWheel.driven);
+	fieldTooltip("The engine turns this wheel; landing gear is not driven.");
+	prop::Checkbox("Braked", &ioWheel.braked);
+	fieldTooltip("The brake slows this wheel.");
+}
+
+}// namespace
+
+void renderProps(WheeledVehicle& ioComponent) {
+	drawVec3Control("Up", ioComponent.up, 0.f);
+	fieldTooltip("Up of the vehicle in the frame of this entity: the suspensions push along it, away from the ground.");
+	drawVec3Control("Forward", ioComponent.forward, 0.f);
+	fieldTooltip("Forward of the vehicle in the frame of this entity.");
+	prop::DragFloat("Engine Torque", &ioComponent.engineTorque, 1.f, 0.f, 1.e6f, "%.0f N.m");
+	fieldTooltip("Largest torque of the engine; the gearbox multiplies it for the driven wheels.");
+	prop::DragFloat("Brake Torque", &ioComponent.brakeTorque, 1.f, 0.f, 1.e6f, "%.0f N.m");
+	fieldTooltip("Largest braking torque of each braked wheel.");
+	prop::DragFloat("Max Steer Angle", &ioComponent.maxSteerAngle, 0.1f, 0.f, 89.f, "%.1f deg");
+	fieldTooltip("Largest steering angle of the steerable wheels.");
+	prop::DragFloat("Throttle", &ioComponent.throttle, 0.01f, -1.f, 1.f, "%.2f");
+	fieldTooltip("Pedal in Play: -1 reverse to 1 forward; Lua physics.set_vehicle_input sets it.");
+	prop::DragFloat("Steering", &ioComponent.steering, 0.01f, -1.f, 1.f, "%.2f");
+	fieldTooltip("Steering in Play: -1 left to 1 right.");
+	prop::DragFloat("Brake", &ioComponent.brake, 0.01f, 0.f, 1.f, "%.2f");
+	fieldTooltip("Brake pedal in Play: 0 to 1.");
+	if (!widgets::subHeader("Wheels", true))
+		return;
+	std::optional<std::size_t> removed;
+	for (std::size_t index = 0; index < ioComponent.wheels.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		if (widgets::subHeader(std::format("Wheel {}", index).c_str(), false)) {
+			renderWheel(ioComponent.wheels[index]);
+			if (ImGui::Button("Remove Wheel", {-FLT_MIN, 0.f}))
+				removed = index;
+		}
+		ImGui::PopID();
+	}
+	if (removed)
+		ioComponent.wheels.erase(ioComponent.wheels.begin() + static_cast<std::ptrdiff_t>(*removed));
+	if (ImGui::Button("Add Wheel", {-FLT_MIN, 0.f})) {
+		WheeledVehicle::Wheel wheel;
+		if (!ioComponent.wheels.empty())
+			wheel = ioComponent.wheels.back();
+		wheel.attachment.x() = -wheel.attachment.x();
+		ioComponent.wheels.push_back(wheel);
+	}
+	fieldTooltip("Add a wheel, a mirror of the last one across the middle of the vehicle.");
+}
+
 void renderProps(PhysicJoint& ioComponent) {
 	auto& joint = ioComponent.joint;
 	const std::string typeName{magic_enum::enum_name(joint.type)};
@@ -189,7 +289,9 @@ void renderProps(PhysicJoint& ioComponent) {
 		ImGui::EndCombo();
 	}
 	fieldTooltip("Fixed: the bodies move as one. Distance: the anchors keep their distance (a rod, or a spring). "
-				 "Hinge: the bodies turn around the anchor (around Z in 2D). Slider: they slide along the axis.");
+				 "Hinge: the bodies turn around the anchor (around Z in 2D). Slider: they slide along the axis. "
+				 "SixDof: each "
+				 "translation and rotation is free, limited (and sprung back to rest) or locked.");
 	auto connected = static_cast<uint64_t>(joint.connected);
 	prop::row("Connected", [&](const char*) -> bool {
 		if (scriptEntityPicker(connected, ImGui::GetContentRegionAvail().x)) {
@@ -220,6 +322,10 @@ void renderProps(PhysicJoint& ioComponent) {
 	}
 	if (joint.type == SceneJoint::Type::Fixed)
 		return;
+	if (joint.type == SceneJoint::Type::SixDof) {
+		renderSixDofAxes(joint);
+		return;
+	}
 	prop::Checkbox("Limited", &joint.limited);
 	fieldTooltip("Bound the motion: angles of a hinge (radians, -pi to pi around the start pose), positions of a "
 				 "slider, lengths of a distance joint.");

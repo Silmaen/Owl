@@ -19,6 +19,7 @@
 #include "scene/pcg/PcgGraph.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -36,6 +37,50 @@ void readValue(const core::YamlNode& iNode, T& oValue) {
 		oValue = iNode.as<T>();
 }
 
+constexpr std::array<const char*, renderer::g_planetLayerCount> g_layerNames{"sand", "grass", "rock", "snow"};
+
+void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
+	ioOut << core::yaml::Key << "layered" << core::yaml::Value << iSettings.layered;
+	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
+		const std::string name = g_layerNames[index];
+		const auto& layer = iSettings.layers[index];
+		ioOut << core::yaml::Key << name + "Color" << core::yaml::Value << layer.color;
+		ioOut << core::yaml::Key << name + "Texture" << core::yaml::Value << layer.texture;
+		ioOut << core::yaml::Key << name + "Tiling" << core::yaml::Value << layer.tiling;
+	}
+	ioOut << core::yaml::Key << "rockSlope" << core::yaml::Value << iSettings.rockSlope;
+	ioOut << core::yaml::Key << "rockBlend" << core::yaml::Value << iSettings.rockBlend;
+	ioOut << core::yaml::Key << "snowAltitude" << core::yaml::Value << iSettings.snowAltitude;
+	ioOut << core::yaml::Key << "snowBlend" << core::yaml::Value << iSettings.snowBlend;
+	ioOut << core::yaml::Key << "beachWidth" << core::yaml::Value << iSettings.beachWidth;
+	ioOut << core::yaml::Key << "polarSnow" << core::yaml::Value << iSettings.polarSnow;
+	ioOut << core::yaml::Key << "biomeStrength" << core::yaml::Value << iSettings.biomeStrength;
+	ioOut << core::yaml::Key << "biomeFrequency" << core::yaml::Value << iSettings.biomeFrequency;
+	ioOut << core::yaml::Key << "textureFadeStart" << core::yaml::Value << iSettings.textureFadeStart;
+	ioOut << core::yaml::Key << "textureFadeEnd" << core::yaml::Value << iSettings.textureFadeEnd;
+}
+
+void readLayers(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
+	readValue(iNode["layered"], ioSettings.layered);
+	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
+		const std::string name = g_layerNames[index];
+		auto& layer = ioSettings.layers[index];
+		readValue(iNode[name + "Color"], layer.color);
+		readValue(iNode[name + "Texture"], layer.texture);
+		readValue(iNode[name + "Tiling"], layer.tiling);
+	}
+	readValue(iNode["rockSlope"], ioSettings.rockSlope);
+	readValue(iNode["rockBlend"], ioSettings.rockBlend);
+	readValue(iNode["snowAltitude"], ioSettings.snowAltitude);
+	readValue(iNode["snowBlend"], ioSettings.snowBlend);
+	readValue(iNode["beachWidth"], ioSettings.beachWidth);
+	readValue(iNode["polarSnow"], ioSettings.polarSnow);
+	readValue(iNode["biomeStrength"], ioSettings.biomeStrength);
+	readValue(iNode["biomeFrequency"], ioSettings.biomeFrequency);
+	readValue(iNode["textureFadeStart"], ioSettings.textureFadeStart);
+	readValue(iNode["textureFadeEnd"], ioSettings.textureFadeEnd);
+}
+
 void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
 	ioOut << core::yaml::Key << "heightScale" << core::yaml::Value << iSettings.heightScale;
@@ -49,6 +94,7 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	ioOut << core::yaml::Key << "lowColor" << core::yaml::Value << iSettings.lowColor;
 	ioOut << core::yaml::Key << "highColor" << core::yaml::Value << iSettings.highColor;
 	ioOut << core::yaml::Key << "peakColor" << core::yaml::Value << iSettings.peakColor;
+	emitLayers(ioOut, iSettings);
 	ioOut << core::yaml::Key << "atmosphere" << core::yaml::Value << iSettings.atmosphere;
 	ioOut << core::yaml::Key << "atmosphereHeight" << core::yaml::Value << iSettings.atmosphereHeight;
 	ioOut << core::yaml::Key << "rayleighDepth" << core::yaml::Value << iSettings.rayleighDepth;
@@ -70,6 +116,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["lowColor"], ioSettings.lowColor);
 	readValue(iNode["highColor"], ioSettings.highColor);
 	readValue(iNode["peakColor"], ioSettings.peakColor);
+	readLayers(iNode, ioSettings);
 	readValue(iNode["atmosphere"], ioSettings.atmosphere);
 	readValue(iNode["atmosphereHeight"], ioSettings.atmosphereHeight);
 	readValue(iNode["rayleighDepth"], ioSettings.rayleighDepth);

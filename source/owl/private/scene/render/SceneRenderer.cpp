@@ -535,14 +535,25 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			continue;
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
-		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain,
-										   {.settings = &planet.m_runtime.terrain->getSurface()->getSettings(),
-											.placement = placement,
-											.eye = eyeLocal,
-											.axisX = frame.axisX,
-											.axisY = frame.axisY,
-											.axisZ = frame.axisZ,
-											.entityId = static_cast<int32_t>(handle)});
+		const auto& settings = planet.m_runtime.terrain->getSurface()->getSettings();
+		renderer::PlanetDrawParams params{.settings = &settings,
+										  .placement = placement,
+										  .eye = eyeLocal,
+										  .axisX = frame.axisX,
+										  .axisY = frame.axisY,
+										  .axisZ = frame.axisZ,
+										  .entityId = static_cast<int32_t>(handle),
+										  .layerTextures = {}};
+		if (settings.layered) {
+			for (size_t layer = 0; layer < renderer::g_planetLayerCount; ++layer) {
+				if (settings.layers[layer].texture.empty())
+					continue;
+				if (auto texture = rendering().getTexture(settings.layers[layer].texture);
+					texture && texture->isLoaded())
+					params.layerTextures[layer] = std::move(texture);
+			}
+		}
+		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }
 

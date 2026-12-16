@@ -886,6 +886,10 @@ void scanEntityPaths(const core::YamlNode& iEntity, const std::string& iSceneNam
 		if (auto path = voxel["Tileset"]; path)
 			scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
 	if (auto planet = iEntity["Planet"]; planet)
+		for (const char* layer: {"sandTexture", "grassTexture", "rockTexture", "snowTexture"})
+			if (auto texture = planet[layer]; texture && texture.isScalar() && !texture.as<std::string>().empty())
+				scanTexture(texture.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	if (auto planet = iEntity["Planet"]; planet)
 		if (auto graph = planet["graph"]; graph && graph.isScalar() && !graph.as<std::string>().empty()) {
 			if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {
 				if (!hasAsset(ioAssets, ref->packPath))

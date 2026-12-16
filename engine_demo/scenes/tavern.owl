@@ -2073,3 +2073,159 @@ Entities:
       Name: mesh_world
     Visibility:
       gameVisible: true
+  - Entity: 3900000000000002600
+    Tag:
+      tag: ToyCar
+    Transform:
+      translation: [-2.6, 0.2, 3]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.5, 0.14, 0.8]
+      density: 100
+      restitution: 0
+      friction: 0.4
+    LuaScript:
+      scriptPath: gid:5c3e7a19d2b48f06:scripts/tavern/toy_car.lua
+    WheeledVehicle:
+      up: [0, 1, 0]
+      forward: [0, 0, -1]
+      engineTorque: 0.45
+      brakeTorque: 1.2
+      maxSteerAngle: 30
+      wheels:
+        - attachment: [-0.28, -0.05, -0.27]
+          radius: 0.075
+          width: 0.1
+          suspensionLength: 0.1
+          suspensionTravel: 0.06
+          suspensionFrequency: 4
+          suspensionDamping: 0.6
+          steerable: true
+          driven: false
+          braked: true
+        - attachment: [0.28, -0.05, -0.27]
+          radius: 0.075
+          width: 0.1
+          suspensionLength: 0.1
+          suspensionTravel: 0.06
+          suspensionFrequency: 4
+          suspensionDamping: 0.6
+          steerable: true
+          driven: false
+          braked: true
+        - attachment: [-0.28, -0.05, 0.27]
+          radius: 0.075
+          width: 0.1
+          suspensionLength: 0.1
+          suspensionTravel: 0.06
+          suspensionFrequency: 4
+          suspensionDamping: 0.6
+          steerable: false
+          driven: true
+          braked: true
+        - attachment: [0.28, -0.05, 0.27]
+          radius: 0.075
+          width: 0.1
+          suspensionLength: 0.1
+          suspensionTravel: 0.06
+          suspensionFrequency: 4
+          suspensionDamping: 0.6
+          steerable: false
+          driven: true
+          braked: true
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000002601
+    Tag:
+      tag: ToyCarBody
+    Transform:
+      translation: [0, -0.07, 0]
+      rotation: [0, 0, 0]
+      scale: [0.62, 0.2, 1.6]
+    Hierarchy: {parentId: 3900000000000002600}
+    MeshRenderer:
+      mesh: gid:859dcf1faf1ced76:meshes/tavern/chest.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+      materials:
+        - material: gid:6bec311f29144233:materials/rough_wood.owlmat
+    RendererTag:
+      Name: mesh_world
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000002602
+    Tag:
+      tag: ToyCarWheel1
+    Transform:
+      translation: [-0.28, -0.15, -0.27]
+      rotation: [0, 0, 1.5708]
+      scale: [0.27, 0.11, 0.27]
+    Hierarchy: {parentId: 3900000000000002600}
+    MeshRenderer:
+      mesh: gid:04dd2abdfcec9e7a:meshes/tavern/barrel.glb
+      color: [0.25, 0.25, 0.25, 1]
+      transparent: false
+      materials:
+        - material: gid:6bec311f29144233:materials/rough_wood.owlmat
+    RendererTag:
+      Name: mesh_world
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000002603
+    Tag:
+      tag: ToyCarWheel2
+    Transform:
+      translation: [0.28, -0.15, -0.27]
+      rotation: [0, 0, 1.5708]
+      scale: [0.27, 0.11, 0.27]
+    Hierarchy: {parentId: 3900000000000002600}
+    MeshRenderer:
+      mesh: gid:04dd2abdfcec9e7a:meshes/tavern/barrel.glb
+      color: [0.25, 0.25, 0.25, 1]
+      transparent: false
+      materials:
+        - material: gid:6bec311f29144233:materials/rough_wood.owlmat
+    RendererTag:
+      Name: mesh_world
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000002604
+    Tag:
+      tag: ToyCarWheel3
+    Transform:
+      translation: [-0.28, -0.15, 0.27]
+      rotation: [0, 0, 1.5708]
+      scale: [0.27, 0.11, 0.27]
+    Hierarchy: {parentId: 3900000000000002600}
+    MeshRenderer:
+      mesh: gid:04dd2abdfcec9e7a:meshes/tavern/barrel.glb
+      color: [0.25, 0.25, 0.25, 1]
+      transparent: false
+      materials:
+        - material: gid:6bec311f29144233:materials/rough_wood.owlmat
+    RendererTag:
+      Name: mesh_world
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000002605
+    Tag:
+      tag: ToyCarWheel4
+    Transform:
+      translation: [0.28, -0.15, 0.27]
+      rotation: [0, 0, 1.5708]
+      scale: [0.27, 0.11, 0.27]
+    Hierarchy: {parentId: 3900000000000002600}
+    MeshRenderer:
+      mesh: gid:04dd2abdfcec9e7a:meshes/tavern/barrel.glb
+      color: [0.25, 0.25, 0.25, 1]
+      transparent: false
+      materials:
+        - material: gid:6bec311f29144233:materials/rough_wood.owlmat
+    RendererTag:
+      Name: mesh_world
+    Visibility:
+      gameVisible: true

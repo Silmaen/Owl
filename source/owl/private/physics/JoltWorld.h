@@ -13,6 +13,7 @@
 #include "scene/SceneBody.h"
 #include "scene/SceneJoint.h"
 
+#include <array>
 #include <compare>
 #include <cstdint>
 #include <optional>
@@ -197,6 +198,96 @@ struct JointDescription {
 	float springFrequency = 0.f;
 	/// Spring damping ratio of a distance joint.
 	float springDamping = 0.f;
+	/// Six-degree-of-freedom joint: world direction of the joint's X axis.
+	math::vec3f frameX{1.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: world direction of the joint's Y axis.
+	math::vec3f frameY{0.f, 1.f, 0.f};
+	/// Six-degree-of-freedom joint: mode of the translations along the frame axes.
+	std::array<scene::SceneJoint::AxisMode, 3> linearMode{};
+	/// Six-degree-of-freedom joint: mode of the rotations about the frame axes.
+	std::array<scene::SceneJoint::AxisMode, 3> angularMode{};
+	/// Six-degree-of-freedom joint: translation limits, per axis.
+	math::vec3f linearLower{0.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: translation limits, per axis.
+	math::vec3f linearUpper{0.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: rotation limits in radians, per axis.
+	math::vec3f angularLower{0.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: rotation limits in radians, per axis.
+	math::vec3f angularUpper{0.f, 0.f, 0.f};
+};
+
+/**
+ * @brief
+ *  One wheel of a wheeled vehicle, in the frame of the body.
+ */
+struct WheelDescription {
+	/// Top of the suspension.
+	math::vec3f attachment{0.f, 0.f, 0.f};
+	/// Radius of the wheel.
+	float radius = 0.35f;
+	/// Width of the wheel.
+	float width = 0.2f;
+	/// Length of the suspension fully compressed, from the attachment.
+	float suspensionMin = 0.1f;
+	/// Length of the suspension fully extended, from the attachment.
+	float suspensionMax = 0.4f;
+	/// Frequency of the suspension spring, in Hz.
+	float suspensionFrequency = 1.5f;
+	/// Damping ratio of the suspension spring.
+	float suspensionDamping = 0.5f;
+	/// Largest steering angle in radians, 0 for a fixed wheel.
+	float maxSteerAngle = 0.f;
+	/// Whether the engine turns the wheel.
+	bool driven = false;
+	/// Largest braking torque of the wheel, in newton metres.
+	float maxBrakeTorque = 0.f;
+};
+
+/**
+ * @brief
+ *  A wheeled vehicle on a dynamic 3D body.
+ */
+struct VehicleDescription {
+	/// The body.
+	uint32_t body = 0;
+	/// Up of the vehicle, in the frame of the body.
+	math::vec3f up{0.f, 1.f, 0.f};
+	/// Forward of the vehicle, in the frame of the body.
+	math::vec3f forward{0.f, 0.f, -1.f};
+	/// The wheels.
+	std::vector<WheelDescription> wheels;
+	/// Largest torque of the engine, in newton metres.
+	float engineTorque = 500.f;
+};
+
+/**
+ * @brief
+ *  What a wheel did during the last step.
+ */
+struct WheelState {
+	/// The wheel touches the ground.
+	bool contact = false;
+	/// Length of the suspension from the attachment.
+	float suspensionLength = 0.f;
+	/// Steering angle, in radians.
+	float steerAngle = 0.f;
+	/// Angle of the wheel about its axle, in radians.
+	float spinAngle = 0.f;
+	/// Speed of the wheel about its axle, in radians per second, positive when the vehicle moves forward.
+	float spinSpeed = 0.f;
+	/// Contact point on the ground, in the world.
+	math::vec3f contactPoint{0.f, 0.f, 0.f};
+};
+
+/**
+ * @brief
+ *  The wheels of a vehicle and its speed along its forward direction.
+ */
+struct VehicleState {
+	/// Speed along the forward direction, in the world units per second.
+	float forwardSpeed = 0.f;
+	/// One state per wheel.
+	std::vector<WheelState> wheels;
 };
 
 /**
@@ -620,6 +711,48 @@ public:
 	 * @return The force (newtons) and the torque (newton metres), zero for an unknown joint.
 	 */
 	[[nodiscard]] auto getJointLoad(uint32_t iJoint, float iSubStepSeconds) const -> std::pair<float, float>;
+
+	/**
+	 * @brief
+	 *  Translation and rotation of a six-degree-of-freedom joint from its rest pose, in the joint's frame.
+	 * @param[in] iJoint The joint id.
+	 * @return Three translations then three rotation angles (radians); zeros for another joint.
+	 */
+	[[nodiscard]] auto getJointPose(uint32_t iJoint) const -> std::array<float, 6>;
+
+	/**
+	 * @brief
+	 *  Build the wheels of a vehicle on its body and add them to the world.
+	 * @param[in] iDescription The vehicle.
+	 * @return The vehicle id, none when the body is missing or has no wheel.
+	 */
+	[[nodiscard]] auto createVehicle(const VehicleDescription& iDescription) -> std::optional<uint32_t>;
+
+	/**
+	 * @brief
+	 *  Remove a vehicle's wheels from the world.
+	 * @param[in] iVehicle The vehicle id.
+	 */
+	void destroyVehicle(uint32_t iVehicle);
+
+	/**
+	 * @brief
+	 *  Set the controls and the gravity of a vehicle for the next steps.
+	 * @param[in] iVehicle The vehicle id.
+	 * @param[in] iThrottle Forward (positive) or reverse (negative) pedal, -1 to 1.
+	 * @param[in] iSteering Steering to the right (positive) or the left, -1 to 1.
+	 * @param[in] iBrake Brake pedal, 0 to 1.
+	 * @param[in] iGravity Gravity acceleration at the body; its opposite is the vehicle's world up.
+	 */
+	void driveVehicle(uint32_t iVehicle, float iThrottle, float iSteering, float iBrake, const math::vec3f& iGravity);
+
+	/**
+	 * @brief
+	 *  Read the wheels and the speed of a vehicle.
+	 * @param[in] iVehicle The vehicle id.
+	 * @return The state, empty for an unknown vehicle.
+	 */
+	[[nodiscard]] auto getVehicleState(uint32_t iVehicle) const -> VehicleState;
 
 	/**
 	 * @brief

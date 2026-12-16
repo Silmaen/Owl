@@ -39,6 +39,10 @@ actions:
     type: button
     bindings:
       - {key: Comma}
+  - name: orbit_map
+    type: button
+    bindings:
+      - {key: M}
   - name: inventory
     type: button
     bindings:

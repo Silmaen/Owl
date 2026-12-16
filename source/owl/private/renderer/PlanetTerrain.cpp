@@ -156,6 +156,22 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.lowColor = clampColor(lowColor);
 	out.highColor = clampColor(highColor);
 	out.peakColor = clampColor(peakColor);
+	for (size_t index = 0; index < g_planetLayerCount; ++index) {
+		out.layers[index].color = clampColor(layers[index].color);
+		out.layers[index].tiling =
+				clampFinite(layers[index].tiling, 0.01f, g_planetMaxLayerTiling, defaults.layers[index].tiling);
+	}
+	out.rockSlope = clampFinite(rockSlope, 0.f, 1.f, defaults.rockSlope);
+	out.rockBlend = clampFinite(rockBlend, 0.f, 1.f, defaults.rockBlend);
+	out.snowAltitude = clampFinite(snowAltitude, 0.f, 1.f, defaults.snowAltitude);
+	out.snowBlend = clampFinite(snowBlend, 0.f, 1.f, defaults.snowBlend);
+	out.beachWidth = clampFinite(beachWidth, 0.f, 1.f, defaults.beachWidth);
+	out.polarSnow = clampFinite(polarSnow, 0.f, 1.f, defaults.polarSnow);
+	out.biomeStrength = clampFinite(biomeStrength, 0.f, 1.f, defaults.biomeStrength);
+	out.biomeFrequency = clampFinite(biomeFrequency, 0.f, 1000.f, defaults.biomeFrequency);
+	out.textureFadeStart = clampFinite(textureFadeStart, 0.f, 1e9f, defaults.textureFadeStart);
+	out.textureFadeEnd =
+			std::max(clampFinite(textureFadeEnd, 0.f, 1e9f, defaults.textureFadeEnd), out.textureFadeStart);
 	out.atmosphereHeight = clampFinite(atmosphereHeight, 0.f, 1e8f, defaults.atmosphereHeight);
 	out.rayleighDepth = {clampFinite(rayleighDepth.x(), 0.f, 10.f, 0.f), clampFinite(rayleighDepth.y(), 0.f, 10.f, 0.f),
 						 clampFinite(rayleighDepth.z(), 0.f, 10.f, 0.f)};
@@ -170,6 +186,8 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 auto PlanetSettings::operator==(const PlanetSettings& iOther) const -> bool = default;
+
+auto PlanetLayer::operator==(const PlanetLayer& iOther) const -> bool = default;
 OWL_DIAG_POP
 
 auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float {
@@ -461,6 +479,60 @@ auto buildPlanetColorRamp(const PlanetSettings& iSettings, const uint32_t iWidth
 	return texels;
 }
 
+namespace {
+
+// Hermite ramp from 0 at `iFrom` to 1 at `iTo`; a step when the range is empty.
+auto rampBetween(const float iFrom, const float iTo, const float iValue) -> float {
+	if (iTo <= iFrom)
+		return iValue >= iFrom ? 1.f : 0.f;
+	const float t = std::clamp((iValue - iFrom) / (iTo - iFrom), 0.f, 1.f);
+	return t * t * (3.f - 2.f * t);
+}
+
+}// namespace
+
+auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput) -> PlanetLayerWeights {
+	if (iInput.altitude <= 0.f)
+		return {.sea = 1.f, .sand = 0.f, .grass = 0.f, .rock = 0.f, .snow = 0.f};
+	const float bias = (std::clamp(iInput.biome, 0.f, 1.f) - 0.5f) * 2.f * iSettings.biomeStrength;
+	const float latitude = std::clamp(iInput.latitude, 0.f, 1.f);
+	const float snowLine = iSettings.snowAltitude - iSettings.polarSnow * latitude * latitude + bias * 0.25f;
+	const float sandWidth = iSettings.beachWidth * (1.f + 4.f * std::max(bias, 0.f));
+	const float rock = rampBetween(iSettings.rockSlope, iSettings.rockSlope + iSettings.rockBlend, iInput.steepness);
+	const float snowAmount = rampBetween(snowLine, snowLine + iSettings.snowBlend, iInput.altitude);
+	const float sandAmount = 1.f - rampBetween(0.f, sandWidth, iInput.altitude);
+	const float flat = 1.f - rock;
+	return {.sea = 0.f,
+			.sand = flat * (1.f - snowAmount) * sandAmount,
+			.grass = flat * (1.f - snowAmount) * (1.f - sandAmount),
+			.rock = rock,
+			.snow = flat * snowAmount};
+}
+
+auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed) -> std::array<float, 32> {
+	const auto settings = iSettings.clamped();
+	std::array<float, 32> table{};
+	const auto set = [&table](const size_t iTexel, const float iX, const float iY, const float iZ,
+							  const float iW) -> void {
+		table[iTexel * 4] = iX;
+		table[iTexel * 4 + 1] = iY;
+		table[iTexel * 4 + 2] = iZ;
+		table[iTexel * 4 + 3] = iW;
+	};
+	set(0, settings.seaColor.x(), settings.seaColor.y(), settings.seaColor.z(), settings.seaLevel);
+	for (size_t index = 0; index < g_planetLayerCount; ++index) {
+		const auto& layer = settings.layers[index];
+		// The shader tiles with a whole number of repeats per period of the planet, a texture seamless across chunks.
+		const float tiles =
+				layer.texture.empty() ? 0.f : std::max(1.f, std::round(g_planetTexturePeriod / layer.tiling));
+		set(1 + index, layer.color.x(), layer.color.y(), layer.color.z(), tiles);
+	}
+	set(5, settings.rockSlope, settings.rockBlend, settings.snowAltitude, settings.snowBlend);
+	set(6, settings.beachWidth, settings.polarSnow, settings.biomeStrength, settings.biomeFrequency);
+	set(7, static_cast<float>(iSeed % 997) * 1.37f, settings.textureFadeStart, settings.textureFadeEnd, 0.f);
+	return table;
+}
+
 auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye) -> PlanetPlacement {
 	const auto settings = iSettings.clamped();
 	const double distance = iCenterFromEye.norm();
@@ -469,6 +541,43 @@ auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFrom
 	const double scale = settings.scaledSpaceDistance / distance;
 	return {.center = iCenterFromEye * scale, .scale = scale, .scaledSpace = true};
 }
+
+namespace {
+
+// An ancestor standing in for a leaf hides the built leaves below it: they would overlap.
+template<typename Cache>
+auto hasDrawnAncestor(const Cache& iCache, const uint64_t iFrame, PlanetChunkKey iNode) -> bool {
+	while (iNode.level > 0) {
+		iNode = iNode.getParent();
+		if (const auto found = iCache.find(iNode.packed()); found != iCache.end() && found->second.drawFrame == iFrame)
+			return true;
+	}
+	return false;
+}
+
+auto makeLayerTable(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings, const uint64_t iSeed)
+		-> shared<gpu::Texture2D> {
+	auto table = buildPlanetLayerTable(iSettings, iSeed);
+	auto texture = gpu::Texture2D::create(
+			ioDevice, gpu::Texture2D::Specification{.size = {8, 1}, .format = gpu::ImageFormat::Rgba32F});
+	if (texture) {
+		texture->setFilterMode(gpu::FilterMode::Nearest);
+		texture->setData(table.data(), static_cast<uint32_t>(table.size() * sizeof(float)));
+	}
+	return texture;
+}
+
+auto makeColorRamp(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings) -> shared<gpu::Texture2D> {
+	constexpr uint32_t width = 256;
+	auto texels = buildPlanetColorRamp(iSettings, width);
+	auto texture = gpu::Texture2D::create(
+			ioDevice, gpu::Texture2D::Specification{.size = {width, 1}, .format = gpu::ImageFormat::Rgba8});
+	if (texture)
+		texture->setData(texels.data(), static_cast<uint32_t>(texels.size() * sizeof(uint32_t)));
+	return texture;
+}
+
+}// namespace
 
 PlanetTerrain::PlanetTerrain() : m_inbox{mkShared<Inbox>()} {}
 
@@ -480,8 +589,10 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	if (m_surface && iSurface && hasSameGround(m_surface->getSettings(), iSurface->getSettings()) &&
 		m_surface->getSeed() == iSurface->getSeed() && m_surface->getHeights() == iSurface->getHeights()) {
 		// The chunks stay: only the colours, the detail or the atmosphere changed.
-		if (!(m_surface->getSettings() == iSurface->getSettings()))
+		if (!(m_surface->getSettings() == iSurface->getSettings())) {
 			m_colorRamp.reset();
+			m_layerTable.reset();
+		}
 		m_surface = iSurface;
 		return;
 	}
@@ -492,6 +603,7 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	m_selection.clear();
 	m_drawList.clear();
 	m_colorRamp.reset();
+	m_layerTable.reset();
 }
 
 void PlanetTerrain::collectBuilds() {
@@ -557,14 +669,11 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		return;
 	}
 	const auto& settings = m_surface->getSettings();
-	if (!m_colorRamp && isGpuBackend(mp_renderer)) {
-		constexpr uint32_t width = 256;
-		auto texels = buildPlanetColorRamp(settings, width);
-		m_colorRamp = gpu::Texture2D::create(
-				mp_renderer->getDevice(),
-				gpu::Texture2D::Specification{.size = {width, 1}, .format = gpu::ImageFormat::Rgba8});
-		if (m_colorRamp)
-			m_colorRamp->setData(texels.data(), static_cast<uint32_t>(texels.size() * sizeof(uint32_t)));
+	if (isGpuBackend(mp_renderer)) {
+		if (settings.layered && !m_layerTable)
+			m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
+		else if (!settings.layered && !m_colorRamp)
+			m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
 	}
 	if (iScaledSpace) {
 		m_selection.clear();
@@ -605,19 +714,9 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 			break;
 		requestBuild(missing.second, ioScheduler, budget);
 	}
-	// An ancestor standing in for a leaf hides the built leaves below it: they would overlap.
-	const auto hasDrawnAncestor = [this](PlanetChunkKey iNode) -> bool {
-		while (iNode.level > 0) {
-			iNode = iNode.getParent();
-			if (const auto found = m_cache.find(iNode.packed());
-				found != m_cache.end() && found->second.drawFrame == m_frame)
-				return true;
-		}
-		return false;
-	};
 	for (const uint64_t packed: m_drawnKeys) {
 		auto* chunk = drawChunkOf(packed);
-		if (chunk == nullptr || hasDrawnAncestor(chunk->mesh.key))
+		if (chunk == nullptr || hasDrawnAncestor(m_cache, m_frame, chunk->mesh.key))
 			continue;
 		chunk->lastUsed = m_frame;
 		m_drawList.push_back({.mesh = chunk->gpuMesh, .center = chunk->mesh.center, .key = chunk->mesh.key});

@@ -1,0 +1,17 @@
+# A vehicle of two hundred parts on an orbit of a planet of 600 km, after a time warp: the game is saved, played on,
+# then loaded. The vehicle is back where it was saved, as heavy and whole, and its engines take it to a higher orbit.
+scene: ../test_helper/assets/scenarios/vehicles/acceptance.owl
+assets: ../test_helper/assets/scenarios
+steps:
+  - frames: 5
+  - input: {key: D3, frames: 2}
+  - frames: 110
+  - expect: {gamestate: save_done, equals: 1}
+  - frames: 80
+  - expect: {gamestate: vehicle_state, equals: leave}
+  - expect: {gamestate: reload_position_error, less: 1}
+  - expect: {gamestate: reload_mass_error, less: 0.01}
+  - expect: {gamestate: reload_parts, equals: 199}
+  - frames: 140
+  - expect: {gamestate: vehicle_state, equals: done}
+  - expect: {gamestate: reload_raised, greater: 1000}

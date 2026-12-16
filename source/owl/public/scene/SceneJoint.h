@@ -12,6 +12,7 @@
 #include "core/UUID.h"
 #include "math/vectors.h"
 
+#include <array>
 #include <cstdint>
 
 namespace owl::scene {
@@ -26,7 +27,14 @@ struct OWL_API SceneJoint {
 		Fixed,///< Weld: the bodies move as one.
 		Distance,///< The anchors keep their distance (a rod, or a spring with `springFrequency`).
 		Hinge,///< The bodies turn around the anchor, along `axis` (around Z for a 2D body).
-		Slider///< The bodies slide along `axis`, without turning.
+		Slider,///< The bodies slide along `axis`, without turning.
+		SixDof///< Each of the three translations and three rotations is free, limited or locked, with an optional spring.
+	};
+	/// What a six-degree-of-freedom joint does about one translation or rotation.
+	enum struct AxisMode : uint8_t {
+		Free,///< The axis moves without bound.
+		Limited,///< The axis moves between its lower and upper limit, sprung back to rest by the spring.
+		Locked///< The axis does not move.
 	};
 	/// What the joint lets the two bodies do.
 	Type type = Type::Hinge;
@@ -50,9 +58,21 @@ struct OWL_API SceneJoint {
 	float motorSpeed = 0.f;
 	/// Largest torque or force of the motor.
 	float motorForce = 100.f;
-	/// Distance joint: frequency of the spring in Hz, 0 for a rigid rod.
+	/// Six-degree-of-freedom joint: mode of the translations along X, Y and Z of the entity's frame.
+	std::array<AxisMode, 3> linearMode{AxisMode::Locked, AxisMode::Locked, AxisMode::Locked};
+	/// Six-degree-of-freedom joint: mode of the rotations about X (twist), Y and Z (swings) of the entity's frame.
+	std::array<AxisMode, 3> angularMode{AxisMode::Locked, AxisMode::Locked, AxisMode::Locked};
+	/// Six-degree-of-freedom joint: smallest translation of a limited axis, per axis.
+	math::vec3f linearLower{0.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: largest translation of a limited axis, per axis.
+	math::vec3f linearUpper{0.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: smallest angle of a limited axis, per axis (radians, -pi to pi).
+	math::vec3f angularLower{0.f, 0.f, 0.f};
+	/// Six-degree-of-freedom joint: largest angle of a limited axis, per axis (radians, -pi to pi).
+	math::vec3f angularUpper{0.f, 0.f, 0.f};
+	/// Frequency of the spring in Hz, 0 for none: a distance joint's rod, the rest pose of a six-degree-of-freedom joint.
 	float springFrequency = 0.f;
-	/// Distance joint: damping ratio of the spring, 0 to 1.
+	/// Damping ratio of the spring (distance and six-degree-of-freedom joints), 0 to 1.
 	float springDamping = 0.f;
 	/// Force beyond which the joint breaks, in newtons; 0 for an unbreakable joint.
 	float breakForce = 0.f;

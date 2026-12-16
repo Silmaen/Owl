@@ -1,0 +1,18 @@
+# A vehicle of two hundred parts built in game: 199 parts snapped on the sockets of a hull and merged into its body.
+# Written as a prefab of the game and the original destroyed, the copy comes back whole, as heavy, and holds together
+# under three seconds of thrust against the pull of the planet below.
+scene: ../test_helper/assets/scenarios/vehicles/acceptance.owl
+assets: ../test_helper/assets/scenarios
+steps:
+  - frames: 5
+  - input: {key: D4, frames: 2}
+  - frames: 14
+  - expect: {gamestate: build_parts, equals: 199}
+  - expect: {gamestate: build_mass, equals: 32.875, tolerance: 0.01}
+  - expect: {gamestate: build_written, equals: 1}
+  - expect: {gamestate: copy_parts, equals: 199}
+  - expect: {gamestate: copy_mass, equals: 32.875, tolerance: 0.01}
+  - frames: 200
+  - expect: {gamestate: vehicle_state, equals: done}
+  - expect: {gamestate: copy_parts_after, equals: 199}
+  - expect: {gamestate: copy_speed, greater: 60}

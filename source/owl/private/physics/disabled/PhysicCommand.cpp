@@ -140,6 +140,8 @@ void PhysicCommand::setJointMotor([[maybe_unused]] const scene::Entity& iEntity,
 
 auto PhysicCommand::getJointPosition([[maybe_unused]] const scene::Entity& iEntity) -> float { return 0.f; }
 
+auto PhysicCommand::getJointPose([[maybe_unused]] const scene::Entity& iEntity) -> std::array<float, 6> { return {}; }
+
 auto PhysicCommand::getJointLoad([[maybe_unused]] const scene::Entity& iEntity) -> std::pair<float, float> {
 	return {0.f, 0.f};
 }

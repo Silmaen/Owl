@@ -986,6 +986,91 @@ TEST(ComponentRoundTrip, Spin) {
 			});
 }
 
+TEST(ComponentRoundTrip, SixDofJoint) {
+	roundTrip(
+			"PhysicJoint",
+			[](scene::Entity& iEnt) -> void {
+				auto& joint = iEnt.addComponent<scene::component::PhysicJoint>().joint;
+				joint.type = scene::SceneJoint::Type::SixDof;
+				joint.linearMode = {scene::SceneJoint::AxisMode::Free, scene::SceneJoint::AxisMode::Limited,
+									scene::SceneJoint::AxisMode::Locked};
+				joint.angularMode = {scene::SceneJoint::AxisMode::Locked, scene::SceneJoint::AxisMode::Limited,
+									 scene::SceneJoint::AxisMode::Free};
+				joint.linearLower = {0.f, -0.25f, 0.f};
+				joint.linearUpper = {0.f, 0.5f, 0.f};
+				joint.angularLower = {0.f, -0.5f, 0.f};
+				joint.angularUpper = {0.f, 0.75f, 0.f};
+				joint.springFrequency = 2.5f;
+				joint.springDamping = 0.3f;
+				joint.breakForce = 900.f;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::PhysicJoint>());
+				const auto& joint = iEnt.getComponent<scene::component::PhysicJoint>().joint;
+				EXPECT_EQ(joint.type, scene::SceneJoint::Type::SixDof);
+				EXPECT_EQ(joint.linearMode[0], scene::SceneJoint::AxisMode::Free);
+				EXPECT_EQ(joint.linearMode[1], scene::SceneJoint::AxisMode::Limited);
+				EXPECT_EQ(joint.linearMode[2], scene::SceneJoint::AxisMode::Locked);
+				EXPECT_EQ(joint.angularMode[1], scene::SceneJoint::AxisMode::Limited);
+				EXPECT_EQ(joint.angularMode[2], scene::SceneJoint::AxisMode::Free);
+				EXPECT_FLOAT_EQ(joint.linearLower.y(), -0.25f);
+				EXPECT_FLOAT_EQ(joint.linearUpper.y(), 0.5f);
+				EXPECT_FLOAT_EQ(joint.angularLower.y(), -0.5f);
+				EXPECT_FLOAT_EQ(joint.angularUpper.y(), 0.75f);
+				EXPECT_FLOAT_EQ(joint.springFrequency, 2.5f);
+				EXPECT_FLOAT_EQ(joint.springDamping, 0.3f);
+				EXPECT_FLOAT_EQ(joint.breakForce, 900.f);
+			});
+}
+
+TEST(ComponentRoundTrip, WheeledVehicle) {
+	roundTrip(
+			"WheeledVehicle",
+			[](scene::Entity& iEnt) -> void {
+				auto& vehicle = iEnt.addComponent<scene::component::WheeledVehicle>();
+				vehicle.up = {0.f, 0.f, 1.f};
+				vehicle.forward = {1.f, 0.f, 0.f};
+				vehicle.engineTorque = 320.f;
+				vehicle.brakeTorque = 900.f;
+				vehicle.maxSteerAngle = 25.f;
+				scene::component::WheeledVehicle::Wheel wheel;
+				wheel.attachment = {1.f, -0.5f, 2.f};
+				wheel.radius = 0.4f;
+				wheel.width = 0.3f;
+				wheel.suspensionLength = 0.5f;
+				wheel.suspensionTravel = 0.2f;
+				wheel.suspensionFrequency = 2.f;
+				wheel.suspensionDamping = 0.7f;
+				wheel.steerable = true;
+				wheel.driven = true;
+				wheel.braked = false;
+				vehicle.wheels.push_back(wheel);
+				vehicle.wheels.emplace_back();
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::WheeledVehicle>());
+				const auto& vehicle = iEnt.getComponent<scene::component::WheeledVehicle>();
+				EXPECT_FLOAT_EQ(vehicle.up.z(), 1.f);
+				EXPECT_FLOAT_EQ(vehicle.forward.x(), 1.f);
+				EXPECT_FLOAT_EQ(vehicle.engineTorque, 320.f);
+				EXPECT_FLOAT_EQ(vehicle.brakeTorque, 900.f);
+				EXPECT_FLOAT_EQ(vehicle.maxSteerAngle, 25.f);
+				ASSERT_EQ(vehicle.wheels.size(), 2u);
+				const auto& wheel = vehicle.wheels[0];
+				EXPECT_FLOAT_EQ(wheel.attachment.z(), 2.f);
+				EXPECT_FLOAT_EQ(wheel.radius, 0.4f);
+				EXPECT_FLOAT_EQ(wheel.width, 0.3f);
+				EXPECT_FLOAT_EQ(wheel.suspensionLength, 0.5f);
+				EXPECT_FLOAT_EQ(wheel.suspensionTravel, 0.2f);
+				EXPECT_FLOAT_EQ(wheel.suspensionFrequency, 2.f);
+				EXPECT_FLOAT_EQ(wheel.suspensionDamping, 0.7f);
+				EXPECT_TRUE(wheel.steerable);
+				EXPECT_TRUE(wheel.driven);
+				EXPECT_FALSE(wheel.braked);
+				EXPECT_TRUE(vehicle.wheels[1].braked);
+			});
+}
+
 TEST(ComponentRoundTrip, Orbit) {
 	roundTrip(
 			"Orbit",

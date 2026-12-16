@@ -305,7 +305,8 @@ TEST(PlanetTerrain, TheDeepestLevelGivesCentimetreQuadsOnALargePlanet) {
 	const PlanetChunkKey deepest{.face = 4, .level = g_planetMaxLevel, .x = 312'345, .y = 701'234};
 	const double quad = getChunkSize(deepest, settings.radius) / settings.chunkResolution;
 	EXPECT_LT(quad, 0.06);
-	EXPECT_GT(getChunkSize({.face = 4, .level = PlanetSettings{}.maxLevel, .x = 0, .y = 0}, settings.radius) /
+	const auto defaultLevel = static_cast<uint8_t>(PlanetSettings{}.maxLevel);
+	EXPECT_GT(getChunkSize({.face = 4, .level = defaultLevel, .x = 0, .y = 0}, settings.radius) /
 					  settings.chunkResolution,
 			  200.0);
 	const auto mesh = buildPlanetChunk(surface, deepest);
@@ -327,4 +328,111 @@ TEST(PlanetTerrain, TheGroundNormalPointsUpOnAFlatPlanet) {
 	const math::vec3d direction = math::vec3d{0.2, -0.7, 0.4}.normalized();
 	EXPECT_LT((surface.getGroundNormal(direction) - direction).norm(), 1e-6);
 	EXPECT_DOUBLE_EQ(surface.getMaxSurfaceRadius(), settings.radius);
+}
+
+namespace {
+
+auto weightSum(const PlanetLayerWeights& iWeights) -> float {
+	return iWeights.sea + iWeights.sand + iWeights.grass + iWeights.rock + iWeights.snow;
+}
+
+}// namespace
+
+TEST(PlanetLayers, TheWeightsSumToOneEverywhere) {
+	const PlanetSettings settings;
+	for (float altitude = -0.2f; altitude <= 1.f; altitude += 0.05f)
+		for (float steepness = 0.f; steepness <= 1.f; steepness += 0.1f)
+			for (float latitude = 0.f; latitude <= 1.f; latitude += 0.25f)
+				for (float biome = 0.f; biome <= 1.f; biome += 0.5f) {
+					const auto weights = computePlanetLayerWeights(
+							settings,
+							{.altitude = altitude, .steepness = steepness, .latitude = latitude, .biome = biome});
+					EXPECT_NEAR(weightSum(weights), 1.f, 1e-5f);
+					for (const float weight: {weights.sea, weights.sand, weights.grass, weights.rock, weights.snow}) {
+						EXPECT_GE(weight, 0.f);
+						EXPECT_LE(weight, 1.f + 1e-6f);
+					}
+				}
+}
+
+TEST(PlanetLayers, TheSeaIsBelowTheSeaLevel) {
+	const auto weights = computePlanetLayerWeights(PlanetSettings{}, {.altitude = -0.1f, .steepness = 0.9f});
+	EXPECT_FLOAT_EQ(weights.sea, 1.f);
+	EXPECT_FLOAT_EQ(computePlanetLayerWeights(PlanetSettings{}, {.altitude = 0.f}).sea, 1.f);
+}
+
+TEST(PlanetLayers, SteepGroundIsRock) {
+	const auto weights = computePlanetLayerWeights(PlanetSettings{}, {.altitude = 0.4f, .steepness = 0.8f});
+	EXPECT_GT(weights.rock, 0.99f);
+	const auto steepPeak = computePlanetLayerWeights(PlanetSettings{}, {.altitude = 0.95f, .steepness = 0.8f});
+	EXPECT_GT(steepPeak.rock, 0.99f);
+}
+
+TEST(PlanetLayers, HighAndFlatGroundIsSnow) {
+	const auto weights = computePlanetLayerWeights(PlanetSettings{}, {.altitude = 0.95f, .steepness = 0.f});
+	EXPECT_GT(weights.snow, 0.99f);
+}
+
+TEST(PlanetLayers, LowAndFlatGroundIsSandThenGrass) {
+	const PlanetSettings settings;
+	const auto shore = computePlanetLayerWeights(settings, {.altitude = 0.005f, .steepness = 0.f});
+	EXPECT_GT(shore.sand, 0.9f);
+	const auto lowland = computePlanetLayerWeights(settings, {.altitude = 0.3f, .steepness = 0.f});
+	EXPECT_GT(lowland.grass, 0.99f);
+}
+
+TEST(PlanetLayers, TheSnowLineDropsTowardThePoles) {
+	const PlanetSettings settings;
+	const PlanetLayerInput equator{.altitude = 0.5f, .steepness = 0.f, .latitude = 0.f, .biome = 0.5f};
+	PlanetLayerInput pole = equator;
+	pole.latitude = 1.f;
+	EXPECT_LT(computePlanetLayerWeights(settings, equator).snow, 0.01f);
+	EXPECT_GT(computePlanetLayerWeights(settings, pole).snow, 0.5f);
+}
+
+TEST(PlanetLayers, TheRegionalNoiseMovesTheSnowLine) {
+	const PlanetSettings settings;
+	const PlanetLayerInput cold{.altitude = 0.7f, .steepness = 0.f, .latitude = 0.f, .biome = 0.f};
+	PlanetLayerInput warm = cold;
+	warm.biome = 1.f;
+	EXPECT_GT(computePlanetLayerWeights(settings, cold).snow, computePlanetLayerWeights(settings, warm).snow);
+}
+
+TEST(PlanetLayers, TheTableHoldsTheLayersAndOnlyTexturedLayersTile) {
+	PlanetSettings settings;
+	settings.layers[2].texture = "nam:textures/rock.png";
+	settings.layers[2].tiling = 64.f;
+	settings.seaLevel = 0.3f;
+	const auto table = buildPlanetLayerTable(settings, 5);
+	EXPECT_FLOAT_EQ(table[3], 0.3f);
+	EXPECT_FLOAT_EQ(table[(1 + 3) * 4 + 3], 0.f);
+	EXPECT_FLOAT_EQ(table[(1 + 2) * 4 + 3], g_planetTexturePeriod / 64.f);
+	EXPECT_FLOAT_EQ(table[(1 + 2) * 4], settings.layers[2].color.x());
+	EXPECT_FLOAT_EQ(table[5 * 4 + 2], settings.snowAltitude);
+}
+
+TEST(PlanetLayers, TheLayerSettingsAreClamped) {
+	PlanetSettings settings;
+	settings.layers[0].tiling = -4.f;
+	settings.layers[1].color = {2.f, -1.f, 0.5f};
+	settings.rockBlend = 7.f;
+	settings.textureFadeStart = 500.f;
+	settings.textureFadeEnd = 100.f;
+	const auto clamped = settings.clamped();
+	EXPECT_GT(clamped.layers[0].tiling, 0.f);
+	EXPECT_FLOAT_EQ(clamped.layers[1].color.x(), 1.f);
+	EXPECT_FLOAT_EQ(clamped.layers[1].color.y(), 0.f);
+	EXPECT_FLOAT_EQ(clamped.rockBlend, 1.f);
+	EXPECT_GE(clamped.textureFadeEnd, clamped.textureFadeStart);
+}
+
+TEST(PlanetLayers, ALayeredPlanetBuildsItsTerrainOnTheNullBackend) {
+	Renderer renderer{gpu::RenderAPI::Type::Null};
+	auto settings = flatSettings();
+	settings.layered = true;
+	PlanetTerrain terrain;
+	terrain.setSurface(mkShared<const PlanetSurface>(settings, PlanetHeightMap{}, 3));
+	for (int frame = 0; frame < 5; ++frame) terrain.update(renderer, {0.0, 1003.0, 0.0}, false, nullptr);
+	EXPECT_GT(terrain.getStats().drawn, 0u);
+	EXPECT_FALSE(terrain.getLayerTable());
 }

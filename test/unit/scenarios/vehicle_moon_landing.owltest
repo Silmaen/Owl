@@ -1,0 +1,13 @@
+# A vehicle of two hundred parts on a low orbit of a moon of 200 km that itself orbits a planet: its engines kill its
+# speed over the ground and bring it down on the relief of the moon, where it rests, whole.
+scene: ../test_helper/assets/scenarios/vehicles/acceptance.owl
+assets: ../test_helper/assets/scenarios
+steps:
+  - frames: 5
+  - input: {key: D2, frames: 2}
+  - frames: 15000
+  - expect: {gamestate: vehicle_state, equals: done}
+  - expect: {gamestate: moon_landed, equals: 1}
+  - expect: {gamestate: moon_speed, less: 0.3}
+  - expect: {gamestate: moon_altitude, less: 2.5}
+  - expect: {gamestate: moon_parts, equals: 199}

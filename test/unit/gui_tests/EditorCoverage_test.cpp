@@ -116,6 +116,7 @@ const std::map<std::string, std::set<std::string>> g_notDrawn{
 		{"UiList",
 		 {"rows", "hoverIndex", "revealSelected", "iconCache"}},// runtime: the rows filled by Lua and the draw state
 		{"EntityLink", {"linkedEntity", "wasUnresolvedReported"}},// runtime: resolved from the linked name and id
+		{"WheeledVehicle", {"vehicleId"}},// runtime: the vehicle in the physics world
 		{"RaycastDoor", {"bodyId"}},// runtime: the physics body
 		{"RaycastPushWall", {"bodyId"}},// runtime: the physics body
 		{"LuaScript", {"instance"}},// runtime: the Lua state

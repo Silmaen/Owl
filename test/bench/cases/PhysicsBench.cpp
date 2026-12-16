@@ -167,6 +167,34 @@ auto makeAssemblyScene() -> std::pair<shared<scene::Scene>, scene::Entity> {
 	return {scn, firstPart};
 }
 
+// A vehicle of two hundred parts on a ground: a hull and 199 parts above it, one compound body, a stage of 50 parts.
+constexpr uint32_t g_VehicleParts = 199;
+constexpr uint32_t g_StageParts = 50;
+
+auto makeVehicleScene() -> std::pair<shared<scene::Scene>, std::vector<scene::Entity>> {
+	auto scn = mkShared<scene::Scene>();
+	auto ground = scn->createEntity("ground");
+	ground.getComponent<scene::component::Transform>().transform.translation() = {0.f, -0.5f, 0.f};
+	auto& [floor] = ground.addComponent<scene::component::PhysicBody>();
+	floor.type = scene::SceneBody::BodyType::Static;
+	floor.dimension = scene::SceneBody::Dimension::Space;
+	floor.colliderSize = {100.f, 1.f, 100.f};
+	auto hull = addBody(*scn, {0.f, 1.f, 0.f}, scene::SceneBody::Dimension::Space, scene::SceneBody::Shape::Box,
+						{2.f, 2.f, 2.f});
+	std::vector<scene::Entity> parts;
+	parts.reserve(g_VehicleParts);
+	for (uint32_t p = 0; p < g_VehicleParts; ++p) {
+		const math::vec3f place{0.5f * static_cast<float>(p % 5) - 1.f, 2.25f + 0.5f * static_cast<float>(p / 25),
+								0.5f * static_cast<float>((p / 5) % 5) - 1.f};
+		auto part = addBody(*scn, place, scene::SceneBody::Dimension::Space, scene::SceneBody::Shape::Box,
+							{0.5f, 0.5f, 0.5f});
+		part.getComponent<scene::component::PhysicBody>().body.part = true;
+		scn->setParent(part, hull);
+		parts.push_back(part);
+	}
+	return {scn, parts};
+}
+
 // Ends the runtime of a scene started by `onStartRuntime`, if any.
 void stopRuntime(shared<scene::Scene>& ioScene) {
 	if (ioScene)
@@ -268,6 +296,20 @@ void runSimulationBenches(Runner& ioRunner) {
 			doNotOptimize(physics::PhysicCommand::attach(part));
 		});
 	}
+	// A vehicle of two hundred parts: the step of its compound body, and a stage of fifty parts leaving it at once.
+	std::vector<scene::Entity> vehicleParts;
+	const auto buildVehicle = [&]() -> void {
+		std::tie(scn, vehicleParts) = makeVehicleScene();
+		physics::PhysicCommand::init(*scn);
+	};
+	ioRunner.measureWithSetup(std::format("physics/compound/vehicle_step/{}_parts", g_VehicleParts + 1),
+							  g_FramesPerSample, buildVehicle, [&]() -> void { run(*scn); });
+	ioRunner.measureWithSetup(std::format("physics/compound/stage_separation/{}_parts", g_StageParts), 1, buildVehicle,
+							  [&]() -> void {
+								  for (uint32_t p = 0; p < g_StageParts; ++p)
+									  physics::PhysicCommand::detach(vehicleParts[p]);
+								  physics::PhysicCommand::frame(*scn, step);
+							  });
 }
 
 }// namespace

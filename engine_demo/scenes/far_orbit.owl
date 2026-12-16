@@ -680,6 +680,15 @@ Entities:
     WorldPosition: {position: [149600000000, -36000, -75000]}
     GravitySource: {type: Point, enabled: true, strength: 9.81, radius: 30000, range: 40000, direction: [0, -1, 0]}
     Spin: {enabled: true, axis: [0.25, 1, 0], period: 300, angle: 0}
+    HudMarker:
+      enabled: false
+      color: [0.55, 0.85, 1, 1]
+      size: [18, 18]
+      offset: [0, 0, 0]
+      label: Cinder
+      labelColor: [1, 1, 1, 1]
+      fontSize: 18
+      showDistance: true
     Atmosphere: {enabled: true, surfaceDensity: 1.225, scaleHeight: 1200, height: 4000}
     Planet:
       graph: gid:3841b47d8b9a3652:pcg/planet_heights.owlpcg
@@ -697,6 +706,28 @@ Entities:
       lowColor: [0.36, 0.42, 0.22]
       highColor: [0.5, 0.38, 0.27]
       peakColor: [0.92, 0.92, 0.95]
+      layered: true
+      sandColor: [0.74, 0.66, 0.5]
+      sandTexture: gid:d646592701070d74:textures/pbr/plastered_stone_wall/plastered_stone_wall_diff.jpg
+      sandTiling: 40
+      grassColor: [0.4, 0.46, 0.25]
+      grassTexture: gid:50522060a9dffd46:textures/pbr/burned_ground_01/burned_ground_01_diff.jpg
+      grassTiling: 30
+      rockColor: [0.62, 0.52, 0.42]
+      rockTexture: gid:b0835bf3583e82b1:textures/pbr/stacked_stone_wall/stacked_stone_wall_diff.jpg
+      rockTiling: 60
+      snowColor: [0.93, 0.93, 0.96]
+      snowTiling: 6
+      rockSlope: 0.1
+      rockBlend: 0.12
+      snowAltitude: 0.62
+      snowBlend: 0.12
+      beachWidth: 0.05
+      polarSnow: 0.5
+      biomeStrength: 0.4
+      biomeFrequency: 3
+      textureFadeStart: 1500
+      textureFadeEnd: 6000
       atmosphere: true
       atmosphereHeight: 4000
       rayleighDepth: [0.046, 0.108, 0.265]
@@ -796,5 +827,55 @@ Entities:
         - {name: centre, type: string, value: Moon}
         - {name: body, type: string, value: Moonlet0}
         - {name: point_count, type: int, value: 360}
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000300
+    Tag:
+      tag: Satellite
+    Transform:
+      translation: [45000, -36000, -75000]
+      rotation: [0, 0, 0]
+      scale: [300, 300, 300]
+    WorldPosition: {position: [149600045000, -36000, -75000]}
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.75, 0.8, 0.9, 1]
+      transparent: false
+    Orbit:
+      enabled: true
+      parent: 4100000000000000040
+      semiMajorAxis: 45000
+      eccentricity: 0.05
+      inclination: 20
+      ascendingNode: 30
+      periapsisArgument: 0
+      meanAnomaly: 0
+    HudMarker:
+      enabled: false
+      color: [1, 0.9, 0.4, 1]
+      size: [14, 14]
+      offset: [0, 0, 0]
+      label: Satellite
+      labelColor: [1, 1, 1, 1]
+      fontSize: 16
+      showDistance: false
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000301
+    Tag:
+      tag: SatellitePath
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Polyline:
+      enabled: true
+      space: World
+      closed: true
+      color: [1, 0.9, 0.4, 0.8]
+      width: 2
+      screenWidth: true
+      emissive: 0
+      points: []
     Visibility:
       gameVisible: true

@@ -13,6 +13,7 @@
 #include "core/external/taskflow.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -42,6 +43,9 @@ constexpr float g_HalfDepth = 0.5f;
 constexpr float g_MinHalfExtent = 0.005f;
 constexpr float g_MinDensity = 1e-3f;
 constexpr float g_WakeMargin = 0.05f;
+// Mass of the car the engine and clutch of Jolt are tuned for, and the share of a vehicle's mass a wheel weighs.
+constexpr float g_ReferenceVehicleMass = 1500.f;
+constexpr float g_WheelMassShare = 0.01f;
 
 // An object layer packs the collision layer of a body (bits 0-2), whether it moves (bit 3) and its mask (bits 4-11).
 constexpr uint32_t g_LayerBits = 3;
@@ -580,6 +584,7 @@ struct JoltWorld::Impl {
 	}
 
 	~Impl() {
+		for (const auto& vehicle: vehicles | std::views::values) removeVehicle(vehicle);
 		for (const auto& joint: joints | std::views::values) system->RemoveConstraint(joint);
 		auto& bodyInterface = system->GetBodyInterfaceNoLock();
 		JPH::BodyIDVector ids;
@@ -592,6 +597,19 @@ struct JoltWorld::Impl {
 	}
 
 	[[nodiscard]] auto bodies() const -> JPH::BodyInterface& { return system->GetBodyInterfaceNoLock(); }
+
+	// A vehicle: its constraint (also a step listener), the ray test of its wheels, its body and its forward.
+	struct VehicleEntry {
+		JPH::Ref<JPH::VehicleConstraint> constraint;
+		JPH::Ref<JPH::VehicleCollisionTester> tester;
+		JPH::BodyID body;
+		JPH::Vec3 forward;
+	};
+
+	void removeVehicle(const VehicleEntry& iVehicle) const {
+		system->RemoveStepListener(iVehicle.constraint);
+		system->RemoveConstraint(iVehicle.constraint);
+	}
 
 	// Jolt registered for the whole life of the world: built first, destroyed last.
 	JoltRuntime runtime;
@@ -619,6 +637,10 @@ struct JoltWorld::Impl {
 	std::map<uint32_t, JPH::Ref<JPH::TwoBodyConstraint>> joints;
 	// Id of the next joint.
 	uint32_t nextJoint = 1;
+	// Vehicles by id, removed before the joints and the bodies.
+	std::map<uint32_t, VehicleEntry> vehicles;
+	// Id of the next vehicle.
+	uint32_t nextVehicle = 1;
 };
 
 JoltWorld::JoltWorld(SolverTaskPool* ipPool) : mp_impl{mkUniq<Impl>(ipPool)} {}
@@ -685,6 +707,12 @@ void JoltWorld::destroyBody(const uint32_t iBody) {
 	const auto id = toBodyId(iBody);
 	if (!bodies.IsAdded(id))
 		return;
+	std::erase_if(mp_impl->vehicles, [this, id](const auto& iEntry) -> bool {
+		if (iEntry.second.body != id)
+			return false;
+		mp_impl->removeVehicle(iEntry.second);
+		return true;
+	});
 	std::erase_if(mp_impl->joints, [this, id](const auto& iEntry) -> bool {
 		if (iEntry.second->GetBody1()->GetID() != id && iEntry.second->GetBody2()->GetID() != id)
 			return false;
@@ -1024,6 +1052,51 @@ auto motorOf(const JointDescription& iDescription) -> JPH::MotorSettings {
 	return motor;
 }
 
+auto makeSixDofSettings(const JointDescription& iDescription, const JPH::RVec3& iPoint)
+		-> JPH::Ref<JPH::TwoBodyConstraintSettings> {
+	using Mode = scene::SceneJoint::AxisMode;
+	using Axis = JPH::SixDOFConstraintSettings::EAxis;
+	const auto settings = makeSettings<JPH::SixDOFConstraintSettings>();
+	const JPH::Vec3 axisX = toJolt(iDescription.frameX).NormalizedOr(JPH::Vec3::sAxisX());
+	const JPH::Vec3 axisY = (toJolt(iDescription.frameY) - axisX * axisX.Dot(toJolt(iDescription.frameY)))
+									.NormalizedOr(axisX.GetNormalizedPerpendicular());
+	settings->mPosition1 = settings->mPosition2 = iPoint;
+	settings->mAxisX1 = settings->mAxisX2 = axisX;
+	settings->mAxisY1 = settings->mAxisY2 = axisY;
+	settings->mSwingType = JPH::ESwingType::Pyramid;
+	const auto setAxis = [&](const Axis iAxis, const Mode iMode, const float iLower, const float iUpper,
+							 const float iBound) -> void {
+		switch (iMode) {
+			case Mode::Free:
+				settings->MakeFreeAxis(iAxis);
+				return;
+			case Mode::Locked:
+				settings->MakeFixedAxis(iAxis);
+				return;
+			case Mode::Limited:
+				break;
+		}
+		const float lower = std::clamp(std::min(iLower, iUpper), -iBound, iBound);
+		const float upper = std::clamp(std::max(iLower, iUpper), -iBound, iBound);
+		if (upper > lower)
+			settings->SetLimitedAxis(iAxis, lower, upper);
+		else
+			settings->MakeFixedAxis(iAxis);
+		if (iDescription.springFrequency > 0.f)
+			settings->mMotorSettings[iAxis].mSpringSettings =
+					JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping, iDescription.springFrequency,
+										std::max(iDescription.springDamping, 0.f));
+	};
+	constexpr float unbounded = 1.e9f;
+	for (uint32_t i = 0; i < 3; ++i) {
+		setAxis(static_cast<Axis>(static_cast<uint32_t>(Axis::TranslationX) + i), iDescription.linearMode[i],
+				iDescription.linearLower[i], iDescription.linearUpper[i], unbounded);
+		setAxis(static_cast<Axis>(static_cast<uint32_t>(Axis::RotationX) + i), iDescription.angularMode[i],
+				iDescription.angularLower[i], iDescription.angularUpper[i], JPH::JPH_PI);
+	}
+	return settings.GetPtr();
+}
+
 auto makeJointSettings(const JointDescription& iDescription) -> JPH::Ref<JPH::TwoBodyConstraintSettings> {
 	const JPH::RVec3 point(iDescription.point.x(), iDescription.point.y(), iDescription.point.z());
 	const JPH::Vec3 axis = toJolt(iDescription.axis).NormalizedOr(JPH::Vec3::sAxisZ());
@@ -1073,8 +1146,25 @@ auto makeJointSettings(const JointDescription& iDescription) -> JPH::Ref<JPH::Tw
 				settings->mMotorSettings = motorOf(iDescription);
 				return settings.GetPtr();
 			}
+		case scene::SceneJoint::Type::SixDof:
+			return makeSixDofSettings(iDescription, point);
 	}
 	return nullptr;
+}
+
+// The limited axes are driven back to the pose the joint was made in, by the spring of their motor.
+void springSixDof(JPH::SixDOFConstraint& ioJoint, const JointDescription& iDescription) {
+	using Axis = JPH::SixDOFConstraintSettings::EAxis;
+	for (uint32_t i = 0; i < 3; ++i) {
+		if (iDescription.linearMode[i] == scene::SceneJoint::AxisMode::Limited)
+			ioJoint.SetMotorState(static_cast<Axis>(static_cast<uint32_t>(Axis::TranslationX) + i),
+								  JPH::EMotorState::Position);
+		if (iDescription.angularMode[i] == scene::SceneJoint::AxisMode::Limited)
+			ioJoint.SetMotorState(static_cast<Axis>(static_cast<uint32_t>(Axis::RotationX) + i),
+								  JPH::EMotorState::Position);
+	}
+	ioJoint.SetTargetPositionCS(JPH::Vec3::sZero());
+	ioJoint.SetTargetOrientationCS(JPH::Quat::sIdentity());
 }
 
 }// namespace
@@ -1098,6 +1188,8 @@ auto JoltWorld::createJoint(const JointDescription& iDescription) -> std::option
 	const uint32_t id = mp_impl->nextJoint++;
 	mp_impl->joints[id] = joint;
 	setJointMotor(id, iDescription.motor, iDescription.motorSpeed);
+	if (iDescription.type == scene::SceneJoint::Type::SixDof && iDescription.springFrequency > 0.f)
+		springSixDof(static_cast<JPH::SixDOFConstraint&>(*joint), iDescription);
 	bodies.ActivateConstraint(joint);
 	return id;
 }
@@ -1170,8 +1262,147 @@ auto JoltWorld::getJointLoad(const uint32_t iJoint, const float iSubStepSeconds)
 		torque = slider->GetTotalLambdaRotation().Length();
 	} else if (subType == JPH::EConstraintSubType::Distance) {
 		force = std::abs(static_cast<const JPH::DistanceConstraint*>(joint)->GetTotalLambdaPosition());
+	} else if (subType == JPH::EConstraintSubType::SixDOF) {
+		const auto* sixDof = static_cast<const JPH::SixDOFConstraint*>(joint);
+		force = (sixDof->GetTotalLambdaPosition() + sixDof->GetTotalLambdaMotorTranslation()).Length();
+		torque = (sixDof->GetTotalLambdaRotation() + sixDof->GetTotalLambdaMotorRotation()).Length();
 	}
 	return {force / iSubStepSeconds, torque / iSubStepSeconds};
+}
+
+auto JoltWorld::getJointPose(const uint32_t iJoint) const -> std::array<float, 6> {
+	const auto it = mp_impl->joints.find(iJoint);
+	if (it == mp_impl->joints.end() || it->second->GetSubType() != JPH::EConstraintSubType::SixDOF)
+		return {};
+	const auto* joint = static_cast<const JPH::SixDOFConstraint*>(it->second.GetPtr());
+	const JPH::Mat44 first = joint->GetBody1()->GetCenterOfMassTransform() * joint->GetConstraintToBody1Matrix();
+	const JPH::Mat44 second = joint->GetBody2()->GetCenterOfMassTransform() * joint->GetConstraintToBody2Matrix();
+	const JPH::Vec3 shift = first.Multiply3x3Transposed(second.GetTranslation() - first.GetTranslation());
+	const JPH::Vec3 angles = joint->GetRotationInConstraintSpace().GetEulerAngles();
+	return {shift.GetX(), shift.GetY(), shift.GetZ(), angles.GetX(), angles.GetY(), angles.GetZ()};
+}
+
+auto JoltWorld::createVehicle(const VehicleDescription& iDescription) -> std::optional<uint32_t> {
+	auto& bodies = mp_impl->bodies();
+	const JPH::BodyID bodyId = toBodyId(iDescription.body);
+	if (!bodies.IsAdded(bodyId) || iDescription.wheels.empty()) {
+		OWL_CORE_WARN("Physics: Vehicle without a body or without wheels, not created.")
+		return std::nullopt;
+	}
+	const JPH::BodyLockWrite lock(mp_impl->system->GetBodyLockInterfaceNoLock(), bodyId);
+	if (!lock.Succeeded() || !lock.GetBody().IsDynamic()) {
+		OWL_CORE_WARN("Physics: A vehicle needs a dynamic body, not created.")
+		return std::nullopt;
+	}
+	// The engine and the wheels weigh the same share of the vehicle whatever its mass.
+	const float mass = 1.f / lock.GetBody().GetMotionProperties()->GetInverseMass();
+	const float massRatio = mass / g_ReferenceVehicleMass;
+	const JPH::Vec3 up = toJolt(iDescription.up).NormalizedOr(JPH::Vec3::sAxisY());
+	const JPH::Vec3 wanted = toJolt(iDescription.forward);
+	const JPH::Vec3 forward = (wanted - up * up.Dot(wanted)).NormalizedOr(up.GetNormalizedPerpendicular());
+	JPH::VehicleConstraintSettings settings;
+	settings.mUp = up;
+	settings.mForward = forward;
+	const auto controller = makeSettings<JPH::WheeledVehicleControllerSettings>();
+	controller->mEngine.mMaxTorque = std::max(iDescription.engineTorque, 0.f);
+	controller->mEngine.mInertia *= massRatio;
+	controller->mTransmission.mClutchStrength *= massRatio;
+	std::vector<int> driven;
+	for (const auto& wheel: iDescription.wheels) {
+		const auto wheelSettings = makeSettings<JPH::WheelSettingsWV>();
+		wheelSettings->mPosition = toJolt(wheel.attachment);
+		wheelSettings->mSuspensionDirection = -up;
+		wheelSettings->mSteeringAxis = up;
+		wheelSettings->mWheelUp = up;
+		wheelSettings->mWheelForward = forward;
+		wheelSettings->mRadius = std::max(wheel.radius, 0.01f);
+		wheelSettings->mWidth = std::max(wheel.width, 0.01f);
+		wheelSettings->mSuspensionMinLength = std::max(wheel.suspensionMin, 0.f);
+		wheelSettings->mSuspensionMaxLength =
+				std::max(wheel.suspensionMax, wheelSettings->mSuspensionMinLength + 0.01f);
+		wheelSettings->mSuspensionSpring =
+				JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping, std::max(wheel.suspensionFrequency, 0.1f),
+									std::max(wheel.suspensionDamping, 0.f));
+		wheelSettings->mMaxSteerAngle = std::max(wheel.maxSteerAngle, 0.f);
+		wheelSettings->mMaxBrakeTorque = std::max(wheel.maxBrakeTorque, 0.f);
+		wheelSettings->mMaxHandBrakeTorque = 0.f;
+		wheelSettings->mInertia = 0.5f * g_WheelMassShare * mass * wheelSettings->mRadius * wheelSettings->mRadius;
+		if (wheel.driven)
+			driven.push_back(static_cast<int>(settings.mWheels.size()));
+		settings.mWheels.push_back(wheelSettings.GetPtr());
+	}
+	const size_t pairs = (driven.size() + 1) / 2;
+	for (size_t i = 0; i < driven.size(); i += 2) {
+		JPH::VehicleDifferentialSettings differential;
+		differential.mLeftWheel = driven[i];
+		differential.mRightWheel = i + 1 < driven.size() ? driven[i + 1] : -1;
+		differential.mLeftRightSplit = differential.mRightWheel < 0 ? 0.f : 0.5f;
+		differential.mEngineTorqueRatio = 1.f / static_cast<float>(pairs);
+		controller->mDifferentials.push_back(differential);
+	}
+	settings.mController = controller.GetPtr();
+	const JPH::Ref<JPH::VehicleConstraint> constraint = new JPH::VehicleConstraint(lock.GetBody(), settings);
+	const JPH::Ref<JPH::VehicleCollisionTester> tester =
+			new JPH::VehicleCollisionTesterRay(bodies.GetObjectLayer(bodyId), up, JPH::JPH_PI);
+	constraint->SetVehicleCollisionTester(tester);
+	constraint->OverrideGravity(mp_impl->system->GetGravity());
+	bodies.SetGravityFactor(bodyId, 0.f);
+	mp_impl->system->AddConstraint(constraint);
+	mp_impl->system->AddStepListener(constraint);
+	const uint32_t id = mp_impl->nextVehicle++;
+	mp_impl->vehicles[id] = {.constraint = constraint, .tester = tester, .body = bodyId, .forward = forward};
+	bodies.ActivateBody(bodyId);
+	return id;
+}
+
+void JoltWorld::destroyVehicle(const uint32_t iVehicle) {
+	const auto it = mp_impl->vehicles.find(iVehicle);
+	if (it == mp_impl->vehicles.end())
+		return;
+	mp_impl->removeVehicle(it->second);
+	mp_impl->vehicles.erase(it);
+}
+
+void JoltWorld::driveVehicle(const uint32_t iVehicle, const float iThrottle, const float iSteering, const float iBrake,
+							 const math::vec3f& iGravity) {
+	const auto it = mp_impl->vehicles.find(iVehicle);
+	if (it == mp_impl->vehicles.end())
+		return;
+	const auto& vehicle = it->second;
+	auto* controller = static_cast<JPH::WheeledVehicleController*>(vehicle.constraint->GetController());
+	const float throttle = std::clamp(iThrottle, -1.f, 1.f);
+	const float steering = std::clamp(iSteering, -1.f, 1.f);
+	const float brake = std::clamp(iBrake, 0.f, 1.f);
+	controller->SetDriverInput(throttle, steering, brake, 0.f);
+	vehicle.constraint->OverrideGravity(toJolt(iGravity));
+	if (throttle != 0.f || steering != 0.f || brake != 0.f)
+		mp_impl->bodies().ActivateBody(vehicle.body);
+}
+
+auto JoltWorld::getVehicleState(const uint32_t iVehicle) const -> VehicleState {
+	const auto it = mp_impl->vehicles.find(iVehicle);
+	if (it == mp_impl->vehicles.end())
+		return {};
+	const auto& vehicle = it->second;
+	const auto& bodies = mp_impl->bodies();
+	VehicleState state;
+	const JPH::Vec3 forward = bodies.GetRotation(vehicle.body) * vehicle.forward;
+	state.forwardSpeed = bodies.GetLinearVelocity(vehicle.body).Dot(forward);
+	for (const auto* wheel: vehicle.constraint->GetWheels()) {
+		WheelState entry;
+		entry.contact = wheel->HasContact();
+		entry.suspensionLength = wheel->GetSuspensionLength();
+		entry.steerAngle = wheel->GetSteerAngle();
+		entry.spinAngle = wheel->GetRotationAngle();
+		entry.spinSpeed = wheel->GetAngularVelocity();
+		if (entry.contact) {
+			const auto point = wheel->GetContactPosition();
+			entry.contactPoint = {static_cast<float>(point.GetX()), static_cast<float>(point.GetY()),
+								  static_cast<float>(point.GetZ())};
+		}
+		state.wheels.push_back(entry);
+	}
+	return state;
 }
 
 auto JoltWorld::toRotation(const math::vec3f& iEuler) -> math::vec4f {

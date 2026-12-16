@@ -549,8 +549,11 @@ auto luaPhysicsGetJointLoad(lua_State* iState) -> int {
 
 auto parseJointType(const std::string_view iKind) -> std::optional<scene::SceneJoint::Type> {
 	using Type = scene::SceneJoint::Type;
-	static constexpr std::array<std::pair<std::string_view, Type>, 4> kinds{
-			{{"fixed", Type::Fixed}, {"distance", Type::Distance}, {"hinge", Type::Hinge}, {"slider", Type::Slider}}};
+	static constexpr std::array<std::pair<std::string_view, Type>, 5> kinds{{{"fixed", Type::Fixed},
+																			 {"distance", Type::Distance},
+																			 {"hinge", Type::Hinge},
+																			 {"slider", Type::Slider},
+																			 {"sixdof", Type::SixDof}}};
 	const auto* found = core::utils::findEntry(kinds, iKind, &std::pair<std::string_view, Type>::first);
 	if (found == nullptr)
 		return std::nullopt;
@@ -578,6 +581,123 @@ auto luaPhysicsAddJoint(lua_State* iState) -> int {
 	target.addComponent<scene::component::PhysicJoint>().joint = joint;
 	lua_pushboolean(iState, 1);
 	return 1;
+}
+
+auto luaPhysicsGetJointPose(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto pose = entity ? physics::PhysicCommand::getJointPose(*entity) : std::array<float, 6>{};
+	for (const float value: pose) lua_pushnumber(iState, static_cast<lua_Number>(value));
+	return 6;
+}
+
+// Changes a six-degree-of-freedom joint of the entity in Play: it is built again, at the next physics step.
+template<typename Change>
+auto changeSixDof(lua_State* iState, Change&& iChange) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::PhysicJoint>() ||
+		entity->getComponent<scene::component::PhysicJoint>().joint.type != scene::SceneJoint::Type::SixDof) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	scene::Entity target = *entity;
+	scene::SceneJoint joint = target.getComponent<scene::component::PhysicJoint>().joint;
+	if (!iChange(joint)) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	target.removeComponent<scene::component::PhysicJoint>();
+	target.addComponent<scene::component::PhysicJoint>().joint = joint;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto parseAxisMode(const std::string_view iMode) -> std::optional<scene::SceneJoint::AxisMode> {
+	using Mode = scene::SceneJoint::AxisMode;
+	if (iMode == "free")
+		return Mode::Free;
+	if (iMode == "limited")
+		return Mode::Limited;
+	if (iMode == "locked")
+		return Mode::Locked;
+	return std::nullopt;
+}
+
+auto luaPhysicsSetJointAxis(lua_State* iState) -> int {
+	const std::string_view axisName = luaL_checkstring(iState, 2);
+	const auto mode = parseAxisMode(luaL_checkstring(iState, 3));
+	const float lower = luaArg(iState, 4);
+	const float upper = luaArg(iState, 5);
+	return changeSixDof(iState, [&](scene::SceneJoint& ioJoint) -> bool {
+		static constexpr std::array<std::string_view, 6> names{"x", "y", "z", "rx", "ry", "rz"};
+		const auto* found = std::ranges::find(names, axisName);
+		if (!mode || found == names.end())
+			return false;
+		const auto index = static_cast<std::size_t>(found - names.begin());
+		const bool angular = index >= 3;
+		const std::size_t axis = index % 3;
+		(angular ? ioJoint.angularMode : ioJoint.linearMode)[axis] = *mode;
+		(angular ? ioJoint.angularLower : ioJoint.linearLower)[axis] = lower;
+		(angular ? ioJoint.angularUpper : ioJoint.linearUpper)[axis] = upper;
+		return true;
+	});
+}
+
+auto luaPhysicsSetJointSpring(lua_State* iState) -> int {
+	const float frequency = std::max(luaArg(iState, 2), 0.f);
+	const float damping = std::max(luaArg(iState, 3), 0.f);
+	return changeSixDof(iState, [&](scene::SceneJoint& ioJoint) -> bool {
+		ioJoint.springFrequency = frequency;
+		ioJoint.springDamping = damping;
+		return true;
+	});
+}
+
+auto luaPhysicsSetVehicleInput(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::WheeledVehicle>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& vehicle = entity->getComponent<scene::component::WheeledVehicle>();
+	vehicle.throttle = std::clamp(luaArg(iState, 2), -1.f, 1.f);
+	vehicle.steering = std::clamp(luaArg(iState, 3), -1.f, 1.f);
+	vehicle.brake = lua_isnoneornil(iState, 4) ? 0.f : std::clamp(luaArg(iState, 4), 0.f, 1.f);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPhysicsGetVehicleSpeed(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const bool has = entity && entity->hasComponent<scene::component::WheeledVehicle>();
+	lua_pushnumber(iState,
+				   has ? static_cast<lua_Number>(entity->getComponent<scene::component::WheeledVehicle>().m_speed)
+					   : 0.);
+	return 1;
+}
+
+auto luaPhysicsGetWheelCount(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const bool has = entity && entity->hasComponent<scene::component::WheeledVehicle>();
+	lua_pushnumber(iState,
+				   has ? static_cast<lua_Number>(entity->getComponent<scene::component::WheeledVehicle>().wheels.size())
+					   : 0.);
+	return 1;
+}
+
+auto luaPhysicsGetWheel(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto index = luaL_checknumber(iState, 2);
+	const scene::component::WheeledVehicle::Wheel* wheel = nullptr;
+	if (entity && entity->hasComponent<scene::component::WheeledVehicle>()) {
+		const auto& wheels = entity->getComponent<scene::component::WheeledVehicle>().wheels;
+		if (index >= 1. && index <= static_cast<lua_Number>(wheels.size()))
+			wheel = &wheels[static_cast<std::size_t>(index) - 1];
+	}
+	lua_pushboolean(iState, wheel != nullptr && wheel->m_contact ? 1 : 0);
+	lua_pushnumber(iState, wheel != nullptr ? static_cast<lua_Number>(wheel->m_suspensionLength) : 0.);
+	lua_pushnumber(iState, wheel != nullptr ? static_cast<lua_Number>(wheel->m_steerAngle) : 0.);
+	lua_pushnumber(iState, wheel != nullptr ? static_cast<lua_Number>(wheel->m_spinSpeed) : 0.);
+	return 4;
 }
 
 auto luaPhysicsGetAngularVelocity(lua_State* iState) -> int {
@@ -808,9 +928,42 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Load the entity's joint held in the last physics step, as its break force and torque measure "
 						"it; zeros without a joint.",
 		 .params = {entityId}, .returns = {{"force", Number}, {"torque", Number}}},
+		{.table = "physics", .name = "get_joint_pose", .function = guarded<luaPhysicsGetJointPose>,
+		 .description = "Offset of the entity's `sixdof` joint from the pose it was built in, in the frame of the "
+						"joint: three translations then three rotation angles (radians); zeros for another joint.",
+		 .params = {entityId},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"rx", Number}, {"ry", Number}, {"rz", Number}}},
+		{.table = "physics", .name = "set_joint_axis", .function = guarded<luaPhysicsSetJointAxis>,
+		 .description = "Set one axis (`x`, `y`, `z`, `rx`, `ry`, `rz`) of the entity's `sixdof` joint to `free`, "
+						"`limited` (between lower and upper, radians for a rotation) or `locked`; the joint is built "
+						"again at the next step.",
+		 .params = {entityId, {"axis", String}, {"mode", String}, {"lower", Number, true}, {"upper", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_joint_spring", .function = guarded<luaPhysicsSetJointSpring>,
+		 .description = "Set the spring (frequency in Hz, damping ratio) that brings the limited axes of the entity's "
+						"`sixdof` joint back to rest; the joint is built again at the next step.",
+		 .params = {entityId, {"frequency", Number}, {"damping", Number}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_vehicle_input", .function = guarded<luaPhysicsSetVehicleInput>,
+		 .description = "Drive the entity's `WheeledVehicle`: throttle -1 (reverse) to 1, steering -1 (left) to 1 "
+						"(right), brake 0 to 1.",
+		 .params = {entityId, {"throttle", Number}, {"steering", Number}, {"brake", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "get_vehicle_speed", .function = guarded<luaPhysicsGetVehicleSpeed>,
+		 .description = "Speed of the entity's `WheeledVehicle` along its forward direction, units per second.",
+		 .params = {entityId}, .returns = {{"speed", Number}}},
+		{.table = "physics", .name = "get_wheel_count", .function = guarded<luaPhysicsGetWheelCount>,
+		 .description = "Number of wheels of the entity's `WheeledVehicle`.",
+		 .params = {entityId}, .returns = {{"count", Number}}},
+		{.table = "physics", .name = "get_wheel", .function = guarded<luaPhysicsGetWheel>,
+		 .description = "State of a wheel (1 is the first) of the entity's `WheeledVehicle` after the last step: "
+						"whether it touches the ground, its suspension length, its steering angle (radians) and its "
+						"speed about the axle (radians per second).",
+		 .params = {entityId, {"index", Integer}},
+		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}},
 		{.table = "physics", .name = "add_joint", .function = guarded<luaPhysicsAddJoint>,
 		 .description = "Join the entity's body to another body (nil: the world) in Play: kind `fixed`, `distance`, "
-						"`hinge` or `slider`, anchored at (x, y, z) in the entity's frame, breaking beyond the force "
+						"`hinge`, `slider` or `sixdof` (every axis locked until `set_joint_axis`), anchored at (x, y, z) in the entity's frame, breaking beyond the force "
 						"and the torque given (0: never); it replaces the entity's joint and is built at the next step.",
 		 .params = {entityId,
 					{"other_id", Entity, true},

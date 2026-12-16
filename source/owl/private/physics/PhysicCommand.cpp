@@ -833,7 +833,15 @@ public:
 									 .motorSpeed = sjoint.motorSpeed,
 									 .motorForce = sjoint.motorForce,
 									 .springFrequency = sjoint.springFrequency,
-									 .springDamping = sjoint.springDamping};
+									 .springDamping = sjoint.springDamping,
+									 .frameX = worldAxis(selfWorld, {1.f, 0.f, 0.f}, false, sjoint.type),
+									 .frameY = worldAxis(selfWorld, {0.f, 1.f, 0.f}, false, sjoint.type),
+									 .linearMode = sjoint.linearMode,
+									 .angularMode = sjoint.angularMode,
+									 .linearLower = sjoint.linearLower,
+									 .linearUpper = sjoint.linearUpper,
+									 .angularLower = sjoint.angularLower,
+									 .angularUpper = sjoint.angularUpper};
 		if (sjoint.connected != core::UUID{0}) {
 			const scene::Entity other = ioScene.findEntityByUUID(sjoint.connected);
 			const auto* otherBody = other && other.hasComponent<scene::component::PhysicBody>()
@@ -885,6 +893,114 @@ public:
 			breakableJoints.erase(static_cast<uint32_t>(jointId));
 			jolt->destroyJoint(static_cast<uint32_t>(std::exchange(jointId, 0)));
 		}
+	}
+
+	// Built once the body exists; a vehicle needs a dynamic 3D body.
+	void createPendingVehicles(scene::Scene& ioScene) {
+		if (pendingVehicles.empty())
+			return;
+		std::vector<entt::entity> waiting;
+		for (const auto entity: std::exchange(pendingVehicles, {})) {
+			auto* vehicle = scene::RegistryAccess::get(ioScene).try_get<scene::component::WheeledVehicle>(entity);
+			const auto* body = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(entity);
+			if (vehicle == nullptr || vehicle->vehicleId != 0)
+				continue;
+			if (body == nullptr || body->body.type != scene::SceneBody::BodyType::Dynamic ||
+				body->body.dimension != scene::SceneBody::Dimension::Space) {
+				OWL_CORE_WARN("Physics: A Wheeled Vehicle needs a dynamic 3D Physical body, not created.")
+				continue;
+			}
+			if (body->body.bodyId == 0 && std::ranges::contains(pendingBodies, entity)) {
+				waiting.push_back(entity);
+				continue;
+			}
+			buildVehicle(ioScene, entity, *vehicle);
+		}
+		pendingVehicles = std::move(waiting);
+	}
+
+	void buildVehicle(scene::Scene& ioScene, const entt::entity iEntity, scene::component::WheeledVehicle& ioVehicle) {
+		const auto self = bodyOf(ioScene, iEntity);
+		if (!self) {
+			OWL_CORE_WARN("Physics: A Wheeled Vehicle has no body to roll on, not created.")
+			return;
+		}
+		VehicleDescription description{.body = *self,
+									   .up = ioVehicle.up,
+									   .forward = ioVehicle.forward,
+									   .wheels = {},
+									   .engineTorque = ioVehicle.engineTorque};
+		constexpr float degreesToRadians = 0.017453292519943295f;
+		for (const auto& wheel: ioVehicle.wheels)
+			description.wheels.push_back(
+					{.attachment = wheel.attachment,
+					 .radius = wheel.radius,
+					 .width = wheel.width,
+					 .suspensionMin = std::max(wheel.suspensionLength - wheel.suspensionTravel, 0.f),
+					 .suspensionMax = wheel.suspensionLength,
+					 .suspensionFrequency = wheel.suspensionFrequency,
+					 .suspensionDamping = wheel.suspensionDamping,
+					 .maxSteerAngle = wheel.steerable ? ioVehicle.maxSteerAngle * degreesToRadians : 0.f,
+					 .driven = wheel.driven,
+					 .maxBrakeTorque = wheel.braked ? ioVehicle.brakeTorque : 0.f});
+		const auto id = jolt->createVehicle(description);
+		if (!id)
+			return;
+		ioVehicle.vehicleId = *id;
+		vehicles[*id] = iEntity;
+	}
+
+	// The gravity of a vehicle is the world one plus the fields at its position: its world up follows it on a planet.
+	void driveVehicles(const scene::Scene& iScene) {
+		for (const auto& [id, entity]: vehicles) {
+			const auto& vehicle = scene::RegistryAccess::get(iScene).get<scene::component::WheeledVehicle>(entity);
+			const auto& sbody = scene::RegistryAccess::get(iScene).get<scene::component::PhysicBody>(entity).body;
+			const auto body = bodyOf(iScene, entity);
+			if (!body || heldBodies.contains(*body))
+				continue;
+			math::vec3f gravity = settings.gravity;
+			if (sbody.gravityFields && !fieldSources.empty())
+				gravity = gravity +
+						  fieldAcceleration(fieldSources, toWorldPoint(iScene, jolt->getSpacePose(*body).position),
+											ownerOf(*body).value_or(core::UUID{0}),
+											settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched);
+			jolt->driveVehicle(id, vehicle.throttle, vehicle.steering, vehicle.brake, gravity * sbody.gravityScale);
+		}
+	}
+
+	void readVehicles(scene::Scene& ioScene) {
+		for (const auto& [id, entity]: vehicles) {
+			auto& vehicle = scene::RegistryAccess::get(ioScene).get<scene::component::WheeledVehicle>(entity);
+			const auto state = jolt->getVehicleState(id);
+			vehicle.m_speed = state.forwardSpeed;
+			for (std::size_t i = 0; i < std::min(state.wheels.size(), vehicle.wheels.size()); ++i) {
+				auto& wheel = vehicle.wheels[i];
+				wheel.m_contact = state.wheels[i].contact;
+				wheel.m_suspensionLength = state.wheels[i].suspensionLength;
+				wheel.m_steerAngle = state.wheels[i].steerAngle;
+				wheel.m_spinAngle = state.wheels[i].spinAngle;
+				wheel.m_spinSpeed = state.wheels[i].spinSpeed;
+				wheel.m_contactPoint = state.wheels[i].contactPoint;
+			}
+		}
+	}
+
+	void onWheeledVehicleAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
+		ioRegistry.get<scene::component::WheeledVehicle>(iEntity).vehicleId = 0;
+		pendingVehicles.push_back(iEntity);
+	}
+
+	void onWheeledVehicleRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
+		std::erase(pendingVehicles, iEntity);
+		const auto id = static_cast<uint32_t>(
+				std::exchange(ioRegistry.get<scene::component::WheeledVehicle>(iEntity).vehicleId, uint64_t{0}));
+		if (id == 0)
+			return;
+		vehicles.erase(id);
+		jolt->destroyVehicle(id);
+		const auto* body = ioRegistry.try_get<scene::component::PhysicBody>(iEntity);
+		if (const auto bodyId = body != nullptr ? find(body->body.bodyId) : std::nullopt; bodyId)
+			jolt->setGravityFactor(*bodyId, body->body.gravityScale);
 	}
 
 	void createTilemapBody(scene::Scene& ioScene, const entt::entity iEntity) {
@@ -1000,6 +1116,7 @@ public:
 					createPhysicBody(ioScene, entity);
 			}
 		createPendingJoints(ioScene);
+		createPendingVehicles(ioScene);
 	}
 
 	void onPhysicBodyAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
@@ -1057,6 +1174,10 @@ public:
 		ioRegistry.on_destroy<scene::component::Tilemap>().connect<&PhysicsWorld::onTilemapRemoved>(*this);
 		ioRegistry.on_construct<scene::component::PhysicJoint>().connect<&PhysicsWorld::onPhysicJointAdded>(*this);
 		ioRegistry.on_destroy<scene::component::PhysicJoint>().connect<&PhysicsWorld::onPhysicJointRemoved>(*this);
+		ioRegistry.on_construct<scene::component::WheeledVehicle>().connect<&PhysicsWorld::onWheeledVehicleAdded>(
+				*this);
+		ioRegistry.on_destroy<scene::component::WheeledVehicle>().connect<&PhysicsWorld::onWheeledVehicleRemoved>(
+				*this);
 		ioRegistry.on_construct<scene::component::RaycastDoor>().connect<&PhysicsWorld::onDoorAdded>();
 		ioRegistry.on_construct<scene::component::RaycastPushWall>().connect<&PhysicsWorld::onPushWallAdded>();
 		ioRegistry.on_destroy<scene::component::RaycastDoor>().connect<&PhysicsWorld::onDoorRemoved>(*this);
@@ -1069,6 +1190,8 @@ public:
 		ioRegistry.on_destroy<scene::component::Tilemap>().disconnect(static_cast<const void*>(this));
 		ioRegistry.on_construct<scene::component::PhysicJoint>().disconnect(static_cast<const void*>(this));
 		ioRegistry.on_destroy<scene::component::PhysicJoint>().disconnect(static_cast<const void*>(this));
+		ioRegistry.on_construct<scene::component::WheeledVehicle>().disconnect(static_cast<const void*>(this));
+		ioRegistry.on_destroy<scene::component::WheeledVehicle>().disconnect(static_cast<const void*>(this));
 		ioRegistry.on_construct<scene::component::RaycastDoor>().disconnect<&PhysicsWorld::onDoorAdded>();
 		ioRegistry.on_construct<scene::component::RaycastPushWall>().disconnect<&PhysicsWorld::onPushWallAdded>();
 		ioRegistry.on_destroy<scene::component::RaycastDoor>().disconnect(static_cast<const void*>(this));
@@ -1475,6 +1598,10 @@ public:
 	std::unordered_set<uint32_t> spaceBodies;
 	std::vector<PhysicCommand::CollisionEvent> collisionEvents;
 	std::vector<entt::entity> pendingJoints;
+	// Vehicles waiting for their body.
+	std::vector<entt::entity> pendingVehicles;
+	// Built vehicles by id (driven in id order, deterministic).
+	std::map<uint32_t, entt::entity> vehicles;
 	size_t frameEventsStart = 0;
 	// Gravity sources of the step, reused from step to step.
 	std::vector<FieldSource> fieldSources;
@@ -1627,6 +1754,8 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	}
 	for (const auto e: ioScene.view<scene::component::PhysicJoint>()) world->pendingJoints.push_back(e);
 	world->createPendingJoints(ioScene);
+	for (const auto e: ioScene.view<scene::component::WheeledVehicle>()) world->pendingVehicles.push_back(e);
+	world->createPendingVehicles(ioScene);
 	// No step yet: the planets are read where they stand.
 	world->planetColliders.trackPlanets(ioScene, *world, ioScene.getSimulationClock().getStepSeconds(), true);
 	// Bodies follow their components from now on: added ones are created, removed ones destroyed.
@@ -1667,7 +1796,9 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 		impl.railsTracks.clear();
 		impl.applyGravityFields(ioScene);
 		impl.applyDrag(ioScene, stepSeconds);
+		impl.driveVehicles(ioScene);
 		impl.jolt->step(static_cast<float>(stepSeconds), impl.settings.solverSubSteps);
+		impl.readVehicles(ioScene);
 		impl.collectContactEvents();
 		if (!impl.breakableJoints.empty())
 			impl.breakOverloadedJoints(ioScene, static_cast<float>(stepSeconds) /
@@ -2278,6 +2409,11 @@ void PhysicCommand::setJointMotor(const scene::Entity& iEntity, const bool iEnab
 auto PhysicCommand::getJointPosition(const scene::Entity& iEntity) -> float {
 	const auto joint = jointOf(iEntity, "getJointPosition");
 	return joint ? joint->first->jolt->getJointPosition(joint->second) : 0.f;
+}
+
+auto PhysicCommand::getJointPose(const scene::Entity& iEntity) -> std::array<float, 6> {
+	const auto joint = jointOf(iEntity, "getJointPose");
+	return joint ? joint->first->jolt->getJointPose(joint->second) : std::array<float, 6>{};
 }
 
 auto PhysicCommand::getJointLoad(const scene::Entity& iEntity) -> std::pair<float, float> {

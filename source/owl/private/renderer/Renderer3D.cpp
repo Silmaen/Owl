@@ -308,7 +308,7 @@ static void bindMeshTextures(InternalData& ioData, const std::span<const shared<
 }
 
 static void setMaterial(InternalData& ioData, const Material* iMaterial, const bool iHasBaseTexture,
-						const bool iBlended) {
+						const bool iBlended, const std::span<const math::vec4> iProgramValues = {}) {
 	static const Material s_default;
 	const Material& material = iMaterial != nullptr ? *iMaterial : s_default;
 	const auto& p = material.getParameters();
@@ -334,6 +334,7 @@ static void setMaterial(InternalData& ioData, const Material* iMaterial, const b
 	ubo.channels = {static_cast<int32_t>(p.metallicChannel), static_cast<int32_t>(p.roughnessChannel),
 					static_cast<int32_t>(p.occlusionChannel), static_cast<int32_t>(p.normalConvention)};
 	ubo.graph = material.getGraphUniforms();
+	std::copy_n(iProgramValues.begin(), std::min(iProgramValues.size(), ubo.graph.size()), ubo.graph.begin());
 	ioData.materialUniformBuffer->setData(&ubo, sizeof(MaterialUbo), 0);
 }
 
@@ -369,12 +370,16 @@ static auto buildMaterialShader(InternalData& ioData, [[maybe_unused]] const std
 }
 
 // The variant of a mesh shader drawing a graph material, null for a parameter material or another shader.
-static auto getMaterialShader(InternalData& ioData, const Material* iMaterial, const std::string& iBaseShader)
-		-> shared<gpu::Shader> {
-	if (iMaterial == nullptr || !iMaterial->getProgram() ||
-		std::ranges::find(g_materialGraphShaders, iBaseShader) == g_materialGraphShaders.end())
+static auto getMaterialShader(InternalData& ioData, const Material* iMaterial, const std::string& iBaseShader,
+							  const MaterialProgram* iProgram) -> shared<gpu::Shader> {
+	// A block of the engine is not among the variants a Web export bakes.
+	if (iProgram != nullptr && ioData.device->getApi() == gpu::RenderAPI::Type::WebGpu)
 		return nullptr;
-	const auto& program = *iMaterial->getProgram();
+	if (iProgram == nullptr && iMaterial != nullptr && iMaterial->getProgram())
+		iProgram = iMaterial->getProgram().get();
+	if (iProgram == nullptr || std::ranges::find(g_materialGraphShaders, iBaseShader) == g_materialGraphShaders.end())
+		return nullptr;
+	const auto& program = *iProgram;
 	const auto name = getMaterialShaderName(iBaseShader, program);
 	if (const auto found = ioData.materialShaders.find(name); found != ioData.materialShaders.end())
 		return found->second;
@@ -389,9 +394,10 @@ public:
 	auto operator=(const ScopedMaterialShader&) -> ScopedMaterialShader& = delete;
 	auto operator=(ScopedMaterialShader&&) -> ScopedMaterialShader& = delete;
 
-	ScopedMaterialShader(InternalData& ioData, const Renderer3D::MeshHandle& iMesh, const Material* iMaterial)
+	ScopedMaterialShader(InternalData& ioData, const Renderer3D::MeshHandle& iMesh, const Material* iMaterial,
+						 const MaterialProgram* iProgram = nullptr)
 		: m_mesh{iMesh} {
-		if (const auto shader = getMaterialShader(ioData, iMaterial, iMesh->getShaderName()); shader) {
+		if (const auto shader = getMaterialShader(ioData, iMaterial, iMesh->getShaderName(), iProgram); shader) {
 			m_mesh->setShaderVariant(shader);
 			m_active = true;
 		}
@@ -418,7 +424,7 @@ static void setDrawParams(InternalData& ioData, const math::mat4& iModel, const 
 	ioData.lightBuffer->bind();
 	ioData.scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
 	ioData.sceneUniformBuffer->setData(&ioData.scene, sizeof(SceneUbo), 0);
-	setMaterial(ioData, iParams.material, iHasBaseTexture, iParams.blended);
+	setMaterial(ioData, iParams.material, iHasBaseTexture, iParams.blended, iParams.programValues);
 }
 }// namespace detail_renderer3d
 
@@ -884,7 +890,7 @@ void Renderer3D::drawMesh(const MeshHandle& iMesh, const math::mat4& iModel,
 
 	setDrawParams(*mp_data, iModel, iParams, !iTextures.empty() && iTextures.front());
 	bindMeshTextures(*mp_data, iTextures, iParams.material);
-	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material};
+	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material, iParams.program};
 	m_renderer.getDevice().drawData(iMesh, iMesh->getIndexCount());
 }
 

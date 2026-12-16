@@ -26,6 +26,7 @@
 
 namespace owl::renderer {
 class Renderer;
+struct MaterialProgram;
 
 
 /**
@@ -274,6 +275,10 @@ struct MeshDrawParams {
 	bool blended = false;
 	/// Draw flat at the depth of the model origin: whole in front of or behind any other surface (a walking actor).
 	bool flatDepth = false;
+	/// Without a material: the surface block of the draw, compiled into a variant of the mesh shader (planet terrain).
+	const MaterialProgram* program = nullptr;
+	/// Number parameters (four vectors at most) the surface block of `program` reads from the material block.
+	std::span<const math::vec4> programValues{};// NOLINT(readability-redundant-member-init): designated inits omit it
 };
 
 /**

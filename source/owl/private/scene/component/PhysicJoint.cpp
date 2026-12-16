@@ -13,10 +13,34 @@
 #include "scene/component/PhysicJoint.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
 namespace owl::scene::component {
+
+namespace {
+
+void writeModes(core::YamlEmitter& ioOut, const char* iKey, const std::array<SceneJoint::AxisMode, 3>& iModes) {
+	ioOut << core::yaml::Key << iKey << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
+	for (const auto mode: iModes) ioOut << std::string(magic_enum::enum_name(mode));
+	ioOut << core::yaml::EndSeq;
+}
+
+void readModes(const core::YamlNode& iList, std::array<SceneJoint::AxisMode, 3>& oModes) {
+	if (!iList.isSequence())
+		return;
+	size_t index = 0;
+	for (const auto item: iList) {
+		if (index >= oModes.size())
+			break;
+		oModes[index] = magic_enum::enum_cast<SceneJoint::AxisMode>(item.as<std::string>()).value_or(oModes[index]);
+		++index;
+	}
+}
+
+}// namespace
 
 void PhysicJoint::serialize(const core::Serializer& iOut) const {
 	auto& out = iOut.getImpl()->emitter;
@@ -35,6 +59,14 @@ void PhysicJoint::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "motorForce" << core::yaml::Value << joint.motorForce;
 	out << core::yaml::Key << "springFrequency" << core::yaml::Value << joint.springFrequency;
 	out << core::yaml::Key << "springDamping" << core::yaml::Value << joint.springDamping;
+	if (joint.type == SceneJoint::Type::SixDof) {
+		writeModes(out, "linearMode", joint.linearMode);
+		out << core::yaml::Key << "linearLower" << core::yaml::Value << joint.linearLower;
+		out << core::yaml::Key << "linearUpper" << core::yaml::Value << joint.linearUpper;
+		writeModes(out, "angularMode", joint.angularMode);
+		out << core::yaml::Key << "angularLower" << core::yaml::Value << joint.angularLower;
+		out << core::yaml::Key << "angularUpper" << core::yaml::Value << joint.angularUpper;
+	}
 	if (joint.breakForce > 0.f)
 		out << core::yaml::Key << "breakForce" << core::yaml::Value << joint.breakForce;
 	if (joint.breakTorque > 0.f)
@@ -71,6 +103,16 @@ void PhysicJoint::deserialize(const core::Serializer& iNode) {
 		joint.springFrequency = node["springFrequency"].as<float>();
 	if (node["springDamping"])
 		joint.springDamping = node["springDamping"].as<float>();
+	readModes(node["linearMode"], joint.linearMode);
+	readModes(node["angularMode"], joint.angularMode);
+	if (node["linearLower"])
+		joint.linearLower = node["linearLower"].as<math::vec3f>();
+	if (node["linearUpper"])
+		joint.linearUpper = node["linearUpper"].as<math::vec3f>();
+	if (node["angularLower"])
+		joint.angularLower = node["angularLower"].as<math::vec3f>();
+	if (node["angularUpper"])
+		joint.angularUpper = node["angularUpper"].as<math::vec3f>();
 	if (node["breakForce"])
 		joint.breakForce = std::max(node["breakForce"].as<float>(), 0.f);
 	if (node["breakTorque"])

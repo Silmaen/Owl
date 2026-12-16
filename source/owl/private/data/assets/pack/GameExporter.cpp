@@ -28,6 +28,7 @@
 #include "renderer/Material.h"
 #include "renderer/MaterialGraph.h"
 #include "renderer/RenderStack.h"
+#include "renderer/RendererPlanet.h"
 #include "renderer/RendererSet.h"
 #include "renderer/gpu/Shader.h"
 #if OWL_WITH_RENDER
@@ -412,6 +413,30 @@ auto bakeMaterialGraphs(std::vector<AssetReference>& ioAssets, const std::filesy
 	return baked;
 }
 
+// The variant of the mesh shader that draws the layered terrain of the planets; the Web game keeps the colour ramp.
+auto bakePlanetTerrain(std::vector<AssetReference>& ioAssets, const std::filesystem::path& iCacheDir,
+					   const std::span<const renderer::utils::ShaderTarget> iTargets, const ExportTarget iTarget)
+		-> expected<size_t, ExportError> {
+	const std::string block = "shaders/planet/planet_terrain.slangh";
+	const std::string base = std::format("shaders/{}/mesh3d.slang", renderer::g_materialGraphRenderer);
+	const auto isPacked = [&ioAssets](const std::string& iPath) -> bool {
+		return std::ranges::any_of(ioAssets,
+								   [&iPath](const AssetReference& iRef) -> bool { return iRef.packPath == iPath; });
+	};
+	if (iTarget == ExportTarget::Web || !isPacked(block) || !isPacked(base))
+		return size_t{0};
+	const auto program = renderer::makePlanetTerrainProgram(renderer::utils::readShaderSource(block));
+	const auto source = renderer::insertMaterialProgram(renderer::utils::readShaderSource(base), program);
+	if (!source.has_value())
+		return size_t{0};
+	const auto compiled =
+			bakeShaderSource(ioAssets, iCacheDir, *source, renderer::getMaterialShaderName("mesh3d", program),
+							 std::string{renderer::g_materialGraphRenderer}, iTargets);
+	if (!compiled.has_value())
+		return unexpected{compiled.error()};
+	return *compiled ? size_t{1} : size_t{0};
+}
+
 // Compiles the packed shaders and the material graph variants whose baked stages are outdated; the game compiles none.
 auto bakeShaders(std::vector<AssetReference>& ioAssets, const std::filesystem::path& iCacheDir,
 				 const ExportTarget iTarget) -> expected<size_t, ExportError> {
@@ -436,7 +461,10 @@ auto bakeShaders(std::vector<AssetReference>& ioAssets, const std::filesystem::p
 	const auto graphs = bakeMaterialGraphs(ioAssets, iCacheDir, targets);
 	if (!graphs.has_value())
 		return unexpected{graphs.error()};
-	return baked + *graphs;
+	const auto terrain = bakePlanetTerrain(ioAssets, iCacheDir, targets, iTarget);
+	if (!terrain.has_value())
+		return unexpected{terrain.error()};
+	return baked + *graphs + *terrain;
 }
 
 auto shaderTargetNamesOf(const ExportTarget iTarget) -> std::vector<std::string> {

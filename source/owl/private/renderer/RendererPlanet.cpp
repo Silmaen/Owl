@@ -10,6 +10,7 @@
 #include "renderer/RendererPlanet.h"
 
 #include "renderer/ClipSpace.h"
+#include "renderer/MaterialGraph.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/gpu/DrawData.h"
@@ -18,12 +19,16 @@
 #include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
+#include "renderer/utils/shaderFileUtils.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <numbers>
+#include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -76,6 +81,9 @@ struct InternalData {
 	// Front faces of the shell (an eye outside), then its back faces (an eye inside).
 	std::array<shared<gpu::DrawData>, 2> shells;
 	uint32_t indexCount = 0;
+	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
+	MaterialProgram terrainProgram;
+	bool terrainProgramRead = false;
 };
 
 struct FrameData {
@@ -123,6 +131,17 @@ static auto makeShell(std::vector<uint32_t>& oIndices) -> std::vector<math::vec3
 	return vertices;
 }
 
+static auto readTerrainProgram(InternalData& ioData) -> const MaterialProgram* {
+	if (!ioData.terrainProgramRead) {
+		ioData.terrainProgramRead = true;
+		if (const auto file = Renderer::TextureLibrary::find("shaders/planet/planet_terrain.slangh"); file.has_value())
+			ioData.terrainProgram = makePlanetTerrainProgram(utils::readShaderSource(*file));
+		else
+			OWL_CORE_WARN("RendererPlanet: The terrain shader block is not found, the colour ramp draws instead.")
+	}
+	return ioData.terrainProgram.code.empty() ? nullptr : &ioData.terrainProgram;
+}
+
 static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams) {
 	const auto& settings = *iParams.settings;
 	if (!settings.atmosphere || settings.atmosphereHeight <= 0.f)
@@ -162,6 +181,15 @@ static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const Pla
 }
 
 }// namespace detail_rendererplanet
+
+auto makePlanetTerrainProgram(std::string iCode) -> MaterialProgram {
+	MaterialProgram program;
+	uint64_t hash = 14695981039346656037ull;
+	for (const char character: iCode) hash = (hash ^ static_cast<uint8_t>(character)) * 1099511628211ull;
+	program.key = std::format("{:016x}", hash);
+	program.code = std::move(iCode);
+	return program;
+}
 
 struct RendererPlanet::Data : InternalData {};
 
@@ -245,15 +273,46 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const double scale = iParams.placement.scale;
 	const math::vec3d origin = iParams.eye + iParams.placement.center;
 	const auto& ramp = iTerrain.getColorRamp();
-	const std::array<shared<gpu::Texture2D>, 1> textures{ramp ? ramp : m_renderer.get3D().getWhiteTexture()};
+	const auto& white = m_renderer.get3D().getWhiteTexture();
+	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 1> textures{ramp ? ramp : white};
+	const MaterialProgram* program = nullptr;
+	if (iParams.settings->layered && iTerrain.getLayerTable() && mp_data) {
+		program = readTerrainProgram(*mp_data);
+		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
+			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
+		textures[g_planetLayerCount] = iTerrain.getLayerTable();
+	}
+	const auto textureSpan =
+			std::span<const shared<gpu::Texture2D>>{textures}.first(program != nullptr ? textures.size() : 1);
+	std::array<math::vec4, 8> values{};
+	for (size_t axis = 0; axis < 3; ++axis) {
+		const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
+		const math::vec3d& direction = *axes[axis];
+		values[1 + axis] = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
+							static_cast<float>(direction.z()), 0.f};
+	}
 	for (const auto& chunk: iTerrain.getDrawList()) {
 		++data.stats.chunks;
 		if (!chunk.mesh || !m_renderer.get3D().isReady())
 			continue;
 		const math::vec3d turned =
 				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
-		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(origin + turned * scale, scale, iParams), textures,
-									{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId});
+		const math::vec3d position = origin + turned * scale;
+		MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
+		if (program != nullptr) {
+			const math::vec3d fromEye = iParams.placement.center + turned * scale;
+			values[0] = {static_cast<float>(fromEye.x()), static_cast<float>(fromEye.y()),
+						 static_cast<float>(fromEye.z()), static_cast<float>(1.0 / scale)};
+			values[4] = {static_cast<float>(chunk.center.x()), static_cast<float>(chunk.center.y()),
+						 static_cast<float>(chunk.center.z()), 0.f};
+			const auto wrapped = [](const double iValue) -> float {
+				return static_cast<float>(std::fmod(iValue, static_cast<double>(g_planetTexturePeriod)));
+			};
+			values[5] = {wrapped(chunk.center.x()), wrapped(chunk.center.y()), wrapped(chunk.center.z()), 0.f};
+			params.program = program;
+			params.programValues = values;
+		}
+		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(position, scale, iParams), textureSpan, params);
 	}
 	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 }

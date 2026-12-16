@@ -39,6 +39,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                       |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side) |
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                 |
+| Layers     | `layered` and the terrain layers below                                                                                                                            |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`                                                      |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                          |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                           |
@@ -54,6 +55,38 @@ hide the cracks between levels, and chunks hidden behind the horizon are not dra
 
 The heights come from a height map sampled on the sphere by a triplanar blend, plus a detail noise (`detailAmplitude`,
 `detailFrequency`) that adds relief finer than the map. Without a `graph` the planet is made of the noise alone.
+
+## Terrain layers {#planets-terrain-layers}
+
+With `layered: true` the ground is coloured per pixel by four land layers (sand, grass, rock, snow) and the sea, instead
+of the colour ramp; a planet without it keeps the ramp, unchanged. A layer has a colour (`sandColor`, `grassColor`,
+`rockColor`, `snowColor`, sRGB), an optional albedo texture (`sandTexture`, ..., a texture reference like any other) and a
+tiling length in metres (`sandTiling`, ...: the ground one repeat of the texture covers). A mid-grey texel keeps the
+colour of the layer; the colour is also what the layer looks like from afar.
+
+The weight of each layer comes from the altitude above the sea (0 at `seaLevel`, 1 at the highest ground), the steepness
+(1 minus the cosine of the angle between the ground and the planet up), the latitude and a regional noise of the seed:
+
+| Layer | Where                                                                                                                       |
+|-------|-----------------------------------------------------------------------------------------------------------------------------|
+| Sea   | Below `seaLevel`, in `seaColor`, darker with depth.                                                                         |
+| Rock  | Steepness from `rockSlope` over `rockBlend`, whatever the altitude.                                                         |
+| Snow  | Not rock, above `snowAltitude` over `snowBlend`; the line drops by `polarSnow` toward the poles and moves with the noise.  |
+| Sand  | Not rock nor snow, within `beachWidth` of the sea (wider where the noise is high).                                          |
+| Grass | The rest.                                                                                                                   |
+
+`biomeStrength` scales the regional noise and `biomeFrequency` sets its cycles around the planet. The weights are
+`computePlanetLayerWeights` (`renderer/PlanetTerrain.h`) and sum to 1.
+
+The textures are sampled triplanar in planet-local coordinates, so they do not stretch on the sphere and keep their
+precision far from the world origin: the chunk centre is reduced in double to a period of 16 384 m, each tiling length
+rounded to a whole number of repeats in it, and the shader adds the offset inside the chunk. They fade to the plain
+colours between `textureFadeStart` and `textureFadeEnd` (metres from the eye), so a planet in scaled space costs no
+texture sample.
+
+The terrain is a variant of the `mesh3d` shader (`engine_assets/shaders/planet/planet_terrain.slangh` replaces its surface
+block), so the sun, the shadows and the environment light it like any mesh; a separate shader would have duplicated the
+lighting. A Web export keeps the colour ramp.
 
 ## Heights from a PCG graph {#planets-heights-from-a-pcg-graph}
 
@@ -103,7 +136,8 @@ precision, which steps the relief by a few centimetres at that radius.
 
 - **Scene Hierarchy > Effects > Planet** creates the entity (`entity.create_planet`: `name`, `radius`, `graph`,
   `translation`, `parent`).
-- The Planet inspector groups **Shape**, **Detail and Distance**, **Colours and Atmosphere**, then the **Height Graph**
+- The Planet inspector groups **Shape**, **Detail and Distance**, **Colours and Atmosphere**, **Terrain Layers** (the
+  switch, each layer's colour, dropped texture and tiling, the thresholds and the fade distances), then the **Height Graph**
   (a dropped `.owlpcg`), the **Seed** and the **Height Resolution**; every edit is an undo step.
 - A planet is picked in the viewport like a mesh.
 - The **Collision** group switches the collision and sets the patch size and resolution; with the planet selected, the
