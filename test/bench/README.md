@@ -80,7 +80,7 @@ flowchart LR
   `path/long_query` cases and the path-queue update, a few script and prefab cases); it is not part of the baseline,
   so a refresh keeps it.
 - Agent: pinned to `linux-build-hephaistos` (8 cores). The committed baseline is the median of the 5 rounds of the
-  calibration of 2026-10-21 (build 39286, in `context.baseline_runs`), on the lights and cascaded shadows code. Timings from another agent do not compare (artemis is 20 % faster but
+  calibration of 2026-12-16 (job 5944, `main` at `d35cb4c51`). Timings from another agent do not compare (artemis is 20 % faster but
   varies 10.7 % between runs, against 1.7 % here).
 - CPU governor: `performance` on every core, set at boot by `cpufreq.default_governor=performance` on the kernel
   command line; the action fails before measuring in CI with any other governor.
