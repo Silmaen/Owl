@@ -42,6 +42,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from logging import ERROR, INFO, WARNING
@@ -49,7 +50,7 @@ from pathlib import Path
 
 from ci import log, root
 from ci.actions.base.action import BaseAction, PresetConfig
-from ci.utils.analysis_cache import CACHE_DIR, VerdictCache, tool_salt
+from ci.utils.analysis_cache import CACHE_DIR, VerdictCache, fetch_shared, tool_salt
 from ci.utils.run import MODE_BY_COLOR, run_command
 
 # Suffixes clang-tidy is invoked on. Mirrors what `CMAKE_CXX_CLANG_TIDY` used
@@ -79,20 +80,49 @@ TOOL_LABELS: dict[str, str] = {"tidy": "clang-tidy", "analyzer": "clang static a
 # Code Quality report file of each tool, beside the other jobs' ones.
 REPORT_NAMES: dict[str, str] = {"tidy": "clang-tidy", "analyzer": "static-analyzer"}
 
-# Analyzer checks a unit is right to trip, per folder or file. A test casts out-of-range values to test enum
-# validation, and samples curves with float loop counters. Jolt's `EAllowedDOFs` is a bit mask: its `|` builds
-# values with no enumerator, which the analyzer reports inside the Jolt header, where no `NOLINT` can reach.
-# `test/unit/.clang-tidy` relaxes the tidy set; the analyzer set is given on the command line, which overrides any
-# configuration file, so the exclusions are added here.
+# Analyzer checks a unit is right to trip, per folder or file. Jolt's `EAllowedDOFs` is a bit mask: its `|` builds
+# values with no enumerator, which the analyzer reports inside the Jolt header, where no `NOLINT` can reach. The
+# analyzer set is given on the command line, which overrides any configuration file, so the exclusions are added here.
 ANALYZER_EXCLUSIONS: dict[Path, tuple[str, ...]] = {
-    root / "test" / "unit": (
-        "clang-analyzer-optin.core.EnumCastOutOfRange",
-        "clang-analyzer-security.FloatLoopCounter",
-    ),
     root / "source" / "owl" / "private" / "physics" / "JoltWorld.cpp": (
         "clang-analyzer-optin.core.EnumCastOutOfRange",
     ),
 }
+
+
+# The tests stay out of the analyzer: clang-tidy covers them, and they are about 40 % of the units of a night.
+ANALYZER_SKIPPED: tuple[Path, ...] = (root / "test",)
+
+# Units analysed between two writes of the verdict cache: a job killed by its timeout keeps what it verified.
+SAVE_EVERY: int = 50
+
+
+def tool_scope(tool: str, units: set[Path]) -> set[Path]:
+    """
+    Keep the translation units a tool analyses.
+
+    :param tool: ``tidy`` or ``analyzer``.
+    :param units: The selected units.
+    :return: The units, without the `ANALYZER_SKIPPED` folders for the analyzer.
+    """
+    if tool != "analyzer":
+        return units
+    return {unit for unit in units if not any(unit.is_relative_to(folder) for folder in ANALYZER_SKIPPED)}
+
+
+def _time_budget(requested: str) -> float | None:
+    """
+    Read the ``--time_budget`` value.
+
+    :param requested: Minutes; empty, ``0`` or invalid means no budget.
+    :return: The budget in seconds, or None.
+    """
+    try:
+        minutes = float(requested) if requested else 0.0
+    except ValueError:
+        log.warning(f"clang-tidy: ignoring invalid --time_budget={requested!r}.")
+        return None
+    return minutes * 60.0 if minutes > 0 else None
 
 
 def tool_arguments(tool: str, source: Path) -> list[str]:
@@ -773,6 +803,12 @@ class ClangTidy(BaseAction):
         stop. Cheap way to check the scoping without paying for the analysis.
       * ``--no_cache`` — analyse every selected unit, even one whose
         preprocessed text passed before (`ci.utils.analysis_cache`).
+      * ``--shared_cache=<job>`` — in GitLab CI, add the verdict cache of the
+        last job of that name on the default branch to the local one, so a
+        job landing on another runner does not start empty.
+      * ``--time_budget=<minutes>`` — start no unit after that time: the units
+        left are reported and analysed by the next run, the verdicts already
+        found are kept. A finding still fails the run.
     """
 
     def run(self, preset: PresetConfig, extra_args=None) -> int:
@@ -818,6 +854,10 @@ class ClangTidy(BaseAction):
         if tool not in TOOL_ARGS:
             log.error(f"clang-tidy: unknown --tool={tool!r}, expected tidy or analyzer.")
             return 1
+        scoped = tool_scope(tool, selected)
+        if len(scoped) != len(selected):
+            log.info(f"{TOOL_LABELS[tool]}: {len(selected) - len(scoped)} test unit(s) left to clang-tidy.")
+            selected = scoped
         from ci.utils.code_quality import write_report
 
         if not selected:
@@ -840,36 +880,55 @@ class ClangTidy(BaseAction):
         jobs = _job_count(parsed.get("jobs", ""))
         cache = _verdict_cache(parsed, executable, tool)
         entries = _entries_by_source(build_dir) if cache is not None else {}
+        if cache is not None and (shared_job := parsed.get("shared_cache", "")):
+            shared = CACHE_DIR / f"{REPORT_NAMES[tool]}.shared.json"
+            ref = os.environ.get("CI_DEFAULT_BRANCH", "main")
+            if fetch_shared(shared_job, ref, f"output/analysis_cache/{REPORT_NAMES[tool]}.json", shared):
+                log.info(f"{TOOL_LABELS[tool]}: {cache.merge(shared)} verdict(s) added from the shared cache.")
+                shared.unlink(missing_ok=True)
+        budget = _time_budget(parsed.get("time_budget", ""))
+        deadline = time.monotonic() + budget if budget is not None else None
 
-        def check(source: Path) -> tuple[Path, int, str, bool]:
+        def check(source: Path) -> tuple[Path, int, str, str]:
             arguments = tool_arguments(tool, source)
             fingerprint = None
             if cache is not None and source in entries:
                 fingerprint = cache.fingerprint(entries[source], arguments)
                 if cache.passed(fingerprint):
-                    return source, 0, "", True
+                    return source, 0, "", " (unchanged, passed before)"
+            if deadline is not None and time.monotonic() > deadline:
+                return source, 0, "", " (left for the next run)"
             source, status, output = _analyse(executable, build_dir, source, arguments)
             if cache is not None and status == 0 and not output.strip():
                 cache.record(fingerprint)
-            return source, status, output, False
+            return source, status, output, ""
 
         ordered = sorted(selected)
         log.info(f"Running {executable} on {len(ordered)} translation unit(s) with {jobs} parallel job(s).")
         failed: list[Path] = []
         findings: list[str] = []
+        left = 0
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            for index, (source, status, output, unchanged) in enumerate(pool.map(check, ordered), start=1):
-                log.info(f"[{index}/{len(ordered)}] {_rel(source)}{' (unchanged, passed before)' if unchanged else ''}")
+            for index, (source, status, output, note) in enumerate(pool.map(check, ordered), start=1):
+                log.info(f"[{index}/{len(ordered)}] {_rel(source)}{note}")
+                left += note == " (left for the next run)"
                 for line in output.splitlines():
                     if line.strip():
                         log.log(_log_level(line), line)
                         findings.append(line)
                 if status != 0:
                     failed.append(source)
+                if cache is not None and index % SAVE_EVERY == 0:
+                    cache.save()
         write_report(REPORT_NAMES[tool], f"clang-{tool}", findings)
         if cache is not None:
             cache.save()
             log.info(f"{TOOL_LABELS[tool]}: {cache.hits} of {len(ordered)} unit(s) unchanged since they passed.")
+        if left:
+            log.warning(
+                f"{TOOL_LABELS[tool]}: time budget of {parsed.get('time_budget')} min spent, {left} unit(s) left "
+                "for the next run."
+            )
 
         if failed:
             log.error(

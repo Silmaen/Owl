@@ -72,7 +72,8 @@
   variables:
     TOOL: tidy
 
-# The full scope (every translation unit) takes 1 h 20 on hephaistos and over 2 h on artemis.
+# Every engine and editor unit whose verdict can have changed. Analysing all of them took 1 h 20 on hephaistos and
+# over 3 h on artemis: the budget stops starting units 30 min before the timeout, the next night takes the rest.
 .night-static-analyzer:
   extends: .analysis
   stage: analysis
@@ -80,6 +81,7 @@
   timeout: 3h
   variables:
     TOOL: analyzer
+    ANALYSIS_BUDGET: "150"
 
 .night-bench:
   extends: .bench

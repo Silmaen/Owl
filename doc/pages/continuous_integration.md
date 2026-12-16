@@ -281,10 +281,10 @@ the lexical audit cannot see; the lexical audit catches what libc++ happens to p
 ## Clang-tidy scoping
 
 `linux-clang-tidy` configures the tests too (`OWL_TESTING=ON`) but never runs them (`run_tests: false` in its
-`vendor.silmaen` block, which wins over `OWL_TESTING`), so both analyses cover `test/` (about 510 translation
-units): `test/unit/.clang-tidy` inherits the root configuration minus the checks whose pattern is the point of a test
-(suspicious argument order, copies and moves under test, float loop counters, …), and the analyzer mode drops
-`EnumCastOutOfRange` and `FloatLoopCounter` on test files (`TEST_ANALYZER_EXCLUSIONS`).
+`vendor.silmaen` block, which wins over `OWL_TESTING`), so clang-tidy covers `test/` (about 510 translation units):
+`test/unit/.clang-tidy` inherits the root configuration minus the checks whose pattern is the point of a test
+(suspicious argument order, copies and moves under test, float loop counters, …). The static analyzer leaves `test/`
+to clang-tidy (`ANALYZER_SKIPPED`) and analyses the engine and the editor only.
 
 The `clang-tidy` job of a ready merge request is the one this concerns. It analyses only the translation units that
 merge request can change the verdict of. The nightly `clang-tidy` and `static-analyzer` jobs, a pipeline run by hand
@@ -368,11 +368,22 @@ Inside the scope, full or narrowed, a unit is analysed only when its verdict can
 - the compile command, the checks of the unit;
 - the clang-tidy version and every `.clang-tidy` file.
 
+The paths that change from one runner, Conan slot or package build to the next are rewritten before hashing: a
+Conan package folder (`<home>/p/b/imguic711cc0596e9a`) becomes `<conan>/imgui`, the checkout becomes `<root>`. The
+content of every header is still hashed, so only where it lies is ignored.
+
 A fingerprint found among the units that passed is reported `(unchanged, passed before)`. Any other unit, a
 unit with a finding included, is analysed. The fingerprints of each tool are kept in
-`output/analysis_cache/<report>.json`, a GitLab cache of the job, kept even when the job fails. A verdict unused for
-30 days is dropped. A job without its cache, on another runner, analyses everything: it only costs time. A night
-where only an editor panel changed analyses a handful of units instead of about 1100.
+`output/analysis_cache/<report>.json`, a GitLab cache of the job, kept even when the job fails, and in the job's
+artifacts. A GitLab cache stays on its runner, so the job also adds the verdicts of the last job of its name on the
+default branch, child pipelines included (`--shared_cache=<job>`): a night on another runner starts from them. A
+verdict unused for 30 days is dropped. A night where only an editor panel changed analyses a handful of units instead
+of about 700.
+
+The nightly `static-analyzer` has a time budget (`ANALYSIS_BUDGET`, `--time_budget=<minutes>`, 150 for a 3 h
+timeout). No unit starts after it: the units left are logged `(left for the next run)` and counted in a warning, the
+verdicts found are kept, and the next night, which finds them in the cache, analyses the rest. The cache is written
+every 50 units too, so a job killed by its timeout keeps what it verified. A finding still fails the job.
 
 ### Running it locally
 

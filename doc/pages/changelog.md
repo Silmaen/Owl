@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The nightly static analyzer reuses its verdicts from any runner (fingerprints without the Conan and checkout paths, cache shared through the job artifacts), skips the tests left to clang-tidy and stops starting units at its time budget, the next night taking the rest.
 - Bench: the Linux baseline is recalibrated on the bench agent (5 rounds, 2026-12-16), with wider thresholds for the cases whose timing moves with their placement in the engine library.
 - The terrain patches of a planet moved by its `Orbit` or its `Spin` are kinematic bodies moved over each step: the ground has the velocity of the planet surface and carries what rests on it ([Planet Terrain](physics.md#planet-terrain)).
 - On rails a body lands on the relief of a planet, found along its arc in the turning frame, instead of the sphere of its `GravitySource`, stays fixed on the ground as the planet turns, and leaves the warp with the ground velocity.

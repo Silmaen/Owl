@@ -89,7 +89,8 @@ default:
   when: always
 
 # The fingerprints of the units clang-tidy or the analyzer passed (`ci/utils/analysis_cache.py`): an unchanged unit
-# is not analysed again. Kept even when the job fails, so the units that passed are not analysed twice.
+# is not analysed again. Kept even when the job fails, so the units that passed are not analysed twice. The cache stays
+# on its runner: the job also takes the one in the artifacts of the last job of its name on the default branch.
 .analysis-cache: &analysis-cache
   key: analysis-$TOOL
   paths: [output/analysis_cache/]
@@ -121,6 +122,8 @@ default:
   variables:
     PRESET: linux-clang-tidy
     GIT_DEPTH: 0
+    # Minutes after which no unit starts; empty for no limit (`--time_budget`).
+    ANALYSIS_BUDGET: ""
   script:
     # The same commit only: the verdict of a merge request reads its diff from the merge base.
     - poetry run python3 ci_action.py Reuse "$PRESET" -- --same_commit && exit 0 || true
@@ -130,8 +133,10 @@ default:
       poetry run python3 ci_action.py ClangTidy "$PRESET" -- "--tool=$TOOL"
       "--merge_request=$CI_MERGE_REQUEST_IID" "--merge_base=$CI_MERGE_REQUEST_DIFF_BASE_SHA"
       "--target_branch=$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+      "--shared_cache=$CI_JOB_NAME" "--time_budget=$ANALYSIS_BUDGET"
   artifacts:
     when: always
+    paths: [output/analysis_cache/]
     reports:
       codequality: output/code-quality/*.json
 

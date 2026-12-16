@@ -40,13 +40,31 @@ def test_the_analyzer_relaxes_only_the_listed_units() -> None:
     from ci.actions.clang_tidy import TOOL_ARGS, tool_arguments
 
     engine = tool_arguments("analyzer", root / "source" / "owl" / "private" / "core" / "Log.cpp")
-    test = tool_arguments("analyzer", root / "test" / "unit" / "core_tests" / "log_test.cpp")
 
     assert engine == TOOL_ARGS["analyzer"]
-    assert test[0].endswith(",-clang-analyzer-optin.core.EnumCastOutOfRange,-clang-analyzer-security.FloatLoopCounter")
     assert tool_arguments("tidy", root / "test" / "unit" / "core_tests" / "log_test.cpp") == []
     jolt = tool_arguments("analyzer", root / "source" / "owl" / "private" / "physics" / "JoltWorld.cpp")
     assert jolt[0].endswith(",-clang-analyzer-optin.core.EnumCastOutOfRange")
+
+
+def test_the_analyzer_leaves_the_tests_to_clang_tidy() -> None:
+    from ci import root
+    from ci.actions.clang_tidy import tool_scope
+
+    engine = root / "source" / "owl" / "private" / "core" / "Log.cpp"
+    test = root / "test" / "unit" / "core_tests" / "log_test.cpp"
+
+    assert tool_scope("analyzer", {engine, test}) == {engine}
+    assert tool_scope("tidy", {engine, test}) == {engine, test}
+
+
+def test_the_time_budget_reads_minutes() -> None:
+    from ci.actions.clang_tidy import _time_budget
+
+    assert _time_budget("150") == 9000.0
+    assert _time_budget("") is None
+    assert _time_budget("0") is None
+    assert _time_budget("soon") is None
 
 
 def test_ninja_and_make_closures_agree(tmp_path: Path) -> None:

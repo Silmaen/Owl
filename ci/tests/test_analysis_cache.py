@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from ci.utils import analysis_cache
-from ci.utils.analysis_cache import PREPROCESS, VerdictCache, preprocess_command
+from ci.utils.analysis_cache import PREPROCESS, VerdictCache, normalised, path_rewrites, preprocess_command
 
 
 def _entry(tmp_path: Path, header: Path, status: int = 0) -> dict:
@@ -70,3 +70,79 @@ def test_an_unreadable_or_older_cache_starts_empty_and_stale_verdicts_go(tmp_pat
     path.write_text(json.dumps({"format": analysis_cache.FORMAT, "passed": {"old": stale, "new": today}}), "utf-8")
     VerdictCache(path, "salt").save()
     assert json.loads(path.read_text(encoding="utf-8"))["passed"] == {"new": today}
+
+
+def test_the_fingerprint_ignores_where_the_conan_packages_lie(monkeypatch) -> None:
+    monkeypatch.setenv("CONAN_HOME", "/cache/conan/slot-2")
+    rewrites = path_rewrites()
+
+    built = b"-isystem /cache/conan/slot-2/p/b/imguic711cc0596e9a/p/include"
+    other_slot = b"-isystem /cache/conan/slot-0/p/b/imgui0a1b2c3d4e5f6/p/include"
+    local = b'# 1 "/fhome/.conan2-owl/p/b/imgui99aa88bb77cc6/p/include/imgui.h"'
+
+    assert normalised(built, rewrites) == normalised(other_slot, rewrites) == b"-isystem <conan>/imgui/p/include"
+    assert normalised(local, rewrites) == b'# 1 "<conan>/imgui/p/include/imgui.h"'
+    assert normalised(b"-I/usr/include", rewrites) == b"-I/usr/include"
+
+
+def test_the_fingerprint_ignores_where_the_checkout_lies(tmp_path: Path, monkeypatch) -> None:
+    header = tmp_path / "header.h"
+    header.write_text("int x;\n", encoding="utf-8")
+    monkeypatch.setattr(analysis_cache, "root", tmp_path)
+    here = VerdictCache(tmp_path / "a.json", "salt").fingerprint(_entry(tmp_path, header), [])
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    moved = elsewhere / "header.h"
+    moved.write_text("int x;\n", encoding="utf-8")
+    monkeypatch.setattr(analysis_cache, "root", elsewhere)
+    assert VerdictCache(tmp_path / "b.json", "salt").fingerprint(_entry(elsewhere, moved), []) == here
+
+
+def test_merging_another_cache_adds_its_verdicts(tmp_path: Path) -> None:
+    first = VerdictCache(tmp_path / "first.json", "salt")
+    first.record("a")
+    first.save()
+    second = VerdictCache(tmp_path / "second.json", "salt")
+    second.record("b")
+
+    assert second.merge(tmp_path / "first.json") == 1
+    assert second.merge(tmp_path / "missing.json") == 0
+    assert second.passed("a") and second.passed("b")
+    (tmp_path / "old.json").write_text(json.dumps({"format": 1, "passed": {"c": 1}}), encoding="utf-8")
+    assert second.merge(tmp_path / "old.json") == 0, "an older fingerprint format never matches"
+
+
+def test_no_shared_cache_outside_gitlab_ci(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("CI_API_V4_URL", raising=False)
+    assert not analysis_cache.fetch_shared("static-analyzer", "main", "x.json", tmp_path / "x.json")
+
+
+def test_the_shared_cache_comes_from_the_newest_job_with_artifacts(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("CI_API_V4_URL", "https://gitlab/api/v4")
+    monkeypatch.setenv("CI_PROJECT_ID", "18")
+    monkeypatch.setenv("CI_PIPELINE_ID", "12")
+    archive = [{"file_type": "archive"}]
+    answers = {
+        "pipelines?ref=main&per_page=30": [{"id": 12}, {"id": 9}],
+        "pipelines?ref=main&per_page=30&source=parent_pipeline": [{"id": 11}],
+        "pipelines/11/jobs?per_page=100": [{"id": 110, "name": "static-analyzer", "status": "running"}],
+        "pipelines/9/jobs?per_page=100": [
+            {"id": 90, "name": "clang-tidy", "status": "success", "artifacts": archive},
+            {"id": 91, "name": "static-analyzer", "status": "failed", "artifacts": archive},
+        ],
+    }
+    asked: list[str] = []
+
+    def get(url: str, timeout: float = 30.0) -> bytes:
+        path = url.removeprefix("https://gitlab/api/v4/projects/18/")
+        asked.append(path)
+        if path.startswith("jobs/91/artifacts/"):
+            return b'{"format": 2, "passed": {"a": 1}}'
+        return json.dumps(answers[path]).encode()
+
+    monkeypatch.setattr(analysis_cache, "_get", get)
+    destination = tmp_path / "shared.json"
+
+    assert analysis_cache.fetch_shared("static-analyzer", "main", "output/analysis_cache/s.json", destination)
+    assert json.loads(destination.read_text(encoding="utf-8"))["passed"] == {"a": 1}
+    assert "pipelines/12/jobs?per_page=100" not in asked, "the job's own pipeline is skipped"
