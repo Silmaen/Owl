@@ -8,6 +8,8 @@
 
 #include "ActionMapDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "AppContext.h"
 #include "EditorLayer.h"
 #include "core/Log.h"
@@ -46,36 +48,6 @@ namespace owl::nest {
 namespace {
 
 constexpr float g_barWidth = 90.f;
-
-class ModifyActionMapCommand final : public UndoCommand<input::ActionMap> {
-public:
-	ModifyActionMapCommand(input::ActionMap iBefore, input::ActionMap iAfter, std::string iDescription,
-						   const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(input::ActionMap& ioTarget) override { ioTarget = m_before; }
-
-	void redo(input::ActionMap& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifyActionMapCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	input::ActionMap m_before;
-	input::ActionMap m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 using CodeList = std::vector<std::pair<uint16_t, std::string>>;
 
@@ -398,23 +370,17 @@ void ActionMapDocument::onUpdate([[maybe_unused]] const core::Timestep& iTimeSte
 
 void ActionMapDocument::onEvent([[maybe_unused]] event::Event& ioEvent) {}
 
-auto ActionMapDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
+auto ActionMapDocument::fileContent() const -> std::optional<std::string> { return m_map.toYaml(); }
+
+void ActionMapDocument::onHistoryApplied() {
+	clampSelection();
+	refreshMonitor();
 }
 
-auto ActionMapDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!m_map.saveFile(iPath)) {
-		OWL_CORE_ERROR("ActionMapDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
+void ActionMapDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	m_savedMap = m_map;
-	m_undo.markSaved();
 	if (mp_editorLayer != nullptr)
 		mp_editorLayer->onActionMapSaved(iPath);
-	return true;
 }
 
 auto ActionMapDocument::recoverySnapshot() const -> std::optional<std::string> { return m_map.toYaml(); }
@@ -431,22 +397,6 @@ auto ActionMapDocument::restoreRecoverySnapshot(const std::string& iSnapshot) ->
 	clampSelection();
 	refreshMonitor();
 	return true;
-}
-
-void ActionMapDocument::performUndo() {
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_map);
-	clampSelection();
-	refreshMonitor();
-}
-
-void ActionMapDocument::performRedo() {
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_map);
-	clampSelection();
-	refreshMonitor();
 }
 
 auto ActionMapDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
@@ -500,7 +450,7 @@ auto ActionMapDocument::commit(input::ActionMap iNext, const std::string& iDescr
 		return false;
 	auto before = std::move(m_map);
 	m_map = iNext;
-	m_undo.push(mkUniq<ModifyActionMapCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<input::ActionMap>>(std::move(before), std::move(iNext), iDescription, iMerge));
 	clampSelection();
 	refreshMonitor();
 	return true;

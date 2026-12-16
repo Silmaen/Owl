@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "HistoryDocument.h"
 #include "NodeGraphDocument.h"
 #include "UndoManager.h"
 #include "commands/BehaviourTreeCommands.h"
@@ -56,7 +57,8 @@ using BehaviourTreeUndoManager = UndoManager<scene::ai::BehaviourTree>;
  *
  * Every gesture goes through a `bt.*` command of the registry.
  */
-class BehaviourTreeDocument final : public NodeGraphDocument, public commands::BehaviourTreeEditor {
+class BehaviourTreeDocument final : public HistoryDocument<scene::ai::BehaviourTree, NodeGraphDocument>,
+									public commands::BehaviourTreeEditor {
 public:
 	BehaviourTreeDocument(const BehaviourTreeDocument&) = delete;
 
@@ -129,14 +131,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Write the tree to a file.
-	 * @param[in] iPath The file.
-	 * @return True when written.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Read the tree of a file.
 	 * @param[in] iPath The file.
 	 * @return True when read.
@@ -157,32 +151,6 @@ public:
 	 * @return True when restored.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when it can.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when it can.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	/**
 	 * @brief
@@ -223,6 +191,34 @@ public:
 	 * @return The result, none when it failed.
 	 */
 	auto sendCommand(std::string_view iName, commands::CommandArgs iArgs) -> std::optional<commands::CommandResult>;
+
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> scene::ai::BehaviourTree& override { return m_tree; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
 
 private:
 	/// A pin of the canvas: its node and its side.
@@ -266,8 +262,6 @@ private:
 
 	/// The edited tree.
 	scene::ai::BehaviourTree m_tree;
-	/// Undo stack of the edits.
-	BehaviourTreeUndoManager m_undo;
 	/// Text of the tree at the last save or load.
 	std::string m_savedText;
 	/// Canvas pins by id.

@@ -49,6 +49,78 @@ struct EntitySnapshot {
 
 /**
  * @brief
+ *  The state of one component of an entity before and after an edit.
+ */
+struct ComponentChange {
+	/// Component key (`Component::key()`).
+	std::string key;
+	/// One-key YAML map of the component before the edit (empty when the entity had none).
+	std::string before;
+	/// One-key YAML map of the component after the edit (empty when the entity has none).
+	std::string after;
+};
+
+/**
+ * @brief
+ *  The components of an entity an edit changed, each with its state before and after.
+ *
+ * What an undo command of an edit stores: only the components that differ, never the whole entity.
+ */
+struct EntityDelta {
+	/// The edited entity (0 when the delta is empty or one of the snapshots was empty).
+	core::UUID uuid{0};
+	/// The components that differ.
+	std::vector<ComponentChange> changes;
+
+	/**
+	 * @brief
+	 *  Keep the components that differ between two snapshots of an entity.
+	 * @param[in] iBefore The entity before the edit.
+	 * @param[in] iAfter The entity after the edit.
+	 * @return The delta (empty when a snapshot is empty or unreadable).
+	 */
+	[[nodiscard]] static auto diff(const EntitySnapshot& iBefore, const EntitySnapshot& iAfter) -> EntityDelta;
+
+	/**
+	 * @brief
+	 *  Check whether nothing changed.
+	 * @return True when no component differs.
+	 */
+	[[nodiscard]] auto isEmpty() const -> bool { return changes.empty(); }
+
+	/**
+	 * @brief
+	 *  Put the components back as they were before the edit.
+	 * @param[in,out] ioScene The scene holding the entity.
+	 */
+	void applyBefore(scene::Scene& ioScene) const;
+
+	/**
+	 * @brief
+	 *  Put the components back as they were after the edit.
+	 * @param[in,out] ioScene The scene holding the entity.
+	 */
+	void applyAfter(scene::Scene& ioScene) const;
+
+	/**
+	 * @brief
+	 *  Fold a later delta of the same entity into this one: the earliest `before`, the latest `after`.
+	 * @param[in] iLater The delta of the later edit.
+	 */
+	void mergeWith(const EntityDelta& iLater);
+
+private:
+	/**
+	 * @brief
+	 *  Write one side of every change onto the entity.
+	 * @param[in,out] ioScene The scene holding the entity.
+	 * @param[in] iAfter True for the `after` side, false for the `before` side.
+	 */
+	void apply(scene::Scene& ioScene, bool iAfter) const;
+};
+
+/**
+ * @brief
  *  Position of an entity in the hierarchy: its parent and its index among that parent's children.
  */
 struct HierarchySlot {

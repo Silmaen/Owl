@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "HistoryDocument.h"
 #include "NodeGraphDocument.h"
 #include "VisualScriptCanvas.h"
 
@@ -56,7 +57,7 @@ enum struct VisualScriptViewMode : uint8_t {
  * the Properties panel edits the variables and the selected node.
  * The toolbar shows the graph, the generated Lua (coloured, read-only) or both side by side.
  */
-class VisualScriptDocument final : public NodeGraphDocument {
+class VisualScriptDocument final : public HistoryDocument<script::visual::VisualScript, NodeGraphDocument> {
 public:
 	VisualScriptDocument(const VisualScriptDocument&) = delete;
 
@@ -136,14 +137,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Save the graph to an explicit path.
-	 * @param[in] iPath Destination file.
-	 * @return True on success.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Load a graph from disk.
 	 * @param[in] iPath The `.owlvs` file.
 	 * @return True on success.
@@ -164,32 +157,6 @@ public:
 	 * @return True when the snapshot was applied.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the undo stack is not empty.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when the redo stack is not empty.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	/**
 	 * @brief
@@ -580,6 +547,34 @@ public:
 	 */
 	[[nodiscard]] static auto starterScript() -> script::visual::VisualScript;
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> script::visual::VisualScript& override { return m_script; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/**
 	 * @brief
@@ -861,8 +856,6 @@ private:
 
 	/// The graph.
 	script::visual::VisualScript m_script;
-	/// Undo history.
-	VisualScriptUndoManager m_undo;
 	/// Graph view.
 	VisualScriptCanvas m_view;
 	/// Errors of the last compilation.

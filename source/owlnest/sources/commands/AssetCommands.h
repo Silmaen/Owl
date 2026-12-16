@@ -12,6 +12,7 @@
 
 #include <data/assets/AssetMeta.h>
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -88,6 +89,103 @@ private:
 	std::vector<data::assets::AssetMeta> m_before;
 	/// Sidecars after the change.
 	std::vector<data::assets::AssetMeta> m_after;
+};
+
+/**
+ * @brief
+ *  Files and folders copied into an asset folder (a content browser import or drop, a scene import).
+ *
+ * Undo removes the copies and puts back what they replaced; redo copies the sources again. What an import replaces
+ * waits in a backup folder until the command is forgotten. The scene the command is recorded in is not touched.
+ */
+class ImportAssetsCommand final : public SceneUndoCommand {
+public:
+	ImportAssetsCommand(const ImportAssetsCommand&) = delete;
+
+	ImportAssetsCommand(ImportAssetsCommand&&) = delete;
+
+	/**
+	 * @brief
+	 *  Deleted copy affectation operator.
+	 * @return A reference to this object.
+	 */
+	auto operator=(const ImportAssetsCommand&) -> ImportAssetsCommand& = delete;
+
+	/**
+	 * @brief
+	 *  Deleted move affectation operator.
+	 * @return A reference to this object.
+	 */
+	auto operator=(ImportAssetsCommand&&) -> ImportAssetsCommand& = delete;
+
+	/**
+	 * @brief
+	 *  Constructor.
+	 * @param[in] iSources The files and folders to copy.
+	 * @param[in] iFolder The folder that receives them.
+	 */
+	ImportAssetsCommand(const std::vector<std::filesystem::path>& iSources, std::filesystem::path iFolder);
+
+	~ImportAssetsCommand() override;
+
+	/**
+	 * @brief
+	 *  Copy the sources into the folder, setting aside what they replace.
+	 * @return The failure message, empty when everything was copied.
+	 */
+	auto apply() -> std::string;
+
+	/**
+	 * @brief
+	 *  Remove the copies and put back what they replaced.
+	 */
+	void revert();
+
+	/**
+	 * @brief
+	 *  Remove the copies and put back what they replaced.
+	 * @param[in,out] ioScene The scene of the history (unchanged).
+	 */
+	void undo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Copy the sources again.
+	 * @param[in,out] ioScene The scene of the history (unchanged).
+	 */
+	void redo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Description.
+	 * @return Human-readable description for menus and tooltips.
+	 */
+	[[nodiscard]] auto description() const -> std::string override;
+
+	/**
+	 * @brief
+	 *  The files and folders the import wrote.
+	 * @return Their paths in the destination folder.
+	 */
+	[[nodiscard]] auto getDestinations() const -> std::vector<std::filesystem::path>;
+
+private:
+	/// One copied source.
+	struct Item {
+		/// The file or folder copied.
+		std::filesystem::path source;
+		/// Where the copy lives.
+		std::filesystem::path destination;
+		/// Where what the copy replaced waits, empty when it replaced nothing.
+		std::filesystem::path displaced;
+	};
+
+	/// The copies, in order.
+	std::vector<Item> m_items;
+	/// The folder that receives the copies.
+	std::filesystem::path m_folder;
+	/// Folder holding what the copies replaced.
+	std::filesystem::path m_backup;
 };
 
 /**

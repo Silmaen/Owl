@@ -10,6 +10,8 @@
 
 #include "Document.h"
 #include "UndoManager.h"
+#include "commands/AssetEditCommands.h"
+#include "commands/CommandRegistry.h"
 
 #include <scene/Tileset.h>
 #include <scene/TilesetAtlas.h>
@@ -20,6 +22,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -55,7 +58,7 @@ using TilesetUndoManager = UndoManager<scene::Tileset>;
  * stack is typed over the tileset itself so future graph editors can share
  * commands.
  */
-class TilesetDocument final : public Document {
+class TilesetDocument final : public Document, public commands::TilesetEditor {
 public:
 	TilesetDocument(const TilesetDocument&) = delete;
 
@@ -271,7 +274,7 @@ public:
 	 *  Const access to the edited tileset.
 	 * @return The tileset.
 	 */
-	[[nodiscard]] auto tileset() const -> const scene::Tileset& { return m_tileset; }
+	[[nodiscard]] auto tileset() const -> const scene::Tileset& override { return m_tileset; }
 
 	/**
 	 * @brief
@@ -313,7 +316,7 @@ public:
 	 * @param[in] iImages The image files, in order; a folder stands for its images sorted by name.
 	 * @return True when the atlas changed.
 	 */
-	auto insertTileImages(uint32_t iFrom, const std::vector<std::filesystem::path>& iImages) -> bool;
+	auto insertTileImages(uint32_t iFrom, const std::vector<std::filesystem::path>& iImages) -> bool override;
 
 	/**
 	 * @brief
@@ -321,7 +324,7 @@ public:
 	 * @param[in] iTiles The slots.
 	 * @return True when the atlas changed.
 	 */
-	auto clearTiles(const std::vector<uint32_t>& iTiles) -> bool;
+	auto clearTiles(const std::vector<uint32_t>& iTiles) -> bool override;
 
 	/**
 	 * @brief
@@ -331,7 +334,7 @@ public:
 	 * @param[in] iOffset The index offset.
 	 * @return False when a slot would leave the grid (nothing moves).
 	 */
-	auto moveTiles(const std::vector<uint32_t>& iTiles, int32_t iOffset) -> bool;
+	auto moveTiles(const std::vector<uint32_t>& iTiles, int32_t iOffset) -> bool override;
 
 	/**
 	 * @brief
@@ -339,7 +342,7 @@ public:
 	 * @param[in] iColumns New column count.
 	 * @param[in] iRows New row count.
 	 */
-	void resizeGrid(uint32_t iColumns, uint32_t iRows);
+	void resizeGrid(uint32_t iColumns, uint32_t iRows) override;
 
 	/**
 	 * @brief
@@ -381,7 +384,25 @@ public:
 	void restoreAtlas(uint32_t iColumns, uint32_t iRows,
 					  const std::vector<std::tuple<uint32_t, uint32_t, std::vector<uint8_t>>>& iCells);
 
+	/**
+	 * @brief
+	 *  Change the tileset as one undo entry.
+	 * @param[in] iDescription Text of the undo entry.
+	 * @param[in] iMutate What changes the tileset.
+	 * @return True when the tileset differs afterwards.
+	 */
+	auto edit(const std::string& iDescription, const std::function<void(scene::Tileset&)>& iMutate) -> bool override;
+
 private:
+	/**
+	 * @brief
+	 *  Run a command of this document, as a gesture of the editor.
+	 * @param[in] iName Name of the command.
+	 * @param[in] iArgs Its arguments; `path` is added.
+	 * @return True when the command ran.
+	 */
+	auto runCommand(std::string_view iName, commands::CommandArgs iArgs) -> bool;
+
 	/**
 	 * @brief
 	 *  Read the atlas pixels from the atlas image, or start a transparent one next to the tileset.

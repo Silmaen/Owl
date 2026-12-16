@@ -394,6 +394,14 @@ public:
 	 */
 	auto openSequence(const std::filesystem::path& iPath) -> commands::SequenceEditor* override;
 
+	auto openFont(const std::filesystem::path& iPath) -> commands::FontEditor* override;
+
+	auto openTileset(const std::filesystem::path& iPath) -> commands::TilesetEditor* override;
+
+	auto openTilemap(const std::filesystem::path& iPath) -> commands::TilemapEditor* override;
+
+	auto openNodeGraph(const std::filesystem::path& iPath) -> commands::NodeGraphEditor* override;
+
 	/**
 	 * @brief
 	 *  The tab of a behaviour tree, opened when it is not.

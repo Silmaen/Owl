@@ -8,6 +8,8 @@
 
 #include "DialogueDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "EditorLayer.h"
 #include "core/Log.h"
 
@@ -56,35 +58,6 @@ using data::dialogue::NodeKind;
 
 // Longest text written in a node title or a pin label.
 constexpr size_t g_titleLength = 28;
-
-class ModifyDialogueCommand final : public UndoCommand<Dialogue> {
-public:
-	ModifyDialogueCommand(Dialogue iBefore, Dialogue iAfter, std::string iDescription, const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(Dialogue& ioTarget) override { ioTarget = m_before; }
-
-	void redo(Dialogue& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifyDialogueCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	Dialogue m_before;
-	Dialogue m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 auto shortened(const std::string_view iText) -> std::string {
 	std::string text{iText.substr(0, iText.find('\n'))};
@@ -347,6 +320,20 @@ void DialogueDocument::rebuildCanvas() {
 		m_selectedNode.reset();
 }
 
+auto DialogueDocument::fileContent() const -> std::optional<std::string> { return m_dialogue.serializeToString(); }
+
+void DialogueDocument::onHistoryApplied() {
+	m_rebuild = true;
+	if (m_previewShown)
+		restartPreview();
+}
+
+void DialogueDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
+	// The next conversations read the saved file; those playing keep their copy.
+	if (app::Application::instanced())
+		app::Application::get().getEngineContext().getDialogues().invalidateAll();
+}
+
 auto DialogueDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
 	auto loaded = Dialogue::loadFile(iPath);
 	if (!loaded) {
@@ -355,30 +342,10 @@ auto DialogueDocument::loadFromFile(const std::filesystem::path& iPath) -> bool 
 	}
 	m_dialogue = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	m_selectedNode.reset();
 	m_rebuild = true;
 	m_fitFrames = 3;
-	return true;
-}
-
-auto DialogueDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
-}
-
-auto DialogueDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!m_dialogue.saveToFile(iPath)) {
-		OWL_CORE_ERROR("DialogueDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
-	// The next conversations read the saved file; those playing keep their copy.
-	if (app::Application::instanced())
-		app::Application::get().getEngineContext().getDialogues().invalidateAll();
 	return true;
 }
 
@@ -397,30 +364,12 @@ auto DialogueDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> 
 	return true;
 }
 
-void DialogueDocument::performUndo() {
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_dialogue);
-	m_rebuild = true;
-	if (m_previewShown)
-		restartPreview();
-}
-
-void DialogueDocument::performRedo() {
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_dialogue);
-	m_rebuild = true;
-	if (m_previewShown)
-		restartPreview();
-}
-
 auto DialogueDocument::apply(Dialogue iNext, const std::string& iDescription, const bool iMerge) -> bool {
 	if (iNext == m_dialogue)
 		return false;
 	auto before = std::move(m_dialogue);
 	m_dialogue = iNext;
-	m_undo.push(mkUniq<ModifyDialogueCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<Dialogue>>(std::move(before), std::move(iNext), iDescription, iMerge));
 	m_rebuild = true;
 	if (m_previewShown)
 		restartPreview();

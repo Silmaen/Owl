@@ -160,7 +160,7 @@ TEST_F(PcgGraphDocumentTest, TheTilemapGeneratorWritesItsLayerAndUndoes) {
 	tilemap.onAttach(nullptr);
 	tilemap.asset().resize(6, 4);
 	tilemap.asset().addLayer("ground");
-	EXPECT_FALSE(tilemap.generate());
+	EXPECT_FALSE(tilemap.generate(std::nullopt));
 	tilemap.setGenerator(
 			scene::TilemapGenerator{.graphPath = graphFile, .seed = 3, .layer = 0, .origin = {1, 1}, .size = {2, 2}});
 	ASSERT_TRUE(tilemap.asset().generator.has_value());

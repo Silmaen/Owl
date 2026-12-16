@@ -16,6 +16,7 @@
 #include "InspectorEditTracker.h"
 #include "PluginUiRenderer.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -77,10 +78,52 @@ public:
 
 	/**
 	 * @brief
-	 *  Access to the selected entity.
+	 *  Access to the selected entity: the last one selected when several are.
 	 * @return The selected entity
 	 */
 	[[nodiscard]] auto getSelectedEntity() const -> scene::Entity { return m_selection; }
+
+	/**
+	 * @brief
+	 *  The UUIDs of every selected entity, in the order they were selected (the primary one last).
+	 * @return The selection.
+	 */
+	[[nodiscard]] auto getSelectedIds() const -> const std::vector<core::UUID>& { return m_selected; }
+
+	/**
+	 * @brief
+	 *  Check whether an entity is part of the selection.
+	 * @param[in] iUuid UUID of the entity.
+	 * @return True when it is selected.
+	 */
+	[[nodiscard]] auto isSelected(core::UUID iUuid) const -> bool;
+
+	/**
+	 * @brief
+	 *  Select several entities; the last one becomes the primary selection.
+	 * @param[in] iUuids The entities to select (those the scene does not hold are ignored).
+	 */
+	void setSelectedEntities(const std::vector<core::UUID>& iUuids);
+
+	/**
+	 * @brief
+	 *  Delete the selected entities as one undo step (`entity.delete_many`).
+	 */
+	void deleteSelection();
+
+	/**
+	 * @brief
+	 *  Copy the selected entities to the clipboard (`entity.copy`).
+	 */
+	void copySelection();
+
+	/**
+	 * @brief
+	 *  Paste the entities of the clipboard (`entity.paste`) under the primary selection or at the root, and select
+	 *  them.
+	 * @param[in] iUnderSelection True to paste as children of the primary selection.
+	 */
+	void pasteClipboard(bool iUnderSelection);
 
 	/**
 	 * @brief
@@ -94,7 +137,7 @@ public:
 	 *  Set the selected entity.
 	 * @param[in] iEntity The target entity.
 	 */
-	void setSelectedEntity(const scene::Entity& iEntity) { m_selection = iEntity; }
+	void setSelectedEntity(const scene::Entity& iEntity);
 
 	/**
 	 * @brief
@@ -189,7 +232,7 @@ private:
 	 *  Accept an entity dropped on a layer row and route it to that layer, undoable.
 	 * @param[in] iName Name of the layer.
 	 */
-	void dropEntityOnLayer(const std::string& iName);
+	void dropEntityOnLayer(const std::string& iName) const;
 
 	/**
 	 * @brief
@@ -213,14 +256,43 @@ private:
 
 	/**
 	 * @brief
+	 *  Apply a click on a row: select it alone, add it (Ctrl) or select the rows between it and the anchor (Shift).
+	 * @param[in] iEntity The clicked entity.
+	 */
+	void selectClicked(const scene::Entity& iEntity);
+
+	/**
+	 * @brief
+	 *  Empty the selection.
+	 */
+	void clearSelection();
+
+	/**
+	 * @brief
+	 *  Move a dragged entity under a parent, with the whole selection when the entity belongs to a multi-selection.
+	 * @param[in] iDropped UUID of the dragged entity.
+	 * @param[in] iParent The new parent, none for the scene root.
+	 */
+	void reparentDropped(uint64_t iDropped, const std::optional<scene::Entity>& iParent);
+
+	/**
+	 * @brief
 	 *  Draw the properties of a component.
 	 * @param[in,out] iEntity The entity
 	 */
 	void drawComponents(const scene::Entity& iEntity);
 	/// The scene
 	shared<scene::Scene> m_context = nullptr;
-	/// The selected item
+	/// The primary selected item (the last one selected).
 	scene::Entity m_selection;
+	/// Every selected entity, oldest first (the primary one last).
+	std::vector<core::UUID> m_selected;
+	/// Entity a Shift click extends the selection from.
+	core::UUID m_anchor{0};
+	/// The rows drawn by the previous frame, top to bottom.
+	std::vector<core::UUID> m_visibleOrder;
+	/// The rows drawn so far by the current frame.
+	std::vector<core::UUID> m_nextOrder;
 	/// Text typed in the hierarchy search field; non-empty shows a flat list of the matching entities.
 	std::string m_searchFilter;
 	/// Entity name when the name field was activated (set while a rename is being typed).

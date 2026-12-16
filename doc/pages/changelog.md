@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Textured planet terrain: `Planet` `layered` colours the ground per pixel from sand, grass, rock and snow layers (colour, tiling albedo texture) weighted by altitude, slope, latitude and a regional noise, sampled triplanar in planet-local coordinates and faded to plain colours from afar; Cinder in the Engine Demo uses it ([Planets](planets.md#planets-terrain-layers)).
 - Owl Nest **Terrain Layers** group in the Planet inspector: every layer field, dropped textures, the thresholds and the fade distances.
 - `MeshDrawParams::program` and `programValues` draw a mesh with an engine surface block compiled into the `mesh3d` shader.
+- Scene hierarchy multi-selection (Ctrl and Shift click): delete, move, copy (Ctrl+C) and paste (Ctrl+V) a group of entities as one undo step, through `entity.delete_many`, `entity.reparent_many`, `entity.copy` and `entity.paste`.
+- Commands `prefab.update`, `prefab.revert`, `prefab.revert_component`, `entity.set_layer` and `voxel.set_blocks`: the prefab menu, the layer drop and the voxel brush are journaled and replayable.
+- `asset.copy_in`: a content browser import or drop and the scene import are undoable, and ask before replacing a file of the same name.
 - Owl Nest **Online Sample Games** dialog: browses the sample catalog of the runner server, downloads a sample's sources as a new project and opens it, or a built game for a platform, each checked by size and SHA-256 ([Sample catalog](design/sample-catalog.md)).
 - The File screen reaches it from the **Online sample games** entry, the **Browse the online sample games...** button and the command palette action `file.onlineSamples`.
 - `PackageSamples` and `PublishSamples` CI actions: every sample as a source archive and as a game exported by the Linux Owl Nest for each target, a `catalog.json` and its bundle, pushed to the delivery server ([Continuous integration](continuous_integration.md)).
@@ -57,6 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On rails a body lands on the relief of a planet, found along its arc in the turning frame, instead of the sphere of its `GravitySource`, stays fixed on the ground as the planet turns, and leaves the warp with the ground velocity.
 - An entity with an `Orbit` or a `Spin` is drawn blended between its last two ticks like the physics bodies; the bodies are no longer blended between two warped ticks.
 - The drag of an `Atmosphere` is taken against air turning with the `Spin` of its entity.
+- The tileset, tilemap layer, font range and node graph link gestures run named commands (`tileset.*`, `tilemap.*`, `font.*`, `nodegraph.*`), journaled, macro-able and reachable from the console and MCP ([Console](editor_console.md)).
+- The tileset, tilemap, font range and node graph link gestures run named commands (`tileset.*`, `tilemap.*`, `font.*`, `nodegraph.*`), paint strokes, terraforming and atlas composition included, journaled, macro-able and reachable from the console and MCP ([Console](editor_console.md)).
+- Undo commands of an entity edit keep only the components that changed (`EntityDelta`), not the whole entity.
+- `CommandRegistry.cpp` is split per concern (`EntityRegistration.cpp`, `ComponentRegistration.cpp`, `CreationRegistration.cpp`, `SceneRegistration.cpp`, `ProjectRegistration.cpp`, `GroupRegistration.cpp`, `PrefabRegistration.cpp`).
+- `VisualScriptDocument`, `VisualScriptCanvas` and `PluginHost` are split per concern (view, panels, functions, refactoring, node style, drawing, script API, host commands) with their shared helpers in a private support header.
+- `gui::widgets::CanvasView` holds the pan and zoom (screen and canvas points, wheel zoom, pan, fit) that `NodeCanvas` and the visual script canvas each computed on their own.
+- The visual script graph draws on `gui::widgets::NodeCanvas`, which gains groups, anchored pins, inline fields, drawing hooks for nodes, links and tooltips, and move, resize and link drop callbacks.
+- The twelve documents that edit a whole-document snapshot share one `SnapshotCommand<T>` undo command instead of one `Modify<X>Command` each.
+- `FileDocument` and `HistoryDocument<T>` carry the path, the atomic `save` / `saveAs`, the dirty flag and the undo / redo of the file documents; the code editor and `Macro` now write through `platform::writeFileAtomic` too.
 - On rails a body follows the source whose sphere of influence holds it, not the one that pulls hardest ([Time warp](physics.md#time-warp)).
 - The gravity sources are read at their world position in double, and a body on rails keeps its arc in double from the step it begins: a long warp far from the origin no longer drifts.
 - Vulkan synchronises through `vkCmdPipelineBarrier2` scoped to the stages and accesses of each transfer, submission and storage write instead of `ALL_COMMANDS` barriers (the device needs `synchronization2`), and the Vulkan image tests fail on a synchronisation hazard.
@@ -111,6 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests of `core::utils::findEntry`, the gradient editor widget, `OutlinePass`, `NetworkHook`, `NavDebugDraw` and `BehaviourTreeLibrary`.
 - The game session is split into its session, lobby, lockstep and replication sources, its wire decoders tested directly and against a hostile client.
 - The Windows export writes its `.zip` from any host with the zip writer of the Android packages, instead of PowerShell on a Windows Owl Nest only.
+- Vulkan barriers are per resource: each dispatch and buffer copy orders only the buffers it touches, each image transfer its own image, and no global barrier opens a submission.
 
 ### Removed
 
@@ -299,8 +312,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - tinyobjloader and its local recipe.
 - CI: the `ready-watch` schedule and its `ReadyPipelines` action: its pipelines on `main` hid the status of the real ones; a draft marked ready is started with *Run pipeline*.
 
@@ -510,8 +521,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Box2D and the `OWL_PHYSICS_AVX2` option.
 
 ### Fixed
@@ -799,8 +808,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - The top-level `borderColor` / `borderWidth` keys of a `UiPanel`, which drew nothing: the border is `Box: borderWidth`.
 - CI: Windows GCC configuration, the `package-linux` and `package-linux-cross-arm64` presets (`cmake/CMakePresetsPackage.json`), the `release_preset` mechanism and the Windows-only coverage step.
 - Owl Nest: the Scene Flow view; the sample games chain their scenes from Lua, which it did not show.
@@ -911,8 +918,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - The emulated arm64 TeamCity build (*Clang (emulated)*, weekly) and its `linux-emulated` preset: the cross compiled arm64 build covers arm64.
 - `OWL_HELP_FETCH_BADGES` option: the help shows no remote badge.
 
@@ -999,8 +1004,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Unused engine fonts, engine sample content (`engine_assets/{scenes,templates,textures,animations,tilesets}`) and
   unused Engine Demo assets and scenes.
 - `UiPanel::layout`, `spacing` and `padding` (a `UiLayout` arranges children).
@@ -1086,8 +1089,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Theme presets Dark, Dark Blue, Nord and Solarized, and the editor `theme.yml`.
 - DepManager (`depmanager.yml`, `cmake/Depmanager.cmake`, `ConfigureRemote`), the unused `tinyxml2`, `zeus` and
   `debugbreak` dependencies and the LeakSanitizer preset.
@@ -1134,8 +1135,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- yaml-cpp and its local Conan recipe.
-- `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
 - Chunk Inspector panel.
 
 ### Fixed

@@ -291,4 +291,58 @@ private:
 	std::string m_name;
 };
 
+/**
+ * @brief
+ *  Command for pasting a copied entity subtree.
+ *
+ * Redo creates the subtree; undo destroys it.
+ */
+class PasteSubtreeCommand final : public SceneUndoCommand {
+public:
+	PasteSubtreeCommand(const PasteSubtreeCommand&) = delete;
+
+	PasteSubtreeCommand(PasteSubtreeCommand&&) = default;
+
+	auto operator=(const PasteSubtreeCommand&) -> PasteSubtreeCommand& = delete;
+
+	auto operator=(PasteSubtreeCommand&&) -> PasteSubtreeCommand& = default;
+
+	/**
+	 * @brief
+	 *  Construct after a subtree has been pasted.
+	 * @param[in] iRoot The root entity of the pasted subtree.
+	 * @param[in] iScene The scene holding it (for capturing the subtree snapshot).
+	 */
+	PasteSubtreeCommand(const scene::Entity& iRoot, const scene::Scene& iScene);
+
+	~PasteSubtreeCommand() override;
+
+	/**
+	 * @brief
+	 *  Undo.
+	 * @param[in,out] ioScene The target scene the action is applied to.
+	 */
+	void undo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Redo.
+	 * @param[in,out] ioScene The target scene the action is applied to.
+	 */
+	void redo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Description.
+	 * @return Human-readable description for menus and tooltips.
+	 */
+	[[nodiscard]] auto description() const -> std::string override;
+
+private:
+	/// Captured state of the pasted subtree; redo recreates it from this snapshot.
+	SubtreeSnapshot m_snapshot;
+	/// Display name used in the Edit-menu undo/redo entry.
+	std::string m_name;
+};
+
 }// namespace owl::nest::commands

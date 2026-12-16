@@ -45,6 +45,14 @@ struct NodePin {
 	PinKind kind{PinKind::Input};///< Input or output side.
 	math::vec4 labelColor{1.0f, 1.0f, 1.0f, 1.0f};///< RGBA colour used to render `label` (default white).
 	bool exec{false};///< Drawn as an execution chevron rather than a data circle.
+	/// Centre of the connector from the top-left corner of the node, canvas units, or empty for the row placement.
+	std::optional<math::vec2f>
+			anchor{};// NOLINT(readability-redundant-member-init) lets designated initializers omit it
+	bool connector{true};///< False for a row holding only an inline field: nothing to link, nothing drawn.
+	float fieldOffset{0.0f};///< Left edge of the inline field from the left side of the node, canvas units.
+	float fieldWidth{0.0f};///< Width of the inline field drawn by the pin field renderer, 0 for none.
+	/// Text shown while the mouse is over the connector, or empty.
+	std::string tooltip{};// NOLINT(readability-redundant-member-init) lets designated initializers omit it
 };
 
 /**
@@ -70,6 +78,55 @@ struct Node {
 	/// Text shown while the mouse is over the node, or empty.
 	std::string tooltip{};// NOLINT(readability-redundant-member-init) lets designated initializers omit it
 	float footerHeight{0.0f};///< Height in canvas units below the pins, drawn by the footer renderer.
+	math::vec2f size{0.0f, 0.0f};///< Width and height in canvas units, or zero to measure them from the texts.
+	float headerHeight{0.0f};///< Height of the title bar in canvas units, or zero for the default one.
+};
+
+/**
+ * @brief
+ *  A frame drawn behind the nodes: moving its header moves the nodes it holds, its bottom-right corner resizes it.
+ */
+struct NodeGroup {
+	core::UUID id;///< Stable group identifier.
+	std::string title;///< Text of the header, `Group` when empty.
+	math::vec2f position{0.0f, 0.0f};///< Top-left corner in canvas space.
+	math::vec2f size{200.0f, 120.0f};///< Width and height in canvas units.
+	/// Name of a `getLinkColors` entry, or empty for the default colour.
+	std::string color{};// NOLINT(readability-redundant-member-init) lets designated initializers omit it
+
+	/**
+	 * @brief
+	 *  Whether the group holds a node: its top-left corner inside the frame.
+	 * @param[in] iNode The node.
+	 * @return True when the corner lies in the frame, edges included.
+	 */
+	[[nodiscard]] auto holds(const Node& iNode) const -> bool {
+		return iNode.position.x() >= position.x() && iNode.position.y() >= position.y() &&
+			   iNode.position.x() <= position.x() + size.x() && iNode.position.y() <= position.y() + size.y();
+	}
+};
+
+/**
+ * @brief
+ *  Drawing settings of a `NodeCanvas`.
+ */
+struct NodeCanvasStyle {
+	float pinLabelZoom{0.6f};///< The pin labels show above this zoom.
+	float linkThickness{2.4f};///< Width of a data link at zoom 1.
+	float execLinkThickness{2.4f};///< Width of a link leaving an execution pin at zoom 1.
+};
+
+/**
+ * @brief
+ *  Where a node is drawn this frame, given to the node renderer.
+ */
+struct NodeDrawState {
+	core::UUID id;///< The node.
+	math::vec2f min{0.0f, 0.0f};///< Top-left corner in screen pixels.
+	math::vec2f max{0.0f, 0.0f};///< Bottom-right corner in screen pixels.
+	float zoom{1.0f};///< Zoom of the view.
+	bool selected{false};///< Whether the node is selected.
+	bool hovered{false};///< Whether the mouse is over the node.
 };
 
 /**
@@ -196,6 +253,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Add a link as it is, keeping its identifier, waypoints and colour.
+	 * @param[in] iLink The link. A fresh UUID is generated when `iLink.id` is zero.
+	 * @return The link's UUID.
+	 */
+	auto addLink(Link iLink) -> core::UUID;
+
+	/**
+	 * @brief
 	 *  Replace the waypoints of a link.
 	 * @param[in] iId UUID of the link.
 	 * @param[in] iWaypoints Points the link passes through, in canvas space.
@@ -221,9 +286,39 @@ public:
 
 	/**
 	 * @brief
-	 *  Clear every node and link.
+	 *  Clear every node, link and group.
 	 */
 	void clear();
+
+	/**
+	 * @brief
+	 *  Add a group, drawn behind the links and nodes.
+	 * @param[in] iGroup The group. A fresh UUID is generated when `iGroup.id` is zero.
+	 * @return The group's UUID.
+	 */
+	auto addGroup(NodeGroup iGroup) -> core::UUID;
+
+	/**
+	 * @brief
+	 *  Remove a group; the nodes it holds stay.
+	 * @param[in] iId UUID of the group.
+	 */
+	void removeGroup(core::UUID iId);
+
+	/**
+	 * @brief
+	 *  Lookup a group by id.
+	 * @param[in] iId UUID of the group.
+	 * @return Pointer to the group, or nullptr when not found.
+	 */
+	[[nodiscard]] auto findGroup(core::UUID iId) const -> const NodeGroup*;
+
+	/**
+	 * @brief
+	 *  Access the group list, in drawing order.
+	 * @return The vector of groups.
+	 */
+	[[nodiscard]] auto groups() const noexcept -> const std::vector<NodeGroup>& { return m_groups; }
 
 	/**
 	 * @brief
@@ -396,6 +491,104 @@ public:
 	void setNodeFooterRenderer(
 			std::function<void(core::UUID iNodeId, math::vec2f iMin, math::vec2f iMax, float iZoom)> iRenderer);
 
+	/**
+	 * @brief
+	 *  Set the callback fired once when a move of the selection ends, after the drag went past the threshold.
+	 *
+	 * When set, it replaces the `setOnLinkWaypointsChanged` calls for the links the move carried along: the client
+	 * applies the whole move from the offset. The nodes, waypoints and group already stand at their new place.
+	 * @param[in] iCb Callback `(iDelta, iGroup) -> void`: the offset of the move in canvas units, and the group whose
+	 *  header was dragged, if any.
+	 */
+	void setOnMoveFinished(std::function<void(math::vec2f iDelta, std::optional<core::UUID> iGroup)> iCb);
+
+	/**
+	 * @brief
+	 *  Set the callback fired when the user resizes a group by its bottom-right corner, on release.
+	 * @param[in] iCb Callback `(iGroupId, iBefore) -> void`, with the size before the gesture.
+	 */
+	void setOnGroupResized(std::function<void(core::UUID iGroupId, math::vec2f iBefore)> iCb);
+
+	/**
+	 * @brief
+	 *  Set the callback fired when the user right-clicks the header of a group, away from any node.
+	 * @param[in] iCb Callback `(iGroupId) -> void`. Without it, the click goes to `setOnContextMenu`.
+	 */
+	void setOnGroupContextMenu(std::function<void(core::UUID iGroupId)> iCb);
+
+	/**
+	 * @brief
+	 *  Set the callback fired when a link dragged from a pin is released over the empty canvas.
+	 * @param[in] iCb Callback `(iPinId) -> void`, with the pin the link started from.
+	 */
+	void setOnLinkDropped(std::function<void(core::UUID iPinId)> iCb);
+
+	/**
+	 * @brief
+	 *  Let Alt + click on a pin break every link of the pin, and set the callback then fired.
+	 *
+	 * The links are already gone when the callback runs. Without it, Alt + click on a pin starts a link.
+	 * @param[in] iCb Callback `(iPinId) -> void`.
+	 */
+	void setOnPinLinksBroken(std::function<void(core::UUID iPinId)> iCb);
+
+	/**
+	 * @brief
+	 *  Set the function drawing a node in place of the default frame and title, called for the nodes on screen.
+	 *
+	 * The canvas still draws the pins, the inline fields and the footer over it.
+	 * @param[in] iRenderer Function `(iState) -> bool`: true when it drew the node, false to let the canvas draw the
+	 *  default frame. It draws into the window draw list.
+	 */
+	void setNodeRenderer(std::function<bool(const NodeDrawState& iState)> iRenderer);
+
+	/**
+	 * @brief
+	 *  Set the function drawing the inline field of the pins that have one (`NodePin::fieldWidth`), for the nodes on
+	 *  screen; it may submit ImGui widgets, and the canvas ignores the clicks and the wheel over them.
+	 * @param[in] iRenderer Function `(iNodeId, iPinId, iLeft, iWidth, iZoom) -> void`: the left end of the field at the
+	 *  height of the pin row, in screen pixels, its width in pixels and the zoom of the view.
+	 */
+	void setPinFieldRenderer(
+			std::function<void(core::UUID iNodeId, core::UUID iPinId, math::vec2f iLeft, float iWidth, float iZoom)>
+					iRenderer);
+
+	/**
+	 * @brief
+	 *  Set the function drawing over each link once it is drawn (a value it carries, a marker).
+	 * @param[in] iRenderer Function `(iLinkId, iFrom, iTo, iWaypoints, iZoom) -> void`: the output and input pins and
+	 *  the waypoints in screen pixels, and the zoom of the view.
+	 */
+	void setLinkOverlayRenderer(std::function<void(core::UUID iLinkId, math::vec2f iFrom, math::vec2f iTo,
+												   std::span<const math::vec2f> iWaypoints, float iZoom)>
+										iRenderer);
+
+	/**
+	 * @brief
+	 *  Set the function showing the tooltip of a node while the mouse rests on it, away from its pins and widgets.
+	 *
+	 * Used for the nodes without a `Node::tooltip`.
+	 * @param[in] iRenderer Function `(iNodeId, iOverHeader) -> void`: whether the mouse is over the title bar. It opens
+	 *  its own tooltip.
+	 */
+	void setNodeTooltipRenderer(std::function<void(core::UUID iNodeId, bool iOverHeader)> iRenderer);
+
+	/**
+	 * @brief
+	 *  Set the function adding entries to the link menu (right click on a link), after **Add Waypoint** and the
+	 *  colours, before **Delete Link**.
+	 * @param[in] iRenderer Function `(iLinkId, iPoint) -> void`, with the canvas point the menu was opened at; it
+	 *  draws menu items inside the open popup.
+	 */
+	void setLinkMenuExtension(std::function<void(core::UUID iLinkId, math::vec2f iPoint)> iRenderer);
+
+	/**
+	 * @brief
+	 *  Replace the drawing settings.
+	 * @param[in] iStyle The settings.
+	 */
+	void setStyle(const NodeCanvasStyle& iStyle);
+
 	// --- Rendering -----------------------------------------------------------
 	/**
 	 * @brief
@@ -425,12 +618,55 @@ public:
 	 */
 	void requestFitToContent();
 
+	/**
+	 * @brief
+	 *  Request that the next `onRender()` call centre the view on a node.
+	 * @param[in] iNodeId The node; an unknown one leaves the view as it is.
+	 */
+	void requestFocus(core::UUID iNodeId);
+
+	/**
+	 * @brief
+	 *  Canvas position at the centre of the view, as of the last `onRender()` call.
+	 * @return The position, in the coordinates of `Node::position`.
+	 */
+	[[nodiscard]] auto getViewCenter() const -> math::vec2f;
+
+	/**
+	 * @brief
+	 *  Zoom factor of the view.
+	 * @return 1 at the base size.
+	 */
+	[[nodiscard]] auto getZoom() const -> float;
+
+	/**
+	 * @brief
+	 *  Pin under the mouse, as of the last `onRender()` call (also inside its callbacks).
+	 * @return The pin's UUID, or empty when the mouse is away from every connector.
+	 */
+	[[nodiscard]] auto getHoveredPin() const -> std::optional<core::UUID>;
+
+	/**
+	 * @brief
+	 *  Whether a gesture (pan, move, link drag, selection rectangle, resize) is in progress.
+	 * @return True between the press and the release of the gesture.
+	 */
+	[[nodiscard]] auto isInteracting() const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether the last `onRender()` call used the Delete key on a link or a waypoint.
+	 * @return True when the key removed one; the client then leaves the selected nodes alone.
+	 */
+	[[nodiscard]] auto usedDeleteKey() const -> bool;
+
 private:
 	struct Impl;
 	uniq<Impl> mp_impl;
 
 	std::vector<Node> m_nodes;
 	std::vector<Link> m_links;
+	std::vector<NodeGroup> m_groups;
 };
 
 }// namespace owl::gui::widgets

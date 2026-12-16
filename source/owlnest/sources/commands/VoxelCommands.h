@@ -19,6 +19,8 @@
 
 namespace owl::nest::commands {
 
+class CommandRegistry;
+
 /**
  * @brief
  *  One block change inside a `VoxelWorld`: the block id before and after at a world coordinate.
@@ -106,5 +108,12 @@ private:
 	/// Human-readable description.
 	std::string m_description;
 };
+
+/**
+ * @brief
+ *  Register the `voxel.*` commands: `voxel.set_blocks` writes blocks of a `VoxelWorld`, one undo entry.
+ * @param[in,out] ioRegistry The registry that receives them.
+ */
+void addVoxelCommands(CommandRegistry& ioRegistry);
 
 }// namespace owl::nest::commands

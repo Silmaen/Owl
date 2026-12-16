@@ -84,6 +84,14 @@ public:
 
 	[[nodiscard]] auto description() const -> std::string override { return m_description; }
 
+	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
+		const auto* other = dynamic_cast<const ModifyTilesetCommand*>(&iOther);
+		if (other == nullptr || other->m_description != m_description)
+			return false;
+		m_afterYaml = other->m_afterYaml;
+		return true;
+	}
+
 private:
 	std::string m_beforeYaml;
 	std::string m_afterYaml;
@@ -211,6 +219,19 @@ auto diffAtlases(const scene::TilesetAtlas& iBefore, const scene::TilesetAtlas& 
 	return result;
 }
 
+// Name of a filter mode, as the `tileset.set_filter` command spells it.
+auto filterName(const renderer::gpu::FilterMode iMode) -> std::string {
+	switch (iMode) {
+		case renderer::gpu::FilterMode::Nearest:
+			return "Nearest";
+		case renderer::gpu::FilterMode::PixelArt:
+			return "PixelArt";
+		case renderer::gpu::FilterMode::Linear:
+			break;
+	}
+	return "Linear";
+}
+
 template<typename Fn>
 void pushTilesetEdit(scene::Tileset& ioTileset, TilesetUndoManager& ioUndo, const std::string& iDescription,
 					 Fn&& iMutator) {
@@ -221,6 +242,13 @@ void pushTilesetEdit(scene::Tileset& ioTileset, TilesetUndoManager& ioUndo, cons
 		auto cmd = mkUniq<ModifyTilesetCommand>(before, after, iDescription);
 		ioUndo.push(std::move(cmd));
 	}
+}
+
+// Tile indices as `tileset.clear_tiles` and `tileset.move_tiles` read them.
+auto tileList(const std::vector<uint32_t>& iTiles) -> std::string {
+	std::string text;
+	for (const auto tile: iTiles) text += std::format("{}{}", text.empty() ? "" : " ", tile);
+	return text;
 }
 
 // A slope name as a property label: every word capitalised ("Edge Back-Right").
@@ -570,6 +598,32 @@ void TilesetDocument::resizeGrid(const uint32_t iColumns, const uint32_t iRows) 
 	pushTilesetEdit(m_tileset, m_undoManager, description, mutate);
 }
 
+auto TilesetDocument::edit(const std::string& iDescription, const std::function<void(scene::Tileset&)>& iMutate)
+		-> bool {
+	const auto before = snapshotTileset(m_tileset);
+	const auto texture = m_tileset.texture;
+	const std::pair tileSize{m_tileset.tileWidth, m_tileset.tileHeight};
+	iMutate(m_tileset);
+	const auto after = snapshotTileset(m_tileset);
+	if (before == after)
+		return false;
+	// A new atlas image or tile size makes the composed atlas stale: it is read again from the texture.
+	if (m_tileset.texture != texture || std::pair{m_tileset.tileWidth, m_tileset.tileHeight} != tileSize)
+		m_atlas.reset();
+	m_undoManager.push(mkUniq<ModifyTilesetCommand>(before, after, iDescription));
+	uploadAtlas();
+	return true;
+}
+
+auto TilesetDocument::runCommand(const std::string_view iName, commands::CommandArgs iArgs) -> bool {
+	if (mp_editorLayer == nullptr) {
+		OWL_WARN("TilesetDocument: '{}' ignored, no editor to run it.", iName)
+		return false;
+	}
+	iArgs.set("path", m_path.generic_string());
+	return mp_editorLayer->execute(iName, iArgs, commands::CommandSource::Gesture).has_value();
+}
+
 void TilesetDocument::selectTile(const uint32_t iIndex, const bool iToggle, const bool iRange) {
 	if (iRange && m_inspectedTile >= 0) {
 		const auto inspected = static_cast<uint32_t>(m_inspectedTile);
@@ -638,19 +692,19 @@ void TilesetDocument::renderHierarchyPanel() {
 	}
 	// Unsaved composed pixels belong to the current atlas image: its texture and tile size wait for the save.
 	const bool composing = m_atlas && m_atlasHash != m_savedAtlasHash;
-	const auto textureBefore = snapshotTileset(m_tileset);
 	const float thumbnail = ImGui::GetFrameHeight() * 1.6f;
-	const auto textureRow = [&](const char* iLabel, const char* iId, shared<renderer::gpu::Texture2D>& ioMap,
-								const char* iTooltip) -> bool {
+	const auto textureRow = [&](const char* iLabel, const char* iId, const char* iMap,
+								const shared<renderer::gpu::Texture2D>& iCurrent, const char* iTooltip) -> void {
 		gui::widgets::propertyLabel(iLabel, iTooltip);
+		auto map = iCurrent;
 		ImGui::BeginDisabled(composing);
-		const bool changed = gui::widgets::textureField(iId, ioMap, ImVec2{thumbnail, thumbnail});
+		const bool changed = gui::widgets::textureField(iId, map, ImVec2{thumbnail, thumbnail});
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginGroup();
-		if (ioMap) {
-			ImGui::TextUnformatted(ioMap->getName().c_str());
-			ImGui::TextDisabled("%u x %u px", ioMap->getSize().x(), ioMap->getSize().y());
+		if (map) {
+			ImGui::TextUnformatted(map->getName().c_str());
+			ImGui::TextDisabled("%u x %u px", map->getSize().x(), map->getSize().y());
 		} else {
 			ImGui::TextDisabled("None");
 			ImGui::TextDisabled("Drop an image");
@@ -660,30 +714,21 @@ void TilesetDocument::renderHierarchyPanel() {
 			gui::widgets::itemTooltip(iLabel, nullptr,
 									  "Save the tileset first: its composed atlas is not written yet.");
 		std::ignore = gui::widgets::propertyReset(false);
-		return changed;
+		if (changed)
+			std::ignore = runCommand("tileset.set_texture",
+									 {{"map", std::string{iMap}}, {"texture", map ? map->getSerializeString() : ""}});
 	};
-	if (textureRow("Texture", "##texture", m_tileset.texture,
-				   "Colours of the tiles, alpha included. Drop a texture from the Content Browser.")) {
-		m_atlas.reset();
-		m_tileset.applyFilterMode();
-	}
-	if (textureRow("Normal Map", "##normal", m_tileset.normalTexture,
-				   "Tangent-space normals on the grid of the atlas (OpenGL, green up): the relief of the tiles in a "
-				   "voxel world. Drop a texture from the Content Browser."))
-		m_tileset.applyFilterMode();
-	if (textureRow("Roughness Map", "##roughness", m_tileset.roughnessTexture,
-				   "Roughness on the grid of the atlas: 50 % grey keeps the roughness of a voxel block, darker is "
-				   "smoother. Drop a texture from the Content Browser."))
-		m_tileset.applyFilterMode();
-	if (textureRow(
-				"Opacity Map", "##opacity", m_tileset.opacityTexture,
-				"Opacity on the grid of the atlas: its red channel multiplies the alpha of the texture, black is cut "
-				"out. Drop a texture from the Content Browser."))
-		m_tileset.applyFilterMode();
-	if (const auto textureAfter = snapshotTileset(m_tileset); textureAfter != textureBefore) {
-		auto cmd = mkUniq<ModifyTilesetCommand>(textureBefore, textureAfter, "Set texture");
-		m_undoManager.push(std::move(cmd));
-	}
+	textureRow("Texture", "##texture", "texture", m_tileset.texture,
+			   "Colours of the tiles, alpha included. Drop a texture from the Content Browser.");
+	textureRow("Normal Map", "##normal", "normal", m_tileset.normalTexture,
+			   "Tangent-space normals on the grid of the atlas (OpenGL, green up): the relief of the tiles in a "
+			   "voxel world. Drop a texture from the Content Browser.");
+	textureRow("Roughness Map", "##roughness", "roughness", m_tileset.roughnessTexture,
+			   "Roughness on the grid of the atlas: 50 % grey keeps the roughness of a voxel block, darker is "
+			   "smoother. Drop a texture from the Content Browser.");
+	textureRow("Opacity Map", "##opacity", "opacity", m_tileset.opacityTexture,
+			   "Opacity on the grid of the atlas: its red channel multiplies the alpha of the texture, black is cut "
+			   "out. Drop a texture from the Content Browser.");
 	// A count with the buttons that add or remove a column or a row.
 	const auto countRow = [](const char* iLabel, const uint32_t iCount, const char* iWhat, auto&& iAdd,
 							 auto&& iRemove) -> void {
@@ -701,26 +746,24 @@ void TilesetDocument::renderHierarchyPanel() {
 			iRemove();
 		std::ignore = gui::widgets::propertyReset(false);
 	};
+	const auto resize = [this](const uint32_t iColumns, const uint32_t iRows) -> void {
+		std::ignore = runCommand("tileset.resize_grid",
+								 {{"columns", static_cast<int64_t>(iColumns)}, {"rows", static_cast<int64_t>(iRows)}});
+	};
 	countRow(
 			"Columns", m_tileset.columns, "column",
-			[this]() -> void { resizeGrid(m_tileset.columns + 1, m_tileset.rows); },
-			[this]() -> void { resizeGrid(m_tileset.columns - 1, m_tileset.rows); });
+			[this, &resize]() -> void { resize(m_tileset.columns + 1, m_tileset.rows); },
+			[this, &resize]() -> void { resize(m_tileset.columns - 1, m_tileset.rows); });
 	countRow(
-			"Rows", m_tileset.rows, "row", [this]() -> void { resizeGrid(m_tileset.columns, m_tileset.rows + 1); },
-			[this]() -> void { resizeGrid(m_tileset.columns, m_tileset.rows - 1); });
+			"Rows", m_tileset.rows, "row", [this, &resize]() -> void { resize(m_tileset.columns, m_tileset.rows + 1); },
+			[this, &resize]() -> void { resize(m_tileset.columns, m_tileset.rows - 1); });
 	ImGui::BeginDisabled(composing);
 	auto tileWidth = static_cast<int>(m_tileset.tileWidth);
 	auto tileHeight = static_cast<int>(m_tileset.tileHeight);
-	if (gui::widgets::propertyInt("Tile Width", tileWidth, tileWidth, 1, 1024, "%d px")) {
-		m_tileset.tileWidth = static_cast<uint32_t>(tileWidth);
-		m_atlas.reset();
-		m_tileset.applyFilterMode();
-	}
-	if (gui::widgets::propertyInt("Tile Height", tileHeight, tileHeight, 1, 1024, "%d px")) {
-		m_tileset.tileHeight = static_cast<uint32_t>(tileHeight);
-		m_atlas.reset();
-		m_tileset.applyFilterMode();
-	}
+	if (gui::widgets::propertyInt("Tile Width", tileWidth, tileWidth, 1, 1024, "%d px"))
+		std::ignore = runCommand("tileset.set_tile_size", {{"width", static_cast<int64_t>(tileWidth)}});
+	if (gui::widgets::propertyInt("Tile Height", tileHeight, tileHeight, 1, 1024, "%d px"))
+		std::ignore = runCommand("tileset.set_tile_size", {{"height", static_cast<int64_t>(tileHeight)}});
 	ImGui::EndDisabled();
 
 	using renderer::gpu::FilterMode;
@@ -734,20 +777,12 @@ void TilesetDocument::renderHierarchyPanel() {
 	if (gui::widgets::beginCombo("##filter", currentFilter != filters.end() ? currentFilter->second : "Linear")) {
 		for (const auto& [mode, label]: filters) {
 			if (ImGui::Selectable(label, current == mode) && current != mode)
-				pushTilesetEdit(m_tileset, m_undoManager, std::format("Set filter to {}", label),
-								[this, mode]() -> void {
-									m_tileset.filterMode = mode;
-									m_tileset.applyFilterMode();
-									uploadAtlas();
-								});
+				std::ignore = runCommand("tileset.set_filter", {{"filter", filterName(mode)}});
 		}
 		ImGui::EndCombo();
 	}
 	if (gui::widgets::propertyReset(current != FilterMode::Linear))
-		pushTilesetEdit(m_tileset, m_undoManager, "Set filter to Linear", [this]() -> void {
-			m_tileset.filterMode = FilterMode::Linear;
-			m_tileset.applyFilterMode();
-		});
+		std::ignore = runCommand("tileset.set_filter", {{"filter", "Linear"}});
 
 	using Kind = scene::Tileset::Kind;
 	const bool isometric = m_tileset.kind == Kind::Isometric;
@@ -757,14 +792,12 @@ void TilesetDocument::renderHierarchyPanel() {
 		for (const auto& [kind, label]:
 			 {std::pair{Kind::Orthogonal, "Orthogonal"}, std::pair{Kind::Isometric, "Isometric"}}) {
 			if (ImGui::Selectable(label, m_tileset.kind == kind) && m_tileset.kind != kind)
-				pushTilesetEdit(m_tileset, m_undoManager, std::format("Set kind to {}", label),
-								[this, kind]() -> void { m_tileset.kind = kind; });
+				std::ignore = runCommand("tileset.set_kind", {{"kind", std::string{label}}});
 		}
 		ImGui::EndCombo();
 	}
 	if (gui::widgets::propertyReset(isometric))
-		pushTilesetEdit(m_tileset, m_undoManager, "Set kind to Orthogonal",
-						[this]() -> void { m_tileset.kind = Kind::Orthogonal; });
+		std::ignore = runCommand("tileset.set_kind", {{"kind", "Orthogonal"}});
 	gui::widgets::endProperties();
 	gui::widgets::endSection();
 	if (m_tileset.kind == Kind::Isometric)
@@ -794,8 +827,8 @@ void TilesetDocument::renderSlopeSet(const size_t iIndex, std::optional<size_t>&
 			int id = set.id;
 			if (gui::widgets::propertyInt("Id", id, 0, 0, scene::component::g_MaxTileIndex, "%d",
 										  "Terrain or overlay id stored in the cells."))
-				pushTilesetEdit(m_tileset, m_undoManager, "Set slope table id",
-								[this, iIndex, id]() -> void { m_tileset.slopeSets[iIndex].id = id; });
+				std::ignore = runCommand("tileset.set_slope_set_id",
+										 {{"index", static_cast<int64_t>(iIndex)}, {"id", static_cast<int64_t>(id)}});
 			gui::widgets::endProperties();
 		}
 		if (gui::widgets::subHeader("Slope Tiles", true) && gui::widgets::beginProperties("##slopeTiles")) {
@@ -804,9 +837,9 @@ void TilesetDocument::renderSlopeSet(const size_t iIndex, std::optional<size_t>&
 				int tile = set.tiles[slope];
 				if (gui::widgets::propertyInt(name.c_str(), tile, -1, -1, lastTile, "%d",
 											  "Tile index on this slope (-1: the flat tile)."))
-					pushTilesetEdit(m_tileset, m_undoManager, "Set slope tile", [this, iIndex, slope, tile]() -> void {
-						m_tileset.slopeSets[iIndex].tiles[slope] = tile;
-					});
+					std::ignore = runCommand("tileset.set_slope_tile", {{"index", static_cast<int64_t>(iIndex)},
+																		{"slope", static_cast<int64_t>(slope)},
+																		{"tile", static_cast<int64_t>(tile)}});
 			}
 			gui::widgets::endProperties();
 		}
@@ -816,10 +849,10 @@ void TilesetDocument::renderSlopeSet(const size_t iIndex, std::optional<size_t>&
 				int tile = set.foundations[slope];
 				if (gui::widgets::propertyInt(name.c_str(), tile, -1, -1, lastTile, "%d",
 											  "Foundation tile on this slope (-1: none)."))
-					pushTilesetEdit(m_tileset, m_undoManager, "Set foundation tile",
-									[this, iIndex, slope, tile]() -> void {
-										m_tileset.slopeSets[iIndex].foundations[slope] = tile;
-									});
+					std::ignore = runCommand("tileset.set_slope_tile", {{"index", static_cast<int64_t>(iIndex)},
+																		{"slope", static_cast<int64_t>(slope)},
+																		{"tile", static_cast<int64_t>(tile)},
+																		{"foundation", true}});
 			}
 			gui::widgets::endProperties();
 		}
@@ -839,19 +872,12 @@ void TilesetDocument::renderSlopeSection() {
 											 .description = "Tile drawn for a terrain or overlay id on each slope; a "
 															"foundation replaces the terrain tile of a cell whose "
 															"flag bit 0 is set."})) {
-		pushTilesetEdit(m_tileset, m_undoManager, "Add slope table", [this]() -> void {
-			scene::SlopeSet set;
-			set.id = std::max(0, m_inspectedTile);
-			set.tiles[scene::terrain::flatSlope] = set.id;
-			m_tileset.slopeSets.push_back(set);
-		});
+		std::ignore = runCommand("tileset.add_slope_set", {{"id", static_cast<int64_t>(std::max(0, m_inspectedTile))}});
 	}
 	std::optional<size_t> eraseIndex;
 	for (size_t i = 0; i < m_tileset.slopeSets.size(); ++i) { renderSlopeSet(i, eraseIndex); }
 	if (eraseIndex)
-		pushTilesetEdit(m_tileset, m_undoManager, "Delete slope table", [this, eraseIndex]() -> void {
-			m_tileset.slopeSets.erase(m_tileset.slopeSets.begin() + static_cast<ptrdiff_t>(*eraseIndex));
-		});
+		std::ignore = runCommand("tileset.remove_slope_set", {{"index", static_cast<int64_t>(*eraseIndex)}});
 	gui::widgets::endSection();
 }
 
@@ -866,7 +892,8 @@ void TilesetDocument::renderPropertiesPanel() {
 											   "The selected tile is past the end of the tileset.");
 		return;
 	}
-	auto& meta = m_tileset.tiles[static_cast<size_t>(m_inspectedTile)];
+	auto meta = m_tileset.tiles[static_cast<size_t>(m_inspectedTile)];
+	commands::CommandArgs changes{{"tile", static_cast<int64_t>(m_inspectedTile)}};
 	// Header: the tile itself and its number.
 	{
 		const auto uvs = m_tileset.getTileUv(static_cast<uint32_t>(m_inspectedTile));
@@ -884,10 +911,12 @@ void TilesetDocument::renderPropertiesPanel() {
 	}
 	if (gui::widgets::sectionHeader("Tile", "properties", false).open) {
 		if (gui::widgets::beginProperties("##tileMeta")) {
-			std::ignore = gui::widgets::propertyText("Name", meta.name, "grass",
-													 "Optional name shown in the Tile Palette tooltip.");
-			std::ignore = gui::widgets::propertyBool("Collidable", meta.collidable, false,
-													 "Solid tiles produce a static collider in the physics world.");
+			if (gui::widgets::propertyText("Name", meta.name, "grass",
+										   "Optional name shown in the Tile Palette tooltip."))
+				changes.set("name", meta.name);
+			if (gui::widgets::propertyBool("Collidable", meta.collidable, false,
+										   "Solid tiles produce a static collider in the physics world."))
+				changes.set("collidable", meta.collidable);
 			gui::widgets::endProperties();
 		}
 		gui::widgets::endSection();
@@ -902,15 +931,19 @@ void TilesetDocument::renderPropertiesPanel() {
 						"Wall Height", meta.wallHeight, 1.f, 0.05f, "%.2f",
 						"Height of the wall in cells for the raycast renderer: 1 is floor to ceiling, more pokes into "
 						"the sky (towers), less keeps a low wall on the floor. Ignored by the 2D renderer."))
-				meta.wallHeight = std::clamp(meta.wallHeight, 0.f, 8.f);
-			std::ignore = gui::widgets::propertyBool(
-					"Transparent", meta.transparent, false,
-					"The raycast keeps stepping through this tile (up to 8 layers per ray) and draws the hits back to "
-					"front: author the texture with a PNG alpha channel; chroma keying is not supported.");
+				changes.set("wall_height", static_cast<double>(meta.wallHeight));
+			if (gui::widgets::propertyBool(
+						"Transparent", meta.transparent, false,
+						"The raycast keeps stepping through this tile (up to 8 layers per ray) and draws the hits back "
+						"to "
+						"front: author the texture with a PNG alpha channel; chroma keying is not supported."))
+				changes.set("transparent", meta.transparent);
 			gui::widgets::endProperties();
 		}
 		gui::widgets::endSection();
 	}
+	if (changes.has("name") || changes.has("collidable") || changes.has("wall_height") || changes.has("transparent"))
+		std::ignore = runCommand("tileset.set_tile_meta", std::move(changes));
 }
 
 void TilesetDocument::renderConnectionsSection() {
@@ -923,11 +956,9 @@ void TilesetDocument::renderConnectionsSection() {
 				"Road", road, false,
 				"Vehicles and walkers travel on a cell holding this tile (as overlay) and leave it by "
 				"the joined sides."))
-		pushTilesetEdit(m_tileset, m_undoManager, road ? "Make tile a road" : "Make tile no road",
-						[this, index, road]() -> void {
-							m_tileset.tiles[index].connections =
-									road ? std::optional<uint8_t>{0} : std::optional<uint8_t>{};
-						});
+		std::ignore =
+				runCommand("tileset.set_tile_connections", {{"tile", static_cast<int64_t>(index)},
+															{"connections", static_cast<int64_t>(road ? 0 : -1)}});
 	if (!road) {
 		gui::widgets::endProperties();
 		return;
@@ -963,21 +994,21 @@ void TilesetDocument::renderConnectionsSection() {
 	}
 	ImGui::EndGroup();
 	if (gui::widgets::propertyReset(mask != 0))
-		pushTilesetEdit(m_tileset, m_undoManager, "Change tile connections",
-						[this, index]() -> void { m_tileset.tiles[index].connections = 0; });
+		std::ignore = runCommand("tileset.set_tile_connections",
+								 {{"tile", static_cast<int64_t>(index)}, {"connections", int64_t{0}}});
 	gui::widgets::endProperties();
 	if (toggled.has_value()) {
 		const uint8_t bit = scene::nav::directionBit(*toggled);
-		pushTilesetEdit(m_tileset, m_undoManager, "Change tile connections", [this, index, bit]() -> void {
-			auto& value = m_tileset.tiles[index].connections;
-			value = static_cast<uint8_t>(value.value_or(0) ^ bit);
-		});
+		std::ignore = runCommand("tileset.set_tile_connections",
+								 {{"tile", static_cast<int64_t>(index)},
+								  {"connections", static_cast<int64_t>(connections.value_or(0) ^ bit)}});
 	}
 }
 
 void TilesetDocument::dropAsset(const std::filesystem::path& iResolved, const std::optional<uint32_t> iSlot) {
 	if (std::error_code error; iSlot && (isImageFile(iResolved) || std::filesystem::is_directory(iResolved, error)))
-		std::ignore = insertTileImages(*iSlot, {iResolved});
+		std::ignore = runCommand("tileset.insert_tile_images",
+								 {{"from", static_cast<int64_t>(*iSlot)}, {"images", iResolved.generic_string()}});
 	else if (mp_editorLayer != nullptr && exists(iResolved))
 		mp_editorLayer->requestDeferredOpen(iResolved);
 }
@@ -1045,7 +1076,9 @@ void TilesetDocument::renderCanvas() {
 	}
 	if (m_dragFrom && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
 		if (const auto target = cellAt(io.MousePos); target && *target != *m_dragFrom)
-			std::ignore = moveTiles(m_selectedTiles, static_cast<int32_t>(*target) - static_cast<int32_t>(*m_dragFrom));
+			std::ignore = runCommand("tileset.move_tiles",
+									 {{"tiles", tileList(m_selectedTiles)},
+									  {"offset", static_cast<int64_t>(*target) - static_cast<int64_t>(*m_dragFrom)}});
 		else if (target)
 			selectTile(*target);
 		m_dragFrom.reset();
@@ -1056,7 +1089,7 @@ void TilesetDocument::renderCanvas() {
 		ImGui::OpenPopup("##atlasMenu");
 	}
 	if (focused && !m_selectedTiles.empty() && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
-		std::ignore = clearTiles(m_selectedTiles);
+		std::ignore = runCommand("tileset.clear_tiles", {{"tiles", tileList(m_selectedTiles)}});
 	if (focused && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
 		m_inspectedTile = 0;
 		selectTile(m_tileset.tileCount() - 1, false, true);
@@ -1083,15 +1116,17 @@ void TilesetDocument::renderCanvasMenu() {
 	const auto first = m_selectedTiles.empty() ? 0u : m_selectedTiles.front();
 	if (ImGui::MenuItem("Insert Image...")) {
 		if (const auto file = platform::FileDialog::openFile("Image (*.png *.jpg)|png,jpg\n"); !file.empty())
-			std::ignore = insertTileImages(first, {file});
+			std::ignore = runCommand("tileset.insert_tile_images",
+									 {{"from", static_cast<int64_t>(first)}, {"images", file.generic_string()}});
 	}
 	if (ImGui::MenuItem("Insert Folder...")) {
 		if (const auto folder = platform::FileDialog::pickFolder(); !folder.empty())
-			std::ignore = insertTileImages(first, {folder});
+			std::ignore = runCommand("tileset.insert_tile_images",
+									 {{"from", static_cast<int64_t>(first)}, {"images", folder.generic_string()}});
 	}
 	ImGui::Separator();
 	if (ImGui::MenuItem("Clear Image", "Del", false, !m_selectedTiles.empty()))
-		std::ignore = clearTiles(m_selectedTiles);
+		std::ignore = runCommand("tileset.clear_tiles", {{"tiles", tileList(m_selectedTiles)}});
 	if (ImGui::MenuItem("Select All", "Ctrl+A")) {
 		m_inspectedTile = 0;
 		selectTile(m_tileset.tileCount() - 1, false, true);

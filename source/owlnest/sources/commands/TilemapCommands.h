@@ -14,6 +14,7 @@
 #include <scene/TilemapAsset.h>
 #include <scene/component/Tilemap.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -278,6 +279,13 @@ public:
 
 	/**
 	 * @brief
+	 *  The cells the stroke changed, once each, as layer, column and row.
+	 * @return The cells, in the order of their first change.
+	 */
+	[[nodiscard]] auto getTouchedCells() const -> const std::vector<std::array<uint32_t, 3>>& { return m_touched; }
+
+	/**
+	 * @brief
 	 *  End the stroke.
 	 * @param[in] iAsset The tilemap asset after the edits.
 	 * @param[in] iDescription Description of the command.
@@ -297,8 +305,19 @@ private:
 	 */
 	void record(const scene::TilemapAsset& iAsset, uint32_t iLayer, uint32_t iX, uint32_t iY);
 
+	/**
+	 * @brief
+	 *  Note a cell the stroke changed.
+	 * @param[in] iLayer Layer index.
+	 * @param[in] iX Cell x.
+	 * @param[in] iY Cell y.
+	 */
+	void touch(uint32_t iLayer, uint32_t iX, uint32_t iY);
+
 	/// Chunks recorded before their first change.
 	std::vector<TilemapChunkRecord> m_before;
+	/// Cells changed by the stroke: layer, column, row.
+	std::vector<std::array<uint32_t, 3>> m_touched;
 };
 
 }// namespace owl::nest::commands

@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "HistoryDocument.h"
 #include "NodeGraphDocument.h"
 #include "UndoManager.h"
 
@@ -74,7 +75,7 @@ enum struct PcgViewMode : uint8_t {
  * panel holds the preview settings and the node library (click to add); the Graph panel edits the parameters of the
  * selected node and previews its output (a field in grey, the points in white).
  */
-class PcgGraphDocument final : public NodeGraphDocument {
+class PcgGraphDocument final : public HistoryDocument<scene::pcg::Graph, NodeGraphDocument> {
 public:
 	PcgGraphDocument(const PcgGraphDocument&) = delete;
 
@@ -154,14 +155,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Save the graph to a path.
-	 * @param[in] iPath Destination file.
-	 * @return True on success.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Load a graph file.
 	 * @param[in] iPath The file.
 	 * @return True on success.
@@ -182,32 +175,6 @@ public:
 	 * @return True when applied.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the undo stack is not empty.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when the redo stack is not empty.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	/**
 	 * @brief
@@ -307,6 +274,34 @@ public:
 	 */
 	auto getPreview() -> const std::optional<scene::pcg::Result>&;
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> scene::pcg::Graph& override { return m_graph; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/// A pin of the canvas: its node, name, side and type.
 	struct PinRef {
@@ -378,8 +373,6 @@ private:
 
 	/// The edited graph.
 	scene::pcg::Graph m_graph;
-	/// Undo stack of the graph edits.
-	PcgGraphUndoManager m_undo;
 	/// Text of the graph at the last save or load.
 	std::string m_savedText;
 	/// Canvas pins by id.

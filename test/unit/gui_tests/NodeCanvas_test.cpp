@@ -258,3 +258,69 @@ TEST(NodeCanvas, FooterHeightGrowsTheNode) {
 	EXPECT_FLOAT_EQ(withFooter.x(), plain.x());
 	EXPECT_FLOAT_EQ(withFooter.y(), plain.y() + 96.0f);
 }
+
+TEST(NodeCanvas, SizeAndHeaderOverridesTheMeasure) {
+	auto node = makeNode("A", {0.0f, 0.0f}, {"in"}, {"out"});
+	const auto measured = NodeCanvas::measureNode(node);
+	node.headerHeight = measured.y();
+	EXPECT_GT(NodeCanvas::measureNode(node).y(), measured.y());
+	node.size = {321.0f, 123.0f};
+	const auto forced = NodeCanvas::measureNode(node);
+	EXPECT_FLOAT_EQ(forced.x(), 321.0f);
+	EXPECT_FLOAT_EQ(forced.y(), 123.0f);
+}
+
+TEST(NodeCanvas, GroupsAreAddedFoundAndCleared) {
+	NodeCanvas canvas;
+	const auto id = canvas.addGroup({.id = core::UUID{0}, .title = "Logic", .position = {10.0f, 20.0f}});
+	EXPECT_NE(static_cast<uint64_t>(id), 0u);
+	const auto kept = canvas.addGroup({.id = core::UUID{77}, .title = "Kept"});
+	EXPECT_EQ(static_cast<uint64_t>(kept), 77u);
+	ASSERT_EQ(canvas.groups().size(), 2u);
+	const auto* group = canvas.findGroup(id);
+	ASSERT_NE(group, nullptr);
+	EXPECT_EQ(group->title, "Logic");
+	EXPECT_FLOAT_EQ(group->size.x(), 200.0f);
+	canvas.removeGroup(id);
+	EXPECT_EQ(canvas.findGroup(id), nullptr);
+	canvas.clear();
+	EXPECT_TRUE(canvas.groups().empty());
+}
+
+TEST(NodeCanvas, GroupHoldsTheNodesWhoseCornerIsInside) {
+	const NodeGroup group{.id = core::UUID{1}, .title = {}, .position = {0.0f, 0.0f}, .size = {100.0f, 50.0f}};
+	EXPECT_TRUE(group.holds(makeNode("in", {10.0f, 10.0f})));
+	EXPECT_TRUE(group.holds(makeNode("edge", {100.0f, 50.0f})));
+	EXPECT_FALSE(group.holds(makeNode("out", {101.0f, 10.0f})));
+	EXPECT_FALSE(group.holds(makeNode("above", {10.0f, -1.0f})));
+}
+
+TEST(NodeCanvas, AddLinkKeepsItsIdentifierAndColour) {
+	NodeCanvas canvas;
+	const auto id = canvas.addLink({.id = core::UUID{42},
+									.fromPin = core::UUID{1},
+									.toPin = core::UUID{2},
+									.waypoints = {{5.0f, 6.0f}},
+									.color = "Red"});
+	EXPECT_EQ(static_cast<uint64_t>(id), 42u);
+	const auto* link = canvas.findLink(id);
+	ASSERT_NE(link, nullptr);
+	EXPECT_EQ(link->color, "Red");
+	ASSERT_EQ(link->waypoints.size(), 1u);
+	const auto fresh = canvas.addLink(
+			Link{.id = core::UUID{0}, .fromPin = core::UUID{1}, .toPin = core::UUID{3}, .waypoints = {}});
+	EXPECT_NE(static_cast<uint64_t>(fresh), 0u);
+}
+
+TEST(NodeCanvas, IdleStateBeforeAnyRender) {
+	NodeCanvas canvas;
+	EXPECT_FLOAT_EQ(canvas.getZoom(), 1.0f);
+	EXPECT_FALSE(canvas.isInteracting());
+	EXPECT_FALSE(canvas.usedDeleteKey());
+	EXPECT_FALSE(canvas.getHoveredPin().has_value());
+	canvas.requestFocus(core::UUID{5});
+	canvas.setStyle({.pinLabelZoom = 0.4f, .linkThickness = 2.0f, .execLinkThickness = 3.0f});
+	const auto center = canvas.getViewCenter();
+	EXPECT_FLOAT_EQ(center.x(), -40.0f);
+	EXPECT_FLOAT_EQ(center.y(), -40.0f);
+}

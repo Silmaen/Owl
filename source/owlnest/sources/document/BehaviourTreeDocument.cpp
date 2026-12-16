@@ -8,6 +8,8 @@
 
 #include "BehaviourTreeDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "EditorLayer.h"
 #include "SceneDocument.h"
 #include "core/Log.h"
@@ -66,36 +68,6 @@ constexpr uint32_t g_fitFrames = 3;
 constexpr float g_footerHeight = 20.f;
 // Drag-and-drop payload of a node type dragged from the library onto the canvas.
 constexpr auto g_TreeNodePayload = "OWL_BT_NODE";
-
-class TreeCommand final : public UndoCommand<scene::ai::BehaviourTree> {
-public:
-	TreeCommand(scene::ai::BehaviourTree iBefore, scene::ai::BehaviourTree iAfter, std::string iDescription,
-				const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(scene::ai::BehaviourTree& ioTarget) override { ioTarget = m_before; }
-
-	void redo(scene::ai::BehaviourTree& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return typeid(TreeCommand).hash_code(); }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto* other = dynamic_cast<const TreeCommand*>(&iOther);
-		if (!m_merge || other == nullptr || !other->m_merge || other->m_description != m_description)
-			return false;
-		m_after = other->m_after;
-		return true;
-	}
-
-private:
-	scene::ai::BehaviourTree m_before;
-	scene::ai::BehaviourTree m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 auto kindColor(const NodeKind iKind) -> math::vec4 {
 	switch (iKind) {
@@ -497,7 +469,7 @@ auto BehaviourTreeDocument::apply(scene::ai::BehaviourTree iNext, const std::str
 		-> bool {
 	if (iNext == m_tree)
 		return false;
-	m_undo.push(mkUniq<TreeCommand>(m_tree, iNext, iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<scene::ai::BehaviourTree>>(m_tree, iNext, iDescription, iMerge));
 	m_tree = std::move(iNext);
 	rebuildCanvas();
 	return true;
@@ -514,20 +486,6 @@ auto BehaviourTreeDocument::sendCommand(const std::string_view iName, commands::
 	if (!result)
 		return std::nullopt;
 	return std::move(*result);
-}
-
-void BehaviourTreeDocument::performUndo() {
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_tree);
-	rebuildCanvas();
-}
-
-void BehaviourTreeDocument::performRedo() {
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_tree);
-	rebuildCanvas();
 }
 
 void BehaviourTreeDocument::addNode(const std::string& iType, const std::array<float, 2> iPosition) {
@@ -642,15 +600,15 @@ void BehaviourTreeDocument::drawFooter(const core::UUID iNode, const math::vec2f
 	drawList->PopClipRect();
 }
 
-auto BehaviourTreeDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!scene::ai::saveToFile(m_tree, iPath))
-		return false;
-	m_path = iPath;
+auto BehaviourTreeDocument::fileContent() const -> std::optional<std::string> { return scene::ai::serialize(m_tree); }
+
+void BehaviourTreeDocument::onHistoryApplied() { rebuildCanvas(); }
+
+void BehaviourTreeDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	m_savedText = scene::ai::serialize(m_tree);
 	// The next Play reads the tree again.
 	if (app::Application::instanced())
 		app::Application::get().getEngineContext().getBehaviourTrees().clear();
-	return true;
 }
 
 auto BehaviourTreeDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {

@@ -15,9 +15,11 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <tuple>
 
 using namespace owl;
 using namespace owl::nest;
@@ -68,4 +70,29 @@ TEST(PluginDocument, EditsTheTextOfItsFileThroughItsHistory) {
 
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
+}
+
+TEST(PluginDocument, SaveAsWritesTheWholeFileOrNothing) {
+	core::Log::init(core::Log::Level::Off);
+	const auto dir = std::filesystem::temp_directory_path() / "owl_plugin_document_atomic";
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir);
+	const auto file = dir / "level.owlnote";
+	std::ofstream{file} << "kept\n";
+
+	PluginDocument document{"demo.notes.document"};
+	ASSERT_TRUE(document.setText("new\n", "Write"));
+	EXPECT_FALSE(document.saveAs(dir / "missing" / "level.owlnote"));
+	EXPECT_TRUE(document.filePath().empty());
+	EXPECT_TRUE(document.isDirty());
+	ASSERT_TRUE(document.saveAs(file));
+	EXPECT_EQ(document.filePath(), file);
+	EXPECT_EQ(platform::fileToString(file), "new\n");
+	size_t files = 0;
+	for (const auto& entry: std::filesystem::directory_iterator{dir}) {
+		std::ignore = entry;
+		++files;
+	}
+	EXPECT_EQ(files, 1u);
+	std::filesystem::remove_all(dir);
 }

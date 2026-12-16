@@ -28,6 +28,10 @@ class HudThemeEditor;
 class MaterialEditor;
 class PluginDocumentEditor;
 class SequenceEditor;
+class FontEditor;
+class TilesetEditor;
+class TilemapEditor;
+class NodeGraphEditor;
 class BehaviourTreeEditor;
 
 /**
@@ -313,6 +317,38 @@ public:
 	 *  host without plugin documents.
 	 */
 	virtual auto openPluginDocument(const std::filesystem::path& iPath) -> PluginDocumentEditor*;
+
+	/**
+	 * @brief
+	 *  The tab of a font, opened when it is not.
+	 * @param[in] iPath The font file or its `.owlfont` sidecar.
+	 * @return Its editor; null when it cannot be opened or in a host without font documents.
+	 */
+	virtual auto openFont(const std::filesystem::path& iPath) -> FontEditor*;
+
+	/**
+	 * @brief
+	 *  The tab of a tileset, opened when it is not.
+	 * @param[in] iPath The `.owltileset` file.
+	 * @return Its editor; null when it cannot be opened or in a host without tileset documents.
+	 */
+	virtual auto openTileset(const std::filesystem::path& iPath) -> TilesetEditor*;
+
+	/**
+	 * @brief
+	 *  The tab of a tilemap, opened when it is not.
+	 * @param[in] iPath The `.owltilemap` file.
+	 * @return Its editor; null when it cannot be opened or in a host without tilemap documents.
+	 */
+	virtual auto openTilemap(const std::filesystem::path& iPath) -> TilemapEditor*;
+
+	/**
+	 * @brief
+	 *  The tab of a `.owlflow` node graph, opened when it is not.
+	 * @param[in] iPath The `.owlflow` file.
+	 * @return Its editor; null when it cannot be opened or in a host without node graph documents.
+	 */
+	virtual auto openNodeGraph(const std::filesystem::path& iPath) -> NodeGraphEditor*;
 };
 
 /**

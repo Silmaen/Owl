@@ -22,12 +22,16 @@
 #include <renderer/Renderer.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <ranges>
+#include <sstream>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -287,6 +291,138 @@ void SetImportSettingsCommand::apply(const std::vector<AssetMeta>& iMetas) {
 	}
 }
 
+namespace {
+
+// Copy a file or a folder (recursively), replacing what is there.
+auto copyTree(const std::filesystem::path& iSource, const std::filesystem::path& iDestination) -> std::error_code {
+	std::error_code error;
+	std::filesystem::copy(iSource, iDestination,
+						  std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing,
+						  error);
+	return error;
+}
+
+// Move a file or a folder to another place, across file systems too.
+auto relocate(const std::filesystem::path& iFrom, const std::filesystem::path& iTo) -> std::error_code {
+	std::error_code error;
+	std::filesystem::rename(iFrom, iTo, error);
+	if (!error)
+		return error;
+	error = copyTree(iFrom, iTo);
+	if (!error)
+		std::filesystem::remove_all(iFrom, error);
+	return error;
+}
+
+}// namespace
+
+ImportAssetsCommand::ImportAssetsCommand(const std::vector<std::filesystem::path>& iSources,
+										 std::filesystem::path iFolder)
+	: m_folder{std::move(iFolder)} {
+	for (const auto& source: iSources)
+		m_items.push_back({.source = source, .destination = m_folder / source.filename(), .displaced = {}});
+	m_backup =
+			std::filesystem::temp_directory_path() / std::format("owl-import-{}", static_cast<uint64_t>(core::UUID{}));
+}
+
+ImportAssetsCommand::~ImportAssetsCommand() {
+	std::error_code error;
+	std::filesystem::remove_all(m_backup, error);
+}
+
+auto ImportAssetsCommand::apply() -> std::string {
+	std::error_code error;
+	std::filesystem::create_directories(m_folder, error);
+	for (size_t index = 0; index < m_items.size(); ++index) {
+		auto& item = m_items[index];
+		if (std::filesystem::exists(item.destination, error)) {
+			item.displaced = m_backup / std::format("{}", index) / item.destination.filename();
+			std::filesystem::create_directories(item.displaced.parent_path(), error);
+			if (const auto moved = relocate(item.destination, item.displaced); moved) {
+				item.displaced.clear();
+				return std::format("cannot replace {}: {}", item.destination.string(), moved.message());
+			}
+		}
+		if (const auto copied = copyTree(item.source, item.destination); copied)
+			return std::format("cannot copy {}: {}", item.source.string(), copied.message());
+	}
+	return {};
+}
+
+void ImportAssetsCommand::undo(scene::Scene& /*ioScene*/) { revert(); }
+
+void ImportAssetsCommand::revert() {
+	std::error_code error;
+	for (auto& item: m_items | std::views::reverse) {
+		std::filesystem::remove_all(item.destination, error);
+		if (!item.displaced.empty() && std::filesystem::exists(item.displaced, error))
+			std::ignore = relocate(item.displaced, item.destination);
+	}
+}
+
+void ImportAssetsCommand::redo(scene::Scene& /*ioScene*/) {
+	if (const auto failure = apply(); !failure.empty())
+		OWL_WARN("ImportAssetsCommand: {}.", failure)
+}
+
+auto ImportAssetsCommand::description() const -> std::string {
+	if (m_items.size() == 1)
+		return std::format("Import '{}'", m_items.front().source.filename().string());
+	return std::format("Import {} assets", m_items.size());
+}
+
+auto ImportAssetsCommand::getDestinations() const -> std::vector<std::filesystem::path> {
+	std::vector<std::filesystem::path> destinations;
+	destinations.reserve(m_items.size());
+	for (const auto& item: m_items) destinations.push_back(item.destination);
+	return destinations;
+}
+
+namespace {
+
+auto importAssets(const shared<scene::Scene>& /*ioScene*/, const CommandArgs& iArgs)
+		-> expected<PreparedCommand, CommandFailure> {
+	const auto folder = resolvePath(iArgs.getText("folder"));
+	if (!folder || !std::filesystem::is_directory(*folder))
+		return fail(CommandError::InvalidArgument, "asset.copy_in: the destination folder is not found");
+	std::vector<std::filesystem::path> sources;
+	std::istringstream items{iArgs.getText("sources")};
+	for (std::string item; std::getline(items, item, ';');) {
+		const std::filesystem::path source{item};
+		if (item.empty())
+			continue;
+		std::error_code error;
+		if (!std::filesystem::exists(source, error))
+			return fail(CommandError::InvalidArgument, std::format("asset.copy_in: `{}` not found", item));
+		sources.push_back(source.lexically_normal());
+	}
+	if (sources.empty())
+		return fail(CommandError::InvalidArgument, "asset.copy_in: `sources` lists no file");
+	if (!iArgs.getBool("overwrite")) {
+		for (const auto& source: sources) {
+			std::error_code error;
+			if (const auto target = *folder / source.filename(); std::filesystem::exists(target, error))
+				return fail(CommandError::NotApplicable,
+							std::format("asset.copy_in: `{}` already exists, set `overwrite` to replace it",
+										target.string()));
+		}
+	}
+	auto command = mkUniq<ImportAssetsCommand>(std::move(sources), *folder);
+	if (const auto failure = command->apply(); !failure.empty()) {
+		command->revert();
+		return fail(CommandError::NotApplicable, std::format("asset.copy_in: {}", failure));
+	}
+	std::string written;
+	for (const auto& path: command->getDestinations())
+		written += std::format("{}{}", written.empty() ? "" : ";", path.generic_string());
+	const auto count = static_cast<int64_t>(command->getDestinations().size());
+	return PreparedCommand{.command = std::move(command),
+						   .applied = true,
+						   .data = {{"count", count}, {"paths", written}}};
+}
+
+}// namespace
+
 void addAssetCommands(CommandRegistry& ioRegistry) {
 	const ArgSpec pathSpec{.name = "path",
 						   .type = ArgType::Text,
@@ -317,6 +453,25 @@ void addAssetCommands(CommandRegistry& ioRegistry) {
 					   .description = "Screen height fraction under which the first mesh level is drawn."}},
 			 .factory = setImportSettings,
 			 .allowedInPlay = true});
+	ioRegistry.add({.name = "asset.copy_in",
+					.description =
+							"Copy files or folders into an asset folder (undoable); an existing file of the same "
+							"name is refused unless `overwrite` is true.",
+					.args = {{.name = "sources",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "Files and folders to copy, separated by `;`."},
+							 {.name = "folder",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "Destination folder.",
+							  .projectPath = true},
+							 {.name = "overwrite",
+							  .type = ArgType::Bool,
+							  .description = "Replace the files and folders of the same name.",
+							  .defaultValue = false}},
+					.factory = importAssets,
+					.allowedInPlay = true});
 	ioRegistry.add({.name = "asset.rename",
 					.description = "Rename an asset file or folder with its sidecars: the references follow its GUID.",
 					.args = {pathSpec,

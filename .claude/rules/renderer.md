@@ -39,9 +39,11 @@ get confirmation. A passing headless (Null backend) test is evidence the path wo
 - **2D lights: SSBO bindings 5 (lights) and 6 (shadow rows) in every 2D-family block.** `Renderer2D` owns the buffers and the
   quad, tilemap and isometric blocks declare the same two bindings, because OpenGL storage binding points are global: a
   block must never bind its own SSBO at 5 or 6. Isometric lit texture slots: albedo 0-9, normal +10, depth +20, tileset opacity map 30.
-- **Vulkan barriers are synchronization2, scoped to stages** (`VulkanHandler::recordBeforeTransfer` /
-  `recordAfterTransfer` / `recordSubmissionBarrier` / `recordStorageBarrier`, `imageBarrier`): never an
-  `ALL_COMMANDS` / `MEMORY_*` barrier. The Vulkan image tests run syncval and fail on a `SYNC-HAZARD`.
+- **Vulkan barriers are synchronization2, scoped to the resource** (`VulkanHandler::recordDispatch` /
+  `recordBufferTransfer` / `recordStorageBarrier`, `imageBarrier`): a dispatch goes through `recordDispatch` with its
+  storage buffers, a buffer copy through `recordBufferTransfer`, an image transfer carries its own layout transitions;
+  never an `ALL_COMMANDS` / `MEMORY_*` barrier. The Vulkan image tests run syncval and fail on a `SYNC-HAZARD`, but
+  syncval does not see the storage buffer accesses of the shaders: check those barriers by reading.
 - **Vulkan: one command buffer per frame, two frames in flight.** Batches share a render pass in it (kept
   open across batches on one framebuffer, closed by a framebuffer change, a transfer, a compute dispatch or the frame
   end), never a submission; the frame is submitted once at `endFrame`. Never wait on a queue or the device in a frame:

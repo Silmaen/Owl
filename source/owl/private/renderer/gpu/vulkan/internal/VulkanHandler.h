@@ -281,17 +281,48 @@ public:
 
 	/**
 	 * @brief
-	 *  Record, outside any render pass, the barrier between the storage writes of the earlier dispatches and draws and
-	 *  the later reads of the storage (indirect commands, vertex fetches, shaders) and copies.
+	 *  Region of a buffer a command reads or writes.
+	 */
+	struct BufferRegion {
+		VkBuffer buffer = nullptr;///< Buffer handle.
+		VkDeviceSize offset = 0;///< Offset of the region.
+		VkDeviceSize size = VK_WHOLE_SIZE;///< Size of the region.
+	};
+
+	/**
+	 * @brief
+	 *  Record, outside any render pass, the barriers between the storage buffers the dispatches wrote since the last
+	 *  storage barrier and their later reads (indirect commands, vertex fetches, shaders) and copies.
 	 */
 	void recordStorageBarrier();
 
 	/**
 	 * @brief
-	 *  Record transfer commands in the frame command buffer, or in a one-shot command buffer outside a frame.
+	 *  Record a compute dispatch in the frame command buffer, outside any render pass.
 	 *
-	 *  The commands run after every earlier GPU access and before every later one (memory barriers on both sides);
-	 *  an open render pass is closed first.
+	 *  A barrier on each storage buffer of the dispatch orders it after the earlier accesses of that buffer; the
+	 *  buffers then wait for the next storage barrier before their later reads.
+	 * @param[in] iBuffers The storage buffers the dispatch binds.
+	 * @param[in] iRecord Callback recording the dispatch into the given command buffer.
+	 */
+	void recordDispatch(const std::vector<BufferRegion>& iBuffers, const std::function<void(VkCommandBuffer)>& iRecord);
+
+	/**
+	 * @brief
+	 *  Record copies into a buffer, in the frame command buffer or in a one-shot command buffer outside a frame.
+	 *
+	 *  Barriers on the destination region order the copies after its earlier accesses and before its later ones.
+	 * @param[in] iDestination The region the copies write.
+	 * @param[in] iRecord Callback recording the copies into the given command buffer.
+	 */
+	void recordBufferTransfer(const BufferRegion& iDestination, const std::function<void(VkCommandBuffer)>& iRecord);
+
+	/**
+	 * @brief
+	 *  Record image transfer commands in the frame command buffer, or in a one-shot command buffer outside a frame.
+	 *
+	 *  The commands carry the barriers of the images they touch (layout transitions); an open render pass is closed
+	 *  first.
 	 * @param[in] iRecord Callback recording the commands into the given command buffer.
 	 */
 	void recordTransfer(const std::function<void(VkCommandBuffer)>& iRecord);
@@ -479,26 +510,24 @@ private:
 
 	/**
 	 * @brief
-	 *  Record the barrier opening a submission: the writes of the earlier submissions (attachments, storage, copies)
-	 *  before every read and write of this one.
+	 *  Record one barrier per buffer region.
 	 * @param[in] iCmd Command buffer.
+	 * @param[in] iRegions The buffer regions.
+	 * @param[in] iSrcStages Stages of the earlier accesses.
+	 * @param[in] iSrcAccess Earlier accesses made available.
+	 * @param[in] iDstStages Stages of the later accesses.
+	 * @param[in] iDstAccess Later accesses the memory is made visible to.
 	 */
-	static void recordSubmissionBarrier(VkCommandBuffer iCmd);
+	static void recordBufferBarriers(VkCommandBuffer iCmd, const std::vector<BufferRegion>& iRegions,
+									 VkPipelineStageFlags2 iSrcStages, VkAccessFlags2 iSrcAccess,
+									 VkPipelineStageFlags2 iDstStages, VkAccessFlags2 iDstAccess);
 
 	/**
 	 * @brief
-	 *  Record the barrier before a transfer: the earlier draws, dispatches and copies before its copies and clears.
-	 * @param[in] iCmd Command buffer.
+	 *  Record the commands of a transfer in the frame command buffer, or in a one-shot command buffer outside a frame.
+	 * @param[in] iRecord Callback recording the commands into the given command buffer.
 	 */
-	static void recordBeforeTransfer(VkCommandBuffer iCmd);
-
-	/**
-	 * @brief
-	 *  Record the barrier after a transfer: its writes before the later vertex fetches, shader reads, attachments,
-	 *  indirect commands and copies.
-	 * @param[in] iCmd Command buffer.
-	 */
-	static void recordAfterTransfer(VkCommandBuffer iCmd);
+	void recordInFrameOrNow(const std::function<void(VkCommandBuffer)>& iRecord);
 
 	/**
 	 * @brief
@@ -526,6 +555,8 @@ private:
 	bool m_recording = false;
 	/// True once commands were recorded since the command buffer began (a flush without them is skipped).
 	bool m_pendingCommands = false;
+	/// Storage buffers the dispatches wrote since the last storage barrier.
+	std::vector<BufferRegion> m_storageWrites;
 	/// True during `release()`: deferred releases run at once.
 	bool m_releasing = false;
 	/// True when this frame acquired a swapchain image.

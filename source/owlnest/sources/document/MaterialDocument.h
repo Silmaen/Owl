@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
 #include "commands/MaterialCommands.h"
@@ -56,7 +56,7 @@ using MaterialUndoManager = UndoManager<renderer::MaterialAsset>;
  * panel, the diagnostics of the compiler on their nodes and a thumbnail of each node output. Saving writes the file
  * atomically and drops the material from the engine's `MaterialLibrary`, so every entity drawing it updates at once.
  */
-class MaterialDocument final : public Document, public commands::MaterialEditor {
+class MaterialDocument final : public HistoryDocument<renderer::MaterialAsset>, public commands::MaterialEditor {
 public:
 	MaterialDocument(const MaterialDocument&) = delete;
 
@@ -88,20 +88,6 @@ public:
 	 * @return The file name, "Untitled" without a path.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  Path of the file.
-	 * @return The path, empty when none was set.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
-	 *  Whether the material differs from the saved one.
-	 * @return True when there are unsaved edits.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -138,21 +124,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Write the material to its file and drop it from the material library.
-	 * @return True when written; false without a path or when the write failed.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Write the material to another file, which becomes the document's.
-	 * @param[in] iPath The file.
-	 * @return True when written.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  The material as YAML, for the autosave.
 	 * @return The text.
 	 */
@@ -165,46 +136,6 @@ public:
 	 * @return True when it parsed.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Placeholder of the `Document` base (the typed manager is `materialUndoManager`).
-	 * @return The empty scene undo manager.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Placeholder of the `Document` base.
-	 * @return The empty scene undo manager.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the stack is not empty.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an undone edit can be redone.
-	 * @return True when the redo stack is not empty.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	/**
 	 * @brief
@@ -436,6 +367,34 @@ public:
 	 * @param[in] iOpen The new value.
 	 */
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
+
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> renderer::MaterialAsset& override { return m_asset; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
 
 private:
 	/// A pin of the canvas: its node, name and side.
@@ -675,12 +634,8 @@ private:
 	 */
 	auto isDragging() -> bool;
 
-	/// Disk path of the material.
-	std::filesystem::path m_path;
 	/// Material being edited.
 	renderer::MaterialAsset m_asset;
-	/// Undo stack of the material.
-	MaterialUndoManager m_undo;
 	/// Editor back-pointer.
 	EditorLayer* mp_editorLayer{nullptr};
 	/// Preview framebuffer.
@@ -745,8 +700,6 @@ private:
 	std::map<core::UUID, Thumbnail> m_thumbnails;
 	/// Nodes whose footer was on screen last frame.
 	std::set<core::UUID> m_visibleNodes;
-	/// Placeholder required by `Document::undoManager()`.
-	SceneUndoManager m_emptySceneUndo;
 };
 
 }// namespace owl::nest

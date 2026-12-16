@@ -12,6 +12,7 @@
 #include "core/Log.h"
 
 #include <app/Application.h>
+#include <platform/AtomicFile.h>
 
 #include <format>
 #include <fstream>
@@ -107,11 +108,12 @@ auto Macro::fromJournal(const std::span<const JournalEntry* const> iEntries, con
 }
 
 auto Macro::save(const std::filesystem::path& iPath) const -> expected<void, MacroFailure> {
-	std::ofstream file{iPath};
-	if (!file)
-		return macroFail(MacroError::WriteFailed, 0, std::format("cannot write {}", iPath.string()));
-	for (const auto& line: m_lines) file << line << '\n';
-	if (!file)
+	std::string text;
+	for (const auto& line: m_lines) {
+		text += line;
+		text += '\n';
+	}
+	if (!platform::writeFileAtomic(iPath, text))
 		return macroFail(MacroError::WriteFailed, 0, std::format("cannot write {}", iPath.string()));
 	return {};
 }

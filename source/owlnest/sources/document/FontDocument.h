@@ -10,6 +10,8 @@
 
 #include "Document.h"
 #include "UndoManager.h"
+#include "commands/AssetEditCommands.h"
+#include "commands/CommandRegistry.h"
 
 #include "viewer/FontCharset.h"
 
@@ -56,7 +58,7 @@ struct FontRangePreset {
  *
  * Saving rebuilds the glyph atlas of the loaded font in place, so every text using it shows the new glyphs.
  */
-class FontDocument final : public Document {
+class FontDocument final : public Document, public commands::FontEditor {
 public:
 	FontDocument(const FontDocument&) = delete;
 
@@ -251,7 +253,7 @@ public:
 	 *  Settings being edited.
 	 * @return The settings.
 	 */
-	[[nodiscard]] auto settings() const -> const data::fonts::FontSettings& { return m_settings; }
+	[[nodiscard]] auto settings() const -> const data::fonts::FontSettings& override { return m_settings; }
 
 	/**
 	 * @brief
@@ -265,7 +267,7 @@ public:
 	 *  Add an extra range (undoable).
 	 * @param[in] iRange The range.
 	 */
-	void addRange(const data::fonts::CodePointRange& iRange);
+	void addRange(const data::fonts::CodePointRange& iRange) override;
 
 	/**
 	 * @brief
@@ -273,14 +275,14 @@ public:
 	 * @param[in] iIndex Index of the range.
 	 * @param[in] iRange The new bounds, reordered when swapped.
 	 */
-	void setRange(size_t iIndex, const data::fonts::CodePointRange& iRange);
+	void setRange(size_t iIndex, const data::fonts::CodePointRange& iRange) override;
 
 	/**
 	 * @brief
 	 *  Remove extra ranges in one undoable step.
 	 * @param[in] iIndices Indices of the ranges to remove; out-of-range ones are ignored.
 	 */
-	void removeRanges(const std::set<size_t>& iIndices);
+	void removeRanges(const std::set<size_t>& iIndices) override;
 
 	/**
 	 * @brief
@@ -367,6 +369,29 @@ public:
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
 
 private:
+	/**
+	 * @brief
+	 *  Run a command of this document, as a gesture of the editor.
+	 * @param[in] iName Name of the command.
+	 * @param[in] iArgs Its arguments; `path` is added.
+	 * @return True when the command ran.
+	 */
+	auto runCommand(std::string_view iName, commands::CommandArgs iArgs) -> bool;
+
+	/**
+	 * @brief
+	 *  Add an extra range through the `font.add_range` command.
+	 * @param[in] iRange The range.
+	 */
+	void requestAddRange(const data::fonts::CodePointRange& iRange);
+
+	/**
+	 * @brief
+	 *  Remove extra ranges through the `font.remove_ranges` command.
+	 * @param[in] iIndices Indices of the ranges.
+	 */
+	void requestRemoveRanges(const std::set<size_t>& iIndices);
+
 	/**
 	 * @brief
 	 *  Apply new settings and push the matching undo command.

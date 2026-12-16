@@ -54,6 +54,7 @@
 #include <string>
 #include <system_error>
 #include <tuple>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -773,6 +774,46 @@ auto EditorLayer::openSequence(const std::filesystem::path& iPath) -> commands::
 	return findOpenDocument<SequenceDocument>(m_documents, DocumentType::Sequence, path);
 }
 
+auto EditorLayer::openFont(const std::filesystem::path& iPath) -> commands::FontEditor* {
+	const auto path = normalised(iPath);
+	if (auto* doc = findOpenDocument<FontDocument>(m_documents, DocumentType::Font, path); doc != nullptr)
+		return doc;
+	openFontFile(path);
+	return findOpenDocument<FontDocument>(m_documents, DocumentType::Font, path);
+}
+
+auto EditorLayer::openTileset(const std::filesystem::path& iPath) -> commands::TilesetEditor* {
+	const auto path = normalised(iPath);
+	if (auto* doc = findOpenDocument<TilesetDocument>(m_documents, DocumentType::Tileset, path); doc != nullptr)
+		return doc;
+	openTilesetFile(path);
+	return findOpenDocument<TilesetDocument>(m_documents, DocumentType::Tileset, path);
+}
+
+auto EditorLayer::openTilemap(const std::filesystem::path& iPath) -> commands::TilemapEditor* {
+	const auto path = normalised(iPath);
+	if (auto* doc = findOpenDocument<TilemapDocument>(m_documents, DocumentType::Tilemap, path); doc != nullptr)
+		return doc;
+	openTilemapFile(path);
+	return findOpenDocument<TilemapDocument>(m_documents, DocumentType::Tilemap, path);
+}
+
+auto EditorLayer::openNodeGraph(const std::filesystem::path& iPath) -> commands::NodeGraphEditor* {
+	const auto path = normalised(iPath);
+	const auto find = [this, &path]() -> commands::NodeGraphEditor* {
+		for (const auto& docPtr: m_documents.list())
+			if (const Document* doc = docPtr.get(); doc != nullptr && doc->type() == DocumentType::NodeGraph &&
+													doc->filePath() == path &&
+													typeid(*doc) == typeid(NodeGraphDocument))
+				return static_cast<NodeGraphDocument*>(docPtr.get());
+		return nullptr;
+	};
+	if (auto* editor = find(); editor != nullptr)
+		return editor;
+	openNodeGraphFile(path);
+	return find();
+}
+
 auto EditorLayer::openBehaviourTree(const std::filesystem::path& iPath) -> commands::BehaviourTreeEditor* {
 	if (iPath.extension() != scene::ai::g_BehaviourTreeExtension)
 		return nullptr;
@@ -1202,16 +1243,8 @@ void EditorLayer::importScene() {
 	const auto filepath = platform::FileDialog::openFile("Owl Scene (*.owl)|owl\n");
 	if (filepath.empty())
 		return;
-	const auto scenesDir = m_project.projectDirectory / "scenes";
-	if (!exists(scenesDir))
-		create_directories(scenesDir);
-	const auto dest = scenesDir / filepath.filename();
-	if (exists(dest)) {
-		OWL_CORE_ERROR("Import Scene: Scene '{}' already exists in the project.", filepath.filename().string())
-		return;
-	}
-	std::filesystem::copy_file(filepath, dest);
-	OWL_CORE_INFO("Import Scene: Scene '{}' imported into the project.", filepath.filename().string())
+	// The content browser asks before replacing a scene of the same name, and the import is undoable.
+	m_contentBrowser.importPaths({filepath}, m_project.projectDirectory / "scenes");
 }
 
 }// namespace owl::nest

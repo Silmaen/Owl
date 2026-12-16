@@ -8,6 +8,8 @@
 
 #include "SequenceDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "DockLayout.h"
 #include "EditorLayer.h"
 #include "SceneDocument.h"
@@ -57,35 +59,6 @@ namespace {
 using data::sequence::CameraKey;
 using data::sequence::EventKey;
 using data::sequence::Sequence;
-
-class ModifySequenceCommand final : public UndoCommand<Sequence> {
-public:
-	ModifySequenceCommand(Sequence iBefore, Sequence iAfter, std::string iDescription, const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(Sequence& ioTarget) override { ioTarget = m_before; }
-
-	void redo(Sequence& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifySequenceCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	Sequence m_before;
-	Sequence m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 constexpr float g_headerWidth = 160.f;
 constexpr float g_rowHeight = 24.f;
@@ -164,8 +137,7 @@ auto SequenceDocument::loadFromFile(const std::filesystem::path& iPath) -> bool 
 	}
 	m_sequence = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	m_selection = {};
 	m_time = 0.f;
 	return true;
@@ -213,23 +185,14 @@ void SequenceDocument::onImGuiRender() {
 	ImGui::End();
 }
 
-auto SequenceDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
-}
+auto SequenceDocument::fileContent() const -> std::optional<std::string> { return m_sequence.serializeToString(); }
 
-auto SequenceDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!m_sequence.saveToFile(iPath)) {
-		OWL_CORE_ERROR("SequenceDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
+void SequenceDocument::onHistoryApplied() { setSelection(m_selection); }
+
+void SequenceDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	// The players read the saved file again.
 	if (app::Application::instanced())
 		app::Application::get().getEngineContext().getSequences().clear();
-	return true;
 }
 
 auto SequenceDocument::recoverySnapshot() const -> std::optional<std::string> { return m_sequence.serializeToString(); }
@@ -247,26 +210,12 @@ auto SequenceDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> 
 	return true;
 }
 
-void SequenceDocument::performUndo() {
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_sequence);
-	setSelection(m_selection);
-}
-
-void SequenceDocument::performRedo() {
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_sequence);
-	setSelection(m_selection);
-}
-
 auto SequenceDocument::apply(Sequence iNext, const std::string& iDescription, const bool iMerge) -> bool {
 	if (iNext == m_sequence)
 		return false;
 	auto before = std::move(m_sequence);
 	m_sequence = iNext;
-	m_undo.push(mkUniq<ModifySequenceCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<Sequence>>(std::move(before), std::move(iNext), iDescription, iMerge));
 	setSelection(m_selection);
 	return true;
 }

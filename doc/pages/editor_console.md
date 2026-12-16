@@ -92,6 +92,39 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `entity.delete`                   | `entity`, `children` (delete the subtree, else the children move up)                                    |
 | `entity.duplicate`                | `entity`, `children` (duplicate the subtree)                                                            |
 | `entity.reparent`                 | `entity`, `parent` (root when absent); the world position is kept                                       |
+| `entity.delete_many`              | `entities` (UUIDs or tags), `children`; one undo step                                                   |
+| `entity.reparent_many`            | `entities`, `parent` (root when absent); one undo step                                                  |
+| `entity.copy`                     | `entities`; the result field `text` is the clipboard text                                               |
+| `entity.paste`                    | `text`, `parent`; new UUIDs, one undo step                                                              |
+| `entity.set_layer`                | `entity`, `layer`                                                                                       |
+| `prefab.update`, `prefab.revert`  | `entity` (instance root), `path` (the prefab file)                                                      |
+| `prefab.revert_component`         | `entity`, `component`, `path`                                                                           |
+| `voxel.set_blocks`                | `entity`, `blocks` (`x y z id [meta]` separated by `;`), `description`                                 |
+| `asset.copy_in`                   | `sources` (separated by `;`), `folder`, `overwrite`; undoable                                           |
+| `font.add_range`, `font.set_range` | `path`, `first`, `last` (code points), `index` for `set_range`                                          |
+| `font.remove_ranges`              | `path`, `indices` (`0, 2`)                                                                              |
+| `tileset.set_filter`, `tileset.set_kind` | `path`, `filter` (`Linear`, `Nearest`, `PixelArt`) or `kind` (`Orthogonal`, `Isometric`)                |
+| `tileset.add_slope_set`           | `path`, `id`; `remove_slope_set` and `set_slope_set_id` take `index`                                    |
+| `tileset.set_slope_tile`          | `path`, `index`, `slope`, `tile`, `foundation`                                                          |
+| `tileset.set_tile_connections`    | `path`, `tile`, `connections` (mask 0 to 15, -1: no road)                                               |
+| `tileset.insert_tile_images`      | `path`, `from`, `images` (image files or folders separated by `;`)                                      |
+| `tileset.clear_tiles`             | `path`, `tiles` (indices separated by spaces)                                                           |
+| `tileset.move_tiles`              | `path`, `tiles`, `offset` (signed number of slots)                                                      |
+| `tileset.resize_grid`             | `path`, `columns`, `rows`                                                                               |
+| `tileset.set_tile_size`           | `path`, `width`, `height` (pixels)                                                                      |
+| `tileset.set_texture`             | `path`, `map` (texture, normal, roughness, opacity), `texture` (empty to clear)                         |
+| `tileset.set_tile_meta`           | `path`, `tile`, `name`, `collidable`, `wall_height`, `transparent` (absent kept)                        |
+| `tilemap.add_layer`               | `path`, `name`; `rename_layer` (`index`, `name`), `remove_layer` (`index`)                              |
+| `tilemap.set_layer_visible`       | `path`, `index`, `visible`; `set_layer_parallax` (`x`, `y`), `move_layer` (`down`)                      |
+| `tilemap.set_tileset`             | `path`, `tileset` (a `.owltileset`, empty to clear)                                                     |
+| `tilemap.set_cells`               | `path`, `cells` (`layer x y terrain [overlay [flags]]` separated by `;`), `description`                 |
+| `tilemap.set_corner_heights`      | `path`, `corners` (`x y height` separated by `;`), `description`                                        |
+| `tilemap.resize`                  | `path`, `width`, `height` (cells, content kept)                                                         |
+| `tilemap.set_cell_size`           | `path`, `size` (world units)                                                                            |
+| `tilemap.set_generator`           | `path`, `graph`, `seed`, `layer`, `origin`, `size`, `remove`                                            |
+| `tilemap.generate`                | `path`, `seed` (absent keeps the seed)                                                                  |
+| `nodegraph.set_link_waypoints`    | `path` (`.owlflow`), `link` (its id), `points` (`x,y; x,y`)                                             |
+| `nodegraph.set_link_color`        | `path`, `link`, `color`                                                                                 |
 | `entity.rename`                   | `entity`, `name`                                                                                        |
 | `entity.set_transform`            | `entity`, `translation` / `rotation` (radians) / `scale`                                                |
 | `entity.create_light`             | `type` (`Directional`, `Point`, `Spot`, `Rectangle`, `Disc`, `Sphere`), `name`, `translation`, `parent` |

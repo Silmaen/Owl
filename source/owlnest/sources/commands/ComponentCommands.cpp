@@ -15,10 +15,11 @@
 namespace owl::nest::commands {
 
 // --- AddComponentCommand ---
-AddComponentCommand::AddComponentCommand(EntitySnapshot iBefore, EntitySnapshot iAfter, std::string iComponentName)
-	: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_componentName{std::move(iComponentName)} {
-	m_selectAfterUndo = m_after.uuid;
-	m_selectAfterRedo = m_after.uuid;
+AddComponentCommand::AddComponentCommand(const EntitySnapshot& iBefore, const EntitySnapshot& iAfter,
+										 std::string iComponentName)
+	: m_delta{EntityDelta::diff(iBefore, iAfter)}, m_componentName{std::move(iComponentName)} {
+	m_selectAfterUndo = iAfter.uuid;
+	m_selectAfterRedo = iAfter.uuid;
 }
 
 AddComponentCommand::~AddComponentCommand() = default;
@@ -26,24 +27,23 @@ AddComponentCommand::~AddComponentCommand() = default;
 void AddComponentCommand::setPrefabOverrides(PrefabOverrideChange iChange) { m_overrides = std::move(iChange); }
 
 void AddComponentCommand::undo(scene::Scene& ioScene) {
-	if (m_before.uuid != core::UUID{0})
-		m_before.restore(ioScene);
+	m_delta.applyBefore(ioScene);
 	m_overrides.restoreBefore(ioScene);
 }
 
 void AddComponentCommand::redo(scene::Scene& ioScene) {
-	m_after.restore(ioScene);
+	m_delta.applyAfter(ioScene);
 	m_overrides.restoreAfter(ioScene);
 }
 
 auto AddComponentCommand::description() const -> std::string { return std::format("Add {}", m_componentName); }
 
 // --- RemoveComponentCommand ---
-RemoveComponentCommand::RemoveComponentCommand(EntitySnapshot iBefore, EntitySnapshot iAfter,
+RemoveComponentCommand::RemoveComponentCommand(const EntitySnapshot& iBefore, const EntitySnapshot& iAfter,
 											   std::string iComponentName)
-	: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_componentName{std::move(iComponentName)} {
-	m_selectAfterUndo = m_before.uuid;
-	m_selectAfterRedo = m_before.uuid;
+	: m_delta{EntityDelta::diff(iBefore, iAfter)}, m_componentName{std::move(iComponentName)} {
+	m_selectAfterUndo = iBefore.uuid;
+	m_selectAfterRedo = iBefore.uuid;
 }
 
 RemoveComponentCommand::~RemoveComponentCommand() = default;
@@ -51,12 +51,12 @@ RemoveComponentCommand::~RemoveComponentCommand() = default;
 void RemoveComponentCommand::setPrefabOverrides(PrefabOverrideChange iChange) { m_overrides = std::move(iChange); }
 
 void RemoveComponentCommand::undo(scene::Scene& ioScene) {
-	m_before.restore(ioScene);
+	m_delta.applyBefore(ioScene);
 	m_overrides.restoreBefore(ioScene);
 }
 
 void RemoveComponentCommand::redo(scene::Scene& ioScene) {
-	m_after.restore(ioScene);
+	m_delta.applyAfter(ioScene);
 	m_overrides.restoreAfter(ioScene);
 }
 
@@ -64,26 +64,29 @@ auto RemoveComponentCommand::description() const -> std::string { return std::fo
 
 // --- ModifyEntityCommand ---
 ModifyEntityCommand::ModifyEntityCommand(core::UUID iEntityUuid, EntitySnapshot iBefore, std::string iDescription)
-	: m_entityUuid{iEntityUuid}, m_before{std::move(iBefore)}, m_description{std::move(iDescription)} {
+	: m_entityUuid{iEntityUuid}, m_pendingBefore{std::move(iBefore)}, m_description{std::move(iDescription)} {
 	m_selectAfterUndo = m_entityUuid;
 	m_selectAfterRedo = m_entityUuid;
 }
 
 ModifyEntityCommand::~ModifyEntityCommand() = default;
 
-void ModifyEntityCommand::captureAfter(const scene::Entity& iEntity) { m_after = EntitySnapshot::capture(iEntity); }
+void ModifyEntityCommand::captureAfter(const scene::Entity& iEntity) { setAfter(EntitySnapshot::capture(iEntity)); }
 
-void ModifyEntityCommand::setAfter(EntitySnapshot iAfter) { m_after = std::move(iAfter); }
+void ModifyEntityCommand::setAfter(const EntitySnapshot& iAfter) {
+	m_delta = EntityDelta::diff(m_pendingBefore, iAfter);
+	m_pendingBefore = {};
+}
 
 void ModifyEntityCommand::setPrefabOverrides(PrefabOverrideChange iChange) { m_overrides = std::move(iChange); }
 
 void ModifyEntityCommand::undo(scene::Scene& ioScene) {
-	m_before.restore(ioScene);
+	m_delta.applyBefore(ioScene);
 	m_overrides.restoreBefore(ioScene);
 }
 
 void ModifyEntityCommand::redo(scene::Scene& ioScene) {
-	m_after.restore(ioScene);
+	m_delta.applyAfter(ioScene);
 	m_overrides.restoreAfter(ioScene);
 }
 
@@ -96,7 +99,7 @@ auto ModifyEntityCommand::mergeWith(const SceneUndoCommand& iOther) -> bool {
 	if (other->m_entityUuid != m_entityUuid)
 		return false;
 	// Keep our "before" state, take the other's "after" state.
-	m_after = other->m_after;
+	m_delta.mergeWith(other->m_delta);
 	m_overrides.mergeWith(other->m_overrides);
 	m_timestamp = other->m_timestamp;
 	return true;

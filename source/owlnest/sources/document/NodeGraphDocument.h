@@ -8,14 +8,18 @@
 
 #pragma once
 
-#include "Document.h"
+#include "FileDocument.h"
 #include "UndoManager.h"
+#include "commands/AssetEditCommands.h"
+#include "commands/CommandRegistry.h"
 
 #include <gui/widgets/NodeCanvas.h>
 
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace owl::nest {
 
@@ -55,7 +59,7 @@ using NodeGraphUndoManager = UndoManager<gui::widgets::NodeCanvas>;
  * undo goes through the typed `nodeGraphUndoManager()` accessor so panels that know they are
  * editing a node graph can push `UndoCommand<NodeCanvas>` instances without downcasting.
  */
-class NodeGraphDocument : public Document {
+class NodeGraphDocument : public FileDocument, public commands::NodeGraphEditor {
 public:
 	NodeGraphDocument(const NodeGraphDocument&) = delete;
 
@@ -87,13 +91,6 @@ public:
 	 * @return The display title.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  On-disk path of the document.
-	 * @return The document file path (empty if never saved).
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
 
 	/**
 	 * @brief
@@ -137,21 +134,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Save the document to its current file path.
-	 * @return True on success; false on failure or when no path is set.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Save the document to an explicit path.
-	 * @param[in] iPath Destination file.
-	 * @return True on success; false on failure.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Current content, serialized in the document's file format.
 	 * @return The content.
 	 */
@@ -167,17 +149,28 @@ public:
 
 	/**
 	 * @brief
-	 *  Empty scene undo manager — node-graph edits use `nodeGraphUndoManager()`.
-	 * @return The SceneUndoManager override.
+	 *  The canvas of the graph.
+	 * @return The canvas.
 	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
+	[[nodiscard]] auto graph() const -> const gui::widgets::NodeCanvas& override { return m_canvas; }
 
 	/**
 	 * @brief
-	 *  Const access to the document's undo/redo stack.
-	 * @return The undo manager.
+	 *  Replace the waypoints of a link; one undo entry.
+	 * @param[in] iLink The link.
+	 * @param[in] iWaypoints The new waypoints.
+	 * @return False when the link does not exist or the waypoints do not change.
 	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
+	auto setLinkWaypoints(core::UUID iLink, const std::vector<math::vec2f>& iWaypoints) -> bool override;
+
+	/**
+	 * @brief
+	 *  Recolour a link; one undo entry.
+	 * @param[in] iLink The link.
+	 * @param[in] iColor The colour name, empty for the default.
+	 * @return False when the link does not exist or the colour does not change.
+	 */
+	auto setLinkColor(core::UUID iLink, const std::string& iColor) -> bool override;
 
 	// --- Node-graph-specific API ---------------------------------------------
 	/**
@@ -231,12 +224,24 @@ public:
 protected:
 	/**
 	 * @brief
+	 *  The graph as the file holds it.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  Remember the saved graph for the dirty flag.
+	 * @param[in] iPath The file written.
+	 */
+	void onSaved(const std::filesystem::path& iPath) override;
+
+	/**
+	 * @brief
 	 *  Hook for subclasses to install canvas callbacks (called at the end of `onAttach`).
 	 */
 	virtual void onCanvasReady() {}
 
-	/// Disk path of the YAML node-graph file.
-	std::filesystem::path m_path;
 	/// Node canvas widget the document edits.
 	gui::widgets::NodeCanvas m_canvas;
 	/// Per-document undo/redo manager for graph edits.
@@ -251,6 +256,15 @@ protected:
 private:
 	/**
 	 * @brief
+	 *  Run a command of this graph, as a gesture of the editor.
+	 * @param[in] iName Name of the command.
+	 * @param[in] iArgs Its arguments; `path` is added.
+	 * @return True when the command ran.
+	 */
+	auto runCommand(std::string_view iName, commands::CommandArgs iArgs) -> bool;
+
+	/**
+	 * @brief
 	 *  Context menu of the canvas: delete the node under the cursor, or fit the view to the graph.
 	 */
 	void renderContextMenu();
@@ -259,8 +273,6 @@ private:
 	std::optional<core::UUID> m_contextNode;
 	/// Open the context menu on the next frame.
 	bool m_openContextMenu = false;
-	/// Unused placeholder to satisfy the Document::undoManager() contract.
-	SceneUndoManager m_emptySceneUndo;
 };
 
 }// namespace owl::nest

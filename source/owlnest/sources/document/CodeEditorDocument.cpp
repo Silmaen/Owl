@@ -331,32 +331,20 @@ auto CodeEditorDocument::cursorLocation() const -> CursorLocation {
 			.column = codeEditor::visualColumn(mp_editor->GetLineText(pos.line), pos.index, mp_editor->GetTabSize())};
 }
 
-auto CodeEditorDocument::save() -> bool {
-	if (m_path.empty() || !mp_editor)
-		return false;
-	return saveAs(m_path);
+auto CodeEditorDocument::fileContent() const -> std::optional<std::string> {
+	if (!mp_editor)
+		return std::nullopt;
+	return mp_editor->GetText();
 }
 
-auto CodeEditorDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!mp_editor)
-		return false;
-	std::ofstream fileOut(iPath, std::ios::binary);
-	if (!fileOut.is_open()) {
-		OWL_CORE_ERROR("CodeEditor: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	const auto txt = mp_editor->GetText();
-	fileOut << txt;
-	fileOut.close();
-	m_path = iPath;
-	m_savedText = txt;
+void CodeEditorDocument::onSaved([[maybe_unused]] const std::filesystem::path& iPath) {
+	m_savedText = mp_editor->GetText();
 	m_language = codeEditor::detectLanguage(m_path);
 	codeEditor::applyLanguage(*mp_editor, m_language);
 	updateBreakpointGutter();
 	updateTypeChecking();
 	if (canShowPreview())
 		m_previewVisible = true;
-	return true;
 }
 
 auto CodeEditorDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {

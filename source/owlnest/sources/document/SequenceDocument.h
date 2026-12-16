@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "SequencePreview.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
@@ -62,7 +62,7 @@ struct SequenceSelection {
  *  camera paths and can look through the sequence camera at the playhead. Every edit runs a `sequence.*` command on
  *  the document's own history.
  */
-class SequenceDocument final : public Document, public commands::SequenceEditor {
+class SequenceDocument final : public HistoryDocument<data::sequence::Sequence>, public commands::SequenceEditor {
 public:
 	SequenceDocument(const SequenceDocument&) = delete;
 
@@ -95,20 +95,6 @@ public:
 	 * @return The file name without extension.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  File of the document.
-	 * @return The path.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
-	 *  Whether the sequence has unsaved edits.
-	 * @return True when dirty.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -172,21 +158,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Write the sequence to its file.
-	 * @return True on success.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Write the sequence to another file, which becomes the document's.
-	 * @param[in] iPath The file.
-	 * @return True on success.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Read a sequence file.
 	 * @param[in] iPath The file.
 	 * @return False when it is not a readable sequence.
@@ -207,46 +178,6 @@ public:
 	 * @return False when it cannot be read.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Scene history: unused, a sequence has its own.
-	 * @return An empty history.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Scene history: unused, a sequence has its own.
-	 * @return An empty history.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the history has one.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when the history has one.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	// --- Sequence editor -----------------------------------------------------
 
@@ -413,6 +344,34 @@ public:
 	 */
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> data::sequence::Sequence& override { return m_sequence; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/**
 	 * @brief
@@ -562,12 +521,8 @@ private:
 	 */
 	[[nodiscard]] auto xToTime(float iX) const -> float;
 
-	/// File of the document.
-	std::filesystem::path m_path;
 	/// The sequence edited.
 	data::sequence::Sequence m_sequence;
-	/// Its history.
-	SequenceUndoManager m_undo;
 	/// Editor running the commands.
 	EditorLayer* mp_editorLayer{nullptr};
 	/// Picked track and keys.
@@ -612,8 +567,6 @@ private:
 	bool m_pOpen{true};
 	/// Whether the tab had the focus last frame.
 	bool m_wasFocused{false};
-	/// Empty scene history of the `Document` interface.
-	SceneUndoManager m_emptySceneUndo;
 };
 
 }// namespace owl::nest

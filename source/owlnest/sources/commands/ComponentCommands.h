@@ -20,8 +20,8 @@ namespace owl::nest::commands {
  * @brief
  *  Command for adding a component to an entity.
  *
- * Redo re-adds the component; undo removes it.
- * Captures the entity state after the add so redo can restore the exact component data.
+ * Redo re-adds the component; undo removes it. Only the components the add changed are kept, so redo restores the
+ * exact component data.
  */
 class AddComponentCommand final : public SceneUndoCommand {
 public:
@@ -40,7 +40,7 @@ public:
 	 * @param[in] iAfter Entity state after the component was added.
 	 * @param[in] iComponentName Human-readable component name.
 	 */
-	AddComponentCommand(EntitySnapshot iBefore, EntitySnapshot iAfter, std::string iComponentName);
+	AddComponentCommand(const EntitySnapshot& iBefore, const EntitySnapshot& iAfter, std::string iComponentName);
 
 	~AddComponentCommand() override;
 
@@ -73,10 +73,8 @@ public:
 	[[nodiscard]] auto description() const -> std::string override;
 
 private:
-	/// Entity state before the component was added.
-	EntitySnapshot m_before;
-	/// Entity state after the component was added.
-	EntitySnapshot m_after;
+	/// Components the add changed.
+	EntityDelta m_delta;
 	/// Component display name.
 	std::string m_componentName;
 	/// Prefab override marks changed by the edit.
@@ -105,7 +103,7 @@ public:
 	 * @param[in] iAfter Entity state after removal (without the component).
 	 * @param[in] iComponentName Human-readable component name.
 	 */
-	RemoveComponentCommand(EntitySnapshot iBefore, EntitySnapshot iAfter, std::string iComponentName);
+	RemoveComponentCommand(const EntitySnapshot& iBefore, const EntitySnapshot& iAfter, std::string iComponentName);
 
 	~RemoveComponentCommand() override;
 
@@ -138,10 +136,8 @@ public:
 	[[nodiscard]] auto description() const -> std::string override;
 
 private:
-	/// Entity state before removal (has the component).
-	EntitySnapshot m_before;
-	/// Entity state after removal (without the component).
-	EntitySnapshot m_after;
+	/// Components the removal changed.
+	EntityDelta m_delta;
 	/// Component display name.
 	std::string m_componentName;
 	/// Prefab override marks changed by the edit.
@@ -151,7 +147,7 @@ private:
  * @brief
  *  Command for modifying an entity's properties (any component change).
  *
- * Captures full entity state before/after. Supports merging rapid consecutive
+ * Keeps the components the edit changed, before and after. Supports merging rapid consecutive
  * edits on the same entity via typeId() + mergeWith().
  */
 class ModifyEntityCommand final : public SceneUndoCommand {
@@ -194,7 +190,7 @@ public:
 	 *  Set the "after" state from a snapshot already taken.
 	 * @param[in] iAfter The entity state after modification.
 	 */
-	void setAfter(EntitySnapshot iAfter);
+	void setAfter(const EntitySnapshot& iAfter);
 
 	/**
 	 * @brief
@@ -235,10 +231,10 @@ public:
 private:
 	/// UUID of the entity being modified (looked up at undo/redo time).
 	core::UUID m_entityUuid;
-	/// Entity state captured before the modification (used by `undo`).
-	EntitySnapshot m_before;
-	/// Entity state captured after the modification (used by `redo`).
-	EntitySnapshot m_after;
+	/// Entity state before the edit, kept until the state after it is known.
+	EntitySnapshot m_pendingBefore;
+	/// Components the edit changed, with their state before and after.
+	EntityDelta m_delta;
 	/// Human-readable label shown in the Edit menu undo/redo entries.
 	std::string m_description;
 	/// Prefab override marks changed by the edit.

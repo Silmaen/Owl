@@ -27,6 +27,7 @@ OWL_DIAG_DISABLE_GCC("-Wshadow")
 OWL_DIAG_POP
 
 #include <format>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -317,7 +318,14 @@ void ComputeShader::dispatch(const uint32_t iGroupsX, const uint32_t iGroupsY, c
 			vkCmdBindDescriptorSets(iCmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_layout, 0, 1, &set, 0, nullptr);
 		vkCmdDispatch(iCmd, iGroupsX, iGroupsY, iGroupsZ);
 	};
-	vkh.recordTransfer(record);
+	std::vector<internal::VulkanHandler::BufferRegion> buffers;
+	buffers.reserve(m_bound.size());
+	for (const auto& buffer: m_bound | std::views::values) {
+		const auto view = static_cast<StorageBuffer*>(buffer.get())->resolve();
+		if (view.buffer != nullptr)
+			buffers.push_back({.buffer = view.buffer, .offset = view.offset, .size = view.range});
+	}
+	vkh.recordDispatch(buffers, record);
 }
 
 }// namespace owl::renderer::gpu::vulkan

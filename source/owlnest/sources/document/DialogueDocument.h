@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "HistoryDocument.h"
 #include "NodeGraphDocument.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
@@ -79,7 +80,8 @@ using DialogueUndoManager = UndoManager<data::dialogue::Dialogue>;
  *  A `.owldlg` dialogue in a tab: the graph of its nodes, their texts in the side panels, and a preview that plays it
  *  with the conditions ticked by hand. Every gesture runs a `dialogue.*` command.
  */
-class DialogueDocument final : public NodeGraphDocument, public commands::DialogueEditor {
+class DialogueDocument final : public HistoryDocument<data::dialogue::Dialogue, NodeGraphDocument>,
+							   public commands::DialogueEditor {
 public:
 	DialogueDocument(const DialogueDocument&) = delete;
 
@@ -104,13 +106,6 @@ public:
 	 * @return `DocumentType::Dialogue`.
 	 */
 	[[nodiscard]] auto type() const -> DocumentType override { return DocumentType::Dialogue; }
-
-	/**
-	 * @brief
-	 *  Whether the dialogue changed since its last save.
-	 * @return True when unsaved.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -160,21 +155,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Write the dialogue to its file.
-	 * @return True when written.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Write the dialogue to a file, which becomes its file.
-	 * @param[in] iPath The file.
-	 * @return True when written.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Read a dialogue file.
 	 * @param[in] iPath The file.
 	 * @return True when read.
@@ -195,32 +175,6 @@ public:
 	 * @return True when restored.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when one can.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when one can.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	// --- Dialogue editor -----------------------------------------------------
 	/**
@@ -340,6 +294,34 @@ public:
 	 */
 	[[nodiscard]] auto getPreviewActions() const -> const std::vector<std::string>& { return m_previewActions; }
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> data::dialogue::Dialogue& override { return m_dialogue; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/// A pin of the graph: its node, and its output (none for the input).
 	struct PinRef {
@@ -432,8 +414,6 @@ private:
 
 	/// The edited dialogue.
 	data::dialogue::Dialogue m_dialogue;
-	/// Undo stack of the dialogue.
-	DialogueUndoManager m_undo;
 	/// Graph pins by id.
 	std::map<core::UUID, PinRef> m_pins;
 	/// Input pin of each node.

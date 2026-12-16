@@ -488,6 +488,7 @@ void ContentBrowser::onImGuiRender() {
 	// In the child: the popup is opened from its tiles, and a popup id belongs to the window that opens it.
 	renderContextMenu();
 	renderItemDialogs();
+	renderImportDialog();
 	ImGui::EndChild();
 
 	ImGui::End();
@@ -1136,50 +1137,68 @@ void ContentBrowser::createPcgGraph() {
 
 void ContentBrowser::importFiles() {
 	const auto file = platform::FileDialog::openFile("");
-	if (file.empty())
-		return;
-
-	const auto destPath = m_currentPath / file.filename();
-	std::error_code ec;
-	std::filesystem::copy(file, destPath, std::filesystem::copy_options::overwrite_existing, ec);
-	if (ec)
-		OWL_CORE_ERROR("ContentBrowser: Cannot import '{}': {}.", file.filename().string(), ec.message())
-	else
-		m_rescanRequested = true;
+	if (!file.empty())
+		importPaths({file}, m_currentPath);
 }
 
 void ContentBrowser::importFolder() {
 	const auto folder = platform::FileDialog::pickFolder();
-	if (folder.empty())
-		return;
-
-	const auto destPath = m_currentPath / folder.filename();
-	std::error_code ec;
-	std::filesystem::copy(folder, destPath, std::filesystem::copy_options::recursive, ec);
-	if (ec)
-		OWL_CORE_ERROR("ContentBrowser: Cannot import the folder '{}': {}.", folder.filename().string(), ec.message())
-	else
-		m_rescanRequested = true;
+	if (!folder.empty())
+		importPaths({folder}, m_currentPath);
 }
 
 void ContentBrowser::handleFileDrop(const std::vector<std::filesystem::path>& iPaths) {
+	std::vector<std::filesystem::path> sources;
 	for (const auto& sourcePath: iPaths) {
-		if (!exists(sourcePath))
-			continue;
-
-		const auto destPath = m_currentPath / sourcePath.filename();
-		std::error_code ec;
-		if (is_directory(sourcePath)) {
-			std::filesystem::copy(sourcePath, destPath, std::filesystem::copy_options::recursive, ec);
-		} else {
-			std::filesystem::copy(sourcePath, destPath, std::filesystem::copy_options::overwrite_existing, ec);
-		}
-		if (ec)
-			OWL_CORE_ERROR("ContentBrowser: Cannot import the dropped file '{}': {}.", sourcePath.filename().string(),
-						   ec.message())
-		else
-			m_rescanRequested = true;
+		if (exists(sourcePath))
+			sources.push_back(sourcePath);
 	}
+	if (!sources.empty())
+		importPaths(sources, m_currentPath);
+}
+
+void ContentBrowser::importPaths(const std::vector<std::filesystem::path>& iSources,
+								 const std::filesystem::path& iFolder) {
+	std::vector<std::string> conflicts;
+	for (const auto& source: iSources) {
+		if (exists(iFolder / source.filename()))
+			conflicts.push_back(source.filename().string());
+	}
+	if (!conflicts.empty()) {
+		m_pendingImport = iSources;
+		m_pendingImportFolder = iFolder;
+		m_importConflicts = std::move(conflicts);
+		return;
+	}
+	std::string sources;
+	for (const auto& source: iSources) sources += std::format("{}{}", sources.empty() ? "" : ";", source.string());
+	std::ignore = runCommand("asset.copy_in", {{"sources", sources}, {"folder", iFolder.string()}});
+}
+
+void ContentBrowser::renderImportDialog() {
+	if (!m_pendingImport.empty() && !ImGui::IsPopupOpen("ConfirmImport"))
+		ImGui::OpenPopup("ConfirmImport");
+	if (!ImGui::BeginPopupModal("ConfirmImport", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		return;
+	ImGui::TextUnformatted("These already exist in the folder and would be replaced:");
+	for (const auto& name: m_importConflicts) ImGui::BulletText("%s", name.c_str());
+	ImGui::Separator();
+	if (gui::widgets::button("Replace", {.glyph = gui::icon::check, .label = "Replace", .primary = true})) {
+		std::string sources;
+		for (const auto& source: m_pendingImport)
+			sources += std::format("{}{}", sources.empty() ? "" : ";", source.string());
+		std::ignore =
+				runCommand("asset.copy_in",
+						   {{"sources", sources}, {"folder", m_pendingImportFolder.string()}, {"overwrite", true}});
+		m_pendingImport.clear();
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::SameLine();
+	if (gui::widgets::button("Cancel", {.glyph = gui::icon::x, .label = "Cancel"})) {
+		m_pendingImport.clear();
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
 }
 
 void ContentBrowser::moveItem(const std::filesystem::path& iSource, const std::filesystem::path& iDestDir) {

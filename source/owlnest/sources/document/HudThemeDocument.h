@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
 #include "commands/HudThemeCommands.h"
@@ -34,7 +34,7 @@ using HudThemeUndoManager = UndoManager<scene::HudTheme>;
  * as edited replaces the one of the engine context's `HudThemeLibrary`, so the HUDs and menus following it (an open
  * HUD editor, the viewport) show the edits live.
  */
-class HudThemeDocument final : public Document, public commands::HudThemeEditor {
+class HudThemeDocument final : public HistoryDocument<scene::HudTheme>, public commands::HudThemeEditor {
 public:
 	HudThemeDocument(const HudThemeDocument&) = delete;
 
@@ -65,20 +65,6 @@ public:
 	 * @return The file stem.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  File of the theme.
-	 * @return The path.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
-	 *  Whether there are unsaved edits.
-	 * @return True when the history moved since the last save.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -115,21 +101,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Write the file.
-	 * @return True on success.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Write the theme to another file.
-	 * @param[in] iPath The file.
-	 * @return True on success.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Text kept by the crash recovery.
 	 * @return The theme as YAML.
 	 */
@@ -142,46 +113,6 @@ public:
 	 * @return True when it was read.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Placeholder scene history (the theme has its own).
-	 * @return An empty history.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Placeholder scene history (the theme has its own).
-	 * @return An empty history.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the history has one.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when the history has one.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	/**
 	 * @brief
@@ -242,6 +173,46 @@ public:
 	 */
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> scene::HudTheme& override { return m_theme; }
+
+	/**
+	 * @brief
+	 *  Commit the pending preview before the content is read.
+	 */
+	void beforeSave() override;
+
+	/**
+	 * @brief
+	 *  Drop the pending preview before the history moves.
+	 */
+	void beforeHistoryStep() override;
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/**
 	 * @brief
@@ -277,14 +248,8 @@ private:
 	 */
 	void renderStyleProperties();
 
-	/// Disk path of the `.owlhudtheme`.
-	std::filesystem::path m_path;
 	/// Theme being edited.
 	scene::HudTheme m_theme;
-	/// Its history.
-	HudThemeUndoManager m_undo;
-	/// Placeholder scene history.
-	SceneUndoManager m_emptySceneUndo;
 	/// Selected style.
 	std::optional<size_t> m_selection;
 	/// Style edited in the properties and not committed yet.

@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
 #include "commands/DocumentCommands.h"
@@ -48,7 +48,7 @@ enum struct SoundMarker : uint8_t {
  *  Sound cue document (`.owlsound`): its takes with their trim and loop points on the waveform, the volume and pitch
  *  with their random change, and a preview of one take or of the cue.
  */
-class SoundDocument final : public Document, public commands::SoundCueEditor {
+class SoundDocument final : public HistoryDocument<sound::SoundCue>, public commands::SoundCueEditor {
 public:
 	SoundDocument(const SoundDocument&) = delete;
 
@@ -80,20 +80,6 @@ public:
 	 * @return The file name, or "Untitled".
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  File of the document.
-	 * @return The path of the cue on disk.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
-	 *  Whether the cue changed since the last save.
-	 * @return True when unsaved changes exist.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -130,21 +116,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Save to the document's file.
-	 * @return True on success.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Save to a file, which becomes the document's file.
-	 * @param[in] iPath The file.
-	 * @return True on success.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Unsaved state of the cue, for the autosave.
 	 * @return The cue as YAML.
 	 */
@@ -157,34 +128,6 @@ public:
 	 * @return True when it was a cue.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Scene undo stack, unused by this document.
-	 * @return An empty stack.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Scene undo stack, unused by this document.
-	 * @return An empty stack.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the stack holds one.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when the stack holds one.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
 
 	/**
 	 * @brief
@@ -218,18 +161,6 @@ public:
 	 * @return "Sound Cue".
 	 */
 	[[nodiscard]] auto propertiesPanelTitle() const -> std::string override { return "Sound Cue"; }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	// --- Cue API -------------------------------------------------------------
 	/**
@@ -371,6 +302,40 @@ public:
 	 */
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> sound::SoundCue& override { return m_cue; }
+
+	/**
+	 * @brief
+	 *  Drop the pending preview before the history moves.
+	 */
+	void beforeHistoryStep() override;
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/// Waveform and duration of an audio file.
 	struct WaveformView {
@@ -470,12 +435,8 @@ private:
 	 */
 	void renderWaveform(size_t iIndex, const WaveformView& iView);
 
-	/// Disk path of the cue.
-	std::filesystem::path m_path;
 	/// Cue being edited.
 	sound::SoundCue m_cue;
-	/// Undo stack of the cue.
-	SoundUndoManager m_undo;
 	/// Editor back-pointer.
 	EditorLayer* mp_editorLayer{nullptr};
 	/// Selected takes, in increasing order.
@@ -496,8 +457,6 @@ private:
 	bool m_pOpen{true};
 	/// Whether the tab was focused last frame.
 	bool m_wasFocused{false};
-	/// Placeholder required by `Document::undoManager()`.
-	SceneUndoManager m_emptySceneUndo;
 };
 
 /**

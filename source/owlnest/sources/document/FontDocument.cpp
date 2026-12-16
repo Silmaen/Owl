@@ -8,8 +8,11 @@
 
 #include "FontDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "AppContext.h"
 #include "EditorLayer.h"
+#include "commands/DocumentCommands.h"
 #include "core/Log.h"
 
 #include <app/Application.h>
@@ -47,6 +50,7 @@ OWL_DIAG_POP
 #include <system_error>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace owl::nest {
 
@@ -76,38 +80,6 @@ constexpr float g_sampleGap = 8.f;
 // Left margin of the sample lines, in pixels.
 constexpr float g_sampleLeft = 12.f;
 
-constexpr size_t g_editRangeTypeId = 0x466f6e7452616e67;// "FontRang"
-
-// Settings before and after one edit.
-class ModifyFontSettingsCommand final : public UndoCommand<FontSettings> {
-public:
-	ModifyFontSettingsCommand(FontSettings iBefore, FontSettings iAfter, std::string iDescription,
-							  const bool iMergeable)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_mergeable{iMergeable} {}
-
-	void undo(FontSettings& ioTarget) override { ioTarget = m_before; }
-
-	void redo(FontSettings& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_mergeable ? g_editRangeTypeId : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifyFontSettingsCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	FontSettings m_before;
-	FontSettings m_after;
-	std::string m_description;
-	bool m_mergeable;
-};
 
 auto presetName(const CodePointRange& iRange) -> std::string_view {
 	const auto* const found = std::ranges::find_if(
@@ -239,8 +211,29 @@ void FontDocument::performRedo() {
 void FontDocument::applyEdit(const std::string& iDescription, const FontSettings& iSettings, const bool iMergeable) {
 	if (iSettings == m_settings)
 		return;
-	m_undoManager.push(mkUniq<ModifyFontSettingsCommand>(m_settings, iSettings, iDescription, iMergeable));
+	m_undoManager.push(mkUniq<SnapshotCommand<FontSettings>>(m_settings, iSettings, iDescription, iMergeable));
 	m_settings = iSettings;
+}
+
+
+auto FontDocument::runCommand(const std::string_view iName, commands::CommandArgs iArgs) -> bool {
+	if (mp_editorLayer == nullptr) {
+		OWL_WARN("FontDocument: '{}' ignored, no editor to run it.", iName)
+		return false;
+	}
+	iArgs.set("path", m_path.generic_string());
+	return mp_editorLayer->execute(iName, iArgs, commands::CommandSource::Gesture).has_value();
+}
+
+void FontDocument::requestAddRange(const CodePointRange& iRange) {
+	std::ignore = runCommand("font.add_range", {{"first", static_cast<int64_t>(iRange.first)},
+												{"last", static_cast<int64_t>(iRange.last)}});
+}
+
+void FontDocument::requestRemoveRanges(const std::set<size_t>& iIndices) {
+	const std::vector<size_t> indices{iIndices.begin(), iIndices.end()};
+	std::ignore = runCommand("font.remove_ranges", {{"indices", commands::formatIndices(indices)}});
+	m_selection.clear();
 }
 
 void FontDocument::addRange(const CodePointRange& iRange) {
@@ -513,11 +506,11 @@ void FontDocument::renderPropertiesPanel() {
 		for (const auto& [name, range]: g_presets) {
 			const std::string label{name};
 			if (ImGui::MenuItem(label.c_str(), formatRange(range).c_str()))
-				addRange(range);
+				requestAddRange(range);
 		}
 		ImGui::Separator();
 		if (ImGui::MenuItem("Custom"))
-			addRange({.first = 0x0180, .last = 0x0180});
+			requestAddRange({.first = 0x0180, .last = 0x0180});
 		ImGui::EndPopup();
 	}
 	ImGui::SameLine();
@@ -525,18 +518,18 @@ void FontDocument::renderPropertiesPanel() {
 													.tooltip = "Remove the selected ranges",
 													.shortcut = "Delete",
 													.disabled = m_selection.empty()}))
-		removeRanges(m_selection);
+		requestRemoveRanges(m_selection);
 	ImGui::SameLine();
 	if (gui::widgets::iconButton("##clearRanges", {.glyph = gui::icon::eraser,
 												   .tooltip = "Remove every extra range",
 												   .disabled = m_settings.extraRanges.empty()})) {
 		std::set<size_t> all;
 		for (size_t index = 0; index < m_settings.extraRanges.size(); ++index) all.insert(index);
-		removeRanges(all);
+		requestRemoveRanges(all);
 	}
 	if (!m_selection.empty() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
 		!ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
-		removeRanges(m_selection);
+		requestRemoveRanges(m_selection);
 	if (m_settings.extraRanges.empty()) {
 		ImGui::TextDisabled("Latin only: add a range for other scripts.");
 		gui::widgets::endSection();
@@ -568,7 +561,9 @@ void FontDocument::renderPropertiesPanel() {
 		ImGui::PopID();
 	}
 	if (edited)
-		setRange(edited->first, edited->second);
+		std::ignore = runCommand("font.set_range", {{"index", static_cast<int64_t>(edited->first)},
+													{"first", static_cast<int64_t>(edited->second.first)},
+													{"last", static_cast<int64_t>(edited->second.last)}});
 	gui::widgets::endSection();
 }
 

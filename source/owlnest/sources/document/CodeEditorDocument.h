@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "FileDocument.h"
 #include "UndoManager.h"
 #include "codeEditor/LanguageDefinitions.h"
 #include "codeEditor/MarkdownPreview.h"
@@ -39,7 +39,7 @@ namespace owl::nest {
  * document-level `UndoManager` stays empty — editor undo is separate from the
  * scene's global undo stack).
  */
-class CodeEditorDocument final : public Document {
+class CodeEditorDocument final : public FileDocument {
 public:
 	/**
 	 * @brief
@@ -83,13 +83,6 @@ public:
 
 	/**
 	 * @brief
-	 *  On-disk path of the document.
-	 * @return The document file path (empty if never saved).
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
 	 *  Whether the document has unsaved changes.
 	 * @return True when the document is dirty.
 	 */
@@ -127,21 +120,6 @@ public:
 	 *  Render the document's panels in the current ImGui frame.
 	 */
 	void onImGuiRender() override;
-
-	/**
-	 * @brief
-	 *  Save the document to its current file path.
-	 * @return True on success; false on failure or when no path is set.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Save the document to an explicit path.
-	 * @param[in] iPath Destination file.
-	 * @return True on success; false on failure.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
 
 	/**
 	 * @brief
@@ -270,9 +248,22 @@ public:
 	 */
 	[[nodiscard]] auto diagnostics() const -> const std::vector<script::ScriptDiagnostic>& { return m_diagnostics; }
 
+protected:
+	/**
+	 * @brief
+	 *  The text of the editor.
+	 * @return The text, nothing while the editor is not built.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  Refresh the language, the gutter and the checks for the new path.
+	 * @param[in] iPath The file written.
+	 */
+	void onSaved(const std::filesystem::path& iPath) override;
+
 private:
-	/// Disk path of the file currently loaded into the editor.
-	std::filesystem::path m_path;
 	/// Detected language used for syntax highlighting.
 	codeEditor::Language m_language = codeEditor::Language::PlainText;
 	/**

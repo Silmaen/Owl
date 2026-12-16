@@ -1192,12 +1192,15 @@ binding its layout declares is written: a binding nothing was bound to gets a de
 zeroed uniform or storage buffer). With the validation layers on (`--validation` in the frame bench, *Use Debugging*
 in Owl Nest), the sample scenes run with zero message on NVIDIA, Intel and lavapipe; keep it that way.
 
-The backend synchronises with `vkCmdPipelineBarrier2` (synchronization2), each barrier scoped to the stages and the
-accesses it orders: a submission opens on the writes of the earlier ones (attachments, storage, copies); a transfer
-(upload, clear outside a pass, copy, picking) waits for the earlier draws, dispatches and copies, and its writes reach
-the later vertex fetches, shader reads, attachments, indirect commands and copies; `storageBufferMemoryBarrier` orders
-the storage writes before their readers; a layout transition is an image barrier of its two layouts. The Vulkan image
-tests run with the synchronisation validation (`VK_KHRONOS_VALIDATION_VALIDATE_SYNC`) and fail on a `SYNC-HAZARD`.
+The backend synchronises with `vkCmdPipelineBarrier2` (synchronization2), each barrier scoped to the resource it
+orders: a dispatch puts a buffer barrier on each storage buffer it binds, after their earlier reads and writes, and
+`storageBufferMemoryBarrier` makes the buffers the dispatches wrote visible to their readers (indirect commands, vertex
+fetches, shaders, copies), as does the end of every submission; a copy into a buffer has a barrier on its destination
+range on both sides; an image transfer (upload, clear outside a pass, copy, picking) carries the layout transitions of
+its images, each an image barrier from the stages using the old layout to those using the new one. The only memory
+barrier left makes the device writes visible to the host at the end of a submission. The Vulkan image tests run with
+the synchronisation validation (`VK_KHRONOS_VALIDATION_VALIDATE_SYNC`) and fail on a `SYNC-HAZARD`; it checks the
+attachments, copies and indirect reads, not the storage buffer accesses of the shaders.
 
 ### Shader hot reload {#renderer-shader-hot-reload}
 

@@ -42,6 +42,7 @@ OWL_DIAG_POP
 #include <cstddef>
 #include <format>
 #include <random>
+#include <string_view>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -60,6 +61,16 @@ void pushTilemapEdit(scene::TilemapAsset& ioAsset, TilemapUndoManager& ioUndo, c
 	std::forward<Fn>(iMutator)();
 	if (!before.hasSameContent(ioAsset))
 		ioUndo.push(mkUniq<commands::ModifyTilemapLayoutCommand>(std::move(before), ioAsset, iDescription));
+}
+
+// The arguments of `tilemap.set_generator` that give a generator.
+auto generatorArgs(const scene::TilemapGenerator& iGenerator) -> commands::CommandArgs {
+	return {{"graph", iGenerator.graphPath.generic_string()},
+			{"seed", static_cast<int64_t>(iGenerator.seed)},
+			{"layer", static_cast<int64_t>(iGenerator.layer)},
+			{"origin",
+			 math::vec2{static_cast<float>(iGenerator.origin.x()), static_cast<float>(iGenerator.origin.y())}},
+			{"size", math::vec2{static_cast<float>(iGenerator.size.x()), static_cast<float>(iGenerator.size.y())}}};
 }
 
 }// namespace
@@ -190,6 +201,44 @@ void TilemapDocument::renderHierarchyPanel() {
 		renderGeneratorSection();
 		gui::widgets::endSection();
 	}
+	if (!m_dragOrigin || ImGui::IsAnyItemActive())
+		return;
+	if (!m_dragLayer) {
+		commitPropertyDrag("tilemap.set_cell_size", {{"size", static_cast<double>(m_asset.cellSize)}});
+	} else if (*m_dragLayer < m_asset.layers.size()) {
+		const auto parallax = m_asset.layers[*m_dragLayer].parallax;
+		commitPropertyDrag("tilemap.set_layer_parallax", {{"index", static_cast<int64_t>(*m_dragLayer)},
+														  {"x", static_cast<double>(parallax.x())},
+														  {"y", static_cast<double>(parallax.y())}});
+	} else {
+		m_dragOrigin.reset();
+	}
+}
+
+auto TilemapDocument::runCommand(const std::string_view iName, commands::CommandArgs iArgs) -> bool {
+	if (mp_editorLayer == nullptr) {
+		OWL_WARN("TilemapDocument: '{}' ignored, no editor to run it.", iName)
+		return false;
+	}
+	iArgs.set("path", m_path.generic_string());
+	return mp_editorLayer->execute(iName, iArgs, commands::CommandSource::Gesture).has_value();
+}
+
+auto TilemapDocument::edit(const std::string& iDescription, const std::function<void(scene::TilemapAsset&)>& iMutate)
+		-> bool {
+	const auto before = m_asset.tileset;
+	const auto path = m_asset.tilesetPath;
+	scene::TilemapAsset snapshot = m_asset;
+	iMutate(m_asset);
+	if (m_asset.tilesetPath != path) {
+		if (before)
+			gui::UiLayer::deferTextureRelease(before->texture);
+		resolveTileset();
+	}
+	if (snapshot.hasSameContent(m_asset))
+		return false;
+	m_undoManager.push(mkUniq<commands::ModifyTilemapLayoutCommand>(std::move(snapshot), m_asset, iDescription));
+	return true;
 }
 
 void TilemapDocument::setGenerator(const std::optional<scene::TilemapGenerator>& iGenerator) {
@@ -265,11 +314,9 @@ void TilemapDocument::renderGeneratorSection() {
 		ImGui::TextWrapped("Fill a region of a layer from a procedural generation graph (.owlpcg), again from its seed "
 						   "whenever the graph changes.");
 		if (gui::widgets::button("addGenerator", {.glyph = gui::icon::plus, .label = "Add Generator"}))
-			setGenerator(scene::TilemapGenerator{.graphPath = {},
-												 .seed = 1,
-												 .layer = m_palette.getSelectedLayer(),
-												 .origin = {0, 0},
-												 .size = {0, 0}});
+			std::ignore =
+					runCommand("tilemap.set_generator",
+							   {{"seed", int64_t{1}}, {"layer", static_cast<int64_t>(m_palette.getSelectedLayer())}});
 		return;
 	}
 	auto generator = *m_asset.generator;
@@ -313,14 +360,16 @@ void TilemapDocument::renderGeneratorSection() {
 		gui::widgets::endProperties();
 	}
 	if (generator != *m_asset.generator)
-		setGenerator(generator);
+		std::ignore = runCommand("tilemap.set_generator", generatorArgs(generator));
 	const bool ready = !generator.graphPath.empty();
 	if (gui::widgets::button("generate", {.glyph = gui::icon::sparkles, .label = "Generate", .disabled = !ready}))
-		std::ignore = generate();
+		std::ignore = runCommand("tilemap.generate", {});
 	ImGui::SameLine();
 	if (gui::widgets::button("reseed", {.glyph = gui::icon::refreshCw, .label = "New Seed", .disabled = !ready})) {
 		std::random_device device;
-		std::ignore = generate(std::uniform_int_distribution<uint64_t>{1, 999999}(device));
+		std::ignore = runCommand(
+				"tilemap.generate",
+				{{"seed", static_cast<int64_t>(std::uniform_int_distribution<uint64_t>{1, 999999}(device))}});
 	}
 	ImGui::SameLine();
 	if (gui::widgets::button("openGraph", {.glyph = gui::icon::externalLink, .label = "Open", .disabled = !ready}) &&
@@ -334,7 +383,7 @@ void TilemapDocument::renderGeneratorSection() {
 	}
 	ImGui::SameLine();
 	if (gui::widgets::button("removeGenerator", {.glyph = gui::icon::trash2, .label = "Remove"}))
-		setGenerator(std::nullopt);
+		std::ignore = runCommand("tilemap.set_generator", {{"remove", true}});
 	if (ready && m_showGeneratorPreview && !getGeneratorPreview())
 		ImGui::TextColored(ImVec4{1.f, 0.6f, 0.3f, 1.f}, "The graph cannot be read or evaluated.");
 }
@@ -391,13 +440,7 @@ void TilemapDocument::renderGridSection() {
 			const auto length = ::strnlen(data, static_cast<size_t>(payload->DataSize));
 			const std::filesystem::path candidate{std::string(data, length)};
 			if (gui::widgets::isPathOfKind(candidate, gui::widgets::AssetKind::Tileset)) {
-				pushTilemapEdit(m_asset, m_undoManager, "Set tileset", [this, &candidate]() -> void {
-					if (m_asset.tileset)
-						gui::UiLayer::deferTextureRelease(m_asset.tileset->texture);
-					m_asset.tilesetPath = candidate;
-					m_asset.tileset.reset();
-					resolveTileset();
-				});
+				std::ignore = runCommand("tilemap.set_tileset", {{"tileset", candidate.generic_string()}});
 			}
 		}
 		ImGui::EndDragDropTarget();
@@ -411,12 +454,7 @@ void TilemapDocument::renderGridSection() {
 	ImGui::SameLine();
 	if (gui::widgets::iconButton("##clearTileset",
 								 {.glyph = gui::icon::x, .tooltip = "Clear", .disabled = m_asset.tilesetPath.empty()}))
-		pushTilemapEdit(m_asset, m_undoManager, "Clear tileset", [this]() -> void {
-			if (m_asset.tileset)
-				gui::UiLayer::deferTextureRelease(m_asset.tileset->texture);
-			m_asset.tilesetPath.clear();
-			m_asset.tileset.reset();
-		});
+		std::ignore = runCommand("tilemap.set_tileset", {{"tileset", ""}});
 	std::ignore = gui::widgets::propertyReset(false);
 
 	// Size: previewed live while dragging, one undo step when the drag ends.
@@ -438,21 +476,24 @@ void TilemapDocument::renderGridSection() {
 		m_asset.resize(static_cast<uint32_t>(std::max(1, width)), static_cast<uint32_t>(std::max(1, height)));
 	}
 	if ((widthCommitted || heightCommitted) && m_resizeOrigin) {
-		if (!m_resizeOrigin->hasSameContent(m_asset))
-			m_undoManager.push(
-					mkUniq<commands::ModifyTilemapLayoutCommand>(std::move(*m_resizeOrigin), m_asset, "Resize grid"));
+		const auto size = std::pair{m_asset.width, m_asset.height};
+		m_asset = std::move(*m_resizeOrigin);
 		m_resizeOrigin.reset();
+		std::ignore = runCommand("tilemap.resize", {{"width", static_cast<int64_t>(size.first)},
+													{"height", static_cast<int64_t>(size.second)}});
 	}
-	if (gui::widgets::propertyFloat("Cell Size", m_asset.cellSize, 1.f, 0.05f, "%.3f",
-									"Side of a cell in world units."))
-		m_asset.cellSize = std::max(0.0001f, m_asset.cellSize);
+	float cellSize = m_asset.cellSize;
+	if (gui::widgets::propertyFloat("Cell Size", cellSize, 1.f, 0.05f, "%.3f", "Side of a cell in world units.")) {
+		beginPropertyDrag();
+		m_dragLayer.reset();
+		m_asset.cellSize = std::max(0.0001f, cellSize);
+	}
 	gui::widgets::endProperties();
 }
 
 void TilemapDocument::renderLayerSection() {
 	if (gui::widgets::button("addLayer", {.glyph = gui::icon::plus, .label = "Add Layer"}))
-		pushTilemapEdit(m_asset, m_undoManager, "Add layer",
-						[this]() -> void { m_asset.addLayer(std::format("layer{}", m_asset.layers.size())); });
+		std::ignore = runCommand("tilemap.add_layer", {});
 	int eraseIndex = -1;
 	int moveUpIndex = -1;
 	int moveDownIndex = -1;
@@ -468,13 +509,14 @@ void TilemapDocument::renderLayerSection() {
 			m_palette.setSelectedLayer(static_cast<uint32_t>(i));
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(std::max(side, ImGui::GetContentRegionAvail().x - (side + spacing) * 4.f));
-		if (ImGui::InputTextWithHint("##name", "Layer name", &layer.name, ImGuiInputTextFlags_EnterReturnsTrue))
-			pushTilemapEdit(m_asset, m_undoManager, "Rename layer", []() -> void {});
+		std::string name = layer.name;
+		if (ImGui::InputTextWithHint("##name", "Layer name", &name, ImGuiInputTextFlags_EnterReturnsTrue))
+			std::ignore = runCommand("tilemap.rename_layer", {{"index", static_cast<int64_t>(i)}, {"name", name}});
 		ImGui::SameLine();
 		if (gui::widgets::iconButton("##visible", {.glyph = layer.visible ? gui::icon::eye : gui::icon::eyeOff,
 												   .tooltip = layer.visible ? "Hide the layer" : "Show the layer"}))
-			pushTilemapEdit(m_asset, m_undoManager, "Toggle layer visibility",
-							[&layer]() -> void { layer.visible = !layer.visible; });
+			std::ignore = runCommand("tilemap.set_layer_visible",
+									 {{"index", static_cast<int64_t>(i)}, {"visible", !layer.visible}});
 		ImGui::SameLine();
 		if (gui::widgets::iconButton("##up", {.glyph = gui::icon::chevronUp, .tooltip = "Move up", .disabled = i == 0}))
 			moveUpIndex = static_cast<int>(i);
@@ -489,30 +531,26 @@ void TilemapDocument::renderLayerSection() {
 		if (gui::widgets::beginProperties("##layerProps")) {
 			gui::widgets::propertyLabel("Parallax", "Scroll factor of the layer against the camera, per axis.");
 			std::array parallax{layer.parallax.x(), layer.parallax.y()};
-			if (gui::widgets::vectorField("##parallax", parallax, 0.01f))
-				layer.parallax = math::vec2{std::clamp(parallax[0], 0.f, 4.f), std::clamp(parallax[1], 0.f, 4.f)};
+			if (gui::widgets::vectorField("##parallax", parallax, 0.01f)) {
+				beginPropertyDrag();
+				m_asset.layers[i].parallax =
+						math::vec2{std::clamp(parallax[0], 0.f, 4.f), std::clamp(parallax[1], 0.f, 4.f)};
+				m_dragLayer = i;
+			}
 			std::ignore = gui::widgets::propertyReset(false);
 			gui::widgets::endProperties();
 		}
 		ImGui::PopID();
 	}
 	if (eraseIndex >= 0) {
-		pushTilemapEdit(m_asset, m_undoManager, "Delete layer", [this, eraseIndex]() -> void {
-			const auto idx = static_cast<size_t>(eraseIndex);
-			m_asset.layers.erase(m_asset.layers.begin() + static_cast<ptrdiff_t>(idx));
-		});
+		std::ignore = runCommand("tilemap.remove_layer", {{"index", static_cast<int64_t>(eraseIndex)}});
 	}
 	if (moveUpIndex > 0) {
-		pushTilemapEdit(m_asset, m_undoManager, "Move layer up", [this, moveUpIndex]() -> void {
-			const auto idx = static_cast<size_t>(moveUpIndex);
-			std::swap(m_asset.layers[idx], m_asset.layers[idx - 1]);
-		});
+		std::ignore = runCommand("tilemap.move_layer", {{"index", static_cast<int64_t>(moveUpIndex)}, {"down", false}});
 	}
 	if (moveDownIndex >= 0) {
-		pushTilemapEdit(m_asset, m_undoManager, "Move layer down", [this, moveDownIndex]() -> void {
-			const auto idx = static_cast<size_t>(moveDownIndex);
-			std::swap(m_asset.layers[idx], m_asset.layers[idx + 1]);
-		});
+		std::ignore =
+				runCommand("tilemap.move_layer", {{"index", static_cast<int64_t>(moveDownIndex)}, {"down", true}});
 	}
 }
 
@@ -645,8 +683,18 @@ auto TilemapDocument::commitTerrainEdit(const std::string& iDescription) -> bool
 	auto command = m_terrainStroke.finish(iDescription);
 	if (!command)
 		return false;
-	m_undoManager.push(std::move(command));
-	return true;
+	// The gesture previewed its heights: back to its start, the command applies them as one entry.
+	command->undo(m_asset);
+	const auto side = m_asset.width + 1;
+	std::vector<commands::CornerWrite> corners;
+	std::string text;
+	for (const auto& change: command->getChanges()) {
+		corners.push_back({.x = change.index % side, .y = change.index / side, .height = change.after});
+		text += std::format("{}{} {} {}", text.empty() ? "" : "; ", corners.back().x, corners.back().y,
+							corners.back().height);
+	}
+	return runGesture("tilemap.set_corner_heights", {{"corners", text}, {"description", iDescription}},
+					  [&]() -> bool { return setCornerHeights(iDescription, corners); });
 }
 
 auto TilemapDocument::setNodeHeight(const uint32_t iX, const uint32_t iY, const uint8_t iHeight) -> bool {
@@ -1226,8 +1274,73 @@ void TilemapDocument::resolveTileset() {
 }
 
 void TilemapDocument::endStroke(const std::string& iDescription) {
-	if (auto command = m_stroke.finish(m_asset, iDescription); command)
-		m_undoManager.push(std::move(command));
+	std::vector<commands::CellWrite> cells;
+	std::string text;
+	for (const auto& [layer, x, y]: m_stroke.getTouchedCells()) {
+		if (layer >= m_asset.layers.size())
+			continue;
+		const auto cell = m_asset.layers[layer].getCell(x, y);
+		cells.push_back({.layer = layer, .x = x, .y = y, .cell = cell});
+		text += std::format("{}{} {} {} {} {} {}", text.empty() ? "" : "; ", layer, x, y, cell.terrain, cell.overlay,
+							cell.flags);
+	}
+	auto command = m_stroke.finish(m_asset, iDescription);
+	if (!command)
+		return;
+	// The stroke painted live: back to its start, the command writes its cells as one entry.
+	command->undo(m_asset);
+	std::ignore = runGesture("tilemap.set_cells", {{"cells", text}, {"description", iDescription}},
+							 [&]() -> bool { return writeCells(iDescription, cells); });
+}
+
+auto TilemapDocument::runGesture(const std::string_view iName, commands::CommandArgs iArgs,
+								 const std::function<bool()>& iApply) -> bool {
+	if (mp_editorLayer == nullptr)
+		return iApply();
+	return runCommand(iName, std::move(iArgs));
+}
+
+void TilemapDocument::beginPropertyDrag() {
+	if (!m_dragOrigin)
+		m_dragOrigin = m_asset;
+}
+
+void TilemapDocument::commitPropertyDrag(const std::string_view iName, commands::CommandArgs iArgs) {
+	m_asset = std::move(*m_dragOrigin);
+	m_dragOrigin.reset();
+	std::ignore = runCommand(iName, std::move(iArgs));
+}
+
+auto TilemapDocument::writeCells(const std::string& iDescription, const std::span<const commands::CellWrite> iCells)
+		-> bool {
+	commands::TilemapStroke stroke;
+	for (const auto& write: iCells) {
+		if (write.x < m_asset.width && write.y < m_asset.height)
+			std::ignore = stroke.setCell(m_asset, write.layer, write.x, write.y, write.cell);
+	}
+	auto command = stroke.finish(m_asset, iDescription);
+	if (!command)
+		return false;
+	m_undoManager.push(std::move(command));
+	return true;
+}
+
+auto TilemapDocument::setCornerHeights(const std::string& iDescription,
+									   const std::span<const commands::CornerWrite> iCorners) -> bool {
+	std::vector<scene::CornerHeightChange> changes;
+	for (const auto& corner: iCorners) {
+		if (corner.x > m_asset.width || corner.y > m_asset.height)
+			continue;
+		const auto before = m_asset.getCornerHeight(corner.x, corner.y);
+		if (before != corner.height)
+			changes.push_back(
+					{.index = corner.y * (m_asset.width + 1) + corner.x, .before = before, .after = corner.height});
+	}
+	if (changes.empty())
+		return false;
+	m_asset.applyCornerChanges(changes, false);
+	m_undoManager.push(mkUniq<commands::ModifyTerrainHeightsCommand>(std::move(changes), iDescription));
+	return true;
 }
 
 }// namespace owl::nest

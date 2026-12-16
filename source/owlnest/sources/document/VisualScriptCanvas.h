@@ -9,6 +9,7 @@
 #pragma once
 
 #include <core/UUID.h>
+#include <gui/widgets/NodeCanvas.h>
 #include <math/vectors.h>
 #include <script/visual/VisualScript.h>
 
@@ -22,6 +23,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -199,9 +201,10 @@ struct VisualScriptDebugView {
  * @brief
  *  Graph view of a visual script: nodes with their title bar and pins, links, inline values of the unlinked inputs.
  *
- * The canvas reads the graph and never changes it: each gesture comes back as a `VisualScriptEdit` (link, move,
- * value) or a request (context menu, link dropped on the background, node dropped from the library) the document
- * acts on. It keeps the view (pan, zoom) and the selection.
+ * An adapter over `gui::widgets::NodeCanvas`: it rebuilds the canvas from the graph while no gesture runs, draws the
+ * nodes, inline fields and debugger marks through the canvas hooks, and turns the canvas callbacks into edits. The
+ * graph never changes here: each gesture comes back as a `VisualScriptEdit` (link, move, value) or a request (context
+ * menu, link dropped on the background, node dropped from the library) the document acts on. It keeps the selection.
  */
 class VisualScriptCanvas final {
 public:
@@ -274,7 +277,7 @@ public:
 	 * @brief
 	 *  Frame every node at the next render.
 	 */
-	void requestFrameAll() { m_frameAll = true; }
+	void requestFrameAll() { m_canvas.requestFitToContent(); }
 
 	/**
 	 * @brief
@@ -302,7 +305,7 @@ public:
 	 *  Centre the view on a node at the next render.
 	 * @param[in] iNode The node.
 	 */
-	void requestFocus(const core::UUID iNode) { m_focus = iNode; }
+	void requestFocus(const core::UUID iNode) { m_canvas.requestFocus(iNode); }
 
 	/**
 	 * @brief
@@ -316,220 +319,224 @@ public:
 	 *  Zoom factor.
 	 * @return 1 at the base size.
 	 */
-	[[nodiscard]] auto getZoom() const -> float { return m_zoom; }
+	[[nodiscard]] auto getZoom() const -> float { return m_canvas.getZoom(); }
 
 private:
-	struct Frame;
+	/// What the frame knows of a node of the graph.
+	struct NodeInfo {
+		/// The node.
+		const script::visual::GraphNode* node{nullptr};
+		/// Its type, null when unknown.
+		const script::visual::NodeType* type{nullptr};
+		/// Its pins.
+		script::visual::NodePins pins;
+		/// Its layout.
+		VisualScriptNodeLayout layout;
+		/// Its compilation error, or empty.
+		std::string error;
+	};
 
-	/// Gesture in progress.
-	enum struct Gesture : uint8_t {
-		None,///< Nothing.
-		Pan,///< Moving the view.
-		Select,///< Drawing a selection rectangle.
-		Move,///< Moving the selected nodes.
-		Link,///< Dragging a link from a pin.
-		Waypoint,///< Moving a waypoint of a link.
-		Resize,///< Resizing a group by its bottom-right corner.
+	/// Ends of a link of the graph.
+	struct LinkEnds {
+		/// Source node.
+		core::UUID fromNode{0};
+		/// Source pin.
+		std::string fromPin;
+		/// Destination node.
+		core::UUID toNode{0};
+		/// Destination pin.
+		std::string toPin;
+		/// Whether it leaves an execution pin.
+		bool exec{false};
 	};
 
 	/**
 	 * @brief
-	 *  Draw the background grid.
-	 * @param[in] iFrame The frame.
+	 *  Register the callbacks and the drawing hooks of the node canvas.
 	 */
-	void drawGrid(const Frame& iFrame) const;
+	void bindCanvas();
 
 	/**
 	 * @brief
-	 *  Draw the groups behind the links and nodes, and find the header or corner under the mouse.
-	 * @param[in,out] ioFrame The frame.
+	 *  Gather the nodes of the graph, their pins, layout and errors, for the frame.
+	 * @param[in] iDiagnostics Compilation errors.
 	 */
-	void drawGroups(Frame& ioFrame) const;
+	void gatherNodes(std::span<const script::visual::CompileDiagnostic> iDiagnostics);
 
 	/**
 	 * @brief
-	 *  Draw the links and find the one under the mouse.
-	 * @param[in,out] ioFrame The frame.
+	 *  Rebuild the nodes, links and groups of the node canvas from the graph.
 	 */
-	void drawLinks(Frame& ioFrame) const;
+	void syncCanvas();
 
 	/**
 	 * @brief
-	 *  Draw the nodes in view and their inline values, then the gesture overlays.
-	 * @param[in,out] ioFrame The frame.
+	 *  Append the canvas pins of one side of a node.
+	 * @param[in,out] ioNode The canvas node.
+	 * @param[in] iInfo The graph node.
+	 * @param[in] iOutput Whether to add the outputs.
 	 */
-	void drawNodes(Frame& ioFrame) const;
+	void addCanvasPins(gui::widgets::Node& ioNode, const NodeInfo& iInfo, bool iOutput);
 
 	/**
 	 * @brief
-	 *  Draw the shadow, body, title bar and border of a node.
-	 * @param[in] iFrame The frame.
-	 * @param[in] iIndex Index of the node in the frame.
+	 *  A right click on a node or the background: ask for the context menu, select the node if it is not.
+	 * @param[in] iNode The node under the click.
 	 */
-	void drawNodeFrame(const Frame& iFrame, size_t iIndex) const;
+	void openContextMenu(std::optional<core::UUID> iNode);
 
 	/**
 	 * @brief
-	 *  Draw a node without a title bar: a variable read as a pill with its name, a reroute as a small capsule.
-	 * @param[in] iFrame The frame.
-	 * @param[in] iIndex Index of the node in the frame.
+	 *  Alt + click on a pin: the edit removing its links.
+	 * @param[in] iPin The canvas pin.
 	 */
-	void drawCompactNode(const Frame& iFrame, size_t iIndex) const;
+	void breakPinLinks(core::UUID iPin);
 
 	/**
 	 * @brief
-	 *  Draw the pins, labels and inline value fields of a node.
-	 * @param[in,out] ioFrame The frame.
-	 * @param[in] iIndex Index of the node in the frame.
+	 *  A waypoint added, moved or removed: the edit giving the link the waypoints of the canvas.
+	 * @param[in] iLink The canvas link.
+	 * @param[in] iBefore Number of waypoints before the gesture.
 	 */
-	void drawNodePins(Frame& ioFrame, size_t iIndex) const;
+	void changeWaypoints(core::UUID iLink, size_t iBefore);
 
 	/**
 	 * @brief
-	 *  Draw the dragged link, the selection rectangle and the tooltips.
-	 * @param[in] iFrame The frame.
+	 *  A group resized by its corner: the edit giving it the size of the canvas, on the grid.
+	 * @param[in] iGroup The group.
 	 */
-	void drawOverlays(const Frame& iFrame) const;
+	void resizeGroup(core::UUID iGroup);
 
 	/**
 	 * @brief
-	 *  Mouse gestures: selection, moves, links, pan and zoom.
-	 * @param[in,out] ioFrame The frame.
+	 *  Index of a link of the canvas in the graph.
+	 * @param[in] iLink The canvas link.
+	 * @return The index, or empty when the graph no longer holds it.
 	 */
-	void handleMouse(Frame& ioFrame);
+	[[nodiscard]] auto findLinkIndex(core::UUID iLink) const -> std::optional<size_t>;
 
 	/**
 	 * @brief
-	 *  Left button pressed on the canvas: start a link, a move or a selection rectangle, or break links (Alt).
-	 * @param[in,out] ioFrame The frame.
-	 * @param[in] iMouse Canvas position of the mouse.
+	 *  Ask for a change of the graph.
+	 * @param[in] iScript The graph after the change.
+	 * @param[in] iDescription Undo entry text.
+	 * @param[in] iMerge Whether it may merge with the previous edit of the same text.
 	 */
-	void pressLeft(Frame& ioFrame, const std::array<float, 2>& iMouse);
+	void setEdit(script::visual::VisualScript iScript, std::string iDescription, bool iMerge = false);
 
 	/**
 	 * @brief
-	 *  Left button released: finish the gesture in progress.
-	 * @param[in,out] ioFrame The frame.
-	 * @param[in] iMouse Canvas position of the mouse.
+	 *  A link drawn from pin to pin: the edit adding it, replacing the link it takes the place of.
+	 * @param[in] iFrom Output pin.
+	 * @param[in] iTo Input pin.
 	 */
-	void releaseLeft(Frame& ioFrame, const std::array<float, 2>& iMouse);
+	void createLink(const VisualScriptPinRef& iFrom, const VisualScriptPinRef& iTo);
 
 	/**
 	 * @brief
-	 *  End of a node move: the edit moving the selection and the grabbed group, or a plain click selecting the node.
-	 * @param[in,out] ioFrame The frame.
+	 *  End of a move: the edit moving the selection, and the grabbed group.
+	 * @param[in] iDelta Offset of the move, canvas units.
+	 * @param[in] iGroup Group whose header was dragged.
 	 */
-	void releaseMove(Frame& ioFrame);
-
-	/**
-	 * @brief
-	 *  End of a rubber-band selection: add the nodes inside the rectangle to the selection.
-	 * @param[in] iFrame The frame.
-	 * @param[in] iMouse Canvas position of the mouse.
-	 */
-	void releaseSelect(const Frame& iFrame, const std::array<float, 2>& iMouse);
-
-	/**
-	 * @brief
-	 *  Finish a link dragged onto a pin, replacing the link it takes the place of.
-	 * @param[in,out] ioFrame The frame.
-	 * @param[in] iTarget The pin under the mouse.
-	 */
-	void dropLink(Frame& ioFrame, const VisualScriptPinRef& iTarget) const;
-
-	/**
-	 * @brief
-	 *  Waypoints of a link on the screen, with the offset of the gesture in progress.
-	 * @param[in] iFrame The frame.
-	 * @param[in] iLink Index of the link.
-	 * @return The points, from the output to the input.
-	 */
-	[[nodiscard]] auto getScreenWaypoints(const Frame& iFrame, size_t iLink) const -> std::vector<math::vec2f>;
-
-	/**
-	 * @brief
-	 *  Draw the menu of a link (right click on it): add a waypoint, a colour for an execution link, delete it.
-	 * @param[in,out] ioFrame The frame; a chosen entry sets its edit.
-	 */
-	void renderLinkMenu(Frame& ioFrame);
-
-	/**
-	 * @brief
-	 *  Ask for a waypoint on a link, at a canvas point.
-	 * @param[in,out] ioFrame The frame.
-	 * @param[in] iLink Index of the link.
-	 * @param[in] iPoint Canvas point of the waypoint.
-	 */
-	void insertWaypoint(Frame& ioFrame, size_t iLink, const std::array<float, 2>& iPoint) const;
+	void finishMove(math::vec2f iDelta, std::optional<core::UUID> iGroup);
 
 	/**
 	 * @brief
 	 *  Cut a value link with a reroute node at a canvas point: the link feeds the node, a new one leaves it.
-	 * @param[in,out] ioFrame The frame.
 	 * @param[in] iLink Index of the link.
 	 * @param[in] iPoint Canvas point of the node centre.
 	 */
-	void insertReroute(Frame& ioFrame, size_t iLink, const std::array<float, 2>& iPoint);
+	void insertReroute(size_t iLink, const math::vec2f& iPoint);
 
 	/**
 	 * @brief
-	 *  Apply a pending framing request.
-	 * @param[in] iFrame The frame.
+	 *  Draw a node: shadow, body, title bar, border and the debugger marks.
+	 * @param[in] iState Where the canvas draws it.
+	 * @return True: the node is always drawn here.
 	 */
-	void applyViewRequests(const Frame& iFrame);
+	auto drawNode(const gui::widgets::NodeDrawState& iState) const -> bool;
 
-	/// Pan, in canvas units.
-	std::array<float, 2> m_offset{40.f, 40.f};
-	/// Zoom factor.
-	float m_zoom{1.f};
-	/// Size of the view, in pixels.
-	std::array<float, 2> m_viewSize{0.f, 0.f};
-	/// Selected nodes.
-	std::vector<core::UUID> m_selection;
-	/// Gesture in progress.
-	Gesture m_gesture{Gesture::None};
-	/// Canvas position where the gesture started.
-	std::array<float, 2> m_gestureStart{0.f, 0.f};
-	/// Offset of the moved nodes, in canvas units.
-	std::array<float, 2> m_moveOffset{0.f, 0.f};
-	/// Node pressed by the left button, selected alone when the press ends without a move.
-	std::optional<core::UUID> m_pressedNode;
-	/// Group moved with its nodes or resized by the gesture in progress.
-	std::optional<core::UUID> m_group;
-	/// Pin a dragged link starts from.
-	std::optional<VisualScriptPinRef> m_linkStart;
-	/// Link and index of the waypoint being moved.
-	std::array<size_t, 2> m_waypoint{0, 0};
-	/// Link of the link menu, by its ends (an index would not survive a change of the graph).
-	std::optional<script::visual::GraphLink> m_menuLink;
-	/// Canvas point the link menu was opened at.
-	std::array<float, 2> m_menuPoint{0.f, 0.f};
-	/// Whether the link menu opens at the next render.
-	bool m_openLinkMenu{false};
-	/// Whether the moved nodes and waypoints snap to the grid.
-	bool m_snap{false};
-	/// Position, at the press, of the node or waypoint under the mouse: with the snap, it lands on the grid.
-	math::vec2f m_anchorStart{0.f, 0.f};
-	/// Frame every node at the next render.
-	bool m_frameAll{true};
-	/// Node to centre at the next render.
-	std::optional<core::UUID> m_focus;
-	/// Breakpoints, stopped node and wire values.
-	VisualScriptDebugView m_debug;
+	/**
+	 * @brief
+	 *  Draw a node without a title bar: a variable read as a pill with its name, a reroute as a small capsule.
+	 * @param[in] iInfo The node.
+	 * @param[in] iState Where the canvas draws it.
+	 */
+	void drawCompactNode(const NodeInfo& iInfo, const gui::widgets::NodeDrawState& iState) const;
+
+	/**
+	 * @brief
+	 *  Draw the inline value field of an unlinked input, or its value as text at a low zoom.
+	 * @param[in] iNode The node.
+	 * @param[in] iPin The canvas pin.
+	 * @param[in] iLeft Left end of the field at the height of the pin, screen pixels.
+	 * @param[in] iWidth Width of the field, pixels.
+	 * @param[in] iZoom Zoom of the view.
+	 */
+	void drawField(core::UUID iNode, core::UUID iPin, const math::vec2f& iLeft, float iWidth, float iZoom);
+
+	/**
+	 * @brief
+	 *  Draw the value a wire carries, as the debugger last saw it.
+	 * @param[in] iLink The canvas link.
+	 * @param[in] iFrom Output pin on the screen.
+	 * @param[in] iTo Input pin on the screen.
+	 * @param[in] iWaypoints Waypoints on the screen.
+	 * @param[in] iZoom Zoom of the view.
+	 */
+	void drawLinkValue(core::UUID iLink, const math::vec2f& iFrom, const math::vec2f& iTo,
+					   std::span<const math::vec2f> iWaypoints, float iZoom) const;
 
 	/**
 	 * @brief
 	 *  Draw the value a wire carries, in a pill at the middle of its curve.
-	 * @param[in] iFrame The frame.
-	 * @param[in] iFrom Output pin on the screen.
-	 * @param[in] iTo Input pin on the screen.
+	 * @param[in] iFrom Start of the middle segment on the screen.
+	 * @param[in] iTo End of the middle segment on the screen.
 	 * @param[in] iValue The value as text.
 	 * @param[in] iType Type of the wire.
 	 * @param[in] iEntries Entries of a table the wire carries, shown as a grid when the pill is hovered.
+	 * @param[in] iZoom Zoom of the view.
 	 */
-	void drawWireValue(const Frame& iFrame, const math::vec2f& iFrom, const math::vec2f& iTo, const std::string& iValue,
-					   script::visual::PinType iType,
-					   std::span<const std::pair<std::string, std::string>> iEntries) const;
+	void drawWireValue(const math::vec2f& iFrom, const math::vec2f& iTo, const std::string& iValue,
+					   script::visual::PinType iType, std::span<const std::pair<std::string, std::string>> iEntries,
+					   float iZoom) const;
+
+	/**
+	 * @brief
+	 *  Show the tooltip of a node type over its title bar: name, description and compilation error.
+	 * @param[in] iNode The node.
+	 * @param[in] iOverHeader Whether the mouse is over the title bar.
+	 */
+	void showNodeTooltip(core::UUID iNode, bool iOverHeader) const;
+
+	/**
+	 * @brief
+	 *  Entries of the link menu of the visual script: a reroute node on a value link, a colour on an execution one.
+	 * @param[in] iLink The canvas link.
+	 * @param[in] iPoint Canvas point the menu was opened at.
+	 */
+	void extendLinkMenu(core::UUID iLink, const math::vec2f& iPoint);
+
+	/// Node canvas drawing the graph and running the gestures.
+	gui::widgets::NodeCanvas m_canvas;
+	/// Selected nodes.
+	std::vector<core::UUID> m_selection;
+	/// Selection set by a gesture of the frame, applied once the canvas has drawn.
+	std::optional<std::vector<core::UUID>> m_pendingSelection;
+	/// Whether the moved nodes and waypoints snap to the grid.
+	bool m_snap{false};
+	/// Breakpoints, stopped node and wire values.
+	VisualScriptDebugView m_debug;
+	/// Graph of the render in progress.
+	const script::visual::VisualScript* mp_script{nullptr};
+	/// Nodes of the graph, by identifier, for the render in progress.
+	std::unordered_map<uint64_t, NodeInfo> m_nodes;
+	/// Pins of the canvas, by identifier.
+	std::unordered_map<uint64_t, VisualScriptPinRef> m_pins;
+	/// Links of the canvas, by identifier.
+	std::unordered_map<uint64_t, LinkEnds> m_links;
+	/// Requests of the render in progress.
+	Result m_result;
 };
 
 }// namespace owl::nest

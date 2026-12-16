@@ -73,6 +73,9 @@ connects two scenes) belong to the callbacks the client installs.
 |           | + colour + `exec` (an execution chevron rather than a data circle)     |
 | `Node`    | UUID + title + 2D position + input/output pins + `customData` + colour |
 |           | + a glyph before the title, in its own colour (the kind of the node)   |
+|           | + `size` and `headerHeight` overriding the measure (zero: measured)    |
+|           | pin: `anchor` (connector place), `connector`, inline field, `tooltip`  |
+| `NodeGroup` | UUID + title + position + size + colour, drawn behind the nodes      |
 | `Link`    | UUID + source output pin UUID + destination input pin UUID + waypoints |
 |           | + `color`, a name of `getLinkColors` (empty: the colour of its pin)    |
 
@@ -94,10 +97,23 @@ Every callback is optional. Install them with `setOn*` methods before the first 
 | `setOnNodeSelected`         | Single click on a node                                              |
 | `setOnNodeDoubleClicked`    | Double click on the same node within 300 ms (detected in wrapper)   |
 | `setOnContextMenu`          | Right click; `std::optional<UUID>` set when a specific node was hit |
+| `setOnGroupContextMenu`     | Right click on a group header, away from the nodes                  |
+| `setOnMoveFinished`         | A move ends past the threshold: the offset and the dragged group    |
+| `setOnGroupResized`         | A group resized by its corner; receives the size before             |
+| `setOnLinkDropped`          | A link dragged from a pin is released over the empty canvas         |
+| `setOnPinLinksBroken`       | **Alt**+click on a pin removed its links (off without the callback) |
+
+Drawing hooks let a client draw its own nodes on the canvas gestures, as the visual script editor does:
+`setNodeRenderer` (the frame and title of a node, true when drawn), `setPinFieldRenderer` (an inline ImGui field per
+pin with a `fieldWidth`; the canvas ignores the clicks and the wheel over the widgets), `setLinkOverlayRenderer` (over
+each link, e.g. the value it carries), `setNodeTooltipRenderer` (tooltip of a node, told whether the mouse is over the
+title bar) and `setLinkMenuExtension` (entries of the link menu before **Delete Link**). `setStyle` sets the pin label
+zoom and the link widths. `requestFocus`, `getViewCenter`, `getZoom`, `getHoveredPin`, `isInteracting` and
+`usedDeleteKey` give the client the state of the view and the gesture.
 
 ### Drawing and gestures
 
-The canvas draws itself with the node style of `gui/widgets/NodeStyle.h`, shared with the visual script editor: grid,
+The canvas draws itself with the node style of `gui/widgets/NodeStyle.h`: grid,
 title bar, round pins on one row each (inputs and outputs aligned), links as curves coloured by their source pin. A link
 with waypoints is a chain of curves, one from each point to the next, to steer it around nodes: the pins keep their
 sides and each waypoint is crossed level towards where the link goes, so a link routed backwards does not loop. A
@@ -115,6 +131,8 @@ land on the grid (`snapToNodeGrid`), the other selected nodes keep their place r
 | Right click a link             | Its menu: **Add Waypoint** here, **Colour**, **Delete Link**    |
 | Drag a waypoint                | Move it; the waypoints of links inside a moved selection follow |
 | Hover a waypoint, **Delete**   | Remove the waypoint                                             |
+| Drag a group header            | Move the group and the nodes it holds (`NodeGroup::holds`)      |
+| Drag a group corner            | Resize the group                                                |
 | Right-drag, middle-drag, wheel | Pan and zoom; the wheel zooms only with no popup open           |
 | Right click off a link         | `setOnContextMenu`                                              |
 

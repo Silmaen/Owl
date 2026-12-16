@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "UndoManager.h"
 
 #include <input/ActionFrame.h>
@@ -42,7 +42,7 @@ using ActionMapUndoManager = UndoManager<input::ActionMap>;
  * writes the file atomically and hands the map to the editor, which reloads it in the engine context (a running Play
  * session sees it on its next frame).
  */
-class ActionMapDocument final : public Document {
+class ActionMapDocument final : public HistoryDocument<input::ActionMap> {
 public:
 	ActionMapDocument(const ActionMapDocument&) = delete;
 
@@ -74,13 +74,6 @@ public:
 	 * @return The file name without its extension, "Untitled" without a path.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  Path of the file.
-	 * @return The path, empty when none was set.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
 
 	/**
 	 * @brief
@@ -124,21 +117,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Write the map to its file.
-	 * @return True when written; false without a path or when the write failed.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Write the map to another file, which becomes the document's.
-	 * @param[in] iPath The file.
-	 * @return True when written.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  The map as YAML, for the autosave.
 	 * @return The text.
 	 */
@@ -151,46 +129,6 @@ public:
 	 * @return True when it parsed.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Placeholder of the `Document` base (the typed manager is `actionMapUndoManager`).
-	 * @return The empty scene undo manager.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Placeholder of the `Document` base.
-	 * @return The empty scene undo manager.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the stack is not empty.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an undone edit can be redone.
-	 * @return True when the redo stack is not empty.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last undone edit.
-	 */
-	void performRedo() override;
 
 	// --- Action map API ------------------------------------------------------
 	/**
@@ -414,6 +352,34 @@ public:
 	 */
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> input::ActionMap& override { return m_map; }
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
+
 private:
 	/**
 	 * @brief
@@ -493,14 +459,10 @@ private:
 	 */
 	void renderReading(std::size_t iAction);
 
-	/// Disk path of the map.
-	std::filesystem::path m_path;
 	/// Map being edited.
 	input::ActionMap m_map;
 	/// Map of the last save, to tell whether the document is dirty.
 	input::ActionMap m_savedMap;
-	/// Undo stack of the map.
-	ActionMapUndoManager m_undo;
 	/// Editor back-pointer.
 	EditorLayer* mp_editorLayer{nullptr};
 	/// Position of the selected action (past the end when none).
@@ -525,8 +487,6 @@ private:
 	bool m_pOpen{true};
 	/// Whether the tab was focused last frame.
 	bool m_wasFocused{false};
-	/// Placeholder required by `Document::undoManager()`.
-	SceneUndoManager m_emptySceneUndo;
 };
 
 }// namespace owl::nest

@@ -58,12 +58,12 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   ([Changelog](changelog.md))
 - ![Done][done] Debt: checksummed packs, versioned prefabs, links without a name fallback, one level loader
   ([Changelog](changelog.md))
-- ![Planned][planned] Debt: multi-selection and copy and paste of entities, per-component undo, every gesture a command
-  ([Debt](design/technical-debt.md#technical-debt-editor))
-- ![Planned][planned] Debt: one snapshot command, one atomic document save, one node canvas for the graph editors
-  ([Debt](design/technical-debt.md#technical-debt-documents))
-- ![In Progress][progress] Debt: targeted Vulkan barriers, indirect raycast draw, swapchain recreation, OpenGL count draws
-  ([Debt](design/technical-debt.md#technical-debt-rendering))
+- ![Done][done] Debt: multi-selection and copy and paste of entities, per-component undo, every gesture a command
+  ([Changelog](changelog.md))
+- ![Done][done] Debt: one snapshot command, one atomic document save, one node canvas for the graph editors
+  ([Changelog](changelog.md))
+- ![Done][done] Debt: per-resource Vulkan barriers, indirect raycast draw, swapchain recreation, OpenGL count draws
+  ([Changelog](changelog.md))
 - ![Done][done] Debt: flock grid, dense 2D physics, `Trigger` as a sensor, shared executor, task errors, Luau
   state size ([Debt](design/technical-debt.md))
 - ![Done][done] Debt: network messages checked against the session state, declared remote calls, ENet and

@@ -8,12 +8,20 @@
 
 #include "VoxelCommands.h"
 
+#include "CommandRegistry.h"
+#include "CommandSupport.h"
+
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/VoxelWorld.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <format>
+#include <limits>
+#include <optional>
 #include <ranges>
+#include <sstream>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -60,6 +68,90 @@ auto VoxelEditCommand::mergeWith(const SceneUndoCommand& iOther) -> bool {
 auto VoxelEditCommand::typeId() const -> size_t {
 	const size_t typeHash = std::hash<std::string_view>{}("VoxelEdit");
 	return typeHash ^ std::hash<uint64_t>{}(static_cast<uint64_t>(m_entityUuid));
+}
+
+namespace {
+
+// One block written by `voxel.set_blocks`: its coordinates, its id and its packed metadata.
+struct BlockWrite {
+	math::vec3i coord;
+	data::voxel::BlockId id = 0;
+	data::voxel::PackedMeta meta = data::voxel::g_DefaultMeta;
+};
+
+// Blocks written `x y z id [meta]`, several separated by `;`.
+auto parseBlocks(const std::string& iText) -> std::optional<std::vector<BlockWrite>> {
+	std::vector<BlockWrite> blocks;
+	std::istringstream items{iText};
+	for (std::string item; std::getline(items, item, ';');) {
+		if (item.find_first_not_of(" \t") == std::string::npos)
+			continue;
+		std::istringstream fields{item};
+		int32_t x = 0;
+		int32_t y = 0;
+		int32_t z = 0;
+		int32_t id = 0;
+		int32_t meta = 0;
+		if (!(fields >> x >> y >> z >> id) || id < 0 || id > std::numeric_limits<data::voxel::BlockId>::max())
+			return std::nullopt;
+		if (!(fields >> meta))
+			meta = data::voxel::g_DefaultMeta;
+		if (meta < 0 || meta > std::numeric_limits<data::voxel::PackedMeta>::max())
+			return std::nullopt;
+		blocks.push_back({.coord = {x, y, z},
+						  .id = static_cast<data::voxel::BlockId>(id),
+						  .meta = static_cast<data::voxel::PackedMeta>(meta)});
+	}
+	if (blocks.empty())
+		return std::nullopt;
+	return blocks;
+}
+
+auto setBlocks(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
+	const auto entity = entityArg(*ioScene, iArgs, "entity");
+	if (!entity)
+		return unexpected<CommandFailure>{entity.error()};
+	if (!entity->hasComponent<scene::component::VoxelWorld>())
+		return fail(CommandError::NotApplicable, std::format("`{}` has no Voxel World", entity->getName()));
+	const auto blocks = parseBlocks(iArgs.getText("blocks"));
+	if (!blocks)
+		return fail(CommandError::InvalidArgument, "`blocks` must be `x y z id [meta]` items separated by `;`");
+	const auto& world = entity->getComponent<scene::component::VoxelWorld>().world;
+	std::vector<VoxelBlockEdit> edits;
+	for (const auto& block: *blocks) {
+		const auto before = world.getBlock(block.coord);
+		const auto beforeMeta = world.getMeta(block.coord);
+		if (before != block.id || beforeMeta != block.meta)
+			edits.push_back({.coord = block.coord,
+							 .before = before,
+							 .after = block.id,
+							 .beforeMeta = beforeMeta,
+							 .afterMeta = block.meta});
+	}
+	if (edits.empty())
+		return fail(CommandError::NotApplicable, "no block changes");
+	return PreparedCommand{
+			.command = mkUniq<VoxelEditCommand>(entity->getUUID(), std::move(edits), iArgs.getText("description")),
+			.applied = false,
+			.entity = entity->getUUID()};
+}
+
+}// namespace
+
+void addVoxelCommands(CommandRegistry& ioRegistry) {
+	ioRegistry.add({.name = "voxel.set_blocks",
+					.description = "Write blocks of a Voxel World (paint, erase, stamp), one undo entry.",
+					.args = {entitySpec("Entity carrying the Voxel World."),
+							 {.name = "blocks",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "Blocks as `x y z id [meta]` (world coordinates, block id, packed "
+											 "metadata), several separated by `;`."},
+							 {.name = "description",
+							  .type = ArgType::Text,
+							  .description = "Label of the undo entry.",
+							  .defaultValue = std::string{"Edit voxels"}}},
+					.factory = setBlocks});
 }
 
 }// namespace owl::nest::commands

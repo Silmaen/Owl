@@ -641,7 +641,6 @@ auto VulkanHandler::beginCommandBuffer() -> bool {
 	m_pendingCommands = false;
 	GpuProfiler::beginBatch(cmd);
 	m_batchTimestamp = FrameProfiler::get().writeBegin(cmd);
-	recordSubmissionBarrier(cmd);
 	return true;
 }
 
@@ -652,6 +651,8 @@ auto VulkanHandler::submitCommandBuffer(const bool iLast, VkFence iFence) -> boo
 		m_batchTimestamp.reset();
 	}
 	GpuProfiler::endBatch();
+	// No storage write leaves a submission without its barrier: the buffers may be released once it completes.
+	recordStorageBarrier();
 	recordHostBarrier(frame.commandBuffer);
 	m_recording = false;
 	if (const VkResult result = vkEndCommandBuffer(frame.commandBuffer); result != VK_SUCCESS) {
@@ -781,19 +782,40 @@ void recordMemoryBarrier(VkCommandBuffer iCmd, const VkPipelineStageFlags2 iSrcS
 
 }// namespace
 
-void VulkanHandler::recordSubmissionBarrier(VkCommandBuffer iCmd) {
-	recordMemoryBarrier(iCmd, g_writeStages, g_writes, g_useStages, g_uses);
-}
-
-void VulkanHandler::recordBeforeTransfer(VkCommandBuffer iCmd) {
-	// A read before the transfer only needs to end first (no access to make visible); a write must be visible to it.
-	recordMemoryBarrier(iCmd, g_useStages, g_writes, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-						VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
-}
-
-void VulkanHandler::recordAfterTransfer(VkCommandBuffer iCmd) {
-	recordMemoryBarrier(iCmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, g_useStages,
-						g_uses);
+void VulkanHandler::recordBufferBarriers(VkCommandBuffer iCmd, const std::vector<BufferRegion>& iRegions,
+										 const VkPipelineStageFlags2 iSrcStages, const VkAccessFlags2 iSrcAccess,
+										 const VkPipelineStageFlags2 iDstStages, const VkAccessFlags2 iDstAccess) {
+	if (iRegions.empty())
+		return;
+	std::vector<VkBufferMemoryBarrier2> barriers;
+	barriers.reserve(iRegions.size());
+	for (const auto& region: iRegions) {
+		if (region.buffer == nullptr)
+			continue;
+		barriers.push_back({.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+							.pNext = nullptr,
+							.srcStageMask = iSrcStages,
+							.srcAccessMask = iSrcAccess,
+							.dstStageMask = iDstStages,
+							.dstAccessMask = iDstAccess,
+							.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+							.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+							.buffer = region.buffer,
+							.offset = region.offset,
+							.size = region.size});
+	}
+	if (barriers.empty())
+		return;
+	const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+									  .pNext = nullptr,
+									  .dependencyFlags = 0,
+									  .memoryBarrierCount = 0,
+									  .pMemoryBarriers = nullptr,
+									  .bufferMemoryBarrierCount = static_cast<uint32_t>(barriers.size()),
+									  .pBufferMemoryBarriers = barriers.data(),
+									  .imageMemoryBarrierCount = 0,
+									  .pImageMemoryBarriers = nullptr};
+	vkCmdPipelineBarrier2(iCmd, &dependency);
 }
 
 void VulkanHandler::recordHostBarrier(VkCommandBuffer iCmd) {
@@ -801,28 +823,59 @@ void VulkanHandler::recordHostBarrier(VkCommandBuffer iCmd) {
 }
 
 void VulkanHandler::recordStorageBarrier() {
-	if (!m_recording)
+	if (!m_recording || m_storageWrites.empty())
 		return;
 	if (inBatch)
 		endBatch();
 	m_pendingCommands = true;
-	recordMemoryBarrier(m_frames[m_frameSlot].commandBuffer,
-						VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
-								VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
-						VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, g_useStages, g_uses);
+	recordBufferBarriers(m_frames[m_frameSlot].commandBuffer, m_storageWrites, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+						 VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, g_useStages, g_uses);
+	m_storageWrites.clear();
+}
+
+void VulkanHandler::recordDispatch(const std::vector<BufferRegion>& iBuffers,
+								   const std::function<void(VkCommandBuffer)>& iRecord) {
+	if (!iRecord || !m_recording)
+		return;
+	if (inBatch)
+		endBatch();
+	m_pendingCommands = true;
+	auto* const cmd = m_frames[m_frameSlot].commandBuffer;
+	// The earlier reads of a buffer end before the dispatch writes it; the earlier writes are visible to it.
+	recordBufferBarriers(cmd, iBuffers, g_useStages, g_writes, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+						 VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+	iRecord(cmd);
+	m_storageWrites.insert(m_storageWrites.end(), iBuffers.begin(), iBuffers.end());
+}
+
+void VulkanHandler::recordBufferTransfer(const BufferRegion& iDestination,
+										 const std::function<void(VkCommandBuffer)>& iRecord) {
+	if (!iRecord || iDestination.buffer == nullptr)
+		return;
+	const std::vector regions{iDestination};
+	recordInFrameOrNow([&regions, &iRecord](VkCommandBuffer iCmd) -> void {
+		recordBufferBarriers(iCmd, regions, g_useStages, g_writes, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+							 VK_ACCESS_2_TRANSFER_WRITE_BIT);
+		iRecord(iCmd);
+		recordBufferBarriers(iCmd, regions, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+							 g_useStages, g_uses);
+	});
 }
 
 void VulkanHandler::recordTransfer(const std::function<void(VkCommandBuffer)>& iRecord) {
-	if (!iRecord || VulkanCore::get().getLogicalDevice() == nullptr)
+	if (!iRecord)
+		return;
+	recordInFrameOrNow(iRecord);
+}
+
+void VulkanHandler::recordInFrameOrNow(const std::function<void(VkCommandBuffer)>& iRecord) {
+	if (VulkanCore::get().getLogicalDevice() == nullptr)
 		return;
 	if (m_recording) {
 		if (inBatch)
 			endBatch();
 		m_pendingCommands = true;
-		auto* const cmd = m_frames[m_frameSlot].commandBuffer;
-		recordBeforeTransfer(cmd);
-		iRecord(cmd);
-		recordAfterTransfer(cmd);
+		iRecord(m_frames[m_frameSlot].commandBuffer);
 		return;
 	}
 	submitNow(iRecord);
@@ -837,9 +890,7 @@ void VulkanHandler::submitNow(const std::function<void(VkCommandBuffer)>& iRecor
 	auto* const cmd = core.beginSingleTimeCommands();
 	if (cmd == nullptr)
 		return;
-	recordSubmissionBarrier(cmd);
 	iRecord(cmd);
-	recordAfterTransfer(cmd);
 	recordHostBarrier(cmd);
 	core.endSingleTimeCommands(cmd);
 }

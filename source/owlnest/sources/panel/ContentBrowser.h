@@ -110,6 +110,15 @@ public:
 
 	/**
 	 * @brief
+	 *  Copy files and folders into a folder of the project (`asset.copy_in`, undoable); when some of them replace a
+	 *  file or folder of the same name, ask first.
+	 * @param[in] iSources The files and folders to copy.
+	 * @param[in] iFolder The destination folder.
+	 */
+	void importPaths(const std::vector<std::filesystem::path>& iSources, const std::filesystem::path& iFolder);
+
+	/**
+	 * @brief
 	 *  Set a callback invoked when a scene file is double-clicked.
 	 * @param[in] iCallback Function taking the scene file path.
 	 */
@@ -454,6 +463,12 @@ private:
 	std::string m_renameBuffer;
 	/// Delete confirmation state
 	bool m_pendingDelete = false;
+	/// Files and folders waiting for the answer to the overwrite question.
+	std::vector<std::filesystem::path> m_pendingImport;
+	/// Folder that receives the pending import.
+	std::filesystem::path m_pendingImportFolder;
+	/// Names the pending import would replace.
+	std::vector<std::string> m_importConflicts;
 	/// Cached directory entries (populated asynchronously to avoid per-frame filesystem scans).
 	std::vector<std::filesystem::directory_entry> m_cachedEntries;
 	/// The path that produced the current cached entries.
@@ -614,6 +629,12 @@ private:
 	 *  Render the rename and delete confirmation popups of the selected item.
 	 */
 	void renderItemDialogs();
+
+	/**
+	 * @brief
+	 *  Draw the confirmation asked before an import replaces files of the same name.
+	 */
+	void renderImportDialog();
 
 	/**
 	 * @brief

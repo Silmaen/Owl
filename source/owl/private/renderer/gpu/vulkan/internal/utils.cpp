@@ -119,53 +119,80 @@ void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, const VkDevi
 		memcpy(slice.data, iData, iSize);
 		OWL_DIAG_POP
 
-		vkh.recordTransfer([&slice, iDestination, iSize](VkCommandBuffer iCmd) -> void {
-			const VkBufferCopy region{.srcOffset = slice.offset, .dstOffset = 0, .size = iSize};
-			vkCmdCopyBuffer(iCmd, slice.buffer, iDestination, 1, &region);
-		});
+		vkh.recordBufferTransfer(
+				{.buffer = iDestination, .offset = 0, .size = iSize},
+				[&slice, iDestination, iSize](VkCommandBuffer iCmd) -> void {
+					const VkBufferCopy region{.srcOffset = slice.offset, .dstOffset = 0, .size = iSize};
+					vkCmdCopyBuffer(iCmd, slice.buffer, iDestination, 1, &region);
+				});
 		return;
 	}
 	auto staging = createBuffer(iSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, MemoryUsage::Upload, "staging");
 	if (staging.buffer == nullptr)
 		return;
 	writeMapped(staging, iData, iSize);
-	vkh.submitNow([&staging, iDestination, iSize](VkCommandBuffer iCmd) -> void {
-		const VkBufferCopy region{.srcOffset = 0, .dstOffset = 0, .size = iSize};
-		vkCmdCopyBuffer(iCmd, staging.buffer, iDestination, 1, &region);
-	});
+	vkh.recordBufferTransfer({.buffer = iDestination, .offset = 0, .size = iSize},
+							 [&staging, iDestination, iSize](VkCommandBuffer iCmd) -> void {
+								 const VkBufferCopy region{.srcOffset = 0, .dstOffset = 0, .size = iSize};
+								 vkCmdCopyBuffer(iCmd, staging.buffer, iDestination, 1, &region);
+							 });
 	freeBuffer(staging);
 }
 
 namespace {
+constexpr VkPipelineStageFlags2 g_shaderStages = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
+												 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+												 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+constexpr VkPipelineStageFlags2 g_depthStages =
+		VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+
+// VkImageLayout has some thirty values: the layouts Owl never transitions to fall to the default, no access or stage.
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wswitch-enum")
 constexpr auto layoutToAccFlag(const VkImageLayout& iLayout) -> VkAccessFlags2 {
-	if (iLayout == VK_IMAGE_LAYOUT_UNDEFINED)
-		return VK_ACCESS_2_NONE;
-	if (iLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
-		return VK_ACCESS_2_NONE;
-	if (iLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-		return VK_ACCESS_2_TRANSFER_WRITE_BIT;
-	if (iLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
-		return VK_ACCESS_2_TRANSFER_READ_BIT;
-	if (iLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-		return VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-	if (iLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-		return VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-	return VK_ACCESS_2_NONE;
+	switch (iLayout) {
+		case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+			return VK_ACCESS_2_TRANSFER_WRITE_BIT;
+		case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+			return VK_ACCESS_2_TRANSFER_READ_BIT;
+		case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+			return VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+			return VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL:
+			return VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+		case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+			return VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+		case VK_IMAGE_LAYOUT_GENERAL:
+			return VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT |
+				   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+		default:
+			return VK_ACCESS_2_NONE;
+	}
 }
 
+// The stages that use an image in a layout: a transition waits for them and makes its result visible to them.
 constexpr auto layoutToStgFlag(const VkImageLayout& iLayout) -> VkPipelineStageFlags2 {
-	if (iLayout == VK_IMAGE_LAYOUT_UNDEFINED)
-		return VK_PIPELINE_STAGE_2_NONE;
-	if (iLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL || iLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
-		return VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-	if (iLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-		return VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-	if (iLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-		return VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-	if (iLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
-		return VK_PIPELINE_STAGE_2_NONE;
-	return VK_PIPELINE_STAGE_2_NONE;
+	switch (iLayout) {
+		case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+		case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+			return VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+		case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+			return VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+			return g_depthStages;
+		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL:
+			return g_depthStages | g_shaderStages;
+		case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+			return g_shaderStages;
+		case VK_IMAGE_LAYOUT_GENERAL:
+			return g_shaderStages | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+		default:
+			return VK_PIPELINE_STAGE_2_NONE;
+	}
 }
+OWL_DIAG_POP
+
 void recordImageBarrier(VkCommandBuffer iCmd, const VkImageMemoryBarrier2& iBarrier) {
 	const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
 									  .pNext = nullptr,

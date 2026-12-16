@@ -245,6 +245,10 @@ void EditorLayer::deleteSelection() {
 		vertices.clear();
 		return;
 	}
+	if (m_sceneHierarchy.getSelectedIds().size() > 1) {
+		m_sceneHierarchy.deleteSelection();
+		return;
+	}
 	setSelectedEntity({});
 	std::ignore = execute("entity.delete", {{"entity", entity}}, commands::CommandSource::Gesture);
 }

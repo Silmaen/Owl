@@ -8,6 +8,8 @@
 
 #include "DataTableDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "AssetKind.h"
 #include "EditorLayer.h"
 #include "core/Log.h"
@@ -57,35 +59,6 @@ using data::table::Column;
 using data::table::ColumnType;
 using data::table::DataTable;
 using data::table::Row;
-
-class ModifyDataTableCommand final : public UndoCommand<DataTable> {
-public:
-	ModifyDataTableCommand(DataTable iBefore, DataTable iAfter, std::string iDescription, const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(DataTable& ioTarget) override { ioTarget = m_before; }
-
-	void redo(DataTable& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifyDataTableCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	DataTable m_before;
-	DataTable m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 auto sortedUnique(std::span<const size_t> iIndices, const size_t iCount) -> std::vector<size_t> {
 	std::vector<size_t> sorted;
@@ -164,30 +137,23 @@ auto DataTableDocument::loadFromFile(const std::filesystem::path& iPath) -> bool
 	}
 	m_table = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	m_selection.clear();
 	return true;
 }
 
-auto DataTableDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
-}
+auto DataTableDocument::fileContent() const -> std::optional<std::string> { return m_table.serializeToString(); }
 
-auto DataTableDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	commitPreview(true);
-	if (!m_table.saveToFile(iPath)) {
-		OWL_CORE_ERROR("DataTableDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
+void DataTableDocument::beforeSave() { commitPreview(true); }
+
+void DataTableDocument::beforeHistoryStep() { cancelPreview(); }
+
+void DataTableDocument::onHistoryApplied() { setSelection(m_selection); }
+
+void DataTableDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	// The scripts and the other tables read the saved file again.
 	if (app::Application::instanced())
 		app::Application::get().getEngineContext().getDataTables().clear();
-	return true;
 }
 
 auto DataTableDocument::recoverySnapshot() const -> std::optional<std::string> { return m_table.serializeToString(); }
@@ -205,28 +171,12 @@ auto DataTableDocument::restoreRecoverySnapshot(const std::string& iSnapshot) ->
 	return true;
 }
 
-void DataTableDocument::performUndo() {
-	cancelPreview();
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_table);
-	setSelection(m_selection);
-}
-
-void DataTableDocument::performRedo() {
-	cancelPreview();
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_table);
-	setSelection(m_selection);
-}
-
 auto DataTableDocument::commit(DataTable iNext, const std::string& iDescription, const bool iMerge) -> bool {
 	if (iNext == m_table)
 		return false;
 	auto before = std::move(m_table);
 	m_table = iNext;
-	m_undo.push(mkUniq<ModifyDataTableCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<DataTable>>(std::move(before), std::move(iNext), iDescription, iMerge));
 	setSelection(m_selection);
 	return true;
 }

@@ -72,42 +72,17 @@ auto PluginDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
 	}
 	m_path = iPath;
 	m_text = platform::fileToString(iPath);
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	return true;
 }
 
-auto PluginDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
-}
-
-auto PluginDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (const auto written = platform::writeFileAtomic(iPath, m_text); !written) {
-		OWL_CORE_ERROR("PluginDocument: Failed to write '{}': {}.", iPath.string(), platform::describe(written.error()))
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
-	return true;
-}
+auto PluginDocument::fileContent() const -> std::optional<std::string> { return m_text; }
 
 auto PluginDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> bool {
 	m_text = iSnapshot;
 	m_undo.clear();
 	m_undo.markUnsaved();
 	return true;
-}
-
-void PluginDocument::performUndo() {
-	if (m_undo.canUndo())
-		m_undo.undo(m_text);
-}
-
-void PluginDocument::performRedo() {
-	if (m_undo.canRedo())
-		m_undo.redo(m_text);
 }
 
 auto PluginDocument::setText(const std::string& iText, const std::string& iDescription) -> bool {

@@ -8,6 +8,8 @@
 
 #include "SoundDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "AppContext.h"
 #include "EditorLayer.h"
 #include "core/Log.h"
@@ -73,35 +75,6 @@ auto getTakeArgs(const size_t iIndex, const sound::SoundVariant& iVariant) -> co
 constexpr float g_waveformHeight = 140.f;
 constexpr float g_markerPick = 6.f;
 constexpr float g_minPart = 0.01f;
-
-class ModifySoundCommand final : public UndoCommand<sound::SoundCue> {
-public:
-	ModifySoundCommand(sound::SoundCue iBefore, sound::SoundCue iAfter, std::string iDescription, const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(sound::SoundCue& ioTarget) override { ioTarget = m_before; }
-
-	void redo(sound::SoundCue& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifySoundCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	sound::SoundCue m_before;
-	sound::SoundCue m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 auto isAudioFile(const std::filesystem::path& iPath) -> bool {
 	return std::ranges::contains(sound::SoundData::extension(), iPath.extension().string());
@@ -205,8 +178,7 @@ auto SoundDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
 	}
 	m_cue = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	setSelection(m_cue.variants.empty() ? std::vector<size_t>{} : std::vector<size_t>{0});
 	return true;
 }
@@ -229,21 +201,14 @@ void SoundDocument::startFromAudio(const std::filesystem::path& iAudioFile) {
 	setSelection({0});
 }
 
-auto SoundDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
-}
+auto SoundDocument::fileContent() const -> std::optional<std::string> { return m_cue.serializeToString(); }
 
-auto SoundDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!m_cue.saveToFile(iPath)) {
-		OWL_CORE_ERROR("SoundDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
+void SoundDocument::beforeHistoryStep() { cancelPreview(); }
+
+void SoundDocument::onHistoryApplied() { setSelection(m_selection); }
+
+void SoundDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	appSound().forgetCue(toAssetName(iPath));
-	return true;
 }
 
 auto SoundDocument::recoverySnapshot() const -> std::optional<std::string> { return m_cue.serializeToString(); }
@@ -261,28 +226,12 @@ auto SoundDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> boo
 	return true;
 }
 
-void SoundDocument::performUndo() {
-	cancelPreview();
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_cue);
-	setSelection(m_selection);
-}
-
-void SoundDocument::performRedo() {
-	cancelPreview();
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_cue);
-	setSelection(m_selection);
-}
-
 auto SoundDocument::commit(sound::SoundCue iNext, const std::string& iDescription, const bool iMerge) -> bool {
 	if (iNext == m_cue)
 		return false;
 	auto before = std::move(m_cue);
 	m_cue = iNext;
-	m_undo.push(mkUniq<ModifySoundCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<sound::SoundCue>>(std::move(before), std::move(iNext), iDescription, iMerge));
 	setSelection(m_selection);
 	return true;
 }

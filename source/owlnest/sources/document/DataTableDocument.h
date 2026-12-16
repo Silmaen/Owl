@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
 #include "commands/DataTableCommands.h"
@@ -35,7 +35,7 @@ using DataTableUndoManager = UndoManager<data::table::DataTable>;
  * Every gesture of the grid runs a `table.*` command (journaled, undoable); the typing of a number or a text is
  * previewed and becomes one `table.set_cell` when the field is left.
  */
-class DataTableDocument final : public Document, public commands::DataTableEditor {
+class DataTableDocument final : public HistoryDocument<data::table::DataTable>, public commands::DataTableEditor {
 public:
 	DataTableDocument(const DataTableDocument&) = delete;
 
@@ -68,20 +68,6 @@ public:
 	 * @return The file name, without its extension.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  File of the document.
-	 * @return The `.owltable` path.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
-	 *  Whether the table changed since it was saved.
-	 * @return True when dirty.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -118,21 +104,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Save the table to its file.
-	 * @return True when written.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Save the table to another file, which becomes its file.
-	 * @param[in] iPath The file.
-	 * @return True when written.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  The table as text, for the autosave.
 	 * @return The YAML of the table.
 	 */
@@ -145,46 +116,6 @@ public:
 	 * @return True when restored.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Placeholder scene history (the table has its own).
-	 * @return An empty history.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Placeholder scene history (the table has its own).
-	 * @return An empty history.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be undone.
-	 * @return True when the history has one.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether an edit can be redone.
-	 * @return True when the history has one.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last edit undone.
-	 */
-	void performRedo() override;
 
 	// --- Table API -----------------------------------------------------------
 
@@ -263,6 +194,46 @@ public:
 	 * @param[in] iOpen Whether it is open.
 	 */
 	void setOpen(const bool iOpen) { m_pOpen = iOpen; }
+
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> data::table::DataTable& override { return m_table; }
+
+	/**
+	 * @brief
+	 *  Commit the pending preview before the content is read.
+	 */
+	void beforeSave() override;
+
+	/**
+	 * @brief
+	 *  Drop the pending preview before the history moves.
+	 */
+	void beforeHistoryStep() override;
+
+	/**
+	 * @brief
+	 *  Refresh the views after an undo or redo.
+	 */
+	void onHistoryApplied() override;
+
+	/**
+	 * @brief
+	 *  Tell the readers of the file that it changed.
+	 * @param[in] iPath The file written.
+	 */
+	void onWritten(const std::filesystem::path& iPath) override;
 
 private:
 	/**
@@ -371,12 +342,8 @@ private:
 	 */
 	[[nodiscard]] auto getProjectTables() const -> std::vector<std::string>;
 
-	/// Disk path of the `.owltable`.
-	std::filesystem::path m_path;
 	/// Table being edited.
 	data::table::DataTable m_table;
-	/// Undo stack.
-	DataTableUndoManager m_undo;
 	/// Editor back-pointer.
 	EditorLayer* mp_editorLayer{nullptr};
 	/// Selected rows, in increasing order.
@@ -393,8 +360,6 @@ private:
 	bool m_pOpen{true};
 	/// Whether the tab was focused last frame.
 	bool m_wasFocused{false};
-	/// Placeholder required by `Document::undoManager()`.
-	SceneUndoManager m_emptySceneUndo;
 };
 
 }// namespace owl::nest

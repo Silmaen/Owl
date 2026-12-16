@@ -8,6 +8,8 @@
 
 #include "HudThemeDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "EditorLayer.h"
 #include "core/Log.h"
 
@@ -45,25 +47,6 @@ namespace {
 using scene::HudStyle;
 using scene::HudTheme;
 
-class ModifyHudThemeCommand final : public UndoCommand<HudTheme> {
-public:
-	ModifyHudThemeCommand(HudTheme iBefore, HudTheme iAfter, std::string iDescription)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)} {}
-
-	void undo(HudTheme& ioTarget) override { ioTarget = m_before; }
-
-	void redo(HudTheme& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return 0; }
-
-private:
-	HudTheme m_before;
-	HudTheme m_after;
-	std::string m_description;
-};
-
 }// namespace
 
 HudThemeDocument::HudThemeDocument() { m_undo.markSaved(); }
@@ -95,30 +78,24 @@ auto HudThemeDocument::loadFromFile(const std::filesystem::path& iPath) -> bool 
 	}
 	m_theme = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	m_preview.reset();
 	setSelection(m_theme.styles.empty() ? std::nullopt : std::optional<size_t>{0});
 	return true;
 }
 
-auto HudThemeDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
+auto HudThemeDocument::fileContent() const -> std::optional<std::string> { return m_theme.serializeToString(); }
+
+void HudThemeDocument::beforeSave() { commitPreview(true); }
+
+void HudThemeDocument::beforeHistoryStep() { m_preview.reset(); }
+
+void HudThemeDocument::onHistoryApplied() {
+	setSelection(m_selection);
+	publish();
 }
 
-auto HudThemeDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	commitPreview(true);
-	if (!m_theme.saveToFile(iPath)) {
-		OWL_CORE_ERROR("HudThemeDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
-	publish();
-	return true;
-}
+void HudThemeDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) { publish(); }
 
 auto HudThemeDocument::recoverySnapshot() const -> std::optional<std::string> { return m_theme.serializeToString(); }
 
@@ -136,29 +113,11 @@ auto HudThemeDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> 
 	return true;
 }
 
-void HudThemeDocument::performUndo() {
-	m_preview.reset();
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_theme);
-	setSelection(m_selection);
-	publish();
-}
-
-void HudThemeDocument::performRedo() {
-	m_preview.reset();
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_theme);
-	setSelection(m_selection);
-	publish();
-}
-
 auto HudThemeDocument::setTheme(const HudTheme& iTheme, const std::string& iDescription) -> bool {
 	if (iTheme == m_theme)
 		return false;
 	auto before = std::exchange(m_theme, iTheme);
-	m_undo.push(mkUniq<ModifyHudThemeCommand>(std::move(before), iTheme, iDescription));
+	m_undo.push(mkUniq<SnapshotCommand<HudTheme>>(std::move(before), iTheme, iDescription));
 	setSelection(m_selection);
 	publish();
 	return true;

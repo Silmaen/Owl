@@ -79,17 +79,56 @@ void NodeGraphDocument::onAttach(EditorLayer* iEditor) {
 		m_contextNode = iNode;
 		m_openContextMenu = true;
 	});
+	// The canvas applied the gesture while it was dragged: put the link back, then run the command that does it.
 	m_canvas.setOnLinkWaypointsChanged([this](const core::UUID iLink, const std::vector<math::vec2f>& iBefore) -> void {
-		if (const auto* link = m_canvas.findLink(iLink); link != nullptr)
-			m_undoManager.push(mkUniq<commands::SetLinkWaypointsCommand>(*link, iBefore));
+		const auto* link = m_canvas.findLink(iLink);
+		if (link == nullptr || mp_editorLayer == nullptr)
+			return;
+		std::string points;
+		for (const auto& point: link->waypoints) points += std::format("{},{};", point.x(), point.y());
+		m_canvas.setLinkWaypoints(iLink, iBefore);
+		std::ignore = runCommand("nodegraph.set_link_waypoints",
+								 {{"link", std::to_string(static_cast<uint64_t>(iLink))}, {"points", points}});
 	});
 	m_canvas.setLinkColorsEnabled(true);
 	m_canvas.setOnLinkColorChanged([this](const core::UUID iLink, const std::string& iBefore) -> void {
-		if (const auto* link = m_canvas.findLink(iLink); link != nullptr)
-			m_undoManager.push(mkUniq<commands::SetLinkColorCommand>(*link, iBefore));
+		const auto* link = m_canvas.findLink(iLink);
+		if (link == nullptr || mp_editorLayer == nullptr)
+			return;
+		const auto color = link->color;
+		m_canvas.setLinkColor(iLink, iBefore);
+		std::ignore = runCommand("nodegraph.set_link_color",
+								 {{"link", std::to_string(static_cast<uint64_t>(iLink))}, {"color", color}});
 	});
 	onCanvasReady();
 	m_savedSnapshot = gui::widgets::NodeCanvasSerializer::serializeToString(m_canvas);
+}
+
+auto NodeGraphDocument::setLinkWaypoints(const core::UUID iLink, const std::vector<math::vec2f>& iWaypoints) -> bool {
+	const auto* link = m_canvas.findLink(iLink);
+	if (link == nullptr || link->waypoints == iWaypoints)
+		return false;
+	const auto before = link->waypoints;
+	m_canvas.setLinkWaypoints(iLink, iWaypoints);
+	m_undoManager.push(mkUniq<commands::SetLinkWaypointsCommand>(*m_canvas.findLink(iLink), before));
+	return true;
+}
+
+auto NodeGraphDocument::setLinkColor(const core::UUID iLink, const std::string& iColor) -> bool {
+	const auto* link = m_canvas.findLink(iLink);
+	if (link == nullptr || link->color == iColor)
+		return false;
+	const auto before = link->color;
+	m_canvas.setLinkColor(iLink, iColor);
+	m_undoManager.push(mkUniq<commands::SetLinkColorCommand>(*m_canvas.findLink(iLink), before));
+	return true;
+}
+
+auto NodeGraphDocument::runCommand(const std::string_view iName, commands::CommandArgs iArgs) -> bool {
+	if (mp_editorLayer == nullptr)
+		return false;
+	iArgs.set("path", m_path.generic_string());
+	return mp_editorLayer->execute(iName, iArgs, commands::CommandSource::Gesture).has_value();
 }
 
 void NodeGraphDocument::onDetach() { mp_editorLayer = nullptr; }
@@ -152,20 +191,12 @@ void NodeGraphDocument::renderContextMenu() {
 	ImGui::EndPopup();
 }
 
-auto NodeGraphDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
+auto NodeGraphDocument::fileContent() const -> std::optional<std::string> {
+	return gui::widgets::NodeCanvasSerializer::serializeToString(m_canvas);
 }
 
-auto NodeGraphDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!gui::widgets::NodeCanvasSerializer::serializeToFile(m_canvas, iPath)) {
-		OWL_CORE_ERROR("NodeGraphDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
+void NodeGraphDocument::onSaved([[maybe_unused]] const std::filesystem::path& iPath) {
 	m_savedSnapshot = gui::widgets::NodeCanvasSerializer::serializeToString(m_canvas);
-	return true;
 }
 
 auto NodeGraphDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {

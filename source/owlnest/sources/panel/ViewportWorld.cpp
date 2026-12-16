@@ -442,8 +442,15 @@ void Viewport::handleVoxelBrush(const shared<scene::Scene>& iScene) {
 	}
 	if (edits.empty())
 		return;
-	auto command = mkUniq<commands::VoxelEditCommand>(worldEntity.getUUID(), std::move(edits), description);
-	mp_undoManager->execute(std::move(command), *iScene);
+	std::string blocks;
+	for (const auto& edit: edits)
+		blocks += std::format("{}{} {} {} {} {}", blocks.empty() ? "" : "; ", edit.coord.x(), edit.coord.y(),
+							  edit.coord.z(), edit.after, edit.afterMeta);
+	const commands::CommandTarget target{.registry = &m_parent->getRegistry(), .scene = iScene, .undo = mp_undoManager};
+	std::ignore = target.execute("voxel.set_blocks",
+								 {{"entity", static_cast<int64_t>(static_cast<uint64_t>(worldEntity.getUUID()))},
+								  {"blocks", blocks},
+								  {"description", description}});
 }
 
 void Viewport::renderWorldCells(const shared<scene::Scene>& iScene) {

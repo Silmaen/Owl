@@ -186,3 +186,61 @@ TEST_F(EntitySnapshotTest, SubtreeRestoreInPlaceRepairsLinksAndOrder) {
 	EXPECT_EQ(static_cast<entt::entity>(m_scene.findEntityByUUID(childA.getUUID())), handle);
 	EXPECT_EQ(sceneState(m_scene), before);
 }
+
+TEST_F(EntitySnapshotTest, DeltaKeepsOnlyTheChangedComponents) {
+	auto entity = m_scene.createEntity("Snap");
+	entity.addComponent<scene::component::CircleRenderer>().thickness = 0.25f;
+	const auto before = EntitySnapshot::capture(entity);
+	setLocalX(entity, 4.f);
+	const auto after = EntitySnapshot::capture(entity);
+
+	const auto delta = EntityDelta::diff(before, after);
+	EXPECT_EQ(delta.uuid, entity.getUUID());
+	ASSERT_EQ(delta.changes.size(), 1u);
+	EXPECT_EQ(delta.changes.front().key, "Transform");
+	EXPECT_EQ(delta.changes.front().before.find("CircleRenderer"), std::string::npos);
+	EXPECT_NE(delta.changes.front().before, delta.changes.front().after);
+}
+
+TEST_F(EntitySnapshotTest, DeltaOfAnUnchangedEntityIsEmpty) {
+	auto entity = m_scene.createEntity("Snap");
+	const auto snapshot = EntitySnapshot::capture(entity);
+	EXPECT_TRUE(EntityDelta::diff(snapshot, snapshot).isEmpty());
+	EXPECT_TRUE(EntityDelta::diff({}, snapshot).isEmpty());
+}
+
+TEST_F(EntitySnapshotTest, DeltaAppliesBothWaysAndCoversAddedComponents) {
+	auto entity = m_scene.createEntity("Snap");
+	const auto before = EntitySnapshot::capture(entity);
+	setLocalX(entity, 2.f);
+	entity.addComponent<scene::component::CircleRenderer>().thickness = 0.5f;
+	const auto after = EntitySnapshot::capture(entity);
+	const auto delta = EntityDelta::diff(before, after);
+	EXPECT_EQ(delta.changes.size(), 2u);
+
+	delta.applyBefore(m_scene);
+	EXPECT_FLOAT_EQ(localX(entity), 0.f);
+	EXPECT_FALSE(entity.hasComponent<scene::component::CircleRenderer>());
+
+	delta.applyAfter(m_scene);
+	EXPECT_FLOAT_EQ(localX(entity), 2.f);
+	ASSERT_TRUE(entity.hasComponent<scene::component::CircleRenderer>());
+	EXPECT_FLOAT_EQ(entity.getComponent<scene::component::CircleRenderer>().thickness, 0.5f);
+}
+
+TEST_F(EntitySnapshotTest, MergedDeltaKeepsTheEarliestBeforeAndTheLatestAfter) {
+	auto entity = m_scene.createEntity("Snap");
+	const auto first = EntitySnapshot::capture(entity);
+	setLocalX(entity, 1.f);
+	const auto second = EntitySnapshot::capture(entity);
+	setLocalX(entity, 5.f);
+	const auto third = EntitySnapshot::capture(entity);
+
+	auto delta = EntityDelta::diff(first, second);
+	delta.mergeWith(EntityDelta::diff(second, third));
+	ASSERT_EQ(delta.changes.size(), 1u);
+	delta.applyBefore(m_scene);
+	EXPECT_FLOAT_EQ(localX(entity), 0.f);
+	delta.applyAfter(m_scene);
+	EXPECT_FLOAT_EQ(localX(entity), 5.f);
+}

@@ -401,6 +401,14 @@ void EditorLayer::onAttach() {
 	// Entity actions
 	m_actionRegistry.registerAction("entity.delete", "Delete Entity", {input::key::Delete, Modifiers::None},
 									[this]() -> void { deleteSelection(); });
+	m_actionRegistry.registerAction("entity.copy", "Copy Entities", {input::key::C, Modifiers::Ctrl}, [this]() -> void {
+		if (getState() == State::Edit && m_documents.getActive() == activeSceneDocument())
+			m_sceneHierarchy.copySelection();
+	});
+	m_actionRegistry.registerAction("entity.paste", "Paste Entities", {input::key::V, Modifiers::Ctrl}, [this]() -> void {
+		if (getState() == State::Edit && m_documents.getActive() == activeSceneDocument())
+			m_sceneHierarchy.pasteClipboard(false);
+	});
 	// Undo/Redo
 	m_actionRegistry.registerAction("edit.undo", "Undo", {input::key::Z, Modifiers::Ctrl},
 									[this]() -> void { performUndo(); });

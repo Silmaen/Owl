@@ -8,6 +8,8 @@
 
 #include "PcgGraphDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "AppContext.h"
 #include "EditorLayer.h"
 #include "core/Log.h"
@@ -53,35 +55,6 @@ namespace {
 constexpr uint32_t g_fitFrames = 3;
 // Drag-and-drop payload of a node type dragged from the library onto the canvas.
 constexpr auto g_PcgNodePayload = "OWL_PCG_NODE";
-
-class PcgGraphCommand final : public UndoCommand<scene::pcg::Graph> {
-public:
-	PcgGraphCommand(scene::pcg::Graph iBefore, scene::pcg::Graph iAfter, std::string iDescription, const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(scene::pcg::Graph& ioTarget) override { ioTarget = m_before; }
-
-	void redo(scene::pcg::Graph& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return typeid(PcgGraphCommand).hash_code(); }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto* other = dynamic_cast<const PcgGraphCommand*>(&iOther);
-		if (!m_merge || other == nullptr || !other->m_merge || other->m_description != m_description)
-			return false;
-		m_after = other->m_after;
-		return true;
-	}
-
-private:
-	scene::pcg::Graph m_before;
-	scene::pcg::Graph m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 auto pinColor(const scene::pcg::PinType iType) -> math::vec4 {
 	return iType == scene::pcg::PinType::Field ? math::vec4{0.55f, 0.8f, 1.f, 1.f} : math::vec4{1.f, 0.75f, 0.35f, 1.f};
@@ -347,27 +320,11 @@ auto PcgGraphDocument::getCanvasLayout() const -> scene::pcg::Graph {
 auto PcgGraphDocument::commit(scene::pcg::Graph iNext, const std::string& iDescription, const bool iMerge) -> bool {
 	if (iNext == m_graph)
 		return false;
-	m_undo.push(mkUniq<PcgGraphCommand>(m_graph, iNext, iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<scene::pcg::Graph>>(m_graph, iNext, iDescription, iMerge));
 	m_graph = std::move(iNext);
 	m_previewStale = true;
 	rebuildCanvas();
 	return true;
-}
-
-void PcgGraphDocument::performUndo() {
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_graph);
-	m_previewStale = true;
-	rebuildCanvas();
-}
-
-void PcgGraphDocument::performRedo() {
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_graph);
-	m_previewStale = true;
-	rebuildCanvas();
 }
 
 auto PcgGraphDocument::addNode(const std::string& iType, const std::array<float, 2> iPosition)
@@ -455,12 +412,15 @@ auto PcgGraphDocument::getPreview() -> const std::optional<scene::pcg::Result>& 
 	return m_preview;
 }
 
-auto PcgGraphDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!scene::pcg::saveToFile(m_graph, iPath))
-		return false;
-	m_path = iPath;
+auto PcgGraphDocument::fileContent() const -> std::optional<std::string> { return scene::pcg::serialize(m_graph); }
+
+void PcgGraphDocument::onHistoryApplied() {
+	m_previewStale = true;
+	rebuildCanvas();
+}
+
+void PcgGraphDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	m_savedText = scene::pcg::serialize(m_graph);
-	return true;
 }
 
 auto PcgGraphDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {

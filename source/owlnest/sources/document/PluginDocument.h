@@ -10,7 +10,7 @@
 
 #include "../commands/PluginCommands.h"
 #include "../panel/PluginUiRenderer.h"
-#include "Document.h"
+#include "HistoryDocument.h"
 #include "UndoManager.h"
 
 #include <filesystem>
@@ -26,7 +26,7 @@ namespace owl::nest {
  * The document holds the text of the file; the handler of the plugin draws it through the plugin widgets and changes
  * it with the `plugin.document_set` command, one step of the undo history of the tab.
  */
-class PluginDocument final : public Document, public commands::PluginDocumentEditor {
+class PluginDocument final : public HistoryDocument<std::string>, public commands::PluginDocumentEditor {
 public:
 	PluginDocument(const PluginDocument&) = delete;
 
@@ -58,20 +58,6 @@ public:
 	 * @return The file name.
 	 */
 	[[nodiscard]] auto title() const -> std::string override;
-
-	/**
-	 * @brief
-	 *  On-disk path.
-	 * @return The file of the document.
-	 */
-	[[nodiscard]] auto filePath() const -> std::filesystem::path override { return m_path; }
-
-	/**
-	 * @brief
-	 *  True when the document has unsaved changes.
-	 * @return Whether the text differs from the file.
-	 */
-	[[nodiscard]] auto isDirty() const -> bool override { return m_undo.isDirty(); }
 
 	/**
 	 * @brief
@@ -116,21 +102,6 @@ public:
 
 	/**
 	 * @brief
-	 *  Save to the current file path.
-	 * @return False on failure or if no path is set.
-	 */
-	auto save() -> bool override;
-
-	/**
-	 * @brief
-	 *  Save to an explicit path.
-	 * @param[in] iPath The file written.
-	 * @return False on failure.
-	 */
-	auto saveAs(const std::filesystem::path& iPath) -> bool override;
-
-	/**
-	 * @brief
 	 *  Current text, for the autosave.
 	 * @return The text.
 	 */
@@ -143,46 +114,6 @@ public:
 	 * @return True.
 	 */
 	auto restoreRecoverySnapshot(const std::string& iSnapshot) -> bool override;
-
-	/**
-	 * @brief
-	 *  Placeholder scene history: the document has no scene.
-	 * @return An empty undo manager.
-	 */
-	[[nodiscard]] auto undoManager() -> SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Placeholder scene history: the document has no scene.
-	 * @return An empty undo manager.
-	 */
-	[[nodiscard]] auto undoManager() const -> const SceneUndoManager& override { return m_emptySceneUndo; }
-
-	/**
-	 * @brief
-	 *  Whether a text edit can be undone.
-	 * @return True when the history holds an edit.
-	 */
-	[[nodiscard]] auto canUndo() const -> bool override { return m_undo.canUndo(); }
-
-	/**
-	 * @brief
-	 *  Whether a text edit can be redone.
-	 * @return True when an edit was undone.
-	 */
-	[[nodiscard]] auto canRedo() const -> bool override { return m_undo.canRedo(); }
-
-	/**
-	 * @brief
-	 *  Undo the last text edit.
-	 */
-	void performUndo() override;
-
-	/**
-	 * @brief
-	 *  Redo the last text edit undone.
-	 */
-	void performRedo() override;
 
 	/**
 	 * @brief
@@ -221,17 +152,26 @@ public:
 	 */
 	void setOpen(const bool iOpen) { m_open = iOpen; }
 
+protected:
+	/**
+	 * @brief
+	 *  The content the file holds.
+	 * @return The text of the file.
+	 */
+	[[nodiscard]] auto fileContent() const -> std::optional<std::string> override;
+
+	/**
+	 * @brief
+	 *  The content the history restores.
+	 * @return The content.
+	 */
+	[[nodiscard]] auto historyContent() -> std::string& override { return m_text; }
+
 private:
 	/// Id of the plugin document type.
 	std::string m_type;
-	/// The file.
-	std::filesystem::path m_path;
 	/// The text.
 	std::string m_text;
-	/// History of the text edits.
-	UndoManager<std::string> m_undo;
-	/// Placeholder required by `Document::undoManager()`.
-	SceneUndoManager m_emptySceneUndo;
 	/// Draws the widgets of the plugin.
 	panel::PluginUiRenderer m_ui;
 	/// The editor (non-owning).

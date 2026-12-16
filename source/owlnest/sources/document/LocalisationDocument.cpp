@@ -8,6 +8,8 @@
 
 #include "LocalisationDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "EditorLayer.h"
 #include "core/Log.h"
 
@@ -58,35 +60,6 @@ using data::localisation::Language;
 using data::localisation::Localisation;
 using data::localisation::LocalisedString;
 
-class ModifyLocalisationCommand final : public UndoCommand<Localisation> {
-public:
-	ModifyLocalisationCommand(Localisation iBefore, Localisation iAfter, std::string iDescription, const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(Localisation& ioTarget) override { ioTarget = m_before; }
-
-	void redo(Localisation& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifyLocalisationCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	Localisation m_before;
-	Localisation m_after;
-	std::string m_description;
-	bool m_merge;
-};
-
 auto sortedUnique(std::span<const size_t> iIndices, const size_t iCount) -> std::vector<size_t> {
 	std::vector<size_t> sorted;
 	for (const auto index: iIndices)
@@ -133,8 +106,7 @@ auto LocalisationDocument::loadFromFile(const std::filesystem::path& iPath) -> b
 	}
 	m_localisation = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	m_selection.clear();
 	return true;
 }
@@ -149,22 +121,17 @@ void LocalisationDocument::startEmpty(const std::filesystem::path& iPath) {
 	m_selection.clear();
 }
 
-auto LocalisationDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
+auto LocalisationDocument::fileContent() const -> std::optional<std::string> {
+	return m_localisation.serializeToString();
 }
 
-auto LocalisationDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!m_localisation.saveToFile(iPath)) {
-		OWL_CORE_ERROR("LocalisationDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
+void LocalisationDocument::beforeHistoryStep() { cancelPreview(); }
+
+void LocalisationDocument::onHistoryApplied() { setSelection(m_selection); }
+
+void LocalisationDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	if (app::Application::instanced() && iPath.filename() == Localisation::fileName)
 		app::Application::get().getEngineContext().setLocalisation(m_localisation);
-	return true;
 }
 
 auto LocalisationDocument::recoverySnapshot() const -> std::optional<std::string> {
@@ -184,28 +151,12 @@ auto LocalisationDocument::restoreRecoverySnapshot(const std::string& iSnapshot)
 	return true;
 }
 
-void LocalisationDocument::performUndo() {
-	cancelPreview();
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_localisation);
-	setSelection(m_selection);
-}
-
-void LocalisationDocument::performRedo() {
-	cancelPreview();
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_localisation);
-	setSelection(m_selection);
-}
-
 auto LocalisationDocument::commit(Localisation iNext, const std::string& iDescription, const bool iMerge) -> bool {
 	if (iNext == m_localisation)
 		return false;
 	auto before = std::move(m_localisation);
 	m_localisation = iNext;
-	m_undo.push(mkUniq<ModifyLocalisationCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<Localisation>>(std::move(before), std::move(iNext), iDescription, iMerge));
 	setSelection(m_selection);
 	return true;
 }

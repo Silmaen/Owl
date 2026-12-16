@@ -24,6 +24,11 @@ opening `EditorLayerProject.cpp` (extension table `classifyAsset`), the dock lay
 `TilemapDocument`, `TilesetDocument`, `FontDocument`, `ImageDocument`, `MeshDocument`, `MaterialDocument`,
 `ActionMapDocument`, `HudDocument`); each scene document owns its viewport window, undo stack and play state.
 
+The documents of a text file (`FileDocument`) keep the path and save atomically through `platform::writeFileAtomic`:
+a document only gives its `fileContent()` and what follows a save (`onSaved`). `HistoryDocument<T>` adds the history
+of a content copied before and after each edit (`SnapshotCommand<T>`, edits of the same description merge inside the
+merge window), the dirty flag, undo and redo; the document refreshes its views in `onHistoryApplied`.
+
 The viewport draws into an off-screen `Framebuffer`: attachment 0 is the colour, attachment 1 (`RedInteger`) the
 entity id every layer writes, read under the mouse for picking.
 

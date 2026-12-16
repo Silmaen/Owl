@@ -97,6 +97,7 @@ auto TilemapStroke::setTile(scene::TilemapAsset& ioAsset, const uint32_t iLayer,
 	if (iLayer >= ioAsset.layers.size() || ioAsset.getTile(iLayer, iX, iY) == iValue)
 		return false;
 	record(ioAsset, iLayer, iX, iY);
+	touch(iLayer, iX, iY);
 	return ioAsset.layers[iLayer].setTile(iX, iY, iValue);
 }
 
@@ -105,7 +106,14 @@ auto TilemapStroke::setCell(scene::TilemapAsset& ioAsset, const uint32_t iLayer,
 	if (iLayer >= ioAsset.layers.size() || ioAsset.layers[iLayer].getCell(iX, iY) == iCell)
 		return false;
 	record(ioAsset, iLayer, iX, iY);
+	touch(iLayer, iX, iY);
 	return ioAsset.layers[iLayer].setCell(iX, iY, iCell);
+}
+
+void TilemapStroke::touch(const uint32_t iLayer, const uint32_t iX, const uint32_t iY) {
+	const std::array cell{iLayer, iX, iY};
+	if (!std::ranges::contains(m_touched, cell))
+		m_touched.push_back(cell);
 }
 
 void TilemapStroke::record(const scene::TilemapAsset& iAsset, const uint32_t iLayer, const uint32_t iX,
@@ -124,10 +132,13 @@ auto TilemapStroke::finish(const scene::TilemapAsset& iAsset, const std::string&
 		return iRecord.layer >= iAsset.layers.size() ||
 			   sameContent(iRecord.content, iAsset.layers[iRecord.layer].getChunkRef(iRecord.chunk));
 	});
-	if (m_before.empty())
+	if (m_before.empty()) {
+		m_touched.clear();
 		return nullptr;
+	}
 	auto command = mkUniq<ModifyTilemapChunksCommand>(std::move(m_before), iDescription);
 	m_before.clear();
+	m_touched.clear();
 	return command;
 }
 

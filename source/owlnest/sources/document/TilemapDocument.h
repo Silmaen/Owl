@@ -10,6 +10,8 @@
 
 #include "Document.h"
 #include "UndoManager.h"
+#include "commands/AssetEditCommands.h"
+#include "commands/CommandRegistry.h"
 
 #include "../commands/TilemapCommands.h"
 #include "../panel/TilePalette.h"
@@ -21,9 +23,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct ImDrawList;
@@ -65,7 +69,7 @@ enum struct IsometricTool : uint8_t {
  * Saves the asset in the engine's `.owltilemap` format (YAML header, binary chunks). The undo stack is
  * typed over the asset itself so future graph / inline editors can share commands.
  */
-class TilemapDocument final : public Document {
+class TilemapDocument final : public Document, public commands::TilemapEditor {
 public:
 	TilemapDocument(const TilemapDocument&) = delete;
 
@@ -298,7 +302,7 @@ public:
 	 *  Change the procedural generation settings (one undo entry).
 	 * @param[in] iGenerator The settings, none to paint by hand only.
 	 */
-	void setGenerator(const std::optional<scene::TilemapGenerator>& iGenerator);
+	void setGenerator(const std::optional<scene::TilemapGenerator>& iGenerator) override;
 
 	/**
 	 * @brief
@@ -306,7 +310,7 @@ public:
 	 * @param[in] iSeed A new seed kept in the settings, none to keep the seed.
 	 * @return True when cells changed.
 	 */
-	auto generate(std::optional<uint64_t> iSeed = std::nullopt) -> bool;
+	auto generate(std::optional<uint64_t> iSeed) -> bool override;
 
 	/**
 	 * @brief
@@ -399,7 +403,53 @@ public:
 	 */
 	auto moveSelectedNodes(int iDelta) -> bool;
 
+	/**
+	 * @brief
+	 *  The tilemap being edited.
+	 * @return The tilemap asset.
+	 */
+	[[nodiscard]] auto tilemap() const -> const scene::TilemapAsset& override { return m_asset; }
+
+	/**
+	 * @brief
+	 *  Change the tilemap as one undo entry; a new tileset path is resolved afterwards.
+	 * @param[in] iDescription Text of the undo entry.
+	 * @param[in] iMutate What changes the tilemap.
+	 * @return True when the content differs afterwards.
+	 */
+	auto edit(const std::string& iDescription, const std::function<void(scene::TilemapAsset&)>& iMutate)
+			-> bool override;
+
+	/**
+	 * @brief
+	 *  Write cells as one undo entry that keeps only the chunks they touch; cells off the grid are skipped.
+	 * @param[in] iDescription Text of the undo entry.
+	 * @param[in] iCells The cells and their new content.
+	 * @return True when a cell changed.
+	 */
+	auto writeCells(const std::string& iDescription, std::span<const commands::CellWrite> iCells) -> bool override;
+
+	/**
+	 * @brief
+	 *  Set corner heights as they are, without moving the neighbours, as one undo entry; corners off the grid are
+	 *  skipped.
+	 * @param[in] iDescription Text of the undo entry.
+	 * @param[in] iCorners The corners and their new height.
+	 * @return True when a corner moved.
+	 */
+	auto setCornerHeights(const std::string& iDescription, std::span<const commands::CornerWrite> iCorners)
+			-> bool override;
+
 private:
+	/**
+	 * @brief
+	 *  Run a command of this document, as a gesture of the editor.
+	 * @param[in] iName Name of the command.
+	 * @param[in] iArgs Its arguments; `path` is added.
+	 * @return True when the command ran.
+	 */
+	auto runCommand(std::string_view iName, commands::CommandArgs iArgs) -> bool;
+
 	/**
 	 * @brief
 	 *  Start height of a selected node when a drag began.
@@ -566,6 +616,30 @@ private:
 
 	/**
 	 * @brief
+	 *  Run the named command of a gesture; without an editor (headless) apply the change directly.
+	 * @param[in] iName The command.
+	 * @param[in] iArgs Its arguments, without the path.
+	 * @param[in] iApply What applies the change without an editor.
+	 * @return True when the tilemap changed.
+	 */
+	auto runGesture(std::string_view iName, commands::CommandArgs iArgs, const std::function<bool()>& iApply) -> bool;
+
+	/**
+	 * @brief
+	 *  Keep the tilemap of the start of a property drag, previewed live until `commitPropertyDrag`.
+	 */
+	void beginPropertyDrag();
+
+	/**
+	 * @brief
+	 *  At the end of a property drag, put back the tilemap of its start and run the command of the final value.
+	 * @param[in] iName The command.
+	 * @param[in] iArgs Its arguments, without the path.
+	 */
+	void commitPropertyDrag(std::string_view iName, commands::CommandArgs iArgs);
+
+	/**
+	 * @brief
 	 *  Procedural section of the hierarchy panel: graph, seed, layer, region, preview and Generate.
 	 */
 	void renderGeneratorSection();
@@ -596,6 +670,10 @@ private:
 	scene::TilemapAsset m_savedAsset;
 	/// Asset at the start of a grid resize drag, which the preview resizes from.
 	std::optional<scene::TilemapAsset> m_resizeOrigin;
+	/// Tilemap at the start of a parallax or cell size drag, put back before its command runs.
+	std::optional<scene::TilemapAsset> m_dragOrigin;
+	/// Layer whose parallax the drag changes, none for the cell size.
+	std::optional<size_t> m_dragLayer;
 	/// Cell edits in progress, pushed as one undo step when the gesture ends.
 	commands::TilemapStroke m_stroke;
 	/// Terraforming in progress, pushed as one undo step when the gesture ends.

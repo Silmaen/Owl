@@ -8,6 +8,8 @@
 
 #include "MaterialDocument.h"
 
+#include "../SnapshotCommand.h"
+
 #include "AppContext.h"
 #include "EditorLayer.h"
 #include "core/Log.h"
@@ -49,36 +51,6 @@ constexpr uint32_t g_fitFrames = 3;
 constexpr uint32_t g_thumbnailSize = 96;
 constexpr auto g_previewDebounce = std::chrono::milliseconds{250};
 constexpr const char* g_editDescription = "Edit material";
-
-class ModifyMaterialCommand final : public UndoCommand<renderer::MaterialAsset> {
-public:
-	ModifyMaterialCommand(renderer::MaterialAsset iBefore, renderer::MaterialAsset iAfter, std::string iDescription,
-						  const bool iMerge)
-		: m_before{std::move(iBefore)}, m_after{std::move(iAfter)}, m_description{std::move(iDescription)},
-		  m_merge{iMerge} {}
-
-	void undo(renderer::MaterialAsset& ioTarget) override { ioTarget = m_before; }
-
-	void redo(renderer::MaterialAsset& ioTarget) override { ioTarget = m_after; }
-
-	[[nodiscard]] auto description() const -> std::string override { return m_description; }
-
-	[[nodiscard]] auto typeId() const -> size_t override { return m_merge ? 1 : 0; }
-
-	[[nodiscard]] auto mergeWith(const UndoCommand& iOther) -> bool override {
-		const auto& other = static_cast<const ModifyMaterialCommand&>(iOther);
-		if (other.m_description != m_description)
-			return false;
-		m_after = other.m_after;
-		return true;
-	}
-
-private:
-	renderer::MaterialAsset m_before;
-	renderer::MaterialAsset m_after;
-	std::string m_description;
-	bool m_merge;
-};
 
 auto libraryOf() -> renderer::MaterialLibrary* {
 	return app::Application::instanced() ? &app::Application::get().getEngineContext().getMaterialLibrary() : nullptr;
@@ -130,31 +102,21 @@ auto MaterialDocument::loadFromFile(const std::filesystem::path& iPath) -> bool 
 	}
 	m_asset = std::move(*loaded);
 	m_path = iPath;
-	m_undo.clear();
-	m_undo.markSaved();
+	resetHistory();
 	m_scope.clear();
 	m_fitFrames = g_fitFrames;
 	onAssetChanged();
 	return true;
 }
 
-auto MaterialDocument::save() -> bool {
-	if (m_path.empty())
-		return false;
-	return saveAs(m_path);
-}
+auto MaterialDocument::fileContent() const -> std::optional<std::string> { return m_asset.toYaml(); }
 
-auto MaterialDocument::saveAs(const std::filesystem::path& iPath) -> bool {
-	if (!m_asset.save(iPath)) {
-		OWL_CORE_ERROR("MaterialDocument: Failed to write '{}'.", iPath.string())
-		return false;
-	}
-	m_path = iPath;
-	m_undo.markSaved();
+void MaterialDocument::onHistoryApplied() { onAssetChanged(); }
+
+void MaterialDocument::onWritten([[maybe_unused]] const std::filesystem::path& iPath) {
 	if (auto* library = libraryOf(); library != nullptr)
 		std::ignore = library->invalidate(std::filesystem::absolute(iPath));
 	m_previewDirty = true;
-	return true;
 }
 
 auto MaterialDocument::recoverySnapshot() const -> std::optional<std::string> { return m_asset.toYaml(); }
@@ -172,27 +134,14 @@ auto MaterialDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> 
 	return true;
 }
 
-void MaterialDocument::performUndo() {
-	if (!m_undo.canUndo())
-		return;
-	m_undo.undo(m_asset);
-	onAssetChanged();
-}
-
-void MaterialDocument::performRedo() {
-	if (!m_undo.canRedo())
-		return;
-	m_undo.redo(m_asset);
-	onAssetChanged();
-}
-
 auto MaterialDocument::commit(renderer::MaterialAsset iNext, const std::string& iDescription, const bool iMerge)
 		-> bool {
 	if (iNext.toYaml() == m_asset.toYaml())
 		return false;
 	auto before = std::move(m_asset);
 	m_asset = iNext;
-	m_undo.push(mkUniq<ModifyMaterialCommand>(std::move(before), std::move(iNext), iDescription, iMerge));
+	m_undo.push(mkUniq<SnapshotCommand<renderer::MaterialAsset>>(std::move(before), std::move(iNext), iDescription,
+																 iMerge));
 	onAssetChanged();
 	return true;
 }

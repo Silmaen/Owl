@@ -134,4 +134,21 @@ auto DuplicateSubtreeCommand::description() const -> std::string {
 	return std::format("Duplicate subtree '{}'", m_name);
 }
 
+// --- PasteSubtreeCommand ---
+PasteSubtreeCommand::PasteSubtreeCommand(const scene::Entity& iRoot, const scene::Scene& iScene)
+	: m_snapshot{SubtreeSnapshot::capture(iRoot, iScene)}, m_name{iRoot.getName()} {
+	m_selectAfterRedo = iRoot.getUUID();
+}
+
+PasteSubtreeCommand::~PasteSubtreeCommand() = default;
+
+void PasteSubtreeCommand::undo(scene::Scene& ioScene) {
+	if (auto entity = ioScene.findEntityByUUID(m_snapshot.entities[0].uuid); entity)
+		ioScene.destroyEntityWithChildren(entity);
+}
+
+void PasteSubtreeCommand::redo(scene::Scene& ioScene) { m_snapshot.restore(ioScene); }
+
+auto PasteSubtreeCommand::description() const -> std::string { return std::format("Paste '{}'", m_name); }
+
 }// namespace owl::nest::commands

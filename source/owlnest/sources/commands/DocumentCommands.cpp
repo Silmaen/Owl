@@ -33,6 +33,20 @@ auto DocumentHost::openPluginDocument([[maybe_unused]] const std::filesystem::pa
 	return nullptr;
 }
 
+auto DocumentHost::openFont([[maybe_unused]] const std::filesystem::path& iPath) -> FontEditor* { return nullptr; }
+
+auto DocumentHost::openTileset([[maybe_unused]] const std::filesystem::path& iPath) -> TilesetEditor* {
+	return nullptr;
+}
+
+auto DocumentHost::openTilemap([[maybe_unused]] const std::filesystem::path& iPath) -> TilemapEditor* {
+	return nullptr;
+}
+
+auto DocumentHost::openNodeGraph([[maybe_unused]] const std::filesystem::path& iPath) -> NodeGraphEditor* {
+	return nullptr;
+}
+
 namespace {
 
 auto trimmed(std::string_view iText) -> std::string_view {

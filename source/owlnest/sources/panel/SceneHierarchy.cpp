@@ -63,6 +63,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -116,15 +117,8 @@ auto entityArgOf(const scene::Entity& iEntity) -> commands::ArgValue {
 	return static_cast<int64_t>(static_cast<uint64_t>(iEntity.getUUID()));
 }
 
-auto recordOverrides(const scene::Entity& iEntity, const std::string& iBeforeYaml) -> commands::PrefabOverrideChange {
-	const auto* scene = iEntity.getScene();
-	if (scene == nullptr)
-		return {};
-	return commands::PrefabOverrideChange::record(iEntity, *scene, iBeforeYaml);
-}
-
-void revertComponentToPrefab(const scene::Entity& iEntity, const std::string& iComponentKey, const char* iLabel,
-							 SceneUndoManager* iUndoManager) {
+void revertComponentToPrefab(const scene::Entity& iEntity, const std::string& iComponentKey,
+							 const commands::CommandTarget& iCommands) {
 	const auto* scene = iEntity.getScene();
 	if (scene == nullptr)
 		return;
@@ -137,18 +131,9 @@ void revertComponentToPrefab(const scene::Entity& iEntity, const std::string& iC
 				  root.getComponent<PrefabLink>().prefabAssetPath)
 		return;
 	}
-	auto before = EntitySnapshot::capture(iEntity);
-	auto change = commands::PrefabOverrideChange::capture(iEntity, *scene);
-	if (!scene::PrefabSerializer::revertComponent(prefabPath, root, iEntity, iComponentKey))
-		return;
-	change.captureAfter(*scene);
-	if (iUndoManager == nullptr)
-		return;
-	auto cmd = mkUniq<commands::ModifyEntityCommand>(iEntity.getUUID(), std::move(before),
-													 std::format("Revert {} to Prefab", iLabel));
-	cmd->captureAfter(iEntity);
-	cmd->setPrefabOverrides(std::move(change));
-	iUndoManager->push(std::move(cmd));
+	std::ignore = iCommands.execute(
+			"prefab.revert_component",
+			{{"entity", entityArgOf(iEntity)}, {"component", iComponentKey}, {"path", prefabPath.generic_string()}});
 }
 
 void drawOverrideMarker(const gui::widgets::SectionHeaderResult& iHeader) {
@@ -437,7 +422,125 @@ void SceneHierarchy::setContext(const shared<scene::Scene>& iContext) {
 	if (iContext == m_context)
 		return;
 	m_context = iContext;
+	clearSelection();
+	m_visibleOrder.clear();
+	m_nextOrder.clear();
+}
+
+void SceneHierarchy::setSelectedEntity(const scene::Entity& iEntity) {
+	m_selection = iEntity;
+	m_selected.clear();
+	if (iEntity)
+		m_selected.push_back(iEntity.getUUID());
+	m_anchor = iEntity ? iEntity.getUUID() : core::UUID{0};
+}
+
+void SceneHierarchy::clearSelection() {
 	m_selection = {};
+	m_selected.clear();
+	m_anchor = core::UUID{0};
+}
+
+auto SceneHierarchy::isSelected(const core::UUID iUuid) const -> bool {
+	return std::ranges::contains(m_selected, iUuid);
+}
+
+void SceneHierarchy::setSelectedEntities(const std::vector<core::UUID>& iUuids) {
+	clearSelection();
+	if (!m_context)
+		return;
+	for (const auto uuid: iUuids) {
+		if (const auto entity = m_context->findEntityByUUID(uuid); entity && !isSelected(uuid)) {
+			m_selected.push_back(uuid);
+			m_selection = entity;
+		}
+	}
+	m_anchor = m_selection ? m_selection.getUUID() : core::UUID{0};
+}
+
+void SceneHierarchy::selectClicked(const scene::Entity& iEntity) {
+	const auto uuid = iEntity.getUUID();
+	const auto& io = ImGui::GetIO();
+	if (io.KeyCtrl) {
+		if (isSelected(uuid)) {
+			std::erase(m_selected, uuid);
+			m_selection = m_selected.empty() ? scene::Entity{} : m_context->findEntityByUUID(m_selected.back());
+		} else {
+			m_selected.push_back(uuid);
+			m_selection = iEntity;
+		}
+		m_anchor = uuid;
+		return;
+	}
+	const auto from = std::ranges::find(m_visibleOrder, m_anchor);
+	const auto to = std::ranges::find(m_visibleOrder, uuid);
+	if (io.KeyShift && from != m_visibleOrder.end() && to != m_visibleOrder.end()) {
+		const auto [first, last] = std::minmax(from, to);
+		m_selected.clear();
+		for (auto row = first; row <= last; ++row) m_selected.push_back(*row);
+		// The clicked row is the primary one: last in the selection.
+		std::erase(m_selected, uuid);
+		m_selected.push_back(uuid);
+		m_selection = iEntity;
+		return;
+	}
+	setSelectedEntity(iEntity);
+}
+
+void SceneHierarchy::deleteSelection() {
+	if (m_selected.empty())
+		return;
+	std::string ids;
+	for (const auto uuid: m_selected) ids += std::format("{}{}", ids.empty() ? "" : " ", static_cast<uint64_t>(uuid));
+	clearSelection();
+	std::ignore = getCommandTarget().execute("entity.delete_many", {{"entities", ids}, {"children", false}});
+}
+
+void SceneHierarchy::copySelection() {
+	if (m_selected.empty())
+		return;
+	std::string ids;
+	for (const auto uuid: m_selected) ids += std::format("{}{}", ids.empty() ? "" : " ", static_cast<uint64_t>(uuid));
+	const auto copied = getCommandTarget().execute("entity.copy", {{"entities", ids}});
+	if (!copied)
+		return;
+	if (const auto found = copied->data.find("text"); found != copied->data.end())
+		ImGui::SetClipboardText(std::get<std::string>(found->second).c_str());
+}
+
+void SceneHierarchy::pasteClipboard(const bool iUnderSelection) {
+	const char* clipboard = ImGui::GetClipboardText();
+	if (clipboard == nullptr || !std::string_view{clipboard}.starts_with("OwlCopy:"))
+		return;
+	commands::CommandArgs args{{"text", std::string{clipboard}}};
+	if (iUnderSelection && m_selection)
+		args.set("parent", entityArgOf(m_selection));
+	const auto pasted = getCommandTarget().execute("entity.paste", args);
+	if (!pasted)
+		return;
+	std::vector<core::UUID> created;
+	if (const auto found = pasted->data.find("entities"); found != pasted->data.end()) {
+		std::istringstream items{std::get<std::string>(found->second)};
+		for (uint64_t uuid = 0; items >> uuid;) created.emplace_back(uuid);
+	}
+	setSelectedEntities(created);
+}
+
+void SceneHierarchy::reparentDropped(const uint64_t iDropped, const std::optional<scene::Entity>& iParent) {
+	if (m_selected.size() > 1 && isSelected(core::UUID{iDropped})) {
+		std::string ids;
+		for (const auto uuid: m_selected)
+			ids += std::format("{}{}", ids.empty() ? "" : " ", static_cast<uint64_t>(uuid));
+		commands::CommandArgs args{{"entities", ids}};
+		if (iParent)
+			args.set("parent", entityArgOf(*iParent));
+		std::ignore = getCommandTarget().execute("entity.reparent_many", args);
+		return;
+	}
+	commands::CommandArgs args{{"entity", static_cast<int64_t>(iDropped)}};
+	if (iParent)
+		args.set("parent", entityArgOf(*iParent));
+	std::ignore = getCommandTarget().execute("entity.reparent", args);
 }
 
 void SceneHierarchy::onImGuiRender() {
@@ -450,6 +553,8 @@ auto SceneHierarchy::lastHoveredComponentName() -> const std::string& { return g
 
 // Function displaying the Hierarchy panel.
 void SceneHierarchy::renderHierarchy() {
+	m_visibleOrder = std::move(m_nextOrder);
+	m_nextOrder.clear();
 	const bool overridden = mp_activeDocument != nullptr && mp_activeDocument->overridesHierarchyPanel();
 	const std::string title = panelWindow::title(
 			gui::icon::listTree, overridden ? mp_activeDocument->hierarchyPanelTitle() : std::string{"Scene Hierarchy"},
@@ -472,8 +577,8 @@ void SceneHierarchy::renderHierarchy() {
 			ImGui::End();
 			return;
 		}
-		if (ImGui::IsMouseDown(0) && ImGui::IsWindowHovered())
-			m_selection = {};
+		if (ImGui::IsMouseDown(0) && ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered())
+			clearSelection();
 
 		// Right-click on blank space
 		ImGui::PushID("...");
@@ -498,9 +603,7 @@ void SceneHierarchy::renderHierarchy() {
 			// Drop target on root node: unparent dragged entity.
 			if (ImGui::BeginDragDropTarget()) {
 				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("HIERARCHY_ENTITY")) {
-					const uint64_t droppedUuid = *static_cast<const uint64_t*>(payload->Data);
-					std::ignore = getCommandTarget().execute("entity.reparent",
-															 {{"entity", static_cast<int64_t>(droppedUuid)}});
+					reparentDropped(*static_cast<const uint64_t*>(payload->Data), std::nullopt);
 				}
 				ImGui::EndDragDropTarget();
 			}
@@ -549,8 +652,8 @@ void SceneHierarchy::renderSearchResults() {
 			continue;
 		++matches;
 		ImGui::PushID(static_cast<int>(static_cast<uint32_t>(entity)));
-		if (ImGui::Selectable(tag.c_str(), entity == m_selection))
-			m_selection = entity;
+		if (ImGui::Selectable(tag.c_str(), isSelected(entity.getUUID())))
+			selectClicked(entity);
 		ImGui::PopID();
 	}
 	if (matches == 0)
@@ -569,26 +672,12 @@ auto effectiveLayerName(const scene::Entity& iEntity, const std::string& iFirstL
 
 }// namespace
 
-void SceneHierarchy::dropEntityOnLayer(const std::string& iName) {
+void SceneHierarchy::dropEntityOnLayer(const std::string& iName) const {
 	if (ImGui::BeginDragDropTarget()) {
 		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("HIERARCHY_ENTITY")) {
 			const uint64_t droppedUuid = *static_cast<const uint64_t*>(payload->Data);
-			if (auto e = m_context->findEntityByUUID(core::UUID{droppedUuid}); e) {
-				auto before = EntitySnapshot::capture(e);
-				if (e.getComponent<Hierarchy>().parentId != core::UUID{0})
-					m_context->unparent(e);
-				auto& tag =
-						e.hasComponent<RendererTag>() ? e.getComponent<RendererTag>() : e.addComponent<RendererTag>();
-				tag.rendererName = iName;
-				auto overrides = recordOverrides(e, before.yamlData);
-				if (mp_undoManager != nullptr) {
-					auto cmd = mkUniq<commands::ModifyEntityCommand>(e.getUUID(), std::move(before),
-																	 std::format("Route to layer '{}'", iName));
-					cmd->captureAfter(e);
-					cmd->setPrefabOverrides(std::move(overrides));
-					mp_undoManager->push(std::move(cmd));
-				}
-			}
+			std::ignore = getCommandTarget().execute("entity.set_layer",
+													 {{"entity", static_cast<int64_t>(droppedUuid)}, {"layer", iName}});
 		}
 
 		ImGui::EndDragDropTarget();
@@ -685,13 +774,14 @@ void SceneHierarchy::drawEntityNode(const scene::Entity& iEntity) {
 	if (!editorVisible)
 		labelColor = theme.textDisabled;
 
+	m_nextOrder.push_back(iEntity.getUUID());
 	ImGui::PushID(static_cast<int>(static_cast<uint32_t>(iEntity)));
 	const auto row = gui::widgets::treeRow("##node", {.label = tag.c_str(),
 													  .glyph = kind.glyph,
 													  .glyphColor = kindColor(kind.color),
 													  .trailing = hasChildren ? countText.c_str() : nullptr,
 													  .labelColor = labelColor,
-													  .selected = iEntity == m_selection,
+													  .selected = isSelected(iEntity.getUUID()),
 													  .hasChildren = hasChildren,
 													  .defaultOpen = true});
 	const bool open = row.open;
@@ -713,10 +803,7 @@ void SceneHierarchy::drawEntityNode(const scene::Entity& iEntity) {
 		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("HIERARCHY_ENTITY")) {
 			const uint64_t droppedUuid = *static_cast<const uint64_t*>(payload->Data);
 			if (core::UUID{droppedUuid} != iEntity.getUUID())
-				std::ignore = getCommandTarget().execute(
-						"entity.reparent",
-						{{"entity", static_cast<int64_t>(droppedUuid)},
-						 {"parent", static_cast<int64_t>(static_cast<uint64_t>(iEntity.getUUID()))}});
+				reparentDropped(droppedUuid, iEntity);
 		}
 		ImGui::EndDragDropTarget();
 	}
@@ -768,7 +855,7 @@ void SceneHierarchy::drawEntityNode(const scene::Entity& iEntity) {
 	ImGui::PopID();
 
 	if (treeNodeClicked)
-		m_selection = iEntity;
+		selectClicked(iEntity);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -795,6 +882,13 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 	if (iHasChildren && gui::widgets::menuItem({.glyph = gui::icon::copy, .label = "Duplicate Subtree"}))
 		std::ignore = target.execute("entity.duplicate", {{"entity", entityArg}, {"children", true}});
 
+	if (!isSelected(iEntity.getUUID()))
+		setSelectedEntity(iEntity);
+	if (gui::widgets::menuItem({.glyph = gui::icon::copy, .label = "Copy"}))
+		copySelection();
+	if (gui::widgets::menuItem({.glyph = gui::icon::clipboardPaste, .label = "Paste as Child"}))
+		pasteClipboard(true);
+
 	// --- Prefab ---
 	ImGui::Separator();
 	if (isPrefabRoot(iEntity)) {
@@ -805,20 +899,13 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 		if (gui::widgets::menuItem({.glyph = gui::icon::refreshCw,
 									.label = outdated ? "Update from Prefab (changed)" : "Update from Prefab",
 									.enabled = prefabExists})) {
-			auto before = SubtreeSnapshot::capture(iEntity, *m_context);
-			if (scene::PrefabSerializer::applyToInstance(prefabFullPath, iEntity, *m_context) &&
-				mp_undoManager != nullptr)
-				mp_undoManager->push(mkUniq<commands::ApplyPrefabCommand>(
-						std::move(before), SubtreeSnapshot::capture(iEntity, *m_context), "Update from Prefab"));
+			std::ignore =
+					target.execute("prefab.update", {{"entity", entityArg}, {"path", prefabFullPath.generic_string()}});
 		}
 		if (gui::widgets::menuItem(
-					{.glyph = gui::icon::rotateCcw, .label = "Revert to Prefab", .enabled = prefabExists})) {
-			auto before = SubtreeSnapshot::capture(iEntity, *m_context);
-			if (scene::PrefabSerializer::revertInstance(prefabFullPath, iEntity, *m_context) &&
-				mp_undoManager != nullptr)
-				mp_undoManager->push(mkUniq<commands::ApplyPrefabCommand>(
-						std::move(before), SubtreeSnapshot::capture(iEntity, *m_context), "Revert to Prefab"));
-		}
+					{.glyph = gui::icon::rotateCcw, .label = "Revert to Prefab", .enabled = prefabExists}))
+			std::ignore =
+					target.execute("prefab.revert", {{"entity", entityArg}, {"path", prefabFullPath.generic_string()}});
 
 		ImGui::Separator();
 		if (gui::widgets::menuItem({.glyph = gui::icon::unlink, .label = "Unlink Prefab"}))
@@ -838,7 +925,7 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 			if (const auto filepath = platform::FileDialog::saveFile("Owl HUD (*.owlhud)|owlhud\n");
 				!filepath.empty()) {
 				if (m_selection == iEntity)
-					m_selection = {};
+					clearSelection();
 				if (const auto done = target.execute("hud.extract_canvas",
 													 {{"entity", entityArg}, {"path", filepath.generic_string()}});
 					!done)
@@ -924,10 +1011,16 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 			iHasChildren &&
 			gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = "Delete with Children", .danger = true});
 	if (deleteOne || deleteAll) {
+		if (isSelected(iEntity.getUUID()))
+			std::erase(m_selected, iEntity.getUUID());
 		if (m_selection == iEntity)
-			m_selection = {};
+			m_selection = m_selected.empty() ? scene::Entity{} : m_context->findEntityByUUID(m_selected.back());
 		std::ignore = target.execute("entity.delete", {{"entity", entityArg}, {"children", deleteAll}});
 	}
+	if (const auto label = std::format("Delete the {} Selected Entities", m_selected.size());
+		m_selected.size() > 1 && isSelected(iEntity.getUUID()) &&
+		gui::widgets::menuItem({.glyph = gui::icon::trash2, .label = label.c_str(), .danger = true}))
+		deleteSelection();
 
 	ImGui::EndPopup();
 }
@@ -1074,8 +1167,8 @@ void drawProps(T& ioComponent, scene::Entity& ioEntity) {
 }
 
 template<isNamedComponent T>
-void drawComponent(scene::Entity& ioEntity, SceneUndoManager* iUndoManager, const commands::CommandTarget& iCommands,
-				   InspectorEditTracker& ioInspector, const PluginDrawers& iPlugins) {
+void drawComponent(scene::Entity& ioEntity, const commands::CommandTarget& iCommands, InspectorEditTracker& ioInspector,
+				   const PluginDrawers& iPlugins) {
 	if (ioEntity.hasComponent<T>()) {
 		ImGui::PushID(T::name());
 		auto& component = ioEntity.getComponent<T>();
@@ -1108,7 +1201,7 @@ void drawComponent(scene::Entity& ioEntity, SceneUndoManager* iUndoManager, cons
 		if (open)
 			gui::widgets::endSection();
 		if (revertComponent)
-			revertComponentToPrefab(ioEntity, T::key(), T::name(), iUndoManager);
+			revertComponentToPrefab(ioEntity, T::key(), iCommands);
 		if (removeComponent)
 			std::ignore = iCommands.execute("component.remove",
 											{{"entity", entityArgOf(ioEntity)}, {"component", std::string{T::name()}}});
@@ -1127,10 +1220,10 @@ void addComponentsFromTuple(scene::Entity& ioEntity, const commands::CommandTarg
 }
 
 template<isNamedComponent... Component>
-void drawComponentsFromTuple(scene::Entity& ioEntity, SceneUndoManager* iUndoManager,
-							 const commands::CommandTarget& iCommands, InspectorEditTracker& ioInspector,
-							 const PluginDrawers& iPlugins, const std::tuple<Component...>&) {
-	(..., drawComponent<Component>(ioEntity, iUndoManager, iCommands, ioInspector, iPlugins));
+void drawComponentsFromTuple(scene::Entity& ioEntity, const commands::CommandTarget& iCommands,
+							 InspectorEditTracker& ioInspector, const PluginDrawers& iPlugins,
+							 const std::tuple<Component...>&) {
+	(..., drawComponent<Component>(ioEntity, iCommands, ioInspector, iPlugins));
 }
 
 void addGameComponentItems(scene::Entity& ioEntity, const commands::CommandTarget& iCommands) {
@@ -1234,7 +1327,7 @@ void SceneHierarchy::drawComponents(const scene::Entity& iEntity) {
 													.tooltip = "Revert the name",
 													.description = "The name overrides the prefab: take the prefab "
 																   "name back."}))
-			revertComponentToPrefab(iEntity, Tag::key(), "name", mp_undoManager);
+			revertComponentToPrefab(iEntity, Tag::key(), getCommandTarget());
 	}
 
 	if (ImGui::BeginPopup("AddComponent")) {
@@ -1244,7 +1337,7 @@ void SceneHierarchy::drawComponents(const scene::Entity& iEntity) {
 		ImGui::EndPopup();
 	}
 	const PluginDrawers plugins{.host = mp_plugins, .ui = &m_pluginUi};
-	drawComponentsFromTuple(m_selection, mp_undoManager, getCommandTarget(), m_inspector, plugins,
+	drawComponentsFromTuple(m_selection, getCommandTarget(), m_inspector, plugins,
 							gui::component::DrawableComponents{});
 	drawGameComponents(m_selection, getCommandTarget(), m_inspector, plugins);
 }
