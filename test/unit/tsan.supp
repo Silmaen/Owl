@@ -26,3 +26,7 @@ race:libopenal.so
 # Jolt is built without TSan: the job dependencies and barriers that order its jobs run in its own library, where
 # they are not seen, so the job slots and the temporary allocator its jobs share in turn look racy.
 race:JPH::
+# Jolt locks every body then reads the broadphase inside PhysicsSystem::Update, and its queries read the broadphase
+# then lock one body: two orders of the same locks, both on the main thread, which runs the physics step and the
+# queries of the scripts and systems one after the other, never at the same time.
+deadlock:JPH::

@@ -629,10 +629,10 @@ auto luaPhysicsSetJointAxis(lua_State* iState) -> int {
 	const float upper = luaArg(iState, 5);
 	return changeSixDof(iState, [&](scene::SceneJoint& ioJoint) -> bool {
 		static constexpr std::array<std::string_view, 6> names{"x", "y", "z", "rx", "ry", "rz"};
-		const auto* found = std::ranges::find(names, axisName);
-		if (!mode || found == names.end())
+		const auto index =
+				static_cast<std::size_t>(std::ranges::distance(names.begin(), std::ranges::find(names, axisName)));
+		if (!mode || index >= names.size())
 			return false;
-		const auto index = static_cast<std::size_t>(found - names.begin());
 		const bool angular = index >= 3;
 		const std::size_t axis = index % 3;
 		(angular ? ioJoint.angularMode : ioJoint.linearMode)[axis] = *mode;

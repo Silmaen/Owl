@@ -31,6 +31,9 @@ class PresetConfig:
         self.cmake_build_types: list[str] = []
         self.build_directory: Path | None = None
         self.compiler: str | None = None
+        # The toolchain file of a cross preset, `$env{…}` left for `expand_environment`.
+        self.toolchain_file: str | None = None
+        self.cache_variables: dict[str, Any] = {}
 
         # validity flag
         self.is_valid = False
@@ -102,8 +105,11 @@ class PresetConfig:
 
         if "generator" in self.raw_config:
             self.cmake_generator = self.raw_config["generator"]
+        if "toolchainFile" in self.raw_config:
+            self.toolchain_file = self.raw_config["toolchainFile"]
         if "cacheVariables" in self.raw_config:
             cache_variables = self.raw_config["cacheVariables"]
+            self.cache_variables = dict(cache_variables)
             if "CMAKE_BUILD_TYPE" in cache_variables:
                 self.cmake_build_types = [cache_variables["CMAKE_BUILD_TYPE"]]
             elif "CMAKE_CONFIGURATION_TYPES" in self.raw_config["cacheVariables"]:

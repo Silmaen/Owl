@@ -18,7 +18,8 @@ file(GLOB _owl_runtime_libraries LIST_DIRECTORIES false
         "${OWL_RUNTIME_FROM}/*.dll"
 )
 # slang-llvm (CPU targets, ~80 MB) is never loaded by the engine, which only compiles to SPIR-V; Linux never had it.
-list(FILTER _owl_runtime_libraries EXCLUDE REGEX "/(owl_[^/]*|slang-llvm\\.dll)$")
+# The Owl libraries (engine, game runner) are install targets of their own, stripped when the package asks for it.
+list(FILTER _owl_runtime_libraries EXCLUDE REGEX "/(owl_[^/]*|libOwl[^/]*|Owl[^/]*\\.dll|slang-llvm\\.dll)$")
 if (_owl_runtime_libraries)
     file(INSTALL ${_owl_runtime_libraries} DESTINATION "${_owl_runtime_destination}")
 endif ()

@@ -2,7 +2,7 @@
 
 import pytest
 
-from ci.actions import build, clean, coverage, documentation, package, package_runner, test
+from ci.actions import build, clean, coverage, documentation, package, package_runner, sdk_check, test
 from ci.actions.build_and_test import BuildAndTest
 from ci.utils.preset import PresetConfig
 
@@ -17,6 +17,7 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str] | None]]
         (coverage, "Coverage"),
         (documentation, "Documentation"),
         (package, "Package"),
+        (sdk_check, "SdkCheck"),
         (package_runner, "PackageRunner"),
     ):
 
@@ -56,7 +57,7 @@ def test_release_tree_is_documented_and_packaged_on_main_only(
     monkeypatch.setenv("CI_COMMIT_BRANCH", "main")
     monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
-    assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Test", "Documentation", "Package", "SdkCheck", "PackageRunner"]
 
 
 def test_a_job_asking_for_its_archives_writes_them_off_main(
@@ -66,7 +67,7 @@ def test_a_job_asking_for_its_archives_writes_them_off_main(
     # read. They test nothing, the build jobs test the same presets.
     monkeypatch.setenv("OWL_CI_PACKAGE", "true")
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
-    assert names(steps) == ["Clean", "Build", "Documentation", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Documentation", "Package", "SdkCheck", "PackageRunner"]
 
     steps.clear()
     monkeypatch.setenv("OWL_CI_PACKAGE", "false")
@@ -87,7 +88,7 @@ def test_a_chain_job_restores_what_an_earlier_job_built_and_builds_the_rest(
 
     monkeypatch.setattr(gitlab, "restore_artifacts", lambda *_: False)
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
-    assert names(steps) == ["Clean", "Build", "Documentation", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Documentation", "Package", "SdkCheck", "PackageRunner"]
 
 
 def test_a_job_that_does_not_package_never_restores(
@@ -114,17 +115,16 @@ def test_arm64_tree_is_packaged_without_documentation(
     monkeypatch.setenv("CI_COMMIT_BRANCH", "main")
     monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
     assert BuildAndTest().run(PresetConfig("linux-cross-arm64")) == 0
-    assert names(steps) == ["Clean", "Build", "Test", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Test", "Package", "SdkCheck", "PackageRunner"]
 
 
-def test_the_web_tree_writes_its_runner_archive_on_main(
+def test_the_web_tree_writes_its_sdk_and_runner_archives_on_main(
     steps: list[tuple[str, list[str] | None]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("CI_COMMIT_BRANCH", "main")
     monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
     assert BuildAndTest().run(PresetConfig("web-release")) == 0
-    assert names(steps)[-1] == "PackageRunner"
-    assert "Package" not in names(steps)
+    assert names(steps)[-3:] == ["Package", "SdkCheck", "PackageRunner"]
 
 
 def test_the_first_failure_stops_the_chain(
@@ -168,7 +168,7 @@ def test_an_earlier_success_on_the_same_tree_stands(
     monkeypatch.setenv("CI_COMMIT_BRANCH", "main")
     monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
     assert BuildAndTest().run(PresetConfig("linux-clang-release")) == 0
-    assert names(steps)[-2:] == ["Package", "PackageRunner"]
+    assert names(steps)[-3:] == ["Package", "SdkCheck", "PackageRunner"]
 
 
 @pytest.mark.parametrize(
@@ -221,7 +221,7 @@ def test_the_arm64_package_job_tests_nothing(
 ) -> None:
     monkeypatch.setenv("OWL_CI_PACKAGE", "true")
     assert BuildAndTest().run(PresetConfig("linux-cross-arm64")) == 0
-    assert names(steps) == ["Clean", "Build", "Package", "PackageRunner"]
+    assert names(steps) == ["Clean", "Build", "Package", "SdkCheck", "PackageRunner"]
 
 
 def test_a_merge_request_leaves_out_the_content_tests_of_the_games_it_does_not_change(

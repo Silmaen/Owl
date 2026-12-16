@@ -69,7 +69,7 @@ flowchart TD
 | `slow-suite` (Release, every test)                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `sanitizer-thread`, `sanitizer-undefined-behavior`                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `static-analyzer`, `include-check`                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `fuzz`, `dependency-report`, `abi-report`                                                    | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `fuzz`, `dependency-report`, `abi-report`, `conan-package`                                   | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `android-arm64`, `web-release` (Node tests)                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `package-linux-x64`, `-linux-arm64`, `-windows-x64`                                          | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `smoke-web`, `smoke-android`                                                                 | ▶                         | ▶        | ▶                 | ▶           | ✅       |
@@ -104,8 +104,11 @@ flowchart TD
 - **Nightly**: a pipeline schedule on `main` at 02:00 runs `nightly-gate` (`NightlyGate`), which writes the child
   pipeline only when `main` moved since the last successful scheduled pipeline, a single no-op job otherwise. The
   child pipeline builds nothing in the three package jobs beyond their own tree: each builds its release tree without
-  testing it (the build jobs test the same presets, `linux-cross-arm64` the arm64 one, beside it), then publishes the
-  archives to the site (Linux x64 also publishes the documentation). The five trees with a
+  testing it (the build jobs test the same presets, `linux-cross-arm64` the arm64 one, beside it), checks its
+  `OwlEngine` SDK archive as a third party uses it (`SdkCheck`: unpacked in an empty folder, `test/package/` configured
+  with CMake alone against it, built, and run where no cross toolchain is involved), then publishes the archives to the
+  site (Linux x64 also publishes the documentation); `android-arm64` and `web-release` check and publish their SDK
+  the same way. `conan-package` creates the OwlEngine Conan package and runs its `test_package` (`ConanPackage`). The five trees with a
   runner target (vendor `runner`: Linux x64 and arm64, Windows x64, Android, Web) also write their game runner archive
   (`PackageRunner`), published as a revision of type `r`; `assemble-nest` waits for all five, adds `runners.json`
   (size and SHA-256 of each runner archive) and the Web runner to every Owl Nest package (`AssembleNest`) and

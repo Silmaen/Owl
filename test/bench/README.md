@@ -65,8 +65,15 @@ flowchart LR
     C -->|yes| A[measure the failed cases again alone,<br/>5 rounds, keep the fastest median]
     A --> C2{still over?}
     C2 -->|no| OK
-    C2 -->|yes| F[build fails,<br/>linux-bench.proposed-baseline.json<br/>artifact]
+    C2 -->|yes| G{3+ of its family,<br/>or +10 % beyond<br/>its threshold?}
+    G -->|no| W[pass, warning]
+    G -->|yes| F[build fails,<br/>linux-bench.proposed-baseline.json<br/>artifact]
 ```
+
+- A confirmed case fails the build when it belongs to a family shift (3 cases or more of the same first name component,
+  `frame/…`, `renderer2d/…`) or stays more than 10 points beyond its threshold alone. A lone case just over its
+  threshold is the state of the agent that day (its disk, the placement of the code in the binary), which every
+  confirmation round measures again: the job warns and passes.
 
 - A failure leaves `output/bench/linux-bench.proposed-baseline.json`: the baseline with each failed case set to the
   median of its confirmation rounds and the cases the baseline lacks added. When the slowdown is expected (a new

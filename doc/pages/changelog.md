@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Engine SDK self-contained on every target: the `OwlEngine` archive carries EnTT, imgui and the third-party runtime, so `find_package(OwlEngine)` needs neither Conan nor any other package ([Packaging](building.md#packaging)).
+- Engine SDK for Android (stripped, about 21 MB of engine instead of 530) and the Web (static engine with its dependency archives and Emscripten options), published at night.
+- CI: each package job checks its SDK archive as a third party does (`SdkCheck`), and the nightly `conan-package` job creates the Conan package and runs its `test_package` (`ConanPackage`).
 - CI: informative `abi-report` job, nightly and on request, listing the ABI changes of `libOwlEngine` against `main` without the experimental API.
 - [API Stability](api_stability.md): what the 1.x versions keep compatible (C++ headers, Lua bindings, editor commands, formats), the deprecation rules and the experimental sets (celestial bodies, vehicles, planets, low-level drawing), grouped as *Experimental API* in the reference.
 - Lua bindings declare `experimental` and `deprecated` in the registry: the reference shows them, and a script calling a deprecated binding logs a warning once when it loads.
@@ -143,6 +146,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Web build compiles `physics.set_joint_axis` again (an `std::array` iterator is no pointer in libc++) and links the editor commands without the GUI module (the node graph commands refuse there).
+- The ThreadSanitizer build no longer fails on the lock order of Jolt (bodies then broadphase in the step, broadphase then body in a query, both on the main thread).
+- `Bench` fails on a family shift (3 cases of one family) at the threshold, and on a lone case only 10 points beyond it: the lone slowdowns of the bench agent no longer turn merge requests red.
 - Lua `scene.get_planet_altitude` reads the relief in the frame of the planet: a turned planet gave the height of another place.
 - A scenario that does not exit 15 s after its verdict (times `OWL_SCRIPT_TIME_SCALE`) ends with that verdict and the last message logged, instead of running into the CTest timeout on Windows, where the scaled 120 s limit exceeded it.
 - A YAML text with three tags or anchors on one node is refused instead of corrupting the parser: the local rapidyaml recipe checks the bound of its annotation array, found by the tilemap fuzzer.

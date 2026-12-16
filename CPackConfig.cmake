@@ -78,6 +78,11 @@ endif ()
 set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${_owl_package_suffix}")
 
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
+# The NDK toolchain compiles with debug information in every build type: the SDK ships stripped binaries (the engine
+# goes from about 530 MB to 21 MB).
+if (${PROJECT_PREFIX}_PLATFORM_ANDROID)
+    set(CPACK_STRIP_FILES TRUE)
+endif ()
 set(CPACK_COMPONENTS_ALL Engine)
 set(CPACK_ARCHIVE_ENGINE_FILE_NAME "OwlEngine-${_owl_package_suffix}")
 if (${PROJECT_PREFIX}_BUILD_NEST)

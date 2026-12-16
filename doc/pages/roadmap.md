@@ -81,13 +81,13 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   ([Debt](design/technical-debt.md#technical-debt-docs))
 - ![Done][done] Sample games out of the Owl Nest package, published on the site and browsed from Owl Nest
   ([Sample catalog](design/sample-catalog.md))
-- ![Planned][planned] Public API frozen under semantic versioning, with its deprecation policy and an ABI check in CI
-- ![Planned][planned] Versioned scene and save formats with tested migrations
-- ![Planned][planned] Project upgrade assistant: a project of an earlier version migrated after a backup
+- ![Done][done] Public API frozen under semantic versioning, with its deprecation policy and an ABI check in CI
+- ![Done][done] Versioned scene and save formats with tested migrations
+- ![Done][done] Project upgrade assistant: a project of an earlier version migrated after a backup
   ([Stable release](design/stable-release.md#stable-release-upgrade))
-- ![Planned][planned] Consumable SDK: OwlEngine Conan package, `find_package(OwlEngine)` with 1–2 public dependencies,
+- ![In Progress][progress] Consumable SDK: OwlEngine Conan package, `find_package(OwlEngine)` with 1–2 public dependencies,
   consumer test in CI
-- ![Planned][planned] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
+- ![In Progress][progress] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
   builds against each with the NDK and Emscripten; the Android archive slimmed down
   ([Stable release](design/stable-release.md))
 - ![Planned][planned] Windows SDK compatible with MSVC (clang-cl), next to MinGW

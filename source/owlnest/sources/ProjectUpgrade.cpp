@@ -19,7 +19,9 @@
 #include <data/sequence/Sequence.h>
 #include <data/table/DataTable.h>
 #include <data/voxel/VoxelStructure.h>
+#if OWL_WITH_GUI
 #include <gui/widgets/NodeCanvasSerializer.h>
+#endif
 #include <input/ActionMap.h>
 #include <platform/AtomicFile.h>
 #include <platform/FileUtils.h>
@@ -87,7 +89,8 @@ auto sceneFormat() -> const core::DocumentFormat& { return scene::SceneSerialize
 
 auto hudFormat() -> const core::DocumentFormat& { return scene::SceneSerializer::format(scene::DocumentKind::Hud); }
 
-const std::array<std::pair<std::string_view, FormatGetter>, 20> g_formatByExtension{{
+// The flow graphs (.owlflow) are a format of the GUI module.
+const std::array<std::pair<std::string_view, FormatGetter>, 19 + OWL_WITH_GUI> g_formatByExtension{{
 		{".owl", &sceneFormat},
 		{".owlhud", &hudFormat},
 		{".owlprefab", &scene::PrefabSerializer::format},
@@ -107,7 +110,9 @@ const std::array<std::pair<std::string_view, FormatGetter>, 20> g_formatByExtens
 		{".owlfont", &data::fonts::FontSettings::format},
 		{".owlmeta", &data::assets::AssetMeta::format},
 		{".owlvs", &script::visual::VisualScript::format},
+#if OWL_WITH_GUI
 		{".owlflow", &gui::widgets::NodeCanvasSerializer::format},
+#endif
 }};
 
 auto isHidden(const std::filesystem::path& iPath) -> bool {

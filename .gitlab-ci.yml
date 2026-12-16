@@ -371,6 +371,9 @@ dependency-report:
 abi-report:
   extends: [.nightly-on-demand, .night-abi-report]
 
+conan-package:
+  extends: [.nightly-on-demand, .night-conan-package]
+
 package-linux-x64:
   extends: [.nightly-on-demand, .night-package-linux-x64]
 

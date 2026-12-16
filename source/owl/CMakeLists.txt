@@ -89,9 +89,10 @@ else ()
     add_library(${ENGINE_NAME} STATIC)
     set_target_properties(${ENGINE_NAME} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     # The engine types register from static initialisers that nothing references (extra data, components...): a
-    # program takes the whole archive, or the linker drops them and the registries stay empty.
+    # program takes the whole archive, or the linker drops them and the registries stay empty. The installed package
+    # adds the same options on its imported target (cmake/WebSdkInstall.cmake).
     target_link_options(${ENGINE_NAME} INTERFACE
-            "LINKER:--whole-archive" "$<TARGET_FILE:${ENGINE_NAME}>" "LINKER:--no-whole-archive")
+            "$<BUILD_INTERFACE:LINKER:--whole-archive;$<TARGET_FILE:${ENGINE_NAME}>;LINKER:--no-whole-archive>")
 endif ()
 target_sources(${ENGINE_NAME}
         PRIVATE
@@ -137,10 +138,14 @@ if (${PROJECT_PREFIX}_PLATFORM_WINDOWS)
     target_compile_definitions(${ENGINE_NAME} INTERFACE $<INSTALL_INTERFACE:${PROJECT_PREFIX}_PLATFORM_WINDOWS>)
 elseif (${PROJECT_PREFIX}_PLATFORM_ANDROID)
     target_compile_definitions(${ENGINE_NAME} INTERFACE $<INSTALL_INTERFACE:${PROJECT_PREFIX}_PLATFORM_ANDROID>)
+elseif (${PROJECT_PREFIX}_PLATFORM_WEB)
+    target_compile_definitions(${ENGINE_NAME} INTERFACE $<INSTALL_INTERFACE:${PROJECT_PREFIX}_PLATFORM_WEB>)
 elseif (${PROJECT_PREFIX}_PLATFORM_LINUX)
     target_compile_definitions(${ENGINE_NAME} INTERFACE $<INSTALL_INTERFACE:${PROJECT_PREFIX}_PLATFORM_LINUX>)
 endif ()
-target_link_libraries(${ENGINE_NAME} PRIVATE ${ENGINE_NAME}Private)
+# In the build tree only: a static engine exports its private dependencies otherwise (the Web SDK lists their
+# archives itself, cmake/WebSdk.cmake).
+target_link_libraries(${ENGINE_NAME} PRIVATE $<BUILD_INTERFACE:${ENGINE_NAME}Private>)
 if (${PROJECT_PREFIX}_PLATFORM_LINUX)
     # Export only the OWL_API symbols, as the Windows DLL does, and none of the static third-party libraries.
     set_target_properties(${ENGINE_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)
@@ -304,33 +309,34 @@ endif ()
 # ------------------------------------------------------------------------------
 # Two CPack components from one tree: the Engine SDK (lib/, include/, assets/, CMake config) and, with the editor,
 # the Nest application (everything in bin/<platform>_<arch>/, third-party shared libraries included).
-# No SDK for the Web: the engine links statically into the runner.
-if (NOT ${PROJECT_PREFIX}_PLATFORM_WEB)
-    install(TARGETS ${ENGINE_NAME}
-            EXPORT OwlEngineTargets
-            COMPONENT Engine
-            LIBRARY DESTINATION lib
-            ARCHIVE DESTINATION lib
-            RUNTIME DESTINATION bin
-            FRAMEWORK DESTINATION lib
-            FILE_SET HEADERS DESTINATION include
-    )
-    if (${PROJECT_PREFIX}_MODULE_GUI)
-        install(TARGETS ${ENGINE_NAME}Gui
-                EXPORT OwlEngineGuiTargets
-                COMPONENT Engine
-        )
-    endif ()
-    install(DIRECTORY ${CMAKE_SOURCE_DIR}/engine_assets/
-            DESTINATION assets
-            COMPONENT Engine
-            # A bundle generated there by an older configure.
-            PATTERN "help" EXCLUDE
-    )
-    install(DIRECTORY ${${PROJECT_PREFIX}_HELP_DIR}/
-            DESTINATION assets/help
+install(TARGETS ${ENGINE_NAME}
+        EXPORT OwlEngineTargets
+        COMPONENT Engine
+        LIBRARY DESTINATION lib
+        ARCHIVE DESTINATION lib
+        RUNTIME DESTINATION bin
+        FRAMEWORK DESTINATION lib
+        FILE_SET HEADERS DESTINATION include
+)
+if (${PROJECT_PREFIX}_MODULE_GUI)
+    install(TARGETS ${ENGINE_NAME}Gui
+            EXPORT OwlEngineGuiTargets
             COMPONENT Engine
     )
+endif ()
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/engine_assets/
+        DESTINATION assets
+        COMPONENT Engine
+        # A bundle generated there by an older configure.
+        PATTERN "help" EXCLUDE
+)
+install(DIRECTORY ${${PROJECT_PREFIX}_HELP_DIR}/
+        DESTINATION assets/help
+        COMPONENT Engine
+)
+include(${CMAKE_SOURCE_DIR}/cmake/SdkDependencies.cmake)
+if (${PROJECT_PREFIX}_PLATFORM_WEB)
+    include(${CMAKE_SOURCE_DIR}/cmake/WebSdk.cmake)
 endif ()
 if (${PROJECT_PREFIX}_BUILD_NEST)
     install(TARGETS ${ENGINE_NAME}

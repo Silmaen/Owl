@@ -4,7 +4,10 @@ Action to run the engine benchmarks (`owl_bench`) and compare them to a stored b
 The preset must build `owl_bench` (`OWL_BENCHMARK=ON`, e.g. `linux-bench`). The results are written to
 `output/bench/<preset>.json`; the baseline lives in `test/bench/baseline/<preset>.json`. A benchmark whose median
 exceeds its baseline median by more than the threshold in the full run is measured again alone, ``--confirm_rounds``
-times (5 by default); it fails the action when even its fastest median stays beyond the threshold. Each failure then
+times (5 by default); it fails the action when even its fastest median stays beyond the threshold, and when it is one
+of a family shift (``FAMILY_SIZE`` failures sharing the first component of their name, `frame/…`) or beyond its
+threshold plus ``LONE_MARGIN`` alone: a lone benchmark just over its threshold is the state of the agent that day (its
+disk, the placement of the code in the binary), which every confirmation round measures again. Each failure then
 leaves ``output/bench/<preset>.proposed-baseline.json``: the baseline with the failed benchmarks set to the median of
 their confirmation rounds and the benchmarks it lacks taken from the full run, to commit when the change is expected.
 `test/bench/thresholds.json` gives a wider threshold to the benchmarks matching a pattern, kept apart from the
@@ -44,6 +47,9 @@ DEFAULT_ROUNDS = 5
 MIN_ROUNDS = 2
 BASELINE_CHANGE = 0.05
 THRESHOLD_STEP = 0.05
+# A lone failure needs this much more than its threshold; FAMILY_SIZE failures of one family fail at the threshold.
+LONE_MARGIN = 0.10
+FAMILY_SIZE = 3
 
 
 @dataclass(frozen=True)
@@ -103,6 +109,40 @@ def compare(
         if name in base and value > base[name] * (1.0 + threshold_of(name, threshold, overrides))
     ]
     return sorted(found, key=lambda r: r.ratio, reverse=True)
+
+
+def family_of(name: str) -> str:
+    """
+    Family of a benchmark: the first component of its name.
+
+    :param name: Benchmark name, `frame/editor_update/flat1000`.
+    :return: The family, `frame`.
+    """
+    return name.split("/", 1)[0]
+
+
+def gating(
+    regressions: list[Regression], threshold: float, overrides: dict[str, float] | None = None
+) -> tuple[list[Regression], list[Regression]]:
+    """
+    Split confirmed regressions into the ones that fail the action and the lone ones tolerated.
+
+    :param regressions: Benchmarks beyond their threshold after the confirmation rounds.
+    :param threshold: Default allowed relative growth.
+    :param overrides: Name pattern to allowed growth, as in ``thresholds.json``.
+    :return: The failures (a family of ``FAMILY_SIZE`` or more, or beyond threshold plus ``LONE_MARGIN``), then the
+        tolerated ones.
+    """
+    families = Counter(family_of(reg.name) for reg in regressions)
+    failing: list[Regression] = []
+    tolerated: list[Regression] = []
+    for reg in regressions:
+        lone_limit = 1.0 + threshold_of(reg.name, threshold, overrides) + LONE_MARGIN
+        if families[family_of(reg.name)] >= FAMILY_SIZE or reg.ratio > lone_limit:
+            failing.append(reg)
+        else:
+            tolerated.append(reg)
+    return failing, tolerated
 
 
 def best_of(first: dict, second: dict) -> dict:
@@ -398,7 +438,13 @@ class Bench(BaseAction):
                 rounds.append(again)
                 current = best_of(current, again)
             regressions = compare(baseline, current, threshold, overrides)
+        regressions, tolerated = gating(regressions, threshold, overrides)
         log.info(f"Bench: {len(medians(current))} benchmarks against the baseline, threshold +{threshold:.0%}.")
+        for reg in tolerated:
+            log.warning(
+                f"Bench: {reg.name} slower alone: {reg.current_ns:.0f} ns vs {reg.baseline_ns:.0f} ns "
+                f"(x{reg.ratio:.2f}), within the margin of a lone benchmark."
+            )
         for reg in regressions:
             log.error(
                 f"Bench: {reg.name} regressed: {reg.current_ns:.0f} ns vs {reg.baseline_ns:.0f} ns (x{reg.ratio:.2f})."

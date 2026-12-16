@@ -630,6 +630,7 @@ auto generateTilemap(TilemapEditor& ioEditor, const CommandArgs& iArgs) -> Tilem
 
 // --- Node graph ---------------------------------------------------------------------------------------------------
 
+#if OWL_WITH_GUI
 auto linkOf(const CommandArgs& iArgs) -> std::optional<core::UUID> {
 	const auto value = iArgs.getText("link");
 	uint64_t id = 0;
@@ -689,6 +690,15 @@ auto nodeGraphRunner(const bool iColor) -> CommandSpec::Runner {
 		return done(path, "Set link waypoints");
 	};
 }
+#else
+// The node graphs are documents of the GUI module: without it the commands exist and refuse.
+auto nodeGraphRunner(const bool /*iColor*/) -> CommandSpec::Runner {
+	return [](const CommandContext& /*iContext*/,
+			  const CommandArgs& /*iArgs*/) -> expected<CommandResult, CommandFailure> {
+		return fail(CommandError::NotApplicable, "the node graphs need the GUI module");
+	};
+}
+#endif
 
 }// namespace
 

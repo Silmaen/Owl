@@ -73,11 +73,11 @@ Once the Conan cache holds the packages, a configure needs neither the network n
 when the venv is missing or `poetry.lock` changed since the build tree last synced, and the `documentation` target
 exists only when Doxygen is found (`-DOWL_ENABLE_DOCUMENTATION=ON` requires it). The `Doxyfile` is generated in the build tree.
 
-The engine is also a Conan package, checked by `test/package/` (two programs built on `find_package(OwlEngine)`);
-it is not published (see the [roadmap](roadmap.md)): other projects use the packaged `OwlEngine` archive (see
-[Packaging](#packaging)). `Owl::OwlEngine` (`<owl.h>`) exposes EnTT as its only dependency; the headers that include
-imgui (`<owlgui.h>`, `gui/utils.h`, `gui/widgets/AssetField.h`, `gui/widgets/CurveEditor.h`) come with the optional
-`Owl::Gui` target:
+The engine is also a Conan package: the nightly `conan-package` job creates it and builds `test/package/` against it
+(`ConanPackage`). It is not published: other projects use the `OwlEngine` archive, which needs neither Conan nor any
+package of their own (see [Packaging](#packaging)). `Owl::OwlEngine` (`<owl.h>`) exposes EnTT as its only dependency;
+the headers that include imgui (`<owlgui.h>`, `gui/utils.h`, `gui/widgets/AssetField.h`, `gui/widgets/CurveEditor.h`)
+come with the optional `Owl::Gui` target:
 
 ```cmake
 find_package(OwlEngine CONFIG REQUIRED COMPONENTS Gui)  # COMPONENTS Gui only for Owl::Gui (needs imgui)
@@ -149,11 +149,30 @@ is linked, and the engine shaders are baked again
 #### Packaging
 
 `cpack` works in any build tree and writes one archive per component: `OwlEngine-<version>-<hash>-<platform>` (the
-SDK: `lib/`, `include/`, `assets/`, `lib/cmake/OwlEngine/`) and, when the editor is built, `OwlNest-…` (Owl Nest, the
-runner, their shared libraries and assets in `bin/<platform>_<arch>/`, the editor SVG icons in
-`bin/<platform>_<arch>/assets/icons/`, the Engine Demo in `engine_demo/`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one. The CI packages the release tree it has just
-tested (`linux-clang-release`, `windows-clang-release`, `linux-cross-arm64`: the presets with `package: true`), so the
-archive holds the tested binaries.
+SDK) and, when the editor is built, `OwlNest-…` (Owl Nest, the runner, their shared libraries and assets in
+`bin/<platform>_<arch>/`, the editor SVG icons in `bin/<platform>_<arch>/assets/icons/`, the Engine Demo in
+`engine_demo/`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one.
+The CI packages the release tree it has just tested (the presets with `package: true`: `linux-clang-release`,
+`windows-clang-release`, `linux-cross-arm64`, `android-arm64`, `web-release`), so the archive holds the tested
+binaries.
+
+The SDK is all a consumer needs, with `CMAKE_PREFIX_PATH` on its folder:
+
+| Folder                           | Content                                                                                     |
+|----------------------------------|---------------------------------------------------------------------------------------------|
+| `include/`                       | The public headers; `owl_third_party/` holds EnTT and, with the Gui module, imgui           |
+| `lib/` (`bin/` for Windows DLLs) | The engine and the third-party libraries it loads (on Android the NDK's `libc++_shared.so`) |
+| `lib/owl_third_party/`           | Web only: the archives of the static engine's dependencies                                  |
+| `lib/cmake/OwlEngine/`           | The CMake package: `Owl::OwlEngine`, `Owl::Gui`, the module components                      |
+| `assets/`                        | The engine assets (fonts, shaders, project templates) and the help bundle                   |
+
+The package defines `EnTT::EnTT` and `imgui::imgui` from the bundled copies unless the consumer defines them first
+(a Conan consumer, its own copy of the same version). The Android SDK is stripped (the NDK compiles with debug
+information in every configuration); the Web one is a static engine whose package adds its dependency archives and
+the Emscripten options a program needs (threads, native exceptions, the `emdawnwebgpu` and `contrib.glfw3` ports).
+Each package job checks the archive it wrote as a third party does (`SdkCheck`): unpacked in an empty folder,
+`test/package/` configured with CMake alone, built, and run on Linux x64 and Windows (built only with a cross
+toolchain).
 
 ```bash
 ./docker_run.sh cmake --build output/build/linux-clang-release

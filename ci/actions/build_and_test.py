@@ -32,8 +32,8 @@ def test_label_exclude(coverage: bool = False) -> str:
 
 class BuildAndTest(BaseAction):
     """
-    Clean, build, test, coverage, documentation and package of one preset, in that order, stopping at the first
-    failure.
+    Clean, build, test, coverage, documentation, package and check of the SDK archive of one preset, in that order,
+    stopping at the first failure.
 
     What runs is read from the preset (`OWL_TESTING`, `OWL_ENABLE_COVERAGE`, `OWL_ENABLE_DOCUMENTATION`, the
     `vendor.silmaen` block) and nowhere else: `.gitlab-ci.yml` only says which presets exist, where and when they run.
@@ -60,6 +60,7 @@ class BuildAndTest(BaseAction):
         from ci.actions.documentation import Documentation
         from ci.actions.package import Package
         from ci.actions.package_runner import PackageRunner
+        from ci.actions.sdk_check import SdkCheck
         from ci.actions.test import Test
         from ci.utils.gitlab import (
             package_requested,
@@ -96,6 +97,8 @@ class BuildAndTest(BaseAction):
             steps.append((Documentation(), None))
         if packages:
             steps.append((Package(), None))
+            # The SDK archive just written, used as a third party does.
+            steps.append((SdkCheck(), None))
         if runner:
             steps.append((PackageRunner(), None))
 

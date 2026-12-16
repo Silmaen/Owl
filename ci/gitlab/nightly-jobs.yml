@@ -135,7 +135,7 @@
       junit: output/build/*/test/test/*_Report.xml
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
-    - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlGameRunner'
+    - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlGameRunner,OwlEngine'
 
 # The engine and the game runner compiled to WebAssembly with Emscripten; the tests run under Node.
 .night-web-release:
@@ -156,7 +156,7 @@
       junit: output/build/*/test/test/*_Report.xml
   script:
     - poetry run python3 ci_action.py BuildAndTest "$PRESET"
-    - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlGameRunner'
+    - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage "$PRESET" -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --components=OwlGameRunner,OwlEngine'
 
 # Informative: never fails.
 .night-dependency-report:
@@ -168,6 +168,15 @@
   artifacts:
     paths:
       - output/dependency_report.json
+
+# The OwlEngine Conan package as a Conan consumer gets it: `conan create` builds the engine through the recipe and runs
+# `test/package` against it (`ConanPackage`).
+.night-conan-package:
+  extends: .linux
+  stage: validation
+  needs: []
+  script:
+    - poetry run python3 ci_action.py ConanPackage linux-clang-release
 
 # Informative: an ABI change never fails it (`AbiReport`). The engine alone, with its debug information; the dump is
 # kept a month, the reference of the next `abi-report` jobs (the nightly one of `main`, a merge request's on its ▶).

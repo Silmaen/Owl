@@ -13,13 +13,11 @@ Criteria of the 1.0.0 release: it ships when every one holds, each verified by C
 - Versioned scene and save formats with migrations
     - Every `.owl`, `.owlprefab`, `.owltilemap`, `.owltileset`, `.owl_save` file carries a format version; older files
       load through tested migration steps
-- Consumable SDK
-    - `find_package(OwlEngine)` pulls one or two public dependencies (EnTT, and imgui only through `Owl::Gui`)
-    - OwlEngine published as a Conan package (`conan create`, `test/package/`)
-    - A consumer test project builds and runs against the installed Conan package in CI
-    - An Engine SDK per target, Android and the Web included: the night publishes the Android and Web SDK archives
-      once the consumer test builds against each (NDK, Emscripten); the Android archive (about 150 MB) loses what a
-      consumer does not link against
+- Consumable SDK ([Packaging](../building.md#packaging))
+    - `find_package(OwlEngine)` with EnTT as its one public dependency, imgui through `Owl::Gui` only, both carried by
+      the archive
+    - The `OwlEngine` archive of every target (Linux x64 and arm64, Windows, Android, the Web) checked by each package
+      job as a third party uses it (`SdkCheck`); the Conan package created and tested at night (`ConanPackage`)
 - Two showcase games authored only in the editor
     - One 2D game and one 3D game, built in Owl Nest without engine-side C++ (Lua and visual scripting only), each
       mixing at least two rendering styles

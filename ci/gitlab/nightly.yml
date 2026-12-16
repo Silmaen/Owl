@@ -52,6 +52,9 @@ dependency-report:
 abi-report:
   extends: .night-abi-report
 
+conan-package:
+  extends: .night-conan-package
+
 package-linux-x64:
   extends: .night-package-linux-x64
 

@@ -11,6 +11,7 @@ from ci.actions.bench import (
     compare,
     cpu_governors,
     exact_results,
+    gating,
     governor_problem,
     medians,
     proposed_medians,
@@ -60,6 +61,35 @@ def test_a_pattern_widens_the_threshold_of_its_benchmarks() -> None:
     regressions = compare(baseline, current, 0.15, {"physics/mt*/small": 0.4})
 
     assert [r.name for r in regressions] == ["physics/mt2/large"]
+
+
+def test_a_lone_benchmark_fails_only_beyond_the_lone_margin() -> None:
+    baseline = _report(serialize__save=100.0, script__update=100.0)
+    current = _report(serialize__save=122.0, script__update=130.0)
+
+    failing, tolerated = gating(compare(baseline, current, 0.15), 0.15)
+
+    assert [r.name for r in failing] == ["script/update"]
+    assert [r.name for r in tolerated] == ["serialize/save"]
+
+
+def test_a_family_shift_fails_at_the_threshold() -> None:
+    baseline = _report(frame__editor__a=100.0, frame__editor__b=100.0, frame__runtime__a=100.0, voxel__mesh=100.0)
+    current = _report(frame__editor__a=120.0, frame__editor__b=121.0, frame__runtime__a=119.0, voxel__mesh=120.0)
+
+    failing, tolerated = gating(compare(baseline, current, 0.15), 0.15)
+
+    assert sorted(r.name for r in failing) == ["frame/editor/a", "frame/editor/b", "frame/runtime/a"]
+    assert [r.name for r in tolerated] == ["voxel/mesh"]
+
+
+def test_the_lone_margin_adds_to_a_wider_threshold() -> None:
+    baseline = _report(physics__mt2=100.0)
+    current = _report(physics__mt2=148.0)
+
+    failing, tolerated = gating(compare(baseline, current, 0.15, {"physics/*": 0.4}), 0.15, {"physics/*": 0.4})
+
+    assert failing == [] and [r.name for r in tolerated] == ["physics/mt2"]
 
 
 def _rounds() -> list[dict]:
