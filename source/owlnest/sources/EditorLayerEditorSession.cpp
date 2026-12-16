@@ -107,7 +107,8 @@ auto EditorLayer::makeCommandContext() -> commands::CommandContext {
 				if (!m_project.saveToFile(m_project.projectDirectory / "owl_project.yml"))
 					OWL_ERROR("Extensions: Cannot write the project file.")
 				mountProjectExtensions();
-			}};
+			},
+			.onProjectUpgraded = [this]() -> void { m_project.engineVersion = getVersionString(); }};
 }
 
 auto EditorLayer::startPlay(const session::PlayRequest& iRequest) -> expected<void, session::SessionFailure> {

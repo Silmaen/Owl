@@ -5,15 +5,16 @@ Entities:
     Tag:
       tag: GuardCorpse
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     SpriteRenderer:
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       tilingFactor: 1
-      texture: nam:textures/guard/corpse.png
+      texture: gid:3fabd88fb8c72bc2:textures/guard/corpse.png
     RendererTag:
       Name: raycast_world
+FormatVersion: 6

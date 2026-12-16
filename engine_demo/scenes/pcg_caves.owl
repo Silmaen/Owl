@@ -1,6 +1,6 @@
 Scene: PcgCaves
 FormatVersion: 7
-Hud: huds/pcg_caves.owlhud
+Hud: gid:6b092ae7be942ff9:huds/pcg_caves.owlhud
 Entities:
   - Entity: 9300000000000000001
     Tag:
@@ -49,9 +49,9 @@ Entities:
       gameVisible: true
     Hierarchy: {}
     Tilemap:
-      tilemapPath: tilemaps/pcg_caves.owltilemap
+      tilemapPath: gid:b6fab3096f678416:tilemaps/pcg_caves.owltilemap
     LuaScript:
-      scriptPath: scripts/pcg/pcg_caves.lua
+      scriptPath: gid:f622cebd96745793:scripts/pcg/pcg_caves.lua
       properties:
         - {name: graph, type: string, value: pcg/caves.owlpcg}
         - {name: label, type: string, value: CaveText}

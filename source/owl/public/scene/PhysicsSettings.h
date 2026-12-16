@@ -26,7 +26,7 @@ struct OWL_API PhysicsSettings {
 	/// What the gravity sources pull with, in the solver and in the trajectory predictions.
 	enum struct GravityModel : uint8_t {
 		Sum,///< Every field reaching a body adds up: several sources pull together.
-		Patched///< Only the uniform fields and the source whose sphere of influence holds the body, as on rails.
+		Patched///< Only the uniform fields and the source whose sphere of influence holds the body, as on rails. Experimental.
 	};
 	/// Highest accepted collision step count.
 	static constexpr uint32_t maxSolverSubSteps = 16;

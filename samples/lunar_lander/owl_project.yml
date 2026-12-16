@@ -1,5 +1,6 @@
 FormatVersion: 1
 OwlProject:
+  engineVersion: 1.0.0
   name: OwlLunarLander
   firstScene: scenes/title.owl
   author: Silmaen

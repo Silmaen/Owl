@@ -380,4 +380,6 @@ auto saveToFile(const Graph& iGraph, const std::filesystem::path& iPath) -> bool
 	return true;
 }
 
+auto Graph::format() -> const core::DocumentFormat& { return g_pcgFormat; }
+
 }// namespace owl::scene::pcg

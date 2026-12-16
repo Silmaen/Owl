@@ -11,12 +11,14 @@
 #include "EditorSettings.h"
 #include "GamePackager.h"
 #include "Project.h"
+#include "ProjectUpgrade.h"
 #include "RunnerStore.h"
 #include "SettingsImport.h"
 #include "core/Log.h"
 #include "packaging/GameArchive.h"
 #include <app/EntryPoint.h>
 #include <core/Core.h>
+#include <core/YamlNode.h>
 #include <data/assets/AssetRegistry.h>
 #include <data/assets/pack/ExportReport.h>
 #include <data/assets/pack/GameExporter.h>
@@ -27,6 +29,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -113,14 +116,24 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 	return std::nullopt;
 }
 
-// Project whose assets get sidecars and GUID references: `OwlNest --upgrade-assets <project dir>`.
-auto parseUpgradeCommand(const int iArgc, char** iArgv) -> std::optional<std::filesystem::path> {
+// A headless project upgrade: `OwlNest --upgrade <project dir> [--no-backup]`, backed up unless told not to.
+struct UpgradeCommand {
+	std::filesystem::path project;
+	bool backup = true;
+};
+
+auto parseUpgradeCommand(const int iArgc, char** iArgv) -> std::optional<UpgradeCommand> {
 	const std::span args(iArgv, static_cast<size_t>(iArgc));
-	for (size_t i = 1; i + 1 < args.size(); ++i) {
-		if (std::string_view(args[i]) == "--upgrade-assets")
-			return std::filesystem::absolute(args[i + 1]);
+	std::optional<UpgradeCommand> command;
+	for (size_t i = 1; i < args.size(); ++i) {
+		if (std::string_view(args[i]) == "--upgrade" && i + 1 < args.size())
+			command = UpgradeCommand{.project = std::filesystem::absolute(args[i + 1]), .backup = true};
 	}
-	return std::nullopt;
+	if (command)
+		for (size_t i = 1; i < args.size(); ++i)
+			if (std::string_view(args[i]) == "--no-backup")
+				command->backup = false;
+	return command;
 }
 
 // Project to open at start-up: `OwlNest --project <project dir or owl_project.yml>`.
@@ -235,37 +248,54 @@ private:
 	}
 };
 
-// Headless Owl Nest: gives every asset of a project a sidecar, rewrites its documents by GUID, then stops.
+// Headless Owl Nest: migrates the documents of a project, gives its assets sidecars and GUID references, then stops.
 class OwlNestUpgrade final : public app::Application {
 public:
 	OwlNestUpgrade() = delete;
-	OwlNestUpgrade(const app::AppParams& iParam, const std::filesystem::path& iProject) : Application(iParam) {
-		setExitCode(upgrade(iProject));
+	OwlNestUpgrade(const app::AppParams& iParam, const UpgradeCommand& iCommand) : Application(iParam) {
+		setExitCode(upgrade(iCommand));
 		close();
 	}
 
 private:
-	auto upgrade(const std::filesystem::path& iProject) -> int {
+	auto upgrade(const UpgradeCommand& iCommand) -> int {
 		if (getState() != State::Running)
 			return 1;
-		if (!is_directory(iProject)) {
-			OWL_ERROR("Upgrade: Project folder '{}' not found.", iProject.string())
+		const auto& project = iCommand.project;
+		if (!is_directory(project)) {
+			OWL_ERROR("Upgrade: Project folder '{}' not found.", project.string())
 			return 1;
 		}
-		addAssetDirectory({"Project", iProject}, true);
+		const auto file = project / nest::project_upgrade::g_projectFile;
+		std::string recorded;
+		try {
+			const core::YamlDocument document{platform::fileToString(file), file.string()};
+			recorded = document.getRoot()["OwlProject"]["engineVersion"].as<std::string>(std::string{});
+		} catch (const std::exception& iEx) {
+			OWL_ERROR("Upgrade: Cannot read '{}': {}.", file.string(), iEx.what())
+			return 1;
+		}
+		if (const auto report =
+					nest::project_upgrade::apply(nest::project_upgrade::scan(project, recorded), iCommand.backup);
+			!report) {
+			OWL_ERROR("Upgrade: '{}' not upgraded: {}.", project.string(),
+					  nest::project_upgrade::describe(report.error()))
+			return 1;
+		}
+		addAssetDirectory({"Project", project}, true);
 		const auto& registry = getAssetRegistry();
 		int failed = 0;
 		size_t files = 0;
 		for (const auto& entry: registry.getEntries()) {
 			if (entry.meta.importer != data::assets::Importer::Document)
 				continue;
-			const auto file = entry.root / entry.path;
-			const auto text = platform::fileToString(file);
+			const auto path = entry.root / entry.path;
+			const auto text = platform::fileToString(path);
 			const auto rewritten = registry.rewriteReferences(text);
 			if (rewritten == text)
 				continue;
-			if (const auto written = platform::writeFileAtomic(file, rewritten); !written) {
-				OWL_ERROR("Upgrade: Cannot write '{}': {}.", file.string(), platform::describe(written.error()))
+			if (const auto written = platform::writeFileAtomic(path, rewritten); !written) {
+				OWL_ERROR("Upgrade: Cannot write '{}': {}.", path.string(), platform::describe(written.error()))
 				++failed;
 				continue;
 			}

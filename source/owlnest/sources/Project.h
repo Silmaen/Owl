@@ -32,6 +32,8 @@ struct Project {
 	std::string firstScene;
 	/// Game version string (freeform, e.g., "1.0.0"); empty: the game follows the engine version.
 	std::string version;
+	/// Engine version that created or last upgraded the project (`engineVersion`), empty for an earlier Owl.
+	std::string engineVersion;
 	/// Author or studio name.
 	std::string author;
 	/// Short project description.

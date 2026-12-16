@@ -313,3 +313,37 @@ def restore_artifacts(job_name: str | None = None) -> bool:
             return False
     log.info(f"Restore: {count} file(s) of job #{job['id']} ({job.get('name')}) on this commit, nothing rebuilt.")
     return True
+
+
+_REFERENCE_CANDIDATES = 3
+"""Successful jobs of the default branch tried for a reference file, the most recent first."""
+
+
+def download_reference_artifact(job_name: str, artifact_path: str, destination: Path) -> int | None:
+    """
+    Download one artifact file of the last successful job of a name on the default branch, the reference a report of
+    this job compares with.
+
+    :param job_name: The job whose artifacts hold the file.
+    :param artifact_path: The path of the file inside the artifacts.
+    :param destination: The file written.
+    :return: The id of the job the file comes from, or None when no recent job of the default branch keeps it (expired
+        artifacts, a job that built nothing) or the API cannot be read.
+    """
+    branch = os.environ.get("CI_DEFAULT_BRANCH", "main")
+    tried = 0
+    for page in range(1, _PAGES + 1):
+        jobs = _api_get(f"jobs?scope[]=success&per_page=100&page={page}")
+        if not isinstance(jobs, list):
+            return None
+        for job in jobs:
+            if job.get("name") != job_name or job.get("ref") != branch or not job.get("artifacts_file"):
+                continue
+            if _api_download(f"jobs/{job['id']}/artifacts/{quote(artifact_path)}", destination):
+                return int(job["id"])
+            tried += 1
+            if tried >= _REFERENCE_CANDIDATES:
+                return None
+        if len(jobs) < 100:
+            break
+    return None

@@ -52,6 +52,12 @@
 #include <utility>
 
 /**
+ * @defgroup experimental Experimental API
+ *  Outside the compatibility promise of the 1.x versions: it may change in a minor version, as @ref page-api-stability
+ *  says.
+ */
+
+/**
  * @brief
  *  Base Namespace for the project.
  */

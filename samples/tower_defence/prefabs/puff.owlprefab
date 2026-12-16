@@ -5,16 +5,17 @@ Entities:
     Tag:
       tag: Puff
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [0.6, 0.6, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [0.6,0.6,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     SpriteRenderer:
-      color: [1, 1, 1, 0.8]
+      color: [1,1,1,0.8]
       lit: false
       tilingFactor: 1
       texture: gid:a2fd5d94b524841a:textures/puff.png
     RendererTag:
       Name: sprites
+FormatVersion: 6

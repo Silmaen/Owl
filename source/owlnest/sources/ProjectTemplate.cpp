@@ -9,6 +9,7 @@
 #include "ProjectTemplate.h"
 
 #include "Project.h"
+#include "core/Core.h"
 #include "core/Log.h"
 
 
@@ -108,6 +109,7 @@ auto createProjectFromTemplate(const ProjectTemplate& iTemplate, const std::file
 		return unexpected{ProjectTemplateError::InvalidProjectFile};
 	}
 	project.name = iName;
+	project.engineVersion = getVersionString();
 	if (!project.saveToFile(iDestination / g_projectFile)) {
 		OWL_WARN("New Project: Cannot write the project file in '{}'.", iDestination.string())
 		return unexpected{ProjectTemplateError::InvalidProjectFile};

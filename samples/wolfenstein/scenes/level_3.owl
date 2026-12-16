@@ -1818,7 +1818,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/arsenal.owlvs
+      scriptPath: gid:80d26130b82bc3e3:scripts/game/arsenal.owlvs
       properties:
         - name: floor_scene
           type: string
@@ -1832,7 +1832,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -1852,7 +1852,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
       properties:
         - name: patrol_c
           type: int
@@ -1871,7 +1871,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -1891,7 +1891,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
   - Entity: 2579627263243046324
@@ -1903,7 +1903,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -1923,7 +1923,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
       properties:
         - name: patrol_c
           type: int
@@ -1942,7 +1942,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -1962,7 +1962,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
   - Entity: 2703410015034939383
@@ -1974,7 +1974,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -1994,7 +1994,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
       properties:
         - name: patrol_c
           type: int
@@ -2013,7 +2013,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -2033,7 +2033,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
   - Entity: 7750311439554047963
@@ -2045,7 +2045,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -2065,7 +2065,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
       properties:
         - name: patrol_c
           type: int
@@ -2084,7 +2084,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -2104,7 +2104,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
   - Entity: 5801931146777987247
@@ -2116,7 +2116,7 @@ Entities:
       scale: [1, 1, 1]
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
-      texture: nam:textures/guard/guard.png
+      texture: gid:95b72c21f2e27a3e:textures/guard/guard.png
       columns: 8
       rows: 7
       firstFrame: 0
@@ -2136,7 +2136,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/guard.owlvs
+      scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
       properties:
         - name: patrol_c
           type: int
@@ -2156,14 +2156,14 @@ Entities:
     SpriteRenderer:
       color: [1, 1, 1, 1]
       tilingFactor: 1
-      texture: nam:textures/wolf3d/sprites/machine_super_gun.png
+      texture: gid:2cb5288e5fb64324:textures/wolf3d/sprites/machine_super_gun.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/pickup.owlvs
+      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
       properties:
         - name: item
           type: string
@@ -2180,14 +2180,14 @@ Entities:
     SpriteRenderer:
       color: [1, 1, 1, 1]
       tilingFactor: 1
-      texture: nam:textures/wolf3d/sprites/ammo.png
+      texture: gid:a951ea241ec15c49:textures/wolf3d/sprites/ammo.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/pickup.owlvs
+      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
       properties:
         - name: item
           type: string
@@ -2204,14 +2204,14 @@ Entities:
     SpriteRenderer:
       color: [1, 1, 1, 1]
       tilingFactor: 1
-      texture: nam:textures/wolf3d/sprites/health.png
+      texture: gid:c06a2493a79d8c2a:textures/wolf3d/sprites/health.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/pickup.owlvs
+      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
       properties:
         - name: item
           type: string
@@ -2228,14 +2228,14 @@ Entities:
     SpriteRenderer:
       color: [1, 1, 1, 1]
       tilingFactor: 1
-      texture: nam:textures/wolf3d/sprites/ammo.png
+      texture: gid:a951ea241ec15c49:textures/wolf3d/sprites/ammo.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/pickup.owlvs
+      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
       properties:
         - name: item
           type: string
@@ -2252,14 +2252,14 @@ Entities:
     SpriteRenderer:
       color: [1, 1, 1, 1]
       tilingFactor: 1
-      texture: nam:textures/wolf3d/sprites/health.png
+      texture: gid:c06a2493a79d8c2a:textures/wolf3d/sprites/health.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/pickup.owlvs
+      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
       properties:
         - name: item
           type: string
@@ -2276,4 +2276,4 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/game/status.owlvs
+      scriptPath: gid:779c6d7758eb0b71:scripts/game/status.owlvs

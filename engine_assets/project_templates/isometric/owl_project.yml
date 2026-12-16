@@ -1,5 +1,6 @@
 FormatVersion: 1
 OwlProject:
+  engineVersion: 1.0.0
   name: Isometric
   firstScene: scenes/main.owl
   version: 0.1.0

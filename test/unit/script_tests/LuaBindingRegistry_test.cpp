@@ -142,3 +142,38 @@ TEST(LuaBindingRegistry, ScriptingGuideCallsOnlyBoundFunctions) {
 	}
 	EXPECT_GT(calls, 0u);
 }
+
+TEST(LuaBindingRegistry, FindsTheCallsOfDeprecatedBindings) {
+	const std::vector<script::LuaBinding> bindings{
+			{.table = "physics",
+			 .name = "old_push",
+			 .description = "Old.",
+			 .params = {},
+			 .returns = {},
+			 .deprecated = "use `physics.push`."},
+			{.table = "physics", .name = "push", .description = "Current.", .params = {}, .returns = {}},
+			{.table = "scene",
+			 .name = "old",
+			 .description = "Old too.",
+			 .params = {},
+			 .returns = {},
+			 .deprecated = "use `scene.find`."}};
+	const auto names = [&](const std::string_view iSource) -> std::vector<std::string_view> {
+		std::vector<std::string_view> found;
+		for (const auto* binding: script::findDeprecatedUses(iSource, bindings)) found.push_back(binding->name);
+		return found;
+	};
+	EXPECT_EQ(names("physics.old_push(e)\nphysics.push(e)"), std::vector<std::string_view>{"old_push"});
+	EXPECT_EQ(names("local f = physics.old_push\nscene.old()"), (std::vector<std::string_view>{"old_push", "old"}));
+	EXPECT_TRUE(names("physics.old_push_more(e)\nmy.physics.old_push(e)\nphysics.push(e)").empty());
+	EXPECT_TRUE(names("").empty());
+}
+
+TEST(LuaBindingRegistry, NoShippedBindingIsDeprecatedWithoutAReplacement) {
+	for (const auto& binding: script::getLuaBindings()) {
+		if (!binding.deprecated.empty()) {
+			EXPECT_NE(binding.deprecated.find('`'), std::string_view::npos)
+					<< binding.table << "." << binding.name << " names no replacement";
+		}
+	}
+}

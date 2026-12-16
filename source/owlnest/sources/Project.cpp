@@ -7,7 +7,9 @@
  */
 
 #include "Project.h"
+
 #include "AppContext.h"
+#include "ProjectUpgrade.h"
 #include "core/Log.h"
 
 #include <core/Core.h>
@@ -30,8 +32,6 @@ namespace owl::nest {
 
 namespace {
 
-constexpr std::array<core::MigrationStep, 0> g_projectMigrations{};
-constexpr core::DocumentFormat g_projectFormat{.name = "Project", .migrations = g_projectMigrations};
 
 void readWindowSettings(const core::YamlNode& iNode, Project::WindowSettings& oWindow) {
 	if (iNode["width"])
@@ -65,6 +65,8 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 		oProject.modScreen = iConfig["ModScreen"].as<std::string>();
 	if (iConfig["version"])
 		oProject.version = iConfig["version"].as<std::string>();
+	if (iConfig["engineVersion"])
+		oProject.engineVersion = iConfig["engineVersion"].as<std::string>();
 	if (iConfig["author"])
 		oProject.author = iConfig["author"].as<std::string>();
 	if (iConfig["androidPackage"])
@@ -91,7 +93,7 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 
 }// namespace
 
-auto Project::format() -> const core::DocumentFormat& { return g_projectFormat; }
+auto Project::format() -> const core::DocumentFormat& { return project_upgrade::projectFormat(); }
 
 auto Project::loadFromFile(const std::filesystem::path& iFile) -> bool {
 	const std::ifstream in(iFile, std::ios::binary);
@@ -102,7 +104,8 @@ auto Project::loadFromFile(const std::filesystem::path& iFile) -> bool {
 	std::stringstream buffer;
 	buffer << in.rdbuf();
 	std::string text = buffer.str();
-	if (const auto fileFormat = core::upgradeDocumentText(g_projectFormat, text, iFile.string()); !fileFormat) {
+	if (const auto fileFormat = core::upgradeDocumentText(project_upgrade::projectFormat(), text, iFile.string());
+		!fileFormat) {
 		OWL_ERROR("Project: Cannot load '{}': {}.", iFile.string(), describe(fileFormat.error()))
 		return false;
 	}
@@ -182,10 +185,12 @@ auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
 	core::YamlEmitter out;
 	out << core::yaml::BeginMap;
 	out << core::yaml::Key << std::string{core::g_FormatVersionKey} << core::yaml::Value
-		<< g_projectFormat.currentVersion();
+		<< project_upgrade::projectFormat().currentVersion();
 	out << core::yaml::Key << "OwlProject" << core::yaml::Value << core::yaml::BeginMap;
 	out << core::yaml::Key << "name" << core::yaml::Value << name;
 	out << core::yaml::Key << "firstScene" << core::yaml::Value << firstScene;
+	if (!engineVersion.empty())
+		out << core::yaml::Key << "engineVersion" << core::yaml::Value << engineVersion;
 	if (!defaultHud.empty())
 		out << core::yaml::Key << "DefaultHud" << core::yaml::Value << defaultHud;
 	if (!defaultHudTheme.empty())

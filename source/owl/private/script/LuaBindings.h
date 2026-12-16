@@ -11,6 +11,7 @@
 #include "core/Core.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -76,6 +77,10 @@ struct LuaBinding {
 	std::vector<LuaValue> params;
 	/// Returned values, in order.
 	std::vector<LuaValue> returns;
+	/// Outside the compatibility promise of 1.x: it may change in a minor version.
+	bool experimental{false};
+	/// Why the binding is deprecated and what replaces it; empty for a binding that is not.
+	std::string_view deprecated{};// NOLINT(readability-redundant-member-init): designated inits omit it
 };
 
 /**
@@ -140,6 +145,16 @@ struct LuaReferenceFile {
  * @return The files, index first.
  */
 OWL_API auto generateLuaReference() -> std::vector<LuaReferenceFile>;
+
+/**
+ * @brief
+ *  The deprecated bindings a Lua source calls (`table.name`, outside a longer name).
+ * @param[in] iSource The Lua source.
+ * @param[in] iBindings The bindings to look for, deprecated ones only counted.
+ * @return The deprecated bindings found, in the order of `iBindings`.
+ */
+OWL_API auto findDeprecatedUses(std::string_view iSource, std::span<const LuaBinding> iBindings)
+		-> std::vector<const LuaBinding*>;
 
 /**
  * @brief

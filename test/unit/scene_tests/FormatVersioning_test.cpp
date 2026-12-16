@@ -6,13 +6,6 @@
  * All modification must get authorization from the author.
  */
 
-// The editor's project needs <owlgui.h>: only with the Gui module.
-#if OWL_WITH_GUI
-// NOLINTBEGIN: include the editor's project TU directly, the test targets do not link the editor.
-#include "../../../source/owlnest/sources/Project.cpp"
-// NOLINTEND
-#endif
-
 #include "NullRenderer.h"
 #include "testHelper.h"
 
@@ -318,60 +311,6 @@ TEST_F(FormatVersioningTest, SettingsVersioning) {
 	settings.loadDefaultsFromString("GameSettings:\n  - {key: speed, type: float, value: 2.5}\n");
 	EXPECT_FLOAT_EQ(settings.getAs<float>("speed").value(), 2.5f);
 }
-
-#if OWL_WITH_GUI
-TEST_F(FormatVersioningTest, ProjectVersioning) {
-	nest::Project project;
-	project.name = "Versioned";
-	project.firstScene = "scenes/start.owl";
-	project.window.width = 640;
-	const auto path = m_dir / "owl_project.yml";
-	ASSERT_TRUE(project.saveToFile(path));
-	const auto text = readText(path);
-	EXPECT_NE(text.find("FormatVersion: 1"), std::string::npos);
-
-	nest::Project restored;
-	ASSERT_TRUE(restored.loadFromFile(path));
-	EXPECT_EQ(restored.name, "Versioned");
-	EXPECT_EQ(restored.window.width, 640u);
-	EXPECT_EQ(restored.projectDirectory, m_dir);
-
-	writeText(path, withoutVersion(text));
-	nest::Project legacy;
-	ASSERT_TRUE(legacy.loadFromFile(path));
-	EXPECT_EQ(legacy.firstScene, "scenes/start.owl");
-
-	writeText(path, withVersion(text, "2"));
-	nest::Project future;
-	future.name = "Untouched";
-	EXPECT_FALSE(future.loadFromFile(path));
-	EXPECT_EQ(future.name, "Untouched");
-	EXPECT_EQ(nest::Project::format().currentVersion(), 1u);
-}
-
-TEST_F(FormatVersioningTest, ProjectSimulationTickRoundTrip) {
-	nest::Project project;
-	project.name = "Ticked";
-	const auto path = m_dir / "owl_project.yml";
-	ASSERT_TRUE(project.saveToFile(path));
-	EXPECT_EQ(readText(path).find("simulation"), std::string::npos);
-
-	project.simulation = {.tickRate = 30.f, .maxTicksPerFrame = 4};
-	ASSERT_TRUE(project.saveToFile(path));
-	nest::Project restored;
-	ASSERT_TRUE(restored.loadFromFile(path));
-	EXPECT_EQ(restored.simulation, project.simulation);
-	const auto exported = restored.makeExportSettings(m_dir, m_dir);
-	EXPECT_FLOAT_EQ(exported.tickRate, 30.f);
-	EXPECT_EQ(exported.maxTicksPerFrame, 4u);
-
-	writeText(path, "OwlProject:\n  name: Clamped\n  simulation:\n    tickRate: 5000\n    maxTicksPerFrame: 0\n");
-	nest::Project clamped;
-	ASSERT_TRUE(clamped.loadFromFile(path));
-	EXPECT_FLOAT_EQ(clamped.simulation.tickRate, float{SimulationSettings::maxTickRate});
-	EXPECT_EQ(clamped.simulation.maxTicksPerFrame, 1u);
-}
-#endif
 
 TEST_F(FormatVersioningTest, EngineSampleAssetsStillLoad) {
 	const auto root = owl::test::getRootPath();

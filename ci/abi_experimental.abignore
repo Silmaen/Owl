@@ -1,0 +1,16 @@
+# libabigail suppressions of the AbiReport action: the experimental API (doc/pages/api_stability.md) is outside the
+# compatibility promise, its changes are left out of the report. Keep in step with the `@ingroup experimental` headers
+# and the `@note Experimental` types.
+
+[suppress_type]
+  name_regexp = ^owl::(scene::component::(Orbit|Spin|Atmosphere|WheeledVehicle|Polyline|Planet[A-Za-z]*)|math::Orbit[A-Za-z]*|renderer::(Planet[A-Za-z]*|RendererPlanet)|physics::(Planet[A-Za-z]*|PhysicCommand::OrbitInfo))$
+
+[suppress_function]
+  name_regexp = ^owl::(scene::component::(Orbit|Spin|Atmosphere|WheeledVehicle|Polyline|Planet[A-Za-z]*)|math::Orbit[A-Za-z]*|renderer::(Planet[A-Za-z]*|RendererPlanet)|physics::(Planet[A-Za-z]*|PhysicCommand::OrbitInfo))::
+
+[suppress_function]
+  name_regexp = ^owl::(physics::[a-zA-Z]*Planet[A-Za-z]*|renderer::(cubeToSphere|sphereToCube|[a-zA-Z]*Planet[A-Za-z]*)|math::[a-zA-Z]*[Oo]rbit[A-Za-z]*)$
+
+# The instantiations of the standard library: a change shows on the owl functions that use them.
+[suppress_function]
+  name_regexp = ^std::

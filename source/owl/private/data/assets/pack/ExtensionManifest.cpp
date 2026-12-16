@@ -237,4 +237,6 @@ auto ExtensionManifest::serialize() const -> std::string {
 	return std::string{out.str()} + "\n";
 }
 
+auto ExtensionManifest::format() -> const core::DocumentFormat& { return g_manifestFormat; }
+
 }// namespace owl::data::assets::pack

@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/FormatVersion.h"
 #include "core/UUID.h"
 #include "core/expected.h"
 #include "math/vectors.h"
@@ -157,6 +158,13 @@ struct OWL_API GraphLink {
  *  outputs writing tiles. Non-destructive: the graph is kept, its result regenerated from a seed.
  */
 struct OWL_API Graph {
+	/**
+	 * @brief
+	 *  The format of a `.owlpcg` graph: its version and its migration steps.
+	 * @return The format descriptor.
+	 */
+	[[nodiscard]] static auto format() -> const core::DocumentFormat&;
+
 	/// Nodes.
 	std::vector<GraphNode> nodes;
 	/// Links; an input takes at most one.

@@ -89,6 +89,29 @@ When a project opens with copies newer than their files (after a crash, or a qui
 them: **Recover** reopens each document with its changes, marked modified; **Discard** deletes the copies. Saving a
 document drops its copy.
 
+## Upgrading a project {#editor-projects-upgrade}
+
+Every document of a project carries the version of its format (`FormatVersion`), and `owl_project.yml` records the
+engine version that created or last upgraded the project (`engineVersion`). When a project opens in another version
+of Owl Nest, its documents are scanned first (folders whose name starts with a dot excepted); when some are in an earlier
+format, the **Upgrade Project?** prompt lists them by format:
+
+- **Back Up and Upgrade** copies the project folder next to it (`<folder>_backup_<version>_<date>`), rewrites each
+  older document in the current format and records the engine version;
+- **Not Now** opens the project as it is: each document is migrated in memory when it loads and written in the
+  current format when it is saved, and the prompt comes back at the next opening.
+
+A document written by a newer Owl blocks the upgrade: the prompt names it and nothing is migrated. A document whose
+`FormatVersion` is not a positive integer is listed and left as it is. The `project.upgrade` command runs the same
+upgrade (`check=true` only counts the documents, `backup=false` skips the copy), and so does the command line:
+
+```bash
+OwlNest --upgrade <project dir> [--no-backup]
+```
+
+It also creates the missing `.owlmeta` sidecars and rewrites the asset references of the project documents by GUID, as
+the `asset.upgrade_references` command does.
+
 ## Exporting a game
 
 **Home > Project > Pack Game** (or **Package the game** in the File screen) first lists the missing references
@@ -181,12 +204,10 @@ OwlNest --export <project dir or owl_project.yml> <output dir>
 ```
 
 Cooked assets are cached in `<project>/.owl/cache/cooked/`; `--cook-cache <dir>` puts the cache elsewhere (a CI
-workspace shared between builds). `OwlNest --upgrade-assets <project dir>` creates the missing `.owlmeta` sidecars and
-rewrites the asset references of the project documents by GUID, as the `asset.upgrade_references` command does.
+workspace shared between builds).
 
 ```bash
 OwlNest --export <project> <output dir> --cook-cache <cache dir>
-OwlNest --upgrade-assets <project dir>
 ```
 
 On Windows the game executable is not signed: SmartScreen may warn the players at the first start (**More info**,

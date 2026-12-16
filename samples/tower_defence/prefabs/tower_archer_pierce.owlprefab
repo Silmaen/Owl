@@ -5,9 +5,9 @@ Entities:
     Tag:
       tag: Tower
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [0.78, 0.78, 0.78]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [0.78,0.78,0.78]
     Visibility:
       gameVisible: true
     Hierarchy: {}
@@ -15,16 +15,16 @@ Entities:
     Tag:
       tag: TowerPart0
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7600000000001356001
     MeshRenderer:
       mesh: gid:cc41039b113e6f94:models/td/tower-round-bottom-b.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
@@ -32,16 +32,16 @@ Entities:
     Tag:
       tag: TowerPart1
     Transform:
-      translation: [0, 0.6, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0.6,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7600000000001356001
     MeshRenderer:
       mesh: gid:fa6918af4a60fb2b:models/td/tower-round-middle-a.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
@@ -49,16 +49,16 @@ Entities:
     Tag:
       tag: TowerPart2
     Transform:
-      translation: [0, 1.2, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,1.2,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7600000000001356001
     MeshRenderer:
       mesh: gid:88cce9274c1a387c:models/td/tower-round-top-b.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
@@ -66,16 +66,16 @@ Entities:
     Tag:
       tag: TowerWeapon
     Transform:
-      translation: [0, 1.7, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,1.7,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7600000000001356001
     MeshRenderer:
       mesh: gid:ae7b1eaf37da859b:models/td/weapon-ballista.glb
-      color: [1, 0.5, 0.4, 1]
+      color: [1,0.5,0.4,1]
       transparent: false
     RendererTag:
       Name: mesh_world
@@ -83,16 +83,17 @@ Entities:
     Tag:
       tag: TowerPart4
     Transform:
-      translation: [0.32, 1.6, 0.32]
-      rotation: [0, 0, 0]
-      scale: [0.9, 0.9, 0.9]
+      translation: [0.32,1.6,0.32]
+      rotation: [0,0,0]
+      scale: [0.9,0.9,0.9]
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7600000000001356001
     MeshRenderer:
       mesh: gid:fce889a614d336cf:models/castle/flag.glb
-      color: [1, 0.3, 0.25, 1]
+      color: [1,0.3,0.25,1]
       transparent: false
     RendererTag:
       Name: mesh_world
+FormatVersion: 6

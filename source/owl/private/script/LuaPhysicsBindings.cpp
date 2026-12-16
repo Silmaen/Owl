@@ -861,23 +861,23 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"periapsis_argument, mean_anomaly, true_anomaly, periapsis, apoapsis, period, "
 						"sphere_of_influence, distance, speed}`, angles in degrees, distances from the centre of the "
 						"source; nil without a source.",
-		 .params = {entityId}, .returns = {{"orbit", Table, true}}},
+		 .params = {entityId}, .returns = {{"orbit", Table, true}}, .experimental = true},
 		{.table = "physics", .name = "get_orbit_path", .function = guarded<luaPhysicsGetOrbitPath>,
 		 .description = "World positions `{x, y, z}` along the orbit of the entity from where it is: the whole ellipse, "
 						"or the arc until it leaves the sphere of influence of its source.",
-		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}},
+		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}, .experimental = true},
 		{.table = "physics", .name = "get_atmosphere", .function = guarded<luaPhysicsGetAtmosphere>,
 		 .description = "Air at a world point, of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
-		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}},
+		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}, .experimental = true},
 		{.table = "physics", .name = "set_drag_area", .function = guarded<luaPhysicsSetDragArea>,
 		 .description = "Drag coefficient times the area facing the flow, in m2: how hard an `Atmosphere` slows the "
 						"body (an open parachute raises it); 0 for none.",
-		 .params = {entityId, {"area", Number}}},
+		 .params = {entityId, {"area", Number}}, .experimental = true},
 		{.table = "physics", .name = "is_on_rails", .function = guarded<luaPhysicsIsOnRails>,
 		 .description = "Whether the last physics step ran on rails: a time warp beyond the scene's rails time scale.",
-		 .returns = {{"on_rails", Boolean}}},
+		 .returns = {{"on_rails", Boolean}}, .experimental = true},
 		{.table = "physics", .name = "raycast", .function = guarded<luaPhysicsRaycast>,
 		 .description = "First body a 2D ray meets, sensors ignored: `{entity, x, y, nx, ny, distance}`, nil for none.",
 		 .params = {{"x", Number}, {"y", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
@@ -932,35 +932,35 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Offset of the entity's `sixdof` joint from the pose it was built in, in the frame of the "
 						"joint: three translations then three rotation angles (radians); zeros for another joint.",
 		 .params = {entityId},
-		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"rx", Number}, {"ry", Number}, {"rz", Number}}},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"rx", Number}, {"ry", Number}, {"rz", Number}}, .experimental = true},
 		{.table = "physics", .name = "set_joint_axis", .function = guarded<luaPhysicsSetJointAxis>,
 		 .description = "Set one axis (`x`, `y`, `z`, `rx`, `ry`, `rz`) of the entity's `sixdof` joint to `free`, "
 						"`limited` (between lower and upper, radians for a rotation) or `locked`; the joint is built "
 						"again at the next step.",
 		 .params = {entityId, {"axis", String}, {"mode", String}, {"lower", Number, true}, {"upper", Number, true}},
-		 .returns = {{"done", Boolean}}},
+		 .returns = {{"done", Boolean}}, .experimental = true},
 		{.table = "physics", .name = "set_joint_spring", .function = guarded<luaPhysicsSetJointSpring>,
 		 .description = "Set the spring (frequency in Hz, damping ratio) that brings the limited axes of the entity's "
 						"`sixdof` joint back to rest; the joint is built again at the next step.",
 		 .params = {entityId, {"frequency", Number}, {"damping", Number}},
-		 .returns = {{"done", Boolean}}},
+		 .returns = {{"done", Boolean}}, .experimental = true},
 		{.table = "physics", .name = "set_vehicle_input", .function = guarded<luaPhysicsSetVehicleInput>,
 		 .description = "Drive the entity's `WheeledVehicle`: throttle -1 (reverse) to 1, steering -1 (left) to 1 "
 						"(right), brake 0 to 1.",
 		 .params = {entityId, {"throttle", Number}, {"steering", Number}, {"brake", Number, true}},
-		 .returns = {{"done", Boolean}}},
+		 .returns = {{"done", Boolean}}, .experimental = true},
 		{.table = "physics", .name = "get_vehicle_speed", .function = guarded<luaPhysicsGetVehicleSpeed>,
 		 .description = "Speed of the entity's `WheeledVehicle` along its forward direction, units per second.",
-		 .params = {entityId}, .returns = {{"speed", Number}}},
+		 .params = {entityId}, .returns = {{"speed", Number}}, .experimental = true},
 		{.table = "physics", .name = "get_wheel_count", .function = guarded<luaPhysicsGetWheelCount>,
 		 .description = "Number of wheels of the entity's `WheeledVehicle`.",
-		 .params = {entityId}, .returns = {{"count", Number}}},
+		 .params = {entityId}, .returns = {{"count", Number}}, .experimental = true},
 		{.table = "physics", .name = "get_wheel", .function = guarded<luaPhysicsGetWheel>,
 		 .description = "State of a wheel (1 is the first) of the entity's `WheeledVehicle` after the last step: "
 						"whether it touches the ground, its suspension length, its steering angle (radians) and its "
 						"speed about the axle (radians per second).",
 		 .params = {entityId, {"index", Integer}},
-		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}},
+		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}, .experimental = true},
 		{.table = "physics", .name = "add_joint", .function = guarded<luaPhysicsAddJoint>,
 		 .description = "Join the entity's body to another body (nil: the world) in Play: kind `fixed`, `distance`, "
 						"`hinge`, `slider` or `sixdof` (every axis locked until `set_joint_axis`), anchored at (x, y, z) in the entity's frame, breaking beyond the force "

@@ -23,6 +23,7 @@ namespace owl::scene::component {
  * body with a drag area inside the atmosphere is pushed by `-0.5 density |v| v dragArea`, `v` its velocity relative
  * to the entity (its `Orbit` velocity when it moves). Lua `physics.get_atmosphere` reads the density, the pressure and
  * the altitude at a point. The air is not drawn: the `Planet` atmosphere is its picture.
+ * @ingroup experimental
  */
 struct OWL_API Atmosphere {
 	/// Whether the air slows the bodies.

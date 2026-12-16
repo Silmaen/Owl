@@ -12,6 +12,7 @@
 
 #include "core/external/lua.h"
 #include "platform/FileUtils.h"
+#include "script/LuaBindings.h"
 #include "script/LuaValues.h"
 #include "script/ScriptDebugger.h"
 #include "script/visual/VisualScript.h"
@@ -31,6 +32,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <stop_token>
@@ -258,6 +260,23 @@ void syncBreakpoints(lua_State* iState, LuaEngine::Quota& ioQuota) {
 	}
 }
 
+// One warning per chunk name and deprecated binding, whatever the number of states loading the chunk.
+void warnDeprecatedUses(const std::string_view iSource, const std::string& iChunkName) {
+	static std::mutex mutex;
+	static std::set<std::string> warned;
+	for (const auto* binding: findDeprecatedUses(iSource, getLuaBindings())) {
+		{
+			const std::scoped_lock<std::mutex> lock{mutex};
+			if (!warned.insert(std::format("{}|{}.{}", iChunkName, binding->table, binding->name)).second)
+				continue;
+		}
+		auto reason = binding->deprecated;
+		if (reason.ends_with('.'))
+			reason.remove_suffix(1);
+		OWL_CORE_WARN("Script: '{}' calls {}.{}, deprecated ({}).", iChunkName, binding->table, binding->name, reason)
+	}
+}
+
 // Compiles a chunk and pushes its function, or an error message; the function is kept for its breakpoints.
 auto loadChunk(lua_State* iState, const std::string_view iSource, const std::string& iChunkName) -> int {
 	lua_CompileOptions options{};
@@ -274,6 +293,7 @@ auto loadChunk(lua_State* iState, const std::string_view iSource, const std::str
 	std::string name = iChunkName;
 	if (!name.empty() && (name.front() == '@' || name.front() == '='))
 		name.erase(0, 1);
+	warnDeprecatedUses(iSource, name);
 	quota->chunks.emplace_back(std::move(name), lua_ref(iState, -1));
 	syncBreakpoints(iState, *quota);
 	return LUA_OK;

@@ -22,9 +22,9 @@ Entities:
     Tag:
       tag: Player
     Transform:
-      translation: [0.5, 0.5, 0.5]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0.5,0.5,0.5]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Camera:
       camera:
         projectionType: Orthographic
@@ -39,7 +39,7 @@ Entities:
     PhysicBody:
       type: Dynamic
       fixedRotation: true
-      colliderSize: [0.4, 0.4, 1]
+      colliderSize: [0.4,0.4,1]
       density: 1
       restitution: 0
       friction: 0.2
@@ -65,9 +65,9 @@ Entities:
     Tag:
       tag: Walls
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Tilemap:
       tilemapPath: gid:62168c90727b024c:tilemaps/room.owltilemap
     Visibility:
@@ -76,3 +76,4 @@ Entities:
       parentId: 0
     RendererTag:
       Name: raycast_world
+FormatVersion: 7

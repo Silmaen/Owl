@@ -51,6 +51,7 @@
 #include "panel/SettingsImportPrompt.h"
 #include "panel/SettingsPanel.h"
 #include "panel/StatusBar.h"
+#include "panel/UpgradePrompt.h"
 #include "panel/VoxelPalette.h"
 #include "session/EditorSession.h"
 #include "session/PluginHost.h"
@@ -1351,6 +1352,8 @@ private:
 	RecoveryManager m_recovery;
 	/// Modal offering the autosaves of a session that ended with unsaved changes.
 	panel::RecoveryPrompt m_recoveryPrompt;
+	/// Modal offering to migrate a project written by an earlier Owl, shown before its documents open.
+	panel::UpgradePrompt m_upgradePrompt;
 	/// Modal offering, at the first start of an installation, the settings of a previous one.
 	panel::SettingsImportPrompt m_settingsImportPrompt;
 	/// Modal asking for the name, the folder and the template of a new project.
@@ -1370,6 +1373,27 @@ private:
 	 *  Point the autosave at the open project and offer the autosaves its previous session left.
 	 */
 	void startProjectRecovery();
+
+	/**
+	 * @brief
+	 *  Scan a project recorded by another engine version and, when a document is not in the current version of its
+	 *  format, show the upgrade modal.
+	 * @return True when the modal opened: the project session starts once it is answered.
+	 */
+	auto offerProjectUpgrade() -> bool;
+
+	/**
+	 * @brief
+	 *  Start the session of the open project: the autosaves it left, then its last tabs or its first scene.
+	 */
+	void startProjectSession();
+
+	/**
+	 * @brief
+	 *  Apply the user's choice in the upgrade modal.
+	 * @param[in] iChoice The choice made this frame.
+	 */
+	void handleUpgradeChoice(panel::UpgradePrompt::Choice iChoice);
 
 	/**
 	 * @brief

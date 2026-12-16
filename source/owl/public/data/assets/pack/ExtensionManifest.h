@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/FormatVersion.h"
 #include "core/expected.h"
 
 #include <array>
@@ -152,6 +153,13 @@ enum struct ManifestError : uint8_t {
  * manifest only says what the pack is.
  */
 struct OWL_API ExtensionManifest {
+	/**
+	 * @brief
+	 *  The format of a `extension.yml` manifest: its version and its migration steps.
+	 * @return The format descriptor.
+	 */
+	[[nodiscard]] static auto format() -> const core::DocumentFormat&;
+
 	/// Unique id (`isValidExtensionId`), what dependencies name.
 	std::string id;
 	/// Display name; the id when empty.

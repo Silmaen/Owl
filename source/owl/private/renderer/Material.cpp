@@ -349,4 +349,6 @@ auto MaterialAsset::save(const std::filesystem::path& iFile) const -> bool {
 	return true;
 }
 
+auto MaterialAsset::format() -> const core::DocumentFormat& { return g_materialFormat; }
+
 }// namespace owl::renderer

@@ -54,7 +54,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/weapons/weapons.png
+      texture: gid:ca53ef3ada9be722:textures/weapons/weapons.png
       columns: 5
       rows: 4
       frame: 5
@@ -78,7 +78,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/low_health.png
+      texture: gid:b86bf19d3ed02f57:textures/ui/low_health.png
       columns: 4
       rows: 2
       frame: 0
@@ -102,7 +102,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/hurt_side.png
+      texture: gid:be4a8249f2cd22e7:textures/ui/hurt_side.png
       columns: 4
       rows: 4
       frame: 0
@@ -126,7 +126,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/hurt_flash.png
+      texture: gid:f8ab4dc203685f37:textures/ui/hurt_flash.png
       columns: 8
       rows: 1
       frame: 0
@@ -242,7 +242,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/weapon_icons.png
+      texture: gid:bacaeb1343cd4a85:textures/ui/weapon_icons.png
       columns: 4
       rows: 1
       frame: 1
@@ -300,7 +300,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/wolf3d/sprites/key_blue.png
+      texture: gid:757ea777d122d3af:textures/wolf3d/sprites/key_blue.png
   - Entity: 3100000000000000013
     Tag:
       tag: GoldKeyIcon
@@ -321,7 +321,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/wolf3d/sprites/key_yellow.png
+      texture: gid:58087b3156b9845f:textures/wolf3d/sprites/key_yellow.png
   - Entity: 3100000000000000014
     Tag:
       tag: AmmoCell
@@ -565,7 +565,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/face.png
+      texture: gid:199267707ea69e2b:textures/ui/face.png
       columns: 5
       rows: 6
       frame: 1
@@ -896,7 +896,7 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/plate.png
+      texture: gid:0bcddcb325526f99:textures/ui/plate.png
   - Entity: 3100000000000000032
     Tag:
       tag: ResumeButton
@@ -961,4 +961,4 @@ Entities:
       offset: [0, 0]
     UiImage:
       tint: [1, 1, 1, 1]
-      texture: nam:textures/ui/plate.png
+      texture: gid:0bcddcb325526f99:textures/ui/plate.png

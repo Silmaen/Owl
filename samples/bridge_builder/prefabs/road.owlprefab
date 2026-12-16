@@ -5,9 +5,9 @@ Entities:
     Tag:
       tag: Part
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
@@ -15,7 +15,7 @@ Entities:
       type: Dynamic
       shape: Box
       fixedRotation: false
-      colliderSize: [1, 0.3, 1]
+      colliderSize: [1,0.3,1]
       density: 30
       restitution: 0
       friction: 0.9
@@ -27,9 +27,9 @@ Entities:
     Tag:
       tag: Tail
     Transform:
-      translation: [0.5, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0.5,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
@@ -38,7 +38,7 @@ Entities:
       type: Dynamic
       shape: Sphere
       fixedRotation: false
-      colliderSize: [0.05, 0.05, 0.05]
+      colliderSize: [0.05,0.05,0.05]
       density: 30
       restitution: 0
       friction: 0.9
@@ -51,16 +51,17 @@ Entities:
     Tag:
       tag: Look
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7591000000000000001
     MeshRenderer:
       mesh: gid:2f091508dad725e4:models/road.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
+FormatVersion: 6

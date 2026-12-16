@@ -16,7 +16,7 @@ mission graph of the Asteroid field sample game into ``samples/asteroid_field/``
   The fight itself (lasers, hits, waves, lock) is the Lua module ``scripts/game/combat.lua``.
 
 Run from the repository root: ``./docker_run.sh poetry run python -m tools.samples.asteroid_field.generate_level``;
-then ``OwlNest --upgrade-assets samples/asteroid_field`` gives the new files their ``.owlmeta``.
+then ``OwlNest --upgrade samples/asteroid_field --no-backup`` gives the new files their ``.owlmeta``.
 """
 
 from __future__ import annotations

@@ -881,7 +881,7 @@ Entities:
       kerning: 0
       lineSpacing: 0
     LuaScript:
-      scriptPath: scripts/ui/mods_button.lua
+      scriptPath: gid:a6c4bab76f6a236c:scripts/ui/mods_button.lua
   - Entity: 4492837156209384711
     Tag: {tag: SettingsButton}
     Transform:

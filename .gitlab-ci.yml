@@ -368,6 +368,9 @@ web-release:
 dependency-report:
   extends: [.nightly-on-demand, .night-dependency-report]
 
+abi-report:
+  extends: [.nightly-on-demand, .night-abi-report]
+
 package-linux-x64:
   extends: [.nightly-on-demand, .night-package-linux-x64]
 

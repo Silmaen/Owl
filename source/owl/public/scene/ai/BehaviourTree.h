@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/FormatVersion.h"
 #include "core/Macros.h"
 #include "core/UUID.h"
 #include "core/expected.h"
@@ -240,6 +241,13 @@ struct OWL_API TreeLink {
  *  A behaviour tree: nodes, the links from parents to children, the blackboard keys (`.owlbt`).
  */
 struct OWL_API BehaviourTree {
+	/**
+	 * @brief
+	 *  The format of a `.owlbt` tree: its version and its migration steps.
+	 * @return The format descriptor.
+	 */
+	[[nodiscard]] static auto format() -> const core::DocumentFormat&;
+
 	/// Nodes.
 	std::vector<TreeNode> nodes;
 	/// Links from parents to children.

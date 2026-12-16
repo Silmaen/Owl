@@ -545,4 +545,6 @@ auto saveToFile(const BehaviourTree& iTree, const std::filesystem::path& iPath) 
 	return true;
 }
 
+auto BehaviourTree::format() -> const core::DocumentFormat& { return g_treeFormat; }
+
 }// namespace owl::scene::ai

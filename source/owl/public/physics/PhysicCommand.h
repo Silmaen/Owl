@@ -239,6 +239,7 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iPlanet The planet entity.
 	 * @return The patch keys in order, none without a world or without collision.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getPlanetPatches(const scene::Scene& iScene, const scene::Entity& iPlanet)
 			-> std::vector<PlanetPatchKey>;
@@ -593,6 +594,7 @@ public:
 	/**
 	 * @brief
 	 *  The orbit of a body around the source whose sphere of influence holds it.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	struct OrbitInfo {
 		/// Entity of the orbited source.
@@ -613,6 +615,7 @@ public:
 	 *  arc during a time warp), an entity with an `Orbit` around its parent.
 	 * @param[in] iEntity The entity.
 	 * @return The orbit; none without a point or spherical source holding the entity.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getOrbit(const scene::Entity& iEntity) -> std::optional<OrbitInfo>;
 
@@ -623,6 +626,7 @@ public:
 	 * @param[in] iEntity The entity.
 	 * @param[in] iPoints Number of points, at most `maxOrbitPathPoints`.
 	 * @return World positions, in double; empty without an orbit.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getOrbitPath(const scene::Entity& iEntity, uint32_t iPoints) -> std::vector<math::vec3d>;
 
@@ -650,6 +654,7 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iPoint The point, in world coordinates.
 	 * @return The air; none outside every atmosphere.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)
 			-> std::optional<AtmosphereSample>;
@@ -663,6 +668,7 @@ public:
 	 * where it rests. No contact begins or ends.
 	 * @param[in] iScene The scene.
 	 * @return True when the last step was on rails, false without a world.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto isOnRails(const scene::Scene& iScene) -> bool;
 

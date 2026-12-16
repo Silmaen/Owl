@@ -68,6 +68,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -157,6 +158,15 @@ auto describeReturns(const LuaBinding& iBinding) -> std::string {
 		returns += std::format("`{}: {}`", value.name, typeName(value.type));
 	}
 	return returns;
+}
+
+auto describeBinding(const LuaBinding& iBinding) -> std::string {
+	std::string text;
+	if (!iBinding.deprecated.empty())
+		text = std::format("**Deprecated:** {} ", iBinding.deprecated);
+	if (iBinding.experimental)
+		text += "*Experimental.* ";
+	return text + std::string{iBinding.description};
 }
 
 auto markdownTable(const std::vector<std::array<std::string, 3>>& iRows) -> std::string {
@@ -286,6 +296,28 @@ auto getLuaReferencePages() -> const std::vector<LuaReferencePage>& {
 	return s_pages;
 }
 
+auto findDeprecatedUses(const std::string_view iSource, const std::span<const LuaBinding> iBindings)
+		-> std::vector<const LuaBinding*> {
+	const auto isNamePart = [](const char iChar) -> bool {
+		return std::isalnum(static_cast<unsigned char>(iChar)) != 0 || iChar == '_';
+	};
+	std::vector<const LuaBinding*> found;
+	for (const auto& binding: iBindings) {
+		if (binding.deprecated.empty())
+			continue;
+		const auto call = std::format("{}.{}", binding.table, binding.name);
+		for (size_t at = iSource.find(call); at != std::string_view::npos; at = iSource.find(call, at + 1)) {
+			const bool startsName = at == 0 || (!isNamePart(iSource[at - 1]) && iSource[at - 1] != '.');
+			const size_t after = at + call.size();
+			if (startsName && (after == iSource.size() || !isNamePart(iSource[after]))) {
+				found.push_back(&binding);
+				break;
+			}
+		}
+	}
+	return found;
+}
+
 auto generateLuaReference() -> std::vector<LuaReferenceFile> {
 	const auto pageId = [](const std::string_view iFile) -> std::string {
 		return "page-" + std::string{iFile.substr(0, iFile.find('.'))};
@@ -324,8 +356,7 @@ auto generateLuaReference() -> std::vector<LuaReferenceFile> {
 			std::vector<std::array<std::string, 3>> rows{{"Function", "Returns", "Description"}};
 			for (const auto& binding: getLuaBindings()) {
 				if (binding.table == table->name)
-					rows.push_back(
-							{describeSignature(binding), describeReturns(binding), std::string{binding.description}});
+					rows.push_back({describeSignature(binding), describeReturns(binding), describeBinding(binding)});
 			}
 			content += markdownTable(rows);
 		}

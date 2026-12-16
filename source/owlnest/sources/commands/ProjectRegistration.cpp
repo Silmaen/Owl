@@ -8,6 +8,7 @@
 
 #include "BuiltinCommands.h"
 
+#include "../ProjectUpgrade.h"
 #include "../UndoManager.h"
 #include "CommandRegistry.h"
 #include "CommandSupport.h"
@@ -15,6 +16,8 @@
 #include "core/Log.h"
 
 #include <app/EngineContext.h>
+#include <core/YamlNode.h>
+#include <platform/FileUtils.h>
 #include <renderer/Material.h>
 #include <renderer/RenderLayerFactory.h>
 #include <renderer/RenderStack.h>
@@ -26,6 +29,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <limits>
@@ -109,6 +113,37 @@ auto addRenderLayer(const CommandContext& iContext, const CommandArgs& iArgs)
 	return CommandResult{.entity = core::UUID{0},
 						 .description = std::format("Add the {} layer {} to the project", type, name),
 						 .data = {{"name", name}, {"position", position}}};
+}
+
+auto upgradeProject(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	if (iContext.projectDirectory.empty())
+		return fail(CommandError::NotApplicable, "no project is open");
+	std::string recorded;
+	try {
+		const auto file = iContext.projectDirectory / project_upgrade::g_projectFile;
+		const core::YamlDocument document{platform::fileToString(file), file.string()};
+		recorded = document.getRoot()["OwlProject"]["engineVersion"].as<std::string>(std::string{});
+	} catch (const std::exception& iEx) {
+		return fail(CommandError::NotApplicable, std::format("cannot read the project file: {}", iEx.what()));
+	}
+	const auto plan = project_upgrade::scan(iContext.projectDirectory, recorded);
+	CommandResult result{.entity = core::UUID{0},
+						 .description = "Upgrade the project",
+						 .data = {{"scanned", static_cast<int64_t>(plan.scannedFiles)},
+								  {"older", static_cast<int64_t>(plan.countOf(UpgradeState::Older))},
+								  {"newer", static_cast<int64_t>(plan.countOf(UpgradeState::Newer))},
+								  {"invalid", static_cast<int64_t>(plan.countOf(UpgradeState::Invalid))}}};
+	if (iArgs.getBool("check"))
+		return result;
+	const auto report = project_upgrade::apply(plan, iArgs.getBool("backup"));
+	if (!report)
+		return fail(CommandError::NotApplicable, std::string{project_upgrade::describe(report.error())});
+	if (iContext.onProjectUpgraded)
+		iContext.onProjectUpgraded();
+	result.data.insert_or_assign("migrated", static_cast<int64_t>(report->migrated));
+	result.data.insert_or_assign("backup", report->backup.generic_string());
+	return result;
 }
 
 // Append a layer of a type to the project stack when it has none.
@@ -240,6 +275,22 @@ void registerProjectCommands(CommandRegistry& ioRegistry) {
 					   .description = "Index in the stack (after the first layer when absent, clamped to the stack)."}},
 			 .factory = {},
 			 .run = addRenderLayer});
+	ioRegistry.add({.name = "project.upgrade",
+					.description =
+							"Migrate every document of the project written in an earlier format version, after a copy "
+							"of the project folder next to it, and record the engine version (not an undo entry).",
+					.args = {{.name = "backup",
+							  .type = ArgType::Bool,
+							  .description = "Copy the project folder aside before migrating.",
+							  .defaultValue = ArgValue{true}},
+							 {.name = "check",
+							  .type = ArgType::Bool,
+							  .description = "Only count the documents to migrate, change nothing.",
+							  .defaultValue = ArgValue{false}}},
+					.factory = {},
+					.run = upgradeProject,
+					.allowedInPlay = false,
+					.needsScene = false});
 	ioRegistry.add({.name = "edit.undo",
 					.description = "Undo the last change of the scene.",
 					.args = {},

@@ -651,19 +651,19 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Height of an entity above the ground (or the sea) of a planet, in metres; negative below "
 						"it, 0 when either entity is missing.",
 		 .params = {{"planet_id", Entity}, {"entity_id", Entity}},
-		 .returns = {{"altitude", Number}}},
+		 .returns = {{"altitude", Number}}, .experimental = true},
 		{.table = "scene", .name = "get_planet_ground", .function = guarded<luaSceneGetPlanetGround>,
 		 .description = "Ground of a planet under a world position, along the line to its centre, in double "
 						"precision: the ground point (the sea surface over the sea), its unit normal and its height above "
 						"the sea in metres; nothing when the entity is not a planet.",
 		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"nx", Number}, {"ny", Number}, {"nz", Number},
-					 {"height", Number}}},
+					 {"height", Number}}, .experimental = true},
 		{.table = "scene", .name = "get_carried_velocity", .function = guarded<luaSceneGetCarriedVelocity>,
 		 .description = "Velocity of a world point carried by an entity: its `Orbit` velocity plus the turn of its "
 						"`Spin`; the ground of a turning planet moves at it. Zeros for an entity that does not move.",
 		 .params = {{"entity_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
-		 .returns = {{"vx", Number}, {"vy", Number}, {"vz", Number}}},
+		 .returns = {{"vx", Number}, {"vy", Number}, {"vz", Number}}, .experimental = true},
 		{.table = "scene", .name = "get_viewport_size", .function = guarded<luaSceneGetViewportSize>,
 		 .description = "Size of the viewport the scene is drawn into, in pixels (the window, or the game panel of "
 						"Owl Nest); zeros before the first frame.",

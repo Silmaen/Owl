@@ -49,6 +49,9 @@ web-release:
 dependency-report:
   extends: .night-dependency-report
 
+abi-report:
+  extends: .night-abi-report
+
 package-linux-x64:
   extends: .night-package-linux-x64
 

@@ -31,6 +31,7 @@ class Build(BaseAction):
 
     Extra arguments (after ``--``):
       * ``--configure_only`` — configure the tree and stop, for the steps that need no compiled file (Doxygen).
+      * ``--target=<name>`` — build that target alone (`OwlEngine` for the ABI report).
     """
 
     def run(self, preset: PresetConfig, extra_args=None) -> int:
@@ -40,7 +41,8 @@ class Build(BaseAction):
         :param extra_args: Optional extra arguments, see the class docstring.
         :return: Exit code indicating success or failure.
         """
-        configure_only = self.parse_extra_args(extra_args).get("configure_only") == "true"
+        args = self.parse_extra_args(extra_args)
+        configure_only = args.get("configure_only") == "true"
         log.info(f"{'Configuring' if configure_only else 'Building'} project with preset: {preset}")
         # run cmake configure, capture output in real-time, and print it using logging
         cmd = ["cmake", "--preset", preset.cmake_preset, "-S", str(root)]
@@ -64,6 +66,8 @@ class Build(BaseAction):
         if launcher is not None and Path(launcher).stem == "ccache":
             run_command([launcher, "--zero-stats"])
         cmd = ["cmake", "--build", str(build_dir)]
+        if target := args.get("target"):
+            cmd += ["--target", target]
         build_result = 0
         if len(preset.cmake_build_types) > 0:
             for config in preset.cmake_build_types:

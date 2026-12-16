@@ -7448,7 +7448,7 @@ Entities:
       gameVisible: true
     Hierarchy: {}
     MeshRenderer:
-      mesh: models/player.glb
+      mesh: gid:defb7597d1b61f0c:models/player.glb
       color: [0.62, 0.8, 1, 1]
       transparent: false
     SteeringAgent:
@@ -7472,7 +7472,7 @@ Entities:
       leader: 7700000000000000005
       slot: [-3.6, 0.4, -1.0]
     LuaScript:
-      scriptPath: scripts/game/wingman.owlvs
+      scriptPath: gid:5095b62bd2f23b05:scripts/game/wingman.owlvs
     RendererTag:
       Name: mesh_world
   - Entity: 7700000000000009002
@@ -7486,7 +7486,7 @@ Entities:
       gameVisible: true
     Hierarchy: {}
     MeshRenderer:
-      mesh: models/player.glb
+      mesh: gid:defb7597d1b61f0c:models/player.glb
       color: [0.62, 0.8, 1, 1]
       transparent: false
     SteeringAgent:
@@ -7510,7 +7510,7 @@ Entities:
       leader: 7700000000000000005
       slot: [3.6, 0.4, -1.0]
     LuaScript:
-      scriptPath: scripts/game/wingman.owlvs
+      scriptPath: gid:5095b62bd2f23b05:scripts/game/wingman.owlvs
     RendererTag:
       Name: mesh_world
   - Entity: 7700000000000009003

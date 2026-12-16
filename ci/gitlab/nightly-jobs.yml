@@ -28,7 +28,7 @@
   extends: .build-linux
   stage: build
   needs: []
-  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:0e2d07c90c07a8030996ca465375122cc35cc8916ddf46cfa539b4acce70f172
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:7c8abbccbf56bc3c03d95d350d2bc0ed02e1a587cbc7ecbf54c05135ceb64d6c
   variables:
     PRESET: linux-cross-arm64
 
@@ -169,6 +169,24 @@
     paths:
       - output/dependency_report.json
 
+# Informative: an ABI change never fails it (`AbiReport`). The engine alone, with its debug information; the dump is
+# kept a month, the reference of the next `abi-report` jobs (the nightly one of `main`, a merge request's on its ▶).
+.night-abi-report:
+  extends: .linux
+  stage: analysis
+  needs: []
+  variables:
+    PRESET: linux-clang-debug
+  script:
+    - poetry run python3 ci_action.py Clean "$PRESET"
+    - poetry run python3 ci_action.py Build "$PRESET" -- --target=OwlEngine
+    - poetry run python3 ci_action.py AbiReport "$PRESET"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - output/abi/
+
 # --- Packages ---------------------------------------------------------------------------------------------------
 
 # Each one builds and tests its release tree, then publishes the archives it wrote (and, on Linux x64, the
@@ -203,7 +221,7 @@
   extends: [.build-linux, .release-archives]
   stage: package
   needs: []
-  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:0e2d07c90c07a8030996ca465375122cc35cc8916ddf46cfa539b4acce70f172
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:7c8abbccbf56bc3c03d95d350d2bc0ed02e1a587cbc7ecbf54c05135ceb64d6c
   variables:
     PRESET: linux-cross-arm64
     OWL_CI_PACKAGE: "true"

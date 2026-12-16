@@ -5,15 +5,16 @@ Entities:
     Tag:
       tag: ShockRing
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     SpriteRenderer:
-      color: [1, 0.85, 0.6, 0.8]
+      color: [1,0.85,0.6,0.8]
       tilingFactor: 1
       texture: gid:7ab27ea1f33c136c:textures/fx/ring.png
     RendererTag:
       Name: ground
+FormatVersion: 6

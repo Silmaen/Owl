@@ -46,4 +46,5 @@ Criteria of the 1.0.0 release: it ships when every one holds, each verified by C
 
 ## Project upgrade assistant {#stable-release-upgrade}
 
-Opening a project of an earlier version, Owl Nest offers the tested migration, after a backup of the project.
+Opening a project of an earlier version, Owl Nest offers the tested migration, after a backup of the project
+([Upgrading a project](../editor_projects.md#editor-projects-upgrade)).

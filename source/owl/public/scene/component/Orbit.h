@@ -26,6 +26,7 @@ namespace owl::scene::component {
  * parent; without one the entity stays where the orbit put it. A parent with an `Orbit` of its own is moved first,
  * so a moon follows its planet around the star. The orbit is drawn in the Owl Nest viewport when the entity is
  * selected. The entity is a root of the hierarchy and carries no dynamic physics body.
+ * @ingroup experimental
  */
 struct OWL_API Orbit {
 	/// Whether the entity orbits; off leaves it where it is.

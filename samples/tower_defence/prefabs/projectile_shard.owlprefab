@@ -5,14 +5,14 @@ Entities:
     Tag:
       tag: Projectile
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [0.32, 0.32, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [0.32,0.32,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     AnimatedSpriteRenderer:
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       texture: gid:1dcc3fb1f2b5c38c:textures/fx/projectiles.png
       columns: 4
       rows: 1
@@ -26,9 +26,9 @@ Entities:
     Tag:
       tag: ProjectileTrail
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
@@ -39,6 +39,7 @@ Entities:
       minDistance: 0.05
       maxPoints: 32
       width: 0.1
-      color: [0.7, 0.9, 1, 0.9]
+      color: [0.7,0.9,1,0.9]
       emissive: 0
       blend: Additive
+FormatVersion: 6

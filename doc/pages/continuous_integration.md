@@ -69,7 +69,7 @@ flowchart TD
 | `slow-suite` (Release, every test)                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `sanitizer-thread`, `sanitizer-undefined-behavior`                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `static-analyzer`, `include-check`                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `fuzz`, `dependency-report`                                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `fuzz`, `dependency-report`, `abi-report`                                                    | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `android-arm64`, `web-release` (Node tests)                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `package-linux-x64`, `-linux-arm64`, `-windows-x64`                                          | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `smoke-web`, `smoke-android`                                                                 | ▶                         | ▶        | ▶                 | ▶           | ✅       |
@@ -227,6 +227,28 @@ replays with `bin/<fuzzer> <input>`.
 ```bash
 ./docker_run.sh poetry run python ci_action.py Build linux-fuzz
 ./docker_run.sh poetry run python ci_action.py Fuzz linux-fuzz -- --time=60
+```
+
+## ABI report {#ci-abi-report}
+
+Informative: an ABI change never fails the job, the 1.x versions promise source compatibility only
+([API Stability](api_stability.md)). The `abi-report` job builds the engine alone in `linux-clang-debug` (about a
+minute and 3 GB for the dump: GCC's debug information takes six times as long and 10 GB), then `AbiReport`:
+
+- `abidw` dumps the ABI of `libOwlEngine.so`, the types of `source/owl/public/` only, to `output/abi/OwlEngine.abi.xz`;
+  the job keeps it a month;
+- the reference is that file in the artifacts of the last successful `abi-report` job of `main` (the nightly one), or
+  `-- --reference=<file>`; without one, the dump alone is written;
+- `abidiff` compares them into `output/abi/abi_report.txt`, its summary in the log, without the experimental API and
+  the standard library instantiations (`ci/abi_experimental.abignore`, kept in step with the `@ingroup experimental`
+  headers).
+
+A merge request runs it on its ▶ to see what it changes against `main`. A removed function or variable is logged as
+a warning; a changed layout or enumeration is a change, read in the report.
+
+```bash
+./docker_run.sh poetry run python ci_action.py Build linux-clang-debug -- --target=OwlEngine
+./docker_run.sh poetry run python ci_action.py AbiReport linux-clang-debug -- --reference=output/OwlEngine-main.abi.xz
 ```
 
 ## Dependency report

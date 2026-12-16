@@ -8,9 +8,9 @@ Entities:
     Tag:
       tag: MainCamera
     Transform:
-      translation: [0, 0, 5]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,5]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Camera:
       camera:
         projectionType: Orthographic
@@ -30,11 +30,11 @@ Entities:
     Tag:
       tag: Ground
     Transform:
-      translation: [0, -3, 0]
-      rotation: [0, 0, 0]
-      scale: [12, 1, 1]
+      translation: [0,-3,0]
+      rotation: [0,0,0]
+      scale: [12,1,1]
     SpriteRenderer:
-      color: [0.25, 0.55, 0.3, 1]
+      color: [0.25,0.55,0.3,1]
     Visibility:
       gameVisible: true
     Hierarchy:
@@ -43,11 +43,11 @@ Entities:
     Tag:
       tag: Player
     Transform:
-      translation: [0, -2, 0.1]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,-2,0.1]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     SpriteRenderer:
-      color: [0.95, 0.6, 0.2, 1]
+      color: [0.95,0.6,0.2,1]
     LuaScript:
       scriptPath: gid:be2dff51a0fc0310:scripts/player.lua
       properties:
@@ -58,3 +58,4 @@ Entities:
       gameVisible: true
     Hierarchy:
       parentId: 0
+FormatVersion: 7

@@ -5,15 +5,16 @@ Entities:
     Tag:
       tag: Shadow
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [0.5, 0.35, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [0.5,0.35,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     SpriteRenderer:
-      color: [1, 1, 1, 0.6]
+      color: [1,1,1,0.6]
       tilingFactor: 1
       texture: gid:9e7474d8e5ce6372:textures/fx/shadow.png
     RendererTag:
       Name: ground
+FormatVersion: 6

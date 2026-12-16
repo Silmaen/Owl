@@ -5,15 +5,16 @@ Entities:
     Tag:
       tag: GridLine
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     MeshRenderer:
       mesh: gid:a78a37999f5c102d:models/grid_line.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
+FormatVersion: 6

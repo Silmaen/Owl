@@ -24,6 +24,7 @@ namespace owl::physics {
  * @brief
  *  One collider patch of a planet: a cell of a regular grid laid on each cube face, the same for every run and every
  *  camera.
+ * @ingroup experimental
  */
 struct OWL_API PlanetPatchKey {
 	/// Cube face, 0 to 5: +X, -X, +Y, -Y, +Z, -Z.
@@ -57,6 +58,7 @@ constexpr uint32_t g_planetMaxPatchesPerFace = uint32_t{1} << 30u;
  * @param[in] iRadius Radius of the planet, in metres.
  * @param[in] iPatchSize Side of a patch, in metres.
  * @return The count, at least 1.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getPlanetPatchCount(double iRadius, float iPatchSize) -> uint32_t;
 
@@ -66,6 +68,7 @@ constexpr uint32_t g_planetMaxPatchesPerFace = uint32_t{1} << 30u;
  * @param[in] iDirection Direction from the centre, in the planet frame.
  * @param[in] iCount Patches along a side of a cube face.
  * @return The patch.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto findPlanetPatch(const math::vec3d& iDirection, uint32_t iCount) -> PlanetPatchKey;
 
@@ -78,6 +81,7 @@ constexpr uint32_t g_planetMaxPatchesPerFace = uint32_t{1} << 30u;
  * @param[in] iPosition The point (the centre of the body's bounds), relative to the centre in the planet frame.
  * @param[in] iReach Radius of the body's bounds plus its motion over a step, in metres.
  * @param[in,out] ioKeys The patches, appended (possibly twice).
+ * @ingroup experimental
  */
 OWL_API void selectPlanetPatches(const renderer::PlanetSurface& iSurface,
 								 const scene::component::PlanetCollision& iCollision, const math::vec3d& iPosition,
@@ -86,6 +90,7 @@ OWL_API void selectPlanetPatches(const renderer::PlanetSurface& iSurface,
 /**
  * @brief
  *  The triangles of a collider patch: `(resolution + 1)²` ground points, relative to the patch centre.
+ * @ingroup experimental
  */
 struct OWL_API PlanetPatchMesh {
 	/// The patch.
@@ -105,6 +110,7 @@ struct OWL_API PlanetPatchMesh {
  * @param[in] iCollision The collision settings.
  * @param[in] iKey The patch.
  * @return The mesh.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto buildPlanetPatch(const renderer::PlanetSurface& iSurface,
 											const scene::component::PlanetCollision& iCollision,
@@ -117,6 +123,7 @@ struct OWL_API PlanetPatchMesh {
  * @param[in] iCollision The collision settings.
  * @param[in] iKey The patch.
  * @return The corners, relative to the centre in the planet frame.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getPlanetPatchCorners(const renderer::PlanetSurface& iSurface,
 												 const scene::component::PlanetCollision& iCollision,
@@ -125,6 +132,7 @@ struct OWL_API PlanetPatchMesh {
 /**
  * @brief
  *  Where a ray meets the ground of a planet.
+ * @ingroup experimental
  */
 struct OWL_API PlanetRayHit {
 	/// Distance along the ray.
@@ -145,6 +153,7 @@ struct OWL_API PlanetRayHit {
  * @param[in] iDirection Unit direction, in the planet frame.
  * @param[in] iDistance Length of the ray.
  * @return The hit, none when the ray meets no ground.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto castRayOnPlanet(const renderer::PlanetSurface& iSurface,
 										   const scene::component::PlanetCollision& iCollision,

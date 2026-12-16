@@ -25,6 +25,7 @@ namespace owl::scene::component {
  * relative to the camera in double precision first, so a line thousands of kilometres long keeps its shape with the
  * floating origin; a 2D layer draws it one pixel wide. Scripts rewrite the points each frame (`polyline.set_point`)
  * without allocating once the line has reached its length.
+ * @ingroup experimental
  */
 struct OWL_API Polyline {
 	/// What the points are relative to.

@@ -675,6 +675,7 @@ void EditorLayer::onImGuiRender(const core::Timestep& iTimeStep) {
 
 	renderCloseDocumentModal();
 	renderMeshLayerModal();
+	handleUpgradeChoice(m_upgradePrompt.onImGuiRender());
 	handleRecoveryChoice(m_recoveryPrompt.onImGuiRender());
 	if (m_settingsImportPrompt.onImGuiRender() == panel::SettingsImportPrompt::Choice::Import)
 		importSettings();

@@ -1567,4 +1567,6 @@ auto deserialize(const std::string_view iText, const std::string_view iSourceNam
 	}
 }
 
+auto VisualScript::format() -> const core::DocumentFormat& { return g_visualScriptFormat; }
+
 }// namespace owl::script::visual

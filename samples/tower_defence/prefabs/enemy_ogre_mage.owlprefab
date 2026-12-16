@@ -5,14 +5,14 @@ Entities:
     Tag:
       tag: Enemy
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1.56, 1.56, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1.56,1.56,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     AnimatedSpriteRenderer:
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       texture: gid:5012d794091eb6ba:textures/enemies/ogre_mage.png
       columns: 8
       rows: 9
@@ -30,15 +30,16 @@ Entities:
       radius: 0.26
       turn: false
       target: 0
-      targetPoint: [0, 0, 0]
-      weights: {seek: 0, flee: 0, arrive: 1, pursue: 0, evade: 0, wander: 0, separation: 0.9, alignment: 0.25, cohesion: 0, avoidance: 1, formation: 0}
+      targetPoint: [0,0,0]
+      weights: {seek: 0,flee: 0,arrive: 1,pursue: 0,evade: 0,wander: 0,separation: 0.9,alignment: 0.25,cohesion: 0,avoidance: 1,formation: 0}
       slowRadius: 0.35
       panicDistance: 0
       prediction: 0.5
-      wander: {radius: 0.6, distance: 1, jitter: 3}
+      wander: {radius: 0.6,distance: 1,jitter: 3}
       flock: horde
       neighbourRadius: 1.1
       separationDistance: 0.42
       lookAhead: 0.6
       leader: 0
-      slot: [0, 0, 0]
+      slot: [0,0,0]
+FormatVersion: 6

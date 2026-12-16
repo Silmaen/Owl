@@ -14,7 +14,7 @@
 variables:
   # In the project directory so that GitLab's cache carries the virtual environment.
   POETRY_CACHE_DIR: $CI_PROJECT_DIR/.cache/pypoetry
-  LINUX_IMAGE: registry.argawaen.net/builder/builder-ubuntu2604@sha256:c4b3fb864f7f1ca947312698abfaf16f557d5f26b3dbe2c67cd2efc9dcd62722
+  LINUX_IMAGE: registry.argawaen.net/builder/builder-ubuntu2604@sha256:0c45a7209ff655424be2f6a61a2edd788a897db44a1acec0b47872794be24e46
   # The Conan binary cache is filled with every binary a job builds; skipped when OWL_CONAN_CACHE_URL is unset.
   OWL_CONAN_CACHE_UPLOAD: "ON"
   # Every preset of a runner shares one ccache: at the 5 GiB default it evicted itself and rebuilt from scratch.

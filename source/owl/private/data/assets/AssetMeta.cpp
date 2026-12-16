@@ -216,4 +216,6 @@ auto writeMeta(const std::filesystem::path& iMetaFile, const AssetMeta& iMeta) -
 	return {};
 }
 
+auto AssetMeta::format() -> const core::DocumentFormat& { return g_metaFormat; }
+
 }// namespace owl::data::assets

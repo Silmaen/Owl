@@ -10,6 +10,7 @@
 
 #include "MaterialGraph.h"
 #include "core/Core.h"
+#include "core/FormatVersion.h"
 #include "gpu/Texture.h"
 #include "math/vectors.h"
 
@@ -414,6 +415,13 @@ private:
  *  The content of a `.owlmat` file.
  */
 struct OWL_API MaterialAsset {
+	/**
+	 * @brief
+	 *  The format of a `.owlmat` material: its version and its migration steps.
+	 * @return The format descriptor.
+	 */
+	[[nodiscard]] static auto format() -> const core::DocumentFormat&;
+
 	/// Asset path of the parent material, empty for a root material.
 	std::filesystem::path parent;
 	/// The values; with a parent, only the fields of `overrides` count.

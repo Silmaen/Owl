@@ -42,3 +42,9 @@ def test_the_compiler_launcher_is_read_from_the_cache(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert compiler_launcher(tmp_path) == "/usr/bin/ccache"
+
+
+def test_a_target_builds_that_target_alone(commands: list[list[str]]) -> None:
+    assert Build().run(PresetConfig("linux-clang-debug"), ["--target=OwlEngine"]) == 0
+    build_command = commands[1]
+    assert build_command[build_command.index("--target") + 1] == "OwlEngine"

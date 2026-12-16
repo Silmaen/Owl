@@ -281,6 +281,8 @@ struct CommandContext {
 	std::vector<std::string>* disabledExtensions{nullptr};
 	/// Called after the extension packs of the project changed (the editor saves the project and mounts them again).
 	std::function<void()> onExtensionsChanged{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Called after `project.upgrade` migrated the project (the editor records the engine version it now holds).
+	std::function<void()> onProjectUpgraded{};// NOLINT(readability-redundant-member-init) callers may omit it
 };
 
 /**

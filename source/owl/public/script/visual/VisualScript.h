@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/FormatVersion.h"
 #include "core/UUID.h"
 #include "core/expected.h"
 #include "script/ScriptEngine.h"
@@ -344,6 +345,13 @@ struct GraphGroup {
  *  A visual script: variables, functions, custom nodes, nodes, links and groups.
  */
 struct VisualScript {
+	/**
+	 * @brief
+	 *  The format of a `.owlvs` script: its version and its migration steps.
+	 * @return The format descriptor.
+	 */
+	[[nodiscard]] OWL_API static auto format() -> const core::DocumentFormat&;
+
 	/// Variables, in declaration order.
 	std::vector<GraphVariable> variables;
 	/// Functions and macros, in declaration order.

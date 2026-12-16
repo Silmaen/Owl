@@ -15,7 +15,7 @@ HUD and the game graphs of the Sunken Shrine sample game into ``samples/sunken_s
 - ``dialogues/old_man.owldlg``; ``huds/play.owlhud``.
 
 Run from the repository root: ``./docker_run.sh poetry run python -m tools.samples.sunken_shrine.generate_level``;
-then ``OwlNest --upgrade-assets samples/sunken_shrine`` gives the new files their ``.owlmeta``.
+then ``OwlNest --upgrade samples/sunken_shrine --no-backup`` gives the new files their ``.owlmeta``.
 """
 
 from __future__ import annotations

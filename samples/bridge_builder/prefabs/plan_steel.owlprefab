@@ -5,15 +5,16 @@ Entities:
     Tag:
       tag: Plan
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     MeshRenderer:
       mesh: gid:980d0d4eec6ca762:models/steel.glb
-      color: [0.85, 0.9, 1, 1]
+      color: [0.85,0.9,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
+FormatVersion: 6

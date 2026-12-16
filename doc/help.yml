@@ -88,6 +88,7 @@ Groups:
   - title: Engine for C++ developers
     pages:
       - doc/pages/guide_engine_developer.md
+      - doc/pages/api_stability.md
       - doc/pages/architecture.md
       - doc/pages/renderer.md
       - doc/pages/voxel.md

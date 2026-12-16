@@ -1135,8 +1135,13 @@ void EditorLayer::openProject(const std::filesystem::path& iDir) {
 
 	// Add to recent projects list.
 	m_settings.pushRecentProject(iDir);
-	startProjectRecovery();
+	if (offerProjectUpgrade())
+		return;
+	startProjectSession();
+}
 
+void EditorLayer::startProjectSession() {
+	startProjectRecovery();
 	if (restoreProjectSession())
 		return;
 	if (!m_project.firstScene.empty()) {
@@ -1144,6 +1149,35 @@ void EditorLayer::openProject(const std::filesystem::path& iDir) {
 		if (exists(scenePath))
 			openScene(scenePath);
 	}
+}
+
+auto EditorLayer::offerProjectUpgrade() -> bool {
+	if (!project_upgrade::needsScan(m_project.engineVersion))
+		return false;
+	auto plan = project_upgrade::scan(m_project.projectDirectory, m_project.engineVersion);
+	if (!plan.hasWork() && !plan.isBlocked())
+		return false;
+	OWL_WARN("Upgrade: Project '{}' holds {} file(s) of an earlier format, {} of a newer Owl.", m_project.name,
+			 plan.countOf(UpgradeState::Older), plan.countOf(UpgradeState::Newer))
+	m_upgradePrompt.open(std::move(plan));
+	return true;
+}
+
+void EditorLayer::handleUpgradeChoice(const panel::UpgradePrompt::Choice iChoice) {
+	if (iChoice == panel::UpgradePrompt::Choice::None)
+		return;
+	if (iChoice == panel::UpgradePrompt::Choice::Upgrade) {
+		if (const auto result = m_commands.execute("project.upgrade", {}, makeCommandContext()); result) {
+			const auto backup = result->data.find("backup");
+			m_toasts.push(gui::widgets::ToastKind::Success, "Project upgraded",
+						  backup != result->data.end()
+								  ? std::format("Backup: {}", std::get<std::string>(backup->second))
+								  : std::string{});
+		} else {
+			m_toasts.push(gui::widgets::ToastKind::Error, "Project not upgraded", result.error().message);
+		}
+	}
+	startProjectSession();
 }
 
 void EditorLayer::saveProject() {

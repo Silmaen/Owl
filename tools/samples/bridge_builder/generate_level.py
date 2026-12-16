@@ -15,7 +15,7 @@ Bridge builder sample game into ``samples/bridge_builder/``.
   lists of the build (nodes, parts, undo, joints of the run) are the Lua module ``scripts/game/bridge.lua``.
 
 Run from the repository root: ``./docker_run.sh poetry run python -m tools.samples.bridge_builder.generate_level``;
-then ``OwlNest --upgrade-assets samples/bridge_builder`` gives the new files their ``.owlmeta``.
+then ``OwlNest --upgrade samples/bridge_builder --no-backup`` gives the new files their ``.owlmeta``.
 """
 
 from __future__ import annotations

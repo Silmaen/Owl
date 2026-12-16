@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI: informative `abi-report` job, nightly and on request, listing the ABI changes of `libOwlEngine` against `main` without the experimental API.
+- [API Stability](api_stability.md): what the 1.x versions keep compatible (C++ headers, Lua bindings, editor commands, formats), the deprecation rules and the experimental sets (celestial bodies, vehicles, planets, low-level drawing), grouped as *Experimental API* in the reference.
+- Lua bindings declare `experimental` and `deprecated` in the registry: the reference shows them, and a script calling a deprecated binding logs a warning once when it loads.
+- Project upgrade assistant: a project of another Owl version is scanned at opening, and **Back Up and Upgrade** copies it aside then rewrites every document of an earlier format; `project.upgrade` command and `OwlNest --upgrade` ([Upgrading a project](editor_projects.md#editor-projects-upgrade)).
+- `owl_project.yml` records the engine version that created or last upgraded the project (`engineVersion`).
+- `format()` accessor on `MaterialAsset`, `pcg::Graph`, `ai::BehaviourTree`, `visual::VisualScript`, `AssetMeta` and `ExtensionManifest`, like the other versioned documents.
 - `SceneJoint::Type::SixDof`: a sprung six-degree-of-freedom joint on Jolt, each translation and rotation free, limited or locked, with a rest spring, breakable; Lua `physics.set_joint_axis`, `set_joint_spring`, `get_joint_pose` and the `sixdof` kind of `physics.add_joint` ([Joints](physics.md#sixdof)).
 - `WheeledVehicle` component: wheels and landing gear on a dynamic 3D body (Jolt wheeled vehicle, sprung suspension, tyres, engine, steering, brakes) under the gravity of the body, a planet included; Lua `physics.set_vehicle_input`, `get_vehicle_speed`, `get_wheel_count` and `get_wheel`; its wheels are drawn in the Owl Nest viewport ([Wheeled Vehicles](physics.md#vehicles)).
 - Engine Demo tavern: a toy car on the floor, driven with I, K, J, L and B (scenario `tavern_toy_car`).
@@ -58,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The nightly static analyzer reuses its verdicts from any runner (fingerprints without the Conan and checkout paths, cache shared through the job artifacts), skips the tests left to clang-tidy and stops starting units at its time budget, the next night taking the rest.
 - Bench: the Linux baseline is recalibrated on the bench agent (5 rounds, 2026-12-16), with wider thresholds for the cases whose timing moves with their placement in the engine library.
+- `OwlNest --upgrade` replaces `--upgrade-assets`: it migrates the documents after a backup, then gives the assets their sidecars and GUID references.
 - The terrain patches of a planet moved by its `Orbit` or its `Spin` are kinematic bodies moved over each step: the ground has the velocity of the planet surface and carries what rests on it ([Planet Terrain](physics.md#planet-terrain)).
 - On rails a body lands on the relief of a planet, found along its arc in the turning frame, instead of the sphere of its `GravitySource`, stays fixed on the ground as the planet turns, and leaves the warp with the ground velocity.
 - An entity with an `Orbit` or a `Spin` is drawn blended between its last two ticks like the physics bodies; the bodies are no longer blended between two warped ticks.

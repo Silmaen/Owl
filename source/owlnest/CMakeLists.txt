@@ -18,6 +18,7 @@ file(GLOB_RECURSE SRCS_COMMANDS CONFIGURE_DEPENDS
         sources/commands/*.cpp
         sources/session/*.cpp
         sources/EntitySnapshot.cpp
+        sources/ProjectUpgrade.cpp
         sources/Undo*.cpp
 )
 # The node-graph commands edit documents of the editor UI: they stay in OwlNestCore.

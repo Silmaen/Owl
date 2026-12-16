@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/FormatVersion.h"
 #include "core/expected.h"
 #include "data/assets/AssetReference.h"
 
@@ -99,6 +100,13 @@ struct OWL_API MeshImportSettings {
  *  Content of an `.owlmeta` sidecar.
  */
 struct OWL_API AssetMeta {
+	/**
+	 * @brief
+	 *  The format of a `.owlmeta` sidecar: its version and its migration steps.
+	 * @return The format descriptor.
+	 */
+	[[nodiscard]] static auto format() -> const core::DocumentFormat&;
+
 	/// GUID of the asset.
 	AssetGuid guid;
 	/// Importer chosen for the asset.

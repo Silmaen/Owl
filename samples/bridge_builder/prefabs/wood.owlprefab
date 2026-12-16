@@ -5,15 +5,15 @@ Entities:
     Tag:
       tag: Part
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     MeshRenderer:
       mesh: gid:7d2bdd4be0d7723f:models/wood.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
     RendererTag:
       Name: mesh_world
@@ -21,7 +21,7 @@ Entities:
       type: Dynamic
       shape: Box
       fixedRotation: false
-      colliderSize: [1, 0.22, 1]
+      colliderSize: [1,0.22,1]
       density: 18
       restitution: 0
       friction: 0.9
@@ -33,9 +33,9 @@ Entities:
     Tag:
       tag: Tail
     Transform:
-      translation: [0.5, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0.5,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
@@ -44,7 +44,7 @@ Entities:
       type: Dynamic
       shape: Sphere
       fixedRotation: false
-      colliderSize: [0.05, 0.05, 0.05]
+      colliderSize: [0.05,0.05,0.05]
       density: 18
       restitution: 0
       friction: 0.9
@@ -53,3 +53,4 @@ Entities:
       part: true
     LuaScript:
       scriptPath: gid:c94b12056f3ea2cf:scripts/game/part.owlvs
+FormatVersion: 6

@@ -2085,9 +2085,9 @@ Entities:
     playOnStart: true
     fadeSeconds: 3
     layers:
-      - {name: pads, asset: sounds/hub/music_pads.wav, volume: 0.45}
-      - {name: pulse, asset: sounds/hub/music_pulse.wav, volume: 0.4}
-      - {name: drums, asset: sounds/hub/music_drums.wav, volume: 0.45}
+      - {name: pads, asset: gid:db028b1b17af9d7c:sounds/hub/music_pads.wav, volume: 0.45}
+      - {name: pulse, asset: gid:3c659faaa4a927c4:sounds/hub/music_pulse.wav, volume: 0.4}
+      - {name: drums, asset: gid:67f805d9f7aa4cd4:sounds/hub/music_drums.wav, volume: 0.45}
     states:
       - name: calm
         layers: [pads]
@@ -2097,7 +2097,7 @@ Entities:
         stinger: ""
       - name: danger
         layers: [pulse, drums]
-        stinger: sounds/hub/stinger_danger.wav
+        stinger: gid:4eac3706007b633f:sounds/hub/stinger_danger.wav
   Visibility: {gameVisible: true}
 - Entity: 2100000000000000009
   Tag: {tag: HubSky}

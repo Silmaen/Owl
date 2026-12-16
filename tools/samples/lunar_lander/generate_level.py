@@ -13,7 +13,7 @@ into ``samples/lunar_lander/``.
   or a broken leg); the flight maths is the Lua module ``scripts/game/lander.lua``, written by hand.
 
 Run from the repository root: ``./docker_run.sh poetry run python -m tools.samples.lunar_lander.generate_level``;
-then ``OwlNest --upgrade-assets samples/lunar_lander`` gives the new files their ``.owlmeta``.
+then ``OwlNest --upgrade samples/lunar_lander --no-backup`` gives the new files their ``.owlmeta``.
 """
 
 from __future__ import annotations

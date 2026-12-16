@@ -5,20 +5,20 @@ Entities:
     Tag:
       tag: Boss
     Transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [0,0,0]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy: {}
     HudMarker:
       enabled: true
       icon: nam:textures/hud/boss_target.png
-      color: [1, 0.45, 0.35, 0.9]
-      size: [120, 120]
-      offset: [0, 0, 0]
+      color: [1,0.45,0.35,0.9]
+      size: [120,120]
+      offset: [0,0,0]
       label: 'WARDEN'
-      labelColor: [1, 0.85, 0.85, 1]
+      labelColor: [1,0.85,0.85,1]
       fontSize: 16
       showDistance: false
       maxDistance: 0
@@ -28,15 +28,15 @@ Entities:
       Name: mesh_world
     MeshRenderer:
       mesh: gid:aad8ed6c4a30be1d:models/boss.glb
-      color: [1, 1, 1, 1]
+      color: [1,1,1,1]
       transparent: false
   - Entity: 7712002000000000002
     Tag:
       tag: BossEngine
     Transform:
-      translation: [-4.2, 0.1, 8]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [-4.2,0.1,8]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
@@ -47,7 +47,7 @@ Entities:
       minDistance: 0.15
       maxPoints: 48
       width: 1.2
-      color: [1, 0.45, 0.2, 0.8]
+      color: [1,0.45,0.2,0.8]
       emissive: 5000
       blend: Additive
     ParticleEmitter:
@@ -60,17 +60,17 @@ Entities:
       lifetimeMin: 0.08
       lifetimeMax: 0.16
       shape: Point
-      shapeSize: [0, 0, 0]
+      shapeSize: [0,0,0]
       speedMin: 0
       speedMax: 2.2
-      velocity: [0, 0, 33.3333]
-      gravity: [0, 0, 0]
+      velocity: [0,0,33.3333]
+      gravity: [0,0,0]
       drag: 0
       sizeMin: 1.54
       sizeMax: 2.2
-      sizeOverLife: {interpolation: Linear, keys: [[0, 1], [1, 0.25]]}
-      color: [1, 1, 1, 1]
-      colorOverLife: [[0, 1, 0.97, 0.85, 1], [0.35, 1, 0.45, 0.2, 0.9], [1, 0.5, 0.225, 0.1, 0]]
+      sizeOverLife: {interpolation: Linear,keys: [[0,1],[1,0.25]]}
+      color: [1,1,1,1]
+      colorOverLife: [[0,1,0.97,0.85,1],[0.35,1,0.45,0.2,0.9],[1,0.5,0.225,0.1,0]]
       emissive: 6000
       blend: Additive
       space: Local
@@ -78,9 +78,9 @@ Entities:
     Tag:
       tag: BossEngine
     Transform:
-      translation: [4.2, 0.1, 8]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
+      translation: [4.2,0.1,8]
+      rotation: [0,0,0]
+      scale: [1,1,1]
     Visibility:
       gameVisible: true
     Hierarchy:
@@ -91,7 +91,7 @@ Entities:
       minDistance: 0.15
       maxPoints: 48
       width: 1.2
-      color: [1, 0.45, 0.2, 0.8]
+      color: [1,0.45,0.2,0.8]
       emissive: 5000
       blend: Additive
     ParticleEmitter:
@@ -104,17 +104,18 @@ Entities:
       lifetimeMin: 0.08
       lifetimeMax: 0.16
       shape: Point
-      shapeSize: [0, 0, 0]
+      shapeSize: [0,0,0]
       speedMin: 0
       speedMax: 2.2
-      velocity: [0, 0, 33.3333]
-      gravity: [0, 0, 0]
+      velocity: [0,0,33.3333]
+      gravity: [0,0,0]
       drag: 0
       sizeMin: 1.54
       sizeMax: 2.2
-      sizeOverLife: {interpolation: Linear, keys: [[0, 1], [1, 0.25]]}
-      color: [1, 1, 1, 1]
-      colorOverLife: [[0, 1, 0.97, 0.85, 1], [0.35, 1, 0.45, 0.2, 0.9], [1, 0.5, 0.225, 0.1, 0]]
+      sizeOverLife: {interpolation: Linear,keys: [[0,1],[1,0.25]]}
+      color: [1,1,1,1]
+      colorOverLife: [[0,1,0.97,0.85,1],[0.35,1,0.45,0.2,0.9],[1,0.5,0.225,0.1,0]]
       emissive: 6000
       blend: Additive
       space: Local
+FormatVersion: 6

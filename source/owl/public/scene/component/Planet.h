@@ -26,6 +26,7 @@ namespace owl::scene::component {
  * @brief
  *  How the physics collides with a planet: static terrain patches built from the height function around the dynamic
  *  bodies near the ground.
+ * @ingroup experimental
  */
 struct OWL_API PlanetCollision {
 	/// The terrain collides with the dynamic bodies and stops the physics rays.
@@ -64,6 +65,7 @@ struct OWL_API PlanetCollision {
  * @brief
  *  Where a planet stands in the world: its centre in double precision and the axes of its entity's rotation (its
  *  scale is ignored). The terrain is defined in this frame.
+ * @ingroup experimental
  */
 struct OWL_API PlanetFrame {
 	/// Centre of the planet in the world, in metres.
@@ -119,6 +121,7 @@ struct OWL_API PlanetFrame {
 /**
  * @brief
  *  The ground of a planet under a point.
+ * @ingroup experimental
  */
 struct OWL_API PlanetGround {
 	/// The ground point (the sea surface over the sea).
@@ -132,6 +135,7 @@ struct OWL_API PlanetGround {
 /**
  * @brief
  *  Runtime state of a planet: its surface and its terrain, never copied (a copied planet builds its own).
+ * @ingroup experimental
  */
 struct OWL_API PlanetRuntime {
 	/// The terrain, created when the planet is first drawn.
@@ -182,6 +186,7 @@ struct OWL_API PlanetRuntime {
  *
  * The centre is the world position of the entity (its `WorldPosition` when it has one). The terrain chunks are built
  * in the background around the camera; the planet is picked in the viewport like a mesh.
+ * @ingroup experimental
  */
 struct OWL_API Planet {
 	/// Size, relief, colours, atmosphere and scaled space.
@@ -260,6 +265,7 @@ struct OWL_API Planet {
  * @param[in] iScene The scene of the entity.
  * @param[in] iPlanet The planet entity.
  * @return The frame, the world frame at the origin for an invalid entity.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame;
 
@@ -270,6 +276,7 @@ struct OWL_API Planet {
  * @param[in] iPosition The world position, in metres.
  * @return The ground point, its normal (in the world) and its height above the sea; none when the entity has no
  *  `Planet`.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition)
 		-> std::optional<PlanetGround>;
@@ -282,6 +289,7 @@ struct OWL_API Planet {
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
  * @return The map, empty when the graph cannot be read, has no `output.height` node or fails.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
 												 uint32_t iResolution, uint64_t iSeed) -> renderer::PlanetHeightMap;

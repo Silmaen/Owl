@@ -57,6 +57,7 @@ natively, never install a tool on the host; if a tool is missing from the image,
 | `Fuzz`                                             | libFuzzer targets for a fixed time each (`linux-fuzz`).                                        |
 | `IncludeCheck`                                     | Every header and source compiled alone on strict libc++, no PCH (`linux-include-check`).       |
 | `DependencyReport`                                 | Informative list of dependencies with a newer version.                                         |
+| `AbiReport`                                        | Informative ABI changes of `libOwlEngine` against the last dump of `main`.                     |
 | `BuildAndTest`                                     | One CI build job: configure, build, test, cover, document and package as the preset says.      |
 | `NightlyGate`                                      | Writes the nightly child pipeline only when `main` moved since the last nightly.               |
 | `Reuse`                                            | Exit 0 when the same job already succeeded on the same tree (`--same_commit`: commit).         |

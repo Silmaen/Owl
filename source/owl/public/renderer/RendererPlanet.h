@@ -26,12 +26,14 @@ class Renderer;
  *  The surface block of the planet terrain as a program of the `mesh3d` shader, its key the hash of the code.
  * @param[in] iCode The expanded text of `shaders/planet/planet_terrain.slangh`.
  * @return The program, empty without code.
+ * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto makePlanetTerrainProgram(std::string iCode) -> MaterialProgram;
 
 /**
  * @brief
  *  The sun lighting the planets of a frame.
+ * @ingroup experimental
  */
 struct OWL_API PlanetSun {
 	/// Unit direction from the planets toward the sun.
@@ -43,6 +45,7 @@ struct OWL_API PlanetSun {
 /**
  * @brief
  *  What a planet draw needs besides its terrain.
+ * @ingroup experimental
  */
 struct OWL_API PlanetDrawParams {
 	/// The planet settings.
@@ -67,6 +70,7 @@ struct OWL_API PlanetDrawParams {
  * @brief
  *  Draws planets: the terrain chunks through `Renderer3D` (lit by the scene lights and shadows like any mesh), then
  *  the atmosphere shells, blended, single scattering of the sun (Rayleigh and Mie) seen from inside or outside.
+ * @ingroup experimental
  */
 class OWL_API RendererPlanet {
 public:
