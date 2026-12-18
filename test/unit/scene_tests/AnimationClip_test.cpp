@@ -154,3 +154,9 @@ TEST_F(AnimationClipFixture, ColumnsAndRowsClampedToOne) {
 	EXPECT_GE(restored.columns, 1u);
 	EXPECT_GE(restored.rows, 1u);
 }
+
+TEST_F(AnimationClipFixture, DeserializeRefusesAValueOfTheWrongType) {
+	AnimationClip clip;
+	EXPECT_FALSE(clip.deserializeFromString("AnimationClip: x\ncolumns: many\n"));
+	EXPECT_FALSE(clip.deserializeFromString("AnimationClip: x\nspeedCurve:\n  keys:\n    - [a, b]\n"));
+}

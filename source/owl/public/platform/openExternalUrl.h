@@ -9,6 +9,7 @@
 
 #include <core/Core.h>
 
+#include <filesystem>
 #include <string_view>
 
 namespace owl::platform {
@@ -23,5 +24,16 @@ namespace owl::platform {
  * @param[in] iUrl The URL to open. Empty input is a no-op.
  */
 void OWL_API openExternalUrl(std::string_view iUrl);
+
+/**
+ * @brief
+ *  Show a folder in the user's file manager.
+ *
+ * Only an existing directory is opened (`xdg-open` on Linux, the Explorer on Windows); anything else is logged and
+ * ignored.
+ * @param[in] iFolder The folder.
+ * @return True when the file manager was asked to open it.
+ */
+OWL_API auto openFolder(const std::filesystem::path& iFolder) -> bool;
 
 }// namespace owl::platform

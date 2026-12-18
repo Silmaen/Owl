@@ -98,21 +98,26 @@ auto AnimationClip::deserializeFromString(const std::string_view iYaml) -> bool 
 		return false;
 	}
 	AnimationClip parsed;
-	if (root["texture"])
-		parsed.textureReference = root["texture"].as<std::string>();
-	if (root["columns"])
-		parsed.columns = std::max(1u, root["columns"].as<uint32_t>());
-	if (root["rows"])
-		parsed.rows = std::max(1u, root["rows"].as<uint32_t>());
-	if (root["firstFrame"])
-		parsed.firstFrame = root["firstFrame"].as<uint32_t>();
-	if (root["lastFrame"])
-		parsed.lastFrame = root["lastFrame"].as<uint32_t>();
-	if (root["frameDuration"])
-		parsed.frameDuration = root["frameDuration"].as<float>();
-	if (root["loop"])
-		parsed.loop = root["loop"].as<bool>();
-	readSpeedCurve(root["speedCurve"], parsed.speedCurve);
+	try {
+		if (root["texture"])
+			parsed.textureReference = root["texture"].as<std::string>();
+		if (root["columns"])
+			parsed.columns = std::max(1u, root["columns"].as<uint32_t>());
+		if (root["rows"])
+			parsed.rows = std::max(1u, root["rows"].as<uint32_t>());
+		if (root["firstFrame"])
+			parsed.firstFrame = root["firstFrame"].as<uint32_t>();
+		if (root["lastFrame"])
+			parsed.lastFrame = root["lastFrame"].as<uint32_t>();
+		if (root["frameDuration"])
+			parsed.frameDuration = root["frameDuration"].as<float>();
+		if (root["loop"])
+			parsed.loop = root["loop"].as<bool>();
+		readSpeedCurve(root["speedCurve"], parsed.speedCurve);
+	} catch (const core::YamlError& e) {
+		OWL_CORE_ERROR("AnimationClip: Invalid value: {}.", e.what())
+		return false;
+	}
 	*this = std::move(parsed);
 	return true;
 }

@@ -34,8 +34,8 @@ if (${PROJECT_PREFIX}_MODULE_GUI)
     install(FILES ${_owl_imgui_headers}
             DESTINATION include/owl_third_party
             COMPONENT Engine)
-    # The shared imgui (one context for the engine and its consumer): its runtime ships with the others below, its
-    # import library on Windows goes to lib/.
+    # The shared imgui (one context for the engine and its consumer), installed from its package: a `conan create`
+    # build does not copy the runtime next to its binaries. Its import library on Windows goes to lib/.
     if (${PROJECT_PREFIX}_PLATFORM_WINDOWS)
         file(GLOB _owl_imgui_implib "${_owl_imgui_root}/lib/*imgui*.dll.a" "${_owl_imgui_root}/lib/*imgui*.lib")
         file(GLOB _owl_imgui_dll "${_owl_imgui_root}/bin/*imgui*.dll")
@@ -43,6 +43,7 @@ if (${PROJECT_PREFIX}_MODULE_GUI)
             message(FATAL_ERROR "SDK: no imgui import library or DLL in ${_owl_imgui_root}.")
         endif ()
         install(FILES ${_owl_imgui_implib} DESTINATION lib COMPONENT Engine)
+        install(FILES ${_owl_imgui_dll} DESTINATION bin COMPONENT Engine)
         cmake_path(GET _owl_imgui_implib FILENAME _owl_sdk_imgui_implib)
         cmake_path(GET _owl_imgui_dll FILENAME _owl_sdk_imgui_library)
     else ()
@@ -50,6 +51,7 @@ if (${PROJECT_PREFIX}_MODULE_GUI)
         if (NOT _owl_imgui_library)
             message(FATAL_ERROR "SDK: no libimgui.so in ${_owl_imgui_root}/lib.")
         endif ()
+        install(FILES ${_owl_imgui_library} DESTINATION lib COMPONENT Engine)
         cmake_path(GET _owl_imgui_library FILENAME _owl_sdk_imgui_library)
     endif ()
 endif ()

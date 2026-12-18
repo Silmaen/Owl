@@ -12,6 +12,11 @@
 
 #include <core/Log.h>
 
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <system_error>
+
 #ifdef OWL_PLATFORM_WINDOWS
 // clang-format off
 #include <windows.h>
@@ -29,16 +34,7 @@ namespace {
 	return iUrl.starts_with("http://") || iUrl.starts_with("https://") || iUrl.starts_with("mailto:");
 }
 
-}// namespace
-
-void openExternalUrl(const std::string_view iUrl) {
-	if (iUrl.empty())
-		return;
-	if (!isAllowedScheme(iUrl)) {
-		OWL_CORE_WARN("Platform: URL '{}' rejected, its scheme is not supported.", iUrl)
-		return;
-	}
-
+void openWithSystem(const std::string_view iUrl) {
 #ifdef OWL_PLATFORM_WINDOWS
 	const std::string urlCopy{iUrl};
 	const int wcLen = MultiByteToWideChar(CP_UTF8, 0, urlCopy.c_str(), -1, nullptr, 0);
@@ -72,6 +68,28 @@ void openExternalUrl(const std::string_view iUrl) {
 	int status = 0;
 	waitpid(pid, &status, WNOHANG);
 #endif
+}
+
+}// namespace
+
+void openExternalUrl(const std::string_view iUrl) {
+	if (iUrl.empty())
+		return;
+	if (!isAllowedScheme(iUrl)) {
+		OWL_CORE_WARN("Platform: URL '{}' rejected, its scheme is not supported.", iUrl)
+		return;
+	}
+	openWithSystem(iUrl);
+}
+
+auto openFolder(const std::filesystem::path& iFolder) -> bool {
+	std::error_code error;
+	if (!std::filesystem::is_directory(iFolder, error)) {
+		OWL_CORE_WARN("Platform: '{}' is not a folder, not opened.", iFolder.string())
+		return false;
+	}
+	openWithSystem(std::filesystem::absolute(iFolder, error).string());
+	return true;
 }
 
 }// namespace owl::platform

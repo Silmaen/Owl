@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <stdexcept>
 #include <utility>
 
 namespace owl::scene {
@@ -256,10 +257,14 @@ void emitDurations(core::YamlEmitter& ioOut, const std::vector<ReplayFrame>& iFr
 	ioOut << core::yaml::EndSeq;
 }
 
+constexpr std::size_t g_maxReplayFrames = std::size_t{1} << 21;
+
 void readDurations(const core::YamlNode& iNode, std::vector<ReplayFrame>& oFrames) {
 	for (const auto run: iNode) {
 		const auto duration = std::chrono::duration_cast<core::Timestep::duration>(Nanoseconds{run[0].as<int64_t>()});
 		const auto count = run[1].as<std::size_t>();
+		if (count > g_maxReplayFrames - oFrames.size())
+			throw std::length_error(std::format("a replay holds at most {} frames", g_maxReplayFrames));
 		for (std::size_t index = 0; index < count; ++index)
 			oFrames.push_back({.duration = duration, .input = {}, .cursorCaptured = false, .pointer = std::nullopt});
 	}

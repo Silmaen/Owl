@@ -236,3 +236,14 @@ TEST(YamlBinary, MalformedBytesThrow) {
 	const YamlDocument empty{std::string_view{}};
 	EXPECT_FALSE(YamlDocument{empty.toBinary()}.getRoot().isMap());
 }
+
+TEST(YamlNode, TextWithANulCharacterIsRefused) {
+	using namespace std::string_view_literals;
+	EXPECT_THROW(YamlDocument{"a: 1\0b: 2\n"sv}, YamlError);
+}
+
+TEST(YamlNode, TabAfterATagOrAnAnchorLineIsRefused) {
+	EXPECT_THROW(YamlDocument{"&\n\t:"}, YamlError);
+	EXPECT_THROW(YamlDocument{"!\n\t: \n\t[z"}, YamlError);
+	EXPECT_EQ(YamlDocument{"a: &x 1\nb: 2\n"}.getRoot()["b"].as<int>(), 2);
+}

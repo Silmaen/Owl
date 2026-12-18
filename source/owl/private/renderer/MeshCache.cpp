@@ -112,6 +112,8 @@ auto loadAsset(const std::filesystem::path& iAssetPath) -> std::optional<std::pa
 			return std::nullopt;
 		return std::pair{iFile, std::move(loaded)};
 	};
+	// A path the system cannot query (too long, invalid) counts as missing instead of throwing.
+	std::error_code error;
 	if (app::Application::instanced()) {
 		const auto& app = app::Application::get();
 		if (const std::string rel = iAssetPath.generic_string(); app.hasPackedAssets() && app.packContains(rel)) {
@@ -127,12 +129,12 @@ auto loadAsset(const std::filesystem::path& iAssetPath) -> std::optional<std::pa
 		}
 		if (iAssetPath.is_relative()) {
 			for (const auto& [title, assetsPath]: app.getAssetDirectories()) {
-				if (const auto full = assetsPath / iAssetPath; exists(full))
+				if (const auto full = assetsPath / iAssetPath; exists(full, error))
 					return tryFile(full);
 			}
 		}
 	}
-	if (exists(iAssetPath))
+	if (exists(iAssetPath, error))
 		return tryFile(iAssetPath);
 	OWL_CORE_WARN("MeshCache: Mesh '{}' not found.", iAssetPath.generic_string())
 	return std::nullopt;

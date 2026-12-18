@@ -471,8 +471,9 @@ by `g_maxTocSize` / `g_maxEntrySize` before allocating, rejects absolute or `..`
 `PackOpenError` instead of throwing. Every entry carries the XXH3-64 checksum of its stored bytes (pack format 2):
 `PackReader::readEntry` refuses an entry whose bytes no longer match, before decompressing them, and a pack of another
 format version is refused at open. `extractPack`, a private helper of the engine and its tests, confines every entry to
-the destination directory (symbolic links resolved) and reports failed writes as `PackExtractError`. The `OWL_FUZZING` option builds a libFuzzer target,
-`owl_pack_reader_fuzzer`, over the reader.
+the destination directory (symbolic links resolved) and reports failed writes as `PackExtractError`. The `OWL_FUZZING` option builds the libFuzzer targets of `test/fuzz/`: `owl_pack_reader_fuzzer` over the reader, and one
+per file format the engine parses (scenes, prefabs, assets, configuration files, the YAML parser), listed in
+[Continuous integration](continuous_integration.md#ci-fuzzing).
 
 ## Dependency Management
 

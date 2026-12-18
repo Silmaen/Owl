@@ -31,6 +31,7 @@
 #include <optional>
 #include <queue>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -146,7 +147,7 @@ auto LevelTransition::readLevel(const std::string& iLevelName, const std::vector
 	for (const auto& root: iRoots) {
 		for (const auto& name: names) {
 			const auto path = root / name;
-			if (!exists(path))
+			if (std::error_code error; !exists(path, error))
 				continue;
 			if (LevelSource source{.bytes = {}, .sourceName = path.string()}; readFile(path, source.bytes))
 				return source;

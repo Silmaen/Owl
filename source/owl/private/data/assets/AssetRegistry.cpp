@@ -395,25 +395,32 @@ auto AssetRegistry::loadIndex(const std::string_view iText) -> size_t {
 		return 0;
 	}
 	const auto root = rootDocument->getRoot();
-	if (!root["Assets"] || !root["Assets"].isMap()) {
+	if (!root.isMap() || !root["Assets"] || !root["Assets"].isMap()) {
 		OWL_CORE_WARN("Assets: The pack index has no 'Assets' map.")
 		return 0;
 	}
 	const WriteLock lock(m_mutex);
 	size_t count = 0;
-	for (const auto item: root["Assets"]) {
-		const auto guid = parseGuid(std::string{item.getKey()});
-		if (!guid) {
-			OWL_CORE_WARN("Assets: Pack index entry '{}' is no GUID, skipped.", std::string{item.getKey()})
-			continue;
+	try {
+		for (const auto item: root["Assets"]) {
+			const auto guid = parseGuid(std::string{item.getKey()});
+			if (!guid) {
+				OWL_CORE_WARN("Assets: Pack index entry '{}' is no GUID, skipped.", std::string{item.getKey()})
+				continue;
+			}
+			const bool detailed = item.isMap();
+			const auto path = detailed ? item["Path"].as<std::string>("") : item.as<std::string>();
+			AssetMeta meta{.guid = *guid,
+						   .importer = importerOf(path).value_or(Importer::Copy),
+						   .texture = {},
+						   .mesh = {}};
+			if (detailed)
+				get(item, "Nearest", meta.texture.nearest);
+			m_entries.insert_or_assign(*guid, Entry{.meta = meta, .root = {}, .path = path});
+			++count;
 		}
-		const bool detailed = item.isMap();
-		const auto path = detailed ? item["Path"].as<std::string>("") : item.as<std::string>();
-		AssetMeta meta{.guid = *guid, .importer = importerOf(path).value_or(Importer::Copy), .texture = {}, .mesh = {}};
-		if (detailed)
-			get(item, "Nearest", meta.texture.nearest);
-		m_entries.insert_or_assign(*guid, Entry{.meta = meta, .root = {}, .path = path});
-		++count;
+	} catch (const core::YamlError& exception) {
+		OWL_CORE_WARN("Assets: The pack index is malformed: {}.", exception.what())
 	}
 	rebuildPathIndex();
 	return count;

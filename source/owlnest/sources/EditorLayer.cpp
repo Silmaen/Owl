@@ -334,6 +334,7 @@ void EditorLayer::onAttach() {
 		m_settingsImportPrompt.open();
 	utils::applyTheme(gui::Theme::fromPreset(gui::Theme::presetFromName(m_settings.themePreset)));
 	core::Log::setVerbosityLevel(panel::getLogLevelSetting(m_settings.logLevel));
+	offerCrashReports();
 
 	m_dockLayout.setPreset(DockLayout::presetFromName(m_settings.layoutPreset));
 	gui::component::setNavigationGraphSwitch(
@@ -677,6 +678,7 @@ void EditorLayer::onImGuiRender(const core::Timestep& iTimeStep) {
 	renderMeshLayerModal();
 	handleUpgradeChoice(m_upgradePrompt.onImGuiRender());
 	handleRecoveryChoice(m_recoveryPrompt.onImGuiRender());
+	handleCrashReportChoice(m_crashReportPrompt.onImGuiRender());
 	if (m_settingsImportPrompt.onImGuiRender() == panel::SettingsImportPrompt::Choice::Import)
 		importSettings();
 	if (const auto request = m_newProjectDialog.onImGuiRender(); request)

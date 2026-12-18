@@ -102,14 +102,16 @@ class OwlEngineConan(ConanFile):
         "CHANGELOG.md",
         "LICENSE",
         "cmake/*",
+        "doc/help.yml",
         "doc/pages/*",
         "doc/images/*",
         "engine_assets/*",
         "!engine_assets/help/*",
         "source/CMakeLists.txt",
         "source/owl/*",
+        "source/shader_compiler/*",
         "source/tools/*",
-        "tools/doc/mermaid_svg.py",
+        "tools/doc/*.py",
     )
 
     def set_version(self):

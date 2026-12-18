@@ -158,22 +158,28 @@ auto NodeCanvasSerializer::deserializeFromString(NodeCanvas& ioCanvas, std::stri
 	}
 
 	ioCanvas.clear();
-	if (const auto nodes = root["Nodes"]; nodes && nodes.isSequence()) {
-		for (const auto raw: nodes) {
-			if (auto node = parseNode(raw))
-				ioCanvas.addNode(std::move(*node));
+	try {
+		if (const auto nodes = root["Nodes"]; nodes && nodes.isSequence()) {
+			for (const auto raw: nodes) {
+				if (auto node = parseNode(raw))
+					ioCanvas.addNode(std::move(*node));
+			}
 		}
-	}
-	if (const auto links = root["Links"]; links && links.isSequence()) {
-		for (const auto raw: links) {
-			if (!raw["from"] || !raw["to"])
-				continue;
-			const core::UUID fromPin{raw["from"].as<uint64_t>()};
-			const core::UUID toPin{raw["to"].as<uint64_t>()};
-			const auto link = ioCanvas.addLink(fromPin, toPin, parseWaypoints(raw));
-			if (const auto color = raw["color"]; color)
-				std::ignore = ioCanvas.setLinkColor(link, color.as<std::string>(""));
+		if (const auto links = root["Links"]; links && links.isSequence()) {
+			for (const auto raw: links) {
+				if (!raw["from"] || !raw["to"])
+					continue;
+				const core::UUID fromPin{raw["from"].as<uint64_t>()};
+				const core::UUID toPin{raw["to"].as<uint64_t>()};
+				const auto link = ioCanvas.addLink(fromPin, toPin, parseWaypoints(raw));
+				if (const auto color = raw["color"]; color)
+					std::ignore = ioCanvas.setLinkColor(link, color.as<std::string>(""));
+			}
 		}
+	} catch (const core::YamlError& ex) {
+		OWL_CORE_ERROR("NodeCanvasSerializer: Invalid value: {}.", ex.what())
+		ioCanvas.clear();
+		return false;
 	}
 	return true;
 }

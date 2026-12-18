@@ -506,8 +506,13 @@ auto TilemapAsset::deserializeFromString(const std::string_view iText) -> bool {
 		OWL_CORE_ERROR("TilemapAsset: Invalid header value: {}.", e.what())
 		return false;
 	}
-	if (*version >= 2 && !readPayload(root, parts, *version, parsed))
+	try {
+		if (*version >= 2 && !readPayload(root, parts, *version, parsed))
+			return false;
+	} catch (const core::YamlError& e) {
+		OWL_CORE_ERROR("TilemapAsset: Invalid payload value: {}.", e.what())
 		return false;
+	}
 	*this = std::move(parsed);
 	return true;
 }

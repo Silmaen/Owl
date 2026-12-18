@@ -219,13 +219,22 @@ The secrets are masked project CI/CD variables, never in the repository:
 | `OWL_CONAN_CACHE_URL`, `CONAN_LOGIN_USERNAME_OWL_CACHE`, `CONAN_PASSWORD_OWL_CACHE` | The Conan binary cache |
 | `OWL_GITLAB_API_TOKEN`                                        | Coverage reference and nightly gate (`read_api`) |
 
-## Fuzzing
+## Fuzzing {#ci-fuzzing}
 
 `linux-fuzz` builds every `test/fuzz/*_fuzzer.cpp` (libFuzzer, `OWL_FUZZING=ON`) with AddressSanitizer. The `Fuzz` action
-runs each `owl_*_fuzzer` for five minutes (`-- --time=<seconds>`, `-- --fuzzer=<name>` for one) on
-`output/fuzz/<fuzzer>/corpus`, seeded from `test/fuzz/corpus/<name>/` when that folder exists. A crash, a leak or a
+runs each `owl_*_fuzzer` for five minutes, a minute in the nightly job (`-- --time=<seconds>`, `-- --fuzzer=<name>`
+for one) on `output/fuzz/<fuzzer>/corpus`, seeded from `test/fuzz/corpus/<name>/` when that folder exists. A crash, a leak or a
 timeout fails the job; its input lands in `output/fuzz/<fuzzer>/artifacts/`, kept as the job's artifacts, and
 replays with `bin/<fuzzer> <input>`.
+
+One target per file format the engine parses itself, each feeding arbitrary bytes to the loader and, on success,
+writing the result back: `pack_reader`, `net_session`, `yaml` and `yaml_binary` (the parser under every document),
+`scene`, `prefab`, `entity`, `save`, `tilemap`, `tileset`, `animation_clip`, `hud_theme`, `sound_cue`, `voxel_block`, `voxel_structure`,
+`font_settings`, `dialogue`, `sequence`, `data_table`, `localisation`, `asset_meta`, `asset_registry`, `action_map`,
+`match_rules`, `replay`, `pcg_graph`, `behaviour_tree`, `visual_script`, `extension_manifest`, `material`,
+`render_stack`, `isometric_objects`, `color_lut`, `node_canvas`, `pixel_art` and `settings`. A new loader of an
+untrusted file gets its target in the same change; an input that once crashed stays in `test/fuzz/corpus/<name>/` as
+a regression seed.
 
 ```bash
 ./docker_run.sh poetry run python ci_action.py Build linux-fuzz

@@ -393,6 +393,9 @@ YamlDocument::YamlDocument(const std::string_view iYaml, const std::string_view 
 		loadBinary(iYaml, iSourceName);
 		return;
 	}
+	// YAML forbids a NUL character in a text stream.
+	if (iYaml.find('\0') != std::string_view::npos)
+		throw YamlError(std::format("YAML: '{}' holds a NUL character.", iSourceName));
 	const ryml::csubstr text{iYaml.data(), iYaml.size()};
 	ryml::EventHandlerTree handler{throwingCallbacks()};
 	ryml::Parser parser{&handler};

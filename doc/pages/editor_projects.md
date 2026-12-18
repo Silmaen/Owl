@@ -89,6 +89,19 @@ When a project opens with copies newer than their files (after a crash, or a qui
 them: **Recover** reopens each document with its changes, marked modified; **Discard** deletes the copies. Saving a
 document drops its copy.
 
+### Crash reports {#editor-projects-crash-reports}
+
+A crash of Owl Nest, or of a game run from it or exported, leaves a report folder in `crash_reports/` beside the
+settings: `report.txt` (the application, the engine version, the system, the renderer and the GPU, what crashed, the
+call stack as module and offset) and a copy of the log. Nothing leaves the computer by itself.
+
+At its next start, Owl Nest shows **Owl Nest Crashed** with the reports not seen yet, newest first. **Open Folder**
+shows the selected report in the file manager; **Report on GitHub** opens a new issue of Owl in the browser, its title
+and body filled from the report: zip the folder and attach it before sending. **Close** marks the reports as seen; the
+folders stay, the 20 newest are kept. An exported game writes its reports the same way and names the last one in its
+log at the next start. The offsets resolve with the unstripped library of the build:
+`llvm-addr2line -f -C -e libOwlEngine.so <offset>`.
+
 ## Upgrading a project {#editor-projects-upgrade}
 
 Every document of a project carries the version of its format (`FormatVersion`), and `owl_project.yml` records the

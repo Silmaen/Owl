@@ -1,0 +1,217 @@
+Localisation: ''
+FormatVersion: 1
+fallback: en
+languages:
+  - {code: en, name: English, export: true}
+  - {code: fr, name: Français, export: true}
+strings:
+  - key: settings.title
+    table: settings
+    values: {en: Settings, fr: Réglages}
+  - key: settings.back
+    table: settings
+    values: {en: Back, fr: Retour}
+  - key: settings.reset
+    table: settings
+    values: {en: Reset Defaults, fr: Réglages par défaut}
+  - key: settings.language
+    table: settings
+    values: {en: 'Language: English', fr: 'Langue : français'}
+  - key: settings.volume
+    table: settings
+    values: {en: 'Master Volume: %d%%', fr: 'Volume général : %d %%'}
+  - key: settings.volume_music
+    table: settings
+    values: {en: 'Music Volume: %d%%', fr: 'Volume de la musique : %d %%'}
+  - key: settings.volume_sfx
+    table: settings
+    values: {en: 'Effects Volume: %d%%', fr: 'Volume des effets : %d %%'}
+  - key: settings.volume_ambient
+    table: settings
+    values: {en: 'Ambient Volume: %d%%', fr: "Volume de l'ambiance : %d %%"}
+  - key: settings.volume_voice
+    table: settings
+    values: {en: 'Voice Volume: %d%%', fr: 'Volume des voix : %d %%'}
+  - key: settings.speed
+    table: settings
+    values: {en: 'Player Speed: %.1f', fr: 'Vitesse du joueur : %.1f'}
+  - key: settings.ui_scale
+    table: settings
+    values: {en: 'Interface Size: %d%%', fr: "Taille de l'interface : %d %%"}
+  - key: settings.color_blind
+    table: settings
+    values: {en: 'Colours: %s', fr: 'Couleurs : %s'}
+  - key: settings.color_blind.none
+    table: settings
+    values: {en: Typical, fr: standard}
+  - key: settings.color_blind.protanopia
+    table: settings
+    values: {en: Protanopia, fr: protanopie}
+  - key: settings.color_blind.deuteranopia
+    table: settings
+    values: {en: Deuteranopia, fr: deutéranopie}
+  - key: settings.color_blind.tritanopia
+    table: settings
+    values: {en: Tritanopia, fr: tritanopie}
+  - key: settings.reduced_motion
+    table: settings
+    values: {en: 'Reduced Motion: %s', fr: 'Mouvement réduit : %s'}
+  - key: settings.subtitles
+    table: settings
+    values: {en: 'Subtitles: %s', fr: 'Sous-titres : %s'}
+  - key: settings.controls_action
+    table: settings
+    values: {en: 'Action: %s', fr: 'Action : %s'}
+  - key: settings.controls_input
+    table: settings
+    values: {en: 'Input %d: %s', fr: 'Entrée %d : %s'}
+  - key: settings.controls_new_input
+    table: settings
+    values: {en: 'New input', fr: 'Nouvelle entrée'}
+  - key: settings.controls_press
+    table: settings
+    values: {en: 'Press an input...', fr: 'Appuyez sur une entrée...'}
+  - key: settings.controls_next
+    table: settings
+    values: {en: Next input, fr: Entrée suivante}
+  - key: settings.on
+    table: settings
+    values: {en: 'On', fr: activé}
+  - key: settings.off
+    table: settings
+    values: {en: 'Off', fr: désactivé}
+  - key: settings.subtitle_sample
+    table: settings
+    values: {en: Subtitles appear here, fr: Les sous-titres s'affichent ici}
+  - key: dialogue.wizard.name
+    table: dialogue
+    values: {en: 'Wizard', fr: 'Magicien'}
+  - key: dialogue.wizard.greeting
+    table: dialogue
+    values: {en: 'Greetings, traveller. Few come to talk to an old wizard.', fr: 'Salut à toi, voyageur. Rares sont ceux qui viennent parler à un vieux magicien.'}
+  - key: dialogue.wizard.awake
+    table: dialogue
+    values: {en: 'The six places are done and the portal is awake: go to the shrine!', fr: 'Les six lieux sont achevés et le portail est éveillé : va au sanctuaire !'}
+  - key: dialogue.wizard.ask
+    table: dialogue
+    values: {en: 'What would you know?', fr: 'Que veux-tu savoir ?'}
+  - key: dialogue.wizard.answer_portal
+    table: dialogue
+    values: {en: 'How do I wake the portal?', fr: 'Comment réveiller le portail ?'}
+  - key: dialogue.wizard.answer_spell
+    table: dialogue
+    values: {en: 'Show me a spell.', fr: 'Montre-moi un sort.'}
+  - key: dialogue.wizard.answer_bye
+    table: dialogue
+    values: {en: 'Farewell.', fr: 'Adieu.'}
+  - key: dialogue.wizard.portal
+    table: dialogue
+    values: {en: 'Finish the six places of the village: the four houses of the high street, the tavern and the telescope of the observatory.', fr: 'Termine les six lieux du village : les quatre maisons de la grand-rue, la taverne et le télescope de l’observatoire.'}
+  - key: dialogue.wizard.spell
+    table: dialogue
+    values: {en: 'There! Only a little Lua, but the bell of the church never fails to ring.', fr: 'Voilà ! Rien qu''un peu de Lua, mais la cloche de l''église sonne à tous les coups.'}
+  - key: dialogue.wizard.bye
+    table: dialogue
+    values: {en: 'Come back when you want, I have time.', fr: 'Reviens quand tu veux, j''ai le temps.'}
+  - key: dialogue.wizard.next
+    table: dialogue
+    values: {en: 'Next', fr: 'Suite'}
+  - key: dialogue.barkeeper.name
+    table: dialogue
+    values: {en: 'Barkeeper', fr: 'Tavernier'}
+  - key: dialogue.barkeeper.greeting
+    table: dialogue
+    values: {en: 'Welcome to the Owl''s Rest! What will it be?', fr: 'Bienvenue au Repos de la Chouette ! Qu''est-ce que ce sera ?'}
+  - key: dialogue.barkeeper.ask
+    table: dialogue
+    values: {en: 'Thirsty, or curious?', fr: 'Assoiffé, ou curieux ?'}
+  - key: dialogue.barkeeper.answer_cider
+    table: dialogue
+    values: {en: 'A cider, please.', fr: 'Un cidre, s''il vous plaît.'}
+  - key: dialogue.barkeeper.answer_key
+    table: dialogue
+    values: {en: 'Have you seen a key?', fr: 'Avez-vous vu une clé ?'}
+  - key: dialogue.barkeeper.answer_bye
+    table: dialogue
+    values: {en: 'Goodbye.', fr: 'Au revoir.'}
+  - key: dialogue.barkeeper.cider
+    table: dialogue
+    values: {en: 'Here you are, fresh from the cellar.', fr: 'Et voilà, tout frais de la cave.'}
+  - key: dialogue.barkeeper.key_found
+    table: dialogue
+    values: {en: 'You found it already? Mind the cellar ladder.', fr: 'Tu l''as déjà trouvée ? Attention à l''échelle de la cave.'}
+  - key: dialogue.barkeeper.key_hint
+    table: dialogue
+    values: {en: 'I dropped the cellar key by the hearth... near the bucket, maybe.', fr: 'J''ai fait tomber la clé de la cave près de l''âtre... vers le seau, peut-être.'}
+  - key: dialogue.barkeeper.bye
+    table: dialogue
+    values: {en: 'Come back soon!', fr: 'Reviens vite !'}
+  - key: dialogue.farmer.name
+    table: dialogue
+    values: {en: 'Farmer', fr: 'Fermier'}
+  - key: dialogue.farmer.observatory
+    table: dialogue
+    values: {en: 'The telescope of the observatory looks at a station far, far away.', fr: 'Le télescope de l''observatoire regarde une station très, très lointaine.'}
+  - key: dialogue.farmer.debris
+    table: dialogue
+    values: {en: 'A debris drifts off it, they say. It waits for a pilot to dock.', fr: 'Un débris dérive à côté, dit-on. Il attend qu''un pilote s''y amarre.'}
+  - key: dialogue.traveller.name
+    table: dialogue
+    values: {en: 'Traveller', fr: 'Voyageuse'}
+  - key: dialogue.traveller.greeting
+    table: dialogue
+    values: {en: 'I walked from the iso town. The traffic there never stops!', fr: 'J''arrive de la ville iso. La circulation ne s''y arrête jamais !'}
+  - key: dialogue.traveller.ask
+    table: dialogue
+    values: {en: 'And you, traveller?', fr: 'Et toi, voyageur ?'}
+  - key: dialogue.traveller.answer_where
+    table: dialogue
+    values: {en: 'Where are you going next?', fr: 'Où vas-tu ensuite ?'}
+  - key: dialogue.traveller.answer_cheers
+    table: dialogue
+    values: {en: 'Cheers!', fr: 'Santé !'}
+  - key: dialogue.traveller.cave
+    table: dialogue
+    values: {en: 'To the cave behind the lava. They say the music grows darker in there.', fr: 'À la grotte derrière la lave. On dit que la musique s''y assombrit.'}
+  - key: dialogue.traveller.cheers
+    table: dialogue
+    values: {en: 'Cheers! To the six places of the village.', fr: 'Santé ! Aux six lieux du village.'}
+  - key: dialogue.server.name
+    table: dialogue
+    values: {en: 'Server', fr: 'Serveuse'}
+  - key: dialogue.server.busy
+    table: dialogue
+    values: {en: 'Busy night! Ask the barkeeper for a drink.', fr: 'Quelle soirée ! Demande donc un verre au tavernier.'}
+  - key: loft.player
+    table: hub
+    values: {en: 'Pigeon keeper', fr: 'Colombophile'}
+  - key: loft.hosting
+    table: hub
+    values: {en: 'The loft opens on port %d: another player joins it here, from this machine or from the address set on its loft.', fr: 'Le pigeonnier ouvre sur le port %d : un autre joueur le rejoint ici, depuis cette machine ou depuis l''adresse réglée sur son pigeonnier.'}
+  - key: loft.joining
+    table: hub
+    values: {en: 'Flying to the loft of %s...', fr: 'Envol vers le pigeonnier de %s...'}
+  - key: loft.reached
+    table: hub
+    values: {en: 'The loft of %s answers: the match starts.', fr: 'Le pigeonnier de %s répond : la partie commence.'}
+  - key: loft.unreachable
+    table: hub
+    values: {en: 'No loft answers at %s:%d (%s).', fr: 'Aucun pigeonnier ne répond à %s:%d (%s).'}
+  - key: loft.match
+    table: hub
+    values: {en: '%d players walk the village together.', fr: '%d joueurs parcourent le village ensemble.'}
+  - key: loft.offline
+    table: hub
+    values: {en: 'No network here: the pigeon stays home.', fr: 'Pas de réseau ici : le pigeon reste au nid.'}
+  - key: loft.flap
+    table: hub
+    values: {en: 'Player %d flaps its wings (%d at the loft, %d ms).', fr: 'Le joueur %d fait battre ses ailes (%d au pigeonnier, %d ms).'}
+  - key: loft.joined
+    table: hub
+    values: {en: 'Player %d reaches the loft.', fr: 'Le joueur %d rejoint le pigeonnier.'}
+  - key: loft.left
+    table: hub
+    values: {en: 'Player %d leaves the loft.', fr: 'Le joueur %d quitte le pigeonnier.'}
+  - key: loft.disconnected
+    table: hub
+    values: {en: 'The loft closes (%s).', fr: 'Le pigeonnier ferme (%s).'}

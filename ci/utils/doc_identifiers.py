@@ -44,6 +44,8 @@ EXCEPTIONS: dict[str, str] = {
     "OWL_CHROME": "variable of the Web build image, its headless Chrome",
     "files.json": "list of the game files next to the Web runner page, written with the game",
     "imgui::imgui": "CMake target of the imgui package, defined by Conan or by the installed package",
+    "crash_reports/": "folder of the crash reports, written in the user directory at a crash",
+    "report.txt": "file of a crash report, written at a crash",
 }
 """Cited names that live outside the repository, with the reason why."""
 

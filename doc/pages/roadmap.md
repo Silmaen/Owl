@@ -40,6 +40,8 @@ hold.
 - ![To evaluate][evaluate] Gamepads on Android ([Platforms](design/modding-platforms.md#platforms-android))
 - ![To evaluate][evaluate] The exported Android game played at night on a device of the CI, as soon as one runs Android
   13 and Vulkan 1.3 (the tablet of the CI has Android 12L and Vulkan 1.1) ([Game export](design/game-export.md#game-export-smoke-tests))
+- ![To evaluate][evaluate] Windows SDK compatible with MSVC (clang-cl), next to MinGW, very low priority
+  ([Platforms](design/modding-platforms.md#platforms-msvc))
 
 ## v1.0.0 -- Expected 2026-12-31
 
@@ -72,8 +74,8 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
   archive tests ([Game export](design/game-export.md#game-export-targets))
 - ![Done][done] Debt: pooled OpenAL sources and streamed sounds ([Sound](sound.md))
 - ![Done][done] Debt: compact voxel chunks and vertices, uniform chunks meshed at once ([Voxel](voxel.md))
-- ![In Progress][progress] Debt: memory tracker and `chrome` profiler replaced or fixed, profiling tools in the build image
-  ([Debt](design/technical-debt.md#technical-debt-tools))
+- ![Done][done] Debt: memory tracker and `chrome` profiler replaced or fixed, profiling tools in the build image
+  ([Changelog](changelog.md))
 - ![Done][done] Debt: backend and editor coverage published, gates that fail on a tool error, faster merge
   requests, pinned image, nightly triage, CI seen from GitHub ([Changelog](changelog.md))
 - ![Done][done] Debt: Windows runtime DLLs through `$<TARGET_RUNTIME_DLLS>` alone ([Changelog](changelog.md))
@@ -90,15 +92,13 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
 - ![In Progress][progress] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
   builds against each with the NDK and Emscripten; the Android archive slimmed down
   ([Stable release](design/stable-release.md))
-- ![Planned][planned] Windows SDK compatible with MSVC (clang-cl), next to MinGW
-  ([Platforms](design/modding-platforms.md#platforms-msvc))
 - ![Planned][planned] Owl Nest and the runners signed for Windows with a Certum open-source code-signing certificate
   ([Game export](design/game-export.md#game-export-signing))
-- ![Planned][planned] Crash reporter: a local report to attach to a GitHub issue, nothing sent
+- ![Done][done] Crash reporter: a local report to attach to a GitHub issue, nothing sent
   ([Crash reporter](design/crash-reporter.md))
 - ![Planned][planned] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
 - ![Planned][planned] CI green everywhere: every configuration and the smoke test of every exported target
-- ![Planned][planned] Zero known crash; fuzzers on every file loader
+- ![Done][done] Zero known crash; fuzzers on every file loader
 - ![Planned][planned] Performance budgets verified in CI and held on every target platform
 - ![Planned][planned] Complete user documentation: tutorials, Lua and visual-scripting references
 - ![Planned][planned] Test protocols and release checklists written for the hardening phase, then passed

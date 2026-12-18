@@ -80,16 +80,5 @@ OWL_API void finishActivity();
  */
 OWL_API void startSharedLogExport(const std::filesystem::path& iLive, const std::filesystem::path& iPrevious);
 
-/**
- * @brief
- *  Write the signal and the call stack of a native crash (SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP) at the
- *  end of a log file, then let the system handle the crash as usual.
- *
- * The stack lists `<offset> <library> (<symbol>)`; the libraries of an APK are stripped, so the offset is resolved
- * against the unstripped library of the build tree (`llvm-addr2line`).
- * @param[in] iFile The log file, already created by the logger.
- */
-OWL_API void installCrashLog(const std::filesystem::path& iFile);
-
 }// namespace owl::platform::android
 #endif

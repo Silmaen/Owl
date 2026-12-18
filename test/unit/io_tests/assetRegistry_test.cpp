@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <core/Log.h>
 #include <data/assets/AssetMeta.h>
 #include <data/assets/AssetReference.h>
 #include <data/assets/AssetRegistry.h>
@@ -328,4 +329,13 @@ TEST(AssetMeta, EveryShippedAssetHasItsSidecar) {
 	EXPECT_GT(assets, 100u);
 	EXPECT_TRUE(missing.empty()) << std::format("{} asset(s) without a sidecar, the first: {}", missing.size(),
 												missing.empty() ? std::string{} : missing.front());
+}
+
+TEST(AssetRegistryIndex, MalformedIndexIsRefusedNotThrown) {
+	owl::core::Log::init(owl::core::Log::Level::Off);
+	AssetRegistry registry;
+	EXPECT_EQ(registry.loadIndex("A"), 0u);
+	EXPECT_EQ(registry.loadIndex("Assets: [1, 2]\n"), 0u);
+	EXPECT_EQ(registry.loadIndex("Assets:\n  0123456789abcdef: [1, 2]\n"), 0u);
+	owl::core::Log::invalidate();
 }

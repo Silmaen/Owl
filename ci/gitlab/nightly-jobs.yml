@@ -98,7 +98,7 @@
   script:
     - poetry run python3 ci_action.py Clean "$PRESET"
     - poetry run python3 ci_action.py Build "$PRESET"
-    - poetry run python3 ci_action.py Fuzz "$PRESET"
+    - poetry run python3 ci_action.py Fuzz "$PRESET" -- --time=60
   artifacts:
     when: on_failure
     paths:

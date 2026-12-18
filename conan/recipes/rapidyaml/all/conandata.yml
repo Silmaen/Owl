@@ -8,3 +8,6 @@ patches:
     - patch_file: "patches/0.15.2-002-check-annotation-bounds.patch"
       patch_description: "Check the annotation bounds of the parser without the assertions: three tags or anchors on a node overflow its array."
       patch_type: "bugfix"
+    - patch_file: "patches/0.15.2-003-check-same-line-annotations.patch"
+      patch_description: "Refuse an input whose annotations are not on the line of their node instead of reaching unreachable code (a NUL byte, a tag or an anchor before a tab-led line)."
+      patch_type: "bugfix"

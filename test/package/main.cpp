@@ -8,10 +8,12 @@
 
 #include <owl.h>
 
-#include <print>
+#include <cstdio>
+#include <format>
 
+// std::print is avoided: the MinGW libc++ lacks its terminal functions.
 // The signature must match the one app/Application.h declares.
 auto main(int /*iArgc*/, char* /*iArgv*/[]) -> int {
-	std::println("OwlEngine {} found and linked.", owl::getVersionString());
+	std::fputs(std::format("OwlEngine {} found and linked.\n", owl::getVersionString()).c_str(), stdout);
 	return owl::getVersionString().empty() ? 1 : 0;
 }

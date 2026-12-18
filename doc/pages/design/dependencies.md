@@ -122,9 +122,11 @@ and `cpack` ships them. Slang also loads files that `ldd` cannot see (`libslang-
   configuration crosses the public API as YAML text (`RendererStackEntry::defaultConfig`, `RenderLayer::applyConfig`).
 - Shared only: a static OwlEngine exports `OwlEnginePrivate` and every private dependency; the recipe refuses
   `shared=False`.
-- The local rapidyaml recipe checks the bound of the annotation array of the parser without the assertions: a YAML
-  text is untrusted (packs, saves), three tags or anchors on one node would overflow it; the error goes through the
-  throwing callbacks of `core::YamlNode`, and the other assertions stay off (they slow the parse by about 25 %).
+- The local rapidyaml recipe checks two invariants of the parser without the assertions: the bound of its annotation
+  array (three tags or anchors on one node would overflow it) and the same-line annotations it looks up (a tag or an
+  anchor before a tab-led line reached unreachable code). A YAML text is untrusted (packs, saves); the errors go
+  through the throwing callbacks of `core::YamlNode`, and the other assertions stay off (they slow the parse by about
+  25 %).
 - `libOwlEngine.so` keeps `$ORIGIN` as its only RPATH, so GNU ld finds its own shared dependencies (glfw, OpenAL Soft,
   libsndfile, Slang, Vulkan loader) only through `LD_LIBRARY_PATH`: `test_package` builds in Conan's run environment.
   A Conan consumer does the same (or links with lld, which does not resolve them).

@@ -12,8 +12,10 @@
 #include "SettingsImport.h"
 #include "core/Log.h"
 
+#include <debug/CrashReporter.h>
 #include <platform/FileDialog.h>
 #include <platform/UserDirectory.h>
+#include <platform/openExternalUrl.h>
 
 
 #include <cstddef>
@@ -67,6 +69,28 @@ void EditorLayer::importSettings() {
 	}
 	m_toasts.push(gui::widgets::ToastKind::Success, std::format("{} settings file(s) imported", *staged),
 				  "Restart Owl Nest to apply them.");
+}
+
+void EditorLayer::offerCrashReports() {
+	if (const auto reports = debug::pendingCrashReports(platform::getUserDirectory() / "crash_reports");
+		!reports.empty())
+		m_crashReportPrompt.open(reports);
+}
+
+void EditorLayer::handleCrashReportChoice(const panel::CrashReportPrompt::Choice iChoice) {
+	switch (iChoice) {
+		case panel::CrashReportPrompt::Choice::None:
+			return;
+		case panel::CrashReportPrompt::Choice::OpenFolder:
+			std::ignore = platform::openFolder(m_crashReportPrompt.getSelected().folder);
+			return;
+		case panel::CrashReportPrompt::Choice::ReportIssue:
+			platform::openExternalUrl(debug::crashIssueUrl(m_crashReportPrompt.getSelected(), panel::g_newIssueUrl));
+			return;
+		case panel::CrashReportPrompt::Choice::Close:
+			for (const auto& report: m_crashReportPrompt.getReports()) debug::acknowledgeCrashReport(report);
+			return;
+	}
 }
 
 void EditorLayer::handleRecoveryChoice(const panel::RecoveryPrompt::Choice iChoice) {

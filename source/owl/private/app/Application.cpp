@@ -16,6 +16,7 @@
 #include "core/utils/StringUtils.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "data/assets/pack/PackReader.h"
+#include "debug/CrashReporter.h"
 #include "event/GamepadEvent.h"
 #include "event/MouseEvent.h"
 #include "input/Input.h"
@@ -104,6 +105,15 @@ auto requestedWindowPlatform(const window::Platform iConfigured) -> window::Plat
 	return window::resolvePlatform(iConfigured,
 								   envValue.empty() ? std::nullopt : std::optional<std::string_view>{envValue});
 }
+
+void installCrashReporting(const std::string& iApplication) {
+	const auto reports = platform::getUserDirectory() / "crash_reports";
+	debug::installCrashReporter(reports, platform::getUserDirectory() / "logs" / "Owl.log");
+	debug::setCrashDetail("application", iApplication);
+	if (const auto pending = debug::pendingCrashReports(reports); !pending.empty())
+		OWL_CORE_WARN("Application: {} crash report(s) of an earlier run, the last in '{}' ({}).", pending.size(),
+					  pending.front().folder.string(), pending.front().reason)
+}
 }// namespace
 
 Application::Application(AppParams iAppParams)// NOLINT(readability-function-cognitive-complexity)
@@ -126,6 +136,8 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 		OWL_CORE_INFO("Application: {} on Owl Engine {}.", m_initParams.name, getVersionFullString())
 		OWL_CORE_DEBUG("Application: Working directory '{}'.", m_workingDirectory.string())
 		OWL_CORE_INFO("Application: User directory '{}'.", platform::getUserDirectory().string())
+		if (!m_initParams.isDummy)
+			installCrashReporting(m_initParams.name);
 
 		// load config file if any
 		if (!m_initParams.isDummy && m_initParams.useConfigFile) {
@@ -199,6 +211,8 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 		m_scheduler.waitEmptyQueue();
 
 		OWL_CORE_DEBUG("Application: Renderer context ready.")
+		debug::setCrashDetail("renderer", magic_enum::enum_name(getRenderer().getDevice().getApi()));
+		debug::setCrashDetail("gpu", getRenderer().getDevice().getDeviceName());
 	}
 
 	// set up the callbacks

@@ -902,6 +902,12 @@ def _check_private_member_docs() -> int:
 # Banned standard-library aliases that the project has its own wrappers for.
 # Patterns require a `<` / `(` after to skip mentions inside comments / strings
 # (e.g. "std::shared_ptr" in a doc comment is fine).
+# `std::print` / `std::println` reach the console through functions the MinGW libc++ does not ship: a Windows binary
+# using them fails to link (only the `main` and nightly pipelines build Windows).
+_STD_PRINT_RE = re.compile(r"\bstd::print(?:ln)?\s*\(")
+_WINDOWS_LINKED: tuple[str, ...] = ("source/owl/", "source/owlnest/sources/", "source/owlnest/runner/", "test/package/")
+"""Path prefixes of the code a Windows build links."""
+
 _BANNED_STD_PTR = (
     (re.compile(r"\bstd::shared_ptr\s*<"), "std::shared_ptr<", "shared<"),
     (re.compile(r"\bstd::make_shared\s*<"), "std::make_shared<", "mkShared<"),
@@ -946,10 +952,11 @@ def _check_cpp_style() -> int:
       - blank line directly after `OWL_DIAG_PUSH` or before `OWL_DIAG_POP`
         (the block must be contiguous)
       - logging messages without a trailing period (when length ≥ 16 chars)
+      - `std::print` / `std::println` in code a Windows build links
     """
     log.info("code-style: cpp-style audit...")
     issues = 0
-    for path in _iter_sources(SOURCE_ROOTS, CXX_EXTENSIONS):
+    for path in _iter_sources((*SOURCE_ROOTS, root / "test" / "package"), CXX_EXTENSIONS):
         try:
             text = path.read_text(errors="replace")
         except OSError:
@@ -975,6 +982,13 @@ def _check_cpp_style() -> int:
                             f"use `{replacement}` instead of `{banned}`",
                         )
                         issues += 1
+
+        # --- std::print in code a Windows build links
+        if rel_str.startswith(_WINDOWS_LINKED):
+            for m in _STD_PRINT_RE.finditer(code):
+                ln = code.count("\n", 0, m.start()) + 1
+                _diag(rel, ln, "std-print", "`std::print` does not link on MinGW: use `std::fputs(std::format(...))`")
+                issues += 1
 
         # --- banned class-name suffixes
         for m in _BANNED_SUFFIX_RE.finditer(code):

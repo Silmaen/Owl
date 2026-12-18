@@ -253,3 +253,12 @@ TEST(NodeCanvasSerializer, LinkWaypointsRoundTripAndPaste) {
 	EXPECT_TRUE(dst.links()[0].waypoints.empty());
 	EXPECT_FALSE(dst.setLinkWaypoints(core::UUID{42}, waypoints));
 }
+
+TEST(NodeCanvasSerializer, DeserializeRefusesAnIdOfTheWrongType) {
+	core::Log::init(core::Log::Level::Off);
+	gui::widgets::NodeCanvas canvas;
+	EXPECT_FALSE(gui::widgets::NodeCanvasSerializer::deserializeFromString(canvas, "Nodes:\n  - id: notAnId\n"));
+	EXPECT_FALSE(gui::widgets::NodeCanvasSerializer::deserializeFromString(canvas, "Links:\n  - {from: a, to: b}\n"));
+	EXPECT_TRUE(canvas.nodes().empty());
+	core::Log::invalidate();
+}

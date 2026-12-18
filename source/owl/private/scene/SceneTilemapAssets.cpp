@@ -106,13 +106,14 @@ public:
 								 const FromFile& iFromFile) const -> bool {
 		if (loadPacked(iRelative, iFromBytes))
 			return true;
+		std::error_code error;
 		for (const auto& [title, assetsPath]: m_app.getAssetDirectories()) {
-			if (const auto fullPath = assetsPath / iRelative; exists(fullPath)) {
+			if (const auto fullPath = assetsPath / iRelative; exists(fullPath, error)) {
 				if (iFromFile(fullPath))
 					return true;
 			}
 		}
-		return exists(iRelative) && iFromFile(iRelative);
+		return exists(iRelative, error) && iFromFile(iRelative);
 	}
 
 	[[nodiscard]] auto resolveTileset(const std::filesystem::path& iPath) -> shared<Tileset> {

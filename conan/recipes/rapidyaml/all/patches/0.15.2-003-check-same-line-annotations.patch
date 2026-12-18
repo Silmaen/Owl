@@ -1,0 +1,15 @@
+--- a/src/c4/yml/parse_engine.def.hpp
++++ b/src/c4/yml/parse_engine.def.hpp
+@@ -8301,10 +8301,8 @@
+         for(size_t i = 0; i < m_pending_tags.num_entries; ++i)
+             total += !!valid_if_same_line(&m_pending_tags.annotations[i]);
+         _c4dbgpf("{} annotations on same line", total);
+-        _c4assert(total > 0); // because this function is only called
+-                              // while not at the first token. That
+-                              // means we must have same-line
+-                              // annotations.
++        // a malformed input reaches here without same-line annotations: refuse it, there is no first one to find.
++        _RYML_CHECK_PARSE_(m_evt_handler->m_stack.m_callbacks, total > 0, m_evt_handler->m_curr->pos);
+         auto get_first_on_same_line = [this](EntryPtr not_this_one){
+             for(size_t i = 0; i < m_pending_anchors.num_entries; ++i)
+                 if(&m_pending_anchors.annotations[i] != not_this_one

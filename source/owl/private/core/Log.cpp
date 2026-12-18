@@ -180,7 +180,6 @@ void Log::init(const Level& iLevel, const uint64_t iFrequency) {
 #endif
 
 #ifdef OWL_PLATFORM_ANDROID
-	platform::android::installCrashLog(logFile);
 	platform::android::startSharedLogExport(logFile, previousLog);
 #endif
 

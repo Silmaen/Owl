@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 using namespace owl;
 using namespace owl::data::voxel;
@@ -208,4 +209,10 @@ TEST_F(BlockFixture, SetBlockReplacesARegisteredType) {
 	EXPECT_FALSE(registry.setBlock(g_AirBlock, shiny));
 	EXPECT_FALSE(registry.setBlock(42, shiny));
 	EXPECT_EQ(registry.get(g_AirBlock).renderKind, BlockRenderKind::Air);
+}
+
+TEST_F(BlockFixture, DeserializeRefusesANulCharacter) {
+	BlockRegistry registry;
+	using namespace std::string_view_literals;
+	EXPECT_FALSE(registry.deserializeFromString("O\0&\n$\0:"sv));
 }

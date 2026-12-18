@@ -31,6 +31,7 @@
 #include "panel/CommandPalette.h"
 #include "panel/ConsolePanel.h"
 #include "panel/ContentBrowser.h"
+#include "panel/CrashReportPrompt.h"
 #include "panel/ExtensionPanel.h"
 #include "panel/FrameMeter.h"
 #include "panel/FullLoadProbe.h"
@@ -1352,6 +1353,8 @@ private:
 	RecoveryManager m_recovery;
 	/// Modal offering the autosaves of a session that ended with unsaved changes.
 	panel::RecoveryPrompt m_recoveryPrompt;
+	/// Modal shown at start when an earlier run left crash reports.
+	panel::CrashReportPrompt m_crashReportPrompt;
 	/// Modal offering to migrate a project written by an earlier Owl, shown before its documents open.
 	panel::UpgradePrompt m_upgradePrompt;
 	/// Modal offering, at the first start of an installation, the settings of a previous one.
@@ -1414,6 +1417,20 @@ private:
 	 * @param[in] iChoice The choice made this frame.
 	 */
 	void handleRecoveryChoice(panel::RecoveryPrompt::Choice iChoice);
+
+	/**
+	 * @brief
+	 *  Act on the choice of the crash report modal: show the folder, open the pre-filled issue, or acknowledge the
+	 *  reports shown.
+	 * @param[in] iChoice The choice of this frame.
+	 */
+	void handleCrashReportChoice(panel::CrashReportPrompt::Choice iChoice);
+
+	/**
+	 * @brief
+	 *  Open the crash report modal when an earlier run left reports not acknowledged yet.
+	 */
+	void offerCrashReports();
 
 	/**
 	 * @brief

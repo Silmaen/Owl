@@ -138,3 +138,9 @@ TEST_F(ReplayFileTest, RefusesANewerFormatAndBrokenEvents) {
 	EXPECT_FALSE(Replay::fromYaml("durations: [[1000, 2]]\nevents: [{frame: 0, keys: [NoSuchKey]}]\n").has_value());
 	EXPECT_FALSE(Replay::loadFile("/no/such/file.owlreplay").has_value());
 }
+
+TEST(ReplayFileLimits, FromYamlRefusesAFrameCountBeyondTheLimit) {
+	core::Log::init(core::Log::Level::Off);
+	EXPECT_FALSE(Replay::fromYaml("FormatVersion: 1\ndurations:\n  - [8333333, 4000000000]\n", "huge"));
+	core::Log::invalidate();
+}

@@ -306,8 +306,10 @@ auto resolveTextureSource(std::string_view iKey, const std::string& iValue) -> R
 		}
 		if (app::Application::instanced()) {
 			const std::filesystem::path name(iValue);
+			std::error_code error;
 			for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories()) {
-				if (const std::filesystem::path filePath = assetsPath / name; std::filesystem::exists(filePath)) {
+				if (const std::filesystem::path filePath = assetsPath / name;
+					std::filesystem::exists(filePath, error)) {
 					out.path = filePath;
 					out.bytes = readFileBytes(filePath);
 					return out;
@@ -357,8 +359,10 @@ auto Texture2D::createFromSerialized(const RenderDevice& iDevice, const std::str
 		// Resolve the asset name through registered asset directories.
 		if (app::Application::instanced()) {
 			const std::filesystem::path name(val);
+			std::error_code error;
 			for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories()) {
-				if (const std::filesystem::path filePath = assetsPath / name; std::filesystem::exists(filePath)) {
+				if (const std::filesystem::path filePath = assetsPath / name;
+					std::filesystem::exists(filePath, error)) {
 					auto texture = create(iDevice, filePath);
 					if (texture != nullptr) {
 						texture->m_name = val;

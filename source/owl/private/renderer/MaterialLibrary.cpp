@@ -19,6 +19,7 @@
 #include <map>
 #include <ranges>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace owl::renderer {
@@ -26,6 +27,8 @@ namespace owl::renderer {
 namespace {
 // The text of a material: the open pack first, then the asset directories, then the path itself.
 auto readMaterialText(const std::filesystem::path& iAssetPath) -> std::pair<std::string, std::filesystem::path> {
+	// A path the system cannot query (too long, invalid) counts as missing instead of throwing.
+	std::error_code error;
 	if (app::Application::instanced()) {
 		const auto& app = app::Application::get();
 		if (const std::string rel = iAssetPath.generic_string(); app.hasPackedAssets() && app.packContains(rel)) {
@@ -34,12 +37,12 @@ auto readMaterialText(const std::filesystem::path& iAssetPath) -> std::pair<std:
 		}
 		if (iAssetPath.is_relative()) {
 			for (const auto& [title, assetsPath]: app.getAssetDirectories()) {
-				if (const auto full = assetsPath / iAssetPath; exists(full))
+				if (const auto full = assetsPath / iAssetPath; exists(full, error))
 					return {platform::fileToString(full), full};
 			}
 		}
 	}
-	if (exists(iAssetPath))
+	if (exists(iAssetPath, error))
 		return {platform::fileToString(iAssetPath), iAssetPath};
 	return {};
 }

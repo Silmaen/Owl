@@ -118,6 +118,9 @@ void readTextures(renderer::Renderer& ioRenderer, const core::YamlNode& iRoot, T
 	}
 }
 
+// A grid of 1024x1024 tiles, a 16384-pixel atlas at 16 pixels per tile; beyond it a file is refused.
+constexpr size_t g_maxTiles = size_t{1} << 20u;
+
 void readGrid(const core::YamlNode& iRoot, Tileset& ioTileset) {
 	if (iRoot["tileWidth"])
 		ioTileset.tileWidth = std::max(1u, iRoot["tileWidth"].as<uint32_t>());
@@ -333,17 +336,26 @@ auto Tileset::deserializeFromString(renderer::Renderer& ioRenderer, const std::s
 		return false;
 	}
 	Tileset parsed;
-	if (const auto fm = root["filterMode"]; fm && fm.isScalar())
-		parsed.filterMode = magic_enum::enum_cast<renderer::gpu::FilterMode>(fm.as<std::string>())
-									.value_or(renderer::gpu::FilterMode::Linear);
-	if (const auto kindNode = root["kind"]; kindNode && kindNode.isScalar())
-		parsed.kind = kindNode.as<std::string>() == "Isometric" ? Kind::Isometric : Kind::Orthogonal;
-	readTextures(ioRenderer, root, parsed);
-	readGrid(root, parsed);
-	parsed.applyFilterMode();
-	parsed.tiles.assign(static_cast<size_t>(parsed.columns) * parsed.rows, TileMeta{});
-	readTileMetas(root["tiles"], parsed.tiles);
-	readSlopeSets(root["slopes"], parsed.slopeSets);
+	try {
+		if (const auto fm = root["filterMode"]; fm && fm.isScalar())
+			parsed.filterMode = magic_enum::enum_cast<renderer::gpu::FilterMode>(fm.as<std::string>())
+										.value_or(renderer::gpu::FilterMode::Linear);
+		if (const auto kindNode = root["kind"]; kindNode && kindNode.isScalar())
+			parsed.kind = kindNode.as<std::string>() == "Isometric" ? Kind::Isometric : Kind::Orthogonal;
+		readGrid(root, parsed);
+		if (static_cast<size_t>(parsed.columns) * parsed.rows > g_maxTiles) {
+			OWL_CORE_ERROR("Tileset: {}x{} tiles exceed the limit of {}.", parsed.columns, parsed.rows, g_maxTiles)
+			return false;
+		}
+		readTextures(ioRenderer, root, parsed);
+		parsed.applyFilterMode();
+		parsed.tiles.assign(static_cast<size_t>(parsed.columns) * parsed.rows, TileMeta{});
+		readTileMetas(root["tiles"], parsed.tiles);
+		readSlopeSets(root["slopes"], parsed.slopeSets);
+	} catch (const core::YamlError& e) {
+		OWL_CORE_ERROR("Tileset: Invalid value: {}.", e.what())
+		return false;
+	}
 	*this = std::move(parsed);
 	return true;
 }

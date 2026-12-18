@@ -328,3 +328,9 @@ TEST(TilemapLayer, MoveLeavesAnEmptyGrid) {
 	assigned.fill(9);
 	EXPECT_EQ(assigned.getOccupiedCount(), 4u);
 }
+
+TEST_F(TilemapAssetFixture, DeserializeRefusesANonNumericPayloadSize) {
+	TilemapAsset asset;
+	EXPECT_FALSE(asset.deserializeFromString(
+			"Tilemap: x\nFormatVersion: 3\nwidth: 2\nheight: 2\nlayers:\n  - name: a\npayloadBytes: lots\n"));
+}

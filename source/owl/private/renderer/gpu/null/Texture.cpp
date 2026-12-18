@@ -9,10 +9,12 @@
 
 #include "Texture.h"
 
+#include <system_error>
+
 namespace owl::renderer::gpu::null {
 
 Texture2D::Texture2D(std::filesystem::path iPath) : renderer::gpu::Texture2D{std::move(iPath)} {
-	if (exists(m_path))
+	if (std::error_code error; exists(m_path, error))
 		m_specification.size = {1, 1};
 }
 

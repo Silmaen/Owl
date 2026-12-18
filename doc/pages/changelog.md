@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Crash reporter: a crash of Owl Nest or a game leaves a local report folder (details, reason, stack, log), and Owl Nest offers it at the next start with **Open Folder** and a pre-filled GitHub issue; nothing is sent ([Projects](editor_projects.md#editor-projects-crash-reports)).
+- Fuzz targets for every file format the engine parses itself (33 new: scenes, prefabs, entities, save files, tilemaps, tilesets, assets, input maps, replays, graphs, manifests, materials, YAML text and binary...), with seed corpora of real files ([Fuzzing](continuous_integration.md#ci-fuzzing)).
 - Engine SDK self-contained on every target: the `OwlEngine` archive carries EnTT, imgui and the third-party runtime, so `find_package(OwlEngine)` needs neither Conan nor any other package ([Packaging](building.md#packaging)).
 - Engine SDK for Android (stripped, about 21 MB of engine instead of 530) and the Web (static engine with its dependency archives and Emscripten options), published at night.
 - CI: each package job checks its SDK archive as a third party does (`SdkCheck`), and the nightly `conan-package` job creates the Conan package and runs its `test_package` (`ConanPackage`).
@@ -65,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Android writes its crash log through the crash reporter: the report folder, and the reason and the stack at the end of the log as before.
 - The nightly static analyzer reuses its verdicts from any runner (fingerprints without the Conan and checkout paths, cache shared through the job artifacts), skips the tests left to clang-tidy and stops starting units at its time budget, the next night taking the rest.
 - Bench: the Linux baseline is recalibrated on the bench agent (5 rounds, 2026-12-16), with wider thresholds for the cases whose timing moves with their placement in the engine library.
 - `OwlNest --upgrade` replaces `--upgrade-assets`: it migrates the documents after a backup, then gives the assets their sidecars and GUID references.
@@ -146,6 +149,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A YAML text holding a NUL character is refused instead of crashing the parser, found by the voxel block fuzzer.
+- An animation clip, a tileset, a tilemap payload size, a node canvas or a pack asset index with a value of the wrong type is refused instead of throwing out of the loader, and a tileset of more than a million tiles is refused.
+- A YAML tag or anchor ending a line before a tab-led line is refused instead of crashing the parser (local rapidyaml patch).
+- A replay announcing billions of frames is refused instead of exhausting the memory (limit of 2 million frames).
 - The Web build compiles `physics.set_joint_axis` again (an `std::array` iterator is no pointer in libc++) and links the editor commands without the GUI module (the node graph commands refuse there).
 - The ThreadSanitizer build no longer fails on the lock order of Jolt (bodies then broadphase in the step, broadphase then body in a query, both on the main thread).
 - `Bench` fails on a family shift (3 cases of one family) at the threshold, and on a lone case only 10 points beyond it: the lone slowdowns of the bench agent no longer turn merge requests red.
@@ -186,6 +193,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - glTF accessors check their 64-bit offsets before indexing, so the Web build (32-bit `size_t`) compiles and rejects a buffer overflow.
 - A YAML alias without anchor (`*`) raises a `YamlError` instead of aborting: the reference resolver reports through the rapidyaml global callbacks.
 - The GPU raycast compiles for WebGPU again (atomic instance count in WGSL), and a test compiles every engine shader for every target.
+- The SDK consumer project links on Windows (no `std::println`, which the MinGW libc++ cannot link) and the Conan package exports the help sources and the shader compiler and ships imgui, so the nightly Windows package and `conan-package` jobs pass again.
+- A texture, mesh, material, environment map or level path the system cannot query (too long, invalid) counts as missing instead of throwing.
+- CodeStyle refuses `std::print` in the engine, Owl Nest, the runner and the SDK consumer project, where the MinGW libc++ cannot link it.
 
 ### Security
 
