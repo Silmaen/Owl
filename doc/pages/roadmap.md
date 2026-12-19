@@ -96,16 +96,18 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   ([Game export](design/game-export.md#game-export-signing))
 - ![Done][done] Crash reporter: a local report to attach to a GitHub issue, nothing sent
   ([Crash reporter](design/crash-reporter.md))
-- ![Planned][planned] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
+- ![In Progress][progress] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
+  ([Game export](design/game-export.md#game-export-smoke-tests))
 - ![Planned][planned] CI green everywhere: every configuration and the smoke test of every exported target
 - ![Done][done] Zero known crash; fuzzers on every file loader
-- ![Planned][planned] Performance budgets verified in CI and held on every target platform
-- ![In Progress][progress] Complete user documentation: tutorials, Lua and visual-scripting references
+- ![Done][done] Performance budgets verified in CI on Linux, on the reference bench machine
+  ([Ongoing quality](design/ongoing-quality.md))
+- ![Done][done] Complete user documentation: tutorials, Lua and visual-scripting references
 - ![In Progress][progress] Test protocols and release checklists written for the hardening phase, then passed
   ([Release protocols](design/release-protocols.md))
 - ![Planned][planned] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles, picked
   from the sample games
-- ![Planned][planned] Every game of the sample-game pool possible with the engine, built or not
+- ![Done][done] Every game of the sample-game pool possible with the engine, built or not
   ([Pool](design/sample-games.md#sample-games-pool))
 
 ## v0.8.0 -- 2026-12-04

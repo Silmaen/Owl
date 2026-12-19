@@ -171,8 +171,8 @@ The package defines `EnTT::EnTT` and `imgui::imgui` from the bundled copies unle
 information in every configuration); the Web one is a static engine whose package adds its dependency archives and
 the Emscripten options a program needs (threads, native exceptions, the `emdawnwebgpu` and `contrib.glfw3` ports).
 Each package job checks the archive it wrote as a third party does (`SdkCheck`): unpacked in an empty folder,
-`test/package/` configured with CMake alone, built, and run on Linux x64 and Windows (built only with a cross
-toolchain).
+`test/package/` configured with CMake alone, built, and run on Linux x64, Windows and, under Node, the Web (built
+only with the other cross toolchains).
 
 ```bash
 ./docker_run.sh cmake --build output/build/linux-clang-release
@@ -323,7 +323,7 @@ builds the preset without testing it, no device reaching the CI yet.
 
 `web-release` builds for the browser (WebAssembly) with the emsdk of the Web build image
 (`registry.argawaen.net/builder/builder-web-ubuntu2604`), through `OWL_DOCKER_IMAGE`; `web-minimal` turns every
-optional module off. The GUI module is off on the Web until its ImGui backend exists ([roadmap](roadmap.md)); the
+optional module off. The GUI module draws ImGui with its WebGPU and GLFW backends in the canvas (one viewport); the
 network module plays over WebSocket ([Networking](networking.md#networking-transports)).
 
 - **Toolchain**: `Emscripten.cmake` of `$EMSDK`; the platform is `OWL_PLATFORM_WEB`, the architecture `wasm32`.

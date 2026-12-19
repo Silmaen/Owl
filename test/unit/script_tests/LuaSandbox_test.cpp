@@ -253,6 +253,9 @@ TEST_F(LuaSandbox, blockingBindingRestartsTheTimeQuota) {
 }
 
 TEST_F(LuaSandbox, aWaitInTheHostIsNotChargedToTheScript) {
+#ifdef OWL_PLATFORM_WEB
+	GTEST_SKIP() << "A browser gives no processor time per thread: the quota counts the wall clock.";
+#endif
 	static constexpr luaL_Reg funcs[] = {{"slow", slowBinding}, {nullptr, nullptr}};
 	LuaEngine::registerGuardedTable(engine.getState(), "disk", funcs);
 	// 90 ms blocked, past the budget with no processor time: the call goes on, under the 200 ms wall limit on Windows too.

@@ -21,6 +21,9 @@
 
 #include <vector>
 #endif
+#if OWL_WITH_WEBGPU
+#include "webgpu/Context.h"
+#endif
 #endif
 
 namespace owl::renderer::gpu {
@@ -29,7 +32,7 @@ namespace owl::renderer::gpu {
 void initImGuiBackend([[maybe_unused]] RenderDevice& ioDevice) {
 	switch (ioDevice.getApi()) {
 		case RenderAPI::Type::OpenGL:
-#if OWL_WITH_DESKTOP
+#if OWL_WITH_DESKTOP && OWL_WITH_NATIVE_GPU
 			ImGui_ImplOpenGL3_Init("#version 410");
 #endif
 			return;
@@ -43,8 +46,18 @@ void initImGuiBackend([[maybe_unused]] RenderDevice& ioDevice) {
 #endif
 				return;
 			}
-		case RenderAPI::Type::Null:
 		case RenderAPI::Type::WebGpu:
+			{
+#if OWL_WITH_WEBGPU
+				const auto& context = webgpu::Context::get();
+				ImGui_ImplWGPU_InitInfo info;
+				info.Device = context.device.Get();
+				info.RenderTargetFormat = static_cast<WGPUTextureFormat>(context.format);
+				ImGui_ImplWGPU_Init(&info);
+#endif
+				return;
+			}
+		case RenderAPI::Type::Null:
 			return;
 	}
 }
@@ -52,7 +65,7 @@ void initImGuiBackend([[maybe_unused]] RenderDevice& ioDevice) {
 void shutdownImGuiBackend([[maybe_unused]] RenderDevice& ioDevice) {
 	switch (ioDevice.getApi()) {
 		case RenderAPI::Type::OpenGL:
-#if OWL_WITH_DESKTOP
+#if OWL_WITH_DESKTOP && OWL_WITH_NATIVE_GPU
 			ImGui_ImplOpenGL3_Shutdown();
 #endif
 			return;
@@ -67,6 +80,10 @@ void shutdownImGuiBackend([[maybe_unused]] RenderDevice& ioDevice) {
 			}
 		case RenderAPI::Type::Null:
 		case RenderAPI::Type::WebGpu:
+#if OWL_WITH_WEBGPU
+			if (ioDevice.getApi() == RenderAPI::Type::WebGpu)
+				ImGui_ImplWGPU_Shutdown();
+#endif
 			return;
 	}
 }
@@ -74,7 +91,7 @@ void shutdownImGuiBackend([[maybe_unused]] RenderDevice& ioDevice) {
 auto newImGuiFrame([[maybe_unused]] const RenderDevice& iDevice) -> bool {
 	switch (iDevice.getApi()) {
 		case RenderAPI::Type::OpenGL:
-#if OWL_WITH_DESKTOP
+#if OWL_WITH_DESKTOP && OWL_WITH_NATIVE_GPU
 			ImGui_ImplOpenGL3_NewFrame();
 #endif
 			return true;
@@ -83,8 +100,12 @@ auto newImGuiFrame([[maybe_unused]] const RenderDevice& iDevice) -> bool {
 			ImGui_ImplVulkan_NewFrame();
 #endif
 			return true;
-		case RenderAPI::Type::Null:
 		case RenderAPI::Type::WebGpu:
+#if OWL_WITH_WEBGPU
+			ImGui_ImplWGPU_NewFrame();
+#endif
+			return true;
+		case RenderAPI::Type::Null:
 			return false;
 	}
 	return false;
@@ -93,7 +114,7 @@ auto newImGuiFrame([[maybe_unused]] const RenderDevice& iDevice) -> bool {
 void renderImGui([[maybe_unused]] RenderDevice& ioDevice) {
 	switch (ioDevice.getApi()) {
 		case RenderAPI::Type::OpenGL:
-#if OWL_WITH_DESKTOP
+#if OWL_WITH_DESKTOP && OWL_WITH_NATIVE_GPU
 			ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 #endif
 			return;
@@ -110,8 +131,27 @@ void renderImGui([[maybe_unused]] RenderDevice& ioDevice) {
 #endif
 				return;
 			}
-		case RenderAPI::Type::Null:
 		case RenderAPI::Type::WebGpu:
+			{
+#if OWL_WITH_WEBGPU
+				// Its own pass over the canvas, after the draws of the frame: the overlay keeps what they drew.
+				const auto& context = webgpu::Context::get();
+				if (context.frameView == nullptr)
+					return;
+				const wgpu::RenderPassColorAttachment color{.view = context.frameView,
+															.loadOp = wgpu::LoadOp::Load,
+															.storeOp = wgpu::StoreOp::Store};
+				const wgpu::RenderPassDescriptor descriptor{.colorAttachmentCount = 1, .colorAttachments = &color};
+				const wgpu::CommandEncoder encoder = context.device.CreateCommandEncoder();
+				const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
+				ImGui_ImplWGPU_RenderDrawData(ImGui::GetDrawData(), pass.Get());
+				pass.End();
+				const wgpu::CommandBuffer commands = encoder.Finish();
+				context.queue.Submit(1, &commands);
+#endif
+				return;
+			}
+		case RenderAPI::Type::Null:
 			return;
 	}
 }

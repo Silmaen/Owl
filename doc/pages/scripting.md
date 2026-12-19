@@ -779,7 +779,7 @@ instance with `ScriptInstance::setQuotas()`. A value of zero disables the limit.
 The time budget covers one host call: one `on_create`, `on_update`, `on_destroy`, the
 execution of the chunk when the script loads, or the property extraction done by the
 editor. It counts the processor time of the script's thread, not the wall clock: a machine busy with other
-programs does not cut a call. A call blocked in the engine (a binding waiting on the disk) is cut after four budgets. The watchdog costs nothing while scripts behave (each call only bumps a counter);
+programs does not cut a call (in a browser, which gives no processor time per thread, the wall clock). A call blocked in the engine (a binding waiting on the disk) is cut after four budgets. The watchdog costs nothing while scripts behave (each call only bumps a counter);
 when a call overruns, it installs the Luau `interrupt` callback, which raises
 `time budget exceeded` at the next loop iteration, call or return, in whichever coroutine is running.
 The callback keeps firing until the call returns, so a script cannot swallow the error with

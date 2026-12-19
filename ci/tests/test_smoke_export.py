@@ -7,13 +7,14 @@ from __future__ import annotations
 import io
 import stat
 import tarfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ci.actions import smoke_export
-from ci.actions.smoke_export import SmokeExport, android_tool, find_nest, unpack
+from ci.actions.smoke_export import SmokeExport, android_tool, check_files, find_nest, unpack
 from ci.utils.runners import archive_name
 
 VERSION = "0.8.0"
@@ -164,7 +165,7 @@ def test_it_exports_with_the_nest_and_the_runner_then_checks(
     assert command[1] == "--export"
     assert command[command.index("--target") + 1] == nest_target
     assert ("--aab" in command) == (target == "android")
-    assert Path(command[command.index("--runner") + 1]).name == "runner"
+    assert Path(command[command.index("--runner") + 1]).name == runner
 
 
 def test_a_failing_check_fails_the_action(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -179,3 +180,143 @@ def test_an_export_that_writes_no_game_fails(tmp_path: Path, monkeypatch: pytest
     make_runner(tmp_path, "web")
     monkeypatch.setattr(smoke_export, "check_web", lambda game: True)
     assert SmokeExport().run(preset(), [f"--input={tmp_path}", "--target=web"]) == 1
+
+
+def test_the_nest_of_each_host_is_found(tmp_path: Path) -> None:
+    windows = tmp_path / f"OwlNest-{VERSION}-{HASH}-windows-x64.zip"
+    arm = tmp_path / f"OwlNest-{VERSION}-{HASH}-linux-glibc_2.43-arm64.tar.gz"
+    for archive in (windows, arm):
+        archive.write_bytes(b"x")
+    assert find_nest(tmp_path, VERSION, HASH, "windows-x64") == windows
+    assert find_nest(tmp_path, VERSION, HASH, "linux-arm64") == arm
+    assert find_nest(tmp_path, VERSION, HASH) is None
+
+
+def test_a_zip_is_unpacked_but_not_outside_the_destination(tmp_path: Path) -> None:
+    archive = tmp_path / "nest.zip"
+    with zipfile.ZipFile(archive, "w") as content:
+        content.writestr("bin/windows_x64/OwlNest.exe", b"exe")
+    unpack(archive, tmp_path / "out")
+    assert (tmp_path / "out" / "bin" / "windows_x64" / "OwlNest.exe").is_file()
+    bad = tmp_path / "bad.zip"
+    with zipfile.ZipFile(bad, "w") as content:
+        content.writestr("../escaped.txt", b"x")
+    with pytest.raises(ValueError):
+        unpack(bad, tmp_path / "bad")
+    assert not (tmp_path / "escaped.txt").exists()
+
+
+def make_game(folder: Path, platform: str) -> Path:
+    game = folder / "Game"
+    game.mkdir(parents=True)
+    (game / "game_info.yml").write_text(f"GameInfo:\n  Name: Game\n  Platform: {platform}\n")
+    (game / "Game.owlpack").write_bytes(b"pack")
+    return game
+
+
+def test_a_linux_export_has_its_executable_and_its_archives(tmp_path: Path) -> None:
+    game = make_game(tmp_path, "linux-arm64")
+    for path in (game / "Game", game / "launch.sh", tmp_path / "Game.tar.gz"):
+        path.write_bytes(b"x")
+    assert not check_files("linux-arm64", game)
+    (tmp_path / "Game-aarch64.AppImage").write_bytes(b"x")
+    assert check_files("linux-arm64", game)
+    assert not check_files("linux-x64", game)
+
+
+def test_a_windows_export_has_its_executable_and_its_zip(tmp_path: Path) -> None:
+    game = make_game(tmp_path, "windows-x64")
+    (game / "Game.exe").write_bytes(b"x")
+    assert not check_files("windows-x64", game)
+    (tmp_path / "Game.zip").write_bytes(b"x")
+    assert check_files("windows-x64", game)
+    (game / "Game.owlpack").unlink()
+    assert not check_files("windows-x64", game)
+
+
+def test_a_web_export_has_its_page_and_its_module(tmp_path: Path) -> None:
+    game = make_game(tmp_path, "web-wasm32")
+    (game / "index.html").write_bytes(b"x")
+    (game / "files.json").write_bytes(b"[]")
+    assert not check_files("web", game)
+    (game / "OwlGameRunner.wasm").write_bytes(b"x")
+    assert check_files("web", game)
+
+
+def write_package(path: Path, entries: list[str], tail: bytes = b"") -> None:
+    with zipfile.ZipFile(path, "w") as content:
+        for entry in entries:
+            content.writestr(entry, b"x")
+    if tail:
+        path.write_bytes(tail + path.read_bytes())
+
+
+def test_an_android_export_has_a_signed_apk_and_a_bundle(tmp_path: Path) -> None:
+    game = make_game(tmp_path, "android-arm64")
+    apk_entries = ["AndroidManifest.xml", "resources.arsc", "lib/arm64-v8a/libmain.so"]
+    write_package(tmp_path / "Game.apk", apk_entries)
+    write_package(tmp_path / "Game.aab", ["BundleConfig.pb", "base/lib/arm64-v8a/libmain.so"])
+    assert not check_files("android", game)
+    write_package(tmp_path / "Game.apk", apk_entries, b"APK Sig Block 42")
+    assert check_files("android", game)
+    write_package(tmp_path / "Game.aab", ["BundleConfig.pb"])
+    assert not check_files("android", game)
+
+
+FAKE_EXPORT = """#!/bin/sh
+echo "$@" >> "$0.args"
+echo "qemu: $QEMU_LD_PREFIX" >> "$0.args"
+mkdir -p "$3/Game"
+"""
+
+
+def test_every_target_is_exported_the_host_one_with_its_own_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_nest(tmp_path, FAKE_EXPORT)
+    for runner in ("linux-arm64", "windows-x64", "web", "android-arm64"):
+        make_runner(tmp_path, runner)
+    checked: list[str] = []
+
+    def record(target: str, game: Path) -> bool:
+        checked.append(target)
+        return True
+
+    monkeypatch.setattr(smoke_export, "check_files", record)
+    asked: list[list[str]] = []
+    original = smoke_export.run_captured
+
+    def spy(command: list[str], env: dict[str, str] | None = None) -> tuple[int, str]:
+        asked.append(command)
+        return original(command, env)
+
+    monkeypatch.setattr(smoke_export, "run_captured", spy)
+    assert SmokeExport().run(preset(), [f"--input={tmp_path}", "--target=all", "--check=files"]) == 0
+    assert checked == ["linux-x64", "linux-arm64", "windows-x64", "web", "android"]
+    assert "--runner" not in asked[0]
+    assert all("--runner" in command for command in asked[1:])
+
+
+def test_the_arm64_nest_runs_under_qemu_on_another_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = tmp_path / f"OwlNest-{VERSION}-{HASH}-linux-glibc_2.43-arm64.tar.gz"
+    with tarfile.open(archive, "w:gz") as content:
+        add_file(content, "bin/linux_arm64/OwlNest", FAKE_EXPORT.encode(), 0o755)
+    monkeypatch.setattr(smoke_export.platform, "machine", lambda: "x86_64")
+    monkeypatch.setenv("OWL_SYSROOT", "/sysroot")
+    seen: list[dict[str, str] | None] = []
+    monkeypatch.setattr(smoke_export, "check_files", lambda target, game: True)
+    original = smoke_export.run_captured
+
+    def spy(command: list[str], env: dict[str, str] | None = None) -> tuple[int, str]:
+        seen.append(env)
+        return original(command, env)
+
+    monkeypatch.setattr(smoke_export, "run_captured", spy)
+    assert SmokeExport().run(preset(), [f"--input={tmp_path}", "--target=linux-arm64", "--host=linux-arm64"]) == 0
+    assert seen[0] is not None and seen[0]["QEMU_LD_PREFIX"] == "/sysroot"
+
+
+def test_an_unknown_host_or_check_is_refused(tmp_path: Path) -> None:
+    make_nest(tmp_path)
+    assert SmokeExport().run(preset(), [f"--input={tmp_path}", "--target=web", "--host=macos"]) == 1
+    assert SmokeExport().run(preset(), [f"--input={tmp_path}", "--target=web", "--check=look"]) == 1

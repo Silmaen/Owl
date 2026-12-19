@@ -62,9 +62,9 @@ enum struct LuaStatus : uint8_t {
  *
  * The watchdog costs nothing while scripts behave: each protected call only bumps a per-thread sequence
  * number. When the same call has used more processor time than its budget (the time of its thread, not the
- * wall clock: a loaded machine does not cut it), or has been blocked in the host for four budgets of wall clock
- * time, the watchdog installs the Luau `interrupt` callback, which raises an error at the next safepoint of
- * whichever coroutine runs.
+ * wall clock: a loaded machine does not cut it; the wall clock on the Web, which has no thread CPU clock), or has
+ * been blocked in the host for four budgets of wall clock time, the watchdog installs the Luau `interrupt` callback,
+ * which raises an error at the next safepoint of whichever coroutine runs.
  * This class is engine-private and never exposed in public headers.
  */
 class OWL_API LuaEngine final {

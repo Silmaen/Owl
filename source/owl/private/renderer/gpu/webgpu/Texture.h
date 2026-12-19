@@ -61,10 +61,12 @@ public:
 
 	/**
 	 * @brief
-	 *  Identifier of the texture.
+	 *  Identifier of the texture for ImGui: its view, the `ImTextureID` of the WebGPU backend of ImGui.
 	 * @return The identifier.
 	 */
-	[[nodiscard]] auto getRendererId() const -> uint64_t override { return m_id; }
+	[[nodiscard]] auto getRendererId() const -> uint64_t override {
+		return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(m_view.Get()));
+	}
 
 	/**
 	 * @brief

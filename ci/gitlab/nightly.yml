@@ -70,6 +70,12 @@ smoke-web:
 smoke-android:
   extends: .night-smoke-android
 
+smoke-windows-host:
+  extends: .night-smoke-windows-host
+
+smoke-arm64-host:
+  extends: .night-smoke-arm64-host
+
 assemble-nest:
   extends: .night-assemble-nest
 

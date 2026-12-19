@@ -74,7 +74,14 @@ def _jobs(pipeline: dict) -> dict:
     return {name: job for name, job in pipeline.items() if not name.startswith(".") and name not in _GLOBALS}
 
 
-_CHAINS = ("smoke-web", "smoke-android", "assemble-nest", "sample-catalog")
+_CHAINS = (
+    "smoke-web",
+    "smoke-android",
+    "smoke-windows-host",
+    "smoke-arm64-host",
+    "assemble-nest",
+    "sample-catalog",
+)
 """The jobs that read archives: ▶ on one starts the whole chain it needs, in a child pipeline."""
 
 
@@ -201,7 +208,11 @@ def test_the_smoke_tests_read_what_the_package_jobs_write_and_gate_the_release()
     pipeline = yaml.safe_load(nightly_pipeline(unchanged=False))
     assert _needs(pipeline[".night-smoke-web"]) == ["package-linux-x64", "web-release"]
     assert _needs(pipeline[".night-smoke-android"]) == ["package-linux-x64", "android-arm64"]
-    assert {"smoke-web", "smoke-android"} <= set(_needs(pipeline[".night-assemble-nest"]))
+    every_target = ["package-linux-x64", "package-linux-arm64", "package-windows-x64", "android-arm64", "web-release"]
+    for host in ("windows", "arm64"):
+        assert sorted(_needs(pipeline[f".night-smoke-{host}-host"])) == sorted(every_target)
+    smoke = {"smoke-web", "smoke-android", "smoke-windows-host", "smoke-arm64-host"}
+    assert smoke <= set(_needs(pipeline[".night-assemble-nest"]))
     # Every job that writes archives asks for them, so a merge request that plays one gets them.
     for name in ("package-linux-x64", "package-linux-arm64", "package-windows-x64", "android-arm64", "web-release"):
         assert pipeline[f".night-{name}"]["variables"]["OWL_CI_PACKAGE"] == "true"
@@ -223,7 +234,7 @@ def test_each_job_sits_in_the_stage_of_its_family() -> None:
         "build": {"linux-clang-debug"},
         "validation": {"slow-suite", "bench", "fuzz"},
         "package": {"package-linux-x64", "package-linux-arm64", "package-windows-x64", "android-arm64", "web-release"},
-        "smoke": {"smoke-web", "smoke-android"},
+        "smoke": {"smoke-web", "smoke-android", "smoke-windows-host", "smoke-arm64-host"},
         "release": {"assemble-nest"},
     }
     for stage, names in families.items():

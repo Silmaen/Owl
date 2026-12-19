@@ -1,0 +1,28 @@
+# ▶ `smoke-arm64-host` of a merge request: the whole chain it reads, started at once. Every package and runner comes back
+# from the job that already ran on this commit, else it is built; then the arm64 Owl Nest exports for every target.
+include:
+  - local: ci/gitlab/templates.yml
+  - local: ci/gitlab/nightly-jobs.yml
+  - local: ci/gitlab/chain-jobs.yml
+
+stages:
+  - package
+  - smoke
+
+package-linux-x64:
+  extends: .chain-package-linux-x64
+
+package-linux-arm64:
+  extends: .chain-package-linux-arm64
+
+package-windows-x64:
+  extends: .chain-package-windows-x64
+
+android-arm64:
+  extends: .chain-android-arm64
+
+web-release:
+  extends: .chain-web-release
+
+smoke-arm64-host:
+  extends: .chain-smoke-arm64-host

@@ -51,6 +51,9 @@ protected:
 }// namespace
 
 TEST_F(CrashReporterTest, ReportHoldsDetailsReasonStackAndLog) {
+#ifdef OWL_PLATFORM_WEB
+	GTEST_SKIP() << "The browser has no crash handler: the reporter is not installed.";
+#endif
 	owl::core::Log::init(owl::core::Log::Level::Off);
 	const auto root = freshFolder("report");
 	const auto log = root.parent_path() / "report.log";

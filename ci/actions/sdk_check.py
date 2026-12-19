@@ -5,7 +5,7 @@ The `OwlEngine-…` archive `Package` wrote in the build tree is unpacked in an 
 `test/package` is configured against it with CMake alone (`CMAKE_PREFIX_PATH` on the unpacked SDK, no Conan, no Owl
 build setting), built, and its programs run: `Owl::OwlEngine` alone, and `Owl::Gui` when the SDK has the Gui
 component. A cross preset (a toolchain file: arm64, Android) builds the consumer with the same toolchain without
-running it.
+running it, but the Web one, whose programs run under Node.
 
 Options (after `--`): `--archive=<file>` (default: the one archive `OwlEngine-*` of the build tree).
 """
@@ -139,23 +139,26 @@ class SdkCheck(BaseAction):
         if run_command(["cmake", "--build", str(consumer)]) != 0:
             log.error("SdkCheck: the consumer project does not build against the SDK.")
             return 1
+        if preset.runner_target == "web":
+            return self._run_programs(sdk, consumer, launcher="node", suffix=".js")
         if preset.toolchain_file:
             log.info("SdkCheck: cross toolchain, the consumer is built, not run.")
             return 0
         return self._run_programs(sdk, consumer)
 
     @staticmethod
-    def _run_programs(sdk: Path, consumer: Path) -> int:
-        """Run each consumer program, the SDK's DLLs on the path on Windows."""
+    def _run_programs(sdk: Path, consumer: Path, launcher: str | None = None, suffix: str | None = None) -> int:
+        """Run each consumer program, the SDK's DLLs on the path on Windows, through a launcher (Node) if given."""
         if os.name == "nt":
             os.environ["PATH"] = f"{sdk / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
-        suffix = ".exe" if os.name == "nt" else ""
+        if suffix is None:
+            suffix = ".exe" if os.name == "nt" else ""
         programs = [consumer / f"owl_test_package{suffix}", consumer / f"owl_test_package_gui{suffix}"]
         ran = 0
         for program in programs:
             if not program.is_file():
                 continue
-            if run_command([str(program)]) != 0:
+            if run_command([launcher, str(program)] if launcher else [str(program)]) != 0:
                 log.error(f"SdkCheck: {program.name} failed against the SDK.")
                 return 1
             ran += 1

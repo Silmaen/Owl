@@ -119,7 +119,7 @@ void readTextures(renderer::Renderer& ioRenderer, const core::YamlNode& iRoot, T
 }
 
 // A grid of 1024x1024 tiles, a 16384-pixel atlas at 16 pixels per tile; beyond it a file is refused.
-constexpr size_t g_maxTiles = size_t{1} << 20u;
+constexpr uint64_t g_maxTiles = uint64_t{1} << 20u;
 
 void readGrid(const core::YamlNode& iRoot, Tileset& ioTileset) {
 	if (iRoot["tileWidth"])
@@ -343,7 +343,8 @@ auto Tileset::deserializeFromString(renderer::Renderer& ioRenderer, const std::s
 		if (const auto kindNode = root["kind"]; kindNode && kindNode.isScalar())
 			parsed.kind = kindNode.as<std::string>() == "Isometric" ? Kind::Isometric : Kind::Orthogonal;
 		readGrid(root, parsed);
-		if (static_cast<size_t>(parsed.columns) * parsed.rows > g_maxTiles) {
+		// In 64 bits: a 32-bit size_t (wasm32) wraps 65536x65536 to zero.
+		if (static_cast<uint64_t>(parsed.columns) * parsed.rows > g_maxTiles) {
 			OWL_CORE_ERROR("Tileset: {}x{} tiles exceed the limit of {}.", parsed.columns, parsed.rows, g_maxTiles)
 			return false;
 		}

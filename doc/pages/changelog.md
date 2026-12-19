@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ImGui on the Web: the GUI module draws through the WebGPU and GLFW backends of ImGui in the canvas, so an exported game keeps its ImGui overlay in the browser and the Web SDK has `Owl::Gui`.
+- CI: the nightly `smoke-windows-host` and `smoke-arm64-host` jobs export a template for every target from the Owl Nest of Windows and of arm64 (under qemu-user) and check what each export wrote (`SmokeExport --host --check=files`); the Owl Nest packages and the sample catalog wait for them.
+- `SdkCheck` runs the consumer programs of the Web SDK under Node instead of only building them.
 - Release protocols of the hardening phase: export from each host to each target, editor tour, sample games, upgrade from the previous version, documentation, and the release checklist ([Release protocols](design/release-protocols.md)).
 - Five tutorials, one per rendering style beyond the first game: a game made with a visual script only, a lit 3D scene with physics, a raycast maze, a voxel world and an isometric map ([Tutorial: A Game Without Code](tutorial-visual-script.md)).
 - CodeStyle `ui-labels`: every button, menu or field the help names in bold is a label of Owl Nest, so a renamed control cannot leave the help describing a screen that is gone.
@@ -157,6 +160,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A tileset of 65536x65536 tiles is refused on the Web too: its size is counted in 64 bits, where the 32-bit `size_t` of WebAssembly wrapped it to zero.
 - The Web engine builds again: the crash reporter helpers the browser does not use are left out of it, so the nightly `web-release` job packages and checks the Web SDK.
 - The help names the current labels of Owl Nest: the **Light** menu with its rectangle, disc, sphere and reflection probe entries, **ImGui Overlay**, **Camera: Selected Camera Viewpoint**, **Fly Speed**.
 - A YAML text holding a NUL character is refused instead of crashing the parser, found by the voxel block fuzzer.

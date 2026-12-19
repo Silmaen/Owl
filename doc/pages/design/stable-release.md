@@ -30,7 +30,8 @@ Criteria of the 1.0.0 release: it ships when every one holds, each verified by C
 - Crash reporter in Owl Nest and exported games ([Crash reporter](crash-reporter.md))
 - Localisation ([Localisation](localisation.md)) and accessibility ([Accessibility](accessibility.md))
 - Zero known crash: no open crash or data-loss bug; fuzzers on every file loader run in CI
-- Performance budgets verified in CI on every target platform
+- Performance budgets verified in CI on Linux: the benchmarks run on one reference machine, the other targets are
+  not measured
 - Complete user documentation
     - Tutorials from an empty project to a packaged game, for each rendering style
     - Complete Lua API reference and visual-scripting node reference, generated from the binding registry

@@ -95,6 +95,7 @@ def packaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
         if command[:2] == ["cmake", "--build"]:
             Path(command[2]).mkdir(parents=True, exist_ok=True)
             (Path(command[2]) / "owl_test_package").write_text("")
+            (Path(command[2]) / "owl_test_package.js").write_text("")
         return state["status"] if command[0] not in ("cmake",) else 0
 
     monkeypatch.setattr(sdk_check, "run_command", fake_run)
@@ -115,6 +116,12 @@ def test_a_failing_consumer_program_fails_the_check(packaged: dict) -> None:
 def test_a_cross_consumer_is_built_not_run(packaged: dict) -> None:
     assert SdkCheck().run(PresetConfig("linux-cross-arm64")) == 0
     assert all(command[0] == "cmake" for command in packaged["commands"])
+
+
+def test_a_web_consumer_runs_under_node(packaged: dict) -> None:
+    assert SdkCheck().run(PresetConfig("web-release")) == 0
+    run = packaged["commands"][-1]
+    assert run[0] == "node" and run[1].endswith("owl_test_package.js")
 
 
 def test_without_an_archive_the_check_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

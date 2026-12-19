@@ -211,6 +211,8 @@
     expire_in: 1 week
     paths:
       - output/build/*/OwlNest-*
+      # The desktop runners, for the exports of the Owl Nest of the other hosts (`smoke-*-host`).
+      - output/build/*/OwlGameRunner-*
 
 .night-package-linux-x64:
   extends: [.build-linux, .release-archives]
@@ -278,6 +280,34 @@
   script:
     - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --target=android --input=output/build
 
+# Every target exported by the Owl Nest of the other hosts, each export checked by the files it wrote (`--check=files`:
+# no browser nor Android SDK there): the Windows one on the Windows agent, the arm64 one under qemu-user in the image
+# that cross builds it. The runners come from the package jobs, the host's own from its Owl Nest.
+.night-smoke-windows-host:
+  extends: .windows
+  stage: smoke
+  needs:
+    - job: package-windows-x64
+    - job: package-linux-x64
+    - job: package-linux-arm64
+    - job: android-arm64
+    - job: web-release
+  script:
+    - poetry run python3 ci_action.py SmokeExport windows-clang-release -- --host=windows-x64 --target=all --input=output/build
+
+.night-smoke-arm64-host:
+  extends: .linux
+  stage: smoke
+  image: registry.argawaen.net/builder/builder-cross-arm64-ubuntu2604@sha256:7c8abbccbf56bc3c03d95d350d2bc0ed02e1a587cbc7ecbf54c05135ceb64d6c
+  needs:
+    - job: package-linux-arm64
+    - job: package-linux-x64
+    - job: package-windows-x64
+    - job: android-arm64
+    - job: web-release
+  script:
+    - poetry run python3 ci_action.py SmokeExport linux-cross-arm64 -- --host=linux-arm64 --target=all --input=output/build
+
 # --- Release ----------------------------------------------------------------------------------------------------------
 
 # The Owl Nest packages, once every runner of the commit is built and the exports of that Owl Nest pass their smoke
@@ -297,6 +327,10 @@
     - job: smoke-web
       artifacts: false
     - job: smoke-android
+      artifacts: false
+    - job: smoke-windows-host
+      artifacts: false
+    - job: smoke-arm64-host
       artifacts: false
   script:
     - |
@@ -321,6 +355,10 @@
     - job: smoke-web
       artifacts: false
     - job: smoke-android
+      artifacts: false
+    - job: smoke-windows-host
+      artifacts: false
+    - job: smoke-arm64-host
       artifacts: false
   artifacts:
     when: always

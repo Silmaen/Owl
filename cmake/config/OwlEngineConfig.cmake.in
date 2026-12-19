@@ -37,10 +37,14 @@ unset(_owl_module)
 # Optional component Gui (find_package(OwlEngine COMPONENTS Gui)): Owl::Gui, the engine plus imgui, for the
 # headers that include imgui (<owlgui.h>, gui/utils.h, gui/widgets/AssetField.h, gui/widgets/CurveEditor.h).
 set(OwlEngine_Gui_FOUND FALSE)
-# The shared imgui the engine links is in the package, with its headers.
+# The imgui the engine links is in the package, with its headers: shared, or a static archive on the Web.
 if ("Gui" IN_LIST OwlEngine_FIND_COMPONENTS AND "Gui" IN_LIST OwlEngine_MODULES)
     if (NOT TARGET imgui::imgui)
-        add_library(imgui::imgui SHARED IMPORTED)
+        if ("@OWL_SDK_IMGUI_LIBRARY@" MATCHES "\\.a$")
+            add_library(imgui::imgui STATIC IMPORTED)
+        else ()
+            add_library(imgui::imgui SHARED IMPORTED)
+        endif ()
         set_target_properties(imgui::imgui PROPERTIES
                 INTERFACE_INCLUDE_DIRECTORIES "${PACKAGE_PREFIX_DIR}/include/owl_third_party")
         if (WIN32)

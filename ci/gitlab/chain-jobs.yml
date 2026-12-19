@@ -42,6 +42,12 @@
 .chain-smoke-android:
   extends: [.chain, .night-smoke-android]
 
+.chain-smoke-windows-host:
+  extends: [.chain, .night-smoke-windows-host]
+
+.chain-smoke-arm64-host:
+  extends: [.chain, .night-smoke-arm64-host]
+
 .chain-assemble-nest:
   extends: [.chain, .night-assemble-nest]
 

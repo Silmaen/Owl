@@ -110,15 +110,25 @@ function(owl_conan_imgui_bindings)
     endif ()
     set(Staged "${CMAKE_BINARY_DIR}/imgui_bindings")
     file(COPY "${ImguiRoot}/res/bindings/" DESTINATION "${Staged}/backends")
-    find_package(VulkanHeaders REQUIRED)
+    if (NOT ${PROJECT_PREFIX}_PLATFORM_WEB)
+        find_package(VulkanHeaders REQUIRED)
+    endif ()
     # imgui_stdlib declares its functions IMGUI_API (dllimport from a shared imgui on Windows) but is compiled into
     # the engine: staged without the macro (file(CONFIGURE) rewrites it only when it changes).
     file(READ "${ImguiRoot}/res/misc/cpp/imgui_stdlib.h" StdlibHeader)
     string(REPLACE "IMGUI_API " "" StdlibHeader "${StdlibHeader}")
     file(CONFIGURE OUTPUT "${Staged}/misc/imgui_stdlib.h" CONTENT "${StdlibHeader}" @ONLY)
     file(COPY "${ImguiRoot}/res/misc/cpp/imgui_stdlib.cpp" DESTINATION "${Staged}/misc")
-    # Android: the native activity backend and Vulkan; elsewhere GLFW, OpenGL and Vulkan.
-    if (${PROJECT_PREFIX}_PLATFORM_ANDROID)
+    # Android: the native activity backend and Vulkan; the Web: GLFW (the contrib.glfw3 port) and WebGPU (emdawnwebgpu);
+    # elsewhere GLFW, OpenGL and Vulkan. The glfw3 port defines EMSCRIPTEN_USE_PORT_CONTRIB_GLFW3 to its version.
+    if (${PROJECT_PREFIX}_PLATFORM_WEB)
+        add_library(${BindingsTarget} STATIC
+                "${Staged}/backends/imgui_impl_glfw.cpp"
+                "${Staged}/backends/imgui_impl_wgpu.cpp"
+                "${Staged}/misc/imgui_stdlib.cpp")
+        target_compile_options(${BindingsTarget} PRIVATE "--use-port=emdawnwebgpu" "--use-port=contrib.glfw3")
+        target_compile_definitions(${BindingsTarget} PRIVATE IMGUI_IMPL_WEBGPU_BACKEND_DAWN)
+    elseif (${PROJECT_PREFIX}_PLATFORM_ANDROID)
         add_library(${BindingsTarget} STATIC
                 "${Staged}/backends/imgui_impl_android.cpp"
                 "${Staged}/backends/imgui_impl_vulkan.cpp"

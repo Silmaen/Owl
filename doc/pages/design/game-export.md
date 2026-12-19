@@ -249,7 +249,10 @@ Owl Nest shows it in the **Export Report** window at the end of *Pack Game*; `Ow
 
 ### Smoke tests per target {#game-export-smoke-tests}
 
-Every target is exported and played or checked in CI:
+Every target is exported and played or checked in CI, and exported from the Owl Nest of every host: the nightly
+`smoke-windows-host` and `smoke-arm64-host` jobs (`SmokeExport --host=… --target=all`, the arm64 Owl Nest under
+qemu-user) export the template for the five targets, each checked by its files (`--check=files`: the game folder, its
+pack and platform, the archives beside it, the page and the module of the Web game, the signed APK and the App Bundle).
 
 | Target      | Where                                                                                                                                                                                                     |
 |-------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

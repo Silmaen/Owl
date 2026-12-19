@@ -353,6 +353,9 @@ void UiLayer::onAttach() {
 		OWL_CORE_DEBUG("UiLayer: Multi-viewports disabled under Wayland (GLFW cannot position windows).")
 	} else if (m_withApp && app::Application::get().getWindow().getType() == window::Type::Android) {
 		OWL_CORE_DEBUG("UiLayer: Multi-viewports disabled on Android (a single full-screen window).")
+	} else if (m_withApp &&
+			   app::Application::get().getRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::WebGpu) {
+		OWL_CORE_DEBUG("UiLayer: Multi-viewports disabled in the browser (a single canvas).")
 	} else {
 		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 	}
@@ -407,6 +410,9 @@ void UiLayer::onAttach() {
 		} else if (app::Application::get().getRenderer().getDevice().getApi() ==
 				   renderer::gpu::RenderAPI::Type::Vulkan) {
 			ImGui_ImplGlfw_InitForVulkan(window, true);
+		} else if (app::Application::get().getRenderer().getDevice().getApi() ==
+				   renderer::gpu::RenderAPI::Type::WebGpu) {
+			ImGui_ImplGlfw_InitForOther(window, true);
 		}
 	}
 #else

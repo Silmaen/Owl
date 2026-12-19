@@ -48,7 +48,7 @@ flowchart TD
         CHILD --> N1["analysis: TSan, UBSan, tidy, analyzer, include check, dependency report"]
         CHILD --> N3["validation: slow suite, bench, fuzz"]
         CHILD --> N4["package: Linux x64 and arm64, Windows, Android, Web (SDK and runners)"]
-        N4 --> N5["smoke: Web game played, Android packages checked"]
+        N4 --> N5["smoke: Web game played, Android packages checked, every target exported from Windows and arm64"]
         N5 --> N6["release: assemble-nest (publish Owl Nest)"]
     end
 ```
@@ -72,7 +72,7 @@ flowchart TD
 | `fuzz`, `dependency-report`, `abi-report`, `conan-package`                                   | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `android-arm64`, `web-release` (Node tests)                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `package-linux-x64`, `-linux-arm64`, `-windows-x64`                                          | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `smoke-web`, `smoke-android`                                                                 | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `smoke-web`, `smoke-android`, `smoke-windows-host`, `smoke-arm64-host`                       | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `assemble-nest`                                                                              | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `sample-catalog`                                                                             | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 
@@ -117,9 +117,12 @@ flowchart TD
   archive (kept as an artifact: a few MB): the Owl Nest of the package exports a template project on that runner
   (`SmokeExport`), then the Web game is played in the headless Chrome of the Web image (`tools/web/browser_run.py`, every
   scene of the pack), and the APK and the App Bundle are read by `apksigner`, `aapt2` and `bundletool`, which also
-  rebuilds the universal APK ([Game export](design/game-export.md#game-export-smoke-tests)). `assemble-nest` (stage
-  `release`) waits for both: an Owl Nest that cannot export is not published.
-  `sample-catalog` (stage `release`) waits for every package and runner job and both smoke tests: `PackageSamples`
+  rebuilds the universal APK ([Game export](design/game-export.md#game-export-smoke-tests)). `smoke-windows-host` (on
+  the Windows agent) and `smoke-arm64-host` (under qemu-user, in the arm64 cross image) wait for every package and
+  runner job (each keeps its runner archive as an artifact): the Owl Nest of that host exports the template for every
+  target (`SmokeExport --host=… --target=all`), each export checked by the files it wrote. `assemble-nest` (stage
+  `release`) waits for the four: an Owl Nest that cannot export is not published.
+  `sample-catalog` (stage `release`) waits for every package and runner job and the four smoke tests: `PackageSamples`
   has the Linux x64 Owl Nest export each sample on every target (`--input` the package archives, `--url` the runners
   of the delivery server) and writes the source archives, the games, `catalog.json` and its bundle; `PublishSamples`
   checks every file against the catalog and pushes them as revisions of type `s`, the bundle last. On `main` the
@@ -135,8 +138,8 @@ flowchart TD
   publishes them.
 - **Nightly jobs in a merge request**: every nightly job but `clang-tidy` and `bench` (already in the merge request,
   scoped to its diff) waits for its ▶ in its own stage, under its own name, never blocking. The package and runner jobs
-  are single jobs, playable alone. The ones that read their archives, `smoke-web`, `smoke-android`, `assemble-nest` and `sample-catalog`,
-  start **the whole chain they need** in a child pipeline (`ci/gitlab/chain-*.yml`): one ▶ on `smoke-web` runs
+  are single jobs, playable alone. The ones that read their archives, the `smoke-*` jobs, `assemble-nest` and
+  `sample-catalog`, start **the whole chain they need** in a child pipeline (`ci/gitlab/chain-*.yml`): one ▶ on `smoke-web` runs
   `package-linux-x64`, `web-release`, then the smoke test. A job of the chain whose work already ran on this very commit,
   played by hand in the merge request or by an earlier chain, puts its archives back instead of building them
   (`OWL_CI_RESTORE`, from the artifacts of that job, read with `OWL_GITLAB_API_TOKEN`; without the token or the
