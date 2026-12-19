@@ -87,9 +87,9 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
 - ![Done][done] Versioned scene and save formats with tested migrations
 - ![Done][done] Project upgrade assistant: a project of an earlier version migrated after a backup
   ([Stable release](design/stable-release.md#stable-release-upgrade))
-- ![In Progress][progress] Consumable SDK: OwlEngine Conan package, `find_package(OwlEngine)` with 1–2 public dependencies,
-  consumer test in CI
-- ![In Progress][progress] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
+- ![Done][done] Consumable SDK: OwlEngine Conan package, `find_package(OwlEngine)` with 1–2 public dependencies,
+  consumer test in CI ([Packaging](building.md#packaging))
+- ![Done][done] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
   builds against each with the NDK and Emscripten; the Android archive slimmed down
   ([Stable release](design/stable-release.md))
 - ![Planned][planned] Owl Nest and the runners signed for Windows with a Certum open-source code-signing certificate

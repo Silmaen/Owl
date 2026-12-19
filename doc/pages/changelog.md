@@ -157,6 +157,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Web engine builds again: the crash reporter helpers the browser does not use are left out of it, so the nightly `web-release` job packages and checks the Web SDK.
 - The help names the current labels of Owl Nest: the **Light** menu with its rectangle, disc, sphere and reflection probe entries, **ImGui Overlay**, **Camera: Selected Camera Viewpoint**, **Fly Speed**.
 - A YAML text holding a NUL character is refused instead of crashing the parser, found by the voxel block fuzzer.
 - An animation clip, a tileset, a tilemap payload size, a node canvas or a pack asset index with a value of the wrong type is refused instead of throwing out of the loader, and a tileset of more than a million tiles is refused.

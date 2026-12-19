@@ -38,7 +38,9 @@ constexpr size_t g_maxHeader = 4096;
 constexpr const char* g_reportFile = "report.txt";
 constexpr const char* g_logCopy = "Owl.log";
 constexpr const char* g_acknowledged = "acknowledged";
+#ifndef OWL_PLATFORM_WEB
 constexpr size_t g_keptReports = 20;
+#endif
 constexpr size_t g_issueBodyLimit = 5000;
 
 // The report root, the log file and the header, prepared outside a crash; the header is double buffered.
@@ -59,6 +61,8 @@ std::map<std::string, std::string, std::less<>> g_details;
 detail::FileHandle g_reportOut = detail::g_noFile;
 detail::FileHandle g_logOut = detail::g_noFile;
 
+// The browser has no crash handler: the reporter is installed on the other platforms only.
+#ifndef OWL_PLATFORM_WEB
 auto copyPath(const std::filesystem::path& iPath, std::array<char, detail::g_maxPath>& oBuffer) -> bool {
 	const auto text = iPath.empty() ? std::string{} : iPath.string();
 	if (text.size() >= oBuffer.size())
@@ -67,6 +71,7 @@ auto copyPath(const std::filesystem::path& iPath, std::array<char, detail::g_max
 	oBuffer[text.size()] = '\0';
 	return true;
 }
+#endif
 
 auto length(const char* iText) -> size_t {
 	size_t count = 0;
@@ -103,6 +108,7 @@ void composeHeader() {
 	g_headerIndex.store(next, std::memory_order_release);
 }
 
+#ifndef OWL_PLATFORM_WEB
 [[noreturn]] void onTerminate() {
 	std::string reason = "uncaught exception";
 	if (const auto current = std::current_exception(); current) {
@@ -120,6 +126,7 @@ void composeHeader() {
 		g_previousTerminate();
 	std::abort();
 }
+#endif
 
 auto readText(const std::filesystem::path& iFile) -> std::string {
 	std::ifstream stream{iFile, std::ios::binary};
