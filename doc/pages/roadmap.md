@@ -48,7 +48,7 @@ hold.
 **Goal:** A stable engine a third party can rely on: the freeze of the API and of the formats, the SDK and everything
 a third party needs, on an engine whose every public module served a full cycle, validated and proven through the
 hardening phase ([stable release](design/stable-release.md)). The known technical debt is fixed first, before the
-freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, the freezes, the SDK.
+freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the SDK.
 
 - ![Done][done] Debt: `Scene` split, its rendering passes to a private scene renderer, a generic play outcome in place
   of the demo statuses, a private registry, a `Core.h` without the logger ([Changelog](changelog.md))
@@ -67,7 +67,7 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
 - ![Done][done] Debt: per-resource Vulkan barriers, indirect raycast draw, swapchain recreation, OpenGL count draws
   ([Changelog](changelog.md))
 - ![Done][done] Debt: flock grid, dense 2D physics, `Trigger` as a sensor, shared executor, task errors, Luau
-  state size ([Debt](design/technical-debt.md))
+  state size ([Changelog](changelog.md))
 - ![Done][done] Debt: network messages checked against the session state, declared remote calls, ENet and
   WebSocket defaults ([Changelog](changelog.md))
 - ![Done][done] Debt: export errors reported, zip64 and 64-bit SquashFS, streamed Android packaging, hostile
@@ -79,8 +79,8 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
 - ![Done][done] Debt: backend and editor coverage published, gates that fail on a tool error, faster merge
   requests, pinned image, nightly triage, CI seen from GitHub ([Changelog](changelog.md))
 - ![Done][done] Debt: Windows runtime DLLs through `$<TARGET_RUNTIME_DLLS>` alone ([Changelog](changelog.md))
-- ![Planned][planned] Debt: the prose of the help pages checked against Owl Nest
-  ([Debt](design/technical-debt.md#technical-debt-docs))
+- ![Done][done] Debt: the labels of Owl Nest the help pages name checked against the editor, a generated node reference
+  ([Changelog](changelog.md))
 - ![Done][done] Sample games out of the Owl Nest package, published on the site and browsed from Owl Nest
   ([Sample catalog](design/sample-catalog.md))
 - ![Done][done] Public API frozen under semantic versioning, with its deprecation policy and an ABI check in CI
@@ -100,9 +100,9 @@ freezes ([Technical debt](design/technical-debt.md)). Critical path: the debt, t
 - ![Planned][planned] CI green everywhere: every configuration and the smoke test of every exported target
 - ![Done][done] Zero known crash; fuzzers on every file loader
 - ![Planned][planned] Performance budgets verified in CI and held on every target platform
-- ![Planned][planned] Complete user documentation: tutorials, Lua and visual-scripting references
-- ![Planned][planned] Test protocols and release checklists written for the hardening phase, then passed
-  ([Hardening](design/stable-release.md#stable-release-hardening))
+- ![In Progress][progress] Complete user documentation: tutorials, Lua and visual-scripting references
+- ![In Progress][progress] Test protocols and release checklists written for the hardening phase, then passed
+  ([Release protocols](design/release-protocols.md))
 - ![Planned][planned] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles, picked
   from the sample games
 - ![Planned][planned] Every game of the sample-game pool possible with the engine, built or not

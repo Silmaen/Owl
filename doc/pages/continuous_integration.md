@@ -157,7 +157,8 @@ Code Style and Linux Clang Release run on documentation-only merge requests beca
 - **Code Style** — codespell and the markdown checks read `doc/` and the root markdown files; `doc-identifiers`
   checks that every symbol, file or `OWL_*` option cited between backticks in `doc/pages` exists in the repository
   (`ci/utils/doc_identifiers.py`: the changelog, the roadmap and the design pages are skipped, the short list of
-  names living elsewhere is `EXCEPTIONS`, each with its reason).
+  names living elsewhere is `EXCEPTIONS`, each with its reason); `ui-labels` checks that every button, menu or field
+  the help names in bold is a label of Owl Nest (`ci/utils/ui_labels.py`).
 - **Linux Clang Release** — the only job whose preset (`linux-clang-release`) sets `OWL_ENABLE_DOCUMENTATION=ON`;
   Doxygen documents it, with `WARN_AS_ERROR=YES` over `doc/`, `README.md`, `CHANGELOG.md`, `ROADMAP.md` and
   `CONTRIBUTING.md`.

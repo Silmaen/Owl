@@ -36,6 +36,8 @@ Sub-checks (all on by default):
   --list-checks`; static-analyzer checks always count), so no suppression is dead weight (`ci/utils/nolint.py`).
 * **doc-identifiers** — every symbol, file or `OWL_*` option cited between backticks in `doc/pages` exists in the
   repository (the changelog, the roadmap and the design pages excepted; `ci/utils/doc_identifiers.py`).
+* **ui-labels** — every button, menu or field the help names in bold is a label of Owl Nest
+  (`ci/utils/ui_labels.py`).
 * **mermaid** — every ```mermaid diagram of `doc/`, `README.md` and `CONTRIBUTING.md` is one the help renderer
   draws (`tools/doc/mermaid_svg.py`); the help bundle shows an error image in place of any other.
 * **python** — `ruff check`, `ruff format --check`, `mypy` and the `ci/tests/` pytest suite on the CI's own
@@ -52,7 +54,7 @@ Doxygen is **deliberately not** run here — the project already has a separate
 Each sub-check can be disabled with extra args (`-- --no-<name>=true`):
 `--no-format`, `--no-typos`, `--no-comment-quality`, `--no-doc-audit`,
 `--no-cpp-style`, `--no-structural`, `--no-std-includes`, `--no-module-deps`, `--no-test-assertions`, `--no-nolint`,
-`--no-doc-identifiers`, `--no-mermaid`, `--no-python`, `--no-secrets`.
+`--no-doc-identifiers`, `--no-ui-labels`, `--no-mermaid`, `--no-python`, `--no-secrets`.
 
 Every finding is reported through `_diag()` as a GNU/clang-style diagnostic —
 `<repo-relative path>:<line>:<column>: error: <check>: <message>` — including
@@ -1470,6 +1472,27 @@ def _check_doc_identifiers() -> int:
     return len(found)
 
 
+def _check_ui_labels() -> int:
+    """
+    Flag the labels of Owl Nest the help names in bold that Owl Nest does not show.
+
+    :return: The number of stale labels.
+    """
+    from ci.utils.ui_labels import build_index, help_pages, stale_labels
+
+    log.info("code-style: labels of Owl Nest cited in the help...")
+    found = stale_labels(*help_pages(root), build_index(root))
+    for entry in found:
+        _diag(
+            entry.path.relative_to(root),
+            entry.line,
+            "ui-labels",
+            f"**{entry.label}** is no label of Owl Nest: update the page, or write it plainly if it names no control",
+            column=entry.column,
+        )
+    return len(found)
+
+
 def _check_mermaid() -> int:
     """
     Flag the mermaid diagrams of the documentation that the help renderer cannot draw.
@@ -1519,6 +1542,7 @@ class CodeStyle(BaseAction):
         --no-test-assertions=true   skip the test-without-assertion audit
         --no-nolint=true            skip the dead NOLINT audit
         --no-doc-identifiers=true   skip the check of the identifiers cited in doc/pages
+        --no-ui-labels=true         skip the check of the Owl Nest labels the help names
         --no-mermaid=true           skip the check of the mermaid diagrams of the documentation
         --no-python=true            skip ruff / mypy on the CI code
         --no-secrets=true           skip committed-secret scan
@@ -1548,6 +1572,7 @@ class CodeStyle(BaseAction):
             "test-assertions": opts.get("no-test-assertions", "false") == "true",
             "nolint": opts.get("no-nolint", "false") == "true",
             "doc-identifiers": opts.get("no-doc-identifiers", "false") == "true",
+            "ui-labels": opts.get("no-ui-labels", "false") == "true",
             "mermaid": opts.get("no-mermaid", "false") == "true",
             "python": opts.get("no-python", "false") == "true",
             "secrets": opts.get("no-secrets", "false") == "true",
@@ -1579,6 +1604,8 @@ class CodeStyle(BaseAction):
             results.append(("nolint", _check_nolint()))
         if not skip["doc-identifiers"]:
             results.append(("doc-identifiers", _check_doc_identifiers()))
+        if not skip["ui-labels"]:
+            results.append(("ui-labels", _check_ui_labels()))
         if not skip["mermaid"]:
             results.append(("mermaid", _check_mermaid()))
         if not skip["python"]:

@@ -29,25 +29,7 @@ Evaluation starts from the output nodes and pulls the nodes they depend on:
 
 ## Nodes
 
-| Node (`id`)                                 | Inputs        | Output | Parameters (default)                                                |
-|---------------------------------------------|---------------|--------|---------------------------------------------------------------------|
-| **Noise** (`source.noise`)                  | none          | Field  | `scale` 8, `octaves` 3, `persistence` 0.5, `seed` 0                 |
-| **Random** (`source.random`)                | none          | Field  | `seed` 0                                                            |
-| **Constant** (`source.constant`)            | none          | Field  | `value` 1                                                           |
-| **Gradient** (`source.gradient`)            | none          | Field  | `direction`: `horizontal`, `vertical`, `radial`                     |
-| **Threshold** (`field.threshold`)           | Field         | Mask   | `min` 0.5, `max` 1                                                  |
-| **Combine** (`field.combine`)               | A, B          | Field  | `operation`: `add`, `subtract`, `multiply`, `min`, `max`, `average` |
-| **Invert** (`field.invert`)                 | Field         | Field  | none                                                                |
-| **Blur** (`field.blur`)                     | Field         | Field  | `radius` 1                                                          |
-| **Cellular Automaton** (`field.cellular`)   | Mask          | Mask   | `iterations` 4, `birth` 5, `survival` 4, `edges`: `solid`, `open`   |
-| **Edge** (`field.edge`)                     | Mask          | Mask   | `neighbours`: `8`, `4`                                              |
-| **Scatter** (`points.scatter`)              | Mask          | Points | `density` 0.1, `spacing` 1, `seed` 0                                |
-| **Filter Points** (`points.filter`)         | Points, Field | Points | `min` 0.5, `max` 1                                                  |
-| **Points to Mask** (`points.to_mask`)       | Points        | Mask   | `radius` 0                                                          |
-| **Write Tiles** (`output.tiles`)            | Mask          | none   | `tile` 0                                                            |
-| **Write Tiles at Points** (`output.points`) | Points        | none   | `tile` 0                                                            |
-| **Erase Tiles** (`output.erase`)            | Mask          | none   | none                                                                |
-| **Write Heights** (`output.height`)         | Field         | none   | none                                                                |
+Every node, its pins, its parameters and their defaults: [PCG graph nodes](nodes-pcg.md).
 
 Sources and `Combine` (`Field`) give fields; `Threshold` turns a field into a mask between `min` and `max`;
 `Cellular Automaton` smooths a random mask into caves; `Scatter` picks cells of a mask apart from each other by

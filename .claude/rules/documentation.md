@@ -25,6 +25,14 @@ policy that applies to every PR.
 - Use `[Link Text](other_page.md)` for cross-page links (INPUT_FILTER converts to `@ref` for Doxygen)
 - Code blocks: use ` ```c++ ` for C++, ` ```lua ` for Lua, ` ```yaml ` for YAML, ` ```bash ` for shell
 
+### Alerts and tutorials
+
+- GitHub alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`, the marker alone on its
+  line) render on GitHub, in Doxygen and as coloured boxes in the Owl Nest help.
+- A tutorial (`tutorial-*.md`) opens each section with the why of what it builds, then a numbered list of one action
+  per step; longer explanations go in an alert. Its screenshots are shots of `tools/doc/capture_nest.py` on a fresh
+  copy of the template (`Shot(template=...)`).
+
 ### Mermaid Diagrams
 
 Use ` ```mermaid ` fenced blocks for architecture diagrams, flowcharts, sequence diagrams, and state diagrams.

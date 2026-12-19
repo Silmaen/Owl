@@ -138,10 +138,25 @@ struct MdList {
 
 /**
  * @brief
+ *  Kind of a GitHub alert: a block quote opening with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or
+ *  `[!CAUTION]`.
+ */
+enum struct AlertKind : uint8_t {
+	None,///< A plain block quote.
+	Note,///< `[!NOTE]`: background worth knowing.
+	Tip,///< `[!TIP]`: a better way to do something.
+	Important,///< `[!IMPORTANT]`: needed to succeed.
+	Warning,///< `[!WARNING]`: a mistake to avoid.
+	Caution,///< `[!CAUTION]`: an action with a risk.
+};
+
+/**
+ * @brief
  *  Block quote, body is the nested block sequence.
  */
 struct MdBlockQuote {
-	std::vector<MdBlock> body;///< Quoted blocks (typically paragraphs).
+	std::vector<MdBlock> body;///< Quoted blocks (typically paragraphs), the alert marker removed.
+	AlertKind alert = AlertKind::None;///< The alert the quote opens with, if any.
 };
 
 /**

@@ -23,24 +23,24 @@ The entities of the scene as a tree: a child moves with its parent ([Transform h
 
 The context menu (on an entity, or on the background):
 
-| Entry                          | Effect                                                                                                                                 |
-|--------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| Create Root Entity             | A new entity at the root                                                                                                               |
-| Create Child Entity            | A new entity under this one                                                                                                            |
-| Light                          | **Directional**, **Point**, **Spot**, **Ambient 2D**, **Point 2D**, **Spot 2D**: a light entity, under the selection when there is one |
-| Audio                          | **Reverb Zone**, **Adaptive Music** (states calm, danger, combat): an audio entity, under the selection when there is one              |
-| Duplicate Entity               | Copy the entity alone (`Ctrl+D`)                                                                                                       |
-| Duplicate Subtree              | Copy the entity and all its descendants                                                                                                |
-| Create Prefab...               | Save the entity and its descendants as a `.owlprefab` file                                                                             |
-| Update from Prefab             | Refresh the components not overridden from the prefab file                                                                             |
-| Revert to Prefab               | Drop every override (the placement of the instance is kept)                                                                            |
-| Unlink Prefab                  | Make the instance a plain entity                                                                                                       |
-| Camera Viewpoint, Pilot Camera | On a camera: look through it, or move it with the view ([viewport](editor_viewport.md#cameras-and-lights))                             |
-| Open in Tilemap Editor         | On a tilemap: open its `.owltilemap`                                                                                                   |
-| Extract Canvas to .owlhud...   | On a root HUD canvas: move it to its own HUD file ([HUD editor](editor_hud.md))                                                        |
-| Unparent                       | Move the entity to the root, keeping its world position                                                                                |
-| Delete                         | Remove the entity; its children move up to its parent (`Delete`)                                                                       |
-| Delete with Children           | Remove the entity and all its descendants                                                                                              |
+| Entry                          | Effect                                                                                                                                                                                            |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Create Root Entity             | A new entity at the root                                                                                                                                                                          |
+| Create Child Entity            | A new entity under this one                                                                                                                                                                       |
+| Light                          | **Directional**, **Point**, **Spot**, **Rectangle**, **Disc**, **Sphere**, **Reflection Probe**, **Ambient 2D**, **Point 2D**, **Spot 2D**: a light entity, under the selection when there is one |
+| Audio                          | **Reverb Zone**, **Adaptive Music** (states calm, danger, combat): an audio entity, under the selection when there is one                                                                         |
+| Duplicate Entity               | Copy the entity alone (`Ctrl+D`)                                                                                                                                                                  |
+| Duplicate Subtree              | Copy the entity and all its descendants                                                                                                                                                           |
+| Create Prefab...               | Save the entity and its descendants as a `.owlprefab` file                                                                                                                                        |
+| Update from Prefab             | Refresh the components not overridden from the prefab file                                                                                                                                        |
+| Revert to Prefab               | Drop every override (the placement of the instance is kept)                                                                                                                                       |
+| Unlink Prefab                  | Make the instance a plain entity                                                                                                                                                                  |
+| Camera Viewpoint, Pilot Camera | On a camera: look through it, or move it with the view ([viewport](editor_viewport.md#cameras-and-lights))                                                                                        |
+| Open in Tilemap Editor         | On a tilemap: open its `.owltilemap`                                                                                                                                                              |
+| Extract Canvas to .owlhud...   | On a root HUD canvas: move it to its own HUD file ([HUD editor](editor_hud.md))                                                                                                                   |
+| Unparent                       | Move the entity to the root, keeping its world position                                                                                                                                           |
+| Delete                         | Remove the entity; its children move up to its parent (`Delete`)                                                                                                                                  |
+| Delete with Children           | Remove the entity and all its descendants                                                                                                                                                         |
 
 The prefab entries show on a prefab instance only.
 
@@ -48,7 +48,10 @@ The prefab entries show on a prefab instance only.
 
 The components of the selected entity, each under a header with its icon, its name and a **⋮** menu (**Revert this
 component** on a prefab instance, **Remove component**). **Add Component** lists the components the entity does not
-have yet; Transform and Hierarchy cannot be removed. Every field of every component is listed in
+have yet, each with its icon, in folded categories (Rendering, Lights and Sky, Camera, Animation, Movement, Physics,
+Gameplay, Scripting, AI and Navigation, Audio, World, User Interface, Network, then the components of the game); its
+search field has the focus when the menu opens, a word finds a component by its name or its category and `Enter` adds
+the first match. Transform and Hierarchy cannot be removed. Every field of every component is listed in
 [Scene and components](scene.md#components); `F1` over a component header opens its page.
 
 - Vectors sit in a label / value grid with the axis colours; a reset button (↺) appears once a value differs from its

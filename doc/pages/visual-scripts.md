@@ -152,6 +152,8 @@ Dropping a link on the background opens it too, with only the nodes that take th
 
 An event appears at most once in a graph.
 
+Every node with its pins and their defaults: [Visual script nodes](nodes-visual-scripts.md).
+
 ## Editing
 
 | Gesture                            | Action                                                                          |

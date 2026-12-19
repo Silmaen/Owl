@@ -18,6 +18,7 @@
 #include "../commands/PrefabCommands.h"
 #include "../document/Document.h"
 #include "AppContext.h"
+#include "ComponentMenu.h"
 #include "core/Log.h"
 
 #include <app/Application.h>
@@ -409,7 +410,8 @@ auto componentIconName(const char* iCompName) -> const char* {
 	};
 	if (const auto it = map.find(iCompName); it != map.end())
 		return it->second;
-	return nullptr;
+	// A component without a drawn icon shows the glyph of the Add Component menu.
+	return componentMenuEntry(iCompName).glyph;
 }
 
 }// namespace
@@ -1109,8 +1111,7 @@ auto layerTypeKeyForEntity(const scene::Entity& iEntity) -> std::string {
 }
 
 template<isNamedComponent Comp>
-void addComponentPop(scene::Entity& ioEntity, const commands::CommandTarget& iCommands,
-					 const std::string& iLayerTypeKey) {
+void collectAddable(const scene::Entity& iEntity, const std::string& iLayerTypeKey, std::vector<std::string>& ioNames) {
 	if constexpr (isRaycastOnlyComponent<Comp>) {
 		if (!iLayerTypeKey.empty() && iLayerTypeKey != "RendererRaycast")
 			return;
@@ -1119,19 +1120,8 @@ void addComponentPop(scene::Entity& ioEntity, const commands::CommandTarget& iCo
 		if (!iLayerTypeKey.empty() && iLayerTypeKey != "Renderer2D")
 			return;
 	}
-	if (!ioEntity.hasComponent<Comp>()) {
-		const auto* iconId = componentIconName(Comp::name());
-		bool clicked = false;
-		if (iconId)
-			clicked = gui::IconBank::instance().menuItem(iconId, Comp::name());
-		else
-			clicked = ImGui::MenuItem(Comp::name());
-		if (clicked) {
-			std::ignore = iCommands.execute(
-					"component.add", {{"entity", entityArgOf(ioEntity)}, {"component", std::string{Comp::name()}}});
-			ImGui::CloseCurrentPopup();
-		}
-	}
+	if (!iEntity.hasComponent<Comp>())
+		ioNames.emplace_back(Comp::name());
 }
 
 // The inspector drawers of the Owl Nest plugins and what draws their widgets.
@@ -1209,14 +1199,20 @@ void drawComponent(scene::Entity& ioEntity, const commands::CommandTarget& iComm
 	}
 }
 
+// The components the Add Component menu offers: the optional engine ones the entity lacks, then those of the game.
 template<typename... Component>
-void addComponentsFromTuple(scene::Entity& ioEntity, const commands::CommandTarget& iCommands,
-							const std::string& iLayerTypeKey, const std::tuple<Component...>&) {
+auto addableComponents(const scene::Entity& iEntity, const std::string& iLayerTypeKey, const std::tuple<Component...>&)
+		-> std::vector<std::string> {
+	std::vector<std::string> names;
 	const auto addOne = [&]<typename Comp>() -> void {
 		if constexpr (isNamedComponent<Comp> && scene::component::traitsOf<Comp>().optional)
-			addComponentPop<Comp>(ioEntity, iCommands, iLayerTypeKey);
+			collectAddable<Comp>(iEntity, iLayerTypeKey, names);
 	};
 	(..., addOne.template operator()<Component>());
+	for (const auto& desc: scene::ComponentRegistry::getAll())
+		if (!desc.builtin && desc.optional && !desc.has(iEntity))
+			names.push_back(desc.name);
+	return names;
 }
 
 template<isNamedComponent... Component>
@@ -1226,25 +1222,14 @@ void drawComponentsFromTuple(scene::Entity& ioEntity, const commands::CommandTar
 	(..., drawComponent<Component>(ioEntity, iCommands, ioInspector, iPlugins));
 }
 
-void addGameComponentItems(scene::Entity& ioEntity, const commands::CommandTarget& iCommands) {
-	for (const auto& desc: scene::ComponentRegistry::getAll()) {
-		if (desc.builtin || !desc.optional || desc.has(ioEntity))
-			continue;
-		if (ImGui::MenuItem(desc.name.c_str())) {
-			std::ignore =
-					iCommands.execute("component.add", {{"entity", entityArgOf(ioEntity)}, {"component", desc.name}});
-			ImGui::CloseCurrentPopup();
-		}
-	}
-}
-
 void drawGameComponents(scene::Entity& ioEntity, const commands::CommandTarget& iCommands,
 						InspectorEditTracker& ioInspector, const PluginDrawers& iPlugins) {
 	for (const auto& desc: scene::ComponentRegistry::getAll()) {
 		if (desc.builtin || !desc.has(ioEntity))
 			continue;
 		ImGui::PushID(desc.key.c_str());
-		const auto header = gui::widgets::sectionHeader(desc.name.c_str(), nullptr, desc.optional);
+		const auto header =
+				gui::widgets::sectionHeader(desc.name.c_str(), componentIconName(desc.name.c_str()), desc.optional);
 		const bool open = header.open;
 		if (header.menuClicked)
 			ImGui::OpenPopup("ComponentSettings");
@@ -1330,10 +1315,16 @@ void SceneHierarchy::drawComponents(const scene::Entity& iEntity) {
 			revertComponentToPrefab(iEntity, Tag::key(), getCommandTarget());
 	}
 
+	const float menuHeight = ImGui::GetFontSize() * 30.f;
+	ImGui::SetNextWindowSizeConstraints({ImGui::GetFontSize() * 16.f, 0.f}, {ImGui::GetFontSize() * 24.f, menuHeight});
 	if (ImGui::BeginPopup("AddComponent")) {
-		const std::string layerTypeKey = layerTypeKeyForEntity(m_selection);
-		addComponentsFromTuple(m_selection, getCommandTarget(), layerTypeKey, scene::component::EngineComponents{});
-		addGameComponentItems(m_selection, getCommandTarget());
+		const auto names = addableComponents(m_selection, layerTypeKeyForEntity(m_selection),
+											 scene::component::EngineComponents{});
+		if (const auto picked = drawComponentMenu(names, m_componentFilter); !picked.empty()) {
+			std::ignore = getCommandTarget().execute("component.add",
+													 {{"entity", entityArgOf(m_selection)}, {"component", picked}});
+			ImGui::CloseCurrentPopup();
+		}
 		ImGui::EndPopup();
 	}
 	const PluginDrawers plugins{.host = mp_plugins, .ui = &m_pluginUi};

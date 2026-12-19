@@ -46,6 +46,7 @@
 #include <scene/ai/BehaviourTreeLibrary.h>
 #include <sound/SoundCue.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -1001,25 +1002,20 @@ void EditorLayer::saveSceneAs(const std::filesystem::path& iScenePath) {
 	// The document is clean again only when the file is written, and only up to the state serialized here.
 	const auto savePoint = doc->undoManager().savePoint();
 
-	auto state = mkShared<AsyncProgressState>();
-	state->setMessage("Saving scene...");
-	state->progress.store(0.5f);
-	m_asyncProgress.open("Saving...", state, false);
-
+	// Saving shows no dialog: the tab loses its unsaved mark when the write ends, a failure raises a toast.
+	auto failed = mkShared<std::atomic<bool>>(false);
 	app::Application::get().getTaskScheduler().pushTask(core::task::Task(
-			[state, yamlData, path = iScenePath]() -> void {
+			[failed, yamlData, path = iScenePath]() -> void {
 				if (const auto written = platform::writeFileAtomic(path, *yamlData); !written) {
-					state->setError(std::format("Failed to save {}: {}.", path.string(), describe(written.error())));
+					OWL_CORE_ERROR("SceneDocument: Failed to save {}: {}.", path.string(), describe(written.error()))
+					failed->store(true);
 					return;
 				}
-				state->progress.store(1.0f);
-				state->setMessage("Done!");
 				OWL_CORE_INFO("SceneDocument: Scene saved to '{}'.", path.string())
 			},
-			[this, state, savePoint, docId = doc->id(), title = doc->title(), fileName = iScenePath.filename().string(),
+			[this, failed, savePoint, docId = doc->id(), title = doc->title(),
 			 isHud = doc->getActiveScene()->getDocumentKind() == scene::DocumentKind::Hud]() -> void {
-				state->completed.store(true);
-				if (state->hasError.load()) {
+				if (failed->load()) {
 					m_toasts.push(gui::widgets::ToastKind::Error, std::format("Could not save {}", title),
 								  "See the Log for the reason.");
 					return;
@@ -1030,7 +1026,6 @@ void EditorLayer::saveSceneAs(const std::filesystem::path& iScenePath) {
 				// The document may have been closed while the file was written.
 				if (auto* saved = dynamic_cast<SceneDocument*>(m_documents.find(docId)); saved != nullptr)
 					saved->undoManager().markSavedAt(savePoint);
-				m_toasts.push(gui::widgets::ToastKind::Success, std::format("Saved {}", title), fileName);
 				refreshWindowTitle();
 			}));
 	refreshWindowTitle();
@@ -1058,7 +1053,6 @@ void EditorLayer::saveActiveDocument() {
 			return;
 		if (codeDoc->save()) {
 			OWL_INFO("CodeEditor: Saved '{}'.", codeDoc->filePath().string())
-			m_toasts.push(gui::widgets::ToastKind::Success, std::format("Saved {}", codeDoc->title()));
 		} else {
 			OWL_ERROR("CodeEditor: Cannot save '{}'.", codeDoc->filePath().string())
 			m_toasts.push(gui::widgets::ToastKind::Error, std::format("Could not save {}", codeDoc->title()),

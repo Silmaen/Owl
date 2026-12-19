@@ -87,12 +87,16 @@ Sub-checks (all on by default):
    the repository (`ci/utils/doc_identifiers.py`); the changelog, the roadmap and the design pages are skipped, and
    `EXCEPTIONS` keeps the few names that live elsewhere, each with its reason. Fix the page, never widen the list
    for a renamed symbol.
-12. **mermaid** — every ```mermaid diagram of `doc/`, `README.md` and `CONTRIBUTING.md` is drawn by the help
+12. **ui-labels** — every bold span of the pages that walk through Owl Nest (`editor*.md` but `editor_internals.md`,
+   `nest_help.md`, `getting_started.md`, `tutorial*.md`) and every bold menu path (`**File > Save**`) of any page is a
+   label of Owl Nest: whole words of a string of `source/` (a `{}` for one word) or a project template name
+   (`ci/utils/ui_labels.py`). A bold lead before a colon names an area and is skipped; emphasis is written in italics.
+13. **mermaid** — every ```mermaid diagram of `doc/`, `README.md` and `CONTRIBUTING.md` is drawn by the help
    renderer (`tools/doc/mermaid_svg.py check`); the help bundle puts an error image in place of any other.
-13. **python** — `ruff check`, `ruff format --check`, `mypy` and `pytest ci/tests` on `ci/` and `ci_action.py` (configuration in
+14. **python** — `ruff check`, `ruff format --check`, `mypy` and `pytest ci/tests` on `ci/` and `ci_action.py` (configuration in
    `pyproject.toml`: 120 columns, rules `E F W I UP B SIM`); fix with `poetry run ruff check --fix` and
    `poetry run ruff format`.
-14. **secrets** — git-tracked files scanned for private keys, GitHub / AWS /
+15. **secrets** — git-tracked files scanned for private keys, GitHub / AWS /
    Slack tokens and passwords in URLs; a tracked `.env` fails. Prints the kind
    and position only, never the match.
 
@@ -102,7 +106,7 @@ separate `Documentation` action that builds doxygen with `WARN_AS_ERROR=YES`.
 Each sub-check can be disabled with `-- --no-<name>=true`:
 `--no-format`, `--no-typos`, `--no-comment-quality`, `--no-doc-audit`,
 `--no-cpp-style`, `--no-structural`, `--no-std-includes`, `--no-module-deps`, `--no-test-assertions`, `--no-nolint`,
-`--no-doc-identifiers`, `--no-mermaid`, `--no-python`, `--no-secrets`.
+`--no-doc-identifiers`, `--no-ui-labels`, `--no-mermaid`, `--no-python`, `--no-secrets`.
 
 **Report findings through `_diag()`**, never `log.error()` directly. It prints
 `<repo-relative path>:<line>:<column>: error: <check>: <message>` — the

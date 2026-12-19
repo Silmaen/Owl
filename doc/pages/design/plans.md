@@ -10,10 +10,10 @@ One page per subsystem or work item: the design that holds today and, for items 
 
 | Page                                                  | Subject                                            |
 |-------------------------------------------------------|----------------------------------------------------|
-| [Dependencies](dependencies.md)                    | Dependencies through Conan 2                       |
+| [Dependencies](dependencies.md)                       | Dependencies through Conan 2                       |
 | [Ongoing quality](ongoing-quality.md)                 | Cross-cutting quality commitments                  |
 | [Stable release](stable-release.md)                   | Criteria of v1.0.0                                 |
-| [Technical debt](technical-debt.md)                   | The known defects, fixed first in v1.0.0           |
+| [Release protocols](release-protocols.md)             | Manual test protocols and the release checklist    |
 | [Owl RHI](owl-rhi.md)                                 | The render hardware interface                      |
 | [2D complete](2d-complete.md)                         | The 2D renderer                                    |
 | [3D core](3d-core.md)                                 | The 3D core                                        |
@@ -66,10 +66,10 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: owl-rhi.md -->
 <!-- subpage: skeletal-animation.md -->
 <!-- subpage: physics-api.md -->
+<!-- subpage: release-protocols.md -->
 <!-- subpage: sample-catalog.md -->
 <!-- subpage: sample-games.md -->
 <!-- subpage: simulation-networking.md -->
 <!-- subpage: stable-release.md -->
-<!-- subpage: technical-debt.md -->
 <!-- subpage: visual-scripting.md -->
 <!-- subpage: windowing-input.md -->

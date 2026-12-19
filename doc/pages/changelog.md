@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Release protocols of the hardening phase: export from each host to each target, editor tour, sample games, upgrade from the previous version, documentation, and the release checklist ([Release protocols](design/release-protocols.md)).
+- Five tutorials, one per rendering style beyond the first game: a game made with a visual script only, a lit 3D scene with physics, a raycast maze, a voxel world and an isometric map ([Tutorial: A Game Without Code](tutorial-visual-script.md)).
+- CodeStyle `ui-labels`: every button, menu or field the help names in bold is a label of Owl Nest, so a renamed control cannot leave the help describing a screen that is gone.
+- Node reference of the four graph editors (visual scripts, material graphs, PCG graphs, behaviour trees), generated from their node catalogues and checked by a test like the Lua API reference ([Visual script nodes](nodes-visual-scripts.md)).
 - Crash reporter: a crash of Owl Nest or a game leaves a local report folder (details, reason, stack, log), and Owl Nest offers it at the next start with **Open Folder** and a pre-filled GitHub issue; nothing is sent ([Projects](editor_projects.md#editor-projects-crash-reports)).
 - Fuzz targets for every file format the engine parses itself (33 new: scenes, prefabs, entities, save files, tilemaps, tilesets, assets, input maps, replays, graphs, manifests, materials, YAML text and binary...), with seed corpora of real files ([Fuzzing](continuous_integration.md#ci-fuzzing)).
 - Engine SDK self-contained on every target: the `OwlEngine` archive carries EnTT, imgui and the third-party runtime, so `find_package(OwlEngine)` needs neither Conan nor any other package ([Packaging](building.md#packaging)).
@@ -67,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The six tutorials explain the why of each section, give one action per step, and gain diagrams, notes and screenshots of the templates.
+- Owl Nest help: GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) draw as coloured boxes and the steps of a numbered list as accent discs.
+- Owl Nest: the Add Component menu of the inspector sorts the components in folded categories, gives each one an icon, also drawn on its inspector header, and has a search field (`Enter` adds the first match).
+- Owl Nest: `Ctrl+S` saves without a progress dialog nor a success message; only a failure shows one.
 - Android writes its crash log through the crash reporter: the report folder, and the reason and the stack at the end of the log as before.
 - The nightly static analyzer reuses its verdicts from any runner (fingerprints without the Conan and checkout paths, cache shared through the job artifacts), skips the tests left to clang-tidy and stops starting units at its time budget, the next night taking the rest.
 - Bench: the Linux baseline is recalibrated on the bench agent (5 rounds, 2026-12-16), with wider thresholds for the cases whose timing moves with their placement in the engine library.
@@ -149,6 +157,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The help names the current labels of Owl Nest: the **Light** menu with its rectangle, disc, sphere and reflection probe entries, **ImGui Overlay**, **Camera: Selected Camera Viewpoint**, **Fly Speed**.
 - A YAML text holding a NUL character is refused instead of crashing the parser, found by the voxel block fuzzer.
 - An animation clip, a tileset, a tilemap payload size, a node canvas or a pack asset index with a value of the wrong type is refused instead of throwing out of the loader, and a tileset of more than a million tiles is refused.
 - A YAML tag or anchor ending a line before a tab-led line is refused instead of crashing the parser (local rapidyaml patch).

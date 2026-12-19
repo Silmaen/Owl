@@ -276,6 +276,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Render a GitHub alert: a framed box in the colour of its kind, with its icon and title above the body.
+	 * @param[in] iQuote The quote, its `alert` set.
+	 * @param[in,out] ioCodeIndex Walking index into `m_codeEditors`.
+	 */
+	void renderAlert(const MdBlockQuote& iQuote, size_t& ioCodeIndex);
+
+	/**
+	 * @brief
 	 *  Render one table cell: its images at the column width when it holds only images, else its inline spans.
 	 * @param[in] iSpans The cell content.
 	 */
@@ -379,6 +387,8 @@ private:
 	int m_linkCount = 0;
 	/// True until the first block of the frame is drawn (no space above a leading heading).
 	bool m_firstBlock = true;
+	/// True while an alert is drawn: its background uses the channels of the draw list, which do not nest.
+	bool m_inAlert = false;
 	/// Source of the image shown enlarged, empty when none.
 	std::string m_zoomSrc;
 	/// True when a click asked for the enlarged image popup this frame.

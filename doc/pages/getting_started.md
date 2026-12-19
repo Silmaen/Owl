@@ -91,6 +91,10 @@ driven by the day-night cycle over the voxel terrain.*
 ## Where to Go Next
 
 - Make a first game in 30 minutes: [Tutorial: Create a New Game](tutorial-first-game.md)
+- Make a game with a graph instead of code: [Tutorial: A Game Without Code](tutorial-visual-script.md)
+- Build a lit 3D scene with physics: [Tutorial: A 3D Scene](tutorial-3d-scene.md)
+- One tutorial per other rendering style: [a raycast maze](tutorial-raycast.md), [a voxel world](tutorial-voxel.md),
+  [an isometric map](tutorial-isometric.md)
 - Build a game: [The Owl Nest window](editor.md) and the editor pages after it, then
   [Scripting Games in Lua](scripting.md)
 - Every page by audience: [game makers](guide_game_maker.md), [C++ engine developers](guide_engine_developer.md),

@@ -38,7 +38,7 @@ Criteria of the 1.0.0 release: it ships when every one holds, each verified by C
 ## Hardening phase {#stable-release-hardening}
 
 - Test protocols and release checklists: export per target, editor tour, sample games, upgrade from a previous
-  version, documentation; the maintainer runs them.
+  version, documentation; the maintainer runs them ([Release protocols](release-protocols.md)).
 - Before 1.0.0 is tagged, once the criteria above are implemented: CI green everywhere (every configuration, every
   target smoke test) and the test protocols pass.
 

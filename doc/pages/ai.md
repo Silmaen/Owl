@@ -112,7 +112,7 @@ and moves with it. Lua `steer.set_leader` puts an agent in a formation while the
 
 A behaviour tree is an asset (`.owlbt`, YAML) of nodes linked from parents to children, plus the keys of a blackboard.
 A `BehaviourTreeAgent` on an entity runs it: the `owl.behaviour_trees` system (`Scripts` phase, after `owl.scripts`)
-ticks every enabled agent once per fixed tick, in UUID order.
+ticks every enabled agent once per fixed tick, in UUID order. Every node and its parameters: [Behaviour tree nodes](nodes-behaviour-trees.md).
 
 ```mermaid
 flowchart TD

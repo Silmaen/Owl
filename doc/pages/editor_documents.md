@@ -33,8 +33,9 @@ scene, its own Play state. The ribbon's last tab holds the commands of the activ
 
 - The active document is the one whose tab or content was clicked last. The Hierarchy and Properties panels show
   what it offers (a scene's entities, a tileset's tiles, a visual script's nodes and variables), or an empty state.
-- `Ctrl+S` saves the active document, `Ctrl+W` closes it (save, discard or cancel when it has changes), `Ctrl+Tab`
-  and `Ctrl+Shift+Tab` go to the next and previous tab.
+- `Ctrl+S` saves the active document without a dialog (its tab loses the unsaved mark; a failure shows a message),
+  `Ctrl+W` closes it (save, discard or cancel when it has changes), `Ctrl+Tab` and `Ctrl+Shift+Tab` go to the next and
+  previous tab.
 - A tab's context menu: **Save**, **Close**, **Close Others**, **Reveal in Content Browser**, **Copy Path**.
 - One scene plays at a time; a scene left while playing keeps running without being drawn, its tab shows its state.
 - **Home > Create > New** starts an untitled scene, HUD, animation, tilemap or tileset, written by its first Save.
@@ -95,7 +96,8 @@ open button of a mesh slot.
 
 ### Material graphs
 
-A material graph writes the surface of a root material as nodes (design: [Material graphs](design/material-graphs.md)).
+A material graph writes the surface of a root material as nodes (design: [Material graphs](design/material-graphs.md);
+every node: [Material graph nodes](nodes-materials.md)).
 **New Material Graph** in the Content Browser creates one; **Convert to Graph** in the toolbar of a parameter material
 turns it into the graph of its parameter surface (*Parameter Surface* linked to *Surface*, drawn the same), and
 **Convert to Parameters** drops the graph. Both are undoable.
@@ -106,9 +108,9 @@ turns it into the graph of its parameter surface (*Parameter Surface* linked to 
   **Del** deletes, **Ctrl+C** / **Ctrl+V** / **Ctrl+D** copy, paste and duplicate (a paste brings the parameters, custom
   nodes and functions the nodes name), **Home** frames every node. Pin colours: green number, yellow `Float2`, purple
   `Float3`, pink `Float4`, grey as wide as the widest input.
-- **Material Graph panel** (the Hierarchy): the **Nodes** palette, searchable, by category, entries dragged onto the
+- The **Material Graph** panel (the Hierarchy): the **Nodes** palette, searchable, by category, entries dragged onto the
   canvas; **Parameters**; **Custom**; **Functions**.
-- **Node panel** (the Properties): the settings of the selected node (number, vector, colour picker, choice, name of
+- The **Node** panel (the Properties): the settings of the selected node (number, vector, colour picker, choice, name of
   a parameter, custom node or function of the graph) and the values of its unlinked inputs; an input reading the mesh
   (`@uv`, `@position`, `@normal`) does so until a value is set, the ↺ gives it back.
 - **Diagnostics**: a node the compiler refuses has a red frame and says why in its tooltip; the list under the preview

@@ -24,7 +24,7 @@ the lit 3D surfaces in Edit only, never in Play. **Colour vision preview** shows
 player with protanopia, deuteranopia or tritanopia sees it, in Edit and in Play, for this session
 ([Accessibility](design/accessibility.md#accessibility-colour-vision)).
 
-During a networked Play a **network chip** sits at the bottom left: role, players, round trip, bytes per second,
+During a networked Play a network chip sits at the bottom left: role, players, round trip, bytes per second,
 replicated entities and, in red, the tick of a lockstep desync. **Show > Network stats** turns it on or off
 ([Networking](networking.md#networking-debugging)).
 
@@ -85,7 +85,7 @@ In **Orbit**, **Fly** and **Pan** a press on the gizmo still drives the gizmo, a
 than 4 pixels) selects on release; a drag moves the view and selects nothing. `Ctrl` and `Alt` drags keep their
 meaning in every mode. The voxel brush and the isometric **Navigation tool** own the left button while they are on.
 
-The rabbit button next to the modes sets the **fly speed** (0.1 to 100 units/s, kept in the settings, also in
+The rabbit button next to the modes sets the **Fly Speed** (0.1 to 100 units/s, kept in the settings, also in
 **Settings > Camera**); the wheel during a flight changes it too. **Frame selection** (the focus button) centres the
 view on the selection.
 
@@ -109,7 +109,7 @@ The **2D** view faces the XY plane with the framing of the 3D view. The grid fol
 their colours: on the ground (`y = 0`) in 3D, on the XY plane in 2D and isometric (**Show > Grid on the ground** puts
 the 3D grid on the XY plane too).
 
-**Camera presets** (the **Camera** overlay menu, **View > Camera**, the command palette):
+Camera presets (the **Camera** overlay menu, **View > Camera**, the command palette):
 
 | Preset                         | Shortcut  | Effect                                                                     |
 |--------------------------------|-----------|----------------------------------------------------------------------------|

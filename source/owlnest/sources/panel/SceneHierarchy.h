@@ -295,6 +295,8 @@ private:
 	std::vector<core::UUID> m_nextOrder;
 	/// Text typed in the hierarchy search field; non-empty shows a flat list of the matching entities.
 	std::string m_searchFilter;
+	/// Search text of the Add Component menu.
+	std::string m_componentFilter;
 	/// Entity name when the name field was activated (set while a rename is being typed).
 	std::optional<std::string> m_renameBefore;
 	/// Turns the property edits into undo steps, serializing only while a component is edited.

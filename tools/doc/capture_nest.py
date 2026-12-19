@@ -60,6 +60,9 @@ class Shot:
     pointer: tuple[int, int] | None = None
     # A check of the editor, not an illustration of the documentation: written to --proof, not to --out.
     proof: bool = False
+    # A project template (`engine_assets/project_templates/<name>`) opened from a fresh copy instead of the Engine Demo,
+    # as a project made from it in the File screen.
+    template: str | None = None
 
 
 # Coordinates are screen pixels of the default layout at 1920 x 1080 (ribbon tabs, Content Browser tiles, Console
@@ -69,6 +72,8 @@ class Shot:
 # View > Panels > Help: the help opens among the documents, on its start page.
 HELP_OPEN: list[Step] = [("click", 163, 18), ("click", 420, 70), ("wait", 3)]
 HELP_CROP = (0, 125, 1456, 752)
+# The viewport of the default layout, under its document tab.
+VIEWPORT_CROP = (0, 152, 1456, 758)
 
 
 def help_page(title: str) -> list[Step]:
@@ -126,6 +131,49 @@ SHOTS: list[Shot] = [
         proof=True,
     ),
     Shot("tilemap_editor", documents=["tilemaps/iso_town.owltilemap"]),
+    # The tutorials: each template as a new project shows it, then in Play (the Play button of the viewport).
+    Shot("tutorial_2d_scene", template="empty_2d", documents=["scenes/main.owl"]),
+    Shot(
+        "tutorial_2d_play",
+        template="empty_2d",
+        documents=["scenes/main.owl"],
+        steps=[("click", 702, 175), ("wait", 8)],
+        crop=VIEWPORT_CROP,
+    ),
+    Shot("tutorial_3d_scene", template="mesh_3d", documents=["scenes/main.owl"], settle=20.0),
+    Shot(
+        "tutorial_3d_play",
+        template="mesh_3d",
+        documents=["scenes/main.owl"],
+        settle=20.0,
+        steps=[("click", 702, 175), ("wait", 10)],
+        crop=VIEWPORT_CROP,
+    ),
+    Shot("tutorial_raycast_tilemap", template="raycast", documents=["tilemaps/room.owltilemap"]),
+    Shot(
+        "tutorial_raycast_play",
+        template="raycast",
+        documents=["scenes/main.owl"],
+        steps=[("click", 702, 175), ("wait", 8)],
+        crop=VIEWPORT_CROP,
+    ),
+    Shot("tutorial_voxel_scene", template="voxel", documents=["scenes/main.owl"], settle=25.0),
+    Shot(
+        "tutorial_voxel_play",
+        template="voxel",
+        documents=["scenes/main.owl"],
+        settle=25.0,
+        steps=[("click", 702, 175), ("wait", 12)],
+        crop=VIEWPORT_CROP,
+    ),
+    Shot("tutorial_iso_tilemap", template="isometric", documents=["tilemaps/island.owltilemap"]),
+    Shot(
+        "tutorial_iso_play",
+        template="isometric",
+        documents=["scenes/main.owl"],
+        steps=[("click", 702, 175), ("wait", 8)],
+        crop=VIEWPORT_CROP,
+    ),
     # The walk area of the town plaza selected: its floor, holes, triangles and vertex handles in the viewport.
     Shot(
         "walk_area",
@@ -210,6 +258,14 @@ SHOTS: list[Shot] = [
         "help_diagram",
         documents=["scenes/iso_town.owl"],
         steps=help_page("Architecture"),
+        crop=HELP_CROP,
+        proof=True,
+    ),
+    # A tutorial in the help: its alerts, its numbered steps and its pictures as the panel draws them.
+    Shot(
+        "help_tutorial",
+        documents=["scenes/iso_town.owl"],
+        steps=[*help_page("A Raycast Maze"), ("scroll", 700, 450, 10), ("wait", 2)],
         crop=HELP_CROP,
         proof=True,
     ),
@@ -493,6 +549,11 @@ def capture(shot: Shot, args: argparse.Namespace) -> Image.Image | None:
     run_dir = NEUTRAL_ROOT / "output" / "nest_capture" / "run"
     run_dir.mkdir(parents=True, exist_ok=True)
     demo = NEUTRAL_ROOT / "engine_demo"
+    if shot.template:
+        demo = NEUTRAL_ROOT / "output" / "nest_capture" / "projects" / shot.template
+        shutil.rmtree(demo, ignore_errors=True)
+        source = NEUTRAL_ROOT / "engine_assets" / "project_templates" / shot.template
+        shutil.copytree(source, demo, ignore=shutil.ignore_patterns(".owl", "template.yml"))
     write_settings(run_dir, shot, demo)
     binary = NEUTRAL_ROOT / args.build / "bin" / "OwlNest"
     # The settings of the shot, never the ones a developer keeps beside the binary (`bin/user/`).

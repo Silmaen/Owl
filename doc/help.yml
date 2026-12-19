@@ -12,6 +12,11 @@ Groups:
       - doc/pages/nest_help.md
       - doc/pages/getting_started.md
       - doc/pages/tutorial-first-game.md
+      - doc/pages/tutorial-visual-script.md
+      - doc/pages/tutorial-3d-scene.md
+      - doc/pages/tutorial-raycast.md
+      - doc/pages/tutorial-voxel.md
+      - doc/pages/tutorial-isometric.md
       - README.md
   - title: The editor
     pages:
@@ -85,6 +90,12 @@ Groups:
       - doc/pages/lua-api-sequence.md
       - doc/pages/lua-api-network.md
       - doc/pages/lua-api-mods.md
+  - title: Node reference
+    pages:
+      - doc/pages/nodes-visual-scripts.md
+      - doc/pages/nodes-materials.md
+      - doc/pages/nodes-pcg.md
+      - doc/pages/nodes-behaviour-trees.md
   - title: Engine for C++ developers
     pages:
       - doc/pages/guide_engine_developer.md

@@ -103,6 +103,19 @@ void assignAnchor(MdHeading& ioHeading) {
 	ioHeading.anchor = headingSlug(plain);
 }
 
+// Kind of an admonition from its md4c type ("note", "tip", ...).
+[[nodiscard]] auto alertOf(const std::string_view iType) -> AlertKind {
+	if (iType == "tip")
+		return AlertKind::Tip;
+	if (iType == "important")
+		return AlertKind::Important;
+	if (iType == "warning")
+		return AlertKind::Warning;
+	if (iType == "caution")
+		return AlertKind::Caution;
+	return AlertKind::Note;
+}
+
 class Parser {
 public:
 	[[nodiscard]] auto run(const std::string_view iSource) -> std::vector<MdBlock> {
@@ -215,8 +228,13 @@ private:
 				m_blockStack.back()->push_back(MdBlock{.data = MdHRule{}});
 				return 0;
 			case MD_BLOCK_QUOTE:
+			case MD_BLOCK_ADMONITION:
 				{
-					m_blockStack.back()->push_back(MdBlock{.data = MdBlockQuote{.body = {}}});
+					MdBlockQuote quote;
+					if (const auto* d = static_cast<const MD_BLOCK_ADMONITION_DETAIL*>(iDetail);
+						iType == MD_BLOCK_ADMONITION && d != nullptr)
+						quote.alert = alertOf(std::string_view{d->type.text, d->type.size});
+					m_blockStack.back()->push_back(MdBlock{.data = std::move(quote)});
 					m_blockStack.push_back(&std::get<MdBlockQuote>(m_blockStack.back()->back().data).body);
 					return 0;
 				}
@@ -313,6 +331,7 @@ private:
 				m_codeAccum = nullptr;
 				return 0;
 			case MD_BLOCK_QUOTE:
+			case MD_BLOCK_ADMONITION:
 				m_blockStack.pop_back();
 				return 0;
 			case MD_BLOCK_UL:

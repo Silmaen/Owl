@@ -342,3 +342,21 @@ TEST(MarkdownDocument, TaskListItemsCarryTheirState) {
 	EXPECT_EQ(l->tasks[1], TaskState::Done);
 	EXPECT_EQ(l->tasks[2], TaskState::None);
 }
+
+TEST(MarkdownDocument, AGitHubAlertKeepsItsKindAndLosesItsMarker) {
+	MarkdownDocument doc;
+	ASSERT_TRUE(doc.parse("> [!TIP]\n> Hold `Ctrl` to snap.\n\n> [!WARNING]\n> Save first.\n\n> [!NOTE] Inline.\n"));
+	std::vector<const MdBlockQuote*> quotes;
+	for (const auto& block: doc.blocks())
+		if (const auto* quote = std::get_if<MdBlockQuote>(&block.data); quote != nullptr)
+			quotes.push_back(quote);
+	ASSERT_EQ(quotes.size(), 3u);
+	EXPECT_EQ(quotes[0]->alert, owl::nest::codeEditor::AlertKind::Tip);
+	const auto* tip = firstAs<MdParagraph>(quotes[0]->body);
+	ASSERT_NE(tip, nullptr);
+	ASSERT_FALSE(tip->spans.empty());
+	EXPECT_EQ(tip->spans.front().text, "Hold ");
+	EXPECT_EQ(quotes[1]->alert, owl::nest::codeEditor::AlertKind::Warning);
+	// As on GitHub, the marker has to be alone on its line.
+	EXPECT_EQ(quotes[2]->alert, owl::nest::codeEditor::AlertKind::None);
+}

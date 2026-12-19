@@ -33,11 +33,13 @@ OWL_DIAG_POP
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <variant>
 
@@ -396,6 +398,12 @@ void MarkdownPreview::renderBlock(const MdBlock& iBlock, size_t& ioCodeIndex, co
 				} else if constexpr (std::is_same_v<T, MdList>) {
 					renderList(iVal, ioCodeIndex);
 				} else if constexpr (std::is_same_v<T, MdBlockQuote>) {
+					if (iVal.alert != AlertKind::None && !m_inAlert) {
+						renderAlert(iVal, ioCodeIndex);
+						if (!iCompact)
+							ImGui::Spacing();
+						return;
+					}
 					ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 					ImGui::Indent();
 					for (const auto& sub: iVal.body) renderBlock(sub, ioCodeIndex, iCompact);
@@ -721,7 +729,7 @@ void MarkdownPreview::renderList(const MdList& iList, size_t& ioCodeIndex) {
 	const float spaceW = ImGui::CalcTextSize(" ").x;
 	const float boxSize = ImGui::GetTextLineHeight() * 0.8f;
 	// Widest number of the list: markers are right-aligned in one column so the bodies line up.
-	const std::string widest = std::to_string(iList.start + iList.items.size()) + ".";
+	const std::string widest = std::to_string(iList.start + iList.items.size());
 	uint32_t number = iList.start;
 	for (size_t i = 0; i < iList.items.size(); ++i) {
 		const auto& item = iList.items[i];
@@ -743,11 +751,23 @@ void MarkdownPreview::renderList(const MdList& iList, size_t& ioCodeIndex) {
 			}
 			ImGui::Dummy(ImVec2{boxSize, ImGui::GetTextLineHeight()});
 		} else if (iList.ordered) {
-			const std::string num = std::to_string(number++) + ".";
-			markerW = ImGui::CalcTextSize(widest.c_str()).x + spaceW;
-			const float pad = ImGui::CalcTextSize(widest.c_str()).x - ImGui::CalcTextSize(num.c_str()).x;
-			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + pad);
-			ImGui::TextUnformatted(num.c_str());
+			// A step number in an accent disc: the steps stand out from the text around them.
+			const std::string num = std::to_string(number++);
+			const float disc = std::max(ImGui::GetTextLineHeight(), ImGui::CalcTextSize(widest.c_str()).x);
+			markerW = disc + spaceW;
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const ImVec2 centre{origin.x + disc * 0.5f, origin.y + ImGui::GetTextLineHeight() * 0.5f};
+			const auto& theme = gui::UiLayer::getTheme();
+			auto* drawList = ImGui::GetWindowDrawList();
+			drawList->AddCircleFilled(centre, disc * 0.5f, ImGui::GetColorU32(gui::vec(theme.accent)));
+			gui::UiLayer::pushTextStyle(gui::TextStyle::Strong);
+			ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.8f);
+			const ImVec2 size = ImGui::CalcTextSize(num.c_str());
+			drawList->AddText({std::floor(centre.x - size.x * 0.5f), std::floor(centre.y - size.y * 0.5f)},
+							  ImGui::GetColorU32(gui::vec(theme.onAccent)), num.c_str());
+			ImGui::PopFont();
+			gui::UiLayer::popTextStyle();
+			ImGui::Dummy(ImVec2{disc, ImGui::GetTextLineHeight()});
 		} else {
 			markerW = ImGui::CalcTextSize("\xe2\x80\xa2").x + spaceW;
 			ImGui::TextUnformatted("\xe2\x80\xa2");// U+2022 BULLET
@@ -761,6 +781,53 @@ void MarkdownPreview::renderList(const MdList& iList, size_t& ioCodeIndex) {
 		ImGui::Unindent(markerW);
 		ImGui::EndGroup();
 	}
+}
+// NOLINTEND(misc-no-recursion)
+
+// NOLINTBEGIN(misc-no-recursion) — an alert renders its body through renderBlock.
+void MarkdownPreview::renderAlert(const MdBlockQuote& iQuote, size_t& ioCodeIndex) {
+	const auto& theme = gui::UiLayer::getTheme();
+	const auto [glyph, title, colour] = [&]() -> std::tuple<const char*, const char*, math::vec4> {
+		switch (iQuote.alert) {
+			case AlertKind::Tip:
+				return {gui::icon::lightbulb, "Tip", theme.success};
+			case AlertKind::Important:
+				return {gui::icon::info, "Important", theme.accent};
+			case AlertKind::Warning:
+				return {gui::icon::triangleAlert, "Warning", theme.warning};
+			case AlertKind::Caution:
+				return {gui::icon::circleX, "Caution", theme.error};
+			case AlertKind::Note:
+			case AlertKind::None:
+				break;
+		}
+		return {gui::icon::bookOpen, "Note", theme.info};
+	}();
+	auto* drawList = ImGui::GetWindowDrawList();
+	const float pad = std::floor(ImGui::GetFontSize() * 0.6f);
+	const ImVec2 start = ImGui::GetCursorScreenPos();
+	const float right = start.x + ImGui::GetContentRegionAvail().x;
+	m_inAlert = true;
+	drawList->ChannelsSplit(2);
+	drawList->ChannelsSetCurrent(1);
+	ImGui::Dummy(ImVec2{0.0f, pad * 0.5f});
+	ImGui::Indent(pad * 1.5f);
+	gui::UiLayer::pushTextStyle(gui::TextStyle::Strong);
+	ImGui::PushStyleColor(ImGuiCol_Text, gui::vec(colour));
+	ImGui::Text("%s  %s", glyph, title);
+	ImGui::PopStyleColor();
+	gui::UiLayer::popTextStyle();
+	for (const auto& sub: iQuote.body) renderBlock(sub, ioCodeIndex, true);
+	ImGui::Unindent(pad * 1.5f);
+	ImGui::Dummy(ImVec2{0.0f, pad * 0.5f});
+	const ImVec2 end{right, ImGui::GetCursorScreenPos().y};
+	drawList->ChannelsSetCurrent(0);
+	math::vec4 background = colour;
+	background.w() = 0.10f;
+	drawList->AddRectFilled(start, end, ImGui::GetColorU32(gui::vec(background)), theme.frameRounding);
+	drawList->AddRectFilled(start, ImVec2{start.x + 3.0f, end.y}, ImGui::GetColorU32(gui::vec(colour)));
+	drawList->ChannelsMerge();
+	m_inAlert = false;
 }
 // NOLINTEND(misc-no-recursion)
 

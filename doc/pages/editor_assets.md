@@ -9,7 +9,7 @@ them, places them in the scene and takes files dropped from the desktop.
 
 ## Browsing
 
-- **Folder tree** (left, resizable): the asset roots and their folders, unfolded down to the folder shown.
+- The folder tree (left, resizable): the asset roots and their folders, unfolded down to the folder shown.
 - **Toolbar**: parent folder, a clickable path, a name filter, grid or list, **Packaged files**, the thumbnail size
   and the style of the mesh thumbnails (**Textured**, **Shaded**, **Flat**). Below, one chip per kind of file present
   (`All 14`, `Texture 11`...) filters the view.

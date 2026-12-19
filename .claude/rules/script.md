@@ -74,6 +74,9 @@ User-facing reference: `doc/pages/scripting.md` (guide), `doc/pages/lua-api.md` 
   `loadBuffer` compile a `.owlvs` before loading it, so every script path accepts one; a new binding is a new node
   with no other edit. Owl Nest edits them in `VisualScriptDocument` (own `UndoManager<VisualScript>`), drawn by
   `VisualScriptCanvas`, which returns each gesture as an edit and never writes the graph.
+- Node references: `NodeReference.EveryNodeOfEveryGraphEditorIsDocumented` (`script_tests`) writes
+  `doc/pages/nodes-*.md` from the catalogues of the visual scripts, material graphs, PCG graphs and behaviour trees;
+  a node change fails it, copy the pages it writes to `node-reference/` over `doc/pages/`.
 - Debugging: `ScriptDebugger` (static: breakpoints per script and line, the pending `BreakpointHit`) is applied by the LuaEngine to each loaded chunk (`lua_breakpoint`, hit on the `debugbreak` callback); a hit never stops mid-call, the game pauses after it. `ScriptInstance::getWatchValues` / `getProbeValues` /
   `hasFunction` feed the Script Debug panel; `visual::compileForDebug` (`CompileMode::Debug`) adds the wire probes
   (`getProbeKey`), never used by the game.

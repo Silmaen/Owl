@@ -72,7 +72,7 @@ the changes (they are not undo steps).
 
 The **Network** tab writes the `network:` block ([match rules](networking.md#networking-rules)).
 **Mod Screen** (`ModScreen`, forwarded to `runner.yml`) names the scene `mods.open_screen` opens; empty, the game uses the screen of the engine ([Mods](mods.md#mods-manager)).
-An empty version follows the engine version and an empty icon gives the Owl logo. **ImGui overlay** (off by default)
+An empty version follows the engine version and an empty icon gives the Owl logo. **ImGui Overlay** (off by default)
 makes the exported game create an ImGui layer and pack its fonts, for a game whose C++ code draws with ImGui; a game
 drawing its interface with HUDs leaves it off. The tick rate applies from the next Play
 ([fixed simulation tick](scene.md#fixed-tick)); the window and simulation settings are what the exported game uses.
