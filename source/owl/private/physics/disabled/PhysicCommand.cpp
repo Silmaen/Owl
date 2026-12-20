@@ -180,6 +180,31 @@ auto PhysicCommand::setPartMass([[maybe_unused]] const scene::Entity& iEntity, [
 	return false;
 }
 
+auto PhysicCommand::setRailsOrbit([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+								  [[maybe_unused]] const scene::RailsOrbit& iOrbit) -> bool {
+	return false;
+}
+
+auto PhysicCommand::getRailsOrbit([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const uint64_t iId)
+		-> std::optional<RailsState> {
+	return std::nullopt;
+}
+
+auto PhysicCommand::removeRailsOrbit([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId)
+		-> bool {
+	return false;
+}
+
+auto PhysicCommand::saveToRails([[maybe_unused]] const scene::Entity& iEntity, [[maybe_unused]] const uint64_t iId)
+		-> bool {
+	return false;
+}
+
+auto PhysicCommand::spawnFromRails([[maybe_unused]] const scene::Entity& iEntity, [[maybe_unused]] const uint64_t iId)
+		-> bool {
+	return false;
+}
+
 auto PhysicCommand::getCenterOfMass([[maybe_unused]] const scene::Entity& iEntity) -> math::vec3f {
 	return {0.f, 0.f, 0.f};
 }

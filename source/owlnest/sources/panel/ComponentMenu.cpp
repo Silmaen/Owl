@@ -91,6 +91,7 @@ const std::array g_entries{
 		ComponentMenuEntry{"Physics Joint", "Physics", icon::link},
 		ComponentMenuEntry{"Gravity Source", "Physics", icon::magnet},
 		ComponentMenuEntry{"Wheeled Vehicle", "Physics", icon::gauge},
+		ComponentMenuEntry{"Character Controller", "Physics", icon::userRound},
 		ComponentMenuEntry{"Simulation LOD", "Physics", icon::layers},
 		// Gameplay.
 		ComponentMenuEntry{"Player", "Gameplay", icon::user},

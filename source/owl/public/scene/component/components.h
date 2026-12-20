@@ -16,6 +16,7 @@
 #include "BehaviourTreeAgent.h"
 #include "Camera.h"
 #include "Canvas.h"
+#include "CharacterController.h"
 #include "CircleRenderer.h"
 #include "ComponentTraits.h"
 #include "DayNightCycle.h"
@@ -118,7 +119,7 @@ using EngineComponents =
 				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
 				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,
-				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle>;
+				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController>;
 
 namespace detail {
 /**

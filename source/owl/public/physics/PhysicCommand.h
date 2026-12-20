@@ -645,6 +645,82 @@ public:
 
 	/**
 	 * @brief
+	 *  A rails orbit (`scene::RailsOrbit`) read at the present time of the scene.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	struct RailsState {
+		/// Entity orbited.
+		core::UUID reference;
+		/// The elements advanced to the present time.
+		math::OrbitElements elements;
+		/// Position and velocity relative to the reference.
+		math::OrbitState relative;
+		/// World position, in double: the reference's plus the relative one.
+		math::vec3d position{0.0, 0.0, 0.0};
+		/// World velocity, in double: the reference's plus the relative one.
+		math::vec3d velocity{0.0, 0.0, 0.0};
+	};
+
+	/**
+	 * @brief
+	 *  Keep an orbit without a body under an id, carried along its arc by the rails clock of the scene.
+	 *
+	 * The record is saved with the scene. It replaces the one of the same id.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record, chosen by the caller.
+	 * @param[in] iOrbit The orbit: reference entity, elements at `epoch` (`Scene::getRailsTime()` for now).
+	 * @return False for an eccentricity of exactly 1 or a non-positive-axis ellipse.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	static auto setRailsOrbit(scene::Scene& ioScene, uint64_t iId, const scene::RailsOrbit& iOrbit) -> bool;
+
+	/**
+	 * @brief
+	 *  Read a rails orbit at the present time of the scene (`Scene::getRailsTime()`).
+	 * @param[in] iScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @return The state, none for an unknown id or a reference without an enabled central `GravitySource`.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] static auto getRailsOrbit(const scene::Scene& iScene, uint64_t iId) -> std::optional<RailsState>;
+
+	/**
+	 * @brief
+	 *  Forget a rails orbit.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @return False when there was none.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	static auto removeRailsOrbit(scene::Scene& ioScene, uint64_t iId) -> bool;
+
+	/**
+	 * @brief
+	 *  Keep the orbit an entity follows now (`getOrbit`) as a rails orbit, at the present time of the scene.
+	 *
+	 * The entity is left as it is: the caller destroys or holds it.
+	 * @param[in] iEntity The entity.
+	 * @param[in] iId The id of the record.
+	 * @return False when the entity follows no orbit.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	static auto saveToRails(const scene::Entity& iEntity, uint64_t iId) -> bool;
+
+	/**
+	 * @brief
+	 *  Hand a rails orbit back to an entity: it is placed where the orbit is now, with its velocity, and the record
+	 *  is forgotten.
+	 *
+	 * A running body takes the position and velocity; a root entity with a `WorldPosition` is placed in double.
+	 * @param[in] iEntity The root entity to place.
+	 * @param[in] iId The id of the record.
+	 * @return False for an unknown id (see `getRailsOrbit`) or an entity that is not a root.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	static auto spawnFromRails(const scene::Entity& iEntity, uint64_t iId) -> bool;
+
+	/**
+	 * @brief
 	 *  The air at a point.
 	 */
 	struct AtmosphereSample {

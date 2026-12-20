@@ -596,6 +596,7 @@ struct JoltWorld::Impl {
 	}
 
 	~Impl() {
+		characters.clear();
 		for (const auto& vehicle: vehicles | std::views::values) removeVehicle(vehicle);
 		for (const auto& joint: joints | std::views::values) system->RemoveConstraint(joint);
 		auto& bodyInterface = system->GetBodyInterfaceNoLock();
@@ -653,6 +654,10 @@ struct JoltWorld::Impl {
 	std::map<uint32_t, VehicleEntry> vehicles;
 	// Id of the next vehicle.
 	uint32_t nextVehicle = 1;
+	// Characters by id, destroyed before the world.
+	std::map<uint32_t, JPH::Ref<JPH::CharacterVirtual>> characters;
+	// Id of the next character.
+	uint32_t nextCharacter = 1;
 };
 
 JoltWorld::JoltWorld(SolverTaskPool* ipPool) : mp_impl{mkUniq<Impl>(ipPool)} {}
@@ -1415,6 +1420,87 @@ auto JoltWorld::getVehicleState(const uint32_t iVehicle) const -> VehicleState {
 		state.wheels.push_back(entry);
 	}
 	return state;
+}
+
+namespace {
+
+constexpr JPH::ObjectLayer g_CharacterLayer = toObjectLayer(0, true, scene::SceneBody::allLayers);
+
+auto upRotation(const JPH::Vec3& iUp) -> JPH::Quat { return JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), iUp); }
+
+}// namespace
+
+auto JoltWorld::createCharacter(const CharacterDescription& iDescription) -> uint32_t {
+	const float radius = std::max(iDescription.radius, g_MinHalfExtent);
+	const float cylinderHalf = std::max(iDescription.height * 0.5f - radius, 0.01f);
+	JPH::CharacterVirtualSettings settings;
+	settings.mShape = new JPH::CapsuleShape(cylinderHalf, radius);
+	settings.mUp =
+			JPH::Vec3(iDescription.up.x(), iDescription.up.y(), iDescription.up.z()).NormalizedOr(JPH::Vec3::sAxisY());
+	settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), cylinderHalf);
+	settings.mMaxSlopeAngle = iDescription.maxSlope;
+	settings.mMass = iDescription.mass;
+	const JPH::Ref<JPH::CharacterVirtual> character = new JPH::CharacterVirtual(
+			&settings, JPH::RVec3(iDescription.position.x(), iDescription.position.y(), iDescription.position.z()),
+			upRotation(settings.mUp), mp_impl->system.get());
+	const uint32_t id = mp_impl->nextCharacter++;
+	mp_impl->characters[id] = character;
+	return id;
+}
+
+void JoltWorld::destroyCharacter(const uint32_t iCharacter) { mp_impl->characters.erase(iCharacter); }
+
+auto JoltWorld::updateCharacter(const uint32_t iCharacter, const float iSeconds, const CharacterInput& iInput)
+		-> CharacterState {
+	const auto it = mp_impl->characters.find(iCharacter);
+	if (it == mp_impl->characters.end())
+		return {};
+	JPH::CharacterVirtual& character = *it->second;
+	const JPH::Vec3 gravity(iInput.gravity.x(), iInput.gravity.y(), iInput.gravity.z());
+	const JPH::Vec3 up = gravity.LengthSq() > 1e-8f ? (-gravity).Normalized() : character.GetUp();
+	character.SetUp(up);
+	character.SetRotation(upRotation(up));
+	character.UpdateGroundVelocity();
+	const JPH::Vec3 groundVelocity = character.GetGroundVelocity();
+	const JPH::Vec3 current = character.GetLinearVelocity();
+	const float currentVertical = current.Dot(up);
+	const float groundVertical = groundVelocity.Dot(up);
+	const bool onGround = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
+	JPH::Vec3 horizontal = current - up * currentVertical;
+	float vertical = currentVertical;
+	if (onGround && currentVertical - groundVertical < 0.1f) {
+		const JPH::Vec3 walk(iInput.walk.x(), iInput.walk.y(), iInput.walk.z());
+		horizontal = walk - up * walk.Dot(up) + (groundVelocity - up * groundVertical);
+		vertical = groundVertical + iInput.jumpSpeed;
+	}
+	vertical += gravity.Dot(up) * iSeconds;
+	character.SetLinearVelocity(horizontal + up * vertical);
+	JPH::CharacterVirtual::ExtendedUpdateSettings update;
+	update.mStickToFloorStepDown = -up * iInput.stepHeight;
+	update.mWalkStairsStepUp = up * iInput.stepHeight;
+	const auto& system = *mp_impl->system;
+	const SolidBodyFilter solid;
+	character.ExtendedUpdate(iSeconds, gravity, update, system.GetDefaultBroadPhaseLayerFilter(g_CharacterLayer),
+							 system.GetDefaultLayerFilter(g_CharacterLayer), solid, {}, mp_impl->temp);
+	const auto position = character.GetPosition();
+	const auto velocity = character.GetLinearVelocity();
+	return {.position = {static_cast<float>(position.GetX()), static_cast<float>(position.GetY()),
+						 static_cast<float>(position.GetZ())},
+			.velocity = {velocity.GetX(), velocity.GetY(), velocity.GetZ()},
+			.up = {up.GetX(), up.GetY(), up.GetZ()},
+			.grounded = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround};
+}
+
+void JoltWorld::setCharacterPosition(const uint32_t iCharacter, const math::vec3f& iPosition) {
+	if (const auto it = mp_impl->characters.find(iCharacter); it != mp_impl->characters.end()) {
+		it->second->SetPosition(JPH::RVec3(iPosition.x(), iPosition.y(), iPosition.z()));
+		it->second->SetLinearVelocity(JPH::Vec3::sZero());
+	}
+}
+
+void JoltWorld::shiftCharacters(const math::vec3f& iShift) {
+	for (const auto& character: mp_impl->characters | std::views::values)
+		character->SetPosition(character->GetPosition() - JPH::RVec3(iShift.x(), iShift.y(), iShift.z()));
 }
 
 auto JoltWorld::toRotation(const math::vec3f& iEuler) -> math::vec4f {

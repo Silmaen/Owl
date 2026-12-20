@@ -480,6 +480,27 @@ wheels of the selected vehicle in the viewport (attachment point, suspension, wh
 3D body: without one it is not built and a warning is logged. The positions and sizes of the wheels are in world units
 (the scale of the entity does not apply to them), and the vehicle is not simulated during a time warp on rails.
 
+## Character Controller {#character-controller}
+
+The `CharacterController` component (YAML key `CharacterController`, inspector *Character Controller*) walks its
+entity on the colliders of the world as a character, on Jolt's `CharacterVirtual`: a capsule of `radius` and `height`
+(the entity position is its centre) that stands on the floor, climbs steps up to `stepHeight`, slides down slopes
+steeper than `maxSlope` and jumps at `jumpSpeed`. It needs no `PhysicBody`; it collides with every layer and pushes
+the dynamic bodies it stands on with its `mass`. It is experimental (*Vehicles* set of [API stability](api_stability.md)).
+
+Its **up is the opposite of the gravity at its position** (the world gravity plus the `GravitySource` fields, times
+`gravityScale`, as `PhysicCommand::getGravityAt` reads it): the capsule turns to stay upright on a planet whose ground
+curves away, and `m_up` (Lua `physics.get_character_up`) holds it. Without gravity the up stays where it was.
+
+The inputs are runtime fields set by scripts or the game: `m_moveInput` (right, forward, -1 to 1) walks at `walkSpeed`
+along the facing of the entity (its X axis and the one orthogonal to it and to the up, so -Z for an entity that is not
+turned), flattened on the ground; `m_jump` jumps when the character stands on the ground. Lua
+`physics.set_character_input(id, right, forward, [jump])` sets both; `physics.is_character_grounded(id)` and
+`physics.get_character_velocity(id)` read the state. In the air the character keeps its horizontal velocity. The
+character runs after the solver step, on the fixed tick; the entity is placed there (a child through its parent's
+transform), and a shift of the floating origin carries the character along. The walk does not turn the entity, a game
+turns it with its `Transform`.
+
 ## Forces and Torques {#forces}
 
 `PhysicCommand::addForce(entity, force)` pushes a body over the next step at its centre of mass,
@@ -500,12 +521,17 @@ set (inspector *Part of Parent Body*) has no body of its own, its collider merge
 with a `PhysicBody` of the same dimension. The assembly weighs its parts (each by its density), its centre of mass and
 its inertia add them up, and the parts follow the root through the hierarchy.
 
-| Call                                          | Effect                                                                                       |
-|-----------------------------------------------|----------------------------------------------------------------------------------------------|
-| `attach(entity)`, Lua `physics.attach(id)`    | Merge the entity into its ancestor's body; false without one (it keeps its own body)          |
-| `detach(entity)`, Lua `physics.detach(id)`    | Break the part off: it gets a body of its own, moving at the speed its point had             |
-| `getAssemblyRoot(entity)`, `get_assembly(id)` | The entity whose body carries the part (0, nil when not a part)                              |
-| `getMass`, `getCenterOfMass`, `get_mass`, `get_center_of_mass` | Mass and world centre of mass of the body the entity moves, its assembly for a part |
+| Call                                                               | Effect                                                                                                                                          |
+|--------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| `attach(entity)`, Lua `physics.attach(id)`                         | Merge the entity into its ancestor's body; false without one (it keeps its own body)                                                            |
+| `detach(entity)`, Lua `physics.detach(id)`                         | Break the part off: it gets a body of its own, moving at the speed its point had                                                                |
+| `getAssemblyRoot(entity)`, `get_assembly(id)`                      | The entity whose body carries the part (0, nil when not a part)                                                                                 |
+| `getMass`, `getCenterOfMass`, `get_mass`, `get_center_of_mass`     | Mass and world centre of mass of the body the entity moves, its assembly for a part                                                             |
+| `setPartMass(entity, mass)`, Lua `physics.set_part_mass(id, mass)` | Set the mass of one part (a tank emptying): its density is scaled, the assembly's mass, centre of mass and inertia follow, its velocity is kept |
+
+`setPartMass` takes the mass of the collider alone, in kilograms, above zero; it works on the root as well. The
+colliders are not rebuilt other than for the new density: the shapes, the joints and the velocity of the body stay.
+The mass is kept while the entity lives, a part that detaches keeps it.
 
 A force, an impulse or a velocity read on a part acts on its assembly; `addForce` on a part pushes at the part, so a
 thruster turns the assembly it pushes. A joint on a part, or connected to one, holds the assembly, and moves to the
@@ -591,6 +617,26 @@ the points `{x, y, z}` in world coordinates ([reference](lua-api-physics.md)).
 An entity with an `Orbit` moves on the fixed tick before the physics: a planet around its star, a moon around its
 planet. A body orbiting it, in the solver or on rails, follows the moving source; on rails its arc is taken relative to
 where the source stood at the start of the tick.
+
+### Orbits on rails without a body {#rails-orbits}
+
+A craft far from the player does not need a body: `PhysicCommand::setRailsOrbit(scene, id, record)` keeps a
+`scene::RailsOrbit` (reference entity with a central `GravitySource`, the `math::OrbitElements` at an `epoch`) under an
+id chosen by the caller. The record is propagated in closed form by the rails clock of the scene
+(`Scene::getRailsTime()`, advanced by the `owl.orbits` system with the warped duration of each tick): after any time
+warp the state is exactly the Kepler arc, with no drift. `getRailsOrbit(scene, id)` returns the elements at the present
+time, the state relative to the reference and the world position and velocity in double (the reference's own velocity
+added, a moon around a moving planet included); `removeRailsOrbit` forgets it. The records and the rails clock are
+saved with the scene (`RailsOrbits:` in the scene file) and copied with it.
+
+`saveToRails(entity, id)` keeps the orbit a body follows now (`getOrbit`); the caller then destroys or holds the body.
+`spawnFromRails(entity, id)` hands the record back: the root entity is placed where the orbit is, a running body takes
+the position and velocity, and the record is forgotten. These calls are experimental, in the *Celestial bodies* set
+([API stability](api_stability.md)).
+
+`predictTrajectory` integrates with the same gravity model as the solver: with the scene's gravity model set to
+`Patched` the source whose sphere of influence holds the body changes along the path, so a prediction leaving the
+sphere of influence of a moon goes on around its planet.
 
 ## Atmosphere and drag {#atmosphere-drag}
 

@@ -294,6 +294,55 @@ struct VehicleState {
 
 /**
  * @brief
+ *  A character walking on the colliders of the world: a capsule centred on its position.
+ */
+struct CharacterDescription {
+	/// Position of the centre of the capsule, relative to the scene origin.
+	math::vec3f position{0.f, 0.f, 0.f};
+	/// Up of the character at the start.
+	math::vec3f up{0.f, 1.f, 0.f};
+	/// Radius of the capsule.
+	float radius = 0.4f;
+	/// Total height of the capsule.
+	float height = 1.8f;
+	/// Steepest slope the character stands on, in radians.
+	float maxSlope = 0.87f;
+	/// Mass, in kilograms.
+	float mass = 70.f;
+};
+
+/**
+ * @brief
+ *  What a character does during a step.
+ */
+struct CharacterInput {
+	/// Wanted velocity along the ground, in world space; its part along the up is dropped.
+	math::vec3f walk{0.f, 0.f, 0.f};
+	/// Jump at this upward speed when on the ground; 0 for none.
+	float jumpSpeed = 0.f;
+	/// Gravity acceleration at the character; its opposite is the up.
+	math::vec3f gravity{0.f, -9.81f, 0.f};
+	/// Highest step climbed, in world units; 0 for none.
+	float stepHeight = 0.4f;
+};
+
+/**
+ * @brief
+ *  Where a character is after a step.
+ */
+struct CharacterState {
+	/// Position of the centre of the capsule, relative to the scene origin.
+	math::vec3f position{0.f, 0.f, 0.f};
+	/// Velocity, in world units per second.
+	math::vec3f velocity{0.f, 0.f, 0.f};
+	/// Up of the character.
+	math::vec3f up{0.f, 1.f, 0.f};
+	/// Standing on the ground.
+	bool grounded = false;
+};
+
+/**
+ * @brief
  *  A Jolt physics system holding the bodies of one scene: 2D ones locked to the XY plane, 3D ones free.
  *
  * The only file that includes Jolt (it is compiled with Jolt's instruction set); everything here is in engine types.
@@ -755,6 +804,46 @@ public:
 	 * @return The state, empty for an unknown vehicle.
 	 */
 	[[nodiscard]] auto getVehicleState(uint32_t iVehicle) const -> VehicleState;
+
+	/**
+	 * @brief
+	 *  Add a character to the world.
+	 * @param[in] iDescription The character.
+	 * @return The character id.
+	 */
+	[[nodiscard]] auto createCharacter(const CharacterDescription& iDescription) -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Remove a character from the world.
+	 * @param[in] iCharacter The character id.
+	 */
+	void destroyCharacter(uint32_t iCharacter);
+
+	/**
+	 * @brief
+	 *  Move a character for one step: walk, jump, fall under the gravity, climb steps, slide off steep slopes.
+	 * @param[in] iCharacter The character id.
+	 * @param[in] iSeconds Duration of the step.
+	 * @param[in] iInput The wanted motion.
+	 * @return The state after the step, empty for an unknown character.
+	 */
+	auto updateCharacter(uint32_t iCharacter, float iSeconds, const CharacterInput& iInput) -> CharacterState;
+
+	/**
+	 * @brief
+	 *  Put a character somewhere, at rest.
+	 * @param[in] iCharacter The character id.
+	 * @param[in] iPosition The position of the centre of the capsule, relative to the scene origin.
+	 */
+	void setCharacterPosition(uint32_t iCharacter, const math::vec3f& iPosition);
+
+	/**
+	 * @brief
+	 *  Move every character by a shift, as the bodies follow a shift of the scene origin.
+	 * @param[in] iShift The shift of the origin.
+	 */
+	void shiftCharacters(const math::vec3f& iShift);
 
 	/**
 	 * @brief

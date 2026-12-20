@@ -71,6 +71,7 @@ void tickSpins(Scene& ioScene, const double iSeconds) {
 void tickOrbits(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
 	// The duration of the tick, warped or not, in double.
 	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getRailsFactor();
+	ioScene.setRailsTime(ioScene.getRailsTime() + seconds);
 	tickSpins(ioScene, seconds);
 	std::vector<OrbitEntry> entries;
 	std::unordered_map<uint64_t, uint64_t> parents;

@@ -273,6 +273,7 @@ public:
 
 	// A body in space moves by the whole shift, a body of the plane in (x, y) only: its Jolt z stays the plane's.
 	void shiftOrigin(const math::vec3f& iShift) {
+		jolt->shiftCharacters(iShift);
 		const math::vec2f planeShift{iShift.x(), iShift.y()};
 		const math::vec3f flatShift{iShift.x(), iShift.y(), 0.f};
 		for (const auto body: bodies | std::views::values)
@@ -564,7 +565,8 @@ public:
 				.boxes = {{.halfExtents = iHalfExtents}},
 				.meshVertices = {},
 				.meshIndices = {},
-				.parts = {}};
+				.parts = {},
+				.mass = std::nullopt};
 	}
 
 	// The collider of an entity's PhysicBody at its world pose, without its parts.
@@ -595,7 +597,8 @@ public:
 									.mask = sbody.mask,
 									.meshVertices = {},
 									.meshIndices = {},
-									.parts = {}};
+									.parts = {},
+									.mass = std::nullopt};
 		if (sbody.shape == scene::SceneBody::Shape::ConvexHull || sbody.shape == scene::SceneBody::Shape::Mesh)
 			readMesh(ioScene, iEntity, scale, description);
 		if (!space && sbody.shape == scene::SceneBody::Shape::Box)
@@ -992,6 +995,110 @@ public:
 		}
 	}
 
+	// The character of an entity is built at its position, the first step it has none.
+	void createPendingCharacters(scene::Scene& ioScene) {
+		for (const auto entity: std::exchange(pendingCharacters, {})) {
+			auto* character =
+					scene::RegistryAccess::get(ioScene).try_get<scene::component::CharacterController>(entity);
+			if (character == nullptr || character->m_characterId != 0)
+				continue;
+			const math::vec3f position = ioScene.getWorldTransform(scene::Entity{entity, &ioScene}).translation();
+			const auto id = jolt->createCharacter({.position = position,
+												   .up = character->m_up,
+												   .radius = character->radius,
+												   .height = character->height,
+												   .maxSlope = math::radians(character->maxSlope),
+												   .mass = character->mass});
+			character->m_characterId = id;
+			characters[id] = entity;
+		}
+	}
+
+	// Gravity felt at a point: the world one plus the fields.
+	[[nodiscard]] auto gravityAt(const scene::Scene& iScene, const math::vec3f& iPosition, const bool iFields) const
+			-> math::vec3f {
+		math::vec3f gravity = settings.gravity;
+		if (iFields && !fieldSources.empty())
+			gravity =
+					gravity + fieldAcceleration(fieldSources, toWorldPoint(iScene, iPosition), core::UUID{0},
+												settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched);
+		return gravity;
+	}
+
+	// The walk command in world space: right and forward of the entity, flattened against the up.
+	[[nodiscard]] static auto walkVelocity(const scene::Scene& iScene, const scene::Entity& iEntity,
+										   const math::vec2f& iInput, const math::vec3f& iUp, const float iSpeed)
+			-> math::vec3f {
+		const math::vec4 axis = iScene.getWorldTransform(iEntity)() * math::vec4{1.f, 0.f, 0.f, 0.f};
+		math::vec3f right{axis.x(), axis.y(), axis.z()};
+		right = right - iUp * (right * iUp);
+		if (right.norm() < 1e-4f)
+			right = math::vec3f{0.f, 0.f, 1.f} - iUp * iUp.z();
+		if (right.norm() < 1e-4f)
+			return {0.f, 0.f, 0.f};
+		right = right / right.norm();
+		const math::vec3f forward{iUp.y() * right.z() - iUp.z() * right.y(), iUp.z() * right.x() - iUp.x() * right.z(),
+								  iUp.x() * right.y() - iUp.y() * right.x()};
+		math::vec3f walk = right * iInput.x() + forward * iInput.y();
+		if (const float length = walk.norm(); length > 1.f)
+			walk = walk / length;
+		return walk * iSpeed;
+	}
+
+	// Walks every character for the step, then puts its entity where the character stands.
+	void stepCharacters(scene::Scene& ioScene, const float iSeconds) {
+		for (const auto& [id, entity]: characters) {
+			auto& character = scene::RegistryAccess::get(ioScene).get<scene::component::CharacterController>(entity);
+			if (!character.enabled)
+				continue;
+			const scene::Entity owner{entity, &ioScene};
+			const math::vec3f position = ioScene.getWorldTransform(owner).translation();
+			CharacterInput input{
+					.walk = walkVelocity(ioScene, owner, character.m_moveInput, character.m_up, character.walkSpeed),
+					.jumpSpeed = character.m_jump ? character.jumpSpeed : 0.f,
+					.gravity = gravityAt(ioScene, position, true) * character.gravityScale,
+					.stepHeight = character.stepHeight};
+			if (input.gravity.norm() < 1e-6f)
+				input.gravity = {0.f, 0.f, 0.f};
+			const auto state = jolt->updateCharacter(id, iSeconds, input);
+			character.m_jump = false;
+			character.m_velocity = state.velocity;
+			character.m_up = state.up;
+			character.m_grounded = state.grounded;
+			placeEntity(ioScene, owner, state.position);
+		}
+	}
+
+	// Sets the local translation of an entity so that its world position is the given one.
+	static void placeEntity(scene::Scene& ioScene, const scene::Entity& iEntity, const math::vec3f& iPosition) {
+		auto& transform = iEntity.getComponent<scene::component::Transform>().transform;
+		if (const auto parentId = iEntity.getComponent<scene::component::Hierarchy>().parentId;
+			parentId != core::UUID{0}) {
+			if (const scene::Entity parent = ioScene.findEntityByUUID(parentId); parent) {
+				const math::vec4 local = math::inverse(ioScene.getWorldTransform(parent)()) *
+										 math::vec4{iPosition.x(), iPosition.y(), iPosition.z(), 1.f};
+				transform.translation() = {local.x(), local.y(), local.z()};
+				return;
+			}
+		}
+		transform.translation() = iPosition;
+	}
+
+	void onCharacterAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
+		ioRegistry.get<scene::component::CharacterController>(iEntity).m_characterId = 0;
+		pendingCharacters.push_back(iEntity);
+	}
+
+	void onCharacterRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
+		std::erase(pendingCharacters, iEntity);
+		const auto id = static_cast<uint32_t>(std::exchange(
+				ioRegistry.get<scene::component::CharacterController>(iEntity).m_characterId, uint64_t{0}));
+		if (id == 0)
+			return;
+		characters.erase(id);
+		jolt->destroyCharacter(id);
+	}
+
 	void onWheeledVehicleAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
 		ioRegistry.get<scene::component::WheeledVehicle>(iEntity).vehicleId = 0;
 		pendingVehicles.push_back(iEntity);
@@ -1029,7 +1136,8 @@ public:
 									.boxes = {},
 									.meshVertices = {},
 									.meshIndices = {},
-									.parts = {}};
+									.parts = {},
+									.mass = std::nullopt};
 		const uint32_t width = assetData.width;
 		std::vector<uint8_t> solid(static_cast<size_t>(width) * assetData.height, 0);
 		for (const auto& layer: assetData.layers)
@@ -1124,6 +1232,7 @@ public:
 			}
 		createPendingJoints(ioScene);
 		createPendingVehicles(ioScene);
+		createPendingCharacters(ioScene);
 	}
 
 	void onPhysicBodyAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
@@ -1186,6 +1295,10 @@ public:
 				*this);
 		ioRegistry.on_destroy<scene::component::WheeledVehicle>().connect<&PhysicsWorld::onWheeledVehicleRemoved>(
 				*this);
+		ioRegistry.on_construct<scene::component::CharacterController>().connect<&PhysicsWorld::onCharacterAdded>(
+				*this);
+		ioRegistry.on_destroy<scene::component::CharacterController>().connect<&PhysicsWorld::onCharacterRemoved>(
+				*this);
 		ioRegistry.on_construct<scene::component::RaycastDoor>().connect<&PhysicsWorld::onDoorAdded>();
 		ioRegistry.on_construct<scene::component::RaycastPushWall>().connect<&PhysicsWorld::onPushWallAdded>();
 		ioRegistry.on_destroy<scene::component::RaycastDoor>().connect<&PhysicsWorld::onDoorRemoved>(*this);
@@ -1200,6 +1313,8 @@ public:
 		ioRegistry.on_destroy<scene::component::PhysicJoint>().disconnect(static_cast<const void*>(this));
 		ioRegistry.on_construct<scene::component::WheeledVehicle>().disconnect(static_cast<const void*>(this));
 		ioRegistry.on_destroy<scene::component::WheeledVehicle>().disconnect(static_cast<const void*>(this));
+		ioRegistry.on_construct<scene::component::CharacterController>().disconnect(static_cast<const void*>(this));
+		ioRegistry.on_destroy<scene::component::CharacterController>().disconnect(static_cast<const void*>(this));
 		ioRegistry.on_construct<scene::component::RaycastDoor>().disconnect<&PhysicsWorld::onDoorAdded>();
 		ioRegistry.on_construct<scene::component::RaycastPushWall>().disconnect<&PhysicsWorld::onPushWallAdded>();
 		ioRegistry.on_destroy<scene::component::RaycastDoor>().disconnect(static_cast<const void*>(this));
@@ -1610,6 +1725,10 @@ public:
 	std::vector<entt::entity> pendingVehicles;
 	// Built vehicles by id (driven in id order, deterministic).
 	std::map<uint32_t, entt::entity> vehicles;
+	// Characters waiting to be built.
+	std::vector<entt::entity> pendingCharacters;
+	// Built characters by id (walked in id order, deterministic).
+	std::map<uint32_t, entt::entity> characters;
 	size_t frameEventsStart = 0;
 	// Gravity sources of the step, reused from step to step.
 	std::vector<FieldSource> fieldSources;
@@ -1766,6 +1885,11 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	world->createPendingJoints(ioScene);
 	for (const auto e: ioScene.view<scene::component::WheeledVehicle>()) world->pendingVehicles.push_back(e);
 	world->createPendingVehicles(ioScene);
+	for (const auto [e, character]: ioScene.view<scene::component::CharacterController>().each()) {
+		character.m_characterId = 0;
+		world->pendingCharacters.push_back(e);
+	}
+	world->createPendingCharacters(ioScene);
 	// No step yet: the planets are read where they stand.
 	world->planetColliders.trackPlanets(ioScene, *world, ioScene.getSimulationClock().getStepSeconds(), true);
 	// Bodies follow their components from now on: added ones are created, removed ones destroyed.
@@ -1808,6 +1932,7 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 		impl.applyDrag(ioScene, stepSeconds);
 		impl.driveVehicles(ioScene);
 		impl.jolt->step(static_cast<float>(stepSeconds), impl.settings.solverSubSteps);
+		impl.stepCharacters(ioScene, static_cast<float>(stepSeconds));
 		impl.readVehicles(ioScene);
 		impl.collectContactEvents();
 		if (!impl.breakableJoints.empty())
@@ -2237,6 +2362,102 @@ auto PhysicCommand::getOrbitPath(const scene::Entity& iEntity, const uint32_t iP
 	if (!source)
 		return {};
 	return sampleOrbit(*orbit, scene.getEntityWorldPosition(source), std::min(iPoints, maxOrbitPathPoints));
+}
+
+namespace {
+
+// Gravitational parameter of the central field of an entity; 0 without an enabled one.
+auto railsParameterOf(const scene::Entity& iReference) -> double {
+	if (!iReference || !iReference.hasComponent<scene::component::GravitySource>())
+		return 0.0;
+	const auto& source = iReference.getComponent<scene::component::GravitySource>();
+	if (!source.enabled || source.type == scene::component::GravitySource::Type::Uniform)
+		return 0.0;
+	return source.getGravitationalParameter();
+}
+
+}// namespace
+
+auto PhysicCommand::setRailsOrbit(scene::Scene& ioScene, const uint64_t iId, const scene::RailsOrbit& iOrbit) -> bool {
+	const auto& elements = iOrbit.elements;
+	const bool valid = elements.eccentricity >= 0.0 && elements.eccentricity != 1.0 &&
+					   (elements.eccentricity < 1.0 ? elements.semiMajorAxis > 0.0 : elements.semiMajorAxis < 0.0);
+	if (!valid) {
+		OWL_CORE_WARN("Physics: Rails orbit {} refused, eccentricity {} does not fit semi-major axis {}.", iId,
+					  elements.eccentricity, elements.semiMajorAxis)
+		return false;
+	}
+	ioScene.getRailsOrbits()[iId] = iOrbit;
+	return true;
+}
+
+auto PhysicCommand::getRailsOrbit(const scene::Scene& iScene, const uint64_t iId) -> std::optional<RailsState> {
+	const auto it = iScene.getRailsOrbits().find(iId);
+	if (it == iScene.getRailsOrbits().end())
+		return std::nullopt;
+	const auto& record = it->second;
+	const scene::Entity reference = iScene.findEntityByUUID(record.reference);
+	const double mu = railsParameterOf(reference);
+	if (mu <= 0.0)
+		return std::nullopt;
+	RailsState state{.reference = record.reference,
+					 .elements = math::advanceOrbit(record.elements, mu, iScene.getRailsTime() - record.epoch),
+					 .relative = {},
+					 .position = {0.0, 0.0, 0.0},
+					 .velocity = {0.0, 0.0, 0.0}};
+	state.relative = math::toOrbitState(state.elements, mu);
+	math::vec3d referenceVelocity{0.0, 0.0, 0.0};
+	if (reference.hasComponent<scene::component::Orbit>())
+		referenceVelocity = reference.getComponent<scene::component::Orbit>().m_velocity;
+	else if (const auto* world = iScene.getPhysicsWorld(); world != nullptr)
+		referenceVelocity = PhysicsWorld::toDouble(world->velocityOf(iScene, record.reference));
+	state.position = iScene.getEntityWorldPosition(reference) + state.relative.position;
+	state.velocity = referenceVelocity + state.relative.velocity;
+	return state;
+}
+
+auto PhysicCommand::removeRailsOrbit(scene::Scene& ioScene, const uint64_t iId) -> bool {
+	return ioScene.getRailsOrbits().erase(iId) > 0;
+}
+
+auto PhysicCommand::saveToRails(const scene::Entity& iEntity, const uint64_t iId) -> bool {
+	const auto orbit = getOrbit(iEntity);
+	if (!orbit) {
+		OWL_CORE_WARN("Physics: '{}' follows no orbit, nothing kept on rails.", iEntity ? iEntity.getName() : "?")
+		return false;
+	}
+	auto& scene = *iEntity.getScene();
+	return setRailsOrbit(scene, iId,
+						 {.reference = orbit->source, .elements = orbit->elements, .epoch = scene.getRailsTime()});
+}
+
+auto PhysicCommand::spawnFromRails(const scene::Entity& iEntity, const uint64_t iId) -> bool {
+	if (!iEntity)
+		return false;
+	auto& scene = *iEntity.getScene();
+	const auto state = getRailsOrbit(scene, iId);
+	if (!state) {
+		OWL_CORE_WARN("Physics: Rails orbit {} is unknown or has no central field, entity not placed.", iId)
+		return false;
+	}
+	if (iEntity.getComponent<scene::component::Hierarchy>().parentId != core::UUID{0}) {
+		OWL_CORE_WARN("Physics: '{}' is not a root entity, it cannot take a rails orbit.", iEntity.getName())
+		return false;
+	}
+	const math::vec3f local = PhysicsWorld::toFloat(state->position - scene.getWorldOrigin());
+	if (iEntity.hasComponent<scene::component::WorldPosition>()) {
+		iEntity.getComponent<scene::component::WorldPosition>().position = state->position;
+		scene.syncWorldPositions();
+	} else {
+		iEntity.getComponent<scene::component::Transform>().transform.translation() = local;
+	}
+	if (iEntity.hasComponent<scene::component::PhysicBody>() && worldOf(iEntity) != nullptr) {
+		const auto rotation = scene.getWorldTransform(iEntity).rotation();
+		setTransform3D(iEntity, local, rotation);
+		setVelocity3D(iEntity, PhysicsWorld::toFloat(state->velocity));
+	}
+	scene.getRailsOrbits().erase(iId);
+	return true;
 }
 
 auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)

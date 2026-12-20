@@ -238,6 +238,27 @@ void renderWheel(WheeledVehicle::Wheel& ioWheel) {
 
 }// namespace
 
+void renderProps(CharacterController& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Walk the entity on the colliders; off leaves it where it is.");
+	prop::DragFloat("Radius", &ioComponent.radius, 0.01f, 0.05f, 50.f, "%.2f");
+	fieldTooltip("Radius of the capsule.");
+	prop::DragFloat("Height", &ioComponent.height, 0.01f, 0.1f, 100.f, "%.2f");
+	fieldTooltip("Total height of the capsule; the entity position is its centre.");
+	prop::DragFloat("Max Slope", &ioComponent.maxSlope, 0.5f, 0.f, 89.f, "%.1f deg");
+	fieldTooltip("Steepest slope the character stands on; steeper ones make it slide.");
+	prop::DragFloat("Step Height", &ioComponent.stepHeight, 0.01f, 0.f, 10.f, "%.2f");
+	fieldTooltip("Highest step climbed without jumping; 0 for none.");
+	prop::DragFloat("Walk Speed", &ioComponent.walkSpeed, 0.05f, 0.f, 1000.f, "%.2f");
+	fieldTooltip("Walking speed at full input (Lua entity.set_character_input).");
+	prop::DragFloat("Jump Speed", &ioComponent.jumpSpeed, 0.05f, 0.f, 1000.f, "%.2f");
+	fieldTooltip("Upward speed of a jump; 0 for no jump.");
+	prop::DragFloat("Mass", &ioComponent.mass, 1.f, 0.1f, 1.e6f, "%.1f kg");
+	fieldTooltip("What the character pushes on the dynamic bodies it stands on.");
+	prop::DragFloat("Gravity Scale", &ioComponent.gravityScale, 0.01f, 0.f, 100.f, "%.2f");
+	fieldTooltip("Share of the gravity (the world one plus the fields) the character feels; its up is opposite to it.");
+}
+
 void renderProps(WheeledVehicle& ioComponent) {
 	drawVec3Control("Up", ioComponent.up, 0.f);
 	fieldTooltip("Up of the vehicle in the frame of this entity: the suspensions push along it, away from the ground.");

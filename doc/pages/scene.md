@@ -885,6 +885,12 @@ Wheels and landing gear on the dynamic 3D body of the entity: a list of wheels (
 suspension, `steerable`, `driven`, `braked`), `up`, `forward`, `engineTorque`, `brakeTorque` and `maxSteerAngle`.
 YAML key: `WheeledVehicle`; see [Physics](physics.md#vehicles).
 
+#### CharacterController
+
+A character on the colliders of the world (Jolt `CharacterVirtual`): `radius`, `height`, `maxSlope` (degrees),
+`stepHeight`, `walkSpeed`, `jumpSpeed`, `mass` and `gravityScale`; its up is opposite to the gravity at its position.
+YAML key: `CharacterController`; see [Physics](physics.md#character-controller).
+
 #### Trigger
 
 | Field              | Type          | Default   | Description                                                                     |

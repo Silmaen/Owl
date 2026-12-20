@@ -252,6 +252,8 @@ auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	newScene->m_physicsSettings = iOther->m_physicsSettings;
 	newScene->m_floatingOriginSettings = iOther->m_floatingOriginSettings;
 	newScene->m_mixSettings = iOther->m_mixSettings;
+	newScene->m_railsOrbits = iOther->m_railsOrbits;
+	newScene->m_railsTime = iOther->m_railsTime;
 	newScene->m_worldPartitionSettings = iOther->m_worldPartitionSettings;
 	newScene->m_worldOrigin = iOther->m_worldOrigin;
 	newScene->m_randomSeed = iOther->m_randomSeed;

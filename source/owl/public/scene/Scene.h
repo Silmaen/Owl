@@ -26,6 +26,7 @@
 #include "scene/FloatingOriginSettings.h"
 #include "scene/NetworkHook.h"
 #include "scene/PhysicsSettings.h"
+#include "scene/RailsOrbit.h"
 #include "scene/Replay.h"
 #include "scene/SimulationClock.h"
 #include "scene/Subtitles.h"
@@ -166,6 +167,7 @@ struct NativeScript;
 struct PhysicBody;
 struct PhysicJoint;
 struct WheeledVehicle;
+struct CharacterController;
 struct Player;
 struct PrefabLink;
 struct RaycastDoor;
@@ -1225,6 +1227,37 @@ public:
 
 	/**
 	 * @brief
+	 *  Orbits kept without a body, by id (`physics::PhysicCommand::setRailsOrbit`), saved with the scene.
+	 * @return The records.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] auto getRailsOrbits() -> std::map<uint64_t, RailsOrbit>& { return m_railsOrbits; }
+
+	/**
+	 * @brief
+	 *  Orbits kept without a body (const).
+	 * @return The records.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] auto getRailsOrbits() const -> const std::map<uint64_t, RailsOrbit>& { return m_railsOrbits; }
+
+	/**
+	 * @brief
+	 *  The clock of the orbits on rails: the seconds the `owl.orbits` system has advanced, warped durations included;
+	 *  saved with the scene.
+	 * @return The time, in seconds.
+	 */
+	[[nodiscard]] auto getRailsTime() const -> double { return m_railsTime; }
+
+	/**
+	 * @brief
+	 *  Set the clock of the orbits on rails.
+	 * @param[in] iSeconds The time, in seconds.
+	 */
+	void setRailsTime(const double iSeconds) { m_railsTime = iSeconds; }
+
+	/**
+	 * @brief
 	 *  Access the scene's mix (mutable): volume, mute and solo of each bus, Doppler factor, given to the mixer when
 	 *  the scene starts.
 	 * @return The mix.
@@ -1946,6 +1979,10 @@ private:
 	FloatingOriginSettings m_floatingOriginSettings;
 	/// Mix of the scene, given to the mixer when it starts.
 	sound::MixSettings m_mixSettings;
+	/// Orbits kept without a body, by id.
+	std::map<uint64_t, RailsOrbit> m_railsOrbits;
+	/// Clock of the orbits on rails, in seconds.
+	double m_railsTime = 0.0;
 	/// World partition settings (`WorldPartition:` in the scene file).
 	WorldPartitionSettings m_worldPartitionSettings;
 	/// Streaming runtime of the world partition.
@@ -2842,6 +2879,10 @@ OWL_API void Scene::onComponentAdded<component::Persistent>(const Entity& iEntit
 template<>
 OWL_API void Scene::onComponentAdded<component::WheeledVehicle>(const Entity& iEntity,
 																component::WheeledVehicle& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::CharacterController>(const Entity& iEntity,
+																	 component::CharacterController& ioComponent);
 /// @endcond
 
 }// namespace owl::scene

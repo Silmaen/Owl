@@ -373,6 +373,58 @@ void deserializeWorldPartition(Scene& ioScene, const core::YamlNode& iNode) {
 	ioScene.getWorldPartitionSettings() = settings.clamped();
 }
 
+void serializeRailsOrbits(core::YamlEmitter& ioEmitter, const Scene& iScene) {
+	const auto& records = iScene.getRailsOrbits();
+	if (records.empty() && iScene.getRailsTime() == 0.0)
+		return;
+	ioEmitter << core::yaml::Key << "RailsOrbits" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "time" << core::yaml::Value << iScene.getRailsTime();
+	ioEmitter << core::yaml::Key << "records" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& [id, record]: records) {
+		const auto& elements = record.elements;
+		ioEmitter << core::yaml::BeginMap;
+		ioEmitter << core::yaml::Key << "id" << core::yaml::Value << id;
+		ioEmitter << core::yaml::Key << "reference" << core::yaml::Value << static_cast<uint64_t>(record.reference);
+		ioEmitter << core::yaml::Key << "epoch" << core::yaml::Value << record.epoch;
+		ioEmitter << core::yaml::Key << "semiMajorAxis" << core::yaml::Value << elements.semiMajorAxis;
+		ioEmitter << core::yaml::Key << "eccentricity" << core::yaml::Value << elements.eccentricity;
+		ioEmitter << core::yaml::Key << "inclination" << core::yaml::Value << elements.inclination;
+		ioEmitter << core::yaml::Key << "ascendingNode" << core::yaml::Value << elements.ascendingNode;
+		ioEmitter << core::yaml::Key << "periapsisArgument" << core::yaml::Value << elements.periapsisArgument;
+		ioEmitter << core::yaml::Key << "meanAnomaly" << core::yaml::Value << elements.meanAnomaly;
+		ioEmitter << core::yaml::EndMap;
+	}
+	ioEmitter << core::yaml::EndSeq;
+	ioEmitter << core::yaml::EndMap;
+}
+
+void deserializeRailsOrbits(Scene& ioScene, const core::YamlNode& iNode) {
+	ioScene.getRailsOrbits().clear();
+	ioScene.setRailsTime(0.0);
+	if (!iNode.isMap())
+		return;
+	ioScene.setRailsTime(iNode["time"].as<double>(0.0));
+	const auto records = iNode["records"];
+	if (!records.isSequence())
+		return;
+	for (const auto record: records) {
+		if (!record["id"].isScalar()) {
+			OWL_CORE_WARN("SceneSerializer: A rails orbit without 'id' is skipped.")
+			continue;
+		}
+		RailsOrbit orbit;
+		orbit.reference = core::UUID{record["reference"].as<uint64_t>(0)};
+		orbit.epoch = record["epoch"].as<double>(0.0);
+		orbit.elements = {.semiMajorAxis = record["semiMajorAxis"].as<double>(1.0),
+						  .eccentricity = record["eccentricity"].as<double>(0.0),
+						  .inclination = record["inclination"].as<double>(0.0),
+						  .ascendingNode = record["ascendingNode"].as<double>(0.0),
+						  .periapsisArgument = record["periapsisArgument"].as<double>(0.0),
+						  .meanAnomaly = record["meanAnomaly"].as<double>(0.0)};
+		ioScene.getRailsOrbits()[record["id"].as<uint64_t>()] = orbit;
+	}
+}
+
 void linkIntoHierarchy(Scene& ioScene, const Entity& iEntity) {
 	ioScene.markVisibilityChanged();
 	const core::UUID uuid = iEntity.getUUID();
@@ -503,6 +555,7 @@ void SceneSerializer::serialize(const core::Serializer& ioOut) const {
 		serializeSimulation(ioOut.getImpl()->emitter, *mp_scene);
 		serializeMix(ioOut.getImpl()->emitter, mp_scene->getMixSettings());
 		serializeWorldPartition(ioOut.getImpl()->emitter, *mp_scene);
+		serializeRailsOrbits(ioOut.getImpl()->emitter, *mp_scene);
 	}
 	if (const auto& themePath = mp_scene->getHudThemePath(); m_kind != DocumentKind::Prefab && themePath)
 		ioOut.getImpl()->emitter << core::yaml::Key << "HudTheme" << core::yaml::Value
@@ -635,6 +688,8 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 	const auto previousPartition = mp_scene->getWorldPartitionSettings();
 	const auto previousWorldOrigin = mp_scene->getWorldOrigin();
 	const auto previousSeed = mp_scene->getRandomSeed();
+	const auto previousRails = mp_scene->getRailsOrbits();
+	const auto previousRailsTime = mp_scene->getRailsTime();
 	const auto previousHud = mp_scene->getHudPath();
 	const auto previousHudTheme = mp_scene->getHudThemePath();
 	const auto previousSceneScript = mp_scene->getSceneScript();
@@ -656,6 +711,8 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 		mp_scene->getWorldPartitionSettings() = previousPartition;
 		mp_scene->shiftWorldOrigin(previousWorldOrigin);
 		mp_scene->setRandomSeed(previousSeed);
+		mp_scene->getRailsOrbits() = previousRails;
+		mp_scene->setRailsTime(previousRailsTime);
 		mp_scene->setHudPath(previousHud);
 		mp_scene->setHudThemePath(previousHudTheme);
 		mp_scene->getSceneScript() = previousSceneScript;
@@ -679,6 +736,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 			mp_scene->setRandomSeed(deserializeSimulationSeed(root["Simulation"]));
 			mp_scene->getMixSettings() = deserializeMix(root["Mixer"]);
 			deserializeWorldPartition(*mp_scene, root["WorldPartition"]);
+			deserializeRailsOrbits(*mp_scene, root["RailsOrbits"]);
 		}
 		if (const auto theme = root["HudTheme"]; iParsed.kind != DocumentKind::Prefab && theme.isScalar())
 			mp_scene->setHudThemePath(data::assets::toAssetPath(theme.as<std::string>()));

@@ -652,6 +652,49 @@ auto luaPhysicsSetJointSpring(lua_State* iState) -> int {
 	});
 }
 
+auto luaPhysicsSetCharacterInput(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::CharacterController>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& character = entity->getComponent<scene::component::CharacterController>();
+	character.m_moveInput = {std::clamp(luaArg(iState, 2), -1.f, 1.f), std::clamp(luaArg(iState, 3), -1.f, 1.f)};
+	if (!lua_isnoneornil(iState, 4) && lua_toboolean(iState, 4) != 0)
+		character.m_jump = true;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPhysicsIsCharacterGrounded(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const bool has = entity && entity->hasComponent<scene::component::CharacterController>();
+	lua_pushboolean(iState, has && entity->getComponent<scene::component::CharacterController>().m_grounded ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsGetCharacterVelocity(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	math::vec3f velocity{0.f, 0.f, 0.f};
+	if (entity && entity->hasComponent<scene::component::CharacterController>())
+		velocity = entity->getComponent<scene::component::CharacterController>().m_velocity;
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(velocity.z()));
+	return 3;
+}
+
+auto luaPhysicsGetCharacterUp(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	math::vec3f up{0.f, 1.f, 0.f};
+	if (entity && entity->hasComponent<scene::component::CharacterController>())
+		up = entity->getComponent<scene::component::CharacterController>().m_up;
+	lua_pushnumber(iState, static_cast<lua_Number>(up.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(up.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(up.z()));
+	return 3;
+}
+
 auto luaPhysicsSetVehicleInput(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	if (!entity || !entity->hasComponent<scene::component::WheeledVehicle>()) {
@@ -951,6 +994,20 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"`sixdof` joint back to rest; the joint is built again at the next step.",
 		 .params = {entityId, {"frequency", Number}, {"damping", Number}},
 		 .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "physics", .name = "set_character_input", .function = guarded<luaPhysicsSetCharacterInput>,
+		 .description = "Walk the entity's `CharacterController`: `right` and `forward` from -1 to 1 along the facing of "
+						"the entity flattened on the ground, `jump` asks for a jump while it stands on the ground.",
+		 .params = {entityId, {"right", Number}, {"forward", Number}, {"jump", Boolean, true}},
+		 .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "physics", .name = "is_character_grounded", .function = guarded<luaPhysicsIsCharacterGrounded>,
+		 .description = "Whether the entity's `CharacterController` stands on the ground after the last step.",
+		 .params = {entityId}, .returns = {{"grounded", Boolean}}, .experimental = true},
+		{.table = "physics", .name = "get_character_velocity", .function = guarded<luaPhysicsGetCharacterVelocity>,
+		 .description = "Velocity of the entity's `CharacterController` in the world, units per second.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}, .experimental = true},
+		{.table = "physics", .name = "get_character_up", .function = guarded<luaPhysicsGetCharacterUp>,
+		 .description = "Up of the entity's `CharacterController`: the opposite of the gravity at its position.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}, .experimental = true},
 		{.table = "physics", .name = "set_vehicle_input", .function = guarded<luaPhysicsSetVehicleInput>,
 		 .description = "Drive the entity's `WheeledVehicle`: throttle -1 (reverse) to 1, steering -1 (left) to 1 "
 						"(right), brake 0 to 1.",
