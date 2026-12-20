@@ -22,6 +22,7 @@ if reloaded then
 end
 
 local frames = 0
+local leaving = false
 
 function on_create()
     if reloaded then
@@ -33,6 +34,12 @@ function on_create()
 end
 
 function on_update(dt)
+    -- Escape (the pause action) goes back to the hub.
+    if not leaving and input.is_action_just_pressed("pause") then
+        leaving = true
+        scene.transition_to("scenes/world_map.owl", "fade_out", 0.3)
+        return
+    end
     frames = frames + 1
     if not reloaded then
         if frames == 3 then

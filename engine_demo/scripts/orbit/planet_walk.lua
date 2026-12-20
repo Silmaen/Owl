@@ -1,7 +1,8 @@
 -- A character walking round a small planet: its `CharacterController` stands on the ball, its up is the opposite of the
 -- radial gravity of the `GravitySource`, so walking ahead goes round the planet and the character stays upright. After
 -- `walk_delay` seconds it walks, and it jumps once after `jump_delay` seconds.
--- Demonstrates: physics.set_character_input, physics.is_character_grounded, physics.get_character_up, gamestate.
+-- Escape returns to the hub. Demonstrates: scene.transition_to, physics.set_character_input,
+-- physics.is_character_grounded, physics.get_character_up, gamestate.
 
 properties = {
     { name = "walk_delay", type = "float", default = 0.5, min = 0 },
@@ -10,12 +11,21 @@ properties = {
 
 local elapsed = 0
 local jumped = false
+local leaving = false
 
 function on_create()
     gamestate.set("walk_grounded", 0)
     gamestate.set("walk_up_y", 1.0)
     gamestate.set("walk_up_z", 0.0)
     gamestate.set("walk_jumped", 0)
+end
+
+-- Escape (the pause action) goes back to the hub.
+function on_update(dt)
+    if not leaving and input.is_action_just_pressed("pause") then
+        leaving = true
+        scene.transition_to("scenes/world_map.owl", "fade_out", 0.3)
+    end
 end
 
 function on_tick(dt)
