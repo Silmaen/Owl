@@ -354,6 +354,84 @@ auto luaPhysicsGetOrbitPath(lua_State* iState) -> int {
 	return 1;
 }
 
+void pushVec3Table(lua_State* iState, const math::vec3d& iVector) {
+	lua_createtable(iState, 0, 3);
+	setNumberField(iState, "x", iVector.x());
+	setNumberField(iState, "y", iVector.y());
+	setNumberField(iState, "z", iVector.z());
+}
+
+auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto reference = entityAt(iState, 2);
+	if (boundScene == nullptr || !reference) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	constexpr double radians = std::numbers::pi / 180.0;
+	const auto optional = [iState](const int iIndex) -> double {
+		return lua_isnoneornil(iState, iIndex) ? 0.0 : luaL_checknumber(iState, iIndex);
+	};
+	scene::RailsOrbit orbit{.reference = reference->getUUID(),
+							.elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
+										 .eccentricity = luaL_checknumber(iState, 4),
+										 .inclination = optional(5) * radians,
+										 .ascendingNode = optional(6) * radians,
+										 .periapsisArgument = optional(7) * radians,
+										 .meanAnomaly = optional(8) * radians},
+							.epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
+																: luaL_checknumber(iState, 9)};
+	lua_pushboolean(iState, physics::PhysicCommand::setRailsOrbit(*boundScene, checkInteger(iState, 1), orbit) ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
+	const auto* const boundScene = getBoundScene(iState);
+	const auto state = boundScene != nullptr ? physics::PhysicCommand::getRailsOrbit(*boundScene, checkInteger(iState, 1))
+											 : std::nullopt;
+	if (!state) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	constexpr double degrees = 180.0 / std::numbers::pi;
+	const auto& elements = state->elements;
+	lua_createtable(iState, 0, 10);
+	pushEntity(iState, state->reference);
+	lua_setfield(iState, -2, "reference");
+	setNumberField(iState, "semi_major_axis", elements.semiMajorAxis);
+	setNumberField(iState, "eccentricity", elements.eccentricity);
+	setNumberField(iState, "inclination", elements.inclination * degrees);
+	setNumberField(iState, "ascending_node", elements.ascendingNode * degrees);
+	setNumberField(iState, "periapsis_argument", elements.periapsisArgument * degrees);
+	setNumberField(iState, "mean_anomaly", elements.meanAnomaly * degrees);
+	pushVec3Table(iState, state->position);
+	lua_setfield(iState, -2, "position");
+	pushVec3Table(iState, state->velocity);
+	lua_setfield(iState, -2, "velocity");
+	return 1;
+}
+
+auto luaPhysicsRemoveRailsOrbit(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	lua_pushboolean(iState,
+					boundScene != nullptr && physics::PhysicCommand::removeRailsOrbit(*boundScene, checkInteger(iState, 1))
+							? 1
+							: 0);
+	return 1;
+}
+
+auto luaPhysicsSaveToRails(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && physics::PhysicCommand::saveToRails(*entity, checkInteger(iState, 2)) ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsSpawnFromRails(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && physics::PhysicCommand::spawnFromRails(*entity, checkInteger(iState, 2)) ? 1 : 0);
+	return 1;
+}
+
 auto luaPhysicsGetAtmosphere(lua_State* iState) -> int {
 	const math::vec3d point{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
 	const auto* boundScene = getBoundScene(iState);
@@ -916,6 +994,30 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "World positions `{x, y, z}` along the orbit of the entity from where it is: the whole ellipse, "
 						"or the arc until it leaves the sphere of influence of its source.",
 		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}, .experimental = true},
+		{.table = "physics", .name = "set_rails_orbit", .function = guarded<luaPhysicsSetRailsOrbit>,
+		 .description = "Keep an orbit without a body under an id, around the reference entity (with a central "
+						"`GravitySource`): elements in degrees, `epoch` a time of the rails clock (now by default). "
+						"The orbit is carried along its arc by the clock of the scene and saved with it.",
+		 .params = {{"id", Integer}, {"reference", Entity}, {"semi_major_axis", Number}, {"eccentricity", Number},
+					{"inclination", Number, true}, {"ascending_node", Number, true},
+					{"periapsis_argument", Number, true}, {"mean_anomaly", Number, true}, {"epoch", Number, true}},
+		 .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "physics", .name = "get_rails_orbit", .function = guarded<luaPhysicsGetRailsOrbit>,
+		 .description = "A rails orbit at the present time: `{reference, semi_major_axis, eccentricity, inclination, "
+						"ascending_node, periapsis_argument, mean_anomaly, position, velocity}`, angles in degrees, "
+						"`position` and `velocity` `{x, y, z}` in the world; nil for an unknown id.",
+		 .params = {{"id", Integer}}, .returns = {{"orbit", Table, true}}, .experimental = true},
+		{.table = "physics", .name = "remove_rails_orbit", .function = guarded<luaPhysicsRemoveRailsOrbit>,
+		 .description = "Forget a rails orbit; false when the id is unknown.",
+		 .params = {{"id", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "physics", .name = "save_to_rails", .function = guarded<luaPhysicsSaveToRails>,
+		 .description = "Keep the orbit the entity follows now as a rails orbit under an id; the entity is left as it "
+						"is, destroy or hold it afterwards.",
+		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "physics", .name = "spawn_from_rails", .function = guarded<luaPhysicsSpawnFromRails>,
+		 .description = "Hand a rails orbit back to a root entity: it is placed where the orbit is now, with its "
+						"velocity, and the record is forgotten.",
+		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
 		{.table = "physics", .name = "get_atmosphere", .function = guarded<luaPhysicsGetAtmosphere>,
 		 .description = "Air at a world point, of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",

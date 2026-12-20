@@ -15,10 +15,15 @@
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
+#include <script/EntityHandle.h>
 
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
+#include <variant>
 #include <numbers>
 #include <vector>
 
@@ -182,4 +187,47 @@ TEST_F(RailsOrbitTest, ThePredictionCrossesASphereOfInfluence) {
 		const auto position = ball.getComponent<component::Transform>().transform.translation();
 		ASSERT_NEAR(position.x(), path[step].x(), 1e-2f) << "step " << step;
 	}
+}
+
+TEST_F(RailsOrbitTest, LuaKeepsAndReadsARailsOrbit) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_rails_lua";
+	std::filesystem::create_directories(dir);
+	std::ofstream{dir / "probe.lua"} << R"(
+function on_tick(dt)
+	local planet = gamestate.get('planet')
+	gamestate.set('set', physics.set_rails_orbit(5, planet, 500, 0.2, 10, 20, 30, 40))
+	local orbit = physics.get_rails_orbit(5)
+	gamestate.set('axis', orbit.semi_major_axis)
+	gamestate.set('inclination', orbit.inclination)
+	gamestate.set('speed', math.sqrt(orbit.velocity.x ^ 2 + orbit.velocity.y ^ 2 + orbit.velocity.z ^ 2))
+	gamestate.set('unknown', physics.get_rails_orbit(6) == nil)
+	gamestate.set('removed', physics.remove_rails_orbit(5))
+	gamestate.set('gone', physics.get_rails_orbit(5) == nil)
+end
+)";
+	m_scene.createEntity("probe").addComponent<component::LuaScript>().scriptPath =
+			(dir / "probe.lua").generic_string();
+	PhysicCommand::init(m_scene);
+	m_scene.onStartRuntime();
+	m_scene.getGameState().set("planet", static_cast<int64_t>(script::getEntityHandle(m_scene, m_planet)));
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::microseconds(16'667));
+	m_scene.onUpdateRuntime(ts, false);
+	const auto& state = m_scene.getGameState();
+	const auto number = [&state](const char* iKey) -> double {
+		const auto value = state.get(iKey);
+		if (value && std::holds_alternative<int64_t>(*value))
+			return static_cast<double>(std::get<int64_t>(*value));
+		return value && std::holds_alternative<float>(*value) ? static_cast<double>(std::get<float>(*value)) : -1.0;
+	};
+	EXPECT_TRUE(std::get<bool>(state.get("set").value_or(false)));
+	EXPECT_NEAR(number("axis"), 500.0, 1e-3);
+	EXPECT_NEAR(number("inclination"), 10.0, 1e-2);
+	EXPECT_GT(number("speed"), 1.0);
+	EXPECT_TRUE(std::get<bool>(state.get("unknown").value_or(false)));
+	EXPECT_TRUE(std::get<bool>(state.get("removed").value_or(false)));
+	EXPECT_TRUE(std::get<bool>(state.get("gone").value_or(false)));
+	m_scene.onEndRuntime();
+	std::error_code error;
+	std::filesystem::remove_all(dir, error);
 }
