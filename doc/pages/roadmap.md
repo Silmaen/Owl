@@ -109,6 +109,19 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   from the sample games
 - ![Done][done] Every game of the sample-game pool possible with the engine, built or not
   ([Pool](design/sample-games.md#sample-games-pool))
+- ![In Progress][progress] Physics for games on the SDK: variable part mass, orbits off the scene, character controller,
+  fluids, position servos ([Game capabilities](design/game-capabilities.md#game-capabilities-physics))
+- ![Planned][planned] Scale for games on the SDK: physics regions, time-rate subspaces, interstellar frames
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-physics))
+- ![In Progress][progress] Rendering for games on the SDK: quality presets, editable meshes, isolated views, planet
+  surroundings and maps, decals, cascade splits
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-rendering))
+- ![In Progress][progress] A game with its own C++: host functions in Lua, its executable exported, a public build image
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-sdk))
+- ![In Progress][progress] Tools for games on the SDK: in-game editing, editor-like HUD, persistent worlds, storefront,
+  patching mods ([Game capabilities](design/game-capabilities.md#game-capabilities-sdk))
+- ![Planned][planned] Celestial bodies, vehicles, planets and low-level drawing frozen with the rest of the API
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-freeze))
 
 ## v0.8.0 -- 2026-12-04
 

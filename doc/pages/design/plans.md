@@ -31,6 +31,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [Localisation](localisation.md)                       | String tables and languages                        |
 | [Accessibility](accessibility.md)                     | UI scale, colour-blind modes, subtitles            |
 | [Crash reporter](crash-reporter.md)                   | Local crash reports, nothing sent automatically    |
+| [Game capabilities](game-capabilities.md)             | What a game on the SDK needs from 1.0              |
 | [Sample games](sample-games.md)                       | The sample games                                   |
 | [Sample catalog](sample-catalog.md)                   | The sample games published apart from Owl Nest     |
 | [Owl Nest UI](nest-ui.md)                             | The editor user interface                          |
@@ -50,6 +51,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: crash-reporter.md -->
 <!-- subpage: editor-reach.md -->
 <!-- subpage: editor-scripting.md -->
+<!-- subpage: game-capabilities.md -->
 <!-- subpage: game-export.md -->
 <!-- subpage: gpu-effects.md -->
 <!-- subpage: gameplay-systems.md -->

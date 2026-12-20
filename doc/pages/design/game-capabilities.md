@@ -1,0 +1,66 @@
+# Game capabilities {#page-design-game-capabilities}
+
+[TOC]
+
+What a game built on the SDK, in Lua and its own C++, needs from Owl Engine 1.0 and does not find yet. Each entry
+is an **addition** under the [API freeze](../api_stability.md): a new function, component, enum value or optional
+YAML key, never a change of what exists. Every authored object among them ships its editor support in the same change
+([editor coverage](ongoing-quality.md)). Gameplay stays in the game: fuel, stages, aerodynamics per part, transfer
+windows, autopilot, life support.
+
+## Physics and simulation {#game-capabilities-physics}
+
+- **Variable part mass**: `PhysicCommand::setPartMass` updates the mass, center of mass and inertia of the assembly
+  and keeps its shapes; today they change on attach and detach only.
+- **Rigid large assemblies**: the cost of a detach measured on a 200-part assembly, and an optional per-joint
+  iteration count if the measure calls for it; today the solver iterations are set per scene.
+- **Orbits off the scene**: a body-less orbit record (elements, epoch, reference body) propagated on rails and handed
+  back to a body on load, `PhysicCommand::setRailsOrbit` / `getRailsOrbit`; `predictTrajectory` across spheres of
+  influence.
+- **Distant groups**: optional physics regions, one Jolt world and one origin per group of entities, an entity moved
+  from one region to another; today one world and one origin per scene.
+- **Fluids and buoyancy**: `PhysicCommand::getFluidAt` (density, surface height) and an optional buoyancy force.
+- **Position servos**: a position mode (target, gain) as a new value of the joint motor.
+- **Character controller**: a `CharacterController` component on Jolt `CharacterVirtual`, its up opposite to the
+  local gravity.
+- **Time-rate subspaces**: one clock per subspace in a network session, a player moved from one subspace to another.
+- **Interstellar scale**: a `Frame` component, a double-precision origin per system, the scene switching between
+  frames.
+
+## Rendering {#game-capabilities-rendering}
+
+- **Graphics quality**: `renderer::QualitySettings` (render scale, shadows, LOD bias, MSAA, budgets) with named
+  presets, saved by `SettingsManager` and reachable from Lua.
+- **Editable meshes**: `Renderer3D::updateMesh`, and `mesh.create` / `mesh.update` in Lua.
+- **Several outlines**: `Scene::setOutlines` on a list of entities.
+- **Isolated views**: a `RenderTarget` option rendering only its own layers, with its own post-processing.
+- **Planet surroundings**: a shell pass on `Planet` (clouds, rings), oceans, night lights, eclipses and the
+  instancing of surface objects; the number of planets drawn at once measured and documented.
+- **Planet maps**: `RendererPlanet::bakeMap` writes the heights and the layer weights of a planet to a texture.
+- **Decals and soft particles**: a decal projector component, a depth-fade option on `ParticleEmitter`.
+- **Shadows at every scale**: `cascadeSplits` on the directional light.
+
+## SDK and tools {#game-capabilities-sdk}
+
+- **Host functions in Lua**: `registerHostFunction(path, function)`, applied to every new Lua state of a scene.
+- **Game executable**: a C++ and Lua project in the SDK, a page on the game executable (entry point, mounting of the
+  packages) and an export option shipping it in place of the runner.
+- **Build image**: a public image pinned by digest, the minimum glibc and libstdc++ written down.
+- **In-game editing**: `scene::EditHistory` bound in Lua, `scene::pickMesh(ray)`, snapping helpers in `math/`.
+- **Editor-like HUD**: `scene::renderPreview` of a model, `UiTable`, `UiPlot`, drag and drop and reorderable lists.
+- **Persistent worlds**: tables in `gamestate`, `save.register_migration(version, function)`, an autosave policy, the
+  size and load time of a large save measured.
+- **Storefront**: an optional `platform::Storefront` interface (achievements, cloud saves, presence) with an empty
+  implementation; a store SDK stays a game module.
+- **Patching mods**: a `patches:` list in the manifest (resource, row, field, operation), `maxVersion` and
+  `conflicts:` on dependencies.
+
+## Freeze of the experimental sets {#game-capabilities-freeze}
+
+Once the entries above are in, *Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing* join the stable API:
+the *Experimental API* group of [API stability](../api_stability.md) is empty in 1.0.0.
+
+## Left to the game {#game-capabilities-game}
+
+The notice of the third-party licenses of a sold game, n-body gravity (an integrator on `getGravityAt`), and every
+rule of play.
