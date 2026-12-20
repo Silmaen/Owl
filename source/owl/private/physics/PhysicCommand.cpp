@@ -694,6 +694,11 @@ public:
 		}
 	}
 
+	[[nodiscard]] auto massOverride(const entt::entity iEntity) const -> std::optional<float> {
+		const auto it = partMass.find(iEntity);
+		return it != partMass.end() ? std::optional{it->second} : std::nullopt;
+	}
+
 	// The collider of a root rebuilt with its parts placed relative to it.
 	void rebuildAssembly(scene::Scene& ioScene, const entt::entity iRoot) {
 		const scene::Entity root{iRoot, &ioScene};
@@ -701,6 +706,7 @@ public:
 		if (!body)
 			return;
 		BodyDescription description = describe(ioScene, root);
+		description.mass = massOverride(iRoot);
 		const math::Transform rootWorld = ioScene.getWorldTransform(root);
 		const math::Transform rootFrame{rootWorld.translation(), rootWorld.rotation()};
 		const math::mat4 toRoot = math::inverse(rootFrame());
@@ -709,6 +715,7 @@ public:
 				const scene::Entity part{entity, &ioScene};
 				BodyDescription shape = describe(ioScene, part);
 				shape.type = description.type;
+				shape.mass = massOverride(entity);
 				const math::Transform partWorld = ioScene.getWorldTransform(part);
 				const math::vec4 local = toRoot * math::vec4{partWorld.translation().x(), partWorld.translation().y(),
 															 partWorld.translation().z(), 1.f};
@@ -1135,6 +1142,7 @@ public:
 
 	void onPhysicBodyRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
 		std::erase(pendingBodies, iEntity);
+		partMass.erase(iEntity);
 		if (const auto it = partRoot.find(iEntity); it != partRoot.end()) {
 			// A part leaving: its root's collider is rebuilt on the next step.
 			auto& parts = partsOf[it->second];
@@ -1621,6 +1629,8 @@ public:
 	std::map<entt::entity, std::vector<entt::entity>> partsOf;
 	// Root body of each merged part.
 	std::unordered_map<entt::entity, entt::entity> partRoot;
+	// Mass set by `PhysicCommand::setPartMass`, in kilograms, for a part or a root.
+	std::unordered_map<entt::entity, float> partMass;
 	// Roots that lost a part inside a destruction signal, rebuilt before the next step.
 	std::vector<entt::entity> reshapedRoots;
 	// Built joints with a break threshold, by joint id (checked in id order, deterministic).
@@ -2544,6 +2554,24 @@ auto PhysicCommand::getMass(const scene::Entity& iEntity) -> float {
 		return 0.f;
 	const auto body = world->bodyOf(*iEntity.getScene(), static_cast<entt::entity>(iEntity));
 	return body ? world->jolt->getMass(*body) : 0.f;
+}
+
+auto PhysicCommand::setPartMass(const scene::Entity& iEntity, const float iMass) -> bool {
+	if (!iEntity || !iEntity.hasComponent<scene::component::PhysicBody>())
+		return false;
+	if (!(iMass > 0.f)) {
+		OWL_CORE_WARN("Physics: Mass {} of '{}' refused, it must be above zero.", iMass, iEntity.getName())
+		return false;
+	}
+	auto* const world = worldOf(iEntity);
+	if (world == nullptr)
+		return false;
+	const auto handle = static_cast<entt::entity>(iEntity);
+	auto& scene = *iEntity.getScene();
+	world->partMass[handle] = iMass;
+	const auto it = world->partRoot.find(handle);
+	world->rebuildAssembly(scene, it != world->partRoot.end() ? it->second : handle);
+	return true;
 }
 
 auto PhysicCommand::getCenterOfMass(const scene::Entity& iEntity) -> math::vec3f {

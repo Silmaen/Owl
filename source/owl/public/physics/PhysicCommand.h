@@ -421,6 +421,16 @@ public:
 
 	/**
 	 * @brief
+	 *  Set the mass of one collider of an assembly (or of a lone body): the density of that collider is scaled to reach
+	 *  it, the mass, centre of mass and inertia of the whole body follow, and its velocity is kept.
+	 * @param[in] iEntity The part, or the root of the assembly.
+	 * @param[in] iMass The mass of the collider alone, in kilograms, above zero.
+	 * @return False without a world, a `PhysicBody` or a positive mass.
+	 */
+	static auto setPartMass(const scene::Entity& iEntity, float iMass) -> bool;
+
+	/**
+	 * @brief
 	 *  Get the centre of mass of the body an entity moves (the whole assembly for a part).
 	 * @param[in] iEntity The entity.
 	 * @return The centre of mass in the world, the origin without a body.

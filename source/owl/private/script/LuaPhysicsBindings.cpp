@@ -777,6 +777,13 @@ auto luaPhysicsGetMass(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsSetPartMass(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto mass = static_cast<float>(luaL_checknumber(iState, 2));
+	lua_pushboolean(iState, entity && physics::PhysicCommand::setPartMass(*entity, mass) ? 1 : 0);
+	return 1;
+}
+
 auto luaPhysicsGetCenterOfMass(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	const math::vec3f centre = entity ? physics::PhysicCommand::getCenterOfMass(*entity) : math::vec3f{0.f, 0.f, 0.f};
@@ -1011,6 +1018,10 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_mass", .function = guarded<luaPhysicsGetMass>,
 		 .description = "Mass of the body the entity moves (its whole assembly for a part), 0 when static.",
 		 .params = {entityId}, .returns = {{"mass", Number}}},
+		{.table = "physics", .name = "set_part_mass", .function = guarded<luaPhysicsSetPartMass>,
+		 .description = "Set the mass of one part of an assembly (or of a lone body) in kilograms; the assembly's mass, "
+						"centre of mass and inertia follow and its velocity is kept.",
+		 .params = {entityId, {"mass", Number}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_center_of_mass", .function = guarded<luaPhysicsGetCenterOfMass>,
 		 .description = "Centre of mass of the body the entity moves, in the world; z for a 3D body.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number, true}}},

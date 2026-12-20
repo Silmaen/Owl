@@ -175,6 +175,11 @@ auto PhysicCommand::getAssemblyRoot([[maybe_unused]] const scene::Entity& iEntit
 
 auto PhysicCommand::getMass([[maybe_unused]] const scene::Entity& iEntity) -> float { return 0.f; }
 
+auto PhysicCommand::setPartMass([[maybe_unused]] const scene::Entity& iEntity, [[maybe_unused]] const float iMass)
+		-> bool {
+	return false;
+}
+
 auto PhysicCommand::getCenterOfMass([[maybe_unused]] const scene::Entity& iEntity) -> math::vec3f {
 	return {0.f, 0.f, 0.f};
 }

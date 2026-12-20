@@ -221,3 +221,24 @@ TEST_F(PhysicArticulatedTest, solverIterationsAndBreakThresholdsAreSaved) {
 	PhysicCommand::init(m_scene);
 	EXPECT_EQ(PhysicCommand::getSettings(m_scene).positionSteps, uint32_t{PhysicsSettings::maxSolverIterations});
 }
+
+TEST_F(PhysicArticulatedTest, PartMassChangesTheAssemblyAndKeepsItsVelocity) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto hull = addBox("hull", {0.f, 0.f, 0.f}, SceneBody::Dimension::Plane);
+	hull.getComponent<component::PhysicBody>().body.density = 100.f;
+	auto tank = addBox("tank", {2.f, 0.f, 0.f}, SceneBody::Dimension::Plane);
+	tank.getComponent<component::PhysicBody>().body.part = true;
+	tank.getComponent<component::PhysicBody>().body.density = 1000.f;
+	m_scene.setParent(tank, hull);
+	PhysicCommand::init(m_scene);
+	EXPECT_NEAR(PhysicCommand::getMass(hull), 1100.f, 1.f);
+	EXPECT_GT(PhysicCommand::getCenterOfMass(hull).x(), 1.5f);
+	PhysicCommand::setVelocity(hull, {3.f, 1.f});
+	EXPECT_TRUE(PhysicCommand::setPartMass(tank, 100.f));
+	EXPECT_NEAR(PhysicCommand::getMass(hull), 200.f, 0.5f);
+	EXPECT_NEAR(PhysicCommand::getMass(tank), 200.f, 0.5f);
+	EXPECT_NEAR(PhysicCommand::getCenterOfMass(hull).x(), 1.f, 0.01f);
+	EXPECT_NEAR(PhysicCommand::getVelocity(hull).x(), 3.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getVelocity(hull).y(), 1.f, 1e-3f);
+	EXPECT_FALSE(PhysicCommand::setPartMass(tank, 0.f));
+}

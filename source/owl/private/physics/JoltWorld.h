@@ -102,6 +102,8 @@ struct BodyDescription {
 	 * to the body; their density adds to its mass, centre of mass and inertia.
 	 */
 	std::vector<BodyDescription> parts;
+	/// Mass of the collider in kilograms, the density scaled to reach it; empty keeps the density.
+	std::optional<float> mass;
 };
 
 /**

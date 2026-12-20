@@ -504,6 +504,16 @@ auto makeSingleShape(const BodyDescription& iDescription, const float iDensity) 
 
 // The collider of one body, without its parts.
 auto makeOwnShape(const BodyDescription& iDescription) -> JPH::Ref<JPH::ShapeSettings> {
+	if (iDescription.mass && *iDescription.mass > 0.f) {
+		BodyDescription natural = iDescription;
+		natural.mass.reset();
+		const auto shape = makeOwnShape(natural)->Create();
+		const float naturalMass = shape.IsValid() ? shape.Get()->GetMassProperties().mMass : 0.f;
+		if (naturalMass <= 0.f)
+			return makeOwnShape(natural);
+		natural.density = std::max(natural.density, g_MinDensity) * *iDescription.mass / naturalMass;
+		return makeOwnShape(natural);
+	}
 	const float density = std::max(iDescription.density, g_MinDensity);
 	if (iDescription.boxes.empty())
 		return makeSingleShape(iDescription, density);
@@ -531,6 +541,8 @@ auto makeShape(const BodyDescription& iDescription) -> JPH::ShapeSettings::Shape
 
 // A round 2D body weighs its density times its area, like a box of unit depth, not times its volume.
 auto planeMass(const BodyDescription& iDescription) -> std::optional<float> {
+	if (iDescription.mass && iDescription.parts.empty() && iDescription.dimension == scene::SceneBody::Dimension::Plane)
+		return iDescription.mass;
 	if (iDescription.dimension != scene::SceneBody::Dimension::Plane || !iDescription.boxes.empty() ||
 		!iDescription.parts.empty() || iDescription.shape == scene::SceneBody::Shape::Box ||
 		iDescription.shape == scene::SceneBody::Shape::ConvexHull ||
