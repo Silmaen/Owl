@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "script/ScriptConsole.h"
 
 #include <array>
 #include <cstddef>
@@ -228,6 +229,25 @@ public:
 	 * @return The default memory and time limits.
 	 */
 	[[nodiscard]] static auto getDefaultQuotas() -> ScriptQuotas;
+
+	/**
+	 * @brief
+	 *  Give the scripts of every Lua state created afterwards a function of the game, `table.name{...}`.
+	 *
+	 * The function takes the fields of the table passed as only argument and returns the fields of a table
+	 * (`HostValue`: booleans, integers, numbers, strings, lists; an entity crosses as its integer handle). A failed
+	 * `HostResult` raises a Lua error. The tables of a dotted path are created as needed; registering a path again
+	 * replaces its function. States already created keep what they had, so register before the scene loads.
+	 * @param[in] iPath Dotted path of the function (`game.economy.price`).
+	 * @param[in] iFunction The function.
+	 */
+	static void registerHostFunction(std::string_view iPath, HostFunction iFunction);
+
+	/**
+	 * @brief
+	 *  Forget every function given to `registerHostFunction`.
+	 */
+	static void clearHostFunctions();
 };
 
 }// namespace owl::script

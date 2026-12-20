@@ -60,6 +60,7 @@
 #include "scene/pcg/PcgTilemap.h"
 #include "scene/ui/HudLayout.h"
 #include "script/LuaEngine.h"
+#include "script/LuaHostFunctions.h"
 #include "script/LuaValues.h"
 #include "script/ScriptEngine.h"
 #include "sound/Bus.h"
@@ -446,6 +447,7 @@ void registerBindings(lua_State* iState) {
 	// `tr` is the one global binding: translated texts appear in most lines of a game's scripts.
 	lua_pushcfunction(iState, guarded<luaLocaleTr>);
 	lua_setglobal(iState, "tr");
+	applyHostFunctions(iState);
 }
 
 }// namespace owl::script

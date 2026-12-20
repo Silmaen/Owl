@@ -36,8 +36,10 @@
 #include "renderer/Renderer.h"
 #include "renderer/RendererIsometricLayer.h"
 #include "renderer/RendererParticles.h"
+#include "scene/Autosave.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
+#include "scene/GameState.h"
 #include "scene/PrefabSerializer.h"
 #include "scene/SaveManager.h"
 #include "scene/Scene.h"
@@ -96,11 +98,100 @@ auto settingsOf(lua_State* iState) -> scene::SettingsManager* {
 	return context != nullptr ? &context->getSettings() : nullptr;
 }
 
+// Reads the Lua value at an index as a table value; a function or userdata is dropped, a table too deep refused.
+auto readTableValue(lua_State* iState, const int iIndex, const size_t iDepth) -> scene::TableValue {
+	using Kind = scene::TableValue::Kind;
+	scene::TableValue value;
+	switch (lua_type(iState, iIndex)) {
+		case LUA_TBOOLEAN:
+			value.kind = Kind::Boolean;
+			value.boolean = lua_toboolean(iState, iIndex) != 0;
+			break;
+		case LUA_TNUMBER:
+			if (isInteger(iState, iIndex)) {
+				value.kind = Kind::Integer;
+				value.integer = static_cast<int64_t>(toInteger(iState, iIndex));
+			} else {
+				value.kind = Kind::Number;
+				value.number = static_cast<double>(lua_tonumber(iState, iIndex));
+			}
+			break;
+		case LUA_TSTRING:
+			value.kind = Kind::String;
+			value.text = lua_tostring(iState, iIndex);
+			break;
+		case LUA_TTABLE:
+			{
+				if (iDepth >= scene::TableValue::g_maxDepth)
+					luaL_error(iState, "gamestate: table nested deeper than %d levels (or cyclic)",
+							   static_cast<int>(scene::TableValue::g_maxDepth));
+				value.kind = Kind::Table;
+				const auto length = static_cast<int>(lua_objlen(iState, iIndex));
+				for (int i = 1; i <= length; ++i) {
+					lua_rawgeti(iState, iIndex, i);
+					value.items.push_back(readTableValue(iState, lua_gettop(iState), iDepth + 1));
+					lua_pop(iState, 1);
+				}
+				lua_pushnil(iState);
+				while (lua_next(iState, iIndex) != 0) {
+					if (lua_type(iState, -2) == LUA_TSTRING)
+						value.fields.insert_or_assign(lua_tostring(iState, -2),
+													  readTableValue(iState, lua_gettop(iState), iDepth + 1));
+					lua_pop(iState, 1);
+				}
+				break;
+			}
+		default:
+			break;
+	}
+	return value;
+}
+
+void pushTableValue(lua_State* iState, const scene::TableValue& iValue) {
+	using Kind = scene::TableValue::Kind;
+	switch (iValue.kind) {
+		case Kind::Nil:
+			lua_pushnil(iState);
+			break;
+		case Kind::Boolean:
+			lua_pushboolean(iState, iValue.boolean ? 1 : 0);
+			break;
+		case Kind::Integer:
+			pushInteger(iState, iValue.integer);
+			break;
+		case Kind::Number:
+			lua_pushnumber(iState, static_cast<lua_Number>(iValue.number));
+			break;
+		case Kind::String:
+			lua_pushlstring(iState, iValue.text.data(), iValue.text.size());
+			break;
+		case Kind::Table:
+			lua_createtable(iState, static_cast<int>(iValue.items.size()), static_cast<int>(iValue.fields.size()));
+			for (size_t i = 0; i < iValue.items.size(); ++i) {
+				pushTableValue(iState, iValue.items[i]);
+				lua_rawseti(iState, -2, static_cast<int>(i) + 1);
+			}
+			for (const auto& [name, field]: iValue.fields) {
+				pushTableValue(iState, field);
+				lua_setfield(iState, -2, name.c_str());
+			}
+			break;
+	}
+}
+
 auto luaGamestateSet(lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	if (activeScene == nullptr)
 		return 0;
 	const char* key = luaL_checkstring(iState, 1);
+	if (lua_type(iState, 2) == LUA_TTABLE) {
+		auto table = readTableValue(iState, 2, 0);
+		activeScene->getGameState().remove(key);
+		activeScene->getGameState().setTable(key, std::move(table));
+		return 0;
+	}
+	if (const auto type = lua_type(iState, 2); type == LUA_TBOOLEAN || type == LUA_TNUMBER || type == LUA_TSTRING)
+		activeScene->getGameState().removeTable(key);
 	// A string stays a string even when it reads as a number ("0101" would become a float).
 	if (lua_isboolean(iState, 2) != 0)
 		activeScene->getGameState().set(key, lua_toboolean(iState, 2) != 0);
@@ -120,6 +211,10 @@ auto luaGamestateGet(lua_State* iState) -> int {
 		return 1;
 	}
 	const char* key = luaL_checkstring(iState, 1);
+	if (const auto* table = activeScene->getGameState().findTable(key); table != nullptr) {
+		pushTableValue(iState, *table);
+		return 1;
+	}
 	const auto val = activeScene->getGameState().get(key);
 	if (!val.has_value()) {
 		// Return default (arg 2) or nil.
@@ -181,6 +276,50 @@ auto luaSaveLoadGame(lua_State* iState) -> int {
 	activeScene->saveLoadRequest.isLoad = true;
 	activeScene->saveLoadRequest.slot = slot;
 	return 0;
+}
+
+auto luaSaveRegisterMigration(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto version = checkInteger(iState, 1);
+	luaL_checktype(iState, 2, LUA_TFUNCTION);
+	if (version < 1)
+		luaL_error(iState, "save.register_migration: the version must be 1 or more");
+	if (activeScene == nullptr)
+		return 0;
+	activeScene->getGameState().declareDataVersion(static_cast<int64_t>(version));
+	// Raw global the scene calls at load: the globals of a script are never read through a metatable here.
+	lua_pushglobaltable(iState);
+	lua_pushstring(iState, std::format("__owl_migration_{}", static_cast<int64_t>(version)).c_str());
+	lua_pushvalue(iState, 2);
+	lua_rawset(iState, -3);
+	lua_pop(iState, 1);
+	return 0;
+}
+
+auto luaSaveSetAutosave(lua_State* iState) -> int {
+	auto* context = contextOf(iState);
+	if (context == nullptr)
+		return 0;
+	scene::AutosaveSettings settings;
+	settings.intervalSeconds = std::max(0.f, static_cast<float>(luaL_checknumber(iState, 1)));
+	settings.onSceneChange = lua_toboolean(iState, 2) != 0;
+	settings.slot = static_cast<uint32_t>(optInteger(iState, 3, scene::AutosaveSettings::defaultSlot));
+	context->setAutosaveSettings(settings);
+	return 0;
+}
+
+auto luaSaveGetAutosave(lua_State* iState) -> int {
+	const auto* context = contextOf(iState);
+	const scene::AutosaveSettings settings =
+			context != nullptr ? context->getAutosaveSettings() : scene::AutosaveSettings{};
+	lua_createtable(iState, 0, 3);
+	lua_pushnumber(iState, static_cast<lua_Number>(settings.intervalSeconds));
+	lua_setfield(iState, -2, "interval");
+	lua_pushboolean(iState, settings.onSceneChange ? 1 : 0);
+	lua_setfield(iState, -2, "on_scene_change");
+	pushInteger(iState, static_cast<int64_t>(settings.slot));
+	lua_setfield(iState, -2, "slot");
+	return 1;
 }
 
 auto luaSaveHasSave(lua_State* iState) -> int {
@@ -375,10 +514,11 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 	// clang-format off
 	std::vector<LuaBinding> bindings{
 		{.table = "gamestate", .name = "set", .function = guarded<luaGamestateSet>,
-		 .description = "Store a value (integer, number, string or boolean) kept across levels and in saves.",
+		 .description = "Store a value (integer, number, string, boolean, or a table with nested tables and arrays) "
+						"kept across levels and in saves.",
 		 .params = {{"key", String}, {"value", Any}}},
 		{.table = "gamestate", .name = "get", .function = guarded<luaGamestateGet>,
-		 .description = "Stored value, or `default` (nil when absent) when the key is missing.",
+		 .description = "Stored value (a copy for a table), or `default` (nil when absent) when the key is missing.",
 		 .params = {{"key", String}, {"default", Any, true}}, .returns = {{"value", Any}}},
 		{.table = "gamestate", .name = "remove", .function = guarded<luaGamestateRemove>,
 		 .description = "Remove a key.", .params = {{"key", String}}},
@@ -389,6 +529,19 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "save", .name = "load_game", .function = guarded<luaSaveLoadGame>,
 		 .description = "Load a slot after this frame; the level keeps running when the slot does not load.",
 		 .params = {{"slot", Integer}}},
+		{.table = "save", .name = "register_migration", .function = guarded<luaSaveRegisterMigration>,
+		 .description = "Declare version `version` of the game data and the function that brings the game state from "
+						"the version before to it: a game loaded from an older save runs the migrations above its "
+						"version, in order, once the scene script is created. Call it at the top level or in "
+						"`on_create` of the scene script; saves record the highest version declared.",
+		 .params = {{"version", Integer}, {"migrate", Any}}},
+		{.table = "save", .name = "set_autosave", .function = guarded<luaSaveSetAutosave>,
+		 .description = "Set when the game saves itself, for this run: every `interval` seconds (0 for never), when a "
+						"scene starts, into `slot` (99 by default). The project settings give the starting policy.",
+		 .params = {{"interval", Number}, {"on_scene_change", Boolean, true}, {"slot", Integer, true}}},
+		{.table = "save", .name = "get_autosave", .function = guarded<luaSaveGetAutosave>,
+		 .description = "The autosave policy as `{interval, on_scene_change, slot}`.",
+		 .returns = {{"policy", Table}}},
 		{.table = "save", .name = "has_save", .function = blocking<luaSaveHasSave>,
 		 .description = "Whether a slot holds a save.", .params = {{"slot", Integer}}, .returns = {{"exists", Boolean}}},
 		{.table = "save", .name = "delete_save", .function = blocking<luaSaveDeleteSave>,

@@ -132,4 +132,9 @@ void ScriptEngine::setDefaultQuotas(const ScriptQuotas& iQuotas) { defaultQuotas
 
 auto ScriptEngine::getDefaultQuotas() -> ScriptQuotas { return defaultQuotas(); }
 
+void ScriptEngine::registerHostFunction([[maybe_unused]] const std::string_view iPath,
+										[[maybe_unused]] HostFunction iFunction) {}
+
+void ScriptEngine::clearHostFunctions() {}
+
 }// namespace owl::script

@@ -12,6 +12,7 @@
 
 #include "core/external/lua.h"
 #include "script/LuaEngine.h"
+#include "script/LuaHostFunctions.h"
 #include "script/LuaValues.h"
 
 #include <algorithm>
@@ -44,95 +45,11 @@ constexpr std::string_view g_chunkName = "=console";
 constexpr std::string_view g_callArgs = "__owl_call_args";
 constexpr std::string_view g_callResult = "__owl_call_result";
 
-auto readValue(lua_State* iState, const int iIndex) -> HostValue {
-	switch (lua_type(iState, iIndex)) {
-		case LUA_TBOOLEAN:
-			return lua_toboolean(iState, iIndex) != 0;
-		case LUA_TNUMBER:
-			if (isInteger(iState, iIndex))
-				return static_cast<int64_t>(toInteger(iState, iIndex));
-			return static_cast<double>(lua_tonumber(iState, iIndex));
-		case LUA_TSTRING:
-			return std::string{lua_tostring(iState, iIndex)};
-		case LUA_TTABLE:
-			{
-				std::vector<double> numbers;
-				std::vector<std::string> strings;
-				const auto size = static_cast<int64_t>(lua_objlen(iState, iIndex));
-				for (int64_t i = 1; i <= size; ++i) {
-					lua_rawgeti(iState, iIndex, static_cast<int>(i));
-					if (lua_type(iState, -1) == LUA_TSTRING)
-						strings.emplace_back(lua_tostring(iState, -1));
-					else
-						numbers.push_back(static_cast<double>(lua_tonumber(iState, -1)));
-					lua_pop(iState, 1);
-				}
-				if (!strings.empty() && numbers.empty())
-					return strings;
-				return numbers;
-			}
-		default:
-			return std::monostate{};
-	}
-}
-
-void pushValue(lua_State* iState, const HostValue& iValue) {
-	std::visit(
-			[iState]<typename T>(const T& iItem) -> void {
-				if constexpr (std::is_same_v<T, std::monostate>)
-					lua_pushnil(iState);
-				else if constexpr (std::is_same_v<T, bool>)
-					lua_pushboolean(iState, iItem ? 1 : 0);
-				else if constexpr (std::is_same_v<T, int64_t>)
-					pushInteger(iState, static_cast<int64_t>(iItem));
-				else if constexpr (std::is_same_v<T, double>)
-					lua_pushnumber(iState, static_cast<lua_Number>(iItem));
-				else if constexpr (std::is_same_v<T, std::string>)
-					lua_pushlstring(iState, iItem.data(), iItem.size());
-				else if constexpr (std::is_same_v<T, std::vector<std::string>>) {
-					lua_createtable(iState, static_cast<int>(iItem.size()), 0);
-					for (size_t i = 0; i < iItem.size(); ++i) {
-						lua_pushlstring(iState, iItem[i].data(), iItem[i].size());
-						lua_rawseti(iState, -2, static_cast<int>(i) + 1);
-					}
-				} else {
-					lua_createtable(iState, static_cast<int>(iItem.size()), 0);
-					for (size_t i = 0; i < iItem.size(); ++i) {
-						lua_pushnumber(iState, static_cast<lua_Number>(iItem[i]));
-						lua_rawseti(iState, -2, static_cast<int>(i) + 1);
-					}
-				}
-			},
-			iValue);
-}
-
-// Runs the host function; false leaves the error message on the stack.
+// Runs the host function of the closure; false leaves the error message on the stack.
 auto callHost(lua_State* iState) -> bool {
 	auto* impl = static_cast<ScriptConsole::Impl*>(lua_touserdata(iState, lua_upvalueindex(1)));
 	const auto index = static_cast<size_t>(toInteger(iState, lua_upvalueindex(2)));
-	std::map<std::string, HostValue> args;
-	if (lua_istable(iState, 1)) {
-		lua_pushnil(iState);
-		while (lua_next(iState, 1) != 0) {
-			if (lua_type(iState, -2) == LUA_TSTRING)
-				args.emplace(lua_tostring(iState, -2), readValue(iState, lua_gettop(iState)));
-			lua_pop(iState, 1);
-		}
-	}
-	HostResult result;
-	try {
-		result = impl->functions[index](args);
-	} catch (const std::exception& exception) { result = {.ok = false, .error = exception.what(), .fields = {}}; }
-	if (!result.ok) {
-		lua_pushstring(iState, result.error.c_str());
-		return false;
-	}
-	lua_createtable(iState, 0, static_cast<int>(result.fields.size()));
-	for (const auto& [key, value]: result.fields) {
-		pushValue(iState, value);
-		lua_setfield(iState, -2, key.c_str());
-	}
-	return true;
+	return invokeHostFunction(iState, impl->functions[index]);
 }
 
 auto hostTrampoline(lua_State* iState) -> int {
@@ -266,7 +183,7 @@ auto ScriptConsole::call(const std::string_view iFunction, const std::map<std::s
 	// The call runs as a chunk, hence under the quotas and with the error kept; the table goes through a global.
 	lua_createtable(state, 0, static_cast<int>(iArgs.size()));
 	for (const auto& [key, value]: iArgs) {
-		pushValue(state, value);
+		pushHostValue(state, value);
 		lua_setfield(state, -2, key.c_str());
 	}
 	lua_setglobal(state, g_callArgs.data());
@@ -282,7 +199,7 @@ auto ScriptConsole::call(const std::string_view iFunction, const std::map<std::s
 			lua_pushnil(state);
 			while (lua_next(state, table) != 0) {
 				if (lua_type(state, -2) == LUA_TSTRING)
-					result.fields.emplace(lua_tostring(state, -2), readValue(state, lua_gettop(state)));
+					result.fields.emplace(lua_tostring(state, -2), readHostValue(state, lua_gettop(state)));
 				lua_pop(state, 1);
 			}
 		}
