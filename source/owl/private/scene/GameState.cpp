@@ -10,12 +10,92 @@
 #include "scene/GameState.h"
 
 #include "core/SerializerImpl.h"
+#include "core/YamlEmitter.h"
+#include "core/YamlNode.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <map>
+#include <ranges>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 
 namespace owl::scene {
+
+namespace {
+
+void emitTable(core::YamlEmitter& iEmitter, const TableValue& iValue) {
+	using Kind = TableValue::Kind;
+	iEmitter << core::yaml::Flow << core::yaml::BeginSeq;
+	switch (iValue.kind) {
+		case Kind::Nil:
+			iEmitter << "z";
+			break;
+		case Kind::Boolean:
+			iEmitter << "b" << iValue.boolean;
+			break;
+		case Kind::Integer:
+			iEmitter << "i" << iValue.integer;
+			break;
+		case Kind::Number:
+			iEmitter << "n" << iValue.number;
+			break;
+		case Kind::String:
+			iEmitter << "s" << iValue.text;
+			break;
+		case Kind::Table:
+			iEmitter << "t" << core::yaml::Flow << core::yaml::BeginSeq;
+			for (const auto& item: iValue.items) emitTable(iEmitter, item);
+			iEmitter << core::yaml::EndSeq << core::yaml::Flow << core::yaml::BeginMap;
+			for (const auto& [name, field]: iValue.fields) {
+				iEmitter << core::yaml::Key << name << core::yaml::Value;
+				emitTable(iEmitter, field);
+			}
+			iEmitter << core::yaml::EndMap;
+			break;
+	}
+	iEmitter << core::yaml::EndSeq;
+}
+
+auto readTable(const core::YamlNode& iNode, const size_t iDepth) -> TableValue {
+	using Kind = TableValue::Kind;
+	TableValue value;
+	if (!iNode.isSequence() || iNode.size() == 0 || iDepth > TableValue::g_maxDepth)
+		return value;
+	const std::string_view tag = iNode[0].getScalar();
+	if (tag == "b" && iNode.size() > 1) {
+		value.kind = Kind::Boolean;
+		value.boolean = iNode[1].as<bool>();
+	} else if (tag == "i" && iNode.size() > 1) {
+		value.kind = Kind::Integer;
+		value.integer = iNode[1].as<int64_t>();
+	} else if (tag == "n" && iNode.size() > 1) {
+		value.kind = Kind::Number;
+		value.number = iNode[1].as<double>();
+	} else if (tag == "s" && iNode.size() > 1) {
+		value.kind = Kind::String;
+		value.text = iNode[1].as<std::string>();
+	} else if (tag == "t" && iNode.size() > 2) {
+		value.kind = Kind::Table;
+		for (const auto item: iNode[1]) value.items.push_back(readTable(item, iDepth + 1));
+		for (const auto field: iNode[2])
+			value.fields.emplace(std::string{field.getKey()}, readTable(field, iDepth + 1));
+	}
+	return value;
+}
+
+}// namespace
+
+auto TableValue::getDepth() const -> size_t {
+	if (kind != Kind::Table)
+		return 0;
+	size_t deepest = 0;
+	for (const auto& item: items) deepest = std::max(deepest, item.getDepth());
+	for (const auto& [name, field]: fields) deepest = std::max(deepest, field.getDepth());
+	return deepest + 1;
+}
 
 void GameState::set(const std::string& iKey, Value iValue) { m_data[iKey] = std::move(iValue); }
 
@@ -31,9 +111,29 @@ auto GameState::get(const std::string& iKey, const Value& iDefault) const -> Val
 	return iDefault;
 }
 
-void GameState::remove(const std::string& iKey) { m_data.erase(iKey); }
+void GameState::remove(const std::string& iKey) {
+	m_data.erase(iKey);
+	m_tables.erase(iKey);
+}
 
-void GameState::clear() { m_data.clear(); }
+void GameState::setTable(const std::string& iKey, TableValue iTable) { m_tables[iKey] = std::move(iTable); }
+
+auto GameState::findTable(const std::string& iKey) const -> const TableValue* {
+	const auto found = m_tables.find(iKey);
+	return found != m_tables.end() ? &found->second : nullptr;
+}
+
+auto GameState::tableKeys() const -> std::vector<std::string> {
+	std::vector<std::string> names;
+	names.reserve(m_tables.size());
+	for (const auto& name: m_tables | std::views::keys) names.push_back(name);
+	return names;
+}
+
+void GameState::clear() {
+	m_data.clear();
+	m_tables.clear();
+}
 
 auto GameState::keys() const -> std::vector<std::string> {
 	std::vector<std::string> result;
@@ -72,10 +172,27 @@ void GameState::serialize(const core::Serializer& iOut) const {
 		iOut.getImpl()->emitter << core::yaml::EndMap;
 	}
 	iOut.getImpl()->emitter << core::yaml::EndSeq;
+	if (const auto version = std::max(m_dataVersion, m_migrationTarget); version != 0)
+		iOut.getImpl()->emitter << core::yaml::Key << "GameDataVersion" << core::yaml::Value << version;
+	if (m_tables.empty())
+		return;
+	iOut.getImpl()->emitter << core::yaml::Key << "GameTables" << core::yaml::Value << core::yaml::BeginMap;
+	for (const auto& [name, table]: m_tables) {
+		iOut.getImpl()->emitter << core::yaml::Key << name << core::yaml::Value;
+		emitTable(iOut.getImpl()->emitter, table);
+	}
+	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
 void GameState::deserialize(const core::Serializer& iNode) {
 	m_data.clear();
+	m_tables.clear();
+	m_dataVersion = 0;
+	if (const auto version = iNode.getImpl()->node["GameDataVersion"]; version.isScalar())
+		m_dataVersion = version.as<int64_t>();
+	if (const auto tables = iNode.getImpl()->node["GameTables"]; tables.isMap()) {
+		for (const auto entry: tables) m_tables.emplace(std::string{entry.getKey()}, readTable(entry, 1));
+	}
 	const auto gsNode = iNode.getImpl()->node["GameState"];
 	if (!gsNode.isSequence())
 		return;

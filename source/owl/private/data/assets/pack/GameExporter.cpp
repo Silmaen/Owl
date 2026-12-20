@@ -621,6 +621,11 @@ void writeRunnerConfig(const ExportSettings& iSettings, const std::filesystem::p
 			<< core::YamlDocument{iSettings.networkRulesYaml}.getRoot();
 	out << core::yaml::Key << "Renderers" << core::yaml::Value << core::yaml::Flow << iRenderers;
 	out << core::yaml::Key << "ImGui" << core::yaml::Value << iSettings.imGui;
+	if (iSettings.autosaveInterval > 0.f || iSettings.autosaveOnSceneChange) {
+		out << core::yaml::Key << "AutosaveInterval" << core::yaml::Value << iSettings.autosaveInterval;
+		out << core::yaml::Key << "AutosaveOnSceneChange" << core::yaml::Value << iSettings.autosaveOnSceneChange;
+		out << core::yaml::Key << "AutosaveSlot" << core::yaml::Value << iSettings.autosaveSlot;
+	}
 	out << core::yaml::EndMap;
 	out << core::yaml::EndMap;
 	std::ofstream file(iGameDir / "runner.yml");

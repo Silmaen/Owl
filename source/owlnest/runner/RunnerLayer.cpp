@@ -128,6 +128,9 @@ void RunnerConfig::loadYaml(const std::filesystem::path& iPath) {
 		get(appConfig, "TickRate", simulation.tickRate);
 		get(appConfig, "MaxTicksPerFrame", simulation.maxTicksPerFrame);
 		simulation = simulation.clamped();
+		get(appConfig, "AutosaveInterval", autosave.intervalSeconds);
+		get(appConfig, "AutosaveOnSceneChange", autosave.onSceneChange);
+		get(appConfig, "AutosaveSlot", autosave.slot);
 		std::string sceneName;
 		get(appConfig, "FirstScene", sceneName);
 		OWL_CORE_DEBUG("Runner: First scene '{}'.", sceneName)
@@ -262,6 +265,7 @@ void RunnerLayer::onAttach() {
 		m_config.loadYaml(config);
 	}
 	app::Application::get().getEngineContext().setSimulationSettings(m_config.simulation);
+	app::Application::get().getEngineContext().setAutosaveSettings(m_config.autosave);
 	app::Application::get().getEngineContext().setNetworkRules(m_config.network);
 	app::Application::get().getEngineContext().setNetworkGame(m_config.gameName,
 															  network::getVersionNumber(m_config.version));
@@ -528,6 +532,11 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 				if (const auto simulation = project["simulation"]; simulation) {
 					get(simulation, "tickRate", m_config.simulation.tickRate);
 					get(simulation, "maxTicksPerFrame", m_config.simulation.maxTicksPerFrame);
+				}
+				if (const auto autosave = project["autosave"]; autosave) {
+					get(autosave, "interval", m_config.autosave.intervalSeconds);
+					get(autosave, "onSceneChange", m_config.autosave.onSceneChange);
+					get(autosave, "slot", m_config.autosave.slot);
 				}
 				get(project, "gamepadMappings", m_config.gamepadMappings);
 				get(project, "DefaultHud", m_config.defaultHud);
@@ -851,6 +860,10 @@ void RunnerLayer::updateGameFrame(const core::Timestep& iTimeStep) {
 		m_activeScene->teleportRequest.rotationDelta = 0.f;
 	}
 	handleTeleportRequest();
+	if (const auto& autosave = app::Application::get().getEngineContext().getAutosaveSettings();
+		m_activeScene && !m_activeScene->saveLoadRequest.pending &&
+		m_autosaver.onFrame(autosave, static_cast<double>(iTimeStep.getSeconds()), m_activeScene.get()))
+		m_activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = autosave.slot};
 	if (m_activeScene && m_activeScene->saveLoadRequest.pending) {
 		const auto slr = m_activeScene->saveLoadRequest;
 		m_activeScene->saveLoadRequest.pending = false;

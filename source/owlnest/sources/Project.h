@@ -13,6 +13,7 @@
 #include <network/Match.h>
 #include <owlgui.h>
 #include <renderer/RenderStack.h>
+#include <scene/Autosave.h>
 #include <scene/SimulationClock.h>
 
 #include <cstdint>
@@ -71,6 +72,8 @@ struct Project {
 
 	/// Fixed simulation tick of the game (`simulation:`): rate of `on_tick` and of the physics steps.
 	scene::SimulationSettings simulation;
+	/// When the game saves itself (`autosave:`): interval, on scene change, slot.
+	scene::AutosaveSettings autosave;
 	/// Rules of the game's network matches (`network:`): model, players, crossplay, minimum machine, replication.
 	owl::network::MatchRules network;
 

@@ -502,6 +502,21 @@ The game state persists across scene transitions and is included in save files. 
 (integer, number, string, boolean): a string that reads as a number, such as `"0110"`, stays a string, in the game
 state as in `settings.set`.
 
+A value may be a table: nested tables, arrays and named fields hold numbers, strings and booleans (a function or a
+userdata is dropped, a table nested more than 32 levels deep or pointing to itself is refused). `gamestate.get` gives
+a copy, so a script changes a table by reading it, editing it and calling `gamestate.set` again. Tables are saved
+and loaded with the scalars, and kept across levels:
+
+```lua
+local colonies = gamestate.get("colonies", {})
+colonies[#colonies + 1] = {name = "Alpha", stock = {iron = 3}, tags = {"mining"}}
+gamestate.set("colonies", colonies)
+```
+
+A save of 500 records (id, name, population, a nested stock, two tags each) writes a file of about 80 KiB in about 20
+ms and reads back in about 2 ms (Release build, Linux, measured by `PersistentWorld.ALargeSaveSizeAndLoadTime`).
+
+
 ### `save`
 
 Save files are stored in `games/<game>/saves/` of the [user directory](architecture.md#architecture-user-directory)
@@ -510,6 +525,32 @@ widget values, the body velocities and the cells of every tilemap changed since 
 (`tilemap.set_cell`, roads and buildings laid in game): the load puts them back before the colliders are built. The
 scene of a save keeps the edited chunks of a procedural `VoxelWorld`, the tilemap an entity shows, a slid
 `RaycastPushWall` and a `RaycastDoor` that is not closed.
+
+#### Migrating the data of older saves
+
+A game that changes the shape of its game state numbers its data versions. The scene script declares each one with
+`save.register_migration(version, migrate)`, at the top level or in `on_create`: `migrate` brings the game state from
+the version before to `version`. A save records the highest version declared. A game read from a save of a lower
+version runs the migrations above it, in order, once the scene script is created and before the other scripts start;
+a new game runs none and takes the highest version. A save without a version is version 0.
+
+```lua
+save.register_migration(1, function()
+    gamestate.set("gold", gamestate.get("old_gold", 0) * 2)
+    gamestate.remove("old_gold")
+end)
+save.register_migration(2, function()
+    gamestate.set("colonies", {})
+end)
+```
+
+#### Autosave
+
+The project settings (**Saves** tab of Project Settings, `autosave:` in `owl_project.yml`, `Autosave*` in `runner.yml`)
+give the policy: an interval in seconds (0 for none), a save when a scene starts, and the slot (99 by default). A
+script changes it for the run with `save.set_autosave(interval, on_scene_change, slot)` and reads it with
+`save.get_autosave()`, a table `{interval, on_scene_change, slot}`. The save goes through the same deferred request as
+`save.save_game`.
 
 `save.write_prefab(entity, name)` writes an entity and its children as a prefab of the game, in
 `games/<game>/prefabs/` beside the saves, and returns its path (`user://prefabs/<name>.owlprefab`) for
@@ -841,6 +882,30 @@ Breakpoints stop a script in Play, in a `.lua` file and in a [visual script](vis
   line. **Continue** resumes the game, **Open** shows the script at the line.
 - The panel also lists the variables of the scene script, of the HUD script and of every entity script, with a filter,
   the selected entity first.
+
+## Host functions {#scripting-host-functions}
+
+A game made with the SDK gives its scripts functions of its own C++ code. `script::ScriptEngine::registerHostFunction`
+takes a dotted path and a `script::HostFunction`; every Lua state created afterwards (scene, HUD, entity scripts, after a
+scene reload too) gets it, inside the sandbox and under the quotas of the script:
+
+```c++
+script::ScriptEngine::registerHostFunction(
+        "game.economy.price", [](const std::map<std::string, script::HostValue>& iArgs) -> script::HostResult {
+            const auto count = std::get<int64_t>(iArgs.at("count"));
+            return {.ok = true, .error = {}, .fields = {{"total", count * 3}}};
+        });
+```
+
+```lua
+local price = game.economy.price{count = 4}   -- {total = 12}
+```
+
+The function takes the fields of the table passed by the script and returns the fields of a table, as booleans,
+integers, numbers, strings, and lists of numbers or strings (an entity crosses as its integer handle). A result with
+`ok = false` or an exception raises a Lua error with its message. The tables of the path are created as needed;
+registering a path again replaces the function; `clearHostFunctions` forgets them all. Register the functions before
+the first scene loads; a state already created keeps what it had.
 
 ## Editor scripts
 

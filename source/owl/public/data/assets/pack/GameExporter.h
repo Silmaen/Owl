@@ -104,6 +104,12 @@ struct OWL_API ExportSettings {
 	std::string networkRulesYaml;
 	/// Whether the game draws an ImGui overlay: the runner creates its ImGui layer and the pack holds its fonts.
 	bool imGui{false};
+	/// Seconds between two autosaves (`scene::AutosaveSettings::intervalSeconds`), 0 for none, forwarded to `runner.yml`.
+	float autosaveInterval{0.f};
+	/// Whether the game saves when a scene starts (`scene::AutosaveSettings::onSceneChange`).
+	bool autosaveOnSceneChange{false};
+	/// Slot of the autosave (`scene::AutosaveSettings::slot`).
+	uint32_t autosaveSlot{99};
 	/// Pack flags (compression, obfuscation).
 	PackFlags packFlags{PackFlags::Default};
 	/// Cook cache directory; empty for `<projectDirectory>/.owl/cache/cooked`.

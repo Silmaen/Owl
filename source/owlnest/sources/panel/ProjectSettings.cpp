@@ -117,6 +117,21 @@ void drawSimulationSettings(scene::SimulationSettings& ioSimulation) {
 	ioSimulation = ioSimulation.clamped();
 }
 
+void drawAutosaveSettings(scene::AutosaveSettings& ioAutosave) {
+	const scene::AutosaveSettings defaults;
+	std::ignore =
+			gui::widgets::propertyFloat("Interval", ioAutosave.intervalSeconds, defaults.intervalSeconds, 1.f, "%.0f s",
+										"Seconds between two automatic saves; 0 for no timed save. A script "
+										"changes it with save.set_autosave.");
+	ioAutosave.intervalSeconds = std::max(0.f, ioAutosave.intervalSeconds);
+	std::ignore = gui::widgets::propertyBool("On Scene Change", ioAutosave.onSceneChange, defaults.onSceneChange,
+											 "Save when a scene starts: a level change or a load.");
+	auto slot = static_cast<int>(ioAutosave.slot);
+	if (gui::widgets::propertyInt("Slot", slot, static_cast<int>(defaults.slot), 0, 9999, "%d",
+								  "Save slot the automatic saves write, apart from the slots the player picks."))
+		ioAutosave.slot = static_cast<uint32_t>(slot);
+}
+
 // An unsigned rule row with its reset, within a range.
 void drawRuleCount(const char* iLabel, uint32_t& ioValue, const uint32_t iDefault, const int iMin, const int iMax,
 				   const char* iTooltip) {
@@ -367,6 +382,13 @@ void ProjectSettings::onImGuiRender() {
 			if (ImGui::BeginTabItem(std::format("{}  Simulation###simulation", gui::icon::timer).c_str())) {
 				if (gui::widgets::beginProperties("##simulation")) {
 					drawSimulationSettings(m_localProject.simulation);
+					gui::widgets::endProperties();
+				}
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem(std::format("{}  Saves###saves", gui::icon::save).c_str())) {
+				if (gui::widgets::beginProperties("##saves")) {
+					drawAutosaveSettings(m_localProject.autosave);
 					gui::widgets::endProperties();
 				}
 				ImGui::EndTabItem();

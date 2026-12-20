@@ -396,7 +396,15 @@ void SceneDocument::handleTeleportRequest(const math::vec2ui& iViewportSize) {
 }
 
 void SceneDocument::handleSaveLoadRequest(const math::vec2ui& iViewportSize) {
-	if (!m_activeScene || !m_activeScene->saveLoadRequest.pending)
+	if (!m_activeScene)
+		return;
+	const auto now = std::chrono::steady_clock::now();
+	const auto seconds = std::min(0.25, std::chrono::duration<double>(now - m_lastAutosaveTick).count());
+	m_lastAutosaveTick = now;
+	if (const auto& autosave = app::Application::get().getEngineContext().getAutosaveSettings();
+		!m_activeScene->saveLoadRequest.pending && m_autosaver.onFrame(autosave, seconds, m_activeScene.get()))
+		m_activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = autosave.slot};
+	if (!m_activeScene->saveLoadRequest.pending)
 		return;
 	const auto slr = m_activeScene->saveLoadRequest;
 	m_activeScene->saveLoadRequest.pending = false;

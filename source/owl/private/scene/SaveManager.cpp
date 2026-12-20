@@ -285,6 +285,7 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 			const core::Serializer gsNode;
 			gsNode.getImpl()->node = root.view();
 			iScene->getGameState().deserialize(gsNode);
+			iScene->getGameState().markLoadedFromSave();
 		}
 
 		// Load Scene.

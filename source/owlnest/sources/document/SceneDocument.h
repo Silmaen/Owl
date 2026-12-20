@@ -13,6 +13,7 @@
 #include "panel/HudEditor.h"
 #include "panel/Viewport.h"
 
+#include <scene/Autosave.h>
 #include <scene/LevelLoader.h>
 #include <scene/Replay.h>
 
@@ -550,6 +551,10 @@ private:
 	 * state on the new scene without having to inspect every swap site.
 	 */
 	bool m_sceneSwapped = false;
+	/// Counts the frames and scene changes of Play against the autosave policy.
+	scene::Autosaver m_autosaver;
+	/// Time of the last frame the autosave counted.
+	std::chrono::steady_clock::time_point m_lastAutosaveTick;
 
 	/// Per-document undo/redo manager for scene edits.
 	SceneUndoManager m_undoManager;

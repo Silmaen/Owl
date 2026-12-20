@@ -1946,6 +1946,13 @@ public:
 private:
 	/**
 	 * @brief
+	 *  Bring the game data up to the version the scene script declared: on a game read from an older save, run its
+	 *  migrations (`save.register_migration`) in order; on a new game, just take the version.
+	 */
+	void runDataMigrations();
+
+	/**
+	 * @brief
 	 *  The renderer of the engine context, for the render paths (which return early without a context).
 	 * @return The renderer.
 	 */

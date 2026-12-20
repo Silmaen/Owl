@@ -13,6 +13,7 @@
 #include "input/ActionMap.h"
 #include "input/BindingCapture.h"
 #include "network/Match.h"
+#include "scene/Autosave.h"
 #include "scene/SimulationClock.h"
 
 #include <cstddef>
@@ -198,6 +199,20 @@ public:
 	 * @param[in] iInput The new input; null gives the Null input back.
 	 */
 	void setInput(uniq<input::Input> iInput);
+
+	/**
+	 * @brief
+	 *  When the game saves itself (the project's `autosave:` block, changed by `save.set_autosave`).
+	 * @return The autosave policy (off unless the project sets one).
+	 */
+	[[nodiscard]] auto getAutosaveSettings() const -> const scene::AutosaveSettings& { return m_autosave; }
+
+	/**
+	 * @brief
+	 *  Set the autosave policy.
+	 * @param[in] iSettings The policy.
+	 */
+	void setAutosaveSettings(const scene::AutosaveSettings& iSettings) { m_autosave = iSettings; }
 
 	/**
 	 * @brief
@@ -537,6 +552,8 @@ private:
 	uniq<sound::SoundSystem> mp_sound;
 	/// Fixed simulation tick of the game.
 	scene::SimulationSettings m_simulation;
+	/// Autosave policy of the game.
+	scene::AutosaveSettings m_autosave;
 	/// Action map of the game.
 	shared<const input::ActionMap> m_actionMap = input::ActionMap::getDefault();
 	/// Map of the game, before the player's changes.

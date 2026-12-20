@@ -296,3 +296,21 @@ TEST_F(ProjectUpgradeTest, ProjectSimulationTickRoundTrip) {
 	EXPECT_FLOAT_EQ(clamped.simulation.tickRate, float{scene::SimulationSettings::maxTickRate});
 	EXPECT_EQ(clamped.simulation.maxTicksPerFrame, 1u);
 }
+
+TEST_F(ProjectUpgradeTest, ProjectAutosaveRoundTrip) {
+	Project project;
+	project.name = "Saved";
+	const auto path = m_dir / "owl_project.yml";
+	ASSERT_TRUE(project.saveToFile(path));
+	EXPECT_EQ(readText(path).find("autosave"), std::string::npos);
+
+	project.autosave = {.intervalSeconds = 120.f, .onSceneChange = true, .slot = 7};
+	ASSERT_TRUE(project.saveToFile(path));
+	Project restored;
+	ASSERT_TRUE(restored.loadFromFile(path));
+	EXPECT_EQ(restored.autosave, project.autosave);
+	const auto exported = restored.makeExportSettings(m_dir, m_dir);
+	EXPECT_FLOAT_EQ(exported.autosaveInterval, 120.f);
+	EXPECT_TRUE(exported.autosaveOnSceneChange);
+	EXPECT_EQ(exported.autosaveSlot, 7u);
+}

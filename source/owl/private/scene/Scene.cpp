@@ -393,6 +393,26 @@ auto Scene::getActionMap() const -> shared<const input::ActionMap> {
 	return mp_engineContext != nullptr ? mp_engineContext->getActionMap() : input::ActionMap::getDefault();
 }
 
+void Scene::runDataMigrations() {
+	constexpr int64_t maxVersions = 10000;
+	auto& state = m_gameState;
+	const auto target = state.getMigrationTarget();
+	if (target > state.getDataVersion() && state.isMigrationPending() && m_sceneScript.instance) {
+		const auto from = state.getDataVersion();
+		for (int64_t version = from + 1; version <= target && version - from <= maxVersions; ++version) {
+			const auto name = std::format("__owl_migration_{}", version);
+			if (!m_sceneScript.instance->hasFunction(name))
+				continue;
+			OWL_CORE_INFO("Scene: Migrating the game data to version {}.", version)
+			if (!m_sceneScript.instance->callFunction(name))
+				OWL_CORE_ERROR("Scene: The migration to version {} failed.", version)
+		}
+	}
+	if (target > state.getDataVersion())
+		state.setDataVersion(target);
+	state.markMigrated();
+}
+
 void Scene::onStartRuntime() {
 	OWL_PROFILE_FUNCTION()
 
@@ -465,6 +485,7 @@ void Scene::onStartRuntime() {
 			m_sceneScript.instance->onCreate();
 		++luaCount;
 	}
+	runDataMigrations();
 	m_hudScript = hud ? hud->getSceneScript() : component::LuaScript{};
 	if (!m_hudScript.scriptPath.empty()) {
 		m_hudScript.instance = loadScriptInstance(*this, m_hudScript, 0, "hud");

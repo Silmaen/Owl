@@ -52,6 +52,15 @@ void readSimulationSettings(const core::YamlNode& iNode, scene::SimulationSettin
 	oSimulation = oSimulation.clamped();
 }
 
+void readAutosaveSettings(const core::YamlNode& iNode, scene::AutosaveSettings& oAutosave) {
+	if (iNode["interval"])
+		oAutosave.intervalSeconds = iNode["interval"].as<float>();
+	if (iNode["onSceneChange"])
+		oAutosave.onSceneChange = iNode["onSceneChange"].as<bool>();
+	if (iNode["slot"])
+		oAutosave.slot = iNode["slot"].as<uint32_t>();
+}
+
 void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 	if (iConfig["name"])
 		oProject.name = iConfig["name"].as<std::string>();
@@ -83,6 +92,8 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 		oProject.imGui = iConfig["imGui"].as<bool>();
 	if (const auto simulation = iConfig["simulation"]; simulation)
 		readSimulationSettings(simulation, oProject.simulation);
+	if (const auto autosave = iConfig["autosave"]; autosave)
+		readAutosaveSettings(autosave, oProject.autosave);
 	if (const auto rules = iConfig["network"]; rules)
 		oProject.network = owl::network::MatchRules::fromYaml(rules.emit());
 	if (const auto stack = iConfig["RendererStack"]; stack)
@@ -169,6 +180,9 @@ auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const 
 			.rendererStackYaml = rendererStack.isEmpty() ? std::string{} : rendererStack.toYaml(),
 			.networkRulesYaml = network == owl::network::MatchRules{} ? std::string{} : network.toYaml(),
 			.imGui = imGui,
+			.autosaveInterval = autosave.intervalSeconds,
+			.autosaveOnSceneChange = autosave.onSceneChange,
+			.autosaveSlot = autosave.slot,
 			.packFlags = data::assets::pack::PackFlags::Default,
 			.cookCacheDirectory = {},
 			.extensionSources = getEnabledExtensions()};
@@ -222,6 +236,13 @@ auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
 		out << core::yaml::Key << "tickRate" << core::yaml::Value << simulation.tickRate;
 		out << core::yaml::Key << "maxTicksPerFrame" << core::yaml::Value << simulation.maxTicksPerFrame;
 		out << core::yaml::EndMap;// simulation
+	}
+	if (autosave != scene::AutosaveSettings{}) {
+		out << core::yaml::Key << "autosave" << core::yaml::Value << core::yaml::BeginMap;
+		out << core::yaml::Key << "interval" << core::yaml::Value << autosave.intervalSeconds;
+		out << core::yaml::Key << "onSceneChange" << core::yaml::Value << autosave.onSceneChange;
+		out << core::yaml::Key << "slot" << core::yaml::Value << autosave.slot;
+		out << core::yaml::EndMap;// autosave
 	}
 	if (network != owl::network::MatchRules{})
 		out << core::yaml::Key << "network" << core::yaml::Value << core::YamlDocument{network.toYaml()}.getRoot();

@@ -14,6 +14,7 @@
 #include <data/assets/pack/PackReader.h>
 #include <network/Match.h>
 #include <owl.h>
+#include <scene/Autosave.h>
 #include <scene/LevelLoader.h>
 #include <scene/Replay.h>
 #include <scene/SceneSerializer.h>
@@ -63,6 +64,8 @@ struct RunnerConfig {
 	bool resizable{true};
 	/// Fixed simulation tick of the game (`TickRate`, `MaxTicksPerFrame`).
 	scene::SimulationSettings simulation;
+	/// When the game saves itself (`AutosaveInterval`, `AutosaveOnSceneChange`, `AutosaveSlot`).
+	scene::AutosaveSettings autosave;
 	/// Rules of the game's network matches (`Network`).
 	network::MatchRules network;
 	/**
@@ -401,6 +404,8 @@ private:
 	std::string m_teleportTargetName;
 	/// Asynchronous load of the level a teleport asks for.
 	scene::LevelLoader m_levelLoader;
+	/// Counts the frames and scene changes against the autosave policy.
+	scene::Autosaver m_autosaver;
 	/// Frame bench driver (nullptr in a normal run).
 	uniq<FrameBench> m_frameBench;
 	/// Offscreen target the scene renders into when the frame bench writes a capture.
