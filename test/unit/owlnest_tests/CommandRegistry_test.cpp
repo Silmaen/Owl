@@ -28,7 +28,9 @@
 #include <scene/component/Canvas.h>
 #include <scene/component/CircleRenderer.h>
 #include <scene/component/Hierarchy.h>
+#include <scene/component/Light.h>
 #include <scene/component/MeshRenderer.h>
+#include <scene/component/RenderTarget.h>
 #include <scene/component/ReverbZone.h>
 #include <scene/component/Tag.h>
 #include <scene/component/Tilemap.h>
@@ -429,6 +431,27 @@ TEST_F(CommandRegistryTest, SetComponentFieldTakesOneValue) {
 											{"field", std::string{"tag"}},
 											{"value", std::string{"Ring: \"the\" one"}}}));
 	EXPECT_EQ(entity.getName(), "Ring: \"the\" one");
+}
+
+TEST_F(CommandRegistryTest, RenderGesturesGoThroughComponentSet) {
+	auto entity = m_scene->createEntity("View");
+	entity.addComponent<scene::component::RenderTarget>();
+	entity.addComponent<scene::component::Light>();
+	const auto set = [&entity](const char* iComponent, const char* iValues) -> CommandArgs {
+		return {{"entity", idOf(entity)}, {"component", std::string{iComponent}}, {"values", std::string{iValues}}};
+	};
+	ASSERT_TRUE(run("component.set", set("RenderTarget", "{isolatedLayers: [navball], hiddenLayers: [marks]}")));
+	ASSERT_TRUE(run("component.set", set("Light", "{cascadeSplits: [20, 200], cascadeSplitBlend: 0.5}")));
+	const auto& target = entity.getComponent<scene::component::RenderTarget>();
+	EXPECT_EQ(target.isolatedLayers, (std::vector<std::string>{"navball"}));
+	EXPECT_EQ(target.hiddenLayers, (std::vector<std::string>{"marks"}));
+	const auto& light = entity.getComponent<scene::component::Light>();
+	EXPECT_EQ(light.cascadeSplits, (std::vector<float>{20.f, 200.f}));
+	EXPECT_FLOAT_EQ(light.cascadeSplitBlend, 0.5f);
+	m_undo.undo(*m_scene);
+	EXPECT_TRUE(entity.getComponent<scene::component::Light>().cascadeSplits.empty());
+	m_undo.undo(*m_scene);
+	EXPECT_FALSE(entity.getComponent<scene::component::RenderTarget>().isIsolated());
 }
 
 TEST_F(CommandRegistryTest, CommandsCanLeaveTheRegistry) {
