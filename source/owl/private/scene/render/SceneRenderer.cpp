@@ -385,6 +385,16 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 	mp_renderCamera = nullptr;
 }
 
+auto SceneRenderer::isLayerIsolated(const std::string& iLayerName) const -> bool {
+	for (const auto view = m_scene.m_registry.view<const component::RenderTarget, const component::Camera>();
+		 const auto handle: view) {
+		if (const auto& target = view.get<const component::RenderTarget>(handle);
+			target.enabled && !target.targetName.empty() && target.ownsLayer(iLayerName))
+			return true;
+	}
+	return false;
+}
+
 void SceneRenderer::renderTargets() {
 	OWL_PROFILE_FUNCTION()
 
@@ -631,6 +641,8 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		if (!layerHasContent(layer->getName(), index == 0))
 			continue;
 		if (mp_drawnTarget != nullptr && !mp_drawnTarget->drawsLayer(layer->getName()))
+			continue;
+		if (mp_drawnTarget == nullptr && isLayerIsolated(layer->getName()))
 			continue;
 		const std::string_view type{layer->getTypeKey()};
 		const bool threeD = type == "RendererVoxel" || type == "RendererMesh" || type == "RendererPlanet";

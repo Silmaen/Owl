@@ -18,6 +18,7 @@
 #include <renderer/RendererMeshLayer.h>
 #include <renderer/gpu/RenderDevice.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <span>
 #include <vector>
@@ -271,4 +272,46 @@ TEST_F(MeshCacheTest, aBlendedMaterialQueuesItsSubmeshForTheEnd) {
 	EXPECT_EQ(rend().getMesh().getStatistics().opaqueDrawCount, 1u);
 	rend().getMesh().endScene();
 	EXPECT_EQ(rend().getMesh().getStatistics().transparentDrawCount, 1u);
+}
+
+TEST_F(MeshCacheTest, arraysBuildSmoothNormalsAndBounds) {
+	const std::vector<float> positions{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, -2.f};
+	const std::vector<uint32_t> indices{0, 1, 2, 0, 1, 7};
+	const auto geometry = MeshGeometry::fromArrays(positions, {}, indices);
+	ASSERT_EQ(geometry.vertices.size(), 3u);
+	EXPECT_EQ(geometry.indices.size(), 3u);
+	EXPECT_NEAR(geometry.vertices[0].normal.y(), 1.f, 1e-5f);
+	EXPECT_NEAR(geometry.boundsMax.x(), 1.f, 1e-6f);
+	EXPECT_NEAR(geometry.boundsMin.z(), -2.f, 1e-6f);
+}
+
+TEST_F(MeshCacheTest, updateMeshReplacesTheGeometryOfAHandle) {
+	const std::vector<Mesh3DVertex> vertices(4);
+	const std::vector<uint32_t> triangle{0, 1, 2};
+	const auto handle = rend().get3D().createMesh(vertices, triangle);
+	ASSERT_NE(handle, nullptr);
+	const std::vector<uint32_t> quad{0, 1, 2, 2, 1, 3};
+	EXPECT_TRUE(rend().get3D().updateMesh(handle, vertices, quad));
+	EXPECT_EQ(handle->getIndexCount(), 6u);
+	EXPECT_TRUE(rend().get3D().updateMesh(handle, vertices, {}));
+	EXPECT_EQ(handle->getIndexCount(), 0u);
+	EXPECT_FALSE(rend().get3D().updateMesh(nullptr, vertices, quad));
+}
+
+TEST_F(MeshCacheTest, aRuntimeMeshIsRewrittenInPlace) {
+	const std::vector<float> positions{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 1.f, 1.f, 0.f};
+	const auto first =
+			mp_cache->setRuntimeMesh("ground", MeshGeometry::fromArrays(positions, {}, std::vector<uint32_t>{0, 1, 2}));
+	ASSERT_NE(first, nullptr);
+	EXPECT_EQ(mp_cache->get(MeshCache::runtimePath("ground")), first);
+	ASSERT_EQ(first->getSubmeshes().size(), 1u);
+	const auto mesh = first->getSubmeshMesh(0, false);
+	ASSERT_NE(mesh, nullptr);
+	const auto second = mp_cache->setRuntimeMesh(
+			"ground", MeshGeometry::fromArrays(positions, {}, std::vector<uint32_t>{0, 1, 2, 2, 1, 3}));
+	EXPECT_EQ(second, first);
+	EXPECT_EQ(first->getSubmeshes()[0].indexCount, 6u);
+	EXPECT_EQ(first->getSubmeshMesh(0, false), mesh);
+	EXPECT_EQ(mesh->getIndexCount(), 6u);
+	EXPECT_FALSE(first->isStale());
 }

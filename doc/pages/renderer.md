@@ -266,7 +266,8 @@ flowchart LR
   target: chromatic aberration, exposure, bloom, tone mapping, vignette, film grain, sRGB encoding, then the
   colour-grading LUT.
 - **outline mask**, **outline scene depth** and **outline** (`renderer::OutlinePass`, `outline.slang`), when the scene
-  has an outline (`Scene::setOutline`: the Owl Nest selection, what a first-person walker aims at): the meshes of the
+  has an outline (`Scene::setOutline`: the Owl Nest selection, what a first-person walker aims at; `Scene::setOutlines`
+  adds a list of entities, each with its colour and its own mask and outline passes, Lua `scene.set_outlines`): the meshes of the
   outlined subtree alone, then the whole 3D scene (the **post depth** of the frame, else the **occluder depth** when
   the occlusion culling made one), are drawn into depth targets, and the line is blended over the target
   around the silhouette, in full where it shows, dimmed where other geometry hides it; gaps thinner than the line close.
@@ -319,7 +320,9 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
 - **Voxel emission.** A voxel block's `BlockSurface.emissive` is a luminance in nits up to `g_MaxBlockLuminance`
   (100 000), packed logarithmically in 8 bits per vertex ([Voxel](voxel.md)).
 - **Cascades.** The first visible directional light with `castShadows` casts cascaded shadow maps.
-  `renderer::computeShadowCascades` splits `[near, shadowDistance]` blending uniform and logarithmic splits (0.75);
+  `renderer::computeShadowCascades` splits `[near, shadowDistance]` blending uniform and logarithmic splits (0.75, the
+  light's `cascadeSplitBlend`); `cascadeSplits` gives the end distance of the first cascades by hand (`[20, 200, 2000]`
+  for a scene from the ground to the horizon), the others sharing the rest of the distance;
   each cascade is an orthographic light camera around a sphere bounding its frustum slice (sliced relative to the eye;
   `ShadowSettings::relativeViewProjections` and `origins` give each cascade relative to its own light camera), its centre snapped to the
   texel grid (no shimmering) and pulled back so off-screen casters still cast.
@@ -719,6 +722,9 @@ Convention:
   state), `setLighting(sunDirection, sunIlluminance, ambientRadiance)`, `createMesh(vertices, indices) -> MeshHandle` (one-time GPU upload), and
   `drawMesh(handle, model, textures, params)` (immediate-mode draw; textures bind to slots `1..N`, slot `0` is white,
   `getWhiteTexture` gives it for a mesh that samples slot `1` without texture), `setEnvironment`, `drawSky`.
+- **Editable meshes**: `updateMesh(handle, vertices, indices)` replaces the geometry of a handle made by `createMesh`
+  (new buffers, the old ones released once the frames in flight are done on Vulkan); the runtime meshes of
+  `MeshCache::setRuntimeMesh` (`runtime://<name>`, Lua `mesh.create` / `mesh.update`) use it, and the entities naming one follow.
 - **Vertex buffers**: a draw's vertex buffer is sized from its index count, so each submesh of a mesh owns a compact
   vertex buffer holding only the vertices its indices reach.
 

@@ -11,6 +11,7 @@
 #include "PipelineState.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -101,6 +102,22 @@ public:
 	 * @param[in] iSize The size of the raw data.
 	 */
 	virtual void setVertexData(const void* iData, uint32_t iSize) = 0;
+
+	/**
+	 * @brief
+	 *  Replace the geometry of a draw made by `init`: new vertices and new indices, same layout and shader.
+	 *
+	 *  The buffers the previous geometry used are released once the frames still reading them are done, so an update
+	 *  between two frames is safe on every backend. A backend without support leaves the draw unchanged.
+	 * @param[in] iData The raw vertices data.
+	 * @param[in] iSize The size of the raw data, in bytes.
+	 * @param[in] iIndices Triangle indices into the vertices; empty makes the draw draw nothing.
+	 * @return True when the geometry was replaced.
+	 */
+	virtual auto setGeometry([[maybe_unused]] const void* iData, [[maybe_unused]] uint32_t iSize,
+							 [[maybe_unused]] std::span<const uint32_t> iIndices) -> bool {
+		return false;
+	}
 
 	/**
 	 * @brief

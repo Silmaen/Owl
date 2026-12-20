@@ -73,6 +73,7 @@
 #include <deque>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -149,6 +150,79 @@ auto luaSceneCreateEntity(lua_State* iState) -> int {
 	const char* name = luaL_checkstring(iState, 1);
 	const auto entity = activeScene->createEntity(name);
 	pushEntity(iState, entity);
+	return 1;
+}
+
+auto luaSceneSetOutlines(lua_State* iState) -> int {
+	luaL_checktype(iState, 1, LUA_TTABLE);
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr)
+		return 0;
+	const math::vec4 color{
+			static_cast<float>(luaL_optnumber(iState, 2, 1.0)), static_cast<float>(luaL_optnumber(iState, 3, 0.8)),
+			static_cast<float>(luaL_optnumber(iState, 4, 0.35)), static_cast<float>(luaL_optnumber(iState, 5, 1.0))};
+	std::vector<scene::Scene::Outline> outlines;
+	const auto count = static_cast<int>(lua_objlen(iState, 1));
+	for (int index = 1; index <= count; ++index) {
+		lua_rawgeti(iState, 1, index);
+		if (const auto entity = entityAt(iState, -1); entity)
+			outlines.push_back({.root = entity->getUUID(), .color = color});
+		lua_pop(iState, 1);
+	}
+	activeScene->setOutlines(outlines);
+	return 0;
+}
+
+// Numbers of the array at a stack index, from `iFirst` (1-based) to its length.
+template<typename T>
+auto readNumberArray(lua_State* iState, const int iIndex) -> std::vector<T> {
+	std::vector<T> values;
+	if (!lua_istable(iState, iIndex))
+		return values;
+	const auto count = static_cast<int>(lua_objlen(iState, iIndex));
+	values.reserve(static_cast<size_t>(count));
+	for (int index = 1; index <= count; ++index) {
+		lua_rawgeti(iState, iIndex, index);
+		values.push_back(static_cast<T>(lua_tonumber(iState, -1)));
+		lua_pop(iState, 1);
+	}
+	return values;
+}
+
+// Geometry of the arguments `positions, indices, uvs?` of `mesh.create` and `mesh.update` (indices are 1-based).
+auto readMeshGeometry(lua_State* iState, const int iFirst) -> renderer::MeshGeometry {
+	const auto positions = readNumberArray<float>(iState, iFirst);
+	auto indices = readNumberArray<uint32_t>(iState, iFirst + 1);
+	for (auto& index: indices) index = index > 0 ? index - 1 : std::numeric_limits<uint32_t>::max();
+	const auto uvs = readNumberArray<float>(iState, iFirst + 2);
+	return renderer::MeshGeometry::fromArrays(positions, uvs, indices);
+}
+
+auto luaMeshCreate(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr || activeScene->getEngineContext() == nullptr || name.empty())
+		return 0;
+	auto geometry = readMeshGeometry(iState, 2);
+	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry));
+	activeScene->markMeshBoundsChanged();
+	lua_pushstring(iState, renderer::MeshCache::runtimePath(name).generic_string().c_str());
+	return 1;
+}
+
+auto luaMeshUpdate(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	auto* activeScene = getBoundScene(iState);
+	const bool known = activeScene != nullptr && activeScene->getEngineContext() != nullptr &&
+					   activeScene->getEngineContext()->getMeshCache().find(renderer::MeshCache::runtimePath(name));
+	if (!known) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto geometry = readMeshGeometry(iState, 2);
+	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry));
+	activeScene->markMeshBoundsChanged();
+	lua_pushboolean(iState, 1);
 	return 1;
 }
 
@@ -623,6 +697,23 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "scene", .name = "create_entity", .function = guarded<luaSceneCreateEntity>,
 		 .description = "Create an empty entity.",
 		 .params = {{"name", String}}, .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "set_outlines", .function = guarded<luaSceneSetOutlines>,
+		 .description = "Outline over the 3D scene the meshes of these entities and their children, all in one colour "
+						"(red, green, blue, alpha from 0 to 1, a warm yellow by default); an empty array clears them.",
+		 .params = {{"entity_ids", Table}, {"r", Number, true}, {"g", Number, true}, {"b", Number, true},
+					{"a", Number, true}}},
+		{.table = "mesh", .name = "create", .function = guarded<luaMeshCreate>,
+		 .description = "Build a runtime mesh (or replace the one of that name) from flat arrays: `positions` as "
+						"x, y, z per vertex, `indices` as three 1-based vertex numbers per triangle, optional `uvs` as "
+						"u, v per vertex; the normals are smooth, computed from the triangles. Returns the asset path "
+						"to give `entity.set_mesh` (or a `MeshRenderer`) to show it.",
+		 .params = {{"name", String}, {"positions", Table}, {"indices", Table}, {"uvs", Table, true}},
+		 .returns = {{"path", String}}},
+		{.table = "mesh", .name = "update", .function = guarded<luaMeshUpdate>,
+		 .description = "Replace the geometry of a runtime mesh made by `mesh.create`, same arguments; the entities "
+						"showing it follow from the next frame. False when no runtime mesh has that name.",
+		 .params = {{"name", String}, {"positions", Table}, {"indices", Table}, {"uvs", Table, true}},
+		 .returns = {{"done", Boolean}}},
 		{.table = "scene", .name = "destroy_entity", .function = guarded<luaSceneDestroyEntity>,
 		 .description = "Destroy an entity and its children at the end of the frame.", .params = {entityId}},
 		{.table = "scene", .name = "spawn_prefab", .function = blocking<luaSceneSpawnPrefab>,

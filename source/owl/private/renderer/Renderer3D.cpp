@@ -830,6 +830,17 @@ auto Renderer3D::createMesh(std::span<const Mesh3DVertex> iVertices, std::span<c
 	return draw;
 }
 
+auto Renderer3D::updateMesh(const MeshHandle& iMesh, const std::span<const Mesh3DVertex> iVertices,
+							const std::span<const uint32_t> iIndices) -> bool {
+	if (!iMesh) {
+		OWL_CORE_WARN("Renderer3D: Update of a null mesh.")
+		return false;
+	}
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	return iMesh->setGeometry(iVertices.data(), static_cast<uint32_t>(iVertices.size() * sizeof(Mesh3DVertex)),
+							  iIndices);
+}
+
 auto Renderer3D::createVoxelMesh(std::span<const VoxelMeshVertex> iVertices, std::span<const uint32_t> iIndices,
 								 const gpu::PipelineState& iState) -> MeshHandle {
 	auto draw = gpu::DrawData::create(m_renderer.getDevice());

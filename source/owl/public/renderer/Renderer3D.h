@@ -584,8 +584,8 @@ public:
 	 * @brief
 	 *  Upload a mesh to the GPU and return a handle for later drawing.
 	 *
-	 * The mesh is static once created; rebuild it (create a new handle) when the
-	 * geometry changes. An empty index span yields a handle that draws nothing.
+	 * The geometry is replaced in place with `updateMesh`. An empty index span yields a handle that draws
+	 * nothing.
 	 * @param[in] iVertices The mesh vertices.
 	 * @param[in] iIndices Triangle indices into `iVertices`.
 	 * @param[in] iShaderName Shader used to draw the mesh (`mesh3d` by default).
@@ -595,6 +595,21 @@ public:
 	[[nodiscard]] auto createMesh(std::span<const Mesh3DVertex> iVertices, std::span<const uint32_t> iIndices,
 								  const std::string& iShaderName = "mesh3d",
 								  const gpu::PipelineState& iState = opaqueMeshState) -> MeshHandle;
+
+	/**
+	 * @brief
+	 *  Replace the geometry of a mesh made by `createMesh` (an editable mesh: a deformed surface, a procedural shape).
+	 *
+	 * The handle, its shader and its pipeline state stay; the previous buffers are released once the frames in
+	 * flight are done with them, so the update is safe between two frames on every backend. Build the new geometry
+	 * before the layers draw: an upload in a frame closes the render pass.
+	 * @param[in] iMesh The handle from `createMesh`.
+	 * @param[in] iVertices The new vertices.
+	 * @param[in] iIndices Triangle indices into `iVertices`; empty makes the mesh draw nothing.
+	 * @return True when the mesh was updated; false for a null handle or a draw that cannot be edited.
+	 */
+	auto updateMesh(const MeshHandle& iMesh, std::span<const Mesh3DVertex> iVertices,
+					std::span<const uint32_t> iIndices) -> bool;
 
 	/**
 	 * @brief

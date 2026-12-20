@@ -1,0 +1,96 @@
+/**
+ * @file LuaRenderBindings_test.cpp
+ * @author Silmaen
+ * @date 20/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "testHelper.h"
+
+#include <core/Log.h>
+#include <scene/Entity.h>
+#include <scene/Scene.h>
+#include <scene/component/components.h>
+#include <script/EntityHandle.h>
+#include <script/ScriptInstance.h>
+
+#include <cstdint>
+#include <format>
+#include <string>
+#include <tuple>
+#include <vector>
+
+using namespace owl;
+using namespace owl::script;
+
+namespace {
+
+/// A scene with a light and a render target entity and a bare one, and a script running `iBody` on creation.
+class LuaRender : public testing::Test {
+protected:
+	void SetUp() override {
+		core::Log::init(core::Log::Level::Off);
+		m_scene = mkShared<scene::Scene>();
+		m_entity = m_scene->createEntity("Entity");
+		m_entity.addComponent<scene::component::Light>();
+		m_entity.addComponent<scene::component::RenderTarget>();
+		m_other = m_scene->createEntity("Other");
+	}
+
+	void TearDown() override { core::Log::invalidate(); }
+
+	auto run(const std::string& iBody) -> shared<ScriptInstance> {
+		const std::string text = std::format("ent = {}\nother = {}\nfunction on_create()\n{}\nend\n",
+											 static_cast<int64_t>(getEntityHandle(*m_scene, m_entity)),
+											 static_cast<int64_t>(getEntityHandle(*m_scene, m_other)), iBody);
+		const std::vector<uint8_t> data(text.begin(), text.end());
+		auto instance = mkShared<ScriptInstance>();
+		instance->setScene(m_scene.get());
+		EXPECT_TRUE(instance->createFromBuffer(data, "render_test", static_cast<uint64_t>(m_entity.getUUID())));
+		instance->onCreate();
+		return instance;
+	}
+
+	shared<scene::Scene> m_scene;
+	scene::Entity m_entity;
+	scene::Entity m_other;
+};
+
+}// namespace
+
+TEST_F(LuaRender, aRenderTargetIsIsolatedOnItsLayers) {
+	const auto instance = run("a = entity.set_render_target_isolated(ent, 'navball', true)\n"
+							  "b = entity.set_render_target_isolated(ent, 'navball', true)\n"
+							  "c = entity.set_render_target_isolated(other, 'navball', true)");
+	EXPECT_TRUE(instance->getPropertyBool("a").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("c").value_or(true));
+	EXPECT_EQ(m_entity.getComponent<scene::component::RenderTarget>().isolatedLayers,
+			  (std::vector<std::string>{"navball"}));
+	std::ignore = run("entity.set_render_target_isolated(ent, 'navball', false)");
+	EXPECT_FALSE(m_entity.getComponent<scene::component::RenderTarget>().isIsolated());
+}
+
+TEST_F(LuaRender, theCascadesOfALightTakeExplicitSplits) {
+	std::ignore = run("done = entity.set_light_cascade_splits(ent, {20, 200, 2000})");
+	EXPECT_EQ(m_entity.getComponent<scene::component::Light>().cascadeSplits,
+			  (std::vector<float>{20.f, 200.f, 2000.f}));
+	std::ignore = run("entity.set_light_cascade_splits(ent, {})");
+	EXPECT_TRUE(m_entity.getComponent<scene::component::Light>().cascadeSplits.empty());
+}
+
+TEST_F(LuaRender, severalEntitiesAreOutlined) {
+	std::ignore = run("scene.set_outlines({ent, other}, 1, 0, 0, 1)");
+	ASSERT_EQ(m_scene->getOutlines().size(), 2u);
+	EXPECT_EQ(m_scene->getOutlines()[1].root, m_other.getUUID());
+	EXPECT_NEAR(m_scene->getOutlines()[0].color.x(), 1.f, 1e-6f);
+	EXPECT_NEAR(m_scene->getOutlines()[0].color.y(), 0.f, 1e-6f);
+	std::ignore = run("scene.set_outlines({})");
+	EXPECT_TRUE(m_scene->getOutlines().empty());
+}
+
+TEST_F(LuaRender, aRuntimeMeshNeedsAnEngineContext) {
+	const auto instance = run("path = mesh.create('x', {0,0,0, 1,0,0, 0,1,0}, {1,2,3})\n"
+							  "ok = mesh.update('x', {0,0,0}, {})");
+	EXPECT_FALSE(instance->getPropertyBool("ok").value_or(true));
+}

@@ -608,6 +608,27 @@ void renderProps(Light& ioComponent) {
 					   return true;
 				   });
 		fieldTooltip("Number of shadow cascades, from 1 to 4: more give sharper shadows near the camera.");
+		bool custom = !ioComponent.cascadeSplits.empty();
+		if (prop::Checkbox("Custom Splits", &custom)) {
+			ioComponent.cascadeSplits.clear();
+			if (custom)
+				for (uint32_t index = 1; index <= ioComponent.cascadeCount; ++index)
+					ioComponent.cascadeSplits.push_back(ioComponent.shadowDistance * static_cast<float>(index) /
+														static_cast<float>(ioComponent.cascadeCount));
+		}
+		fieldTooltip("Give the end distance of each cascade by hand (a large scene: 20, 200, 2000) instead of the "
+					 "automatic distribution.");
+		float previous = 0.f;
+		for (size_t index = 0; index < ioComponent.cascadeSplits.size() && index < ioComponent.cascadeCount; ++index) {
+			auto& split = ioComponent.cascadeSplits[index];
+			prop::DragFloat(std::format("Split {}", index + 1).c_str(), &split, 0.5f, previous + 0.01f, 1000000.0f,
+							"%.2f");
+			previous = split;
+			fieldTooltip("Distance from the camera where this cascade ends, in world units; increasing.");
+		}
+		resetFloat("Split Blend", ioComponent.cascadeSplitBlend, defaults.cascadeSplitBlend, 0.01f, 0.0f, 1.0f);
+		fieldTooltip("Distribution of the cascades without a custom split: 0 even, 1 logarithmic (finer near the "
+					 "camera).");
 	}
 	resettable("Resolution", ioComponent.shadowResolution, defaults.shadowResolution,
 			   [](const char* iId, uint32_t& ioField) -> bool {
@@ -650,7 +671,19 @@ void renderProps(RenderTarget& ioComponent) {
 			app::Application::instanced() ? app::Application::get().getRenderer().getRenderStack() : noStack;
 	for (const auto& layer: stack.getLayers()) {
 		const std::string& name = layer->getName();
-		bool drawn = ioComponent.drawsLayer(name);
+		bool own = ioComponent.ownsLayer(name);
+		if (prop::Checkbox(std::format("Isolate {}", name).c_str(), &own)) {
+			if (own)
+				ioComponent.isolatedLayers.push_back(name);
+			else
+				std::erase(ioComponent.isolatedLayers, name);
+		}
+		fieldTooltip("Isolated view: the image draws only the isolated layers, and the main view leaves them out. "
+					 "The post-processing is the one of the entity's Camera.");
+	}
+	for (const auto& layer: stack.getLayers()) {
+		const std::string& name = layer->getName();
+		bool drawn = std::ranges::find(ioComponent.hiddenLayers, name) == ioComponent.hiddenLayers.end();
 		if (prop::Checkbox(std::format("Draw {}", name).c_str(), &drawn)) {
 			if (drawn)
 				std::erase(ioComponent.hiddenLayers, name);

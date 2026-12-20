@@ -10,6 +10,8 @@
 #include "DrawData.h"
 #include "renderer/Renderer.h"
 
+#include <algorithm>
+
 namespace owl::renderer::gpu::opengl {
 
 DrawData::~DrawData() = default;
@@ -66,6 +68,24 @@ void DrawData::unbind() const {
 void DrawData::setVertexData(const void* iData, const uint32_t iSize) {
 	if (mp_vertexBuffer)
 		mp_vertexBuffer->setData(iData, iSize);
+}
+
+auto DrawData::setGeometry(const void* iData, const uint32_t iSize, const std::span<const uint32_t> iIndices) -> bool {
+	if (!mp_vertexBuffer || mp_instanceBuffer) {
+		OWL_CORE_WARN("OpenGL: Geometry update of a draw without a plain vertex buffer.")
+		return false;
+	}
+	const auto& layout = mp_vertexBuffer->getLayout();
+	const auto bytes = std::max<uint32_t>(iSize, static_cast<uint32_t>(layout.getStride() * iIndices.size()));
+	auto vertexArray = mkShared<VertexArray>();
+	auto vertexBuffer = mkShared<VertexBuffer>(bytes);
+	vertexBuffer->setLayout(layout);
+	vertexArray->addVertexBuffer(vertexBuffer);
+	vertexArray->setIndexBuffer(mkShared<IndexBuffer>(iIndices.data(), iIndices.size()));
+	vertexBuffer->setData(iData, iSize);
+	mp_vertexBuffer = vertexBuffer;
+	mp_vertexArray = vertexArray;
+	return true;
 }
 
 void DrawData::setInstanceData(const void* iData, const uint32_t iSize) {

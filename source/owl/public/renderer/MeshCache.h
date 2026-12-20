@@ -70,6 +70,20 @@ struct OWL_API MeshGeometry {
 
 	/**
 	 * @brief
+	 *  Build a geometry from flat arrays (a procedural or runtime mesh), with smooth normals and its bounds.
+	 *
+	 * A triangle naming a vertex that does not exist is dropped; the normals are the area-weighted average of the
+	 * triangles around each vertex.
+	 * @param[in] iPositions Vertex positions, three floats (x, y, z) each.
+	 * @param[in] iUvs Texture coordinates, two floats (u, v) per vertex; empty gives `(0, 0)`.
+	 * @param[in] iIndices Triangle indices (0-based) into the vertices, three per triangle.
+	 * @return The geometry.
+	 */
+	[[nodiscard]] static auto fromArrays(std::span<const float> iPositions, std::span<const float> iUvs,
+										 std::span<const uint32_t> iIndices) -> MeshGeometry;
+
+	/**
+	 * @brief
 	 *  Build the geometry of some corners of a mesh, with the skin of their vertices.
 	 * @param[in] iMesh The mesh.
 	 * @param[in] iSkin Joints and weights of each vertex of the mesh; empty for a static geometry.
@@ -280,6 +294,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Replace the geometry of the resource in place (an editable mesh): one submesh, no levels of detail, the GPU
+	 *  meshes already uploaded re-uploaded through `Renderer3D::updateMesh`.
+	 * @param[in] iGeometry The new geometry (static, without skin).
+	 */
+	void setGeometry(MeshGeometry iGeometry);
+
+	/**
+	 * @brief
 	 *  Check if the file changed since the resource was loaded (the holders fetch a new one from the cache).
 	 * @return True once invalidated.
 	 */
@@ -372,6 +394,23 @@ public:
 	 * @return The resource, null when it is not loaded (or failed to load).
 	 */
 	[[nodiscard]] auto find(const std::filesystem::path& iAssetPath) const -> shared<MeshResource>;
+
+	/**
+	 * @brief
+	 *  Asset path an entity's `MeshRenderer` gives to show a runtime mesh.
+	 * @param[in] iName Name of the runtime mesh.
+	 * @return `runtime://<name>`.
+	 */
+	[[nodiscard]] static auto runtimePath(const std::string& iName) -> std::filesystem::path;
+
+	/**
+	 * @brief
+	 *  Create a runtime mesh, or replace the geometry of the one of that name (the entities showing it follow).
+	 * @param[in] iName Name of the runtime mesh.
+	 * @param[in] iGeometry The geometry.
+	 * @return The resource.
+	 */
+	auto setRuntimeMesh(const std::string& iName, MeshGeometry iGeometry) -> shared<MeshResource>;
 
 	/**
 	 * @brief

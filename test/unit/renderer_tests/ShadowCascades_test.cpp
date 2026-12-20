@@ -16,6 +16,7 @@
 #include <renderer/ShadowCascades.h>
 #include <renderer/gpu/RenderDevice.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -50,6 +51,38 @@ auto project(const Camera& iCamera, const math::vec3& iPoint) -> math::vec3 {
 }
 
 }// namespace
+
+TEST_F(ShadowCascadesTest, explicitSplitsEndTheFirstCascades) {
+	const std::array<float, 2> splits{5.f, 12.f};
+	const auto cascades = computeShadowCascades(
+			viewCamera(),
+			{.lightDirection = {0.3f, -1.f, -0.2f}, .shadowDistance = 40.f, .cascadeCount = 4, .splits = splits});
+	ASSERT_EQ(cascades.count, 4u);
+	EXPECT_NEAR(cascades.cascades[0].splitDepth, 5.f, 1e-3f);
+	EXPECT_NEAR(cascades.cascades[1].splitDepth, 12.f, 1e-3f);
+	EXPECT_GT(cascades.cascades[2].splitDepth, 12.f);
+	EXPECT_GT(cascades.cascades[3].splitDepth, cascades.cascades[2].splitDepth);
+	EXPECT_NEAR(cascades.cascades[3].splitDepth, 40.f, 1e-2f);
+}
+
+TEST_F(ShadowCascadesTest, explicitSplitsStayIncreasingAndWithinTheDistance) {
+	const std::array<float, 3> splits{30.f, 10.f, 500.f};
+	const auto cascades = computeShadowCascades(
+			viewCamera(),
+			{.lightDirection = {0.3f, -1.f, -0.2f}, .shadowDistance = 40.f, .cascadeCount = 3, .splits = splits});
+	ASSERT_EQ(cascades.count, 3u);
+	EXPECT_LT(cascades.cascades[0].splitDepth, cascades.cascades[1].splitDepth);
+	EXPECT_LT(cascades.cascades[1].splitDepth, cascades.cascades[2].splitDepth);
+	EXPECT_LE(cascades.cascades[2].splitDepth, 40.01f);
+}
+
+TEST_F(ShadowCascadesTest, aUniformBlendSplitsEvenly) {
+	const auto cascades = computeShadowCascades(
+			viewCamera(),
+			{.lightDirection = {0.3f, -1.f, -0.2f}, .shadowDistance = 40.1f, .cascadeCount = 2, .splitBlend = 0.f});
+	ASSERT_EQ(cascades.count, 2u);
+	EXPECT_NEAR(cascades.cascades[0].splitDepth, 0.5f * (0.1f + 40.1f), 1e-2f);
+}
 
 TEST_F(ShadowCascadesTest, splitsTheShadowDistanceNearestFirst) {
 	const auto cascades = computeShadowCascades(

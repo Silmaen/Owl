@@ -395,24 +395,26 @@ changes in place, nothing is reloaded); `Scene::detachFromSocket` removes it. Lu
 
 #### Light {#light-component}
 
-| Field              | Type    | Default          | Description                                                                                            |
-|--------------------|---------|------------------|--------------------------------------------------------------------------------------------------------|
-| `type`             | `Type`  | `Directional`    | `Directional`, `Point`, `Spot`, `Rectangle`, `Disc` or `Sphere`                                        |
-| `enabled`          | `bool`  | `true`           | Whether the light shines; switched off it keeps its settings                                           |
-| `color`            | `vec3`  | `{1, 1, 1}`      | Colour, sRGB as authored                                                                               |
-| `intensity`        | `float` | `100000` / `800` | Directional: illuminance in lux (default 100 000). Other types: luminous power in lumens (default 800) |
-| `range`            | `float` | `10`             | Distance where a point, spot or area light reaches zero                                                |
-| `size`             | `vec2`  | `{1, 1}`         | Rectangle: width (along X) and height (along Y), at least 0.001                                        |
-| `radius`           | `float` | `0.1`            | Disc and sphere: radius, at least 0.001                                                                |
-| `innerAngle`       | `float` | 20 degrees       | Half angle of the full-intensity spot cone (radians in YAML)                                           |
-| `outerAngle`       | `float` | 30 degrees       | Half angle where the spot reaches zero (radians in YAML)                                               |
-| `castShadows`      | `bool`  | `true`           | First directional light: cascades; the other lights: the nearest to the camera, within a budget        |
-| `shadowDistance`   | `float` | `60`             | Directional only: distance from the camera the shadows cover                                           |
-| `cascadeCount`     | `uint`  | `4`              | Directional only: number of shadow cascades, 1 to 4                                                    |
-| `shadowResolution` | `uint`  | `1024`           | Texels of each cascade, of a spot map or of each face of a point or area cube, 256 to 4096             |
-| `shadowBias`       | `float` | `1.5`            | Normal-offset bias, in shadow-map texels                                                               |
-| `angularRadius`    | `float` | `0`              | Directional only: apparent radius in radians (sun 0.0047), soft shadows (PCSS) and a wider highlight   |
-| `flare`            | `float` | `0`              | Lens flare strength for a camera with `lensFlare`; 0 never flares                                      |
+| Field               | Type      | Default          | Description                                                                                                            |
+|---------------------|-----------|------------------|------------------------------------------------------------------------------------------------------------------------|
+| `type`              | `Type`    | `Directional`    | `Directional`, `Point`, `Spot`, `Rectangle`, `Disc` or `Sphere`                                                        |
+| `enabled`           | `bool`    | `true`           | Whether the light shines; switched off it keeps its settings                                                           |
+| `color`             | `vec3`    | `{1, 1, 1}`      | Colour, sRGB as authored                                                                                               |
+| `intensity`         | `float`   | `100000` / `800` | Directional: illuminance in lux (default 100 000). Other types: luminous power in lumens (default 800)                 |
+| `range`             | `float`   | `10`             | Distance where a point, spot or area light reaches zero                                                                |
+| `size`              | `vec2`    | `{1, 1}`         | Rectangle: width (along X) and height (along Y), at least 0.001                                                        |
+| `radius`            | `float`   | `0.1`            | Disc and sphere: radius, at least 0.001                                                                                |
+| `innerAngle`        | `float`   | 20 degrees       | Half angle of the full-intensity spot cone (radians in YAML)                                                           |
+| `outerAngle`        | `float`   | 30 degrees       | Half angle where the spot reaches zero (radians in YAML)                                                               |
+| `castShadows`       | `bool`    | `true`           | First directional light: cascades; the other lights: the nearest to the camera, within a budget                        |
+| `shadowDistance`    | `float`   | `60`             | Directional only: distance from the camera the shadows cover                                                           |
+| `cascadeCount`      | `uint`    | `4`              | Directional only: number of shadow cascades, 1 to 4                                                                    |
+| `cascadeSplits`     | `float[]` | `[]`             | Directional only: end distance of the first cascades from the camera, increasing (`[20, 200, 2000]`); empty: automatic |
+| `cascadeSplitBlend` | `float`   | `0.75`           | Directional only: uniform (0) to logarithmic (1) distribution of the cascades without an explicit split                |
+| `shadowResolution`  | `uint`    | `1024`           | Texels of each cascade, of a spot map or of each face of a point or area cube, 256 to 4096                             |
+| `shadowBias`        | `float`   | `1.5`            | Normal-offset bias, in shadow-map texels                                                                               |
+| `angularRadius`     | `float`   | `0`              | Directional only: apparent radius in radians (sun 0.0047), soft shadows (PCSS) and a wider highlight                   |
+| `flare`             | `float`   | `0`              | Lens flare strength for a camera with `lensFlare`; 0 never flares                                                      |
 
 YAML key: `Light`. `intensity` is in physical units (sun 100 000 lx, overcast 10 000, moon 0.25; candle 12 lm,
 60 W bulb 800, fireplace 2 000); point, spot and sphere lights fall off with 1/d², every local light is cut off
@@ -758,19 +760,26 @@ YAML key: `Camera`. See [Renderer > Camera System](renderer.md).
 
 #### RenderTarget {#rendertarget}
 
-| Field          | Type       | Default        | Description                                               |
-|----------------|------------|----------------|-----------------------------------------------------------|
-| `enabled`      | `bool`     | `true`         | Off keeps the last image                                  |
-| `targetName`   | `string`   | `minimap`      | Name the `UiImage` of the HUD refers to                   |
-| `size`         | `vec2ui`   | `{256, 256}`   | Size of the image, in pixels                              |
-| `clearColor`   | `vec4`     | `{0, 0, 0, 1}` | Colour of the image where nothing is drawn                |
-| `hiddenLayers` | `string[]` | `[]`           | Layers of the renderer stack the image leaves out         |
+| Field            | Type       | Default        | Description                                       |
+|------------------|------------|----------------|---------------------------------------------------|
+| `enabled`        | `bool`     | `true`         | Off keeps the last image                          |
+| `targetName`     | `string`   | `minimap`      | Name the `UiImage` of the HUD refers to           |
+| `size`           | `vec2ui`   | `{256, 256}`   | Size of the image, in pixels                      |
+| `clearColor`     | `vec4`     | `{0, 0, 0, 1}` | Colour of the image where nothing is drawn        |
+| `hiddenLayers`   | `string[]` | `[]`           | Layers of the renderer stack the image leaves out |
+| `isolatedLayers` | `string[]` | `[]`           | Layers the image draws alone (isolated view)      |
 
 YAML key: `RenderTarget`. On an entity with a `Camera`: that camera draws the scene each frame into an off-screen
 image of `size` pixels instead of the screen, and a `UiImage` whose `renderTarget` is `targetName` shows it
 ([HUD system > Minimap](design/hud-system.md#minimap)). With a `FollowTarget` on the same entity it makes a minimap.
 `hiddenLayers` keeps the markers drawn over the world (a build wheel, the hints of a tutorial) out of the image; the
 inspector shows a **Draw** switch per layer of the stack.
+
+`isolatedLayers` makes an isolated view: the image draws only those layers (a navball, a map or a preview living in
+its own layer of the stack, its entities tagged by a `RendererTag`), and the main view and the other images leave them
+out, so they never show in the world. The post-processing of the image is the one of its `Camera`
+(`postProcess`, `toneMapping`), independent of the main camera. The inspector shows an **Isolate** switch per layer and
+Lua `entity.set_render_target_isolated(entity, layer, isolated)` sets one.
 
 ### Gameplay Components
 

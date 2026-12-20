@@ -758,6 +758,12 @@ public:
 
 	/**
 	 * @brief
+	 *  Tell the scene the bounds of some meshes changed (a runtime mesh rewritten), so its spatial index refiles them.
+	 */
+	void markMeshBoundsChanged() noexcept { m_spatialDirty = true; }
+
+	/**
+	 * @brief
 	 *  Whether the current draw pass should include this entity.
 	 *
 	 * Decision is based on the entity's optional `RendererTag` and the layer being processed; a render layer's
@@ -856,6 +862,20 @@ public:
 	 * @param[in] iOutline The outline, or none to outline nothing.
 	 */
 	void setOutline(const std::optional<Outline>& iOutline) { m_outline = iOutline; }
+
+	/**
+	 * @brief
+	 *  Set several entities outlined from the next frame on, each with its own colour, next to the one of `setOutline`.
+	 * @param[in] iOutlines The outlines, empty to outline nothing more.
+	 */
+	void setOutlines(const std::vector<Outline>& iOutlines) { m_outlines = iOutlines; }
+
+	/**
+	 * @brief
+	 *  Get the entities outlined by `setOutlines`.
+	 * @return The outlines.
+	 */
+	[[nodiscard]] auto getOutlines() const -> const std::vector<Outline>& { return m_outlines; }
 
 	/**
 	 * @brief
@@ -2488,6 +2508,8 @@ private:
 	math::vec3i m_voxelHighlightNormal{0, 0, 0};
 	/// Entity outlined over the 3D scene.
 	std::optional<Outline> m_outline;
+	/// The outlines of `setOutlines`, drawn after `m_outline`.
+	std::vector<Outline> m_outlines;
 	/// World box of the interaction aimed at this frame, outlined over the scene.
 	std::optional<math::box3f> m_interactionHighlight;
 	/// True while a captured `VoxelPlayer` is active (draws the centre-screen aiming crosshair).

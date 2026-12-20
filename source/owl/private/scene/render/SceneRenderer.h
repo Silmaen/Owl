@@ -103,6 +103,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether an enabled `RenderTarget` draws a layer of the stack alone (isolated view).
+	 * @param[in] iLayerName The name of the layer.
+	 * @return True when the main view must leave the layer out.
+	 */
+	[[nodiscard]] auto isLayerIsolated(const std::string& iLayerName) const -> bool;
+
+	/**
+	 * @brief
 	 *  Whether the stack holds a world-space 2D layer tested against the depth (or turned to the camera).
 	 * @return True when such a layer exists.
 	 */

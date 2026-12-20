@@ -257,6 +257,44 @@ auto MeshGeometry::fromCorners(const data::geometry::StaticMesh& iMesh,
 	return geometry;
 }
 
+auto MeshGeometry::fromArrays(const std::span<const float> iPositions, const std::span<const float> iUvs,
+							  const std::span<const uint32_t> iIndices) -> MeshGeometry {
+	MeshGeometry geometry;
+	const size_t vertexCount = iPositions.size() / 3;
+	geometry.vertices.resize(vertexCount);
+	constexpr float big = std::numeric_limits<float>::max();
+	geometry.boundsMin = math::vec3{big, big, big};
+	geometry.boundsMax = math::vec3{-big, -big, -big};
+	for (size_t index = 0; index < vertexCount; ++index) {
+		auto& vertex = geometry.vertices[index];
+		vertex.position = {iPositions[index * 3], iPositions[index * 3 + 1], iPositions[index * 3 + 2]};
+		vertex.normal = {0.f, 0.f, 0.f};
+		vertex.uv =
+				index * 2 + 1 < iUvs.size() ? math::vec2{iUvs[index * 2], iUvs[index * 2 + 1]} : math::vec2{0.f, 0.f};
+		vertex.textureIndex = 1;
+		for (size_t axis = 0; axis < 3; ++axis) {
+			geometry.boundsMin[axis] = std::min(geometry.boundsMin[axis], vertex.position[axis]);
+			geometry.boundsMax[axis] = std::max(geometry.boundsMax[axis], vertex.position[axis]);
+		}
+	}
+	for (size_t tri = 0; tri + 2 < iIndices.size(); tri += 3) {
+		const std::array<uint32_t, 3> ids{iIndices[tri], iIndices[tri + 1], iIndices[tri + 2]};
+		if (std::ranges::any_of(ids, [vertexCount](const uint32_t iId) -> bool { return iId >= vertexCount; }))
+			continue;
+		const math::vec3 weighted = ((geometry.vertices[ids[1]].position - geometry.vertices[ids[0]].position) ^
+									 (geometry.vertices[ids[2]].position - geometry.vertices[ids[0]].position));
+		for (const auto id: ids) geometry.vertices[id].normal += weighted;
+		geometry.indices.insert(geometry.indices.end(), ids.begin(), ids.end());
+	}
+	for (auto& vertex: geometry.vertices)
+		vertex.normal = vertex.normal.normSq() > 1e-12f ? vertex.normal.normalized() : math::vec3{0.f, 1.f, 0.f};
+	if (geometry.vertices.empty()) {
+		geometry.boundsMin = math::vec3{0.f, 0.f, 0.f};
+		geometry.boundsMax = math::vec3{0.f, 0.f, 0.f};
+	}
+	return geometry;
+}
+
 auto MeshGeometry::extract(const uint32_t iFirstIndex, const uint32_t iIndexCount) const -> MeshGeometry {
 	MeshGeometry part;
 	part.boundsMin = boundsMin;
@@ -438,6 +476,33 @@ auto MeshResource::getMesh(const bool iTransparent) -> const Renderer3D::MeshHan
 	return mesh;
 }
 
+void MeshResource::setGeometry(MeshGeometry iGeometry) {
+	m_geometry = std::move(iGeometry);
+	m_geometry.skin.clear();
+	m_submeshes.clear();
+	const auto indexCount = static_cast<uint32_t>(m_geometry.indices.size());
+	if (indexCount > 0)
+		m_submeshes.push_back({.firstIndex = 0, .indexCount = indexCount, .materialIndex = 0});
+	m_lodParts.clear();
+	m_lodScreenSizes.clear();
+	const auto refresh = [this](Renderer3D::MeshHandle& ioMesh) -> void {
+		if (ioMesh &&
+			(m_geometry.isEmpty() || !mp_renderer->get3D().updateMesh(ioMesh, m_geometry.vertices, m_geometry.indices)))
+			ioMesh.reset();
+	};
+	refresh(m_opaque);
+	refresh(m_transparent);
+	std::vector<std::array<Renderer3D::MeshHandle, 4>> meshes(m_submeshes.size());
+	if (!m_submeshes.empty() && !m_submeshMeshes.empty()) {
+		meshes[0] = m_submeshMeshes[0];
+		meshes[0][2].reset();
+		meshes[0][3].reset();
+		refresh(meshes[0][0]);
+		refresh(meshes[0][1]);
+	}
+	m_submeshMeshes = std::move(meshes);
+}
+
 auto MeshResource::getFileMaterial(const size_t iSubmesh) const -> const shared<const Material>& {
 	static const shared<const Material> s_default = mkShared<const Material>();
 	if (iSubmesh >= m_submeshes.size() || m_fileMaterials.empty())
@@ -523,6 +588,17 @@ auto MeshCache::get(const std::filesystem::path& iAssetPath) -> shared<MeshResou
 	if (auto loaded = loadAsset(iAssetPath); loaded)
 		entry.resource =
 				mkShared<MeshResource>(*mp_renderer, loaded->first, loaded->second, lodSettingsOf(loaded->first));
+	return entry.resource;
+}
+
+auto MeshCache::runtimePath(const std::string& iName) -> std::filesystem::path { return "runtime://" + iName; }
+
+auto MeshCache::setRuntimeMesh(const std::string& iName, MeshGeometry iGeometry) -> shared<MeshResource> {
+	const auto path = runtimePath(iName);
+	auto& entry = m_entries[path.generic_string()];
+	if (!entry.resource)
+		entry.resource = mkShared<MeshResource>(*mp_renderer, path, data::geometry::LoadedMesh{});
+	entry.resource->setGeometry(std::move(iGeometry));
 	return entry.resource;
 }
 

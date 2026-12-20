@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <format>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -84,6 +85,16 @@ public:
 	 * @param[in] iSize The size of the raw data.
 	 */
 	void setVertexData(const void* iData, uint32_t iSize) override;
+
+	/**
+	 * @brief
+	 *  Replace the vertices and the indices of the draw (new buffers, the old ones released once unused).
+	 * @param[in] iData The raw vertices data.
+	 * @param[in] iSize The size of the raw data, in bytes.
+	 * @param[in] iIndices Triangle indices into the vertices.
+	 * @return True when the geometry was replaced.
+	 */
+	auto setGeometry(const void* iData, uint32_t iSize, std::span<const uint32_t> iIndices) -> bool override;
 
 	/**
 	 * @brief

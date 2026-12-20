@@ -32,6 +32,11 @@ void RenderTarget::serialize(const core::Serializer& iOut) const {
 		for (const auto& layer: hiddenLayers) out << layer;
 		out << core::yaml::EndSeq;
 	}
+	if (!isolatedLayers.empty()) {
+		out << core::yaml::Key << "isolatedLayers" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
+		for (const auto& layer: isolatedLayers) out << layer;
+		out << core::yaml::EndSeq;
+	}
 	out << core::yaml::EndMap;// RenderTarget
 }
 
@@ -48,6 +53,9 @@ void RenderTarget::deserialize(const core::Serializer& iNode) {
 	hiddenLayers.clear();
 	if (const auto read = node["hiddenLayers"]; read.isSequence())
 		for (const auto layer: read) hiddenLayers.push_back(layer.as<std::string>());
+	isolatedLayers.clear();
+	if (const auto read = node["isolatedLayers"]; read.isSequence())
+		for (const auto layer: read) isolatedLayers.push_back(layer.as<std::string>());
 	m_framebuffer.reset();
 }
 

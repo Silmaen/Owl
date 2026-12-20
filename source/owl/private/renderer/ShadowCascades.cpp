@@ -73,12 +73,26 @@ auto computeShadowCascades(const Camera& iCamera, const ShadowCascadeSettings& i
 	const float safeNear = std::max(nearDepth, 0.01f);
 	const auto resolution = static_cast<float>(std::max(iSettings.resolution, 1u));
 
+	// Explicit splits end the first cascades; the others share the rest of the distance by the blend.
+	const uint32_t explicitCount = std::min(static_cast<uint32_t>(iSettings.splits.size()), count);
+	std::array<float, g_maxShadowCascades> ends{};
+	float explicitEnd = nearDepth;
+	for (uint32_t index = 0; index < explicitCount; ++index) {
+		explicitEnd = std::clamp(iSettings.splits[index], explicitEnd + 0.01f, std::max(maxDepth, explicitEnd + 0.01f));
+		ends[index] = explicitEnd;
+	}
+	const float remainingCount = static_cast<float>(count - explicitCount);
+	const float blendNear = std::max(explicitEnd, safeNear);
+	for (uint32_t index = explicitCount; index < count; ++index) {
+		const float fraction = static_cast<float>(index + 1 - explicitCount) / remainingCount;
+		const float uniformSplit = explicitEnd + (maxDepth - explicitEnd) * fraction;
+		const float logSplit = blendNear * std::pow(std::max(maxDepth, blendNear) / blendNear, fraction);
+		ends[index] = iSettings.splitBlend * logSplit + (1.f - iSettings.splitBlend) * uniformSplit;
+	}
+
 	float sliceStart = nearDepth;
 	for (uint32_t index = 0; index < count; ++index) {
-		const float fraction = static_cast<float>(index + 1) / static_cast<float>(count);
-		const float uniformSplit = nearDepth + (maxDepth - nearDepth) * fraction;
-		const float logSplit = safeNear * std::pow(maxDepth / safeNear, fraction);
-		const float sliceEnd = iSettings.splitBlend * logSplit + (1.f - iSettings.splitBlend) * uniformSplit;
+		const float sliceEnd = ends[index];
 
 		// Slice corners: the depth is linear along each corner ray.
 		std::array<math::vec3, 8> slice{};

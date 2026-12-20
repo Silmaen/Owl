@@ -15,6 +15,8 @@
 #include <format>
 #include <unordered_set>
 
+#include <algorithm>
+
 namespace owl::renderer::gpu::vulkan {
 
 namespace {
@@ -189,6 +191,23 @@ void DrawData::setVertexData(const void* iData, const uint32_t iSize) {
 		return;
 	if (mp_vertexBuffer)
 		mp_vertexBuffer->setData(iData, iSize);
+}
+
+auto DrawData::setGeometry(const void* iData, const uint32_t iSize, const std::span<const uint32_t> iIndices) -> bool {
+	if (m_pipelineId < 0 || !mp_vertexBuffer || mp_instanceBuffer) {
+		OWL_CORE_WARN("Vulkan: Geometry update of a draw without a plain vertex buffer.")
+		return false;
+	}
+	const auto& layout = mp_vertexBuffer->getLayout();
+	const auto bytes = std::max<uint32_t>(iSize, static_cast<uint32_t>(layout.getStride() * iIndices.size()));
+	auto vertexBuffer = mkShared<VertexBuffer>(bytes);
+	vertexBuffer->setLayout(layout);
+	vertexBuffer->setData(iData, iSize);
+	auto indexBuffer = mkShared<IndexBuffer>(iIndices.data(), static_cast<uint32_t>(iIndices.size()));
+	// The buffers the frames in flight read are released through VulkanHandler::deferRelease by their destructors.
+	mp_vertexBuffer = std::move(vertexBuffer);
+	mp_indexBuffer = std::move(indexBuffer);
+	return true;
 }
 
 void DrawData::setInstanceData(const void* iData, const uint32_t iSize) {

@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <numbers>
+#include <vector>
 
 namespace owl::scene::component {
 
@@ -77,6 +78,14 @@ struct OWL_API Light {
 	float shadowDistance = 60.f;
 	/// Number of shadow cascades of a directional light, from 1 to 4.
 	uint32_t cascadeCount = 4;
+	/**
+	 * Explicit end distance of the first shadow cascades of a directional light, from the camera, in world units and
+	 * increasing (for a large scene: `{20, 200, 2000}`); the other cascades share the rest of `shadowDistance`. Empty
+	 * keeps the default distribution of `cascadeSplitBlend`.
+	 */
+	std::vector<float> cascadeSplits;
+	/// Blend between uniform (0) and logarithmic (1) distances of the cascades without an explicit split.
+	float cascadeSplitBlend = 0.75f;
 	/// Size of each cascade's shadow map, of a spot shadow map or of each face of a point shadow cube, in texels.
 	uint32_t shadowResolution = 1024;
 	/// Depth bias against self-shadowing, in shadow-map texels along the surface normal.

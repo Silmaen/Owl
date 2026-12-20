@@ -36,6 +36,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/RendererIsometricLayer.h"
 #include "renderer/RendererParticles.h"
+#include "renderer/ShadowCascades.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
 #include "scene/PrefabSerializer.h"
@@ -803,6 +804,43 @@ auto luaEntitySetPersistent(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySetRenderTargetIsolated(lua_State* iState) -> int {
+	const char* const layerText = luaL_checkstring(iState, 2);
+	const std::string layer = layerText != nullptr ? layerText : "";
+	const bool isolated = lua_toboolean(iState, 3) != 0;
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::RenderTarget>() || layer.empty()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& layers = entity->getComponent<scene::component::RenderTarget>().isolatedLayers;
+	if (isolated && std::ranges::find(layers, layer) == layers.end())
+		layers.push_back(layer);
+	else if (!isolated)
+		std::erase(layers, layer);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntitySetLightCascadeSplits(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Light>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& splits = entity->getComponent<scene::component::Light>().cascadeSplits;
+	splits.clear();
+	const auto count = std::min<size_t>(static_cast<size_t>(lua_objlen(iState, 2)), renderer::g_maxShadowCascades);
+	for (size_t index = 1; index <= count; ++index) {
+		lua_rawgeti(iState, 2, static_cast<int>(index));
+		splits.push_back(std::max(static_cast<float>(lua_tonumber(iState, -1)), 0.f));
+		lua_pop(iState, 1);
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaEntityIsPersistent(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	lua_pushboolean(iState, entity && entity->hasComponent<scene::component::Persistent>() &&
@@ -1123,6 +1161,16 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Switch the entity's `RenderTarget` on or off (its image keeps the last frame while off); "
 						"false when it has none.",
 		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_render_target_isolated", .function = guarded<luaEntitySetRenderTargetIsolated>,
+		 .description = "Make the entity's `RenderTarget` draw a renderer-stack layer alone (an isolated view, the main "
+						"view then leaves the layer out), or give it back to the world; false when it has no "
+						"`RenderTarget`.",
+		 .params = {entityId, {"layer", String}, {"isolated", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_light_cascade_splits", .function = guarded<luaEntitySetLightCascadeSplits>,
+		 .description = "Set the end distance of the first shadow cascades of the entity's directional `Light`, from the "
+						"camera, in world units and increasing (at most 4, such as `{20, 200, 2000}`); an empty "
+						"array goes back to the automatic distribution. False when it has no `Light`.",
+		 .params = {entityId, {"splits", Table}}, .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "is_render_target_enabled",
 		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::RenderTarget>>,
 		 .description = "Whether the entity's `RenderTarget` draws its image each frame; nothing when it has none.",

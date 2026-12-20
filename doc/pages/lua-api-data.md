@@ -1,4 +1,4 @@
-# Lua API: Splines, polylines and data tables {#page-lua-api-data}
+# Lua API: Splines, polylines, runtime meshes and data tables {#page-lua-api-data}
 
 [TOC]
 
@@ -38,6 +38,15 @@ Points, colour and width of the `Polyline` lines drawn in the world, rewritten e
 | `polyline.set_color(entity_id: entity, r: number, g: number, b: number, [a: number])`    | `done: boolean`                       | *Experimental.* Colour of the entity's `Polyline`, sRGB, alpha 1 by default; false when it has none.                                                                                                                                                           |
 | `polyline.set_width(entity_id: entity, width: number, [screen: boolean])`                | `done: boolean`                       | *Experimental.* Width of the entity's `Polyline`: world units, or pixels kept on screen when `screen` is true; false when it has none.                                                                                                                         |
 | `polyline.set_closed(entity_id: entity, closed: boolean)`                                | `done: boolean`                       | *Experimental.* Whether the last point of the entity's `Polyline` joins the first one; false when it has none.                                                                                                                                                 |
+
+## `mesh`
+
+Runtime meshes built from arrays of positions and indices, rewritten while the game runs, shown by the entities that name them.
+
+| Function                                                                    | Returns         | Description                                                                                                                                                                                                                                                                                                                                    |
+|-----------------------------------------------------------------------------|-----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `mesh.create(name: string, positions: table, indices: table, [uvs: table])` | `path: string`  | Build a runtime mesh (or replace the one of that name) from flat arrays: `positions` as x, y, z per vertex, `indices` as three 1-based vertex numbers per triangle, optional `uvs` as u, v per vertex; the normals are smooth, computed from the triangles. Returns the asset path to give `entity.set_mesh` (or a `MeshRenderer`) to show it. |
+| `mesh.update(name: string, positions: table, indices: table, [uvs: table])` | `done: boolean` | Replace the geometry of a runtime mesh made by `mesh.create`, same arguments; the entities showing it follow from the next frame. False when no runtime mesh has that name.                                                                                                                                                                    |
 
 ## `datatable`
 

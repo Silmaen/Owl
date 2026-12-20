@@ -328,7 +328,9 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	m_shadowCascades = renderer::computeShadowCascades(*mp_renderCamera, {.lightDirection = shadowDirection,
 																		  .shadowDistance = shadowLight->shadowDistance,
 																		  .cascadeCount = shadowLight->cascadeCount,
-																		  .resolution = shadowLight->shadowResolution});
+																		  .resolution = shadowLight->shadowResolution,
+																		  .splitBlend = shadowLight->cascadeSplitBlend,
+																		  .splits = shadowLight->cascadeSplits});
 	m_shadowSettings.cascadeCount = m_shadowCascades.count;
 	m_shadowSettings.bias = shadowLight->shadowBias;
 	m_shadowSettings.tanAngularRadius =
@@ -1020,47 +1022,56 @@ void SceneRenderer::useShadowMaps(const renderer::RenderGraph::PassContext& iCon
 
 void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iTarget) {
 	using Graph = renderer::RenderGraph;
-	if (!m_scene.m_outline)
-		return;
-	const Entity root = m_scene.findEntityByUUID(m_scene.m_outline->root);
-	if (!root)
-		return;
-	const auto rootHandle = static_cast<entt::entity>(root);
+	std::vector<Scene::Outline> wanted;
+	if (m_scene.m_outline)
+		wanted.push_back(*m_scene.m_outline);
+	wanted.insert(wanted.end(), m_scene.m_outlines.begin(), m_scene.m_outlines.end());
 	const auto meshes = m_scene.m_registry.view<component::MeshRenderer>();
-	if (std::ranges::none_of(meshes,
-							 [&](const auto iHandle) -> bool { return m_scene.isInSubtree(iHandle, rootHandle); }))
+	std::vector<std::pair<entt::entity, math::vec4>> drawn;
+	for (const auto& outline: wanted) {
+		const Entity root = m_scene.findEntityByUUID(outline.root);
+		if (!root)
+			continue;
+		const auto rootHandle = static_cast<entt::entity>(root);
+		if (std::ranges::none_of(meshes,
+								 [&](const auto iHandle) -> bool { return m_scene.isInSubtree(iHandle, rootHandle); }))
+			continue;
+		drawn.emplace_back(rootHandle, outline.color);
+	}
+	if (drawn.empty())
 		return;
-	const Graph::Resource mask = ioGraph.createTarget("outline mask", Graph::TargetFormat::Depth);
 	// The occluder depth of the frame, when the occlusion culling made one, spares a depth pass of the whole scene.
 	const Graph::Resource known = m_postDepth.isValid() ? m_postDepth : m_occluderDepth;
 	const bool reuse = known.isValid();
 	const Graph::Resource depth =
 			reuse ? known : ioGraph.createTarget("outline scene depth", Graph::TargetFormat::Depth);
-	ioGraph.addPass(
-			"outline mask", [mask](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(mask); },
-			[this, rootHandle](const Graph::PassContext&) -> void {
-				m_meshFilterRoot = rootHandle;
-				renderShadowCasters(*mp_renderCamera, true);
-				m_meshFilterRoot = entt::null;
-			});
 	if (!reuse)
 		ioGraph.addPass(
 				"outline scene depth", [depth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
 				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
-	ioGraph.addPass(
-			"outline",
-			[mask, depth, iTarget](Graph::PassBuilder& ioBuilder) -> void {
-				ioBuilder.read(mask);
-				ioBuilder.read(depth);
-				ioBuilder.write(iTarget);
-			},
-			[this, mask, depth](const Graph::PassContext& iContext) -> void {
-				rendering().getOutline().draw(
-						{.mask = iContext.getTexture(mask),
-						 .sceneDepth = iContext.getTexture(depth),
-						 .color = m_scene.m_outline ? m_scene.m_outline->color : math::vec4{1.f, 0.8f, 0.35f, 1.f},
-						 .frameSize = iContext.getSize()});
-			});
+	for (const auto& [rootHandle, color]: drawn) {
+		const Graph::Resource mask = ioGraph.createTarget("outline mask", Graph::TargetFormat::Depth);
+		ioGraph.addPass(
+				"outline mask", [mask](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(mask); },
+				[this, rootHandle](const Graph::PassContext&) -> void {
+					m_meshFilterRoot = rootHandle;
+					renderShadowCasters(*mp_renderCamera, true);
+					m_meshFilterRoot = entt::null;
+				});
+		ioGraph.addPass(
+				"outline",
+				[mask, depth, iTarget](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.read(mask);
+					ioBuilder.read(depth);
+					ioBuilder.write(iTarget);
+				},
+				[this, mask, depth, color](const Graph::PassContext& iContext) -> void {
+					rendering().getOutline().draw({.mask = iContext.getTexture(mask),
+												   .sceneDepth = iContext.getTexture(depth),
+												   .color = color,
+												   .frameSize = iContext.getSize()});
+				});
+	}
 }
 
 void SceneRenderer::renderShadowCasters(const renderer::Camera& iCamera, const bool iMeshesOnly) {

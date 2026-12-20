@@ -711,6 +711,22 @@ TEST(ComponentRoundTrip, ShipControllerWithoutRotationalInertia) {
 			});
 }
 
+TEST(ComponentRoundTrip, LightCascadeSplits) {
+	roundTrip(
+			"LightCascadeSplits",
+			[](scene::Entity& iEnt) -> void {
+				auto& light = iEnt.addComponent<scene::component::Light>();
+				light.type = scene::component::Light::Type::Directional;
+				light.cascadeSplits = {20.f, 200.f, 2000.f};
+				light.cascadeSplitBlend = 0.4f;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& light = iEnt.getComponent<scene::component::Light>();
+				EXPECT_EQ(light.cascadeSplits, (std::vector<float>{20.f, 200.f, 2000.f}));
+				EXPECT_NEAR(light.cascadeSplitBlend, 0.4f, 1e-6f);
+			});
+}
+
 TEST(ComponentRoundTrip, LightFlicker) {
 	roundTrip(
 			"LightFlicker",
@@ -1202,6 +1218,7 @@ TEST(ComponentRoundTrip, RenderTarget) {
 				target.size = {320, 180};
 				target.clearColor = {0.1f, 0.2f, 0.3f, 1.f};
 				target.hiddenLayers = {"marks", "overlay"};
+				target.isolatedLayers = {"navball"};
 				iEnt.addComponent<scene::component::UiImage>().renderTarget = "mirror";
 			},
 			[](const scene::Entity& iEnt) -> void {
@@ -1213,9 +1230,26 @@ TEST(ComponentRoundTrip, RenderTarget) {
 				EXPECT_NEAR(target.clearColor.z(), 0.3f, 1e-6f);
 				EXPECT_EQ(target.hiddenLayers, (std::vector<std::string>{"marks", "overlay"}));
 				EXPECT_FALSE(target.drawsLayer("marks"));
-				EXPECT_TRUE(target.drawsLayer("world"));
+				EXPECT_EQ(target.isolatedLayers, (std::vector<std::string>{"navball"}));
+				EXPECT_TRUE(target.isIsolated());
+				EXPECT_TRUE(target.drawsLayer("navball"));
+				EXPECT_FALSE(target.drawsLayer("world"));
 				EXPECT_EQ(iEnt.getComponent<scene::component::UiImage>().renderTarget, "mirror");
 			});
+}
+
+TEST(RenderTarget, AnIsolatedViewDrawsOnlyItsOwnLayers) {
+	scene::component::RenderTarget target;
+	EXPECT_FALSE(target.isIsolated());
+	EXPECT_TRUE(target.drawsLayer("world"));
+	EXPECT_FALSE(target.ownsLayer("navball"));
+	target.isolatedLayers = {"navball"};
+	target.hiddenLayers = {"hidden"};
+	EXPECT_TRUE(target.ownsLayer("navball"));
+	EXPECT_TRUE(target.drawsLayer("navball"));
+	EXPECT_FALSE(target.drawsLayer("world"));
+	target.hiddenLayers = {"navball"};
+	EXPECT_FALSE(target.drawsLayer("navball"));
 }
 
 TEST(RenderTarget, TheSceneDrawsEachEnabledTargetIntoItsImage) {
@@ -1288,6 +1322,32 @@ TEST(ComponentRoundTrip, ProceduralSkyAndDayNightCycle) {
 				EXPECT_NEAR(cycle.moonIlluminance, 1200.f, 1e-3f);
 				EXPECT_NEAR(cycle.nightExposure, 2.f, 1e-6f);
 			});
+}
+
+TEST(Outline, SeveralOutlinesAreKeptAndDrawn) {
+	core::Log::init(core::Log::Level::Off);
+	auto app = makeApp("OutlineSeveral");
+	const auto sc = mkShared<scene::Scene>();
+	auto first = sc->createEntity("First");
+	auto second = sc->createEntity("Second");
+	EXPECT_TRUE(sc->getOutlines().empty());
+	sc->setOutlines({{.root = first.getUUID(), .color = {1.f, 0.f, 0.f, 1.f}}, {.root = second.getUUID()}});
+	ASSERT_EQ(sc->getOutlines().size(), 2u);
+	EXPECT_EQ(sc->getOutlines()[0].root, first.getUUID());
+	EXPECT_NEAR(sc->getOutlines()[0].color.x(), 1.f, 1e-6f);
+	EXPECT_EQ(sc->getOutlines()[1].root, second.getUUID());
+	EXPECT_FALSE(sc->getOutline().has_value());
+	auto main = sc->createEntity("Main");
+	main.addComponent<scene::component::Camera>().primary = true;
+	sc->onViewportResize({320, 180});
+	sc->onStartRuntime();
+	EXPECT_NO_THROW(sc->onRenderRuntime());
+	sc->setOutlines({});
+	EXPECT_TRUE(sc->getOutlines().empty());
+	sc->onEndRuntime();
+	app::Application::invalidate();
+	app.reset();
+	core::Log::invalidate();
 }
 
 TEST(Outline, ASubtreeHoldsItsRootAndItsDescendantsOnly) {

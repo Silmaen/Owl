@@ -9,6 +9,7 @@
 
 #include "core/SerializerImpl.h"
 #include "math/YamlSerializers.h"
+#include "renderer/ShadowCascades.h"
 #include "scene/component/Light.h"
 
 #include <algorithm>
@@ -33,6 +34,13 @@ void Light::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "castShadows" << core::yaml::Value << castShadows;
 	out << core::yaml::Key << "shadowDistance" << core::yaml::Value << shadowDistance;
 	out << core::yaml::Key << "cascadeCount" << core::yaml::Value << cascadeCount;
+	if (!cascadeSplits.empty()) {
+		out << core::yaml::Key << "cascadeSplits" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
+		for (const float split: cascadeSplits) out << split;
+		out << core::yaml::EndSeq;
+	}
+	if (cascadeSplitBlend != Light{}.cascadeSplitBlend)
+		out << core::yaml::Key << "cascadeSplitBlend" << core::yaml::Value << cascadeSplitBlend;
 	out << core::yaml::Key << "shadowResolution" << core::yaml::Value << shadowResolution;
 	out << core::yaml::Key << "shadowBias" << core::yaml::Value << shadowBias;
 	out << core::yaml::Key << "angularRadius" << core::yaml::Value << angularRadius;
@@ -71,6 +79,13 @@ void Light::deserialize(const core::Serializer& iNode) {
 		shadowDistance = node["shadowDistance"].as<float>();
 	if (node["cascadeCount"])
 		cascadeCount = std::clamp(node["cascadeCount"].as<uint32_t>(), 1u, 4u);
+	cascadeSplits.clear();
+	if (const auto read = node["cascadeSplits"]; read.isSequence())
+		for (const auto split: read)
+			if (cascadeSplits.size() < renderer::g_maxShadowCascades)
+				cascadeSplits.push_back(std::max(split.as<float>(), 0.f));
+	if (node["cascadeSplitBlend"])
+		cascadeSplitBlend = std::clamp(node["cascadeSplitBlend"].as<float>(), 0.f, 1.f);
 	if (node["shadowResolution"])
 		shadowResolution = std::clamp(node["shadowResolution"].as<uint32_t>(), 256u, 4096u);
 	if (node["shadowBias"])

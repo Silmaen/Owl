@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace owl::renderer {
 
@@ -35,6 +36,11 @@ struct ShadowCascadeSettings {
 	uint32_t resolution = 1024;
 	/// Blend between uniform (0) and logarithmic (1) split distances.
 	float splitBlend = 0.75f;
+	/**
+	 * Explicit end distance of the first cascades, as view depths in world units, increasing; the remaining cascades
+	 * share the rest of `shadowDistance` by `splitBlend`. Empty distributes all the cascades by `splitBlend`.
+	 */
+	std::span<const float> splits{};
 };
 
 /**
