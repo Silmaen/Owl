@@ -253,7 +253,7 @@ def write_package(path: Path, entries: list[str], tail: bytes = b"") -> None:
 
 def test_an_android_export_has_a_signed_apk_and_a_bundle(tmp_path: Path) -> None:
     game = make_game(tmp_path, "android-arm64")
-    apk_entries = ["AndroidManifest.xml", "resources.arsc", "lib/arm64-v8a/libmain.so"]
+    apk_entries = ["AndroidManifest.xml", "lib/arm64-v8a/libmain.so"]
     write_package(tmp_path / "Game.apk", apk_entries)
     write_package(tmp_path / "Game.aab", ["BundleConfig.pb", "base/lib/arm64-v8a/libmain.so"])
     assert not check_files("android", game)

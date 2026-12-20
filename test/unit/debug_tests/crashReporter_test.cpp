@@ -22,7 +22,7 @@ using namespace owl::debug;
 
 namespace {
 
-auto readAll(const std::filesystem::path& iFile) -> std::string {
+[[maybe_unused]] auto readAll(const std::filesystem::path& iFile) -> std::string {
 	std::ifstream stream{iFile, std::ios::binary};
 	return {std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
 }
@@ -53,7 +53,7 @@ protected:
 TEST_F(CrashReporterTest, ReportHoldsDetailsReasonStackAndLog) {
 #ifdef OWL_PLATFORM_WEB
 	GTEST_SKIP() << "The browser has no crash handler: the reporter is not installed.";
-#endif
+#else
 	owl::core::Log::init(owl::core::Log::Level::Off);
 	const auto root = freshFolder("report");
 	const auto log = root.parent_path() / "report.log";
@@ -76,6 +76,7 @@ TEST_F(CrashReporterTest, ReportHoldsDetailsReasonStackAndLog) {
 	EXPECT_NE(copy.find("first line of the log"), std::string::npos);
 	EXPECT_NE(copy.find("reason: test reason"), std::string::npos);
 	std::filesystem::remove(log);
+#endif
 }
 
 TEST_F(CrashReporterTest, NothingWrittenWithoutReporter) {

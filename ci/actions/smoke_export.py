@@ -306,7 +306,8 @@ def missing_web_files(game: Path) -> list[str]:
 
 def missing_android_files(game: Path) -> list[str]:
     """
-    What an Android export lacks: the signed APK with its manifest and native code, and the App Bundle.
+    What an Android export lacks: the signed APK with its manifest and native code, and the App Bundle (a
+    `resources.arsc` comes only with a launcher icon).
 
     :param game: The exported game folder; the packages are beside it.
     :return: What is missing or broken.
@@ -314,7 +315,7 @@ def missing_android_files(game: Path) -> list[str]:
     apk = game.parent / f"{game.name}.apk"
     bundle = game.parent / f"{game.name}.aab"
     missing: list[str] = []
-    for package, entries in ((apk, ("AndroidManifest.xml", "resources.arsc")), (bundle, ("BundleConfig.pb",))):
+    for package, entries in ((apk, ("AndroidManifest.xml",)), (bundle, ("BundleConfig.pb",))):
         if not package.is_file():
             missing.append(package.name)
             continue
