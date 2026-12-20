@@ -1374,6 +1374,110 @@ public:
 		}
 	}
 
+	// A `Fluid` of the scene, where its entity stands.
+	struct FluidSource {
+		core::UUID owner;
+		scene::component::Fluid fluid;
+		// World position of the entity and its radius for a sphere.
+		math::vec3d centre{0.0, 0.0, 0.0};
+		double radius = 0.0;
+		// Box: world to local, relative to the scene origin, and the scale of the entity.
+		math::mat4 toLocal{};
+		math::vec3f scale{1.f, 1.f, 1.f};
+		// Box: world Y of the centre of the top face.
+		double surface = 0.0;
+	};
+
+	static void gatherFluids(const scene::Scene& iScene, std::vector<FluidSource>& oFluids) {
+		oFluids.clear();
+		auto& scene = const_cast<scene::Scene&>(iScene);
+		for (const auto [handle, fluid, id]: scene.view<scene::component::Fluid, scene::component::ID>().each()) {
+			if (!fluid.enabled)
+				continue;
+			const scene::Entity entity{handle, &scene};
+			FluidSource source{.owner = id.id, .fluid = fluid, .centre = scene.getEntityWorldPosition(entity)};
+			if (fluid.shape == scene::component::Fluid::Shape::Sphere) {
+				source.radius = static_cast<double>(fluid.radius);
+				if (source.radius <= 0.0 && entity.hasComponent<scene::component::GravitySource>())
+					source.radius = static_cast<double>(entity.getComponent<scene::component::GravitySource>().radius);
+			} else {
+				const math::Transform world = scene.getWorldTransform(entity);
+				source.toLocal = math::inverse(world());
+				source.scale = world.scale();
+				const math::vec4 top = world() * math::vec4{0.f, fluid.size.y() * 0.5f, 0.f, 1.f};
+				source.surface = scene.getWorldOrigin().y() + static_cast<double>(top.y());
+			}
+			oFluids.push_back(source);
+		}
+		std::ranges::sort(oFluids, {},
+						  [](const FluidSource& iFluid) -> uint64_t { return static_cast<uint64_t>(iFluid.owner); });
+	}
+
+	// The first fluid holding a point, in UUID order: its index, the depth under its surface and the height of it.
+	[[nodiscard]] static auto fluidAt(const std::span<const FluidSource> iFluids, const scene::Scene& iScene,
+									  const math::vec3d& iPoint) -> std::optional<std::tuple<size_t, double, double>> {
+		for (size_t index = 0; index < iFluids.size(); ++index) {
+			const auto& source = iFluids[index];
+			if (source.fluid.shape == scene::component::Fluid::Shape::Sphere) {
+				const double distance = (iPoint - source.centre).norm();
+				if (source.radius > 0.0 && distance <= source.radius)
+					return std::tuple{index, source.radius - distance, source.radius};
+				continue;
+			}
+			const math::vec3d relative = iPoint - iScene.getWorldOrigin();
+			const math::vec4 local =
+					source.toLocal * math::vec4{static_cast<float>(relative.x()), static_cast<float>(relative.y()),
+												static_cast<float>(relative.z()), 1.f};
+			const math::vec3f half = source.fluid.size * 0.5f;
+			if (std::abs(local.x()) <= half.x() && std::abs(local.z()) <= half.z() && std::abs(local.y()) <= half.y())
+				return std::tuple{index, static_cast<double>((half.y() - local.y()) * source.scale.y()),
+								  source.surface};
+		}
+		return std::nullopt;
+	}
+
+	// Buoyancy and drag of the fluids on the free bodies that ask for them.
+	void applyFluids(const scene::Scene& iScene, const double iStepSeconds) {
+		gatherFluids(iScene, fluidSources);
+		if (fluidSources.empty())
+			return;
+		for (const auto& tracked: synced) {
+			const auto* sbody = isFree(iScene, tracked);
+			if (sbody == nullptr || (sbody->buoyancy <= 0.f && sbody->dragArea <= 0.f))
+				continue;
+			const math::vec3f position = jolt->getSpacePose(tracked.body).position;
+			const auto found = fluidAt(fluidSources, iScene, toWorldPoint(iScene, position));
+			if (!found)
+				continue;
+			const auto& [index, depth, surface] = *found;
+			const double density = static_cast<double>(fluidSources[index].fluid.density);
+			const double mass = static_cast<double>(jolt->getMass(tracked.body));
+			if (sbody->buoyancy > 0.f && sbody->density > 0.f && density > 0.0) {
+				const math::vec3f gravity = gravityAt(iScene, position, sbody->gravityFields) * sbody->gravityScale;
+				const double pull = static_cast<double>(gravity.norm());
+				const double reach =
+						0.5 * static_cast<double>(std::max(
+									  {sbody->colliderSize.x(), sbody->colliderSize.y(), sbody->colliderSize.z()}));
+				if (pull > 1e-9 && reach > 0.0) {
+					const double submerged = std::clamp(0.5 + depth / (2.0 * reach), 0.0, 1.0);
+					const double volume = mass / static_cast<double>(sbody->density);
+					const double push = density * pull * volume * submerged * static_cast<double>(sbody->buoyancy);
+					jolt->addForce(tracked.body, gravity * static_cast<float>(-push / pull), std::nullopt);
+				}
+			}
+			if (sbody->dragArea > 0.f) {
+				const math::vec3d velocity = toDouble(jolt->getSpaceVelocity(tracked.body));
+				const double speed = velocity.norm();
+				if (speed > 0.0 && density > 0.0) {
+					const double drag = std::min(0.5 * density * speed * speed * static_cast<double>(sbody->dragArea),
+												 mass * speed / iStepSeconds);
+					jolt->addForce(tracked.body, toFloat(velocity * (-drag / speed)), std::nullopt);
+				}
+			}
+			std::ignore = surface;
+		}
+	}
+
 	// The air slows the bodies with a drag area: a force over the next step, never more than stops them in it.
 	void applyDrag(const scene::Scene& iScene, const double iStepSeconds) {
 		gatherAirSources(iScene, airSources);
@@ -1726,6 +1830,8 @@ public:
 	std::vector<entt::entity> pendingJoints;
 	// Vehicles waiting for their body.
 	std::vector<entt::entity> pendingVehicles;
+	// Fluids of the step, reused from step to step.
+	std::vector<FluidSource> fluidSources;
 	// Built vehicles by id (driven in id order, deterministic).
 	std::map<uint32_t, entt::entity> vehicles;
 	// Characters waiting to be built.
@@ -1933,6 +2039,7 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 		impl.railsTracks.clear();
 		impl.applyGravityFields(ioScene);
 		impl.applyDrag(ioScene, stepSeconds);
+		impl.applyFluids(ioScene, stepSeconds);
 		impl.driveVehicles(ioScene);
 		impl.jolt->step(static_cast<float>(stepSeconds), impl.settings.solverSubSteps);
 		impl.stepCharacters(ioScene, static_cast<float>(stepSeconds));
@@ -2461,6 +2568,19 @@ auto PhysicCommand::spawnFromRails(const scene::Entity& iEntity, const uint64_t 
 	}
 	scene.getRailsOrbits().erase(iId);
 	return true;
+}
+
+auto PhysicCommand::getFluidAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> std::optional<FluidSample> {
+	std::vector<PhysicsWorld::FluidSource> fluids;
+	PhysicsWorld::gatherFluids(iScene, fluids);
+	const auto found = PhysicsWorld::fluidAt(fluids, iScene, iPoint);
+	if (!found)
+		return std::nullopt;
+	const auto& [index, depth, surface] = *found;
+	return FluidSample{.source = fluids[index].owner,
+					   .density = static_cast<double>(fluids[index].fluid.density),
+					   .depth = depth,
+					   .surfaceHeight = surface};
 }
 
 auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)

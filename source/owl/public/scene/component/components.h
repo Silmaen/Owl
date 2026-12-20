@@ -24,6 +24,7 @@
 #include "EntityLink.h"
 #include "Environment.h"
 #include "FirstPersonController.h"
+#include "Fluid.h"
 #include "FlyCamera.h"
 #include "FollowTarget.h"
 #include "GravitySource.h"
@@ -119,7 +120,7 @@ using EngineComponents =
 				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
 				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,
-				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController>;
+				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid>;
 
 namespace detail {
 /**

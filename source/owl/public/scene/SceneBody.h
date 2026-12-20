@@ -109,6 +109,11 @@ public:
 	bool gravityFields = true;
 	/// Drag coefficient times the reference area, in square metres: how hard an `Atmosphere` slows the body; 0 none.
 	float dragArea{0.f};
+	/**
+	 * Share of the weight of the fluid it displaces that pushes the body up inside a `Fluid` (1: physical, 0: none);
+	 * the displaced volume is the one of the body, from its mass and density, scaled by how deep it sits.
+	 */
+	float buoyancy{0.f};
 };
 
 }// namespace owl::scene

@@ -885,6 +885,12 @@ Wheels and landing gear on the dynamic 3D body of the entity: a list of wheels (
 suspension, `steerable`, `driven`, `braked`), `up`, `forward`, `engineTorque`, `brakeTorque` and `maxSteerAngle`.
 YAML key: `WheeledVehicle`; see [Physics](physics.md#vehicles).
 
+#### Fluid
+
+A volume of liquid: `shape` (`Box` of `size`, or `Sphere` of `radius`, 0 for the radius of the `GravitySource` of the
+entity: the ocean of a planet), `density` and `enabled`. A `PhysicBody` with a `buoyancy` floats in it. YAML key:
+`Fluid`; see [Physics](physics.md#fluids).
+
 #### CharacterController
 
 A character on the colliders of the world (Jolt `CharacterVirtual`): `radius`, `height`, `maxSlope` (degrees),

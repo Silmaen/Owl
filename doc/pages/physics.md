@@ -649,6 +649,27 @@ the position and velocity, and the record is forgotten. These calls are experime
 `Patched` the source whose sphere of influence holds the body changes along the path, so a prediction leaving the
 sphere of influence of a moon goes on around its planet.
 
+## Fluids and buoyancy {#fluids}
+
+The `Fluid` component (YAML key `Fluid`, inspector *Fluid*, Physics category of the Add Component menu) is a volume of
+liquid: a `Box` of `size` along the axes of its entity (its scale and rotation apply, its surface is the top face), or
+a `Sphere` of `radius` around it, the ocean of a planet (a radius of 0 takes the `radius` of the `GravitySource` of the
+entity, the sea level of the planet), with a `density` in kilograms per cubic metre (1000 for fresh water).
+
+`PhysicCommand::getFluidAt(scene, point)` (Lua `physics.get_fluid(x, y, z)`) returns the first fluid, in UUID order,
+that holds a world point: its `density`, the `depth` of the point under the surface and the `surfaceHeight` (the world
+Y of the top face of a box, the radius of the sea of a sphere); none outside every fluid. It reads the components, with
+or without a running world.
+
+A body takes part when its `buoyancy` (inspector *Buoyancy*, Lua `physics.set_buoyancy(id, scale)`) is above 0. In a
+fluid it is pushed up, against the gravity at its position (the world one plus the fields, so up is radial on a
+planet), by the weight of the fluid it displaces times its buoyancy: `density x g x V x submerged`, with `V` the volume
+of the body (its mass over its density) and `submerged` the share under the surface, from 0 to 1, estimated from the
+depth of its centre and its size (half under when the centre is at the surface). Its drag area also slows it with the
+density of the fluid, as in the air. A body lighter than the fluid floats with its centre at the surface when the
+buoyancy is 1; a body without a buoyancy is not pushed. The fluids are experimental, in the *Celestial bodies* set of
+[API stability](api_stability.md); they are not applied during a time warp on rails.
+
 ## Atmosphere and drag {#atmosphere-drag}
 
 A dynamic body with a **drag area** (`PhysicBody` `dragArea`, *Drag Area* in the inspector: the drag coefficient times

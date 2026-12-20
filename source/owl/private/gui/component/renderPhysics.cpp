@@ -168,6 +168,9 @@ void renderProps(PhysicBody& ioComponent) {
 	prop::Checkbox("Gravity Fields", &ioComponent.body.gravityFields);
 	fieldTooltip("Feel the fields of the Gravity Source components; off leaves the body to the world gravity of the "
 				 "scene (Scene Settings, Physics).");
+	prop::DragFloat("Buoyancy", &ioComponent.body.buoyancy, 0.01f, 0.f, 100.f, "%.2f");
+	fieldTooltip("Share of the weight of the fluid it displaces that pushes the body up inside a Fluid: 1 is "
+				 "physical, 0 sinks it as before. The drag area also slows it in a fluid.");
 	if (prop::DragFloat("Drag Area", &ioComponent.body.dragArea, 0.01f, 0.f, 1.e6f, "%.2f m2"))
 		ioComponent.body.dragArea = std::max(ioComponent.body.dragArea, 0.f);
 	fieldTooltip(
@@ -237,6 +240,29 @@ void renderWheel(WheeledVehicle::Wheel& ioWheel) {
 }
 
 }// namespace
+
+void renderProps(Fluid& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Whether the fluid is there.");
+	const std::string shapeName{magic_enum::enum_name(ioComponent.shape)};
+	if (prop::BeginCombo("Shape", shapeName.c_str())) {
+		for (const auto shape: magic_enum::enum_values<Fluid::Shape>())
+			if (ImGui::Selectable(std::string(magic_enum::enum_name(shape)).c_str(), shape == ioComponent.shape))
+				ioComponent.shape = shape;
+		ImGui::EndCombo();
+	}
+	fieldTooltip("Box: a pond or a pool, its surface the top face. Sphere: the ocean of a planet, its surface the "
+				 "sphere.");
+	prop::DragFloat("Density", &ioComponent.density, 1.f, 0.f, 1.e6f, "%.0f kg/m3");
+	fieldTooltip("Density of the liquid: 1000 for fresh water. It sets the push on a body with a buoyancy.");
+	if (ioComponent.shape == Fluid::Shape::Box) {
+		drawVec3Control("Size", ioComponent.size, 0.f);
+		fieldTooltip("Size of the box along X, Y and Z of the entity, before its scale.");
+	} else {
+		prop::DragFloat("Radius", &ioComponent.radius, 1.f, 0.f, 1.e9f, ioComponent.radius > 0.f ? "%.1f m" : "planet");
+		fieldTooltip("Radius of the sea; 0 takes the radius of the Gravity Source of the entity.");
+	}
+}
 
 void renderProps(CharacterController& ioComponent) {
 	prop::Checkbox("Enabled", &ioComponent.enabled);

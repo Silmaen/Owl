@@ -46,6 +46,8 @@ void PhysicBody::serialize(const core::Serializer& iOut) const {
 		iOut.getImpl()->emitter << core::yaml::Key << "gravityFields" << core::yaml::Value << body.gravityFields;
 	if (body.part)
 		iOut.getImpl()->emitter << core::yaml::Key << "part" << core::yaml::Value << body.part;
+	if (body.buoyancy > 0.f)
+		iOut.getImpl()->emitter << core::yaml::Key << "buoyancy" << core::yaml::Value << body.buoyancy;
 	if (body.dragArea > 0.f)
 		iOut.getImpl()->emitter << core::yaml::Key << "dragArea" << core::yaml::Value << body.dragArea;
 	iOut.getImpl()->emitter << core::yaml::EndMap;
@@ -76,6 +78,7 @@ void PhysicBody::deserialize(const core::Serializer& iNode) {
 	body.gravityScale = node["gravityScale"] ? node["gravityScale"].as<float>() : 1.f;
 	body.gravityFields = node["gravityFields"] ? node["gravityFields"].as<bool>() : true;
 	body.part = node["part"] ? node["part"].as<bool>() : false;
+	body.buoyancy = node["buoyancy"] ? std::max(node["buoyancy"].as<float>(), 0.f) : 0.f;
 	body.dragArea = node["dragArea"] ? std::max(node["dragArea"].as<float>(), 0.f) : 0.f;
 }
 

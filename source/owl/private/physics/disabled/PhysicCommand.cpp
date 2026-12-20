@@ -247,6 +247,11 @@ auto PhysicCommand::getOrbitPath(const scene::Entity& iEntity, const uint32_t iP
 	return sampleOrbit(*orbit, scene.getEntityWorldPosition(source), std::min(iPoints, maxOrbitPathPoints));
 }
 
+auto PhysicCommand::getFluidAt([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const math::vec3d& iPoint)
+		-> std::optional<FluidSample> {
+	return std::nullopt;
+}
+
 auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)
 		-> std::optional<AtmosphereSample> {
 	std::vector<AirSource> air;

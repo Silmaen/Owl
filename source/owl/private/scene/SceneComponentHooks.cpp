@@ -248,6 +248,10 @@ Scene::onComponentAdded<component::WheeledVehicle>([[maybe_unused]] const Entity
 												   [[maybe_unused]] component::WheeledVehicle& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::Fluid>([[maybe_unused]] const Entity& iEntity,
+													   [[maybe_unused]] component::Fluid& ioComponent) {}
+
+template<>
 OWL_API void
 Scene::onComponentAdded<component::CharacterController>([[maybe_unused]] const Entity& iEntity,
 														[[maybe_unused]] component::CharacterController& ioComponent) {}

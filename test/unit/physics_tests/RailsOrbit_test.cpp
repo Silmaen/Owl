@@ -22,9 +22,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <system_error>
 #include <variant>
-#include <numbers>
 #include <vector>
 
 using namespace owl;

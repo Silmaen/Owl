@@ -387,8 +387,9 @@ auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
 
 auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
 	const auto* const boundScene = getBoundScene(iState);
-	const auto state = boundScene != nullptr ? physics::PhysicCommand::getRailsOrbit(*boundScene, checkInteger(iState, 1))
-											 : std::nullopt;
+	const auto state = boundScene != nullptr
+							   ? physics::PhysicCommand::getRailsOrbit(*boundScene, checkInteger(iState, 1))
+							   : std::nullopt;
 	if (!state) {
 		lua_pushnil(iState);
 		return 1;
@@ -413,10 +414,10 @@ auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
 
 auto luaPhysicsRemoveRailsOrbit(lua_State* iState) -> int {
 	auto* const boundScene = getBoundScene(iState);
-	lua_pushboolean(iState,
-					boundScene != nullptr && physics::PhysicCommand::removeRailsOrbit(*boundScene, checkInteger(iState, 1))
-							? 1
-							: 0);
+	lua_pushboolean(iState, boundScene != nullptr && physics::PhysicCommand::removeRailsOrbit(*boundScene,
+																							  checkInteger(iState, 1))
+									? 1
+									: 0);
 	return 1;
 }
 
@@ -444,6 +445,27 @@ auto luaPhysicsGetAtmosphere(lua_State* iState) -> int {
 	lua_pushnumber(iState, static_cast<lua_Number>(air->pressure));
 	lua_pushnumber(iState, static_cast<lua_Number>(air->altitude));
 	return 3;
+}
+
+auto luaPhysicsGetFluid(lua_State* iState) -> int {
+	const math::vec3d point{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
+	const auto* boundScene = getBoundScene(iState);
+	const auto fluid = boundScene != nullptr ? physics::PhysicCommand::getFluidAt(*boundScene, point) : std::nullopt;
+	if (!fluid) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_pushnumber(iState, static_cast<lua_Number>(fluid->density));
+	lua_pushnumber(iState, static_cast<lua_Number>(fluid->depth));
+	lua_pushnumber(iState, static_cast<lua_Number>(fluid->surfaceHeight));
+	return 3;
+}
+
+auto luaPhysicsSetBuoyancy(lua_State* iState) -> int {
+	const auto scale = static_cast<float>(std::max(luaL_checknumber(iState, 2), 0.0));
+	if (auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::PhysicBody>())
+		entity->getComponent<scene::component::PhysicBody>().body.buoyancy = scale;
+	return 0;
 }
 
 auto luaPhysicsSetDragArea(lua_State* iState) -> int {
@@ -1032,6 +1054,17 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}, .experimental = true},
+		{.table = "physics", .name = "get_fluid", .function = guarded<luaPhysicsGetFluid>,
+		 .description = "Liquid at a world point, of the first `Fluid` holding it: density in kg/m3, depth under its "
+						"surface in m, height of the surface (the world Y of a box's top face, the radius of a "
+						"sphere's sea); nil outside every fluid.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
+		 .returns = {{"density", Number, true}, {"depth", Number, true}, {"surface_height", Number, true}},
+		 .experimental = true},
+		{.table = "physics", .name = "set_buoyancy", .function = guarded<luaPhysicsSetBuoyancy>,
+		 .description = "Share of the weight of the displaced fluid that pushes the body up inside a `Fluid`: 1 is "
+						"physical, 0 none.",
+		 .params = {entityId, {"scale", Number}}, .experimental = true},
 		{.table = "physics", .name = "set_drag_area", .function = guarded<luaPhysicsSetDragArea>,
 		 .description = "Drag coefficient times the area facing the flow, in m2: how hard an `Atmosphere` slows the "
 						"body (an open parachute raises it); 0 for none.",

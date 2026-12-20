@@ -731,6 +731,33 @@ public:
 
 	/**
 	 * @brief
+	 *  The liquid at a point.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	struct FluidSample {
+		/// Entity of the `Fluid`.
+		core::UUID source;
+		/// Density, in kilograms per cubic metre.
+		double density = 0.0;
+		/// Depth of the point under the surface, in metres, 0 or more.
+		double depth = 0.0;
+		/// Height of the surface: the world Y of the top face of a box, the radius of the sea of a sphere.
+		double surfaceHeight = 0.0;
+	};
+
+	/**
+	 * @brief
+	 *  The liquid at a point: the first `Fluid` holding it, in UUID order (a box, or the ocean of a planet).
+	 * @param[in] iScene The scene.
+	 * @param[in] iPoint The point, in world coordinates.
+	 * @return The liquid; none outside every fluid.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] static auto getFluidAt(const scene::Scene& iScene, const math::vec3d& iPoint)
+			-> std::optional<FluidSample>;
+
+	/**
+	 * @brief
 	 *  The air at a point.
 	 */
 	struct AtmosphereSample {

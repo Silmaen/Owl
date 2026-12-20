@@ -168,6 +168,7 @@ struct PhysicBody;
 struct PhysicJoint;
 struct WheeledVehicle;
 struct CharacterController;
+struct Fluid;
 struct Player;
 struct PrefabLink;
 struct RaycastDoor;
@@ -2890,6 +2891,9 @@ OWL_API void Scene::onComponentAdded<component::WheeledVehicle>(const Entity& iE
 template<>
 OWL_API void Scene::onComponentAdded<component::CharacterController>(const Entity& iEntity,
 																	 component::CharacterController& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Fluid>(const Entity& iEntity, component::Fluid& ioComponent);
 /// @endcond
 
 }// namespace owl::scene
