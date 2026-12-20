@@ -36,6 +36,11 @@ struct OWL_API SceneJoint {
 		Limited,///< The axis moves between its lower and upper limit, sprung back to rest by the spring.
 		Locked///< The axis does not move.
 	};
+	/// What the motor of a hinge or a slider drives.
+	enum struct MotorMode : uint8_t {
+		Velocity,///< The joint turns or slides at `motorSpeed`.
+		Position///< The joint is held at `motorTarget` by a spring of `motorGain` Hz, within `motorForce`.
+	};
 	/// What the joint lets the two bodies do.
 	Type type = Type::Hinge;
 	/// Entity whose body is joined (0: the world).
@@ -78,6 +83,12 @@ struct OWL_API SceneJoint {
 	float breakForce = 0.f;
 	/// Torque beyond which the joint breaks, in newton metres; 0 for an unbreakable joint.
 	float breakTorque = 0.f;
+	/// What the motor drives: a speed or a position (a servo).
+	MotorMode motorMode = MotorMode::Velocity;
+	/// Position motor: the angle (radians) or position the joint is held at.
+	float motorTarget = 0.f;
+	/// Position motor: stiffness of the servo, the frequency in Hz of the spring that pulls the joint to the target.
+	float motorGain = 2.f;
 	/// Runtime: the joint in the physics world, 0 when not built.
 	uint64_t jointId = 0;
 };

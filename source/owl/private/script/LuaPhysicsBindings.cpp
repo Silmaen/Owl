@@ -611,6 +611,15 @@ auto luaPhysicsSetJointMotor(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaPhysicsSetJointTarget(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState)) {
+		const float target = luaArg(iState, 2);
+		const float gain = lua_isnoneornil(iState, 3) ? 2.f : luaArg(iState, 3);
+		physics::PhysicCommand::setJointTarget(*entity, target, gain);
+	}
+	return 0;
+}
+
 auto luaPhysicsGetJointPosition(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	lua_pushnumber(iState, entity ? static_cast<lua_Number>(physics::PhysicCommand::getJointPosition(*entity)) : 0.);
@@ -1073,6 +1082,10 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Drive the hinge or slider joint of the entity at a speed (radians or units per second); "
 						"enabled false stops the motor.",
 		 .params = {entityId, {"speed", Number}, {"enabled", Boolean, true}}},
+		{.table = "physics", .name = "set_joint_target", .function = guarded<luaPhysicsSetJointTarget>,
+		 .description = "Hold the hinge or slider joint of the entity at a position, as a servo: a spring of `gain` Hz "
+						"(2 by default) pulls it to the target angle (radians) or position, within the motor force.",
+		 .params = {entityId, {"target", Number}, {"gain", Number, true}}},
 		{.table = "physics", .name = "get_joint_position", .function = guarded<luaPhysicsGetJointPosition>,
 		 .description = "Angle of the entity's hinge joint (radians) or position of its slider; 0 otherwise.",
 		 .params = {entityId}, .returns = {{"position", Number}}},

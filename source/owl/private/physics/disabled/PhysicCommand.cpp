@@ -138,6 +138,9 @@ auto PhysicCommand::overlap([[maybe_unused]] const scene::Scene& iScene, [[maybe
 void PhysicCommand::setJointMotor([[maybe_unused]] const scene::Entity& iEntity, [[maybe_unused]] const bool iEnabled,
 								  [[maybe_unused]] const float iSpeed) {}
 
+void PhysicCommand::setJointTarget([[maybe_unused]] const scene::Entity& iEntity, [[maybe_unused]] const float iTarget,
+								   [[maybe_unused]] const float iGain) {}
+
 auto PhysicCommand::getJointPosition([[maybe_unused]] const scene::Entity& iEntity) -> float { return 0.f; }
 
 auto PhysicCommand::getJointPose([[maybe_unused]] const scene::Entity& iEntity) -> std::array<float, 6> { return {}; }

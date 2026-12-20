@@ -842,6 +842,9 @@ public:
 									 .motor = sjoint.motor,
 									 .motorSpeed = sjoint.motorSpeed,
 									 .motorForce = sjoint.motorForce,
+									 .motorPosition = sjoint.motorMode == scene::SceneJoint::MotorMode::Position,
+									 .motorTarget = sjoint.motorTarget,
+									 .motorGain = sjoint.motorGain,
 									 .springFrequency = sjoint.springFrequency,
 									 .springDamping = sjoint.springDamping,
 									 .frameX = worldAxis(selfWorld, {1.f, 0.f, 0.f}, false, sjoint.type),
@@ -2630,6 +2633,11 @@ auto PhysicCommand::overlap(const scene::Scene& iScene, const QueryShape& iShape
 		if (const auto owner = world->ownerOf(body); owner && !std::ranges::contains(entities, *owner))
 			entities.push_back(*owner);
 	return entities;
+}
+
+void PhysicCommand::setJointTarget(const scene::Entity& iEntity, const float iTarget, const float iGain) {
+	if (const auto joint = jointOf(iEntity, "setJointTarget"); joint)
+		joint->first->jolt->setJointTarget(joint->second, iTarget, iGain);
 }
 
 void PhysicCommand::setJointMotor(const scene::Entity& iEntity, const bool iEnabled, const float iSpeed) {

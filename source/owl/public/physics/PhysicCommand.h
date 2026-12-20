@@ -313,6 +313,16 @@ public:
 
 	/**
 	 * @brief
+	 *  Hold the hinge or slider joint of an entity at a position, as a servo: a spring of the given frequency pulls
+	 *  it to the target, within the `motorForce` of the joint.
+	 * @param[in] iEntity The entity with the joint.
+	 * @param[in] iTarget Target angle (radians) or position.
+	 * @param[in] iGain Stiffness: the frequency of the spring, in Hz.
+	 */
+	static void setJointTarget(const scene::Entity& iEntity, float iTarget, float iGain = 2.f);
+
+	/**
+	 * @brief
 	 *  Angle of the hinge joint of an entity from its rest pose, or position of its slider.
 	 * @param[in] iEntity The entity with the joint.
 	 * @return The angle in radians or the position; 0 for another joint or without one.

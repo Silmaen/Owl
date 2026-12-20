@@ -410,18 +410,24 @@ built in the order of the planet UUIDs and of the patch keys, so every run gets 
 The `PhysicJoint` component (YAML key `PhysicJoint`, inspector *Physics Joint*) links its entity to another body or to
 the world:
 
-| Field                        | Used by         | Description                                                   |
-|------------------------------|-----------------|---------------------------------------------------------------|
-| Type                         | All             | `Fixed`, `Distance`, `Hinge`, `Slider` or `SixDof`            |
-| Connected entity             | All             | The other body; none = the world                              |
-| Anchor                       | All             | Joint point, in the frame of the entity                       |
-| Connected Anchor             | `Distance`      | Joint point on the connected body                             |
-| Spring frequency, damping    | Distance, SixDof | A spring instead of a rod; the rest-pose spring of a SixDof  |
-| Move X/Y/Z, Turn X/Y/Z       | `SixDof`        | `Free`, `Limited` (lower, upper) or `Locked`, per axis        |
-| Axis                         | Hinge, Slider   | A 2D hinge turns around Z, a 2D slider stays in the plane     |
-| Limited, lower, upper        | Hinge, Slider   | Angle or position limits                                      |
-| Motor, speed, force          | Hinge, Slider   | Drives the joint to the speed, up to the force                |
-| Break force, break torque    | All             | Load beyond which the joint breaks; 0 never breaks            |
+| Field                     | Used by          | Description                                                                              |
+|---------------------------|------------------|------------------------------------------------------------------------------------------|
+| Type                      | All              | `Fixed`, `Distance`, `Hinge`, `Slider` or `SixDof`                                       |
+| Connected entity          | All              | The other body; none = the world                                                         |
+| Anchor                    | All              | Joint point, in the frame of the entity                                                  |
+| Connected Anchor          | `Distance`       | Joint point on the connected body                                                        |
+| Spring frequency, damping | Distance, SixDof | A spring instead of a rod; the rest-pose spring of a SixDof                              |
+| Move X/Y/Z, Turn X/Y/Z    | `SixDof`         | `Free`, `Limited` (lower, upper) or `Locked`, per axis                                   |
+| Axis                      | Hinge, Slider    | A 2D hinge turns around Z, a 2D slider stays in the plane                                |
+| Limited, lower, upper     | Hinge, Slider    | Angle or position limits                                                                 |
+| Motor, speed, force       | Hinge, Slider    | Drives the joint to the speed, up to the force                                           |
+| Motor mode, target, gain  | Hinge, Slider    | `Position`: a servo holds the joint at the target (a spring of gain Hz), up to the force |
+| Break force, break torque | All              | Load beyond which the joint breaks; 0 never breaks                                       |
+
+The motor has two modes: `Velocity` (the default) runs the joint at the motor speed, `Position` holds it at
+`motorTarget`, an angle in radians or a position, with a spring of `motorGain` Hz (critically damped) limited by the
+motor force: a servo for a landing leg, a gimbal or a robot arm. Lua `physics.set_joint_target(id, target, [gain])` and
+`PhysicCommand::setJointTarget` switch the motor to the position mode and move the target.
 
 A joint is built once both bodies exist; one whose connected entity has no body is not built and a warning is logged.
 Lua `physics.set_joint_motor(id, speed, [enabled])` drives the motor and `physics.get_joint_position(id)` reads the
@@ -619,6 +625,11 @@ planet. A body orbiting it, in the solver or on rails, follows the moving source
 where the source stood at the start of the tick.
 
 ### Orbits on rails without a body {#rails-orbits}
+
+Lua: `physics.set_rails_orbit(id, reference_id, semi_major_axis, eccentricity, [inclination, ascending_node,
+periapsis_argument, mean_anomaly (degrees)], [epoch])`, `physics.get_rails_orbit(id)` (a table with the elements at
+the present time and the world `position` and `velocity`), `physics.remove_rails_orbit(id)`,
+`physics.save_to_rails(entity_id, id)` and `physics.spawn_from_rails(entity_id, id)`.
 
 A craft far from the player does not need a body: `PhysicCommand::setRailsOrbit(scene, id, record)` keeps a
 `scene::RailsOrbit` (reference entity with a central `GravitySource`, the `math::OrbitElements` at an `epoch`) under an

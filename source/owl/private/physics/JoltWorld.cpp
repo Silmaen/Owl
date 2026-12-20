@@ -1204,7 +1204,10 @@ auto JoltWorld::createJoint(const JointDescription& iDescription) -> std::option
 	mp_impl->system->AddConstraint(joint);
 	const uint32_t id = mp_impl->nextJoint++;
 	mp_impl->joints[id] = joint;
-	setJointMotor(id, iDescription.motor, iDescription.motorSpeed);
+	if (iDescription.motor && iDescription.motorPosition)
+		setJointTarget(id, iDescription.motorTarget, iDescription.motorGain);
+	else
+		setJointMotor(id, iDescription.motor, iDescription.motorSpeed);
 	if (iDescription.type == scene::SceneJoint::Type::SixDof && iDescription.springFrequency > 0.f)
 		springSixDof(static_cast<JPH::SixDOFConstraint&>(*joint), iDescription);
 	bodies.ActivateConstraint(joint);
@@ -1234,6 +1237,28 @@ void JoltWorld::setJointMotor(const uint32_t iJoint, const bool iEnabled, const 
 		auto* slider = static_cast<JPH::SliderConstraint*>(joint);
 		slider->SetMotorState(state);
 		slider->SetTargetVelocity(iSpeed);
+	} else {
+		return;
+	}
+	mp_impl->bodies().ActivateConstraint(it->second);
+}
+
+void JoltWorld::setJointTarget(const uint32_t iJoint, const float iTarget, const float iGain) {
+	const auto it = mp_impl->joints.find(iJoint);
+	if (it == mp_impl->joints.end())
+		return;
+	const JPH::SpringSettings spring(JPH::ESpringMode::FrequencyAndDamping, std::max(iGain, 0.01f), 1.f);
+	auto* joint = it->second.GetPtr();
+	if (joint->GetSubType() == JPH::EConstraintSubType::Hinge) {
+		auto* hinge = static_cast<JPH::HingeConstraint*>(joint);
+		hinge->GetMotorSettings().mSpringSettings = spring;
+		hinge->SetTargetAngle(iTarget);
+		hinge->SetMotorState(JPH::EMotorState::Position);
+	} else if (joint->GetSubType() == JPH::EConstraintSubType::Slider) {
+		auto* slider = static_cast<JPH::SliderConstraint*>(joint);
+		slider->GetMotorSettings().mSpringSettings = spring;
+		slider->SetTargetPosition(iTarget);
+		slider->SetMotorState(JPH::EMotorState::Position);
 	} else {
 		return;
 	}

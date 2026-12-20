@@ -57,6 +57,11 @@ void PhysicJoint::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "motor" << core::yaml::Value << joint.motor;
 	out << core::yaml::Key << "motorSpeed" << core::yaml::Value << joint.motorSpeed;
 	out << core::yaml::Key << "motorForce" << core::yaml::Value << joint.motorForce;
+	if (joint.motorMode != SceneJoint::MotorMode::Velocity) {
+		out << core::yaml::Key << "motorMode" << core::yaml::Value << std::string(magic_enum::enum_name(joint.motorMode));
+		out << core::yaml::Key << "motorTarget" << core::yaml::Value << joint.motorTarget;
+		out << core::yaml::Key << "motorGain" << core::yaml::Value << joint.motorGain;
+	}
 	out << core::yaml::Key << "springFrequency" << core::yaml::Value << joint.springFrequency;
 	out << core::yaml::Key << "springDamping" << core::yaml::Value << joint.springDamping;
 	if (joint.type == SceneJoint::Type::SixDof) {
@@ -99,6 +104,13 @@ void PhysicJoint::deserialize(const core::Serializer& iNode) {
 		joint.motorSpeed = node["motorSpeed"].as<float>();
 	if (node["motorForce"])
 		joint.motorForce = node["motorForce"].as<float>();
+	if (node["motorMode"])
+		joint.motorMode =
+				magic_enum::enum_cast<SceneJoint::MotorMode>(node["motorMode"].as<std::string>()).value_or(joint.motorMode);
+	if (node["motorTarget"])
+		joint.motorTarget = node["motorTarget"].as<float>();
+	if (node["motorGain"])
+		joint.motorGain = std::clamp(node["motorGain"].as<float>(), 0.01f, 100.f);
 	if (node["springFrequency"])
 		joint.springFrequency = node["springFrequency"].as<float>();
 	if (node["springDamping"])

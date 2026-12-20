@@ -361,8 +361,24 @@ void renderProps(PhysicJoint& ioComponent) {
 	prop::Checkbox("Motor", &joint.motor);
 	fieldTooltip("Drive the hinge or the slider at Motor Speed; Lua changes it with physics.set_joint_motor.");
 	if (joint.motor) {
-		prop::DragFloat("Motor Speed", &joint.motorSpeed, 0.01f, -1000.f, 1000.f);
-		fieldTooltip("Target speed, radians per second for a hinge, units per second for a slider.");
+		const std::string modeName{magic_enum::enum_name(joint.motorMode)};
+		if (prop::BeginCombo("Motor Mode", modeName.c_str())) {
+			for (const auto mode: magic_enum::enum_values<SceneJoint::MotorMode>())
+				if (ImGui::Selectable(std::string(magic_enum::enum_name(mode)).c_str(), mode == joint.motorMode))
+					joint.motorMode = mode;
+			ImGui::EndCombo();
+		}
+		fieldTooltip("Velocity: the joint runs at the motor speed. Position: a servo holds it at the target.");
+		if (joint.motorMode == SceneJoint::MotorMode::Position) {
+			prop::DragFloat("Motor Target", &joint.motorTarget, 0.01f, -1000.f, 1000.f);
+			fieldTooltip("Angle (radians) or position the servo holds the joint at; Lua physics.set_joint_target "
+						 "moves it.");
+			prop::DragFloat("Motor Gain", &joint.motorGain, 0.05f, 0.01f, 100.f, "%.2f Hz");
+			fieldTooltip("Stiffness of the servo: the frequency of the spring that pulls the joint to the target.");
+		} else {
+			prop::DragFloat("Motor Speed", &joint.motorSpeed, 0.01f, -1000.f, 1000.f);
+			fieldTooltip("Target speed, radians per second for a hinge, units per second for a slider.");
+		}
 		prop::DragFloat("Motor Force", &joint.motorForce, 0.1f, 0.f, 1.e6f);
 		fieldTooltip("Largest torque or force the motor applies.");
 	}

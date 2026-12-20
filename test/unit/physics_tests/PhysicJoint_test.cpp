@@ -125,6 +125,54 @@ TEST_F(PhysicJointTest, ASliderMotorDrivesTheBodyAlongItsAxis) {
 	EXPECT_NEAR(placeOf(cart).x(), 0.f, 0.1f);
 }
 
+TEST_F(PhysicJointTest, APositionMotorHoldsTheJointAtItsTarget) {
+	auto cart = addBox("cart", {0.f, 5.f, 0.f}, SceneBody::Dimension::Plane);
+	auto& joint = addJoint(cart, SceneJoint::Type::Slider);
+	joint.axis = {1.f, 0.f, 0.f};
+	joint.motor = true;
+	joint.motorMode = SceneJoint::MotorMode::Position;
+	joint.motorTarget = 1.5f;
+	joint.motorGain = 4.f;
+	joint.motorForce = 1000.f;
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 180);
+	PhysicCommand::syncSimulatedTransforms(m_scene);
+	EXPECT_NEAR(placeOf(cart).x(), 1.5f, 0.05f);
+	EXPECT_NEAR(PhysicCommand::getJointPosition(cart), 1.5f, 0.05f);
+	PhysicCommand::setJointTarget(cart, -1.f, 4.f);
+	runFrames(m_scene, 180);
+	EXPECT_NEAR(placeOf(cart).x(), -1.f, 0.05f);
+}
+
+TEST_F(PhysicJointTest, APositionMotorOfAHingeAndItsYamlRoundTrip) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	auto arm = addBox("arm", {2.f, 5.f, 0.f}, SceneBody::Dimension::Plane);
+	auto& joint = addJoint(arm, SceneJoint::Type::Hinge);
+	joint.anchor = {-2.f, 0.f, 0.f};
+	joint.motor = true;
+	joint.motorMode = SceneJoint::MotorMode::Position;
+	joint.motorTarget = 0.6f;
+	joint.motorGain = 6.f;
+	joint.motorForce = 1.e5f;
+	const auto scene = mkShared<Scene>();
+	auto copy = scene->createEntity("copy");
+	copy.addComponent<component::PhysicJoint>().joint = joint;
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(
+			SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>(text.begin(), text.end())).has_value());
+	const auto joints = loaded->view<component::PhysicJoint>();
+	ASSERT_EQ(joints.size(), 1u);
+	const auto& read = joints.get<component::PhysicJoint>(joints.front()).joint;
+	EXPECT_EQ(read.motorMode, SceneJoint::MotorMode::Position);
+	EXPECT_EQ(read.motorTarget, 0.6f);
+	EXPECT_EQ(read.motorGain, 6.f);
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 240);
+	PhysicCommand::syncSimulatedTransforms(m_scene);
+	EXPECT_NEAR(PhysicCommand::getJointPosition(arm), 0.6f, 0.05f);
+}
+
 TEST_F(PhysicJointTest, AJointWithoutTheConnectedBodyIsNotBuilt) {
 	auto box = addBox("box", {0.f, 5.f, 0.f}, SceneBody::Dimension::Plane);
 	addJoint(box, SceneJoint::Type::Hinge).connected = core::UUID{1234};

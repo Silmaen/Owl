@@ -196,6 +196,12 @@ struct JointDescription {
 	float motorSpeed = 0.f;
 	/// Largest motor torque or force.
 	float motorForce = 100.f;
+	/// Whether the motor holds a position instead of a speed.
+	bool motorPosition = false;
+	/// Position motor target angle or position.
+	float motorTarget = 0.f;
+	/// Position motor stiffness, the spring frequency in Hz.
+	float motorGain = 2.f;
 	/// Spring frequency of a distance joint, 0 for rigid.
 	float springFrequency = 0.f;
 	/// Spring damping ratio of a distance joint.
@@ -745,6 +751,15 @@ public:
 	 * @param[in] iSpeed Target speed, radians or units per second.
 	 */
 	void setJointMotor(uint32_t iJoint, bool iEnabled, float iSpeed);
+
+	/**
+	 * @brief
+	 *  Hold a hinge or a slider at a position with a spring (a servo), waking its bodies.
+	 * @param[in] iJoint The joint id.
+	 * @param[in] iTarget Target angle (radians) or position.
+	 * @param[in] iGain Stiffness: the frequency of the spring, in Hz.
+	 */
+	void setJointTarget(uint32_t iJoint, float iTarget, float iGain);
 
 	/**
 	 * @brief
