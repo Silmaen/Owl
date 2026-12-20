@@ -1,0 +1,134 @@
+Scene: Planet Walk
+FormatVersion: 7
+EnabledRenderers:
+  - Name: world
+    Enabled: false
+  - Name: mesh_world
+    Enabled: true
+  - Name: ui
+    Enabled: false
+Physics:
+  solverSubSteps: 2
+  interpolate: false
+  workerCount: 0
+  gravity: [0, 0, 0]
+Entities:
+  - Entity: 4300000000000000001
+    Tag:
+      tag: WalkCamera
+    Transform:
+      translation: [0, 10, 70]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Perspective
+        perspectiveFOV: 0.8
+        perspectiveNear: 0.1
+        perspectiveFar: 1000
+        orthographicSize: 8
+        orthographicNear: -1
+        orthographicFar: 10
+        toneMapping: Aces
+        postProcess: {ev100: 7, exposure: 0, autoExposure: false, bloom: true, bloomThreshold: 1, bloomKnee: 0.5, bloomIntensity: 0.06, bloomScatter: 0.7, vignette: true, vignetteIntensity: 0.2, vignetteSmoothness: 0.5, vignetteColor: [0, 0, 0], chromaticAberration: false, chromaticAberrationIntensity: 0, filmGrain: false, filmGrainIntensity: 0, lensFlare: true, lensFlareIntensity: 0.35, lensFlareGhosts: 4, lensFlareSpacing: 0.45, lensFlareHalo: 0.15, lensFlareSize: 0.08}
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000002
+    Tag:
+      tag: WalkSun
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [-0.6, 0.4, 0]
+      scale: [1, 1, 1]
+    Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 4, castShadows: false}
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000003
+    Tag:
+      tag: SmallPlanet
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [40, 40, 40]
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.45, 0.6, 0.4, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Sphere
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.8
+    GravitySource: {type: Spherical, enabled: true, strength: 9.81, radius: 20, range: 60, direction: [0, -1, 0]}
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000004
+    Tag:
+      tag: Walker
+    Transform:
+      translation: [0, 21, 0]
+      rotation: [0, 0, 0]
+      scale: [0.8, 1.8, 0.8]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.95, 0.75, 0.3, 1]
+      transparent: false
+    CharacterController: {enabled: true, radius: 0.4, height: 1.8, maxSlope: 50, stepHeight: 0.4, walkSpeed: 4, jumpSpeed: 5, mass: 70, gravityScale: 1}
+    LuaScript:
+      scriptPath: gid:6c1d5e7a90b24f31:scripts/orbit/planet_walk.lua
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000005
+    Tag:
+      tag: FuelCraft
+    Transform:
+      translation: [100, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.75, 0.8, 0.9, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    LuaScript:
+      scriptPath: gid:3a8f0b92d7e64c15:scripts/orbit/fuel_burn.lua
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000006
+    Tag:
+      tag: FuelTank
+    Transform:
+      translation: [-2, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1.2, 1.2, 1.2]
+    Hierarchy: {parentId: 4300000000000000005}
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.9, 0.45, 0.25, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 20
+      restitution: 0
+      friction: 0.5
+      part: true
+    Visibility:
+      gameVisible: true
