@@ -37,6 +37,7 @@ namespace {
 using data::assets::pack::ExtensionDependency;
 using data::assets::pack::ExtensionKind;
 using data::assets::pack::ExtensionManifest;
+using data::assets::pack::ExtensionPatch;
 using data::assets::pack::ExtensionVersion;
 using data::assets::pack::g_extensionManifestEntry;
 
@@ -94,10 +95,17 @@ auto parseDependencies(const std::string_view iText) -> std::optional<std::vecto
 			const auto at = item.find('@');
 			dependency.id = std::string{trim(item.substr(0, at))};
 			if (at != std::string_view::npos) {
-				const auto version = ExtensionVersion::parse(trim(item.substr(at + 1)));
+				const auto range = item.substr(at + 1);
+				const auto dots = range.find("..");
+				const auto version = ExtensionVersion::parse(trim(range.substr(0, dots)));
 				if (!version)
 					return std::nullopt;
 				dependency.minVersion = *version;
+				if (dots != std::string_view::npos && !trim(range.substr(dots + 2)).empty()) {
+					dependency.maxVersion = ExtensionVersion::parse(trim(range.substr(dots + 2)));
+					if (!dependency.maxVersion)
+						return std::nullopt;
+				}
 			}
 			if (!data::assets::pack::isValidExtensionId(dependency.id))
 				return std::nullopt;
@@ -113,7 +121,63 @@ auto parseDependencies(const std::string_view iText) -> std::optional<std::vecto
 auto formatDependencies(const std::vector<ExtensionDependency>& iDependencies) -> std::string {
 	std::string text;
 	for (const auto& dependency: iDependencies)
-		text += std::format("{}{}@{}", text.empty() ? "" : ", ", dependency.id, dependency.minVersion.toString());
+		text += std::format("{}{}@{}{}", text.empty() ? "" : ", ", dependency.id, dependency.minVersion.toString(),
+							dependency.maxVersion ? ".." + dependency.maxVersion->toString() : std::string{});
+	return text;
+}
+
+// `resource|row|field|operation|value` per line into patches; nothing when a line is invalid.
+auto parsePatches(const std::string_view iText) -> std::optional<std::vector<ExtensionPatch>> {
+	std::vector<ExtensionPatch> patches;
+	size_t start = 0;
+	while (start <= iText.size()) {
+		const auto end = iText.find('\n', start);
+		const auto line =
+				trim(iText.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start));
+		if (!line.empty()) {
+			std::vector<std::string> parts;
+			for (size_t from = 0; from <= line.size();) {
+				const auto bar = line.find('|', from);
+				parts.emplace_back(trim(line.substr(from, bar == std::string_view::npos ? bar : bar - from)));
+				if (bar == std::string_view::npos)
+					break;
+				from = bar + 1;
+			}
+			if (parts.size() != 5)
+				return std::nullopt;
+			const auto operation = data::table::parsePatchOperation(parts[3]);
+			if (!operation || parts[0].empty() || parts[1].empty())
+				return std::nullopt;
+			ExtensionPatch patch{.resource = parts[0],
+								 .patch = {.row = parts[1], .field = parts[2], .operation = *operation, .value = {}}};
+			if (*operation != data::table::PatchOperation::Remove) {
+				if (parts[2].empty() || parts[4].empty())
+					return std::nullopt;
+				patch.patch.value = ExtensionPatch::parseValue(parts[4]);
+			}
+			patches.push_back(std::move(patch));
+		}
+		if (end == std::string_view::npos)
+			break;
+		start = end + 1;
+	}
+	return patches;
+}
+
+auto formatPatches(const std::vector<ExtensionPatch>& iPatches) -> std::string {
+	std::string text;
+	for (const auto& [resource, patch]: iPatches)
+		text += std::format("{}{}|{}|{}|{}|{}", text.empty() ? "" : "\n", resource, patch.row, patch.field,
+							data::table::getPatchOperationName(patch.operation),
+							patch.operation == data::table::PatchOperation::Remove
+									? std::string{}
+									: ExtensionPatch::formatValue(patch.value));
+	return text;
+}
+
+auto formatConflicts(const std::vector<std::string>& iConflicts) -> std::string {
+	std::string text;
+	for (const auto& id: iConflicts) text += std::format("{}{}", text.empty() ? "" : ", ", id);
 	return text;
 }
 
@@ -156,6 +220,30 @@ auto applyArgs(const CommandArgs& iArgs, ExtensionManifest& ioManifest) -> std::
 			}))
 			return "a pack cannot depend on itself";
 		ioManifest.dependencies = std::move(*dependencies);
+	}
+	if (iArgs.has("conflicts")) {
+		std::vector<std::string> conflicts;
+		const std::string text{iArgs.getText("conflicts")};
+		for (size_t start = 0; start <= text.size();) {
+			const auto comma = text.find(',', start);
+			const auto item = std::string{
+					trim(std::string_view{text}.substr(start, comma == std::string::npos ? comma : comma - start))};
+			if (!item.empty()) {
+				if (!data::assets::pack::isValidExtensionId(item) || item == ioManifest.id)
+					return std::format("`{}` is no id of another pack", item);
+				conflicts.push_back(item);
+			}
+			if (comma == std::string::npos)
+				break;
+			start = comma + 1;
+		}
+		ioManifest.conflicts = std::move(conflicts);
+	}
+	if (iArgs.has("patches")) {
+		auto patches = parsePatches(iArgs.getText("patches"));
+		if (!patches)
+			return "patches are lines `resource|row|field|operation|value` (operation: set, add, multiply, remove)";
+		ioManifest.patches = std::move(*patches);
 	}
 	return std::nullopt;
 }
@@ -227,7 +315,10 @@ auto setManifest(const shared<scene::Scene>& /*ioScene*/, const CommandArgs& iAr
 																		  read->first, manifest.serialize()),
 						   .applied = false,
 						   .entity = core::UUID{0},
-						   .data = {{"id", manifest.id}, {"dependencies", formatDependencies(manifest.dependencies)}}};
+						   .data = {{"id", manifest.id},
+									{"dependencies", formatDependencies(manifest.dependencies)},
+									{"conflicts", formatConflicts(manifest.conflicts)},
+									{"patches", formatPatches(manifest.patches)}}};
 }
 
 constexpr auto g_entryScriptTemplate =
@@ -424,7 +515,15 @@ void addExtensionCommands(CommandRegistry& ioRegistry) {
 							"(`editor/<id>/main.lua`); empty for none."},
 			{.name = "dependencies",
 			 .type = ArgType::Text,
-			 .description = "Packs needed, `id@version` separated by commas (`id` alone for any version)."}};
+			 .description = "Packs needed, `id@version` separated by commas (`id` alone for any version, "
+							"`id@1.0..2.0` for a range)."},
+			{.name = "conflicts",
+			 .type = ArgType::Text,
+			 .description = "Ids of the packs this one cannot be mounted with, separated by commas."},
+			{.name = "patches",
+			 .type = ArgType::Text,
+			 .description = "Changes to data tables, one per line: `resource|row|field|operation|value` (operation: "
+							"set, add, multiply, remove; a text value between double quotes)."}};
 	ioRegistry.add({.name = "extension.list",
 					.description = "List the extension packs of the project (`<project>/extensions`).",
 					.args = {},

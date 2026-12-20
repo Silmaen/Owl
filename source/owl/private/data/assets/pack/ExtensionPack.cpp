@@ -93,6 +93,10 @@ auto describe(const ExtensionLoadError iError) -> std::string_view {
 			return "its dependencies form a cycle";
 		case ExtensionLoadError::WriteFailed:
 			return "the .owlmod cannot be written";
+		case ExtensionLoadError::DependencyTooNew:
+			return "a dependency is newer than accepted";
+		case ExtensionLoadError::Conflict:
+			return "it conflicts with another loaded pack";
 	}
 	return "unknown extension error";
 }

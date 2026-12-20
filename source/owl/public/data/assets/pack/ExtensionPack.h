@@ -39,7 +39,9 @@ enum struct ExtensionLoadError : uint8_t {
 	DependencyTooOld,///< A dependency is older than the version asked for.
 	DependencyRejected,///< A dependency was not loaded itself.
 	DependencyCycle,///< The pack depends on itself through its dependencies.
-	WriteFailed///< The `.owlmod` cannot be written.
+	WriteFailed,///< The `.owlmod` cannot be written.
+	DependencyTooNew,///< A dependency is newer than the highest version accepted (`maxVersion`).
+	Conflict///< A pack the manifest declares in `conflicts` is mounted.
 };
 
 /**

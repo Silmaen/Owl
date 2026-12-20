@@ -349,4 +349,63 @@ struct OWL_API DataTable {
  */
 [[nodiscard]] OWL_API auto parseValue(std::string_view iText, const Column& iColumn) -> std::optional<CellValue>;
 
+/**
+ * @brief
+ *  What a patch does to a table row.
+ */
+enum struct PatchOperation : uint8_t {
+	Set,///< Put a value in a cell; a row that does not exist is added first.
+	Add,///< Add a number to a numeric cell, or append text to a text cell.
+	Multiply,///< Multiply a numeric cell.
+	Remove///< Delete the row.
+};
+
+/**
+ * @brief
+ *  Name of a patch operation as a manifest writes it (`set`, `add`, `multiply`, `remove`).
+ * @param[in] iOperation The operation.
+ * @return The name.
+ */
+[[nodiscard]] OWL_API auto getPatchOperationName(PatchOperation iOperation) -> std::string_view;
+
+/**
+ * @brief
+ *  Parse the name of a patch operation (case sensitive).
+ * @param[in] iName The name.
+ * @return The operation, or nothing for an unknown name.
+ */
+[[nodiscard]] OWL_API auto parsePatchOperation(std::string_view iName) -> std::optional<PatchOperation>;
+
+/**
+ * @brief
+ *  One change to a row of a data table: what an extension pack does to the table of the game.
+ */
+struct OWL_API TablePatch {
+	/// Key of the row.
+	std::string row;
+	/// Name of the column; unused by `Remove`.
+	std::string field;
+	/// What to do.
+	PatchOperation operation{PatchOperation::Set};
+	/// Operand of `Set`, `Add` and `Multiply`, converted to the type of the column.
+	CellValue value{int64_t{0}};
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	auto operator==(const TablePatch& iOther) const -> bool = default;
+	OWL_DIAG_POP
+};
+
+/**
+ * @brief
+ *  Apply a patch to a table.
+ *
+ * A patch naming no column, a non-numeric cell for `Add` (but text) or `Multiply`, or a missing row (but for `Set`
+ * and `Remove`) changes nothing and is logged.
+ * @param[in,out] ioTable The table.
+ * @param[in] iPatch The patch.
+ * @return True when the table changed.
+ */
+OWL_API auto applyPatch(DataTable& ioTable, const TablePatch& iPatch) -> bool;
+
 }// namespace owl::data::table

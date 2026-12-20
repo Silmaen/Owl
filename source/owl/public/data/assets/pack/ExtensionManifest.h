@@ -11,6 +11,7 @@
 #include "core/Core.h"
 #include "core/FormatVersion.h"
 #include "core/expected.h"
+#include "data/table/DataTable.h"
 
 #include <array>
 #include <compare>
@@ -105,6 +106,8 @@ struct OWL_API ExtensionDependency {
 	std::string id;
 	/// Lowest version of it accepted.
 	ExtensionVersion minVersion{.numbers = {0, 0, 0}};
+	/// Highest version of it accepted (`maxVersion`); nothing for no upper bound.
+	std::optional<ExtensionVersion> maxVersion{};
 
 	/**
 	 * @brief
@@ -117,6 +120,42 @@ struct OWL_API ExtensionDependency {
 
 /**
  * @brief
+ *  A change an extension pack makes to a row of a data table of the game (`patches:` of the manifest).
+ */
+struct OWL_API ExtensionPatch {
+	/// Asset path of the `.owltable` (`data/towers.owltable`).
+	std::string resource;
+	/// The change.
+	data::table::TablePatch patch;
+
+	/**
+	 * @brief
+	 *  Read the value of a patch from its text: `"text"` (quoted) is a string, `true` / `false` a boolean, a whole number
+	 *  an integer, another number a real, anything else a string.
+	 * @param[in] iText The text.
+	 * @return The value.
+	 */
+	[[nodiscard]] static auto parseValue(std::string_view iText) -> data::table::CellValue;
+
+	/**
+	 * @brief
+	 *  Write the value of a patch as `parseValue` reads it back (a string between double quotes).
+	 * @param[in] iValue The value.
+	 * @return The text.
+	 */
+	[[nodiscard]] static auto formatValue(const data::table::CellValue& iValue) -> std::string;
+
+	/**
+	 * @brief
+	 *  Equality of two patches.
+	 * @param[in] iOther The other patch.
+	 * @return True when the resource and the change are equal.
+	 */
+	auto operator==(const ExtensionPatch& iOther) const -> bool = default;
+};
+
+/**
+ * @brief
  *  Why a manifest cannot be read.
  */
 enum struct ManifestError : uint8_t {
@@ -125,7 +164,8 @@ enum struct ManifestError : uint8_t {
 	InvalidId,///< No `id`, or one `isValidExtensionId` refuses.
 	InvalidVersion,///< A `version` that is no version.
 	UnknownKind,///< A `kind` that is neither `Data` nor `Script`.
-	InvalidDependency///< A dependency without a valid id or with an invalid version.
+	InvalidDependency,///< A dependency without a valid id or with an invalid version.
+	InvalidPatch///< A patch without resource, row, a known operation, or a value it needs.
 };
 
 /**
@@ -176,6 +216,10 @@ struct OWL_API ExtensionManifest {
 	std::string description;
 	/// Packs mounted before this one.
 	std::vector<ExtensionDependency> dependencies;
+	/// Ids of packs this one cannot be mounted with: the pack is left out when one of them is mounted.
+	std::vector<std::string> conflicts{};
+	/// Changes made to the rows of data tables, applied in the order of the list, the packs in load order.
+	std::vector<ExtensionPatch> patches{};
 	/// Entry script of a `Script` pack (asset path, `scripts/mymod/main.lua`), run while a scene plays; empty for none.
 	std::string script;
 	/// Entry script of an Owl Nest plugin (asset path, `editor/mymod/main.lua`), run by the editor; empty for none.

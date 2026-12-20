@@ -219,6 +219,13 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw the data table patches of the selected pack, with their removal and the addition row.
+	 * @param[in] iEntry The selected pack.
+	 */
+	void renderPatches(const Entry& iEntry);
+
+	/**
+	 * @brief
 	 *  Draw the entry script of the selected pack: its file, the game events it handles and its components.
 	 * @param[in] iEntry The selected pack.
 	 */
@@ -287,6 +294,20 @@ private:
 	std::string m_dependencyId;
 	/// Version of the dependency to add.
 	std::string m_dependencyVersion;
+	/// Highest version accepted of the dependency to add.
+	std::string m_dependencyMaxVersion;
+	/// Conflicts field being edited.
+	std::string m_conflicts;
+	/// Resource of the patch to add.
+	std::string m_patchResource;
+	/// Row key of the patch to add.
+	std::string m_patchRow;
+	/// Column of the patch to add.
+	std::string m_patchField;
+	/// Value of the patch to add.
+	std::string m_patchValue;
+	/// Operation of the patch to add, an index of `data::table::PatchOperation`.
+	int m_patchOperation{0};
 	/// Write time of the selected manifest when it was read: another time means an undo or an edit on disk.
 	std::filesystem::file_time_type m_manifestTime;
 	/// Result of the last command, shown under the list.

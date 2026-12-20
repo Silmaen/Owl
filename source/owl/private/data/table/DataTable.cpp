@@ -9,6 +9,7 @@
 
 #include "data/table/DataTable.h"
 
+#include "app/Application.h"
 #include "core/FormatVersionYaml.h"
 #include "core/YamlEmitter.h"
 #include "data/assets/AssetReference.h"
@@ -27,6 +28,7 @@
 #include <span>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -313,7 +315,17 @@ auto DataTable::load(const std::filesystem::path& iAsset) -> std::optional<DataT
 		OWL_CORE_WARN("DataTable: '{}' not found in the pack nor the asset folders.", iAsset.string())
 		return std::nullopt;
 	}
-	return deserializeFromString({reinterpret_cast<const char*>(bytes->data()), bytes->size()});
+	auto table = deserializeFromString({reinterpret_cast<const char*>(bytes->data()), bytes->size()});
+	if (table && app::Application::instanced()) {
+		const auto resource = iAsset.lexically_normal().generic_string();
+		for (const auto* pack: app::Application::get().getExtensions().getPacks()) {
+			for (const auto& patch: pack->getManifest().patches) {
+				if (patch.resource == resource)
+					std::ignore = applyPatch(*table, patch.patch);
+			}
+		}
+	}
+	return table;
 }
 
 auto DataTable::findColumn(const std::string_view iName) const -> std::optional<size_t> {
@@ -450,6 +462,90 @@ void DataTable::normalise() {
 		for (size_t index = 0; index < columns.size(); ++index)
 			row.cells[index] = convertValue(row.cells[index], columns[index]);
 	}
+}
+
+auto getPatchOperationName(const PatchOperation iOperation) -> std::string_view {
+	switch (iOperation) {
+		case PatchOperation::Set:
+			return "set";
+		case PatchOperation::Add:
+			return "add";
+		case PatchOperation::Multiply:
+			return "multiply";
+		case PatchOperation::Remove:
+			return "remove";
+	}
+	return "set";
+}
+
+auto parsePatchOperation(const std::string_view iName) -> std::optional<PatchOperation> {
+	for (const auto operation:
+		 {PatchOperation::Set, PatchOperation::Add, PatchOperation::Multiply, PatchOperation::Remove})
+		if (getPatchOperationName(operation) == iName)
+			return operation;
+	return std::nullopt;
+}
+
+namespace {
+
+auto toNumber(const CellValue& iValue) -> std::optional<double> {
+	if (const auto* integer = std::get_if<int64_t>(&iValue); integer != nullptr)
+		return static_cast<double>(*integer);
+	if (const auto* number = std::get_if<double>(&iValue); number != nullptr)
+		return *number;
+	return std::nullopt;
+}
+
+auto combine(const CellValue& iCurrent, const CellValue& iOperand, const PatchOperation iOperation)
+		-> std::optional<CellValue> {
+	if (const auto* text = std::get_if<std::string>(&iCurrent); text != nullptr) {
+		if (iOperation == PatchOperation::Add)
+			return *text + formatValue(iOperand);
+		return std::nullopt;
+	}
+	const auto current = toNumber(iCurrent);
+	const auto operand = toNumber(iOperand);
+	if (!current || !operand)
+		return std::nullopt;
+	const double result = iOperation == PatchOperation::Add ? *current + *operand : *current * *operand;
+	if (std::holds_alternative<int64_t>(iCurrent))
+		return static_cast<int64_t>(std::llround(result));
+	return result;
+}
+
+}// namespace
+
+auto applyPatch(DataTable& ioTable, const TablePatch& iPatch) -> bool {
+	auto row = ioTable.findRow(iPatch.row);
+	if (iPatch.operation == PatchOperation::Remove) {
+		if (!row) {
+			OWL_CORE_WARN("DataTable: Patch removes row '{}', which does not exist.", iPatch.row)
+			return false;
+		}
+		ioTable.rows.erase(ioTable.rows.begin() + static_cast<std::ptrdiff_t>(*row));
+		return true;
+	}
+	const auto column = ioTable.findColumn(iPatch.field);
+	if (!column) {
+		OWL_CORE_WARN("DataTable: Patch names column '{}', which does not exist.", iPatch.field)
+		return false;
+	}
+	if (!row) {
+		if (iPatch.operation != PatchOperation::Set || !ioTable.addRow(iPatch.row, ioTable.rows.size())) {
+			OWL_CORE_WARN("DataTable: Patch names row '{}', which does not exist.", iPatch.row)
+			return false;
+		}
+		row = ioTable.rows.size() - 1;
+	}
+	if (iPatch.operation == PatchOperation::Set)
+		return ioTable.setCell(*row, *column, iPatch.value);
+	const auto combined = combine(ioTable.rows[*row].cells[*column], iPatch.value, iPatch.operation);
+	if (!combined) {
+		OWL_CORE_WARN("DataTable: Patch cannot {} column '{}' of row '{}': not a number.",
+					  getPatchOperationName(iPatch.operation), iPatch.field, iPatch.row)
+		return false;
+	}
+	return ioTable.setCell(*row, *column, *combined);
 }
 
 }// namespace owl::data::table

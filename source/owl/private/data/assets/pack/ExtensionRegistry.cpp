@@ -47,9 +47,19 @@ auto checkDependencies(const std::vector<ExtensionManifest>& iManifests, const s
 			issue.error = ExtensionLoadError::DependencyRejected;
 		else if (iManifests[found->second].version < dependency.minVersion)
 			issue.error = ExtensionLoadError::DependencyTooOld;
+		else if (dependency.maxVersion && *dependency.maxVersion < iManifests[found->second].version)
+			issue.error = ExtensionLoadError::DependencyTooNew;
 		else
 			continue;
 		return issue;
+	}
+	for (const auto& conflict: manifest.conflicts) {
+		if (const auto found = iById.find(conflict);
+			found != iById.end() && found->second != iIndex && iAccepted[found->second])
+			return ExtensionIssue{.id = manifest.id,
+								  .source = {},
+								  .error = ExtensionLoadError::Conflict,
+								  .detail = conflict};
 	}
 	return std::nullopt;
 }

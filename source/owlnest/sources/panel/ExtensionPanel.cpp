@@ -74,8 +74,28 @@ auto formatDependencies(const std::vector<data::assets::pack::ExtensionDependenc
 	for (size_t index = 0; index < iDependencies.size(); ++index) {
 		if (index == iSkipped)
 			continue;
-		text += std::format("{}{}@{}", text.empty() ? "" : ", ", iDependencies[index].id,
-							iDependencies[index].minVersion.toString());
+		text += std::format("{}{}@{}{}", text.empty() ? "" : ", ", iDependencies[index].id,
+							iDependencies[index].minVersion.toString(),
+							iDependencies[index].maxVersion ? ".." + iDependencies[index].maxVersion->toString()
+															: std::string{});
+	}
+	return text;
+}
+
+constexpr std::array<const char*, 4> g_patchOperations{"set", "add", "multiply", "remove"};
+
+auto formatPatches(const std::vector<data::assets::pack::ExtensionPatch>& iPatches, const size_t iSkipped)
+		-> std::string {
+	std::string text;
+	for (size_t index = 0; index < iPatches.size(); ++index) {
+		if (index == iSkipped)
+			continue;
+		const auto& [resource, patch] = iPatches[index];
+		text += std::format("{}{}|{}|{}|{}|{}", text.empty() ? "" : "\n", resource, patch.row, patch.field,
+							data::table::getPatchOperationName(patch.operation),
+							patch.operation == data::table::PatchOperation::Remove
+									? std::string{}
+									: data::assets::pack::ExtensionPatch::formatValue(patch.value));
 	}
 	return text;
 }
@@ -138,6 +158,9 @@ void ExtensionPanel::loadDrafts() {
 	m_description = entry->manifest.description;
 	m_script = entry->manifest.script;
 	m_editorScript = entry->manifest.editorScript;
+	m_conflicts.clear();
+	for (const auto& id: entry->manifest.conflicts)
+		m_conflicts += std::format("{}{}", m_conflicts.empty() ? "" : ", ", id);
 	std::error_code error;
 	m_manifestTime =
 			std::filesystem::last_write_time(entry->folder / data::assets::pack::g_extensionManifestEntry, error);
@@ -246,6 +269,8 @@ void ExtensionPanel::renderManifest(const Entry& iEntry) {
 			std::ignore = run("extension.set", {{"load_order", static_cast<int64_t>(loadOrder)}});
 		if (gui::widgets::propertyReset(manifest.loadOrder != 0))
 			std::ignore = run("extension.set", {{"load_order", int64_t{0}}});
+		textField("Conflicts", m_conflicts, "conflicts", "other.mod, another.mod",
+				  "Ids of the packs this one cannot be mounted with: it is left out when one of them is mounted.");
 		textField("Author", m_author, "author", nullptr, "Author or studio.");
 		textField("Description", m_description, "description", nullptr, "One sentence about the pack.");
 		if (manifest.kind == data::assets::pack::ExtensionKind::Script)
@@ -273,12 +298,17 @@ void ExtensionPanel::renderDependencies(const Entry& iEntry) {
 									 {.glyph = gui::icon::trash2, .tooltip = "Remove the dependency"}))
 			std::ignore = run("extension.set", {{"dependencies", formatDependencies(dependencies, index)}});
 		ImGui::SameLine();
-		ImGui::Text("%s  >= %s", dependencies[index].id.c_str(), dependencies[index].minVersion.toString().c_str());
+		ImGui::Text("%s  >= %s%s", dependencies[index].id.c_str(), dependencies[index].minVersion.toString().c_str(),
+					dependencies[index].maxVersion
+							? std::format("  <= {}", dependencies[index].maxVersion->toString()).c_str()
+							: "");
 		ImGui::PopID();
 	}
 	if (gui::widgets::beginProperties("##newDependency")) {
 		std::ignore = gui::widgets::propertyText("Pack", m_dependencyId, "other.mod", "Id of the pack needed.");
 		std::ignore = gui::widgets::propertyText("Version", m_dependencyVersion, "0.0.0", "Lowest version accepted.");
+		std::ignore = gui::widgets::propertyText("Max version", m_dependencyMaxVersion, "",
+												 "Highest version accepted; empty for no upper bound.");
 		gui::widgets::endProperties();
 	}
 	if (gui::widgets::button("##addDependency", {.glyph = gui::icon::plus,
@@ -286,11 +316,68 @@ void ExtensionPanel::renderDependencies(const Entry& iEntry) {
 												 .tooltip = "Add the dependency",
 												 .disabled = m_dependencyId.empty()})) {
 		auto text = formatDependencies(dependencies, dependencies.size());
-		text += std::format("{}{}{}{}", text.empty() ? "" : ", ", m_dependencyId,
-							m_dependencyVersion.empty() ? "" : "@", m_dependencyVersion);
+		text += std::format("{}{}{}{}{}{}", text.empty() ? "" : ", ", m_dependencyId,
+							m_dependencyVersion.empty() && m_dependencyMaxVersion.empty() ? "" : "@",
+							m_dependencyVersion.empty() ? "0.0.0" : m_dependencyVersion,
+							m_dependencyMaxVersion.empty() ? "" : "..", m_dependencyMaxVersion);
 		if (run("extension.set", {{"dependencies", text}})) {
 			m_dependencyId.clear();
 			m_dependencyVersion.clear();
+			m_dependencyMaxVersion.clear();
+		}
+	}
+	gui::widgets::endSection();
+}
+
+void ExtensionPanel::renderPatches(const Entry& iEntry) {
+	if (!gui::widgets::sectionHeader("Table patches", gui::icon::table, false).open)
+		return;
+	const auto& patches = iEntry.manifest.patches;
+	if (patches.empty())
+		ImGui::TextDisabled("Changes no data table.");
+	for (size_t index = 0; index < patches.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		if (gui::widgets::iconButton("##removePatch", {.glyph = gui::icon::trash2, .tooltip = "Remove the patch"}))
+			std::ignore = run("extension.set", {{"patches", formatPatches(patches, index)}});
+		ImGui::SameLine();
+		const auto& [resource, patch] = patches[index];
+		ImGui::Text("%s  %s  %s.%s  %s", resource.c_str(),
+					std::string{data::table::getPatchOperationName(patch.operation)}.c_str(), patch.row.c_str(),
+					patch.field.c_str(),
+					patch.operation == data::table::PatchOperation::Remove
+							? ""
+							: data::assets::pack::ExtensionPatch::formatValue(patch.value).c_str());
+		ImGui::PopID();
+	}
+	if (gui::widgets::beginProperties("##newPatch")) {
+		std::ignore = gui::widgets::propertyText("Table", m_patchResource, "data/towers.owltable",
+												 "Asset path of the data table to change.");
+		std::ignore = gui::widgets::propertyText("Row", m_patchRow, "arrow", "Key of the row.");
+		gui::widgets::propertyLabel("Operation", "Set puts a value (and adds a missing row), add and multiply change a "
+												 "number, remove deletes the row.");
+		std::ignore = gui::widgets::combo("##patchOperation", &m_patchOperation, g_patchOperations);
+		std::ignore = gui::widgets::propertyReset(m_patchOperation != 0);
+		std::ignore =
+				gui::widgets::propertyText("Column", m_patchField, "cost", "Name of the column; none for remove.");
+		std::ignore = gui::widgets::propertyText("Value", m_patchValue, "1.5",
+												 "A number, true or false; a text goes between double quotes.");
+		gui::widgets::endProperties();
+	}
+	const bool removes = m_patchOperation == 3;
+	if (gui::widgets::button("##addPatch",
+							 {.glyph = gui::icon::plus,
+							  .label = "Add",
+							  .tooltip = "Add the patch",
+							  .disabled = m_patchResource.empty() || m_patchRow.empty() ||
+										  (!removes && (m_patchField.empty() || m_patchValue.empty()))})) {
+		auto text = formatPatches(patches, patches.size());
+		text += std::format("{}{}|{}|{}|{}|{}", text.empty() ? "" : "\n", m_patchResource, m_patchRow,
+							removes ? "" : m_patchField, g_patchOperations[static_cast<size_t>(m_patchOperation)],
+							removes ? "" : m_patchValue);
+		if (run("extension.set", {{"patches", text}})) {
+			m_patchRow.clear();
+			m_patchField.clear();
+			m_patchValue.clear();
 		}
 	}
 	gui::widgets::endSection();
@@ -483,6 +570,7 @@ void ExtensionPanel::onImGuiRender() {
 		renderScript(*entry);
 		renderPlugin(*entry);
 		renderDependencies(*entry);
+		renderPatches(*entry);
 		if (gui::widgets::button("##exportPack",
 								 {.glyph = gui::icon::upload,
 								  .label = "Export .owlmod",

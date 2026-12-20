@@ -39,6 +39,14 @@ OwlExtension:
   dependencies:                # packs mounted before this one
     - id: base.items
       version: 1.2.0           # lowest version accepted
+      maxVersion: 1.9.9        # highest version accepted (optional)
+  conflicts: [demo.other]      # packs this one cannot be mounted with (optional)
+  patches:                     # changes to the rows of data tables (optional)
+    - resource: data/towers.owltable
+      row: arrow
+      field: cost
+      operation: multiply      # set, add, multiply or remove
+      value: 1.5
 ```
 
 | Field          | Meaning                                                                                         |
@@ -50,9 +58,32 @@ OwlExtension:
 | `loadOrder`    | Lower first; of two packs holding the same asset, the later one wins                            |
 | `script`       | `Script` packs: asset path of the entry script, run while a scene plays ([below](#mods-script)) |
 | `editorScript` | `Script` packs: asset path of the Owl Nest plugin script ([below](#mods-nest-plugins))          |
-| `dependencies` | Each one mounted before the pack; a missing, older or left out dependency leaves the pack out   |
+| `dependencies` | Each one mounted before the pack; a missing, older, newer or left out dependency leaves it out  |
+| `conflicts`    | Ids of packs it cannot share a game with: the pack is left out when one of them is mounted      |
+| `patches`      | Changes to the rows of `.owltable` data tables, applied in load order ([below](#mods-patches))  |
 
 The manifest, the `.owlmeta` sidecars and the hidden files (a name starting with `.`) are never entries of a pack.
+
+A reader ignores the keys it does not know, so a manifest with keys of a later format still loads.
+
+## Patching data tables {#mods-patches}
+
+A pack changes the rows of a `.owltable` of the game, or of another pack, without replacing the file: each entry of
+`patches` names the table (`resource`, an asset path), the `row` by its key, the `field` (a column) and an
+`operation`:
+
+| Operation  | Effect                                                                                           |
+|------------|--------------------------------------------------------------------------------------------------|
+| `set`      | Puts `value` in the cell; a row that does not exist is added first, other cells at their default |
+| `add`      | Adds the number `value` to a numeric cell, or appends the text to a text cell                    |
+| `multiply` | Multiplies a numeric cell by `value` (an integer cell is rounded)                                |
+| `remove`   | Deletes the row (no `field`, no `value`)                                                         |
+
+A `value` is a boolean, an integer, a number or a string (quoted to keep a number as text), converted to the type of the
+column. The patches are applied when the table is read by the game (`datatable.*`, the table library), pack after pack
+in load order and each list in order, so a later pack sees the result of the earlier ones. A patch naming a column or
+a row that does not exist, or a number operation on a non-numeric cell, changes nothing and is logged; a patch without
+resource, row, known operation or value leaves the whole manifest unreadable.
 
 ## Load order
 
@@ -66,8 +97,9 @@ flowchart LR
 
 Every dependency is mounted before the packs that need it; among the packs free to go, the lowest `loadOrder` first,
 then the id in alphabetical order. A pack is left out, with a warning naming the reason, when its manifest cannot be
-read, when its id is taken, when a dependency is missing, older than asked or left out itself, or when its
-dependencies form a cycle. The others are still mounted.
+read, when its id is taken, when a dependency is missing, older than asked, newer than `maxVersion` or left out
+itself, when a pack named by `conflicts` is mounted (the packs are taken in manifest order: the one declaring the
+conflict leaves, the other stays), or when its dependencies form a cycle. The others are still mounted.
 
 A lookup asks the last pack mounted first: a pack overrides the game and every pack mounted before it. Textures,
 scripts, scenes, sounds, HUDs, materials and every asset read through `data::assets::readAssetBytes` or

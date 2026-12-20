@@ -379,3 +379,31 @@ TEST_F(ExtensionCommandsTest, PanelReportsNoImGuiErrorWhenItDrawsAPack) {
 	}
 	layer.onDetach();
 }
+
+TEST_F(ExtensionCommandsTest, SetEditsPatchesConflictsAndVersionRanges) {
+	ASSERT_TRUE(run("extension.create", {{"id", std::string{"mod"}}}));
+	const auto set = run("extension.set", {{"path", std::string{"mod"}},
+										   {"dependencies", std::string{"base@1.0..2.5"}},
+										   {"conflicts", std::string{"rival, other"}},
+										   {"patches", std::string{"data/t.owltable|arrow|cost|multiply|1.5\n"
+																   "data/t.owltable|arrow|label|set|\"Bow\"\n"
+																   "data/t.owltable|cannon||remove|"}}});
+	ASSERT_TRUE(set.has_value());
+	EXPECT_EQ(std::get<std::string>(set->data.at("dependencies")), "base@1.0.0..2.5.0");
+	const auto manifest = manifestOf("mod");
+	ASSERT_EQ(manifest.dependencies.size(), 1u);
+	EXPECT_EQ(manifest.dependencies.front().maxVersion->toString(), "2.5.0");
+	EXPECT_EQ(manifest.conflicts, (std::vector<std::string>{"rival", "other"}));
+	ASSERT_EQ(manifest.patches.size(), 3u);
+	EXPECT_EQ(manifest.patches[1].patch.operation, owl::data::table::PatchOperation::Set);
+	EXPECT_EQ(std::get<std::string>(manifest.patches[1].patch.value), "Bow");
+	EXPECT_EQ(manifest.patches[2].patch.operation, owl::data::table::PatchOperation::Remove);
+	m_undo.undo(*m_scene);
+	EXPECT_TRUE(manifestOf("mod").patches.empty());
+	EXPECT_EQ(run("extension.set", {{"path", std::string{"mod"}}, {"patches", std::string{"only|three|parts"}}})
+					  .error()
+					  .error,
+			  CommandError::InvalidArgument);
+	EXPECT_EQ(run("extension.set", {{"path", std::string{"mod"}}, {"conflicts", std::string{"mod"}}}).error().error,
+			  CommandError::InvalidArgument);
+}
