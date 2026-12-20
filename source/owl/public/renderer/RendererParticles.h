@@ -145,6 +145,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Give the depth of the 3D scene (reversed-Z, the size of the frame) the soft particles of the frame fade against;
+	 *  none, or a null texture, leaves every emitter on the plain depth test.
+	 * @param[in] iDepth The scene depth, null for none.
+	 */
+	void setSceneDepth(const shared<gpu::Texture2D>& iDepth);
+
+	/**
+	 * @brief
 	 *  Draw the particles of a system (and their trails).
 	 * @param[in] iSystem The system.
 	 * @param[in] iSettings Its emitter.

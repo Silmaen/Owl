@@ -14,6 +14,7 @@
 #include "core/FormatVersionYaml.h"
 #include "platform/AtomicFile.h"
 #include "platform/UserDirectory.h"
+#include "renderer/Renderer.h"
 #include "scene/Accessibility.h"
 #include "scene/ScreenTransition.h"
 #include "sound/Bus.h"
@@ -204,6 +205,47 @@ void SettingsManager::applyBuiltins() const {
 
 	app::Application::get().getEngineContext().getScreenTransition().setReducedMotion(
 			Accessibility::read(*this).reducedMotion);
+	applyQuality();
+}
+
+auto SettingsManager::readQuality() const -> renderer::QualitySettings {
+	auto quality = renderer::QualitySettings::fromPreset(renderer::QualityPreset::High);
+	if (const auto name = getAs<std::string>(KeyQualityPreset); name.has_value()) {
+		if (const auto preset = renderer::QualitySettings::parsePreset(*name); preset.has_value())
+			quality = renderer::QualitySettings::fromPreset(*preset);
+	}
+	const auto number = [this](const char* iKey, auto& ioField) -> void {
+		using Field = std::remove_reference_t<decltype(ioField)>;
+		if (const auto value = getAs<float>(iKey); value.has_value())
+			ioField = static_cast<Field>(*value);
+		else if (const auto whole = getAs<int64_t>(iKey); whole.has_value())
+			ioField = static_cast<Field>(*whole);
+	};
+	number(KeyQualityRenderScale, quality.renderScale);
+	number(KeyQualityShadowScale, quality.shadowScale);
+	number(KeyQualityMaxCascades, quality.maxCascades);
+	number(KeyQualityLodBias, quality.lodBias);
+	number(KeyQualityMsaaSamples, quality.msaaSamples);
+	number(KeyQualityParticleScale, quality.particleScale);
+	number(KeyQualityTextureScale, quality.textureScale);
+	return quality.clamped();
+}
+
+void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
+	const auto quality = iQuality.clamped();
+	set(KeyQualityPreset, std::string{renderer::QualitySettings::presetName(quality.getPreset())});
+	set(KeyQualityRenderScale, quality.renderScale);
+	set(KeyQualityShadowScale, quality.shadowScale);
+	set(KeyQualityMaxCascades, static_cast<int64_t>(quality.maxCascades));
+	set(KeyQualityLodBias, quality.lodBias);
+	set(KeyQualityMsaaSamples, static_cast<int64_t>(quality.msaaSamples));
+	set(KeyQualityParticleScale, quality.particleScale);
+	set(KeyQualityTextureScale, quality.textureScale);
+}
+
+void SettingsManager::applyQuality() const {
+	if (app::Application::instanced())
+		app::Application::get().getEngineContext().getRenderer().setQuality(readQuality());
 }
 
 void SettingsManager::applyWindow() const {

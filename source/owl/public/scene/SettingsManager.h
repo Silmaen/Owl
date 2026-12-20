@@ -10,6 +10,7 @@
 
 #include "core/Core.h"
 #include "core/FormatVersion.h"
+#include "renderer/QualitySettings.h"
 #include "sound/Mixer.h"
 
 #include <cstdint>
@@ -189,7 +190,7 @@ public:
 	 *
 	 * Applies resolution, fullscreen, resizable to the window, the `volume_*` keys to the player's volume of the
 	 * mixer buses (applyVolumes), the language to the engine context and the reduced motion (`Accessibility`) to its
-	 * screen transition. The window settings reach the window only when the game owns it (`setWindowOwned`, the
+	 * screen transition, and the `quality_*` keys to the renderer (`applyQuality`). The window settings reach the window only when the game owns it (`setWindowOwned`, the
 	 * runner) and only when they changed since the last application: an editor window is never resized, and changing
 	 * another setting keeps a window the player resized.
 	 */
@@ -247,6 +248,43 @@ public:
 	static constexpr auto KeyVolumeVoice = "volume_voice";
 	/// Built-in key: code of the language of the texts (`Localisation`), applied to the engine context.
 	static constexpr auto KeyLanguage = "language";
+	/// Built-in key: name of the graphics quality preset (`low`, `medium`, `high`, `ultra`, `custom`).
+	static constexpr auto KeyQualityPreset = "quality_preset";
+	/// Built-in key: render scale of the graphics quality (inert).
+	static constexpr auto KeyQualityRenderScale = "quality_render_scale";
+	/// Built-in key: shadow map scale of the graphics quality.
+	static constexpr auto KeyQualityShadowScale = "quality_shadow_scale";
+	/// Built-in key: most shadow cascades of the graphics quality.
+	static constexpr auto KeyQualityMaxCascades = "quality_max_cascades";
+	/// Built-in key: levels of detail bias of the graphics quality.
+	static constexpr auto KeyQualityLodBias = "quality_lod_bias";
+	/// Built-in key: MSAA samples of the graphics quality (inert).
+	static constexpr auto KeyQualityMsaaSamples = "quality_msaa_samples";
+	/// Built-in key: particle emission scale of the graphics quality.
+	static constexpr auto KeyQualityParticleScale = "quality_particle_scale";
+	/// Built-in key: texture size scale of the graphics quality (inert).
+	static constexpr auto KeyQualityTextureScale = "quality_texture_scale";
+
+	/**
+	 * @brief
+	 *  Read the graphics quality: the preset named by `quality_preset` (`high` when absent), each `quality_*` key
+	 *  overriding the field it names.
+	 * @return The quality, clamped to its ranges.
+	 */
+	[[nodiscard]] auto readQuality() const -> renderer::QualitySettings;
+
+	/**
+	 * @brief
+	 *  Store a graphics quality as user overrides: the preset it matches (`custom` otherwise) and every field.
+	 * @param[in] iQuality The quality.
+	 */
+	void writeQuality(const renderer::QualitySettings& iQuality);
+
+	/**
+	 * @brief
+	 *  Give the renderer of the engine context the graphics quality of these settings.
+	 */
+	void applyQuality() const;
 
 private:
 	/**

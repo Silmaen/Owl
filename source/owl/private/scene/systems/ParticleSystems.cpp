@@ -38,6 +38,8 @@ void advanceEffects(Scene& ioScene, const float iSeconds, const bool iEditorMode
 				system->play();
 		}
 		const Entity entity{handle, &ioScene};
+		if (const auto* engineRenderer = ioScene.getRenderer(); engineRenderer != nullptr)
+			system->setEmissionScale(engineRenderer->getQuality().particleScale);
 		system->advance(emitter.settings, iSeconds, ioScene.getWorldTransform(entity)());
 	}
 	for (const auto view = ioScene.view<component::Trail, component::Transform>(); const auto handle: view) {

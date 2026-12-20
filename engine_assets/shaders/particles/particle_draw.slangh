@@ -2,7 +2,7 @@
 //
 // Layout contract (must match `renderer::RendererParticles`):
 //   binding 0 : UBO  - DrawParams
-//   binding 1 : Sampler2D[1] - the particle texture (white when none)
+//   binding 1 : Sampler2D[2] - the particle texture (white when none), the scene depth (soft particles)
 //   binding 2 : SSBO - particles[capacity]
 //   binding 3 : SSBO - order[1024] (sorted far to near, alpha-blended emitters)
 //   binding 4 : SSBO - trails[capacity * trail length], or the points of an entity trail
@@ -21,6 +21,8 @@ struct DrawParams {
 	uint4 config;      // x capacity, y 1 when sorted, z 1 when textured, w 1 for a local emitter.
 	uint4 trail;       // x trail length of a particle, y 1 for an entity trail, z points of an entity trail, w entity id.
 	float4 trailParams;// x width of a trail.
+	column_major float4x4 inverseViewProjection;
+	float4 soft;       // x fade distance of a soft particle (0: off), zw size of the scene depth in pixels.
 };
 
 [[vk::binding(0)]]
@@ -35,7 +37,7 @@ OWL_WEBGPU_TEXTURE_TABLE(gTextures)
 #else
 [[vk::binding(0)]]
 #endif
-Sampler2D gTextures[1];
+Sampler2D gTextures[2];
 #endif
 
 [[vk::binding(2)]]
@@ -72,6 +74,27 @@ float sizeAt(float t) {
 	uint low = min(uint(position), 15u);
 	uint high = min(low + 1u, 15u);
 	return lerp(sizeSample(low), sizeSample(high), position - float(low));
+}
+
+// World position of a pixel at a reversed-Z device depth.
+float3 worldAt(float2 pixel, float depth) {
+	float2 ndc = pixel / gParams.soft.zw * 2.0f - 1.0f;
+	float4 world = mul(gParams.inverseViewProjection, float4(ndc, depth, 1.0f));
+	return world.xyz / world.w;
+}
+
+// Opacity factor of a particle at a pixel: 1 away from the geometry behind it, 0 where it touches it.
+float softFade(float4 svPosition) {
+	if (gParams.soft.x <= 0.0f)
+		return 1.0f;
+	float2 pixel = svPosition.xy;
+	float sceneDepth = gTextures[1].SampleLevel((floor(pixel) + 0.5f) / gParams.soft.zw, 0.0f).r;
+	if (sceneDepth <= 1e-7f)
+		return 1.0f;
+	float3 scenePoint = worldAt(pixel, sceneDepth);
+	float3 particlePoint = worldAt(pixel, svPosition.z);
+	float gap = dot(scenePoint - particlePoint, gParams.forward.xyz);
+	return saturate(gap / gParams.soft.x);
 }
 
 float3 worldOf(float3 p) {

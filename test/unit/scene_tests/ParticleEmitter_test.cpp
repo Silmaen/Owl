@@ -12,11 +12,13 @@
 #include <core/Timestep.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
+#include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
 #include <scene/systems/EngineSystems.h>
 
 #include <chrono>
 #include <cmath>
+#include <string>
 
 using namespace owl;
 using namespace owl::scene;
@@ -139,4 +141,16 @@ TEST_F(ParticleEmitterTest, ALightKeepsItsFlareStrength) {
 	entity.addComponent<component::Light>().flare = 2.5f;
 	const auto copy = Scene::copy(scene);
 	EXPECT_FLOAT_EQ(copy->findEntityByUUID(entity.getUUID()).getComponent<component::Light>().flare, 2.5f);
+}
+
+TEST_F(ParticleEmitterTest, ASoftEmitterKeepsItsDepthFadeThroughTheFile) {
+	auto scene = mkShared<Scene>();
+	auto emitter = makeEmitter(*scene, true);
+	emitter.getComponent<component::ParticleEmitter>().settings.softDistance = 0.75f;
+	const auto yaml = SceneSerializer::serializeEntityToString(emitter);
+	EXPECT_NE(yaml.find("softDistance"), std::string::npos);
+	emitter.getComponent<component::ParticleEmitter>().settings.softDistance = 0.f;
+	EXPECT_EQ(SceneSerializer::serializeEntityToString(emitter).find("softDistance"), std::string::npos);
+	ASSERT_TRUE(SceneSerializer::applyEntityFromString(emitter, yaml));
+	EXPECT_FLOAT_EQ(emitter.getComponent<component::ParticleEmitter>().settings.softDistance, 0.75f);
 }

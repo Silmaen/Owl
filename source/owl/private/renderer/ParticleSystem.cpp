@@ -400,10 +400,10 @@ auto ParticleSystem::countSpawns(const ParticleEmitterSettings& iSettings, const
 	m_requested = 0;
 	if (m_emitting) {
 		if (m_burstDue) {
-			count += iSettings.burst;
+			count += static_cast<uint32_t>(std::lround(static_cast<float>(iSettings.burst) * m_emissionScale));
 			m_burstDue = false;
 		}
-		m_emitCarry += std::max(iSettings.rate, 0.f) * iSeconds;
+		m_emitCarry += std::max(iSettings.rate, 0.f) * m_emissionScale * iSeconds;
 		const float whole = std::floor(m_emitCarry);
 		m_emitCarry -= whole;
 		count += static_cast<uint32_t>(std::min(whole, static_cast<float>(g_maxParticles)));

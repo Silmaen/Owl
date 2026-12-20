@@ -633,6 +633,14 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		return;
 	}
 	rendering().get2D().resetStats();
+	m_softParticleDepth = {};
+	if (!editorMode && hasSoftParticles()) {
+		m_softParticleDepth = ioGraph.createTarget("soft particle depth", Graph::TargetFormat::Depth);
+		ioGraph.addPass(
+				"soft particle depth",
+				[depth = m_softParticleDepth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
+				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
+	}
 	for (size_t index = 0; index < layers.size(); ++index) {
 		const auto& layer = layers[index];
 		// The raycaster casts from the scene camera: the editor never draws it.
@@ -652,6 +660,8 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			if (const std::string_view layerType{stackLayer->getTypeKey()};
 				layerType == "RendererVoxel" || layerType == "RendererMesh" || layerType == "RendererPlanet")
 				useShadowMaps(iContext);
+			else if (layerType == "RendererParticles" && m_softParticleDepth.isValid())
+				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
 			stackLayer->setViewport(m_scene.m_viewportSize);
 			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
 			m_currentLayerName = stackLayer->getName();
@@ -661,17 +671,34 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			if (!stackLayer->drawsOwnEntities())
 				render();
 			stackLayer->onEndFrame(rendering());
+			rendering().getParticles().setSceneDepth(nullptr);
 			m_currentLayerName.clear();
 			m_currentLayerIsFirst = true;
 			mp_currentLayer = nullptr;
+		};
+		const auto writeSceneReadSoftDepth = [this, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+			ioBuilder.write(iSceneColor);
+			ioBuilder.read(m_softParticleDepth);
 		};
 		if (threeD && !editorMode && layer->getPixelArt().isActive())
 			recordPixelArtPasses(ioGraph, index, iSceneColor);
 		else if (threeD)
 			ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
+		else if (type == "RendererParticles" && m_softParticleDepth.isValid())
+			ioGraph.addPass(layer->getName(), writeSceneReadSoftDepth, body);
 		else
 			ioGraph.addPass(layer->getName(), writeScene, body);
 	}
+}
+
+auto SceneRenderer::hasSoftParticles() const -> bool {
+	for (const auto view = m_scene.m_registry.view<const component::ParticleEmitter>(); const auto handle: view) {
+		const auto& emitter = view.get<const component::ParticleEmitter>(handle);
+		if (emitter.settings.softDistance > 0.f && emitter.m_slot.system &&
+			m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, false))
+			return true;
+	}
+	return false;
 }
 
 void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
@@ -1292,7 +1319,10 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 			continue;
 		const math::mat4 model = m_scene.getWorldTransform(ent)();
 		auto& mesh = *meshRenderer.mesh;
-		const size_t lod = mesh.getLodCount() > 0 ? mesh.selectLod(getScreenSize(mesh, model)) : 0;
+		const size_t lod =
+				mesh.getLodCount() > 0
+						? mesh.selectLod(rendering().getQuality().biasedScreenSize(getScreenSize(mesh, model)))
+						: 0;
 		const auto* animator = m_scene.m_registry.try_get<component::Animator>(entity);
 		const bool skinned =
 				mesh.isSkinned() && animator != nullptr && animator->hasPose(mesh.getSkeleton()->getBoneCount());

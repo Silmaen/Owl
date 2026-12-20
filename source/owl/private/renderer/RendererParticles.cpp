@@ -69,6 +69,8 @@ struct DrawUbo {
 	std::array<uint32_t, 4> config{0, 0, 0, 0};
 	std::array<uint32_t, 4> trail{0, 0, 0, 0};
 	math::vec4 trailParams{0.f, 0.f, 0.f, 0.f};
+	math::mat4 inverseViewProjection = math::identity<float, 4>();
+	math::vec4 soft{0.f, 0.f, 1.f, 1.f};
 };
 
 struct SortParams {
@@ -98,6 +100,7 @@ struct InternalData {
 	shared<gpu::StorageBuffer> dummyOrder;
 	shared<gpu::StorageBuffer> entityTrail;
 	shared<gpu::Texture2D> white;
+	shared<gpu::Texture2D> sceneDepth;
 	DrawUbo ubo;
 	RendererParticles::Stats stats;
 	bool sceneOpen = false;
@@ -188,7 +191,7 @@ void RendererParticles::init() {
 							 .stages = gpu::ShaderStage::VertexFragment},
 			gpu::BindingDecl{.binding = 1,
 							 .type = gpu::BindingType::CombinedImageSampler,
-							 .count = 1,
+							 .count = 2,
 							 .stages = gpu::ShaderStage::Fragment},
 			gpu::BindingDecl{.binding = 2,
 							 .type = gpu::BindingType::StorageBuffer,
@@ -300,10 +303,23 @@ void RendererParticles::beginScene(const Camera& iCamera) {
 	ubo.up = math::vec4{toWorld(0, 1), toWorld(1, 1), toWorld(2, 1), 0.f};
 	ubo.eye = math::vec4{toWorld(0, 3), toWorld(1, 3), toWorld(2, 3), perspective ? 1.f : 0.f};
 	ubo.forward = math::vec4{-toWorld(0, 2), -toWorld(1, 2), -toWorld(2, 2), 0.f};
+	ubo.inverseViewProjection = inverse(ubo.viewProjection);
 	mp_data->sceneOpen = true;
 }
 
+void RendererParticles::setSceneDepth(const shared<gpu::Texture2D>& iDepth) {
+	if (mp_data)
+		mp_data->sceneDepth = iDepth;
+}
+
 inline namespace detail_rendererparticles {
+
+static void setSoftParams(InternalData& ioData, const float iDistance) {
+	const bool active = iDistance > 0.f && ioData.sceneDepth;
+	const auto size = active ? ioData.sceneDepth->getSize() : math::vec2ui{1, 1};
+	ioData.ubo.soft = math::vec4{active ? iDistance : 0.f, 0.f, static_cast<float>(std::max(size.x(), 1u)),
+								 static_cast<float>(std::max(size.y(), 1u))};
+}
 
 static void submit(InternalData& ioData, const shared<gpu::DrawData>& iDraw, const uint32_t iIndexCount,
 				   const uint32_t iInstances, const shared<gpu::StorageBuffer>& iParticles,
@@ -316,7 +332,8 @@ static void submit(InternalData& ioData, const shared<gpu::DrawData>& iDraw, con
 	iOrder->bind(3u);
 	iTrails->bind(4u);
 	gpu::beginRenderPass((*ioData.device));
-	const std::array textures{iTexture};
+	const std::array textures{iTexture,
+							  ioData.sceneDepth && ioData.ubo.soft.x() > 0.f ? ioData.sceneDepth : ioData.white};
 	(*ioData.device).bindTextures(textures);
 	(*ioData.device).drawDataInstanced(iDraw, iIndexCount, iInstances);
 }
@@ -343,6 +360,7 @@ void RendererParticles::drawSystem(const ParticleSystem& iSystem, const Particle
 	ubo.config = {state->capacity, sorted ? 1u : 0u, particleTexture ? 1u : 0u, local ? 1u : 0u};
 	ubo.trail = {state->trailLength, 0, 0, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.trailWidth, 0.f), 0.f, 0.f, 0.f};
+	setSoftParams(*mp_data, iSettings.softDistance);
 	const auto& texture = particleTexture ? particleTexture : mp_data->white;
 	const auto& order = sorted ? state->order : mp_data->dummyOrder;
 	const size_t blend = drawIndexOf(iSettings.blend);
@@ -366,6 +384,7 @@ void RendererParticles::drawTrail(const std::span<const math::vec4> iPoints, con
 	fillTables(ubo, *iSettings.tables);
 	ubo.up.w() = std::max(iSettings.emissive, 0.f) * m_renderer.get3D().getExposure();
 	ubo.config = {0, 0, 0, 0};
+	setSoftParams(*mp_data, 0.f);
 	ubo.trail = {0, 1, count, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.width, 0.f), 0.f, 0.f, 0.f};
 	mp_data->entityTrail->setData(iPoints.data(), count * static_cast<uint32_t>(sizeof(math::vec4)), 0);

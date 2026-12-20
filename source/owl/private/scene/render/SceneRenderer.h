@@ -103,6 +103,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether a visible emitter fades against the 3D geometry (`softDistance` above 0).
+	 * @return True when the frame records a depth pass for the soft particles.
+	 */
+	[[nodiscard]] auto hasSoftParticles() const -> bool;
+
+	/**
+	 * @brief
 	 *  Whether an enabled `RenderTarget` draws a layer of the stack alone (isolated view).
 	 * @param[in] iLayerName The name of the layer.
 	 * @return True when the main view must leave the layer out.
@@ -556,6 +563,8 @@ private:
 	std::vector<PixelArtTargets> m_pixelArtTargets;
 	/// Depth of the 3D layers the depth of field and the motion blur read this frame, invalid without them.
 	renderer::RenderGraph::Resource m_postDepth{};
+	/// Depth of the 3D scene the soft particles of the frame fade against, invalid when no emitter is soft.
+	renderer::RenderGraph::Resource m_softParticleDepth{};
 	/// Lights flaring in the frame being recorded, the brightest first.
 	std::array<renderer::LensFlareSource, renderer::LensFlare::g_maxSources> m_flareSources{};
 	/// Projection and view of the render camera in the previous frame of Play, for the motion blur.

@@ -1015,12 +1015,39 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   (`engine_assets/shaders/particles/particle.slang`, dead slots collapse), ribbons of up to 128 points
   (`engine_assets/shaders/particles/particle_trail.slang`), depth tested without depth write, `BlendMode::Additive`
   or `Alpha`.
+- **Soft particles.** An emitter with `softDistance` above 0 fades its particles against the 3D geometry: the frame
+  records a `soft particle depth` pass (the opaque meshes and voxels, as the outline's scene depth) read by the particle
+  layers, which bind it as the second texture of the block (binding 1 holds two). The fragment shader rebuilds the world
+  position of the scene depth and of the particle from their reversed-Z depths (`inverseViewProjection`) and fades the
+  opacity over the gap along the view direction. No emitter soft, no extra pass.
 - **Emissive.** The colour is decoded from sRGB and multiplied by `1 + emissive · exposure` on a linear target only, so
   the display-space path (previews) keeps the authored colour.
 - **Raycast projection.** With `Projection: Raycast` the layer draws with `RendererParticlesLayer::makeRaycastCamera`: a
   reversed-Z perspective whose horizontal field of view is the layer's `Fov` and whose vertical half-angle has a tangent
   of 0.5 (a wall one unit high at one unit fills the screen height), the eye on the map plane at the camera position,
   world Z up. A point lands on the same pixel as with `RendererRaycastLayer::projectToViewport`.
+
+## Graphics quality {#renderer-quality}
+
+`renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
+`msaaSamples`, `particleScale` and `textureScale`, with the presets `low`, `medium`, `high` (the defaults: nothing is
+scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). `Renderer::setQuality`
+gives it to the renderer and every scene drawn follows it:
+
+| Field           | Effect                                                                                            |
+|-----------------|---------------------------------------------------------------------------------------------------|
+| `shadowScale`   | Multiplies the shadow map size of every light (the result stays within 256 and 4096 texels)       |
+| `maxCascades`   | Caps the cascades of the directional light                                                        |
+| `lodBias`       | Each unit halves the screen size a mesh is judged at to pick its level of detail                  |
+| `particleScale` | Multiplies the emission rate and the bursts of every `ParticleEmitter`                            |
+| `renderScale`   | Kept and persisted, not applied: the scene is drawn at the size of the frame                      |
+| `msaaSamples`   | Kept and persisted, not applied: the targets are single-sampled, anti-aliasing is the camera post |
+| `textureScale`  | Kept and persisted, not applied: textures load at their full size                                 |
+
+`SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
+`quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`):
+the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
+`settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.
 
 ## Post-process {#renderer-post-process}
 

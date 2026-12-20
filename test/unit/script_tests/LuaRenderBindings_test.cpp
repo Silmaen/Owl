@@ -89,6 +89,16 @@ TEST_F(LuaRender, severalEntitiesAreOutlined) {
 	EXPECT_TRUE(m_scene->getOutlines().empty());
 }
 
+TEST_F(LuaRender, theDepthFadeOfAnEmitterIsSet) {
+	const auto instance = run("a = entity.set_particle_soft_distance(ent, 1)");
+	EXPECT_FALSE(instance->getPropertyBool("a").value_or(true));
+	m_entity.addComponent<scene::component::ParticleEmitter>();
+	std::ignore = run("entity.set_particle_soft_distance(ent, 0.5)");
+	EXPECT_FLOAT_EQ(m_entity.getComponent<scene::component::ParticleEmitter>().settings.softDistance, 0.5f);
+	std::ignore = run("entity.set_particle_soft_distance(ent, -3)");
+	EXPECT_FLOAT_EQ(m_entity.getComponent<scene::component::ParticleEmitter>().settings.softDistance, 0.f);
+}
+
 TEST_F(LuaRender, aRuntimeMeshNeedsAnEngineContext) {
 	const auto instance = run("path = mesh.create('x', {0,0,0, 1,0,0, 0,1,0}, {1,2,3})\n"
 							  "ok = mesh.update('x', {0,0,0}, {})");

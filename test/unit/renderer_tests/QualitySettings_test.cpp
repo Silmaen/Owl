@@ -1,0 +1,102 @@
+/**
+ * @file QualitySettings_test.cpp
+ * @author Silmaen
+ * @date 20/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "testHelper.h"
+
+#include <core/Log.h>
+#include <math/matrices.h>
+#include <renderer/ParticleSystem.h>
+#include <renderer/QualitySettings.h>
+#include <renderer/Renderer.h>
+
+#include <cstdint>
+
+using namespace owl;
+using namespace owl::renderer;
+
+TEST(QualitySettings, HighIsTheEngineDefault) {
+	EXPECT_EQ(QualitySettings::fromPreset(QualityPreset::High), QualitySettings{});
+	EXPECT_EQ(QualitySettings::fromPreset(QualityPreset::Custom), QualitySettings{});
+	EXPECT_EQ(QualitySettings{}.getPreset(), QualityPreset::High);
+}
+
+TEST(QualitySettings, EveryPresetIsFoundAgainByItsValues) {
+	for (const auto preset: {QualityPreset::Low, QualityPreset::Medium, QualityPreset::High, QualityPreset::Ultra}) {
+		const auto quality = QualitySettings::fromPreset(preset);
+		EXPECT_EQ(quality.getPreset(), preset);
+		EXPECT_EQ(QualitySettings::parsePreset(QualitySettings::presetName(preset)), preset);
+	}
+	auto custom = QualitySettings::fromPreset(QualityPreset::Medium);
+	custom.particleScale = 0.1f;
+	EXPECT_EQ(custom.getPreset(), QualityPreset::Custom);
+	EXPECT_EQ(QualitySettings::parsePreset("ULTRA"), QualityPreset::Ultra);
+	EXPECT_FALSE(QualitySettings::parsePreset("potato").has_value());
+}
+
+TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
+	const auto clamped = QualitySettings{.renderScale = 9.f,
+										 .shadowScale = 0.f,
+										 .maxCascades = 0,
+										 .lodBias = 99.f,
+										 .msaaSamples = 5,
+										 .particleScale = -1.f,
+										 .textureScale = 0.f}
+								 .clamped();
+	EXPECT_FLOAT_EQ(clamped.renderScale, 2.f);
+	EXPECT_FLOAT_EQ(clamped.shadowScale, 0.25f);
+	EXPECT_EQ(clamped.maxCascades, 1u);
+	EXPECT_FLOAT_EQ(clamped.lodBias, 4.f);
+	EXPECT_EQ(clamped.msaaSamples, 4u);
+	EXPECT_FLOAT_EQ(clamped.particleScale, 0.f);
+	EXPECT_FLOAT_EQ(clamped.textureScale, 0.25f);
+}
+
+TEST(QualitySettings, TheShadowScaleStaysWithinTheMapSizes) {
+	const QualitySettings low = QualitySettings::fromPreset(QualityPreset::Low);
+	const QualitySettings ultra = QualitySettings::fromPreset(QualityPreset::Ultra);
+	EXPECT_EQ(low.scaledShadowResolution(1024), 256u);
+	EXPECT_EQ(low.scaledShadowResolution(256), 256u);
+	EXPECT_EQ(QualitySettings{}.scaledShadowResolution(1024), 1024u);
+	EXPECT_EQ(ultra.scaledShadowResolution(1024), 2048u);
+	EXPECT_EQ(ultra.scaledShadowResolution(4096), 4096u);
+}
+
+TEST(QualitySettings, TheLodBiasMakesMeshesLookSmallerOrLarger) {
+	EXPECT_FLOAT_EQ(QualitySettings{}.biasedScreenSize(0.2f), 0.2f);
+	EXPECT_FLOAT_EQ(QualitySettings{.lodBias = 1.f}.biasedScreenSize(0.2f), 0.1f);
+	EXPECT_FLOAT_EQ(QualitySettings{.lodBias = -1.f}.biasedScreenSize(0.2f), 0.4f);
+}
+
+TEST(QualitySettings, TheRendererKeepsTheQualityItIsGiven) {
+	core::Log::init(core::Log::Level::Off);
+	{
+		Renderer renderer{gpu::RenderAPI::Type::Null};
+		EXPECT_EQ(renderer.getQuality(), QualitySettings{});
+		renderer.setQuality({.shadowScale = 8.f});
+		EXPECT_FLOAT_EQ(renderer.getQuality().shadowScale, 2.f);
+	}
+	core::Log::invalidate();
+}
+
+TEST(QualitySettings, TheParticleScaleScalesTheEmission) {
+	ParticleEmitterSettings settings;
+	settings.rate = 100.f;
+	settings.lifetimeMin = settings.lifetimeMax = 100.f;
+	settings.maxParticles = 4096;
+	const auto alive = [&settings](const float iScale) -> uint32_t {
+		ParticleSystem system{ParticleSystem::Path::Cpu};
+		system.setEmissionScale(iScale);
+		system.play();
+		system.advance(settings, 1.f, math::identity<float, 4>());
+		return system.getAliveCount();
+	};
+	const uint32_t full = alive(1.f);
+	EXPECT_NEAR(static_cast<float>(full), 100.f, 3.f);
+	EXPECT_NEAR(static_cast<float>(alive(0.5f)), 50.f, 3.f);
+	EXPECT_EQ(alive(0.f), 0u);
+}

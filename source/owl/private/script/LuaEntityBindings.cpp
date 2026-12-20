@@ -841,6 +841,18 @@ auto luaEntitySetLightCascadeSplits(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySetParticleSoftDistance(lua_State* iState) -> int {
+	const auto distance = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ParticleEmitter>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::ParticleEmitter>().settings.softDistance = std::max(distance, 0.f);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaEntityIsPersistent(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	lua_pushboolean(iState, entity && entity->hasComponent<scene::component::Persistent>() &&
@@ -1171,6 +1183,11 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"camera, in world units and increasing (at most 4, such as `{20, 200, 2000}`); an empty "
 						"array goes back to the automatic distribution. False when it has no `Light`.",
 		 .params = {entityId, {"splits", Table}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_particle_soft_distance", .function = guarded<luaEntitySetParticleSoftDistance>,
+		 .description = "Set the depth fade of the entity's `ParticleEmitter`, in world units: its particles fade out "
+						"within that distance of the 3D geometry behind them; 0 turns it off. False when it has no "
+						"emitter.",
+		 .params = {entityId, {"distance", Number}}, .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "is_render_target_enabled",
 		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::RenderTarget>>,
 		 .description = "Whether the entity's `RenderTarget` draws its image each frame; nothing when it has none.",

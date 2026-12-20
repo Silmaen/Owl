@@ -50,7 +50,7 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 }
 
 [shader("fragment")]
-FragmentOutput fragmentMain(FragmentInput input) {
+FragmentOutput fragmentMain(FragmentInput input, float4 svPosition : SV_Position) {
 	FragmentOutput output;
 	float4 color = input.color;
 	if (gParams.config.z != 0u) {
@@ -60,6 +60,7 @@ FragmentOutput fragmentMain(FragmentInput input) {
 		float falloff = saturate(1.0f - dot(d, d));
 		color.a *= falloff * falloff;
 	}
+	color.a *= softFade(svPosition);
 	if (color.a < 0.02f)
 		discard;
 	output.color = shade(color);

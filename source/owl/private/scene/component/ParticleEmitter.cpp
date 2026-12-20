@@ -67,6 +67,7 @@ void readLook(const core::YamlNode& iNode, renderer::ParticleEmitterSettings& io
 	readValue(iNode["color"], ioSettings.color);
 	utils::readGradient(iNode["colorOverLife"], ioSettings.colorOverLife);
 	readValue(iNode["emissive"], ioSettings.emissive);
+	readValue(iNode["softDistance"], ioSettings.softDistance);
 	readEnum(iNode["blend"], ioSettings.blend);
 	readEnum(iNode["space"], ioSettings.space);
 	if (iNode["texture"])
@@ -107,6 +108,8 @@ void ParticleEmitter::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "color" << core::yaml::Value << set.color;
 	utils::emitGradient(out, "colorOverLife", set.colorOverLife);
 	out << core::yaml::Key << "emissive" << core::yaml::Value << set.emissive;
+	if (set.softDistance > 0.f)
+		out << core::yaml::Key << "softDistance" << core::yaml::Value << set.softDistance;
 	out << core::yaml::Key << "blend" << core::yaml::Value << std::string{magic_enum::enum_name(set.blend)};
 	out << core::yaml::Key << "space" << core::yaml::Value << std::string{magic_enum::enum_name(set.space)};
 	if (const auto reference = set.texture ? set.texture->getSerializeString() : set.textureReference;

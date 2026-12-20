@@ -574,17 +574,19 @@ project assets) overlaid with user overrides (`settings.yml` in user directory).
 
 **Built-in keys** (auto-applied by `settings.apply()`):
 
-| Key                 | Type  | Description             |
-|---------------------|-------|-------------------------|
-| `resolution_width`  | int   | Window width in pixels  |
-| `resolution_height` | int   | Window height in pixels |
-| `fullscreen`        | bool  | Fullscreen mode         |
-| `resizable`         | bool  | Window resizable        |
-| `volume_master`     | float | Master bus volume       |
-| `volume_music`      | float | Music bus volume        |
-| `volume_sfx`        | float | SFX bus volume          |
-| `volume_ambient`    | float | Ambient bus volume      |
-| `volume_voice`      | float | Voice bus volume        |
+| Key                 | Type   | Description                                                                   |
+|---------------------|--------|-------------------------------------------------------------------------------|
+| `resolution_width`  | int    | Window width in pixels                                                        |
+| `resolution_height` | int    | Window height in pixels                                                       |
+| `fullscreen`        | bool   | Fullscreen mode                                                               |
+| `resizable`         | bool   | Window resizable                                                              |
+| `volume_master`     | float  | Master bus volume                                                             |
+| `volume_music`      | float  | Music bus volume                                                              |
+| `volume_sfx`        | float  | SFX bus volume                                                                |
+| `volume_ambient`    | float  | Ambient bus volume                                                            |
+| `volume_voice`      | float  | Voice bus volume                                                              |
+| `quality_preset`    | string | Graphics quality preset (`low`, `medium`, `high`, `ultra`, `custom`)          |
+| `quality_*`         | float  | Graphics quality values, see [Graphics quality](renderer.md#renderer-quality) |
 
 The accessibility keys (`ui_scale`, `color_blind_mode`, `color_blind_strength`, `reduced_motion`, `subtitles`,
 `subtitle_scale`, `subtitle_background`) apply at the next frame without `settings.apply()`, but for the transition

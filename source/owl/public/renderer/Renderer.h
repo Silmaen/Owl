@@ -13,6 +13,7 @@
 #include "gpu/Shader.h"
 #include "gpu/Texture.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/QualitySettings.h"
 #include "renderer/RenderGraph.h"
 #include "renderer/RenderStack.h"
 #include "renderer/RendererSet.h"
@@ -284,6 +285,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Set the graphics quality every scene drawn by this renderer follows (shadow size, cascades, levels of detail,
+	 *  particle budget).
+	 * @param[in] iQuality The quality, clamped to its ranges.
+	 */
+	void setQuality(const QualitySettings& iQuality) { m_quality = iQuality.clamped(); }
+
+	/**
+	 * @brief
+	 *  The graphics quality in force.
+	 * @return The quality (`QualityPreset::High` values until `setQuality`).
+	 */
+	[[nodiscard]] auto getQuality() const -> const QualitySettings& { return m_quality; }
+
+	/**
+	 * @brief
 	 *  The particle renderer.
 	 * @return The renderer.
 	 */
@@ -408,6 +424,8 @@ private:
 	uniq<RendererRaycast> mp_raycast;
 	/// The particle renderer.
 	uniq<RendererParticles> mp_particles;
+	/// The graphics quality of the scenes drawn.
+	QualitySettings m_quality;
 	/// The planet renderer.
 	uniq<RendererPlanet> mp_planet;
 	/// The background texture renderer.

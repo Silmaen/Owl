@@ -298,14 +298,15 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 		if (light.castShadows && light.type != component::Light::Type::Directional) {
 			const auto lightIndex = static_cast<uint32_t>(m_gpuLights.size() - 1);
 			m_localCasters.resize(lightIndex + 1);
-			m_localCasters[lightIndex] = {.position = position,
-										  .direction = direction,
-										  .outerAngle = std::max(light.outerAngle, light.innerAngle),
-										  .range = std::max(light.range, 0.01f),
-										  .resolution = light.shadowResolution,
-										  .bias = light.shadowBias,
-										  .lightSize = area.w(),
-										  .point = light.type != component::Light::Type::Spot};
+			m_localCasters[lightIndex] = {
+					.position = position,
+					.direction = direction,
+					.outerAngle = std::max(light.outerAngle, light.innerAngle),
+					.range = std::max(light.range, 0.01f),
+					.resolution = rendering().getQuality().scaledShadowResolution(light.shadowResolution),
+					.bias = light.shadowBias,
+					.lightSize = area.w(),
+					.point = light.type != component::Light::Type::Spot};
 			const auto* visibility = m_scene.m_registry.try_get<component::Visibility>(handle);
 			m_shadowCandidates.push_back({.lightIndex = lightIndex,
 										  .distance = renderer::distanceToLightRange(eye, position, light.range),
@@ -325,19 +326,22 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	recordLocalShadowPasses(ioGraph);
 	if (shadowLight == nullptr)
 		return;
-	m_shadowCascades = renderer::computeShadowCascades(*mp_renderCamera, {.lightDirection = shadowDirection,
-																		  .shadowDistance = shadowLight->shadowDistance,
-																		  .cascadeCount = shadowLight->cascadeCount,
-																		  .resolution = shadowLight->shadowResolution,
-																		  .splitBlend = shadowLight->cascadeSplitBlend,
-																		  .splits = shadowLight->cascadeSplits});
+	const uint32_t shadowResolution = rendering().getQuality().scaledShadowResolution(shadowLight->shadowResolution);
+	m_shadowCascades = renderer::computeShadowCascades(
+			*mp_renderCamera,
+			{.lightDirection = shadowDirection,
+			 .shadowDistance = shadowLight->shadowDistance,
+			 .cascadeCount = std::min(shadowLight->cascadeCount, rendering().getQuality().maxCascades),
+			 .resolution = shadowResolution,
+			 .splitBlend = shadowLight->cascadeSplitBlend,
+			 .splits = shadowLight->cascadeSplits});
 	m_shadowSettings.cascadeCount = m_shadowCascades.count;
 	m_shadowSettings.bias = shadowLight->shadowBias;
 	m_shadowSettings.tanAngularRadius =
 			math::tan(std::clamp(shadowLight->angularRadius, 0.f, component::g_maxAngularRadius));
-	m_shadowSettings.resolution = shadowLight->shadowResolution;
+	m_shadowSettings.resolution = shadowResolution;
 	m_shadowSettings.viewDepthRow = mp_renderCamera->getView().row(2);
-	const math::vec2ui mapSize{shadowLight->shadowResolution, shadowLight->shadowResolution};
+	const math::vec2ui mapSize{shadowResolution, shadowResolution};
 	for (uint32_t index = 0; index < m_shadowCascades.count; ++index) {
 		const auto& cascade = m_shadowCascades.cascades[index];
 		const auto& lightView = cascade.camera.getView();

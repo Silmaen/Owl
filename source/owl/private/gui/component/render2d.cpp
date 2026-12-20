@@ -332,6 +332,9 @@ void renderParticleLook(renderer::ParticleEmitterSettings& ioSettings) {
 	fieldTooltip(
 			"Luminance added to the colour, pre-exposed like the lights: with the bloom of the camera the particles "
 			"glow (a few thousand nits at night, more under the sun).");
+	resetFloat("Soft Distance", ioSettings.softDistance, defaults.softDistance, 0.01f, 0.f, 100.f, "%.2f");
+	fieldTooltip("Depth fade: particles within this distance (world units) of the 3D geometry behind them fade out, "
+				 "so smoke has no hard edge on the ground; 0 is off. Needs a 3D camera.");
 	resettable("Blend", ioSettings.blend, defaults.blend, drawEnum<renderer::ParticleBlend>);
 	fieldTooltip("Additive: added to the scene in any order (fire, sparks); Alpha: blended over it, sorted far to near "
 				 "on the GPU (smoke, dust).");

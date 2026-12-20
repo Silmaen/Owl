@@ -9,9 +9,12 @@
 #include "testHelper.h"
 
 #include <app/Application.h>
+#include <app/EngineContext.h>
 #include <core/Core.h>
 #include <core/Log.h>
 #include <math/vectors.h>
+#include <renderer/QualitySettings.h>
+#include <renderer/Renderer.h>
 #include <scene/SettingsManager.h>
 
 #include <gtest/gtest.h>
@@ -269,5 +272,44 @@ TEST(SettingsManager, WindowSettingsApplyOnlyWhenTheyChange) {
 	guard.settings.set(SettingsManager::KeyResolutionWidth, int64_t{800});
 	guard.settings.applyBuiltins();
 	EXPECT_EQ(window.getSize(), (math::vec2ui{800, 360}));
+	releaseWindowApp(application);
+}
+
+TEST(SettingsManager, QualityDefaultsToHighAndKeysOverrideThePreset) {
+	SettingsGuard guard;
+	EXPECT_EQ(guard.settings.readQuality(), renderer::QualitySettings{});
+	guard.settings.set(SettingsManager::KeyQualityPreset, std::string{"low"});
+	EXPECT_EQ(guard.settings.readQuality(), renderer::QualitySettings::fromPreset(renderer::QualityPreset::Low));
+	guard.settings.set(SettingsManager::KeyQualityShadowScale, 1.f);
+	const auto quality = guard.settings.readQuality();
+	EXPECT_FLOAT_EQ(quality.shadowScale, 1.f);
+	EXPECT_EQ(quality.maxCascades, 2u);
+	EXPECT_EQ(quality.getPreset(), renderer::QualityPreset::Custom);
+}
+
+TEST(SettingsManager, QualityIsWrittenAndReadBack) {
+	SettingsGuard guard;
+	const std::string game =
+			"OwlQualityRoundTrip_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+	guard.settings.setGameName(game);
+	auto quality = renderer::QualitySettings::fromPreset(renderer::QualityPreset::Ultra);
+	quality.lodBias = 1.5f;
+	guard.settings.writeQuality(quality);
+	EXPECT_EQ(guard.settings.getAs<std::string>(SettingsManager::KeyQualityPreset), "custom");
+	EXPECT_EQ(guard.settings.readQuality(), quality);
+	ASSERT_TRUE(guard.settings.saveUserSettings());
+	SettingsManager reloaded;
+	reloaded.setGameName(game);
+	reloaded.loadUserSettings();
+	EXPECT_EQ(reloaded.readQuality(), quality);
+}
+
+TEST(SettingsManager, QualityReachesTheRendererOnApply) {
+	auto application = makeWindowApp();
+	SettingsGuard guard;
+	guard.settings.set(SettingsManager::KeyQualityPreset, std::string{"medium"});
+	guard.settings.applyBuiltins();
+	EXPECT_EQ(app::Application::get().getEngineContext().getRenderer().getQuality(),
+			  renderer::QualitySettings::fromPreset(renderer::QualityPreset::Medium));
 	releaseWindowApp(application);
 }

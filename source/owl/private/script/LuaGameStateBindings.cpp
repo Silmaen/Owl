@@ -401,6 +401,91 @@ auto luaSettingsSet(lua_State* iState) -> int {
 	return 0;
 }
 
+// The numeric field of a quality named in Lua (`shadow_scale`): a real or a whole number, none for an unknown name.
+struct QualityField {
+	float* real = nullptr;
+	uint32_t* whole = nullptr;
+};
+
+auto qualityFieldOf(renderer::QualitySettings& ioQuality, const std::string_view iName) -> QualityField {
+	if (iName == "render_scale")
+		return QualityField{.real = &ioQuality.renderScale};
+	if (iName == "shadow_scale")
+		return QualityField{.real = &ioQuality.shadowScale};
+	if (iName == "max_cascades")
+		return QualityField{.whole = &ioQuality.maxCascades};
+	if (iName == "lod_bias")
+		return QualityField{.real = &ioQuality.lodBias};
+	if (iName == "msaa_samples")
+		return QualityField{.whole = &ioQuality.msaaSamples};
+	if (iName == "particle_scale")
+		return QualityField{.real = &ioQuality.particleScale};
+	if (iName == "texture_scale")
+		return QualityField{.real = &ioQuality.textureScale};
+	return QualityField{};
+}
+
+auto luaSettingsGetQualityPreset(lua_State* iState) -> int {
+	const auto* settings = settingsOf(iState);
+	const auto quality = settings != nullptr ? settings->readQuality() : renderer::QualitySettings{};
+	lua_pushstring(iState, std::string{renderer::QualitySettings::presetName(quality.getPreset())}.c_str());
+	return 1;
+}
+
+auto luaSettingsSetQualityPreset(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	auto* settings = settingsOf(iState);
+	const auto preset = renderer::QualitySettings::parsePreset(name);
+	if (settings == nullptr || !preset.has_value() || *preset == renderer::QualityPreset::Custom) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	settings->writeQuality(renderer::QualitySettings::fromPreset(*preset));
+	settings->applyQuality();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaSettingsGetQuality(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	const auto* settings = settingsOf(iState);
+	if (settings == nullptr)
+		return 0;
+	auto quality = settings->readQuality();
+	const auto field = qualityFieldOf(quality, name);
+	if (field.real != nullptr)
+		lua_pushnumber(iState, static_cast<double>(*field.real));
+	else if (field.whole != nullptr)
+		lua_pushnumber(iState, static_cast<double>(*field.whole));
+	else
+		return 0;
+	return 1;
+}
+
+auto luaSettingsSetQuality(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	const auto value = luaL_checknumber(iState, 2);
+	auto* settings = settingsOf(iState);
+	if (settings == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto quality = settings->readQuality();
+	const auto field = qualityFieldOf(quality, name);
+	if (field.real != nullptr)
+		*field.real = static_cast<float>(value);
+	else if (field.whole != nullptr)
+		*field.whole = static_cast<uint32_t>(std::max(value, 0.0));
+	else {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	settings->writeQuality(quality);
+	settings->applyQuality();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaLocaleGetLanguage(lua_State* iState) -> int {
 	const auto* context = contextOf(iState);
 	lua_pushstring(iState, context != nullptr ? context->getLanguage().c_str() : "");
@@ -586,7 +671,25 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "settings", .name = "reset_all", .function = guarded<luaSettingsResetAll>,
 		 .description = "Remove every user override."},
 		{.table = "settings", .name = "apply", .function = blocking<luaSettingsApply>,
-		 .description = "Apply the built-in keys to the window and the sound."},
+		 .description = "Apply the built-in keys to the window, the sound and the graphics quality."},
+		{.table = "settings", .name = "get_quality_preset", .function = guarded<luaSettingsGetQualityPreset>,
+		 .description = "Name of the graphics quality in force: `low`, `medium`, `high`, `ultra`, or `custom` when the "
+						"values match none.",
+		 .returns = {{"preset", String}}},
+		{.table = "settings", .name = "set_quality_preset", .function = guarded<luaSettingsSetQualityPreset>,
+		 .description = "Choose a graphics quality preset (`low`, `medium`, `high`, `ultra`), keep it in the settings "
+						"and apply it to the renderer at once; false for another name.",
+		 .params = {{"preset", String}}, .returns = {{"done", Boolean}}},
+		{.table = "settings", .name = "get_quality", .function = guarded<luaSettingsGetQuality>,
+		 .description = "One graphics quality value: `render_scale`, `shadow_scale`, `max_cascades`, `lod_bias`, "
+						"`msaa_samples`, `particle_scale` or `texture_scale` (nil for another name). `render_scale`, "
+						"`msaa_samples` and `texture_scale` are kept but not applied yet.",
+		 .params = {{"field", String}}, .returns = {{"value", Number}}},
+		{.table = "settings", .name = "set_quality", .function = guarded<luaSettingsSetQuality>,
+		 .description = "Set one graphics quality value (names as `settings.get_quality`), keep it in the settings and "
+						"apply it to the renderer at once; the preset reads `custom` when it matches none. False for an "
+						"unknown name.",
+		 .params = {{"field", String}, {"value", Number}}, .returns = {{"done", Boolean}}},
 	};
 	// clang-format on
 	ioBindings.insert(ioBindings.end(), std::make_move_iterator(bindings.begin()),

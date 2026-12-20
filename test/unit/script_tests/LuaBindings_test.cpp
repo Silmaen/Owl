@@ -1087,6 +1087,40 @@ TEST(LuaBindings, settingsBindings) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, graphicsQualityIsReadAndWrittenThroughTheSettings) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	app::EngineContext context;
+	scn->setEngineContext(&context);
+	context.getSettings().resetAllToDefaults();
+	const std::string script = "first = nil\n"
+							   "second = nil\n"
+							   "shadow = nil\n"
+							   "missing = 'x'\n"
+							   "refused = true\n"
+							   "function on_create()\n"
+							   "  first = settings.get_quality_preset()\n"
+							   "  settings.set_quality_preset('low')\n"
+							   "  shadow = settings.get_quality('shadow_scale')\n"
+							   "  settings.set_quality('lod_bias', 0.5)\n"
+							   "  second = settings.get_quality_preset()\n"
+							   "  missing = settings.get_quality('nothing')\n"
+							   "  refused = settings.set_quality_preset('potato')\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "quality_test", 1));
+	inst.onCreate();
+	EXPECT_EQ(inst.getPropertyString("first").value_or(""), "high");
+	EXPECT_NEAR(inst.getPropertyFloat("shadow").value_or(0.f), 0.25f, 1e-6f);
+	EXPECT_EQ(inst.getPropertyString("second").value_or(""), "custom");
+	EXPECT_FALSE(inst.getPropertyBool("refused").value_or(true));
+	EXPECT_FLOAT_EQ(context.getSettings().readQuality().lodBias, 0.5f);
+	EXPECT_EQ(context.getSettings().readQuality().maxCascades, 2u);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, settingsKeepAStringReadingAsANumber) {
 	core::Log::init(core::Log::Level::Off);
 	auto scn = mkShared<scene::Scene>();

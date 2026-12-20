@@ -59,6 +59,10 @@ simulation runs on the CPU. An emitter keeps at most `maxParticles` particles: p
 - `blend: Additive` adds the particles to the scene in any order (fire, sparks, magic); `Alpha` blends them over it,
   sorted far to near on the GPU (smoke, dust), at most 1024 particles. Emitters are not sorted between them.
 - Without a texture a particle is a soft disc.
+- `softDistance` (world units, 0: off) fades a particle out as it comes within that distance of the 3D geometry behind
+  it (opaque meshes and voxels), so smoke has no hard edge where it cuts the ground. The frame then records one depth
+  pass of the 3D scene for the particle layers; sprites and tilemaps are not part of that depth. Lua:
+  `entity.set_particle_soft_distance`.
 - An emitter that does not emit, has no burst asked and whose particles all died is idle: neither simulated nor drawn.
   A burst (`entity.particles_emit`) wakes it, even one that never played, and spawns where the emitter is then.
 - Particles and trails follow a shift of the floating origin.

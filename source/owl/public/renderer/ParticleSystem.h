@@ -13,6 +13,7 @@
 #include "math/matrixCreation.h"
 #include "math/vectors.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -142,6 +143,12 @@ struct OWL_API ParticleEmitterSettings {
 	ColorGradient colorOverLife;
 	/// Luminance added to the colour, in nits (pre-exposed like the other lights): the bloom makes it glow.
 	float emissive = 0.f;
+	/**
+	 * Depth fade of a soft particle, in world units: where a particle comes within this distance of the 3D geometry
+	 * behind it (opaque meshes and voxels) it fades out, so a smoke or a fog sheet has no hard edge where it cuts the
+	 * ground. 0 keeps the plain depth test.
+	 */
+	float softDistance = 0.f;
 	/// How particles cover what is behind them.
 	ParticleBlend blend = ParticleBlend::Additive;
 	/// Space the particles live in.
@@ -393,6 +400,13 @@ public:
 	 * @param[in] iEmitter World matrix of the emitter.
 	 */
 	void advance(const ParticleEmitterSettings& iSettings, float iSeconds, const math::mat4& iEmitter);
+
+	/**
+	 * @brief
+	 *  Scale the emission rate and the bursts (the graphics quality's particle budget).
+	 * @param[in] iScale The factor, 0 stops the emission, 1 keeps the emitter's own values.
+	 */
+	void setEmissionScale(const float iScale) { m_emissionScale = std::max(iScale, 0.f); }
 	/**
 	 * @brief
 	 *  Follow a shift of the floating origin: the world-space particles and their trails move back by it.
@@ -529,6 +543,8 @@ private:
 	uint64_t m_spawned = 0;
 	/// Fraction of a particle carried over to the next frame.
 	float m_emitCarry = 0.f;
+	/// Factor of the rate and the bursts.
+	float m_emissionScale = 1.f;
 	/// Seconds since the emission started (or looped).
 	float m_emitTime = 0.f;
 	/// Seconds simulated since the last spawn (the largest float before any).

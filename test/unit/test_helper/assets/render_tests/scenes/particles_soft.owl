@@ -1,0 +1,86 @@
+Scene: RenderTest_particles_soft
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3820000000000000001
+  Tag: {tag: Camera}
+  Transform:
+    translation: [0, 1.4, 5]
+    rotation: [-0.15, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.785398185, perspectiveNear: 0.100000001, perspectiveFar: 100,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10,
+      postProcess: {bloom: true, bloomThreshold: 1, bloomIntensity: 0.15}}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 3820000000000000002
+  Tag: {tag: Sun}
+  Transform:
+    translation: [0, 4, 0]
+    rotation: [-0.9, 0.6, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Light:
+    type: Directional
+    intensity: 100000
+    castShadows: false
+- Entity: 3820000000000000003
+  Tag: {tag: Ground}
+  Transform:
+    translation: [0, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [10, 0.1, 8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.5, 0.5, 0.5, 1]
+    transparent: false
+- Entity: 3820000000000000004
+  Tag: {tag: Pillar}
+  Transform:
+    translation: [0.9, 0.5, 0.8]
+    rotation: [0, 0.4, 0]
+    scale: [0.5, 2, 0.5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.8, 0.8, 0.8, 1]
+    transparent: false
+- Entity: 3820000000000000010
+  Tag: {tag: Mist}
+  Transform:
+    translation: [-0.6, -0.45, 0.2]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: particles}
+  ParticleEmitter:
+    maxParticles: 120
+    rate: 60
+    lifetimeMin: 100
+    lifetimeMax: 100
+    shape: Box
+    shapeSize: [1.6, 0.0, 0.6]
+    speedMin: 0
+    speedMax: 0
+    gravity: [0, 0, 0]
+    drag: 0
+    sizeMin: 1.6
+    sizeMax: 1.8
+    color: [0.9, 0.9, 0.95, 1]
+    colorOverLife: [[0, 1, 1, 1, 0.5], [1, 1, 1, 1, 0.5]]
+    softDistance: 0.6
+    blend: Alpha
+    seed: 7
