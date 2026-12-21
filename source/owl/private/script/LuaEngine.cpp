@@ -12,6 +12,7 @@
 
 #include "core/external/lua.h"
 #include "platform/FileUtils.h"
+#include "scene/EditHistory.h"
 #include "script/LuaBindings.h"
 #include "script/LuaValues.h"
 #include "script/ScriptDebugger.h"
@@ -71,6 +72,7 @@ struct LuaEngine::Quota {
 	std::function<std::string()> errorContext;
 	ModuleReader moduleReader;
 	void* hostPointer = nullptr;
+	uniq<scene::EditHistory> editHistory;
 	double deltaTime = 0.0;
 	// Registry references of the interned names of the functions the host calls, to skip hashing them per call.
 	std::vector<std::pair<std::string, int>> nameRefs;
@@ -861,6 +863,13 @@ void LuaEngine::registerTable(lua_State* iState, const char* iTableName, const l
 void LuaEngine::setHostPointer(lua_State* iState, void* iPointer) { quotaOf(iState)->hostPointer = iPointer; }
 
 auto LuaEngine::getHostPointer(lua_State* iState) -> void* { return quotaOf(iState)->hostPointer; }
+
+auto LuaEngine::getEditHistory(lua_State* iState) -> scene::EditHistory& {
+	auto& history = quotaOf(iState)->editHistory;
+	if (!history)
+		history = mkUniq<scene::EditHistory>();
+	return *history;
+}
 
 void LuaEngine::setDeltaTime(const double iDeltaTime) const { mp_quota->deltaTime = iDeltaTime; }
 

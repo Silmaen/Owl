@@ -72,6 +72,13 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings);
 
 /**
  * @brief
+ *  Append the bindings of the edit table (edit history, snapping, mesh picking) to the registry.
+ * @param[in,out] ioBindings The registry being declared.
+ */
+void appendEditBindings(std::vector<LuaBinding>& ioBindings);
+
+/**
+ * @brief
  *  Append the bindings of the trigger, door, pushwall, isometric, tilemap and voxel tables to the registry.
  * @param[in,out] ioBindings The registry being declared.
  */

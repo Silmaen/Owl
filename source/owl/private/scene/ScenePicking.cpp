@@ -10,6 +10,7 @@
 
 #include "scene/ScenePicking.h"
 
+#include "app/EngineContext.h"
 #include "math/box.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
@@ -264,6 +265,81 @@ auto pickEntity(Scene& ioScene, const math::vec2& iPixel, const std::string_view
 		consider(entity, Shape::Box, math::box3f{geometry.boundsMin, geometry.boundsMax}, false);
 	}
 	return best ? best->entity : Entity{};
+}
+
+namespace {
+
+// Möller-Trumbore, both faces; the distance along the direction, when the ray hits in front of its origin.
+auto hitTriangle(const math::vec3& iOrigin, const math::vec3& iDirection, const math::vec3& iA, const math::vec3& iB,
+				 const math::vec3& iC) -> std::optional<float> {
+	constexpr float epsilon = 1e-8f;
+	const math::vec3 edge1 = iB - iA;
+	const math::vec3 edge2 = iC - iA;
+	const math::vec3 p = iDirection ^ edge2;
+	const float det = edge1 * p;
+	if (std::abs(det) < epsilon)
+		return std::nullopt;
+	const float invDet = 1.f / det;
+	const math::vec3 s = iOrigin - iA;
+	const float u = (s * p) * invDet;
+	if (u < 0.f || u > 1.f)
+		return std::nullopt;
+	const math::vec3 q = s ^ edge1;
+	const float v = (iDirection * q) * invDet;
+	if (v < 0.f || u + v > 1.f)
+		return std::nullopt;
+	const float t = (edge2 * q) * invDet;
+	return t >= 0.f ? std::optional{t} : std::nullopt;
+}
+
+auto toWorld(const math::mat4& iMatrix, const math::vec3& iPoint) -> math::vec3 {
+	const math::vec4 moved = iMatrix * math::vec4{iPoint.x(), iPoint.y(), iPoint.z(), 1.f};
+	return {moved.x(), moved.y(), moved.z()};
+}
+
+}// namespace
+
+auto pickMesh(Scene& ioScene, const ViewRay& iRay) -> std::optional<MeshHit> {
+	std::optional<MeshHit> best;
+	for (const auto view = ioScene.view<component::MeshRenderer>(); const auto handle: view) {
+		const Entity entity{handle, &ioScene};
+		if (!ioScene.isEffectivelyVisible(entity, false))
+			continue;
+		const auto& renderer = view.get<component::MeshRenderer>(handle);
+		auto resource = renderer.mesh;
+		if (!resource && !renderer.meshPath.empty() && ioScene.getEngineContext() != nullptr)
+			resource = ioScene.getEngineContext()->getMeshCache().get(renderer.meshPath);
+		if (!resource)
+			continue;
+		const auto& geometry = resource->getGeometry();
+		const math::mat4 world = ioScene.getWorldTransform(entity)();
+		const math::mat4 toLocal = math::inverse(world);
+		const math::vec4 o = toLocal * math::vec4{iRay.origin.x(), iRay.origin.y(), iRay.origin.z(), 1.f};
+		const math::vec4 d = toLocal * math::vec4{iRay.direction.x(), iRay.direction.y(), iRay.direction.z(), 0.f};
+		if (!std::isfinite(o.x()) || !std::isfinite(d.x()))
+			continue;
+		const math::vec3 localOrigin{o.x(), o.y(), o.z()};
+		const math::vec3 localDirection{d.x(), d.y(), d.z()};
+		for (size_t i = 0; i + 2 < geometry.indices.size(); i += 3) {
+			const auto t = hitTriangle(localOrigin, localDirection, geometry.vertices[geometry.indices[i]].position,
+									   geometry.vertices[geometry.indices[i + 1]].position,
+									   geometry.vertices[geometry.indices[i + 2]].position);
+			if (!t)
+				continue;
+			const math::vec3 point = toWorld(world, localOrigin + localDirection * *t);
+			const float distance = std::sqrt((point - iRay.origin) * (point - iRay.origin));
+			if (best && distance >= best->distance)
+				continue;
+			const math::vec3 a = toWorld(world, geometry.vertices[geometry.indices[i]].position);
+			const math::vec3 b = toWorld(world, geometry.vertices[geometry.indices[i + 1]].position);
+			const math::vec3 c = toWorld(world, geometry.vertices[geometry.indices[i + 2]].position);
+			math::vec3 normal = ((b - a) ^ (c - a)).normalized();
+			if (normal * iRay.direction > 0.f)
+				normal = normal * -1.f;
+			best = MeshHit{.entity = entity, .point = point, .normal = normal, .triangle = i / 3, .distance = distance};
+		}
+	}
+	return best;
 }
 
 }// namespace owl::scene

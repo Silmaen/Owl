@@ -13,6 +13,7 @@
 #include "renderer/RendererIsometric.h"
 #include "scene/Entity.h"
 
+#include <cstddef>
 #include <optional>
 #include <string_view>
 
@@ -71,5 +72,34 @@ struct OWL_API ViewRay {
  * @return The entity, or an invalid entity when nothing is drawn there.
  */
 [[nodiscard]] OWL_API auto pickEntity(Scene& ioScene, const math::vec2& iPixel, std::string_view iTag = {}) -> Entity;
+
+/**
+ * @brief
+ *  What a ray hits on the mesh of an entity.
+ */
+struct OWL_API MeshHit {
+	/// The entity whose `MeshRenderer` was hit.
+	Entity entity;
+	/// Hit point, in world space.
+	math::vec3 point;
+	/// Unit normal of the triangle in world space, turned toward the origin of the ray.
+	math::vec3 normal;
+	/// Index of the triangle in the index list of the mesh (`indices[3 * triangle ...]`).
+	size_t triangle{0};
+	/// Distance from the origin of the ray to the hit point.
+	float distance{0.f};
+};
+
+/**
+ * @brief
+ *  Pick the nearest triangle a ray crosses among the visible `MeshRenderer` entities of a scene, both faces counting.
+ *
+ * A mesh not loaded yet is read through the mesh cache of the engine context of the scene (a scene without one only
+ * sees the meshes already drawn).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iRay The ray, in world space (`getViewRay` gives the one under a pixel).
+ * @return The nearest hit, or nothing when the ray crosses no triangle.
+ */
+[[nodiscard]] OWL_API auto pickMesh(Scene& ioScene, const ViewRay& iRay) -> std::optional<MeshHit>;
 
 }// namespace owl::scene

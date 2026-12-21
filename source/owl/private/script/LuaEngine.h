@@ -24,6 +24,10 @@
 #include <vector>
 
 struct lua_State;
+
+namespace owl::scene {
+class EditHistory;
+}// namespace owl::scene
 struct luaL_Reg;
 
 namespace owl::script {
@@ -210,6 +214,15 @@ public:
 	 * @return The pointer, or nullptr.
 	 */
 	[[nodiscard]] static auto getHostPointer(lua_State* iState) -> void*;
+
+	/**
+	 * @brief
+	 *  The undo and redo history of the edits a script of this state makes (`edit.apply`), created at its first use.
+	 *  Its actions are Lua functions of the state, so it lives and dies with it.
+	 * @param[in] iState The Lua state, or any of its coroutines.
+	 * @return The history.
+	 */
+	[[nodiscard]] static auto getEditHistory(lua_State* iState) -> scene::EditHistory&;
 
 	/**
 	 * @brief

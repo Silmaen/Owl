@@ -885,6 +885,37 @@ Breakpoints stop a script in Play, in a `.lua` file and in a [visual script](vis
 - The panel also lists the variables of the scene script, of the HUD script and of every entity script, with a filter,
   the selected entity first.
 
+## In-game editing {#scripting-edit}
+
+A game that lets its player build or arrange the world (a level editor, a base builder) uses the `edit` table: an undo
+and redo history of its own, snapping helpers, and the triangle of a mesh under the cursor. The history belongs to the
+game and is not the undo stack of Owl Nest.
+
+```lua
+local function move(entity, to)
+    local from = {transform.get_position(entity)}
+    edit.apply("Move", function() transform.set_position(entity, to[1], to[2], to[3]) end,
+                       function() transform.set_position(entity, from[1], from[2], from[3]) end)
+end
+
+local hit = edit.pick_mesh()                       -- the pixel under the mouse
+if hit then
+    local x, y, z = edit.snap_grid(hit.x, hit.y, hit.z, 0.5)
+    x, y, z = edit.snap_surface(x, y, z, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, 0.0)
+    move(my_entity, {x, y, z})
+end
+if input.is_key_pressed(90) then edit.undo() end   -- Z
+```
+
+`edit.apply(name, redo, undo)` runs `redo` and records the edit; `edit.record` records one already made. A new edit empties
+the redo stack. `edit.begin_group(name)` and `edit.end_group()` make the edits between them one entry. `edit.set_depth`
+bounds the entries kept (100 by default). The actions are functions of the script that records them, so the history
+lives as long as that script. In C++ the same stack is `scene::EditHistory`.
+
+`edit.snap_grid`, `edit.snap_angle` and `edit.snap_surface` are `math::snapToGrid`, `snapAngle` and `snapToSurface`.
+`edit.pick_mesh(x, y)` is `scene::pickMesh` on the view ray of a pixel: the nearest triangle of a visible `MeshRenderer`
+(both faces), with its entity, point, normal, triangle index and distance.
+
 ## Host functions {#scripting-host-functions}
 
 A game made with the SDK gives its scripts functions of its own C++ code. `script::ScriptEngine::registerHostFunction`
