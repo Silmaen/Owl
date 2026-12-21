@@ -883,16 +883,51 @@ void SceneRenderer::recordOcclusionPasses(renderer::RenderGraph& ioGraph) {
 			});
 }
 
+auto SceneRenderer::getEnvironmentBodies(const component::Environment& iEnvironment, const Entity& iEntity,
+										 const float iIntensity) const -> renderer::SkyBodies {
+	if ((iEnvironment.sunDisc <= 0.f && iEnvironment.stars <= 0.f) || iIntensity <= 0.f)
+		return {};
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	// The sun of the first planet with an atmosphere; an entity without a planet gives the brightest directional light.
+	Entity sunOwner = iEntity;
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		if (planet.settings.atmosphere && m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, editorMode)) {
+			sunOwner = Entity{handle, &m_scene};
+			break;
+		}
+	}
+	renderer::SkyBodies bodies;
+	bodies.everywhere = true;
+	bodies.starRadiance = iEnvironment.stars;
+	const Entity sun = component::getPlanetSun(sunOwner, editorMode);
+	if (!sun || iEnvironment.sunDisc <= 0.f) {
+		bodies.discRadius = 0.f;
+		return bodies;
+	}
+	const auto& light = sun.getComponent<component::Light>();
+	const math::vec4 forward = m_scene.getWorldTransform(sun)() * math::vec4{0.f, 0.f, -1.f, 0.f};
+	const math::vec3 toSun{-forward.x(), -forward.y(), -forward.z()};
+	bodies.sunDirection = toSun.normSq() > 0.f ? toSun.normalized() : math::vec3{0.f, 1.f, 0.f};
+	bodies.discRadius = iEnvironment.sunDisc * 0.5f * std::numbers::pi_v<float> / 180.f;
+	// The disc radiance gives the illuminance of the light over its solid angle, against the luminance of the sky.
+	const float solidAngle = std::numbers::pi_v<float> * bodies.discRadius * bodies.discRadius;
+	bodies.sunRadiance =
+			light.intensity * getSunVisibility(bodies.sunDirection, light.angularRadius) / (solidAngle * iIntensity);
+	return bodies;
+}
+
 void SceneRenderer::recordEnvironmentPass(renderer::RenderGraph& ioGraph,
 										  const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
 	const component::Environment* environment = nullptr;
 	const component::ProceduralSky* sky = nullptr;
+	Entity environmentEntity;
 	m_drawsSky = false;
 	for (const auto [handle, candidate]: m_scene.m_registry.view<component::Environment>().each()) {
 		if (m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, editorMode)) {
 			environment = &candidate;
+			environmentEntity = Entity{handle, &m_scene};
 			if (const auto* procedural = m_scene.m_registry.try_get<component::ProceduralSky>(handle);
 				procedural != nullptr && procedural->enabled)
 				sky = procedural;
@@ -963,11 +998,13 @@ void SceneRenderer::recordEnvironmentPass(renderer::RenderGraph& ioGraph,
 	}
 	state.lighting.intensity = std::max(environment->intensity, 0.f) * m_scene.getSkyBlend();
 	state.lighting.rotation = environment->rotation;
-	state.lighting.bodies = sky != nullptr ? renderer::skyBodiesOf({.sunDirection = sky->sunDirection,
-																	.nightBrightness = sky->nightBrightness,
-																	.stars = sky->stars,
-																	.discSize = sky->discSize})
-										   : renderer::SkyBodies{};
+	state.lighting.bodies = sky != nullptr
+									? renderer::skyBodiesOf({.sunDirection = sky->sunDirection,
+															 .nightBrightness = sky->nightBrightness,
+															 .stars = sky->stars,
+															 .discSize = sky->discSize})
+									: getEnvironmentBodies(*environment, environmentEntity, state.lighting.intensity);
+	state.lighting.filteredSky = environment->filterSky;
 	rendering().get3D().setEnvironment(state.lighting);
 	if (!environment->showSky)
 		return;

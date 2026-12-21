@@ -53,6 +53,8 @@ struct OWL_API SkyBodies {
 	float moonRadiance = 0.f;
 	/// Radiance of the brightest stars; 0 draws none.
 	float starRadiance = 0.f;
+	/// Draw the sun and the stars in every direction, without a horizon nor a moon (a sky seen from space).
+	bool everywhere = false;
 };
 
 /**

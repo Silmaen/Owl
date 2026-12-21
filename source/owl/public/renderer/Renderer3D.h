@@ -258,6 +258,8 @@ struct EnvironmentLighting {
 	std::optional<math::vec3> ambient;
 	/// Sun, moon and stars drawn by the sky over the levels (a procedural sky); none by default.
 	SkyBodies bodies;
+	/// The sky draws its image filtered bilinearly (in the shader: a float image has no filtering sampler).
+	bool filteredSky = false;
 };
 
 /**

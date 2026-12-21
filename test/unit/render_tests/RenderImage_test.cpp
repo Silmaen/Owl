@@ -596,7 +596,8 @@ INSTANTIATE_TEST_SUITE_P(
 // the sea of the ground view drawn as water, under the aerial perspective; cubes scattered on the ground of the
 // ground view by a rule, drawn by the mesh layer; the atmosphere lit by its referenced sun beside a brighter fill light;
 // the layers and the sea of the ground view against the sun, each with its own roughness; the rock and the grass of the
-// layered view relieved by a normal map in a low sun.
+// layered view relieved by a normal map in a low sun; the orbit view under a filtered Environment image with a sun
+// disc and stars drawn at the resolution of the screen.
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
 										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
@@ -610,7 +611,8 @@ INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 										 RenderCase{"planet_scatter", "opengl"}, RenderCase{"planet_sun", "vulkan"},
 										 RenderCase{"planet_sun", "opengl"}, RenderCase{"planet_roughness", "vulkan"},
 										 RenderCase{"planet_roughness", "opengl"}, RenderCase{"planet_normals", "vulkan"},
-										 RenderCase{"planet_normals", "opengl"}),
+										 RenderCase{"planet_normals", "opengl"}, RenderCase{"planet_sky", "vulkan"},
+										 RenderCase{"planet_sky", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

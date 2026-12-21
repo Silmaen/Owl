@@ -11,6 +11,7 @@
 #include "data/assets/AssetReference.h"
 #include "scene/component/Environment.h"
 
+#include <algorithm>
 #include <string>
 
 namespace owl::scene::component {
@@ -25,6 +26,12 @@ void Environment::serialize(const core::Serializer& iOut) const {
 		<< ambient.y() << ambient.z() << core::yaml::EndSeq;
 	out << core::yaml::Key << "rotation" << core::yaml::Value << rotation;
 	out << core::yaml::Key << "showSky" << core::yaml::Value << showSky;
+	if (filterSky)
+		out << core::yaml::Key << "filterSky" << core::yaml::Value << filterSky;
+	if (sunDisc > 0.f)
+		out << core::yaml::Key << "sunDisc" << core::yaml::Value << sunDisc;
+	if (stars > 0.f)
+		out << core::yaml::Key << "stars" << core::yaml::Value << stars;
 	out << core::yaml::EndMap;// Environment
 }
 
@@ -40,6 +47,12 @@ void Environment::deserialize(const core::Serializer& iNode) {
 		rotation = node["rotation"].as<float>();
 	if (node["showSky"])
 		showSky = node["showSky"].as<bool>();
+	if (node["filterSky"])
+		filterSky = node["filterSky"].as<bool>();
+	if (node["sunDisc"])
+		sunDisc = std::clamp(node["sunDisc"].as<float>(), 0.f, 180.f);
+	if (node["stars"])
+		stars = std::max(node["stars"].as<float>(), 0.f);
 }
 
 }// namespace owl::scene::component

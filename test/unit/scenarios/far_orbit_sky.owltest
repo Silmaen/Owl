@@ -1,0 +1,14 @@
+# The far orbit: the star field of the Environment is drawn filtered and the sun of Cinder as a disc at the resolution
+# of the screen, while L flies the ship down to the landing site. Screen-resolution stars are added through the editor
+# command and the edit undone; the probes land as they do without it.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 200
+  - {command: component.set, args: {entity: Ambient, component: Environment, values: {stars: 0.5, filterSky: false}}}
+  - frames: 20
+  - undo: 1
+  - frames: 400
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}

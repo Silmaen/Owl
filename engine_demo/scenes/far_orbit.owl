@@ -115,7 +115,7 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Environment: {hdri: gid:b3d0b2cba5cbe25a:textures/hdri/starfield.hdr, intensity: 20000, rotation: 0, showSky: true}
+    Environment: {hdri: gid:b3d0b2cba5cbe25a:textures/hdri/starfield.hdr, intensity: 20000, rotation: 0, showSky: true, filterSky: true, sunDisc: 0.55}
     Visibility:
       gameVisible: true
   - Entity: 4100000000000000004

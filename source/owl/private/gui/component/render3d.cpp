@@ -670,6 +670,18 @@ void renderProps(Environment& ioComponent) {
 	fieldTooltip("Rotation of the image about the vertical axis, in degrees.");
 	resetCheckbox("Show Sky", ioComponent.showSky, defaults.showSky);
 	fieldTooltip("Draw the image behind the scene as its sky.");
+	if (!ioComponent.showSky)
+		return;
+	resetCheckbox("Filter Sky", ioComponent.filterSky, defaults.filterSky);
+	fieldTooltip("Draw the image of the sky filtered: a star of a few texels stays round and does not step from pixel "
+				 "to pixel as the camera turns.");
+	resetFloat("Sun Disc", ioComponent.sunDisc, defaults.sunDisc, 0.01f, 0.f, 180.f, "%.2f deg");
+	fieldTooltip("Angular diameter of a sun disc drawn at the resolution of the screen toward the sun of the scene (of "
+				 "the first planet with an atmosphere, else the brightest directional light). 0 draws none; a "
+				 "Procedural Sky draws its own.");
+	resetFloat("Stars", ioComponent.stars, defaults.stars, 0.01f, 0.f, 100.f);
+	fieldTooltip("Brightness of stars drawn at the resolution of the screen in every direction, as a share of the "
+				 "luminance. 0 draws none; a Procedural Sky draws its own.");
 }
 
 void renderProps(Light& ioComponent) {

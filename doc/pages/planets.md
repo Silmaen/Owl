@@ -131,6 +131,10 @@ enabled and visible directional light of the scene (its intensity times the lumi
 for the shaded side of a craft does not darken the sky (`scene::component::getPlanetSun`). Without any, the
 `SunDirection` and `SunIlluminance` of the layer stand in. The terrain and the meshes are lit by every light as usual.
 
+An `Environment` above such a planet can draw its image filtered (`filterSky`) and a sun disc and stars at the
+resolution of the screen (`sunDisc`, `stars`, [Environment](scene.md#environment-component)), the disc toward the sun of
+the first planet with an atmosphere.
+
 With `skyFadeEnd` above 0 the sky of the scene's `Environment` (the star field) follows the altitude of the primary
 camera over the planet: hidden below `skyFadeStart`, whole above `skyFadeEnd`, a smooth step between (the `owl.sky_blend`
 system sets `Scene::setSkyBlend`, a factor on the intensity of the `Environment`, so its light fades with it). With

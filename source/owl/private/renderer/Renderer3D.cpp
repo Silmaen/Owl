@@ -229,7 +229,8 @@ static void refreshLighting(InternalData& ioData) {
 	data.lighting.skySun = math::vec4{bodies.sunDirection.x(), bodies.sunDirection.y(), bodies.sunDirection.z(),
 									  environment.levelCount > 0 ? bodies.discRadius : 0.f};
 	data.lighting.skyBodies = math::vec4{bodies.sunRadiance * bodyScale, bodies.moonRadiance * bodyScale,
-										 environment.levelCount > 0 ? bodies.starRadiance * bodyScale : 0.f, 0.f};
+										 environment.levelCount > 0 ? bodies.starRadiance * bodyScale : 0.f,
+										 (environment.filteredSky ? 1.f : 0.f) + (bodies.everywhere ? 2.f : 0.f)};
 	if (environment.levelCount > 0) {
 		setIrradiance(ioData, environment.irradiance);
 		data.lighting.environment.x() = std::max(environment.intensity, 0.f) * exposure;

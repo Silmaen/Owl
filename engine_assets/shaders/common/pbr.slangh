@@ -79,7 +79,7 @@ struct Lighting {
 	float4 irradiance[9]; // order-2 spherical harmonics of the diffuse irradiance / pi (rgb).
 	CascadeMatrix cascades[4];
 	float4 skySun;        // xyz: direction towards the sun, w: angular radius of the sun and moon discs (0 none).
-	float4 skyBodies;     // pre-exposed radiance: x sun disc, y moon disc, z brightest stars.
+	float4 skyBodies;     // pre-exposed radiance: x sun disc, y moon disc, z brightest stars; w flags: 1 filtered sky image, 2 bodies in every direction.
 	float4 cascadeDepths; // depth each cascade's light camera covers, in world units.
 	ReflectionProbe probes[MAX_REFLECTION_PROBES];
 	LocalShadow localShadows[MAX_LOCAL_SHADOWS];

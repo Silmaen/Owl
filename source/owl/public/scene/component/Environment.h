@@ -35,6 +35,17 @@ struct OWL_API Environment {
 	float rotation = 0.f;
 	/// Whether the image is drawn behind the scene as its sky.
 	bool showSky = true;
+	/// The sky draws its image filtered bilinearly instead of one flat square per texel.
+	bool filterSky = false;
+	/**
+	 * @brief
+	 *  Angular diameter, in degrees, of a sun disc the sky draws at the resolution of the screen toward the sun of the
+	 *  scene (the sun of the first planet with an atmosphere, else the brightest directional light), in every
+	 *  direction; 0 draws none. Ignored under a `ProceduralSky`, which draws its own.
+	 */
+	float sunDisc = 0.f;
+	/// Brightness of stars the sky draws at the resolution of the screen, in every direction, as a share of `intensity`; 0 draws none.
+	float stars = 0.f;
 
 	/**
 	 * @brief

@@ -475,10 +475,18 @@ YAML key: `Light2D`. Lights the 2D layers (sprites, tilemaps, isometric sprites)
 | `intensity` | `float` | `10000`              | Luminance in cd/m² (nits) of a pixel value of 1 of the image, or of a white `ambient` (clear day 10 000, overcast 2 000, dusk 100, night 0.01; 0: lights only) |
 | `rotation`  | `float` | `0`                  | Rotation about the vertical axis (radians)                                                                                                                     |
 | `showSky`   | `bool`  | `true`               | Draw the image behind the scene as its sky                                                                                                                     |
+| `filterSky` | `bool`  | `false`              | Draw the image of the sky filtered bilinearly (in the shader: the float image has no filtering sampler), a star of a few texels round and steady             |
+| `sunDisc`   | `float` | `0`                  | Angular diameter in degrees of a sun disc drawn at screen resolution toward the sun of the scene, in every direction; 0 none                                  |
+| `stars`     | `float` | `0`                  | Brightness of stars drawn at screen resolution in every direction, as a share of `intensity`; 0 none                                                          |
 
 YAML key: `Environment`. The first visible one of the scene lights the 3D layers (`MeshRenderer` meshes, voxel worlds)
 with the image, diffuse and reflections; without an image the `ambient` colour is a constant sky, and without any `Environment` the layer `Ambient` is. See
 [Renderer > Image-based lighting](renderer.md#renderer-ibl).
+
+The sun of `sunDisc` is the sun of the first visible `Planet` with an atmosphere ([Planets](planets.md#planets-atmosphere)),
+else the brightest directional light; the disc takes the illuminance of that light over its solid angle, so its
+radiance is physical whatever the `intensity`. `sunDisc` and `stars` draw nothing under a `ProceduralSky`, which draws
+its own sun, moon and stars. A scene of space can thus ship a small image (or none of the stars) and keep sharp stars.
 
 The image is prefiltered on a worker. The scenes of a process share it: a scene asking for the image (or procedural sky)
 another one built or is building takes that one, so a level change does not filter the sky again (the file is told

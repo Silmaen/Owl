@@ -2,7 +2,8 @@
 // prefiltered environment) along the view ray of each pixel. The model matrix of the scene block holds the inverse
 // camera-relative view-projection: the point of the pixel on the near plane (reversed-Z depth 1) gives the ray from
 // the eye at the origin. Writes the linear radiance times the environment intensity and no entity. A procedural sky
-// adds its sun, moon and stars here, at the resolution of the screen (`skySun`, `skyBodies` of the lighting block).
+// adds its sun, moon and stars here, at the resolution of the screen (`skySun`, `skyBodies` of the lighting block); an
+// Environment may ask for its image filtered and for a sun disc and stars in every direction (flags in skyBodies.w).
 
 #include "pbr.slangh"
 
@@ -118,6 +119,29 @@ float3 moonLight(float3 d, float3 moon, float radius) {
 	return float3(0.92f, 0.94f, 1.0f) * albedo * (0.55f + 0.45f * limb) * edge;
 }
 
+// The image of the sky, bilinear when filtered: the four texel centres around the point (a float image has no filtering
+// sampler), wrapped across the longitude seam and clamped at the poles.
+float3 skyImage(float2 uv, bool filtered) {
+	if (!filtered)
+		return gTextures[ENVIRONMENT_SLOT].SampleLevel(uv, 0.0f).rgb;
+	uint width;
+	uint height;
+	gTextures[ENVIRONMENT_SLOT].GetDimensions(width, height);
+	float2 size = float2(float(width), float(height));
+	float2 p = uv * size - 0.5f;
+	float2 base = floor(p);
+	float2 f = p - base;
+	float x0 = frac((base.x + 0.5f) / size.x);
+	float x1 = frac((base.x + 1.5f) / size.x);
+	float y0 = clamp((base.y + 0.5f) / size.y, 0.5f / size.y, 1.0f - 0.5f / size.y);
+	float y1 = clamp((base.y + 1.5f) / size.y, 0.5f / size.y, 1.0f - 0.5f / size.y);
+	float3 a = gTextures[ENVIRONMENT_SLOT].SampleLevel(float2(x0, y0), 0.0f).rgb;
+	float3 b = gTextures[ENVIRONMENT_SLOT].SampleLevel(float2(x1, y0), 0.0f).rgb;
+	float3 c = gTextures[ENVIRONMENT_SLOT].SampleLevel(float2(x0, y1), 0.0f).rgb;
+	float3 d = gTextures[ENVIRONMENT_SLOT].SampleLevel(float2(x1, y1), 0.0f).rgb;
+	return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
 [shader("fragment")]
 FragmentOutput fragmentMain(FragmentInput input) {
 	FragmentOutput output;
@@ -125,20 +149,30 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	float3 direction = normalize(near.xyz / near.w);
 	float3 looked = rotateEnvironment(direction);
 	float2 uv = equirectangularUv(looked);
-	float3 radiance = gTextures[ENVIRONMENT_SLOT].SampleLevel(uv, 0.0f).rgb * gLighting.environment.x;
+	int flags = int(gLighting.skyBodies.w + 0.5f);
+	float3 radiance = skyImage(uv, (flags & 1) != 0) * gLighting.environment.x;
 	float radius = gLighting.skySun.w;
-	if (radius > 0.0f) {
+	bool everywhere = (flags & 2) != 0;
+	if (radius > 0.0f || (everywhere && gLighting.skyBodies.z > 0.0f)) {
 		float3 sun = normalize(gLighting.skySun.xyz);
-		float above = smoothstep(-0.01f, 0.01f, looked.y);
+		float above = everywhere ? 1.0f : smoothstep(-0.01f, 0.01f, looked.y);
 		float pixelAngle = length(fwidth(looked));
 		float sunCos = dot(looked, sun);
 		float disc = smoothstep(cos(radius) - pixelAngle * 1.5f, cos(radius), sunCos);
 		float halo = pow(saturate(sunCos), 900.0f) * 0.08f + pow(saturate(sunCos), 90.0f) * 0.01f;
 		float3 sunColour = lerp(float3(1.0f, 0.5f, 0.22f), float3(1.0f, 0.96f, 0.88f), smoothstep(0.0f, 0.3f, sun.y));
-		radiance += sunColour * (disc + halo) * gLighting.skyBodies.x * above;
-		radiance += moonLight(looked, -sun, radius * 1.5f) * gLighting.skyBodies.y * above;
+		if (everywhere) {
+			// The edge of the disc smoothed over a pixel in angle: its radiance is that of the real sun.
+			float edge = saturate((radius - acos(clamp(sunCos, -1.0f, 1.0f))) / max(pixelAngle, 1e-6f) + 0.5f);
+			if (radius > 0.0f)
+				radiance += float3(1.0f, 0.96f, 0.88f) * edge * gLighting.skyBodies.x;
+		} else {
+			radiance += sunColour * (disc + halo) * gLighting.skyBodies.x * above;
+			radiance += moonLight(looked, -sun, radius * 1.5f) * gLighting.skyBodies.y * above;
+		}
 		if (gLighting.skyBodies.z > 0.0f)
-			radiance += starLight(looked, pixelAngle) * gLighting.skyBodies.z * smoothstep(0.0f, 0.12f, looked.y);
+			radiance += starLight(looked, pixelAngle) * gLighting.skyBodies.z *
+						(everywhere ? 1.0f : smoothstep(0.0f, 0.12f, looked.y));
 	}
 	output.color = float4(radiance, 1.0f);
 	output.entityID = -1;

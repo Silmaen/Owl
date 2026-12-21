@@ -620,6 +620,9 @@ TEST(ComponentRoundTrip, Environment) {
 				env.rotation = 0.5f;
 				env.showSky = false;
 				env.ambient = math::vec3{0.1f, 0.2f, 0.3f};
+				env.filterSky = true;
+				env.sunDisc = 0.6f;
+				env.stars = 0.25f;
 			},
 			[](const scene::Entity& iEnt) -> void {
 				ASSERT_TRUE(iEnt.hasComponent<scene::component::Environment>());
@@ -629,6 +632,9 @@ TEST(ComponentRoundTrip, Environment) {
 				EXPECT_FLOAT_EQ(env.rotation, 0.5f);
 				EXPECT_FALSE(env.showSky);
 				EXPECT_FLOAT_EQ(env.ambient.z(), 0.3f);
+				EXPECT_TRUE(env.filterSky);
+				EXPECT_FLOAT_EQ(env.sunDisc, 0.6f);
+				EXPECT_FLOAT_EQ(env.stars, 0.25f);
 			});
 }
 

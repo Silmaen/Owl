@@ -53,6 +53,7 @@ class Entity;
 class Scene;
 struct Layer2DLighting;
 namespace component {
+struct Environment;
 struct MeshRenderer;
 struct ProceduralSky;
 struct RenderTarget;
@@ -417,6 +418,17 @@ private:
 	 * @return 1 in full light, 0 in the umbra of a planet; 1 without such a planet.
 	 */
 	[[nodiscard]] auto getSunVisibility(const math::vec3& iToSun, float iAngularRadius) const -> float;
+
+	/**
+	 * @brief
+	 *  The sun disc and the stars an `Environment` asks its sky to draw at the resolution of the screen.
+	 * @param[in] iEnvironment The environment.
+	 * @param[in] iEntity Its entity.
+	 * @param[in] iIntensity The luminance of its sky, in nits, the sky blend included.
+	 * @return The bodies, none when it asks for neither.
+	 */
+	[[nodiscard]] auto getEnvironmentBodies(const component::Environment& iEnvironment, const Entity& iEntity,
+											float iIntensity) const -> renderer::SkyBodies;
 	/**
 	 * @brief
 	 *  Add the shadow passes of the point and spot lights nearest to the camera, within the budget of the backend:

@@ -182,7 +182,8 @@ auto skyBodiesOf(const SkyParameters& iParameters) -> SkyBodies {
 			.discRadius = 0.5f * std::max(iParameters.discSize, 0.f) * g_pi / 180.f,
 			.sunRadiance = 30.f * day,
 			.moonRadiance = iParameters.nightBrightness * 20.f * night,
-			.starRadiance = std::max(iParameters.stars, 0.f) * iParameters.nightBrightness * 30.f * night};
+			.starRadiance = std::max(iParameters.stars, 0.f) * iParameters.nightBrightness * 30.f * night,
+			.everywhere = false};
 }
 
 }// namespace owl::renderer
