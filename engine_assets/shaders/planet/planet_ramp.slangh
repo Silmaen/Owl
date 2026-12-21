@@ -1,0 +1,27 @@
+// Surface block of a planet coloured by its colour ramp with geomorphing on (see RendererPlanet):
+// the colour of the ramp texture (slot 1) at the height value in uv.x, the options of planet_effects.slangh. A planet
+// without it draws through the default block of mesh3d.
+
+#include "planet_effects.slangh"
+
+MaterialSurface evaluateSurface(SurfaceInput input) {
+	float4 texel = gTextures[NonUniformResourceIndex(input.texIndex)].Sample(float2(input.uv.x, 0.5f));
+	MaterialSurface m;
+	m.base = float4(authoredColor(gMaterial.baseColor.rgb) * authoredColor(texel.rgb), 1.0f);
+	m.normal = input.normal;
+	m.metallic = gMaterial.factors.x;
+	m.roughness = gMaterial.factors.y;
+	m.occlusion = input.ao;
+	m.emissive = float3(0.0f, 0.0f, 0.0f);
+	m.clearcoat = 0.0f;
+	m.clearcoatRoughness = 0.0f;
+	m.sheenColor = float3(0.0f, 0.0f, 0.0f);
+	m.sheenRoughness = 0.0f;
+	m.anisotropy = 0.0f;
+	m.anisotropyRotation = 0.0f;
+	return m;
+}
+
+float3 evaluateVertexOffset(VertexSurfaceInput input) {
+	return planetMorphOffset(input);
+}

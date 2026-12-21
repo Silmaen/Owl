@@ -113,6 +113,9 @@ struct InternalData {
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
+	// The colour-ramp surface block, read on the first planet drawn with geomorphing.
+	MaterialProgram rampProgram;
+	bool rampProgramRead = false;
 };
 
 struct FrameData {
@@ -221,15 +224,24 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 	}
 }
 
-static auto readTerrainProgram(InternalData& ioData) -> const MaterialProgram* {
-	if (!ioData.terrainProgramRead) {
-		ioData.terrainProgramRead = true;
-		if (const auto file = Renderer::TextureLibrary::find("shaders/planet/planet_terrain.slangh"); file.has_value())
-			ioData.terrainProgram = makePlanetTerrainProgram(utils::readShaderSource(*file));
+static auto readProgram(MaterialProgram& ioProgram, bool& ioRead, const std::string_view iFile)
+		-> const MaterialProgram* {
+	if (!ioRead) {
+		ioRead = true;
+		if (const auto file = Renderer::TextureLibrary::find(std::string{iFile}); file.has_value())
+			ioProgram = makePlanetTerrainProgram(utils::readShaderSource(*file));
 		else
-			OWL_CORE_WARN("RendererPlanet: The terrain shader block is not found, the colour ramp draws instead.")
+			OWL_CORE_WARN("RendererPlanet: The shader block {} is not found, the default surface draws instead.", iFile)
 	}
-	return ioData.terrainProgram.code.empty() ? nullptr : &ioData.terrainProgram;
+	return ioProgram.code.empty() ? nullptr : &ioProgram;
+}
+
+static auto readTerrainProgram(InternalData& ioData) -> const MaterialProgram* {
+	return readProgram(ioData.terrainProgram, ioData.terrainProgramRead, "shaders/planet/planet_terrain.slangh");
+}
+
+static auto readRampProgram(InternalData& ioData) -> const MaterialProgram* {
+	return readProgram(ioData.rampProgram, ioData.rampProgramRead, "shaders/planet/planet_ramp.slangh");
 }
 
 static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams) {
@@ -279,6 +291,16 @@ auto makePlanetTerrainProgram(std::string iCode) -> MaterialProgram {
 	program.key = std::format("{:016x}", hash);
 	program.code = std::move(iCode);
 	return program;
+}
+
+// Eye distances over which a chunk vertex moves to its parent surface, reached before the merge at ~2 lodFactor sizes.
+static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey& iKey,
+						   const PlanetPlacement& iPlacement) -> std::pair<float, float> {
+	if (iSettings.geomorphRange <= 0.f || iKey.level == 0 || iPlacement.scaledSpace)
+		return {0.f, 0.f};
+	const auto size = static_cast<float>(getChunkSize(iKey, iSettings.radius));
+	const float end = 1.4f * iSettings.lodFactor * size;
+	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
 struct RendererPlanet::Data : InternalData {};
@@ -426,9 +448,12 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
 			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
+	} else if (iParams.settings->geomorphRange > 0.f && mp_data) {
+		program = readRampProgram(*mp_data);
 	}
+	const bool layeredTextures = program != nullptr && iParams.settings->layered;
 	const auto textureSpan =
-			std::span<const shared<gpu::Texture2D>>{textures}.first(program != nullptr ? textures.size() : 1);
+			std::span<const shared<gpu::Texture2D>>{textures}.first(layeredTextures ? textures.size() : 1);
 	std::array<math::vec4, 8> values{};
 	for (size_t axis = 0; axis < 3; ++axis) {
 		const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
@@ -448,12 +473,13 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 			const math::vec3d fromEye = iParams.placement.center + turned * scale;
 			values[0] = {static_cast<float>(fromEye.x()), static_cast<float>(fromEye.y()),
 						 static_cast<float>(fromEye.z()), static_cast<float>(1.0 / scale)};
+			const auto [morphStart, morphEnd] = morphDistances(*iParams.settings, chunk.key, iParams.placement);
 			values[4] = {static_cast<float>(chunk.center.x()), static_cast<float>(chunk.center.y()),
-						 static_cast<float>(chunk.center.z()), 0.f};
+						 static_cast<float>(chunk.center.z()), morphEnd};
 			const auto wrapped = [](const double iValue) -> float {
 				return static_cast<float>(std::fmod(iValue, static_cast<double>(g_planetTexturePeriod)));
 			};
-			values[5] = {wrapped(chunk.center.x()), wrapped(chunk.center.y()), wrapped(chunk.center.z()), 0.f};
+			values[5] = {wrapped(chunk.center.x()), wrapped(chunk.center.y()), wrapped(chunk.center.z()), morphStart};
 			params.program = program;
 			params.programValues = values;
 		}

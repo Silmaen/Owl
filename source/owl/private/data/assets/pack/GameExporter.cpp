@@ -421,28 +421,34 @@ auto bakeMaterialGraphs(std::vector<AssetReference>& ioAssets, const std::filesy
 	return baked;
 }
 
-// The variant of the mesh shader that draws the layered terrain of the planets; the Web game keeps the colour ramp.
+// The mesh shader variants of the planets (layered terrain, colour ramp with options); the Web keeps the default ramp.
 auto bakePlanetTerrain(std::vector<AssetReference>& ioAssets, const std::filesystem::path& iCacheDir,
 					   const std::span<const renderer::utils::ShaderTarget> iTargets, const ExportTarget iTarget)
 		-> expected<size_t, ExportError> {
-	const std::string block = "shaders/planet/planet_terrain.slangh";
 	const std::string base = std::format("shaders/{}/mesh3d.slang", renderer::g_materialGraphRenderer);
 	const auto isPacked = [&ioAssets](const std::string& iPath) -> bool {
 		return std::ranges::any_of(ioAssets,
 								   [&iPath](const AssetReference& iRef) -> bool { return iRef.packPath == iPath; });
 	};
-	if (iTarget == ExportTarget::Web || !isPacked(block) || !isPacked(base))
+	if (iTarget == ExportTarget::Web || !isPacked(base))
 		return size_t{0};
-	const auto program = renderer::makePlanetTerrainProgram(renderer::utils::readShaderSource(block));
-	const auto source = renderer::insertMaterialProgram(renderer::utils::readShaderSource(base), program);
-	if (!source.has_value())
-		return size_t{0};
-	const auto compiled =
-			bakeShaderSource(ioAssets, iCacheDir, *source, renderer::getMaterialShaderName("mesh3d", program),
-							 std::string{renderer::g_materialGraphRenderer}, iTargets);
-	if (!compiled.has_value())
-		return unexpected{compiled.error()};
-	return *compiled ? size_t{1} : size_t{0};
+	size_t baked = 0;
+	for (const std::string block: {"shaders/planet/planet_terrain.slangh", "shaders/planet/planet_ramp.slangh"}) {
+		if (!isPacked(block))
+			continue;
+		const auto program = renderer::makePlanetTerrainProgram(renderer::utils::readShaderSource(block));
+		const auto source = renderer::insertMaterialProgram(renderer::utils::readShaderSource(base), program);
+		if (!source.has_value())
+			continue;
+		const auto compiled =
+				bakeShaderSource(ioAssets, iCacheDir, *source, renderer::getMaterialShaderName("mesh3d", program),
+								 std::string{renderer::g_materialGraphRenderer}, iTargets);
+		if (!compiled.has_value())
+			return unexpected{compiled.error()};
+		if (*compiled)
+			++baked;
+	}
+	return baked;
 }
 
 // Compiles the packed shaders and the material graph variants whose baked stages are outdated; the game compiles none.

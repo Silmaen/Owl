@@ -112,6 +112,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.snowAltitude = 0.55f;
 	planet.settings.biomeFrequency = 7.f;
 	planet.settings.textureFadeEnd = 9000.f;
+	planet.settings.geomorphRange = 0.6f;
 	planet.collision.enabled = false;
 	planet.collision.patchSize = 12.5f;
 	planet.collision.patchResolution = 6;
@@ -128,6 +129,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_TRUE(read.settings.layered);
 	EXPECT_EQ(read.settings.layers[2].texture, "nam:textures/rock.png");
 	EXPECT_FLOAT_EQ(read.settings.layers[2].tiling, 33.f);
+	EXPECT_FLOAT_EQ(read.settings.geomorphRange, 0.6f);
 	EXPECT_EQ(read.collision, planet.collision);
 }
 

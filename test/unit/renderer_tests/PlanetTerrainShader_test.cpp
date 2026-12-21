@@ -32,21 +32,23 @@ auto findRoot() -> std::filesystem::path {
 
 }// namespace
 
-TEST(PlanetTerrainShader, TheTerrainBlockCompilesIntoTheMeshShaderOnEveryTarget) {
+TEST(PlanetTerrainShader, ThePlanetBlocksCompileIntoTheMeshShaderOnEveryTarget) {
 	OWL_REQUIRE_SHADER_COMPILER;
 	core::Log::init(core::Log::Level::Off);
 	const auto shaders = findRoot() / "engine_assets" / "shaders";
-	MaterialProgram program;
-	program.code = utils::readShaderSource(shaders / "planet" / "planet_terrain.slangh");
-	ASSERT_FALSE(program.code.empty());
-	program.key = "test";
-	const auto source =
-			insertMaterialProgram(utils::readShaderSource(shaders / "renderer3D" / "mesh3d.slang"), program);
-	ASSERT_TRUE(source.has_value());
-	for (const auto target: {utils::ShaderTarget::Vulkan, utils::ShaderTarget::OpenGl}) {
-		const auto result = utils::compileShader(*source, "mesh3d_material_planet_test", target);
-		EXPECT_TRUE(result.success);
-		EXPECT_EQ(result.spirvData.size(), 2u);
+	for (const auto* const block: {"planet_terrain.slangh", "planet_ramp.slangh"}) {
+		MaterialProgram program;
+		program.code = utils::readShaderSource(shaders / "planet" / block);
+		ASSERT_FALSE(program.code.empty()) << block;
+		program.key = "test";
+		const auto source =
+				insertMaterialProgram(utils::readShaderSource(shaders / "renderer3D" / "mesh3d.slang"), program);
+		ASSERT_TRUE(source.has_value()) << block;
+		for (const auto target: {utils::ShaderTarget::Vulkan, utils::ShaderTarget::OpenGl}) {
+			const auto result = utils::compileShader(*source, "mesh3d_material_planet_test", target);
+			EXPECT_TRUE(result.success) << block;
+			EXPECT_EQ(result.spirvData.size(), 2u) << block;
+		}
 	}
 	core::Log::invalidate();
 }

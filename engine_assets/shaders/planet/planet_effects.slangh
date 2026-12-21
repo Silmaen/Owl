@@ -1,0 +1,28 @@
+// Options of the planet terrain shared by its surface blocks (planet_terrain.slangh, planet_ramp.slangh): the
+// geomorphing of the vertices toward the surface of the parent level. The material block carries it beside the planet
+// of the draw (see planet_terrain.slangh for graph[0] to graph[5]):
+//   graph[4].w: distance, in metres, where a vertex reaches the surface of its parent level; 0 without geomorphing.
+//   graph[5].w: distance where it starts to move toward it.
+// The vertices of a geomorphing chunk carry in uv.y the height, in metres, to move along the planet up to reach the
+// surface of the parent level.
+
+// Centre of the planet relative to the eye, at the drawn scale.
+float3 planetCentreFromEye() {
+	float4 centre = gMaterial.graph[0];
+	float3 chunk = gMaterial.graph[4].xyz;
+	float3 chunkWorld = gMaterial.graph[1].xyz * chunk.x + gMaterial.graph[2].xyz * chunk.y +
+						gMaterial.graph[3].xyz * chunk.z;
+	return centre.xyz - chunkWorld / centre.w;
+}
+
+float3 planetMorphOffset(VertexSurfaceInput input) {
+	float end = gMaterial.graph[4].w;
+	if (end <= 0.0f)
+		return float3(0.0f, 0.0f, 0.0f);
+	float start = gMaterial.graph[5].w;
+	float inverseScale = gMaterial.graph[0].w;
+	float distance = length(input.position) * inverseScale;
+	float morph = saturate((distance - start) / max(end - start, 0.001f));
+	float3 up = normalize(input.position - planetCentreFromEye());
+	return up * (input.uv.y * morph / inverseScale);
+}

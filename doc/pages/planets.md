@@ -33,16 +33,16 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 ([World positions](scene.md#world-positions)); its terrain turns with the rotation of the entity, kept in double by a
 [`Spin`](scene.md#spin-component) for a planet turning on itself. The settings are written flat in the component.
 
-| Group      | Fields                                                                                                                                                            |
-|------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells)                                   |
-| Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                       |
-| Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side) |
-| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                 |
-| Layers     | `layered` and the terrain layers below                                                                                                                            |
+| Group      | Fields                                                                                                                                                                                                                |
+|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells)                                                                                       |
+| Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                           |
+| Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                    |
+| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                                                                     |
+| Layers     | `layered` and the terrain layers below                                                                                                                                                                                |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them) |
-| Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                          |
-| Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                           |
+| Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                              |
+| Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                               |
 
 Heights below `seaLevel` are flattened to it and drawn as sea.
 
@@ -52,6 +52,13 @@ The sphere is a cube projected onto a sphere: six faces, each the root of a quad
 nearer than `lodFactor` times its size, down to `maxLevel`. Chunks are built on the workers of the task scheduler and
 uploaded by the main thread; until a chunk is ready its nearest built ancestor stands in. Each chunk carries skirts that
 hide the cracks between levels, and chunks hidden behind the horizon are not drawn.
+
+With `geomorphRange` above 0 a level switch does not pop: every vertex of a chunk carries the height it would have on
+the surface of its parent level (its parent's vertex, the middle of the parent's edge or of its quad diagonal), and the
+vertex stage moves it there as the eye nears the distance where the chunk merges into its parent (about 1.4 times
+`lodFactor` times its size). The blend starts `0.6 × geomorphRange` of that distance earlier; at 0 the vertices stay on
+their own level, as the planet always drew. The relief moves, not the colours: the height value of a vertex keeps its own
+level. A chunk standing in for children not built yet still switches at once.
 
 The heights come from a height map sampled on the sphere by a triplanar blend, plus a detail noise (`detailAmplitude`,
 `detailFrequency`) that adds relief finer than the map. Without a `graph` the planet is made of the noise alone.
@@ -67,13 +74,13 @@ colour of the layer; the colour is also what the layer looks like from afar.
 The weight of each layer comes from the altitude above the sea (0 at `seaLevel`, 1 at the highest ground), the steepness
 (1 minus the cosine of the angle between the ground and the planet up), the latitude and a regional noise of the seed:
 
-| Layer | Where                                                                                                                       |
-|-------|-----------------------------------------------------------------------------------------------------------------------------|
-| Sea   | Below `seaLevel`, in `seaColor`, darker with depth.                                                                         |
-| Rock  | Steepness from `rockSlope` over `rockBlend`, whatever the altitude.                                                         |
-| Snow  | Not rock, above `snowAltitude` over `snowBlend`; the line drops by `polarSnow` toward the poles and moves with the noise.  |
-| Sand  | Not rock nor snow, within `beachWidth` of the sea (wider where the noise is high).                                          |
-| Grass | The rest.                                                                                                                   |
+| Layer | Where                                                                                                                     |
+|-------|---------------------------------------------------------------------------------------------------------------------------|
+| Sea   | Below `seaLevel`, in `seaColor`, darker with depth.                                                                       |
+| Rock  | Steepness from `rockSlope` over `rockBlend`, whatever the altitude.                                                       |
+| Snow  | Not rock, above `snowAltitude` over `snowBlend`; the line drops by `polarSnow` toward the poles and moves with the noise. |
+| Sand  | Not rock nor snow, within `beachWidth` of the sea (wider where the noise is high).                                        |
+| Grass | The rest.                                                                                                                 |
 
 `biomeStrength` scales the regional noise and `biomeFrequency` sets its cycles around the planet. The weights are
 `computePlanetLayerWeights` (`renderer/PlanetTerrain.h`) and sum to 1.
@@ -86,7 +93,9 @@ texture sample.
 
 The terrain is a variant of the `mesh3d` shader (`engine_assets/shaders/planet/planet_terrain.slangh` replaces its surface
 block), so the sun, the shadows and the environment light it like any mesh; a separate shader would have duplicated the
-lighting. A Web export keeps the colour ramp.
+lighting. A planet coloured by its ramp with geomorphing on draws through `engine_assets/shaders/planet/planet_ramp.slangh`, the same colours
+through such a block; both read their options from `engine_assets/shaders/planet/planet_effects.slangh`. A Web export keeps the colour ramp of the
+default surface, without the options.
 
 ## Heights from a PCG graph {#planets-heights-from-a-pcg-graph}
 

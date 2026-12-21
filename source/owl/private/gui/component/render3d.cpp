@@ -283,6 +283,9 @@ void renderPlanetLod(renderer::PlanetSettings& ioSettings) {
 	resetUint("Chunk Resolution", ioSettings.chunkResolution, defaults.chunkResolution, 0.2f, 2,
 			  renderer::g_planetMaxChunkResolution);
 	fieldTooltip("Quads along a side of a chunk.");
+	resetFloat("Geomorphing", ioSettings.geomorphRange, defaults.geomorphRange, 0.01f, 0.f, 1.f);
+	fieldTooltip("Above 0, the ground of a chunk blends toward the coarser level as the camera nears the distance "
+				 "where they switch, so the relief does not pop; higher blends over a longer distance.");
 	resetDouble("Scaled Space", ioSettings.scaledSpaceDistance, defaults.scaledSpaceDistance, 0.0, 1e15, "%.0f m");
 	fieldTooltip("Beyond this distance from its centre the planet is drawn shrunk toward the camera, its angular size "
 				 "kept, with the coarsest chunks only; 0 never.");

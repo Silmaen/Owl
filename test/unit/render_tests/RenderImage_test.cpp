@@ -70,7 +70,7 @@ constexpr std::array g_slowScenes{
 		std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},   std::string_view{"mesh"},
 		std::string_view{"mixed"},          std::string_view{"particles"},      std::string_view{"particles_2d"},
 		std::string_view{"particles_soft"}, std::string_view{"planet_surface"}, std::string_view{"planet_shells"},
-		std::string_view{"planet_layers"},  std::string_view{"voxel"}};
+		std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"}, std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
@@ -587,12 +587,14 @@ INSTANTIATE_TEST_SUITE_P(
 		});
 
 // Planets of a planet layer: from orbit, the terrain of a PCG graph under its atmosphere and a moon far away drawn in
-// scaled space; from the ground, the horizon under the sky of the same atmosphere.
+// scaled space; from the ground, the horizon under the sky of the same atmosphere, and with geomorphing (the colour-ramp
+// surface block of the mesh shader, the vertices moved toward the coarser level).
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
 										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
 										 RenderCase{"planet_layers", "vulkan"}, RenderCase{"planet_layers", "opengl"},
-										 RenderCase{"planet_shells", "vulkan"}, RenderCase{"planet_shells", "opengl"}),
+										 RenderCase{"planet_shells", "vulkan"}, RenderCase{"planet_shells", "opengl"},
+										 RenderCase{"planet_geomorph", "vulkan"}, RenderCase{"planet_geomorph", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

@@ -145,6 +145,13 @@ struct OWL_API PlanetSettings {
 	float lodFactor = 2.5f;
 	/// Quads along a chunk side.
 	uint32_t chunkResolution = 16;
+	/**
+	 * @brief
+	 *  Geomorphing, from 0 (off) to 1: the vertices of a chunk move toward the surface of its parent level as the eye
+	 *  nears the distance where the chunk merges into it, so a level switch does not pop; the share of that distance
+	 *  the blend spans grows with the value.
+	 */
+	float geomorphRange = 0.f;
 	/// Colour of the deep sea.
 	math::vec3 seaColor{0.05f, 0.16f, 0.35f};
 	/// Colour of the shores and the low land.
@@ -513,7 +520,11 @@ struct OWL_API PlanetChunkMesh {
 	PlanetChunkKey key;
 	/// Centre of the chunk relative to the centre of the planet, in metres.
 	math::vec3d center{0.0, 0.0, 0.0};
-	/// Vertices relative to `center`; `uv.x` holds the height value, `textureIndex` is 1 (the colour ramp).
+	/**
+	 * @brief
+	 *  Vertices relative to `center`; `uv.x` holds the height value, `uv.y` the height in metres to the surface of the
+	 *  parent level with geomorphing (0.5 without), `textureIndex` is 1 (the colour ramp).
+	 */
 	std::vector<Mesh3DVertex> vertices;
 	/// Triangles, counter-clockwise seen from outside.
 	std::vector<uint32_t> indices;

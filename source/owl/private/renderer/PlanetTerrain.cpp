@@ -152,6 +152,7 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.maxLevel = std::min(maxLevel, g_planetMaxLevel);
 	out.lodFactor = clampFinite(lodFactor, 0.5f, 16.f, defaults.lodFactor);
 	out.chunkResolution = std::clamp(chunkResolution, 2u, g_planetMaxChunkResolution);
+	out.geomorphRange = clampFinite(geomorphRange, 0.f, 1.f, 0.f);
 	out.seaColor = clampColor(seaColor);
 	out.lowColor = clampColor(lowColor);
 	out.highColor = clampColor(highColor);
@@ -413,6 +414,10 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 	const double size = getChunkSize(iKey, settings.radius);
 	const double skirt = std::max(size * 0.08, 0.5) + static_cast<double>(settings.heightScale) * 0.05;
 	mesh.vertices.reserve(static_cast<size_t>(side) * side + size_t{4} * side);
+	const bool morphs = settings.geomorphRange > 0.f && iKey.level > 0;
+	// Offset of the chunk grid in the grid of its parent, whose vertices are every other one of the children.
+	const uint32_t offsetX = (iKey.x & 1u) * res;
+	const uint32_t offsetY = (iKey.y & 1u) * res;
 	const auto vertexAt = [&](const uint32_t iI, const uint32_t iJ, const double iDrop) -> Mesh3DVertex {
 		const auto at = [&](const uint32_t iX, const uint32_t iY) -> const math::vec3d& {
 			return points[static_cast<size_t>(iY) * padded + iX];
@@ -423,9 +428,17 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 		const math::vec3d& ground = at(pi, pj);
 		const math::vec3d position = iDrop > 0.0 ? ground - ground.normalized() * iDrop : ground;
 		const float value = values[static_cast<size_t>(pj) * padded + pi];
+		float morph = 0.5f;
+		if (morphs) {
+			// The parent surface there: its vertex, the middle of its edge, or the middle of its quad diagonal.
+			const uint32_t oddX = (iI + offsetX) & 1u;
+			const uint32_t oddY = (iJ + offsetY) & 1u;
+			const math::vec3d parent = (at(pi - oddX, pj - oddY) + at(pi + oddX, pj + oddY)) * 0.5;
+			morph = static_cast<float>(parent.norm() - ground.norm());
+		}
 		return {.position = toFloat(position - mesh.center),
 				.normal = toFloat(normal),
-				.uv = {std::clamp(value, 0.f, 1.f), 0.5f},
+				.uv = {std::clamp(value, 0.f, 1.f), morph},
 				.textureIndex = 1,
 				.tileRect = {0.f, 0.f, 1.f, 1.f},
 				.ao = 1.f};

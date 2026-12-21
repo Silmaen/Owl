@@ -153,6 +153,50 @@ TEST(PlanetTerrain, AChunkMeshesItsGridAndSkirtsOutward) {
 	EXPECT_NEAR(mesh.radiusRange.y(), expected, 1e-2);
 }
 
+TEST(PlanetTerrain, AGeomorphingChunkCarriesTheHeightToItsParentSurface) {
+	auto settings = flatSettings();
+	settings.heightScale = 200.f;
+	settings.detailAmplitude = 0.5f;
+	settings.detailFrequency = 40.f;
+	const PlanetChunkKey key{.face = 2, .level = 3, .x = 5, .y = 2};
+	const auto still = buildPlanetChunk(PlanetSurface{settings, {}, 3}, key);
+	for (const auto& vertex: still.vertices) EXPECT_FLOAT_EQ(vertex.uv.y(), 0.5f);
+	settings.geomorphRange = 0.5f;
+	const auto morphing = buildPlanetChunk(PlanetSurface{settings, {}, 3}, key);
+	ASSERT_EQ(morphing.vertices.size(), still.vertices.size());
+	const uint32_t side = settings.chunkResolution + 1;
+	const auto groundRadius = [&morphing](const uint32_t iI, const uint32_t iJ, const uint32_t iSide) -> double {
+		return (morphing.center + toDouble(morphing.vertices[size_t{iJ} * iSide + iI].position)).norm();
+	};
+	const auto groundPoint = [&morphing](const uint32_t iI, const uint32_t iJ, const uint32_t iSide) -> math::vec3d {
+		return morphing.center + toDouble(morphing.vertices[size_t{iJ} * iSide + iI].position);
+	};
+	bool moved = false;
+	for (uint32_t j = 1; j + 1 < side; ++j) {
+		for (uint32_t i = 1; i + 1 < side; ++i) {
+			const auto& vertex = morphing.vertices[size_t{j} * side + i];
+			EXPECT_FLOAT_EQ(vertex.position.x(), still.vertices[size_t{j} * side + i].position.x());
+			// The chunk is the second column of its parent: its odd columns sit between two vertices of the parent.
+			const uint32_t oddX = (i + settings.chunkResolution) & 1u;
+			const uint32_t oddY = j & 1u;
+			if (oddX == 0 && oddY == 0) {
+				EXPECT_FLOAT_EQ(vertex.uv.y(), 0.f);
+				continue;
+			}
+			const math::vec3d parent =
+					(groundPoint(i - oddX, j - oddY, side) + groundPoint(i + oddX, j + oddY, side)) * 0.5;
+			EXPECT_NEAR(vertex.uv.y(), parent.norm() - groundRadius(i, j, side), 2e-2);
+			moved = moved || std::abs(vertex.uv.y()) > 0.01f;
+		}
+	}
+	EXPECT_TRUE(moved);
+	PlanetSettings wild;
+	wild.geomorphRange = 4.f;
+	EXPECT_FLOAT_EQ(wild.clamped().geomorphRange, 1.f);
+	wild.geomorphRange = -1.f;
+	EXPECT_FLOAT_EQ(wild.clamped().geomorphRange, 0.f);
+}
+
 TEST(PlanetTerrain, HeightsComeFromTheMapAndTheSeaFlattensTheLowGround) {
 	PlanetHeightMap map{.size = {4, 4}, .values = std::vector<float>(16, 0.8f)};
 	EXPECT_FLOAT_EQ(map.sample({0.0, 1.0, 0.0}), 0.8f);

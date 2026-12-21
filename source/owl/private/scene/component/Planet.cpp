@@ -90,6 +90,8 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	ioOut << core::yaml::Key << "maxLevel" << core::yaml::Value << iSettings.maxLevel;
 	ioOut << core::yaml::Key << "lodFactor" << core::yaml::Value << iSettings.lodFactor;
 	ioOut << core::yaml::Key << "chunkResolution" << core::yaml::Value << iSettings.chunkResolution;
+	if (iSettings.geomorphRange > 0.f)
+		ioOut << core::yaml::Key << "geomorphRange" << core::yaml::Value << iSettings.geomorphRange;
 	ioOut << core::yaml::Key << "seaColor" << core::yaml::Value << iSettings.seaColor;
 	ioOut << core::yaml::Key << "lowColor" << core::yaml::Value << iSettings.lowColor;
 	ioOut << core::yaml::Key << "highColor" << core::yaml::Value << iSettings.highColor;
@@ -134,6 +136,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["maxLevel"], ioSettings.maxLevel);
 	readValue(iNode["lodFactor"], ioSettings.lodFactor);
 	readValue(iNode["chunkResolution"], ioSettings.chunkResolution);
+	readValue(iNode["geomorphRange"], ioSettings.geomorphRange);
 	readValue(iNode["seaColor"], ioSettings.seaColor);
 	readValue(iNode["lowColor"], ioSettings.lowColor);
 	readValue(iNode["highColor"], ioSettings.highColor);
