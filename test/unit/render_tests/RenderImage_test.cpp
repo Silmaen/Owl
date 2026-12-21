@@ -45,18 +45,23 @@ struct RenderCase {
 	std::string backend;
 	// Capture size; a size other than the default suffixes the reference name with it.
 	math::vec2ui size = g_captureSize;
+	// Graphics quality preset the runner starts with (`OWL_QUALITY`); empty keeps the settings of the project.
+	std::string quality;
 };
 
 // Readable case names in the gtest output (the default prints the object bytes).
 [[maybe_unused]] void PrintTo(const RenderCase& iCase, std::ostream* oStream) {
 	*oStream << iCase.scene << " on " << iCase.backend << " at " << iCase.size.x() << "x" << iCase.size.y();
+	if (!iCase.quality.empty())
+		*oStream << " in " << iCase.quality << " quality";
 }
 
 // Reference and capture stem of a case: the scene, plus the size when it is not the default one.
 auto getCaseStem(const RenderCase& iCase) -> std::string {
+	const auto quality = iCase.quality.empty() ? std::string{} : "_" + iCase.quality;
 	if (iCase.size == g_captureSize)
-		return iCase.scene;
-	return std::format("{}_{}x{}", iCase.scene, iCase.size.x(), iCase.size.y());
+		return iCase.scene + quality;
+	return std::format("{}_{}x{}{}", iCase.scene, iCase.size.x(), iCase.size.y(), quality);
 }
 // Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
 constexpr uint32_t g_warmupFrames = 10;
@@ -162,7 +167,7 @@ TEST_P(RenderImage, matchesReference) {
 #ifndef OWL_RUNNER_EXECUTABLE
 	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
 #else
-	const auto& [scene, backend, size] = GetParam();
+	const auto& [scene, backend, size, quality] = GetParam();
 	if (backend == "vulkan" && !exists(getVulkanIcd()))
 		GTEST_SKIP() << "lavapipe not found (" << getVulkanIcd() << "); set OWL_RENDER_TESTS_VK_ICD.";
 	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
@@ -181,11 +186,12 @@ TEST_P(RenderImage, matchesReference) {
 	std::filesystem::remove(actualFile);
 	std::filesystem::remove(diffFile);
 
-	const auto command = std::format(R"(env -u OWL_OPENGL_SHADERS {} "{}" --frame-bench "{}" --project "{}" )"
+	const auto qualityEnv = quality.empty() ? std::string{} : std::format("OWL_QUALITY={} ", quality);
+	const auto command = std::format(R"(env -u OWL_OPENGL_SHADERS {}{} "{}" --frame-bench "{}" --project "{}" )"
 									 R"(--assets "{}" --backend {} --frames 2 --warmup {} --size {}x{} --validation )"
 									 R"(--capture "{}" > "{}" 2>&1)",
-									 getDriverEnvironment(backend), OWL_RUNNER_EXECUTABLE, sceneFile.string(),
-									 (root / "engine_demo").string(), fixtures.string(), backend,
+									 qualityEnv, getDriverEnvironment(backend), OWL_RUNNER_EXECUTABLE,
+									 sceneFile.string(), (root / "engine_demo").string(), fixtures.string(), backend,
 									 getWarmupFrames(scene), size.x(), size.y(), actualFile.string(), logFile.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
 	const int status = std::system(command.c_str());
@@ -360,9 +366,13 @@ INSTANTIATE_TEST_SUITE_P(HudTextLarge, RenderImage,
 
 // Static meshes of the mesh layer: a glTF cube with its embedded base-colour texture, the same cube tinted, a ground slab
 // and a blended cube drawn after them.
-INSTANTIATE_TEST_SUITE_P(Mesh, RenderImage, testing::Values(RenderCase{"mesh", "vulkan"}, RenderCase{"mesh", "opengl"}),
+INSTANTIATE_TEST_SUITE_P(Mesh, RenderImage,
+						 testing::Values(RenderCase{"mesh", "vulkan"}, RenderCase{"mesh", "opengl"},
+										 RenderCase{"mesh", "vulkan", g_captureSize, "low"},
+										 RenderCase{"mesh", "opengl", g_captureSize, "low"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
-							 return iInfo.param.scene + "_" + iInfo.param.backend;
+							 return iInfo.param.scene + (iInfo.param.quality.empty() ? "" : "_" + iInfo.param.quality) +
+									"_" + iInfo.param.backend;
 						 });
 
 // Actors of a depth-sorted walk area, drawn flat in depth: the orange cube, nearer, hides all of the blue one although

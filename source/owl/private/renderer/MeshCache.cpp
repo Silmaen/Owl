@@ -341,12 +341,14 @@ auto toSrgb(const math::vec3& iLinear) -> math::vec3 {
 	return {linearToSrgb(iLinear.x()), linearToSrgb(iLinear.y()), linearToSrgb(iLinear.z())};
 }
 
-auto createTexture(const gpu::RenderDevice& iDevice, const data::geometry::MeshImage& iImage)
-		-> shared<gpu::Texture2D> {
+auto createTexture(const gpu::RenderDevice& iDevice, const data::geometry::MeshImage& iImage,
+				   const uint32_t iSkipLevels) -> shared<gpu::Texture2D> {
 	if (iImage.isEmpty())
 		return nullptr;
 	if (!iImage.cooked.empty()) {
-		const auto levels = transcodeKtx2(iImage.cooked, pickKtx2Target(iDevice));
+		auto levels = transcodeKtx2(iImage.cooked, pickKtx2Target(iDevice));
+		if (levels)
+			skipTopLevels(*levels, iSkipLevels);
 		auto texture = levels ? gpu::Texture2D::create(iDevice,
 													   gpu::Texture2D::Specification{.size = levels->size,
 																					 .format = gpu::ImageFormat::Rgba8})
@@ -357,18 +359,20 @@ auto createTexture(const gpu::RenderDevice& iDevice, const data::geometry::MeshI
 		}
 		return texture;
 	}
+	auto pixels = iImage.pixels;
+	auto size = iImage.size;
+	skipTopLevels(pixels, size, 4, iSkipLevels);
 	auto texture = gpu::Texture2D::create(
-			iDevice, gpu::Texture2D::Specification{.size = iImage.size, .format = gpu::ImageFormat::Rgba8});
+			iDevice, gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
 	if (!texture)
 		return nullptr;
-	auto pixels = iImage.pixels;
 	texture->setData(pixels.data(), static_cast<uint32_t>(pixels.size()));
 	return texture;
 }
 
 // A material of a mesh file as the renderer draws it: glTF colour factors are linear, the material keeps sRGB.
-auto convertMaterial(const gpu::RenderDevice& iDevice, const data::geometry::MeshMaterial& iSource)
-		-> shared<const Material> {
+auto convertMaterial(const gpu::RenderDevice& iDevice, const data::geometry::MeshMaterial& iSource,
+					 const uint32_t iSkipLevels) -> shared<const Material> {
 	MaterialParameters values;
 	const auto& base = iSource.baseColorFactor;
 	const auto baseSrgb = toSrgb({base.x(), base.y(), base.z()});
@@ -400,11 +404,14 @@ auto convertMaterial(const gpu::RenderDevice& iDevice, const data::geometry::Mes
 			break;
 	}
 	// The glTF metallic-roughness image serves both maps, read on the default channels B and G.
-	const auto metallicRoughness = createTexture(iDevice, iSource.metallicRoughness);
+	const auto metallicRoughness = createTexture(iDevice, iSource.metallicRoughness, iSkipLevels);
 	const std::array<shared<gpu::Texture2D>, g_materialMapCount> textures{
-			createTexture(iDevice, iSource.baseColor), metallicRoughness,
-			createTexture(iDevice, iSource.normal),    createTexture(iDevice, iSource.occlusion),
-			createTexture(iDevice, iSource.emissive),  metallicRoughness};
+			createTexture(iDevice, iSource.baseColor, iSkipLevels),
+			metallicRoughness,
+			createTexture(iDevice, iSource.normal, iSkipLevels),
+			createTexture(iDevice, iSource.occlusion, iSkipLevels),
+			createTexture(iDevice, iSource.emissive, iSkipLevels),
+			metallicRoughness};
 	return mkShared<const Material>(values, textures);
 }
 
@@ -427,7 +434,8 @@ MeshResource::MeshResource(Renderer& ioRenderer, std::filesystem::path iFile, co
 	m_sockets = iLoaded.sockets;
 	m_fileMaterials.reserve(iLoaded.materials.size());
 	for (const auto& material: iLoaded.materials)
-		m_fileMaterials.push_back(convertMaterial(mp_renderer->getDevice(), material));
+		m_fileMaterials.push_back(
+				convertMaterial(mp_renderer->getDevice(), material, mp_renderer->getQuality().textureSkipLevels()));
 	const auto indexCount = static_cast<uint32_t>(m_geometry.indices.size());
 	for (const auto& submesh: iLoaded.submeshes) {
 		if (submesh.firstIndex >= indexCount || submesh.indexCount == 0)

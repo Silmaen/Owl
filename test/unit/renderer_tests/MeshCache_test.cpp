@@ -16,6 +16,7 @@
 #include <renderer/Renderer3D.h>
 #include <renderer/RendererMesh.h>
 #include <renderer/RendererMeshLayer.h>
+#include <renderer/TextureDecoder.h>
 #include <renderer/gpu/RenderDevice.h>
 
 #include <cstdint>
@@ -105,6 +106,36 @@ TEST_F(MeshCacheTest, raycastFindsTheNearestFace) {
 	EXPECT_NEAR(inside->x(), 0.5f, 1e-5f);
 	EXPECT_FALSE(geometry.raycast({2.f, 2.f, 5.f}, {0.f, 0.f, -1.f}).has_value());
 	EXPECT_FALSE(geometry.raycast({0.f, 0.f, 5.f}, {0.f, 0.f, 1.f}).has_value());
+}
+
+TEST_F(MeshCacheTest, theTextureScaleSkipsTheTopMipLevelsOfTheImagesLoadedAfterIt) {
+	rend().setQuality({.textureScale = 0.5f});
+	const auto half = (*mp_cache).get(cubePath());
+	ASSERT_NE(half, nullptr);
+	ASSERT_NE(half->getBaseColorTexture(), nullptr);
+	EXPECT_EQ(half->getBaseColorTexture()->getSize(), (math::vec2ui{4, 4}));
+	rend().setQuality({.textureScale = 0.25f});
+	mp_cache->clear();
+	const auto quarter = (*mp_cache).get(cubePath());
+	ASSERT_NE(quarter, nullptr);
+	EXPECT_EQ(quarter->getBaseColorTexture()->getSize(), (math::vec2ui{2, 2}));
+}
+
+TEST(TextureDecoder, skippingLevelsHalvesTheImageWithABoxFilter) {
+	std::vector<uint8_t> pixels{0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255, 100, 100, 100, 255};
+	math::vec2ui size{2, 2};
+	skipTopLevels(pixels, size, 4, 1);
+	EXPECT_EQ(size, (math::vec2ui{1, 1}));
+	EXPECT_EQ(pixels, (std::vector<uint8_t>{100, 100, 100, 255}));
+	skipTopLevels(pixels, size, 4, 3);
+	EXPECT_EQ(size, (math::vec2ui{1, 1}));
+	gpu::TextureLevels levels{.size = {8, 4}, .format = gpu::ImageFormat::Rgba8, .levels = {{1}, {2}, {3}, {4}}};
+	skipTopLevels(levels, 2);
+	EXPECT_EQ(levels.size, (math::vec2ui{2, 1}));
+	EXPECT_EQ(levels.levels.size(), 2u);
+	EXPECT_EQ(levels.levels.front(), (std::vector<uint8_t>{3}));
+	skipTopLevels(levels, 9);
+	EXPECT_EQ(levels.levels.size(), 1u);
 }
 
 TEST_F(MeshCacheTest, entitiesOfOneFileShareOneResource) {

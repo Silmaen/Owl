@@ -1034,15 +1034,27 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
 scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). `Renderer::setQuality`
 gives it to the renderer and every scene drawn follows it:
 
-| Field           | Effect                                                                                            |
-|-----------------|---------------------------------------------------------------------------------------------------|
-| `shadowScale`   | Multiplies the shadow map size of every light (the result stays within 256 and 4096 texels)       |
-| `maxCascades`   | Caps the cascades of the directional light                                                        |
-| `lodBias`       | Each unit halves the screen size a mesh is judged at to pick its level of detail                  |
-| `particleScale` | Multiplies the emission rate and the bursts of every `ParticleEmitter`                            |
-| `renderScale`   | Kept and persisted, not applied: the scene is drawn at the size of the frame                      |
-| `msaaSamples`   | Kept and persisted, not applied: the targets are single-sampled, anti-aliasing is the camera post |
-| `textureScale`  | Kept and persisted, not applied: textures load at their full size                                 |
+| Field           | Effect                                                                                              |
+|-----------------|-----------------------------------------------------------------------------------------------------|
+| `shadowScale`   | Multiplies the shadow map size of every light (the result stays within 256 and 4096 texels)         |
+| `maxCascades`   | Caps the cascades of the directional light                                                          |
+| `lodBias`       | Each unit halves the screen size a mesh is judged at to pick its level of detail                    |
+| `particleScale` | Multiplies the emission rate and the bursts of every `ParticleEmitter`                              |
+| `renderScale`   | The 3D layers of the stack are drawn at that fraction of the frame (0.25 to 1) and filtered back up |
+| `msaaSamples`   | Kept and persisted, not applied (see below)                                                         |
+| `textureScale`  | The images of meshes loaded afterwards skip their top mip levels (`round(-log2(scale))`)            |
+
+The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
+then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
+with the empty texels, depth written nearest so the layers after it test against it). 2D layers, the HUD, the editor and
+layers already drawn as pixel art keep their own size. The texture scale applies to the images embedded in the mesh
+files (glTF, OBJ), raw or KTX2; sprites, HUD textures, atlases and `.owlmat` maps keep their size.
+
+`msaaSamples` is kept but not applied, for a reason of the architecture: the graph targets are sampled by later passes
+(bloom, depth effects, the encode), each of which would need a resolve of a multisampled target, and the Vulkan
+framebuffers refuse more than one sample off-screen; the post-process anti-aliasing of the camera is the answer for
+now. The `OWL_QUALITY` environment variable (`low`, `medium`, `high`, `ultra`) names the preset a run starts from,
+under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
 `quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`):

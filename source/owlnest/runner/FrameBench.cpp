@@ -13,9 +13,12 @@
 #include "core/Log.h"
 #include "session/HeadlessSession.h"
 
+#include <app/Application.h>
+#include <app/EngineContext.h>
 #include <core/Core.h>
 #include <renderer/RendererVoxel.h>
 #include <renderer/gpu/RenderDevice.h>
+#include <scene/SettingsManager.h>
 
 #include <algorithm>
 #include <charconv>
@@ -280,6 +283,7 @@ void FrameBench::start() {
 	m_options.backend = appRenderer().getDevice().getApi();
 	m_presentMode = appRenderer().getDevice().getPresentMode();
 	m_windowSize = app.getWindow().getSize();
+	app.getEngineContext().getSettings().applyQuality();
 	// A capture is compared to a reference image: mesh every voxel chunk in its frame, as a fixed frame count needs.
 	if (!m_options.capture.empty()) {
 		auto& voxelCache = app.getEngineContext().getVoxelMeshCache();

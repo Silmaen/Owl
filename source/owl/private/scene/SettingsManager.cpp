@@ -22,6 +22,7 @@
 
 
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 #include <type_traits>
@@ -210,6 +211,11 @@ void SettingsManager::applyBuiltins() const {
 
 auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	auto quality = renderer::QualitySettings::fromPreset(renderer::QualityPreset::High);
+	// The environment names the preset a run starts from (image tests, debugging), under the settings of the player.
+	if (const char* const fromEnvironment = std::getenv("OWL_QUALITY"); fromEnvironment != nullptr) {
+		if (const auto preset = renderer::QualitySettings::parsePreset(fromEnvironment); preset.has_value())
+			quality = renderer::QualitySettings::fromPreset(*preset);
+	}
 	if (const auto name = getAs<std::string>(KeyQualityPreset); name.has_value()) {
 		if (const auto preset = renderer::QualitySettings::parsePreset(*name); preset.has_value())
 			quality = renderer::QualitySettings::fromPreset(*preset);

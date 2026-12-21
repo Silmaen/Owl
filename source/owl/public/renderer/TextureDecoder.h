@@ -75,6 +75,24 @@ OWL_API auto decodeImageFile(const std::filesystem::path& iPath, int iDesiredCha
 
 /**
  * @brief
+ *  Halve an 8-bit image several times with a box filter (the same image as skipping its top mip levels).
+ * @param[in,out] ioPixels Tightly packed pixels, `iChannels` bytes each; replaced by the reduced image.
+ * @param[in,out] ioSize Size in pixels; replaced by the reduced size (never below one pixel).
+ * @param[in] iChannels Bytes per pixel, 3 or 4.
+ * @param[in] iLevels Number of halvings.
+ */
+OWL_API void skipTopLevels(std::vector<uint8_t>& ioPixels, math::vec2ui& ioSize, uint32_t iChannels, uint32_t iLevels);
+
+/**
+ * @brief
+ *  Drop the finest levels of a mip chain.
+ * @param[in,out] ioLevels The levels, finest first; the size follows. At least one level stays.
+ * @param[in] iCount Number of levels to drop.
+ */
+OWL_API void skipTopLevels(gpu::TextureLevels& ioLevels, uint32_t iCount);
+
+/**
+ * @brief
  *  Write an 8-bit RGBA image as a PNG file (used by frame captures and image tests).
  * @param[in] iPath Destination file; its directory must exist.
  * @param[in] iSize Image size in pixels.

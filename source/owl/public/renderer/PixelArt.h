@@ -97,6 +97,8 @@ public:
 		math::vec2ui frameSize{1, 1};
 		/// Colour reduction and outline.
 		PixelArtSettings settings;
+		/// Whether the colours are filtered between the texels (a render-scale upscale) instead of shown texel by texel.
+		bool smooth = false;
 	};
 
 	/**

@@ -29,7 +29,7 @@ constexpr std::array g_presets{QualityPreset::Low, QualityPreset::Medium, Qualit
 
 auto QualitySettings::clamped() const -> QualitySettings {
 	QualitySettings result = *this;
-	result.renderScale = std::clamp(renderScale, 0.25f, 2.f);
+	result.renderScale = std::clamp(renderScale, 0.25f, 1.f);
 	result.shadowScale = std::clamp(shadowScale, 0.25f, 2.f);
 	result.maxCascades = std::clamp(maxCascades, 1u, 4u);
 	result.lodBias = std::clamp(lodBias, -2.f, 4.f);
@@ -42,7 +42,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings {
 	switch (iPreset) {
 		case QualityPreset::Low:
-			return {.renderScale = 0.75f,
+			return {.renderScale = 0.5f,
 					.shadowScale = 0.25f,
 					.maxCascades = 2,
 					.lodBias = 2.f,
@@ -56,7 +56,7 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.lodBias = 1.f,
 					.msaaSamples = 1,
 					.particleScale = 0.75f,
-					.textureScale = 0.75f};
+					.textureScale = 1.f};
 		case QualityPreset::Ultra:
 			return {.renderScale = 1.f,
 					.shadowScale = 2.f,
@@ -112,6 +112,10 @@ auto QualitySettings::parsePreset(const std::string_view iName) -> std::optional
 auto QualitySettings::scaledShadowResolution(const uint32_t iResolution) const -> uint32_t {
 	const auto scaled = static_cast<uint32_t>(std::lround(static_cast<float>(iResolution) * clamped().shadowScale));
 	return std::clamp(scaled, std::min(iResolution, g_minShadowResolution), g_maxShadowResolution);
+}
+
+auto QualitySettings::textureSkipLevels() const -> uint32_t {
+	return static_cast<uint32_t>(std::lround(-std::log2(clamped().textureScale)));
 }
 
 auto QualitySettings::biasedScreenSize(const float iScreenSize) const -> float {

@@ -6,7 +6,7 @@
 struct PixelArtParams {
 	float4 outline;// rgb: linear colour of the outline, a: 1 to draw it.
 	float4 frame;  // xy: frame size in pixels, zw: low-resolution size in texels.
-	float4 params; // x: brightness levels (below 2 keeps the colours).
+	float4 params; // x: brightness levels (below 2 keeps the colours), y: 1 to filter the colours (render scale).
 };
 
 [[vk::binding(0)]]
@@ -57,6 +57,26 @@ float depthAt(int2 texel) {
 	return gTextures[1].SampleLevel(texelUv(texel), 0.0f).r;
 }
 
+// Colour of the frame position between the texels around it, each weighted by its bilinear share when it holds a
+// drawn pixel, so the edge of a silhouette does not blend with the empty texels.
+float3 smoothColorAt(float2 framePixel) {
+	float2 position = framePixel / gParams.frame.xy * gParams.frame.zw - 0.5f;
+	int2 base = int2(floor(position));
+	float2 fraction = position - floor(position);
+	float3 sum = float3(0.0f, 0.0f, 0.0f);
+	float total = 0.0f;
+	for (int corner = 0; corner < 4; ++corner) {
+		int2 texel = base + int2(corner & 1, corner >> 1);
+		float weight = (((corner & 1) != 0) ? fraction.x : 1.0f - fraction.x) *
+					   (((corner >> 1) != 0) ? fraction.y : 1.0f - fraction.y);
+		if (depthAt(texel) <= EMPTY_DEPTH)
+			continue;
+		sum += max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f)) * weight;
+		total += weight;
+	}
+	return total > 0.0f ? sum / total : float3(0.0f, 0.0f, 0.0f);
+}
+
 [shader("fragment")]
 FragmentOutput fragmentMain(VertexOutput input) {
 	FragmentOutput output;
@@ -65,6 +85,8 @@ FragmentOutput fragmentMain(VertexOutput input) {
 	float depth = depthAt(texel);
 	if (depth > EMPTY_DEPTH) {
 		float3 color = max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f));
+		if (gParams.params.y > 0.5f)
+			color = smoothColorAt(input.svPosition.xy);
 		float levels = gParams.params.x;
 		float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
 		if (levels >= 2.0f && luminance > 1e-6f) {

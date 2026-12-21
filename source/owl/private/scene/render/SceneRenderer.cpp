@@ -682,6 +682,8 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		};
 		if (threeD && !editorMode && layer->getPixelArt().isActive())
 			recordPixelArtPasses(ioGraph, index, iSceneColor);
+		else if (threeD && !editorMode && rendering().getQuality().renderScale < 1.f)
+			recordPixelArtPasses(ioGraph, index, iSceneColor, rendering().getQuality().renderScale);
 		else if (threeD)
 			ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
 		else if (type == "RendererParticles" && m_softParticleDepth.isValid())
@@ -701,13 +703,27 @@ auto SceneRenderer::hasSoftParticles() const -> bool {
 	return false;
 }
 
+namespace {
+// Low-resolution size of a 3D layer: its pixel-art height, or the frame times the render scale when that is above 0.
+auto scaledTargetSize(const renderer::PixelArtSettings& iSettings, const math::vec2ui& iFrameSize,
+					  const float iRenderScale) -> math::vec2ui {
+	if (iRenderScale <= 0.f)
+		return iSettings.getTargetSize(iFrameSize);
+	const auto scaled = [iRenderScale](const uint32_t iSize) -> uint32_t {
+		return std::clamp(static_cast<uint32_t>(std::lround(static_cast<float>(iSize) * iRenderScale)), 1u,
+						  std::max(iSize, 1u));
+	};
+	return {scaled(iFrameSize.x()), scaled(iFrameSize.y())};
+}
+}// namespace
+
 void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
-										 const renderer::RenderGraph::Resource iSceneColor) {
+										 const renderer::RenderGraph::Resource iSceneColor, const float iRenderScale) {
 	using Graph = renderer::RenderGraph;
 	const auto& layer = rendering().getRenderStack().getLayers()[iIndex];
 	const auto* const bound = renderer::gpu::Framebuffer::getBound();
 	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
-	const math::vec2ui size = layer->getPixelArt().getTargetSize(frameSize);
+	const math::vec2ui size = scaledTargetSize(layer->getPixelArt(), frameSize, iRenderScale);
 	if (m_pixelArtTargets.size() <= iIndex)
 		m_pixelArtTargets.resize(iIndex + 1);
 	auto& targets = m_pixelArtTargets[iIndex];
@@ -746,14 +762,15 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				ioBuilder.read(m_pixelArtTargets[iIndex].depth);
 				ioBuilder.write(iSceneColor);
 			},
-			[this, iIndex](const Graph::PassContext& iContext) -> void {
+			[this, iIndex, iRenderScale](const Graph::PassContext& iContext) -> void {
 				const auto settings = rendering().getRenderStack().getLayers()[iIndex]->getPixelArt();
 				const auto& layerTargets = m_pixelArtTargets[iIndex];
 				rendering().getPixelArt().draw({.color = iContext.getTexture(layerTargets.color),
 												.depth = iContext.getTexture(layerTargets.depth),
-												.size = settings.getTargetSize(iContext.getSize()),
+												.size = scaledTargetSize(settings, iContext.getSize(), iRenderScale),
 												.frameSize = iContext.getSize(),
-												.settings = settings});
+												.settings = settings,
+												.smooth = iRenderScale > 0.f});
 			});
 }
 

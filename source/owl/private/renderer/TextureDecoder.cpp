@@ -112,6 +112,42 @@ auto decodeImageFile(const std::filesystem::path& iPath, int iDesiredChannels) -
 	return makeDecodedImage(data, width, height, effectiveChannels);
 }
 
+void skipTopLevels(std::vector<uint8_t>& ioPixels, math::vec2ui& ioSize, const uint32_t iChannels,
+				   const uint32_t iLevels) {
+	for (uint32_t level = 0; level < iLevels && (ioSize.x() > 1 || ioSize.y() > 1); ++level) {
+		const uint32_t width = ioSize.x();
+		const uint32_t height = ioSize.y();
+		const uint32_t newWidth = std::max(width / 2, 1u);
+		const uint32_t newHeight = std::max(height / 2, 1u);
+		std::vector<uint8_t> reduced(size_t{newWidth} * newHeight * iChannels);
+		for (uint32_t y = 0; y < newHeight; ++y) {
+			for (uint32_t x = 0; x < newWidth; ++x) {
+				const uint32_t x0 = std::min(x * 2, width - 1);
+				const uint32_t x1 = std::min(x * 2 + 1, width - 1);
+				const uint32_t y0 = std::min(y * 2, height - 1);
+				const uint32_t y1 = std::min(y * 2 + 1, height - 1);
+				for (uint32_t channel = 0; channel < iChannels; ++channel) {
+					const auto at = [&](const uint32_t iX, const uint32_t iY) -> uint32_t {
+						return ioPixels[(size_t{iY} * width + iX) * iChannels + channel];
+					};
+					reduced[(size_t{y} * newWidth + x) * iChannels + channel] =
+							static_cast<uint8_t>((at(x0, y0) + at(x1, y0) + at(x0, y1) + at(x1, y1) + 2) / 4);
+				}
+			}
+		}
+		ioPixels = std::move(reduced);
+		ioSize = {newWidth, newHeight};
+	}
+}
+
+void skipTopLevels(gpu::TextureLevels& ioLevels, const uint32_t iCount) {
+	const auto count = std::min<size_t>(iCount, ioLevels.levels.empty() ? 0 : ioLevels.levels.size() - 1);
+	if (count == 0)
+		return;
+	ioLevels.levels.erase(ioLevels.levels.begin(), ioLevels.levels.begin() + static_cast<std::ptrdiff_t>(count));
+	ioLevels.size = {std::max(ioLevels.size.x() >> count, 1u), std::max(ioLevels.size.y() >> count, 1u)};
+}
+
 auto writeImagePng(const std::filesystem::path& iPath, const math::vec2ui iSize, const std::span<const uint8_t> iRgba)
 		-> bool {
 	if (iSize.surface() == 0 || iRgba.size() != static_cast<size_t>(iSize.surface()) * 4) {

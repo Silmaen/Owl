@@ -477,9 +477,11 @@ private:
 	 * @param[in,out] ioGraph The graph of the frame.
 	 * @param[in] iIndex Index of the layer in the stack.
 	 * @param[in] iSceneColor The linear scene colour.
+	 * @param[in] iRenderScale Above 0, the layer is drawn at that fraction of the frame and filtered back up (the render
+	 *  scale of the graphics quality) instead of at the pixel-art height of its settings.
 	 */
 	void recordPixelArtPasses(renderer::RenderGraph& ioGraph, size_t iIndex,
-							  renderer::RenderGraph::Resource iSceneColor);
+							  renderer::RenderGraph::Resource iSceneColor, float iRenderScale = 0.f);
 	/**
 	 * @brief
 	 *  Draw the opaque meshes of one layer of the stack as depth (a shadow pass with the current camera).

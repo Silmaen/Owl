@@ -47,7 +47,7 @@ TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
 										 .particleScale = -1.f,
 										 .textureScale = 0.f}
 								 .clamped();
-	EXPECT_FLOAT_EQ(clamped.renderScale, 2.f);
+	EXPECT_FLOAT_EQ(clamped.renderScale, 1.f);
 	EXPECT_FLOAT_EQ(clamped.shadowScale, 0.25f);
 	EXPECT_EQ(clamped.maxCascades, 1u);
 	EXPECT_FLOAT_EQ(clamped.lodBias, 4.f);
@@ -64,6 +64,14 @@ TEST(QualitySettings, TheShadowScaleStaysWithinTheMapSizes) {
 	EXPECT_EQ(QualitySettings{}.scaledShadowResolution(1024), 1024u);
 	EXPECT_EQ(ultra.scaledShadowResolution(1024), 2048u);
 	EXPECT_EQ(ultra.scaledShadowResolution(4096), 4096u);
+}
+
+TEST(QualitySettings, TheTextureScaleIsRoundedToWholeMipLevels) {
+	EXPECT_EQ(QualitySettings{}.textureSkipLevels(), 0u);
+	EXPECT_EQ(QualitySettings{.textureScale = 0.5f}.textureSkipLevels(), 1u);
+	EXPECT_EQ(QualitySettings{.textureScale = 0.25f}.textureSkipLevels(), 2u);
+	EXPECT_EQ(QualitySettings{.textureScale = 0.7f}.textureSkipLevels(), 1u);
+	EXPECT_EQ(QualitySettings::fromPreset(QualityPreset::Low).textureSkipLevels(), 1u);
 }
 
 TEST(QualitySettings, TheLodBiasMakesMeshesLookSmallerOrLarger) {
