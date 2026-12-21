@@ -639,12 +639,12 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 	const auto height = static_cast<float>(iViewport.y());
 	// Renderer2D draws Y-up: the Y-down layout is flipped here, so the glyphs keep their orientation.
 	ioRenderer.get2D().beginScene(pixelCamera(iViewport));
-	// A window covers those under it through its rank in the sort key; a clip is a scissor.
-	size_t window = HudNode::noParent;
+	// A canvas covers those under it, a window those under it, through its rank in the sort key; a clip is a scissor.
 	float rank = 0.f;
 	std::optional<component::UiRect::Bounds> clip;
 	ShapeOrder order{ioRenderer, hasRoundedBox(ioScene)};
 	const auto nodes = layout.getNodes();
+	const auto ranks = hudRanks(nodes);
 	const auto scrolls = layout.getScrolls();
 	const auto setClip = [&clip, &iViewport,
 						  &ioRenderer](const std::optional<component::UiRect::Bounds>& iWanted) -> bool {
@@ -685,10 +685,7 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 		if (scroll != nullptr && scroll->isList)
 			wanted = node.clipped ? node.bounds.intersect(node.clip) : node.bounds;
 		setClip(wanted);
-		if (node.window != window) {
-			rank += 1.f;
-			window = node.window;
-		}
+		rank = ranks[index];
 		drawWidget(ioRenderer, iWorld, Entity{node.entity, &ioScene}, node, pixelTransform(node.bounds, height), height,
 				   scroll, rank, order);
 		if (scroll != nullptr && !scroll->isList)
@@ -1046,6 +1043,23 @@ auto makeWidgetBox(const math::Transform& iTransform, const math::vec4& iColor, 
 						iBox.sliceInsets.w() / height};
 	}
 	return result;
+}
+
+auto hudRanks(const std::span<const HudNode> iNodes) -> std::vector<float> {
+	std::vector<float> ranks;
+	ranks.reserve(iNodes.size());
+	size_t window = HudNode::noParent;
+	entt::entity canvas = entt::null;
+	float rank = 0.f;
+	for (const auto& node: iNodes) {
+		if (ranks.empty() || node.window != window || node.canvas != canvas) {
+			rank += 1.f;
+			window = node.window;
+			canvas = node.canvas;
+		}
+		ranks.push_back(rank);
+	}
+	return ranks;
 }
 
 void HudPass::render(Scene& ioScene, const math::vec2ui& iViewport, const bool iEditorMode) {

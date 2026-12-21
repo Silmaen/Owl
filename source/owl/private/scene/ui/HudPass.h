@@ -15,6 +15,8 @@
 #include "scene/ui/HudLayout.h"
 
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace owl::scene {
 class Scene;
@@ -61,11 +63,21 @@ struct WidgetBox {
 
 /**
  * @brief
+ *  The draw rank of each laid out widget: a widget of a higher rank covers every primitive (box, image, text) of a
+ *  lower one. The rank grows with each canvas, in ascending `sortOrder`, and with each window inside a canvas.
+ * @param[in] iNodes The laid out widgets, in drawing order (`HudLayout::getNodes`).
+ * @return One rank per node, starting at 1.
+ */
+[[nodiscard]] OWL_API auto hudRanks(std::span<const HudNode> iNodes) -> std::vector<float>;
+
+/**
+ * @brief
  *  The HUD pass: the implicit last pass of a frame, after the renderer stack and the overlays, before the toasts.
  *
  * It lays out the canvases of the scene into the scene's `HudLayout` and draws every widget in pixels through
  * `Renderer2D`, whatever the layers underneath drew. The canvases embedded in the scene come first, then those of the
- * scene's HUD asset (`Scene::getHud`), which lies on top. The `HudMarker` of the world entities are drawn first,
+ * scene's HUD asset (`Scene::getHud`), which lies on top. Inside each, a canvas of a higher `sortOrder` lies whole
+ * above those of a lower one, its texts and images included. The `HudMarker` of the world entities are drawn first,
  * under every canvas.
  */
 class OWL_API HudPass final {

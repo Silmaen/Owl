@@ -37,6 +37,11 @@ flowchart LR
 - `HudLayout` lays the canvases out once per frame (in ascending `sortOrder`,
   depth first, a parent before its children) and `UiInputSystem` hit-tests that same layout, so a click lands on the
   rectangle that was drawn; the topmost button or slider under the mouse takes it, labels and panels over it do not.
+- Canvas order: a **higher `sortOrder` is drawn above** a lower one. Each canvas is drawn whole, boxes, images and
+  texts, before the next one, so a full-screen panel of a higher canvas (a loading screen) hides every element of the
+  canvases below it, their labels and images included; give two overlapping canvases distinct orders.
+  Inside a canvas, a window covers what lies under it the same way, and a text lies over the boxes of its own window.
+  The canvases of the scene's `.owlhud` lie above those embedded in the scene, whatever their orders.
 - Nested `UiRect`: the nearest ancestor carrying a `UiRect` is the parent rectangle, an entity without one passes
   its parent on, a hidden entity hides its subtree.
 - Y-down pixels with the origin at the top left; scene and prefab format 4 converts older files without moving a
