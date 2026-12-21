@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,8 @@ struct Project {
 	std::string gamepadMappings;
 	/// Android package name of the game (`com.studio.game`); empty, one is made from the name.
 	std::string androidPackage;
+	/// Game executable of each desktop target (`gameExecutables:`, target name to path relative to the project).
+	std::map<std::string, std::string> gameExecutables;
 	/// Absolute path to the project root directory.
 	std::filesystem::path projectDirectory;
 
@@ -129,6 +132,14 @@ struct Project {
 	 * @return The version written in the exported game.
 	 */
 	[[nodiscard]] auto getGameVersion() const -> std::string;
+
+	/**
+	 * @brief
+	 *  Game executable the project ships in place of the runner on a target.
+	 * @param[in] iTarget The export target (`Host` resolves to this computer's).
+	 * @return The absolute path of the executable, empty when the target uses the runner.
+	 */
+	[[nodiscard]] auto getGameExecutable(data::assets::pack::ExportTarget iTarget) const -> std::filesystem::path;
 
 	/**
 	 * @brief

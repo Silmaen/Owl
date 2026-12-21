@@ -1,0 +1,13 @@
+FormatVersion: 1
+OwlProject:
+  name: Example Game
+  firstScene: scenes/main.owl
+  version: 0.1.0
+  window:
+    width: 960
+    height: 540
+    fullscreen: false
+    resizable: true
+  gameExecutables:
+    linux-x64: ../build/example_game
+    windows-x64: ../build/example_game.exe

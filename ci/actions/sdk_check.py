@@ -7,6 +7,9 @@ build setting), built, and its programs run: `Owl::OwlEngine` alone, and `Owl::G
 component. A cross preset (a toolchain file: arm64, Android) builds the consumer with the same toolchain without
 running it, but the Web one, whose programs run under Node.
 
+The example game executable of the SDK (`share/owl/examples/game_executable`) is then built against it the same way
+and played headless: its Lua scene script calls a host function of its C++ and quits.
+
 Options (after `--`): `--archive=<file>` (default: the one archive `OwlEngine-*` of the build tree).
 """
 
@@ -144,7 +147,35 @@ class SdkCheck(BaseAction):
         if preset.toolchain_file:
             log.info("SdkCheck: cross toolchain, the consumer is built, not run.")
             return 0
-        return self._run_programs(sdk, consumer)
+        if self._run_programs(sdk, consumer) != 0:
+            return 1
+        return self._check_game_example(preset, sdk, work)
+
+    @staticmethod
+    def _check_game_example(preset: PresetConfig, sdk: Path, work: Path) -> int:
+        """Build the example game executable shipped in the SDK and play its scene headless."""
+        example = sdk / "share" / "owl" / "examples" / "game_executable"
+        if not example.is_dir():
+            log.error("SdkCheck: the SDK holds no share/owl/examples/game_executable.")
+            return 1
+        build = work / "game_example"
+        command = ["cmake", "-S", str(example), "-B", str(build), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"]
+        command.append(f"-DCMAKE_PREFIX_PATH={sdk}")
+        for name, value in sorted(preset.cache_variables.items()):
+            if _FORWARDED.match(name):
+                command.append(f"-D{name}={expand_environment(str(value))}")
+        if run_command(command) != 0 or run_command(["cmake", "--build", str(build)]) != 0:
+            log.error("SdkCheck: the example game executable does not build against the SDK.")
+            return 1
+        suffix = ".exe" if os.name == "nt" else ""
+        program = build / f"example_game{suffix}"
+        if os.name == "nt":
+            os.environ["PATH"] = f"{sdk / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
+        if run_command([str(program), "--headless", "--expect-quit", "30", "--assets", str(example / "project")]) != 0:
+            log.error("SdkCheck: the example game executable failed: its script did not reach the host function.")
+            return 1
+        log.info("SdkCheck: the example game executable built and ran against the SDK.")
+        return 0
 
     @staticmethod
     def _run_programs(sdk: Path, consumer: Path, launcher: str | None = None, suffix: str | None = None) -> int:

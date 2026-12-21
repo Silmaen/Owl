@@ -117,6 +117,11 @@ struct OWL_API ExportSettings {
 	/// Extension packs embedded as mods: each folder (or `.owlmod`) written to `mods/<id>.owlmod` of the game.
 	std::vector<std::filesystem::path>
 			extensionSources{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/**
+	 * Executable of the game's own C++ program, shipped in place of the runner by the desktop targets (its folder
+	 * gives the shared libraries); empty for the runner. Ignored by the Android and Web targets.
+	 */
+	std::filesystem::path gameExecutable{};// NOLINT(readability-redundant-member-init) callers may omit it
 };
 
 /**
@@ -130,7 +135,7 @@ enum struct ExportError : uint8_t {
 	OutputDirectory,
 	/// The `.owlpack` could not be written.
 	PackWrite,
-	/// No runner executable in the runner directory.
+	/// No runner executable in the runner directory, or the game executable does not exist.
 	RunnerNotFound,
 	/// The runner executable could not be copied.
 	RunnerCopy,

@@ -334,6 +334,11 @@ install(DIRECTORY ${${PROJECT_PREFIX}_HELP_DIR}/
         DESTINATION assets/help
         COMPONENT Engine
 )
+# The example game executable: the SDK's own consumer project, built by SdkCheck.
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples/
+        DESTINATION share/owl/examples
+        COMPONENT Engine
+)
 include(${CMAKE_SOURCE_DIR}/cmake/SdkDependencies.cmake)
 if (${PROJECT_PREFIX}_PLATFORM_WEB)
     include(${CMAKE_SOURCE_DIR}/cmake/WebSdk.cmake)

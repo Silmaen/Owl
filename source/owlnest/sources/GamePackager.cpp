@@ -596,6 +596,18 @@ void GamePackager::renderRunnerState() {
 	if (m_target == ExportTarget::Web && !hasRunner())
 		ImGui::TextColored(gui::vec(theme.warning), "No Web runner in '%s'.",
 						   runners.getRunnerDirectory(m_target).string().c_str());
+	if (const auto own = m_target == ExportTarget::Web || m_target == ExportTarget::Android
+								 ? std::filesystem::path{}
+								 : mp_project->getGameExecutable(m_target);
+		!own.empty()) {
+		const bool present = is_regular_file(own);
+		ImGui::TextColored(gui::vec(present ? theme.success : theme.warning), "%s Game executable: %s",
+						   present ? gui::icon::check : gui::icon::triangleAlert, own.filename().string().c_str());
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+			ImGui::SetTooltip("%s\nShipped in place of the runner (Project Settings, Game Executables).",
+							  own.string().c_str());
+		return;
+	}
 	if (RunnerStore::isBundled(m_target)) {
 		if (!m_runnerMessage.empty())
 			ImGui::TextWrapped("%s", m_runnerMessage.c_str());
@@ -679,6 +691,9 @@ void GamePackager::importRunner() {
 
 auto GamePackager::hasRunner() -> bool {
 	using data::assets::pack::ExportTarget;
+	if (m_target != ExportTarget::Web && m_target != ExportTarget::Android &&
+		!mp_project->getGameExecutable(m_target).empty())
+		return true;
 	if (m_target == ExportTarget::Web)
 		return is_regular_file(getRunners().getRunnerDirectory(m_target) / "OwlGameRunner.html");
 	return getRunners().isInstalled(m_target);
@@ -687,6 +702,7 @@ auto GamePackager::hasRunner() -> bool {
 auto GamePackager::makeSettings() -> data::assets::pack::ExportSettings {
 	auto settings = mp_project->makeExportSettings(m_destDir, getRunners().getRunnerDirectory(m_target));
 	settings.target = m_target;
+	settings.gameExecutable = mp_project->getGameExecutable(m_target);
 	return settings;
 }
 

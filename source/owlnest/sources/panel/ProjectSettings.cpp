@@ -22,11 +22,13 @@
 #include <renderer/RenderLayerFactory.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -205,6 +207,9 @@ void drawDefaultAsset(const char* iLabel, const char* iTooltip, const char* iId,
 		ioPath.clear();
 }
 
+// Desktop targets that can ship the game's own executable in place of the runner.
+constexpr std::array<std::string_view, 3> g_gameExecutableTargets = {"linux-x64", "linux-arm64", "windows-x64"};
+
 }// namespace
 
 void ProjectSettings::open(const Project& iProject) {
@@ -213,6 +218,11 @@ void ProjectSettings::open(const Project& iProject) {
 	m_versionBuffer = iProject.version;
 	m_authorBuffer = iProject.author;
 	m_androidPackageBuffer = iProject.androidPackage;
+	for (size_t i = 0; i < g_gameExecutableTargets.size(); ++i)
+		m_gameExecutableBuffers.at(i) = [&]() -> std::string {
+			const auto found = iProject.gameExecutables.find(std::string{g_gameExecutableTargets.at(i)});
+			return found == iProject.gameExecutables.end() ? std::string{} : found->second;
+		}();
 	m_descriptionBuffer = iProject.description;
 	m_iconBuffer = iProject.icon;
 	m_gamepadMappingsBuffer = iProject.gamepadMappings;
@@ -289,6 +299,12 @@ void ProjectSettings::renderGeneralTab() {
 		std::ignore = gui::widgets::propertyText(
 				"Android Package", m_androidPackageBuffer, m_localProject.getAndroidPackage().c_str(),
 				"Identity of the game on Android (com.studio.game); two games with the same one replace each other.");
+		for (size_t i = 0; i < g_gameExecutableTargets.size(); ++i)
+			std::ignore = gui::widgets::propertyText(
+					std::format("Game Executable ({})", g_gameExecutableTargets.at(i)).c_str(),
+					m_gameExecutableBuffers.at(i), "(the runner)",
+					"The game's own C++ program, relative to the project: exported in place of the runner for this "
+					"target, with the libraries beside it.");
 		gui::widgets::endProperties();
 	}
 }
@@ -342,6 +358,11 @@ void ProjectSettings::renderFooter() {
 		m_localProject.version = m_versionBuffer;
 		m_localProject.author = m_authorBuffer;
 		m_localProject.androidPackage = m_androidPackageBuffer;
+		m_localProject.gameExecutables.clear();
+		for (size_t i = 0; i < g_gameExecutableTargets.size(); ++i)
+			if (!m_gameExecutableBuffers.at(i).empty())
+				m_localProject.gameExecutables[std::string{g_gameExecutableTargets.at(i)}] =
+						m_gameExecutableBuffers.at(i);
 		m_localProject.description = m_descriptionBuffer;
 		m_localProject.icon = m_iconBuffer;
 		m_localProject.gamepadMappings = m_gamepadMappingsBuffer;

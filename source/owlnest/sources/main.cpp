@@ -54,6 +54,8 @@ struct ExportCommand {
 	data::assets::pack::ExportTarget target = data::assets::pack::ExportTarget::Host;
 	// Folder of the runner to bundle, empty for the one of the runner store (downloaded when missing).
 	std::filesystem::path runner;
+	// Game executable shipped in place of the runner, empty for the one of the project.
+	std::filesystem::path gameExecutable;
 	// Server the missing runner is downloaded from.
 	std::string runnerServer{nest::RunnerStore::defaultServer};
 	// Whether an Android export also writes the App Bundle for Google Play.
@@ -82,7 +84,7 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 		if (i + 2 >= args.size()) {
 			std::fputs("Usage: OwlNest --export <project dir or owl_project.yml> <output dir> [--cook-cache <dir>] "
 					   "[--target linux-x64|linux-arm64|windows-x64|android|web] [--runner <dir>] "
-					   "[--runner-server <url>] [--aab] [--no-archives]\n",
+					   "[--game-executable <file>] [--runner-server <url>] [--aab] [--no-archives]\n",
 					   stderr);
 			return ExportCommand{};
 		}
@@ -91,6 +93,7 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 							  .cookCache = {},
 							  .target = data::assets::pack::ExportTarget::Host,
 							  .runner = {},
+							  .gameExecutable = {},
 							  .runnerServer = std::string{nest::RunnerStore::defaultServer},
 							  .bundle = std::ranges::any_of(
 									  args, [](const char* iArg) -> bool { return std::string_view(iArg) == "--aab"; }),
@@ -108,6 +111,8 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 			}
 			if (std::string_view(args[j]) == "--runner-server")
 				command.runnerServer = args[j + 1];
+			if (std::string_view(args[j]) == "--game-executable")
+				command.gameExecutable = std::filesystem::absolute(args[j + 1]);
 			if (std::string_view(args[j]) == "--runner")
 				command.runner = std::filesystem::absolute(args[j + 1]);
 		}
@@ -192,8 +197,13 @@ private:
 			return 1;
 		}
 		addAssetDirectory({"Project: " + project.name, project.projectDirectory});
+		auto gameExecutable =
+				iCommand.gameExecutable.empty() ? project.getGameExecutable(iCommand.target) : iCommand.gameExecutable;
 		auto runnerDir = iCommand.runner;
-		if (runnerDir.empty()) {
+		if (runnerDir.empty() && !gameExecutable.empty()) {
+			runnerDir = nest::RunnerStore{iRunnerDir, platform::getUserDirectory() / "runners"}.getRunnerDirectory(
+					iCommand.target);
+		} else if (runnerDir.empty()) {
 			nest::RunnerStore runners{iRunnerDir, platform::getUserDirectory() / "runners"};
 			if (!runners.isInstalled(iCommand.target)) {
 				if (const auto downloaded = runners.download(iCommand.target, iCommand.runnerServer, {}); !downloaded) {
@@ -207,6 +217,7 @@ private:
 		auto settings = project.makeExportSettings(iCommand.output, runnerDir);
 		settings.cookCacheDirectory = iCommand.cookCache;
 		settings.target = iCommand.target;
+		settings.gameExecutable = gameExecutable;
 		std::vector<data::assets::pack::AssetReference> assets;
 		const auto warnings = data::assets::pack::GameExporter::validate(settings, assets);
 		for (const auto& warning: warnings) OWL_WARN("Export: {}.", warning)

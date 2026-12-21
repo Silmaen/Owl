@@ -68,6 +68,7 @@ Groups:
   - title: Scripting
     pages:
       - doc/pages/scripting.md
+      - doc/pages/game_executable.md
       - doc/pages/visual-scripts.md
       - doc/pages/lua-api.md
       - doc/pages/lua-api-entities.md

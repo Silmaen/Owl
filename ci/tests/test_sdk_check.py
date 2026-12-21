@@ -14,6 +14,7 @@ from ci.actions.sdk_check import SdkCheck, consumer_configure, expand_environmen
 from ci.utils.preset import PresetConfig
 
 CONFIG = "OwlEngine-1.0.0-x64/lib/cmake/OwlEngine/OwlEngineConfig.cmake"
+EXAMPLE = "OwlEngine-1.0.0-x64/share/owl/examples/game_executable/CMakeLists.txt"
 
 
 def write_tar(path: Path, files: dict[str, bytes]) -> None:
@@ -87,7 +88,7 @@ def test_a_native_preset_checks_the_gui_component_it_ships(tmp_path: Path) -> No
 def packaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     build = tmp_path / "build"
     build.mkdir()
-    write_tar(build / "OwlEngine-1.0.0-x64.tar.gz", {CONFIG: b""})
+    write_tar(build / "OwlEngine-1.0.0-x64.tar.gz", {CONFIG: b"", EXAMPLE: b""})
     state: dict = {"commands": [], "status": 0}
 
     def fake_run(command: list[str], **_: object) -> int:
@@ -96,6 +97,7 @@ def packaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
             Path(command[2]).mkdir(parents=True, exist_ok=True)
             (Path(command[2]) / "owl_test_package").write_text("")
             (Path(command[2]) / "owl_test_package.js").write_text("")
+            (Path(command[2]) / "example_game").write_text("")
         return state["status"] if command[0] not in ("cmake",) else 0
 
     monkeypatch.setattr(sdk_check, "run_command", fake_run)
@@ -105,7 +107,19 @@ def packaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
 
 def test_the_consumer_is_built_then_run(packaged: dict) -> None:
     assert SdkCheck().run(PresetConfig("linux-clang-release")) == 0
-    assert [command[0] for command in packaged["commands"]][-1].endswith("owl_test_package")
+    programs = [command[0] for command in packaged["commands"] if command[0] != "cmake"]
+    assert programs[0].endswith("owl_test_package")
+    assert programs[-1].endswith("example_game")
+    assert "--headless" in packaged["commands"][-1]
+
+
+def test_an_sdk_without_the_example_fails_the_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    build = tmp_path / "build"
+    build.mkdir()
+    write_tar(build / "OwlEngine-1.0.0-x64.tar.gz", {CONFIG: b""})
+    monkeypatch.setattr(sdk_check, "run_command", lambda command, **_: 0)
+    monkeypatch.setattr(PresetConfig, "get_build_dir", lambda self: build)
+    assert SdkCheck().run(PresetConfig("linux-clang-release")) == 1
 
 
 def test_a_failing_consumer_program_fails_the_check(packaged: dict) -> None:

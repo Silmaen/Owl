@@ -10,6 +10,7 @@
 
 #include "AppContext.h"
 #include "ProjectUpgrade.h"
+#include "RunnerStore.h"
 #include "core/Log.h"
 
 #include <core/Core.h>
@@ -80,6 +81,9 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 		oProject.author = iConfig["author"].as<std::string>();
 	if (iConfig["androidPackage"])
 		oProject.androidPackage = iConfig["androidPackage"].as<std::string>();
+	if (const auto executables = iConfig["gameExecutables"]; executables && executables.isMap())
+		for (const auto entry: executables)
+			oProject.gameExecutables[std::string{entry.getKey()}] = entry.as<std::string>();
 	if (iConfig["description"])
 		oProject.description = iConfig["description"].as<std::string>();
 	if (iConfig["icon"])
@@ -188,6 +192,14 @@ auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const 
 			.extensionSources = getEnabledExtensions()};
 }
 
+auto Project::getGameExecutable(const data::assets::pack::ExportTarget iTarget) const -> std::filesystem::path {
+	const auto name = std::string{RunnerStore::getTargetName(data::assets::pack::resolveExportTarget(iTarget))};
+	const auto found = gameExecutables.find(name);
+	if (found == gameExecutables.end() || found->second.empty())
+		return {};
+	return (projectDirectory / found->second).lexically_normal();
+}
+
 auto Project::getEnabledExtensions() const -> std::vector<std::filesystem::path> {
 	if (projectDirectory.empty())
 		return {};
@@ -217,6 +229,11 @@ auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
 		out << core::yaml::Key << "author" << core::yaml::Value << author;
 	if (!androidPackage.empty())
 		out << core::yaml::Key << "androidPackage" << core::yaml::Value << androidPackage;
+	if (!gameExecutables.empty()) {
+		out << core::yaml::Key << "gameExecutables" << core::yaml::Value << core::yaml::BeginMap;
+		for (const auto& [target, path]: gameExecutables) out << core::yaml::Key << target << core::yaml::Value << path;
+		out << core::yaml::EndMap;
+	}
 	if (!description.empty())
 		out << core::yaml::Key << "description" << core::yaml::Value << description;
 	if (!icon.empty())

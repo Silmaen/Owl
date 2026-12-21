@@ -81,8 +81,16 @@ auto hasWebRunner(const std::filesystem::path& iRunnerDir) -> bool {
 	});
 }
 
+// Whether the settings name a game executable and the target is a desktop one that can ship it.
+auto usesGameExecutable(const ExportSettings& iSettings) -> bool {
+	const auto target = resolveExportTarget(iSettings.target);
+	return !iSettings.gameExecutable.empty() && target != ExportTarget::Android && target != ExportTarget::Web;
+}
+
 // Whether the runner of a target is in the runner directory; Android brings its own.
 auto hasRunnerFor(const ExportSettings& iSettings) -> bool {
+	if (usesGameExecutable(iSettings))
+		return is_regular_file(iSettings.gameExecutable);
 	switch (const auto target = resolveExportTarget(iSettings.target)) {
 		case ExportTarget::Android:
 			return true;
@@ -853,9 +861,13 @@ auto GameExporter::validate(const ExportSettings& iSettings, std::vector<AssetRe
 	if (oAssets.empty())
 		warnings.emplace_back("No assets to pack — check firstScene and its references");
 	if (!hasRunnerFor(iSettings))
-		warnings.emplace_back(std::format("OwlGameRunner {} not found in '{}' — packed game will not be playable",
-										  iSettings.target == ExportTarget::Web ? "page" : "executable",
-										  iSettings.runnerDirectory.string()));
+		warnings.emplace_back(
+				usesGameExecutable(iSettings)
+						? std::format("Game executable '{}' not found — packed game will not be playable",
+									  iSettings.gameExecutable.string())
+						: std::format("OwlGameRunner {} not found in '{}' — packed game will not be playable",
+									  iSettings.target == ExportTarget::Web ? "page" : "executable",
+									  iSettings.runnerDirectory.string()));
 	if (!iSettings.icon.empty() && !resolveIcon(iSettings))
 		warnings.emplace_back(std::format("Icon '{}' not found", iSettings.icon));
 	if (!iSettings.gamepadMappings.empty() && !exists(iSettings.projectDirectory / iSettings.gamepadMappings))
@@ -880,7 +892,9 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 		return unexpected{ExportError::NoAssets};
 	}
 	if (!hasRunnerFor(iSettings)) {
-		OWL_CORE_ERROR("GameExporter: OwlGameRunner not found in '{}'.", iSettings.runnerDirectory.string())
+		OWL_CORE_ERROR("GameExporter: {} not found.",
+					   usesGameExecutable(iSettings) ? "Game executable '" + iSettings.gameExecutable.string() + "'"
+													 : "OwlGameRunner in '" + iSettings.runnerDirectory.string() + "'")
 		return unexpected{ExportError::RunnerNotFound};
 	}
 	const auto renderers = rendererSetOf(iSettings, assets);
@@ -1063,7 +1077,9 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 	report(iProgress, 0.88f, "Copying runner...");
 	const auto target = resolveExportTarget(iSettings.target);
 	const bool windows = target == ExportTarget::WindowsX64;
-	const auto runnerExe = findRunner(iSettings.runnerDirectory, target);
+	const bool ownExecutable = usesGameExecutable(iSettings);
+	const auto runnerExe =
+			ownExecutable ? std::optional{iSettings.gameExecutable} : findRunner(iSettings.runnerDirectory, target);
 	result.executable = result.gameDirectory / (windows ? baseName + ".exe" : baseName);
 	if (std::error_code ec; !std::filesystem::copy_file(*runnerExe, result.executable,
 														std::filesystem::copy_options::overwrite_existing, ec) ||
@@ -1071,7 +1087,8 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 		OWL_CORE_ERROR("GameExporter: Cannot copy runner to '{}': {}.", result.executable.string(), ec.message())
 		return unexpected{ExportError::RunnerCopy};
 	}
-	copySharedLibs(iSettings.runnerDirectory, result.gameDirectory);
+	copySharedLibs(ownExecutable ? iSettings.gameExecutable.parent_path() : iSettings.runnerDirectory,
+				   result.gameDirectory);
 	if (windows) {
 		setWindowsIcon(iSettings, result.executable);
 	} else {

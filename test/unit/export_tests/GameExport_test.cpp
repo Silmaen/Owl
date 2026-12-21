@@ -307,6 +307,36 @@ TEST_F(GameExporterFixture, ExportCooksTexturesAndPacksTheIndex) {
 	EXPECT_EQ(second->cacheHits, first->cookedAssets + first->cacheHits);
 }
 
+TEST_F(GameExporterFixture, ExportShipsTheGameExecutableInPlaceOfTheRunner) {
+	auto settings = makeSettings();
+	settings.target = getHostExportTarget();
+	settings.gameExecutable = m_root / "game" / "my_game";
+	writeFile(settings.gameExecutable, "OWN-GAME");
+	writeFile(m_root / "game" / "libgame.so", "GAME-LIB");
+	writeFile(m_root / "game" / "libgame.dll", "GAME-DLL");
+	const auto result = GameExporter::exportGame(settings, {});
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(readFile(result->executable), "OWN-GAME");
+	EXPECT_EQ(readFile(result->gameDirectory /
+					   (settings.target == ExportTarget::WindowsX64 ? "libgame.dll" : "libgame.so")),
+			  settings.target == ExportTarget::WindowsX64 ? "GAME-DLL" : "GAME-LIB");
+	EXPECT_FALSE(exists(result->gameDirectory / "libfake.so"));
+	EXPECT_TRUE(exists(result->gameDirectory / "runner.yml"));
+}
+
+TEST_F(GameExporterFixture, ExportWithoutTheGameExecutableFailsAndWarns) {
+	auto settings = makeSettings();
+	settings.target = getHostExportTarget();
+	settings.gameExecutable = m_root / "game" / "missing";
+	std::vector<AssetReference> assets;
+	const auto warnings = GameExporter::validate(settings, assets);
+	EXPECT_TRUE(std::ranges::any_of(
+			warnings, [](const std::string& iWarning) -> bool { return iWarning.starts_with("Game executable"); }));
+	const auto result = GameExporter::exportGame(settings, assets);
+	ASSERT_FALSE(result.has_value());
+	EXPECT_EQ(result.error(), ExportError::RunnerNotFound);
+}
+
 TEST_F(GameExporterFixture, ExportWritesAPlayableFolder) {
 	const auto settings = makeSettings();
 	const auto gameDir = settings.outputDirectory / "My_Game__Deluxe";

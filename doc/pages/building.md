@@ -170,9 +170,11 @@ The package defines `EnTT::EnTT` and `imgui::imgui` from the bundled copies unle
 (a Conan consumer, its own copy of the same version). The Android SDK is stripped (the NDK compiles with debug
 information in every configuration); the Web one is a static engine whose package adds its dependency archives and
 the Emscripten options a program needs (threads, native exceptions, the `emdawnwebgpu` and `contrib.glfw3` ports).
-Each package job checks the archive it wrote as a third party does (`SdkCheck`): unpacked in an empty folder,
+The SDK also ships an example game executable, its own C++ and Lua (`share/owl/examples/game_executable`, see
+[The game executable](game_executable.md)). Each package job checks the archive it wrote as a third party does (`SdkCheck`): unpacked in an empty folder,
 `test/package/` configured with CMake alone, built, and run on Linux x64, Windows and, under Node, the Web (built
-only with the other cross toolchains).
+only with the other cross toolchains); on Linux x64 and Windows the example game executable is built against it and
+played headless too.
 
 ```bash
 ./docker_run.sh cmake --build output/build/linux-clang-release

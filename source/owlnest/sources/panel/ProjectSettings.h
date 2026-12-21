@@ -12,6 +12,7 @@
 
 #include "../Project.h"
 
+#include <array>
 #include <string>
 #include <utility>
 #include <vector>
@@ -110,6 +111,8 @@ private:
 	std::string m_authorBuffer;
 	/// Edited Android package name.
 	std::string m_androidPackageBuffer;
+	/// Edited game executables, one per desktop target of `g_gameExecutableTargets`.
+	std::array<std::string, 3> m_gameExecutableBuffers;
 	/// Description buffer.
 	std::string m_descriptionBuffer;
 	/// Icon path buffer.
