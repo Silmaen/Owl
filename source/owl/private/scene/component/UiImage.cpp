@@ -26,6 +26,12 @@ void UiImage::serialize(const core::Serializer& iOut) const {
 		iOut.getImpl()->emitter << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
 	if (!renderTarget.empty())
 		iOut.getImpl()->emitter << core::yaml::Key << "renderTarget" << core::yaml::Value << renderTarget;
+	if (!previewSource.empty()) {
+		iOut.getImpl()->emitter << core::yaml::Key << "previewSource" << core::yaml::Value << previewSource;
+		iOut.getImpl()->emitter << core::yaml::Key << "previewSize" << core::yaml::Value << previewSize;
+		iOut.getImpl()->emitter << core::yaml::Key << "previewPitch" << core::yaml::Value << previewPitch;
+		iOut.getImpl()->emitter << core::yaml::Key << "previewYaw" << core::yaml::Value << previewYaw;
+	}
 	if (columns > 1 || rows > 1 || frame > 0) {
 		iOut.getImpl()->emitter << core::yaml::Key << "columns" << core::yaml::Value << columns;
 		iOut.getImpl()->emitter << core::yaml::Key << "rows" << core::yaml::Value << rows;
@@ -42,6 +48,14 @@ void UiImage::deserialize(const core::Serializer& iNode) {
 				iNode, iNode.getImpl()->node["texture"].as<std::string>());
 	if (iNode.getImpl()->node["renderTarget"])
 		renderTarget = iNode.getImpl()->node["renderTarget"].as<std::string>();
+	if (iNode.getImpl()->node["previewSource"])
+		previewSource = iNode.getImpl()->node["previewSource"].as<std::string>();
+	if (iNode.getImpl()->node["previewSize"])
+		previewSize = iNode.getImpl()->node["previewSize"].as<math::vec2ui>();
+	if (iNode.getImpl()->node["previewPitch"])
+		previewPitch = iNode.getImpl()->node["previewPitch"].as<float>();
+	if (iNode.getImpl()->node["previewYaw"])
+		previewYaw = iNode.getImpl()->node["previewYaw"].as<float>();
 	if (iNode.getImpl()->node["columns"])
 		columns = std::max(1u, iNode.getImpl()->node["columns"].as<uint32_t>());
 	if (iNode.getImpl()->node["rows"])

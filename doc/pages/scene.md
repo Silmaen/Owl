@@ -1569,14 +1569,25 @@ height of the font (before format 3 it filled the ink height of the string, so o
 
 #### UiImage
 
-| Field          | Type     | Description                                                                                                 |
-|----------------|----------|-------------------------------------------------------------------------------------------------------------|
-| `imageAsset`   | `string` | Texture file path                                                                                           |
-| `tint`         | `vec4`   | Tint colour multiplier                                                                                      |
-| `renderTarget` | `string` | Name of a [`RenderTarget`](#rendertarget) of the scene shown in place of the texture; empty for the texture |
-| `columns`      | `uint`   | Columns of the sprite sheet grid of the texture (1, the default, shows the whole texture)                   |
-| `rows`         | `uint`   | Rows of the sprite sheet grid                                                                               |
-| `frame`        | `uint`   | Frame of the grid shown, row-major from the top left (Lua `ui.set_image_frame`)                             |
+| Field                        | Type     | Description                                                                                                 |
+|------------------------------|----------|-------------------------------------------------------------------------------------------------------------|
+| `imageAsset`                 | `string` | Texture file path                                                                                           |
+| `tint`                       | `vec4`   | Tint colour multiplier                                                                                      |
+| `renderTarget`               | `string` | Name of a [`RenderTarget`](#rendertarget) of the scene shown in place of the texture; empty for the texture |
+| `previewSource`              | `string` | Mesh (`.glb`, `.gltf`, `.obj`) or prefab (`.owlprefab`) shown as a thumbnail ([preview](#preview))          |
+| `previewSize`                | `vec2`   | Size of the thumbnail, in pixels                                                                            |
+| `previewPitch`, `previewYaw` | `float`  | Rotation of the object, in radians                                                                          |
+| `columns`                    | `uint`   | Columns of the sprite sheet grid of the texture (1, the default, shows the whole texture)                   |
+| `rows`                       | `uint`   | Rows of the sprite sheet grid                                                                               |
+| `frame`                      | `uint`   | Frame of the grid shown, row-major from the top left (Lua `ui.set_image_frame`)                             |
+
+##### Preview {#preview}
+
+A `UiImage` that names a `previewSource` shows that mesh or prefab as a thumbnail (an item, a unit, a building). When the
+scene starts to play, the engine builds a small rig far from the world (a pivot turning the object, a camera framing it
+to fill the image, a light), whose camera carries a `RenderTarget` named `preview_<entity uuid>` that the image shows. The
+scene needs the renderer layer that draws meshes. `scene::renderPreview` does the same from C++ and `scene.render_preview`
+or `ui.set_image_preview` from Lua; calling them again with the same source only turns the object.
 
 #### UiPanel
 

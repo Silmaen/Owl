@@ -445,6 +445,14 @@ end
 `ui.plot_set_points(id, series, {x1, y1, x2, y2, ...})` gives a whole line, `ui.plot_set_range` fixes the axes
 (`ui.plot_set_auto_range` frees them), `ui.plot_clear` removes the lines.
 
+A `UiImage` shows a mesh or a prefab as a thumbnail, drawn by the mesh layer of the scene into a render target:
+
+```lua
+local target = ui.set_image_preview(ui.find("ItemIcon"), "meshes/items/pickaxe.glb", -0.4, 0.6)  -- the target, or nil
+ui.set_image_preview(ui.find("ItemIcon"), "meshes/items/pickaxe.glb", -0.4, angle)             -- turned in place
+scene.render_preview("preview_wall", "prefabs/wall.owlprefab", 256, 256)   -- a target of your own, for any UiImage
+```
+
 `ui.table_sort(id, column, ascending)` sorts from a script, `ui.table_get_row`, `ui.table_set_cell`,
 `ui.table_select` and `ui.table_get_selected` read and change the data.
 

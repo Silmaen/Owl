@@ -29,6 +29,14 @@ struct OWL_API UiImage {
 	math::vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};
 	/// Name of a `RenderTarget` of the scene shown in place of the texture; empty for the texture.
 	std::string renderTarget;
+	/// Asset path of a mesh or a prefab shown as a thumbnail, drawn into a render target when the scene plays; empty for none.
+	std::string previewSource;
+	/// Size of the thumbnail, in pixels.
+	math::vec2ui previewSize{128, 128};
+	/// Rotation of the previewed object round the horizontal axis, in radians.
+	float previewPitch{-0.4f};
+	/// Rotation of the previewed object round the vertical axis, in radians.
+	float previewYaw{0.6f};
 	/// Columns of the sprite sheet grid of the texture (1: the whole texture).
 	uint32_t columns = 1;
 	/// Rows of the sprite sheet grid of the texture.

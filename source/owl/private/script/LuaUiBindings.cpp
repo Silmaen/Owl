@@ -43,6 +43,7 @@
 #include "scene/SaveManager.h"
 #include "scene/Scene.h"
 #include "scene/ScenePicking.h"
+#include "scene/ScenePreview.h"
 #include "scene/ScreenTransition.h"
 #include "scene/ScriptedComponents.h"
 #include "scene/SequencePlayback.h"
@@ -651,6 +652,25 @@ auto luaUiPlotGetCount(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaUiSetImagePreview(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	auto* activeScene = getBoundScene(iState);
+	if (!entity || activeScene == nullptr || !entity->hasComponent<scene::component::UiImage>()) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	auto& image = entity->getComponent<scene::component::UiImage>();
+	image.previewSource = luaL_optstring(iState, 2, "");
+	image.previewPitch = static_cast<float>(luaL_optnumber(iState, 3, static_cast<double>(image.previewPitch)));
+	image.previewYaw = static_cast<float>(luaL_optnumber(iState, 4, static_cast<double>(image.previewYaw)));
+	const auto name = scene::updateImagePreview(*activeScene, *entity);
+	if (name.empty())
+		lua_pushnil(iState);
+	else
+		lua_pushlstring(iState, name.data(), name.size());
+	return 1;
+}
+
 auto luaUiIsDragging(lua_State* iState) -> int {
 	const auto* activeScene = getBoundScene(iState);
 	const bool active = activeScene != nullptr && activeScene->getUiInputState().dragDropActive;
@@ -927,6 +947,12 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "ui", .name = "plot_get_count", .function = guarded<luaUiPlotGetCount>,
 		 .description = "Number of points of a line of a `UiPlot` (1-based).",
 		 .params = {entityId, {"series", Integer}}, .returns = {{"count", Integer}}},
+		{.table = "ui", .name = "set_image_preview", .function = guarded<luaUiSetImagePreview>,
+		 .description = "Show a mesh or a prefab in a `UiImage` as a thumbnail, turned by `pitch` and `yaw` radians (a "
+						"`previewSource` of the widget, set at run time); an empty source stops it. The name of the render "
+						"target of the image, nil when nothing is shown.",
+		 .params = {entityId, {"source", String, true}, {"pitch", Number, true}, {"yaw", Number, true}},
+		 .returns = {{"target", String}}},
 		{.table = "ui", .name = "is_dragging", .function = guarded<luaUiIsDragging>,
 		 .description = "Whether a drag of a `UiDragDrop` widget or of a row of a reorderable `UiList` is under way, and "
 						"the text it carries.",

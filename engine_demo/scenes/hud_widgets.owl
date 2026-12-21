@@ -5,6 +5,8 @@ SceneScript:
 EnabledRenderers:
   - Name: world
     Enabled: true
+  - Name: mesh_world
+    Enabled: true
 Physics:
   solverSubSteps: 1
   interpolate: false
@@ -230,3 +232,43 @@ Entities:
       xLabel: phase
       yLabel: signal
       maxPoints: 120
+  - Entity: 4500000000000000040
+    Tag: {tag: PreviewScene}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [170, 170]
+      sizeUnit: [Pixels, Pixels]
+      offset: [480, 330]
+      offsetUnit: [Pixels, Pixels]
+    UiImage:
+      tint: [1, 1, 1, 1]
+      previewSource: meshes/orbit/rock_a.glb
+      previewSize: [170, 170]
+      previewPitch: -0.4
+      previewYaw: 0.6
+  - Entity: 4500000000000000041
+    Tag: {tag: PreviewLua}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [170, 170]
+      sizeUnit: [Pixels, Pixels]
+      offset: [670, 330]
+      offsetUnit: [Pixels, Pixels]
+    UiImage:
+      tint: [1, 1, 1, 1]

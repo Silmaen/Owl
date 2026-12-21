@@ -379,6 +379,21 @@ void renderProps(UiImage& ioComponent) {
 	prop::InputText("Render Target", &ioComponent.renderTarget);
 	fieldTooltip("Name of a Render Target of the scene: the image shows what its camera sees (a minimap), in place of "
 				 "the texture. Empty to show the texture.");
+	prop::InputText("Preview Source", &ioComponent.previewSource);
+	fieldTooltip(
+			"Asset path of a mesh (.glb, .gltf, .obj) or a prefab (.owlprefab): the image shows it as a thumbnail, "
+			"drawn when the scene plays into a render target the engine names for it. Needs the mesh layer in the "
+			"renderer stack of the scene.");
+	ImGui::BeginDisabled(ioComponent.previewSource.empty());
+	auto previewWidth = static_cast<int>(ioComponent.previewSize.x());
+	if (prop::DragInt("Preview Width", &previewWidth, 1.f, 16, 2048))
+		ioComponent.previewSize.x() = static_cast<uint32_t>(std::max(previewWidth, 16));
+	auto previewHeight = static_cast<int>(ioComponent.previewSize.y());
+	if (prop::DragInt("Preview Height", &previewHeight, 1.f, 16, 2048))
+		ioComponent.previewSize.y() = static_cast<uint32_t>(std::max(previewHeight, 16));
+	prop::DragFloat("Preview Pitch", &ioComponent.previewPitch, 0.01f, -3.15f, 3.15f);
+	prop::DragFloat("Preview Yaw", &ioComponent.previewYaw, 0.01f, -6.3f, 6.3f);
+	ImGui::EndDisabled();
 	prop::ColorEdit4("Tint", reinterpret_cast<float*>(&ioComponent.tint));
 	auto columns = static_cast<int>(ioComponent.columns);
 	if (prop::DragInt("Columns", &columns, 1.f, 1, 256))

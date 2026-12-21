@@ -4,9 +4,12 @@
 -- Demonstrates: UiTable, ui.table_set_rows, ui.table_get_row, ui.table_get_selected, onSortCallback, onSelectCallback,
 -- UiList reorderable and onReorderCallback, UiDragDrop (dragSource, dropTarget, accepts, onDropCallback),
 -- ui.list_set_row, ui.list_set_count, ui.is_dragging, UiPlot (ui.plot_add_series, ui.plot_add_point,
--- ui.plot_set_points, ui.plot_get_count), gamestate.
+-- ui.plot_set_points, ui.plot_get_count), UiImage previewSource and ui.set_image_preview (a mesh drawn as a thumbnail,
+-- scene.has_preview), gamestate.
 
 local leaving = false
+local frames = 0
+local luaTarget
 local phase = 0
 local sine
 local cosine
@@ -21,6 +24,10 @@ function on_create()
     gamestate.set("queue_first", queue[1])
     gamestate.set("queue_count", #queue)
     gamestate.set("bin_payload", "")
+    gamestate.set("preview_authored", 0)
+    gamestate.set("preview_lua", 0)
+    -- A second thumbnail is asked for from the script; the first one is authored in the scene (`previewSource`).
+    luaTarget = ui.set_image_preview(ui.find("PreviewLua"), "meshes/orbit/rock_b.glb", -0.3, 2.2)
     local plot = ui.find("Signal")
     sine = ui.plot_add_series(plot, "sin", 0.4, 0.8, 1.0, 1.0)
     cosine = ui.plot_add_series(plot, "cos", 1.0, 0.6, 0.3, 1.0)
@@ -78,6 +85,12 @@ function on_stock_picked()
 end
 
 function on_update(dt)
+    frames = frames + 1
+    if frames == 2 then
+        -- The thumbnail of the scene is drawn once the scene runs; both are named after the widget.
+        gamestate.set("preview_authored", scene.has_preview("preview_4500000000000000040") and 1 or 0)
+        gamestate.set("preview_lua", (luaTarget ~= nil and scene.has_preview(luaTarget)) and 1 or 0)
+    end
     -- A point a frame on each line, the plot keeps the latest 120 (its `maxPoints`), the x axis is fixed to a turn.
     phase = phase + 0.05
     local plot = ui.find("Signal")

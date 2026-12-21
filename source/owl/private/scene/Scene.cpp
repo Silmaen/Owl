@@ -9,6 +9,7 @@
 
 #include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
+#include "scene/ScenePreview.h"
 
 #include "SceneAudio.h"
 #include "ScriptLoader.h"
@@ -514,6 +515,7 @@ void Scene::onStartRuntime() {
 	OWL_CORE_DEBUG("Scene: Runtime start, {} Lua scripts compiled and created in {:.1f} ms.", luaCount,
 				   ms(clk::now() - luaStart))
 	notifyModScripts("on_scene_load");
+	startImagePreviews(*this);
 
 	// Reset animated sprites
 	for (const auto view = m_registry.view<component::AnimatedSpriteRenderer>(); const auto entity: view) {

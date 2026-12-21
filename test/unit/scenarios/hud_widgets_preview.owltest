@@ -1,0 +1,7 @@
+# The thumbnails of the HUD widgets scene: a mesh drawn into a UiImage, one named by the scene (previewSource), one by the
+# script (ui.set_image_preview); both rigs exist once the scene runs.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: preview_authored, equals: 1}
+  - expect: {gamestate: preview_lua, equals: 1}

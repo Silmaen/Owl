@@ -250,6 +250,12 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   along their segment, the lines clipped to the area (`UiPlot::clipSegment`). The axes follow the points or a fixed range
   (`getRange` widens a flat one); `maxPoints` drops the oldest points of a series. Editor: `plot` in the palette and in
   `hud.add_widget` (a sample line), every field in the inspector, undoable through `component.set`.
+- **Previews.** `scene::renderPreview` (`scene/ScenePreview.h`) shows a mesh or a prefab as an image through the render
+  target path: the object hangs from a pivot of a rig placed far from the world (`Preview:<name>` entities), a
+  non-primary camera framing its bounds (`MeshGeometry` bounds of the meshes of the subtree) carries the `RenderTarget`, a
+  point light sits near it. A `UiImage` with a `previewSource` gets a target named `preview_<uuid>` when the scene starts
+  (`startImagePreviews`, also for the images of its HUD asset); `ui.set_image_preview` does it at run time. Editor: the
+  preview fields are in the `UiImage` inspector.
 - **Input.** The wheel scrolls the nearest container above the widget under the mouse that can move (`wheelStep`
   reference pixels per notch; a view that only scrolls sideways takes the vertical wheel); a bar is dragged by its
   thumb and a click on its track brings the thumb there. A click on a list row selects it and runs `onSelectCallback`

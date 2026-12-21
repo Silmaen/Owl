@@ -44,6 +44,7 @@
 #include "scene/SaveManager.h"
 #include "scene/Scene.h"
 #include "scene/ScenePicking.h"
+#include "scene/ScenePreview.h"
 #include "scene/ScreenTransition.h"
 #include "scene/ScriptedComponents.h"
 #include "scene/SequencePlayback.h"
@@ -251,6 +252,33 @@ auto luaPlanetBakeMap(lua_State* iState) -> int {
 	ui.texture = std::move(texture);
 	ui.renderTarget.clear();
 	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaSceneRenderPreview(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const std::string name = luaL_checkstring(iState, 1);
+	const std::string source = luaL_checkstring(iState, 2);
+	const auto width = static_cast<uint32_t>(std::max<int64_t>(optInteger(iState, 3, 128), 16));
+	const auto height = static_cast<uint32_t>(std::max<int64_t>(optInteger(iState, 4, 128), 16));
+	scene::PreviewSettings settings{.source = source, .targetName = name, .size = {width, height}};
+	settings.pitch = static_cast<float>(luaL_optnumber(iState, 5, static_cast<double>(settings.pitch)));
+	settings.yaw = static_cast<float>(luaL_optnumber(iState, 6, static_cast<double>(settings.yaw)));
+	lua_pushboolean(iState, activeScene != nullptr && scene::renderPreview(*activeScene, settings) ? 1 : 0);
+	return 1;
+}
+
+auto luaSceneRemovePreview(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	lua_pushboolean(iState,
+					activeScene != nullptr && scene::removePreview(*activeScene, luaL_checkstring(iState, 1)) ? 1 : 0);
+	return 1;
+}
+
+auto luaSceneHasPreview(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	lua_pushboolean(iState,
+					activeScene != nullptr && scene::hasPreview(*activeScene, luaL_checkstring(iState, 1)) ? 1 : 0);
 	return 1;
 }
 
@@ -759,6 +787,21 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"`on_create` before or after the scripts of the frame. 0 on failure.",
 		 .params = {{"prefab_path", String}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
 		 .returns = {{"entity_id", Entity}}},
+		{.table = "scene", .name = "render_preview", .function = guarded<luaSceneRenderPreview>,
+		 .description = "Draw a mesh (`.glb`, `.gltf`, `.obj`) or a prefab (`.owlprefab`) as an image into the render "
+						"target `name`, framed to fill it, `width` x `height` pixels (128 by default), turned by `pitch` "
+						"and `yaw` radians: a `UiImage` whose render target is `name` shows it. Called again with the same "
+						"source and size it only turns the object. The scene needs a mesh layer. False when the source is "
+						"missing.",
+		 .params = {{"name", String}, {"source", String}, {"width", Integer, true}, {"height", Integer, true},
+					{"pitch", Number, true}, {"yaw", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "scene", .name = "remove_preview", .function = guarded<luaSceneRemovePreview>,
+		 .description = "Remove the object and the image of a preview; false when there was none.",
+		 .params = {{"name", String}}, .returns = {{"done", Boolean}}},
+		{.table = "scene", .name = "has_preview", .function = guarded<luaSceneHasPreview>,
+		 .description = "Whether a preview of that name is set up.", .params = {{"name", String}},
+		 .returns = {{"exists", Boolean}}},
 		{.table = "scene", .name = "pick_entity", .function = guarded<luaScenePickEntity>,
 		 .description = "Entity drawn under a viewport pixel (the mouse by default), nearest to the viewer: sprites and "
 						"circles (2D, isometric or billboards) and meshes, not the UI; with a tag, only the entities of that tag, "
