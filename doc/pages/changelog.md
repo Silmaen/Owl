@@ -145,8 +145,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scene.transition_to` takes an options table whose `loading` names a scene or `.owlhud` drawn while the next scene loads, else the scene's `LoadingScreen` set in Scene Settings (`scene.set_loading_screen`).
 - Engine Demo: the hub preloads the planet walk and shows a loading HUD with a progress bar at every door (`hub_preload.owltest`, `hub_loading_screen.owltest`).
 
+- `physics.get_world_center_of_mass` and `physics.add_force_at_world` (`PhysicCommand::getWorldCenterOfMass`, `addForceAtWorldPoint`) read and push a body in world coordinates, in double, inside physics regions too.
+- `on_joint_break(a, b)` reaches the scene, HUD and mod scripts, so the script that joined two bodies learns that the joint broke.
+- `entity.set_visible` and `entity.is_visible` show, hide and read an entity in game; `entity.destroy(id, {keep_children = true})` destroys it alone, its children moving to its parent where they stand.
+
 ### Changed
 
+- The Lua reference and [Physics](physics.md) state the frame of every physics call: scene coordinates, world coordinates or the frame of the entity.
 - Every scene load goes through the preload of the engine context; the screen transition stays covered until the next scene is built (`ScreenTransition::setLoadPending`).
 - A planet atmosphere without a `sun` takes the brightest directional light, not the first one found, so a fill light does not darken the sky.
 - `on_entity_spawn(id, root_id)` runs for every entity of a subtree spawned at run time, root first, in the scene and HUD scripts as well as the mod entry scripts.
@@ -241,6 +246,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `physics.get_velocity` and `physics.get_angular_velocity` on a part merged into an assembly return the velocity of the assembly at the part instead of zero.
 - Each HUD `Canvas` is drawn whole in `sortOrder`, so a canvas of a higher order covers the texts and images of the lower ones too.
 - The export packs the cloud and ring textures, the night lights and the scatter meshes of a planet.
 - `OwlRunner` and Owl Nest end with an error and exit code 1 when no window can be made, instead of a segmentation fault.
