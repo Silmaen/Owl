@@ -54,20 +54,30 @@ private:
 
 }// namespace
 
-auto computeWorldHash(const Scene& iScene) -> uint64_t {
+namespace {
+
+constexpr uint32_t g_AllSubspaces = 0xFFFFFFFFU;
+
+auto hashWorld(const Scene& iScene, const uint32_t iSubspace) -> uint64_t {
 	OWL_PROFILE_FUNCTION()
 
+	const bool all = iSubspace == g_AllSubspaces;
+	const bool base = all || iSubspace == 0;
 	Fnv1a hash;
-	hash.add(iScene.getSimulationClock().getTotalTickCount());
-	hash.add(iScene.getRandomSeed());
-	for (const auto& [name, stream]: iScene.getRandomStreams()) {
-		hash.add(name);
-		for (const uint64_t word: stream.getState()) hash.add(word);
+	const auto* clock = iScene.findSubspaceClock(all ? 0 : iSubspace);
+	hash.add(clock != nullptr ? clock->getTotalTickCount() : 0);
+	if (base) {
+		hash.add(iScene.getRandomSeed());
+		for (const auto& [name, stream]: iScene.getRandomStreams()) {
+			hash.add(name);
+			for (const uint64_t word: stream.getState()) hash.add(word);
+		}
 	}
 	// Components feed the hash through their serializers in hashing mode: their binary values, never text.
 	const core::Serializer state;
 	state.getImpl()->emitter.startHashing();
-	iScene.getGameState().serialize(state);
+	if (base)
+		iScene.getGameState().serialize(state);
 	// Serialization only reads the scene; the entities need a mutable owner pointer.
 	auto* scene = const_cast<Scene*>(&iScene);
 	std::vector<std::pair<uint64_t, entt::entity>> entities;
@@ -76,6 +86,8 @@ auto computeWorldHash(const Scene& iScene) -> uint64_t {
 	std::ranges::sort(entities);
 	for (const auto& handle: entities | std::views::values) {
 		const Entity entity{handle, scene};
+		if (!all && iScene.getSubspaceOf(entity) != iSubspace)
+			continue;
 		SceneSerializer::serializeEntity(entity, state);
 		if (entity.hasComponent<component::PhysicBody>()) {
 			const auto snapshot = physics::PhysicCommand::getSnapshot(entity);
@@ -92,6 +104,14 @@ auto computeWorldHash(const Scene& iScene) -> uint64_t {
 	}
 	hash.add(state.getImpl()->emitter.getHash());
 	return hash.get();
+}
+
+}// namespace
+
+auto computeWorldHash(const Scene& iScene) -> uint64_t { return hashWorld(iScene, g_AllSubspaces); }
+
+auto computeWorldHash(const Scene& iScene, const uint32_t iSubspace) -> uint64_t {
+	return hashWorld(iScene, iSubspace);
 }
 
 }// namespace owl::scene

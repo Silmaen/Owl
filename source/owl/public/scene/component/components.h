@@ -72,6 +72,7 @@
 #include "SpriteRenderer.h"
 #include "SteeringAgent.h"
 #include "StreamingSource.h"
+#include "Subspace.h"
 #include "Tag.h"
 #include "Text.h"
 #include "Tilemap.h"
@@ -123,7 +124,7 @@ using EngineComponents = std::tuple<
 		Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 		FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel, UiProgressBar,
 		UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList,
-		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame, Decal, UiTable>;
+		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame, Decal, UiTable, Subspace>;
 
 namespace detail {
 /**

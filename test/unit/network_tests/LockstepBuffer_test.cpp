@@ -100,3 +100,35 @@ TEST(LockstepBuffer, ATruncatedInputIsRefused) {
 	ByteReader reader{bytes.first(bytes.size() - 1)};
 	EXPECT_FALSE(readPlayerInput(reader).has_value());
 }
+
+TEST(LockstepBuffer, APlayerJoinsAndLeavesAtTicks) {
+	LockstepBuffer buffer;
+	buffer.reset({}, 2);
+	EXPECT_EQ(buffer.getRunEnd(0, 100, 10), 10U);
+	EXPECT_EQ(buffer.getRunEnd(0, 5, 10), 5U);
+	buffer.joinAt(4, 6, 2);
+	EXPECT_FALSE(buffer.isActive(4, 5));
+	EXPECT_TRUE(buffer.isActive(4, 6));
+	EXPECT_TRUE(buffer.isComplete(7));
+	EXPECT_FALSE(buffer.isComplete(8));
+	EXPECT_EQ(buffer.getRunEnd(0, 100, 100), 8U);
+	buffer.put(8, 4, inputOf(true, 1.f));
+	EXPECT_EQ(buffer.getRunEnd(0, 100, 100), 9U);
+	ASSERT_TRUE(buffer.getLastTick(4).has_value());
+	EXPECT_EQ(*buffer.getLastTick(4), 8U);
+	buffer.leaveAt(4, 9);
+	EXPECT_FALSE(buffer.isActive(4, 9));
+	EXPECT_EQ(buffer.getRunEnd(0, 100, 20), 20U);
+}
+
+TEST(LockstepBuffer, APlayerOfTheMatchLeavesAndComesBack) {
+	LockstepBuffer buffer;
+	const std::array<PlayerId, 1> players{1};
+	buffer.reset(players, 1);
+	buffer.leaveAt(1, 5);
+	EXPECT_TRUE(buffer.isActive(1, 4));
+	EXPECT_FALSE(buffer.isActive(1, 5));
+	buffer.joinAt(1, 9, 1);
+	EXPECT_FALSE(buffer.isActive(1, 8));
+	EXPECT_TRUE(buffer.isActive(1, 9));
+}

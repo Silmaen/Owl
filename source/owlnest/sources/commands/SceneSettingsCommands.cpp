@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 namespace owl::nest::commands {
@@ -281,6 +282,31 @@ void SetRandomSeedCommand::redo(scene::Scene& ioScene) { ioScene.setRandomSeed(m
 
 auto SetRandomSeedCommand::description() const -> std::string {
 	return std::format("Set the random seed to {}", m_after);
+}
+
+SetSubspaceRateCommand::SetSubspaceRateCommand(const uint32_t iSubspace, const std::optional<double> iBefore,
+											   const std::optional<double> iAfter)
+	: m_subspace{iSubspace}, m_before{iBefore}, m_after{iAfter} {}
+
+SetSubspaceRateCommand::~SetSubspaceRateCommand() = default;
+
+void SetSubspaceRateCommand::undo(scene::Scene& ioScene) {
+	if (m_before.has_value())
+		ioScene.setSubspaceRate(m_subspace, *m_before);
+	else
+		std::ignore = ioScene.removeSubspaceRate(m_subspace);
+}
+
+void SetSubspaceRateCommand::redo(scene::Scene& ioScene) {
+	if (m_after.has_value())
+		ioScene.setSubspaceRate(m_subspace, *m_after);
+	else
+		std::ignore = ioScene.removeSubspaceRate(m_subspace);
+}
+
+auto SetSubspaceRateCommand::description() const -> std::string {
+	return m_after.has_value() ? std::format("Set the rate of subspace {} to {:.2f}", m_subspace, *m_after)
+							   : std::format("Remove subspace {}", m_subspace);
 }
 
 SetSceneScriptCommand::SetSceneScriptCommand(std::string iBefore, std::string iAfter)

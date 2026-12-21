@@ -914,6 +914,13 @@ Puts the body of the entity in an authored physics region (`region` 1 to 1023, 0
 Jolt world and one origin per group of bodies far apart. YAML key: `PhysicsRegion`; see
 [Physics](physics.md#regions).
 
+#### Subspace
+
+Puts the entity in a subspace, a part of the world with a simulation clock of its own (`id`, 0 for the base one; its
+rate is set in *Scene Settings*), and names the player it travels with when that player moves to another subspace of a
+network session (`player`, none by default). YAML key: `Subspace`; see
+[Time-rate subspaces](networking.md#networking-subspaces).
+
 #### Fluid
 
 A volume of liquid: `shape` (`Box` of `size`, or `Sphere` of `radius`, 0 for the radius of the `GravitySource` of the

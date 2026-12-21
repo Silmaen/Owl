@@ -254,6 +254,20 @@ void renderProps(Frame& ioComponent) {
 	fieldTooltip("Size of the frame, a star system's radius, in metres.");
 }
 
+void renderProps(Subspace& ioComponent) {
+	auto id = static_cast<int>(ioComponent.id);
+	if (prop::DragInt("Subspace", &id, 1.f, 0, static_cast<int>(Subspace::maxId), id > 0 ? "%d" : "base"))
+		ioComponent.id = static_cast<uint32_t>(std::clamp(id, 0, static_cast<int>(Subspace::maxId)));
+	fieldTooltip(
+			"Part of the world with a simulation clock of its own: its rate is set in the Scene Settings, and in a "
+			"lockstep session each subspace has its own inputs. 0 is the base subspace, at the pace of the scene.");
+	auto player = ioComponent.player == Subspace::noPlayer ? -1 : static_cast<int>(ioComponent.player);
+	if (prop::DragInt("Follows Player", &player, 1.f, -1, 1 << 20, player >= 0 ? "%d" : "none"))
+		ioComponent.player = player < 0 ? Subspace::noPlayer : static_cast<uint32_t>(player);
+	fieldTooltip("Player this entity travels with when that player moves to another subspace in a network session; "
+				 "none for an entity that stays where it is.");
+}
+
 void renderProps(PhysicsRegion& ioComponent) {
 	auto region = static_cast<int>(ioComponent.region);
 	if (prop::DragInt("Region", &region, 1.f, 0, static_cast<int>(PhysicsRegion::maxAuthoredRegion),

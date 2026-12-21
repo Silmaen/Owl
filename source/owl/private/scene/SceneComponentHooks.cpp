@@ -261,6 +261,10 @@ OWL_API void Scene::onComponentAdded<component::PhysicsRegion>([[maybe_unused]] 
 }
 
 template<>
+OWL_API void Scene::onComponentAdded<component::Subspace>([[maybe_unused]] const Entity& iEntity,
+														  [[maybe_unused]] component::Subspace& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Fluid>([[maybe_unused]] const Entity& iEntity,
 													   [[maybe_unused]] component::Fluid& ioComponent) {}
 

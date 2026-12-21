@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <ranges>
 #include <span>
 
 namespace owl::network {
@@ -69,6 +71,7 @@ auto readPlayerInput(ByteReader& ioReader) -> std::optional<PlayerInput> {
 void LockstepBuffer::reset(const std::span<const PlayerId> iPlayers, const uint32_t iDelay) {
 	m_players.assign(iPlayers.begin(), iPlayers.end());
 	std::ranges::sort(m_players);
+	m_ranges.clear();
 	m_inputs.clear();
 	m_firstKept = 0;
 	for (uint64_t tick = 0; tick < iDelay; ++tick) {
@@ -76,7 +79,65 @@ void LockstepBuffer::reset(const std::span<const PlayerId> iPlayers, const uint3
 	}
 }
 
-void LockstepBuffer::removePlayer(const PlayerId iPlayer) { std::erase(m_players, iPlayer); }
+void LockstepBuffer::removePlayer(const PlayerId iPlayer) {
+	std::erase(m_players, iPlayer);
+	m_ranges.erase(iPlayer);
+}
+
+void LockstepBuffer::joinAt(const PlayerId iPlayer, const uint64_t iTick, const uint32_t iDelay) {
+	if (!std::ranges::contains(m_players, iPlayer)) {
+		m_players.push_back(iPlayer);
+		std::ranges::sort(m_players);
+		m_ranges[iPlayer];
+	} else if (!m_ranges.contains(iPlayer)) {
+		m_ranges[iPlayer].emplace_back(0, std::numeric_limits<uint64_t>::max());
+	}
+	auto& ranges = m_ranges[iPlayer];
+	if (!ranges.empty() && ranges.back().second == std::numeric_limits<uint64_t>::max())
+		ranges.back().second = iTick;
+	ranges.emplace_back(iTick, std::numeric_limits<uint64_t>::max());
+	for (uint64_t tick = iTick; tick < iTick + iDelay; ++tick) m_inputs[tick].try_emplace(iPlayer);
+}
+
+void LockstepBuffer::leaveAt(const PlayerId iPlayer, const uint64_t iTick) {
+	if (!std::ranges::contains(m_players, iPlayer))
+		return;
+	auto& ranges = m_ranges[iPlayer];
+	if (ranges.empty())
+		ranges.emplace_back(0, std::numeric_limits<uint64_t>::max());
+	if (ranges.back().second == std::numeric_limits<uint64_t>::max())
+		ranges.back().second = std::max(iTick, ranges.back().first);
+}
+
+auto LockstepBuffer::isActive(const PlayerId iPlayer, const uint64_t iTick) const -> bool {
+	if (!std::ranges::contains(m_players, iPlayer))
+		return false;
+	const auto found = m_ranges.find(iPlayer);
+	if (found == m_ranges.end())
+		return true;
+	return std::ranges::any_of(found->second, [iTick](const Range& iRange) -> bool {
+		return iTick >= iRange.first && iTick < iRange.second;
+	});
+}
+
+auto LockstepBuffer::getLastTick(const PlayerId iPlayer) const -> std::optional<uint64_t> {
+	for (const auto& [tick, inputs]: m_inputs | std::views::reverse)
+		if (inputs.contains(iPlayer))
+			return tick;
+	return std::nullopt;
+}
+
+auto LockstepBuffer::getRunEnd(const uint64_t iFrom, const uint64_t iCap, const uint64_t iFreeBound) const -> uint64_t {
+	uint64_t tick = std::max(iFrom, m_firstKept);
+	while (tick < iCap) {
+		const bool taken = std::ranges::any_of(
+				m_players, [this, tick](const PlayerId iPlayer) -> bool { return isActive(iPlayer, tick); });
+		if (taken ? !isComplete(tick) : tick >= iFreeBound)
+			break;
+		++tick;
+	}
+	return std::min(tick, iCap);
+}
 
 void LockstepBuffer::put(const uint64_t iTick, const PlayerId iPlayer, const PlayerInput& iInput) {
 	if (iTick < m_firstKept)
@@ -87,9 +148,11 @@ void LockstepBuffer::put(const uint64_t iTick, const PlayerId iPlayer, const Pla
 auto LockstepBuffer::isComplete(const uint64_t iTick) const -> bool {
 	const auto found = m_inputs.find(iTick);
 	if (found == m_inputs.end())
-		return m_players.empty();
-	return std::ranges::all_of(m_players,
-							   [&found](const PlayerId iPlayer) -> bool { return found->second.contains(iPlayer); });
+		return std::ranges::none_of(m_players,
+									[this, iTick](const PlayerId iPlayer) -> bool { return isActive(iPlayer, iTick); });
+	return std::ranges::all_of(m_players, [this, &found, iTick](const PlayerId iPlayer) -> bool {
+		return !isActive(iPlayer, iTick) || found->second.contains(iPlayer);
+	});
 }
 
 auto LockstepBuffer::getPlayableEnd(const uint64_t iFrom) const -> uint64_t {

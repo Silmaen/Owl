@@ -17,6 +17,7 @@
 #include "scene/component/ID.h"
 #include "scene/component/Orbit.h"
 #include "scene/component/Spin.h"
+#include "scene/component/Subspace.h"
 #include "scene/component/Transform.h"
 #include "scene/component/WorldPosition.h"
 
@@ -52,9 +53,10 @@ auto parameterOf(const Entity& iParent) -> double {
 }
 
 // Turns the spinning entities by the tick and writes their rotation.
-void tickSpins(Scene& ioScene, const double iSeconds) {
+void tickSpins(Scene& ioScene, const double iSeconds, const uint32_t iSubspace) {
+	const bool split = ioScene.usesSubspaces();
 	for (const auto [handle, spin, transform]: ioScene.view<component::Spin, component::Transform>().each()) {
-		if (!spin.enabled)
+		if (!spin.enabled || (split && ioScene.getSubspaceOf(Entity{handle, &ioScene}) != iSubspace))
 			continue;
 		const double turn = iSeconds / spin.period * 360.0;
 		spin.m_previousAngle = spin.angle;
@@ -68,15 +70,48 @@ void tickSpins(Scene& ioScene, const double iSeconds) {
 
 }// namespace
 
-void tickOrbits(Scene& ioScene, [[maybe_unused]] const SystemContext& iContext) {
-	// The duration of the tick, warped or not, in double.
-	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getRailsFactor();
-	ioScene.setRailsTime(ioScene.getRailsTime() + seconds);
-	tickSpins(ioScene, seconds);
+void advanceEntityOrbit(Scene& ioScene, const Entity& iTarget, const double iSeconds) {
+	Entity iEntity = iTarget;
+	if (!iEntity.hasComponent<component::Orbit>())
+		return;
+	auto& orbit = iEntity.getComponent<component::Orbit>();
+	const Entity parent = ioScene.findEntityByUUID(orbit.parent);
+	const double mu = parent ? parameterOf(parent) : 0.0;
+	if (!orbit.enabled || mu <= 0.0)
+		return;
+	auto elements = math::advanceOrbit(orbit.getElements(), mu, iSeconds);
+	orbit.meanAnomaly = elements.meanAnomaly * g_RadiansToDegrees;
+	if (!orbit.m_placed)
+		return;
+	const math::vec3d parentPosition = ioScene.getEntityWorldPosition(parent);
+	const math::vec3d parentVelocity = parent.hasComponent<component::Orbit>()
+											   ? parent.getComponent<component::Orbit>().m_velocity
+											   : math::vec3d{0.0, 0.0, 0.0};
+	const auto state = math::toOrbitState(elements, mu);
+	orbit.m_velocity = parentVelocity + state.velocity;
+	orbit.m_position = parentPosition + state.position;
+	orbit.m_previousPosition = orbit.m_position;
+	orbit.m_previousVelocity = orbit.m_velocity;
+	if (!iEntity.hasComponent<component::WorldPosition>())
+		iEntity.addComponent<component::WorldPosition>();
+	iEntity.getComponent<component::WorldPosition>().position = orbit.m_position;
+	ioScene.syncWorldPositions();
+}
+
+void tickOrbits(Scene& ioScene, const SystemContext& iContext) {
+	const uint32_t subspace = iContext.subspace;
+	const bool split = ioScene.usesSubspaces();
+	// The duration of the tick, warped or not, in double; a subspace has its own rate and no warp.
+	const double seconds =
+			ioScene.getSimulationClock().getStepSeconds() * (subspace == 0 ? ioScene.getRailsFactor() : 1.0);
+	if (subspace == 0)
+		ioScene.setRailsTime(ioScene.getRailsTime() + seconds);
+	tickSpins(ioScene, seconds, subspace);
 	std::vector<OrbitEntry> entries;
 	std::unordered_map<uint64_t, uint64_t> parents;
 	for (const auto [handle, orbit, id]: ioScene.view<component::Orbit, component::ID>().each()) {
-		if (!orbit.enabled || orbit.parent == core::UUID{0})
+		if (!orbit.enabled || orbit.parent == core::UUID{0} ||
+			(split && ioScene.getSubspaceOf(Entity{handle, &ioScene}) != subspace))
 			continue;
 		entries.push_back({.entity = Entity{handle, &ioScene}, .depth = 0, .uuid = static_cast<uint64_t>(id.id)});
 		parents[static_cast<uint64_t>(id.id)] = static_cast<uint64_t>(orbit.parent);

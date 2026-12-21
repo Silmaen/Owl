@@ -376,6 +376,29 @@ void deserializeWorldPartition(Scene& ioScene, const core::YamlNode& iNode) {
 	ioScene.getWorldPartitionSettings() = settings.clamped();
 }
 
+void serializeSubspaces(core::YamlEmitter& ioEmitter, const Scene& iScene) {
+	if (iScene.getSubspaceRates().empty())
+		return;
+	ioEmitter << core::yaml::Key << "Subspaces" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& [id, rate]: iScene.getSubspaceRates()) {
+		ioEmitter << core::yaml::BeginMap;
+		ioEmitter << core::yaml::Key << "id" << core::yaml::Value << id;
+		ioEmitter << core::yaml::Key << "rate" << core::yaml::Value << rate;
+		ioEmitter << core::yaml::EndMap;
+	}
+	ioEmitter << core::yaml::EndSeq;
+}
+
+void deserializeSubspaces(Scene& ioScene, const core::YamlNode& iNode) {
+	while (!ioScene.getSubspaceRates().empty())
+		std::ignore = ioScene.removeSubspaceRate(ioScene.getSubspaceRates().begin()->first);
+	if (!iNode.isSequence())
+		return;
+	for (const auto entry: iNode)
+		if (entry.isMap())
+			ioScene.setSubspaceRate(entry["id"].as<uint32_t>(0), entry["rate"].as<double>(1.0));
+}
+
 void serializeRailsOrbits(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	const auto& records = iScene.getRailsOrbits();
 	if (records.empty() && iScene.getRailsTime() == 0.0)
@@ -559,6 +582,7 @@ void SceneSerializer::serialize(const core::Serializer& ioOut) const {
 		serializeMix(ioOut.getImpl()->emitter, mp_scene->getMixSettings());
 		serializeWorldPartition(ioOut.getImpl()->emitter, *mp_scene);
 		serializeRailsOrbits(ioOut.getImpl()->emitter, *mp_scene);
+		serializeSubspaces(ioOut.getImpl()->emitter, *mp_scene);
 		if (mp_scene->getActiveFrame() != core::UUID{0})
 			ioOut.getImpl()->emitter << core::yaml::Key << "ActiveFrame" << core::yaml::Value
 									 << static_cast<uint64_t>(mp_scene->getActiveFrame());
@@ -745,6 +769,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 			mp_scene->getMixSettings() = deserializeMix(root["Mixer"]);
 			deserializeWorldPartition(*mp_scene, root["WorldPartition"]);
 			deserializeRailsOrbits(*mp_scene, root["RailsOrbits"]);
+			deserializeSubspaces(*mp_scene, root["Subspaces"]);
 			mp_scene->setActiveFrameId(core::UUID{root["ActiveFrame"].as<uint64_t>(0)});
 		}
 		if (const auto theme = root["HudTheme"]; iParsed.kind != DocumentKind::Prefab && theme.isScalar())

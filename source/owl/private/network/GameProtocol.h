@@ -55,10 +55,15 @@ enum struct Message : uint8_t {
 	ComponentState = 8,///< Host to a client: a replicated component that changed.
 	Hash = 9,///< Client to host: the world hash of a lockstep tick.
 	Desync = 10,///< Host to clients: the tick whose world hashes differ.
+	SubspaceHash = 11,///< Client to host: the world hash of a subspace at a lockstep tick.
 	Rpc = 20,///< A remote procedure call.
 	Snapshot = 30,///< Host to a client: transforms of the entities it receives.
 	OwnerState = 31,///< Client to host: transforms of the entities it decides.
 	Input = 40,///< Lockstep input of a player for a tick.
+	SubspaceInput = 41,///< Lockstep input of a player for a tick of a subspace.
+	MoveRequest = 42,///< Client to host: the player stops playing in its subspace at a tick and asks for another.
+	Move = 43,///< Host to clients: a player moves from a subspace to another, with the ticks of both.
+	SubspaceClock = 44,///< Host to clients: the rate and the tick of a subspace clock.
 };
 
 /**

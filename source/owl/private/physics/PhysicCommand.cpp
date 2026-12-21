@@ -458,6 +458,8 @@ public:
 
 	// Highest id of an authored region: the automatic ones are numbered after it.
 	static constexpr uint32_t g_firstAutoRegion = 1024;
+	// Ids of the regions of the subspaces, above the authored and the automatic ones.
+	static constexpr uint32_t g_firstSubspaceRegion = 1U << 20;
 
 	// Where the Jolt origin of this world stands: the scene's floating origin, or the fixed origin of a region.
 	[[nodiscard]] auto originOf(const scene::Scene& iScene) const -> math::vec3d {
@@ -519,6 +521,9 @@ public:
 		const auto& registry = scene::RegistryAccess::get(ioScene);
 		const math::vec3d position =
 				iPosition.value_or(ioScene.getEntityWorldPosition(scene::Entity{iEntity, &ioScene}));
+		if (const auto* subspace = registry.try_get<scene::component::Subspace>(iEntity);
+			subspace != nullptr && subspace->id > 0)
+			return makeRegion(g_firstSubspaceRegion + subspace->id, position);
 		if (const auto* authored = registry.try_get<scene::component::PhysicsRegion>(iEntity);
 			authored != nullptr && authored->region > 0)
 			return makeRegion(authored->region, position);
@@ -557,7 +562,8 @@ public:
 	// The world a new body goes to; remembered when it is not this one.
 	auto routeFor(scene::Scene& ioScene, const entt::entity iEntity) -> PhysicsWorld& {
 		const auto& registry = scene::RegistryAccess::get(ioScene);
-		if (settings.regionRadius <= 0.0 && !registry.all_of<scene::component::PhysicsRegion>(iEntity))
+		if (settings.regionRadius <= 0.0 &&
+			!registry.any_of<scene::component::PhysicsRegion, scene::component::Subspace>(iEntity))
 			return *this;
 		if (registry.all_of<scene::component::WheeledVehicle>(iEntity) ||
 			registry.all_of<scene::component::CharacterController>(iEntity))
@@ -602,7 +608,8 @@ public:
 
 	// A free body that left the radius of its region (or whose authored region changed) goes to the right world.
 	void migrateBodies(scene::Scene& ioScene) {
-		if (settings.regionRadius <= 0.0 && regions.empty() && regionOf.empty())
+		if (settings.regionRadius <= 0.0 && regions.empty() && regionOf.empty() &&
+			scene::RegistryAccess::get(ioScene).view<scene::component::Subspace>().empty())
 			return;
 		struct Move {
 			entt::entity entity;
@@ -2219,8 +2226,9 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	OWL_CORE_DEBUG("Physics: World created ({} workers).", getWorkerCount(ioScene))
 
 	const auto& registry = scene::RegistryAccess::get(ioScene);
-	const bool regional =
-			world->settings.regionRadius > 0.0 || !registry.view<scene::component::PhysicsRegion>().empty();
+	const bool regional = world->settings.regionRadius > 0.0 ||
+						  !registry.view<scene::component::PhysicsRegion>().empty() ||
+						  !registry.view<scene::component::Subspace>().empty();
 	if (!regional) {
 		for (const auto e: ioScene.view<scene::component::PhysicBody, scene::component::Transform>())
 			world->createPhysicBody(ioScene, e);
@@ -2293,18 +2301,18 @@ auto PhysicCommand::isInitialized(const scene::Scene& iScene) -> bool { return i
 namespace {
 
 // One step of a world: the primary one, or a region.
-void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl) {
+void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl, const double iRailsFactor) {
 	if (impl.regionId == 0)
 		impl.placeTriggerSensors(ioScene);
 	impl.holdBodies();
 	if (impl.settings.interpolate)
 		impl.capturePrevious();
 	const double stepSeconds = ioScene.getSimulationClock().getStepSeconds();
-	impl.onRails = ioScene.getRailsFactor() > 1.0;
+	impl.onRails = iRailsFactor > 1.0;
 	if (impl.regionId == 0)
 		impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
 	if (impl.onRails)
-		impl.railsStep(ioScene, stepSeconds * ioScene.getRailsFactor());
+		impl.railsStep(ioScene, stepSeconds * iRailsFactor);
 	else {
 		impl.railsTracks.clear();
 		impl.applyGravityFields(ioScene);
@@ -2335,8 +2343,30 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 	}
 	world->createPendingBodies(ioScene);
 	world->migrateBodies(ioScene);
-	stepWorld(ioScene, *world);
-	for (const auto& region: world->regions | std::views::values) stepWorld(ioScene, *region);
+	stepWorld(ioScene, *world, ioScene.getRailsFactor());
+	for (const auto& [id, region]: world->regions)
+		if (id < PhysicsWorld::g_firstSubspaceRegion)
+			stepWorld(ioScene, *region, ioScene.getRailsFactor());
+	world->dropEmptyRegions();
+}
+
+void PhysicCommand::stepSubspace(scene::Scene& ioScene, const uint32_t iSubspace) {
+	OWL_PROFILE_FUNCTION()
+
+	auto* const world = ioScene.getPhysicsWorld();
+	if (world == nullptr) {
+		logNotInitialized("stepSubspace");
+		return;
+	}
+	world->createPendingBodies(ioScene);
+	world->migrateBodies(ioScene);
+	if (const auto region = world->regions.find(PhysicsWorld::g_firstSubspaceRegion + iSubspace);
+		region != world->regions.end()) {
+		stepWorld(ioScene, *region->second, 1.0);
+		region->second->lastStepCount = std::exchange(region->second->stepsSinceWrite, 0);
+		region->second->writeRegionTransforms(ioScene, 1.f);
+		ioScene.syncWorldPositions();
+	}
 	world->dropEmptyRegions();
 }
 
@@ -2354,7 +2384,9 @@ void PhysicCommand::writeFrameTransforms(scene::Scene& ioScene) {
 		impl.writeTransforms(ioScene, impl.alpha);
 	if (impl.regions.empty())
 		return;
-	for (const auto& region: impl.regions | std::views::values) {
+	for (const auto& [id, region]: impl.regions) {
+		if (id >= PhysicsWorld::g_firstSubspaceRegion)
+			continue;
 		region->lastStepCount = std::exchange(region->stepsSinceWrite, 0);
 		region->alpha = impl.alpha;
 		if (region->lastStepCount > 0 || region->settings.interpolate)
@@ -2407,7 +2439,9 @@ void PhysicCommand::syncSimulatedTransforms(scene::Scene& ioScene) {
 	world->writeTransforms(ioScene, 1.f);
 	if (world->regions.empty())
 		return;
-	for (const auto& region: world->regions | std::views::values) region->writeRegionTransforms(ioScene, 1.f);
+	for (const auto& [id, region]: world->regions)
+		if (id < PhysicsWorld::g_firstSubspaceRegion)
+			region->writeRegionTransforms(ioScene, 1.f);
 	ioScene.syncWorldPositions();
 }
 

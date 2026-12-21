@@ -614,10 +614,39 @@ void SceneSettings::renderSimulationSection() const {
 										   "the same seed and the same inputs replay the same game.");
 		gui::widgets::endProperties();
 	}
+	const commands::CommandTarget target{.registry = mp_commands, .scene = m_scene, .undo = mp_undoManager};
+	std::optional<std::pair<int64_t, std::optional<double>>> subspaceEdit;
+	if (gui::widgets::beginProperties("##subspaces")) {
+		for (const auto& [id, rate]: m_scene->getSubspaceRates()) {
+			auto value = static_cast<float>(rate);
+			if (gui::widgets::propertyFloat(std::format("Subspace {} Rate", id).c_str(), value, 1.f, 0.05f, "%.2f",
+											"Pace of the clock of the entities with a `Subspace` component of this id, "
+											"in times the pace of the scene; 0 stops them."))
+				subspaceEdit = std::pair{static_cast<int64_t>(id), std::optional<double>{value}};
+		}
+		gui::widgets::endProperties();
+	}
+	if (ImGui::SmallButton("Add Subspace")) {
+		int64_t next = 1;
+		while (m_scene->getSubspaceRates().contains(static_cast<uint32_t>(next))) ++next;
+		subspaceEdit = std::pair{next, std::optional<double>{1.0}};
+	}
+	ImGui::SetItemTooltip("Give a new subspace its own simulation rate.");
+	if (!m_scene->getSubspaceRates().empty()) {
+		ImGui::SameLine();
+		if (ImGui::SmallButton("Remove Last"))
+			subspaceEdit = std::pair{static_cast<int64_t>(m_scene->getSubspaceRates().rbegin()->first),
+									 std::optional<double>{}};
+	}
 	gui::widgets::endSection();
-	if (edited) {
-		const commands::CommandTarget target{.registry = mp_commands, .scene = m_scene, .undo = mp_undoManager};
+	if (edited)
 		std::ignore = target.execute("scene.set_random_seed", {{"seed", static_cast<int64_t>(seed)}});
+	if (subspaceEdit.has_value()) {
+		commands::CommandArgs args;
+		args.set("subspace", subspaceEdit->first);
+		if (subspaceEdit->second.has_value())
+			args.set("rate", *subspaceEdit->second);
+		std::ignore = target.execute("scene.set_subspace_rate", args);
 	}
 }
 

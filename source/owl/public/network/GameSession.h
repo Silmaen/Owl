@@ -45,6 +45,20 @@ enum struct NetRole : uint8_t {
 	Client,///< A client of a server.
 };
 
+/// A player's move between two subspaces, with the ticks of both clocks.
+struct SubspaceMoveInfo {
+	/// The player.
+	PlayerId player = g_HostPlayer;
+	/// Subspace left.
+	uint32_t from = 0;
+	/// Subspace entered.
+	uint32_t to = 0;
+	/// First tick of `from` without the player.
+	uint64_t fromTick = 0;
+	/// First tick of `to` with the player: the furthest tick the clock of `to` had reached on the host.
+	uint64_t toTick = 0;
+};
+
 /// Where the session stands.
 enum struct MatchState : uint8_t {
 	Idle,///< No session, or a client still connecting.
@@ -347,6 +361,50 @@ public:
 
 	/**
 	 * @brief
+	 *  Lockstep: the subspace a player is in, the one it moves to counting once it got there.
+	 * @param[in] iPlayer The player.
+	 * @return The subspace, 0 (the base one) for a player that never moved.
+	 */
+	[[nodiscard]] auto getPlayerSubspace(PlayerId iPlayer) const -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Lockstep: the last move of a player between subspaces that was done on this machine.
+	 * @return The ticks it left and entered at, none before the first move.
+	 */
+	[[nodiscard]] auto getLastSubspaceMove() const -> const std::optional<SubspaceMoveInfo>& { return m_lastMove; }
+
+	/**
+	 * @brief
+	 *  Lockstep: ask to move the local player to another subspace. The host chooses the tick it enters at, the
+	 *  furthest the clock of that subspace got; the entities that follow the player (`component::Subspace::player`)
+	 *  leave their subspace at the tick the player stops playing in it and are advanced to the time of the other one.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iSubspace The subspace to enter.
+	 * @return False when the match is not a lockstep one, the player is already moving or the subspace is unknown.
+	 */
+	auto requestSubspace(scene::Scene& ioScene, uint32_t iSubspace) -> bool;
+
+	/**
+	 * @brief
+	 *  Set the rate of a subspace: on the host of a session the clients follow; offline, only the scene.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iSubspace The subspace, above 0.
+	 * @param[in] iRate The rate.
+	 * @return False on a client, which does not decide, or for an unknown subspace.
+	 */
+	auto setSubspaceRate(scene::Scene& ioScene, uint32_t iSubspace, double iRate) -> bool;
+
+	/**
+	 * @brief
+	 *  Lockstep: the tick of a subspace clock the script is running.
+	 * @param[in] iSubspace The subspace.
+	 * @return The tick, none outside a tick of that subspace.
+	 */
+	[[nodiscard]] auto getSubspaceTick(uint32_t iSubspace) const -> std::optional<uint64_t>;
+
+	/**
+	 * @brief
 	 *  Lag compensation (host): the nearest hit sphere a shot crosses, every sphere where the shooter saw it.
 	 * @param[in] iShooter The player who shot: the spheres are rewound by its latency and the interpolation delay.
 	 * @param[in] iOrigin Origin of the shot.
@@ -384,6 +442,8 @@ public:
 	void onFrameBegin(scene::Scene& ioScene, const core::Timestep& iTimeStep) override;
 
 	void onTick(scene::Scene& ioScene, uint64_t iTick) override;
+
+	void onSubspaceTick(scene::Scene& ioScene, uint32_t iSubspace, uint64_t iTick, bool iFreshInput) override;
 
 	void onFrameEnd(scene::Scene& ioScene) override;
 
@@ -513,6 +573,73 @@ private:
 	void readClientInput(PlayerId iFrom, ByteReader& ioReader);
 	/**
 	 * @brief
+	 *  Host: read the hash of a subspace tick of a client.
+	 */
+	void readClientSubspaceHash(PlayerId iFrom, ByteReader& ioReader);
+	/**
+	 * @brief
+	 *  Host: read the input of a client for a tick of a subspace, and pass it on.
+	 */
+	void readClientSubspaceInput(PlayerId iFrom, ByteReader& ioReader);
+	/**
+	 * @brief
+	 *  Host: read the request of a client to change subspace.
+	 */
+	void readMoveRequest(scene::Scene& ioScene, PlayerId iFrom, ByteReader& ioReader);
+	/**
+	 * @brief
+	 *  Client: read what the host sent about the subspaces: an input, a move or a clock.
+	 */
+	void readSubspaceMessage(scene::Scene& ioScene, uint8_t iKind, ByteReader& ioReader);
+	/**
+	 * @brief
+	 *  Host: decide the move of a player to a subspace and tell the clients.
+	 */
+	void decideMove(scene::Scene& ioScene, PlayerId iPlayer, uint32_t iSubspace, uint64_t iFromTick);
+	/**
+	 * @brief
+	 *  Register a move on this machine: the buffers of the two subspaces and the hand-over at their ticks.
+	 */
+	void applyMove(scene::Scene& ioScene, PlayerId iPlayer, uint32_t iFrom, uint32_t iTo, uint64_t iFromTick,
+				   uint64_t iToTick);
+	/**
+	 * @brief
+	 *  Lockstep: hand over the entities of the moves that take place at a tick of a subspace.
+	 */
+	void processMoves(scene::Scene& ioScene, uint32_t iSubspace, uint64_t iTick);
+	/**
+	 * @brief
+	 *  Lockstep: send and keep the input of the local player for a tick of a subspace.
+	 */
+	void submitLocalInput(scene::Scene& ioScene, uint32_t iSubspace, uint64_t iTick, bool iFreshInput);
+	/**
+	 * @brief
+	 *  Host: tell the clients the clock of every subspace that moved.
+	 */
+	void announceSubspaceClocks(scene::Scene& ioScene);
+	/**
+	 * @brief
+	 *  Lockstep: the inputs of a subspace (the base one included).
+	 * @param[in] iSubspace The subspace.
+	 * @return Its buffer.
+	 */
+	[[nodiscard]] auto bufferOf(uint32_t iSubspace) -> LockstepBuffer&;
+	/**
+	 * @brief
+	 *  Lockstep: hold the clock of a subspace at the last tick it may play.
+	 */
+	void limitSubspace(scene::Scene& ioScene, uint32_t iSubspace);
+	/**
+	 * @brief
+	 *  Host: whether a lockstep input or hash of a player may be for a tick of a subspace.
+	 * @param[in] iFrom The player who sent it.
+	 * @param[in] iSubspace The subspace.
+	 * @param[in] iTick The tick.
+	 * @return True when the message is kept.
+	 */
+	[[nodiscard]] auto isSubspaceTickExpected(PlayerId iFrom, uint32_t iSubspace, uint64_t iTick) const -> bool;
+	/**
+	 * @brief
 	 *  Host: read the entities a client decides.
 	 */
 	void readOwnedStates(scene::Scene& ioScene, PlayerId iFrom, ByteReader& ioReader);
@@ -551,6 +678,11 @@ private:
 	 *  Host: compare the world hashes of a tick.
 	 */
 	void compareHashes(uint64_t iTick);
+	/**
+	 * @brief
+	 *  Host: compare the hashes of a subspace of a tick.
+	 */
+	void compareSubspaceHashes(uint32_t iSubspace, uint64_t iTick);
 	/**
 	 * @brief
 	 *  Mark a desync and tell the scripts.
@@ -681,6 +813,59 @@ private:
 	std::map<uint64_t, uint64_t> m_hostHashes;
 	/// Lockstep: the clients' world hashes of each tick.
 	std::map<uint64_t, std::map<PlayerId, uint64_t>> m_clientHashes;
+	/// What a lockstep match keeps of a subspace other than the base one.
+	struct SubspaceLink {
+		/// Inputs of the players in the subspace.
+		LockstepBuffer buffer;
+		/// Tick of the subspace playing now.
+		std::optional<uint64_t> currentTick;
+		/// First tick whose input is not known yet.
+		uint64_t playableEnd = 0;
+		/// Host: its world hash of each tick waiting for the clients' ones.
+		std::map<uint64_t, uint64_t> hostHashes;
+		/// Host: the clients' world hashes of each tick.
+		std::map<uint64_t, std::map<PlayerId, uint64_t>> clientHashes;
+	};
+	/// A player changing subspace, from the tick it stops playing in one to the tick it plays in the other.
+	struct SubspaceMove {
+		/// The player.
+		PlayerId player = g_HostPlayer;
+		/// Subspace left.
+		uint32_t from = 0;
+		/// Subspace entered.
+		uint32_t to = 0;
+		/// First tick of `from` without the player.
+		uint64_t fromTick = 0;
+		/// First tick of `to` with the player.
+		uint64_t toTick = 0;
+		/// Whether the entities left `from`.
+		bool left = false;
+	};
+	/// The subspaces other than the base one.
+	std::map<uint32_t, SubspaceLink> m_subspaceLinks;
+	/**
+	 * @brief
+	 *  Lockstep: what the match keeps of a subspace, made when first needed.
+	 * @param[in] iSubspace The subspace, above 0.
+	 * @return What is kept of it.
+	 */
+	auto linkOf(uint32_t iSubspace) -> SubspaceLink&;
+	/// Subspace of each player that moved, 0 for the others.
+	std::map<PlayerId, uint32_t> m_playerSubspace;
+	/// The moves registered and not done yet.
+	std::vector<SubspaceMove> m_moves;
+	/// Subspace and tick the local player asked to move at, until the host answered.
+	std::optional<std::pair<uint32_t, uint64_t>> m_localRequest;
+	/// The last move done.
+	std::optional<SubspaceMoveInfo> m_lastMove;
+	/// Subspace the tick playing now belongs to.
+	uint32_t m_currentSubspace = 0;
+	/// Whether a move was registered in this match.
+	bool m_subspaceMoved = false;
+	/// Client: tick of each subspace clock the host announced, the clock of a subspace nobody plays in waits for it.
+	std::map<uint32_t, uint64_t> m_hostLimits;
+	/// Host: tick and rate of each subspace as last announced.
+	std::map<uint32_t, std::pair<uint64_t, double>> m_announced;
 	/// Interest management of the host.
 	InterestManager m_interest;
 	/// Hit spheres of the host.

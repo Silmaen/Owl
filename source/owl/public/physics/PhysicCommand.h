@@ -87,6 +87,15 @@ public:
 
 	/**
 	 * @brief
+	 *  Run one fixed step of a subspace: the physics region holding the bodies with its `Subspace` component, apart
+	 *  from the base world, which `step` runs. The poses of its bodies are written to the entities at once.
+	 * @param[in,out] ioScene The scene whose world is stepped.
+	 * @param[in] iSubspace The subspace, above 0 (the base subspace is `step`).
+	 */
+	static void stepSubspace(scene::Scene& ioScene, uint32_t iSubspace);
+
+	/**
+	 * @brief
 	 *  Write the bodies' poses into the entity transforms for drawing.
 	 *
 	 * With interpolation on, the poses are blended between the last two steps by the alpha of the scene's simulation

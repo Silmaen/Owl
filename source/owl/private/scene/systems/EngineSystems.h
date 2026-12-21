@@ -107,6 +107,15 @@ void tickOrbits(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
+ *  Advance the orbit of an entity by a stretch of time without simulating it (the hand-over between subspaces).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iTarget The entity, ignored without an enabled `Orbit` around a gravity source.
+ * @param[in] iSeconds Time to advance by, in seconds, negative to go back.
+ */
+void advanceEntityOrbit(Scene& ioScene, const Entity& iTarget, double iSeconds);
+
+/**
+ * @brief
  *  Put the entities with an `Orbit` or a `Spin` back at their exact pose of the last tick, before the next ticks
  *  (`owl.orbit_poses`).
  * @param[in,out] ioScene The scene.

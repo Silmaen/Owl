@@ -218,6 +218,9 @@ void GameSession::updateServer(scene::Scene& ioScene, const core::Timestep& iTim
 						return iPlayer.id == event.client;
 					}) > 0) {
 					m_lockstep.removePlayer(event.client);
+					for (auto& link: m_subspaceLinks | std::views::values) link.buffer.removePlayer(event.client);
+					std::erase_if(m_moves,
+								  [&event](const SubspaceMove& iMove) -> bool { return iMove.player == event.client; });
 					m_interest.forget(event.client);
 					m_views.erase(event.client);
 					m_viewpoints.erase(event.client);
@@ -257,6 +260,18 @@ void GameSession::onClientMessage(scene::Scene& ioScene, const PlayerId iFrom, c
 			if (iChannel == protocol::g_ControlChannel)
 				readClientHash(iFrom, reader);
 			return;
+		case Message::SubspaceHash:
+			if (iChannel == protocol::g_ControlChannel)
+				readClientSubspaceHash(iFrom, reader);
+			return;
+		case Message::SubspaceInput:
+			if (iChannel == protocol::g_LockstepChannel)
+				readClientSubspaceInput(iFrom, reader);
+			return;
+		case Message::MoveRequest:
+			if (iChannel == protocol::g_LockstepChannel)
+				readMoveRequest(ioScene, iFrom, reader);
+			return;
 		case Message::Rpc:
 			if (iChannel == protocol::g_RpcChannel)
 				routeRpc(iFrom, reader);
@@ -276,6 +291,8 @@ void GameSession::onClientMessage(scene::Scene& ioScene, const PlayerId iFrom, c
 		case Message::Despawn:
 		case Message::ComponentState:
 		case Message::Desync:
+		case Message::Move:
+		case Message::SubspaceClock:
 		case Message::Snapshot:
 			OWL_CORE_WARN_ONCE("GameSession: Client {} sent a host message.", iFrom)
 			return;
@@ -384,8 +401,15 @@ void GameSession::onServerMessage(scene::Scene& ioScene, [[maybe_unused]] const 
 				}
 				return;
 			}
+		case Message::SubspaceInput:
+		case Message::Move:
+		case Message::SubspaceClock:
+			readSubspaceMessage(ioScene, *kind, reader);
+			return;
 		case Message::Hello:
 		case Message::Hash:
+		case Message::SubspaceHash:
+		case Message::MoveRequest:
 		case Message::OwnerState:
 			OWL_CORE_WARN_ONCE("GameSession: The host sent a client message.")
 			return;
@@ -405,12 +429,17 @@ void GameSession::onFrameBegin(scene::Scene& ioScene, const core::Timestep& iTim
 		beginMatch(ioScene);
 	if (m_role == NetRole::Client && m_state == MatchState::Playing && m_rules.model == NetModel::Authoritative)
 		applyTracks(ioScene);
+	m_currentSubspace = 0;
 	limitTicks(ioScene);
 	dispatchCalls(ioScene);
 }
 
 void GameSession::onFrameEnd(scene::Scene& ioScene) {
 	OWL_PROFILE_FUNCTION()
+
+	m_currentSubspace = 0;
+	if (m_role == NetRole::Host && m_state == MatchState::Playing && m_rules.model == NetModel::Lockstep)
+		announceSubspaceClocks(ioScene);
 
 	if (m_state == MatchState::Playing && m_rules.model == NetModel::Authoritative) {
 		if (m_role == NetRole::Host) {

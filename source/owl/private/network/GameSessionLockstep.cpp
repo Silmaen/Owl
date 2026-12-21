@@ -46,6 +46,15 @@ void GameSession::limitTicks(scene::Scene& ioScene) {
 	if (m_state != MatchState::Playing || m_rules.model != NetModel::Lockstep) {
 		if (clock.getTickLimit().has_value())
 			clock.setTickLimit(std::nullopt);
+		for (const auto subspace: ioScene.getSubspaceIds())
+			ioScene.getSubspaceClock(subspace).setTickLimit(std::nullopt);
+		return;
+	}
+	if (m_subspaceMoved || ioScene.usesSubspaces()) {
+		limitSubspace(ioScene, 0);
+		for (const auto subspace: ioScene.getSubspaceIds()) limitSubspace(ioScene, subspace);
+		if (clock.getTotalTickCount() >= m_playableEnd)
+			++m_stats.stalledFrames;
 		return;
 	}
 	m_playableEnd = m_lockstep.getPlayableEnd(m_playableEnd);
@@ -58,8 +67,11 @@ void GameSession::onTick(scene::Scene& ioScene, const uint64_t iTick) {
 	if (m_state != MatchState::Playing || m_rules.model != NetModel::Lockstep)
 		return;
 	m_currentTick = iTick;
+	m_currentSubspace = 0;
+	processMoves(ioScene, 0, iTick);
 	if (iTick > 0 && iTick % m_rules.hashInterval == 0) {
-		const uint64_t hash = scene::computeWorldHash(ioScene);
+		const uint64_t hash =
+				ioScene.usesSubspaces() ? scene::computeWorldHash(ioScene, 0) : scene::computeWorldHash(ioScene);
 		if (m_role == NetRole::Host) {
 			m_hostHashes[iTick] = hash;
 			compareHashes(iTick);
@@ -71,6 +83,11 @@ void GameSession::onTick(scene::Scene& ioScene, const uint64_t iTick) {
 		}
 	}
 	const uint64_t target = iTick + m_rules.inputDelay;
+	if (m_subspaceMoved && (!m_lockstep.isActive(m_localPlayer, target) ||
+							(m_localRequest && m_localRequest->first == 0 && target >= m_localRequest->second))) {
+		m_lockstep.discardBefore(iTick);
+		return;
+	}
 	const PlayerInput& input = ioScene.getActions().getStates();
 	protocol::writeKind(m_writer, Message::Input);
 	m_writer.writeU64(target);
@@ -82,6 +99,12 @@ void GameSession::onTick(scene::Scene& ioScene, const uint64_t iTick) {
 }
 
 auto GameSession::getPlayerInput(const PlayerId iPlayer) const -> const PlayerInput* {
+	if (m_currentSubspace != 0) {
+		const auto link = m_subspaceLinks.find(m_currentSubspace);
+		if (link == m_subspaceLinks.end() || !link->second.currentTick.has_value())
+			return nullptr;
+		return link->second.buffer.get(*link->second.currentTick, iPlayer);
+	}
 	if (!m_currentTick.has_value())
 		return nullptr;
 	return m_lockstep.get(*m_currentTick, iPlayer);

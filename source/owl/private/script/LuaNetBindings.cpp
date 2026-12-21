@@ -391,6 +391,63 @@ auto luaNetGetVector(lua_State* iState) -> int {
 	return 2;
 }
 
+auto luaNetGetSubspace(lua_State* iState) -> int {
+	const auto* session = existingSessionOf(iState);
+	const auto player = lua_isnoneornil(iState, 1)
+								? (session != nullptr ? session->getLocalPlayer() : network::g_HostPlayer)
+								: static_cast<network::PlayerId>(checkInteger(iState, 1));
+	pushInteger(iState, session != nullptr ? static_cast<int64_t>(session->getPlayerSubspace(player)) : 0);
+	return 1;
+}
+
+auto luaNetRequestSubspace(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	auto* session = existingSessionOf(iState);
+	auto* boundScene = getBoundScene(iState);
+	lua_pushboolean(iState, session != nullptr && boundScene != nullptr && subspace >= 0 &&
+											session->requestSubspace(*boundScene, static_cast<uint32_t>(subspace))
+									? 1
+									: 0);
+	return 1;
+}
+
+auto luaNetSetSubspaceRate(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	const auto rate = luaL_checknumber(iState, 2);
+	auto* boundScene = getBoundScene(iState);
+	auto* session = existingSessionOf(iState);
+	bool done = false;
+	if (boundScene != nullptr && subspace > 0) {
+		if (session != nullptr && session->getRole() != network::NetRole::Offline)
+			done = session->setSubspaceRate(*boundScene, static_cast<uint32_t>(subspace), rate);
+		else {
+			boundScene->setSubspaceRate(static_cast<uint32_t>(subspace), rate);
+			done = true;
+		}
+	}
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaNetGetSubspaceRate(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	const auto* boundScene = getBoundScene(iState);
+	lua_pushnumber(iState, boundScene != nullptr && subspace >= 0
+								   ? boundScene->getSubspaceRate(static_cast<uint32_t>(subspace))
+								   : 1.0);
+	return 1;
+}
+
+auto luaNetGetSubspaceTick(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	const auto* boundScene = getBoundScene(iState);
+	const auto* clock = boundScene != nullptr && subspace >= 0
+								? boundScene->findSubspaceClock(static_cast<uint32_t>(subspace))
+								: nullptr;
+	pushInteger(iState, clock != nullptr ? static_cast<int64_t>(clock->getTotalTickCount()) : 0);
+	return 1;
+}
+
 auto luaNetGetTick(lua_State* iState) -> int {
 	const auto* boundScene = getBoundScene(iState);
 	pushInteger(iState,
@@ -562,6 +619,25 @@ void appendNetworkBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"x", Number}, {"y", Number}}},
 		{.table = "net", .name = "get_tick", .function = guarded<luaNetGetTick>,
 		 .description = "Ticks the scene played since it started (the same on every machine of a lockstep match).",
+		 .returns = {{"tick", Integer}}},
+		{.table = "net", .name = "get_subspace", .function = guarded<luaNetGetSubspace>,
+		 .description = "Lockstep: the subspace a player is in (the local player without argument), 0 for the base one.",
+		 .params = {{"player", Integer, true}}, .returns = {{"subspace", Integer}}},
+		{.table = "net", .name = "request_subspace", .function = guarded<luaNetRequestSubspace>,
+		 .description = "Lockstep: ask to move the local player to a subspace. The host picks the tick it enters at, "
+						"the furthest the clock of that subspace got; the entities following the player "
+						"(`Subspace` player) are advanced to that time. `on_subspace_change(player, from, to)` runs "
+						"on every machine when it is done.",
+		 .params = {{"subspace", Integer}}, .returns = {{"requested", Boolean}}},
+		{.table = "net", .name = "set_subspace_rate", .function = guarded<luaNetSetSubspaceRate>,
+		 .description = "Host (or offline): set the rate of a subspace, from 0 to 64 times the pace of the scene; the "
+						"clients follow.",
+		 .params = {{"subspace", Integer}, {"rate", Number}}, .returns = {{"ok", Boolean}}},
+		{.table = "net", .name = "get_subspace_rate", .function = guarded<luaNetGetSubspaceRate>,
+		 .description = "The rate of a subspace, 1 when none was set.", .params = {{"subspace", Integer}},
+		 .returns = {{"rate", Number}}},
+		{.table = "net", .name = "get_subspace_tick", .function = guarded<luaNetGetSubspaceTick>,
+		 .description = "Ticks the clock of a subspace played since the scene started.", .params = {{"subspace", Integer}},
 		 .returns = {{"tick", Integer}}},
 		{.table = "net", .name = "rewind_raycast", .function = guarded<luaNetRewindRaycast>,
 		 .description = "Host: the nearest hit sphere (`Replicated` hit radius) a shot crosses, every sphere where the "

@@ -52,6 +52,8 @@ struct OWL_API SystemContext {
 	uint32_t tickIndex = 0;
 	/// Interpolation alpha of the simulation clock for this frame, in [0, 1).
 	float alpha = 0.f;
+	/// Subspace whose tick this is (0 for the base one and in an `update` function).
+	uint32_t subspace = 0;
 };
 
 /// Body of a system: one call per frame (`update`) or per fixed tick (`tick`) in its phase.
@@ -70,6 +72,11 @@ struct OWL_API SceneSystem {
 	SystemFunction update = nullptr;
 	/// The function run once per fixed tick, may be empty when `update` is set (`Late` and `Ended` have no tick).
 	SystemFunction tick = nullptr;
+	/**
+	 * Whether the `tick` function runs for every subspace and visits only the entities of `SystemContext::subspace`;
+	 * else it runs for the base subspace only.
+	 */
+	bool perSubspace = false;
 };
 
 /**

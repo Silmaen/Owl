@@ -72,7 +72,7 @@ flowchart LR
 6. The **Hooks** list shows each function the engine calls (`on_create`, `on_update`, `on_tick`, `on_destroy`,
    `on_collision`, `on_trigger_enter`, `on_trigger_exit`, `on_triggered`, `on_interact`, `on_timer`, the voxel hooks
    `on_block_broken` and `on_block_placed`, and the network hooks `on_player_join`, `on_player_leave`, `on_lobby_changed`,
-   `on_match_start`, `on_desync`, `on_disconnected`): a defined hook
+   `on_match_start`, `on_desync`, `on_disconnected`, `on_subspace_change`): a defined hook
    gives its line and an **Open** button that reveals it in the code editor, an undefined one is dimmed
 7. A HUD widget (button, slider, list, window, focus), a timer, an interaction or a Lua-callback trigger that names a
    function shows the script of the scene that defines it, with the same **Open** button, or a warning when none
@@ -154,6 +154,7 @@ end
 | `on_match_start()`            | The match of the network session starts                                              | None                          |
 | `on_desync(tick)`             | A lockstep match diverged                                                            | `tick`: first diverging tick  |
 | `on_disconnected(reason)`     | The network session ended or was refused                                             | `reason`: text                |
+| `on_subspace_change(player, from, to)` | A player finished moving between two subspaces of a lockstep match           | Player number, subspaces      |
 
 All callbacks are optional — missing callbacks are silently skipped.
 

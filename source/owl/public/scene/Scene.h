@@ -171,6 +171,7 @@ struct WheeledVehicle;
 struct CharacterController;
 struct Fluid;
 struct PhysicsRegion;
+struct Subspace;
 struct Frame;
 struct Player;
 struct PrefabLink;
@@ -1451,6 +1452,95 @@ public:
 
 	/**
 	 * @brief
+	 *  Rate of a subspace: the time of its entities (`component::Subspace`) runs that many times faster than the
+	 *  scene's, in whole ticks of the same duration.
+	 * @param[in] iSubspace The subspace, above 0 (the base subspace follows the scene's time scale).
+	 * @param[in] iRate The rate, clamped from 0 to 64; 1 is the scene's pace.
+	 */
+	void setSubspaceRate(uint32_t iSubspace, double iRate);
+
+	/**
+	 * @brief
+	 *  Rate of a subspace.
+	 * @param[in] iSubspace The subspace.
+	 * @return Its rate, 1 when none was set.
+	 */
+	[[nodiscard]] auto getSubspaceRate(uint32_t iSubspace) const -> double;
+
+	/**
+	 * @brief
+	 *  Forget the authored rate of a subspace.
+	 * @param[in] iSubspace The subspace.
+	 * @return True when it had one.
+	 */
+	auto removeSubspaceRate(uint32_t iSubspace) -> bool;
+
+	/**
+	 * @brief
+	 *  The authored rates of the subspaces (`Subspaces:` in the scene file).
+	 * @return The rates by subspace.
+	 */
+	[[nodiscard]] auto getSubspaceRates() const -> const std::map<uint32_t, double>& { return m_subspaceRates; }
+
+	/**
+	 * @brief
+	 *  Simulation clock of a subspace, created when asked for; the base subspace has the scene's clock.
+	 * @param[in] iSubspace The subspace.
+	 * @return The clock.
+	 */
+	[[nodiscard]] auto getSubspaceClock(uint32_t iSubspace) -> SimulationClock&;
+
+	/**
+	 * @brief
+	 *  Simulation clock of a subspace.
+	 * @param[in] iSubspace The subspace.
+	 * @return The clock, none for a subspace that never ticked.
+	 */
+	[[nodiscard]] auto findSubspaceClock(uint32_t iSubspace) const -> const SimulationClock*;
+
+	/**
+	 * @brief
+	 *  Subspaces other than the base one that have a clock.
+	 * @return Their ids, ascending.
+	 */
+	[[nodiscard]] auto getSubspaceIds() const -> std::vector<uint32_t>;
+
+	/**
+	 * @brief
+	 *  Whether the scene has an entity in a subspace or a subspace rate: the subspace clocks run.
+	 * @return True when subspaces are in use.
+	 */
+	[[nodiscard]] auto usesSubspaces() const -> bool;
+
+	/**
+	 * @brief
+	 *  Subspace of an entity.
+	 * @param[in] iEntity The entity.
+	 * @return Its `Subspace` id, 0 without the component.
+	 */
+	[[nodiscard]] auto getSubspaceOf(const Entity& iEntity) const -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Take the entities that follow a player out of a subspace: no clock simulates them until `endSubspaceTransit`.
+	 * @param[in] iSubspace The subspace they leave.
+	 * @param[in] iPlayer The player they follow (`Subspace::player`).
+	 * @return The number of entities taken.
+	 */
+	auto beginSubspaceTransit(uint32_t iSubspace, uint32_t iPlayer) -> size_t;
+
+	/**
+	 * @brief
+	 *  Hand the entities in transit that follow a player to a subspace, their orbits advanced to its time.
+	 * @param[in] iPlayer The player they follow.
+	 * @param[in] iSubspace The subspace they enter.
+	 * @param[in] iSeconds Time to advance the orbiting bodies by, in seconds (negative goes back).
+	 * @return The number of entities handed over.
+	 */
+	auto endSubspaceTransit(uint32_t iPlayer, uint32_t iSubspace, double iSeconds) -> size_t;
+
+	/**
+	 * @brief
 	 *  Seed of the random streams of the simulation (`Simulation: seed:` in the scene file).
 	 * @return The seed.
 	 */
@@ -2066,6 +2156,10 @@ private:
 	math::vec3d m_worldOrigin{0.0, 0.0, 0.0};
 	/// Fixed-tick accumulator of the runtime (systems' `tick`, physics steps).
 	SimulationClock m_simulationClock;
+	/// Authored rate of the subspaces.
+	std::map<uint32_t, double> m_subspaceRates;
+	/// Clocks of the subspaces other than the base one.
+	std::map<uint32_t, SimulationClock> m_subspaceClocks;
 	/// Seed of the random streams.
 	uint64_t m_randomSeed = 0;
 	/// Random streams of the simulation, by name, ordered so that the world hash reads them in a fixed order.
@@ -2454,6 +2548,21 @@ private:
 	 * @param[in] iFrame The frame context (`tickCount` ticks to run).
 	 */
 	void runSimulationTicks(const SystemContext& iFrame);
+
+	/**
+	 * @brief
+	 *  Give the clocks of the subspaces in use the time of the frame, at their rates.
+	 * @param[in] iFrameStep The scene's duration of the frame.
+	 */
+	void advanceSubspaces(const core::Timestep& iFrameStep);
+
+	/**
+	 * @brief
+	 *  Run the fixed ticks the subspace clocks counted this frame.
+	 * @param[in] iFrame The frame context.
+	 * @param[in] iFreshInput Whether the input sampled this frame was not used by a base tick.
+	 */
+	void runSubspaceTicks(const SystemContext& iFrame, bool iFreshInput);
 
 	/**
 	 * @brief
@@ -2974,6 +3083,9 @@ OWL_API void Scene::onComponentAdded<component::Frame>(const Entity& iEntity, co
 template<>
 OWL_API void Scene::onComponentAdded<component::PhysicsRegion>(const Entity& iEntity,
 															   component::PhysicsRegion& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Subspace>(const Entity& iEntity, component::Subspace& ioComponent);
 /// @endcond
 
 }// namespace owl::scene

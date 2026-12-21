@@ -98,7 +98,7 @@ void SystemSchedule::run(const SystemPhase iPhase, Scene& ioScene, const SystemC
 
 void SystemSchedule::runTick(const SystemPhase iPhase, Scene& ioScene, const SystemContext& iContext) const {
 	for (const auto& system: m_systems)
-		if (system.phase == iPhase && system.tick != nullptr)
+		if (system.phase == iPhase && system.tick != nullptr && (iContext.subspace == 0 || system.perSubspace))
 			system.tick(ioScene, iContext);
 }
 

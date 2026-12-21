@@ -29,4 +29,16 @@ class Scene;
  */
 [[nodiscard]] OWL_API auto computeWorldHash(const Scene& iScene) -> uint64_t;
 
+/**
+ * @brief
+ *  Hash of one subspace of a scene: its clock's tick count and the entities in it (`component::Subspace`).
+ *
+ * The base subspace (0) also covers the seed, the random streams and the game state, which the other subspaces do not
+ * touch. Without any `Subspace` component the base hash is `computeWorldHash(iScene)`.
+ * @param[in] iScene The scene.
+ * @param[in] iSubspace The subspace.
+ * @return The 64-bit FNV-1a hash.
+ */
+[[nodiscard]] OWL_API auto computeWorldHash(const Scene& iScene, uint32_t iSubspace) -> uint64_t;
+
 }// namespace owl::scene

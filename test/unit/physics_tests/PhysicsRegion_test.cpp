@@ -171,3 +171,22 @@ TEST_F(PhysicsRegionTest, BodiesOfARegionCollideAndTheComponentRoundTrips) {
 	ASSERT_EQ(regions.size(), 1u);
 	EXPECT_EQ(regions.get<component::PhysicsRegion>(regions.front()).region, 12u);
 }
+
+TEST_F(PhysicsRegionTest, ABodyOfASubspaceMovesOnlyWhenItsSubspaceSteps) {
+	const auto base = addBall(m_scene, "base", {0.0, 10.0, 0.0});
+	auto sub = addBall(m_scene, "sub", {0.0, 20.0, 0.0});
+	sub.addComponent<component::Subspace>().id = 2;
+	m_scene.syncWorldPositions();
+	PhysicCommand::init(m_scene);
+	PhysicCommand::setVelocity3D(base, {1.f, 0.f, 0.f});
+	PhysicCommand::setVelocity3D(sub, {1.f, 0.f, 0.f});
+	EXPECT_NE(PhysicCommand::getRegion(sub), 0u);
+	EXPECT_EQ(PhysicCommand::getRegion(base), 0u);
+	run(30);
+	EXPECT_GT(locationOf(m_scene, base).x(), 0.4);
+	EXPECT_NEAR(locationOf(m_scene, sub).x(), 0.0, 1e-9);
+	for (int i = 0; i < 90; ++i) PhysicCommand::stepSubspace(m_scene, 2);
+	const double seconds = 90.0 * m_scene.getSimulationClock().getStepSeconds();
+	EXPECT_NEAR(locationOf(m_scene, sub).x(), seconds, 1e-3);
+	EXPECT_LT(locationOf(m_scene, base).x(), 0.6);
+}

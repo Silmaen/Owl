@@ -258,6 +258,7 @@ auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	newScene->m_worldPartitionSettings = iOther->m_worldPartitionSettings;
 	newScene->m_worldOrigin = iOther->m_worldOrigin;
 	newScene->m_randomSeed = iOther->m_randomSeed;
+	newScene->m_subspaceRates = iOther->m_subspaceRates;
 	newScene->m_hudPath = iOther->m_hudPath;
 	newScene->m_hudThemePath = iOther->m_hudThemePath;
 	newScene->m_sceneScript = iOther->m_sceneScript;
@@ -422,6 +423,7 @@ void Scene::onStartRuntime() {
 	if (mp_engineContext != nullptr)
 		m_simulationClock.setSettings(mp_engineContext->getSimulationSettings());
 	m_simulationClock.reset();
+	m_subspaceClocks.clear();
 	m_randomStreams.clear();
 	m_runtimeSeconds = 0.0;
 	m_timeScale = 1.f;
@@ -612,6 +614,7 @@ void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender)
 		return;
 	}
 	const uint32_t ticks = m_simulationClock.advance(m_railsFactor > 1.0 ? m_clockTimeStep : sceneStep);
+	advanceSubspaces(sceneStep);
 	const SystemContext context{.timeStep = sceneStep,
 								.render = iRender,
 								.tickCount = ticks,
@@ -740,8 +743,10 @@ void Scene::startSpawnedEntity(const Entity& iEntity) {
 }
 
 void Scene::runSimulationTicks(const SystemContext& iFrame) {
-	if (iFrame.tickCount == 0)
+	if (iFrame.tickCount == 0) {
+		runSubspaceTicks(iFrame, true);
 		return;
+	}
 	// Assigned into a member: the time step's buffers are reused instead of allocated every frame.
 	m_tickContext.timeStep = m_railsFactor > 1.0 ? m_warpedTickStep : m_simulationClock.getStepTimestep();
 	m_tickContext.render = iFrame.render;
@@ -760,6 +765,7 @@ void Scene::runSimulationTicks(const SystemContext& iFrame) {
 			m_systems.runTick(phase, *this, m_tickContext);
 	}
 	m_inTick = false;
+	runSubspaceTicks(iFrame, false);
 }
 
 void Scene::renderRuntimeFrame(const core::Timestep& iTimeStep) {

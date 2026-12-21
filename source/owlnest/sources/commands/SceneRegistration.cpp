@@ -290,6 +290,25 @@ auto setRandomSeed(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs
 	return PreparedCommand{.command = mkUniq<SetRandomSeedCommand>(before, after), .applied = false};
 }
 
+auto setSubspaceRate(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
+	const auto subspace = iArgs.get<int64_t>("subspace");
+	if (!subspace || *subspace < 1 || *subspace > scene::component::Subspace::maxId)
+		return fail(CommandError::InvalidArgument, "`subspace` must be an integer from 1 to 1023");
+	const auto id = static_cast<uint32_t>(*subspace);
+	std::optional<double> before;
+	if (const auto& rates = ioScene->getSubspaceRates(); rates.contains(id))
+		before = rates.at(id);
+	std::optional<double> after;
+	if (const auto rate = iArgs.get<double>("rate"); rate) {
+		if (!std::isfinite(*rate))
+			return fail(CommandError::InvalidArgument, "`rate` must be a finite number");
+		after = std::clamp(*rate, 0.0, 64.0);
+	}
+	if (before == after)
+		return fail(CommandError::NotApplicable, "the subspace already has this rate");
+	return PreparedCommand{.command = mkUniq<SetSubspaceRateCommand>(id, before, after), .applied = false};
+}
+
 auto setPhysicsSettings(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
 	const auto before = ioScene->getPhysicsSettings();
 	auto after = before;
@@ -594,6 +613,18 @@ void registerSceneCommands(CommandRegistry& ioRegistry) {
 							   "`Sum` adds every gravity field; `Patched` keeps the uniform fields and the source "
 							   "whose sphere of influence holds the body, as on rails."}},
 			 .factory = setPhysicsSettings});
+	ioRegistry.add({.name = "scene.set_subspace_rate",
+					.description =
+							"Set the rate of a subspace (the entities with a `Subspace` component of that id): its "
+							"simulation clock runs that many times faster than the scene's; without a rate, forget it.",
+					.args = {{.name = "subspace",
+							  .type = ArgType::Integer,
+							  .required = true,
+							  .description = "Subspace, 1 to 1023."},
+							 {.name = "rate",
+							  .type = ArgType::Number,
+							  .description = "Rate, 0 to 64; 1 is the scene's pace."}},
+					.factory = setSubspaceRate});
 	ioRegistry.add({.name = "scene.set_active_frame",
 					.description =
 							"Make a `Frame` entity the active reference frame of the scene: the world origin and "

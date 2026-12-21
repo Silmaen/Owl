@@ -578,6 +578,61 @@ private:
 
 /**
  * @brief
+ *  Undoable edit of the rate of a subspace of a scene (`Subspaces:`): set, or removed.
+ */
+class SetSubspaceRateCommand final : public SceneUndoCommand {
+public:
+	SetSubspaceRateCommand(const SetSubspaceRateCommand&) = delete;
+
+	SetSubspaceRateCommand(SetSubspaceRateCommand&&) = default;
+
+	auto operator=(const SetSubspaceRateCommand&) -> SetSubspaceRateCommand& = delete;
+
+	auto operator=(SetSubspaceRateCommand&&) -> SetSubspaceRateCommand& = default;
+
+	/**
+	 * @brief
+	 *  Construct from the rate before and after the edit.
+	 * @param[in] iSubspace The subspace.
+	 * @param[in] iBefore Rate prior to the edit, none when the subspace had no authored rate.
+	 * @param[in] iAfter Rate after the edit, none to remove it.
+	 */
+	SetSubspaceRateCommand(uint32_t iSubspace, std::optional<double> iBefore, std::optional<double> iAfter);
+
+	~SetSubspaceRateCommand() override;
+
+	/**
+	 * @brief
+	 *  Restore the previous rate.
+	 * @param[in,out] ioScene The target scene.
+	 */
+	void undo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Apply the new rate.
+	 * @param[in,out] ioScene The target scene.
+	 */
+	void redo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Description.
+	 * @return Human-readable description for menus and tooltips.
+	 */
+	[[nodiscard]] auto description() const -> std::string override;
+
+private:
+	/// Subspace edited.
+	uint32_t m_subspace;
+	/// Rate before the edit.
+	std::optional<double> m_before;
+	/// Rate after the edit.
+	std::optional<double> m_after;
+};
+
+/**
+ * @brief
  *  Undoable choice of the HUD asset a scene draws (its `Hud:` key).
  */
 class SetSceneHudCommand final : public SceneUndoCommand {

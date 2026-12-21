@@ -81,6 +81,17 @@ public:
 
 	/**
 	 * @brief
+	 *  A fixed tick of a subspace other than the base one begins, before its systems run.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iSubspace The subspace.
+	 * @param[in] iTick Number of the tick of the subspace clock (0 for the first one).
+	 * @param[in] iFreshInput Whether the input of the scene's action map was sampled for this frame only.
+	 */
+	virtual void onSubspaceTick([[maybe_unused]] Scene& ioScene, [[maybe_unused]] uint32_t iSubspace,
+								[[maybe_unused]] uint64_t iTick, [[maybe_unused]] bool iFreshInput) {}
+
+	/**
+	 * @brief
 	 *  The world of the frame is settled (after the `Late` systems), before it is drawn.
 	 * @param[in,out] ioScene The scene.
 	 */

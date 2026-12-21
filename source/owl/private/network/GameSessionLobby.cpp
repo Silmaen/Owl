@@ -351,6 +351,14 @@ void GameSession::clearMatch() {
 	m_playableEnd = 0;
 	m_hostHashes.clear();
 	m_clientHashes.clear();
+	m_subspaceLinks.clear();
+	m_playerSubspace.clear();
+	m_moves.clear();
+	m_localRequest.reset();
+	m_currentSubspace = 0;
+	m_subspaceMoved = false;
+	m_hostLimits.clear();
+	m_announced.clear();
 	m_interest.clear();
 	m_hits.clear();
 	m_views.clear();

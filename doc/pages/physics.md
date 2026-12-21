@@ -715,6 +715,9 @@ scene origin.
 - `PhysicCommand::getRegion(entity)` (Lua `physics.get_region(id)`) names the region of a body, 0 for the main world,
   `getRegionCount(scene)` counts the others and `getRegionOrigin(scene, region)` gives an origin; Lua
   `physics.set_region(id, region)` adds or sets the `PhysicsRegion` of a body.
+- A body with a `Subspace` component of id above 0 lives in the region of that subspace, whatever its distance: the
+  region steps with the clock of the subspace (`PhysicCommand::stepSubspace`, [Time-rate subspaces](networking.md#networking-subspaces)),
+  and the base `step` leaves it alone.
 - Limits: bodies of different regions do not collide and cannot be joined; a part follows the region of its root and its
   placement comes from the float transforms of the hierarchy; vehicles, characters, tilemaps, planet terrain, doors and
   the trigger sensors stay in the main world; the queries (rays, overlaps), `saveState` and the orbit calls read the main

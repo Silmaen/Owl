@@ -240,6 +240,41 @@ function on_tick(dt)
 end
 ```
 
+### Time-rate subspaces {#networking-subspaces}
+
+A lockstep match can hold parts of the world that run at different rates: a ship in a time warp of 8 next to a base at
+1. An entity with a `Subspace` component ([Scene](scene.md#components)) is in that subspace; one without is in subspace
+0, the base one. Each subspace has a simulation clock of its own, fed with the time of the frame times the **rate** of
+the subspace (`Scene::setSubspaceRate`, **Subspaces** of *Scene Settings* > *Simulation*, YAML `Subspaces:`, command
+`scene.set_subspace_rate`): a rate of 8 plays up to 8 ticks of the usual duration per frame. The subspace systems
+(Lua and native scripts, orbits and spins, and the physics, whose bodies live in a [physics region](physics.md#regions)
+of the subspace) only visit the entities of the subspace whose tick it is; the other systems run with the base subspace.
+The scene script, the HUD script and the time warp on rails belong to the base subspace.
+
+- **Inputs per subspace.** Each subspace has its own input buffer and its own tick limit. A player's input is
+  sampled in the tick of the subspace the player is in, `inputDelay` ticks ahead, and the ticks of that subspace wait for
+  the inputs of the players in it only. `net.is_held` and the like read the players of the subspace whose tick runs.
+- **Subspaces without a player** run freely on the host; the host sends the tick and the rate of every subspace clock,
+  and a client never plays a subspace nobody is in past the tick the host announced.
+- **Hashes per subspace.** Every `hashInterval` ticks of a subspace each client sends the hash of the entities of that
+  subspace; the host compares them. The base hash leaves out the entities of the other subspaces.
+- **Moving a player.** `net.request_subspace(subspace)` (`GameSession::requestSubspace`) asks the host to move the local
+  player. The player stops playing in its subspace at a tick it chooses (the first one without its input), and the host
+  picks the tick of the other subspace: the furthest its clock reached. The messages are `MoveRequest` (client to host)
+  and `Move` (host to every client, with both ticks), on the lockstep channel. At the first tick the entities with
+  `Subspace` `player` set to that player leave their subspace and are not simulated; the destination clock waits for
+  that to be done, then at the target tick the entities enter it, their orbits (`Orbit`, Kepler rails) advanced by the
+  time between the two ticks. The player's input-delay window restarts in the new subspace with empty inputs.
+  `on_subspace_change(player, from, to)` runs on every machine when it is done.
+- `net.get_subspace(player)`, `net.set_subspace_rate(subspace, rate)` (host), `net.get_subspace_rate(subspace)` and
+  `net.get_subspace_tick(subspace)` read and set the rest.
+- A scene without `Subspace` component and without subspace rate sends the same messages as before: nothing changes
+  for it.
+
+Limits: the physics bodies of a subspace do not collide with those of another; the children of an entity do not follow
+its subspace (give each its own component); the game state is shared, so only base subspace scripts should write it;
+a bit-exact move assumes the moved entities do not interact with the rest of the world while they travel.
+
 ## Replication {#networking-replication}
 
 With `model: Authoritative` the host simulates and the clients show what it sends. An entity is shared when it has the

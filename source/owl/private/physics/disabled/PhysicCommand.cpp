@@ -37,6 +37,8 @@ auto PhysicCommand::isInitialized([[maybe_unused]] const scene::Scene& iScene) -
 
 void PhysicCommand::step([[maybe_unused]] scene::Scene& ioScene) {}
 
+void PhysicCommand::stepSubspace([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint32_t iSubspace) {}
+
 void PhysicCommand::writeFrameTransforms([[maybe_unused]] scene::Scene& ioScene) {}
 
 void PhysicCommand::frame([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const core::Timestep& iTimestep) {}

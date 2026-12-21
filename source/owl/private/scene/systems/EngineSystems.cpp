@@ -153,16 +153,19 @@ void updateTrigger(Scene& ioScene, const Entity& iEntity, const Entity& iPlayer,
 
 void registerEngineSystems(SystemSchedule& ioSchedule) {
 	const auto add = [&ioSchedule](const char* iName, const SystemPhase iPhase, SystemFunction&& iUpdate,
-								   SystemFunction&& iTick = nullptr) -> void {
-		std::ignore = ioSchedule.add(
-				{.name = iName, .phase = iPhase, .update = std::move(iUpdate), .tick = std::move(iTick)});
+								   SystemFunction&& iTick = nullptr, const bool iPerSubspace = false) -> void {
+		std::ignore = ioSchedule.add({.name = iName,
+									  .phase = iPhase,
+									  .update = std::move(iUpdate),
+									  .tick = std::move(iTick),
+									  .perSubspace = iPerSubspace});
 	};
 	add("owl.physics_poses", SystemPhase::Scripts, &restorePhysicsPoses);
 	add("owl.orbit_poses", SystemPhase::Scripts, &restoreOrbitPoses);
 	add("owl.simulation_lod", SystemPhase::Scripts, nullptr, &tickSimulationLod);
-	add("owl.scripts", SystemPhase::Scripts, &updateScripts, &tickScripts);
+	add("owl.scripts", SystemPhase::Scripts, &updateScripts, &tickScripts, true);
 	add("owl.behaviour_trees", SystemPhase::Scripts, nullptr, &tickBehaviourTrees);
-	add("owl.orbits", SystemPhase::PrePhysics, nullptr, &tickOrbits);
+	add("owl.orbits", SystemPhase::PrePhysics, nullptr, &tickOrbits, true);
 	add("owl.oscillators", SystemPhase::PrePhysics, &updateOscillators, &tickOscillators);
 	add("owl.patrols", SystemPhase::PrePhysics, &updatePatrols);
 	add("owl.spline_followers", SystemPhase::PrePhysics, &updateSplineFollowers);
@@ -177,7 +180,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 		updateRaycastDynamicWalls(ioScene, iContext.timeStep.getSeconds());
 	});
 	add("owl.player_input", SystemPhase::PrePhysics, nullptr, &updatePlayerInput);
-	add("owl.physics", SystemPhase::Physics, &updatePhysics, &tickPhysics);
+	add("owl.physics", SystemPhase::Physics, &updatePhysics, &tickPhysics, true);
 	add("owl.orbit_blend", SystemPhase::PostPhysics, &blendOrbitPoses);
 	add("owl.drift", SystemPhase::PostPhysics, &updateDrifts);
 	add("owl.follow_target", SystemPhase::PostPhysics, &updateFollowTargets);
@@ -260,19 +263,27 @@ void updateScripts(Scene& ioScene, const SystemContext& iContext) {
 void tickScripts(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto* script: {&std::as_const(ioScene).getSceneScript(), &ioScene.getHudScript()})
-		if (script->instance && script->instance->isValid())
-			script->instance->onTick(iContext.timeStep.getSeconds());
-	for (const auto& script: ioScene.getModScripts())
-		if (script.instance && script.instance->isValid())
-			script.instance->onTick(iContext.timeStep.getSeconds());
+	const uint32_t subspace = iContext.subspace;
+	const bool split = ioScene.usesSubspaces();
+	const auto inSubspace = [&](const entt::entity iEntity) -> bool {
+		return !split || ioScene.getSubspaceOf(Entity{iEntity, &ioScene}) == subspace;
+	};
+	if (subspace == 0) {
+		for (const auto* script: {&std::as_const(ioScene).getSceneScript(), &ioScene.getHudScript()})
+			if (script->instance && script->instance->isValid())
+				script->instance->onTick(iContext.timeStep.getSeconds());
+		for (const auto& script: ioScene.getModScripts())
+			if (script.instance && script.instance->isValid())
+				script.instance->onTick(iContext.timeStep.getSeconds());
+	}
 	for (const auto view = ioScene.view<component::NativeScript>(); const auto entity: view) {
 		if (const auto& nsc = view.get<component::NativeScript>(entity);
-			nsc.instance != nullptr && ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
+			nsc.instance != nullptr && inSubspace(entity) &&
+			ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
 			nsc.instance->onTick(iContext.timeStep);
 	}
 	for (const auto view = ioScene.view<component::LuaScript>(); const auto entity: view) {
-		if (isSimulationDemoted(ioScene, entity) ||
+		if (!inSubspace(entity) || isSimulationDemoted(ioScene, entity) ||
 			!ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
 			continue;
 		if (const auto& luaScript = view.get<component::LuaScript>(entity);
@@ -312,6 +323,11 @@ void updatePlayerInput(Scene& ioScene, [[maybe_unused]] const SystemContext& iCo
 void tickPhysics(Scene& ioScene, const SystemContext& iContext) {
 	if (!physics::PhysicCommand::isInitialized(ioScene))
 		return;
+	if (iContext.subspace != 0) {
+		physics::PhysicCommand::stepSubspace(ioScene, iContext.subspace);
+		ioScene.dispatchCollisionEvents();
+		return;
+	}
 	physics::PhysicCommand::step(ioScene);
 	if (iContext.tickIndex + 1 == iContext.tickCount)
 		physics::PhysicCommand::writeFrameTransforms(ioScene);
