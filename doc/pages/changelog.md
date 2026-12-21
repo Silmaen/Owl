@@ -120,6 +120,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owl Nest reloads `owl_project.yml` (renderer stack, project settings) and `input_actions.yml` when they change on disk, without reopening the project.
 - `platform::UserDirectoryPolicy`, `setUserDirectoryPolicy`, `getPlatformDataDirectory`, `resolvePlatformUserDirectory` and `isPortableInstall` pick the user folder of a program.
 
+- `renderer::QualitySettings::msaaSamples` is applied: above 1 the 3D layers are drawn multisampled and resolved on OpenGL and Vulkan; N toggles it in the far orbit of the Engine Demo.
+- `PlanetSettings::geomorphRange` blends the vertices of planet chunks toward their parent level before a switch, so the horizon does not pop.
+- `PlanetSettings::aerialDistance` fades distant planet terrain into the colour of its atmosphere's sky.
+- `Planet::eclipses` and `renderer::computeSunVisibility` dim the sunlight by the share of the sun disc a planet hides.
+- `PlanetSettings::nightLights` and `nightIntensity` light the night side of a planet with an emissive image.
+- [Planets](planets.md) gives the measured cost of the planets drawn at once.
+
 ### Changed
 
 - Every entry of an Owl Nest archive sits under one top-level folder, `runners.json` and `web/` next to the binary; `SmokeExport --bundled` exports to the Web from the assembled package.
