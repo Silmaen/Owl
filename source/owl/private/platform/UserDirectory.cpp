@@ -81,6 +81,7 @@ struct UserDirectoryState {
 	std::mutex mutex;
 	std::filesystem::path forced;
 	std::filesystem::path resolved;
+	UserDirectoryPolicy policy{UserDirectoryPolicy::NextToExecutable};
 };
 
 auto getState() -> UserDirectoryState& {
@@ -114,6 +115,42 @@ auto resolveUserDirectory(const std::filesystem::path& iAppDirectory, const std:
 	return fallback;
 }
 
+auto isPortableInstall(const std::filesystem::path& iAppDirectory) -> bool {
+	std::error_code error;
+	return std::filesystem::exists(iAppDirectory / g_portableMarker, error);
+}
+
+auto getPlatformDataDirectory(const std::string& iName) -> std::filesystem::path {
+	const auto folder = iName.empty() ? std::string{"Owl"} : iName;
+#ifdef OWL_PLATFORM_WINDOWS
+	for (const auto* variable: {"APPDATA", "LOCALAPPDATA"}) {
+		if (auto value = core::getEnv(variable); !value.empty())
+			return std::filesystem::path{value} / folder;
+	}
+	return std::filesystem::temp_directory_path() / folder;
+#else
+	return getProfileDirectory() / folder;
+#endif
+}
+
+auto resolvePlatformUserDirectory(const std::filesystem::path& iAppDirectory, const std::string& iName)
+		-> std::filesystem::path {
+	if (isPortableInstall(iAppDirectory))
+		return resolveUserDirectory(iAppDirectory, iName);
+	if (const auto data = getPlatformDataDirectory(iName); isWritableDirectory(data))
+		return data;
+	OWL_CORE_WARN("UserDirectory: Cannot use '{}', falling back to the folder of the executable.",
+				  getPlatformDataDirectory(iName).string())
+	return resolveUserDirectory(iAppDirectory, iName);
+}
+
+void setUserDirectoryPolicy(const UserDirectoryPolicy iPolicy) {
+	auto& state = getState();
+	const std::scoped_lock<std::mutex> lock(state.mutex);
+	state.policy = iPolicy;
+	state.resolved.clear();
+}
+
 auto getUserDirectory() -> std::filesystem::path {
 	auto& state = getState();
 	const std::scoped_lock<std::mutex> lock(state.mutex);
@@ -127,7 +164,9 @@ auto getUserDirectory() -> std::filesystem::path {
 		} else {
 			const auto executable = getExecutablePath();
 			const auto name = executable.has_value() ? executable->stem().string() : std::string{};
-			state.resolved = resolveUserDirectory(getExecutableDirectory(), name);
+			state.resolved = state.policy == UserDirectoryPolicy::PlatformData
+									 ? resolvePlatformUserDirectory(getExecutableDirectory(), name)
+									 : resolveUserDirectory(getExecutableDirectory(), name);
 		}
 	}
 	return state.resolved;

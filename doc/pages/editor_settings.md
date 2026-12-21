@@ -8,8 +8,8 @@
 topic; each row has a reset button once it differs from its default. The window edits a draft: **OK** applies it and closes,
 **Apply** applies it and stays open (greyed while nothing changed), **Cancel** or the close button forgets the changes
 made since the last **Apply**, shortcuts included. The settings file `OwlNest_settings.yml` is written when the editor closes, with
-the recent projects and their sessions, in the `user/` folder beside Owl Nest
-([user directory](architecture.md#architecture-user-directory)). **Import settings...** in the File screen, also offered
+the recent projects and their sessions, in the user data folder of the platform (`~/.local/share/OwlNest`, `%APPDATA%\OwlNest`; `user/` beside Owl Nest for a portable install, the one holding a file named `portable`)
+([user directory](architecture.md#architecture-user-directory)); the settings of an old `user/` folder beside Owl Nest are taken at the first start. **Import settings...** in the File screen, also offered
 at the first start, takes them from the folder of a previous version and applies them at the next start.
 
 ## Editor settings

@@ -12,6 +12,7 @@
 #include <platform/UserDirectory.h>
 
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace owl::platform;
@@ -96,3 +97,41 @@ TEST(UserDirectory, executableDirectory) {
 	EXPECT_TRUE(std::filesystem::is_directory(directory));
 	EXPECT_TRUE(directory.is_absolute());
 }
+
+TEST_F(UserDirectoryTest, aPortableInstallIsTheOneWithTheMarkerFile) {
+	const auto app = m_dir / "app";
+	std::filesystem::create_directories(app);
+	EXPECT_FALSE(isPortableInstall(app));
+	std::ofstream(app / g_portableMarker).put('\n');
+	EXPECT_TRUE(isPortableInstall(app));
+}
+
+#ifdef __linux__
+TEST_F(UserDirectoryTest, anInstalledProgramKeepsItsFolderInTheUserDataDirectory) {
+	const auto app = m_dir / "app";
+	std::filesystem::create_directories(app);
+	const auto previous = owl::core::getEnv("XDG_DATA_HOME");
+	owl::core::setEnv("XDG_DATA_HOME", (m_dir / "profile").string());
+	const auto installed = resolvePlatformUserDirectory(app, "OwlNest");
+	std::ofstream(app / g_portableMarker).put('\n');
+	const auto portable = resolvePlatformUserDirectory(app, "OwlNest");
+	owl::core::setEnv("XDG_DATA_HOME", previous);
+	EXPECT_EQ(installed, m_dir / "profile" / "OwlNest");
+	EXPECT_TRUE(std::filesystem::is_directory(installed));
+	EXPECT_EQ(portable, app / "user");
+}
+
+TEST_F(UserDirectoryTest, thePolicyChoosesTheFolderOfTheProcess) {
+	const auto forced = owl::core::getEnv("OWL_USER_DIR");
+	owl::core::setEnv("OWL_USER_DIR", "");
+	setUserDirectory({});
+	setUserDirectoryPolicy(UserDirectoryPolicy::PlatformData);
+	const auto xdg = owl::core::getEnv("XDG_DATA_HOME");
+	owl::core::setEnv("XDG_DATA_HOME", (m_dir / "profile").string());
+	const auto chosen = getUserDirectory();
+	owl::core::setEnv("XDG_DATA_HOME", xdg);
+	setUserDirectoryPolicy(UserDirectoryPolicy::NextToExecutable);
+	owl::core::setEnv("OWL_USER_DIR", forced);
+	EXPECT_EQ(chosen.parent_path(), m_dir / "profile");
+}
+#endif

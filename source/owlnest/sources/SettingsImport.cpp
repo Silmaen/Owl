@@ -94,6 +94,22 @@ auto stageImport(const std::filesystem::path& iFolder, const std::filesystem::pa
 	return count;
 }
 
+auto importLegacyUserDirectory(const std::filesystem::path& iAppDirectory, const std::filesystem::path& iUserDirectory)
+		-> uint32_t {
+	std::error_code error;
+	const auto legacy = iAppDirectory / "user";
+	if (!is_directory(legacy, error) || std::filesystem::equivalent(legacy, iUserDirectory, error))
+		return 0;
+	if (exists(iUserDirectory / "OwlNest_settings.yml", error) || exists(iUserDirectory / "config.yml", error))
+		return 0;
+	if (!findSettingsSource(legacy).has_value())
+		return 0;
+	OWL_INFO("Settings import: Taking the settings of '{}' into '{}'.", legacy.string(), iUserDirectory.string())
+	if (!stageImport(legacy, iUserDirectory))
+		return 0;
+	return applyPendingImport(iUserDirectory);
+}
+
 auto applyPendingImport(const std::filesystem::path& iUserDirectory) -> uint32_t {
 	const auto staging = iUserDirectory / g_pendingFolder;
 	std::error_code error;

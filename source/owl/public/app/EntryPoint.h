@@ -12,6 +12,7 @@
 #include "debug/Profiler.h"
 #include "debug/TrackerClient.h"
 #include "platform/Console.h"
+#include "platform/UserDirectory.h"
 
 #ifdef OWL_PLATFORM_ANDROID
 #include "platform/AndroidApp.h"
@@ -43,6 +44,10 @@ inline auto runMain(int iArgc, char* iArgv[]) -> int {
 #else
 	// A GUI program on Windows: its command-line output goes to the console it was started from, if any.
 	owl::platform::attachParentConsole();
+#ifdef OWL_USER_DIRECTORY_PLATFORM
+	// An installed program keeps its settings in the user's profile, before the log file is opened there.
+	owl::platform::setUserDirectoryPolicy(owl::platform::UserDirectoryPolicy::PlatformData);
+#endif
 	owl::core::Log::init();
 #ifdef OWL_PLATFORM_ANDROID
 	// The game runs from the internal storage, where the APK assets are copied.

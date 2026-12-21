@@ -355,6 +355,7 @@ auto app::createApplication(int iArgc, char** iArgv) -> shared<Application> {
 				},
 				*command, exeDir);
 	}
+	nest::settings_import::importLegacyUserDirectory(platform::getExecutableDirectory(), platform::getUserDirectory());
 	nest::settings_import::applyPendingImport(platform::getUserDirectory());
 	nest::EditorSettings preSettings;
 	if (const auto settingsFile = platform::getUserDirectory() / "OwlNest_settings.yml"; exists(settingsFile))

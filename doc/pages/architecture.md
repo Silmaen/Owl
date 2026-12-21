@@ -389,11 +389,22 @@ not a service locator; each scene keeps its own world (physics, script bindings,
 ## User directory {#architecture-user-directory}
 
 An application writes its settings, saves, logs and caches in one folder, its **user directory**
-(`platform::getUserDirectory()`): `user/` beside the executable, so an installation copied elsewhere takes everything
-with it and leaves nothing in the user profile. When that folder cannot be written (an installation in `/usr`, `/opt`
-or `Program Files`), the user profile is used instead: `$XDG_DATA_HOME` or `~/.local/share/<executable>` on Linux,
-`%LOCALAPPDATA%\<executable>` on Windows. The `OWL_USER_DIR` environment variable forces it (the tests point it into
-their temporary folder). What can be generated again goes to `platform::getCacheDirectory()`: `cache/` there, or the
+(`platform::getUserDirectory()`). The policy (`platform::setUserDirectoryPolicy`) says where it is:
+
+- A game and the runners (`UserDirectoryPolicy::NextToExecutable`): `user/` beside the executable, so a game copied
+  elsewhere takes everything with it and leaves nothing in the user profile. When that folder cannot be written (an
+  installation in `/usr`, `/opt` or `Program Files`), the user profile is used instead: `$XDG_DATA_HOME` or
+  `~/.local/share/<executable>` on Linux, `%LOCALAPPDATA%\<executable>` on Windows.
+- Owl Nest (`UserDirectoryPolicy::PlatformData`, `OWL_USER_DIRECTORY_PLATFORM` of its target): the user data folder
+  of the platform, `$XDG_DATA_HOME/OwlNest` (`~/.local/share/OwlNest`) on Linux, `%APPDATA%\OwlNest` on Windows. Its
+  settings, layout, recovery copies and runner cache survive the unpacking of a newer package and an installation
+  in a read-only folder. A **portable install** keeps `user/` beside the executable instead: it is the one with an
+  empty file named `portable` (`platform::g_portableMarker`) next to `OwlNest`. A first start in the platform folder
+  takes the settings of an old `user/` folder beside the executable when there is one
+  (`settings_import::importLegacyUserDirectory`; the old folder is left as it is).
+
+The `OWL_USER_DIR` environment variable forces the folder whatever the policy (the tests point it into their temporary
+folder). What can be generated again goes to `platform::getCacheDirectory()`: `cache/` there, or the
 `OWL_CACHE_DIR` environment variable, which processes keeping their own user directory share (the scenario tests).
 
 ```text

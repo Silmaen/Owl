@@ -197,6 +197,9 @@ add_executable(${OWL_PROJECT} sources/main.cpp)
 set_target_properties(${OWL_PROJECT} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set_target_properties(${OWL_PROJECT} PROPERTIES FOLDER "App")
 target_link_libraries(${OWL_PROJECT} PRIVATE ${OWL_NEST_CORE})
+# Settings, layout, recovery copies and the runner cache live in the user's profile, not next to the program
+# (`platform::UserDirectoryPolicy::PlatformData`, `portable` marker file for a portable install).
+target_compile_definitions(${OWL_PROJECT} PRIVATE OWL_USER_DIRECTORY_PLATFORM)
 if (TARGET ${CMAKE_PROJECT_NAME}ShaderCompiler)
     target_link_libraries(${OWL_PROJECT} PRIVATE ${CMAKE_PROJECT_NAME}ShaderCompiler)
 endif ()

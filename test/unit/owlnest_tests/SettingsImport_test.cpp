@@ -106,3 +106,25 @@ TEST_F(SettingsImportTest, refusesTheCurrentUserDirectory) {
 	ASSERT_FALSE(staged.has_value());
 	EXPECT_EQ(staged.error(), ImportError::SameDirectory);
 }
+
+TEST_F(SettingsImportTest, TheOldFolderBesideTheProgramIsTakenIntoAnEmptyUserDirectory) {
+	const auto application = m_dir / "OwlNest-0.5";
+	const auto platformUser = m_dir / "profile" / "OwlNest";
+	std::filesystem::create_directories(platformUser);
+	EXPECT_EQ(importLegacyUserDirectory(application, platformUser), 4u);
+	EXPECT_EQ(readText(platformUser / "OwlNest_settings.yml"), "themePreset: Light\n");
+	EXPECT_EQ(readText(platformUser / "games" / "Trader" / "saves" / "save_1.owl_save"), "slot 1\n");
+	EXPECT_TRUE(std::filesystem::exists(application / "user" / "OwlNest_settings.yml"));
+	EXPECT_FALSE(std::filesystem::exists(platformUser / "logs"));
+}
+
+TEST_F(SettingsImportTest, TheOldFolderIsLeftWhenTheUserDirectoryHasSettingsAlready) {
+	const auto application = m_dir / "OwlNest-0.5";
+	EXPECT_EQ(importLegacyUserDirectory(application, m_user), 0u);
+	EXPECT_EQ(readText(m_user / "OwlNest_settings.yml"), "themePreset: Dark\n");
+}
+
+TEST_F(SettingsImportTest, ThereIsNothingToTakeFromAPortableInstallOrAnEmptyFolder) {
+	EXPECT_EQ(importLegacyUserDirectory(m_dir / "OwlNest-0.5", m_dir / "OwlNest-0.5" / "user"), 0u);
+	EXPECT_EQ(importLegacyUserDirectory(m_dir / "nowhere", m_dir / "profile"), 0u);
+}

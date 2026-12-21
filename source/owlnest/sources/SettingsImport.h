@@ -55,6 +55,20 @@ enum struct ImportError : uint8_t {
 
 /**
  * @brief
+ *  Take the settings of an install that kept them next to its program into a new user directory.
+ *
+ * Owl Nest keeps its user directory in the user's profile; an earlier one kept it in `<application directory>/user`.
+ * When that folder holds settings and the user directory holds none yet, they are copied in place (the old folder is
+ * left as it is). A portable install, which still keeps `<application directory>/user`, has nothing to take.
+ * @param[in] iAppDirectory Directory of the Owl Nest executable.
+ * @param[in] iUserDirectory The current user directory.
+ * @return The number of files taken; 0 when there was nothing to take.
+ */
+auto importLegacyUserDirectory(const std::filesystem::path& iAppDirectory, const std::filesystem::path& iUserDirectory)
+		-> uint32_t;
+
+/**
+ * @brief
  *  Move the staged settings of a user directory in place, replacing the current ones.
  * @param[in] iUserDirectory The current user directory.
  * @return The number of files moved; 0 when nothing was staged.
