@@ -116,8 +116,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scene::renderPreview` and the `UiImage` `previewSource`: a mesh or prefab drawn as a thumbnail through a render target, set from Lua by `scene.render_preview` and `ui.set_image_preview`.
 - Engine Demo: a HUD widgets scene, behind a new door of the hub, shows the table, a reorderable queue and a bin, a plot and previews (`hud_widgets_*.owltest`, `hub_hud_widgets.owltest`).
 
+- `OwlNest --help` prints the usage and the options of `--export`, `--upgrade` and `--project`.
+- Owl Nest reloads `owl_project.yml` (renderer stack, project settings) and `input_actions.yml` when they change on disk, without reopening the project.
+- `platform::UserDirectoryPolicy`, `setUserDirectoryPolicy`, `getPlatformDataDirectory`, `resolvePlatformUserDirectory` and `isPortableInstall` pick the user folder of a program.
+
 ### Changed
 
+- Every entry of an Owl Nest archive sits under one top-level folder, `runners.json` and `web/` next to the binary; `SmokeExport --bundled` exports to the Web from the assembled package.
+- Owl Nest keeps its settings, layout, recovery copies and runner cache in the user data directory (`$XDG_DATA_HOME/OwlNest`, `%APPDATA%\OwlNest`), `user/` beside the binary only for a portable install; an old `user/` folder is imported at the first start.
 - A visual-script custom node cannot be named `store`, now an engine table.
 - The six tutorials explain the why of each section, give one action per step, and gain diagrams, notes and screenshots of the templates.
 - Owl Nest help: GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) draw as coloured boxes and the steps of a numbered list as accent discs.
@@ -205,6 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `OwlRunner` and Owl Nest end with an error and exit code 1 when no window can be made, instead of a segmentation fault.
 - `transform.set_world_position` on the root of a dynamic physics body teleports the body too, so the next step does not put it back.
 - A tileset of 65536x65536 tiles is refused on the Web too: its size is counted in 64 bits, where the 32-bit `size_t` of WebAssembly wrapped it to zero.
 - The Web engine builds again: the crash reporter helpers the browser does not use are left out of it, so the nightly `web-release` job packages and checks the Web SDK.
