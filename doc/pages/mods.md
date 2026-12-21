@@ -122,15 +122,15 @@ A `kind: Script` pack names an entry script with `script:`. Each mounted pack wi
 loaded after the scene and HUD scripts, in load order (`scene::loadModScripts`, `Scene::getModScripts`). The sandbox and
 the quotas are those of every script: no filesystem, and `require` reads its modules through the packs.
 
-| Hook                    | When                                                      |
-|-------------------------|-----------------------------------------------------------|
-| `on_create()`           | The scene enters Play                                     |
-| `on_scene_load()`       | Every script of the level is created                      |
-| `on_entity_spawn(id)`   | An entity is spawned at run time (a prefab, for instance) |
-| `on_entity_destroy(id)` | An entity is destroyed at run time, before it goes        |
-| `on_update(dt)`         | Every frame                                               |
-| `on_tick(dt)`           | Every fixed simulation tick                               |
-| `on_destroy()`          | Play ends                                                 |
+| Hook                            | When                                                      |
+|---------------------------------|-----------------------------------------------------------|
+| `on_create()`                   | The scene enters Play                                     |
+| `on_scene_load()`               | Every script of the level is created                      |
+| `on_entity_spawn(id, root_id)`  | Each entity of a subtree spawned at run time, root first  |
+| `on_entity_destroy(id)`         | An entity is destroyed at run time, before it goes        |
+| `on_update(dt)`                 | Every frame                                               |
+| `on_tick(dt)`                   | Every fixed simulation tick                               |
+| `on_destroy()`                  | Play ends                                                 |
 
 A mod script also receives the HUD widget callbacks that no scene or HUD script defines.
 

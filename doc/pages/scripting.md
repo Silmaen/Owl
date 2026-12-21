@@ -146,7 +146,7 @@ end
 | `on_promoted()`               | The entity's `SimulationLod` promotes it                                             | None                          |
 | `on_coarse_tick(dt)`          | Every `coarseInterval` ticks while demoted, instead of `on_update` and `on_tick`     | `dt`: seconds covered         |
 | `on_scene_load()`             | Every script of the level is created; reaches mod entry scripts                      | None                          |
-| `on_entity_spawn(id)`         | An entity is spawned at run time (a prefab, for instance); reaches mod entry scripts | `id`: handle                  |
+| `on_entity_spawn(id, root_id)`| Each entity of a spawned subtree, root first; reaches scene, HUD and mod scripts     | `id`, `root_id`: handles      |
 | `on_entity_destroy(id)`       | An entity is destroyed at run time, before it goes; reaches mod entry scripts        | `id`: handle                  |
 | `on_player_join(player)`      | A player joins the lobby of the network session                                      | `player`: player number       |
 | `on_player_leave(player)`     | A player leaves the session                                                          | `player`: player number       |
@@ -257,6 +257,10 @@ the `.owl` file). It has the hooks and the `properties` of an entity script and 
 same frame, but it belongs to no entity: `entity_id` is `nil`, so it drives the scene through `scene.*`, `ui.*`,
 `gamestate.*` and the other tables, and finds the entities it moves by name or tag. Put there what is not bound to one
 entity; a script that moves its own entity stays a `LuaScript` of that entity.
+
+`on_entity_spawn(id, root_id)` runs once per entity of a subtree spawned at run time, root first, once every script of
+the subtree got its `on_create`; a script that acts on the spawned object as a whole keeps the call where
+`id == root_id`.
 
 ### HUD script
 
@@ -505,6 +509,10 @@ existed.
 `entity.get_tint(id)` write and read the colour a `SpriteRenderer` or `AnimatedSpriteRenderer` multiplies into its
 texture, which is how a script flashes a sprite on a hit or fades a coin out (false / nothing for an entity without a
 sprite). See `engine_demo/scripts/platformer/platformer_player.lua` and `coin.owlvs`.
+`entity.get_children(id)` returns the children of an entity as an array of ids, `entity.get_parent(id)` its parent
+(nil for a root), and `entity.set_parent(id, parent_id)` moves it under another entity (to the root with nil) where it
+stands in the world: the camera attached to a spawned rocket follows it without lag. `set_parent` returns false for the
+entity itself or one of its children.
 `entity.set_camera_size(id, size)` sets the orthographic size of a `Camera` (the height it shows, in world units) and
 `entity.set_camera_fov(id, fov)` its vertical field of view in radians; `entity.get_camera_size(id)` and
 `entity.get_camera_fov(id)` read them. The Sokoban sample frames each level with the first.

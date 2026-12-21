@@ -1,0 +1,34 @@
+Prefab: OrbitDrone
+Version: 1
+Entities:
+  - Entity: 6200000000000000001
+    Tag:
+      tag: OrbitDrone
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [0.7, 0.7, 0.7]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.75, 0.8, 0.85, 1]
+      transparent: false
+    Oscillator: {enabled: true, offset: [0, 1.5, 0], period: 3, phase: 0, easing: Smooth}
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+  - Entity: 6200000000000000002
+    Tag:
+      tag: DroneMast
+    Transform:
+      translation: [0, 1, 0]
+      rotation: [0, 0, 0]
+      scale: [0.2, 1.2, 0.2]
+    MeshRenderer:
+      mesh: gid:292cf317f81ff140:meshes/orbit/bead.glb
+      color: [0.9, 0.9, 0.95, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6200000000000000001
+FormatVersion: 6

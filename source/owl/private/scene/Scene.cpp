@@ -37,6 +37,8 @@
 #include "scene/nav/NavWorld.h"
 #include "scene/render/SceneRenderer.h"
 #include "scene/ui/HudPass.h"
+#include "script/CallValue.h"
+#include "script/EntityHandle.h"
 #include "script/ScriptInstance.h"
 #include "sound/SoundHelper.h"
 #include "sound/SoundSystem.h"
@@ -699,8 +701,19 @@ void Scene::flushPendingSpawns() {
 		const Entity root = findEntityByUUID(uuid);
 		if (!root || isPendingDestructionInTree(root))
 			continue;
-		for (const auto& member: collectSubtree(*this, root)) startSpawnedEntity(member);
-		notifyModScripts("on_entity_spawn", uuid);
+		const auto subtree = collectSubtree(*this, root);
+		for (const auto& member: subtree) startSpawnedEntity(member);
+		std::vector<const script::ScriptInstance*> listeners;
+		for (const auto* script: {&m_sceneScript, &m_hudScript}) listeners.push_back(script->instance.get());
+		for (const auto& modScript: m_modScripts) listeners.push_back(modScript.instance.get());
+		std::erase_if(listeners, [](const script::ScriptInstance* iInstance) -> bool {
+			return iInstance == nullptr || !iInstance->isValid() || !iInstance->hasFunction("on_entity_spawn");
+		});
+		for (const auto& member: subtree) {
+			const std::array<script::CallValue, 2> args{static_cast<int64_t>(script::getEntityHandle(*this, member)),
+														static_cast<int64_t>(script::getEntityHandle(*this, uuid))};
+			for (const auto* listener: listeners) std::ignore = listener->callFunction("on_entity_spawn", args);
+		}
 	}
 }
 

@@ -1,0 +1,11 @@
+# The drone prefab spawned between the subspace rocks: the scene script hears its two entities spawn and hangs the red
+# lamp under it with `entity.set_parent`, which keeps the lamp where it stood; the lamp then rides with the drone.
+scene: ../../../engine_demo/scenes/subspaces.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: drone_entities, equals: 2}
+  - expect: {gamestate: drone_lamp_attached, equals: 1}
+  - expect: {entity: DroneLamp, translation.x: {equals: 0.857, tolerance: 0.05}}
+  - frames: 60
+  - expect: {entity: DroneLamp, translation.y: {equals: 0, tolerance: 0.05}}
+  - expect: {entity: OrbitDrone, translation.y: {greater: -2.9}}

@@ -332,7 +332,7 @@ components = {{
 function on_scene_load()
 end
 
-function on_entity_spawn(id)
+function on_entity_spawn(id, root_id)
 end
 
 function on_entity_destroy(id)

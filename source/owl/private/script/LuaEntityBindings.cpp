@@ -368,6 +368,54 @@ auto luaEntityGetName(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntityGetChildren(lua_State* iState) -> int {
+	lua_newtable(iState);
+	const auto entity = findEntity(iState);
+	if (!entity)
+		return 1;
+	int index = 0;
+	for (const auto& child: entity->getScene()->getChildren(*entity)) {
+		pushEntity(iState, child);
+		lua_rawseti(iState, -2, ++index);
+	}
+	return 1;
+}
+
+auto luaEntityGetParent(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const core::UUID parent = entity ? entity->getComponent<scene::component::Hierarchy>().parentId : core::UUID{0};
+	if (parent == core::UUID{0} || !entity->getScene()->findEntityByUUID(parent))
+		lua_pushnil(iState);
+	else
+		pushEntity(iState, parent);
+	return 1;
+}
+
+auto luaEntitySetParent(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto* scene = entity->getScene();
+	if (lua_isnoneornil(iState, 2)) {
+		scene->unparent(*entity);
+		lua_pushboolean(iState, 1);
+		return 1;
+	}
+	const auto parent = entityAt(iState, 2);
+	if (!parent || parent->getScene() != scene || *parent == *entity ||
+		scene->isInSubtree(static_cast<entt::entity>(*parent), static_cast<entt::entity>(*entity))) {
+		OWL_CORE_WARN("Lua: entity.set_parent refused for '{}': no parent in its scene outside its own subtree.",
+					  entity->getName())
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	scene->setParent(*entity, *parent);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaEntityGetLink(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::EntityLink>()) {
 		auto& link = entity->getComponent<scene::component::EntityLink>();
@@ -946,6 +994,16 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"set", Boolean}}},
 		{.table = "entity", .name = "get_name", .function = guarded<luaEntityGetName>,
 		 .description = "Tag of the entity (empty when unknown).", .params = {entityId}, .returns = {{"name", String}}},
+		{.table = "entity", .name = "get_children", .function = guarded<luaEntityGetChildren>,
+		 .description = "Children of the entity in the hierarchy, as an array of ids (empty when it has none).",
+		 .params = {entityId}, .returns = {{"child_ids", Table}}},
+		{.table = "entity", .name = "get_parent", .function = guarded<luaEntityGetParent>,
+		 .description = "Parent of the entity in the hierarchy, nil for a root.", .params = {entityId},
+		 .returns = {{"parent_id", Entity, true}}},
+		{.table = "entity", .name = "set_parent", .function = guarded<luaEntitySetParent>,
+		 .description = "Move the entity under a parent, or to the root with nil; it keeps its place in the world. "
+						"False when the parent is the entity itself or one of its children.",
+		 .params = {entityId, {"parent_id", Entity, true}}, .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "get_link", .function = guarded<luaEntityGetLink>,
 		 .description = "Entity an `EntityLink` of this entity points at (0 when it has none or the target is missing).",
 		 .params = {entityId}, .returns = {{"linked_id", Entity}}},
