@@ -132,6 +132,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Celestial bodies, Vehicles, Planets and Low-level drawing sets, with frames, physics regions, fluids, subspaces and the character controller, join the stable API: the Experimental API group is empty in 1.0.0.
 - The SDK and Owl Nest CPack archives each hold one top-level folder named after the archive (`OwlEngine-<version>-<hash>-<platform>/`), written by `cmake/CPackTopFolder.cmake`.
 - Every entry of an Owl Nest archive sits under one top-level folder, `runners.json` and `web/` next to the binary; `SmokeExport --bundled` exports to the Web from the assembled package.
 - Owl Nest keeps its settings, layout, recovery copies and runner cache in the user data directory (`$XDG_DATA_HOME/OwlNest`, `%APPDATA%\OwlNest`), `user/` beside the binary only for a portable install; an old `user/` folder is imported at the first start.
