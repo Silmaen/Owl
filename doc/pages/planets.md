@@ -169,6 +169,29 @@ Beyond `scaledSpaceDistance` from its centre (at least twice the radius when set
 camera, so that it keeps its angular size and stays within the depth range, with the level-0 chunks only. Nearer, it is
 drawn at full scale and the detail takes over as the eye approaches.
 
+## Planets drawn at once {#planets-count}
+
+Each planet is its own quadtree, chunk cache and draw list: the cost grows with the chunks drawn, not with a limit on
+the planets. A planet far from the eye draws its six level-0 chunks and its atmosphere (seven draws); one the eye
+stands on draws several hundred chunks. Measured with `OwlRunner --frame-bench` (Release, 1920 × 1080, 300 frames
+after 200 of warm-up, medians: the CPU preparation of the render, the GPU busy time from the timestamps), planets of 1 km with an atmosphere in a square
+grid in front of the camera:
+
+| Planets            | Draws | Vulkan, RTX 5000 Ada: CPU prep / GPU (ms) | OpenGL, Intel Raptor Lake-S (Mesa): CPU prep / GPU (ms) |
+|--------------------|-------|-------------------------------------------|---------------------------------------------------------|
+| 1                  | 11    | 0.13 / 0.09                               | 0.27 / 2.79                                             |
+| 4                  | 29    | 0.19 / 0.24                               | 0.48 / 9.64                                             |
+| 16                 | 113   | 0.30 / 0.29                               | 1.41 / 13.33                                            |
+| 64                 | 449   | 0.80 / 0.40                               | 4.61 / 21.04                                            |
+| 128                | 897   | 1.54 / 0.66                               | 9.98 / 26.21                                            |
+| 1, from the ground | 818   | 1.48 / 0.44                               |                                                         |
+
+On a discrete GPU a hundred planets in view fit in a frame of 60 Hz with room to spare; the CPU preparation (the
+quadtree walk and one mesh draw per chunk) grows linearly, about 11 µs per far planet on that machine. On an integrated
+GPU the atmosphere shells, blended over the whole planet disc, dominate: keep the planets in view to a few dozen
+there, or turn the atmosphere of the far ones off. The scenes are generated (a grid of `Planet` entities with no
+graph, `maxLevel` 7); with `scaledSpaceDistance` set, a far planet costs the same seven draws at any distance.
+
 ## Collision {#planets-collision}
 
 With `collision` on, the ground (the sea surface over the sea) is solid for the physics: dynamic bodies land and rest
