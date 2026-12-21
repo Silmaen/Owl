@@ -127,6 +127,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PlanetSettings::nightLights` and `nightIntensity` light the night side of a planet with an emissive image.
 - [Planets](planets.md) gives the measured cost of the planets drawn at once.
 
+- `PlanetSettings::ocean`, `oceanShallowColor` and `oceanDepth` draw the sea of a planet as water: a colour by depth, the sun glint and the sky reflected at grazing angles.
+- `PlanetSettings::scatter` rules place instanced meshes on the ground of a planet around the camera, the same on every run, filtered by altitude, slope and layer (`renderer/PlanetScatter.h`).
+
 ### Changed
 
 - The SDK and Owl Nest CPack archives each hold one top-level folder named after the archive (`OwlEngine-<version>-<hash>-<platform>/`), written by `cmake/CPackTopFolder.cmake`.
@@ -219,6 +222,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The export packs the cloud and ring textures, the night lights and the scatter meshes of a planet.
 - `OwlRunner` and Owl Nest end with an error and exit code 1 when no window can be made, instead of a segmentation fault.
 - `transform.set_world_position` on the root of a dynamic physics body teleports the body too, so the next step does not put it back.
 - A tileset of 65536x65536 tiles is refused on the Web too: its size is counted in 64 bits, where the 32-bit `size_t` of WebAssembly wrapped it to zero.
