@@ -107,6 +107,7 @@ class OwlEngineConan(ConanFile):
         "doc/images/*",
         "engine_assets/*",
         "!engine_assets/help/*",
+        "examples/*",
         "source/CMakeLists.txt",
         "source/owl/*",
         "source/shader_compiler/*",

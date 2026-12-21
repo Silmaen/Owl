@@ -388,8 +388,12 @@ void renderPlanetShells(renderer::PlanetSettings& ioSettings) {
 	if (ImGui::Button("Add Clouds"))
 		ioSettings.shells.push_back({});
 	ImGui::SameLine();
-	if (ImGui::Button("Add Ring"))
-		ioSettings.shells.push_back({.kind = renderer::PlanetShellKind::Ring, .opacity = 0.9f});
+	if (ImGui::Button("Add Ring")) {
+		renderer::PlanetShell ring;
+		ring.kind = renderer::PlanetShellKind::Ring;
+		ring.opacity = 0.9f;
+		ioSettings.shells.push_back(ring);
+	}
 	ImGui::EndDisabled();
 	fieldTooltip("Clouds and rings drawn over the terrain, at most four.");
 }
