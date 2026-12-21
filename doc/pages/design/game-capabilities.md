@@ -26,6 +26,8 @@ windows, autopilot, life support.
 - **Time-rate subspaces**: one clock per subspace in a network session, a player moved from one subspace to another.
 - **Interstellar scale**: a `Frame` component, a double-precision origin per system, the scene switching between
   frames.
+- **Moving a dynamic body from a script**: `transform.set_world_position` on the root of a dynamic body teleports
+  its body too, and `lua-api-entities.md` says so; today the next step puts the entity back.
 
 ## Rendering {#game-capabilities-rendering}
 
@@ -39,6 +41,10 @@ windows, autopilot, life support.
 - **Planet maps**: `RendererPlanet::bakeMap` writes the heights and the layer weights of a planet to a texture.
 - **Decals and soft particles**: a decal projector component, a depth-fade option on `ParticleEmitter`.
 - **Shadows at every scale**: `cascadeSplits` on the directional light.
+- **Stable horizon**: MSAA on the world targets, geomorphing between planet levels of detail, aerial perspective
+  fading distant terrain into the sky.
+- **Sky and exposure from a script**: the `Environment` intensity and the camera exposure reachable from Lua, and a
+  sky blend driven by the altitude in a `Planet` atmosphere.
 
 ## SDK and tools {#game-capabilities-sdk}
 
@@ -54,6 +60,14 @@ windows, autopilot, life support.
   implementation; a store SDK stays a game module.
 - **Patching mods**: a `patches:` list in the manifest (resource, row, field, operation), `maxVersion` and
   `conflicts:` on dependencies.
+- **Owl Nest archive**: every entry under one top-level folder, `runners.json` and `web/` in the platform folder, the
+  package test exporting a non-host target from the unpacked archive.
+- **User folder**: the Owl Nest settings, layout, recovery copies and runner cache under the user data directory of
+  the platform; next to the binary only for a portable install.
+- **Command line**: `OwlNest --help` printing the usage, the options listed in the game export page.
+- **No display**: `OwlRunner` ending on an error and an exit code when no window can be made.
+- **Project hot reload**: the renderer stack and the input actions reloaded when `owl_project.yml` or
+  `input_actions.yml` change.
 
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
