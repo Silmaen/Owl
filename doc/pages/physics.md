@@ -568,8 +568,9 @@ colliders are not rebuilt other than for the new density: the shapes, the joints
 The mass is kept while the entity lives, a part that detaches keeps it. A `subtree` detach (a rocket stage released with
 its tank and engine) takes the parts of the same assembly below the part; they stay parts, of the part detached now.
 
-A force, an impulse or a velocity read on a part acts on its assembly; `addForce` on a part pushes at the part, so a
-thruster turns the assembly it pushes. A joint on a part, or connected to one, holds the assembly, and moves to the
+A force, an impulse or a velocity set on a part acts on its assembly; `addForce` on a part pushes at the part, so a
+thruster turns the assembly it pushes. The velocity read on a part (`getVelocity3D`, Lua `physics.get_velocity`) is the
+velocity of the assembly at the place of the part, its turn included, and its angular velocity is the assembly's. A joint on a part, or connected to one, holds the assembly, and moves to the
 part's own body when it is detached. Removing the `PhysicBody` of a part rebuilds its assembly without it; removing the
 root's gives each part a body of its own. The type, sensor flag, layers, friction and restitution of a part are the
 root's, and collisions of a part are reported on the root entity.

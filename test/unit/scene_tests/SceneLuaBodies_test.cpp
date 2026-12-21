@@ -114,3 +114,41 @@ end
 	EXPECT_LT(std::abs(physics::PhysicCommand::getAngularVelocity3D(offset).z()), 50.f);
 	scn.onEndRuntime();
 }
+
+TEST_F(SceneLuaBodiesTest, PartReadsTheVelocityOfItsAssemblyAtItsPlace) {
+	const auto path = writeScript("part.lua", R"(
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    physics.set_velocity(entity_id, 2, 0, 0)
+    physics.set_angular_velocity(entity_id, 0, 0, 1)
+    local wing = scene.find_entity("Wing")
+    local vx, vy, vz = physics.get_velocity(wing)
+    local wx, wy, wz = physics.get_angular_velocity(wing)
+    gamestate.set("wing_vx", math.floor(vx * 100 + 0.5))
+    gamestate.set("wing_vy", math.floor(vy * 100 + 0.5))
+    gamestate.set("wing_wz", math.floor(wz * 100 + 0.5))
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto hull = addBody(scn, "Hull", {0.f, 0.f, 0.f}, path);
+	auto wing = addBody(scn, "Wing", {0.f, 3.f, 0.f}, "");
+	wing.getComponent<component::PhysicBody>().body.part = true;
+	scn.setParent(wing, hull);
+	scn.onStartRuntime();
+	scn.onUpdateRuntime(makeStep(17), false);
+	ASSERT_EQ(physics::PhysicCommand::getAssemblyRoot(wing), hull.getUUID());
+	// The wing turns with the assembly about its centre of mass: its point moves along -X on top of the drift.
+	const auto centre = physics::PhysicCommand::getCenterOfMass(hull);
+	const auto place = scn.getWorldTransform(wing).translation();
+	const auto velocity = physics::PhysicCommand::getVelocity3D(wing);
+	EXPECT_NEAR(velocity.x(), 2.f - (place.y() - centre.y()), 0.05f);
+	EXPECT_NEAR(velocity.y(), place.x() - centre.x(), 0.05f);
+	EXPECT_NEAR(physics::PhysicCommand::getAngularVelocity3D(wing).z(), 1.f, 0.02f);
+	EXPECT_NEAR(physics::PhysicCommand::getVelocity(wing).x(), velocity.x(), 1e-4f);
+	EXPECT_NE(getInt(scn, "wing_vx"), 0);
+	EXPECT_EQ(getInt(scn, "wing_wz"), 100);
+	scn.onEndRuntime();
+}

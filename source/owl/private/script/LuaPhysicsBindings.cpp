@@ -1143,7 +1143,8 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Apply a linear impulse to the body; fz for a 3D body.",
 		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number, true}}},
 		{.table = "physics", .name = "get_velocity", .function = guarded<luaPhysicsGetVelocity>,
-		 .description = "Linear velocity of the body (zeros without a body); vz for a 3D body.",
+		 .description = "Linear velocity of the body along the world axes (zeros without a body); vz for a 3D body. On a "
+						"part of an assembly, the velocity of the assembly at the place of the part.",
 		 .params = {entityId},
 		 .returns = {{"vx", Number}, {"vy", Number}, {"vz", Number, true}}},
 		{.table = "physics", .name = "set_velocity", .function = guarded<luaPhysicsSetVelocity>,
@@ -1358,7 +1359,7 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_angular_velocity", .function = guarded<luaPhysicsGetAngularVelocity>,
 		 .description = "Angular velocity of the body, radians per second around the world axes (only wz for a 2D "
-						"body); zeros without a body.",
+						"body), the assembly's for a part; zeros without a body.",
 		 .params = {entityId}, .returns = {{"wx", Number}, {"wy", Number}, {"wz", Number}}},
 		{.table = "physics", .name = "set_angular_velocity", .function = guarded<luaPhysicsSetAngularVelocity>,
 		 .description = "Set the angular velocity of the body, radians per second around the world axes; a 2D body "

@@ -549,7 +549,7 @@ public:
 
 	/**
 	 * @brief
-	 *  Get the velocity of the given entity.
+	 *  Get the velocity of the given entity; for a part of an assembly, the velocity of the assembly at the part.
 	 * @param iEntity The entity to check.
 	 * @return The entity velocity or null.
 	 */
@@ -582,7 +582,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Linear velocity in space of the given entity's body.
+	 *  Linear velocity in space of the given entity's body; for a part of an assembly, the velocity of the assembly at
+	 *  the place of the part.
 	 * @param[in] iEntity The entity.
 	 * @return The velocity (Z is 0 for a 2D body), zero without a moving body.
 	 */
@@ -598,7 +599,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Angular velocity of the given entity's body, in radians per second around the world axes.
+	 *  Angular velocity of the given entity's body (its assembly's for a part), in radians per second around the world
+	 *  axes.
 	 * @param[in] iEntity The entity.
 	 * @return The angular velocity (X and Y are 0 for a 2D body), zero without a moving body.
 	 */

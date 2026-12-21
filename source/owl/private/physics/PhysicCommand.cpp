@@ -2250,6 +2250,24 @@ auto movingBody(const PhysicsWorld& iWorld, const scene::Entity& iEntity) -> std
 	return iWorld.find(body.bodyId);
 }
 
+// The moving body whose motion an entity reads: its own, or its assembly's for a merged part.
+auto readBody(const PhysicsWorld& iWorld, const scene::Entity& iEntity) -> std::optional<uint32_t> {
+	const auto it = iWorld.partRoot.find(static_cast<entt::entity>(iEntity));
+	if (it == iWorld.partRoot.end())
+		return movingBody(iWorld, iEntity);
+	return movingBody(iWorld, scene::Entity{it->second, iEntity.getScene()});
+}
+
+// Linear velocity of an entity's body; for a merged part, the velocity of its assembly at the part's place.
+auto readVelocity(const PhysicsWorld& iWorld, const scene::Entity& iEntity) -> math::vec3f {
+	const auto body = readBody(iWorld, iEntity);
+	if (!body)
+		return {0.f, 0.f, 0.f};
+	if (!iWorld.partRoot.contains(static_cast<entt::entity>(iEntity)))
+		return iWorld.jolt->getSpaceVelocity(*body);
+	return iWorld.jolt->getPointVelocity(*body, iWorld.regionTransform(*iEntity.getScene(), iEntity).translation());
+}
+
 }// namespace
 
 void PhysicCommand::init(scene::Scene& ioScene) {
@@ -2643,8 +2661,12 @@ auto PhysicCommand::getVelocity(const scene::Entity& iEntity) -> math::vec2f {
 	const auto* const world = runningWorld(iEntity, "getVelocity");
 	if (world == nullptr)
 		return {0.0f, 0.0f};
-	const auto body = movingBody(*world, iEntity);
-	return body ? world->jolt->getLinearVelocity(*body) : math::vec2f{0.0f, 0.0f};
+	if (!world->partRoot.contains(static_cast<entt::entity>(iEntity))) {
+		const auto body = movingBody(*world, iEntity);
+		return body ? world->jolt->getLinearVelocity(*body) : math::vec2f{0.0f, 0.0f};
+	}
+	const auto velocity = readVelocity(*world, iEntity);
+	return {velocity.x(), velocity.y()};
 }
 
 void PhysicCommand::setTransform(const scene::Entity& iEntity, const math::vec2f& iPosition, const float iRotation) {
@@ -2705,8 +2727,7 @@ auto PhysicCommand::getVelocity3D(const scene::Entity& iEntity) -> math::vec3f {
 	const auto* const world = runningWorld(iEntity, "getVelocity3D");
 	if (world == nullptr)
 		return {0.f, 0.f, 0.f};
-	const auto body = movingBody(*world, iEntity);
-	return body ? world->jolt->getSpaceVelocity(*body) : math::vec3f{0.f, 0.f, 0.f};
+	return readVelocity(*world, iEntity);
 }
 
 void PhysicCommand::setVelocity3D(const scene::Entity& iEntity, const math::vec3f& iVelocity) {
@@ -2722,7 +2743,7 @@ auto PhysicCommand::getAngularVelocity3D(const scene::Entity& iEntity) -> math::
 	const auto* const world = runningWorld(iEntity, "getAngularVelocity3D");
 	if (world == nullptr)
 		return {0.f, 0.f, 0.f};
-	const auto body = movingBody(*world, iEntity);
+	const auto body = readBody(*world, iEntity);
 	if (!body)
 		return {0.f, 0.f, 0.f};
 	const auto velocity = world->jolt->getSpaceAngularVelocity(*body);
