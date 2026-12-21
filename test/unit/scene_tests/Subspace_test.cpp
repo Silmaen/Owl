@@ -104,7 +104,7 @@ TEST_F(SubspaceTest, EntitiesFollowAPlayerThroughATransit) {
 	auto other = addSpinner(scene, "other", 0);
 	other.getComponent<component::Subspace>().player = 8;
 	EXPECT_EQ(scene.beginSubspaceTransit(0, 7), 1U);
-	EXPECT_EQ(scene.getSubspaceOf(ship), component::Subspace::transit);
+	EXPECT_EQ(scene.getSubspaceOf(ship), uint32_t{component::Subspace::transit});
 	EXPECT_EQ(scene.getSubspaceOf(other), 0U);
 	EXPECT_EQ(scene.endSubspaceTransit(7, 3, 5.0), 1U);
 	EXPECT_EQ(scene.getSubspaceOf(ship), 3U);
