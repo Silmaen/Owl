@@ -959,6 +959,26 @@ integers, numbers, strings, and lists of numbers or strings (an entity crosses a
 registering a path again replaces the function; `clearHostFunctions` forgets them all. Register the functions before
 the first scene loads; a state already created keeps what it had.
 
+## Storefront {#scripting-storefront}
+
+The `store` table talks to the game store the game runs under: achievements, statistics, cloud files, rich presence and
+the store overlay. The engine knows no store: without one every call does nothing and answers `false` or `nil`, so a
+script calls them without a test, and a game built for a store and one built without it share their scripts.
+
+```lua
+if store.is_available() then
+    store.unlock_achievement("FIRST_LEVEL")
+    store.set_stat("kills", (store.get_stat("kills") or 0) + 1)
+    store.set_presence("status", "In level 3")
+end
+if store.is_overlay_active() then return end   -- the player is in the store overlay: pause the game
+```
+
+`store.write_cloud(name, text)` and `store.read_cloud(name)` keep a file, the text of a Lua string, in the cloud of the player.
+A store is the C++ of the [game executable](game_executable.md#game-executable-storefront): it derives from
+`platform::Storefront` over the SDK of its store, which stays game code, and installs the object with
+`app::EngineContext::setStorefront`. Its overlay callback tells the game through `Storefront::setOverlayListener`.
+
 ## Editor scripts
 
 Lua also scripts Owl Nest itself: a `.lua` file under an `editor/` folder of the project runs in a separate Lua state

@@ -106,6 +106,7 @@ auto declareBindings() -> std::vector<LuaBinding> {
 	appendEntityBindings(bindings);
 	appendUiBindings(bindings);
 	appendGameStateBindings(bindings);
+	appendStoreBindings(bindings);
 	appendEditBindings(bindings);
 	appendWorldBindings(bindings);
 	appendNavigationBindings(bindings);
@@ -219,6 +220,9 @@ auto getLuaTables() -> const std::vector<LuaTable>& {
 			 .description = "In-game editing: an undo and redo history of the player's edits, snapping to a grid, an "
 							"angle or a surface, and the triangle of a mesh under a pixel."},
 			{.name = "settings", .description = "Game settings: defaults from `game_settings.yml`, user overrides."},
+			{.name = "store",
+			 .description = "The game store the game runs under: achievements, statistics, cloud files, presence and "
+							"overlay; nothing happens without one."},
 			{.name = "locale", .description = "Texts of the game in its languages (`localisation.yml`)."},
 			{.name = "trigger", .description = "Timer triggers."},
 			{.name = "door", .description = "Raycast doors."},
@@ -284,8 +288,8 @@ auto getLuaReferencePages() -> const std::vector<LuaReferencePage>& {
 			{.file = "lua-api-time.md", .title = "Time and timers", .tables = {"time", "trigger"}},
 			{.file = "lua-api-ui.md", .title = "HUD", .tables = {"ui"}},
 			{.file = "lua-api-saves.md",
-			 .title = "Game state, saves and settings",
-			 .tables = {"gamestate", "save", "settings"}},
+			 .title = "Game state, saves, settings and store",
+			 .tables = {"gamestate", "save", "settings", "store"}},
 			{.file = "lua-api-locale.md", .title = "Localisation", .tables = {"locale"}},
 			{.file = "lua-api-raycast.md", .title = "Raycast doors and push-walls", .tables = {"door", "pushwall"}},
 			{.file = "lua-api-isometric.md",

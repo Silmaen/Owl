@@ -43,6 +43,10 @@ namespace owl::sound {
 class SoundSystem;
 }// namespace owl::sound
 
+namespace owl::platform {
+class Storefront;
+}// namespace owl::platform
+
 namespace owl::network {
 class GameSession;
 }// namespace owl::network
@@ -533,7 +537,23 @@ public:
 	 */
 	[[nodiscard]] auto getNetworkGameId() const -> const std::string& { return m_networkGameId; }
 
+	/**
+	 * @brief
+	 *  Game store the game runs under: achievements, statistics, cloud files, presence, overlay.
+	 * @return The storefront installed by the game, a default one that does nothing otherwise; never null.
+	 */
+	[[nodiscard]] auto getStorefront() -> platform::Storefront& { return *mp_storefront; }
+
+	/**
+	 * @brief
+	 *  Install the storefront of the game (its executable derives `platform::Storefront` over its store SDK).
+	 * @param[in] iStorefront The storefront; none restores the default one that does nothing.
+	 */
+	void setStorefront(uniq<platform::Storefront> iStorefront);
+
 private:
+	/// Game store of the game, a default one that does nothing unless the game installs its own.
+	uniq<platform::Storefront> mp_storefront;
 	/// Renderer of the application (declared first: its device outlives every GPU resource of the context).
 	uniq<renderer::Renderer> mp_renderer;
 	/// Screen transition state.

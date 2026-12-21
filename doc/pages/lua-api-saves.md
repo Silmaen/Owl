@@ -1,4 +1,4 @@
-# Lua API: Game state, saves and settings {#page-lua-api-saves}
+# Lua API: Game state, saves, settings and store {#page-lua-api-saves}
 
 [TOC]
 
@@ -50,3 +50,21 @@ Game settings: defaults from `game_settings.yml`, user overrides.
 | `settings.set_quality_preset(preset: string)`        | `done: boolean`  | Choose a graphics quality preset (`low`, `medium`, `high`, `ultra`), keep it in the settings and apply it to the renderer at once; false for another name.                                                                           |
 | `settings.get_quality(field: string)`                | `value: number`  | One graphics quality value: `render_scale`, `shadow_scale`, `max_cascades`, `lod_bias`, `msaa_samples`, `particle_scale` or `texture_scale` (nil for another name). `msaa_samples` is kept but not applied (see the renderer guide). |
 | `settings.set_quality(field: string, value: number)` | `done: boolean`  | Set one graphics quality value (names as `settings.get_quality`), keep it in the settings and apply it to the renderer at once; the preset reads `custom` when it matches none. False for an unknown name.                           |
+
+## `store`
+
+The game store the game runs under: achievements, statistics, cloud files, presence and overlay; nothing happens without one.
+
+| Function                                           | Returns              | Description                                                                                                                               |
+|----------------------------------------------------|----------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| `store.get_name()`                                 | `name: string`       | Name of the game store the game runs under (`Steam`), empty without one.                                                                  |
+| `store.is_available()`                             | `available: boolean` | Whether a store answers: its client runs and the player is signed in. The other functions do nothing and answer false or nil without one. |
+| `store.unlock_achievement(id: string)`             | `done: boolean`      | Unlock an achievement of the store; false when the store did not take it.                                                                 |
+| `store.is_achievement_unlocked(id: string)`        | `unlocked: boolean`  | Whether an achievement is unlocked.                                                                                                       |
+| `store.set_stat(name: string, value: number)`      | `done: boolean`      | Set a statistic of the store; false when the store did not take it.                                                                       |
+| `store.get_stat(name: string)`                     | `value: number`      | A statistic of the store, nil when it has none.                                                                                           |
+| `store.write_cloud(name: string, data: string)`    | `done: boolean`      | Write a file, the text given, in the cloud of the player; false when the store did not take it.                                           |
+| `store.read_cloud(name: string)`                   | `data: string`       | The content of a file of the cloud of the player, nil when it has none.                                                                   |
+| `store.set_presence(key: string, [value: string])` | `done: boolean`      | Set a rich presence entry, what friends see the player doing; an empty value clears it.                                                   |
+| `store.open_overlay([page: string])`               | `opened: boolean`    | Open a page of the store overlay (`friends`, `achievements`, ... the pages the store knows).                                              |
+| `store.is_overlay_active()`                        | `active: boolean`    | Whether the store overlay is in front of the game: a game pauses itself then.                                                             |

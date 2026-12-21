@@ -290,15 +290,15 @@ TEST(VisualScriptCodegen, CustomNodesRunTheLuaOfTheirAuthor) {
 			 .outputs = {{.name = "clamped", .type = PinType::Number}},
 			 .code = "if speed > limit then\n\treturn limit\nend\nreturn speed",
 			 .pure = true});
-	script.customNodes.push_back({.name = "store",
-								  .title = "Store",
+	script.customNodes.push_back({.name = "double_it",
+								  .title = "Double It",
 								  .inputs = {{.name = "value", .type = PinType::Number}},
 								  .outputs = {},
 								  .code = "result = value * 2",
 								  .pure = false});
 	const auto create = addNode(script, "event.on_create");
 	const auto clamp = addNode(script, "custom.pure", {{"custom", "clamp_speed"}, {"speed", "12"}, {"limit", "5"}});
-	const auto store = addNode(script, "custom.call", {{"custom", "store"}});
+	const auto store = addNode(script, "custom.call", {{"custom", "double_it"}});
 	link(script, create, "Then", store, "Exec");
 	link(script, clamp, "clamped", store, "value");
 	const auto pins = getNodePins(script, *script.findNode(store));
@@ -306,7 +306,7 @@ TEST(VisualScriptCodegen, CustomNodesRunTheLuaOfTheirAuthor) {
 	EXPECT_EQ(pins.inputs[1].name, "value");
 	const auto lua = compile(script);
 	ASSERT_TRUE(lua.has_value());
-	EXPECT_TRUE(lua->contains("store(clamp_speed(12, 5))")) << *lua;
+	EXPECT_TRUE(lua->contains("double_it(clamp_speed(12, 5))")) << *lua;
 	auto scn = mkShared<scene::Scene>();
 	ScriptInstance instance;
 	instance.setScene(scn.get());

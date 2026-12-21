@@ -13,6 +13,7 @@
 #include "data/assets/AssetSearchPaths.h"
 #include "input/KeyCodes.h"
 #include "network/GameSession.h"
+#include "platform/Storefront.h"
 
 #include "data/dialogue/DialogueLibrary.h"
 #include "data/sequence/SequenceLibrary.h"
@@ -40,15 +41,20 @@
 namespace owl::app {
 
 EngineContext::EngineContext()
-	: mp_renderer{mkUniq<renderer::Renderer>()}, mp_screenTransition{mkUniq<scene::ScreenTransition>()},
-	  mp_settings{mkUniq<scene::SettingsManager>()}, mp_meshCache{mkUniq<renderer::MeshCache>(*mp_renderer)},
-	  mp_materialLibrary{mkUniq<renderer::MaterialLibrary>()}, mp_voxelMeshCache{mkUniq<renderer::VoxelMeshCache>()},
-	  mp_input{mkUniq<input::Input>()}, mp_sound{mkUniq<sound::SoundSystem>()},
-	  mp_hudThemeLibrary{mkUniq<scene::HudThemeLibrary>()}, mp_dataTables{mkUniq<data::table::DataTableLibrary>()},
-	  mp_dialogues{mkUniq<data::dialogue::DialogueLibrary>()}, mp_sequences{mkUniq<data::sequence::SequenceLibrary>()},
+	: mp_storefront{mkUniq<platform::Storefront>()}, mp_renderer{mkUniq<renderer::Renderer>()},
+	  mp_screenTransition{mkUniq<scene::ScreenTransition>()}, mp_settings{mkUniq<scene::SettingsManager>()},
+	  mp_meshCache{mkUniq<renderer::MeshCache>(*mp_renderer)}, mp_materialLibrary{mkUniq<renderer::MaterialLibrary>()},
+	  mp_voxelMeshCache{mkUniq<renderer::VoxelMeshCache>()}, mp_input{mkUniq<input::Input>()},
+	  mp_sound{mkUniq<sound::SoundSystem>()}, mp_hudThemeLibrary{mkUniq<scene::HudThemeLibrary>()},
+	  mp_dataTables{mkUniq<data::table::DataTableLibrary>()}, mp_dialogues{mkUniq<data::dialogue::DialogueLibrary>()},
+	  mp_sequences{mkUniq<data::sequence::SequenceLibrary>()},
 	  mp_behaviourTrees{mkUniq<scene::ai::BehaviourTreeLibrary>()}, mp_hudLibrary{mkUniq<scene::HudLibrary>(this)} {}
 
 EngineContext::~EngineContext() = default;
+
+void EngineContext::setStorefront(uniq<platform::Storefront> iStorefront) {
+	mp_storefront = iStorefront ? std::move(iStorefront) : mkUniq<platform::Storefront>();
+}
 
 void EngineContext::setRenderer(uniq<renderer::Renderer> iRenderer) {
 	// The GPU resources of the context belong to the device of the renderer replaced.

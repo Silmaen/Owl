@@ -72,6 +72,13 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings);
 
 /**
  * @brief
+ *  Append the bindings of the store table (game store: achievements, stats, cloud, presence, overlay) to the registry.
+ * @param[in,out] ioBindings The registry being declared.
+ */
+void appendStoreBindings(std::vector<LuaBinding>& ioBindings);
+
+/**
+ * @brief
  *  Append the bindings of the edit table (edit history, snapping, mesh picking) to the registry.
  * @param[in,out] ioBindings The registry being declared.
  */

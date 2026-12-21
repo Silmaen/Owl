@@ -108,3 +108,17 @@ OwlNest --export <project> <output> --target linux-x64 --game-executable build/g
 
 The libraries beside the executable must be those of the engine version the game was built with: the SDK's
 `lib/` folder, copied by the CMake project of the example.
+
+## Storefront {#game-executable-storefront}
+
+A store SDK (Steamworks and the like) is game code: the game executable links it, derives a class from `platform::Storefront`
+(achievements, statistics, cloud files, presence, overlay) and gives it to the engine in `createApplication`:
+
+```c++
+auto app = mkShared<MyGame>(params);
+app->getEngineContext().setStorefront(mkUniq<SteamStorefront>());
+```
+
+The Lua `store` table calls it ([Scripting](scripting.md#scripting-storefront)). Without one, the default
+implementation does nothing. The implementation pumps the callbacks of its SDK from a layer of the game and tells the
+engine when the store overlay opens or closes with `notifyOverlay`.
