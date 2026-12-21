@@ -111,6 +111,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lua `entity.set_environment_intensity`, `entity.set_camera_exposure` and their getters set the sky and the exposure from a script; the planet walk of the Engine Demo uses them.
 - `Planet` atmospheres fade the sky of the `Environment` in with the camera altitude (`skyFadeStart`, `skyFadeEnd`, `Scene::setSkyBlend`), edited in the inspector.
 
+- `UiDragDrop` and `UiList::reorderable`: a HUD widget or a list row dragged onto another, with `onDropCallback` and `onReorderCallback`, `ui.is_dragging` and `ui.drag_cancel`.
+- `UiPlot` HUD widget: line series over axes with grid, labels and legend, a fixed or automatic range and a point cap, filled by `ui.plot_*`.
+- `scene::renderPreview` and the `UiImage` `previewSource`: a mesh or prefab drawn as a thumbnail through a render target, set from Lua by `scene.render_preview` and `ui.set_image_preview`.
+- Engine Demo: a HUD widgets scene, behind a new door of the hub, shows the table, a reorderable queue and a bin, a plot and previews (`hud_widgets_*.owltest`, `hub_hud_widgets.owltest`).
+
 ### Changed
 
 - A visual-script custom node cannot be named `store`, now an engine table.
