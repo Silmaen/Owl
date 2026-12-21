@@ -31,7 +31,7 @@ the checkout. Every command of this page works prefixed with it, which is how th
 ./docker_run.sh cmake --build output/build/linux-clang-release
 ```
 
-#### Development image {#build-image}
+#### Development image {#building-dev-image}
 
 The image is `devel-ubuntu2604` of the `builder` repository of the project's registry, pinned by digest in
 `docker_run.sh` and in the CI files (`ci/tests/test_image_pins.py` keeps the digests the same everywhere). It is built

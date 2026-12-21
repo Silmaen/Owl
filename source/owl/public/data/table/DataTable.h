@@ -392,6 +392,12 @@ struct OWL_API TablePatch {
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	/**
+	 * @brief
+	 *  Compare two patches.
+	 * @param[in] iOther The other patch.
+	 * @return True when they match.
+	 */
 	auto operator==(const TablePatch& iOther) const -> bool = default;
 	OWL_DIAG_POP
 };

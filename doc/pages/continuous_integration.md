@@ -195,7 +195,7 @@ Every image a job runs in, and the development image of `docker_run.sh`, is pinn
 (`registry.argawaen.net/builder/<image>@sha256:…`), the same digest in every file (`ci/tests/test_image_pins.py`). A
 new image reaches the CI only through a commit that bumps its digest: the tree changes, so `Reuse` never takes a
 verdict given in another image.
-The development image is public ([Development image](building.md#build-image)). Read the digest of a pushed image with
+The development image is public ([Development image](building.md#building-dev-image)). Read the digest of a pushed image with
 `docker buildx imagetools inspect registry.argawaen.net/builder/<image>:latest --format '{{.Manifest.Digest}}'`.
 
 ## GitHub status and nightly triage {#ci-github-triage}
