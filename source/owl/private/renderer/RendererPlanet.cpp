@@ -309,8 +309,7 @@ struct PlanetTextures {
 	size_t count = 1;
 };
 
-// Picks the terrain program of a planet draw and fills its textures: the layers (or their atlases), the layer table,
-// the night lights; the colour ramp alone without a program.
+// Picks the terrain program of a planet draw and fills its textures (layers or atlases, layer table, night lights).
 static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData, const PlanetTerrain& iTerrain,
 								 const PlanetDrawParams& iParams, const shared<gpu::Texture2D>& iWhite,
 								 const bool iNightLights) -> const MaterialProgram* {
