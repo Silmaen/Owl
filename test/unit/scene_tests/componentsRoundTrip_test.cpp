@@ -1208,6 +1208,27 @@ TEST(ComponentRoundTrip, FollowTarget) {
 			});
 }
 
+TEST(ComponentRoundTrip, Decal) {
+	roundTrip(
+			"Decal",
+			[](scene::Entity& iEnt) -> void {
+				auto& decal = iEnt.addComponent<scene::component::Decal>();
+				decal.enabled = false;
+				decal.tint = {1.f, 0.5f, 0.25f, 0.75f};
+				decal.depthFade = 0.4f;
+				decal.angleFade = 0.6f;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& decal = iEnt.getComponent<scene::component::Decal>();
+				EXPECT_FALSE(decal.enabled);
+				EXPECT_EQ(decal.texture, nullptr);
+				EXPECT_NEAR(decal.tint.y(), 0.5f, 1e-6f);
+				EXPECT_NEAR(decal.tint.w(), 0.75f, 1e-6f);
+				EXPECT_NEAR(decal.depthFade, 0.4f, 1e-6f);
+				EXPECT_NEAR(decal.angleFade, 0.6f, 1e-6f);
+			});
+}
+
 TEST(ComponentRoundTrip, RenderTarget) {
 	roundTrip(
 			"RenderTarget",

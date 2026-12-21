@@ -853,6 +853,20 @@ auto luaEntitySetParticleSoftDistance(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySetDecalTint(lua_State* iState) -> int {
+	const math::vec4 tint{
+			static_cast<float>(luaL_checknumber(iState, 2)), static_cast<float>(luaL_checknumber(iState, 3)),
+			static_cast<float>(luaL_checknumber(iState, 4)), static_cast<float>(luaL_optnumber(iState, 5, 1.0))};
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Decal>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::Decal>().tint = tint;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaEntityIsPersistent(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	lua_pushboolean(iState, entity && entity->hasComponent<scene::component::Persistent>() &&
@@ -1188,6 +1202,19 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"within that distance of the 3D geometry behind them; 0 turns it off. False when it has no "
 						"emitter.",
 		 .params = {entityId, {"distance", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_decal_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Decal>>,
+		 .description = "Show or hide the entity's `Decal`; false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_decal_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::Decal>>,
+		 .description = "Whether the entity's `Decal` is drawn; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
+		{.table = "entity", .name = "set_decal_tint", .function = guarded<luaEntitySetDecalTint>,
+		 .description = "Set the tint of the entity's `Decal` (red, green, blue, alpha from 0 to 1, as authored in "
+						"sRGB; alpha 1 by default), to fade it or colour it; false when it has none.",
+		 .params = {entityId, {"r", Number}, {"g", Number}, {"b", Number}, {"a", Number, true}},
+		 .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "is_render_target_enabled",
 		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::RenderTarget>>,
 		 .description = "Whether the entity's `RenderTarget` draws its image each frame; nothing when it has none.",

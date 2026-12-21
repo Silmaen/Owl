@@ -92,6 +92,10 @@ OWL_API void Scene::onComponentAdded<component::Trail>([[maybe_unused]] const En
 													   [[maybe_unused]] component::Trail& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::Decal>([[maybe_unused]] const Entity& iEntity,
+													   [[maybe_unused]] component::Decal& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Polyline>([[maybe_unused]] const Entity& iEntity,
 														  [[maybe_unused]] component::Polyline& ioComponent) {}
 

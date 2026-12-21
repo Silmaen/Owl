@@ -654,6 +654,21 @@ void renderProps(Light& ioComponent) {
 	fieldTooltip("Depth bias against self-shadowing, in shadow-map texels along the surface normal.");
 }
 
+void renderProps(Decal& ioComponent) {
+	const Decal defaults;
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Draw the decal; its box is the transform of the entity, the image goes along its -Z axis.");
+	widgets::textureField("Texture", ioComponent.texture);
+	fieldTooltip("Image projected onto the scene; none draws the tint alone.");
+	prop::ColorEdit4("Tint", ioComponent.tint.data());
+	fieldTooltip("Colour multiplying the image; its alpha scales the whole decal.");
+	resetFloat("Depth Fade", ioComponent.depthFade, defaults.depthFade, 0.01f, 0.f, 1.f);
+	fieldTooltip("Fraction of the box depth the decal fades over towards its front and back faces: 0 is a hard edge.");
+	resetFloat("Angle Fade", ioComponent.angleFade, defaults.angleFade, 0.01f, 0.f, 1.f);
+	fieldTooltip("Fades the decal on surfaces turned away from its axis: 0 paints them, 1 fades them out at a right "
+				 "angle.");
+}
+
 void renderProps(RenderTarget& ioComponent) {
 	prop::Checkbox("Enabled", &ioComponent.enabled);
 	fieldTooltip("Draw the image each frame; off keeps the last one.");

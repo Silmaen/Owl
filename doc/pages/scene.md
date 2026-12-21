@@ -781,6 +781,24 @@ out, so they never show in the world. The post-processing of the image is the on
 (`postProcess`, `toneMapping`), independent of the main camera. The inspector shows an **Isolate** switch per layer and
 Lua `entity.set_render_target_isolated(entity, layer, isolated)` sets one.
 
+#### Decal {#decal}
+
+| Field       | Type    | Default        | Description                                                                                              |
+|-------------|---------|----------------|----------------------------------------------------------------------------------------------------------|
+| `enabled`   | `bool`  | `true`         | Off hides the decal                                                                                      |
+| `texture`   | texture | none           | Image projected onto the scene; none draws the tint alone                                                |
+| `tint`      | `vec4`  | `{1, 1, 1, 1}` | Colour multiplying the image (sRGB as authored); its alpha scales it                                     |
+| `depthFade` | `float` | `0.2`          | Fraction of the box depth the decal fades over towards its front and back faces                          |
+| `angleFade` | `float` | `0`            | Fade on the surfaces turned away from the projection axis (0 paints them, 1 fades them at a right angle) |
+
+YAML key: `Decal`. The transform of the entity is the projection box (a unit cube centred on the entity, scaled by
+it); the image goes along its -Z axis, upright when seen from +Z, onto what the depth of the 3D scene holds inside the
+box: meshes and voxels alike, whatever draws them. A `RendererTag` places the decal on a mesh layer of the stack (the
+first one when untagged); it is drawn after that layer's meshes, so particles and the layers after it cover it. Each
+decal is one full-frame pass that discards the pixels outside its box: a few dozen are cheap, hundreds are not. In the
+editor a click on a decal selects it. Lua: `entity.set_decal_enabled`, `entity.is_decal_enabled`,
+`entity.set_decal_tint`.
+
 ### Gameplay Components
 
 #### Player

@@ -57,6 +57,7 @@ class ColorVision;
 class AntiAliasing;
 class OutlinePass;
 class PixelArtPass;
+class DecalPass;
 class RendererVoxel;
 /**
  * @brief
@@ -377,6 +378,13 @@ public:
 
 	/**
 	 * @brief
+	 *  The decal projector.
+	 * @return The pass.
+	 */
+	[[nodiscard]] auto getDecal() -> DecalPass& { return *mp_decal; }
+
+	/**
+	 * @brief
 	 *  The voxel world renderer.
 	 * @return The renderer.
 	 */
@@ -446,6 +454,8 @@ private:
 	uniq<OutlinePass> mp_outline;
 	/// The pixel-art pass.
 	uniq<PixelArtPass> mp_pixelArt;
+	/// The decal projector.
+	uniq<DecalPass> mp_decal;
 	/// The voxel world renderer.
 	uniq<RendererVoxel> mp_voxel;
 };

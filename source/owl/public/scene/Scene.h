@@ -129,6 +129,7 @@ struct Light2D;
 struct LightFlicker;
 struct ParticleEmitter;
 struct Trail;
+struct Decal;
 struct Polyline;
 struct Planet;
 struct StreamingSource;
@@ -2695,6 +2696,9 @@ OWL_API void Scene::onComponentAdded<component::ParticleEmitter>(const Entity& i
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Trail>(const Entity& iEntity, component::Trail& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Decal>(const Entity& iEntity, component::Decal& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Polyline>(const Entity& iEntity, component::Polyline& ioComponent);

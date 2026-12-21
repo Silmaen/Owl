@@ -23,6 +23,7 @@
 #include "renderer/CameraOrtho.h"
 #include "renderer/ClipSpace.h"
 #include "renderer/ColorEncoder.h"
+#include "renderer/DecalPass.h"
 #include "renderer/MaterialLibrary.h"
 #include "renderer/PostProcess.h"
 #include "renderer/Renderer.h"
@@ -634,10 +635,10 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	}
 	rendering().get2D().resetStats();
 	m_softParticleDepth = {};
-	if (!editorMode && hasSoftParticles()) {
-		m_softParticleDepth = ioGraph.createTarget("soft particle depth", Graph::TargetFormat::Depth);
+	if ((!editorMode && hasSoftParticles()) || hasDecals()) {
+		m_softParticleDepth = ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth);
 		ioGraph.addPass(
-				"soft particle depth",
+				"effect depth",
 				[depth = m_softParticleDepth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
 				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
 	}
@@ -671,6 +672,8 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			if (!stackLayer->drawsOwnEntities())
 				render();
 			stackLayer->onEndFrame(rendering());
+			if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+				renderDecals(iContext.getTexture(m_softParticleDepth));
 			rendering().getParticles().setSceneDepth(nullptr);
 			m_currentLayerName.clear();
 			m_currentLayerIsFirst = true;
@@ -680,16 +683,61 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			ioBuilder.write(iSceneColor);
 			ioBuilder.read(m_softParticleDepth);
 		};
+		const auto writeSceneReadShadowsAndDepth = [this, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+			ioBuilder.write(iSceneColor);
+			readWorldInputs(ioBuilder);
+			ioBuilder.read(m_softParticleDepth);
+		};
 		if (threeD && !editorMode && layer->getPixelArt().isActive())
 			recordPixelArtPasses(ioGraph, index, iSceneColor);
 		else if (threeD && !editorMode && rendering().getQuality().renderScale < 1.f)
 			recordPixelArtPasses(ioGraph, index, iSceneColor, rendering().getQuality().renderScale);
+		else if (threeD && m_softParticleDepth.isValid())
+			ioGraph.addPass(layer->getName(), writeSceneReadShadowsAndDepth, body);
 		else if (threeD)
 			ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
 		else if (type == "RendererParticles" && m_softParticleDepth.isValid())
 			ioGraph.addPass(layer->getName(), writeSceneReadSoftDepth, body);
 		else
 			ioGraph.addPass(layer->getName(), writeScene, body);
+	}
+}
+
+auto SceneRenderer::hasDecals() const -> bool {
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	for (const auto view = m_scene.m_registry.view<const component::Decal>(); const auto handle: view) {
+		if (view.get<const component::Decal>(handle).enabled &&
+			m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, editorMode))
+			return true;
+	}
+	return false;
+}
+
+void SceneRenderer::renderDecals(const shared<renderer::gpu::Texture2D>& iDepth) {
+	OWL_PROFILE_FUNCTION()
+
+	if (!iDepth || mp_renderCamera == nullptr)
+		return;
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const math::mat4 inverseViewProjection = inverse(renderer::toDeviceClipSpace(
+			rendering().getDevice(), *mp_renderCamera, mp_renderCamera->getViewProjection()));
+	for (const auto view = m_scene.m_registry.view<component::Transform, component::Decal>(); const auto handle: view) {
+		const auto& decal = view.get<component::Decal>(handle);
+		const Entity entity{handle, &m_scene};
+		if (!decal.enabled || !m_scene.isEffectivelyVisible(entity, editorMode) ||
+			!isRoutedToLayer(rendering(), entity, m_currentLayerName, "RendererMesh"))
+			continue;
+		rendering().getDecal().draw({.sceneDepth = iDepth,
+									 .image = decal.texture,
+									 .inverseViewProjection = inverseViewProjection,
+									 .model = m_scene.getWorldTransform(entity)(),
+									 .tint = decal.tint,
+									 .depthFade = decal.depthFade,
+									 .angleFade = decal.angleFade,
+									 .frameSize = frameSize,
+									 .entityId = static_cast<int32_t>(handle)});
 	}
 }
 
@@ -734,6 +782,8 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.write(m_pixelArtTargets[iIndex].color);
 				readWorldInputs(ioBuilder);
+				if (m_softParticleDepth.isValid())
+					ioBuilder.read(m_softParticleDepth);
 			},
 			[this, iIndex](const Graph::PassContext& iContext) -> void {
 				const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
@@ -747,6 +797,8 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				if (!stackLayer->drawsOwnEntities())
 					render();
 				stackLayer->onEndFrame(rendering());
+				if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+					renderDecals(iContext.getTexture(m_softParticleDepth));
 				m_currentLayerName.clear();
 				m_currentLayerIsFirst = true;
 				mp_currentLayer = nullptr;

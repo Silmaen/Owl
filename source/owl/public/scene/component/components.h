@@ -20,6 +20,7 @@
 #include "CircleRenderer.h"
 #include "ComponentTraits.h"
 #include "DayNightCycle.h"
+#include "Decal.h"
 #include "Drift.h"
 #include "EntityLink.h"
 #include "Environment.h"
@@ -121,7 +122,7 @@ using EngineComponents = std::tuple<
 		Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 		FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel, UiProgressBar,
 		UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList,
-		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame>;
+		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame, Decal>;
 
 namespace detail {
 /**

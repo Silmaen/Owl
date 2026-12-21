@@ -110,6 +110,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether a visible `Decal` is enabled.
+	 * @return True when the frame records the effect depth pass for the decals.
+	 */
+	[[nodiscard]] auto hasDecals() const -> bool;
+
+	/**
+	 * @brief
+	 *  Draw the decals routed to the current mesh layer over what it drew, projected onto the scene depth.
+	 * @param[in] iDepth The depth of the 3D scene of the frame.
+	 */
+	void renderDecals(const shared<renderer::gpu::Texture2D>& iDepth);
+
+	/**
+	 * @brief
 	 *  Whether an enabled `RenderTarget` draws a layer of the stack alone (isolated view).
 	 * @param[in] iLayerName The name of the layer.
 	 * @return True when the main view must leave the layer out.
@@ -565,7 +579,7 @@ private:
 	std::vector<PixelArtTargets> m_pixelArtTargets;
 	/// Depth of the 3D layers the depth of field and the motion blur read this frame, invalid without them.
 	renderer::RenderGraph::Resource m_postDepth{};
-	/// Depth of the 3D scene the soft particles of the frame fade against, invalid when no emitter is soft.
+	/// Depth of the 3D scene the soft particles and the decals of the frame read, invalid when none needs it.
 	renderer::RenderGraph::Resource m_softParticleDepth{};
 	/// Lights flaring in the frame being recorded, the brightest first.
 	std::array<renderer::LensFlareSource, renderer::LensFlare::g_maxSources> m_flareSources{};

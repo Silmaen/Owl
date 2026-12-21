@@ -1016,7 +1016,7 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   (`engine_assets/shaders/particles/particle_trail.slang`), depth tested without depth write, `BlendMode::Additive`
   or `Alpha`.
 - **Soft particles.** An emitter with `softDistance` above 0 fades its particles against the 3D geometry: the frame
-  records a `soft particle depth` pass (the opaque meshes and voxels, as the outline's scene depth) read by the particle
+  records a `effect depth` pass (the opaque meshes and voxels, as the outline's scene depth) read by the particle
   layers, which bind it as the second texture of the block (binding 1 holds two). The fragment shader rebuilds the world
   position of the scene depth and of the particle from their reversed-Z depths (`inverseViewProjection`) and fades the
   opacity over the gap along the view direction. No emitter soft, no extra pass.
@@ -1026,6 +1026,18 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   reversed-Z perspective whose horizontal field of view is the layer's `Fov` and whose vertical half-angle has a tangent
   of 0.5 (a wall one unit high at one unit fills the screen height), the eye on the map plane at the camera position,
   world Z up. A point lands on the same pixel as with `RendererRaycastLayer::projectToViewport`.
+
+## Decals {#renderer-decals}
+
+`renderer::DecalPass` (`engine_assets/shaders/decal/decal.slang`) projects the image of a `Decal` component onto the 3D
+scene. The frame records the `effect depth` pass (opaque meshes and voxels, shared with the soft particles) when a
+decal or a soft emitter exists; a mesh layer reads it and, after drawing its meshes, draws each decal routed to it
+(`RendererTag`, else the first mesh layer) as one full-frame quad: the fragment shader rebuilds the world position of
+the scene depth (`inverseViewProjection`, reversed-Z), takes it into the box (`inverse` of the entity transform) and
+discards what lies outside, fades by the depth inside the box and, with `angleFade`, by the angle between the surface
+(from the derivatives of the position) and the projection axis. The target keeps its depth (no depth write, no depth
+test); the entity id of the decal is written for picking. Block `decal`: binding 0 the uniform block, 1 the image
+and the scene depth. With the render scale of the graphics quality the decal is drawn into the scaled layer target.
 
 ## Graphics quality {#renderer-quality}
 

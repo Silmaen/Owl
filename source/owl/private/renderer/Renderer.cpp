@@ -14,6 +14,7 @@
 #include "renderer/BackgroundRenderer.h"
 #include "renderer/ColorEncoder.h"
 #include "renderer/ColorVision.h"
+#include "renderer/DecalPass.h"
 #include "renderer/LensFlare.h"
 #include "renderer/OutlinePass.h"
 #include "renderer/PixelArt.h"
@@ -57,7 +58,8 @@ Renderer::Renderer(const gpu::RenderAPI::Type iType)
 	  mp_lensFlare{mkUniq<LensFlare>(*this)}, mp_reflectionProbes{mkUniq<ReflectionProbes>(*this)},
 	  mp_colorEncoder{mkUniq<ColorEncoder>(*this)}, mp_colorVision{mkUniq<ColorVision>(*this)},
 	  mp_antiAliasing{mkUniq<AntiAliasing>(*this)}, mp_outline{mkUniq<OutlinePass>(*this)},
-	  mp_pixelArt{mkUniq<PixelArtPass>(*this)}, mp_voxel{mkUniq<RendererVoxel>(*this)} {}
+	  mp_pixelArt{mkUniq<PixelArtPass>(*this)}, mp_decal{mkUniq<DecalPass>(*this)},
+	  mp_voxel{mkUniq<RendererVoxel>(*this)} {}
 
 Renderer::~Renderer() {
 	if (m_internalState == State::Running)
@@ -101,6 +103,7 @@ void Renderer::initShaders(const ShaderProgressCallback& iProgress, const Render
 	mp_antiAliasing->init();
 	mp_outline->init();
 	mp_pixelArt->init();
+	mp_decal->init();
 	mp_postProcess->init();
 	mp_lensFlare->init();
 	mp_particles->init();
@@ -149,6 +152,7 @@ void Renderer::shutdown() {
 	mp_particles->shutdown();
 	mp_lensFlare->shutdown();
 	mp_postProcess->shutdown();
+	mp_decal->shutdown();
 	mp_pixelArt->shutdown();
 	mp_outline->shutdown();
 	mp_antiAliasing->shutdown();

@@ -375,6 +375,13 @@ INSTANTIATE_TEST_SUITE_P(Mesh, RenderImage,
 									"_" + iInfo.param.backend;
 						 });
 
+// Decals projected through a box onto a floor (a hazard sign) and onto a pillar (a red tint), by the scene depth.
+INSTANTIATE_TEST_SUITE_P(Decals, RenderImage,
+						 testing::Values(RenderCase{"decal", "vulkan"}, RenderCase{"decal", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // Actors of a depth-sorted walk area, drawn flat in depth: the orange cube, nearer, hides all of the blue one although
 // their volumes cross; the green cube of the pixel-art layer (180 texels high, outlined) hides the full-resolution
 // white one behind it.
