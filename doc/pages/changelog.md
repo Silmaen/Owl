@@ -130,8 +130,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PlanetSettings::ocean`, `oceanShallowColor` and `oceanDepth` draw the sea of a planet as water: a colour by depth, the sun glint and the sky reflected at grazing angles.
 - `PlanetSettings::scatter` rules place instanced meshes on the ground of a planet around the camera, the same on every run, filtered by altitude, slope and layer (`renderer/PlanetScatter.h`).
 
+- `physics.detach(id, {subtree = true})` and `PhysicCommand::detach(entity, {.subtree = true})` release a part with the parts below it as one body, its mass, centre of mass and inertia from them.
+- `entity.get_children`, `entity.get_parent` and `entity.set_parent` read and change the hierarchy from Lua, `set_parent` keeping the world place of the entity.
+- `OwlRunner --frame-bench` mounts the extension packs the project enables, `--mods <dir>` mounts more; the smoke test of a game takes `--timestep-ms <T>`, a fixed time step.
+- `PublishPackage` pushes every Owl Nest, Engine SDK and runner archive with its SHA-256 and lists them in a `sha256sums.txt`; [Building](building.md) gives the user agent a build tool sends and how to check a download.
+
 ### Changed
 
+- `on_entity_spawn(id, root_id)` runs for every entity of a subtree spawned at run time, root first, in the scene and HUD scripts as well as the mod entry scripts.
 - The Celestial bodies, Vehicles, Planets and Low-level drawing sets, with frames, physics regions, fluids, subspaces and the character controller, join the stable API: the Experimental API group is empty in 1.0.0.
 - The SDK and Owl Nest CPack archives each hold one top-level folder named after the archive (`OwlEngine-<version>-<hash>-<platform>/`), written by `cmake/CPackTopFolder.cmake`.
 - Every entry of an Owl Nest archive sits under one top-level folder, `runners.json` and `web/` next to the binary; `SmokeExport --bundled` exports to the Web from the assembled package.
