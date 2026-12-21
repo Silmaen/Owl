@@ -1,0 +1,123 @@
+Scene: HUD Widgets
+FormatVersion: 7
+SceneScript:
+  scriptPath: gid:2f6a8c14d93b5e07:scripts/hud/hud_widgets.lua
+EnabledRenderers:
+  - Name: world
+    Enabled: true
+Physics:
+  solverSubSteps: 1
+  interpolate: false
+  workerCount: 0
+  gravity: [0, 0, 0]
+Entities:
+  - Entity: 4500000000000000001
+    Tag:
+      tag: WidgetsCamera
+    Transform:
+      translation: [0, 0, 10]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Orthographic
+        perspectiveFOV: 0.8
+        perspectiveNear: 0.1
+        perspectiveFar: 100
+        orthographicSize: 8
+        orthographicNear: -1
+        orthographicFar: 10
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000002
+    Tag:
+      tag: WidgetsBackground
+    Transform:
+      translation: [0, 0, -1]
+      rotation: [0, 0, 0]
+      scale: [40, 30, 1]
+    SpriteRenderer:
+      color: [0.07, 0.08, 0.11, 1]
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000003
+    Tag:
+      tag: WidgetsCanvas
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Canvas:
+      space: ScreenOverlay
+      sortOrder: 0
+      referenceResolution: [1280, 720]
+      scaleMode: ScaleWithHeight
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      {}
+  - Entity: 4500000000000000010
+    Tag: {tag: StockTitle}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [440, 32]
+      sizeUnit: [Pixels, Pixels]
+      offset: [20, 24]
+      offsetUnit: [Pixels, Pixels]
+    UiText:
+      text: 'Stock: click a header to sort'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+  - Entity: 4500000000000000011
+    Tag: {tag: Stock}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [440, 300]
+      sizeUnit: [Pixels, Pixels]
+      offset: [20, 60]
+      offsetUnit: [Pixels, Pixels]
+    UiList:
+      itemCount: 6
+      rowHeight: 28
+      rowSpacing: 2
+      selectedIndex: -1
+      onSelectCallback: ''
+    UiTable:
+      columns:
+        - {title: Item, weight: 2, alignment: Left, sortable: true}
+        - {title: Quantity, weight: 1, alignment: Right, sortable: true}
+        - {title: Price, weight: 1, alignment: Right, sortable: true}
+      headerHeight: 28
+      sortColumn: -1
+      sortAscending: true
+      onSortCallback: on_stock_sorted
+      onSelectCallback: on_stock_picked
+      rows:
+        - [Iron, '120', '3.5']
+        - [Copper, '75', '8']
+        - [gold, '12', '950']
+        - [Brass, '9', '21.5']
+        - [Tin, '300', '1.25']
+        - [Silver, '40', '120']

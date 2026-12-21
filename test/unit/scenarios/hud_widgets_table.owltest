@@ -1,0 +1,18 @@
+# The table of the HUD widgets scene (1280 x 960 viewport, the HUD scaled by 4/3): a click on the Quantity header sorts it
+# (a second click reverses it), a click on a row selects it and the script learns the row of the data, whatever the sort.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: table_rows, equals: 6}
+  - input: {mouse_pos: [390, 98], frames: 2}
+  - input: {mouse: Left, mouse_pos: [390, 98], frames: 2}
+  - input: {mouse_pos: [390, 98], frames: 2}
+  - expect: {gamestate: table_sorted_column, equals: 2}
+  - expect: {gamestate: table_sorted_ascending, equals: 1}
+  - input: {mouse: Left, mouse_pos: [390, 98], frames: 2}
+  - input: {mouse_pos: [390, 98], frames: 2}
+  - expect: {gamestate: table_sorted_ascending, equals: 0}
+  - input: {mouse_pos: [100, 136], frames: 2}
+  - input: {mouse: Left, mouse_pos: [100, 136], frames: 2}
+  - input: {mouse_pos: [100, 136], frames: 2}
+  - expect: {gamestate: table_selected_row, equals: 5}
