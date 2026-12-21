@@ -166,7 +166,7 @@ TEST_F(PlanetTest, TheShellsRoundTripAndAreClamped) {
 									  .spin = 1.5f,
 									  .height = 40.f});
 	planet.settings.shells.push_back(
-			{.kind = renderer::PlanetShellKind::Ring, .innerRadius = 1.5f, .outerRadius = 3.f});
+			{.kind = renderer::PlanetShellKind::Ring, .texture = {}, .innerRadius = 1.5f, .outerRadius = 3.f});
 	const auto text = SceneSerializer(scene).serializeToString();
 	const auto loaded = mkShared<Scene>();
 	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));

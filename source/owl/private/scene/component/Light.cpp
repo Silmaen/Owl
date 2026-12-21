@@ -39,8 +39,13 @@ void Light::serialize(const core::Serializer& iOut) const {
 		for (const float split: cascadeSplits) out << split;
 		out << core::yaml::EndSeq;
 	}
+	// Only an exact copy of the default blend is left out of the file.
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 	if (cascadeSplitBlend != Light{}.cascadeSplitBlend)
 		out << core::yaml::Key << "cascadeSplitBlend" << core::yaml::Value << cascadeSplitBlend;
+	OWL_DIAG_POP
+
 	out << core::yaml::Key << "shadowResolution" << core::yaml::Value << shadowResolution;
 	out << core::yaml::Key << "shadowBias" << core::yaml::Value << shadowBias;
 	out << core::yaml::Key << "angularRadius" << core::yaml::Value << angularRadius;

@@ -48,7 +48,7 @@ TEST_F(DecalPassTest, aDecalNeedsTheSceneDepth) {
 	auto& pass = mp_renderer->getDecal();
 	EXPECT_FALSE(pass.draw({}));
 	EXPECT_EQ(pass.getDrawCount(), 0u);
-	EXPECT_TRUE(pass.draw({.sceneDepth = depth(), .frameSize = {4, 4}, .entityId = 3}));
+	EXPECT_TRUE(pass.draw({.sceneDepth = depth(), .image = nullptr, .frameSize = {4, 4}, .entityId = 3}));
 	EXPECT_TRUE(pass.draw({.sceneDepth = depth(), .image = depth(), .tint = {1.f, 0.f, 0.f, 0.5f}}));
 	EXPECT_EQ(pass.getDrawCount(), 2u);
 	pass.resetStats();

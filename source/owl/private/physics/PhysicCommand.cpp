@@ -1665,7 +1665,10 @@ public:
 			if (!fluid.enabled)
 				continue;
 			const scene::Entity entity{handle, &scene};
-			FluidSource source{.owner = id.id, .fluid = fluid, .centre = scene.getEntityWorldPosition(entity)};
+			FluidSource source{.owner = id.id,
+							   .fluid = fluid,
+							   .centre = scene.getEntityWorldPosition(entity),
+							   .toLocal = {}};
 			if (fluid.shape == scene::component::Fluid::Shape::Sphere) {
 				source.radius = static_cast<double>(fluid.radius);
 				if (source.radius <= 0.0 && entity.hasComponent<scene::component::GravitySource>())

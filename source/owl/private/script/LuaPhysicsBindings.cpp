@@ -459,15 +459,19 @@ auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
 											   .meanAnomaly = optional(8) * radians},
 								  .epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
 																	  : luaL_checknumber(iState, 9)};
-	lua_pushboolean(iState, physics::PhysicCommand::setRailsOrbit(*boundScene, checkInteger(iState, 1), orbit) ? 1 : 0);
+	lua_pushboolean(iState, physics::PhysicCommand::setRailsOrbit(*boundScene,
+																  static_cast<uint64_t>(checkInteger(iState, 1)), orbit)
+									? 1
+									: 0);
 	return 1;
 }
 
 auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
 	const auto* const boundScene = getBoundScene(iState);
-	const auto state = boundScene != nullptr
-							   ? physics::PhysicCommand::getRailsOrbit(*boundScene, checkInteger(iState, 1))
-							   : std::nullopt;
+	const auto state =
+			boundScene != nullptr
+					? physics::PhysicCommand::getRailsOrbit(*boundScene, static_cast<uint64_t>(checkInteger(iState, 1)))
+					: std::nullopt;
 	if (!state) {
 		lua_pushnil(iState);
 		return 1;
@@ -492,22 +496,29 @@ auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
 
 auto luaPhysicsRemoveRailsOrbit(lua_State* iState) -> int {
 	auto* const boundScene = getBoundScene(iState);
-	lua_pushboolean(iState, boundScene != nullptr && physics::PhysicCommand::removeRailsOrbit(*boundScene,
-																							  checkInteger(iState, 1))
-									? 1
-									: 0);
+	lua_pushboolean(iState,
+					boundScene != nullptr && physics::PhysicCommand::removeRailsOrbit(
+													 *boundScene, static_cast<uint64_t>(checkInteger(iState, 1)))
+							? 1
+							: 0);
 	return 1;
 }
 
 auto luaPhysicsSaveToRails(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
-	lua_pushboolean(iState, entity && physics::PhysicCommand::saveToRails(*entity, checkInteger(iState, 2)) ? 1 : 0);
+	lua_pushboolean(
+			iState,
+			entity && physics::PhysicCommand::saveToRails(*entity, static_cast<uint64_t>(checkInteger(iState, 2))) ? 1
+																												   : 0);
 	return 1;
 }
 
 auto luaPhysicsSpawnFromRails(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
-	lua_pushboolean(iState, entity && physics::PhysicCommand::spawnFromRails(*entity, checkInteger(iState, 2)) ? 1 : 0);
+	lua_pushboolean(iState, entity && physics::PhysicCommand::spawnFromRails(
+											  *entity, static_cast<uint64_t>(checkInteger(iState, 2)))
+									? 1
+									: 0);
 	return 1;
 }
 

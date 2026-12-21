@@ -653,9 +653,11 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .axisY = frame.axisY,
 										  .axisZ = frame.axisZ,
 										  .entityId = static_cast<int32_t>(handle),
-										  .layerTextures = {}};
+										  .layerTextures = {},
+										  .shellTextures = {},
+										  .time = m_scene.m_materialSeconds,
+										  .nightTexture = nullptr};
 		loadPlanetTextures(rendering(), settings, params);
-		params.time = m_scene.m_materialSeconds;
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }
