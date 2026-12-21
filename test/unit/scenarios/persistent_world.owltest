@@ -1,0 +1,11 @@
+# A colony in a gamestate table is saved, changed and loaded back: the nested table is whole. The game is then updated
+# with a second data migration, so the save of the first version is migrated when it loads (the coins move into a
+# wallet table). An autosave policy writes its slot on its own.
+scene: ../../../engine_demo/scenes/persistent_world.owl
+steps:
+  - frames: 8
+  - expect: {gamestate: saved, equals: 1}
+  - frames: 60
+  - expect: {gamestate: table_ok, equals: 1}
+  - expect: {gamestate: migrated_ok, equals: 1}
+  - expect: {gamestate: autosave_ok, equals: 1}

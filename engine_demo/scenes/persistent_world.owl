@@ -1,0 +1,33 @@
+Scene: Persistent World
+FormatVersion: 7
+SceneScript:
+  scriptPath: gid:5b3e91d7a2c04f68:scripts/world/persistent_world.lua
+EnabledRenderers:
+  - Name: world
+    Enabled: true
+Physics:
+  solverSubSteps: 1
+  interpolate: false
+  workerCount: 0
+  gravity: [0, 0, 0]
+Entities:
+  - Entity: 4400000000000000001
+    Tag:
+      tag: WorldCamera
+    Transform:
+      translation: [0, 0, 10]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Orthographic
+        perspectiveFOV: 0.8
+        perspectiveNear: 0.1
+        perspectiveFar: 100
+        orthographicSize: 8
+        orthographicNear: -1
+        orthographicFar: 10
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
