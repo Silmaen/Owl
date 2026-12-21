@@ -46,6 +46,7 @@ struct RenderCase {
 	// Capture size; a size other than the default suffixes the reference name with it.
 	math::vec2ui size = g_captureSize;
 	// Graphics quality preset the runner starts with (`OWL_QUALITY`); empty keeps the settings of the project.
+	// NOLINTNEXTLINE(readability-redundant-member-init) GCC warns on `RenderCase{scene, backend}` without it
 	std::string quality{};
 };
 

@@ -945,9 +945,10 @@ public:
 		for (const auto entity: parts->second)
 			if (isBelow(entity))
 				moved.push_back(entity);
-		for (const auto entity: moved) {
-			std::erase(parts->second, entity);
-			joinPart(ioScene, entity, iPart);
+		const auto newRoot = iPart;
+		for (const auto movedPart: moved) {
+			std::erase(parts->second, movedPart);
+			joinPart(ioScene, movedPart, newRoot);
 		}
 	}
 

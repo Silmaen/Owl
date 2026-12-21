@@ -1076,7 +1076,8 @@ void bindVisibleRows(Scene& ioSurface, const Scene* iActive, const ui::HudLayout
 		const auto [first, end] = ui::visibleRows(offset, scroll.geometry.viewport.size.y(), scroll.rowHeight,
 												  scroll.rowSpacing, scroll.rowCount);
 		pending.clear();
-		for (size_t row = first; row < end; ++row) {
+		// The layout may count the rows of the previous frame: a drop can have shortened the list since.
+		for (size_t row = first; row < std::min(end, list.rows.size()); ++row) {
 			if (!list.rows[row].bound) {
 				list.rows[row].bound = true;
 				pending.push_back(row);

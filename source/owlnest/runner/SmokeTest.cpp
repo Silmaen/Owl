@@ -13,6 +13,7 @@
 #include <charconv>
 #include <cstddef>
 #include <format>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <system_error>
@@ -23,8 +24,9 @@ namespace {
 
 template<typename T>
 auto parseNumber(const std::string_view iText, T& oValue) -> bool {
-	const char* const end = iText.data() + iText.size();
-	const auto [ptr, ec] = std::from_chars(iText.data(), end, oValue);
+	const char* const begin = std::to_address(iText.begin());
+	const char* const end = std::to_address(iText.end());
+	const auto [ptr, ec] = std::from_chars(begin, end, oValue);
 	return ec == std::errc{} && ptr == end;
 }
 
