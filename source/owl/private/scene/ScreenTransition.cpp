@@ -196,7 +196,7 @@ void ScreenTransition::update(const float iDeltaTime) {
 				m_loadingHeld += iDeltaTime;
 				if (!m_request.has_value())
 					return;// awaiting host call — keep showing the loading screen.
-				if (m_loadDispatched && m_loadingHeld >= m_request->minHoldDuration) {
+				if (m_loadDispatched && !m_loadPending && m_loadingHeld >= m_request->minHoldDuration) {
 					m_phase = Phase::InAnim;
 					m_type = m_request->inType;
 					m_duration = std::max(m_request->inDuration, 0.001f);
@@ -286,6 +286,7 @@ void ScreenTransition::reset() {
 	m_request.reset();
 	m_loadDispatched = false;
 	m_loadingHeld = 0.f;
+	m_loadPending = false;
 }
 
 }// namespace owl::scene

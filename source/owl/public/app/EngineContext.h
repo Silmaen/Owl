@@ -67,6 +67,7 @@ class NetworkHook;
 class HudLibrary;
 class HudThemeLibrary;
 class ScreenTransition;
+class ScenePreload;
 class SettingsManager;
 }// namespace owl::scene
 
@@ -110,6 +111,13 @@ public:
 	 * @return The screen transition.
 	 */
 	[[nodiscard]] auto getScreenTransition() -> scene::ScreenTransition& { return *mp_screenTransition; }
+
+	/**
+	 * @brief
+	 *  Level loaded ahead of its switch (`scene.preload`), taken by the next load of that level.
+	 * @return The preload.
+	 */
+	[[nodiscard]] auto getScenePreload() -> scene::ScenePreload& { return *mp_scenePreload; }
 
 	/**
 	 * @brief
@@ -624,6 +632,8 @@ private:
 	std::string m_networkGameId{"owl.game"};
 	/// Version of the game's network messages.
 	uint32_t m_networkGameVersion{1};
+	/// Level loaded ahead of its switch (declared last: its scene holds GPU resources and is destroyed first).
+	uniq<scene::ScenePreload> mp_scenePreload;
 };
 
 }// namespace owl::app

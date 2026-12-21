@@ -25,6 +25,7 @@
 #include "renderer/RendererVoxel.h"
 #include "scene/HudLibrary.h"
 #include "scene/HudThemeLibrary.h"
+#include "scene/ScenePreload.h"
 #include "scene/ScreenTransition.h"
 #include "scene/SettingsManager.h"
 #include "scene/ai/BehaviourTreeLibrary.h"
@@ -48,7 +49,8 @@ EngineContext::EngineContext()
 	  mp_sound{mkUniq<sound::SoundSystem>()}, mp_hudThemeLibrary{mkUniq<scene::HudThemeLibrary>()},
 	  mp_dataTables{mkUniq<data::table::DataTableLibrary>()}, mp_dialogues{mkUniq<data::dialogue::DialogueLibrary>()},
 	  mp_sequences{mkUniq<data::sequence::SequenceLibrary>()},
-	  mp_behaviourTrees{mkUniq<scene::ai::BehaviourTreeLibrary>()}, mp_hudLibrary{mkUniq<scene::HudLibrary>(this)} {}
+	  mp_behaviourTrees{mkUniq<scene::ai::BehaviourTreeLibrary>()}, mp_hudLibrary{mkUniq<scene::HudLibrary>(this)},
+	  mp_scenePreload{mkUniq<scene::ScenePreload>()} {}
 
 EngineContext::~EngineContext() = default;
 
@@ -58,6 +60,7 @@ void EngineContext::setStorefront(uniq<platform::Storefront> iStorefront) {
 
 void EngineContext::setRenderer(uniq<renderer::Renderer> iRenderer) {
 	// The GPU resources of the context belong to the device of the renderer replaced.
+	mp_scenePreload->cancel();
 	mp_hudLibrary->clear();
 	mp_voxelMeshCache->clear();
 	mp_meshCache.reset();

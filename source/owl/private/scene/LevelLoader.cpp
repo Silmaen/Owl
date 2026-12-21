@@ -10,8 +10,10 @@
 #include "scene/LevelLoader.h"
 
 #include "app/Application.h"
+#include "app/EngineContext.h"
 #include "core/task/Task.h"
 #include "scene/LevelTransition.h"
+#include "scene/ScenePreload.h"
 #include "scene/SceneSerializer.h"
 
 #include <atomic>
@@ -31,6 +33,8 @@ struct LevelLoader::State {
 	std::string targetName;
 	math::vec2f velocity{0.f, 0.f};
 	std::atomic<bool> done{false};
+	// The preload of the level, taken instead of a load of its own (main thread only).
+	ScenePreload* preload = nullptr;
 };
 
 LevelLoader::LevelLoader() = default;
@@ -57,6 +61,18 @@ auto LevelLoader::start(Scene& ioCurrent, const std::string& iCurrentLevel) -> b
 	state->targetName = request.targetName;
 	state->velocity = request.initialVelocity;
 	mp_state = state;
+	if (auto* context = ioCurrent.getEngineContext(); context != nullptr) {
+		// Every load goes through the preload of the context: one already running for the level is taken as it is.
+		auto& preload = context->getScenePreload();
+		if (request.applyMods)
+			preload.cancel();
+		if (preload.isOf(request.levelName))
+			OWL_CORE_DEBUG("LevelLoader: Level '{}' taken from its preload.", state->sourceName)
+		if (preload.start(request.levelName, ioCurrent.getTaskScheduler())) {
+			state->preload = &preload;
+			return true;
+		}
+	}
 	auto searchRoots = LevelTransition::getSearchRoots();
 	if (!app::Application::instanced()) {
 		readAndParse(*state, request.levelName, searchRoots);
@@ -70,6 +86,8 @@ auto LevelLoader::start(Scene& ioCurrent, const std::string& iCurrentLevel) -> b
 }
 
 auto LevelLoader::poll(const Scene& iCurrent) -> std::optional<Result> {
+	if (mp_state && mp_state->preload != nullptr)
+		return pollPreload(iCurrent);
 	if (!mp_state || !mp_state->done.load(std::memory_order_acquire))
 		return std::nullopt;
 	const auto state = std::move(mp_state);
@@ -88,6 +106,29 @@ auto LevelLoader::poll(const Scene& iCurrent) -> std::optional<Result> {
 	result.scene = LevelTransition::loadLevel(*state->parsed, iCurrent);
 	OWL_CORE_DEBUG("LevelLoader: Level '{}' built in {:.1f} ms.", state->sourceName,
 				   std::chrono::duration<double, std::milli>{clk::now() - t0}.count())
+	return result;
+}
+
+auto LevelLoader::pollPreload(const Scene& iCurrent) -> std::optional<Result> {
+	auto& preload = *mp_state->preload;
+	const auto stage = preload.getStage();
+	if (stage != ScenePreload::Stage::Ready && stage != ScenePreload::Stage::Failed &&
+		stage != ScenePreload::Stage::Idle)
+		return std::nullopt;
+	const auto state = std::move(mp_state);
+	Result result{.scene = nullptr,
+				  .sourceName = preload.getSourceName().empty() ? state->sourceName : preload.getSourceName(),
+				  .targetName = state->targetName,
+				  .velocity = state->velocity};
+	result.scene = preload.take();
+	if (!result.scene) {
+		OWL_CORE_ERROR("LevelTransition: Level '{}' could not be preloaded. Fix: check the path given to the load.",
+					   state->sourceName)
+		preload.cancel();
+		return result;
+	}
+	result.scene->getGameState() = iCurrent.getGameState();
+	std::ignore = LevelTransition::carryPersistentEntities(iCurrent, result.scene);
 	return result;
 }
 

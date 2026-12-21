@@ -20,6 +20,7 @@
 #include <scene/LevelTransition.h>
 #include <scene/SaveManager.h>
 #include <scene/SceneSerializer.h>
+#include <scene/ScreenTransition.h>
 #include <scene/UiInputSystem.h>
 #include <scene/component/components.h>
 #include <script/ScriptDebugger.h>
@@ -377,7 +378,11 @@ void SceneDocument::handleTeleportRequest(const math::vec2ui& iViewportSize) {
 		return;
 	if (!m_levelLoader.isLoading() && !m_levelLoader.start(*m_activeScene, m_scenePath.generic_string()))
 		return;
+	auto& transition = app::Application::get().getEngineContext().getScreenTransition();
+	transition.setLoadPending(true);
 	auto result = m_levelLoader.poll(*m_activeScene);
+	if (result)
+		transition.setLoadPending(false);
 	if (!result || !result->scene)
 		return;
 	const auto& level = result->scene;

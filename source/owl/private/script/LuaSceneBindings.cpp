@@ -44,6 +44,7 @@
 #include "scene/SaveManager.h"
 #include "scene/Scene.h"
 #include "scene/ScenePicking.h"
+#include "scene/ScenePreload.h"
 #include "scene/ScenePreview.h"
 #include "scene/ScreenTransition.h"
 #include "scene/ScriptedComponents.h"
@@ -460,6 +461,22 @@ auto luaSceneLoadScene(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaScenePreload(lua_State* iState) -> int {
+	const char* levelName = luaL_checkstring(iState, 1);
+	auto* activeScene = getBoundScene(iState);
+	auto* context = contextOf(iState);
+	const bool started = activeScene != nullptr && context != nullptr &&
+						 context->getScenePreload().start(levelName, activeScene->getTaskScheduler());
+	lua_pushboolean(iState, started ? 1 : 0);
+	return 1;
+}
+
+auto luaSceneGetLoadProgress(lua_State* iState) -> int {
+	auto* context = contextOf(iState);
+	lua_pushnumber(iState, context != nullptr ? static_cast<double>(context->getScenePreload().getProgress()) : 0.0);
+	return 1;
+}
+
 auto luaSceneTransitionTo(lua_State* iState) -> int {
 	const char* path = luaL_checkstring(iState, 1);
 	scene::ScreenTransition::SceneLoadRequest req;
@@ -851,6 +868,16 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "scene", .name = "load_scene", .function = guarded<luaSceneLoadScene>,
 		 .description = "Load another level after this frame, keeping the game state (no transition).",
 		 .params = {{"level", String}}},
+		{.table = "scene", .name = "preload", .function = guarded<luaScenePreload>,
+		 .description = "Load a level on the workers while this one keeps running (file, entities, textures, planet "
+						"height maps); the next `scene.load_scene` or `scene.transition_to` of that level switches to it "
+						"without a stall. A new preload drops the previous one.",
+		 .params = {{"level", String}},
+		 .returns = {{"started", Boolean}}},
+		{.table = "scene", .name = "get_load_progress", .function = guarded<luaSceneGetLoadProgress>,
+		 .description = "Progress of the level preloaded by `scene.preload` (or by a transition), from 0 to 1 when it is "
+						"ready; 0 with no preload.",
+		 .returns = {{"progress", Number}}},
 		{.table = "scene", .name = "transition_to", .function = guarded<luaSceneTransitionTo>,
 		 .description = "Load a level behind a screen transition (kind as in `ui.transition_play`, `fade` by default), "
 						"in a colour (opaque black by default).",

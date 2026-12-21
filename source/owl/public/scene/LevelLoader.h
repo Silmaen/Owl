@@ -26,7 +26,9 @@ namespace owl::scene {
  * `start` takes the teleport request of the running scene and reads and parses the level on a worker of the
  * application's task scheduler (synchronously without an application); `poll`, on the main thread, builds the level
  * once the worker is done. The running scene keeps playing meanwhile, and a level that fails to load leaves it
- * running.
+ * running. A scene with an engine context loads through its `ScenePreload`: the entities are created in a frame of
+ * the scheduler, the textures and the planet height maps built on the workers, and a level already preloaded is taken
+ * as it is instead of being read again.
  */
 class OWL_API LevelLoader final {
 public:
@@ -107,6 +109,14 @@ private:
 	 */
 	static void readAndParse(State& ioState, const std::string& iLevelName,
 							 const std::vector<std::filesystem::path>& iRoots);
+
+	/**
+	 * @brief
+	 *  Poll a load taken from the preload of the engine context (main thread).
+	 * @param[in] iCurrent The running scene, whose game state the new level takes.
+	 * @return The result once the preload is ready or failed, nullopt while it runs.
+	 */
+	auto pollPreload(const Scene& iCurrent) -> std::optional<Result>;
 
 	/// The load in flight.
 	shared<State> mp_state;

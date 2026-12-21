@@ -215,6 +215,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Tell the orchestrator that the load it handed out is still running: the `Loading` phase lasts until the host
+	 *  clears it, whatever `minHoldDuration` says, so the next scene is never revealed before it exists.
+	 * @param[in] iPending True while the host loads the scene.
+	 */
+	void setLoadPending(const bool iPending) { m_loadPending = iPending; }
+
+	/**
+	 * @brief
+	 *  Whether the host said its load is still running.
+	 * @return True while the load runs.
+	 */
+	[[nodiscard]] auto isLoadPending() const -> bool { return m_loadPending; }
+
+	/**
+	 * @brief
 	 *  Drop any in-flight overlay or orchestrator state.
 	 */
 	void reset();
@@ -253,6 +268,8 @@ private:
 	bool m_loadDispatched{false};
 	/// Time held in the `Loading` phase (seconds).
 	float m_loadingHeld{0.f};
+	/// The host is still loading the scene handed out.
+	bool m_loadPending{false};
 };
 
 }// namespace owl::scene

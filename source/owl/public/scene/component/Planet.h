@@ -262,6 +262,22 @@ struct OWL_API Planet {
 
 	/**
 	 * @brief
+	 *  Get the key of the surface the planet asks for: its graph, seed and height resolution.
+	 * @return The key `getSurface` compares its cached surface by.
+	 */
+	[[nodiscard]] auto getSurfaceKey() const -> std::string;
+
+	/**
+	 * @brief
+	 *  Take a surface built elsewhere (on a worker by `buildPlanetSurface`), so that `getSurface` does not build it.
+	 * @param[in] iSurface The surface.
+	 * @param[in] iKey The key of the planet it was built for (`getSurfaceKey` then).
+	 * @return False, the surface left out, when the key or the settings of the planet changed since.
+	 */
+	auto adoptSurface(const shared<const renderer::PlanetSurface>& iSurface, const std::string& iKey) -> bool;
+
+	/**
+	 * @brief
 	 *  The terrain, created on the first call, using the current surface.
 	 * @return The terrain.
 	 */
@@ -306,6 +322,20 @@ struct OWL_API Planet {
  */
 [[nodiscard]] OWL_API auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition)
 		-> std::optional<PlanetGround>;
+
+/**
+ * @brief
+ *  Build the surface of a planet away from its component: read the graph through the asset search paths, evaluate it
+ *  and make the surface. Safe on a worker thread: it touches no scene and no GPU resource.
+ * @param[in] iGraph The `.owlpcg` graph (`Planet::graph`); empty for the detail noise alone.
+ * @param[in] iSeed Seed of the graph and of the detail noise.
+ * @param[in] iResolution Side of the region the graph is evaluated on, in cells.
+ * @param[in] iSettings Settings of the planet (`Planet::settings`), clamped here.
+ * @return The surface.
+ */
+[[nodiscard]] OWL_API auto buildPlanetSurface(const std::string& iGraph, uint64_t iSeed, uint32_t iResolution,
+											  const renderer::PlanetSettings& iSettings)
+		-> shared<const renderer::PlanetSurface>;
 
 /**
  * @brief

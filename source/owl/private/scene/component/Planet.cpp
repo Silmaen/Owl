@@ -351,21 +351,37 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 	return map;
 }
 
+auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const uint32_t iResolution,
+						const renderer::PlanetSettings& iSettings) -> shared<const renderer::PlanetSurface> {
+	renderer::PlanetHeightMap heights;
+	if (!iGraph.empty()) {
+		if (const auto text = data::assets::readAssetText(iGraph); text)
+			heights = evaluatePlanetHeights(*text, iGraph, iResolution, iSeed);
+		else
+			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", iGraph)
+	}
+	return mkShared<const renderer::PlanetSurface>(iSettings.clamped(), std::move(heights), iSeed);
+}
+
+auto Planet::getSurfaceKey() const -> std::string { return std::format("{}|{}|{}", graph, seed, heightResolution); }
+
+auto Planet::adoptSurface(const shared<const renderer::PlanetSurface>& iSurface, const std::string& iKey) -> bool {
+	if (!iSurface || iKey != getSurfaceKey() || !(iSurface->getSettings() == settings.clamped()))
+		return false;
+	m_runtime.surface = iSurface;
+	m_runtime.surfaceKey = iKey;
+	return true;
+}
+
 auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 	const auto clamped = settings.clamped();
-	const auto key = std::format("{}|{}|{}", graph, seed, heightResolution);
+	const auto key = getSurfaceKey();
 	if (m_runtime.surface && m_runtime.surfaceKey == key && m_runtime.surface->getSettings() == clamped)
 		return m_runtime.surface;
-	renderer::PlanetHeightMap heights;
-	if (m_runtime.surface && m_runtime.surfaceKey == key) {
-		heights = m_runtime.surface->getHeights();
-	} else if (!graph.empty()) {
-		if (const auto text = data::assets::readAssetText(graph); text)
-			heights = evaluatePlanetHeights(*text, graph, heightResolution, seed);
-		else
-			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", graph)
-	}
-	m_runtime.surface = mkShared<const renderer::PlanetSurface>(clamped, std::move(heights), seed);
+	if (m_runtime.surface && m_runtime.surfaceKey == key)
+		m_runtime.surface = mkShared<const renderer::PlanetSurface>(clamped, m_runtime.surface->getHeights(), seed);
+	else
+		m_runtime.surface = buildPlanetSurface(graph, seed, heightResolution, settings);
 	m_runtime.surfaceKey = key;
 	return m_runtime.surface;
 }

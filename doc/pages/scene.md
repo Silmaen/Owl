@@ -2055,10 +2055,29 @@ flowchart LR
     A -->|error| X
 ```
 
-A level a teleport asks for (`Scene::teleportRequest`) loads through `scene::LevelLoader`, in the runner and in the
-editor alike: `start` reads and parses it on a worker of the task scheduler (in place without an application), the
-running level keeps playing, and `poll` builds it on the main thread once the worker is done; a level that cannot be
-read or loaded leaves the running one playing. A request that applies the mods mounts them first.
+A level a teleport asks for (`Scene::teleportRequest`, `scene.load_scene`, `scene.transition_to`) loads through
+`scene::LevelLoader`, in the runner and in the editor alike, and the loader goes through the `scene::ScenePreload` of
+the engine context (`EngineContext::getScenePreload`); a level that cannot be read or loaded leaves the running one
+playing. A request that applies the mods mounts them first.
+
+`ScenePreload::start(level, scheduler)` (Lua `scene.preload(level)`) loads a level while the current one keeps
+running, so the switch to it stalls no frame:
+
+1. a worker reads the file (pack first, then the asset folders), migrates and parses it;
+2. in the scheduler's frame (main thread, as any termination callback) the entities are created into a scene of their
+   own, not started; their textures decode on the workers and are uploaded by the main thread (the async texture
+   path);
+3. the height map of each `Planet` is evaluated on a worker of its own (`component::buildPlanetSurface`, its PCG
+   graph) and handed to the planet (`Planet::adoptSurface`, refused when the planet changed since), so its first
+   frame finds its surface built.
+
+`getProgress()` (Lua `scene.get_load_progress()`) is 0 while the file is read, 0.5 once the entities exist, then
+grows with the planets and textures built, 1 when `isReady()`. `LevelLoader::start` takes the preload of the level it
+is asked for as it is (ready or still running) and `poll` returns it once ready, with the game state and the
+`Persistent` entities of the running level; a load of another level replaces the preload. Only one level is preloaded
+at a time. While the loader waits, the screen transition stays in its `Loading` phase
+(`ScreenTransition::setLoadPending`): the next level is never revealed before it exists. In a scenario the workers are
+finished before every frame, so a preload is ready one frame after it starts.
 
 The loading calls return a `SceneLoadResult` (`owl::expected<void, SceneLoadError>`); `describe(error)` gives a
 readable reason.

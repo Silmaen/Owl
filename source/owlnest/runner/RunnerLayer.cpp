@@ -888,10 +888,14 @@ void RunnerLayer::updateGameFrame(const core::Timestep& iTimeStep) {
 }
 
 void RunnerLayer::handleTeleportRequest() {
+	auto& transition = app::Application::get().getEngineContext().getScreenTransition();
 	if (!m_levelLoader.isLoading() && !m_levelLoader.start(*m_activeScene, m_scenePath.generic_string()))
 		return;
-	if (auto result = m_levelLoader.poll(*m_activeScene); result)
+	transition.setLoadPending(true);
+	if (auto result = m_levelLoader.poll(*m_activeScene); result) {
+		transition.setLoadPending(false);
 		finishTransition(*result);
+	}
 }
 
 void RunnerLayer::finishTransition(const scene::LevelLoader::Result& iResult) {

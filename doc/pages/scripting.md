@@ -488,7 +488,20 @@ in that frame.
 The colour arguments are optional — passing only `type` and `duration`
 defaults to opaque black. With three-colour
 arguments, alpha defaults to `1`. `scene.transition_to(path, type, duration, [r, g, b, a])` takes the same colour
-for its cover, its loading screen and the reveal of the next scene (the sample games give each its own).
+for its cover, its loading screen and the reveal of the next scene (the sample games give each its own). `scene.preload(path)` loads a scene on the workers ahead of
+its `scene.load_scene` or `scene.transition_to`, which then switch to it without a stop; `scene.get_load_progress()`
+gives its progress, from 0 to 1.
+
+```lua
+-- Preload the next level while this one plays, then switch to it behind a fade.
+function on_create()
+    scene.preload("scenes/planet_walk.owl")
+end
+
+function on_interact()
+    scene.transition_to("scenes/planet_walk.owl", "fade", 0.4)
+end
+```
 
 ```lua
 -- Cinematic exit before loading the raycast level: 0.3 s wipe-left in black.

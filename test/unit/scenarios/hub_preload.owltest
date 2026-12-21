@@ -1,0 +1,15 @@
+# The hub preloads the planet walk on the workers from its first frame: the hub plays its frames while it loads (a
+# scenario finishes the workers before each frame, so the frame after the start finds it ready), and the planet walk
+# door then opens it at once.
+scene: ../../../engine_demo/scenes/world_map.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: preload_frames, greater: 0}
+  - expect: {gamestate: preload_ready, equals: 1}
+  # The hub kept playing: the player walks to the door of the planet walk.
+  - input: {key: W, frames: 168}
+  - input: {key: D, frames: 290}
+  - expect: {player: true, translation.x: {greater: 54.0}}
+  - input: {key: E, frames: 3}
+  - frames: 90
+  - expect: {entity: Walker, exists: true}

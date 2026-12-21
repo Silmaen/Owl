@@ -2694,3 +2694,14 @@ Entities:
 
       Widgets'
   Visibility: {gameVisible: true}
+- Entity: 2500000000000000001
+  Tag: {tag: PlanetWalkPreload}
+  Transform:
+    translation: [55.5, -22.5, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  LuaScript:
+    scriptPath: gid:5e1d0a7c93b24f68:scripts/hub/hub_preload.lua
+    properties:
+    - {name: scene_path, type: string, value: scenes/planet_walk.owl}
