@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `math::snapToGrid`, `snapAngle`, `snapToSurface`, `scene::pickMesh` and `scene::EditHistory`, with the Lua `edit` table, give a game its own editing tools.
 - Engine Demo: the planet walk and the persistent world, reached from the hub through doors (scenarios `planet_walk`, `persistent_world`, `hub_planet_walk`, `hub_persistent_world`).
 
+- `UiTable` HUD widget: weighted columns, a header that sorts on click, selectable rows, sort and select events; Lua `ui.table_*` and the HUD editor drive it.
+- Time-rate subspaces: the `Subspace` component and `Scene::setSubspaceRate` give parts of the world their own clock and physics region, `PhysicCommand::stepSubspace` steps one.
+- Lockstep sessions keep inputs, tick limit and hash comparison per subspace; `GameSession::requestSubspace` moves a player at host-chosen ticks, its orbits advanced on rails.
+- Lua `net.get_subspace`, `request_subspace`, `set_subspace_rate`, `get_subspace_rate`, `get_subspace_tick` and the `on_subspace_change` hook; Owl Nest edits subspaces in the inspector and Scene Settings.
+
 ### Changed
 
 - The six tutorials explain the why of each section, give one action per step, and gain diagrams, notes and screenshots of the templates.
