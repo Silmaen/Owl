@@ -18,10 +18,10 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <print>
 #include <string>
 #include <tuple>
 #include <variant>
@@ -222,9 +222,11 @@ TEST(PersistentWorld, ALargeSaveSizeAndLoadTime) {
 	ASSERT_TRUE(SaveManager::load(3, loaded).success);
 	const auto done = Clock::now();
 	const auto size = std::filesystem::file_size(SaveManager::getSaveDirectory() / "save_3.owl_save");
-	std::println("500 records: save {:.1f} ms, load {:.1f} ms, file {} bytes",
-				 std::chrono::duration<double, std::milli>(saved - start).count(),
-				 std::chrono::duration<double, std::milli>(done - saved).count(), size);
+	std::fputs(std::format("500 records: save {:.1f} ms, load {:.1f} ms, file {} bytes\n",
+						   std::chrono::duration<double, std::milli>(saved - start).count(),
+						   std::chrono::duration<double, std::milli>(done - saved).count(), size)
+					   .c_str(),
+			   stdout);
 	const auto* records = loaded->getGameState().findTable("records");
 	ASSERT_NE(records, nullptr);
 	EXPECT_EQ(records->items.size(), 500u);
