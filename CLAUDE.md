@@ -68,7 +68,6 @@ natively, never install a tool on the host; if a tool is missing from the image,
 | `SmokeExport`                                      | Exports a template with the Linux Owl Nest on the Web or Android runner, plays or checks it.   |
 | `PackageSamples`                                   | Source archives and exported games of every sample, `catalog.json`, its bundle.                |
 | `PublishSamples`                                   | Checks the sample files against the catalog and uploads them to the delivery server.           |
-| `PublishImage`                                     | Copies the pinned build image to a public repository, digest unchanged, and checks it.         |
 | `Package`, `Clean`, `PublishDoc`, `PublishPackage` | As named; also `Help`.                                                                         |
 
 Run `CodeStyle` (and `ClangTidy linux-clang-tidy -- --diff_base=main` after a `linux-clang-tidy` build when C++

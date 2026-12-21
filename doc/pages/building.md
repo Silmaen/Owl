@@ -31,27 +31,13 @@ the checkout. Every command of this page works prefixed with it, which is how th
 ./docker_run.sh cmake --build output/build/linux-clang-release
 ```
 
-#### Publishing the image {#build-image}
+#### Build image {#build-image}
 
 The image is `devel-ubuntu2604` of the `builder` repository of the project's registry, pinned by digest in
-`docker_run.sh` and in the CI files (`ci/tests/test_image_pins.py` keeps the digests the same everywhere). It is built outside
-this repository, by the project that makes every `builder/*` image; this repository holds only its pin. What a public
-copy has to be is therefore the pinned manifest itself, not a rebuild: the same digest means the same toolchain
-for a contributor, the CI and a game studio.
-
-The `PublishImage` action copies it, manifest unchanged, to a public repository and checks that the copy has the
-digest `docker_run.sh` pins:
-
-```bash
-OWL_IMAGE_REGISTRY_LOGIN=<login> OWL_IMAGE_REGISTRY_PASSWORD=<token> \
-    poetry run python ci_action.py PublishImage linux-clang-release -- --target=<registry>/<owner>/owl-build --dry-run=true
-```
-
-`--dry-run=true` prints the copy and stops; without it the action logs in (the password only from its environment
-variable), runs `docker buildx imagetools create` and compares digests. `--tag` defaults to the engine version. The
-`publish-build-image` job of `.gitlab-ci.yml` runs it on `main`, by hand, once the `OWL_IMAGE_TARGET` variable names the
-public repository; it is waiting for a public repository and a runner with the docker CLI. Once published,
-`OWL_DOCKER_IMAGE=<registry>/<owner>/owl-build@sha256:<digest> ./docker_run.sh ...` builds with it.
+`docker_run.sh` and in the CI files (`ci/tests/test_image_pins.py` keeps the digests the same everywhere). It is built
+outside this repository, by the project that makes every `builder/*` image. The registry serves it without a login: a
+game on the SDK builds with the digest `docker_run.sh` pins, so a contributor, the CI and a game studio share one
+toolchain.
 
 ### Prerequisites of a game built on the SDK {#sdk-prerequisites}
 

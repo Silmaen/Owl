@@ -104,7 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Desktop exports ship a game's own C++ executable in place of the runner (`gameExecutables` in `owl_project.yml`, Project Settings, `OwlNest --export --game-executable`); a [game executable](game_executable.md) page covers its entry point and packages.
 - The SDK carries an example game executable with its own C++, Lua and a host function, built and played by `SdkCheck` against every packaged SDK.
-- The build prerequisites of a game on the SDK (CMake 4.4, Clang 22 or GCC 15, glibc 2.43, `GLIBCXX_3.4.34`) are written in [Building](building.md); the `PublishImage` action copies the pinned build image with its digest unchanged.
+- The build prerequisites of a game on the SDK (CMake 4.4, Clang 22 or GCC 15, glibc 2.43, `GLIBCXX_3.4.34`) are written in [Building](building.md), with the address of the public build image.
 - `platform::Storefront`, an optional store interface (achievements, stats, cloud files, presence, overlay) set by `EngineContext::setStorefront`, and the Lua `store` table, doing nothing without a store.
 
 - Engine Demo: a subspaces scene, behind a new door of the hub, runs two subspaces at rates 1 and 8 (`subspaces.owltest`, `hub_subspaces.owltest`).
