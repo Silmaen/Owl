@@ -236,6 +236,7 @@ void EditorLayer::onContextualHelp() {
 			{"UiList", "editor_hud"},
 			{"UiTable", "editor_hud"},
 			{"UiDragDrop", "editor_hud"},
+			{"UiPlot", "editor_hud"},
 	};
 	const auto& hovered = panel::SceneHierarchy::lastHoveredComponentName();
 	if (const auto it = kComponentToPage.find(hovered); it != kComponentToPage.end()) {

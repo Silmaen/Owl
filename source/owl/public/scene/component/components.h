@@ -86,6 +86,7 @@
 #include "UiLayout.h"
 #include "UiList.h"
 #include "UiPanel.h"
+#include "UiPlot.h"
 #include "UiProgressBar.h"
 #include "UiRect.h"
 #include "UiScrollView.h"
@@ -127,7 +128,7 @@ using EngineComponents =
 				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
 				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,
 				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
-				   PhysicsRegion, Frame, Decal, UiTable, Subspace, UiDragDrop>;
+				   PhysicsRegion, Frame, Decal, UiTable, Subspace, UiDragDrop, UiPlot>;
 
 namespace detail {
 /**

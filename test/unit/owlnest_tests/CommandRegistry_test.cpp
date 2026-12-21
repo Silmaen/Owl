@@ -745,6 +745,27 @@ TEST_F(HudCommandsTest, AddWidgetMakesATableWithItsListAndUndoes) {
 	EXPECT_NE(std::ranges::find(kinds, "table"), kinds.end());
 }
 
+TEST_F(HudCommandsTest, AddWidgetMakesAPlotAndEditsItAndUndoes) {
+	const auto plot = addWidget("plot", {{"name", std::string{"Signal"}}});
+	ASSERT_TRUE(plot);
+	ASSERT_TRUE(plot.hasComponent<scene::component::UiPlot>());
+	EXPECT_EQ(plot.getComponent<scene::component::UiPlot>().series.size(), 1u);
+	EXPECT_GT(plot.getComponent<scene::component::UiPlot>().series.front().points.size(), 2u);
+	const auto setPlot = run("component.set", {{"entity", idOf(plot)},
+											   {"component", std::string{"UI Plot"}},
+											   {"values", std::string{R"({"autoRange": false, "maxPoints": 30})"}}});
+	ASSERT_TRUE(setPlot.has_value()) << setPlot.error().message;
+	EXPECT_FALSE(plot.getComponent<scene::component::UiPlot>().autoRange);
+	EXPECT_EQ(plot.getComponent<scene::component::UiPlot>().maxPoints, 30u);
+	const auto plotId = plot.getUUID();
+	m_undo.undo(*m_scene);
+	EXPECT_TRUE(plot.getComponent<scene::component::UiPlot>().autoRange);
+	m_undo.undo(*m_scene);
+	EXPECT_FALSE(m_scene->findEntityByUUID(plotId));
+	const auto& kinds = getHudWidgetKinds();
+	EXPECT_NE(std::ranges::find(kinds, "plot"), kinds.end());
+}
+
 TEST_F(HudCommandsTest, SetComponentEditsAListAndAScrollViewAndUndoes) {
 	const auto view = addWidget("scroll_view");
 	const auto list = addWidget("list");

@@ -625,6 +625,61 @@ void renderProps(UiList& ioComponent) {
 	boxProps(widget, ioComponent.box);
 }
 
+void renderProps(UiPlot& ioComponent) {
+	ImGui::TextDisabled("Lines: %zu (filled from Lua with ui.plot_*).", ioComponent.series.size());
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioComponent.series.size(); ++index) {
+		auto& line = ioComponent.series[index];
+		ImGui::PushID(static_cast<int>(index));
+		if (ImGui::TreeNodeEx("Line", ImGuiTreeNodeFlags_DefaultOpen, "Line %zu: %s", index + 1, line.name.c_str())) {
+			prop::InputText("Name", &line.name);
+			prop::ColorEdit4("Color", colorData(line.color));
+			prop::DragFloat("Width", &line.width, 0.1f, 0.5f, 32.0f);
+			ImGui::TextDisabled("%zu points", line.points.size());
+			if (ImGui::SmallButton("Clear Points"))
+				line.points.clear();
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Remove Line"))
+				removed = index;
+			ImGui::TreePop();
+		}
+		ImGui::PopID();
+	}
+	if (removed)
+		ioComponent.series.erase(ioComponent.series.begin() + static_cast<std::ptrdiff_t>(*removed));
+	if (ImGui::SmallButton("Add Line"))
+		ioComponent.addSeries(std::format("Line {}", ioComponent.series.size() + 1), {0.4f, 0.8f, 1.f, 1.f});
+	prop::Checkbox("Auto Range", &ioComponent.autoRange);
+	fieldTooltip("The axes follow the points; off, X Range and Y Range frame the plot and clip the lines.");
+	ImGui::BeginDisabled(ioComponent.autoRange);
+	prop::DragFloat2("X Range", ioComponent.xRange.data(), 0.1f, -1.0e6f, 1.0e6f);
+	prop::DragFloat2("Y Range", ioComponent.yRange.data(), 0.1f, -1.0e6f, 1.0e6f);
+	ImGui::EndDisabled();
+	auto xTicks = static_cast<int>(ioComponent.xTicks);
+	if (prop::DragInt("X Ticks", &xTicks, 0.2f, 1, 50))
+		ioComponent.xTicks = static_cast<uint32_t>(xTicks);
+	auto yTicks = static_cast<int>(ioComponent.yTicks);
+	if (prop::DragInt("Y Ticks", &yTicks, 0.2f, 1, 50))
+		ioComponent.yTicks = static_cast<uint32_t>(yTicks);
+	prop::InputText("X Label", &ioComponent.xLabel);
+	prop::InputText("Y Label", &ioComponent.yLabel);
+	auto maxPoints = static_cast<int>(ioComponent.maxPoints);
+	if (prop::DragInt("Max Points", &maxPoints, 1.0f, 0, 1000000))
+		ioComponent.maxPoints = static_cast<uint32_t>(maxPoints);
+	fieldTooltip("Points kept per line, the oldest dropped first; 0 keeps them all.");
+	prop::Checkbox("Show Grid", &ioComponent.showGrid);
+	prop::Checkbox("Show Legend", &ioComponent.showLegend);
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, FontSize,
+		   [&]() -> void { prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 1.0f, 200.0f); });
+	styled(widget, Background,
+		   [&]() -> void { prop::ColorEdit4("Background", colorData(ioComponent.backgroundColor)); });
+	prop::ColorEdit4("Axis Color", colorData(ioComponent.axisColor));
+	prop::ColorEdit4("Grid Color", colorData(ioComponent.gridColor));
+	styled(widget, TextColor, [&]() -> void { prop::ColorEdit4("Text Color", colorData(ioComponent.textColor)); });
+}
+
 void renderProps(UiDragDrop& ioComponent) {
 	prop::Checkbox("Drag Source", &ioComponent.dragSource);
 	fieldTooltip("The mouse can pick the widget up (the row under the mouse for a list).");

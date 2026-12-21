@@ -245,6 +245,11 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   list when the mouse is on one of its rows. A drag blocks the world (`consuming`); the HUD pass draws the payload in a
   box at the mouse above every window. Editor: `UI Drag Drop` in the Add Component menu, `Reorderable` and `On Reorder` in
   the `UiList` inspector, undoable through `component.set`.
+- **`UiPlot`.** Series of `(x, y)` points drawn by the HUD pass over the rectangle of the widget: the plot area is the
+  rectangle minus margins for the tick labels and the axis titles; the grid, the axes and the lines are quads turned
+  along their segment, the lines clipped to the area (`UiPlot::clipSegment`). The axes follow the points or a fixed range
+  (`getRange` widens a flat one); `maxPoints` drops the oldest points of a series. Editor: `plot` in the palette and in
+  `hud.add_widget` (a sample line), every field in the inspector, undoable through `component.set`.
 - **Input.** The wheel scrolls the nearest container above the widget under the mouse that can move (`wheelStep`
   reference pixels per notch; a view that only scrolls sideways takes the vertical wheel); a bar is dragged by its
   thumb and a click on its track brings the thumb there. A click on a list row selects it and runs `onSelectCallback`

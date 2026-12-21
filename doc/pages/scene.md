@@ -1794,6 +1794,27 @@ drag source, to drag its rows onto other widgets.
 | `onDropCallback` | `string` | Lua function called on a target after a drop (`_drop_*`, `_drag_row`)            |
 | `ghostColor`     | `vec4`   | Colour of the box drawn at the mouse during a drag                               |
 
+#### UiPlot
+
+Line series over axes: a background, a grid and tick labels on both axes, the lines (clipped to the axes, so a fixed
+range may cut them) and a legend. A script fills it (`ui.plot_add_series`, `ui.plot_set_points`, `ui.plot_add_point`),
+a scene may ship some series. With `maxPoints` a value added each frame draws a scrolling curve. A degenerate or empty
+range is widened so the axes always have a length.
+
+| Field                    | Type     | Description                                                                          |
+|--------------------------|----------|--------------------------------------------------------------------------------------|
+| `series`                 | `list`   | `{name, color, width, points}` of each line, the points a flat list `x1, y1, x2, y2` |
+| `autoRange`              | `bool`   | The axes follow the points; off, `xRange` and `yRange` frame the plot                |
+| `xRange`, `yRange`       | `vec2`   | Range of each axis when `autoRange` is off                                           |
+| `xTicks`, `yTicks`       | `uint`   | Labelled intervals of each axis                                                      |
+| `xLabel`, `yLabel`       | `string` | Titles of the axes (empty for none)                                                  |
+| `fontSize`               | `float`  | Font size of the labels, in reference pixels                                         |
+| `showGrid`, `showLegend` | `bool`   | Draw the grid lines and the legend of the lines                                      |
+| `maxPoints`              | `uint`   | Points kept per line, the oldest dropped first (0 keeps them all)                    |
+| `backgroundColor`        | `vec4`   | Colour of the background                                                             |
+| `axisColor`, `gridColor` | `vec4`   | Colour of the axes and of the grid lines                                             |
+| `textColor`              | `vec4`   | Colour of the labels and of the legend                                               |
+
 #### HudMarker {#hudmarker}
 
 An icon and a label drawn over a world entity by the HUD pass, with an arrow on the screen edge when the entity is out

@@ -51,6 +51,7 @@
 #include "scene/UiInputSystem.h"
 #include "scene/WorldStreamer.h"
 #include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/component/UiPlot.h"
 #include "scene/component/UiTable.h"
 #include "scene/component/components.h"
 #include "scene/nav/NavBake.h"
@@ -564,6 +565,92 @@ auto luaUiTableGetSelected(lua_State* iState) -> int {
 	return 1;
 }
 
+auto plotOf(lua_State* iState) -> scene::component::UiPlot* {
+	const auto entity = findEntity(iState);
+	return entity && entity->hasComponent<scene::component::UiPlot>()
+				   ? &entity->getComponent<scene::component::UiPlot>()
+				   : nullptr;
+}
+
+auto luaUiPlotAddSeries(lua_State* iState) -> int {
+	const std::string name = luaL_optstring(iState, 2, "");
+	const math::vec4 color{
+			static_cast<float>(luaL_optnumber(iState, 3, 0.4)), static_cast<float>(luaL_optnumber(iState, 4, 0.8)),
+			static_cast<float>(luaL_optnumber(iState, 5, 1.0)), static_cast<float>(luaL_optnumber(iState, 6, 1.0))};
+	auto* plot = plotOf(iState);
+	pushInteger(iState, plot != nullptr ? static_cast<int64_t>(plot->addSeries(name, color)) + 1 : 0);
+	return 1;
+}
+
+auto luaUiPlotSetPoints(lua_State* iState) -> int {
+	const auto series = checkInteger(iState, 2);
+	luaL_checktype(iState, 3, LUA_TTABLE);
+	auto* plot = plotOf(iState);
+	if (plot == nullptr || series < 1)
+		return 0;
+	std::vector<math::vec2> points;
+	const auto count = static_cast<int>(lua_objlen(iState, 3));
+	for (int i = 1; i + 1 <= count; i += 2) {
+		lua_rawgeti(iState, 3, i);
+		lua_rawgeti(iState, 3, i + 1);
+		points.push_back({static_cast<float>(lua_tonumber(iState, -2)), static_cast<float>(lua_tonumber(iState, -1))});
+		lua_pop(iState, 2);
+	}
+	plot->setPoints(static_cast<size_t>(series) - 1, std::move(points));
+	return 0;
+}
+
+auto luaUiPlotAddPoint(lua_State* iState) -> int {
+	const auto series = checkInteger(iState, 2);
+	const auto pointX = static_cast<float>(luaL_checknumber(iState, 3));
+	const auto pointY = static_cast<float>(luaL_checknumber(iState, 4));
+	if (auto* plot = plotOf(iState); plot != nullptr && series >= 1)
+		plot->addPoint(static_cast<size_t>(series) - 1, {pointX, pointY});
+	return 0;
+}
+
+auto luaUiPlotClear(lua_State* iState) -> int {
+	if (auto* plot = plotOf(iState); plot != nullptr)
+		plot->series.clear();
+	return 0;
+}
+
+auto luaUiPlotSetRange(lua_State* iState) -> int {
+	const auto xMin = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto xMax = static_cast<float>(luaL_checknumber(iState, 3));
+	const auto yMin = static_cast<float>(luaL_checknumber(iState, 4));
+	const auto yMax = static_cast<float>(luaL_checknumber(iState, 5));
+	if (auto* plot = plotOf(iState); plot != nullptr) {
+		plot->autoRange = false;
+		plot->xRange = {xMin, xMax};
+		plot->yRange = {yMin, yMax};
+	}
+	return 0;
+}
+
+auto luaUiPlotSetAutoRange(lua_State* iState) -> int {
+	if (auto* plot = plotOf(iState); plot != nullptr)
+		plot->autoRange = lua_isnoneornil(iState, 2) != 0 || lua_toboolean(iState, 2) != 0;
+	return 0;
+}
+
+auto luaUiPlotGetRange(lua_State* iState) -> int {
+	const auto* plot = plotOf(iState);
+	const auto range = plot != nullptr ? plot->getRange() : std::array<float, 4>{0.f, 1.f, 0.f, 1.f};
+	for (const float value: range) lua_pushnumber(iState, static_cast<lua_Number>(value));
+	return 4;
+}
+
+auto luaUiPlotGetCount(lua_State* iState) -> int {
+	const auto series = checkInteger(iState, 2);
+	const auto* plot = plotOf(iState);
+	size_t count = 0;
+	if (plot != nullptr && series >= 1 && static_cast<size_t>(series) <= plot->series.size())
+		count = plot->series[static_cast<size_t>(series) - 1].points.size();
+	pushInteger(iState, static_cast<int64_t>(count));
+	return 1;
+}
+
 auto luaUiIsDragging(lua_State* iState) -> int {
 	const auto* activeScene = getBoundScene(iState);
 	const bool active = activeScene != nullptr && activeScene->getUiInputState().dragDropActive;
@@ -815,6 +902,31 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "ui", .name = "table_get_selected", .function = guarded<luaUiTableGetSelected>,
 		 .description = "Selected row of the data of a `UiTable`, 1-based (0 for none), whatever the sort.",
 		 .params = {entityId}, .returns = {{"row", Integer}}},
+		{.table = "ui", .name = "plot_add_series", .function = guarded<luaUiPlotAddSeries>,
+		 .description = "Add a line to a `UiPlot`: its legend name and colour (white-blue by default); its index, 1-based.",
+		 .params = {entityId, {"name", String, true}, {"r", Number, true}, {"g", Number, true}, {"b", Number, true},
+					{"a", Number, true}},
+		 .returns = {{"series", Integer}}},
+		{.table = "ui", .name = "plot_set_points", .function = guarded<luaUiPlotSetPoints>,
+		 .description = "Replace the points of a line of a `UiPlot` (1-based) with a flat list `{x1, y1, x2, y2, ...}`.",
+		 .params = {entityId, {"series", Integer}, {"points", Table}}},
+		{.table = "ui", .name = "plot_add_point", .function = guarded<luaUiPlotAddPoint>,
+		 .description = "Append a point to a line of a `UiPlot` (1-based); the oldest beyond `maxPoints` are dropped.",
+		 .params = {entityId, {"series", Integer}, {"x", Number}, {"y", Number}}},
+		{.table = "ui", .name = "plot_clear", .function = guarded<luaUiPlotClear>,
+		 .description = "Remove every line of a `UiPlot`.", .params = {entityId}},
+		{.table = "ui", .name = "plot_set_range", .function = guarded<luaUiPlotSetRange>,
+		 .description = "Fix the axes of a `UiPlot` to a range (the automatic range is off); the lines are clipped to it.",
+		 .params = {entityId, {"x_min", Number}, {"x_max", Number}, {"y_min", Number}, {"y_max", Number}}},
+		{.table = "ui", .name = "plot_set_auto_range", .function = guarded<luaUiPlotSetAutoRange>,
+		 .description = "Let the axes of a `UiPlot` follow its points (on by default), or fix them.",
+		 .params = {entityId, {"auto", Boolean, true}}},
+		{.table = "ui", .name = "plot_get_range", .function = guarded<luaUiPlotGetRange>,
+		 .description = "Range the axes of a `UiPlot` show.", .params = {entityId},
+		 .returns = {{"x_min", Number}, {"x_max", Number}, {"y_min", Number}, {"y_max", Number}}},
+		{.table = "ui", .name = "plot_get_count", .function = guarded<luaUiPlotGetCount>,
+		 .description = "Number of points of a line of a `UiPlot` (1-based).",
+		 .params = {entityId, {"series", Integer}}, .returns = {{"count", Integer}}},
 		{.table = "ui", .name = "is_dragging", .function = guarded<luaUiIsDragging>,
 		 .description = "Whether a drag of a `UiDragDrop` widget or of a row of a reorderable `UiList` is under way, and "
 						"the text it carries.",

@@ -403,6 +403,10 @@ OWL_API void Scene::onComponentAdded<component::UiDragDrop>([[maybe_unused]] con
 															[[maybe_unused]] component::UiDragDrop& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::UiPlot>([[maybe_unused]] const Entity& iEntity,
+														[[maybe_unused]] component::UiPlot& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>([[maybe_unused]] const Entity& iEntity,
 															[[maybe_unused]] component::PrefabLink& ioComponent) {}
 

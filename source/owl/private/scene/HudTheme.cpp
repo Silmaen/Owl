@@ -24,6 +24,7 @@
 #include "scene/component/UiLayout.h"
 #include "scene/component/UiList.h"
 #include "scene/component/UiPanel.h"
+#include "scene/component/UiPlot.h"
 #include "scene/component/UiProgressBar.h"
 #include "scene/component/UiSlider.h"
 #include "scene/component/UiTable.h"
@@ -236,6 +237,13 @@ void apply(const HudStyle& iStyle, component::UiTable& ioTable) {
 	take(ref, iStyle, UiStyleProperty::TextColor, ioTable.headerTextColor, iStyle.textColor);
 }
 
+void apply(const HudStyle& iStyle, component::UiPlot& ioPlot) {
+	const auto& ref = ioPlot.style;
+	take(ref, iStyle, UiStyleProperty::Background, ioPlot.backgroundColor, iStyle.background);
+	take(ref, iStyle, UiStyleProperty::TextColor, ioPlot.textColor, iStyle.textColor);
+	take(ref, iStyle, UiStyleProperty::FontSize, ioPlot.fontSize, iStyle.fontSize);
+}
+
 void apply(const HudStyle& iStyle, component::UiWindow& ioWindow) {
 	const auto& ref = ioWindow.style;
 	take(ref, iStyle, UiStyleProperty::Background, ioWindow.bodyColor, iStyle.background);
@@ -444,6 +452,7 @@ void applyHudTheme(Scene& ioScene, const HudTheme& iTheme) {
 	applyAll<component::UiProgressBar>(ioScene, iTheme);
 	applyAll<component::UiList>(ioScene, iTheme);
 	applyAll<component::UiTable>(ioScene, iTheme);
+	applyAll<component::UiPlot>(ioScene, iTheme);
 	applyAll<component::UiWindow>(ioScene, iTheme);
 }
 

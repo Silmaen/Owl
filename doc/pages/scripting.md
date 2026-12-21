@@ -429,6 +429,22 @@ end
 
 `ui.is_dragging()` tells whether a drag is under way and its payload, `ui.drag_cancel()` drops nothing.
 
+A `UiPlot` draws lines a script feeds, a point per frame for a scrolling curve (`maxPoints` of the widget bounds it):
+
+```lua
+local plot = ui.find("Signal")
+local speed = ui.plot_add_series(plot, "speed", 0.4, 0.8, 1.0)   -- the line, 1-based
+local elapsed = 0
+function on_update(dt)
+    elapsed = elapsed + dt
+    local vx = physics.get_velocity(ship)
+    ui.plot_add_point(plot, speed, elapsed, vx)
+end
+```
+
+`ui.plot_set_points(id, series, {x1, y1, x2, y2, ...})` gives a whole line, `ui.plot_set_range` fixes the axes
+(`ui.plot_set_auto_range` frees them), `ui.plot_clear` removes the lines.
+
 `ui.table_sort(id, column, ascending)` sorts from a script, `ui.table_get_row`, `ui.table_set_cell`,
 `ui.table_select` and `ui.table_get_selected` read and change the data.
 

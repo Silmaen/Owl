@@ -1,0 +1,8 @@
+# The plot of the HUD widgets scene: a line is given at once (31 points), then a point is added per frame and the plot keeps
+# its latest `maxPoints` (120); the axes are fixed to a turn.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 3
+  - expect: {gamestate: plot_points, greater: 31}
+  - frames: 300
+  - expect: {gamestate: plot_points, equals: 120}

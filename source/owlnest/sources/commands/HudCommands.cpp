@@ -13,6 +13,7 @@
 #include "CommandRegistry.h"
 #include "EntityCommands.h"
 
+#include <cmath>
 #include <core/utils/LookupTable.h>
 #include <renderer/gpu/Texture.h>
 #include <scene/Entity.h>
@@ -404,7 +405,7 @@ struct KindDefaults {
 	math::vec2 size;
 };
 
-constexpr std::array<KindDefaults, 12> kindDefaults{{{"canvas", {0.f, 0.f}},
+constexpr std::array<KindDefaults, 13> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"panel", {240.f, 160.f}},
 													 {"label", {160.f, 32.f}},
 													 {"image", {96.f, 96.f}},
@@ -415,7 +416,8 @@ constexpr std::array<KindDefaults, 12> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"layout", {240.f, 160.f}},
 													 {"scroll_view", {240.f, 160.f}},
 													 {"list", {240.f, 200.f}},
-													 {"table", {320.f, 220.f}}}};
+													 {"table", {320.f, 220.f}},
+													 {"plot", {360.f, 220.f}}}};
 
 void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const std::string& iTexture) {
 	namespace comp = scene::component;
@@ -450,6 +452,11 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 	} else if (iKind == "list") {
 		auto& list = ioEntity.addComponent<comp::UiList>();
 		list.setCount(12);
+	} else if (iKind == "plot") {
+		auto& plot = ioEntity.addComponent<comp::UiPlot>();
+		const auto line = plot.addSeries("Signal", {0.4f, 0.8f, 1.f, 1.f});
+		for (int i = 0; i <= 20; ++i)
+			plot.addPoint(line, {static_cast<float>(i), std::sin(static_cast<float>(i) * 0.5f)});
 	} else if (iKind == "table") {
 		auto& list = ioEntity.addComponent<comp::UiList>();
 		auto& table = ioEntity.addComponent<comp::UiTable>();

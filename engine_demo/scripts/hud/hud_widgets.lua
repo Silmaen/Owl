@@ -3,9 +3,13 @@
 -- A reorderable list of jobs, whose rows are dragged onto each other to reorder and onto a bin to remove (UiDragDrop).
 -- Demonstrates: UiTable, ui.table_set_rows, ui.table_get_row, ui.table_get_selected, onSortCallback, onSelectCallback,
 -- UiList reorderable and onReorderCallback, UiDragDrop (dragSource, dropTarget, accepts, onDropCallback),
--- ui.list_set_row, ui.list_set_count, ui.is_dragging, gamestate.
+-- ui.list_set_row, ui.list_set_count, ui.is_dragging, UiPlot (ui.plot_add_series, ui.plot_add_point,
+-- ui.plot_set_points, ui.plot_get_count), gamestate.
 
 local leaving = false
+local phase = 0
+local sine
+local cosine
 local queue = {"Mine iron", "Smelt copper", "Build a rail", "Hire a pilot", "Launch"}
 
 function on_create()
@@ -17,6 +21,17 @@ function on_create()
     gamestate.set("queue_first", queue[1])
     gamestate.set("queue_count", #queue)
     gamestate.set("bin_payload", "")
+    local plot = ui.find("Signal")
+    sine = ui.plot_add_series(plot, "sin", 0.4, 0.8, 1.0, 1.0)
+    cosine = ui.plot_add_series(plot, "cos", 1.0, 0.6, 0.3, 1.0)
+    -- The first half of a turn is given at once, the rest is added a point per frame.
+    local points = {}
+    for i = 0, 30 do
+        points[#points + 1] = i * 0.1
+        points[#points + 1] = math.sin(i * 0.1)
+    end
+    ui.plot_set_points(plot, sine, points)
+    gamestate.set("plot_points", ui.plot_get_count(plot, sine))
     gamestate.set("queue_moves", 0)
     gamestate.set("queue_to", 0)
     gamestate.set("bin_drops", 0)
@@ -63,6 +78,12 @@ function on_stock_picked()
 end
 
 function on_update(dt)
+    -- A point a frame on each line, the plot keeps the latest 120 (its `maxPoints`), the x axis is fixed to a turn.
+    phase = phase + 0.05
+    local plot = ui.find("Signal")
+    ui.plot_add_point(plot, sine, phase % 6.28, math.sin(phase))
+    ui.plot_add_point(plot, cosine, phase % 6.28, math.cos(phase))
+    gamestate.set("plot_points", ui.plot_get_count(plot, sine))
     -- Escape (the pause action) goes back to the hub.
     if not leaving and input.is_action_just_pressed("pause") then
         leaving = true

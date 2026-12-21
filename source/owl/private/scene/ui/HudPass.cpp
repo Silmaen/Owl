@@ -387,6 +387,104 @@ void drawTableHeader(renderer::Renderer& ioRenderer, const component::UiList& iL
 	}
 }
 
+// A segment of a plot as a thin quad turned along it, from and to in Y-down pixels.
+void drawSegment(ShapeOrder& ioOrder, const math::vec2& iFrom, const math::vec2& iTo, const float iWidth,
+				 const math::vec4& iColor, const float iHeight, const int iEntityId, const float iRank) {
+	const math::vec2 delta = iTo - iFrom;
+	const float length = std::sqrt(delta * delta);
+	if (length < 1e-3f)
+		return;
+	math::Transform transform;
+	transform.translation() = {(iFrom.x() + iTo.x()) * 0.5f, iHeight - (iFrom.y() + iTo.y()) * 0.5f, 0.f};
+	transform.rotation() = {0.f, 0.f, std::atan2(-delta.y(), delta.x())};
+	transform.scale() = {length, iWidth, 1.f};
+	ioOrder.drawShape({.transform = transform, .color = iColor, .entityId = iEntityId}, iRank);
+}
+
+// A plot: its background, grid, axes with their ticks, the clipped lines and the legend.
+void drawPlot(renderer::Renderer& ioRenderer, const component::UiPlot& iPlot, const HudNode& iNode, const float iHeight,
+			  const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+	const float scale = iNode.scale;
+	const auto& bounds = iNode.bounds;
+	ioOrder.drawShape(
+			{.transform = pixelTransform(bounds, iHeight), .color = iPlot.backgroundColor, .entityId = iEntityId},
+			iRank);
+	const float left = (iPlot.yLabel.empty() ? 46.f : 52.f) * scale;
+	const float top = (iPlot.yLabel.empty() ? 10.f : 24.f) * scale;
+	const float right = 12.f * scale;
+	const float bottom = (iPlot.xLabel.empty() ? 26.f : 44.f) * scale;
+	const math::vec2 areaMin{bounds.position.x() + left, bounds.position.y() + top};
+	const math::vec2 areaMax{bounds.position.x() + bounds.size.x() - right,
+							 bounds.position.y() + bounds.size.y() - bottom};
+	if (areaMax.x() <= areaMin.x() + 4.f || areaMax.y() <= areaMin.y() + 4.f)
+		return;
+	const auto [xMin, xMax, yMin, yMax] = iPlot.getRange();
+	const auto toPixel = [&](const math::vec2& iPoint) -> math::vec2 {
+		return {areaMin.x() + (iPoint.x() - xMin) / (xMax - xMin) * (areaMax.x() - areaMin.x()),
+				areaMax.y() - (iPoint.y() - yMin) / (yMax - yMin) * (areaMax.y() - areaMin.y())};
+	};
+	const float lineWidth = std::max(1.f, scale);
+	const float fontSize = iPlot.fontSize;
+	const auto label = [&](const component::UiRect::Bounds& iBox, const std::string& iText,
+						   const data::fonts::HorizontalAlignment iAlignment) -> void {
+		drawBoxedText(ioRenderer, iBox, scale, iHeight, iText, iPlot.textColor, fontSize, iAlignment, iEntityId, iRank);
+	};
+	for (const float value: component::UiPlot::getTicks(xMin, xMax, iPlot.xTicks)) {
+		const float x = toPixel({value, yMin}).x();
+		if (iPlot.showGrid)
+			drawSegment(ioOrder, {x, areaMin.y()}, {x, areaMax.y()}, lineWidth, iPlot.gridColor, iHeight, iEntityId,
+						iRank);
+		label({.position = {x - 30.f * scale, areaMax.y() + 3.f * scale}, .size = {60.f * scale, 16.f * scale}},
+			  std::format("{:.3g}", value), data::fonts::HorizontalAlignment::Center);
+	}
+	for (const float value: component::UiPlot::getTicks(yMin, yMax, iPlot.yTicks)) {
+		const float y = toPixel({xMin, value}).y();
+		if (iPlot.showGrid)
+			drawSegment(ioOrder, {areaMin.x(), y}, {areaMax.x(), y}, lineWidth, iPlot.gridColor, iHeight, iEntityId,
+						iRank);
+		label({.position = {bounds.position.x() + 2.f * scale, y - 8.f * scale},
+			   .size = {left - 8.f * scale, 16.f * scale}},
+			  std::format("{:.3g}", value), data::fonts::HorizontalAlignment::Right);
+	}
+	if (!iPlot.xLabel.empty())
+		label({.position = {areaMin.x(), areaMax.y() + 22.f * scale},
+			   .size = {areaMax.x() - areaMin.x(), 16.f * scale}},
+			  iPlot.xLabel, data::fonts::HorizontalAlignment::Center);
+	if (!iPlot.yLabel.empty())
+		label({.position = {bounds.position.x() + 4.f * scale, bounds.position.y() + 4.f * scale},
+			   .size = {bounds.size.x() * 0.5f, 16.f * scale}},
+			  iPlot.yLabel, data::fonts::HorizontalAlignment::Left);
+	const float axisWidth = std::max(1.f, 1.5f * scale);
+	drawSegment(ioOrder, {areaMin.x(), areaMax.y()}, {areaMax.x(), areaMax.y()}, axisWidth, iPlot.axisColor, iHeight,
+				iEntityId, iRank);
+	drawSegment(ioOrder, {areaMin.x(), areaMin.y()}, {areaMin.x(), areaMax.y()}, axisWidth, iPlot.axisColor, iHeight,
+				iEntityId, iRank);
+	for (const auto& line: iPlot.series) {
+		for (size_t i = 1; i < line.points.size(); ++i) {
+			math::vec2 from = toPixel(line.points[i - 1]);
+			math::vec2 to = toPixel(line.points[i]);
+			if (component::UiPlot::clipSegment(from, to, areaMin, areaMax))
+				drawSegment(ioOrder, from, to, std::max(1.f, line.width * scale), line.color, iHeight, iEntityId,
+							iRank);
+		}
+	}
+	if (!iPlot.showLegend)
+		return;
+	float row = 0.f;
+	for (const auto& line: iPlot.series) {
+		if (line.name.empty())
+			continue;
+		const float y = areaMin.y() + 4.f * scale + row * 18.f * scale;
+		const component::UiRect::Bounds swatch{.position = {areaMax.x() - 110.f * scale, y + 4.f * scale},
+											   .size = {12.f * scale, 8.f * scale}};
+		ioOrder.drawShape({.transform = pixelTransform(swatch, iHeight), .color = line.color, .entityId = iEntityId},
+						  iRank);
+		label({.position = {areaMax.x() - 94.f * scale, y}, .size = {90.f * scale, 16.f * scale}}, line.name,
+			  data::fonts::HorizontalAlignment::Left);
+		row += 1.f;
+	}
+}
+
 // The image of a render target of the world, its rows the right way up on either backend.
 void setRenderTargetImage(renderer::Quad2DData& ioQuad, const Scene& iWorld, const std::string& iName) {
 	const auto framebuffer = iWorld.getRenderTarget(iName);
@@ -453,6 +551,8 @@ void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entit
 			setRenderTargetImage(quad, iWorld, image.renderTarget);
 		ioOrder.drawShape(std::move(quad), iRank);
 	}
+	if (iEntity.hasComponent<component::UiPlot>())
+		drawPlot(ioRenderer, iEntity.getComponent<component::UiPlot>(), iNode, iHeight, entityId, iRank, ioOrder);
 	if (iEntity.hasComponent<component::UiText>())
 		drawText(ioRenderer, iEntity, iNode, iTransform, entityId, iRank);
 	if (iEntity.hasComponent<component::UiButton>()) {

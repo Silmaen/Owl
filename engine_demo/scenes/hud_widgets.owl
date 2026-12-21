@@ -204,3 +204,29 @@ Entities:
       dropTarget: true
       accepts: job
       onDropCallback: on_bin_drop
+  - Entity: 4500000000000000030
+    Tag: {tag: Signal}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [440, 260]
+      sizeUnit: [Pixels, Pixels]
+      offset: [20, 400]
+      offsetUnit: [Pixels, Pixels]
+    UiPlot:
+      series: []
+      autoRange: false
+      xRange: [0, 6.28]
+      yRange: [-1.2, 1.2]
+      xTicks: 4
+      yTicks: 4
+      xLabel: phase
+      yLabel: signal
+      maxPoints: 120
