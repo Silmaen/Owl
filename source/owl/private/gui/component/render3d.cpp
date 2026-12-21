@@ -326,6 +326,10 @@ void renderPlanetLayers(renderer::PlanetSettings& ioSettings) {
 		resetFloat(std::format("{} Tiling", names[index]).c_str(), layer.tiling, base.tiling, 0.1f, 0.01f,
 				   renderer::g_planetMaxLayerTiling, "%.2f m");
 		fieldTooltip("Length of the ground one repeat of the texture covers, in metres.");
+		resetFloat(std::format("{} Roughness", names[index]).c_str(), layer.roughness, base.roughness, 0.005f, 0.f,
+				   1.f);
+		fieldTooltip("Perceptual roughness of the layer, blended with the other layers like the colour: low is glossy, "
+					 "high is matte.");
 		ImGui::PopID();
 	}
 	resetFloat("Rock Slope", ioSettings.rockSlope, defaults.rockSlope, 0.002f, 0.f, 1.f, "%.3f");
@@ -465,6 +469,8 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 		fieldTooltip("Colour of the water at the shore; the sea colour above is the deep water.");
 		resetFloat("Ocean Depth", ioSettings.oceanDepth, defaults.oceanDepth, 0.5f, 0.01f, 1e7f, "%.1f m");
 		fieldTooltip("Depth of water at which the sea takes its deep colour.");
+		resetFloat("Sea Roughness", ioSettings.seaRoughness, defaults.seaRoughness, 0.005f, 0.f, 1.f);
+		fieldTooltip("Perceptual roughness of the water: low gives a sharp sun glint, high spreads it.");
 	}
 	resetCheckbox("Atmosphere", ioSettings.atmosphere, defaults.atmosphere);
 	fieldTooltip("Draw the atmosphere shell: the sky from the ground, the blue limb from orbit.");

@@ -472,6 +472,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const auto& white = m_renderer.get3D().getWhiteTexture();
 	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 2> textures{ramp ? ramp : white};
 	const MaterialProgram* program = nullptr;
+	bool rampTable = false;
 	const bool nightLights = iParams.nightTexture != nullptr && iParams.settings->nightIntensity > 0.f;
 	if (iParams.settings->layered && iTerrain.getLayerTable() && mp_data) {
 		program = readTerrainProgram(*mp_data);
@@ -483,8 +484,13 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 			   mp_data) {
 		program = readRampProgram(*mp_data);
 		for (size_t slot = 1; slot <= g_planetLayerCount; ++slot) textures[slot] = white;
+		// The ocean reads the roughness of its water from the layer table.
+		if (iParams.settings->ocean && iTerrain.getLayerTable()) {
+			textures[g_planetLayerCount] = iTerrain.getLayerTable();
+			rampTable = true;
+		}
 	}
-	const bool layeredTextures = program != nullptr && iParams.settings->layered;
+	const bool layeredTextures = program != nullptr && (iParams.settings->layered || rampTable);
 	if (program != nullptr && nightLights)
 		textures[g_planetLayerCount + 1] = iParams.nightTexture;
 	size_t textureCount = 1;

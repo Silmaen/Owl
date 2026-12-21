@@ -38,7 +38,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
 | Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                                 |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
-| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres)                                                                                                                                                                      |
+| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres), `seaRoughness` (0.06)                                                                                                                                               |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `nightLights` (image) and `nightIntensity` (nits) |
 | Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
@@ -70,7 +70,9 @@ With `layered: true` the ground is coloured per pixel by four land layers (sand,
 of the colour ramp; a planet without it keeps the ramp, unchanged. A layer has a colour (`sandColor`, `grassColor`,
 `rockColor`, `snowColor`, sRGB), an optional albedo texture (`sandTexture`, ..., a texture reference like any other) and a
 tiling length in metres (`sandTiling`, ...: the ground one repeat of the texture covers). A mid-grey texel keeps the
-colour of the layer; the colour is also what the layer looks like from afar.
+colour of the layer; the colour is also what the layer looks like from afar. Each layer also has a perceptual roughness
+(`sandRoughness`, ..., 0 to 1, 0.5 by default as the rest of the planet), blended with the layer weights like the colour:
+matte grass, glossier snow. The sea of a layered planet without an ocean keeps 0.5.
 
 The weight of each layer comes from the altitude above the sea (0 at `seaLevel`, 1 at the highest ground), the steepness
 (1 minus the cosine of the angle between the ground and the planet up), the latitude and a regional noise of the seed:
@@ -154,8 +156,8 @@ Planet inspector adds, edits and removes them. The sea is the sea level of the t
 With `ocean` on, the sea (the ground below `seaLevel`, flattened to the sea surface, a sphere tessellated by the
 terrain chunks) is drawn as water by the surface block of the terrain: its colour goes from `oceanShallowColor` at
 the shore to the deep sea colour (`seaColor`, or the sea of the colour ramp) where the water is `oceanDepth` metres
-deep, the depth read from the height value under the surface; the surface is flat and glossy (roughness 0.06, not
-metallic), so the sun draws its specular glint through the lighting of the scene; at grazing angles it reflects the
+deep, the depth read from the height value under the surface; the surface is flat and glossy (`seaRoughness`, 0.06 by
+default, read from the layer table the terrain builds for a planet with an ocean; not metallic), so the sun draws its specular glint through the lighting of the scene; at grazing angles it reflects the
 colour of the sky by Fresnel (Schlick, 2 % head-on), the same sky colour as the aerial perspective, dimmed on the night
 side. The aerial perspective applies after it, so a far sea fades into the haze like the land. The physics keeps the
 sea surface solid as before. Off (the default) the sea keeps its plain colour; a planet coloured by its ramp draws

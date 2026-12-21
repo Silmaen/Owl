@@ -18,10 +18,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <mutex>
 #include <numbers>
+#include <span>
 #include <utility>
 
 namespace owl::renderer {
@@ -170,6 +172,7 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.seaColor = clampColor(seaColor);
 	out.oceanShallowColor = clampColor(oceanShallowColor);
 	out.oceanDepth = clampFinite(oceanDepth, 0.01f, 1e7f, defaults.oceanDepth);
+	out.seaRoughness = clampFinite(seaRoughness, 0.f, 1.f, defaults.seaRoughness);
 	out.lowColor = clampColor(lowColor);
 	out.highColor = clampColor(highColor);
 	out.peakColor = clampColor(peakColor);
@@ -177,6 +180,7 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 		out.layers[index].color = clampColor(layers[index].color);
 		out.layers[index].tiling =
 				clampFinite(layers[index].tiling, 0.01f, g_planetMaxLayerTiling, defaults.layers[index].tiling);
+		out.layers[index].roughness = clampFinite(layers[index].roughness, 0.f, 1.f, defaults.layers[index].roughness);
 	}
 	out.rockSlope = clampFinite(rockSlope, 0.f, 1.f, defaults.rockSlope);
 	out.rockBlend = clampFinite(rockBlend, 0.f, 1.f, defaults.rockBlend);
@@ -583,6 +587,14 @@ auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed
 	return table;
 }
 
+auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 8> {
+	const auto settings = iSettings.clamped();
+	std::array<float, 8> table{};
+	for (size_t index = 0; index < g_planetLayerCount; ++index) table[index] = settings.layers[index].roughness;
+	table[4] = settings.seaRoughness;
+	return table;
+}
+
 auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye) -> PlanetPlacement {
 	const auto settings = iSettings.clamped();
 	const double distance = iCenterFromEye.norm();
@@ -607,9 +619,13 @@ auto hasDrawnAncestor(const Cache& iCache, const uint64_t iFrame, PlanetChunkKey
 
 auto makeLayerTable(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings, const uint64_t iSeed)
 		-> shared<gpu::Texture2D> {
-	auto table = buildPlanetLayerTable(iSettings, iSeed);
-	auto texture = gpu::Texture2D::create(
-			ioDevice, gpu::Texture2D::Specification{.size = {8, 1}, .format = gpu::ImageFormat::Rgba32F});
+	const auto layers = buildPlanetLayerTable(iSettings, iSeed);
+	const auto surfaces = buildPlanetSurfaceTable(iSettings);
+	std::array<float, size_t{g_planetLayerTableWidth} * 4> table{};
+	std::ranges::copy(layers, table.begin());
+	std::ranges::copy(surfaces, table.begin() + static_cast<std::ptrdiff_t>(layers.size()));
+	auto texture = gpu::Texture2D::create(ioDevice, gpu::Texture2D::Specification{.size = {g_planetLayerTableWidth, 1},
+																				  .format = gpu::ImageFormat::Rgba32F});
 	if (texture) {
 		texture->setFilterMode(gpu::FilterMode::Nearest);
 		texture->setData(table.data(), static_cast<uint32_t>(table.size() * sizeof(float)));
@@ -720,9 +736,9 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	}
 	const auto& settings = m_surface->getSettings();
 	if (isGpuBackend(mp_renderer)) {
-		if (settings.layered && !m_layerTable)
+		if ((settings.layered || settings.ocean) && !m_layerTable)
 			m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
-		else if (!settings.layered && !m_colorRamp)
+		if (!settings.layered && !m_colorRamp)
 			m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
 	}
 	if (iScaledSpace) {

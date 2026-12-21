@@ -8,19 +8,15 @@
 //   graph[1..3]: xyz world direction of the planet X, Y and Z axes.
 //   graph[4]: xyz centre of the chunk in the planet frame, in metres.
 //   graph[5]: xyz the same, modulo the texture period.
-// The layer table is the texture of slot 5 (eight RGBA32F texels, nearest): the sea (rgb, w sea level), the four layers
-// (rgb colour, w repeats per period, 0 without texture), rock and snow thresholds, beach, polar snow, biome strength and
-// frequency, seed offset and fade distances. The layer textures are the slots 1 to 4. The options (geomorphing, ocean, aerial perspective, night lights) are
+// The layer table is the texture of slot 5 (ten RGBA32F texels, nearest, read by planetTable): the sea (rgb, w sea
+// level), the four layers (rgb colour, w repeats per period, 0 without texture), rock and snow thresholds, beach, polar
+// snow, biome strength and frequency, seed offset and fade distances, the roughness of the four layers, the roughness of
+// the ocean water. The layer textures are the slots 1 to 4. The options (geomorphing, ocean, aerial perspective, night lights) are
 // those of planet_effects.slangh.
 
 #include "planet_effects.slangh"
 
-static const int PLANET_TABLE_SLOT = 5;
 static const float PLANET_TEXTURE_PERIOD = 16384.0f;
-
-float4 planetTable(int index) {
-	return gTextures[PLANET_TABLE_SLOT].SampleLevel(float2((float(index) + 0.5f) / 8.0f, 0.5f), 0.0f);
-}
 
 float planetHash(float3 p) {
 	p = frac(p * 0.3183099f + 0.1f);
@@ -103,6 +99,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float3 dx = ddx(reduced);
 	float3 dy = ddy(reduced);
 	float3 color;
+	float roughness = gMaterial.factors.y;
 	if (altitude <= 0.0f) {
 		float3 deep = sea.rgb * lerp(0.45f, 1.0f, saturate(sea.w > 0.0f ? value / sea.w : 1.0f));
 		color = authoredColor(deep);
@@ -127,6 +124,8 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 		float3 w = pow(localNormal, 4.0f);
 		w /= max(w.x + w.y + w.z, 0.0001f);
 		color = float3(0.0f, 0.0f, 0.0f);
+		float4 layerRoughness = planetTable(8);
+		roughness = dot(float4(weights[0], weights[1], weights[2], weights[3]), layerRoughness);
 		for (int layer = 0; layer < 4; layer++) {
 			if (weights[layer] > 0.0f)
 				color += weights[layer] * planetLayerColor(layer, weights[layer], fade, reduced, w, dx, dy);
@@ -137,7 +136,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	m.base = float4(color, 1.0f);
 	m.normal = input.normal;
 	m.metallic = gMaterial.factors.x;
-	m.roughness = gMaterial.factors.y;
+	m.roughness = roughness;
 	m.occlusion = input.ao;
 	m.emissive = float3(0.0f, 0.0f, 0.0f);
 	m.clearcoat = 0.0f;

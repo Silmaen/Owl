@@ -463,6 +463,20 @@ TEST(PlanetLayers, TheTableHoldsTheLayersAndOnlyTexturedLayersTile) {
 	EXPECT_FLOAT_EQ(table[5 * 4 + 2], settings.snowAltitude);
 }
 
+TEST(PlanetLayers, TheSurfaceTableHoldsTheRoughnessOfTheLayersAndTheSea) {
+	PlanetSettings settings;
+	const auto defaults = buildPlanetSurfaceTable(settings);
+	for (size_t layer = 0; layer < g_planetLayerCount; ++layer) EXPECT_FLOAT_EQ(defaults[layer], 0.5f);
+	EXPECT_FLOAT_EQ(defaults[4], 0.06f);
+	settings.layers[3].roughness = 0.2f;
+	settings.layers[1].roughness = 3.f;
+	settings.seaRoughness = 0.15f;
+	const auto table = buildPlanetSurfaceTable(settings);
+	EXPECT_FLOAT_EQ(table[3], 0.2f);
+	EXPECT_FLOAT_EQ(table[1], 1.f);
+	EXPECT_FLOAT_EQ(table[4], 0.15f);
+}
+
 TEST(PlanetLayers, TheLayerSettingsAreClamped) {
 	PlanetSettings settings;
 	settings.layers[0].tiling = -4.f;

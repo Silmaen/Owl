@@ -1,0 +1,14 @@
+# The far orbit: each terrain layer of Cinder has its own roughness (matte grass and sand, glossier snow) and its sea a
+# smoother water, while L flies the ship down to the landing site. The roughness of the snow is changed through the
+# editor command and the edit undone; the probes land as they do without it.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 200
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {snowRoughness: 0.6, seaRoughness: 0.2}}}
+  - frames: 20
+  - undo: 1
+  - frames: 400
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}

@@ -163,6 +163,8 @@ struct OWL_API PlanetLayer {
 	std::string texture;
 	/// Length of the ground, in metres, one repeat of the texture covers.
 	float tiling = 8.f;
+	/// Perceptual roughness of the layer, blended with the layer weights like the colour.
+	float roughness = 0.5f;
 
 	/**
 	 * @brief
@@ -215,6 +217,8 @@ struct OWL_API PlanetSettings {
 	math::vec3 oceanShallowColor{0.1f, 0.45f, 0.5f};
 	/// Depth of water, in metres, at which the sea takes the deep sea colour.
 	float oceanDepth = 40.f;
+	/// Perceptual roughness of the water of the ocean.
+	float seaRoughness = 0.06f;
 	/// Colour of the shores and the low land.
 	math::vec3 lowColor{0.33f, 0.47f, 0.2f};
 	/// Colour of the high land.
@@ -225,10 +229,10 @@ struct OWL_API PlanetSettings {
 	bool layered = false;
 	/// The land layers: sand, grass, rock, snow.
 	std::array<PlanetLayer, g_planetLayerCount> layers{
-			PlanetLayer{.color = {0.76f, 0.69f, 0.48f}, .texture = {}, .tiling = 6.f},
-			PlanetLayer{.color = {0.33f, 0.47f, 0.2f}, .texture = {}, .tiling = 8.f},
-			PlanetLayer{.color = {0.45f, 0.4f, 0.35f}, .texture = {}, .tiling = 12.f},
-			PlanetLayer{.color = {0.93f, 0.93f, 0.95f}, .texture = {}, .tiling = 6.f}};
+			PlanetLayer{.color = {0.76f, 0.69f, 0.48f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f},
+			PlanetLayer{.color = {0.33f, 0.47f, 0.2f}, .texture = {}, .tiling = 8.f, .roughness = 0.5f},
+			PlanetLayer{.color = {0.45f, 0.4f, 0.35f}, .texture = {}, .tiling = 12.f, .roughness = 0.5f},
+			PlanetLayer{.color = {0.93f, 0.93f, 0.95f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f}};
 	/// Steepness (1 minus the cosine of the angle with the planet up) where the rock starts.
 	float rockSlope = 0.12f;
 	/// Steepness range over which the rock takes over.
@@ -353,6 +357,18 @@ struct OWL_API PlanetLayerWeights {
  */
 [[nodiscard]] OWL_API auto buildPlanetLayerTable(const PlanetSettings& iSettings, uint64_t iSeed)
 		-> std::array<float, 32>;
+
+/// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, then the surface texels.
+constexpr uint32_t g_planetLayerTableWidth = 10;
+
+/**
+ * @brief
+ *  The surface texels that follow the layer table in the texture the terrain shader reads: the roughness of the four
+ *  layers, then the roughness of the ocean water.
+ * @param[in] iSettings The planet settings.
+ * @return 8 floats.
+ */
+[[nodiscard]] OWL_API auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 8>;
 
 /**
  * @brief

@@ -40,9 +40,12 @@ void readValue(const core::YamlNode& iNode, T& oValue) {
 		oValue = iNode.as<T>();
 }
 
+auto differs(const float iValue, const float iDefault) -> bool { return iValue < iDefault || iValue > iDefault; }
+
 constexpr std::array<const char*, renderer::g_planetLayerCount> g_layerNames{"sand", "grass", "rock", "snow"};
 
 void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
+	const renderer::PlanetSettings defaults;
 	ioOut << core::yaml::Key << "layered" << core::yaml::Value << iSettings.layered;
 	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
 		const std::string name = g_layerNames[index];
@@ -50,6 +53,8 @@ void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSetti
 		ioOut << core::yaml::Key << name + "Color" << core::yaml::Value << layer.color;
 		ioOut << core::yaml::Key << name + "Texture" << core::yaml::Value << layer.texture;
 		ioOut << core::yaml::Key << name + "Tiling" << core::yaml::Value << layer.tiling;
+		if (differs(layer.roughness, defaults.layers[index].roughness))
+			ioOut << core::yaml::Key << name + "Roughness" << core::yaml::Value << layer.roughness;
 	}
 	ioOut << core::yaml::Key << "rockSlope" << core::yaml::Value << iSettings.rockSlope;
 	ioOut << core::yaml::Key << "rockBlend" << core::yaml::Value << iSettings.rockBlend;
@@ -71,6 +76,7 @@ void readLayers(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetting
 		readValue(iNode[name + "Color"], layer.color);
 		readValue(iNode[name + "Texture"], layer.texture);
 		readValue(iNode[name + "Tiling"], layer.tiling);
+		readValue(iNode[name + "Roughness"], layer.roughness);
 	}
 	readValue(iNode["rockSlope"], ioSettings.rockSlope);
 	readValue(iNode["rockBlend"], ioSettings.rockBlend);
@@ -113,6 +119,8 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		ioOut << core::yaml::Key << "ocean" << core::yaml::Value << iSettings.ocean;
 		ioOut << core::yaml::Key << "oceanShallowColor" << core::yaml::Value << iSettings.oceanShallowColor;
 		ioOut << core::yaml::Key << "oceanDepth" << core::yaml::Value << iSettings.oceanDepth;
+		if (differs(iSettings.seaRoughness, renderer::PlanetSettings{}.seaRoughness))
+			ioOut << core::yaml::Key << "seaRoughness" << core::yaml::Value << iSettings.seaRoughness;
 	}
 	if (iSettings.aerialDistance > 0.f)
 		ioOut << core::yaml::Key << "aerialDistance" << core::yaml::Value << iSettings.aerialDistance;
@@ -184,6 +192,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["ocean"], ioSettings.ocean);
 	readValue(iNode["oceanShallowColor"], ioSettings.oceanShallowColor);
 	readValue(iNode["oceanDepth"], ioSettings.oceanDepth);
+	readValue(iNode["seaRoughness"], ioSettings.seaRoughness);
 	readValue(iNode["aerialDistance"], ioSettings.aerialDistance);
 	readValue(iNode["nightLights"], ioSettings.nightLights);
 	readValue(iNode["nightIntensity"], ioSettings.nightIntensity);

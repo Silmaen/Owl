@@ -118,6 +118,8 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.ocean = true;
 	planet.settings.oceanShallowColor = {0.2f, 0.5f, 0.6f};
 	planet.settings.oceanDepth = 75.f;
+	planet.settings.seaRoughness = 0.2f;
+	planet.settings.layers[1].roughness = 0.8f;
 	planet.settings.scatter.push_back({.mesh = "meshes/rock.glb",
 									   .density = 0.01f,
 									   .maxSlope = 0.3f,
@@ -147,6 +149,9 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_FLOAT_EQ(read.settings.aerialDistance, 2500.f);
 	EXPECT_TRUE(read.settings.ocean);
 	EXPECT_FLOAT_EQ(read.settings.oceanDepth, 75.f);
+	EXPECT_FLOAT_EQ(read.settings.seaRoughness, 0.2f);
+	EXPECT_FLOAT_EQ(read.settings.layers[1].roughness, 0.8f);
+	EXPECT_FLOAT_EQ(read.settings.layers[0].roughness, 0.5f);
 	ASSERT_EQ(read.settings.scatter.size(), 1u);
 	EXPECT_EQ(read.settings.scatter[0], planet.settings.scatter[0].clamped());
 	EXPECT_EQ(read.settings.nightLights, "nam:textures/city_lights.png");

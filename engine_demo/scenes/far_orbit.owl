@@ -733,6 +733,7 @@ Entities:
       ocean: true
       oceanShallowColor: [0.12, 0.42, 0.45]
       oceanDepth: 300
+      seaRoughness: 0.08
       lowColor: [0.36, 0.42, 0.22]
       highColor: [0.5, 0.38, 0.27]
       peakColor: [0.92, 0.92, 0.95]
@@ -740,14 +741,18 @@ Entities:
       sandColor: [0.74, 0.66, 0.5]
       sandTexture: gid:d646592701070d74:textures/pbr/plastered_stone_wall/plastered_stone_wall_diff.jpg
       sandTiling: 40
+      sandRoughness: 0.8
       grassColor: [0.4, 0.46, 0.25]
       grassTexture: gid:50522060a9dffd46:textures/pbr/burned_ground_01/burned_ground_01_diff.jpg
       grassTiling: 30
+      grassRoughness: 0.9
       rockColor: [0.62, 0.52, 0.42]
       rockTexture: gid:b0835bf3583e82b1:textures/pbr/stacked_stone_wall/stacked_stone_wall_diff.jpg
       rockTiling: 60
+      rockRoughness: 0.7
       snowColor: [0.93, 0.93, 0.96]
       snowTiling: 6
+      snowRoughness: 0.25
       rockSlope: 0.1
       rockBlend: 0.12
       snowAltitude: 0.62

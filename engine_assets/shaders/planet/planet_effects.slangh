@@ -12,6 +12,15 @@
 //   graph[7]: xyz world direction toward the sun, w: pre-exposed luminance of the night lights (slot 6); 0 without.
 // The vertices of a geomorphing chunk carry in uv.y the height, in metres, to move along the planet up to reach the
 // surface of the parent level.
+// The layer table of the planet is the texture of slot 5 (see planet_terrain.slangh), bound for a layered planet and for
+// a planet with an ocean; its texel 9 holds in x the roughness of the ocean water.
+
+static const int PLANET_TABLE_SLOT = 5;
+static const float PLANET_TABLE_WIDTH = 10.0f;
+
+float4 planetTable(int index) {
+	return gTextures[PLANET_TABLE_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_TABLE_WIDTH, 0.5f), 0.0f);
+}
 
 // Centre of the planet relative to the eye, at the drawn scale.
 float3 planetCentreFromEye() {
@@ -35,7 +44,8 @@ float3 planetMorphOffset(VertexSurfaceInput input) {
 }
 
 // The sea as water, below the sea surface value: from the shallow colour at the shore to the deep colour of the block
-// with the depth, flat and glossy (the sun specular of the lighting), the sky reflected by Fresnel (Schlick, water).
+// with the depth, flat, with the roughness of the table (the sun specular of the lighting), the sky reflected by Fresnel
+// (Schlick, water).
 void planetOcean(inout MaterialSurface ioSurface, float value, float3 position) {
 	float depthScale = gMaterial.graph[1].w;
 	float seaLevel = gMaterial.graph[3].w;
@@ -52,7 +62,7 @@ void planetOcean(inout MaterialSurface ioSurface, float value, float3 position) 
 	ioSurface.base.rgb = lerp(authoredColor(shallow), ioSurface.base.rgb, depth) * (1.0f - fresnel);
 	ioSurface.normal = up;
 	ioSurface.metallic = 0.0f;
-	ioSurface.roughness = 0.06f;
+	ioSurface.roughness = planetTable(9).x;
 	ioSurface.emissive += gMaterial.graph[6].rgb * (fresnel * daylight);
 }
 
