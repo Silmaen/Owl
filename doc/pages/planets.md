@@ -35,7 +35,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 
 | Group      | Fields                                                                                                                                                                                                                                                                                                      |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default)                                                                                                                      |
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
 | Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                                 |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres)                                                                                                                                                                      |
@@ -113,6 +113,12 @@ The atmosphere is a shell of `atmosphereHeight` metres above the sea surface, sh
 sky (Earth: 0.046, 0.108, 0.265), and a Mie term for the haze. The shell draws its front faces seen from outside and
 its back faces seen from inside. `scatteringIntensity` scales the scattered sunlight; above 1 it stands in for the
 multiple scattering.
+
+The sun of a planet lights its atmosphere, its clouds and rings, the glint of its sea, its aerial perspective and its
+night side: the `sun` entity of the component when it is an enabled, visible directional light, else the brightest
+enabled and visible directional light of the scene (its intensity times the luminance of its colour), so a fill light
+for the shaded side of a craft does not darken the sky (`scene::component::getPlanetSun`). Without any, the
+`SunDirection` and `SunIlluminance` of the layer stand in. The terrain and the meshes are lit by every light as usual.
 
 With `skyFadeEnd` above 0 the sky of the scene's `Environment` (the star field) follows the altitude of the primary
 camera over the planet: hidden below `skyFadeStart`, whole above `skyFadeEnd`, a smooth step between (the `owl.sky_blend`
@@ -254,7 +260,8 @@ precision, which steps the relief by a few centimetres at that radius.
   `translation`, `parent`).
 - The Planet inspector groups **Shape**, **Detail and Distance**, **Colours and Atmosphere**, **Terrain Layers** (the
   switch, each layer's colour, dropped texture and tiling, the thresholds and the fade distances), then the **Height Graph**
-  (a dropped `.owlpcg`), the **Seed** and the **Height Resolution**; every edit is an undo step.
+  (a dropped `.owlpcg`), the **Seed**, the **Height Resolution**, **Eclipses** and the **Sun** picker (any directional
+  light of the scene, none for the brightest); every edit is an undo step.
 - A planet is picked in the viewport like a mesh.
 - The **Collision** group switches the collision and sets the patch size and resolution; with the planet selected, the
   viewport outlines its collider patches: the live ones in Play, those the dynamic bodies of the scene would ask for

@@ -925,6 +925,16 @@ void renderProps(Planet& ioComponent) {
 	resetCheckbox("Eclipses", ioComponent.eclipses, defaults.eclipses);
 	fieldTooltip("The planet hides the sun from the camera: the directional lights and the sunlight of the atmospheres "
 				 "dim by the share of the sun disc it covers (its night side, the shadow it casts on a moon).");
+	auto sun = static_cast<uint64_t>(ioComponent.sun);
+	prop::row("Sun", [&](const char*) -> bool {
+		if (scriptEntityPicker(sun, ImGui::GetContentRegionAvail().x)) {
+			ioComponent.sun = core::UUID{sun};
+			return true;
+		}
+		return false;
+	});
+	fieldTooltip("Directional light lighting the atmosphere, the clouds and the sea glint of this planet; none takes "
+				 "the brightest directional light of the scene.");
 	auto& settings = ioComponent.settings;
 	if (ImGui::TreeNodeEx("Shape", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen)) {
 		renderPlanetShape(settings);

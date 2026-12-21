@@ -610,30 +610,25 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 
 	if (mp_renderCamera == nullptr)
 		return;
-	renderer::PlanetSun sun;
-	bool lit = false;
-	for (const auto [handle, light]: m_scene.m_registry.view<component::Light>().each()) {
-		const Entity entity{handle, &m_scene};
-		if (!light.enabled || light.type != component::Light::Type::Directional ||
-			!m_scene.isEffectivelyVisible(entity, iEditorMode))
-			continue;
-		const math::vec4 forward = m_scene.getWorldTransform(entity)() * math::vec4{0.f, 0.f, -1.f, 0.f};
+	renderer::PlanetSun fallback;
+	if (const auto* layer = dynamic_cast<const renderer::RendererPlanetLayer*>(mp_currentLayer); layer != nullptr) {
+		const auto& config = layer->getConfig();
+		fallback.toSun = config.sunDirection * -1.f;
+		fallback.illuminance = math::vec3{1.f, 1.f, 1.f} * config.sunIlluminance;
+	}
+	const auto sunOf = [this, &fallback](const Entity& iLight) -> renderer::PlanetSun {
+		if (!iLight)
+			return fallback;
+		const auto& light = iLight.getComponent<component::Light>();
+		const math::vec4 forward = m_scene.getWorldTransform(iLight)() * math::vec4{0.f, 0.f, -1.f, 0.f};
+		renderer::PlanetSun sun;
 		sun.toSun = math::vec3{-forward.x(), -forward.y(), -forward.z()};
 		sun.illuminance = math::vec3{renderer::ColorEncoder::srgbToLinear(light.color.x()),
 									 renderer::ColorEncoder::srgbToLinear(light.color.y()),
 									 renderer::ColorEncoder::srgbToLinear(light.color.z())} *
 						  (light.intensity * getSunVisibility(sun.toSun, light.angularRadius));
-		lit = true;
-		break;
-	}
-	if (!lit) {
-		if (const auto* layer = dynamic_cast<const renderer::RendererPlanetLayer*>(mp_currentLayer); layer != nullptr) {
-			const auto& config = layer->getConfig();
-			sun.toSun = config.sunDirection * -1.f;
-			sun.illuminance = math::vec3{1.f, 1.f, 1.f} * config.sunIlluminance;
-		}
-	}
-	rendering().getPlanet().setSun(sun);
+		return sun;
+	};
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eyeLocal = toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	const math::vec3d eye = m_scene.m_worldOrigin + eyeLocal;
@@ -658,6 +653,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .time = m_scene.m_materialSeconds,
 										  .nightTexture = nullptr};
 		loadPlanetTextures(rendering(), settings, params);
+		rendering().getPlanet().setSun(sunOf(component::getPlanetSun(entity, iEditorMode)));
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }

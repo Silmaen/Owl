@@ -719,6 +719,7 @@ Entities:
       seed: 42
       heightResolution: 256
       eclipses: true
+      sun: 4100000000000000002
       radius: 30000
       heightScale: 1800
       seaLevel: 0.42

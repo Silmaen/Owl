@@ -593,7 +593,7 @@ INSTANTIATE_TEST_SUITE_P(
 // surface block of the mesh shader, the vertices moved toward the coarser level); the layered ground fading into the
 // colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights;
 // the sea of the ground view drawn as water, under the aerial perspective; cubes scattered on the ground of the
-// ground view by a rule, drawn by the mesh layer.
+// ground view by a rule, drawn by the mesh layer; the atmosphere lit by its referenced sun beside a brighter fill light.
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
 										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
@@ -604,7 +604,8 @@ INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 										 RenderCase{"planet_aerial", "opengl"}, RenderCase{"planet_night", "vulkan"},
 										 RenderCase{"planet_night", "opengl"}, RenderCase{"planet_ocean", "vulkan"},
 										 RenderCase{"planet_ocean", "opengl"}, RenderCase{"planet_scatter", "vulkan"},
-										 RenderCase{"planet_scatter", "opengl"}),
+										 RenderCase{"planet_scatter", "opengl"}, RenderCase{"planet_sun", "vulkan"},
+										 RenderCase{"planet_sun", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

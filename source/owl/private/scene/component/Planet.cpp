@@ -14,8 +14,10 @@
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "math/YamlSerializers.h"
+#include "renderer/ColorEncoder.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
+#include "scene/component/Light.h"
 #include "scene/component/Spin.h"
 #include "scene/pcg/PcgGraph.h"
 
@@ -281,6 +283,8 @@ void Planet::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "heightResolution" << core::yaml::Value << heightResolution;
 	if (eclipses)
 		out << core::yaml::Key << "eclipses" << core::yaml::Value << eclipses;
+	if (sun != core::UUID{0})
+		out << core::yaml::Key << "sun" << core::yaml::Value << static_cast<uint64_t>(sun);
 	emitSettings(out, settings);
 	emitCollision(out, collision);
 	out << core::yaml::EndMap;
@@ -298,6 +302,9 @@ void Planet::deserialize(const core::Serializer& iNode) {
 	heightResolution = std::clamp(heightResolution, minHeightResolution, maxHeightResolution);
 	eclipses = false;
 	readValue(node["eclipses"], eclipses);
+	sun = core::UUID{0};
+	if (node["sun"])
+		sun = core::UUID{node["sun"].as<uint64_t>()};
 	readSettings(node, settings);
 	collision = {};
 	readCollision(node, collision);
@@ -385,6 +392,41 @@ auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame {
 			.axisX = {cz * cy, sz * cy, -sy},
 			.axisY = {cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx},
 			.axisZ = {cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx}};
+}
+
+auto getPlanetSun(const Entity& iPlanet, const bool iEditorMode) -> Entity {
+	Scene* scene = iPlanet ? iPlanet.getScene() : nullptr;
+	if (scene == nullptr)
+		return {};
+	const auto isSun = [scene, iEditorMode](const Entity& iLight) -> bool {
+		if (!iLight || !iLight.hasComponent<Light>())
+			return false;
+		const auto& light = iLight.getComponent<Light>();
+		return light.enabled && light.type == Light::Type::Directional &&
+			   scene->isEffectivelyVisible(iLight, iEditorMode);
+	};
+	if (iPlanet.hasComponent<Planet>()) {
+		if (const auto sunId = iPlanet.getComponent<Planet>().sun; sunId != core::UUID{0}) {
+			if (const Entity chosen = scene->findEntityByUUID(sunId); isSun(chosen))
+				return chosen;
+		}
+	}
+	Entity brightest;
+	float best = -1.f;
+	for (const auto [handle, light]: scene->view<Light>().each()) {
+		const Entity entity{handle, scene};
+		if (!isSun(entity))
+			continue;
+		const math::vec3 linear{renderer::ColorEncoder::srgbToLinear(light.color.x()),
+								renderer::ColorEncoder::srgbToLinear(light.color.y()),
+								renderer::ColorEncoder::srgbToLinear(light.color.z())};
+		const float brightness = light.intensity * (0.2126f * linear.x() + 0.7152f * linear.y() + 0.0722f * linear.z());
+		if (brightness > best) {
+			best = brightness;
+			brightest = entity;
+		}
+	}
+	return brightest;
 }
 
 auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition) -> std::optional<PlanetGround> {

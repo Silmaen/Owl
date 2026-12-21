@@ -7,8 +7,10 @@
  */
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
+#include "core/UUID.h"
 #include "renderer/PlanetTerrain.h"
 
 #include <cstdint>
@@ -196,6 +198,8 @@ struct OWL_API Planet {
 	uint32_t heightResolution = 256;
 	/// The planet hides the sun: the directional lights dim by the share of the sun disc it covers from the camera.
 	bool eclipses = false;
+	/// Directional light lighting the atmosphere, the clouds and the sea glint (0: the brightest directional light).
+	core::UUID sun{0};
 	/// Runtime: surface and terrain.
 	PlanetRuntime m_runtime;
 
@@ -217,6 +221,13 @@ struct OWL_API Planet {
 	 * @return The YAML key.
 	 */
 	static auto key() -> const char* { return "Planet"; }
+
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<Planet, 1> { return {&Planet::sun}; }
 
 	/**
 	 * @brief
@@ -264,6 +275,17 @@ struct OWL_API Planet {
  * @return The frame, the world frame at the origin for an invalid entity.
  */
 [[nodiscard]] OWL_API auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame;
+
+/**
+ * @brief
+ *  The directional light that is the sun of a planet: its `sun` when that entity is an enabled, visible directional
+ *  light, else the brightest enabled and visible directional light of the scene (illuminance times the luminance of
+ *  its colour).
+ * @param[in] iPlanet The entity holding the `Planet`.
+ * @param[in] iEditorMode Visibility as the editor sees it (true) or as the game does (false).
+ * @return The light entity, invalid when the scene has none.
+ */
+[[nodiscard]] OWL_API auto getPlanetSun(const Entity& iPlanet, bool iEditorMode = false) -> Entity;
 
 /**
  * @brief

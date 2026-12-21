@@ -281,3 +281,36 @@ TEST_F(PlanetTest, ALayerlessPlanetFileReadsWithTheDefaultLayers) {
 	EXPECT_FALSE(read.settings.layered);
 	EXPECT_FLOAT_EQ(read.settings.rockSlope, renderer::PlanetSettings{}.rockSlope);
 }
+
+TEST_F(PlanetTest, TheSunReferenceRoundTrips) {
+	const auto scene = mkShared<Scene>();
+	scene->createEntityWithUUID(21, "Sun").addComponent<component::Light>();
+	auto& planet = scene->createEntityWithUUID(22, "World").addComponent<component::Planet>();
+	planet.sun = core::UUID{21};
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	EXPECT_EQ(loaded->findEntityByUUID(22).getComponent<component::Planet>().sun, core::UUID{21});
+}
+
+TEST_F(PlanetTest, TheSunIsTheReferenceElseTheBrightestDirectionalLight) {
+	const auto scene = mkShared<Scene>();
+	auto planet = scene->createEntityWithUUID(30, "World");
+	planet.addComponent<component::Planet>();
+	EXPECT_FALSE(component::getPlanetSun(planet));
+	auto fill = scene->createEntityWithUUID(31, "Fill");
+	fill.addComponent<component::Light>().intensity = 2000.f;
+	auto sun = scene->createEntityWithUUID(32, "Sun");
+	sun.addComponent<component::Light>().intensity = 100000.f;
+	auto point = scene->createEntityWithUUID(33, "Lamp");
+	auto& lamp = point.addComponent<component::Light>();
+	lamp.type = component::Light::Type::Point;
+	lamp.intensity = 1e9f;
+	EXPECT_EQ(component::getPlanetSun(planet).getUUID(), core::UUID{32});
+	planet.getComponent<component::Planet>().sun = core::UUID{31};
+	EXPECT_EQ(component::getPlanetSun(planet).getUUID(), core::UUID{31});
+	fill.getComponent<component::Light>().enabled = false;
+	EXPECT_EQ(component::getPlanetSun(planet).getUUID(), core::UUID{32});
+	planet.getComponent<component::Planet>().sun = core::UUID{33};
+	EXPECT_EQ(component::getPlanetSun(planet).getUUID(), core::UUID{32});
+}
