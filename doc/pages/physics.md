@@ -550,13 +550,13 @@ root's, and collisions of a part are reported on the root entity.
 Measured on a 200-part assembly (`AssemblyScale_test.cpp`, a 3D box of 1 x 0.5 x 0.5 m per part, release build, one
 core):
 
-| Measure                                                                    | Result                                         |
-|----------------------------------------------------------------------------|------------------------------------------------|
-| Build of the assembly (`init`, 199 parts joined)                           | about 1 ms                                     |
-| One `detach`: the compound shape, mass, centre of mass and inertia rebuilt | 0.09 ms on average, 0.11 ms at most            |
-| Step of the assembly welded once to a static anchor                        | 0.004 ms, no sag under its own weight          |
-| The same beam as 200 bodies welded one to the next, 10 + 2 iterations      | 0.67 ms a step, the tip sags 123 m over 200 m  |
-| The same 200 welded bodies, 64 + 64 iterations                             | 7.1 ms a step, the tip sags 119 m              |
+| Measure                                                                    | Result                                        |
+|----------------------------------------------------------------------------|-----------------------------------------------|
+| Build of the assembly (`init`, 199 parts joined)                           | about 1 ms                                    |
+| One `detach`: the compound shape, mass, centre of mass and inertia rebuilt | 0.09 ms on average, 0.11 ms at most           |
+| Step of the assembly welded once to a static anchor                        | 0.004 ms, no sag under its own weight         |
+| The same beam as 200 bodies welded one to the next, 10 + 2 iterations      | 0.67 ms a step, the tip sags 123 m over 200 m |
+| The same 200 welded bodies, 64 + 64 iterations                             | 7.1 ms a step, the tip sags 119 m             |
 
 A detach is cheap enough to break an assembly apart part by part in one frame, and an assembly stays rigid at any
 size: it is one body. A chain of welded bodies does not: its joints give under the load of the bodies behind them, and
@@ -688,6 +688,39 @@ depth of its centre and its size (half under when the centre is at the surface).
 density of the fluid, as in the air. A body lighter than the fluid floats with its centre at the surface when the
 buoyancy is 1; a body without a buoyancy is not pushed. The fluids are experimental, in the *Celestial bodies* set of
 [API stability](api_stability.md); they are not applied during a time warp on rails.
+
+## Physics regions {#regions}
+
+One Jolt world holds floats: a body 2 000 km from its origin moves in steps of a quarter of a metre. The floating
+origin of the scene keeps the focus precise, but not a second group of bodies far from it. With a **region radius**
+(`PhysicsSettings::regionRadius`, *Region Radius* in the *Physics* section of *Scene Settings*, YAML `regionRadius`,
+command `scene.set_physics_settings region_radius`; 0, the default, keeps the single world) the bodies far apart live in
+**physics regions**: a region is a Jolt world of its own with an origin of its own, fixed at the position of the first
+body that opened it, so its bodies keep the precision of a float next to that origin however far the region is from the
+scene origin.
+
+- The main world keeps the floating origin of the scene. A body goes to the region of the bodies near it (within the
+  radius of the region origin), else to the main world when it is within the radius of the scene origin, else it opens a
+  new region (ids from 1024).
+- The `PhysicsRegion` component (YAML key `PhysicsRegion`, inspector *Physics Region*) chooses the region of a body by
+  hand: bodies with the same `region` from 1 to 1023 share one world whatever their distance, 0 lets the distance
+  decide. Changing the value moves the body at the next step.
+- A free body (dynamic or kinematic, with no joint, vehicle or character, not a part) that leaves the radius of its
+  region moves to the right one at the next step with its velocity: its world is chosen again from its exact position
+  (half the radius from an origin to join it, so a body on the edge does not switch back and forth). A region left
+  without a body closes.
+- The bodies of a region write their exact position to the `WorldPosition` of their entity (added when missing) in
+  double; the float `Transform` follows from it as for any entity of a floating origin scene. Read far positions with
+  `Scene::getEntityWorldPosition` or `transform.get_world_position`.
+- `PhysicCommand::getRegion(entity)` (Lua `physics.get_region(id)`) names the region of a body, 0 for the main world,
+  `getRegionCount(scene)` counts the others and `getRegionOrigin(scene, region)` gives an origin; Lua
+  `physics.set_region(id, region)` adds or sets the `PhysicsRegion` of a body.
+- Limits: bodies of different regions do not collide and cannot be joined; a part follows the region of its root and its
+  placement comes from the float transforms of the hierarchy; vehicles, characters, tilemaps, planet terrain, doors and
+  the trigger sensors stay in the main world; the queries (rays, overlaps), `saveState` and the orbit calls read the main
+  world only; positions given to `setTransform3D` are relative to the scene origin.
+
+The regions are experimental, in the *Celestial bodies* set of [API stability](api_stability.md).
 
 ## Atmosphere and drag {#atmosphere-drag}
 

@@ -447,6 +447,27 @@ auto luaPhysicsGetAtmosphere(lua_State* iState) -> int {
 	return 3;
 }
 
+auto luaPhysicsGetRegion(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushnumber(iState, entity ? static_cast<lua_Number>(physics::PhysicCommand::getRegion(*entity)) : 0.);
+	return 1;
+}
+
+auto luaPhysicsSetRegion(lua_State* iState) -> int {
+	auto entity = findEntity(iState);
+	const auto region = static_cast<uint32_t>(
+			std::clamp<int64_t>(checkInteger(iState, 2), 0, scene::component::PhysicsRegion::maxAuthoredRegion));
+	if (!entity || !entity->hasComponent<scene::component::PhysicBody>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (!entity->hasComponent<scene::component::PhysicsRegion>())
+		entity->addComponent<scene::component::PhysicsRegion>();
+	entity->getComponent<scene::component::PhysicsRegion>().region = region;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaPhysicsGetFluid(lua_State* iState) -> int {
 	const math::vec3d point{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
 	const auto* boundScene = getBoundScene(iState);
@@ -1054,6 +1075,14 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}, .experimental = true},
+		{.table = "physics", .name = "get_region", .function = guarded<luaPhysicsGetRegion>,
+		 .description = "Physics region holding the body of the entity: 0 for the main world, the id of its region "
+						"otherwise (the scene's region radius, or a `PhysicsRegion`).",
+		 .params = {entityId}, .returns = {{"region", Integer}}, .experimental = true},
+		{.table = "physics", .name = "set_region", .function = guarded<luaPhysicsSetRegion>,
+		 .description = "Put the body of the entity in an authored physics region (1 to 1023, 0 for the automatic "
+						"choice by distance); it moves there at the next step.",
+		 .params = {entityId, {"region", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
 		{.table = "physics", .name = "get_fluid", .function = guarded<luaPhysicsGetFluid>,
 		 .description = "Liquid at a world point, of the first `Fluid` holding it: density in kg/m3, depth under its "
 						"surface in m, height of the surface (the world Y of a box's top face, the radius of a "

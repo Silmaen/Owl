@@ -29,6 +29,7 @@ auto PhysicsSettings::clamped() const -> PhysicsSettings {
 								 : defaultRailsTimeScale;
 	if (gravityModel != GravityModel::Sum && gravityModel != GravityModel::Patched)
 		out.gravityModel = GravityModel::Sum;
+	out.regionRadius = std::isfinite(regionRadius) ? std::clamp(regionRadius, 0.0, maxRegionRadius) : 0.0;
 	return out;
 }
 
@@ -46,7 +47,8 @@ auto PhysicsSettings::operator==(const PhysicsSettings& iOther) const -> bool {
 		   workerCount == iOther.workerCount && same(gravity.x(), iOther.gravity.x()) &&
 		   same(gravity.y(), iOther.gravity.y()) && same(gravity.z(), iOther.gravity.z()) &&
 		   same(railsTimeScale, iOther.railsTimeScale) && velocitySteps == iOther.velocitySteps &&
-		   positionSteps == iOther.positionSteps && gravityModel == iOther.gravityModel;
+		   positionSteps == iOther.positionSteps && gravityModel == iOther.gravityModel &&
+		   regionRadius >= iOther.regionRadius && regionRadius <= iOther.regionRadius;
 }
 
 }// namespace owl::scene

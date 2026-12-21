@@ -885,6 +885,12 @@ Wheels and landing gear on the dynamic 3D body of the entity: a list of wheels (
 suspension, `steerable`, `driven`, `braked`), `up`, `forward`, `engineTorque`, `brakeTorque` and `maxSteerAngle`.
 YAML key: `WheeledVehicle`; see [Physics](physics.md#vehicles).
 
+#### PhysicsRegion
+
+Puts the body of the entity in an authored physics region (`region` 1 to 1023, 0 for the choice by distance): one
+Jolt world and one origin per group of bodies far apart. YAML key: `PhysicsRegion`; see
+[Physics](physics.md#regions).
+
 #### Fluid
 
 A volume of liquid: `shape` (`Box` of `size`, or `Sphere` of `radius`, 0 for the radius of the `GravitySource` of the

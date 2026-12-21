@@ -559,6 +559,13 @@ void SceneSettings::renderPhysicsSection() const {
 												  "Time scale above which the time warps: the moving bodies leave the "
 												  "solver and follow their arcs around the source whose sphere of "
 												  "influence holds them.");
+		auto regionRadius = static_cast<float>(edited.regionRadius);
+		if (gui::widgets::propertyFloat("Region Radius", regionRadius, static_cast<float>(defaults.regionRadius), 100.f,
+										"%.0f m",
+										"Distance beyond which a body goes to a physics world of its own, with its "
+										"own origin, so groups of bodies far apart keep their precision; 0 keeps a "
+										"single world."))
+			edited.regionRadius = static_cast<double>(regionRadius);
 		gui::widgets::propertyLabel("Gravity Model", "Sum: every gravity field adds up. Patched: only the uniform "
 													 "fields and the source whose sphere of influence holds the "
 													 "body, the conics of the time warp.");
@@ -590,6 +597,7 @@ void SceneSettings::renderPhysicsSection() const {
 			 {"rails_time_scale", static_cast<double>(edited.railsTimeScale)},
 			 {"velocity_steps", static_cast<int64_t>(edited.velocitySteps)},
 			 {"position_steps", static_cast<int64_t>(edited.positionSteps)},
+			 {"region_radius", edited.regionRadius},
 			 {"gravity_model",
 			  std::string{edited.gravityModel == scene::PhysicsSettings::GravityModel::Patched ? "Patched" : "Sum"}}});
 }

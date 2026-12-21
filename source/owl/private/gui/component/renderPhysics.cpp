@@ -241,6 +241,16 @@ void renderWheel(WheeledVehicle::Wheel& ioWheel) {
 
 }// namespace
 
+void renderProps(PhysicsRegion& ioComponent) {
+	auto region = static_cast<int>(ioComponent.region);
+	if (prop::DragInt("Region", &region, 1.f, 0, static_cast<int>(PhysicsRegion::maxAuthoredRegion),
+					  region > 0 ? "%d" : "auto"))
+		ioComponent.region =
+				static_cast<uint32_t>(std::clamp(region, 0, static_cast<int>(PhysicsRegion::maxAuthoredRegion)));
+	fieldTooltip("Bodies with the same region share one physics world and one origin, whatever their distance from the "
+				 "scene origin; 0 lets the distance decide (Region Radius of the Scene Settings).");
+}
+
 void renderProps(Fluid& ioComponent) {
 	prop::Checkbox("Enabled", &ioComponent.enabled);
 	fieldTooltip("Whether the fluid is there.");

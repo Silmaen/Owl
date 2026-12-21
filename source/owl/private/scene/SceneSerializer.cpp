@@ -228,6 +228,8 @@ void serializePhysicsSettings(core::YamlEmitter& ioEmitter, const PhysicsSetting
 	if (iSettings.gravityModel != PhysicsSettings::GravityModel::Sum)
 		ioEmitter << core::yaml::Key << "gravityModel" << core::yaml::Value
 				  << std::string(magic_enum::enum_name(iSettings.gravityModel));
+	if (iSettings.regionRadius > 0.0)
+		ioEmitter << core::yaml::Key << "regionRadius" << core::yaml::Value << iSettings.regionRadius;
 	ioEmitter << core::yaml::EndMap;
 }
 
@@ -245,6 +247,7 @@ auto deserializePhysicsSettings(const core::YamlNode& iNode) -> PhysicsSettings 
 	settings.railsTimeScale = iNode["railsTimeScale"].as<float>(settings.railsTimeScale);
 	settings.velocitySteps = iNode["velocitySteps"].as<uint32_t>(settings.velocitySteps);
 	settings.positionSteps = iNode["positionSteps"].as<uint32_t>(settings.positionSteps);
+	settings.regionRadius = iNode["regionRadius"].as<double>(settings.regionRadius);
 	if (const auto model = magic_enum::enum_cast<PhysicsSettings::GravityModel>(
 				iNode["gravityModel"].as<std::string>(std::string{}));
 		model)

@@ -63,6 +63,14 @@ struct OWL_API PhysicsSettings {
 	uint32_t positionSteps = 2;
 	/// What the gravity sources pull with; `Patched` gives the solver the conics of the time warp.
 	GravityModel gravityModel = GravityModel::Sum;
+	/**
+	 * Radius in metres of a physics region, 0 for a single world: bodies farther than this from the scene origin (or
+	 * from the origin of the region they are in) go to a world of their own, with an origin of their own, so that
+	 * groups of bodies millions of metres apart each keep the precision of a float. Experimental.
+	 */
+	double regionRadius = 0.0;
+	/// Highest accepted `regionRadius`.
+	static constexpr double maxRegionRadius = 1.0e9;
 
 	/**
 	 * @brief

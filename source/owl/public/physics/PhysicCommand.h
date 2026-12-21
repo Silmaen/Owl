@@ -731,6 +731,35 @@ public:
 
 	/**
 	 * @brief
+	 *  The physics region holding the body of an entity (`PhysicsSettings::regionRadius`, `PhysicsRegion`).
+	 * @param[in] iEntity The entity.
+	 * @return 0 for the main world, the id of its region otherwise.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] static auto getRegion(const scene::Entity& iEntity) -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Number of physics regions of a scene, the main world not counted.
+	 * @param[in] iScene The scene.
+	 * @return The count.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] static auto getRegionCount(const scene::Scene& iScene) -> uint32_t;
+
+	/**
+	 * @brief
+	 *  World position of the origin of a region (the floating origin of the scene for the main world).
+	 * @param[in] iScene The scene.
+	 * @param[in] iRegion The region id, 0 for the main world.
+	 * @return The origin, none for an unknown region.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] static auto getRegionOrigin(const scene::Scene& iScene, uint32_t iRegion)
+			-> std::optional<math::vec3d>;
+
+	/**
+	 * @brief
 	 *  The liquid at a point.
 	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */

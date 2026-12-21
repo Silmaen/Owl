@@ -123,8 +123,9 @@ TEST_F(AssemblyScaleTest, DetachingOnePartOfA200PartAssemblyIsCheap) {
 		total += elapsed;
 		worst = std::max(worst, elapsed);
 	}
-	std::printf("[measure] 200-part assembly: built in %.2f ms, detach of one part %.3f ms on average, %.3f ms at most\n",
-				build, total / detaches, worst);
+	std::printf(
+			"[measure] 200-part assembly: built in %.2f ms, detach of one part %.3f ms on average, %.3f ms at most\n",
+			build, total / detaches, worst);
 	EXPECT_LT(worst, 50.0);
 	EXPECT_NEAR(PhysicCommand::getMass(root), static_cast<float>(g_parts - detaches) * 0.25f, 0.5f);
 	PhysicCommand::destroy(scene);

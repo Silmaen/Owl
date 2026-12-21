@@ -456,6 +456,213 @@ public:
 		return std::nullopt;
 	}
 
+	// Highest id of an authored region: the automatic ones are numbered after it.
+	static constexpr uint32_t g_firstAutoRegion = 1024;
+
+	// Where the Jolt origin of this world stands: the scene's floating origin, or the fixed origin of a region.
+	[[nodiscard]] auto originOf(const scene::Scene& iScene) const -> math::vec3d {
+		return regionId == 0 ? iScene.getWorldOrigin() : regionOrigin;
+	}
+
+	[[nodiscard]] auto toWorld(const scene::Scene& iScene, const math::vec3f& iLocal) const -> math::vec3d {
+		return originOf(iScene) + toDouble(iLocal);
+	}
+
+	// What a position of the scene (relative to its origin) is in this world.
+	[[nodiscard]] auto sceneOffset(const scene::Scene& iScene) const -> math::vec3f {
+		return regionId == 0 ? math::vec3f{0.f, 0.f, 0.f} : toFloat(iScene.getWorldOrigin() - regionOrigin);
+	}
+
+	// The world transform of an entity in the frame of this world: its translation exact in a region.
+	[[nodiscard]] auto regionTransform(const scene::Scene& iScene, const scene::Entity& iEntity) const
+			-> math::Transform {
+		math::Transform world = iScene.getWorldTransform(iEntity);
+		if (regionId != 0)
+			world.translation() = toFloat(iScene.getEntityWorldPosition(iEntity) - regionOrigin);
+		return world;
+	}
+
+	// Puts the pose of a description where the entity stands relative to the origin of this world.
+	void localise(const scene::Scene& iScene, const scene::Entity& iEntity, BodyDescription& ioDescription) const {
+		if (regionId == 0)
+			return;
+		const math::vec3f local = toFloat(iScene.getEntityWorldPosition(iEntity) - regionOrigin);
+		ioDescription.pose.position = {local.x(), local.y()};
+		ioDescription.spacePose.position = local;
+	}
+
+	// The world holding the body of an entity: a region, or this one.
+	[[nodiscard]] auto regionWorldOf(const entt::entity iEntity) -> PhysicsWorld* {
+		if (const auto it = regionOf.find(iEntity); it != regionOf.end())
+			if (const auto region = regions.find(it->second); region != regions.end())
+				return region->second.get();
+		return this;
+	}
+
+	auto makeRegion(const uint32_t iId, const math::vec3d& iOrigin) -> PhysicsWorld& {
+		if (const auto it = regions.find(iId); it != regions.end())
+			return *it->second;
+		auto region = mkShared<PhysicsWorld>();
+		region->regionId = iId;
+		region->regionOrigin = iOrigin;
+		region->settings = settings;
+		region->jolt = mkUniq<JoltWorld>(nullptr);
+		region->jolt->setGravity(settings.gravity);
+		region->jolt->setSolverIterations(settings.velocitySteps, settings.positionSteps);
+		OWL_CORE_DEBUG("Physics: Region {} created at ({}, {}, {}).", iId, iOrigin.x(), iOrigin.y(), iOrigin.z())
+		return *regions.emplace(iId, std::move(region)).first->second;
+	}
+
+	// The world an entity belongs in: authored, else near the scene origin, else the nearest region, else a new one.
+	auto chooseRegion(scene::Scene& ioScene, const entt::entity iEntity, const std::optional<uint32_t>& iCurrent,
+					  const std::optional<math::vec3d>& iPosition = std::nullopt) -> PhysicsWorld& {
+		const auto& registry = scene::RegistryAccess::get(ioScene);
+		const math::vec3d position =
+				iPosition.value_or(ioScene.getEntityWorldPosition(scene::Entity{iEntity, &ioScene}));
+		if (const auto* authored = registry.try_get<scene::component::PhysicsRegion>(iEntity);
+			authored != nullptr && authored->region > 0)
+			return makeRegion(authored->region, position);
+		const double radius = settings.regionRadius;
+		if (radius <= 0.0)
+			return *this;
+		if (iCurrent && *iCurrent != 0 && (position - ioScene.getWorldOrigin()).norm() <= radius * 0.5)
+			return *this;
+		if (iCurrent) {
+			if (*iCurrent == 0) {
+				if ((position - ioScene.getWorldOrigin()).norm() <= radius)
+					return *this;
+			} else if (const auto it = regions.find(*iCurrent);
+					   it != regions.end() && (position - it->second->regionOrigin).norm() <= radius) {
+				return *it->second;
+			}
+		}
+		const double reach = iCurrent ? radius * 0.5 : radius;
+		if ((position - ioScene.getWorldOrigin()).norm() <= reach)
+			return *this;
+		PhysicsWorld* nearest = nullptr;
+		double best = reach;
+		for (const auto& [id, region]: regions) {
+			if (id < g_firstAutoRegion)
+				continue;
+			if (const double distance = (position - region->regionOrigin).norm(); distance <= best) {
+				best = distance;
+				nearest = region.get();
+			}
+		}
+		if (nearest != nullptr)
+			return *nearest;
+		return makeRegion(nextRegion++, position);
+	}
+
+	// The world a new body goes to; remembered when it is not this one.
+	auto routeFor(scene::Scene& ioScene, const entt::entity iEntity) -> PhysicsWorld& {
+		const auto& registry = scene::RegistryAccess::get(ioScene);
+		if (settings.regionRadius <= 0.0 && !registry.all_of<scene::component::PhysicsRegion>(iEntity))
+			return *this;
+		if (registry.all_of<scene::component::WheeledVehicle>(iEntity) ||
+			registry.all_of<scene::component::CharacterController>(iEntity))
+			return *this;
+		const auto* body = registry.try_get<scene::component::PhysicBody>(iEntity);
+		if (body != nullptr && body->body.part) {
+			if (const auto root = assemblyRootOf(ioScene, scene::Entity{iEntity, &ioScene}); root)
+				return *regionWorldOf(*root);
+			return *this;
+		}
+		auto& target = chooseRegion(ioScene, iEntity, std::nullopt);
+		if (&target != this)
+			regionOf[iEntity] = target.regionId;
+		return target;
+	}
+
+	// Moves a free body to another world: it keeps its velocity and its exact world position.
+	void migrate(scene::Scene& ioScene, const entt::entity iEntity, PhysicsWorld& iFrom, PhysicsWorld& iTo) {
+		auto& registry = scene::RegistryAccess::get(ioScene);
+		auto& sbody = registry.get<scene::component::PhysicBody>(iEntity).body;
+		const auto body = iFrom.find(sbody.bodyId);
+		if (!body)
+			return;
+		const math::vec3f linear = iFrom.jolt->getSpaceVelocity(*body);
+		const math::vec3f angular = iFrom.jolt->getSpaceAngularVelocity(*body);
+		const math::vec3d position = iFrom.toWorld(ioScene, iFrom.jolt->getSpacePose(*body).position);
+		if (!registry.all_of<scene::component::WorldPosition>(iEntity))
+			registry.emplace<scene::component::WorldPosition>(iEntity);
+		registry.get<scene::component::WorldPosition>(iEntity).position = position;
+		ioScene.syncWorldPositions();
+		iFrom.release(sbody.bodyId);
+		if (iTo.regionId == 0)
+			regionOf.erase(iEntity);
+		else
+			regionOf[iEntity] = iTo.regionId;
+		iTo.createPhysicBody(ioScene, iEntity);
+		if (const auto created = iTo.find(sbody.bodyId); created) {
+			iTo.jolt->setSpaceVelocity(*created, linear);
+			iTo.jolt->setSpaceAngularVelocity(*created, angular);
+		}
+	}
+
+	// A free body that left the radius of its region (or whose authored region changed) goes to the right world.
+	void migrateBodies(scene::Scene& ioScene) {
+		if (settings.regionRadius <= 0.0 && regions.empty() && regionOf.empty())
+			return;
+		struct Move {
+			entt::entity entity;
+			PhysicsWorld* from;
+			PhysicsWorld* to;
+		};
+		std::vector<Move> moves;
+		const auto& registry = scene::RegistryAccess::get(ioScene);
+		const auto consider = [&](PhysicsWorld& iWorld) -> void {
+			for (const auto& tracked: iWorld.synced) {
+				const auto* body = registry.try_get<scene::component::PhysicBody>(tracked.entity);
+				if (body == nullptr || body->body.type == scene::SceneBody::BodyType::Static || body->body.part ||
+					iWorld.partsOf.contains(tracked.entity) ||
+					registry.any_of<scene::component::PhysicJoint, scene::component::WheeledVehicle,
+									scene::component::CharacterController>(tracked.entity))
+					continue;
+				auto& target = chooseRegion(ioScene, tracked.entity, iWorld.regionId,
+											iWorld.toWorld(ioScene, iWorld.jolt->getSpacePose(tracked.body).position));
+				if (&target != &iWorld)
+					moves.push_back({.entity = tracked.entity, .from = &iWorld, .to = &target});
+			}
+		};
+		consider(*this);
+		for (const auto& region: regions | std::views::values) consider(*region);
+		for (const auto& move: moves) migrate(ioScene, move.entity, *move.from, *move.to);
+	}
+
+	// A region without a body is closed.
+	void dropEmptyRegions() {
+		std::erase_if(regions, [](const auto& iEntry) -> bool {
+			const auto& region = *iEntry.second;
+			return region.bodies.empty() && region.pendingBodies.empty() && region.pendingJoints.empty();
+		});
+	}
+
+	// The bodies of a region copy their pose to the entities as a world position in double: the exact one.
+	void writeRegionTransforms(scene::Scene& ioScene, const float iAlpha) const {
+		auto& registry = scene::RegistryAccess::get(ioScene);
+		for (const auto& tracked: synced) {
+			auto* transform = registry.try_get<scene::component::Transform>(tracked.entity);
+			if (transform == nullptr)
+				continue;
+			if (registry.get<scene::component::Hierarchy>(tracked.entity).parentId != core::UUID{0})
+				continue;
+			if (!registry.all_of<scene::component::WorldPosition>(tracked.entity))
+				registry.emplace<scene::component::WorldPosition>(tracked.entity);
+			auto& world = registry.get<scene::component::WorldPosition>(tracked.entity);
+			if (tracked.space) {
+				const SpacePose pose = interpolatedSpacePose(tracked, iAlpha);
+				world.position = regionOrigin + toDouble(pose.position);
+				transform->transform.rotation() = JoltWorld::toEuler(pose.rotation);
+			} else {
+				const BodyPose pose = interpolatedPose(tracked, iAlpha);
+				world.position = {regionOrigin.x() + static_cast<double>(pose.position.x()),
+								  regionOrigin.y() + static_cast<double>(pose.position.y()), world.position.z()};
+				transform->transform.rotation().z() = pose.angle;
+			}
+		}
+	}
+
 	// Creates the body and names it for the components; 0 when Jolt refused it.
 	auto create(const BodyDescription& iDescription, const scene::Entity& iOwner) -> uint64_t {
 		return create(iDescription, iOwner.getUUID());
@@ -619,7 +826,9 @@ public:
 						  entity.getName())
 		}
 		const bool space = sbody.dimension == scene::SceneBody::Dimension::Space;
-		sbody.bodyId = create(describe(ioScene, entity), entity);
+		auto description = describe(ioScene, entity);
+		localise(ioScene, entity, description);
+		sbody.bodyId = create(description, entity);
 		if (sbody.bodyId == 0)
 			return;
 		trackBody(iEntity, sbody.bodyId, bodies[sbody.bodyId], space);
@@ -709,6 +918,7 @@ public:
 		if (!body)
 			return;
 		BodyDescription description = describe(ioScene, root);
+		localise(ioScene, root, description);
 		description.mass = massOverride(iRoot);
 		const math::Transform rootWorld = ioScene.getWorldTransform(root);
 		const math::Transform rootFrame{rootWorld.translation(), rootWorld.rotation()};
@@ -793,6 +1003,17 @@ public:
 	void createPendingJoints(scene::Scene& ioScene) {
 		if (pendingJoints.empty())
 			return;
+		if (regionId == 0 && !regions.empty())
+			std::erase_if(pendingJoints, [this](const entt::entity iEntity) -> bool {
+				const auto it = regionOf.find(iEntity);
+				if (it == regionOf.end())
+					return false;
+				if (const auto region = regions.find(it->second); region != regions.end())
+					region->second->pendingJoints.push_back(iEntity);
+				return true;
+			});
+		if (pendingJoints.empty())
+			return;
 		std::vector<entt::entity> waiting;
 		for (const auto entity: std::exchange(pendingJoints, {})) {
 			auto* joint = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicJoint>(entity);
@@ -827,7 +1048,7 @@ public:
 		const auto self = bodyOf(ioScene, static_cast<entt::entity>(iEntity));
 		if (!self)
 			return JointBuild::Failed;
-		const math::Transform selfWorld = ioScene.getWorldTransform(iEntity);
+		const math::Transform selfWorld = regionTransform(ioScene, iEntity);
 		const bool plane = iEntity.getComponent<scene::component::PhysicBody>().body.dimension ==
 						   scene::SceneBody::Dimension::Plane;
 		JointDescription description{.type = sjoint.type,
@@ -869,7 +1090,7 @@ public:
 			if (!description.other)
 				return std::ranges::contains(pendingBodies, static_cast<entt::entity>(other)) ? JointBuild::Waiting
 																							  : JointBuild::Failed;
-			description.otherPoint = worldPoint(ioScene.getWorldTransform(other), sjoint.connectedAnchor);
+			description.otherPoint = worldPoint(regionTransform(ioScene, other), sjoint.connectedAnchor);
 		}
 		const auto id = jolt->createJoint(description);
 		if (!id)
@@ -901,6 +1122,12 @@ public:
 
 	void onPhysicJointRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
 		std::erase(pendingJoints, iEntity);
+		if (regionId == 0)
+			if (const auto it = regionOf.find(iEntity); it != regionOf.end()) {
+				if (const auto region = regions.find(it->second); region != regions.end())
+					region->second->onPhysicJointRemoved(ioRegistry, iEntity);
+				return;
+			}
 		auto& jointId = ioRegistry.get<scene::component::PhysicJoint>(iEntity).joint.jointId;
 		if (jointId != 0) {
 			breakableJoints.erase(static_cast<uint32_t>(jointId));
@@ -974,7 +1201,7 @@ public:
 			math::vec3f gravity = settings.gravity;
 			if (sbody.gravityFields && !fieldSources.empty())
 				gravity = gravity +
-						  fieldAcceleration(fieldSources, toWorldPoint(iScene, jolt->getSpacePose(*body).position),
+						  fieldAcceleration(fieldSources, toWorld(iScene, jolt->getSpacePose(*body).position),
 											ownerOf(*body).value_or(core::UUID{0}),
 											settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched);
 			jolt->driveVehicle(id, vehicle.throttle, vehicle.steering, vehicle.brake, gravity * sbody.gravityScale);
@@ -1023,7 +1250,7 @@ public:
 		math::vec3f gravity = settings.gravity;
 		if (iFields && !fieldSources.empty())
 			gravity =
-					gravity + fieldAcceleration(fieldSources, toWorldPoint(iScene, iPosition), core::UUID{0},
+					gravity + fieldAcceleration(fieldSources, toWorld(iScene, iPosition), core::UUID{0},
 												settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched);
 		return gravity;
 	}
@@ -1230,12 +1457,19 @@ public:
 				if (physicBody != nullptr && physicBody->body.part == parts && physicBody->body.bodyId == 0 &&
 					!partRoot.contains(entity) &&
 					scene::RegistryAccess::get(ioScene)
-							.all_of<scene::component::Transform, scene::component::Hierarchy>(entity))
+							.all_of<scene::component::Transform, scene::component::Hierarchy>(entity)) {
+					if (auto& target = regionId == 0 ? routeFor(ioScene, entity) : *this; &target != this) {
+						target.pendingBodies.push_back(entity);
+						continue;
+					}
 					createPhysicBody(ioScene, entity);
+				}
 			}
 		createPendingJoints(ioScene);
 		createPendingVehicles(ioScene);
 		createPendingCharacters(ioScene);
+		if (regionId == 0)
+			for (const auto& region: regions | std::views::values) region->createPendingBodies(ioScene);
 	}
 
 	void onPhysicBodyAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
@@ -1254,6 +1488,12 @@ public:
 
 	void onPhysicBodyRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
 		std::erase(pendingBodies, iEntity);
+		if (regionId == 0)
+			if (const auto it = regionOf.find(iEntity); it != regionOf.end()) {
+				if (const auto region = regions.find(it->second); region != regions.end())
+					region->second->onPhysicBodyRemoved(ioRegistry, iEntity);
+				return;
+			}
 		partMass.erase(iEntity);
 		if (const auto it = partRoot.find(iEntity); it != partRoot.end()) {
 			// A part leaving: its root's collider is rebuilt on the next step.
@@ -1366,8 +1606,8 @@ public:
 				continue;
 			const auto owner = ownerOf(tracked.body).value_or(core::UUID{0});
 			const math::vec3f pull =
-					fieldAcceleration(fieldSources, toWorldPoint(iScene, jolt->getSpacePose(tracked.body).position),
-									  owner, settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched) *
+					fieldAcceleration(fieldSources, toWorld(iScene, jolt->getSpacePose(tracked.body).position), owner,
+									  settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched) *
 					jolt->getGravityFactor(tracked.body);
 			if (pull.normSq() > 0.f)
 				jolt->accelerate(tracked.body, pull);
@@ -1446,7 +1686,7 @@ public:
 			if (sbody == nullptr || (sbody->buoyancy <= 0.f && sbody->dragArea <= 0.f))
 				continue;
 			const math::vec3f position = jolt->getSpacePose(tracked.body).position;
-			const auto found = fluidAt(fluidSources, iScene, toWorldPoint(iScene, position));
+			const auto found = fluidAt(fluidSources, iScene, toWorld(iScene, position));
 			if (!found)
 				continue;
 			const auto& [index, depth, surface] = *found;
@@ -1487,7 +1727,7 @@ public:
 			const auto* sbody = isFree(iScene, tracked);
 			if (sbody == nullptr || sbody->dragArea <= 0.f)
 				continue;
-			const math::vec3d point = toWorldPoint(iScene, jolt->getSpacePose(tracked.body).position);
+			const math::vec3d point = toWorld(iScene, jolt->getSpacePose(tracked.body).position);
 			const auto air = airAt(airSources, point);
 			if (!air)
 				continue;
@@ -1730,7 +1970,7 @@ public:
 				return it->second.world;
 			ioTracks.erase(it);
 		}
-		return {.position = toWorldPoint(iScene, local), .velocity = toDouble(iVelocity)};
+		return {.position = toWorld(iScene, local), .velocity = toDouble(iVelocity)};
 	}
 
 	// The world state of a body: the exact one of its arc while it is on rails, else its Jolt state.
@@ -1739,13 +1979,13 @@ public:
 		for (const auto* tracks: {&railsTracks, &heldTracks})
 			if (const auto it = tracks->find(iBody); it != tracks->end() && it->second.written == local)
 				return it->second.world;
-		return {.position = toWorldPoint(iScene, local), .velocity = toDouble(jolt->getSpaceVelocity(iBody))};
+		return {.position = toWorld(iScene, local), .velocity = toDouble(jolt->getSpaceVelocity(iBody))};
 	}
 
 	// Writes the world state of a track back to its Jolt body, relative to the scene origin.
 	void writeTrack(const scene::Scene& iScene, const uint32_t iBody, RailsTrack& ioTrack, const bool iPlane,
 					const float iPlaneZ, const math::vec3f& iVelocity) const {
-		math::vec3f local = toFloat(ioTrack.world.position - iScene.getWorldOrigin());
+		math::vec3f local = toFloat(ioTrack.world.position - originOf(iScene));
 		if (iPlane)
 			local.z() = iPlaneZ;
 		jolt->setSpaceMotion(iBody, local, iVelocity);
@@ -1857,6 +2097,16 @@ public:
 	std::map<entt::entity, std::vector<entt::entity>> partsOf;
 	// Root body of each merged part.
 	std::unordered_map<entt::entity, entt::entity> partRoot;
+	// Region: 0 for the primary world (the one the scene keeps), the id of the region for the others.
+	uint32_t regionId = 0;
+	// Region: world position of the origin of its Jolt world, fixed.
+	math::vec3d regionOrigin{0.0, 0.0, 0.0};
+	// Primary: the other worlds, by region id.
+	std::map<uint32_t, shared<PhysicsWorld>> regions;
+	// Primary: the region of each body that is not in the primary world.
+	std::unordered_map<entt::entity, uint32_t> regionOf;
+	// Primary: id of the next automatic region.
+	uint32_t nextRegion = g_firstAutoRegion;
 	// Mass set by `PhysicCommand::setPartMass`, in kilograms, for a part or a root.
 	std::unordered_map<entt::entity, float> partMass;
 	// Roots that lost a part inside a destruction signal, rebuilt before the next step.
@@ -1885,7 +2135,10 @@ PhysicsWorld::~PhysicsWorld() = default;
 namespace {
 
 auto worldOf(const scene::Entity& iEntity) -> PhysicsWorld* {
-	return iEntity ? iEntity.getScene()->getPhysicsWorld() : nullptr;
+	if (!iEntity)
+		return nullptr;
+	auto* const primary = iEntity.getScene()->getPhysicsWorld();
+	return primary != nullptr ? primary->regionWorldOf(static_cast<entt::entity>(iEntity)) : nullptr;
 }
 
 auto runningWorld(const scene::Entity& iEntity, const char* iFunc) -> PhysicsWorld* {
@@ -1959,8 +2212,18 @@ void PhysicCommand::init(scene::Scene& ioScene) {
 	world->jolt->setSolverIterations(world->settings.velocitySteps, world->settings.positionSteps);
 	OWL_CORE_DEBUG("Physics: World created ({} workers).", getWorkerCount(ioScene))
 
-	for (const auto e: ioScene.view<scene::component::PhysicBody, scene::component::Transform>())
-		world->createPhysicBody(ioScene, e);
+	const auto& registry = scene::RegistryAccess::get(ioScene);
+	const bool regional =
+			world->settings.regionRadius > 0.0 || !registry.view<scene::component::PhysicsRegion>().empty();
+	if (!regional) {
+		for (const auto e: ioScene.view<scene::component::PhysicBody, scene::component::Transform>())
+			world->createPhysicBody(ioScene, e);
+	} else {
+		for (const bool parts: {false, true})
+			for (const auto e: ioScene.view<scene::component::PhysicBody, scene::component::Transform>())
+				if (registry.get<scene::component::PhysicBody>(e).body.part == parts)
+					world->routeFor(ioScene, e).createPhysicBody(ioScene, e);
+	}
 	for (const auto e: ioScene.view<scene::component::Tilemap, scene::component::Transform>())
 		world->createTilemapBody(ioScene, e);
 	world->createTriggerSensors(ioScene);
@@ -2010,29 +2273,30 @@ void PhysicCommand::destroy(scene::Scene& ioScene) {
 	if (!world)
 		return;
 	world->disconnect(scene::RegistryAccess::get(ioScene));
+	for (const auto& region: world->regions | std::views::values) {
+		region->jolt.reset();
+		region->bodies.clear();
+	}
+	world->regions.clear();
 	world->jolt.reset();
 	world->bodies.clear();
 }
 
 auto PhysicCommand::isInitialized(const scene::Scene& iScene) -> bool { return iScene.getPhysicsWorld() != nullptr; }
 
-void PhysicCommand::step(scene::Scene& ioScene) {
-	OWL_PROFILE_FUNCTION()
+namespace {
 
-	auto* const world = ioScene.getPhysicsWorld();
-	if (world == nullptr) {
-		logNotInitialized("step");
-		return;
-	}
-	auto& impl = *world;
-	impl.createPendingBodies(ioScene);
-	impl.placeTriggerSensors(ioScene);
+// One step of a world: the primary one, or a region.
+void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl) {
+	if (impl.regionId == 0)
+		impl.placeTriggerSensors(ioScene);
 	impl.holdBodies();
 	if (impl.settings.interpolate)
 		impl.capturePrevious();
 	const double stepSeconds = ioScene.getSimulationClock().getStepSeconds();
 	impl.onRails = ioScene.getRailsFactor() > 1.0;
-	impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
+	if (impl.regionId == 0)
+		impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
 	if (impl.onRails)
 		impl.railsStep(ioScene, stepSeconds * ioScene.getRailsFactor());
 	else {
@@ -2053,6 +2317,23 @@ void PhysicCommand::step(scene::Scene& ioScene) {
 	++impl.stepsSinceWrite;
 }
 
+}// namespace
+
+void PhysicCommand::step(scene::Scene& ioScene) {
+	OWL_PROFILE_FUNCTION()
+
+	auto* const world = ioScene.getPhysicsWorld();
+	if (world == nullptr) {
+		logNotInitialized("step");
+		return;
+	}
+	world->createPendingBodies(ioScene);
+	world->migrateBodies(ioScene);
+	stepWorld(ioScene, *world);
+	for (const auto& region: world->regions | std::views::values) stepWorld(ioScene, *region);
+	world->dropEmptyRegions();
+}
+
 void PhysicCommand::writeFrameTransforms(scene::Scene& ioScene) {
 	auto* const world = ioScene.getPhysicsWorld();
 	if (world == nullptr) {
@@ -2065,6 +2346,15 @@ void PhysicCommand::writeFrameTransforms(scene::Scene& ioScene) {
 	impl.alpha = impl.settings.interpolate && !impl.onRails ? ioScene.getSimulationClock().getAlpha() : 1.f;
 	if (impl.lastStepCount > 0 || impl.settings.interpolate)
 		impl.writeTransforms(ioScene, impl.alpha);
+	if (impl.regions.empty())
+		return;
+	for (const auto& region: impl.regions | std::views::values) {
+		region->lastStepCount = std::exchange(region->stepsSinceWrite, 0);
+		region->alpha = impl.alpha;
+		if (region->lastStepCount > 0 || region->settings.interpolate)
+			region->writeRegionTransforms(ioScene, region->alpha);
+	}
+	ioScene.syncWorldPositions();
 }
 
 void PhysicCommand::frame(scene::Scene& ioScene, const core::Timestep& iTimestep) {
@@ -2105,8 +2395,14 @@ auto PhysicCommand::getInterpolationAlpha(const scene::Scene& iScene) -> float {
 }
 
 void PhysicCommand::syncSimulatedTransforms(scene::Scene& ioScene) {
-	if (auto* const world = ioScene.getPhysicsWorld(); world != nullptr)
-		world->writeTransforms(ioScene, 1.f);
+	auto* const world = ioScene.getPhysicsWorld();
+	if (world == nullptr)
+		return;
+	world->writeTransforms(ioScene, 1.f);
+	if (world->regions.empty())
+		return;
+	for (const auto& region: world->regions | std::views::values) region->writeRegionTransforms(ioScene, 1.f);
+	ioScene.syncWorldPositions();
 }
 
 void PhysicCommand::shiftOrigin(scene::Scene& ioScene, const math::vec3f& iShift) {
@@ -2121,7 +2417,13 @@ auto PhysicCommand::takeCollisionEvents(scene::Scene& ioScene) -> std::vector<Co
 	if (world == nullptr)
 		return {};
 	world->frameEventsStart = 0;
-	return std::exchange(world->collisionEvents, {});
+	auto events = std::exchange(world->collisionEvents, {});
+	for (const auto& region: world->regions | std::views::values) {
+		region->frameEventsStart = 0;
+		const auto more = std::exchange(region->collisionEvents, {});
+		events.insert(events.end(), more.begin(), more.end());
+	}
+	return events;
 }
 
 auto PhysicCommand::saveState(const scene::Scene& iScene) -> std::vector<uint8_t> {
@@ -2354,7 +2656,8 @@ void PhysicCommand::setTransform3D(const scene::Entity& iEntity, const math::vec
 		return;
 	const auto& [body] = iEntity.getComponent<scene::component::PhysicBody>();
 	if (const auto handle = world->find(body.bodyId); handle) {
-		world->jolt->setSpacePose(*handle, {.position = iPosition, .rotation = JoltWorld::toRotation(iRotation)});
+		world->jolt->setSpacePose(*handle, {.position = iPosition + world->sceneOffset(*iEntity.getScene()),
+											.rotation = JoltWorld::toRotation(iRotation)});
 		world->snapBody(body.bodyId);
 	}
 }
@@ -2568,6 +2871,27 @@ auto PhysicCommand::spawnFromRails(const scene::Entity& iEntity, const uint64_t 
 	}
 	scene.getRailsOrbits().erase(iId);
 	return true;
+}
+
+auto PhysicCommand::getRegion(const scene::Entity& iEntity) -> uint32_t {
+	const auto* const world = worldOf(iEntity);
+	return world != nullptr ? world->regionId : 0;
+}
+
+auto PhysicCommand::getRegionCount(const scene::Scene& iScene) -> uint32_t {
+	const auto* const world = iScene.getPhysicsWorld();
+	return world != nullptr ? static_cast<uint32_t>(world->regions.size()) : 0;
+}
+
+auto PhysicCommand::getRegionOrigin(const scene::Scene& iScene, const uint32_t iRegion) -> std::optional<math::vec3d> {
+	const auto* const world = iScene.getPhysicsWorld();
+	if (world == nullptr)
+		return std::nullopt;
+	if (iRegion == 0)
+		return iScene.getWorldOrigin();
+	if (const auto it = world->regions.find(iRegion); it != world->regions.end())
+		return it->second->regionOrigin;
+	return std::nullopt;
 }
 
 auto PhysicCommand::getFluidAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> std::optional<FluidSample> {
@@ -2826,7 +3150,14 @@ void rebindJoints(PhysicsWorld& ioWorld, scene::Scene& ioScene, const scene::Ent
 
 auto PhysicCommand::takeJointBreaks(scene::Scene& ioScene) -> std::vector<JointBreak> {
 	auto* const world = ioScene.getPhysicsWorld();
-	return world != nullptr ? std::exchange(world->jointBreaks, {}) : std::vector<JointBreak>{};
+	if (world == nullptr)
+		return {};
+	auto breaks = std::exchange(world->jointBreaks, {});
+	for (const auto& region: world->regions | std::views::values) {
+		const auto more = std::exchange(region->jointBreaks, {});
+		breaks.insert(breaks.end(), more.begin(), more.end());
+	}
+	return breaks;
 }
 
 void PhysicCommand::addForce(const scene::Entity& iEntity, const math::vec3f& iForce) {

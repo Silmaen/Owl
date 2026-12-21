@@ -247,6 +247,15 @@ auto PhysicCommand::getOrbitPath(const scene::Entity& iEntity, const uint32_t iP
 	return sampleOrbit(*orbit, scene.getEntityWorldPosition(source), std::min(iPoints, maxOrbitPathPoints));
 }
 
+auto PhysicCommand::getRegion([[maybe_unused]] const scene::Entity& iEntity) -> uint32_t { return 0; }
+
+auto PhysicCommand::getRegionCount([[maybe_unused]] const scene::Scene& iScene) -> uint32_t { return 0; }
+
+auto PhysicCommand::getRegionOrigin([[maybe_unused]] const scene::Scene& iScene,
+									[[maybe_unused]] const uint32_t iRegion) -> std::optional<math::vec3d> {
+	return std::nullopt;
+}
+
 auto PhysicCommand::getFluidAt([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const math::vec3d& iPoint)
 		-> std::optional<FluidSample> {
 	return std::nullopt;

@@ -307,6 +307,8 @@ auto setPhysicsSettings(const shared<scene::Scene>& ioScene, const CommandArgs& 
 		after.velocitySteps = static_cast<uint32_t>(std::max<int64_t>(*steps, 0));
 	if (const auto steps = iArgs.get<int64_t>("position_steps"); steps)
 		after.positionSteps = static_cast<uint32_t>(std::max<int64_t>(*steps, 0));
+	if (const auto radius = iArgs.get<double>("region_radius"); radius)
+		after.regionRadius = *radius;
 	if (const auto model = iArgs.getText("gravity_model"); !model.empty()) {
 		if (model == "Sum")
 			after.gravityModel = scene::PhysicsSettings::GravityModel::Sum;
@@ -563,6 +565,10 @@ void registerSceneCommands(CommandRegistry& ioRegistry) {
 					  {.name = "position_steps",
 					   .type = ArgType::Integer,
 					   .description = "Position iterations of the solver, 1 to 64, against the drift of the joints."},
+					  {.name = "region_radius",
+					   .type = ArgType::Number,
+					   .description = "Distance in metres beyond which a body goes to a physics region of its own, 0 "
+									  "for a single world."},
 					  {.name = "gravity_model",
 					   .type = ArgType::Text,
 					   .description =
