@@ -98,7 +98,7 @@ auto settingsOf(lua_State* iState) -> scene::SettingsManager* {
 	return context != nullptr ? &context->getSettings() : nullptr;
 }
 
-// Reads the Lua value at an index as a table value; a function or userdata is dropped, a table too deep refused.
+// NOLINTNEXTLINE(misc-no-recursion) reads a Lua value as a table value, a table too deep refused, a function dropped
 auto readTableValue(lua_State* iState, const int iIndex, const size_t iDepth) -> scene::TableValue {
 	using Kind = scene::TableValue::Kind;
 	scene::TableValue value;
@@ -147,6 +147,7 @@ auto readTableValue(lua_State* iState, const int iIndex, const size_t iDepth) ->
 	return value;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion) a table holds tables, at most TableValue::g_maxDepth deep
 void pushTableValue(lua_State* iState, const scene::TableValue& iValue) {
 	using Kind = scene::TableValue::Kind;
 	switch (iValue.kind) {

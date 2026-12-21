@@ -93,6 +93,88 @@ auto isWorldLayerType(const std::string_view iType) -> bool {
 		   iType == "RendererPlanet";
 }
 
+// A 3D layer: it reads the shadow maps and may draw in pixel art, at a lower resolution or with MSAA.
+auto isThreeDLayerType(const std::string_view iType) -> bool {
+	return iType == "RendererVoxel" || iType == "RendererMesh" || iType == "RendererPlanet";
+}
+
+// How the passes of a world layer are recorded.
+enum struct WorldPass : uint8_t {
+	PixelArt,// Low-resolution pixel-art passes.
+	Scaled,// Low-resolution passes at the render scale.
+	Msaa,// Multisampled passes.
+	ShadowsAndDepth,// One pass reading the shadow maps and the effect depth.
+	Shadows,// One pass reading the shadow maps.
+	SoftDepth,// One pass reading the effect depth.
+	Plain// One pass writing the scene colour only.
+};
+
+// What the choice of the passes of a world layer depends on.
+struct WorldPassInputs {
+	// The layer is a 3D one.
+	bool threeD = false;
+	// The scene is being edited.
+	bool editorMode = false;
+	// The layer draws in pixel art.
+	bool pixelArt = false;
+	// Render scale of the quality settings.
+	float renderScale = 1.f;
+	// MSAA samples of the clamped quality settings.
+	uint32_t msaaSamples = 1;
+	// The effect depth target exists this frame.
+	bool effectDepth = false;
+	// The layer is a particle layer.
+	bool particles = false;
+};
+
+// The way the passes of a world layer are recorded, from its inputs.
+auto selectWorldPass(const WorldPassInputs& iInputs) -> WorldPass {
+	if (iInputs.threeD && !iInputs.editorMode) {
+		if (iInputs.pixelArt)
+			return WorldPass::PixelArt;
+		if (iInputs.renderScale < 1.f)
+			return WorldPass::Scaled;
+		if (iInputs.msaaSamples > 1)
+			return WorldPass::Msaa;
+	}
+	if (iInputs.threeD)
+		return iInputs.effectDepth ? WorldPass::ShadowsAndDepth : WorldPass::Shadows;
+	if (iInputs.particles && iInputs.effectDepth)
+		return WorldPass::SoftDepth;
+	return WorldPass::Plain;
+}
+
+// Loads the layer, shell and night textures of a planet into its draw parameters, the ones loaded only.
+void loadPlanetTextures(renderer::Renderer& ioRenderer, const renderer::PlanetSettings& iSettings,
+						renderer::PlanetDrawParams& ioParams) {
+	const auto loaded = [&ioRenderer](const std::string& iPath) -> shared<renderer::gpu::Texture2D> {
+		if (iPath.empty())
+			return nullptr;
+		auto texture = ioRenderer.getTexture(iPath);
+		return texture && texture->isLoaded() ? texture : nullptr;
+	};
+	if (iSettings.layered)
+		for (size_t layer = 0; layer < renderer::g_planetLayerCount; ++layer)
+			if (auto texture = loaded(iSettings.layers[layer].texture); texture)
+				ioParams.layerTextures[layer] = std::move(texture);
+	for (size_t shell = 0; shell < iSettings.shells.size(); ++shell)
+		if (auto texture = loaded(iSettings.shells[shell].texture); texture)
+			ioParams.shellTextures[shell] = std::move(texture);
+	if (iSettings.nightIntensity > 0.f)
+		ioParams.nightTexture = loaded(iSettings.nightLights);
+}
+
+// Draws every submesh of a scatter mesh that has a material.
+void drawScatterMesh(renderer::Renderer& ioRenderer, renderer::MeshResource& ioMesh, const math::mat4& iModel,
+					 const int iEntityId) {
+	for (size_t submesh = 0; submesh < ioMesh.getSubmeshes().size(); ++submesh) {
+		const auto& material = ioMesh.getFileMaterial(submesh);
+		if (!material)
+			continue;
+		ioRenderer.getMesh().drawSubmesh(ioMesh, submesh, iModel, {.entityId = iEntityId, .material = material.get()});
+	}
+}
+
 // A world-space string takes its em height from the Y scale: the X scale does not squeeze the glyphs.
 auto uniformTextTransform(math::Transform iTransform) -> math::Transform {
 	iTransform.scale().x() = std::copysign(iTransform.scale().y(), iTransform.scale().x());
@@ -406,13 +488,11 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 }
 
 auto SceneRenderer::isLayerIsolated(const std::string& iLayerName) const -> bool {
-	for (const auto view = m_scene.m_registry.view<const component::RenderTarget, const component::Camera>();
-		 const auto handle: view) {
-		if (const auto& target = view.get<const component::RenderTarget>(handle);
-			target.enabled && !target.targetName.empty() && target.ownsLayer(iLayerName))
-			return true;
-	}
-	return false;
+	const auto view = m_scene.m_registry.view<const component::RenderTarget, const component::Camera>();
+	return std::ranges::any_of(view, [&view, &iLayerName](const entt::entity iHandle) -> bool {
+		const auto& target = view.get<const component::RenderTarget>(iHandle);
+		return target.enabled && !target.targetName.empty() && target.ownsLayer(iLayerName);
+	});
 }
 
 void SceneRenderer::renderTargets() {
@@ -574,26 +654,8 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .axisZ = frame.axisZ,
 										  .entityId = static_cast<int32_t>(handle),
 										  .layerTextures = {}};
-		if (settings.layered) {
-			for (size_t layer = 0; layer < renderer::g_planetLayerCount; ++layer) {
-				if (settings.layers[layer].texture.empty())
-					continue;
-				if (auto texture = rendering().getTexture(settings.layers[layer].texture);
-					texture && texture->isLoaded())
-					params.layerTextures[layer] = std::move(texture);
-			}
-		}
-		for (size_t shell = 0; shell < settings.shells.size(); ++shell) {
-			if (settings.shells[shell].texture.empty())
-				continue;
-			if (auto texture = rendering().getTexture(settings.shells[shell].texture); texture && texture->isLoaded())
-				params.shellTextures[shell] = std::move(texture);
-		}
+		loadPlanetTextures(rendering(), settings, params);
 		params.time = m_scene.m_materialSeconds;
-		if (!settings.nightLights.empty() && settings.nightIntensity > 0.f) {
-			if (auto texture = rendering().getTexture(settings.nightLights); texture && texture->isLoaded())
-				params.nightTexture = std::move(texture);
-		}
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }
@@ -608,6 +670,59 @@ void SceneRenderer::readWorldInputs(renderer::RenderGraph::PassBuilder& ioBuilde
 		ioBuilder.read(m_occlusionToken);
 }
 
+void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
+									   const renderer::RenderGraph::Resource iSceneColor, const bool iEditorMode) {
+	using Graph = renderer::RenderGraph;
+	const auto writeScene = [iSceneColor](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(iSceneColor); };
+	const auto writeSceneReadShadows = [this, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+		ioBuilder.write(iSceneColor);
+		readWorldInputs(ioBuilder);
+	};
+	const auto& layers = rendering().getRenderStack().getLayers();
+	// The editor composite is one world-space 2D pass drawing every entity.
+	ioGraph.addPass("editor composite", writeScene, [this](const Graph::PassContext&) -> void {
+		renderer::Renderer2DLayer composite{"editor"};
+		m_currentLayerName.clear();
+		m_currentLayerIsFirst = true;
+		mp_currentLayer = nullptr;
+		composite.onBeginFrame(rendering(), *mp_renderCamera);
+		composite.onRender(rendering(), m_scene);
+		render();
+		composite.onEndFrame(rendering());
+	});
+	if (!iEditorMode)
+		return;
+	// The editor composite above is 2D-only: the 3D voxel and mesh layers draw as passes of their own.
+	for (size_t index = 0; index < layers.size(); ++index) {
+		const auto& layer = layers[index];
+		const std::string_view type{layer->getTypeKey()};
+		if (!isWorldLayerType(type) || !layerHasContent(layer->getName(), index == 0))
+			continue;
+		ioGraph.addPass(
+				layer->getName(), writeSceneReadShadows, [this, index](const Graph::PassContext& iContext) -> void {
+					useShadowMaps(iContext);
+					const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
+					stackLayer->setViewport(m_scene.m_viewportSize);
+					stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+					m_currentLayerName = stackLayer->getName();
+					m_currentLayerIsFirst = index == 0;
+					mp_currentLayer = stackLayer.get();
+					if (const std::string_view layerType{stackLayer->getTypeKey()}; layerType == "RendererVoxel")
+						renderVoxelWorlds(true);
+					else if (layerType == "RendererParticles")
+						renderParticles(true);
+					else if (layerType == "RendererPlanet")
+						renderPlanets(true);
+					else
+						renderMeshes(true);
+					stackLayer->onEndFrame(rendering());
+					m_currentLayerName.clear();
+					m_currentLayerIsFirst = true;
+					mp_currentLayer = nullptr;
+				});
+	}
+}
+
 void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 									  const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
@@ -619,48 +734,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	const auto& layers = rendering().getRenderStack().getLayers();
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
 	if (layers.empty() || (editorMode && getSelfDrawnLayer() == nullptr && !hasDepthTested2DLayer())) {
-		// The editor composite is one world-space 2D pass drawing every entity.
-		ioGraph.addPass("editor composite", writeScene, [this](const Graph::PassContext&) -> void {
-			renderer::Renderer2DLayer composite{"editor"};
-			m_currentLayerName.clear();
-			m_currentLayerIsFirst = true;
-			mp_currentLayer = nullptr;
-			composite.onBeginFrame(rendering(), *mp_renderCamera);
-			composite.onRender(rendering(), m_scene);
-			render();
-			composite.onEndFrame(rendering());
-		});
-		if (!editorMode)
-			return;
-		// The editor composite above is 2D-only: the 3D voxel and mesh layers draw as passes of their own.
-		for (size_t index = 0; index < layers.size(); ++index) {
-			const auto& layer = layers[index];
-			const std::string_view type{layer->getTypeKey()};
-			if (!isWorldLayerType(type) || !layerHasContent(layer->getName(), index == 0))
-				continue;
-			ioGraph.addPass(
-					layer->getName(), writeSceneReadShadows, [this, index](const Graph::PassContext& iContext) -> void {
-						useShadowMaps(iContext);
-						const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
-						stackLayer->setViewport(m_scene.m_viewportSize);
-						stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
-						m_currentLayerName = stackLayer->getName();
-						m_currentLayerIsFirst = index == 0;
-						mp_currentLayer = stackLayer.get();
-						if (const std::string_view layerType{stackLayer->getTypeKey()}; layerType == "RendererVoxel")
-							renderVoxelWorlds(true);
-						else if (layerType == "RendererParticles")
-							renderParticles(true);
-						else if (layerType == "RendererPlanet")
-							renderPlanets(true);
-						else
-							renderMeshes(true);
-						stackLayer->onEndFrame(rendering());
-						m_currentLayerName.clear();
-						m_currentLayerIsFirst = true;
-						mp_currentLayer = nullptr;
-					});
-		}
+		recordEditorPasses(ioGraph, iSceneColor, editorMode);
 		return;
 	}
 	rendering().get2D().resetStats();
@@ -684,12 +758,11 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		if (mp_drawnTarget == nullptr && isLayerIsolated(layer->getName()))
 			continue;
 		const std::string_view type{layer->getTypeKey()};
-		const bool threeD = type == "RendererVoxel" || type == "RendererMesh" || type == "RendererPlanet";
+		const bool threeD = isThreeDLayerType(type);
 		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
 		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
 			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
-			if (const std::string_view layerType{stackLayer->getTypeKey()};
-				layerType == "RendererVoxel" || layerType == "RendererMesh" || layerType == "RendererPlanet")
+			if (const std::string_view layerType{stackLayer->getTypeKey()}; isThreeDLayerType(layerType))
 				useShadowMaps(iContext);
 			else if (layerType == "RendererParticles" && m_softParticleDepth.isValid())
 				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
@@ -718,31 +791,46 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			readWorldInputs(ioBuilder);
 			ioBuilder.read(m_softParticleDepth);
 		};
-		if (threeD && !editorMode && layer->getPixelArt().isActive())
-			recordPixelArtPasses(ioGraph, index, iSceneColor);
-		else if (threeD && !editorMode && rendering().getQuality().renderScale < 1.f)
-			recordPixelArtPasses(ioGraph, index, iSceneColor, rendering().getQuality().renderScale);
-		else if (threeD && !editorMode && rendering().getQuality().clamped().msaaSamples > 1)
-			recordMsaaPasses(ioGraph, index, iSceneColor);
-		else if (threeD && m_softParticleDepth.isValid())
-			ioGraph.addPass(layer->getName(), writeSceneReadShadowsAndDepth, body);
-		else if (threeD)
-			ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
-		else if (type == "RendererParticles" && m_softParticleDepth.isValid())
-			ioGraph.addPass(layer->getName(), writeSceneReadSoftDepth, body);
-		else
-			ioGraph.addPass(layer->getName(), writeScene, body);
+		const auto& quality = rendering().getQuality();
+		switch (selectWorldPass({.threeD = threeD,
+								 .editorMode = editorMode,
+								 .pixelArt = layer->getPixelArt().isActive(),
+								 .renderScale = quality.renderScale,
+								 .msaaSamples = quality.clamped().msaaSamples,
+								 .effectDepth = m_softParticleDepth.isValid(),
+								 .particles = type == "RendererParticles"})) {
+			case WorldPass::PixelArt:
+				recordPixelArtPasses(ioGraph, index, iSceneColor);
+				break;
+			case WorldPass::Scaled:
+				recordPixelArtPasses(ioGraph, index, iSceneColor, quality.renderScale);
+				break;
+			case WorldPass::Msaa:
+				recordMsaaPasses(ioGraph, index, iSceneColor);
+				break;
+			case WorldPass::ShadowsAndDepth:
+				ioGraph.addPass(layer->getName(), writeSceneReadShadowsAndDepth, body);
+				break;
+			case WorldPass::Shadows:
+				ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
+				break;
+			case WorldPass::SoftDepth:
+				ioGraph.addPass(layer->getName(), writeSceneReadSoftDepth, body);
+				break;
+			case WorldPass::Plain:
+				ioGraph.addPass(layer->getName(), writeScene, body);
+				break;
+		}
 	}
 }
 
 auto SceneRenderer::hasDecals() const -> bool {
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
-	for (const auto view = m_scene.m_registry.view<const component::Decal>(); const auto handle: view) {
-		if (view.get<const component::Decal>(handle).enabled &&
-			m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, editorMode))
-			return true;
-	}
-	return false;
+	const auto view = m_scene.m_registry.view<const component::Decal>();
+	return std::ranges::any_of(view, [this, &view, editorMode](const entt::entity iHandle) -> bool {
+		return view.get<const component::Decal>(iHandle).enabled &&
+			   m_scene.isEffectivelyVisible(Entity{iHandle, &m_scene}, editorMode);
+	});
 }
 
 void SceneRenderer::renderDecals(const shared<renderer::gpu::Texture2D>& iDepth) {
@@ -774,13 +862,12 @@ void SceneRenderer::renderDecals(const shared<renderer::gpu::Texture2D>& iDepth)
 }
 
 auto SceneRenderer::hasSoftParticles() const -> bool {
-	for (const auto view = m_scene.m_registry.view<const component::ParticleEmitter>(); const auto handle: view) {
-		const auto& emitter = view.get<const component::ParticleEmitter>(handle);
-		if (emitter.settings.softDistance > 0.f && emitter.m_slot.system &&
-			m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, false))
-			return true;
-	}
-	return false;
+	const auto view = m_scene.m_registry.view<const component::ParticleEmitter>();
+	return std::ranges::any_of(view, [this, &view](const entt::entity iHandle) -> bool {
+		const auto& emitter = view.get<const component::ParticleEmitter>(iHandle);
+		return emitter.settings.softDistance > 0.f && emitter.m_slot.system &&
+			   m_scene.isEffectivelyVisible(Entity{iHandle, &m_scene}, false);
+	});
 }
 
 namespace {
@@ -1633,7 +1720,7 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 			if (!rule.mesh)
 				continue;
 			renderer::selectScatterCells(state.surface->getSettings(), rule.rule, localEye, m_scatterCells);
-			const double reach = static_cast<double>(rule.rule.distance);
+			const auto reach = static_cast<double>(rule.rule.distance);
 			for (const auto& key: m_scatterCells) {
 				auto& cell = rule.cells[key.packed()];
 				if (cell.lastUsed == 0)
@@ -1649,14 +1736,7 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 							 static_cast<float>(place.z())},
 							{static_cast<float>(up.x()), static_cast<float>(up.y()), static_cast<float>(up.z())},
 							point.yaw, point.scale);
-					for (size_t submesh = 0; submesh < rule.mesh->getSubmeshes().size(); ++submesh) {
-						const auto& material = rule.mesh->getFileMaterial(submesh);
-						if (!material)
-							continue;
-						rendering().getMesh().drawSubmesh(
-								*rule.mesh, submesh, model,
-								{.entityId = static_cast<int>(handle), .material = material.get()});
-					}
+					drawScatterMesh(rendering(), *rule.mesh, model, static_cast<int>(handle));
 				}
 			}
 			std::erase_if(rule.cells, [this](const auto& iCell) -> bool {

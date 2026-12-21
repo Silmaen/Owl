@@ -81,7 +81,7 @@ auto computeShadowCascades(const Camera& iCamera, const ShadowCascadeSettings& i
 		explicitEnd = std::clamp(iSettings.splits[index], explicitEnd + 0.01f, std::max(maxDepth, explicitEnd + 0.01f));
 		ends[index] = explicitEnd;
 	}
-	const float remainingCount = static_cast<float>(count - explicitCount);
+	const auto remainingCount = static_cast<float>(count - explicitCount);
 	const float blendNear = std::max(explicitEnd, safeNear);
 	for (uint32_t index = explicitCount; index < count; ++index) {
 		const float fraction = static_cast<float>(index + 1 - explicitCount) / remainingCount;

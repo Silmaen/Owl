@@ -107,7 +107,7 @@ struct OWL_API ExtensionDependency {
 	/// Lowest version of it accepted.
 	ExtensionVersion minVersion{.numbers = {0, 0, 0}};
 	/// Highest version of it accepted (`maxVersion`); nothing for no upper bound.
-	std::optional<ExtensionVersion> maxVersion{};
+	std::optional<ExtensionVersion> maxVersion;
 
 	/**
 	 * @brief
@@ -217,9 +217,9 @@ struct OWL_API ExtensionManifest {
 	/// Packs mounted before this one.
 	std::vector<ExtensionDependency> dependencies;
 	/// Ids of packs this one cannot be mounted with: the pack is left out when one of them is mounted.
-	std::vector<std::string> conflicts{};
+	std::vector<std::string> conflicts;
 	/// Changes made to the rows of data tables, applied in the order of the list, the packs in load order.
-	std::vector<ExtensionPatch> patches{};
+	std::vector<ExtensionPatch> patches;
 	/// Entry script of a `Script` pack (asset path, `scripts/mymod/main.lua`), run while a scene plays; empty for none.
 	std::string script;
 	/// Entry script of an Owl Nest plugin (asset path, `editor/mymod/main.lua`), run by the editor; empty for none.

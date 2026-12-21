@@ -394,6 +394,15 @@ private:
 	void recordWorldPasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor);
 	/**
 	 * @brief
+	 *  Add the editor passes: one world-space 2D composite, then the 3D layers with content in editing.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iSceneColor The linear scene colour target.
+	 * @param[in] iEditorMode The scene is being edited.
+	 */
+	void recordEditorPasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor,
+							bool iEditorMode);
+	/**
+	 * @brief
 	 *  Hand the visible `Light` entities to `Renderer3D` and, when a directional light casts shadows, add one
 	 *  frame-graph pass per cascade drawing the opaque meshes and voxel worlds into its shadow map; the point and
 	 *  spot lights casting shadows get theirs from `recordLocalShadowPasses`.

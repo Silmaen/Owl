@@ -25,6 +25,14 @@ namespace {
 constexpr uint32_t g_minShadowResolution = 256;
 constexpr uint32_t g_maxShadowResolution = 4096;
 constexpr std::array g_presets{QualityPreset::Low, QualityPreset::Medium, QualityPreset::High, QualityPreset::Ultra};
+
+// Largest supported MSAA sample count (8, 4, 2 or 1) not above the requested one.
+constexpr auto supportedMsaa(const uint32_t iSamples) -> uint32_t {
+	for (const uint32_t samples: std::array{8u, 4u, 2u})
+		if (iSamples >= samples)
+			return samples;
+	return 1u;
+}
 }// namespace
 
 auto QualitySettings::clamped() const -> QualitySettings {
@@ -33,7 +41,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.shadowScale = std::clamp(shadowScale, 0.25f, 2.f);
 	result.maxCascades = std::clamp(maxCascades, 1u, 4u);
 	result.lodBias = std::clamp(lodBias, -2.f, 4.f);
-	result.msaaSamples = msaaSamples >= 8 ? 8u : msaaSamples >= 4 ? 4u : msaaSamples >= 2 ? 2u : 1u;
+	result.msaaSamples = supportedMsaa(msaaSamples);
 	result.particleScale = std::clamp(particleScale, 0.f, 2.f);
 	result.textureScale = std::clamp(textureScale, 0.25f, 1.f);
 	return result;

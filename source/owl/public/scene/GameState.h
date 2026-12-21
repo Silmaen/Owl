@@ -27,6 +27,7 @@ namespace owl::scene {
  *  A value of a game state table: a scalar, or a table with an array part and named fields, nested without limit
  *  but `g_maxDepth`.
  */
+// NOLINTNEXTLINE(misc-no-recursion) the members of a table are tables, at most g_maxDepth deep
 struct OWL_API TableValue {
 	/// Kind of value.
 	enum struct Kind : uint8_t {
@@ -70,6 +71,7 @@ struct OWL_API TableValue {
 	 */
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	// NOLINTNEXTLINE(misc-no-recursion) compares the nested tables, at most g_maxDepth deep
 	[[nodiscard]] auto operator==(const TableValue& iOther) const -> bool = default;
 	OWL_DIAG_POP
 };

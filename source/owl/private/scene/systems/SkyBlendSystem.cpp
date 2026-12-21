@@ -27,7 +27,7 @@ void updateSkyBlend(Scene& ioScene, [[maybe_unused]] const SystemContext& iConte
 				continue;
 			const double altitude =
 					(eye - ioScene.getEntityWorldPosition(Entity{handle, &ioScene})).norm() - settings.radius;
-			const double span = static_cast<double>(settings.skyFadeEnd - settings.skyFadeStart);
+			const auto span = static_cast<double>(settings.skyFadeEnd - settings.skyFadeStart);
 			const double t = std::clamp((altitude - static_cast<double>(settings.skyFadeStart)) / span, 0.0, 1.0);
 			blend = std::min(blend, static_cast<float>(t * t * (3.0 - 2.0 * t)));
 		}

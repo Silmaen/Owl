@@ -208,7 +208,10 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 														  static_cast<double>(shell.spin) * iParams.time);
 		QueuedShell queued;
 		queued.distance = distance;
-		queued.draw = ring ? 2 : (distance < radius * scale ? 1 : 0);
+		if (ring)
+			queued.draw = 2;
+		else
+			queued.draw = distance < radius * scale ? 1 : 0;
 		queued.texture = iParams.shellTextures[index];
 		auto& ubo = queued.ubo;
 		ubo.viewProjection = ioFrame.relativeViewProjection;
@@ -484,8 +487,12 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const bool layeredTextures = program != nullptr && iParams.settings->layered;
 	if (program != nullptr && nightLights)
 		textures[g_planetLayerCount + 1] = iParams.nightTexture;
-	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures}.first(
-			program != nullptr && nightLights ? textures.size() : (layeredTextures ? textures.size() - 1 : 1));
+	size_t textureCount = 1;
+	if (program != nullptr && nightLights)
+		textureCount = textures.size();
+	else if (layeredTextures)
+		textureCount = textures.size() - 1;
+	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures}.first(textureCount);
 	std::array<math::vec4, 8> values{};
 	const math::vec3 ocean = oceanOf(*iParams.settings);
 	values[6] = hazeOf(*iParams.settings, (*mp_frame).sun, m_renderer.get3D().getExposure());

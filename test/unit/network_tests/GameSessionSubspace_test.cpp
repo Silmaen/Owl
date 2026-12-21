@@ -199,7 +199,7 @@ TEST_F(SubspaceSessionTest, AMoveLandsOnTheFurthestAheadClockAndAdvancesTheOrbit
 		const double mu = 9.81 * 100.0 * 100.0;
 		const double motion = std::sqrt(mu / (axis * axis * axis)) * 180.0 / std::numbers::pi;
 		const double step = peer->scene->getSimulationClock().getStepSeconds();
-		const double ticks = static_cast<double>(peer->scene->getSubspaceClock(1).getTotalTickCount());
+		const auto ticks = static_cast<double>(peer->scene->getSubspaceClock(1).getTotalTickCount());
 		const double expected = std::fmod(startAnomaly + motion * ticks * step, 360.0);
 		double difference = std::fabs(std::fmod(orbit.meanAnomaly, 360.0) - expected);
 		difference = std::min(difference, 360.0 - difference);

@@ -512,7 +512,7 @@ public:
 	 * @brief
 	 *  Hot reload of `input_actions.yml`: load the action map of the project again.
 	 */
-	void reloadActionMapFromDisk();
+	void reloadActionMapFromDisk() const;
 
 	/**
 	 * @brief

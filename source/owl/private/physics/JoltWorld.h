@@ -62,6 +62,7 @@ struct BodyBox {
  * @brief
  *  What a body is made of when it is created.
  */
+// NOLINTNEXTLINE(misc-no-recursion) a body description lists its parts, one level deep
 struct BodyDescription {
 	/// Static, dynamic or kinematic.
 	scene::SceneBody::BodyType type = scene::SceneBody::BodyType::Static;

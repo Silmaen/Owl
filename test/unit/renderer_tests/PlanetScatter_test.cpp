@@ -118,12 +118,12 @@ TEST(PlanetScatter, TheLimitsKeepTheObjectsOffSteepHighAndMaskedGround) {
 }
 
 TEST(PlanetScatter, TheRulesAreClamped) {
-	PlanetScatterRule rule{.mesh = "m.glb",
-						   .density = -1.f,
-						   .minAltitude = 0.8f,
-						   .maxAltitude = 0.2f,
-						   .minScale = 3.f,
-						   .maxScale = 1.f};
+	const PlanetScatterRule rule{.mesh = "m.glb",
+								 .density = -1.f,
+								 .minAltitude = 0.8f,
+								 .maxAltitude = 0.2f,
+								 .minScale = 3.f,
+								 .maxScale = 1.f};
 	const auto clamped = rule.clamped();
 	EXPECT_FLOAT_EQ(clamped.density, 0.f);
 	EXPECT_LE(clamped.minAltitude, clamped.maxAltitude);

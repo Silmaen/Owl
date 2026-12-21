@@ -192,7 +192,7 @@ void UiPlot::deserialize(const core::Serializer& iNode) {
 			if (const auto points = item["points"]; points && points.isSequence()) {
 				std::vector<float> flat;
 				for (const auto value: points) flat.push_back(value.as<float>());
-				for (size_t i = 0; i + 1 < flat.size(); i += 2) line.points.push_back({flat[i], flat[i + 1]});
+				for (size_t i = 0; i + 1 < flat.size(); i += 2) line.points.emplace_back(flat[i], flat[i + 1]);
 			}
 			series.push_back(std::move(line));
 		}

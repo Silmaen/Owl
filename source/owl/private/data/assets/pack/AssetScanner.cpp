@@ -870,6 +870,30 @@ void scanEntityTextures(const core::YamlNode& iEntity, const std::string& iScene
 			addTextureField(node, field);
 }
 
+// Textures, scatter meshes and graph of a `Planet` component.
+void scanPlanetPaths(const core::YamlNode& iPlanet, const std::string& iSceneName,
+					 std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
+	const auto scanNamedTexture = [&](const core::YamlNode& iTexture) -> void {
+		if (iTexture && iTexture.isScalar() && !iTexture.as<std::string>().empty())
+			scanTexture(iTexture.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	};
+	scanNamedTexture(iPlanet["nightLights"]);
+	if (const auto shells = iPlanet["shells"]; shells && shells.isSequence())
+		for (const auto shell: shells) scanNamedTexture(shell["texture"]);
+	if (const auto rules = iPlanet["scatter"]; rules && rules.isSequence())
+		for (const auto rule: rules) scanMeshRenderer(rule, iSceneName, ioAssets, ioWarnings);
+	for (const char* layer: {"sandTexture", "grassTexture", "rockTexture", "snowTexture"})
+		scanNamedTexture(iPlanet[layer]);
+	if (auto graph = iPlanet["graph"]; graph && graph.isScalar() && !graph.as<std::string>().empty()) {
+		if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {
+			if (!hasAsset(ioAssets, ref->packPath))
+				ioAssets.push_back(*ref);
+		} else {
+			pushWarning(ioWarnings, "Planet graph", graph.as<std::string>(), iSceneName);
+		}
+	}
+}
+
 void scanEntityPaths(const core::YamlNode& iEntity, const std::string& iSceneName,
 					 std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
 	if (auto tilemap = iEntity["Tilemap"]; tilemap)
@@ -885,30 +909,8 @@ void scanEntityPaths(const core::YamlNode& iEntity, const std::string& iSceneNam
 	if (auto voxel = iEntity["VoxelWorld"]; voxel)
 		if (auto path = voxel["Tileset"]; path)
 			scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-	if (auto planet = iEntity["Planet"]; planet) {
-		if (auto night = planet["nightLights"]; night && night.isScalar() && !night.as<std::string>().empty())
-			scanTexture(night.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-		if (const auto shells = planet["shells"]; shells && shells.isSequence())
-			for (const auto shell: shells)
-				if (auto texture = shell["texture"];
-					texture && texture.isScalar() && !texture.as<std::string>().empty())
-					scanTexture(texture.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-		if (const auto rules = planet["scatter"]; rules && rules.isSequence())
-			for (const auto rule: rules) scanMeshRenderer(rule, iSceneName, ioAssets, ioWarnings);
-	}
-	if (auto planet = iEntity["Planet"]; planet)
-		for (const char* layer: {"sandTexture", "grassTexture", "rockTexture", "snowTexture"})
-			if (auto texture = planet[layer]; texture && texture.isScalar() && !texture.as<std::string>().empty())
-				scanTexture(texture.as<std::string>(), iSceneName, ioAssets, ioWarnings);
-	if (auto planet = iEntity["Planet"]; planet)
-		if (auto graph = planet["graph"]; graph && graph.isScalar() && !graph.as<std::string>().empty()) {
-			if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {
-				if (!hasAsset(ioAssets, ref->packPath))
-					ioAssets.push_back(*ref);
-			} else {
-				pushWarning(ioWarnings, "Planet graph", graph.as<std::string>(), iSceneName);
-			}
-		}
+	if (const auto planet = iEntity["Planet"]; planet)
+		scanPlanetPaths(planet, iSceneName, ioAssets, ioWarnings);
 }
 
 void scanEntity(const core::YamlNode& iEntity,// NOLINT(misc-no-recursion)

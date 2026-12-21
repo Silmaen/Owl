@@ -1134,13 +1134,19 @@ public:
 	}
 
 	void onPhysicJointRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
-		std::erase(pendingJoints, iEntity);
 		if (regionId == 0)
 			if (const auto it = regionOf.find(iEntity); it != regionOf.end()) {
+				std::erase(pendingJoints, iEntity);
 				if (const auto region = regions.find(it->second); region != regions.end())
-					region->second->onPhysicJointRemoved(ioRegistry, iEntity);
+					region->second->removeJoint(ioRegistry, iEntity);
 				return;
 			}
+		removeJoint(ioRegistry, iEntity);
+	}
+
+	// Removes the joint of an entity from this world, the main one or a region.
+	void removeJoint(entt::registry& ioRegistry, const entt::entity iEntity) {
+		std::erase(pendingJoints, iEntity);
 		auto& jointId = ioRegistry.get<scene::component::PhysicJoint>(iEntity).joint.jointId;
 		if (jointId != 0) {
 			breakableJoints.erase(static_cast<uint32_t>(jointId));
@@ -1456,8 +1462,15 @@ public:
 		});
 	}
 
-	// Created a frame late, once the entity is set up; the bodies before the parts that merge into them.
+	// Created a frame late, once the entity is set up; the main world routes its bodies to the regions first.
 	void createPendingBodies(scene::Scene& ioScene) {
+		createOwnPendingBodies(ioScene);
+		if (regionId == 0)
+			for (const auto& region: regions | std::views::values) region->createOwnPendingBodies(ioScene);
+	}
+
+	// Creates the pending bodies of this world, the bodies before the parts that merge into them.
+	void createOwnPendingBodies(scene::Scene& ioScene) {
 		for (const auto root: std::exchange(reshapedRoots, {}))
 			if (ioScene.isValid(root) && scene::RegistryAccess::get(ioScene).all_of<scene::component::PhysicBody>(root))
 				rebuildAssembly(ioScene, root);
@@ -1481,8 +1494,6 @@ public:
 		createPendingJoints(ioScene);
 		createPendingVehicles(ioScene);
 		createPendingCharacters(ioScene);
-		if (regionId == 0)
-			for (const auto& region: regions | std::views::values) region->createPendingBodies(ioScene);
 	}
 
 	void onPhysicBodyAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
@@ -1500,13 +1511,19 @@ public:
 	}
 
 	void onPhysicBodyRemoved(entt::registry& ioRegistry, const entt::entity iEntity) {
-		std::erase(pendingBodies, iEntity);
 		if (regionId == 0)
 			if (const auto it = regionOf.find(iEntity); it != regionOf.end()) {
+				std::erase(pendingBodies, iEntity);
 				if (const auto region = regions.find(it->second); region != regions.end())
-					region->second->onPhysicBodyRemoved(ioRegistry, iEntity);
+					region->second->removeBody(ioRegistry, iEntity);
 				return;
 			}
+		removeBody(ioRegistry, iEntity);
+	}
+
+	// Removes the body of an entity from this world, the main one or a region.
+	void removeBody(entt::registry& ioRegistry, const entt::entity iEntity) {
+		std::erase(pendingBodies, iEntity);
 		partMass.erase(iEntity);
 		if (const auto it = partRoot.find(iEntity); it != partRoot.end()) {
 			// A part leaving: its root's collider is rebuilt on the next step.
@@ -1635,7 +1652,7 @@ public:
 		math::vec3d centre{0.0, 0.0, 0.0};
 		double radius = 0.0;
 		// Box: world to local, relative to the scene origin, and the scale of the entity.
-		math::mat4 toLocal{};
+		math::mat4 toLocal;
 		math::vec3f scale{1.f, 1.f, 1.f};
 		// Box: world Y of the centre of the top face.
 		double surface = 0.0;
@@ -1703,11 +1720,11 @@ public:
 			if (!found)
 				continue;
 			const auto& [index, depth, surface] = *found;
-			const double density = static_cast<double>(fluidSources[index].fluid.density);
-			const double mass = static_cast<double>(jolt->getMass(tracked.body));
+			const auto density = static_cast<double>(fluidSources[index].fluid.density);
+			const auto mass = static_cast<double>(jolt->getMass(tracked.body));
 			if (sbody->buoyancy > 0.f && sbody->density > 0.f && density > 0.0) {
 				const math::vec3f gravity = gravityAt(iScene, position, sbody->gravityFields) * sbody->gravityScale;
-				const double pull = static_cast<double>(gravity.norm());
+				const auto pull = static_cast<double>(gravity.norm());
 				const double reach =
 						0.5 * static_cast<double>(std::max(
 									  {sbody->colliderSize.x(), sbody->colliderSize.y(), sbody->colliderSize.z()}));

@@ -40,7 +40,7 @@ struct ShadowCascadeSettings {
 	 * Explicit end distance of the first cascades, as view depths in world units, increasing; the remaining cascades
 	 * share the rest of `shadowDistance` by `splitBlend`. Empty distributes all the cascades by `splitBlend`.
 	 */
-	std::span<const float> splits{};
+	std::span<const float> splits;
 };
 
 /**

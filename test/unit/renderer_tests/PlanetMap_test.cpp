@@ -102,7 +102,7 @@ TEST(PlanetMap, TheRendererMakesATextureOfTheMap) {
 		const auto texture = renderer.getPlanet().bakeMap(surface, PlanetMapType::Colors, 32);
 		ASSERT_NE(texture, nullptr);
 		EXPECT_EQ(texture->getSize(), (math::vec2ui{32, 16}));
-		PlanetTerrain terrain;
+		const PlanetTerrain terrain;
 		EXPECT_EQ(renderer.getPlanet().bakeMap(terrain, PlanetMapType::Heights, 32), nullptr);
 	}
 	core::Log::invalidate();

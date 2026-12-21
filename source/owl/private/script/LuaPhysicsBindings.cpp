@@ -450,15 +450,15 @@ auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
 	const auto optional = [iState](const int iIndex) -> double {
 		return lua_isnoneornil(iState, iIndex) ? 0.0 : luaL_checknumber(iState, iIndex);
 	};
-	scene::RailsOrbit orbit{.reference = reference->getUUID(),
-							.elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
-										 .eccentricity = luaL_checknumber(iState, 4),
-										 .inclination = optional(5) * radians,
-										 .ascendingNode = optional(6) * radians,
-										 .periapsisArgument = optional(7) * radians,
-										 .meanAnomaly = optional(8) * radians},
-							.epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
-																: luaL_checknumber(iState, 9)};
+	const scene::RailsOrbit orbit{.reference = reference->getUUID(),
+								  .elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
+											   .eccentricity = luaL_checknumber(iState, 4),
+											   .inclination = optional(5) * radians,
+											   .ascendingNode = optional(6) * radians,
+											   .periapsisArgument = optional(7) * radians,
+											   .meanAnomaly = optional(8) * radians},
+								  .epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
+																	  : luaL_checknumber(iState, 9)};
 	lua_pushboolean(iState, physics::PhysicCommand::setRailsOrbit(*boundScene, checkInteger(iState, 1), orbit) ? 1 : 0);
 	return 1;
 }

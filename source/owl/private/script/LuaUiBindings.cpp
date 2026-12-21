@@ -458,9 +458,12 @@ auto luaUiTableSetColumns(lua_State* iState) -> int {
 			lua_getfield(iState, -1, "align");
 			if (lua_isstring(iState, -1) != 0) {
 				const std::string align = lua_tostring(iState, -1);
-				column.alignment = align == "right"    ? data::fonts::HorizontalAlignment::Right
-								   : align == "center" ? data::fonts::HorizontalAlignment::Center
-													   : data::fonts::HorizontalAlignment::Left;
+				if (align == "right")
+					column.alignment = data::fonts::HorizontalAlignment::Right;
+				else if (align == "center")
+					column.alignment = data::fonts::HorizontalAlignment::Center;
+				else
+					column.alignment = data::fonts::HorizontalAlignment::Left;
 			}
 			lua_pop(iState, 1);
 			lua_getfield(iState, -1, "sortable");
@@ -594,7 +597,7 @@ auto luaUiPlotSetPoints(lua_State* iState) -> int {
 	for (int i = 1; i + 1 <= count; i += 2) {
 		lua_rawgeti(iState, 3, i);
 		lua_rawgeti(iState, 3, i + 1);
-		points.push_back({static_cast<float>(lua_tonumber(iState, -2)), static_cast<float>(lua_tonumber(iState, -1))});
+		points.emplace_back(static_cast<float>(lua_tonumber(iState, -2)), static_cast<float>(lua_tonumber(iState, -1)));
 		lua_pop(iState, 2);
 	}
 	plot->setPoints(static_cast<size_t>(series) - 1, std::move(points));

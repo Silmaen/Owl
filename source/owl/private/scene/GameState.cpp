@@ -26,6 +26,7 @@ namespace owl::scene {
 
 namespace {
 
+// NOLINTNEXTLINE(misc-no-recursion) a table holds tables, at most TableValue::g_maxDepth deep
 void emitTable(core::YamlEmitter& iEmitter, const TableValue& iValue) {
 	using Kind = TableValue::Kind;
 	iEmitter << core::yaml::Flow << core::yaml::BeginSeq;
@@ -59,6 +60,7 @@ void emitTable(core::YamlEmitter& iEmitter, const TableValue& iValue) {
 	iEmitter << core::yaml::EndSeq;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion) a table holds tables, the depth bounded by TableValue::g_maxDepth
 auto readTable(const core::YamlNode& iNode, const size_t iDepth) -> TableValue {
 	using Kind = TableValue::Kind;
 	TableValue value;
@@ -88,6 +90,7 @@ auto readTable(const core::YamlNode& iNode, const size_t iDepth) -> TableValue {
 
 }// namespace
 
+// NOLINTNEXTLINE(misc-no-recursion) a table holds tables, at most g_maxDepth deep
 auto TableValue::getDepth() const -> size_t {
 	if (kind != Kind::Table)
 		return 0;

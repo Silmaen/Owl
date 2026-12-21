@@ -57,7 +57,7 @@ void EditorLayer::reloadProjectFromDisk() {
 			 file.string())
 }
 
-void EditorLayer::reloadActionMapFromDisk() {
+void EditorLayer::reloadActionMapFromDisk() const {
 	if (!app::Application::get().getEngineContext().loadActionMap(m_project.projectDirectory)) {
 		OWL_WARN("HotReload: '{}' changed but cannot be read, the actions in use are kept.",
 				 std::string{input::ActionMap::fileName})

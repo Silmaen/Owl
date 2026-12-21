@@ -206,7 +206,7 @@ auto updateImagePreview(Scene& ioWorld, const Entity& iImage) -> std::string {
 	if (!iImage || !iImage.hasComponent<component::UiImage>())
 		return {};
 	auto& image = iImage.getComponent<component::UiImage>();
-	const auto name = std::format("preview_{}", static_cast<uint64_t>(iImage.getUUID()));
+	auto name = std::format("preview_{}", static_cast<uint64_t>(iImage.getUUID()));
 	if (image.previewSource.empty()) {
 		removePreview(ioWorld, name);
 		return {};

@@ -502,19 +502,9 @@ auto makeSingleShape(const BodyDescription& iDescription, const float iDensity) 
 	return settings.GetPtr();
 }
 
-// The collider of one body, without its parts.
-auto makeOwnShape(const BodyDescription& iDescription) -> JPH::Ref<JPH::ShapeSettings> {
-	if (iDescription.mass && *iDescription.mass > 0.f) {
-		BodyDescription natural = iDescription;
-		natural.mass.reset();
-		const auto shape = makeOwnShape(natural)->Create();
-		const float naturalMass = shape.IsValid() ? shape.Get()->GetMassProperties().mMass : 0.f;
-		if (naturalMass <= 0.f)
-			return makeOwnShape(natural);
-		natural.density = std::max(natural.density, g_MinDensity) * *iDescription.mass / naturalMass;
-		return makeOwnShape(natural);
-	}
-	const float density = std::max(iDescription.density, g_MinDensity);
+// The collider of one body at a density, without its parts.
+auto makeShapeAtDensity(const BodyDescription& iDescription, const float iDensity) -> JPH::Ref<JPH::ShapeSettings> {
+	const float density = std::max(iDensity, g_MinDensity);
 	if (iDescription.boxes.empty())
 		return makeSingleShape(iDescription, density);
 	if (iDescription.boxes.size() == 1 && iDescription.boxes.front().offset == math::vec2f{0.f, 0.f})
@@ -523,6 +513,18 @@ auto makeOwnShape(const BodyDescription& iDescription) -> JPH::Ref<JPH::ShapeSet
 	for (const auto& box: iDescription.boxes)
 		compound->AddShape(toVec3(box.offset), JPH::Quat::sIdentity(), makeBox(box, density));
 	return compound.GetPtr();
+}
+
+// The collider of one body, without its parts: an explicit mass scales the density of its natural shape.
+auto makeOwnShape(const BodyDescription& iDescription) -> JPH::Ref<JPH::ShapeSettings> {
+	if (!iDescription.mass || *iDescription.mass <= 0.f)
+		return makeShapeAtDensity(iDescription, iDescription.density);
+	const auto shape = makeShapeAtDensity(iDescription, iDescription.density)->Create();
+	const float naturalMass = shape.IsValid() ? shape.Get()->GetMassProperties().mMass : 0.f;
+	if (naturalMass <= 0.f)
+		return makeShapeAtDensity(iDescription, iDescription.density);
+	return makeShapeAtDensity(iDescription,
+							  std::max(iDescription.density, g_MinDensity) * *iDescription.mass / naturalMass);
 }
 
 auto makeShape(const BodyDescription& iDescription) -> JPH::ShapeSettings::ShapeResult {
@@ -1459,7 +1461,8 @@ auto JoltWorld::createCharacter(const CharacterDescription& iDescription) -> uin
 	const float radius = std::max(iDescription.radius, g_MinHalfExtent);
 	const float cylinderHalf = std::max(iDescription.height * 0.5f - radius, 0.01f);
 	JPH::CharacterVirtualSettings settings;
-	settings.mShape = new JPH::CapsuleShape(cylinderHalf, radius);
+	const JPH::RefConst<JPH::Shape> capsule = new JPH::CapsuleShape(cylinderHalf, radius);
+	settings.mShape = capsule;
 	settings.mUp =
 			JPH::Vec3(iDescription.up.x(), iDescription.up.y(), iDescription.up.z()).NormalizedOr(JPH::Vec3::sAxisY());
 	settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), cylinderHalf);

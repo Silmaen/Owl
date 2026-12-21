@@ -16,8 +16,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
+#include <print>
 #include <string>
 #include <vector>
 
@@ -123,9 +124,9 @@ TEST_F(AssemblyScaleTest, DetachingOnePartOfA200PartAssemblyIsCheap) {
 		total += elapsed;
 		worst = std::max(worst, elapsed);
 	}
-	std::printf(
-			"[measure] 200-part assembly: built in %.2f ms, detach of one part %.3f ms on average, %.3f ms at most\n",
-			build, total / detaches, worst);
+	std::println("[measure] 200-part assembly: built in {:.2f} ms, detach of one part {:.3f} ms on average, {:.3f} ms "
+				 "at most",
+				 build, total / detaches, worst);
 	EXPECT_LT(worst, 50.0);
 	EXPECT_NEAR(PhysicCommand::getMass(root), static_cast<float>(g_parts - detaches) * 0.25f, 0.5f);
 	PhysicCommand::destroy(scene);
@@ -155,12 +156,12 @@ TEST_F(AssemblyScaleTest, ARigidAssemblyDoesNotSagWhereAWeldedBeamDoes) {
 	const double chainDefaultSag = tipSag(false, 10, 2, chainDefault);
 	const double chainStiffSag = tipSag(false, 64, 64, chainStiff);
 	const double assemblySag = tipSag(true, 10, 2, assembly);
-	std::printf("[measure] 200 welded bodies, 10 + 2 solver iterations: tip sag %.3f m, %.3f ms per step\n",
-				chainDefaultSag, chainDefault);
-	std::printf("[measure] 200 welded bodies, 64 + 64 solver iterations: tip sag %.3f m, %.3f ms per step\n",
-				chainStiffSag, chainStiff);
-	std::printf("[measure] one 200-part assembly welded once: tip sag %.3f m, %.3f ms per step\n", assemblySag,
-				assembly);
+	std::println("[measure] 200 welded bodies, 10 + 2 solver iterations: tip sag {:.3f} m, {:.3f} ms per step",
+				 chainDefaultSag, chainDefault);
+	std::println("[measure] 200 welded bodies, 64 + 64 solver iterations: tip sag {:.3f} m, {:.3f} ms per step",
+				 chainStiffSag, chainStiff);
+	std::println("[measure] one 200-part assembly welded once: tip sag {:.3f} m, {:.3f} ms per step", assemblySag,
+				 assembly);
 	EXPECT_GT(chainDefaultSag, 1.0);
 	EXPECT_LT(assemblySag, chainDefaultSag);
 }
