@@ -174,6 +174,10 @@ void PhysicCommand::detach(const scene::Entity& iEntity) {
 		iEntity.getComponent<scene::component::PhysicBody>().body.part = false;
 }
 
+void PhysicCommand::detach(const scene::Entity& iEntity, [[maybe_unused]] const DetachOptions& iOptions) {
+	detach(iEntity);
+}
+
 auto PhysicCommand::getAssemblyRoot([[maybe_unused]] const scene::Entity& iEntity) -> core::UUID {
 	return core::UUID{0};
 }

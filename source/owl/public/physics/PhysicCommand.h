@@ -30,6 +30,14 @@
 namespace owl::physics {
 /**
  * @brief
+ *  How `PhysicCommand::detach` takes a part out of its assembly.
+ */
+struct DetachOptions {
+	bool subtree = false;///< The parts of the same assembly below the part in the hierarchy leave with it as one body.
+};
+
+/**
+ * @brief
  *  Physics of the scenes: each scene owns its Jolt world (2D bodies locked to the XY plane), created by `init()` and reached through the
  *  scene (scene-level calls) or the entity (body calls).
  */
@@ -420,6 +428,16 @@ public:
 	 * @param[in] iEntity The part.
 	 */
 	static void detach(const scene::Entity& iEntity);
+
+	/**
+	 * @brief
+	 *  Take a part out of its assembly with the options given: with `subtree`, the parts of the same assembly below it
+	 *  in the hierarchy leave with it as one body, whose mass, centre of mass and inertia come from them, and the
+	 *  assembly left behind is rebuilt without them.
+	 * @param[in] iEntity The part.
+	 * @param[in] iOptions How the part leaves.
+	 */
+	static void detach(const scene::Entity& iEntity, const DetachOptions& iOptions);
 
 	/**
 	 * @brief

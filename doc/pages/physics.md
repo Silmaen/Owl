@@ -531,13 +531,15 @@ its inertia add them up, and the parts follow the root through the hierarchy.
 |--------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
 | `attach(entity)`, Lua `physics.attach(id)`                         | Merge the entity into its ancestor's body; false without one (it keeps its own body)                                                            |
 | `detach(entity)`, Lua `physics.detach(id)`                         | Break the part off: it gets a body of its own, moving at the speed its point had                                                                |
+| `detach(entity, {.subtree = true})`, `detach(id, {subtree=true})`  | Break the part off with the parts below it in the hierarchy: one body weighing them all, moving at its speed                                    |
 | `getAssemblyRoot(entity)`, `get_assembly(id)`                      | The entity whose body carries the part (0, nil when not a part)                                                                                 |
 | `getMass`, `getCenterOfMass`, `get_mass`, `get_center_of_mass`     | Mass and world centre of mass of the body the entity moves, its assembly for a part                                                             |
 | `setPartMass(entity, mass)`, Lua `physics.set_part_mass(id, mass)` | Set the mass of one part (a tank emptying): its density is scaled, the assembly's mass, centre of mass and inertia follow, its velocity is kept |
 
 `setPartMass` takes the mass of the collider alone, in kilograms, above zero; it works on the root as well. The
 colliders are not rebuilt other than for the new density: the shapes, the joints and the velocity of the body stay.
-The mass is kept while the entity lives, a part that detaches keeps it.
+The mass is kept while the entity lives, a part that detaches keeps it. A `subtree` detach (a rocket stage released with
+its tank and engine) takes the parts of the same assembly below the part; they stay parts, of the part detached now.
 
 A force, an impulse or a velocity read on a part acts on its assembly; `addForce` on a part pushes at the part, so a
 thruster turns the assembly it pushes. A joint on a part, or connected to one, holds the assembly, and moves to the

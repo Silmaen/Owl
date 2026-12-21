@@ -331,6 +331,30 @@ Entities:
       part: true
     Visibility:
       gameVisible: true
+  - Entity: 4100000000000000094
+    Tag:
+      tag: TugNozzle
+    Transform:
+      translation: [-0.9, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [0.5, 0.5, 0.5]
+    Hierarchy: {parentId: 4100000000000000092}
+    MeshRenderer:
+      mesh: gid:292cf317f81ff140:meshes/orbit/bead.glb
+      color: [0.55, 0.55, 0.6, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Sphere
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 2
+      restitution: 0
+      friction: 0.5
+      part: true
+    Visibility:
+      gameVisible: true
   - Entity: 4100000000000000093
     Tag:
       tag: TugPanel

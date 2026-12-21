@@ -242,3 +242,39 @@ TEST_F(PhysicArticulatedTest, PartMassChangesTheAssemblyAndKeepsItsVelocity) {
 	EXPECT_NEAR(PhysicCommand::getVelocity(hull).y(), 1.f, 1e-3f);
 	EXPECT_FALSE(PhysicCommand::setPartMass(tank, 0.f));
 }
+
+TEST_F(PhysicArticulatedTest, aSubtreeDetachesAsOneBody) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto hull = addBox("hull", {0.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto panel = addBox("panel", {-2.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto decoupler = addBox("decoupler", {2.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto tank = addBox("tank", {3.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto engine = addBox("engine", {4.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	for (auto part: {panel, decoupler, tank, engine}) part.getComponent<component::PhysicBody>().body.part = true;
+	m_scene.setParent(panel, hull);
+	m_scene.setParent(decoupler, hull);
+	m_scene.setParent(tank, decoupler);
+	m_scene.setParent(engine, tank);
+	PhysicCommand::init(m_scene);
+	ASSERT_TRUE(PhysicCommand::setPartMass(tank, 5.f));
+	EXPECT_NEAR(PhysicCommand::getMass(hull), 9.f, 1e-3f);
+	PhysicCommand::setVelocity3D(hull, {0.f, 2.f, 0.f});
+	const float stageMass = 1.f + 5.f + 1.f;
+	PhysicCommand::detach(decoupler, {.subtree = true});
+	EXPECT_FALSE(decoupler.getComponent<component::PhysicBody>().body.part);
+	EXPECT_NE(decoupler.getComponent<component::PhysicBody>().body.bodyId, 0u);
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(decoupler), core::UUID{0});
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(tank), decoupler.getUUID());
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(engine), decoupler.getUUID());
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(panel), hull.getUUID());
+	EXPECT_NEAR(PhysicCommand::getMass(decoupler), stageMass, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getMass(engine), stageMass, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getMass(hull), 9.f - stageMass, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getCenterOfMass(decoupler).x(), 3.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getCenterOfMass(hull).x(), -1.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getVelocity3D(decoupler).y(), 2.f, 1e-3f);
+	// A plain detach of a part of the stage leaves the rest of it whole.
+	PhysicCommand::detach(engine, {});
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(engine), core::UUID{0});
+	EXPECT_NEAR(PhysicCommand::getMass(decoupler), 6.f, 1e-3f);
+}

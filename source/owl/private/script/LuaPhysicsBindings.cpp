@@ -1018,8 +1018,14 @@ auto luaPhysicsAttach(lua_State* iState) -> int {
 }
 
 auto luaPhysicsDetach(lua_State* iState) -> int {
+	physics::DetachOptions options;
+	if (lua_istable(iState, 2) != 0) {
+		lua_getfield(iState, 2, "subtree");
+		options.subtree = lua_toboolean(iState, -1) != 0;
+		lua_pop(iState, 1);
+	}
 	if (const auto entity = findEntity(iState))
-		physics::PhysicCommand::detach(*entity);
+		physics::PhysicCommand::detach(*entity, options);
 	return 0;
 }
 
@@ -1357,7 +1363,9 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"assembly); false without one.",
 		 .params = {entityId}, .returns = {{"attached", Boolean}}},
 		{.table = "physics", .name = "detach", .function = guarded<luaPhysicsDetach>,
-		 .description = "Take a part out of its assembly: it flies on with a body of its own.", .params = {entityId}},
+		 .description = "Take a part out of its assembly: it flies on with a body of its own; with "
+						"`{subtree = true}`, the parts below it in the hierarchy leave with it as one body.",
+		 .params = {entityId, {"options", Table, true}}},
 		{.table = "physics", .name = "get_assembly", .function = guarded<luaPhysicsGetAssembly>,
 		 .description = "Entity whose body carries the part, nil when the entity is not a merged part.",
 		 .params = {entityId}, .returns = {{"root_id", Entity, true}}},

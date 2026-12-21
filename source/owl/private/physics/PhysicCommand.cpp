@@ -908,7 +908,8 @@ public:
 		const auto own = find(sbody.bodyId);
 		if (!own || !rootJolt || sbody.type != scene::SceneBody::BodyType::Dynamic)
 			return;
-		const math::vec3f point = ioScene.getWorldTransform(part).translation();
+		const math::vec3f point =
+				partsOf.contains(iPart) ? jolt->getCenterOfMass(*own) : ioScene.getWorldTransform(part).translation();
 		const math::vec3f velocity = jolt->getPointVelocity(*rootJolt, point);
 		if (sbody.dimension == scene::SceneBody::Dimension::Space) {
 			jolt->setSpaceVelocity(*own, velocity);
@@ -916,6 +917,37 @@ public:
 		} else {
 			jolt->setLinearVelocity(*own, {velocity.x(), velocity.y()});
 			jolt->setAngularVelocity(*own, jolt->getAngularVelocity(*rootJolt));
+		}
+	}
+
+	// The parts of the same assembly below `iPart` in the hierarchy move to `iPart`, which then leaves it as their root.
+	void moveSubtreeParts(scene::Scene& ioScene, const entt::entity iPart) {
+		const auto root = partRoot.find(iPart);
+		if (root == partRoot.end())
+			return;
+		const auto parts = partsOf.find(root->second);
+		if (parts == partsOf.end())
+			return;
+		const core::UUID top = scene::Entity{iPart, &ioScene}.getUUID();
+		const auto isBelow = [&ioScene, top](const entt::entity iEntity) -> bool {
+			core::UUID parentId = scene::Entity{iEntity, &ioScene}.getComponent<scene::component::Hierarchy>().parentId;
+			while (parentId != core::UUID{0}) {
+				if (parentId == top)
+					return true;
+				const scene::Entity parent = ioScene.findEntityByUUID(parentId);
+				if (!parent)
+					return false;
+				parentId = parent.getComponent<scene::component::Hierarchy>().parentId;
+			}
+			return false;
+		};
+		std::vector<entt::entity> moved;
+		for (const auto entity: parts->second)
+			if (isBelow(entity))
+				moved.push_back(entity);
+		for (const auto entity: moved) {
+			std::erase(parts->second, entity);
+			joinPart(ioScene, entity, iPart);
 		}
 	}
 
@@ -3278,6 +3310,27 @@ void PhysicCommand::detach(const scene::Entity& iEntity) {
 	auto& scene = *iEntity.getScene();
 	world->leavePart(scene, static_cast<entt::entity>(iEntity), true);
 	rebindJoints(*world, scene, iEntity);
+}
+
+void PhysicCommand::detach(const scene::Entity& iEntity, const DetachOptions& iOptions) {
+	if (!iOptions.subtree) {
+		detach(iEntity);
+		return;
+	}
+	if (!iEntity || !iEntity.hasComponent<scene::component::PhysicBody>())
+		return;
+	auto* const world = worldOf(iEntity);
+	if (world == nullptr || !world->partRoot.contains(static_cast<entt::entity>(iEntity))) {
+		iEntity.getComponent<scene::component::PhysicBody>().body.part = false;
+		return;
+	}
+	auto& scene = *iEntity.getScene();
+	const auto handle = static_cast<entt::entity>(iEntity);
+	world->moveSubtreeParts(scene, handle);
+	world->leavePart(scene, handle, true);
+	rebindJoints(*world, scene, iEntity);
+	if (const auto it = world->partsOf.find(handle); it != world->partsOf.end())
+		for (const auto part: std::vector{it->second}) rebindJoints(*world, scene, scene::Entity{part, &scene});
 }
 
 auto PhysicCommand::getAssemblyRoot(const scene::Entity& iEntity) -> core::UUID {

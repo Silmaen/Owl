@@ -267,6 +267,38 @@ end
 	scn.onEndRuntime();
 }
 
+TEST_F(SceneCollisionTest, LuaDetachesASubtreeAsOneBody) {
+	const auto path = writeScript("stage.lua", R"(
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" or gamestate.get("done", false) then
+        return
+    end
+    local stage = scene.find_entity("Stage")
+    physics.detach(stage, {subtree = true})
+    gamestate.set("done", true)
+    gamestate.set("stage_mass", physics.get_mass(stage))
+    gamestate.set("hull_mass", physics.get_mass(entity_id))
+    local root = physics.get_assembly(scene.find_entity("Engine"))
+    gamestate.set("engine_root", root and entity.get_name(root) or "")
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto hull = addBody(scn, "Hull", SceneBody::BodyType::Dynamic, {0.f, 0.f, 0.f}, path);
+	auto stage = addBody(scn, "Stage", SceneBody::BodyType::Dynamic, {2.f, 0.f, 0.f}, "");
+	auto engine = addBody(scn, "Engine", SceneBody::BodyType::Dynamic, {3.f, 0.f, 0.f}, "");
+	stage.getComponent<component::PhysicBody>().body.part = true;
+	engine.getComponent<component::PhysicBody>().body.part = true;
+	scn.setParent(stage, hull);
+	scn.setParent(engine, stage);
+	scn.onStartRuntime();
+	for (int i = 0; i < 3; ++i) scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "stage_mass"), 2);
+	EXPECT_EQ(getInt(scn, "hull_mass"), 1);
+	EXPECT_EQ(getString(scn, "engine_root"), "Stage");
+	scn.onEndRuntime();
+}
+
 TEST_F(SceneCollisionTest, LuaJoinsBodiesInPlayAndReadsTheirLoad) {
 	const auto path = writeScript("join.lua", R"(
 function on_create()
