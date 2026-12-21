@@ -212,7 +212,6 @@ auto ScenePreload::getProgress() const -> float {
 	switch (getStage()) {
 		case Stage::Idle:
 		case Stage::Failed:
-			return 0.f;
 		case Stage::Reading:
 			return 0.f;
 		case Stage::Ready:

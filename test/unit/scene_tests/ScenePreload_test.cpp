@@ -77,7 +77,7 @@ protected:
 	}
 
 	// Frames of the application's scheduler until the preload leaves its loading stages, as the game loop runs them.
-	auto runFrames(const ScenePreload& iPreload) const -> uint32_t {
+	[[nodiscard]] auto runFrames(const ScenePreload& iPreload) const -> uint32_t {
 		uint32_t frames = 0;
 		const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds{30};
 		while ((iPreload.getStage() == ScenePreload::Stage::Reading ||

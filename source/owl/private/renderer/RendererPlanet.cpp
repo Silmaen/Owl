@@ -303,6 +303,21 @@ static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey
 	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
+// The per-chunk values of the terrain programs: the chunk from the eye, its centre and the morph distances.
+static void setChunkValues(std::array<math::vec4, 8>& ioValues, const PlanetDrawParams& iParams,
+						   const PlanetTerrain::DrawChunk& iChunk, const math::vec3d& iFromEye) {
+	const double scale = iParams.placement.scale;
+	ioValues[0] = {static_cast<float>(iFromEye.x()), static_cast<float>(iFromEye.y()), static_cast<float>(iFromEye.z()),
+				   static_cast<float>(1.0 / scale)};
+	const auto [morphStart, morphEnd] = morphDistances(*iParams.settings, iChunk.key, iParams.placement);
+	ioValues[4] = {static_cast<float>(iChunk.center.x()), static_cast<float>(iChunk.center.y()),
+				   static_cast<float>(iChunk.center.z()), morphEnd};
+	const auto wrapped = [](const double iValue) -> float {
+		return static_cast<float>(std::fmod(iValue, static_cast<double>(g_planetTexturePeriod)));
+	};
+	ioValues[5] = {wrapped(iChunk.center.x()), wrapped(iChunk.center.y()), wrapped(iChunk.center.z()), morphStart};
+}
+
 // Sky colour the ground fades into and w the fade per metre, or the sunlight the air scatters and w -1 (continuous).
 static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const float iExposure) -> math::vec4 {
 	if (iSettings.atmosphere && iSettings.atmosphereContinuous && iSettings.atmosphereHeight > 0.f) {
@@ -528,16 +543,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		const math::vec3d position = origin + turned * scale;
 		MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
 		if (program != nullptr) {
-			const math::vec3d fromEye = iParams.placement.center + turned * scale;
-			values[0] = {static_cast<float>(fromEye.x()), static_cast<float>(fromEye.y()),
-						 static_cast<float>(fromEye.z()), static_cast<float>(1.0 / scale)};
-			const auto [morphStart, morphEnd] = morphDistances(*iParams.settings, chunk.key, iParams.placement);
-			values[4] = {static_cast<float>(chunk.center.x()), static_cast<float>(chunk.center.y()),
-						 static_cast<float>(chunk.center.z()), morphEnd};
-			const auto wrapped = [](const double iValue) -> float {
-				return static_cast<float>(std::fmod(iValue, static_cast<double>(g_planetTexturePeriod)));
-			};
-			values[5] = {wrapped(chunk.center.x()), wrapped(chunk.center.y()), wrapped(chunk.center.z()), morphStart};
+			setChunkValues(values, iParams, chunk, iParams.placement.center + turned * scale);
 			params.program = program;
 			params.programValues = values;
 		}

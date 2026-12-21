@@ -316,7 +316,7 @@ void MyScript::onUpdate(const owl::core::Timestep& iTimeStep) {
 }
 ```
 
-## Coordinates of the calls {#frames}
+## Coordinates of the calls {#physics-frames}
 
 A position crosses the physics API in one of two frames:
 
@@ -536,7 +536,7 @@ turns it with its `Transform`.
 
 `PhysicCommand::addForce(entity, force)` pushes a body over the next step at its centre of mass,
 `addForceAtPoint(entity, force, point)` at a point in scene coordinates (off the centre, the body also turns;
-`addForceAtWorldPoint` takes it in world coordinates, see [Coordinates](#frames)) and
+`addForceAtWorldPoint` takes it in world coordinates, see [Coordinates](#physics-frames)) and
 `addTorque(entity, torque)` turns it; a 2D body keeps X and Y of a force and Z of a torque, a static body is left alone.
 Lua: `physics.add_force(id, fx, fy, [fz])`, `physics.add_force_at(id, fx, fy, px, py)`,
 `physics.add_force_at_3d(id, fx, fy, fz, px, py, pz)`, `physics.add_force_at_world(id, fx, fy, fz, px, py, pz)`,
