@@ -15,6 +15,7 @@ EnabledRenderers:
 - Name: overlay
   Enabled: true
   Overrides: {Space: Screen, ReferenceHeight: 720}
+LoadingScreen: gid:3a7e5c19f2d84b60:huds/loading.owlhud
 Entities:
 - Entity: 9100000000000000001
   Tag: {tag: ControlsHint}

@@ -174,6 +174,17 @@ auto setSceneHud(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) 
 	return PreparedCommand{.command = mkUniq<SetSceneHudCommand>(ioScene->getHudPath(), path), .applied = false};
 }
 
+auto setSceneLoadingScreen(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
+	const auto path = iArgs.getText("path");
+	if (const auto extension = std::filesystem::path{path}.extension();
+		!path.empty() && extension != ".owl" && extension != ".owlhud")
+		return fail(CommandError::InvalidArgument, std::format("`{}` is not an `.owl` nor an `.owlhud` file", path));
+	if (path == ioScene->getLoadingScreen())
+		return fail(CommandError::NotApplicable, "the scene already has this loading screen");
+	return PreparedCommand{.command = mkUniq<SetSceneLoadingScreenCommand>(ioScene->getLoadingScreen(), path),
+						   .applied = false};
+}
+
 auto setSceneHudTheme(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
 	std::optional<std::string> path;
 	if (!iArgs.getBool("use_default"))
@@ -425,6 +436,16 @@ void registerSceneCommands(CommandRegistry& ioRegistry) {
 					   .description = "Use the project's `DefaultHud` (the scene then names no HUD).",
 					   .defaultValue = false}},
 			 .factory = setSceneHud});
+	ioRegistry.add(
+			{.name = "scene.set_loading_screen",
+			 .description = "Choose the loading screen of the transitions the scene starts (`scene.transition_to` "
+							"naming none): a scene (`.owl`) or a HUD (`.owlhud`) drawn while the next scene loads.",
+			 .args = {{.name = "path",
+					   .type = ArgType::Text,
+					   .description = "Scene or HUD asset, relative to an asset folder; empty for the plain cover.",
+					   .defaultValue = std::string{},
+					   .projectPath = true}},
+			 .factory = setSceneLoadingScreen});
 	ioRegistry.add(
 			{.name = "scene.set_hud_theme",
 			 .description =

@@ -17,6 +17,7 @@
 #include <owl.h>
 #include <scene/Autosave.h>
 #include <scene/LevelLoader.h>
+#include <scene/LoadingScreen.h>
 #include <scene/Replay.h>
 #include <scene/SceneSerializer.h>
 #include <scene/SimulationClock.h>
@@ -396,6 +397,8 @@ private:
 	std::string m_teleportTargetName;
 	/// Asynchronous load of the level a teleport asks for.
 	scene::LevelLoader m_levelLoader;
+	/// Loading screen of the scene transitions.
+	scene::LoadingScreen m_loadingScreen;
 	/// Counts the frames and scene changes against the autosave policy.
 	scene::Autosaver m_autosaver;
 	/// Frame bench driver (nullptr in a normal run).

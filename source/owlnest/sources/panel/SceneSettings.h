@@ -185,6 +185,13 @@ private:
 
 	/**
 	 * @brief
+	 *  Render the Transition section: the loading screen (`.owl` or `.owlhud`) of the transitions the scene starts,
+	 *  chosen through the undoable `scene.set_loading_screen` command.
+	 */
+	void renderTransitionSection();
+
+	/**
+	 * @brief
 	 *  Render the Script section: the script the scene owns, with its hooks and properties, edited through the
 	 *  undoable `scene.set_script` command.
 	 */
@@ -198,6 +205,10 @@ private:
 	std::vector<std::string> m_hudFiles;
 	/// Whether the HUD choice was open on the last frame (the list is read again when it opens).
 	bool m_hudChoiceOpen = false;
+	/// Scene and HUD files offered by the loading screen choice, listed when it opens.
+	std::vector<std::string> m_loadingFiles;
+	/// Whether the loading screen choice was open on the last frame.
+	bool m_loadingChoiceOpen = false;
 	/// `.owlhudtheme` files offered by the theme choice, listed when it opens.
 	std::vector<std::string> m_themeFiles;
 	/// Whether the theme choice was open on the last frame.

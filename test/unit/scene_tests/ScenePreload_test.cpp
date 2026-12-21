@@ -208,7 +208,8 @@ TEST(ScenePreloadTransition, TheLoadingPhaseWaitsForThePendingLoad) {
 								 .inType = ScreenTransition::Type::FadeIn,
 								 .inDuration = 0.1f,
 								 .minHoldDuration = 0.f,
-								 .color = {0.f, 0.f, 0.f, 1.f}});
+								 .color = {0.f, 0.f, 0.f, 1.f},
+								 .loadingScreen = {}});
 	transition.update(0.2f);
 	ASSERT_EQ(transition.getPhase(), ScreenTransition::Phase::Loading);
 	ASSERT_TRUE(transition.pendingLoadPath().has_value());

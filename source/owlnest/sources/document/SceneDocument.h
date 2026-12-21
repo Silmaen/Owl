@@ -15,6 +15,7 @@
 
 #include <scene/Autosave.h>
 #include <scene/LevelLoader.h>
+#include <scene/LoadingScreen.h>
 #include <scene/Replay.h>
 
 #include <chrono>
@@ -411,6 +412,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Update and draw the loading screen of the running scene transition over the viewport, if it names one.
+	 * @param[in] iTimeStep The time step of the frame.
+	 * @param[in] iViewportSize Size of the viewport.
+	 */
+	void updateLoadingScreen(const core::Timestep& iTimeStep, const math::vec2ui& iViewportSize);
+
+	/**
+	 * @brief
 	 *  Process any pending save/load request posted by Lua on the active scene.
 	 */
 	void handleSaveLoadRequest(const math::vec2ui& iViewportSize);
@@ -539,6 +548,8 @@ private:
 
 	/// Asynchronous load of the level a teleport asks for.
 	scene::LevelLoader m_levelLoader;
+	/// Loading screen of the scene transitions in Play.
+	scene::LoadingScreen m_loadingScreen;
 	/// Teleport: `m_teleportVelocity` should be re-applied after the next scene load.
 	bool m_pendingTeleportVelocity = false;
 	/// Velocity in m/s to re-apply to the player after the deferred teleport.

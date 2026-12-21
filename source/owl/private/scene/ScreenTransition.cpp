@@ -240,7 +240,8 @@ void ScreenTransition::render(renderer::Renderer& ioRenderer, const float iViewp
 				break;
 			}
 		case Phase::Loading:
-			renderLoadingScreen(ioRenderer, m_color, m_loadingHeld, iViewportWidth, iViewportHeight);
+			if (!m_loadingScreenActive)
+				renderLoadingScreen(ioRenderer, m_color, m_loadingHeld, iViewportWidth, iViewportHeight);
 			break;
 	}
 
@@ -287,6 +288,12 @@ void ScreenTransition::reset() {
 	m_loadDispatched = false;
 	m_loadingHeld = 0.f;
 	m_loadPending = false;
+	m_loadingScreenActive = false;
+}
+
+auto ScreenTransition::getLoadingScreen() const -> const std::string& {
+	static const std::string s_none;
+	return m_request ? m_request->loadingScreen : s_none;
 }
 
 }// namespace owl::scene

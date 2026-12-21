@@ -2012,6 +2012,35 @@ public:
 
 	/**
 	 * @brief
+	 *  Loading screen of the transitions this scene starts (`scene.transition_to` naming none): its `LoadingScreen:` key.
+	 * @return The asset path of a scene (`.owl`) or a HUD (`.owlhud`), empty for the plain cover of the transition.
+	 */
+	[[nodiscard]] auto getLoadingScreen() const -> const std::string& { return m_loadingScreen; }
+
+	/**
+	 * @brief
+	 *  Choose the loading screen of the transitions this scene starts.
+	 * @param[in] iPath The asset path of a scene or a HUD, empty for the plain cover.
+	 */
+	void setLoadingScreen(const std::string& iPath) { m_loadingScreen = iPath; }
+
+	/**
+	 * @brief
+	 *  Choose whether the runtime frame of the scene updates and draws the screen transition of its engine context
+	 *  (true by default); a loading screen, drawn inside the transition, does not.
+	 * @param[in] iDraws False to leave the transition alone.
+	 */
+	void setDrawsTransition(const bool iDraws) { m_drawsTransition = iDraws; }
+
+	/**
+	 * @brief
+	 *  Whether the runtime frame updates and draws the screen transition.
+	 * @return True by default.
+	 */
+	[[nodiscard]] auto isDrawingTransition() const -> bool { return m_drawsTransition; }
+
+	/**
+	 * @brief
 	 *  Path of the HUD theme of the scene's widgets: its own `HudTheme:` key, else the project's `DefaultHudTheme`.
 	 * @return The asset path, empty when the scene follows no theme.
 	 */
@@ -2243,6 +2272,10 @@ private:
 	std::optional<std::string> m_hudPath;
 	/// HUD theme asked by the scene (nothing: the project's default theme, empty: none).
 	std::optional<std::string> m_hudThemePath;
+	/// Loading screen of the transitions the scene starts, empty for the plain cover.
+	std::string m_loadingScreen;
+	/// The runtime frame updates and draws the screen transition.
+	bool m_drawsTransition = true;
 	/// Seconds of simulated time since Play started.
 	double m_runtimeSeconds = 0.0;
 	/// Seconds the material graphs read: the scene time in Play, the real time in the editor.

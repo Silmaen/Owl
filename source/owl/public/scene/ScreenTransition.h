@@ -115,6 +115,8 @@ public:
 		float minHoldDuration = 0.4f;
 		/// Cover colour for the out-anim, loading screen, and in-anim.
 		math::vec4 color{0.f, 0.f, 0.f, 1.f};
+		/// Scene (`.owl`) or HUD (`.owlhud`) drawn and updated while the next scene loads; empty for the plain cover.
+		std::string loadingScreen;
 	};
 
 	/**
@@ -230,6 +232,28 @@ public:
 
 	/**
 	 * @brief
+	 *  Get the loading screen the running request names.
+	 * @return The asset path, empty without request or loading screen.
+	 */
+	[[nodiscard]] auto getLoadingScreen() const -> const std::string&;
+
+	/**
+	 * @brief
+	 *  Tell the orchestrator that the host draws the loading screen of the request (`scene::LoadingScreen`): the
+	 *  `Loading` phase then draws no cover of its own.
+	 * @param[in] iActive True while the loading screen is drawn.
+	 */
+	void setLoadingScreenActive(const bool iActive) { m_loadingScreenActive = iActive; }
+
+	/**
+	 * @brief
+	 *  Whether the host draws the loading screen.
+	 * @return True while it does.
+	 */
+	[[nodiscard]] auto isLoadingScreenActive() const -> bool { return m_loadingScreenActive; }
+
+	/**
+	 * @brief
 	 *  Drop any in-flight overlay or orchestrator state.
 	 */
 	void reset();
@@ -270,6 +294,8 @@ private:
 	float m_loadingHeld{0.f};
 	/// The host is still loading the scene handed out.
 	bool m_loadPending{false};
+	/// The host draws the loading screen of the request.
+	bool m_loadingScreenActive{false};
 };
 
 }// namespace owl::scene

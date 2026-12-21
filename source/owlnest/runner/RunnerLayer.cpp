@@ -835,13 +835,15 @@ void RunnerLayer::updateActiveScene(const core::Timestep& iTimeStep) {
 }
 
 void RunnerLayer::updateStartedScene(const core::Timestep& iTimeStep) {
+	auto& transition = app::Application::get().getEngineContext().getScreenTransition();
 	if (!m_levelLoader.isLoading()) {
 		updateGameFrame(iTimeStep);
+		m_loadingScreen.update(transition, iTimeStep, m_viewportSize);
 		return;
 	}
-	app::Application::get().getEngineContext().getScreenTransition().update(iTimeStep.getSeconds());
-	app::Application::get().getEngineContext().getScreenTransition().render(
-			appRenderer(), static_cast<float>(m_viewportSize.x()), static_cast<float>(m_viewportSize.y()));
+	transition.update(iTimeStep.getSeconds());
+	m_loadingScreen.update(transition, iTimeStep, m_viewportSize);
+	transition.render(appRenderer(), static_cast<float>(m_viewportSize.x()), static_cast<float>(m_viewportSize.y()));
 	handleTeleportRequest();
 }
 

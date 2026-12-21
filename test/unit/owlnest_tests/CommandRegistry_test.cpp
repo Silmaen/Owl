@@ -139,7 +139,7 @@ TEST_F(CommandRegistryTest, DeclaresTheBuiltinCommands) {
 		EXPECT_FALSE(spec->allowedInPlay) << name;
 	}
 	EXPECT_EQ(m_registry.find("entity.explode"), nullptr);
-	EXPECT_EQ(m_registry.getCommands().size(), 220u);
+	EXPECT_EQ(m_registry.getCommands().size(), 221u);
 }
 
 TEST_F(CommandRegistryTest, CreateUnderAParentThenUndoRedo) {
@@ -333,7 +333,7 @@ TEST_F(CommandRegistryTest, IncompleteTargetRefusesCommands) {
 TEST_F(CommandRegistryTest, AddReplacesACommandOfTheSameName) {
 	m_registry.add({.name = "entity.create", .description = "Replaced.", .args = {}, .factory = {}});
 	EXPECT_EQ(m_registry.find("entity.create")->description, "Replaced.");
-	EXPECT_EQ(m_registry.getCommands().size(), 220u);
+	EXPECT_EQ(m_registry.getCommands().size(), 221u);
 }
 
 TEST_F(CommandRegistryTest, ParsesVectorColourAndEnumArguments) {
@@ -1586,6 +1586,25 @@ TEST_F(CommandRegistryTest, SetHudThemeChoosesTheThemeOfTheSceneAndUndoes) {
 	EXPECT_EQ(*m_scene->getHudThemePath(), "");
 	m_undo.undo(*m_scene);
 	EXPECT_EQ(*m_scene->getHudThemePath(), "huds/demo.owlhudtheme");
+}
+
+TEST_F(CommandRegistryTest, SetLoadingScreenChoosesTheScreenOfTheTransitionsAndUndoes) {
+	ASSERT_NE(m_registry.find("scene.set_loading_screen"), nullptr);
+	EXPECT_TRUE(m_scene->getLoadingScreen().empty());
+	ASSERT_TRUE(run("scene.set_loading_screen", {{"path", std::string{"huds/loading.owlhud"}}}).has_value());
+	EXPECT_EQ(m_scene->getLoadingScreen(), "huds/loading.owlhud");
+	EXPECT_FALSE(run("scene.set_loading_screen", {{"path", std::string{"huds/loading.owlhud"}}}).has_value());
+	EXPECT_FALSE(run("scene.set_loading_screen", {{"path", std::string{"textures/logo.png"}}}).has_value());
+	ASSERT_TRUE(run("scene.set_loading_screen", {{"path", std::string{"scenes/loading.owl"}}}).has_value());
+	EXPECT_EQ(m_scene->getLoadingScreen(), "scenes/loading.owl");
+	ASSERT_TRUE(run("scene.set_loading_screen", {{"path", std::string{}}}).has_value());
+	EXPECT_TRUE(m_scene->getLoadingScreen().empty());
+	m_undo.undo(*m_scene);
+	EXPECT_EQ(m_scene->getLoadingScreen(), "scenes/loading.owl");
+	m_undo.undo(*m_scene);
+	EXPECT_EQ(m_scene->getLoadingScreen(), "huds/loading.owlhud");
+	m_undo.redo(*m_scene);
+	EXPECT_EQ(m_scene->getLoadingScreen(), "scenes/loading.owl");
 }
 
 TEST_F(CommandRegistryTest, NavBakeCutsTheMeshAndUndoes) {

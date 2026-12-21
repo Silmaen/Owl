@@ -105,6 +105,9 @@ undo step.
   (`scene.set_world_partition`, `scene.add_world_cell`, `scene.set_world_cell_scene`, `scene.remove_world_cells`,
   `scene.move_world_cells`).
 - **HUD**: the HUD drawn over the scene: the project default, none, a project file or a dropped one.
+- **Transition**: the **Loading screen** of the transitions the scene starts (`scene.transition_to` naming none): the
+  plain cover, a scene or a HUD of the project, or a dropped one (`scene.set_loading_screen`), drawn and updated while
+  the next scene loads ([Loading a scene](scene.md)).
 - **Script**: the script of the scene itself ([Scene script](scripting.md#scene-script)): its file, **Open**, the
   hooks and the properties, as for a Lua Script component.
 - **Renderer stack**: the layers that draw this scene, in order.

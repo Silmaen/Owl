@@ -122,6 +122,24 @@ auto SetSceneHudCommand::typeId() const -> size_t {
 	return static_cast<size_t>(kTypeHash);
 }
 
+SetSceneLoadingScreenCommand::SetSceneLoadingScreenCommand(std::string iBefore, std::string iAfter)
+	: m_before{std::move(iBefore)}, m_after{std::move(iAfter)} {}
+
+SetSceneLoadingScreenCommand::~SetSceneLoadingScreenCommand() = default;
+
+void SetSceneLoadingScreenCommand::undo(scene::Scene& ioScene) { ioScene.setLoadingScreen(m_before); }
+
+void SetSceneLoadingScreenCommand::redo(scene::Scene& ioScene) { ioScene.setLoadingScreen(m_after); }
+
+auto SetSceneLoadingScreenCommand::description() const -> std::string {
+	return m_after.empty() ? "Remove the loading screen" : "Set the loading screen";
+}
+
+auto SetSceneLoadingScreenCommand::typeId() const -> size_t {
+	constexpr uint64_t kTypeHash = 0x5365744C6F6164ULL;// "SetLoad"
+	return static_cast<size_t>(kTypeHash);
+}
+
 SetSceneHudThemeCommand::SetSceneHudThemeCommand(std::optional<std::string> iBefore, std::optional<std::string> iAfter)
 	: m_before{std::move(iBefore)}, m_after{std::move(iAfter)} {}
 

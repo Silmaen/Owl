@@ -2079,6 +2079,15 @@ at a time. While the loader waits, the screen transition stays in its `Loading` 
 (`ScreenTransition::setLoadPending`): the next level is never revealed before it exists. In a scenario the workers are
 finished before every frame, so a preload is ready one frame after it starts.
 
+A transition may show a **loading screen**: a scene (`.owl`) or a HUD (`.owlhud`) drawn and updated while the next
+level loads. `scene.transition_to(path, {loading = "huds/loading.owlhud"})` names one; without it the transition takes
+the `LoadingScreen:` key of the scene starting it (Scene Settings, *Transition* section, command
+`scene.set_loading_screen`). The host runs it through `scene::LoadingScreen`: read when the transition enters its
+`Loading` phase, started (its scripts run, a HUD's `SceneScript` included, and read `scene.get_load_progress()`),
+updated and drawn over the frame for as long as the phase lasts, then stopped; the transition draws no cover of its own
+meanwhile. A HUD has no camera: the HUD pass draws its canvases. A screen that cannot be read is logged as an error
+and the plain cover is drawn. The export packs the loading screen of every scene and any `.owlhud` a script names.
+
 The loading calls return a `SceneLoadResult` (`owl::expected<void, SceneLoadError>`); `describe(error)` gives a
 readable reason.
 

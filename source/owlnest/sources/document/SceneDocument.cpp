@@ -212,6 +212,7 @@ void SceneDocument::onSceneStop() {
 	std::ignore = script::ScriptDebugger::takeHit();
 	m_pendingTeleportVelocity = false;
 	m_levelLoader.cancel();
+	m_loadingScreen.stop();
 	endSeek();
 	if (m_activeScene) {
 		// Stopped on a sought timeline, the session is the whole timeline: nothing new was played.
@@ -398,6 +399,10 @@ void SceneDocument::handleTeleportRequest(const math::vec2ui& iViewportSize) {
 
 	m_activeScene = level;
 	m_sceneSwapped = true;
+}
+
+void SceneDocument::updateLoadingScreen(const core::Timestep& iTimeStep, const math::vec2ui& iViewportSize) {
+	m_loadingScreen.update(app::Application::get().getEngineContext().getScreenTransition(), iTimeStep, iViewportSize);
 }
 
 void SceneDocument::handleSaveLoadRequest(const math::vec2ui& iViewportSize) {

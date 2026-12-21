@@ -1,6 +1,6 @@
 # The hub preloads the planet walk on the workers from its first frame: the hub plays its frames while it loads (a
 # scenario finishes the workers before each frame, so the frame after the start finds it ready), and the planet walk
-# door then opens it at once.
+# door then opens it at once, behind the loading screen of the hub.
 scene: ../../../engine_demo/scenes/world_map.owl
 steps:
   - frames: 30

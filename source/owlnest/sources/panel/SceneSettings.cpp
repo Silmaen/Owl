@@ -941,6 +941,40 @@ void SceneSettings::renderHudSection() {
 	gui::widgets::endSection();
 }
 
+void SceneSettings::renderTransitionSection() {
+	if (m_scene->getDocumentKind() != scene::DocumentKind::Scene ||
+		!gui::widgets::sectionHeader("Transition", gui::icon::clapperboard, false).open)
+		return;
+	const auto& own = m_scene->getLoadingScreen();
+	const auto choose = [this](const std::string& iPath) -> void {
+		const commands::CommandTarget target{.registry = mp_commands, .scene = m_scene, .undo = mp_undoManager};
+		std::ignore = target.execute("scene.set_loading_screen", {{"path", iPath}});
+	};
+	ImGui::TextUnformatted("Loading screen");
+	const bool open = gui::widgets::beginCombo("##loadingScreen", own.empty() ? "Plain cover" : own.c_str());
+	if (open) {
+		if (!m_loadingChoiceOpen) {
+			m_loadingFiles = listAssets(mp_project->projectDirectory, ".owl");
+			const auto huds = listAssets(mp_project->projectDirectory, ".owlhud");
+			m_loadingFiles.insert(m_loadingFiles.end(), huds.begin(), huds.end());
+		}
+		if (ImGui::Selectable("Plain cover", own.empty()))
+			choose({});
+		for (const auto& file: m_loadingFiles) {
+			if (ImGui::Selectable(file.c_str(), own == file))
+				choose(file);
+		}
+		ImGui::EndCombo();
+	}
+	m_loadingChoiceOpen = open;
+	if (std::filesystem::path dropped; gui::widgets::assetDropTarget(gui::widgets::AssetKind::Scene, dropped) ||
+									   gui::widgets::assetDropTarget(gui::widgets::AssetKind::Hud, dropped))
+		choose(dropped.generic_string());
+	ImGui::TextDisabled("Drawn and updated while `scene.transition_to` loads the next scene; its scripts read "
+						"`scene.get_load_progress()`.");
+	gui::widgets::endSection();
+}
+
 void SceneSettings::renderHudThemeChoice() {
 	const auto& own = m_scene->getHudThemePath();
 	const std::string& projectDefault = mp_project->defaultHudTheme;
@@ -1010,6 +1044,7 @@ void SceneSettings::onImGuiRender() {
 	renderWorldOriginSection();
 	renderWorldPartitionSection();
 	renderHudSection();
+	renderTransitionSection();
 	renderScriptSection();
 
 	if (!gui::widgets::sectionHeader("Renderer Stack", gui::icon::layers, false).open) {

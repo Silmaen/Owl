@@ -1,0 +1,74 @@
+Hud: loading
+FormatVersion: 1
+SceneScript:
+  scriptPath: gid:8c4f2b61d07e3a95:scripts/ui/loading_screen.lua
+Entities:
+- Entity: 9410000000000000001
+  Tag: {tag: LoadingCanvas}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Canvas:
+    space: ScreenOverlay
+    sortOrder: 100
+    referenceResolution: [1280, 720]
+    scaleMode: ScaleWithHeight
+  Visibility: {gameVisible: true}
+  Hierarchy: {}
+- Entity: 9410000000000000002
+  Tag: {tag: LoadingBackdrop}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000001}
+  UiRect:
+    anchorMin: [0, 0]
+    anchorMax: [1, 1]
+    pivot: [0, 0]
+    size: [0, 0]
+    offset: [0, 0]
+  UiPanel:
+    backgroundColor: [0.04, 0.05, 0.09, 1]
+- Entity: 9410000000000000003
+  Tag: {tag: LoadingLabel}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000002}
+  UiRect:
+    anchorMin: [0.5, 0.5]
+    anchorMax: [0.5, 0.5]
+    pivot: [0.5, 1]
+    size: [480, 48]
+    offset: [0, -16]
+  UiText:
+    style: heading
+    text: Loading
+    color: [1, 0.95, 0.8, 1]
+    fontSize: 32
+    horizontalAlignment: Center
+    verticalAlignment: Bottom
+- Entity: 9410000000000000004
+  Tag: {tag: LoadingBar}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000002}
+  UiRect:
+    anchorMin: [0.5, 0.5]
+    anchorMax: [0.5, 0.5]
+    pivot: [0.5, 0]
+    size: [480, 18]
+    offset: [0, 16]
+  UiProgressBar:
+    style: bar
+    value: 0
+    backgroundColor: [0.15, 0.17, 0.24, 1]
+    fillColor: [0.95, 0.75, 0.3, 1]

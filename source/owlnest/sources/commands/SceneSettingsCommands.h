@@ -692,6 +692,65 @@ private:
 
 /**
  * @brief
+ *  Undoable choice of the loading screen of the transitions a scene starts (its `LoadingScreen:` key).
+ */
+class SetSceneLoadingScreenCommand final : public SceneUndoCommand {
+public:
+	SetSceneLoadingScreenCommand(const SetSceneLoadingScreenCommand&) = delete;
+
+	SetSceneLoadingScreenCommand(SetSceneLoadingScreenCommand&&) = default;
+
+	auto operator=(const SetSceneLoadingScreenCommand&) -> SetSceneLoadingScreenCommand& = delete;
+
+	auto operator=(SetSceneLoadingScreenCommand&&) -> SetSceneLoadingScreenCommand& = default;
+
+	/**
+	 * @brief
+	 *  Construct from the loading screen before and after the change.
+	 * @param[in] iBefore Path before (empty: the plain cover).
+	 * @param[in] iAfter Path after.
+	 */
+	SetSceneLoadingScreenCommand(std::string iBefore, std::string iAfter);
+
+	~SetSceneLoadingScreenCommand() override;
+
+	/**
+	 * @brief
+	 *  Restore the previous loading screen.
+	 * @param[in,out] ioScene The target scene.
+	 */
+	void undo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Choose the new loading screen again.
+	 * @param[in,out] ioScene The target scene.
+	 */
+	void redo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Description.
+	 * @return Human-readable description for menus and tooltips.
+	 */
+	[[nodiscard]] auto description() const -> std::string override;
+
+	/**
+	 * @brief
+	 *  Stable identifier of the command type for merge compatibility checks.
+	 * @return The command type id.
+	 */
+	[[nodiscard]] auto typeId() const -> size_t override;
+
+private:
+	/// Loading screen before the change.
+	std::string m_before;
+	/// Loading screen after the change.
+	std::string m_after;
+};
+
+/**
+ * @brief
  *  Undoable choice of the HUD theme (`.owlhudtheme`) of a scene or a HUD (its `HudTheme:` key).
  */
 class SetSceneHudThemeCommand final : public SceneUndoCommand {

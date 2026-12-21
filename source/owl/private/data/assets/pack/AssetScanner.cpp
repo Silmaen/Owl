@@ -462,6 +462,10 @@ void scanLuaScript(const std::filesystem::path& iScriptPath,// NOLINT(misc-no-re
 	static const std::regex dialoguePattern(R"(["']([^"'\s]+\.owldlg)["'])");
 	for (auto it = std::sregex_iterator(scriptContent.begin(), scriptContent.end(), dialoguePattern); it != end; ++it)
 		followDialogue((*it)[1].str(), source, ioAssets, ioWarnings);
+	// A HUD a script names (the loading screen of `scene.transition_to`), with what its widgets use.
+	static const std::regex hudPattern(R"(["']([^"'\s]+\.owlhud)["'])");
+	for (auto it = std::sregex_iterator(scriptContent.begin(), scriptContent.end(), hudPattern); it != end; ++it)
+		scanHud((*it)[1].str(), source, ioVisitedScenes, ioAssets, ioWarnings);
 	// A prefab `scene.spawn_prefab` spawns, with what its entities use.
 	static const std::regex prefabPattern(R"(["']([^"'\s]+\.owlprefab)["'])");
 	for (auto it = std::sregex_iterator(scriptContent.begin(), scriptContent.end(), prefabPattern); it != end; ++it)
@@ -562,6 +566,12 @@ void scanSceneRecursive(const std::filesystem::path& iSceneFile,// NOLINT(misc-n
 		scanHud(hud.as<std::string>(), sceneName, ioVisitedScenes, ioAssets, ioWarnings);
 	if (const auto theme = data["HudTheme"]; theme && theme.isScalar())
 		scanHudTheme(theme.as<std::string>(), sceneName, ioAssets, ioWarnings);
+	if (const auto loading = data["LoadingScreen"]; loading && loading.isScalar()) {
+		if (const auto path = loading.as<std::string>(); std::filesystem::path{path}.extension() == ".owlhud")
+			scanHud(path, sceneName, ioVisitedScenes, ioAssets, ioWarnings);
+		else
+			followScene(path, sceneName, ioVisitedScenes, ioAssets, ioWarnings);
+	}
 
 	if (const auto sceneScript = data["SceneScript"]; sceneScript && sceneScript.isMap()) {
 		scanEntity(holdAsScript(sceneScript)->getRoot(), sceneName, ioVisitedScenes, ioAssets, ioWarnings);

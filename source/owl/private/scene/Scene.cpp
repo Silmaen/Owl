@@ -264,6 +264,7 @@ auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	newScene->m_subspaceRates = iOther->m_subspaceRates;
 	newScene->m_hudPath = iOther->m_hudPath;
 	newScene->m_hudThemePath = iOther->m_hudThemePath;
+	newScene->m_loadingScreen = iOther->m_loadingScreen;
 	newScene->m_sceneScript = iOther->m_sceneScript;
 	newScene->m_documentKind = iOther->m_documentKind;
 	newScene->m_simulationClock.setSettings(iOther->m_simulationClock.getSettings());
@@ -800,7 +801,7 @@ void Scene::renderRuntimeFrame(const core::Timestep& iTimeStep) {
 	mp_sceneRenderer->renderTargets();
 	mp_sceneRenderer->renderView(*mainCamera);
 
-	if (mp_engineContext == nullptr)
+	if (mp_engineContext == nullptr || !m_drawsTransition)
 		return;
 	auto& transition = mp_engineContext->getScreenTransition();
 	transition.update(iTimeStep.getSeconds());
@@ -852,7 +853,7 @@ void Scene::onRenderRuntime() {
 		mainCamera->setTransform(cameraTransform);
 		mp_sceneRenderer->renderTargets();
 		mp_sceneRenderer->renderView(*mainCamera);
-		if (mp_engineContext != nullptr)
+		if (mp_engineContext != nullptr && m_drawsTransition)
 			mp_engineContext->getScreenTransition().render(rendering(), static_cast<float>(m_viewportSize.x()),
 														   static_cast<float>(m_viewportSize.y()));
 	}

@@ -477,13 +477,42 @@ auto luaSceneGetLoadProgress(lua_State* iState) -> int {
 	return 1;
 }
 
+// The options table of `scene.transition_to`: kind, duration, hold, color {r, g, b, a} and loading screen.
+void readTransitionOptions(lua_State* iState, const int iIndex, scene::ScreenTransition::SceneLoadRequest& ioRequest,
+						   std::string& ioKind) {
+	if (lua_getfield(iState, iIndex, "kind") == LUA_TSTRING)
+		ioKind = lua_tostring(iState, -1);
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "duration") == LUA_TNUMBER)
+		ioRequest.outDuration = ioRequest.inDuration = static_cast<float>(lua_tonumber(iState, -1));
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "hold") == LUA_TNUMBER)
+		ioRequest.minHoldDuration = std::max(0.f, static_cast<float>(lua_tonumber(iState, -1)));
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "loading") == LUA_TSTRING)
+		ioRequest.loadingScreen = data::assets::toAssetPath(lua_tostring(iState, -1));
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "color") == LUA_TTABLE) {
+		for (int channel = 0; channel < 4; ++channel) {
+			if (lua_rawgeti(iState, -1, channel + 1) == LUA_TNUMBER)
+				ioRequest.color[static_cast<size_t>(channel)] = static_cast<float>(lua_tonumber(iState, -1));
+			lua_pop(iState, 1);
+		}
+	}
+	lua_pop(iState, 1);
+}
+
 auto luaSceneTransitionTo(lua_State* iState) -> int {
 	const char* path = luaL_checkstring(iState, 1);
 	scene::ScreenTransition::SceneLoadRequest req;
 	req.scenePath = path;
 	const int top = lua_gettop(iState);
 	std::string typeName{"fade"};
-	if (top >= 2) {
+	if (const auto* activeScene = getBoundScene(iState); activeScene != nullptr)
+		req.loadingScreen = activeScene->getLoadingScreen();
+	if (top >= 2 && lua_istable(iState, 2)) {
+		readTransitionOptions(iState, 2, req, typeName);
+	} else if (top >= 2) {
 		if (lua_isstring(iState, 2) != 0)
 			typeName = lua_tostring(iState, 2);
 		else if (lua_isnumber(iState, 2) != 0)
@@ -880,7 +909,10 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"progress", Number}}},
 		{.table = "scene", .name = "transition_to", .function = guarded<luaSceneTransitionTo>,
 		 .description = "Load a level behind a screen transition (kind as in `ui.transition_play`, `fade` by default), "
-						"in a colour (opaque black by default).",
+						"in a colour (opaque black by default). The second argument may be an options table instead: "
+						"`kind`, `duration`, `hold` (minimum seconds of the loading screen), `color` ({r, g, b, a}) and "
+						"`loading`, a scene (`.owl`) or HUD (`.owlhud`) drawn and updated while the level loads, its "
+						"scripts reading `scene.get_load_progress()`; without one, the scene's `LoadingScreen`.",
 		 .params = {{"scene_path", String},
 					{"kind", String, true},
 					{"duration", Number, true},

@@ -452,6 +452,7 @@ void Viewport::updatePlay(const shared<scene::Scene>& iScene, const core::Timest
 								 iTimeStep.getSeconds(), wheel);
 	iScene->onUpdateRuntime(iTimeStep);
 	handleRuntimeRequests(iScene);
+	mp_document->updateLoadingScreen(iTimeStep, getSize());
 }
 
 void Viewport::handleRuntimeRequests(const shared<scene::Scene>& iScene) {

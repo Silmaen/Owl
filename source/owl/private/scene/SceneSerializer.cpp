@@ -586,6 +586,9 @@ void SceneSerializer::serialize(const core::Serializer& ioOut) const {
 		if (mp_scene->getActiveFrame() != core::UUID{0})
 			ioOut.getImpl()->emitter << core::yaml::Key << "ActiveFrame" << core::yaml::Value
 									 << static_cast<uint64_t>(mp_scene->getActiveFrame());
+		if (const auto& loading = mp_scene->getLoadingScreen(); !loading.empty())
+			ioOut.getImpl()->emitter << core::yaml::Key << "LoadingScreen" << core::yaml::Value
+									 << data::assets::toAssetReference(loading);
 	}
 	if (const auto& themePath = mp_scene->getHudThemePath(); m_kind != DocumentKind::Prefab && themePath)
 		ioOut.getImpl()->emitter << core::yaml::Key << "HudTheme" << core::yaml::Value
@@ -723,6 +726,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 	const auto previousFrame = mp_scene->getActiveFrame();
 	const auto previousHud = mp_scene->getHudPath();
 	const auto previousHudTheme = mp_scene->getHudThemePath();
+	const auto previousLoadingScreen = mp_scene->getLoadingScreen();
 	const auto previousSceneScript = mp_scene->getSceneScript();
 	const bool isScene = iParsed.kind == DocumentKind::Scene;
 	const auto& source = iParsed.sourceName.empty() ? iParsed.sceneName : iParsed.sourceName;
@@ -747,6 +751,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 		mp_scene->setActiveFrameId(previousFrame);
 		mp_scene->setHudPath(previousHud);
 		mp_scene->setHudThemePath(previousHudTheme);
+		mp_scene->setLoadingScreen(previousLoadingScreen);
 		mp_scene->getSceneScript() = previousSceneScript;
 		return unexpected{SceneLoadError::InvalidEntity};
 	};
@@ -761,6 +766,8 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 		} else {
 			if (const auto hud = root["Hud"]; hud.isScalar())
 				mp_scene->setHudPath(data::assets::toAssetPath(hud.as<std::string>()));
+			if (const auto loading = root["LoadingScreen"]; loading.isScalar())
+				mp_scene->setLoadingScreen(data::assets::toAssetPath(loading.as<std::string>()));
 			if (const auto enabled = root["EnabledRenderers"]; enabled)
 				mp_scene->getEnabledRenderers() = renderer::enabledFromYaml(enabled);
 			mp_scene->getPhysicsSettings() = deserializePhysicsSettings(root["Physics"]);
