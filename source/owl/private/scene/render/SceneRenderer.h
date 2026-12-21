@@ -18,6 +18,7 @@
 #include "renderer/LensFlare.h"
 #include "renderer/Lighting2D.h"
 #include "renderer/LocalShadows.h"
+#include "renderer/PlanetScatter.h"
 #include "renderer/ReflectionProbes.h"
 #include "renderer/RenderGraph.h"
 #include "renderer/RenderLayer.h"
@@ -516,6 +517,17 @@ private:
 	void recordMsaaPasses(renderer::RenderGraph& ioGraph, size_t iIndex, renderer::RenderGraph::Resource iSceneColor);
 	/**
 	 * @brief
+	 *  Take the meshes of the scatter rules of the planets from the mesh cache and upload them (before the layers draw).
+	 */
+	void preparePlanetScatter();
+	/**
+	 * @brief
+	 *  Queue the scattered objects of the planets near the camera in the mesh layer (instanced by `RendererMesh`).
+	 * @param[in] iEditorMode Whether the scene is edited.
+	 */
+	void renderPlanetScatter(bool iEditorMode);
+	/**
+	 * @brief
 	 *  Draw one layer of the stack into the multisampled target, sized to the frame and holding the scene drawn so far.
 	 * @param[in] iIndex Index of the layer in the stack.
 	 * @param[in] iSceneColor The linear scene colour, copied into the target first.
@@ -604,6 +616,35 @@ private:
 	};
 	/// Pixel-art targets of the frame being recorded, by index of the layer in the stack.
 	std::vector<PixelArtTargets> m_pixelArtTargets;
+	/// Objects a planet scatters on its ground: the mesh and the placed cells of each rule.
+	struct PlanetScatterState {
+		/// The objects of one cell and when they were last drawn.
+		struct Cell {
+			/// The objects.
+			std::vector<renderer::PlanetScatterPoint> points;
+			/// Frame of the last draw.
+			uint64_t lastUsed = 0;
+		};
+		/// One rule of the planet.
+		struct Rule {
+			/// The rule the cells were placed with (a change places them again).
+			renderer::PlanetScatterRule rule;
+			/// Its mesh, from the mesh cache.
+			shared<renderer::MeshResource> mesh;
+			/// Placed cells, by packed key.
+			std::unordered_map<uint64_t, Cell> cells;
+		};
+		/// The surface the cells were placed on (a new one places them again).
+		const renderer::PlanetSurface* surface = nullptr;
+		/// The rules, in the order of the settings.
+		std::vector<Rule> rules;
+	};
+	/// Scatter state of the planets, by entity.
+	std::unordered_map<entt::entity, PlanetScatterState> m_planetScatter;
+	/// Cells of the rule being drawn (kept for its capacity).
+	std::vector<renderer::PlanetChunkKey> m_scatterCells;
+	/// Frames the scatter of the planets was drawn in.
+	uint64_t m_scatterFrame = 0;
 	/// Multisampled target the 3D layers are drawn into when the graphics quality asks for MSAA (created on demand).
 	shared<renderer::gpu::Framebuffer> m_msaaTarget;
 	/// Samples per pixel `m_msaaTarget` was asked for (a backend may draw fewer).

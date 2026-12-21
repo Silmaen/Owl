@@ -11,6 +11,7 @@
 
 #include "core/Macros.h"
 #include "core/SerializerImpl.h"
+#include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "math/YamlSerializers.h"
 #include "scene/Entity.h"
@@ -118,6 +119,24 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		ioOut << core::yaml::Key << "nightIntensity" << core::yaml::Value << iSettings.nightIntensity;
 	}
 	ioOut << core::yaml::Key << "scaledSpaceDistance" << core::yaml::Value << iSettings.scaledSpaceDistance;
+	if (!iSettings.scatter.empty()) {
+		ioOut << core::yaml::Key << "scatter" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& rule: iSettings.scatter) {
+			ioOut << core::yaml::BeginMap;
+			ioOut << core::yaml::Key << "mesh" << core::yaml::Value << data::assets::toAssetReference(rule.mesh);
+			ioOut << core::yaml::Key << "density" << core::yaml::Value << rule.density;
+			ioOut << core::yaml::Key << "minAltitude" << core::yaml::Value << rule.minAltitude;
+			ioOut << core::yaml::Key << "maxAltitude" << core::yaml::Value << rule.maxAltitude;
+			ioOut << core::yaml::Key << "maxSlope" << core::yaml::Value << rule.maxSlope;
+			ioOut << core::yaml::Key << "layers" << core::yaml::Value << rule.layers;
+			ioOut << core::yaml::Key << "distance" << core::yaml::Value << rule.distance;
+			ioOut << core::yaml::Key << "minScale" << core::yaml::Value << rule.minScale;
+			ioOut << core::yaml::Key << "maxScale" << core::yaml::Value << rule.maxScale;
+			ioOut << core::yaml::Key << "seed" << core::yaml::Value << rule.seed;
+			ioOut << core::yaml::EndMap;
+		}
+		ioOut << core::yaml::EndSeq;
+	}
 	if (iSettings.shells.empty())
 		return;
 	ioOut << core::yaml::Key << "shells" << core::yaml::Value << core::yaml::BeginSeq;
@@ -185,6 +204,24 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["innerRadius"], shell.innerRadius);
 			readValue(node["outerRadius"], shell.outerRadius);
 			ioSettings.shells.push_back(std::move(shell));
+		}
+	}
+	ioSettings.scatter.clear();
+	if (const auto rules = iNode["scatter"]; rules.isSequence()) {
+		for (const auto node: rules) {
+			renderer::PlanetScatterRule rule;
+			readValue(node["mesh"], rule.mesh);
+			rule.mesh = data::assets::toAssetPath(rule.mesh);
+			readValue(node["density"], rule.density);
+			readValue(node["minAltitude"], rule.minAltitude);
+			readValue(node["maxAltitude"], rule.maxAltitude);
+			readValue(node["maxSlope"], rule.maxSlope);
+			readValue(node["layers"], rule.layers);
+			readValue(node["distance"], rule.distance);
+			readValue(node["minScale"], rule.minScale);
+			readValue(node["maxScale"], rule.maxScale);
+			readValue(node["seed"], rule.seed);
+			ioSettings.scatter.push_back(std::move(rule));
 		}
 	}
 	ioSettings = ioSettings.clamped();

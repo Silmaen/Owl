@@ -158,6 +158,18 @@ auto SceneRenderer::hasDepthTested2DLayer() const -> bool {
 	});
 }
 
+namespace {
+// Whether a layer is the first mesh layer of the stack, the one drawing the scattered objects of the planets.
+template<typename Layers>
+auto isFirstMeshLayer(const Layers& iLayers, const std::string_view iName) -> bool {
+	for (const auto& layer: iLayers) {
+		if (std::string_view{layer->getTypeKey()} == "RendererMesh")
+			return layer->getName() == iName;
+	}
+	return false;
+}
+}// namespace
+
 auto SceneRenderer::layerAccepts(const Entity& iEntity) const -> bool {
 	if (m_currentLayerName.empty())
 		return true;// single pass without a stack — every entity is drawn.
@@ -239,6 +251,13 @@ auto SceneRenderer::layerHasContent(const std::string& iLayerName, const bool iI
 		if (anyInView<component::ParticleEmitter>(m_scene.m_registry, matchesEffect) ||
 			anyInView<component::Trail>(m_scene.m_registry, matchesEffect) ||
 			anyInView<component::Planet>(m_scene.m_registry, matchesPlanet))
+			return true;
+		const auto scatters = [&](const entt::entity e) -> bool {
+			return !m_scene.m_registry.get<component::Planet>(e).settings.scatter.empty() &&
+				   m_scene.isEffectivelyVisible(Entity{e, self}, /*iEditorMode=*/false);
+		};
+		if (isFirstMeshLayer(rendering().getRenderStack().getLayers(), iLayerName) &&
+			anyInView<component::Planet>(m_scene.m_registry, scatters))
 			return true;
 		// Backgrounds always sit behind every layer — they only contribute to the first one.
 		return iIsFirst && anyInView<component::BackgroundTexture>(m_scene.m_registry, matches);
@@ -1400,6 +1419,7 @@ void SceneRenderer::prepareMeshRenderData() {
 		return;
 	auto& cache = m_scene.mp_engineContext->getMeshCache();
 	auto& library = m_scene.mp_engineContext->getMaterialLibrary();
+	preparePlanetScatter();
 	for (const auto view = m_scene.m_registry.view<component::MeshRenderer>(); const auto entity: view) {
 		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
 		if (meshRenderer.mesh && meshRenderer.mesh->isStale()) {
@@ -1525,7 +1545,125 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 				rendering().getMesh().drawSubmesh(mesh, index, lod, model, params);
 		}
 	}
+	renderPlanetScatter(iEditorMode);
 	renderPolylines(iEditorMode);
+}
+
+void SceneRenderer::preparePlanetScatter() {
+	auto& cache = m_scene.mp_engineContext->getMeshCache();
+	std::erase_if(m_planetScatter, [this](const auto& iEntry) -> bool {
+		return !m_scene.m_registry.valid(iEntry.first) || !m_scene.m_registry.all_of<component::Planet>(iEntry.first) ||
+			   m_scene.m_registry.get<component::Planet>(iEntry.first).settings.scatter.empty();
+	});
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		if (planet.settings.scatter.empty())
+			continue;
+		auto& state = m_planetScatter[handle];
+		const auto* surface = planet.m_runtime.surface.get();
+		if (state.surface != surface) {
+			state.surface = surface;
+			state.rules.clear();
+		}
+		state.rules.resize(planet.settings.scatter.size());
+		for (size_t index = 0; index < state.rules.size(); ++index) {
+			auto& rule = state.rules[index];
+			const auto authored = planet.settings.scatter[index].clamped();
+			if (rule.rule != authored) {
+				rule.cells.clear();
+				if (rule.rule.mesh != authored.mesh)
+					rule.mesh.reset();
+				rule.rule = authored;
+			}
+			if (rule.mesh && rule.mesh->isStale())
+				rule.mesh.reset();
+			if (!rule.mesh && !rule.rule.mesh.empty())
+				rule.mesh = cache.get(rule.rule.mesh);
+			if (!rule.mesh)
+				continue;
+			for (size_t submesh = 0; submesh < rule.mesh->getSubmeshes().size(); ++submesh) {
+				const auto& material = rule.mesh->getFileMaterial(submesh);
+				std::ignore = rule.mesh->getSubmeshMesh(submesh, material && material->isBlended());
+			}
+		}
+	}
+}
+
+namespace {
+// Model matrix of a scattered object: its up along the ground normal, turned by its yaw, scaled, at its place.
+auto scatterModel(const math::vec3& iPosition, const math::vec3& iUp, const float iYaw, const float iScale)
+		-> math::mat4 {
+	const math::vec3 reference = std::abs(iUp.y()) < 0.9f ? math::vec3{0.f, 1.f, 0.f} : math::vec3{1.f, 0.f, 0.f};
+	const math::vec3 east = (reference ^ iUp).normalized();
+	const math::vec3 north = iUp ^ east;
+	const float cosine = std::cos(iYaw);
+	const float sine = std::sin(iYaw);
+	const math::vec3 xAxis = east * cosine + north * sine;
+	const math::vec3 zAxis = xAxis ^ iUp;
+	math::mat4 model = math::identity<float, 4>();
+	for (size_t row = 0; row < 3; ++row) {
+		model(row, 0) = xAxis[row] * iScale;
+		model(row, 1) = iUp[row] * iScale;
+		model(row, 2) = zAxis[row] * iScale;
+		model(row, 3) = iPosition[row];
+	}
+	return model;
+}
+}// namespace
+
+void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	if (m_planetScatter.empty() || mp_renderCamera == nullptr ||
+		(!m_currentLayerName.empty() &&
+		 !isFirstMeshLayer(rendering().getRenderStack().getLayers(), m_currentLayerName)))
+		return;
+	++m_scatterFrame;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	for (auto& [handle, state]: m_planetScatter) {
+		const Entity entity{handle, &m_scene};
+		if (state.surface == nullptr || !m_scene.isEffectivelyVisible(entity, iEditorMode))
+			continue;
+		const auto& planet = m_scene.m_registry.get<component::Planet>(handle);
+		const auto frame = component::getPlanetFrame(m_scene, entity);
+		if (renderer::placePlanet(planet.settings, frame.centre - eye).scaledSpace)
+			continue;
+		const math::vec3d localEye = frame.toLocal(eye);
+		for (auto& rule: state.rules) {
+			if (!rule.mesh)
+				continue;
+			renderer::selectScatterCells(state.surface->getSettings(), rule.rule, localEye, m_scatterCells);
+			const double reach = static_cast<double>(rule.rule.distance);
+			for (const auto& key: m_scatterCells) {
+				auto& cell = rule.cells[key.packed()];
+				if (cell.lastUsed == 0)
+					cell.points = renderer::scatterPlanetCell(*state.surface, rule.rule, key);
+				cell.lastUsed = m_scatterFrame;
+				for (const auto& point: cell.points) {
+					if ((point.position - localEye).norm() > reach)
+						continue;
+					const math::vec3d place = frame.toWorld(point.position) - m_scene.m_worldOrigin;
+					const math::vec3d up = frame.toWorldDirection(point.up);
+					const math::mat4 model = scatterModel(
+							{static_cast<float>(place.x()), static_cast<float>(place.y()),
+							 static_cast<float>(place.z())},
+							{static_cast<float>(up.x()), static_cast<float>(up.y()), static_cast<float>(up.z())},
+							point.yaw, point.scale);
+					for (size_t submesh = 0; submesh < rule.mesh->getSubmeshes().size(); ++submesh) {
+						const auto& material = rule.mesh->getFileMaterial(submesh);
+						if (!material)
+							continue;
+						rendering().getMesh().drawSubmesh(
+								*rule.mesh, submesh, model,
+								{.entityId = static_cast<int>(handle), .material = material.get()});
+					}
+				}
+			}
+			std::erase_if(rule.cells, [this](const auto& iCell) -> bool {
+				return iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
+			});
+		}
+	}
 }
 
 void SceneRenderer::renderPolylines(const bool iEditorMode) {

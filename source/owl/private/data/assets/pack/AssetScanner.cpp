@@ -885,6 +885,17 @@ void scanEntityPaths(const core::YamlNode& iEntity, const std::string& iSceneNam
 	if (auto voxel = iEntity["VoxelWorld"]; voxel)
 		if (auto path = voxel["Tileset"]; path)
 			scanTileset(path.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+	if (auto planet = iEntity["Planet"]; planet) {
+		if (auto night = planet["nightLights"]; night && night.isScalar() && !night.as<std::string>().empty())
+			scanTexture(night.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+		if (const auto shells = planet["shells"]; shells && shells.isSequence())
+			for (const auto shell: shells)
+				if (auto texture = shell["texture"];
+					texture && texture.isScalar() && !texture.as<std::string>().empty())
+					scanTexture(texture.as<std::string>(), iSceneName, ioAssets, ioWarnings);
+		if (const auto rules = planet["scatter"]; rules && rules.isSequence())
+			for (const auto rule: rules) scanMeshRenderer(rule, iSceneName, ioAssets, ioWarnings);
+	}
 	if (auto planet = iEntity["Planet"]; planet)
 		for (const char* layer: {"sandTexture", "grassTexture", "rockTexture", "snowTexture"})
 			if (auto texture = planet[layer]; texture && texture.isScalar() && !texture.as<std::string>().empty())

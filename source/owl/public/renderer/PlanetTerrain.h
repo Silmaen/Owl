@@ -97,6 +97,55 @@ struct OWL_API PlanetShell {
 	auto operator==(const PlanetShell& iOther) const -> bool = default;
 };
 
+/// Most scatter rules of a planet.
+constexpr size_t g_planetMaxScatterRules = 8;
+
+/**
+ * @brief
+ *  A rule placing copies of a mesh on the ground of a planet around the camera (rocks, trees, buildings).
+ *
+ * The objects are placed in fixed cells of the quadtree (`renderer/PlanetScatter.h`), from the seed, so they stay where
+ * they are whatever the level of detail drawn; they are drawn by the mesh layer through its instancing.
+ * @ingroup experimental
+ */
+struct OWL_API PlanetScatterRule {
+	/// Mesh asset path (written as a `gid:` reference, as the mesh of a `MeshRenderer`); empty places nothing.
+	std::string mesh;
+	/// Objects per square metre of ground, before the limits.
+	float density = 0.002f;
+	/// Lowest land altitude (0 at the sea, 1 at the highest ground).
+	float minAltitude = 0.f;
+	/// Highest land altitude.
+	float maxAltitude = 1.f;
+	/// Steepest ground (1 minus the cosine of the angle with the planet up).
+	float maxSlope = 0.2f;
+	/// Land layers allowed, one bit each: sand 1, grass 2, rock 4, snow 8 (the dominant layer of the point).
+	uint32_t layers = 0xfu;
+	/// Distance from the camera, in metres, within which the objects are placed and drawn.
+	float distance = 300.f;
+	/// Smallest scale of an object.
+	float minScale = 0.8f;
+	/// Largest scale of an object.
+	float maxScale = 1.2f;
+	/// Seed of the placement.
+	uint64_t seed = 0;
+
+	/**
+	 * @brief
+	 *  Copy of this rule with every field brought into its accepted range.
+	 * @return The clamped rule.
+	 */
+	[[nodiscard]] auto clamped() const -> PlanetScatterRule;
+
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The rule to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetScatterRule& iOther) const -> bool = default;
+};
+
 /**
  * @brief
  *  One land layer of a layered planet: a colour, an optional tiling albedo texture.
@@ -230,6 +279,8 @@ struct OWL_API PlanetSettings {
 	double scaledSpaceDistance = 0.0;
 	/// Clouds and rings drawn over the terrain, at most `g_planetMaxShells`.
 	std::vector<PlanetShell> shells;
+	/// Objects scattered on the ground around the camera, at most `g_planetMaxScatterRules` rules.
+	std::vector<PlanetScatterRule> scatter;
 
 	/**
 	 * @brief

@@ -1,0 +1,14 @@
+# The far orbit: rocks are scattered on the ground of Cinder around the camera (a scatter rule, placed in fixed cells
+# from its seed and drawn instanced by the mesh layer) while L flies the ship down to the landing site. The density is
+# raised through the editor command and the edit undone; the probes land among the rocks.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 200
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {scatter: [{mesh: 'gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb', density: 0.002, distance: 400}]}}}
+  - frames: 20
+  - undo: 1
+  - frames: 400
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}

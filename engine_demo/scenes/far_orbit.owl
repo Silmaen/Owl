@@ -741,6 +741,9 @@ Entities:
       aerialDistance: 25000
       nightLights: gid:bcf2f52f576ddb5a:textures/fire/embers.png
       nightIntensity: 400
+      scatter:
+        - {mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb, density: 0.0004, minAltitude: 0, maxAltitude: 0.8, maxSlope: 0.3,
+          layers: 15, distance: 800, minScale: 1.5, maxScale: 4, seed: 7}
       scaledSpaceDistance: 2000000
     Visibility:
       gameVisible: true

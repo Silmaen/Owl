@@ -41,6 +41,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres)                                                                                                                                                                      |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `nightLights` (image) and `nightIntensity` (nits) |
+| Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
 
@@ -140,8 +141,7 @@ a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees p
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
 Planet inspector adds, edits and removes them. The sea is the sea level of the terrain (the ground flattened to
-`seaLevel`), drawn in `seaColor` or as water ([Ocean](#planets-ocean)); instanced surface objects are not part of the
-planet renderer yet; night lights and eclipses are (below).
+`seaLevel`), drawn in `seaColor` or as water ([Ocean](#planets-ocean)); surface objects, night lights and eclipses are below.
 
 ## Ocean {#planets-ocean}
 
@@ -154,6 +154,28 @@ colour of the sky by Fresnel (Schlick, 2 % head-on), the same sky colour as the 
 side. The aerial perspective applies after it, so a far sea fades into the haze like the land. The physics keeps the
 sea surface solid as before. Off (the default) the sea keeps its plain colour; a planet coloured by its ramp draws
 through `engine_assets/shaders/planet/planet_ramp.slangh` with it on.
+
+## Surface objects {#planets-scatter}
+
+`scatter` (at most eight rules) places copies of a mesh on the ground around the camera: rocks, trees, buildings. Each
+rule has a `mesh` (as a `MeshRenderer` takes it), a `density` (objects per square metre), the land altitudes it keeps
+to (`minAltitude`, `maxAltitude`, 0 at the sea and 1 at the highest ground), the steepest ground (`maxSlope`), the
+layers of the ground allowed (`layers`, one bit each: sand 1, grass 2, rock 4, snow 8, the dominant layer of the point
+as the terrain layers weigh it), the `distance` from the camera it covers, a scale range (`minScale`, `maxScale`) and a
+`seed`.
+
+The objects are placed in fixed cells: the quadtree nodes of the level whose side is about half the distance
+(`renderer::getScatterCellLevel`), selected around the eye by `selectScatterCells`, each filled by
+`scatterPlanetCell` from the seed of the rule and the key of the cell, so they stand at the same places whatever the
+level of detail drawn, on every run and on every machine. A candidate under the sea, outside the altitudes, too steep
+or on another layer is dropped; the others stand on the height function, up along the ground normal, turned and scaled
+at random. The cells are kept while drawn and dropped 120 frames after. The objects are drawn by the first mesh layer of
+the stack (`RendererMesh`, `mesh_world` in the templates), so a scene with scattered objects enables one: they are queued
+as opaque submeshes with the materials of their file, grouped into instanced draws, culled, and cast shadows like any
+mesh. They stand on the exact height function: on a coarse level of detail of the terrain they may seem to float or
+sink a little, as the collision patches do. In scaled space a planet places none. In Owl Nest the **Surface Objects**
+group of the Planet inspector adds, edits and removes the rules (a dropped `.glb`, `.gltf` or `.obj`); the export packs
+their meshes.
 
 ## Night lights {#planets-night-lights}
 

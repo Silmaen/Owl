@@ -394,6 +394,58 @@ void renderPlanetShells(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Clouds and rings drawn over the terrain, at most four.");
 }
 
+void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetScatterRule defaults;
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioSettings.scatter.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& rule = ioSettings.scatter[index];
+		ImGui::SeparatorText(std::format("Rule {}", index + 1).c_str());
+		if (assetPathRow("Mesh", rule.mesh, "drop a mesh", "The mesh placed on the ground."))
+			rule.mesh.clear();
+		if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Any, dropped)) {
+			if (const auto extension = dropped.extension();
+				extension == ".glb" || extension == ".gltf" || extension == ".obj")
+				rule.mesh = dropped.generic_string();
+		}
+		resetFloat("Density", rule.density, defaults.density, 0.0001f, 0.f, 100.f, "%.4f /m2");
+		fieldTooltip("Objects per square metre of ground, before the limits below.");
+		resetFloat("Min Altitude", rule.minAltitude, defaults.minAltitude, 0.005f, 0.f, 1.f);
+		resetFloat("Max Altitude", rule.maxAltitude, defaults.maxAltitude, 0.005f, 0.f, 1.f);
+		fieldTooltip("Land altitudes the objects stand between: 0 at the sea, 1 at the highest ground.");
+		resetFloat("Max Slope", rule.maxSlope, defaults.maxSlope, 0.005f, 0.f, 2.f);
+		fieldTooltip("Steepest ground an object stands on (1 minus the cosine of its angle with the planet up).");
+		constexpr std::array<const char*, renderer::g_planetLayerCount> names{"Sand", "Grass", "Rock", "Snow"};
+		for (uint32_t layer = 0; layer < renderer::g_planetLayerCount; ++layer) {
+			bool allowed = (rule.layers & (1u << layer)) != 0;
+			if (prop::row(names[layer], [&](const char* iRowId) -> bool { return ImGui::Checkbox(iRowId, &allowed); }))
+				rule.layers = allowed ? rule.layers | (1u << layer) : rule.layers & ~(1u << layer);
+		}
+		fieldTooltip("Layers of the ground the objects stand on (the dominant layer of the point).");
+		resetFloat("Distance", rule.distance, defaults.distance, 1.f, 1.f, 1e6f, "%.0f m");
+		fieldTooltip("Distance from the camera within which the objects are placed and drawn.");
+		resetFloat("Min Scale", rule.minScale, defaults.minScale, 0.01f, 0.001f, 1000.f);
+		resetFloat("Max Scale", rule.maxScale, defaults.maxScale, 0.01f, 0.001f, 1000.f);
+		fieldTooltip("Range of the random uniform scale of the objects.");
+		resettable("Seed", rule.seed, defaults.seed, [](const char* iId, uint64_t& ioField) -> bool {
+			return prop::row(iId, [&](const char* iRowId) -> bool {
+				return ImGui::InputScalar(iRowId, ImGuiDataType_U64, &ioField);
+			});
+		});
+		fieldTooltip("Seed of the placement: the same seed puts the objects at the same places.");
+		if (ImGui::Button("Remove"))
+			removed = index;
+		ImGui::PopID();
+	}
+	if (removed.has_value())
+		ioSettings.scatter.erase(ioSettings.scatter.begin() + static_cast<std::ptrdiff_t>(*removed));
+	ImGui::BeginDisabled(ioSettings.scatter.size() >= renderer::g_planetMaxScatterRules);
+	if (ImGui::Button("Add Rule"))
+		ioSettings.scatter.push_back({});
+	ImGui::EndDisabled();
+	fieldTooltip("Rules placing copies of a mesh on the ground around the camera, at most eight.");
+}
+
 void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
 	resetColor("Sea", ioSettings.seaColor, defaults.seaColor);
@@ -884,6 +936,10 @@ void renderProps(Planet& ioComponent) {
 	}
 	if (ImGui::TreeNodeEx("Clouds and Rings", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetShells(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Surface Objects", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetScatter(settings);
 		ImGui::TreePop();
 	}
 	if (ImGui::TreeNodeEx("Terrain Layers", ImGuiTreeNodeFlags_SpanAvailWidth)) {

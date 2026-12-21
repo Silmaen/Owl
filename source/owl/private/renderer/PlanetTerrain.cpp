@@ -141,6 +141,20 @@ auto isGpuBackend(Renderer* ioRenderer) -> bool {
 
 }// namespace
 
+auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
+	PlanetScatterRule out = *this;
+	const PlanetScatterRule defaults;
+	out.density = clampFinite(density, 0.f, 100.f, defaults.density);
+	out.minAltitude = clampFinite(minAltitude, 0.f, 1.f, defaults.minAltitude);
+	out.maxAltitude = std::max(clampFinite(maxAltitude, 0.f, 1.f, defaults.maxAltitude), out.minAltitude);
+	out.maxSlope = clampFinite(maxSlope, 0.f, 2.f, defaults.maxSlope);
+	out.layers = layers & 0xfu;
+	out.distance = clampFinite(distance, 1.f, 1e6f, defaults.distance);
+	out.minScale = clampFinite(minScale, 0.001f, 1000.f, defaults.minScale);
+	out.maxScale = std::max(clampFinite(maxScale, 0.001f, 1000.f, defaults.maxScale), out.minScale);
+	return out;
+}
+
 auto PlanetSettings::clamped() const -> PlanetSettings {
 	PlanetSettings out = *this;
 	const PlanetSettings defaults;
@@ -189,6 +203,9 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.scaledSpaceDistance = clampFinite(scaledSpaceDistance, 0.0, 1e15, 0.0);
 	if (out.scaledSpaceDistance > 0.0)
 		out.scaledSpaceDistance = std::max(out.scaledSpaceDistance, out.radius * 2.0);
+	if (out.scatter.size() > g_planetMaxScatterRules)
+		out.scatter.resize(g_planetMaxScatterRules);
+	for (auto& rule: out.scatter) rule = rule.clamped();
 	if (out.shells.size() > g_planetMaxShells)
 		out.shells.resize(g_planetMaxShells);
 	const PlanetShell shellDefaults;
