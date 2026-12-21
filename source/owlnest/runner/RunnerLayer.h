@@ -10,6 +10,7 @@
 
 #include "FrameBench.h"
 #include "ScenarioTest.h"
+#include "SmokeTest.h"
 
 #include <data/assets/pack/PackReader.h>
 #include <network/Match.h>
@@ -88,15 +89,6 @@ struct RunnerConfig {
 	 *  Save configuration to a YAML file.
 	 */
 	void saveYaml(const std::filesystem::path& iPath) const;
-};
-
-/**
- * @brief
- *  Smoke-test mode: play every packed scene for a few frames, then quit with a non-zero exit code on any error log.
- */
-struct SmokeTest {
-	/// Frames played per scene (0 disables the smoke test).
-	uint32_t frames{0};
 };
 
 /// Replay files of a run (`--record`, `--replay`): both apply to the first scene played.
@@ -418,6 +410,8 @@ private:
 	uniq<ScenarioTest> m_scenario;
 	/// Smoke-test options.
 	SmokeTest m_smokeTest;
+	/// Fixed time step of the smoke test, when `SmokeTest::timeStepMs` is set.
+	core::Timestep m_smokeStep;
 	/// Scenes left to play in smoke-test mode, in order.
 	std::vector<std::string> m_smokeScenes;
 	/// Index of the scene being played in smoke-test mode.

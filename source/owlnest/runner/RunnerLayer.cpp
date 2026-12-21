@@ -223,7 +223,11 @@ void RunnerLayer::mountMods(const std::vector<std::filesystem::path>& iPaths) {
 	std::ignore = scene::ScriptedComponents::sync(app.getExtensions());
 }
 
-RunnerLayer::RunnerLayer(const SmokeTest& iSmokeTest) : Layer("RunnerLayer"), m_smokeTest{iSmokeTest} {}
+RunnerLayer::RunnerLayer(const SmokeTest& iSmokeTest) : Layer("RunnerLayer"), m_smokeTest{iSmokeTest} {
+	if (m_smokeTest.timeStepMs > 0.0)
+		m_smokeStep.forceUpdate(std::chrono::duration_cast<core::Timestep::duration>(
+				std::chrono::duration<double, std::milli>{m_smokeTest.timeStepMs}));
+}
 
 RunnerLayer::RunnerLayer(const FrameBenchOptions& iBench)
 	: Layer("RunnerLayer"), m_frameBench{mkUniq<FrameBench>(iBench)} {}
@@ -485,7 +489,11 @@ void RunnerLayer::initSmokeTest() {
 	}
 	m_smokeIndex = 0;
 	m_smokeFrame = 0;
-	OWL_CORE_INFO("Runner: Smoke test of {} scene(s), {} frame(s) each.", m_smokeScenes.size(), m_smokeTest.frames)
+	if (m_smokeTest.timeStepMs > 0.0)
+		OWL_CORE_INFO("Runner: Smoke test of {} scene(s), {} frame(s) each, fixed step of {} ms.", m_smokeScenes.size(),
+					  m_smokeTest.frames, m_smokeTest.timeStepMs)
+	else
+		OWL_CORE_INFO("Runner: Smoke test of {} scene(s), {} frame(s) each.", m_smokeScenes.size(), m_smokeTest.frames)
 }
 
 auto RunnerLayer::stepSmokeTest() -> bool {
@@ -580,6 +588,9 @@ void RunnerLayer::attachFrameBench() {
 	const auto& options = m_frameBench->getOptions();
 	// Before the scene loads (its textures resolve at load); the project's own directory ends up in front of them.
 	for (const auto& assets: options.assets) app::Application::get().addAssetDirectory({"FrameBench assets", assets});
+	auto mods = getProjectExtensions(options.project);
+	mods.insert(mods.end(), options.mods.begin(), options.mods.end());
+	mountMods(mods);
 	if (!attachSourceScene(options.project, options.scene, "FrameBench")) {
 		m_frameBench.reset();
 		return;
@@ -793,6 +804,8 @@ void RunnerLayer::onUpdate(const core::Timestep& iTimeStep) {
 	const auto fixedStep = [this, &iTimeStep]() -> const core::Timestep& {
 		if (m_frameBench)
 			return m_frameBench->getTimeStep();
+		if (m_smokeTest.frames > 0 && m_smokeTest.timeStepMs > 0.0)
+			return m_smokeStep;
 		return m_scenario ? m_scenario->getTimeStep() : iTimeStep;
 	};
 	const core::Timestep& timeStep = fixedStep();

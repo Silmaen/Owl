@@ -18,7 +18,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace owl::nest::runner;
@@ -143,4 +146,81 @@ TEST(FrameBenchOptions, ParsePickedPixels) {
 	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
 	storage[6] = "a,b";
 	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
+}
+
+TEST(FrameBenchOptions, ParseMods) {
+	const auto root = owl::test::getRootPath();
+	const auto scene = root / "engine_demo" / "scenes" / "main_menu.owl";
+	const std::string sceneArg = scene.string();
+	std::array<std::string, 5> storage{"OwlRunner", "--frame-bench", sceneArg, "--mods", "../extensions"};
+	std::vector<char*> argv;
+	for (auto& arg: storage) argv.push_back(arg.data());
+	const auto options = parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path());
+	ASSERT_TRUE(options.has_value());
+	ASSERT_EQ(options->mods.size(), 1u);
+	EXPECT_EQ(options->mods.front(), root / "engine_demo" / "extensions");
+	storage[4] = "no_such_mods";
+	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
+}
+
+TEST(FrameBenchProject, ListsTheEnabledExtensions) {
+	const auto demo = owl::test::getRootPath() / "engine_demo";
+	EXPECT_EQ(getProjectExtensions(demo).size(), 4u);
+	EXPECT_TRUE(getProjectExtensions({}).empty());
+
+	const auto project = std::filesystem::temp_directory_path() / "owl_frame_bench_extensions";
+	std::filesystem::remove_all(project);
+	EXPECT_TRUE(getProjectExtensions(project).empty());
+	for (const std::string_view id: {std::string_view{"demo.bounty"}, std::string_view{"demo.recolour"}}) {
+		std::filesystem::create_directories(project / "extensions" / id);
+		std::filesystem::copy_file(demo / "extensions" / id / "extension.yml",
+								   project / "extensions" / id / "extension.yml");
+	}
+	{
+		std::ofstream file(project / "owl_project.yml");
+		file << "OwlProject:\n  name: Bench\n  disabledExtensions: [demo.bounty]\n";
+	}
+	const auto packs = getProjectExtensions(project);
+	ASSERT_EQ(packs.size(), 1u);
+	EXPECT_EQ(packs.front().filename(), "demo.recolour");
+	std::filesystem::remove_all(project);
+}
+
+TEST(FrameBenchRun, MountsTheProjectPacksAndTheMods) {
+#ifndef OWL_RUNNER_EXECUTABLE
+	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
+#else
+	const auto demo = owl::test::getRootPath() / "engine_demo";
+	const auto scene = demo / "scenes" / "platformer_house.owl";
+	const auto log = std::filesystem::temp_directory_path() / "owl_frame_bench_packs.txt";
+	const auto readLog = [&log]() -> std::string {
+		std::ifstream file(log);
+		return {std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+	};
+	const auto run = [&log](const std::string& iArgs) -> int {
+		auto command = std::format(R"("{}" --frame-bench {} --backend null --frames 2 --warmup 1 > "{}" 2>&1)",
+								   OWL_RUNNER_EXECUTABLE, iArgs, log.string());
+#ifdef OWL_PLATFORM_WINDOWS
+		command = std::format(R"("{}")", command);
+#endif
+		// NOLINTNEXTLINE(bugprone-command-processor) The bench is the runner process itself.
+		return std::system(command.c_str());
+	};
+	ASSERT_EQ(run(std::format(R"("{}")", scene.string())), 0) << readLog();
+	EXPECT_NE(readLog().find("Extensions: 4 pack(s) mounted"), std::string::npos) << readLog();
+
+	const auto project = std::filesystem::temp_directory_path() / "owl_frame_bench_mods";
+	std::filesystem::create_directories(project);
+	{
+		std::ofstream file(project / "owl_project.yml");
+		file << "OwlProject:\n  name: Mods\n";
+	}
+	ASSERT_EQ(run(std::format(R"("{}" --project "{}" --assets "{}" --mods "{}")", scene.string(), project.string(),
+							  demo.string(), (demo / "extensions" / "demo.recolour").string())),
+			  0)
+			<< readLog();
+	EXPECT_NE(readLog().find("Extensions: 1 pack(s) mounted (demo.recolour)"), std::string::npos) << readLog();
+	std::filesystem::remove_all(project);
+	std::filesystem::remove(log);
+#endif
 }

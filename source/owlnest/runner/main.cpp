@@ -8,10 +8,10 @@
 #include <owl.h>
 
 #include "RunnerLayer.h"
+#include "SmokeTest.h"
 #include <app/EntryPoint.h>
 #include <core/YamlEmitter.h>
 
-#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -118,16 +118,18 @@ auto parseOptions(const int iArgc, char** iArgv, const std::filesystem::path& iC
 			options.headless = true;
 		} else if (arg == "--no-hot-reload") {
 			options.noHotReload = true;
-		} else if (arg == "--smoke-test") {
-			options.smokeTest.frames = 60;
-			if (i + 1 < args.size()) {
-				if (const std::string_view next(args[i + 1]); !next.empty() && std::isdigit(next.front()) != 0) {
-					options.smokeTest.frames = static_cast<uint32_t>(std::stoul(std::string(next)));
-					++i;
-				}
-			}
 		}
 	}
+	auto smokeTest = nest::runner::parseSmokeTestOptions(iArgc, iArgv);
+	if (!smokeTest.has_value()) {
+		std::fputs("OwlRunner: ", stderr);
+		std::fputs(smokeTest.error().c_str(), stderr);
+		std::fputs(".\nUsage: OwlRunner [--headless] [--no-hot-reload] [--smoke-test [N] [--timestep-ms T]] "
+				   "[--record <file> | --replay <file>]\n",
+				   stderr);
+		std::exit(2);
+	}
+	options.smokeTest = *smokeTest;
 	return options;
 }
 
@@ -181,7 +183,8 @@ auto createFrameBenchApplication(const int iArgc, char** iArgv, const std::files
 		std::fputs(options.error().c_str(), stderr);
 		std::fputs(
 				".\nUsage: OwlRunner --frame-bench <scene.owl> [--frames N] [--warmup M] "
-				"[--backend vulkan|opengl|null] [--out results.json] [--project <dir>] [--assets <dir>] [--size WxH] "
+				"[--backend vulkan|opengl|null] [--out results.json] [--project <dir>] [--assets <dir>] [--mods <dir>] "
+				"[--size WxH] "
 				"[--timestep-ms T] [--vsync] [--validation] [--hot-reload] [--capture frame.png [--pick X,Y]...]\n",
 				stderr);
 		std::exit(2);

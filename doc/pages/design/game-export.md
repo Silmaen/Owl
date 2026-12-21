@@ -50,12 +50,32 @@ flowchart LR
 | `--no-archives`            | Writes the game folder only, without the `.tar.gz` and the AppImage                                      |
 | `--aab`                    | With `--target android`, also writes the App Bundle                                                      |
 
-## Headless runner
+The runner of a game (`OwlRunner`, `launch.sh` of an exported game) takes these options:
+
+| Option of the runner                 | Effect                                                                                      |
+|--------------------------------------|---------------------------------------------------------------------------------------------|
+| `--headless`                         | Null window, renderer and sound backends ([Headless runner](#game-export-headless))         |
+| `--no-hot-reload`                    | Does not watch the asset folders of an unpacked game                                        |
+| `--smoke-test [frames]`              | Plays every scene of the pack, `frames` frames each (60 by default), then exits             |
+| `--timestep-ms <T>`                  | With `--smoke-test`, advances the game by a fixed `T` ms per frame instead of the real time |
+| `--record <file>`, `--replay <file>` | Records, or replays, the session of the first scene                                         |
+| `--scenario <file.owltest>`          | Plays a scripted headless run ([scenarios](../editor_internals.md))                         |
+| `--frame-bench <scene.owl> [...]`    | Measures frames of a scene of a project (`test/bench/README.md`)                            |
+
+`--frame-bench` mounts the extension packs the project enables (its `extensions/` folder but its
+`disabledExtensions`), as Owl Nest does in Play, so the scripted components of a pack hold their values in a capture;
+`--mods <dir>` (repeatable) mounts more packs after them: an `.owlmod`, a pack folder holding `extension.yml`, or a
+folder of packs.
+
+## Headless runner {#game-export-headless}
 
 - `--headless` starts the runner on the Null window, renderer and sound backends.
 - `--smoke-test [frames]` plays the first scene, then every other scene of the pack, `frames` frames each (60 by
   default); `scene.quit()` moves to the next scene. The runner exits with code 1 if any error was logged or a scene
   failed to load (`LogBuffer::getErrorCount`, `Application::setExitCode`).
+- `--timestep-ms <T>` feeds every frame of the smoke test a fixed step of `T` ms: a headless run plays as fast as
+  the computer allows, so a long flight or a long level checks in less than its game time (the simulation still runs
+  at most `MaxTicksPerFrame` ticks per frame).
 - The runner also exits with code 1 when `runner.yml` or the first scene is missing.
 - Without a display (no X11 or Wayland server), or when the window cannot be made, the runner and Owl Nest log
   `No window could be created` and exit with code 1, instead of ending on a segmentation fault; `--headless` needs no

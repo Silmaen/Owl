@@ -33,6 +33,8 @@ struct FrameBenchOptions {
 	std::filesystem::path project;
 	/// Extra asset directories searched after the project's (test fixtures kept out of the project).
 	std::vector<std::filesystem::path> assets;
+	/// Extension packs mounted after the enabled packs of the project: `.owlmod` files, pack folders or a mods folder.
+	std::vector<std::filesystem::path> mods;
 	/// JSON output file; empty for the text summary only.
 	std::filesystem::path out;
 	/// PNG of the last measured frame, rendered offscreen; empty to render to the window only.
@@ -78,6 +80,15 @@ struct FrameBenchOptions {
  */
 [[nodiscard]] auto parseFrameBenchOptions(int iArgc, char** iArgv, const std::filesystem::path& iCallerDir)
 		-> expected<FrameBenchOptions, std::string>;
+
+/**
+ * @brief
+ *  List the extension packs a project enables: those of its `extensions/` folder but the ids of its
+ *  `disabledExtensions`, as Owl Nest mounts them.
+ * @param[in] iProject The project directory (holds `owl_project.yml`); empty for none.
+ * @return The pack sources, sorted by path; none without a project or an `extensions/` folder.
+ */
+[[nodiscard]] auto getProjectExtensions(const std::filesystem::path& iProject) -> std::vector<std::filesystem::path>;
 
 /**
  * @brief

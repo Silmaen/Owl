@@ -16,6 +16,10 @@
 #include <app/Application.h>
 #include <app/EngineContext.h>
 #include <core/Core.h>
+#include <core/YamlEmitter.h>
+#include <core/YamlNode.h>
+#include <data/assets/pack/ExtensionManifest.h>
+#include <data/assets/pack/ExtensionRegistry.h>
 #include <renderer/RendererVoxel.h>
 #include <renderer/gpu/RenderDevice.h>
 #include <scene/SettingsManager.h>
@@ -26,10 +30,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <format>
 #include <fstream>
 #include <functional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace owl::nest::runner {
@@ -217,6 +223,10 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 			options.project = resolve(value);
 		} else if (arg == "--assets") {
 			options.assets.push_back(resolve(value));
+		} else if (arg == "--mods") {
+			options.mods.push_back(resolve(value));
+			if (!exists(options.mods.back()))
+				return unexpected<std::string>{std::format("mods {} not found", options.mods.back().string())};
 		} else if (arg == "--out") {
 			options.out = resolve(value);
 		} else if (arg == "--capture") {
@@ -258,6 +268,24 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 	if (options.project.empty())
 		options.project = session::findProjectDirectory(options.scene);
 	return options;
+}
+
+auto getProjectExtensions(const std::filesystem::path& iProject) -> std::vector<std::filesystem::path> {
+	if (iProject.empty())
+		return {};
+	std::vector<std::string> disabled;
+	if (const auto projectFile = iProject / "owl_project.yml"; exists(projectFile)) {
+		try {
+			const auto document = core::YamlDocument::fromFile(projectFile);
+			const auto project = document->getRoot()["OwlProject"];
+			if (const auto ids = project ? project["disabledExtensions"] : core::YamlNode{}; ids && ids.isSequence())
+				for (const auto id: ids) disabled.push_back(id.as<std::string>());
+		} catch (const std::exception& iEx) {
+			OWL_WARN("FrameBench: Cannot read the disabled extensions of '{}' ({}).", projectFile.string(), iEx.what())
+		}
+	}
+	return data::assets::pack::ExtensionRegistry::listSources(iProject / data::assets::pack::g_projectExtensionsFolder,
+															  disabled);
 }
 
 FrameBench::FrameBench(FrameBenchOptions iOptions)

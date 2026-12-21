@@ -974,12 +974,14 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 		EXPECT_EQ(entry.path().filename().string().find("slang"), std::string::npos) << entry.path();
 	// Without OWL_USER_DIR the game writes its settings and logs in its own folder.
 	const auto gameLog = moved / "user" / "logs" / "Owl.log";
-	const int exitCode =
-			runCommand(std::format("cd '{}' && env -u OWL_USER_DIR '{}' --headless --smoke-test 60 > runner.txt 2>&1",
-								   workDir.string(), (moved / "launch.sh").string()));
+	// A fixed time step plays the frames faster than real time, as a long check of a game does.
+	const int exitCode = runCommand(std::format(
+			"cd '{}' && env -u OWL_USER_DIR '{}' --headless --smoke-test 60 --timestep-ms 20 > runner.txt 2>&1",
+			workDir.string(), (moved / "launch.sh").string()));
 	const auto log = readFile(gameLog);
 	EXPECT_EQ(exitCode, 0) << readFile(workDir / "runner.txt");
 	EXPECT_EQ(logProblems(log), "") << readFile(workDir / "export.txt");
+	EXPECT_NE(log.find("60 frame(s) each, fixed step of 20 ms"), std::string::npos) << log;
 	EXPECT_NE(log.find(std::format("Smoke test passed on {} scene(s)", sceneCount)), std::string::npos) << log;
 
 	// The GPU run loads every shader, texture, font and sound, all from the pack.

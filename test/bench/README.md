@@ -150,6 +150,7 @@ and end is printed: a loaded machine makes the numbers unreliable.
 | `--out <file>`      | (none)   | JSON report: options, device, summary and one record per frame.               |
 | `--project <dir>`   | (auto)   | Project with `owl_project.yml`; found by walking up from the scene otherwise. |
 | `--assets <dir>`    | (none)   | Extra asset directory searched after the project, repeatable (fixtures).      |
+| `--mods <dir>`      | (none)   | Extension packs mounted after those the project enables, repeatable.          |
 | `--size <WxH>`      | 1280x720 | Window size.                                                                  |
 | `--timestep-ms <t>` | 16.667   | Fixed simulation step fed to the scene, whatever the real frame time.         |
 | `--vsync`           | off      | Keep vertical synchronisation (the present mode is reported either way).      |
@@ -157,7 +158,8 @@ and end is printed: a loaded machine makes the numbers unreliable.
 | `--capture <png>`   | (none)   | Render offscreen and write the last frame as a PNG (image tests).             |
 
 The run is deterministic: fixed time step, null input backend (no keyboard, mouse or cursor capture), the scene's
-own primary camera, null sound, no `config.yml` and no user `settings.yml`. With `--capture`, asynchronous loads are
+own primary camera, null sound, no `config.yml` and no user `settings.yml`; the extension packs of the project's
+`extensions/` folder are mounted, but its `disabledExtensions`. With `--capture`, asynchronous loads are
 finished before every frame so the image does not depend on timing. It exits with 0 on success, 2 on a bad option or
 scene, 3 when the scene quits early, 4 when the renderer cannot start, 5 when the report cannot be written, 6 when the
 capture cannot be read back or written.
