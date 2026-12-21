@@ -424,6 +424,10 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	resetFloat("Aerial Distance", ioSettings.aerialDistance, defaults.aerialDistance, 10.f, 0.f, 1e9f, "%.0f m");
 	fieldTooltip("Distance over which the ground fades two thirds of the way into the colour of the sky (aerial "
 				 "perspective), darker on the night side. 0 draws none.");
+	std::ignore = drawMapField("Night Lights", ioSettings.nightLights);
+	fieldTooltip("Equirectangular image of the lights of the night side (cities), drop an image; empty for none.");
+	resetFloat("Night Intensity", ioSettings.nightIntensity, defaults.nightIntensity, 1.f, 0.f, 1e6f, "%.0f nits");
+	fieldTooltip("Luminance of a white texel of the night lights; they fade out where the sun rises. 0 draws none.");
 }
 }// namespace
 

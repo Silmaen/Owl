@@ -1,0 +1,15 @@
+# The far orbit: the night side of Cinder glows with lava (nightLights, an emissive image on the dark side), while J
+# jumps to the relay, where Cinder is drawn in scaled space, and back. The glow is dimmed through the editor command and
+# the edit undone.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {nightIntensity: 100.0}}}
+  - frames: 20
+  - undo: 1
+  - input: {key: J, frames: 1}
+  - frames: 20
+  - expect: {gamestate: orbit_demoted, equals: 3}
+  - input: {key: J, frames: 1}
+  - frames: 20
+  - expect: {gamestate: orbit_demoted, equals: 0}

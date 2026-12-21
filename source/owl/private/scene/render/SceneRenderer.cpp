@@ -571,6 +571,10 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 				params.shellTextures[shell] = std::move(texture);
 		}
 		params.time = m_scene.m_materialSeconds;
+		if (!settings.nightLights.empty() && settings.nightIntensity > 0.f) {
+			if (auto texture = rendering().getTexture(settings.nightLights); texture && texture->isLoaded())
+				params.nightTexture = std::move(texture);
+		}
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }

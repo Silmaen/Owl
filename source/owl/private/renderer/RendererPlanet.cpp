@@ -113,7 +113,7 @@ struct InternalData {
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
-	// The colour-ramp surface block, read on the first planet drawn with geomorphing or aerial perspective.
+	// The colour-ramp surface block, read on the first planet drawn with geomorphing, aerial perspective or night lights.
 	MaterialProgram rampProgram;
 	bool rampProgramRead = false;
 };
@@ -454,22 +454,28 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const math::vec3d origin = iParams.eye + iParams.placement.center;
 	const auto& ramp = iTerrain.getColorRamp();
 	const auto& white = m_renderer.get3D().getWhiteTexture();
-	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 1> textures{ramp ? ramp : white};
+	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 2> textures{ramp ? ramp : white};
 	const MaterialProgram* program = nullptr;
+	const bool nightLights = iParams.nightTexture != nullptr && iParams.settings->nightIntensity > 0.f;
 	if (iParams.settings->layered && iTerrain.getLayerTable() && mp_data) {
 		program = readTerrainProgram(*mp_data);
 		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
 			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
-	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f) && mp_data) {
+	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f || nightLights) &&
+			   mp_data) {
 		program = readRampProgram(*mp_data);
+		for (size_t slot = 1; slot <= g_planetLayerCount; ++slot) textures[slot] = white;
 	}
 	const bool layeredTextures = program != nullptr && iParams.settings->layered;
-	const auto textureSpan =
-			std::span<const shared<gpu::Texture2D>>{textures}.first(layeredTextures ? textures.size() : 1);
+	if (program != nullptr && nightLights)
+		textures[g_planetLayerCount + 1] = iParams.nightTexture;
+	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures}.first(
+			program != nullptr && nightLights ? textures.size() : (layeredTextures ? textures.size() - 1 : 1));
 	std::array<math::vec4, 8> values{};
 	values[6] = hazeOf(*iParams.settings, (*mp_frame).sun, m_renderer.get3D().getExposure());
-	values[7] = {(*mp_frame).sun.toSun.x(), (*mp_frame).sun.toSun.y(), (*mp_frame).sun.toSun.z(), 0.f};
+	values[7] = {(*mp_frame).sun.toSun.x(), (*mp_frame).sun.toSun.y(), (*mp_frame).sun.toSun.z(),
+				 nightLights ? iParams.settings->nightIntensity * m_renderer.get3D().getExposure() : 0.f};
 	for (size_t axis = 0; axis < 3; ++axis) {
 		const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
 		const math::vec3d& direction = *axes[axis];

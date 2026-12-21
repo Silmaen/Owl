@@ -183,6 +183,7 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	if (out.skyFadeEnd > 0.f)
 		out.skyFadeEnd = std::max(out.skyFadeEnd, out.skyFadeStart + 1.f);
 	out.aerialDistance = clampFinite(aerialDistance, 0.f, 1e9f, 0.f);
+	out.nightIntensity = clampFinite(nightIntensity, 0.f, 1e6f, 0.f);
 	out.scaledSpaceDistance = clampFinite(scaledSpaceDistance, 0.0, 1e15, 0.0);
 	if (out.scaledSpaceDistance > 0.0)
 		out.scaledSpaceDistance = std::max(out.scaledSpaceDistance, out.radius * 2.0);

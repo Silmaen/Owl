@@ -208,6 +208,14 @@ struct OWL_API PlanetSettings {
 	 *  the sky of the atmosphere; 0 draws none.
 	 */
 	float aerialDistance = 0.f;
+	/**
+	 * @brief
+	 *  Night lights: serialized texture reference (`nam:` or `pat:`), equirectangular like the clouds, emissive on the
+	 *  dark side; empty draws none.
+	 */
+	std::string nightLights;
+	/// Luminance of a white texel of the night lights, in nits; 0 draws none.
+	float nightIntensity = 0.f;
 	/// Beyond this distance from its centre, in metres, the planet is drawn in scaled space; 0 never.
 	double scaledSpaceDistance = 0.0;
 	/// Clouds and rings drawn over the terrain, at most `g_planetMaxShells`.

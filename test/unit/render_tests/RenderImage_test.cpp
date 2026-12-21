@@ -67,9 +67,9 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 constexpr uint32_t g_warmupFrames = 10;
 // The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
 constexpr std::array g_slowScenes{
-		std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},   std::string_view{"mesh"},
-		std::string_view{"mixed"},          std::string_view{"particles"},      std::string_view{"particles_2d"},
-		std::string_view{"particles_soft"}, std::string_view{"planet_surface"}, std::string_view{"planet_shells"},
+		std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},    std::string_view{"mesh"},
+		std::string_view{"mixed"},          std::string_view{"particles"},       std::string_view{"particles_2d"},
+		std::string_view{"particles_soft"}, std::string_view{"planet_surface"},  std::string_view{"planet_shells"},
 		std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"}, std::string_view{"planet_aerial"},
 		std::string_view{"voxel"}};
 
@@ -590,14 +590,16 @@ INSTANTIATE_TEST_SUITE_P(
 // Planets of a planet layer: from orbit, the terrain of a PCG graph under its atmosphere and a moon far away drawn in
 // scaled space; from the ground, the horizon under the sky of the same atmosphere, and with geomorphing (the colour-ramp
 // surface block of the mesh shader, the vertices moved toward the coarser level); the layered ground fading into the
-// colour of the sky with the distance (aerial perspective).
+// colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights.
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
 										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
 										 RenderCase{"planet_layers", "vulkan"}, RenderCase{"planet_layers", "opengl"},
 										 RenderCase{"planet_shells", "vulkan"}, RenderCase{"planet_shells", "opengl"},
-										 RenderCase{"planet_geomorph", "vulkan"}, RenderCase{"planet_geomorph", "opengl"},
-										 RenderCase{"planet_aerial", "vulkan"}, RenderCase{"planet_aerial", "opengl"}),
+										 RenderCase{"planet_geomorph", "vulkan"},
+										 RenderCase{"planet_geomorph", "opengl"}, RenderCase{"planet_aerial", "vulkan"},
+										 RenderCase{"planet_aerial", "opengl"}, RenderCase{"planet_night", "vulkan"},
+										 RenderCase{"planet_night", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

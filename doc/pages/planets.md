@@ -33,16 +33,16 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 ([World positions](scene.md#world-positions)); its terrain turns with the rotation of the entity, kept in double by a
 [`Spin`](scene.md#spin-component) for a planet turning on itself. The settings are written flat in the component.
 
-| Group      | Fields                                                                                                                                                                                                                                                   |
-|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default)                                                                   |
-| Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                              |
-| Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                       |
-| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                                                                                                        |
-| Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                   |
-| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off |
-| Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                 |
-| Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                  |
+| Group      | Fields                                                                                                                                                                                                                                                                                                      |
+|------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default)                                                                                                                      |
+| Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                                 |
+| Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
+| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                                                                                                                                                           |
+| Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
+| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `nightLights` (image) and `nightIntensity` (nits) |
+| Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
+| Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
 
 Heights below `seaLevel` are flattened to it and drawn as sea.
 
@@ -140,8 +140,17 @@ a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees p
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
 Planet inspector adds, edits and removes them. The ocean is the sea level of the terrain (the ground flattened to
-`seaLevel`, drawn in `seaColor`); a separate water surface, night lights on the dark side and instanced surface objects
-are not part of the planet renderer yet; eclipses are ([Eclipses](#planets-eclipses)).
+`seaLevel`, drawn in `seaColor`); a separate water surface and instanced surface objects are not part of the planet renderer
+yet; night lights and eclipses are (below).
+
+## Night lights {#planets-night-lights}
+
+`nightLights` is an image of the lights of the night side (cities, lava), mapped on the sphere as the clouds are
+(equirectangular, in the frame of the planet, so it turns with it), and `nightIntensity` the luminance in nits of a
+white texel. The surface block of the terrain emits it where the sun is below the horizon, fading in over the dusk; the
+lit side shows none. Either empty or at 0 draws nothing, and a planet coloured by its ramp draws through
+`engine_assets/shaders/planet/planet_ramp.slangh` with it on. In Owl Nest the **Colours and Atmosphere** group takes
+the dropped image and the intensity.
 
 ## Eclipses {#planets-eclipses}
 

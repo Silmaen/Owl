@@ -70,6 +70,8 @@ struct OWL_API PlanetDrawParams {
 	std::array<shared<gpu::Texture2D>, g_planetMaxShells> shellTextures{};
 	/// Time, in seconds, the spin of the shells turns from.
 	double time = 0.0;
+	/// Texture of the night lights of the settings (null without one).
+	shared<gpu::Texture2D> nightTexture;
 };
 
 /**
