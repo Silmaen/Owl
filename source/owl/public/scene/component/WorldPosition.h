@@ -10,6 +10,7 @@
 
 #include "core/Core.h"
 #include "core/Serializer.h"
+#include "core/UUID.h"
 #include "math/vectors.h"
 
 namespace owl::scene::component {
@@ -27,6 +28,13 @@ namespace owl::scene::component {
 struct OWL_API WorldPosition {
 	/// Position in the world, in world units (metres), double precision.
 	math::vec3d position{0.0, 0.0, 0.0};
+
+	/**
+	 * Frame the position is measured from: the entity of a `Frame` component, 0 for the universe itself. In the active
+	 * frame (`Scene::getActiveFrame()`) the position is relative to the scene's world origin as before; in another one
+	 * the entity is placed by the distance between the frames.
+	 */
+	core::UUID frame{0};
 
 	/// Runtime: `position` and the `Transform` translation were synchronised once.
 	bool m_synced = false;

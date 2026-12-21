@@ -241,6 +241,19 @@ void renderWheel(WheeledVehicle::Wheel& ioWheel) {
 
 }// namespace
 
+void renderProps(Frame& ioComponent) {
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Whether the frame is there; off places its entities at the origin of the universe.");
+	prop::InputDouble3("Origin", &ioComponent.origin.x());
+	fieldTooltip("Position of the origin of the frame in the universe, in metres, in double precision. The entities of "
+				 "the frame keep their World Position next to this origin.");
+	prop::row("Radius", [&](const char* iId) -> bool {
+		return ImGui::InputScalar(iId, ImGuiDataType_Double, &ioComponent.radius, nullptr, nullptr, "%.6g");
+	});
+	ioComponent.radius = std::max(ioComponent.radius, 0.0);
+	fieldTooltip("Size of the frame, a star system's radius, in metres.");
+}
+
 void renderProps(PhysicsRegion& ioComponent) {
 	auto region = static_cast<int>(ioComponent.region);
 	if (prop::DragInt("Region", &region, 1.f, 0, static_cast<int>(PhysicsRegion::maxAuthoredRegion),

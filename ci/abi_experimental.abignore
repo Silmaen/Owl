@@ -3,10 +3,10 @@
 # and the `@note Experimental` types.
 
 [suppress_type]
-  name_regexp = ^owl::(scene::component::(Orbit|Spin|Atmosphere|WheeledVehicle|CharacterController|Fluid|PhysicsRegion|Polyline|Planet[A-Za-z]*)|math::Orbit[A-Za-z]*|renderer::(Planet[A-Za-z]*|RendererPlanet)|physics::(Planet[A-Za-z]*|PhysicCommand::OrbitInfo))$
+  name_regexp = ^owl::(scene::component::(Orbit|Spin|Atmosphere|WheeledVehicle|CharacterController|Fluid|PhysicsRegion|Frame|Polyline|Planet[A-Za-z]*)|math::Orbit[A-Za-z]*|renderer::(Planet[A-Za-z]*|RendererPlanet)|physics::(Planet[A-Za-z]*|PhysicCommand::OrbitInfo))$
 
 [suppress_function]
-  name_regexp = ^owl::(scene::component::(Orbit|Spin|Atmosphere|WheeledVehicle|CharacterController|Fluid|PhysicsRegion|Polyline|Planet[A-Za-z]*)|math::Orbit[A-Za-z]*|renderer::(Planet[A-Za-z]*|RendererPlanet)|physics::(Planet[A-Za-z]*|PhysicCommand::OrbitInfo))::
+  name_regexp = ^owl::(scene::component::(Orbit|Spin|Atmosphere|WheeledVehicle|CharacterController|Fluid|PhysicsRegion|Frame|Polyline|Planet[A-Za-z]*)|math::Orbit[A-Za-z]*|renderer::(Planet[A-Za-z]*|RendererPlanet)|physics::(Planet[A-Za-z]*|PhysicCommand::OrbitInfo))::
 
 [suppress_function]
   name_regexp = ^owl::(physics::[a-zA-Z]*Planet[A-Za-z]*|renderer::(cubeToSphere|sphereToCube|[a-zA-Z]*Planet[A-Za-z]*)|math::[a-zA-Z]*[Oo]rbit[A-Za-z]*)$

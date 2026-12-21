@@ -254,6 +254,7 @@ auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	newScene->m_mixSettings = iOther->m_mixSettings;
 	newScene->m_railsOrbits = iOther->m_railsOrbits;
 	newScene->m_railsTime = iOther->m_railsTime;
+	newScene->m_activeFrame = iOther->m_activeFrame;
 	newScene->m_worldPartitionSettings = iOther->m_worldPartitionSettings;
 	newScene->m_worldOrigin = iOther->m_worldOrigin;
 	newScene->m_randomSeed = iOther->m_randomSeed;
@@ -932,7 +933,8 @@ auto Scene::getWorldStreamer() -> WorldStreamer& {
 auto Scene::getEntityWorldPosition(const Entity& iEntity) const -> math::vec3d {
 	if (iEntity.hasComponent<component::WorldPosition>() && iEntity.hasComponent<component::Hierarchy>() &&
 		iEntity.getComponent<component::Hierarchy>().parentId == core::UUID{0})
-		return iEntity.getComponent<component::WorldPosition>().position;
+		return iEntity.getComponent<component::WorldPosition>().position +
+			   getFrameOffset(iEntity.getComponent<component::WorldPosition>().frame);
 	return m_worldOrigin + toDoubleVector(getWorldTransform(iEntity).translation());
 }
 

@@ -815,6 +815,12 @@ public:
 	}
 
 	void createPhysicBody(scene::Scene& ioScene, const entt::entity iEntity) {
+		if (const auto* position =
+					scene::RegistryAccess::get(ioScene).try_get<scene::component::WorldPosition>(iEntity);
+			position != nullptr && position->frame != ioScene.getActiveFrame()) {
+			scene::RegistryAccess::get(ioScene).get<scene::component::PhysicBody>(iEntity).body.bodyId = 0;
+			return;
+		}
 		const scene::Entity entity{iEntity, &ioScene};
 		auto& [sbody] = entity.getComponent<scene::component::PhysicBody>();
 		if (sbody.part) {

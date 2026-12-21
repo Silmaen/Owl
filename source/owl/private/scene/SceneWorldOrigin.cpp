@@ -11,20 +11,28 @@
 
 #include "physics/PhysicCommand.h"
 #include "scene/Entity.h"
+#include "scene/SceneBody.h"
 #include "scene/ai/BehaviourTreeInstance.h"
 #include "scene/component/BehaviourTreeAgent.h"
 #include "scene/component/Drift.h"
+#include "scene/component/Frame.h"
 #include "scene/component/Hierarchy.h"
 #include "scene/component/LightFlicker.h"
 #include "scene/component/NavMeshVolume.h"
 #include "scene/component/Oscillator.h"
 #include "scene/component/ParticleEmitter.h"
 #include "scene/component/Patrol.h"
+#include "scene/component/PhysicBody.h"
 #include "scene/component/SteeringAgent.h"
 #include "scene/component/Trail.h"
 #include "scene/component/Transform.h"
 #include "scene/component/WalkArea.h"
 #include "scene/component/WorldPosition.h"
+
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace owl::scene {
 
@@ -102,10 +110,11 @@ void Scene::syncWorldPositions() {
 			continue;
 		auto& world = view.get<component::WorldPosition>(handle);
 		auto& local = view.get<component::Transform>(handle).transform.translation();
+		const math::vec3d offset = getFrameOffset(world.frame);
 		if (world.m_synced && local != world.m_syncedLocal)
-			world.position = m_worldOrigin + toDouble(local);
+			world.position = m_worldOrigin + toDouble(local) - offset;
 		else if (!world.m_synced || world.position != world.m_syncedPosition)
-			local = toFloat(world.position - m_worldOrigin);
+			local = toFloat(world.position + offset - m_worldOrigin);
 		markSynced(world, local);
 	}
 }
@@ -123,7 +132,7 @@ void Scene::shiftWorldOrigin(const math::vec3d& iOrigin) {
 			continue;
 		auto& local = view.get<component::Transform>(handle).transform.translation();
 		if (auto* world = m_registry.try_get<component::WorldPosition>(handle); world != nullptr) {
-			local = toFloat(world->position - m_worldOrigin);
+			local = toFloat(world->position + getFrameOffset(world->frame) - m_worldOrigin);
 			markSynced(*world, local);
 		} else {
 			local = local - shift;
@@ -139,6 +148,65 @@ void Scene::shiftWorldOrigin(const math::vec3d& iOrigin) {
 	physics::PhysicCommand::shiftOrigin(*this, shift);
 }
 
+auto Scene::getFrameOrigin(const core::UUID iFrame) const -> math::vec3d {
+	if (iFrame == core::UUID{0})
+		return {0.0, 0.0, 0.0};
+	const Entity frame = findEntityByUUID(iFrame);
+	if (!frame || !frame.hasComponent<component::Frame>())
+		return {0.0, 0.0, 0.0};
+	const auto& component = frame.getComponent<component::Frame>();
+	return component.enabled ? component.origin : math::vec3d{0.0, 0.0, 0.0};
+}
+
+auto Scene::getFrameOffset(const core::UUID iFrame) const -> math::vec3d {
+	if (iFrame == m_activeFrame)
+		return {0.0, 0.0, 0.0};
+	return getFrameOrigin(iFrame) - getFrameOrigin(m_activeFrame);
+}
+
+auto Scene::convertPosition(const math::vec3d& iPosition, const core::UUID iFrom, const core::UUID iTo) const
+		-> math::vec3d {
+	if (iFrom == iTo)
+		return iPosition;
+	return iPosition + (getFrameOrigin(iFrom) - getFrameOrigin(iTo));
+}
+
+void Scene::setActiveFrame(const core::UUID iFrame, const std::optional<math::vec3d>& iFocus) {
+	OWL_PROFILE_FUNCTION()
+
+	if (iFrame != core::UUID{0}) {
+		const Entity frame = findEntityByUUID(iFrame);
+		if (!frame || !frame.hasComponent<component::Frame>()) {
+			OWL_CORE_WARN("Scene: Entity {} has no Frame component, the active frame is kept.",
+						  static_cast<uint64_t>(iFrame))
+			return;
+		}
+	}
+	if (iFrame == m_activeFrame && !iFocus)
+		return;
+	syncWorldPositions();
+	const math::vec3d universe = getFrameOrigin(m_activeFrame) + m_worldOrigin;
+	m_activeFrame = iFrame;
+	m_worldOrigin = iFocus ? *iFocus : universe - getFrameOrigin(iFrame);
+	for (const auto view = m_registry.view<component::WorldPosition, component::Transform>(); const auto handle: view) {
+		if (!isRoot(m_registry, handle))
+			continue;
+		auto& world = view.get<component::WorldPosition>(handle);
+		auto& local = view.get<component::Transform>(handle).transform.translation();
+		local = toFloat(world.position + getFrameOffset(world.frame) - m_worldOrigin);
+		markSynced(world, local);
+	}
+	if (!physics::PhysicCommand::isInitialized(*this))
+		return;
+	std::vector<std::pair<entt::entity, physics::PhysicCommand::PhysicsSnapshot>> snapshots;
+	for (const auto [handle, body]: m_registry.view<component::PhysicBody>().each())
+		if (body.body.type == SceneBody::BodyType::Dynamic)
+			snapshots.emplace_back(handle, physics::PhysicCommand::getSnapshot(Entity{handle, this}));
+	physics::PhysicCommand::init(*this);
+	for (const auto& [handle, snapshot]: snapshots)
+		physics::PhysicCommand::applySnapshot(Entity{handle, this}, snapshot);
+}
+
 template<>
 OWL_API void Scene::onComponentAdded<component::WorldPosition>(const Entity& iEntity,
 															   component::WorldPosition& ioComponent) {
@@ -147,6 +215,7 @@ OWL_API void Scene::onComponentAdded<component::WorldPosition>(const Entity& iEn
 		!iEntity.hasComponent<component::Transform>())
 		return;
 	const auto& local = iEntity.getComponent<component::Transform>().transform.translation();
+	ioComponent.frame = m_activeFrame;
 	ioComponent.position = m_worldOrigin + toDouble(local);
 	markSynced(ioComponent, local);
 }

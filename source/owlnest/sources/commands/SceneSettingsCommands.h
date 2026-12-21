@@ -187,6 +187,73 @@ private:
 
 /**
  * @brief
+ *  Undoable change of the active reference frame of a scene (`Scene::setActiveFrame`): the world origin and the
+ *  placement of the entities with a world position follow it.
+ */
+class SetActiveFrameCommand final : public SceneUndoCommand {
+public:
+	SetActiveFrameCommand(const SetActiveFrameCommand&) = delete;
+
+	SetActiveFrameCommand(SetActiveFrameCommand&&) = default;
+
+	auto operator=(const SetActiveFrameCommand&) -> SetActiveFrameCommand& = delete;
+
+	auto operator=(SetActiveFrameCommand&&) -> SetActiveFrameCommand& = default;
+
+	/**
+	 * @brief
+	 *  Construct from the frames and the world origins before and after.
+	 * @param[in] iBefore Active frame before the change.
+	 * @param[in] iBeforeOrigin World origin before the change, in the frame before.
+	 * @param[in] iAfter Active frame after the change.
+	 * @param[in] iAfterOrigin World origin after the change, in the frame after.
+	 */
+	SetActiveFrameCommand(core::UUID iBefore, const math::vec3d& iBeforeOrigin, core::UUID iAfter,
+						  const math::vec3d& iAfterOrigin);
+
+	~SetActiveFrameCommand() override;
+
+	/**
+	 * @brief
+	 *  Go back to the frame and the origin before.
+	 * @param[in,out] ioScene The target scene.
+	 */
+	void undo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Switch to the new frame again.
+	 * @param[in,out] ioScene The target scene.
+	 */
+	void redo(scene::Scene& ioScene) override;
+
+	/**
+	 * @brief
+	 *  Description.
+	 * @return Human-readable description for menus and tooltips.
+	 */
+	[[nodiscard]] auto description() const -> std::string override;
+
+	/**
+	 * @brief
+	 *  Stable identifier of the command type for merge compatibility checks.
+	 * @return The command type id.
+	 */
+	[[nodiscard]] auto typeId() const -> size_t override;
+
+private:
+	/// Active frame before.
+	core::UUID m_before;
+	/// World origin before.
+	math::vec3d m_beforeOrigin;
+	/// Active frame after.
+	core::UUID m_after;
+	/// World origin after.
+	math::vec3d m_afterOrigin;
+};
+
+/**
+ * @brief
  *  Undoable edit of a scene's mix (`sound::MixSettings`): volume, mute and solo of the buses, Doppler factor.
  *
  * Applying it also hands the mix to the live mixer, so the editor previews and plays with it. Successive edits within

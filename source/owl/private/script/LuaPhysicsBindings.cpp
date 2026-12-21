@@ -131,6 +131,78 @@ auto luaTransformGetWorldPosition(lua_State* iState) -> int {
 																		 static_cast<double>(local.z())});
 }
 
+auto luaTransformGetFrame(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::WorldPosition>() ||
+		entity->getComponent<scene::component::WorldPosition>().frame == core::UUID{0}) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	pushEntity(iState, entity->getComponent<scene::component::WorldPosition>().frame);
+	return 1;
+}
+
+auto luaTransformSetFrame(lua_State* iState) -> int {
+	auto entity = findEntity(iState);
+	const auto frame = lua_isnoneornil(iState, 2) ? std::optional<scene::Entity>{} : entityAt(iState, 2);
+	if (!entity || !entity->hasComponent<scene::component::Transform>() ||
+		(frame && !frame->hasComponent<scene::component::Frame>())) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const core::UUID target = frame ? frame->getUUID() : core::UUID{0};
+	auto& activeScene = *entity->getScene();
+	if (!entity->hasComponent<scene::component::WorldPosition>())
+		entity->addComponent<scene::component::WorldPosition>();
+	activeScene.syncWorldPositions();
+	auto& world = entity->getComponent<scene::component::WorldPosition>();
+	world.position = activeScene.convertPosition(world.position, world.frame, target);
+	world.frame = target;
+	activeScene.syncWorldPositions();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaSceneSetActiveFrame(lua_State* iState) -> int {
+	auto* const activeScene = getBoundScene(iState);
+	if (activeScene == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const auto frame = lua_isnoneornil(iState, 1) ? std::optional<scene::Entity>{} : entityAt(iState, 1);
+	if (frame && !frame->hasComponent<scene::component::Frame>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	std::optional<math::vec3d> focus;
+	if (!lua_isnoneornil(iState, 2))
+		focus = math::vec3d{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
+	activeScene->setActiveFrame(frame ? frame->getUUID() : core::UUID{0}, focus);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaSceneGetActiveFrame(lua_State* iState) -> int {
+	const auto* const activeScene = getBoundScene(iState);
+	if (activeScene == nullptr || activeScene->getActiveFrame() == core::UUID{0}) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	pushEntity(iState, activeScene->getActiveFrame());
+	return 1;
+}
+
+auto luaSceneConvertPosition(lua_State* iState) -> int {
+	const auto* const activeScene = getBoundScene(iState);
+	const math::vec3d position{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
+	if (activeScene == nullptr)
+		return pushVector(iState, position);
+	const auto from = lua_isnoneornil(iState, 4) ? std::optional<scene::Entity>{} : entityAt(iState, 4);
+	const auto to = lua_isnoneornil(iState, 5) ? std::optional<scene::Entity>{} : entityAt(iState, 5);
+	return pushVector(iState, activeScene->convertPosition(position, from ? from->getUUID() : core::UUID{0},
+														   to ? to->getUUID() : core::UUID{0}));
+}
+
 auto luaTransformSetWorldPosition(lua_State* iState) -> int {
 	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
 	auto entity = findEntity(iState);
@@ -985,6 +1057,30 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "transform", .name = "set_position", .function = guarded<luaTransformSetPosition>,
 		 .description = "Set the local position.",
 		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "transform", .name = "get_frame", .function = guarded<luaTransformGetFrame>,
+		 .description = "Frame (the entity of a `Frame` component) the world position of the entity is measured "
+						"from; nil for the universe.",
+		 .params = {entityId}, .returns = {{"frame_id", Entity, true}}, .experimental = true},
+		{.table = "transform", .name = "set_frame", .function = guarded<luaTransformSetFrame>,
+		 .description = "Measure the world position of the entity from another frame (nil for the universe): the "
+						"position is converted, the entity stays where it is.",
+		 .params = {entityId, {"frame_id", Entity, true}}, .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "scene", .name = "set_active_frame", .function = guarded<luaSceneSetActiveFrame>,
+		 .description = "Make a frame the active one: the world origin, the floating origin and the physics are "
+						"expressed in it, every position is placed again relative to it; `x, y, z` is the new world "
+						"origin in that frame (the same physical point by default). The bodies of the other frames "
+						"are not simulated.",
+		 .params = {{"frame_id", Entity, true}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
+		 .returns = {{"done", Boolean}}, .experimental = true},
+		{.table = "scene", .name = "get_active_frame", .function = guarded<luaSceneGetActiveFrame>,
+		 .description = "The active frame, nil for the universe.", .returns = {{"frame_id", Entity, true}},
+		 .experimental = true},
+		{.table = "scene", .name = "convert_position", .function = guarded<luaSceneConvertPosition>,
+		 .description = "Express a position of one frame in another (nil is the universe), in double: the "
+						"precision is that of the distance between the frames.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"from_frame_id", Entity, true},
+					{"to_frame_id", Entity, true}},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}}, .experimental = true},
 		{.table = "transform", .name = "get_world_position", .function = guarded<luaTransformGetWorldPosition>,
 		 .description = "Position of the entity in the world, in double precision: its `WorldPosition`, else the world "
 						"origin plus its world transform.",

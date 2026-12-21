@@ -650,9 +650,35 @@ void SceneSettings::renderWorldOriginSection() const {
 	gui::widgets::itemTooltip("World Origin", nullptr,
 							  "World position of the scene origin: the roots keep their place in the world when it "
 							  "moves. The viewport Camera menu moves it to the view or the selection.");
+	std::optional<core::UUID> chosenFrame;
+	{
+		const auto active = m_scene->getActiveFrame();
+		const auto activeEntity = m_scene->findEntityByUUID(active);
+		ImGui::TextUnformatted("Active Frame");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (gui::widgets::beginCombo("##activeFrame", activeEntity ? activeEntity.getName().c_str() : "Universe")) {
+			if (ImGui::Selectable("Universe", active == core::UUID{0}))
+				chosenFrame = core::UUID{0};
+			for (const auto [handle, frame, id]: m_scene->view<scene::component::Frame, scene::component::ID>().each())
+				if (ImGui::Selectable(scene::Entity{handle, m_scene.get()}.getName().c_str(), id.id == active))
+					chosenFrame = id.id;
+			ImGui::EndCombo();
+		}
+		gui::widgets::itemTooltip("Active Frame", nullptr,
+								  "Reference frame (an entity with a Frame component) the world origin and the "
+								  "physics are expressed in; the entities of the other frames are placed relative to "
+								  "it, far away, and not simulated.");
+	}
 	ImGui::TextDisabled("Entities with a World Position keep it in double.");
 	gui::widgets::endSection();
 	const commands::CommandTarget target{.registry = mp_commands, .scene = m_scene, .undo = mp_undoManager};
+	if (chosenFrame && *chosenFrame != m_scene->getActiveFrame()) {
+		commands::CommandArgs frameArgs;
+		if (*chosenFrame != core::UUID{0})
+			frameArgs.set("entity", static_cast<int64_t>(static_cast<uint64_t>(*chosenFrame)));
+		std::ignore = target.execute("scene.set_active_frame", frameArgs);
+	}
 	if (originEdited)
 		std::ignore = target.execute("scene.set_world_origin", {{"x", edited[0]}, {"y", edited[1]}, {"z", edited[2]}});
 	if (!args.getValues().empty())

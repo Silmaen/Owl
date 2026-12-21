@@ -27,6 +27,7 @@
 #include "Fluid.h"
 #include "FlyCamera.h"
 #include "FollowTarget.h"
+#include "Frame.h"
 #include "GravitySource.h"
 #include "Hierarchy.h"
 #include "HudMarker.h"
@@ -120,7 +121,7 @@ using EngineComponents = std::tuple<
 		Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 		FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel, UiProgressBar,
 		UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList,
-		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion>;
+		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame>;
 
 namespace detail {
 /**

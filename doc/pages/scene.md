@@ -885,6 +885,11 @@ Wheels and landing gear on the dynamic 3D body of the entity: a list of wheels (
 suspension, `steerable`, `driven`, `braked`), `up`, `forward`, `engineTorque`, `brakeTorque` and `maxSteerAngle`.
 YAML key: `WheeledVehicle`; see [Physics](physics.md#vehicles).
 
+#### Frame
+
+A reference frame with a double-precision origin: a star system. The `WorldPosition` of an entity names the frame it is
+measured from. YAML key: `Frame`; see [Reference frames](scene.md#frames).
+
 #### PhysicsRegion
 
 Puts the body of the entity in an authored physics region (`region` 1 to 1023, 0 for the choice by distance): one
@@ -1840,6 +1845,33 @@ either in place (the inspector, a parent link written by hand) calls `Scene::mar
 | **Delete with children** | Cascade delete of entire subtree                                                 |
 | **Duplicate entity**     | Duplicate is a root entity with no children                                      |
 | **Duplicate subtree**    | Recursive duplicate with new UUIDs and correct parent references                 |
+
+### Reference frames {#frames}
+
+A double steps by 2 m at 10<sup>16</sup> m (a star 1 light year away): a position measured from the origin of the
+universe is too coarse for a bullet or a mooring. A **frame** is an entity with a `Frame` component (YAML key `Frame`,
+`origin: [x, y, z]` in double, `radius`, `enabled`): a star system, with a double-precision origin of its own. The
+`WorldPosition` of an entity carries the frame it is measured from (`frame: <entity uuid>`, 0 for the universe), so an
+entity of a system keeps a double next to the origin of its system, and only the distance between two systems is a
+big number.
+
+The scene has one **active frame** (`ActiveFrame:` key, `Scene::setActiveFrame`, Lua `scene.set_active_frame(frame,
+[x, y, z])`, command `scene.set_active_frame`, *Active Frame* in the *World Origin* section of *Scene Settings*): the
+world origin, the floating origin and the physics are expressed in it. The roots with a `WorldPosition` are placed
+again relative to it (`position + frame offset - world origin`, in double, then a float): an entity of the active frame
+has the exact transform it always had, the entities of the other systems are placed by the distance of the frames,
+far away. Switching never rewrites a stored position, so going from a system to another and back loses nothing. The
+optional `x, y, z` is where the new world origin stands in the new frame (the player's position); without it the
+origin stays at the same physical point. Entities without a `WorldPosition` keep their `Transform`.
+
+The physics of the scene follows the frame: the world is built again from the bodies of the new frame, the dynamic
+ones keeping their velocity; the bodies of the other frames are not simulated (they get no Jolt body, and lose their
+velocity), so a ship that leaves its system is handed to the next one with `transform.set_frame`.
+`Scene::convertPosition(position, from, to)` (Lua `scene.convert_position(x, y, z, from, to)`) expresses a position
+of one frame in another, with the precision of a double at the distance of the frames; `transform.set_frame(id,
+frame)` converts the stored position of an entity and changes its frame (an entity added with a `WorldPosition` joins
+the active frame). `transform.get_frame` and `scene.get_active_frame` read them. The frames are experimental, in the
+*Celestial bodies* set of [API stability](api_stability.md).
 
 ### World positions and floating origin {#world-positions}
 

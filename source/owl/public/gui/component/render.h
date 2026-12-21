@@ -209,6 +209,13 @@ OWL_API void renderProps(scene::component::PhysicsRegion& ioComponent);
 
 /**
  * @brief
+ *  Render the properties of a reference frame: its origin in the universe and its size.
+ * @param[in,out] ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::Frame& ioComponent);
+
+/**
+ * @brief
  *  Render a Gui for editing the component.
  * @param ioComponent The component to edit.
  */
@@ -955,7 +962,7 @@ using DrawableComponents = std::tuple<
 		scene::component::Text, scene::component::Tilemap, scene::component::IsometricObject,
 		scene::component::PhysicBody, scene::component::PhysicJoint, scene::component::WheeledVehicle,
 		scene::component::CharacterController, scene::component::Fluid, scene::component::PhysicsRegion,
-		scene::component::Player, scene::component::Trigger, scene::component::RaycastDoor,
+		scene::component::Frame, scene::component::Player, scene::component::Trigger, scene::component::RaycastDoor,
 		scene::component::RaycastPushWall, scene::component::EntityLink, scene::component::BackgroundTexture,
 		scene::component::Visibility, scene::component::SoundSource, scene::component::SoundListener,
 		scene::component::ReverbZone, scene::component::AdaptiveMusic, scene::component::LuaScript,

@@ -128,6 +128,7 @@ const std::array g_entries{
 		ComponentMenuEntry{"Planet", "World", icon::globe},
 		ComponentMenuEntry{"Streaming Source", "World", icon::download},
 		ComponentMenuEntry{"World Position", "World", icon::locate},
+		ComponentMenuEntry{"Frame", "World", icon::orbit},
 		ComponentMenuEntry{"Prefab Link", "World", icon::package},
 		// User interface.
 		ComponentMenuEntry{"Canvas", "User Interface", icon::layoutDashboard},

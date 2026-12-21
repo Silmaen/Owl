@@ -12,6 +12,7 @@
 #include "scene/component/PhysicsRegion.h"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace owl::scene::component {
 

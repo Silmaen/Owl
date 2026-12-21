@@ -559,6 +559,9 @@ void SceneSerializer::serialize(const core::Serializer& ioOut) const {
 		serializeMix(ioOut.getImpl()->emitter, mp_scene->getMixSettings());
 		serializeWorldPartition(ioOut.getImpl()->emitter, *mp_scene);
 		serializeRailsOrbits(ioOut.getImpl()->emitter, *mp_scene);
+		if (mp_scene->getActiveFrame() != core::UUID{0})
+			ioOut.getImpl()->emitter << core::yaml::Key << "ActiveFrame" << core::yaml::Value
+									 << static_cast<uint64_t>(mp_scene->getActiveFrame());
 	}
 	if (const auto& themePath = mp_scene->getHudThemePath(); m_kind != DocumentKind::Prefab && themePath)
 		ioOut.getImpl()->emitter << core::yaml::Key << "HudTheme" << core::yaml::Value
@@ -693,6 +696,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 	const auto previousSeed = mp_scene->getRandomSeed();
 	const auto previousRails = mp_scene->getRailsOrbits();
 	const auto previousRailsTime = mp_scene->getRailsTime();
+	const auto previousFrame = mp_scene->getActiveFrame();
 	const auto previousHud = mp_scene->getHudPath();
 	const auto previousHudTheme = mp_scene->getHudThemePath();
 	const auto previousSceneScript = mp_scene->getSceneScript();
@@ -716,6 +720,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 		mp_scene->setRandomSeed(previousSeed);
 		mp_scene->getRailsOrbits() = previousRails;
 		mp_scene->setRailsTime(previousRailsTime);
+		mp_scene->setActiveFrameId(previousFrame);
 		mp_scene->setHudPath(previousHud);
 		mp_scene->setHudThemePath(previousHudTheme);
 		mp_scene->getSceneScript() = previousSceneScript;
@@ -740,6 +745,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 			mp_scene->getMixSettings() = deserializeMix(root["Mixer"]);
 			deserializeWorldPartition(*mp_scene, root["WorldPartition"]);
 			deserializeRailsOrbits(*mp_scene, root["RailsOrbits"]);
+			mp_scene->setActiveFrameId(core::UUID{root["ActiveFrame"].as<uint64_t>(0)});
 		}
 		if (const auto theme = root["HudTheme"]; iParsed.kind != DocumentKind::Prefab && theme.isScalar())
 			mp_scene->setHudThemePath(data::assets::toAssetPath(theme.as<std::string>()));

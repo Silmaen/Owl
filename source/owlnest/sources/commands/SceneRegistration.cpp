@@ -323,6 +323,25 @@ auto setPhysicsSettings(const shared<scene::Scene>& ioScene, const CommandArgs& 
 	return PreparedCommand{.command = mkUniq<ModifyPhysicsSettingsCommand>(before, after), .applied = false};
 }
 
+auto setActiveFrame(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
+	core::UUID frame{0};
+	if (iArgs.has("entity")) {
+		const auto entity = entityArg(*ioScene, iArgs, "entity");
+		if (!entity)
+			return unexpected<CommandFailure>{entity.error()};
+		if (!entity->hasComponent<scene::component::Frame>())
+			return fail(CommandError::InvalidArgument, std::format("`{}` has no Frame component", entity->getName()));
+		frame = entity->getUUID();
+	}
+	if (frame == ioScene->getActiveFrame())
+		return fail(CommandError::NotApplicable, "that frame is already the active one");
+	const math::vec3d universe = ioScene->getFrameOrigin(ioScene->getActiveFrame()) + ioScene->getWorldOrigin();
+	return PreparedCommand{.command =
+								   mkUniq<SetActiveFrameCommand>(ioScene->getActiveFrame(), ioScene->getWorldOrigin(),
+																 frame, universe - ioScene->getFrameOrigin(frame)),
+						   .applied = false};
+}
+
 auto setSceneScript(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
 	const auto text = iArgs.getText("script");
 	if (!text.empty()) {
@@ -575,6 +594,16 @@ void registerSceneCommands(CommandRegistry& ioRegistry) {
 							   "`Sum` adds every gravity field; `Patched` keeps the uniform fields and the source "
 							   "whose sphere of influence holds the body, as on rails."}},
 			 .factory = setPhysicsSettings});
+	ioRegistry.add({.name = "scene.set_active_frame",
+					.description =
+							"Make a `Frame` entity the active reference frame of the scene: the world origin and "
+							"the placement of every entity with a world position follow it; without an entity the "
+							"universe is the active frame.",
+					.args = {{.name = "entity",
+							  .type = ArgType::Entity,
+							  .required = false,
+							  .description = "Entity with a Frame component; empty for the universe."}},
+					.factory = setActiveFrame});
 	ioRegistry.add(
 			{.name = "scene.set_script",
 			 .description = "Choose the script the scene owns (`SceneScript`), with its property values; empty removes "

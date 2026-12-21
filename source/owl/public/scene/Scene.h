@@ -170,6 +170,7 @@ struct WheeledVehicle;
 struct CharacterController;
 struct Fluid;
 struct PhysicsRegion;
+struct Frame;
 struct Player;
 struct PrefabLink;
 struct RaycastDoor;
@@ -1346,6 +1347,67 @@ public:
 
 	/**
 	 * @brief
+	 *  The active reference frame: the entity of a `Frame` component the floating origin, the physics and the world
+	 *  origin are expressed in; 0 for the universe.
+	 * @return The frame entity.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] auto getActiveFrame() const -> core::UUID { return m_activeFrame; }
+
+	/**
+	 * @brief
+	 *  Name the active frame without moving anything: for the loader of a scene file, which restores the origin with
+	 *  it. A running scene uses `setActiveFrame`.
+	 * @param[in] iFrame The frame entity, 0 for the universe.
+	 */
+	void setActiveFrameId(const core::UUID iFrame) { m_activeFrame = iFrame; }
+
+	/**
+	 * @brief
+	 *  Make another frame the active one: the world origin is expressed in it, every root entity with a
+	 *  `WorldPosition` is placed again relative to it (the stored positions are not touched, so nothing loses
+	 *  precision), and the physics world is built again from the entities of the new frame, the dynamic bodies keeping
+	 *  their velocity. Entities without a `WorldPosition` keep their `Transform`; the bodies of the other frames are not
+	 *  simulated.
+	 * @param[in] iFrame The frame entity, 0 for the universe; one without a `Frame` component is refused.
+	 * @param[in] iFocus Where the new world origin stands, in the new frame; none keeps the physical point the world
+	 *  origin was at.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	void setActiveFrame(core::UUID iFrame, const std::optional<math::vec3d>& iFocus = std::nullopt);
+
+	/**
+	 * @brief
+	 *  Position of the origin of a frame in the universe.
+	 * @param[in] iFrame The frame entity, 0 for the universe.
+	 * @return The origin; zero for the universe, an entity without a `Frame` or a disabled one.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] auto getFrameOrigin(core::UUID iFrame) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Where the origin of a frame stands relative to the origin of the active frame.
+	 * @param[in] iFrame The frame entity, 0 for the universe.
+	 * @return The offset, zero for the active frame itself.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] auto getFrameOffset(core::UUID iFrame) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Express a position of one frame in another.
+	 * @param[in] iPosition The position, relative to the origin of `iFrom`.
+	 * @param[in] iFrom The frame it is measured from, 0 for the universe.
+	 * @param[in] iTo The frame to express it in, 0 for the universe.
+	 * @return The position relative to the origin of `iTo`; the precision of a double at the distance of the frames.
+	 * @note Experimental: outside the compatibility promise of the 1.x versions.
+	 */
+	[[nodiscard]] auto convertPosition(const math::vec3d& iPosition, core::UUID iFrom, core::UUID iTo) const
+			-> math::vec3d;
+
+	/**
+	 * @brief
 	 *  World position of the scene origin: the point the float `Transform` of a root entity is relative to.
 	 * @return The world origin, in double precision.
 	 */
@@ -1992,6 +2054,8 @@ private:
 	std::map<uint64_t, RailsOrbit> m_railsOrbits;
 	/// Clock of the orbits on rails, in seconds.
 	double m_railsTime = 0.0;
+	/// Active reference frame: the entity of a `Frame` component, 0 for the universe.
+	core::UUID m_activeFrame{0};
 	/// World partition settings (`WorldPartition:` in the scene file).
 	WorldPartitionSettings m_worldPartitionSettings;
 	/// Streaming runtime of the world partition.
@@ -2895,6 +2959,9 @@ OWL_API void Scene::onComponentAdded<component::CharacterController>(const Entit
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Fluid>(const Entity& iEntity, component::Fluid& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Frame>(const Entity& iEntity, component::Frame& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::PhysicsRegion>(const Entity& iEntity,

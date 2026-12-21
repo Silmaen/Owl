@@ -460,6 +460,16 @@ void renderProps(WorldPosition& ioComponent) {
 	prop::InputDouble3("Position", &ioComponent.position.x());
 	fieldTooltip("Position in the world, in double precision. The Transform translation is this position minus the "
 				 "world origin of the scene; only a root entity uses it.");
+	auto frame = static_cast<uint64_t>(ioComponent.frame);
+	prop::row("Frame", [&](const char*) -> bool {
+		if (scriptEntityPicker(frame, ImGui::GetContentRegionAvail().x)) {
+			ioComponent.frame = core::UUID{frame};
+			return true;
+		}
+		return false;
+	});
+	fieldTooltip("Entity with a Frame component the position is measured from (a star system); none measures it from "
+				 "the origin of the universe. In the active frame the position is relative to the world origin.");
 }
 
 void renderProps(PrefabLink& ioComponent) {

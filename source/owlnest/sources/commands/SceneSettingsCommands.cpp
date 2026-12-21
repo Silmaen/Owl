@@ -79,6 +79,23 @@ auto ModifyPhysicsSettingsCommand::mergeWith(const SceneUndoCommand& iOther) -> 
 	return true;
 }
 
+SetActiveFrameCommand::SetActiveFrameCommand(const core::UUID iBefore, const math::vec3d& iBeforeOrigin,
+											 const core::UUID iAfter, const math::vec3d& iAfterOrigin)
+	: m_before{iBefore}, m_beforeOrigin{iBeforeOrigin}, m_after{iAfter}, m_afterOrigin{iAfterOrigin} {}
+
+SetActiveFrameCommand::~SetActiveFrameCommand() = default;
+
+void SetActiveFrameCommand::undo(scene::Scene& ioScene) { ioScene.setActiveFrame(m_before, m_beforeOrigin); }
+
+void SetActiveFrameCommand::redo(scene::Scene& ioScene) { ioScene.setActiveFrame(m_after, m_afterOrigin); }
+
+auto SetActiveFrameCommand::description() const -> std::string { return "Set the active frame"; }
+
+auto SetActiveFrameCommand::typeId() const -> size_t {
+	constexpr auto kTypeHash = static_cast<size_t>(0x5365744163744672ULL);// "SetActFr"
+	return kTypeHash;
+}
+
 auto ModifyPhysicsSettingsCommand::typeId() const -> size_t {
 	constexpr auto kTypeHash = static_cast<size_t>(0x4D6F645068797353ULL);// "ModPhysS"
 	return kTypeHash;
