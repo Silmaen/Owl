@@ -54,7 +54,6 @@ constexpr size_t g_planetMaxShells = 4;
 /**
  * @brief
  *  What a planet shell is.
- * @ingroup experimental
  */
 enum struct PlanetShellKind : uint8_t {
 	Clouds,///< A sphere a little above the sea surface, the texture wrapped equirectangularly (longitude across).
@@ -67,7 +66,6 @@ enum struct PlanetShellKind : uint8_t {
  *
  * Lit by the sun (the night side of the clouds is dark), blended with the opacity, turned about the axis of the
  * planet by `rotation` plus `spin` times the time.
- * @ingroup experimental
  */
 struct OWL_API PlanetShell {
 	/// Clouds or ring.
@@ -110,7 +108,6 @@ constexpr size_t g_planetMaxScatterRules = 8;
  *
  * The objects are placed in fixed cells of the quadtree (`renderer/PlanetScatter.h`), from the seed, so they stay where
  * they are whatever the level of detail drawn; they are drawn by the mesh layer through its instancing.
- * @ingroup experimental
  */
 struct OWL_API PlanetScatterRule {
 	/// Mesh asset path (written as a `gid:` reference, as the mesh of a `MeshRenderer`); empty places nothing.
@@ -158,7 +155,6 @@ struct OWL_API PlanetScatterRule {
  *  One land layer of a layered planet: a colour, an optional tiling albedo texture.
  *
  * The colour tints the texture and is what the layer looks like from afar, where the texture fades out.
- * @ingroup experimental
  */
 struct OWL_API PlanetLayer {
 	/// Colour of the layer (sRGB as authored).
@@ -182,7 +178,6 @@ struct OWL_API PlanetLayer {
  *  How a planet looks: its size, its relief, its colours, its atmosphere and when it goes to scaled space.
  *
  * Authored on `scene::component::Planet`; colours are sRGB as authored.
- * @ingroup experimental
  */
 struct OWL_API PlanetSettings {
 	/// Radius of the sea surface, in metres.
@@ -308,7 +303,6 @@ struct OWL_API PlanetSettings {
 /**
  * @brief
  *  What decides the layers of a point of the ground.
- * @ingroup experimental
  */
 struct OWL_API PlanetLayerInput {
 	/// Altitude above the sea, 0 at the sea and 1 at the highest ground; negative under the sea.
@@ -324,7 +318,6 @@ struct OWL_API PlanetLayerInput {
 /**
  * @brief
  *  Weight of each layer at a point of the ground; they sum to 1.
- * @ingroup experimental
  */
 struct OWL_API PlanetLayerWeights {
 	/// Sea.
@@ -346,7 +339,6 @@ struct OWL_API PlanetLayerWeights {
  * @param[in] iSettings The planet settings.
  * @param[in] iInput What the point looks like.
  * @return The weights, summing to 1.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput)
 		-> PlanetLayerWeights;
@@ -358,7 +350,6 @@ struct OWL_API PlanetLayerWeights {
  * @param[in] iSettings The planet settings.
  * @param[in] iSeed Seed of the planet, which offsets the regional noise.
  * @return 32 floats.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto buildPlanetLayerTable(const PlanetSettings& iSettings, uint64_t iSeed)
 		-> std::array<float, 32>;
@@ -366,7 +357,6 @@ struct OWL_API PlanetLayerWeights {
 /**
  * @brief
  *  Square grid of height values (0 to 1) wrapped on the sphere by a triplanar projection, seamless everywhere.
- * @ingroup experimental
  */
 struct OWL_API PlanetHeightMap {
 	/// Size of the grid in cells (zero when the planet has no height map).
@@ -404,7 +394,6 @@ struct OWL_API PlanetHeightMap {
  * @brief
  *  Everything a chunk build reads: the settings, the height map and the detail noise. Immutable once made, shared
  *  with the worker threads.
- * @ingroup experimental
  */
 class OWL_API PlanetSurface final {
 public:
@@ -491,7 +480,6 @@ private:
 /**
  * @brief
  *  One node of the quadtree of a cube face.
- * @ingroup experimental
  */
 struct OWL_API PlanetChunkKey {
 	/// Cube face, 0 to 5: +X, -X, +Y, -Y, +Z, -Z.
@@ -533,14 +521,12 @@ struct OWL_API PlanetChunkKey {
  * @param[in] iU Coordinate across the face in [-1, 1].
  * @param[in] iV Coordinate along the face in [-1, 1].
  * @return The unit direction.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto cubeToSphere(uint8_t iFace, double iU, double iV) -> math::vec3d;
 
 /**
  * @brief
  *  A point of a cube face.
- * @ingroup experimental
  */
 struct OWL_API PlanetFacePoint {
 	/// Cube face, 0 to 5: +X, -X, +Y, -Y, +Z, -Z.
@@ -557,7 +543,6 @@ struct OWL_API PlanetFacePoint {
  *  same result on every run).
  * @param[in] iDirection Direction from the centre, not zero (normalised here).
  * @return The face point.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto sphereToCube(const math::vec3d& iDirection) -> PlanetFacePoint;
 
@@ -566,7 +551,6 @@ struct OWL_API PlanetFacePoint {
  *  Unit direction through the centre of a chunk.
  * @param[in] iKey The chunk.
  * @return The direction.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getChunkDirection(const PlanetChunkKey& iKey) -> math::vec3d;
 
@@ -576,7 +560,6 @@ struct OWL_API PlanetFacePoint {
  * @param[in] iKey The chunk.
  * @param[in] iRadius Radius of the planet.
  * @return The approximate side length.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getChunkSize(const PlanetChunkKey& iKey, double iRadius) -> double;
 
@@ -587,7 +570,6 @@ struct OWL_API PlanetFacePoint {
  * @param[in] iSettings The planet settings.
  * @param[in] iEye Eye position relative to the centre of the planet, in metres.
  * @param[out] oLeaves The selected chunks, cleared first.
- * @ingroup experimental
  */
 OWL_API void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec3d& iEye,
 								std::vector<PlanetChunkKey>& oLeaves);
@@ -595,7 +577,6 @@ OWL_API void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec
 /**
  * @brief
  *  A chunk meshed on the CPU: vertices relative to its centre, a skirt hiding the cracks between levels.
- * @ingroup experimental
  */
 struct OWL_API PlanetChunkMesh {
 	/// The chunk.
@@ -621,7 +602,6 @@ struct OWL_API PlanetChunkMesh {
  * @param[in] iSurface The surface of the planet.
  * @param[in] iKey The chunk.
  * @return The mesh.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 		-> PlanetChunkMesh;
@@ -632,7 +612,6 @@ struct OWL_API PlanetChunkMesh {
  * @param[in] iSettings The planet settings.
  * @param[in] iWidth Number of texels.
  * @return `iWidth` packed RGBA8 texels (sRGB).
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto buildPlanetColorRamp(const PlanetSettings& iSettings, uint32_t iWidth)
 		-> std::vector<uint32_t>;
@@ -640,7 +619,6 @@ struct OWL_API PlanetChunkMesh {
 /**
  * @brief
  *  Where and at which scale a planet is drawn for an eye.
- * @ingroup experimental
  */
 struct OWL_API PlanetPlacement {
 	/// Centre of the planet relative to the eye, in metres, at the drawn scale.
@@ -658,7 +636,6 @@ struct OWL_API PlanetPlacement {
  * @param[in] iSettings The planet settings.
  * @param[in] iCenterFromEye Centre of the planet relative to the eye, in metres.
  * @return The placement.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye)
 		-> PlanetPlacement;
@@ -666,7 +643,6 @@ struct OWL_API PlanetPlacement {
 /**
  * @brief
  *  Runtime of one planet: the leaves selected for the eye, the chunk meshes built in the background, their GPU meshes.
- * @ingroup experimental
  */
 class OWL_API PlanetTerrain final {
 public:

@@ -1066,27 +1066,26 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "transform", .name = "get_frame", .function = guarded<luaTransformGetFrame>,
 		 .description = "Frame (the entity of a `Frame` component) the world position of the entity is measured "
 						"from; nil for the universe.",
-		 .params = {entityId}, .returns = {{"frame_id", Entity, true}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"frame_id", Entity, true}}},
 		{.table = "transform", .name = "set_frame", .function = guarded<luaTransformSetFrame>,
 		 .description = "Measure the world position of the entity from another frame (nil for the universe): the "
 						"position is converted, the entity stays where it is.",
-		 .params = {entityId, {"frame_id", Entity, true}}, .returns = {{"done", Boolean}}, .experimental = true},
+		 .params = {entityId, {"frame_id", Entity, true}}, .returns = {{"done", Boolean}}},
 		{.table = "scene", .name = "set_active_frame", .function = guarded<luaSceneSetActiveFrame>,
 		 .description = "Make a frame the active one: the world origin, the floating origin and the physics are "
 						"expressed in it, every position is placed again relative to it; `x, y, z` is the new world "
 						"origin in that frame (the same physical point by default). The bodies of the other frames "
 						"are not simulated.",
 		 .params = {{"frame_id", Entity, true}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
-		 .returns = {{"done", Boolean}}, .experimental = true},
+		 .returns = {{"done", Boolean}}},
 		{.table = "scene", .name = "get_active_frame", .function = guarded<luaSceneGetActiveFrame>,
-		 .description = "The active frame, nil for the universe.", .returns = {{"frame_id", Entity, true}},
-		 .experimental = true},
+		 .description = "The active frame, nil for the universe.", .returns = {{"frame_id", Entity, true}}},
 		{.table = "scene", .name = "convert_position", .function = guarded<luaSceneConvertPosition>,
 		 .description = "Express a position of one frame in another (nil is the universe), in double: the "
 						"precision is that of the distance between the frames.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"from_frame_id", Entity, true},
 					{"to_frame_id", Entity, true}},
-		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}}, .experimental = true},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "get_world_position", .function = guarded<luaTransformGetWorldPosition>,
 		 .description = "Position of the entity in the world, in double precision: its `WorldPosition`, else the world "
 						"origin plus its world transform.",
@@ -1144,11 +1143,11 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"periapsis_argument, mean_anomaly, true_anomaly, periapsis, apoapsis, period, "
 						"sphere_of_influence, distance, speed}`, angles in degrees, distances from the centre of the "
 						"source; nil without a source.",
-		 .params = {entityId}, .returns = {{"orbit", Table, true}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"orbit", Table, true}}},
 		{.table = "physics", .name = "get_orbit_path", .function = guarded<luaPhysicsGetOrbitPath>,
 		 .description = "World positions `{x, y, z}` along the orbit of the entity from where it is: the whole ellipse, "
 						"or the arc until it leaves the sphere of influence of its source.",
-		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}, .experimental = true},
+		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}},
 		{.table = "physics", .name = "set_rails_orbit", .function = guarded<luaPhysicsSetRailsOrbit>,
 		 .description = "Keep an orbit without a body under an id, around the reference entity (with a central "
 						"`GravitySource`): elements in degrees, `epoch` a time of the rails clock (now by default). "
@@ -1156,54 +1155,53 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {{"id", Integer}, {"reference", Entity}, {"semi_major_axis", Number}, {"eccentricity", Number},
 					{"inclination", Number, true}, {"ascending_node", Number, true},
 					{"periapsis_argument", Number, true}, {"mean_anomaly", Number, true}, {"epoch", Number, true}},
-		 .returns = {{"done", Boolean}}, .experimental = true},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_rails_orbit", .function = guarded<luaPhysicsGetRailsOrbit>,
 		 .description = "A rails orbit at the present time: `{reference, semi_major_axis, eccentricity, inclination, "
 						"ascending_node, periapsis_argument, mean_anomaly, position, velocity}`, angles in degrees, "
 						"`position` and `velocity` `{x, y, z}` in the world; nil for an unknown id.",
-		 .params = {{"id", Integer}}, .returns = {{"orbit", Table, true}}, .experimental = true},
+		 .params = {{"id", Integer}}, .returns = {{"orbit", Table, true}}},
 		{.table = "physics", .name = "remove_rails_orbit", .function = guarded<luaPhysicsRemoveRailsOrbit>,
 		 .description = "Forget a rails orbit; false when the id is unknown.",
-		 .params = {{"id", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
+		 .params = {{"id", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "save_to_rails", .function = guarded<luaPhysicsSaveToRails>,
 		 .description = "Keep the orbit the entity follows now as a rails orbit under an id; the entity is left as it "
 						"is, destroy or hold it afterwards.",
-		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
+		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "spawn_from_rails", .function = guarded<luaPhysicsSpawnFromRails>,
 		 .description = "Hand a rails orbit back to a root entity: it is placed where the orbit is now, with its "
 						"velocity, and the record is forgotten.",
-		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
+		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_atmosphere", .function = guarded<luaPhysicsGetAtmosphere>,
 		 .description = "Air at a world point, of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
-		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}, .experimental = true},
+		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}},
 		{.table = "physics", .name = "get_region", .function = guarded<luaPhysicsGetRegion>,
 		 .description = "Physics region holding the body of the entity: 0 for the main world, the id of its region "
 						"otherwise (the scene's region radius, or a `PhysicsRegion`).",
-		 .params = {entityId}, .returns = {{"region", Integer}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"region", Integer}}},
 		{.table = "physics", .name = "set_region", .function = guarded<luaPhysicsSetRegion>,
 		 .description = "Put the body of the entity in an authored physics region (1 to 1023, 0 for the automatic "
 						"choice by distance); it moves there at the next step.",
-		 .params = {entityId, {"region", Integer}}, .returns = {{"done", Boolean}}, .experimental = true},
+		 .params = {entityId, {"region", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_fluid", .function = guarded<luaPhysicsGetFluid>,
 		 .description = "Liquid at a world point, of the first `Fluid` holding it: density in kg/m3, depth under its "
 						"surface in m, height of the surface (the world Y of a box's top face, the radius of a "
 						"sphere's sea); nil outside every fluid.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
-		 .returns = {{"density", Number, true}, {"depth", Number, true}, {"surface_height", Number, true}},
-		 .experimental = true},
+		 .returns = {{"density", Number, true}, {"depth", Number, true}, {"surface_height", Number, true}}},
 		{.table = "physics", .name = "set_buoyancy", .function = guarded<luaPhysicsSetBuoyancy>,
 		 .description = "Share of the weight of the displaced fluid that pushes the body up inside a `Fluid`: 1 is "
 						"physical, 0 none.",
-		 .params = {entityId, {"scale", Number}}, .experimental = true},
+		 .params = {entityId, {"scale", Number}}},
 		{.table = "physics", .name = "set_drag_area", .function = guarded<luaPhysicsSetDragArea>,
 		 .description = "Drag coefficient times the area facing the flow, in m2: how hard an `Atmosphere` slows the "
 						"body (an open parachute raises it); 0 for none.",
-		 .params = {entityId, {"area", Number}}, .experimental = true},
+		 .params = {entityId, {"area", Number}}},
 		{.table = "physics", .name = "is_on_rails", .function = guarded<luaPhysicsIsOnRails>,
 		 .description = "Whether the last physics step ran on rails: a time warp beyond the scene's rails time scale.",
-		 .returns = {{"on_rails", Boolean}}, .experimental = true},
+		 .returns = {{"on_rails", Boolean}}},
 		{.table = "physics", .name = "raycast", .function = guarded<luaPhysicsRaycast>,
 		 .description = "First body a 2D ray meets, sensors ignored: `{entity, x, y, nx, ny, distance}`, nil for none.",
 		 .params = {{"x", Number}, {"y", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
@@ -1262,49 +1260,49 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Offset of the entity's `sixdof` joint from the pose it was built in, in the frame of the "
 						"joint: three translations then three rotation angles (radians); zeros for another joint.",
 		 .params = {entityId},
-		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"rx", Number}, {"ry", Number}, {"rz", Number}}, .experimental = true},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"rx", Number}, {"ry", Number}, {"rz", Number}}},
 		{.table = "physics", .name = "set_joint_axis", .function = guarded<luaPhysicsSetJointAxis>,
 		 .description = "Set one axis (`x`, `y`, `z`, `rx`, `ry`, `rz`) of the entity's `sixdof` joint to `free`, "
 						"`limited` (between lower and upper, radians for a rotation) or `locked`; the joint is built "
 						"again at the next step.",
 		 .params = {entityId, {"axis", String}, {"mode", String}, {"lower", Number, true}, {"upper", Number, true}},
-		 .returns = {{"done", Boolean}}, .experimental = true},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "set_joint_spring", .function = guarded<luaPhysicsSetJointSpring>,
 		 .description = "Set the spring (frequency in Hz, damping ratio) that brings the limited axes of the entity's "
 						"`sixdof` joint back to rest; the joint is built again at the next step.",
 		 .params = {entityId, {"frequency", Number}, {"damping", Number}},
-		 .returns = {{"done", Boolean}}, .experimental = true},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "set_character_input", .function = guarded<luaPhysicsSetCharacterInput>,
 		 .description = "Walk the entity's `CharacterController`: `right` and `forward` from -1 to 1 along the facing of "
 						"the entity flattened on the ground, `jump` asks for a jump while it stands on the ground.",
 		 .params = {entityId, {"right", Number}, {"forward", Number}, {"jump", Boolean, true}},
-		 .returns = {{"done", Boolean}}, .experimental = true},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "is_character_grounded", .function = guarded<luaPhysicsIsCharacterGrounded>,
 		 .description = "Whether the entity's `CharacterController` stands on the ground after the last step.",
-		 .params = {entityId}, .returns = {{"grounded", Boolean}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"grounded", Boolean}}},
 		{.table = "physics", .name = "get_character_velocity", .function = guarded<luaPhysicsGetCharacterVelocity>,
 		 .description = "Velocity of the entity's `CharacterController` in the world, units per second.",
-		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "physics", .name = "get_character_up", .function = guarded<luaPhysicsGetCharacterUp>,
 		 .description = "Up of the entity's `CharacterController`: the opposite of the gravity at its position.",
-		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "physics", .name = "set_vehicle_input", .function = guarded<luaPhysicsSetVehicleInput>,
 		 .description = "Drive the entity's `WheeledVehicle`: throttle -1 (reverse) to 1, steering -1 (left) to 1 "
 						"(right), brake 0 to 1.",
 		 .params = {entityId, {"throttle", Number}, {"steering", Number}, {"brake", Number, true}},
-		 .returns = {{"done", Boolean}}, .experimental = true},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_vehicle_speed", .function = guarded<luaPhysicsGetVehicleSpeed>,
 		 .description = "Speed of the entity's `WheeledVehicle` along its forward direction, units per second.",
-		 .params = {entityId}, .returns = {{"speed", Number}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"speed", Number}}},
 		{.table = "physics", .name = "get_wheel_count", .function = guarded<luaPhysicsGetWheelCount>,
 		 .description = "Number of wheels of the entity's `WheeledVehicle`.",
-		 .params = {entityId}, .returns = {{"count", Number}}, .experimental = true},
+		 .params = {entityId}, .returns = {{"count", Number}}},
 		{.table = "physics", .name = "get_wheel", .function = guarded<luaPhysicsGetWheel>,
 		 .description = "State of a wheel (1 is the first) of the entity's `WheeledVehicle` after the last step: "
 						"whether it touches the ground, its suspension length, its steering angle (radians) and its "
 						"speed about the axle (radians per second).",
 		 .params = {entityId, {"index", Integer}},
-		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}, .experimental = true},
+		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}},
 		{.table = "physics", .name = "add_joint", .function = guarded<luaPhysicsAddJoint>,
 		 .description = "Join the entity's body to another body (nil: the world) in Play: kind `fixed`, `distance`, "
 						"`hinge`, `slider` or `sixdof` (every axis locked until `set_joint_axis`), anchored at (x, y, z) in the entity's frame, breaking beyond the force "

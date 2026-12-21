@@ -30,7 +30,6 @@ namespace owl::scene::component {
  * fraction of a tick, and the exact angle comes back before the next ticks. The rotation is kept in double: the frame of a `Planet` (its terrain, its collision patches, its
  * drawing) is read from it, not from the float rotation of the `Transform`. The bodies resting on a spinning planet
  * turn with it, and its `Atmosphere` turns with it. The entity is a root of the hierarchy.
- * @ingroup experimental
  */
 struct OWL_API Spin {
 	/// Whether the entity turns; off leaves its rotation as it is.
@@ -119,7 +118,6 @@ struct OWL_API Spin {
  * @param[in] iEntity The entity carrying the point.
  * @param[in] iPoint The point, in world coordinates.
  * @return The world velocity of the point; null for an invalid entity or one that does not move.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getCarriedVelocity(const Scene& iScene, const Entity& iEntity, const math::vec3d& iPoint)
 		-> math::vec3d;

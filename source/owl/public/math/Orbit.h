@@ -20,7 +20,6 @@ namespace owl::math {
 /**
  * @brief
  *  Position and velocity of a body relative to the centre it falls toward.
- * @ingroup experimental
  */
 struct OWL_API OrbitState {
 	/// Position, in world units.
@@ -42,7 +41,6 @@ struct OWL_API OrbitState {
  * @param[in] iSeconds Duration, in seconds; negative goes back in time.
  * @return The state after the duration; the straight line when the arc cannot be computed (body at the centre, an
  *  overflowing hyperbola).
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto propagateKepler(const OrbitState& iState, double iGravitationalParameter, double iSeconds)
 		-> OrbitState;
@@ -54,7 +52,6 @@ struct OWL_API OrbitState {
  * @param[in] iAcceleration The acceleration, in world units per second squared.
  * @param[in] iSeconds Duration, in seconds.
  * @return The state after the duration.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto propagateUniform(const OrbitState& iState, const vec3d& iAcceleration, double iSeconds)
 		-> OrbitState;
@@ -66,7 +63,6 @@ struct OWL_API OrbitState {
  *
  * The default is the Y-up world of the 3D scenes: the equatorial plane is XZ, an orbit of inclination 0 turns
  * counter-clockwise seen from +Y. A 2D scene uses `{.reference = {1, 0, 0}, .pole = {0, 0, 1}}`.
- * @ingroup experimental
  */
 struct OWL_API OrbitFrame {
 	/// Reference direction, in the equatorial plane; normalised when read.
@@ -82,7 +78,6 @@ struct OWL_API OrbitFrame {
  * An ellipse has `eccentricity` below 1 and a positive `semiMajorAxis`; a hyperbola has `eccentricity` above 1 and
  * a negative `semiMajorAxis`. A parabola (`eccentricity` exactly 1) has no semi-major axis and is not represented.
  * Angles are in radians.
- * @ingroup experimental
  */
 struct OWL_API OrbitElements {
 	/// Semi-major axis, in world units: positive on an ellipse, negative on a hyperbola.
@@ -153,7 +148,6 @@ struct OWL_API OrbitElements {
  * @param[in] iGravitationalParameter Mass of the centre times the gravitational constant, above 0.
  * @param[in] iFrame Axes of the elements.
  * @return The elements; a state on an exact parabola gets an eccentricity just above 1.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto toOrbitElements(const OrbitState& iState, double iGravitationalParameter,
 										   const OrbitFrame& iFrame = {}) -> OrbitElements;
@@ -165,7 +159,6 @@ struct OWL_API OrbitElements {
  * @param[in] iGravitationalParameter Mass of the centre times the gravitational constant, above 0.
  * @param[in] iFrame Axes of the elements.
  * @return The state relative to the centre.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto toOrbitState(const OrbitElements& iElements, double iGravitationalParameter,
 										const OrbitFrame& iFrame = {}) -> OrbitState;
@@ -177,7 +170,6 @@ struct OWL_API OrbitElements {
  * @param[in] iGravitationalParameter Mass of the centre times the gravitational constant.
  * @param[in] iSeconds Duration, in seconds; negative goes back in time.
  * @return The elements after the duration, the mean anomaly of an ellipse wrapped to 0 to 2 pi.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto advanceOrbit(const OrbitElements& iElements, double iGravitationalParameter, double iSeconds)
 		-> OrbitElements;
@@ -191,7 +183,6 @@ struct OWL_API OrbitElements {
  * @param[in] iParentGravitationalParameter Gravitational parameter of the body it orbits.
  * @return `iDistance * (iGravitationalParameter / iParentGravitationalParameter)^0.4`; infinity without a parent
  *  mass.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto sphereOfInfluence(double iDistance, double iGravitationalParameter,
 											 double iParentGravitationalParameter) -> double;

@@ -13,7 +13,7 @@ Doxygen documentation of `source/owl/public/`.
 | Page                                     | What you learn                                                   |
 |------------------------------------------|------------------------------------------------------------------|
 | [Architecture Overview](architecture.md) | Modules, backends, applications, project system, shader pipeline |
-| [API Stability](api_stability.md)        | What 1.x keeps compatible, deprecation, the experimental API     |
+| [API Stability](api_stability.md)        | What 1.x keeps compatible, deprecation                          |
 | [Renderer](renderer.md)                  | Renderer stack, batches, cameras, shaders, textures, text        |
 | [Scene and Components](scene.md)         | The ECS on EnTT: components, hierarchy, serialization            |
 

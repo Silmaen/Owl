@@ -25,7 +25,6 @@ namespace owl::scene::component {
  * the top face. A `Sphere` fills the ball of `radius` around the entity (0: the `radius` of its `GravitySource`, the
  * sea level of a planet) and its surface is the sphere. A body inside is pushed up, against the gravity at its
  * position, by the weight of the fluid it displaces, and slowed by the fluid with its drag area.
- * @ingroup experimental
  */
 struct OWL_API Fluid {
 	/// The shape of the volume.

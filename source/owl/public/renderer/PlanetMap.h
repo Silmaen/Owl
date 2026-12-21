@@ -25,7 +25,6 @@ constexpr uint32_t g_planetMapMaxWidth = 4096;
 /**
  * @brief
  *  What a baked planet map holds.
- * @ingroup experimental
  */
 enum struct PlanetMapType : uint8_t {
 	Heights,///< Grey: the height value of the ground (0 black, 1 white), before the sea flattens it.
@@ -37,7 +36,6 @@ enum struct PlanetMapType : uint8_t {
  * @brief
  *  An equirectangular picture of a planet: the longitude from -180 to 180 degrees across, the latitude from 90 down to
  *  -90 degrees, the prime meridian (+Z) in the middle.
- * @ingroup experimental
  */
 struct OWL_API PlanetMapImage {
 	/// Size in pixels (the width is twice the height).
@@ -56,7 +54,6 @@ struct OWL_API PlanetMapImage {
  * @param[in] iType What to write.
  * @param[in] iWidth Width in pixels, from 2 to `g_planetMapMaxWidth`; the height is half of it.
  * @return The picture.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto bakePlanetMap(const PlanetSurface& iSurface, PlanetMapType iType, uint32_t iWidth)
 		-> PlanetMapImage;
@@ -66,7 +63,6 @@ struct OWL_API PlanetMapImage {
  *  Get the lower-case name of a map type.
  * @param[in] iType The type.
  * @return `heights`, `layers` or `colors`.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto planetMapTypeName(PlanetMapType iType) -> std::string_view;
 
@@ -75,7 +71,6 @@ struct OWL_API PlanetMapImage {
  *  Read a map type from its name.
  * @param[in] iName The name, in any case.
  * @return The type, nothing for an unknown name.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto parsePlanetMapType(std::string_view iName) -> std::optional<PlanetMapType>;
 

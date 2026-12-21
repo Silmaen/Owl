@@ -17,7 +17,6 @@ namespace owl::renderer {
 /**
  * @brief
  *  A sphere that may hide the sun from an eye: a planet or a moon casting eclipses.
- * @ingroup experimental
  */
 struct OWL_API SunOccluder {
 	/// Centre of the sphere, in metres, in the space of the eye.
@@ -39,7 +38,6 @@ struct OWL_API SunOccluder {
  *  0 is a point: hidden or not.
  * @param[in] iOccluders The spheres.
  * @return The visible share, from 0 to 1.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto computeSunVisibility(const math::vec3d& iEye, const math::vec3d& iToSun,
 												double iSunAngularRadius, std::span<const SunOccluder> iOccluders)

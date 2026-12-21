@@ -256,7 +256,7 @@ minute and 3 GB for the dump: GCC's debug information takes six times as long an
   the job keeps it a month;
 - the reference is that file in the artifacts of the last successful `abi-report` job of `main` (the nightly one), or
   `-- --reference=<file>`; without one, the dump alone is written;
-- `abidiff` compares them into `output/abi/abi_report.txt`, its summary in the log, without the experimental API and
+- `abidiff` compares them into `output/abi/abi_report.txt`, its summary in the log, without the experimental API (none in 1.0.0) and
   the standard library instantiations (`ci/abi_experimental.abignore`, kept in step with the `@ingroup experimental`
   headers).
 

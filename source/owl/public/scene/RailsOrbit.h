@@ -22,7 +22,6 @@ namespace owl::scene {
  * The elements hold at `epoch`, a time of the rails clock of the scene (`Scene::getRailsTime()`); the state at any
  * other time is the closed-form arc, so a time warp costs nothing and an orbit does not drift. The records are saved
  * with the scene.
- * @ingroup experimental
  */
 struct OWL_API RailsOrbit {
 	/// Entity orbited, with an enabled `GravitySource` that gives the gravitational parameter (0: none).

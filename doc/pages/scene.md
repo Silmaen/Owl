@@ -1971,8 +1971,7 @@ velocity), so a ship that leaves its system is handed to the next one with `tran
 `Scene::convertPosition(position, from, to)` (Lua `scene.convert_position(x, y, z, from, to)`) expresses a position
 of one frame in another, with the precision of a double at the distance of the frames; `transform.set_frame(id,
 frame)` converts the stored position of an entity and changes its frame (an entity added with a `WorldPosition` joins
-the active frame). `transform.get_frame` and `scene.get_active_frame` read them. The frames are experimental, in the
-*Celestial bodies* set of [API stability](api_stability.md).
+the active frame). `transform.get_frame` and `scene.get_active_frame` read them.
 
 ### World positions and floating origin {#world-positions}
 

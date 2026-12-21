@@ -26,7 +26,7 @@ struct OWL_API PhysicsSettings {
 	/// What the gravity sources pull with, in the solver and in the trajectory predictions.
 	enum struct GravityModel : uint8_t {
 		Sum,///< Every field reaching a body adds up: several sources pull together.
-		Patched///< Only the uniform fields and the source whose sphere of influence holds the body, as on rails. Experimental.
+		Patched///< Only the uniform fields and the source whose sphere of influence holds the body, as on rails.
 	};
 	/// Highest accepted collision step count.
 	static constexpr uint32_t maxSolverSubSteps = 16;
@@ -66,7 +66,7 @@ struct OWL_API PhysicsSettings {
 	/**
 	 * Radius in metres of a physics region, 0 for a single world: bodies farther than this from the scene origin (or
 	 * from the origin of the region they are in) go to a world of their own, with an origin of their own, so that
-	 * groups of bodies millions of metres apart each keep the precision of a float. Experimental.
+	 * groups of bodies millions of metres apart each keep the precision of a float.
 	 */
 	double regionRadius = 0.0;
 	/// Highest accepted `regionRadius`.

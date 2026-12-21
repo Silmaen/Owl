@@ -27,7 +27,6 @@ namespace owl::scene::component {
  * on the surface of a planet as well. The inputs are set by scripts or the game: `m_moveInput` (right, forward)
  * walks at `walkSpeed` along the facing of the entity projected on the ground, `m_jump` jumps when grounded
  * (Lua `entity.set_character_input`). The entity is placed at the end of each physics step; the walk does not turn it.
- * @ingroup experimental
  */
 struct OWL_API CharacterController {
 	/// Whether the controller walks the entity; off leaves it where it is.

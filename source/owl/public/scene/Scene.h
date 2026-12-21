@@ -1238,7 +1238,6 @@ public:
 	 * @brief
 	 *  Orbits kept without a body, by id (`physics::PhysicCommand::setRailsOrbit`), saved with the scene.
 	 * @return The records.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] auto getRailsOrbits() -> std::map<uint64_t, RailsOrbit>& { return m_railsOrbits; }
 
@@ -1246,7 +1245,6 @@ public:
 	 * @brief
 	 *  Orbits kept without a body (const).
 	 * @return The records.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] auto getRailsOrbits() const -> const std::map<uint64_t, RailsOrbit>& { return m_railsOrbits; }
 
@@ -1356,7 +1354,6 @@ public:
 	 *  The active reference frame: the entity of a `Frame` component the floating origin, the physics and the world
 	 *  origin are expressed in; 0 for the universe.
 	 * @return The frame entity.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] auto getActiveFrame() const -> core::UUID { return m_activeFrame; }
 
@@ -1378,7 +1375,6 @@ public:
 	 * @param[in] iFrame The frame entity, 0 for the universe; one without a `Frame` component is refused.
 	 * @param[in] iFocus Where the new world origin stands, in the new frame; none keeps the physical point the world
 	 *  origin was at.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	void setActiveFrame(core::UUID iFrame, const std::optional<math::vec3d>& iFocus = std::nullopt);
 
@@ -1387,7 +1383,6 @@ public:
 	 *  Position of the origin of a frame in the universe.
 	 * @param[in] iFrame The frame entity, 0 for the universe.
 	 * @return The origin; zero for the universe, an entity without a `Frame` or a disabled one.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] auto getFrameOrigin(core::UUID iFrame) const -> math::vec3d;
 
@@ -1396,7 +1391,6 @@ public:
 	 *  Where the origin of a frame stands relative to the origin of the active frame.
 	 * @param[in] iFrame The frame entity, 0 for the universe.
 	 * @return The offset, zero for the active frame itself.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] auto getFrameOffset(core::UUID iFrame) const -> math::vec3d;
 
@@ -1407,7 +1401,6 @@ public:
 	 * @param[in] iFrom The frame it is measured from, 0 for the universe.
 	 * @param[in] iTo The frame to express it in, 0 for the universe.
 	 * @return The position relative to the origin of `iTo`; the precision of a double at the distance of the frames.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] auto convertPosition(const math::vec3d& iPosition, core::UUID iFrom, core::UUID iTo) const
 			-> math::vec3d;

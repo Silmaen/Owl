@@ -28,7 +28,6 @@ namespace owl::scene::component {
  * position, so `up` is what stays above the wheels on a planet as well. Landing gear is wheels that are not driven,
  * on a body of any shape. The controls (`throttle`, `steering`, `brake`) are set by scripts or the game
  * (`physics.set_vehicle_input`); the runtime fields of the wheels are read back each step.
- * @ingroup experimental
  */
 struct OWL_API WheeledVehicle {
 	/**

@@ -492,7 +492,7 @@ The `CharacterController` component (YAML key `CharacterController`, inspector *
 entity on the colliders of the world as a character, on Jolt's `CharacterVirtual`: a capsule of `radius` and `height`
 (the entity position is its centre) that stands on the floor, climbs steps up to `stepHeight`, slides down slopes
 steeper than `maxSlope` and jumps at `jumpSpeed`. It needs no `PhysicBody`; it collides with every layer and pushes
-the dynamic bodies it stands on with its `mass`. It is experimental (*Vehicles* set of [API stability](api_stability.md)).
+the dynamic bodies it stands on with its `mass`.
 
 Its **up is the opposite of the gravity at its position** (the world gravity plus the `GravitySource` fields, times
 `gravityScale`, as `PhysicCommand::getGravityAt` reads it): the capsule turns to stay upright on a planet whose ground
@@ -661,8 +661,7 @@ saved with the scene (`RailsOrbits:` in the scene file) and copied with it.
 
 `saveToRails(entity, id)` keeps the orbit a body follows now (`getOrbit`); the caller then destroys or holds the body.
 `spawnFromRails(entity, id)` hands the record back: the root entity is placed where the orbit is, a running body takes
-the position and velocity, and the record is forgotten. These calls are experimental, in the *Celestial bodies* set
-([API stability](api_stability.md)).
+the position and velocity, and the record is forgotten.
 
 `predictTrajectory` integrates with the same gravity model as the solver: with the scene's gravity model set to
 `Patched` the source whose sphere of influence holds the body changes along the path, so a prediction leaving the
@@ -686,8 +685,7 @@ planet), by the weight of the fluid it displaces times its buoyancy: `density x 
 of the body (its mass over its density) and `submerged` the share under the surface, from 0 to 1, estimated from the
 depth of its centre and its size (half under when the centre is at the surface). Its drag area also slows it with the
 density of the fluid, as in the air. A body lighter than the fluid floats with its centre at the surface when the
-buoyancy is 1; a body without a buoyancy is not pushed. The fluids are experimental, in the *Celestial bodies* set of
-[API stability](api_stability.md); they are not applied during a time warp on rails.
+buoyancy is 1; a body without a buoyancy is not pushed. The fluids are not applied during a time warp on rails.
 
 ## Physics regions {#regions}
 
@@ -722,8 +720,6 @@ scene origin.
   placement comes from the float transforms of the hierarchy; vehicles, characters, tilemaps, planet terrain, doors and
   the trigger sensors stay in the main world; the queries (rays, overlaps), `saveState` and the orbit calls read the main
   world only; positions given to `setTransform3D` are relative to the scene origin.
-
-The regions are experimental, in the *Celestial bodies* set of [API stability](api_stability.md).
 
 ## Atmosphere and drag {#atmosphere-drag}
 

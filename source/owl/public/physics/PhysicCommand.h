@@ -248,7 +248,6 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iPlanet The planet entity.
 	 * @return The patch keys in order, none without a world or without collision.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getPlanetPatches(const scene::Scene& iScene, const scene::Entity& iPlanet)
 			-> std::vector<PlanetPatchKey>;
@@ -623,7 +622,6 @@ public:
 	/**
 	 * @brief
 	 *  The orbit of a body around the source whose sphere of influence holds it.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	struct OrbitInfo {
 		/// Entity of the orbited source.
@@ -644,7 +642,6 @@ public:
 	 *  arc during a time warp), an entity with an `Orbit` around its parent.
 	 * @param[in] iEntity The entity.
 	 * @return The orbit; none without a point or spherical source holding the entity.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getOrbit(const scene::Entity& iEntity) -> std::optional<OrbitInfo>;
 
@@ -655,7 +652,6 @@ public:
 	 * @param[in] iEntity The entity.
 	 * @param[in] iPoints Number of points, at most `maxOrbitPathPoints`.
 	 * @return World positions, in double; empty without an orbit.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getOrbitPath(const scene::Entity& iEntity, uint32_t iPoints) -> std::vector<math::vec3d>;
 
@@ -665,7 +661,6 @@ public:
 	/**
 	 * @brief
 	 *  A rails orbit (`scene::RailsOrbit`) read at the present time of the scene.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	struct RailsState {
 		/// Entity orbited.
@@ -689,7 +684,6 @@ public:
 	 * @param[in] iId The id of the record, chosen by the caller.
 	 * @param[in] iOrbit The orbit: reference entity, elements at `epoch` (`Scene::getRailsTime()` for now).
 	 * @return False for an eccentricity of exactly 1 or a non-positive-axis ellipse.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	static auto setRailsOrbit(scene::Scene& ioScene, uint64_t iId, const scene::RailsOrbit& iOrbit) -> bool;
 
@@ -699,7 +693,6 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iId The id of the record.
 	 * @return The state, none for an unknown id or a reference without an enabled central `GravitySource`.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getRailsOrbit(const scene::Scene& iScene, uint64_t iId) -> std::optional<RailsState>;
 
@@ -709,7 +702,6 @@ public:
 	 * @param[in,out] ioScene The scene.
 	 * @param[in] iId The id of the record.
 	 * @return False when there was none.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	static auto removeRailsOrbit(scene::Scene& ioScene, uint64_t iId) -> bool;
 
@@ -721,7 +713,6 @@ public:
 	 * @param[in] iEntity The entity.
 	 * @param[in] iId The id of the record.
 	 * @return False when the entity follows no orbit.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	static auto saveToRails(const scene::Entity& iEntity, uint64_t iId) -> bool;
 
@@ -734,7 +725,6 @@ public:
 	 * @param[in] iEntity The root entity to place.
 	 * @param[in] iId The id of the record.
 	 * @return False for an unknown id (see `getRailsOrbit`) or an entity that is not a root.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	static auto spawnFromRails(const scene::Entity& iEntity, uint64_t iId) -> bool;
 
@@ -743,7 +733,6 @@ public:
 	 *  The physics region holding the body of an entity (`PhysicsSettings::regionRadius`, `PhysicsRegion`).
 	 * @param[in] iEntity The entity.
 	 * @return 0 for the main world, the id of its region otherwise.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getRegion(const scene::Entity& iEntity) -> uint32_t;
 
@@ -752,7 +741,6 @@ public:
 	 *  Number of physics regions of a scene, the main world not counted.
 	 * @param[in] iScene The scene.
 	 * @return The count.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getRegionCount(const scene::Scene& iScene) -> uint32_t;
 
@@ -762,7 +750,6 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iRegion The region id, 0 for the main world.
 	 * @return The origin, none for an unknown region.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getRegionOrigin(const scene::Scene& iScene, uint32_t iRegion)
 			-> std::optional<math::vec3d>;
@@ -770,7 +757,6 @@ public:
 	/**
 	 * @brief
 	 *  The liquid at a point.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	struct FluidSample {
 		/// Entity of the `Fluid`.
@@ -789,7 +775,6 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iPoint The point, in world coordinates.
 	 * @return The liquid; none outside every fluid.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getFluidAt(const scene::Scene& iScene, const math::vec3d& iPoint)
 			-> std::optional<FluidSample>;
@@ -815,7 +800,6 @@ public:
 	 * @param[in] iScene The scene.
 	 * @param[in] iPoint The point, in world coordinates.
 	 * @return The air; none outside every atmosphere.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto getAtmosphereAt(const scene::Scene& iScene, const math::vec3d& iPoint)
 			-> std::optional<AtmosphereSample>;
@@ -829,7 +813,6 @@ public:
 	 * where it rests. No contact begins or ends.
 	 * @param[in] iScene The scene.
 	 * @return True when the last step was on rails, false without a world.
-	 * @note Experimental: outside the compatibility promise of the 1.x versions.
 	 */
 	[[nodiscard]] static auto isOnRails(const scene::Scene& iScene) -> bool;
 

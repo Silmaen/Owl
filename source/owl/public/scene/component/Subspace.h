@@ -24,7 +24,6 @@ namespace owl::scene::component {
  * on a clock of its own: the systems that split per subspace (the scripts, the orbits and the physics, whose bodies
  * live in a physics region of the subspace) only visit its entities, the others run with the base subspace. The
  * children of an entity do not follow it: give each one its own component.
- * @ingroup experimental
  */
 struct OWL_API Subspace {
 	/// Highest authored subspace.

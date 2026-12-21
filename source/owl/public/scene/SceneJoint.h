@@ -28,7 +28,7 @@ struct OWL_API SceneJoint {
 		Distance,///< The anchors keep their distance (a rod, or a spring with `springFrequency`).
 		Hinge,///< The bodies turn around the anchor, along `axis` (around Z for a 2D body).
 		Slider,///< The bodies slide along `axis`, without turning.
-		SixDof///< Each of the three translations and three rotations is free, limited or locked, with an optional spring. Experimental.
+		SixDof///< Each of the three translations and three rotations is free, limited or locked, with an optional spring.
 	};
 	/// What a six-degree-of-freedom joint does about one translation or rotation.
 	enum struct AxisMode : uint8_t {

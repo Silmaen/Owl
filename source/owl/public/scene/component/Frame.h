@@ -24,7 +24,6 @@ namespace owl::scene::component {
  * frames is a big number. The scene has one **active frame** (`Scene::setActiveFrame`, Lua `scene.set_active_frame`):
  * the floating origin and the physics are those of that frame, and the entities of the other frames are placed relative
  * to it, far away, and not simulated. Switching the frame re-expresses every position without touching the stored ones.
- * @ingroup experimental
  */
 struct OWL_API Frame {
 	/// Whether the frame is there; off places its entities at the origin of the universe.

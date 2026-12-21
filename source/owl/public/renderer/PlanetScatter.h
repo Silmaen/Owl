@@ -19,7 +19,6 @@ namespace owl::renderer {
 /**
  * @brief
  *  One object placed on the ground of a planet by a scatter rule.
- * @ingroup experimental
  */
 struct OWL_API PlanetScatterPoint {
 	/// Ground point, from the centre of the planet, in the planet frame, in metres.
@@ -42,7 +41,6 @@ constexpr uint32_t g_planetMaxScatterPerCell = 2048;
  * @param[in] iSettings The planet settings.
  * @param[in] iRule The rule.
  * @return The level, up to `g_planetMaxLevel`.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto getScatterCellLevel(const PlanetSettings& iSettings, const PlanetScatterRule& iRule)
 		-> uint8_t;
@@ -54,7 +52,6 @@ constexpr uint32_t g_planetMaxScatterPerCell = 2048;
  * @param[in] iRule The rule.
  * @param[in] iEye Eye position relative to the centre of the planet, in the planet frame, in metres.
  * @param[out] oCells The cells (quadtree nodes at `getScatterCellLevel`), cleared first.
- * @ingroup experimental
  */
 OWL_API void selectScatterCells(const PlanetSettings& iSettings, const PlanetScatterRule& iRule,
 								const math::vec3d& iEye, std::vector<PlanetChunkKey>& oCells);
@@ -68,7 +65,6 @@ OWL_API void selectScatterCells(const PlanetSettings& iSettings, const PlanetSca
  * @param[in] iRule The rule.
  * @param[in] iCell The cell.
  * @return The objects, at most `g_planetMaxScatterPerCell`.
- * @ingroup experimental
  */
 [[nodiscard]] OWL_API auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule,
 											 const PlanetChunkKey& iCell) -> std::vector<PlanetScatterPoint>;

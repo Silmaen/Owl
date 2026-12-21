@@ -24,7 +24,6 @@ namespace owl::scene::component {
  * the distance: the body goes to the region of the entities near it, or opens a new one when it is farther than the
  * region radius from all of them. Changing `region` moves the body to the other world at the next step. The bodies of
  * a region keep the precision of a float next to their own origin however far the region is from the scene origin.
- * @ingroup experimental
  */
 struct OWL_API PhysicsRegion {
 	/// Authored region of the body, 1 to 1023; 0 for the automatic choice by distance.

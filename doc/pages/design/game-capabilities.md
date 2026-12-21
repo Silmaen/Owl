@@ -71,8 +71,8 @@ windows, autopilot, life support.
 
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
-Once the entries above are in, *Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing* join the stable API:
-the *Experimental API* group of [API stability](../api_stability.md) is empty in 1.0.0.
+*Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing*, with everything the entries above add, are part of
+the stable API: the *Experimental API* group of [API stability](../api_stability.md) is empty in 1.0.0.
 
 ## Left to the game {#game-capabilities-game}
 
