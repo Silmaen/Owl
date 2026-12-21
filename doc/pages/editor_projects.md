@@ -175,7 +175,7 @@ release of this Owl Nest are accepted: their size and SHA-256 come from the `run
 ([Game export](design/game-export.md#game-export-templates)). An Owl Nest built from the sources has no `runners.json`:
 its **Import Runner...** takes any `OwlGameRunner-<version>-<hash>-<target>.tar.gz` of its own version, unchecked, such
 as the one `ci_action.py PackageRunner android-arm64` writes in the build tree, or a nightly one. The command line downloads a missing runner the same way:
-`OwlNest --export <project> <dir> --target windows-x64 [--runner-server <url>]`; `--target android --aab` also writes the App Bundle. `--game-executable <file>` ships the game's own executable in place of the runner ([The game executable](game_executable.md)).
+`OwlNest --export <project> <dir> --target windows-x64 [--runner-server <url>]`; `--target android --aab` also writes the App Bundle. `--game-executable <file>` ships the game's own executable in place of the runner ([The game executable](game_executable.md)). `OwlNest --help` prints every option and exits ([Command line](design/game-export.md#game-export-cli)).
 
 ### Distributable files {#editor-projects-distributables}
 

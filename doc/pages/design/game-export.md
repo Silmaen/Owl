@@ -29,6 +29,27 @@ flowchart LR
 - `OwlNest --export <project dir or owl_project.yml> <output dir>` runs it headless (Null backends) from the
   executable folder, so the engine assets are found whatever the current directory; exit code 0 on success.
 
+### Command line {#game-export-cli}
+
+`OwlNest --help` (or `-h`) prints the usage and exits with code 0, without opening the editor. The options:
+
+| Command                                             | Effect                                                                      |
+|-----------------------------------------------------|-----------------------------------------------------------------------------|
+| `OwlNest [--project <dir or owl_project.yml>]`      | Opens the editor, on a project                                              |
+| `OwlNest --export <project> <output dir> [options]` | Exports a game, headless                                                    |
+| `OwlNest --upgrade <project dir> [--no-backup]`     | Migrates a project to this Owl version, after a backup unless `--no-backup` |
+| `OwlNest --help`                                    | Prints the usage                                                            |
+
+| Option of `--export`       | Effect                                                                                                   |
+|----------------------------|----------------------------------------------------------------------------------------------------------|
+| `--target <name>`          | `linux-x64`, `linux-arm64`, `windows-x64`, `android` or `web`; this computer by default                  |
+| `--runner <dir>`           | Folder of the runner to ship; the runner store of Owl Nest by default (downloaded when missing)          |
+| `--runner-server <url>`    | Server a missing runner is downloaded from                                                               |
+| `--game-executable <file>` | Ships this program in place of the runner on a desktop target ([game executable](../game_executable.md)) |
+| `--cook-cache <dir>`       | Cook cache folder; the one of the project by default                                                     |
+| `--no-archives`            | Writes the game folder only, without the `.tar.gz` and the AppImage                                      |
+| `--aab`                    | With `--target android`, also writes the App Bundle                                                      |
+
 ## Headless runner
 
 - `--headless` starts the runner on the Null window, renderer and sound backends.

@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <optional>
@@ -64,6 +65,32 @@ struct ExportCommand {
 	bool archives = true;
 };
 
+// What `OwlNest --help` prints, and a command line that lacks the arguments of `--export`.
+constexpr auto g_usage =
+		"Usage:\n"
+		"  OwlNest [--project <project dir or owl_project.yml>]       open the editor, on a project\n"
+		"  OwlNest --export <project dir or owl_project.yml> <output dir> [options]\n"
+		"                                                            export a game, headless\n"
+		"  OwlNest --upgrade <project dir> [--no-backup]              migrate a project to this Owl version\n"
+		"  OwlNest --help                                             print this text\n"
+		"\n"
+		"Options of --export:\n"
+		"  --target <name>           linux-x64, linux-arm64, windows-x64, android or web (default: this computer)\n"
+		"  --runner <dir>            folder of the runner to ship (default: the runner store of Owl Nest)\n"
+		"  --runner-server <url>     server a missing runner is downloaded from\n"
+		"  --game-executable <file>  ship this program in place of the runner (desktop targets)\n"
+		"  --cook-cache <dir>        cook cache folder (default: the one of the project)\n"
+		"  --no-archives             write the game folder only, without the .tar.gz and the AppImage\n"
+		"  --aab                     with --target android, also write the App Bundle\n";
+
+// Whether the command line asks for the usage.
+auto wantsHelp(const int iArgc, char** iArgv) -> bool {
+	const std::span args(iArgv, static_cast<size_t>(iArgc));
+	return std::ranges::any_of(args.subspan(1), [](const char* iArg) -> bool {
+		return std::string_view(iArg) == "--help" || std::string_view(iArg) == "-h";
+	});
+}
+
 // The export target of a `--target` value.
 auto parseTarget(const std::string_view iName) -> std::optional<data::assets::pack::ExportTarget> {
 	using data::assets::pack::ExportTarget;
@@ -82,10 +109,7 @@ auto parseExportCommand(const int iArgc, char** iArgv) -> std::optional<ExportCo
 		if (std::string_view(args[i]) != "--export")
 			continue;
 		if (i + 2 >= args.size()) {
-			std::fputs("Usage: OwlNest --export <project dir or owl_project.yml> <output dir> [--cook-cache <dir>] "
-					   "[--target linux-x64|linux-arm64|windows-x64|android|web] [--runner <dir>] "
-					   "[--game-executable <file>] [--runner-server <url>] [--aab] [--no-archives]\n",
-					   stderr);
+			std::fputs(g_usage, stderr);
 			return ExportCommand{};
 		}
 		ExportCommand command{.project = std::filesystem::absolute(args[i + 1]),
@@ -319,6 +343,10 @@ private:
 OWL_DIAG_POP
 
 auto app::createApplication(int iArgc, char** iArgv) -> shared<Application> {
+	if (wantsHelp(iArgc, iArgv)) {
+		std::fputs(g_usage, stdout);
+		std::exit(0);
+	}
 	if (const auto project = parseUpgradeCommand(iArgc, iArgv); project) {
 		std::filesystem::current_path(platform::getExecutableDirectory());
 		return mkShared<OwlNestUpgrade>(
