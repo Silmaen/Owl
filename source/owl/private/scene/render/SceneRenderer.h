@@ -401,6 +401,14 @@ private:
 	void recordLightPasses(renderer::RenderGraph& ioGraph);
 	/**
 	 * @brief
+	 *  Share of the sun disc the render camera sees past the planets casting eclipses (`Planet::eclipses`).
+	 * @param[in] iToSun World direction toward the sun.
+	 * @param[in] iAngularRadius Angular radius of the sun disc, in radians.
+	 * @return 1 in full light, 0 in the umbra of a planet; 1 without such a planet.
+	 */
+	[[nodiscard]] auto getSunVisibility(const math::vec3& iToSun, float iAngularRadius) const -> float;
+	/**
+	 * @brief
 	 *  Add the shadow passes of the point and spot lights nearest to the camera, within the budget of the backend:
 	 *  one map per spot light, six faces copied into a cube per point light.
 	 * @param[in,out] ioGraph The frame graph.

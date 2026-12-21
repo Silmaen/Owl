@@ -1,0 +1,14 @@
+# The far orbit: Cinder casts eclipses (its night side and its shadow have no sunlight) while L flies the ship down to
+# the landing site on its day side, where the probes land in the sun. The option is switched off through the editor
+# command and the edit undone.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 200
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {eclipses: false}}}
+  - frames: 20
+  - undo: 1
+  - frames: 400
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}

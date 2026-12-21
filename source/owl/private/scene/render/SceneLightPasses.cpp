@@ -27,6 +27,7 @@
 #include "renderer/RendererMesh.h"
 #include "renderer/RendererMeshLayer.h"
 #include "renderer/RendererVoxel.h"
+#include "renderer/SunOcclusion.h"
 #include "renderer/gpu/Framebuffer.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
@@ -257,6 +258,29 @@ auto lightEmission(const component::Light& iLight, const math::Transform& iWorld
 
 }// namespace
 
+auto SceneRenderer::getSunVisibility(const math::vec3& iToSun, const float iAngularRadius) const -> float {
+	if (mp_renderCamera == nullptr)
+		return 1.f;
+	std::array<renderer::SunOccluder, 16> occluders{};
+	size_t count = 0;
+	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
+		if (!planet.eclipses || count >= occluders.size())
+			continue;
+		occluders[count++] = {.centre = component::getPlanetFrame(m_scene, Entity{handle, &m_scene}).centre,
+							  .radius = planet.settings.clamped().radius};
+	}
+	if (count == 0)
+		return 1.f;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eye =
+			m_scene.m_worldOrigin +
+			math::vec3d{static_cast<double>(eye4.x()), static_cast<double>(eye4.y()), static_cast<double>(eye4.z())};
+	const math::vec3d toSun{static_cast<double>(iToSun.x()), static_cast<double>(iToSun.y()),
+							static_cast<double>(iToSun.z())};
+	return renderer::computeSunVisibility(eye, toSun, static_cast<double>(iAngularRadius),
+										  std::span{occluders}.first(count));
+}
+
 void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	using Graph = renderer::RenderGraph;
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
@@ -281,10 +305,13 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 		const math::vec3 direction = math::vec3{forward.x(), forward.y(), forward.z()}.normalized();
 		const math::vec3& position = world.translation();
 		const auto [strength, area] = lightEmission(light, world);
+		const float eclipse = light.type == component::Light::Type::Directional
+									  ? getSunVisibility(direction * -1.f, light.angularRadius)
+									  : 1.f;
 		const math::vec3 color = math::vec3{renderer::ColorEncoder::srgbToLinear(light.color.x()),
 											renderer::ColorEncoder::srgbToLinear(light.color.y()),
 											renderer::ColorEncoder::srgbToLinear(light.color.z())} *
-								 strength;
+								 (strength * eclipse);
 		m_gpuLights.push_back(
 				{.positionRange = {position.x(), position.y(), position.z(), std::max(light.range, 0.01f)},
 				 .directionType = {direction.x(), direction.y(), direction.z(), static_cast<float>(light.type)},

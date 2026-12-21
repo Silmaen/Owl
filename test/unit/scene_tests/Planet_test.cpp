@@ -100,6 +100,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.graph = "pcg/planet.owlpcg";
 	planet.seed = 99;
 	planet.heightResolution = 64;
+	planet.eclipses = true;
 	planet.settings.radius = 6.4e6;
 	planet.settings.atmosphere = false;
 	planet.settings.lowColor = {0.1f, 0.2f, 0.3f};
@@ -126,6 +127,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.graph, "pcg/planet.owlpcg");
 	EXPECT_EQ(read.seed, 99u);
 	EXPECT_EQ(read.heightResolution, 64u);
+	EXPECT_TRUE(read.eclipses);
 	EXPECT_EQ(read.settings, planet.settings.clamped());
 	EXPECT_TRUE(read.settings.layered);
 	EXPECT_EQ(read.settings.layers[2].texture, "nam:textures/rock.png");

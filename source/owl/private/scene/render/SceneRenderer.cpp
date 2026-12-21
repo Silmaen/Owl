@@ -523,7 +523,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 		sun.illuminance = math::vec3{renderer::ColorEncoder::srgbToLinear(light.color.x()),
 									 renderer::ColorEncoder::srgbToLinear(light.color.y()),
 									 renderer::ColorEncoder::srgbToLinear(light.color.z())} *
-						  light.intensity;
+						  (light.intensity * getSunVisibility(sun.toSun, light.angularRadius));
 		lit = true;
 		break;
 	}

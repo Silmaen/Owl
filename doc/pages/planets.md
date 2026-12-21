@@ -35,7 +35,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 
 | Group      | Fields                                                                                                                                                                                                                                                   |
 |------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells)                                                                                                                          |
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default)                                                                   |
 | Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                              |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                       |
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                                                                                                        |
@@ -140,8 +140,19 @@ a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees p
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
 Planet inspector adds, edits and removes them. The ocean is the sea level of the terrain (the ground flattened to
-`seaLevel`, drawn in `seaColor`); a separate water surface, night lights on the dark side, instanced surface objects
-and eclipses are not part of the planet renderer yet.
+`seaLevel`, drawn in `seaColor`); a separate water surface, night lights on the dark side and instanced surface objects
+are not part of the planet renderer yet; eclipses are ([Eclipses](#planets-eclipses)).
+
+## Eclipses {#planets-eclipses}
+
+With `eclipses` on, a planet hides the sun from the camera: every directional light of the scene, and the sunlight of
+the atmospheres, is multiplied by the share of the sun disc the camera still sees past such planets
+(`renderer::computeSunVisibility`). Each planet covers a circle of the sky of its angular size; the overlap with the sun
+disc of `angularRadius` (the light's, a point at 0) is the area of two intersecting circles, the planets added up. A
+moon passing in front of the sun gives a partial eclipse, then the umbra; on the night side of a planet with
+`eclipses` on, its own sphere stands between the camera and the sun, so the sunlight is gone there too (a craft in the
+shadow of the planet is unlit). The sphere is the sea surface (`radius`), not the relief. Off (the default), the
+planets let the sun through as they always drew.
 
 ## Scaled space {#planets-scaled-space}
 

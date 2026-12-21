@@ -199,6 +199,8 @@ struct OWL_API Planet {
 	PlanetCollision collision;
 	/// Side of the square region the graph is evaluated on, in cells.
 	uint32_t heightResolution = 256;
+	/// The planet hides the sun: the directional lights dim by the share of the sun disc it covers from the camera.
+	bool eclipses = false;
 	/// Runtime: surface and terrain.
 	PlanetRuntime m_runtime;
 

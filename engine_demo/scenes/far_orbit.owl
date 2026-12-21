@@ -694,6 +694,7 @@ Entities:
       graph: gid:3841b47d8b9a3652:pcg/planet_heights.owlpcg
       seed: 42
       heightResolution: 256
+      eclipses: true
       radius: 30000
       heightScale: 1800
       seaLevel: 0.42

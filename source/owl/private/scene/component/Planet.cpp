@@ -228,6 +228,8 @@ void Planet::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "graph" << core::yaml::Value << graph;
 	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
 	out << core::yaml::Key << "heightResolution" << core::yaml::Value << heightResolution;
+	if (eclipses)
+		out << core::yaml::Key << "eclipses" << core::yaml::Value << eclipses;
 	emitSettings(out, settings);
 	emitCollision(out, collision);
 	out << core::yaml::EndMap;
@@ -243,6 +245,8 @@ void Planet::deserialize(const core::Serializer& iNode) {
 	readValue(node["seed"], seed);
 	readValue(node["heightResolution"], heightResolution);
 	heightResolution = std::clamp(heightResolution, minHeightResolution, maxHeightResolution);
+	eclipses = false;
+	readValue(node["eclipses"], eclipses);
 	readSettings(node, settings);
 	collision = {};
 	readCollision(node, collision);
