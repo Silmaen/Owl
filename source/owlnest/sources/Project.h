@@ -112,6 +112,13 @@ struct Project {
 
 	/**
 	 * @brief
+	 *  The project as the text of its `owl_project.yml`.
+	 * @return The YAML document `saveToFile` writes.
+	 */
+	[[nodiscard]] auto toYaml() const -> std::string;
+
+	/**
+	 * @brief
 	 *  Save project configuration to a YAML file, atomically: a failed save keeps the previous file.
 	 * @param[in] iFile The file to save.
 	 * @return True on success.

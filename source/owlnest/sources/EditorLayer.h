@@ -495,6 +495,27 @@ public:
 
 	/**
 	 * @brief
+	 *  Give the engine context what the project settings say: simulation, autosave, network, HUD defaults, mod
+	 *  screen, gamepad mappings.
+	 * @param[in] iPreviousMappings Gamepad mapping file before the change, to load the new one only when it differs.
+	 */
+	void applyProjectToEngine(const std::string& iPreviousMappings);
+
+	/**
+	 * @brief
+	 *  Hot reload of `owl_project.yml`: read it again when it changed on disk (a text editor, a version control
+	 *  checkout) and apply it, renderer stack included, without reopening the project.
+	 */
+	void reloadProjectFromDisk();
+
+	/**
+	 * @brief
+	 *  Hot reload of `input_actions.yml`: load the action map of the project again.
+	 */
+	void reloadActionMapFromDisk();
+
+	/**
+	 * @brief
 	 *  Synchronously open (or return) a `SceneDocument` for the given on-disk scene.
 	 * @param[in] iScenePath Absolute or project-relative path to a `.owl` file.
 	 * @return Pointer to the live `SceneDocument`, or `nullptr` on missing/invalid file.

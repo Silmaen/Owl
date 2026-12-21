@@ -207,7 +207,7 @@ auto Project::getEnabledExtensions() const -> std::vector<std::filesystem::path>
 			projectDirectory / data::assets::pack::g_projectExtensionsFolder, disabledExtensions);
 }
 
-auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
+auto Project::toYaml() const -> std::string {
 	core::YamlEmitter out;
 	out << core::yaml::BeginMap;
 	out << core::yaml::Key << std::string{core::g_FormatVersionKey} << core::yaml::Value
@@ -270,8 +270,11 @@ auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
 		out << core::yaml::Key << "disabledExtensions" << core::yaml::Value << core::yaml::Flow << disabledExtensions;
 	out << core::yaml::EndMap;// OwlProject
 	out << core::yaml::EndMap;
+	return out.str();
+}
 
-	if (const auto written = platform::writeFileAtomic(iFile, out.str()); !written) {
+auto Project::saveToFile(const std::filesystem::path& iFile) const -> bool {
+	if (const auto written = platform::writeFileAtomic(iFile, toYaml()); !written) {
 		OWL_ERROR("Project: Cannot save '{}': {}.", iFile.string(), describe(written.error()))
 		return false;
 	}

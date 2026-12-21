@@ -701,16 +701,7 @@ void EditorLayer::onImGuiRender(const core::Timestep& iTimeStep) {
 	if (m_projectSettings.hasResult()) {
 		const auto previousMappings = m_project.gamepadMappings;
 		m_project = m_projectSettings.consumeResult();
-		app::Application::get().getEngineContext().setSimulationSettings(m_project.simulation);
-		app::Application::get().getEngineContext().setAutosaveSettings(m_project.autosave);
-		app::Application::get().getEngineContext().setNetworkRules(m_project.network);
-		app::Application::get().getEngineContext().setNetworkGame(
-				m_project.name, network::getVersionNumber(m_project.getGameVersion()));
-		app::Application::get().getEngineContext().setDefaultHud(m_project.defaultHud);
-		app::Application::get().getEngineContext().setDefaultHudTheme(m_project.defaultHudTheme);
-		app::Application::get().getEngineContext().setModScreen(m_project.modScreen);
-		if (m_project.gamepadMappings != previousMappings)
-			std::ignore = m_project.loadGamepadMappings();
+		applyProjectToEngine(previousMappings);
 
 		saveProject();
 

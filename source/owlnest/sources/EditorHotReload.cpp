@@ -11,18 +11,70 @@
 #include "commands/ExtensionCommands.h"
 #include "document/SceneDocument.h"
 
+#include <app/Application.h>
+#include <app/EngineContext.h>
 #include <data/assets/AssetSearchPaths.h>
+#include <input/ActionMap.h>
+#include <network/Match.h>
 #include <platform/FileWatcher.h>
 #include <scene/Tileset.h>
 
 #include <filesystem>
 #include <string>
+#include <tuple>
+#include <utility>
 
 namespace owl::nest {
+
+void EditorLayer::applyProjectToEngine(const std::string& iPreviousMappings) {
+	auto& context = app::Application::get().getEngineContext();
+	context.setSimulationSettings(m_project.simulation);
+	context.setAutosaveSettings(m_project.autosave);
+	context.setNetworkRules(m_project.network);
+	context.setNetworkGame(m_project.name, network::getVersionNumber(m_project.getGameVersion()));
+	context.setDefaultHud(m_project.defaultHud);
+	context.setDefaultHudTheme(m_project.defaultHudTheme);
+	context.setModScreen(m_project.modScreen);
+	if (m_project.gamepadMappings != iPreviousMappings)
+		std::ignore = m_project.loadGamepadMappings();
+}
+
+void EditorLayer::reloadProjectFromDisk() {
+	Project reloaded;
+	const auto file = m_project.projectDirectory / "owl_project.yml";
+	if (!reloaded.loadFromFile(file)) {
+		OWL_WARN("HotReload: '{}' cannot be read, the settings in use are kept.", file.string())
+		return;
+	}
+	// The editor's own save writes the settings it holds: nothing to take in.
+	if (reloaded.toYaml() == m_project.toYaml())
+		return;
+	const auto previousMappings = m_project.gamepadMappings;
+	m_project = std::move(reloaded);
+	applyProjectToEngine(previousMappings);
+	syncActiveDocumentPanels();
+	OWL_INFO("HotReload: '{}' reloaded, the renderer stack and the project settings are those of the file.",
+			 file.string())
+}
+
+void EditorLayer::reloadActionMapFromDisk() {
+	if (!app::Application::get().getEngineContext().loadActionMap(m_project.projectDirectory)) {
+		OWL_WARN("HotReload: '{}' changed but cannot be read, the actions in use are kept.",
+				 std::string{input::ActionMap::fileName})
+		return;
+	}
+	OWL_INFO("HotReload: '{}' reloaded.", std::string{input::ActionMap::fileName})
+}
 
 void EditorLayer::onAssetFileChanged(const std::filesystem::path& iFile) {
 	OWL_PROFILE_FUNCTION()
 
+	if (m_project.isLoaded() && platform::isSameFile(iFile.parent_path(), m_project.projectDirectory)) {
+		if (iFile.filename() == "owl_project.yml")
+			reloadProjectFromDisk();
+		else if (iFile.filename() == input::ActionMap::fileName)
+			reloadActionMapFromDisk();
+	}
 	const auto extension = iFile.extension().string();
 	if (m_project.isLoaded() &&
 		data::assets::isInDirectory(iFile, commands::getExtensionsFolder(m_project.projectDirectory)))

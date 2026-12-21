@@ -77,6 +77,9 @@ A **Game Executable** field per desktop target names the game's own C++ program,
 makes the exported game create an ImGui layer and pack its fonts, for a game whose C++ code draws with ImGui; a game
 drawing its interface with HUDs leaves it off. The tick rate applies from the next Play
 ([fixed simulation tick](scene.md#fixed-tick)); the window and simulation settings are what the exported game uses.
+`owl_project.yml` and `input_actions.yml` are read again while Owl Nest is open when they change on disk (a text editor,
+a version control checkout): the project settings, the renderer stack of the scenes and the input actions apply at once,
+without reopening the project. A file that no longer parses is reported in the log and the settings in use are kept.
 `game_settings.yml`, beside `owl_project.yml`, holds the default game settings the player can change through the Lua
 `settings` API.
 
