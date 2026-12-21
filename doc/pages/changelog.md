@@ -135,8 +135,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `OwlRunner --frame-bench` mounts the extension packs the project enables, `--mods <dir>` mounts more; the smoke test of a game takes `--timestep-ms <T>`, a fixed time step.
 - `PublishPackage` pushes every Owl Nest, Engine SDK and runner archive with its SHA-256 and lists them in a `sha256sums.txt`; [Building](building.md) gives the user agent a build tool sends and how to check a download.
 
+- Each planet terrain layer has its own roughness (`sandRoughness`, …) and the ocean its `seaRoughness`, blended with the layer weights.
+- Planet terrain layers take an optional normal map (`sandNormal`, …), sampled triplanar and faded with the textures, so the ground gets light and shade finer than a quad.
+- `Environment` can filter its sky image (`filterSky`) and draw a sun disc and stars at screen resolution (`sunDisc`, `stars`).
+- `PlanetSettings::atmosphereContinuous` integrates the air along the view ray from either side of the shell, so crossing the top of an atmosphere does not change the look.
+- `Planet::sun` names the light of a planet atmosphere.
+
 ### Changed
 
+- A planet atmosphere without a `sun` takes the brightest directional light, not the first one found, so a fill light does not darken the sky.
 - `on_entity_spawn(id, root_id)` runs for every entity of a subtree spawned at run time, root first, in the scene and HUD scripts as well as the mod entry scripts.
 - The Celestial bodies, Vehicles, Planets and Low-level drawing sets, with frames, physics regions, fluids, subspaces and the character controller, join the stable API: the Experimental API group is empty in 1.0.0.
 - The SDK and Owl Nest CPack archives each hold one top-level folder named after the archive (`OwlEngine-<version>-<hash>-<platform>/`), written by `cmake/CPackTopFolder.cmake`.
