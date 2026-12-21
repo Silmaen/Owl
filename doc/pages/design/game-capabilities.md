@@ -28,6 +28,8 @@ windows, autopilot, life support.
   frames.
 - **Moving a dynamic body from a script**: `transform.set_world_position` on the root of a dynamic body teleports
   its body too, and `lua-api-entities.md` says so; today the next step puts the entity back.
+- **Releasing a group of parts**: `physics.detach(id, {subtree = true})` gives a part and the parts below it one body
+  of their own, with their mass and inertia.
 
 ## Rendering {#game-capabilities-rendering}
 
@@ -68,6 +70,12 @@ windows, autopilot, life support.
 - **No display**: `OwlRunner` ending on an error and an exit code when no window can be made.
 - **Project hot reload**: the renderer stack and the input actions reloaded when `owl_project.yml` or
   `input_actions.yml` change.
+- **Hierarchy from Lua**: `entity.get_children`, `entity.get_parent` and `entity.set_parent`; `on_entity_spawn` for
+  every entity of a spawned prefab, in scene scripts too.
+- **Packs in headless runs**: `OwlRunner --frame-bench` mounts the packs of the project, and the smoke test of an
+  exported game runs on a fixed time step.
+- **Verifiable downloads**: a SHA-256 published for every archive, readable by a tool, and the user agent a tool
+  sends to the delivery server written down.
 
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
