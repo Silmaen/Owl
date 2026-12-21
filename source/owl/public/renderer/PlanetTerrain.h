@@ -154,6 +154,16 @@ struct OWL_API PlanetSettings {
 	float geomorphRange = 0.f;
 	/// Colour of the deep sea.
 	math::vec3 seaColor{0.05f, 0.16f, 0.35f};
+	/**
+	 * @brief
+	 *  Draw the sea as water: the colour from `oceanShallowColor` at the shore to the deep sea colour at `oceanDepth`,
+	 *  a glossy surface with the sun specular, the sky reflected by Fresnel.
+	 */
+	bool ocean = false;
+	/// Colour of the water at the shore (sRGB as authored).
+	math::vec3 oceanShallowColor{0.1f, 0.45f, 0.5f};
+	/// Depth of water, in metres, at which the sea takes the deep sea colour.
+	float oceanDepth = 40.f;
 	/// Colour of the shores and the low land.
 	math::vec3 lowColor{0.33f, 0.47f, 0.2f};
 	/// Colour of the high land.

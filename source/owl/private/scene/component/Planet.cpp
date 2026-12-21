@@ -106,6 +106,11 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		ioOut << core::yaml::Key << "skyFadeStart" << core::yaml::Value << iSettings.skyFadeStart;
 		ioOut << core::yaml::Key << "skyFadeEnd" << core::yaml::Value << iSettings.skyFadeEnd;
 	}
+	if (iSettings.ocean) {
+		ioOut << core::yaml::Key << "ocean" << core::yaml::Value << iSettings.ocean;
+		ioOut << core::yaml::Key << "oceanShallowColor" << core::yaml::Value << iSettings.oceanShallowColor;
+		ioOut << core::yaml::Key << "oceanDepth" << core::yaml::Value << iSettings.oceanDepth;
+	}
 	if (iSettings.aerialDistance > 0.f)
 		ioOut << core::yaml::Key << "aerialDistance" << core::yaml::Value << iSettings.aerialDistance;
 	if (!iSettings.nightLights.empty() || iSettings.nightIntensity > 0.f) {
@@ -155,6 +160,9 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["scatteringIntensity"], ioSettings.scatteringIntensity);
 	readValue(iNode["skyFadeStart"], ioSettings.skyFadeStart);
 	readValue(iNode["skyFadeEnd"], ioSettings.skyFadeEnd);
+	readValue(iNode["ocean"], ioSettings.ocean);
+	readValue(iNode["oceanShallowColor"], ioSettings.oceanShallowColor);
+	readValue(iNode["oceanDepth"], ioSettings.oceanDepth);
 	readValue(iNode["aerialDistance"], ioSettings.aerialDistance);
 	readValue(iNode["nightLights"], ioSettings.nightLights);
 	readValue(iNode["nightIntensity"], ioSettings.nightIntensity);

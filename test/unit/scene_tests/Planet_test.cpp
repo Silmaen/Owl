@@ -115,6 +115,9 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.textureFadeEnd = 9000.f;
 	planet.settings.geomorphRange = 0.6f;
 	planet.settings.aerialDistance = 2500.f;
+	planet.settings.ocean = true;
+	planet.settings.oceanShallowColor = {0.2f, 0.5f, 0.6f};
+	planet.settings.oceanDepth = 75.f;
 	planet.settings.nightLights = "nam:textures/city_lights.png";
 	planet.settings.nightIntensity = 120.f;
 	planet.collision.enabled = false;
@@ -136,6 +139,8 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_FLOAT_EQ(read.settings.layers[2].tiling, 33.f);
 	EXPECT_FLOAT_EQ(read.settings.geomorphRange, 0.6f);
 	EXPECT_FLOAT_EQ(read.settings.aerialDistance, 2500.f);
+	EXPECT_TRUE(read.settings.ocean);
+	EXPECT_FLOAT_EQ(read.settings.oceanDepth, 75.f);
 	EXPECT_EQ(read.settings.nightLights, "nam:textures/city_lights.png");
 	EXPECT_FLOAT_EQ(read.settings.nightIntensity, 120.f);
 	EXPECT_EQ(read.collision, planet.collision);

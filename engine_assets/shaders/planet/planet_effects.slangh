@@ -1,10 +1,14 @@
 // Options of the planet terrain shared by its surface blocks (planet_terrain.slangh, planet_ramp.slangh): the
-// geomorphing of the vertices toward the surface of the parent level, the aerial perspective of the ground and the
-// night lights. The
-// material block carries them beside the planet of the draw (see planet_terrain.slangh for graph[0] to graph[5]):
+// geomorphing of the vertices toward the surface of the parent level, the ocean, the aerial perspective of the ground
+// and the night lights. The material block carries them beside the planet of the draw (see planet_terrain.slangh for
+// graph[0] to graph[5], whose w are free on graph[1] to graph[3]):
+//   graph[1].w: depth of water, in height values, at which the sea is deep; 0 without an ocean.
+//   graph[2].w: colour of the shallow water, sRGB, packed as r * 65536 + g * 256 + b (0 to 255 each).
+//   graph[3].w: height value of the sea surface.
 //   graph[4].w: distance, in metres, where a vertex reaches the surface of its parent level; 0 without geomorphing.
 //   graph[5].w: distance where it starts to move toward it.
-//   graph[6]: rgb the pre-exposed linear colour of the sky the ground fades into, w: fade per metre; 0 without it.
+//   graph[6]: rgb the pre-exposed linear colour of the sky the ground fades into and the sea reflects, w: fade per
+//   metre of the aerial perspective; 0 without it.
 //   graph[7]: xyz world direction toward the sun, w: pre-exposed luminance of the night lights (slot 6); 0 without.
 // The vertices of a geomorphing chunk carry in uv.y the height, in metres, to move along the planet up to reach the
 // surface of the parent level.
@@ -28,6 +32,28 @@ float3 planetMorphOffset(VertexSurfaceInput input) {
 	float morph = saturate((distance - start) / max(end - start, 0.001f));
 	float3 up = normalize(input.position - planetCentreFromEye());
 	return up * (input.uv.y * morph / inverseScale);
+}
+
+// The sea as water, below the sea surface value: from the shallow colour at the shore to the deep colour of the block
+// with the depth, flat and glossy (the sun specular of the lighting), the sky reflected by Fresnel (Schlick, water).
+void planetOcean(inout MaterialSurface ioSurface, float value, float3 position) {
+	float depthScale = gMaterial.graph[1].w;
+	float seaLevel = gMaterial.graph[3].w;
+	if (depthScale <= 0.0f || value >= seaLevel)
+		return;
+	float packed = gMaterial.graph[2].w;
+	float3 shallow = float3(floor(packed / 65536.0f), fmod(floor(packed / 256.0f), 256.0f), fmod(packed, 256.0f)) /
+					 255.0f;
+	float depth = saturate((seaLevel - value) / depthScale);
+	float3 up = normalize(position - planetCentreFromEye());
+	float3 view = normalize(-position);
+	float fresnel = 0.02f + 0.98f * pow(1.0f - saturate(dot(up, view)), 5.0f);
+	float daylight = saturate(dot(up, gMaterial.graph[7].xyz) * 2.0f + 0.25f);
+	ioSurface.base.rgb = lerp(authoredColor(shallow), ioSurface.base.rgb, depth) * (1.0f - fresnel);
+	ioSurface.normal = up;
+	ioSurface.metallic = 0.0f;
+	ioSurface.roughness = 0.06f;
+	ioSurface.emissive += gMaterial.graph[6].rgb * (fresnel * daylight);
 }
 
 // The ground fades toward the colour of the sky with the distance: its lit colour by the transmittance, the sky colour

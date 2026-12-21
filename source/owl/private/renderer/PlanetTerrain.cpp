@@ -154,6 +154,8 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.chunkResolution = std::clamp(chunkResolution, 2u, g_planetMaxChunkResolution);
 	out.geomorphRange = clampFinite(geomorphRange, 0.f, 1.f, 0.f);
 	out.seaColor = clampColor(seaColor);
+	out.oceanShallowColor = clampColor(oceanShallowColor);
+	out.oceanDepth = clampFinite(oceanDepth, 0.01f, 1e7f, defaults.oceanDepth);
 	out.lowColor = clampColor(lowColor);
 	out.highColor = clampColor(highColor);
 	out.peakColor = clampColor(peakColor);

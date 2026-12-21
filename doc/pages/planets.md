@@ -38,7 +38,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default)                                                                                                                      |
 | Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                                 |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
-| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                                                                                                                                                           |
+| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres)                                                                                                                                                                      |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `nightLights` (image) and `nightIntensity` (nits) |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
@@ -139,9 +139,21 @@ a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees p
 
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
-Planet inspector adds, edits and removes them. The ocean is the sea level of the terrain (the ground flattened to
-`seaLevel`, drawn in `seaColor`); a separate water surface and instanced surface objects are not part of the planet renderer
-yet; night lights and eclipses are (below).
+Planet inspector adds, edits and removes them. The sea is the sea level of the terrain (the ground flattened to
+`seaLevel`), drawn in `seaColor` or as water ([Ocean](#planets-ocean)); instanced surface objects are not part of the
+planet renderer yet; night lights and eclipses are (below).
+
+## Ocean {#planets-ocean}
+
+With `ocean` on, the sea (the ground below `seaLevel`, flattened to the sea surface, a sphere tessellated by the
+terrain chunks) is drawn as water by the surface block of the terrain: its colour goes from `oceanShallowColor` at
+the shore to the deep sea colour (`seaColor`, or the sea of the colour ramp) where the water is `oceanDepth` metres
+deep, the depth read from the height value under the surface; the surface is flat and glossy (roughness 0.06, not
+metallic), so the sun draws its specular glint through the lighting of the scene; at grazing angles it reflects the
+colour of the sky by Fresnel (Schlick, 2 % head-on), the same sky colour as the aerial perspective, dimmed on the night
+side. The aerial perspective applies after it, so a far sea fades into the haze like the land. The physics keeps the
+sea surface solid as before. Off (the default) the sea keeps its plain colour; a planet coloured by its ramp draws
+through `engine_assets/shaders/planet/planet_ramp.slangh` with it on.
 
 ## Night lights {#planets-night-lights}
 

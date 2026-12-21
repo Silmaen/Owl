@@ -113,7 +113,7 @@ struct InternalData {
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
-	// The colour-ramp surface block, read on the first planet drawn with geomorphing, aerial perspective or night lights.
+	// The colour-ramp surface block, read on the first planet drawn with geomorphing, aerial perspective, night lights or an ocean.
 	MaterialProgram rampProgram;
 	bool rampProgramRead = false;
 };
@@ -305,7 +305,7 @@ static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey
 
 // Sky colour the ground fades into (pre-exposed sunlight times the optical depths over 4 pi), w the fade per metre.
 static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const float iExposure) -> math::vec4 {
-	if (iSettings.aerialDistance <= 0.f || !iSettings.atmosphere)
+	if ((iSettings.aerialDistance <= 0.f && !iSettings.ocean) || !iSettings.atmosphere)
 		return {0.f, 0.f, 0.f, 0.f};
 	constexpr float inverseFourPi = 0.0795775f;
 	const float strength = iExposure * iSettings.scatteringIntensity * inverseFourPi;
@@ -313,7 +313,20 @@ static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const
 	const math::vec3& depth = iSettings.rayleighDepth;
 	const float mie = iSettings.mieDepth;
 	return {light.x() * (depth.x() + mie) * strength, light.y() * (depth.y() + mie) * strength,
-			light.z() * (depth.z() + mie) * strength, 1.f / iSettings.aerialDistance};
+			light.z() * (depth.z() + mie) * strength,
+			iSettings.aerialDistance > 0.f ? 1.f / iSettings.aerialDistance : 0.f};
+}
+
+// Ocean values of the material block: deep-water depth in height values, packed sRGB shallow colour, sea level.
+static auto oceanOf(const PlanetSettings& iSettings) -> math::vec3 {
+	if (!iSettings.ocean || iSettings.heightScale <= 0.f)
+		return {0.f, 0.f, 0.f};
+	const auto channel = [](const float iValue) -> float {
+		return static_cast<float>(std::lround(std::clamp(iValue, 0.f, 1.f) * 255.f));
+	};
+	const math::vec3& shallow = iSettings.oceanShallowColor;
+	return {iSettings.oceanDepth / iSettings.heightScale,
+			channel(shallow.x()) * 65536.f + channel(shallow.y()) * 256.f + channel(shallow.z()), iSettings.seaLevel};
 }
 
 struct RendererPlanet::Data : InternalData {};
@@ -462,7 +475,8 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
 			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
-	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f || nightLights) &&
+	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f || nightLights ||
+				iParams.settings->ocean) &&
 			   mp_data) {
 		program = readRampProgram(*mp_data);
 		for (size_t slot = 1; slot <= g_planetLayerCount; ++slot) textures[slot] = white;
@@ -473,6 +487,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures}.first(
 			program != nullptr && nightLights ? textures.size() : (layeredTextures ? textures.size() - 1 : 1));
 	std::array<math::vec4, 8> values{};
+	const math::vec3 ocean = oceanOf(*iParams.settings);
 	values[6] = hazeOf(*iParams.settings, (*mp_frame).sun, m_renderer.get3D().getExposure());
 	values[7] = {(*mp_frame).sun.toSun.x(), (*mp_frame).sun.toSun.y(), (*mp_frame).sun.toSun.z(),
 				 nightLights ? iParams.settings->nightIntensity * m_renderer.get3D().getExposure() : 0.f};
@@ -480,7 +495,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
 		const math::vec3d& direction = *axes[axis];
 		values[1 + axis] = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
-							static_cast<float>(direction.z()), 0.f};
+							static_cast<float>(direction.z()), ocean[axis]};
 	}
 	for (const auto& chunk: iTerrain.getDrawList()) {
 		++data.stats.chunks;

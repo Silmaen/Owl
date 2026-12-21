@@ -401,6 +401,15 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	resetColor("High Land", ioSettings.highColor, defaults.highColor);
 	resetColor("Peaks", ioSettings.peakColor, defaults.peakColor);
 	fieldTooltip("Colours of the ground by height, from the sea floor to the peaks.");
+	resetCheckbox("Ocean", ioSettings.ocean, defaults.ocean);
+	fieldTooltip("Draw the sea as water: shallow to deep colour with the depth, the sun glint and the sky reflected at "
+				 "grazing angles.");
+	if (ioSettings.ocean) {
+		resetColor("Shallow Water", ioSettings.oceanShallowColor, defaults.oceanShallowColor);
+		fieldTooltip("Colour of the water at the shore; the sea colour above is the deep water.");
+		resetFloat("Ocean Depth", ioSettings.oceanDepth, defaults.oceanDepth, 0.5f, 0.01f, 1e7f, "%.1f m");
+		fieldTooltip("Depth of water at which the sea takes its deep colour.");
+	}
 	resetCheckbox("Atmosphere", ioSettings.atmosphere, defaults.atmosphere);
 	fieldTooltip("Draw the atmosphere shell: the sky from the ground, the blue limb from orbit.");
 	if (!ioSettings.atmosphere)

@@ -235,6 +235,8 @@ TEST(PlanetTerrain, SettingsAreClamped) {
 	settings.scaledSpaceDistance = 10.0;
 	settings.aerialDistance = -3.f;
 	settings.nightIntensity = -8.f;
+	settings.oceanDepth = -2.f;
+	settings.oceanShallowColor = {2.f, -1.f, 0.5f};
 	const auto clamped = settings.clamped();
 	EXPECT_DOUBLE_EQ(clamped.radius, 1.0);
 	EXPECT_EQ(clamped.maxLevel, g_planetMaxLevel);
@@ -244,6 +246,8 @@ TEST(PlanetTerrain, SettingsAreClamped) {
 	EXPECT_DOUBLE_EQ(clamped.scaledSpaceDistance, 10.0);
 	EXPECT_FLOAT_EQ(clamped.aerialDistance, 0.f);
 	EXPECT_FLOAT_EQ(clamped.nightIntensity, 0.f);
+	EXPECT_FLOAT_EQ(clamped.oceanDepth, 0.01f);
+	EXPECT_EQ(clamped.oceanShallowColor, (math::vec3{1.f, 0.f, 0.5f}));
 	EXPECT_EQ(clamped, clamped.clamped());
 	EXPECT_NE(clamped, settings);
 }

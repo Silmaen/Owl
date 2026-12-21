@@ -66,12 +66,20 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 // Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
 constexpr uint32_t g_warmupFrames = 10;
 // The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
-constexpr std::array g_slowScenes{
-		std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},    std::string_view{"mesh"},
-		std::string_view{"mixed"},          std::string_view{"particles"},       std::string_view{"particles_2d"},
-		std::string_view{"particles_soft"}, std::string_view{"planet_surface"},  std::string_view{"planet_shells"},
-		std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"}, std::string_view{"planet_aerial"},
-		std::string_view{"voxel"}};
+constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},
+								  std::string_view{"lens_effects"},
+								  std::string_view{"mesh"},
+								  std::string_view{"mixed"},
+								  std::string_view{"particles"},
+								  std::string_view{"particles_2d"},
+								  std::string_view{"particles_soft"},
+								  std::string_view{"planet_surface"},
+								  std::string_view{"planet_shells"},
+								  std::string_view{"planet_layers"},
+								  std::string_view{"planet_geomorph"},
+								  std::string_view{"planet_aerial"},
+								  std::string_view{"planet_ocean"},
+								  std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
@@ -590,7 +598,8 @@ INSTANTIATE_TEST_SUITE_P(
 // Planets of a planet layer: from orbit, the terrain of a PCG graph under its atmosphere and a moon far away drawn in
 // scaled space; from the ground, the horizon under the sky of the same atmosphere, and with geomorphing (the colour-ramp
 // surface block of the mesh shader, the vertices moved toward the coarser level); the layered ground fading into the
-// colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights.
+// colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights;
+// the sea of the ground view drawn as water, under the aerial perspective.
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
 										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
@@ -599,7 +608,8 @@ INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 										 RenderCase{"planet_geomorph", "vulkan"},
 										 RenderCase{"planet_geomorph", "opengl"}, RenderCase{"planet_aerial", "vulkan"},
 										 RenderCase{"planet_aerial", "opengl"}, RenderCase{"planet_night", "vulkan"},
-										 RenderCase{"planet_night", "opengl"}),
+										 RenderCase{"planet_night", "opengl"}, RenderCase{"planet_ocean", "vulkan"},
+										 RenderCase{"planet_ocean", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });
