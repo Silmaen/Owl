@@ -17,14 +17,16 @@
 -- them and rest on it as it turns, under the time warp too, and its `Atmosphere` holds air at the site.
 -- A satellite circles Cinder on an `Orbit` (elements in the scene, no script moves it). M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
--- drawn as a `Polyline` show; M again puts the camera back where it was.
+-- drawn as a `Polyline` show; M again puts the camera back where it was. N switches the multisampling of the graphics
+-- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
 -- entity.get_ship_throttle, entity.is_ship_assist_on, ui.set_progress, ui.set_visible, physics.get_gravity,
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
--- physics.get_orbit_path, entity.set_hud_marker_enabled, entity.set_ship_enabled, polyline.set_points.
+-- physics.get_orbit_path, entity.set_hud_marker_enabled, entity.set_ship_enabled, polyline.set_points,
+-- settings.get_quality, settings.set_quality.
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -328,6 +330,10 @@ function on_update(dt)
         land()
         x, y, z = transform.get_world_position(camera_id)
     end
+    if input.is_action_just_pressed("orbit_msaa") then
+        settings.set_quality("msaa_samples", settings.get_quality("msaa_samples") > 1 and 1 or 4)
+    end
+    gamestate.set("orbit_msaa", settings.get_quality("msaa_samples"))
     if site ~= nil then
         update_landing()
     end

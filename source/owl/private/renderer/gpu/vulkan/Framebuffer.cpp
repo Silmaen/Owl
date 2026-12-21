@@ -20,6 +20,7 @@
 #include "internal/utils.h"
 #include "renderer/ClipSpace.h"
 
+#include <bit>
 #include <cstring>
 #include <utility>
 
@@ -66,11 +67,6 @@ void destroySized(SizedObjects& ioObjects) {
 }// namespace
 
 Framebuffer::Framebuffer(FramebufferSpecification iSpec) : m_specs{std::move(iSpec)} {
-	if (m_specs.samples > 1 && !isMainTarget()) {
-		OWL_CORE_ERROR("Vulkan: Framebuffer '{}' is multisampled, only a swapchain framebuffer can be.",
-					   m_specs.debugName)
-		return;
-	}
 	if (m_specs.samples < 1) {
 		OWL_CORE_ERROR("Vulkan: Framebuffer '{}' needs at least one sample.", m_specs.debugName)
 		return;
@@ -85,8 +81,33 @@ Framebuffer::Framebuffer(FramebufferSpecification iSpec) : m_specs{std::move(iSp
 	} else {
 		OWL_CORE_TRACE("Vulkan: Creating framebuffer '{}' for offscreen use.", m_specs.debugName)
 	}
+	m_sampleCount = chooseSampleCount();
 	createRenderPass();
 	invalidate();
+}
+
+auto Framebuffer::chooseSampleCount() const -> VkSampleCountFlagBits {
+	if (m_specs.samples <= 1 || isMainTarget())
+		return VK_SAMPLE_COUNT_1_BIT;
+	const auto& vkc = internal::VulkanCore::get();
+	VkSampleCountFlags supported = ~VkSampleCountFlags{0};
+	for (const auto& attachment: m_specs.attachments) {
+		const bool isDepth = attachment.format == AttachmentSpecification::Format::Depth32F;
+		VkImageFormatProperties properties{};
+		if (vkGetPhysicalDeviceImageFormatProperties(
+					vkc.getPhysicalDevice(), internal::attachmentFormatToVulkan(attachment.format), VK_IMAGE_TYPE_2D,
+					VK_IMAGE_TILING_OPTIMAL,
+					isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, 0,
+					&properties) != VK_SUCCESS)
+			return VK_SAMPLE_COUNT_1_BIT;
+		supported &= properties.sampleCounts;
+	}
+	uint32_t count = std::bit_floor(std::min(m_specs.samples, 64u));
+	while (count > 1 && (supported & count) == 0) count >>= 1;
+	if (count != m_specs.samples)
+		OWL_CORE_DEBUG("Vulkan: Framebuffer '{}' draws {} samples per pixel ({} asked).", m_specs.debugName, count,
+					   m_specs.samples)
+	return static_cast<VkSampleCountFlagBits>(count);
 }
 
 Framebuffer::~Framebuffer() {
@@ -110,7 +131,8 @@ void Framebuffer::invalidate() {
 	} else {
 		createDescriptorSets();
 		for (size_t i = 0; i < m_attachmentTextures.size(); ++i) {
-			if (const auto& image = m_images[attToImgIdx(static_cast<uint32_t>(i))]; m_attachmentTextures[i])
+			const auto& image = isMultisampled() ? m_resolve : m_images[attToImgIdx(static_cast<uint32_t>(i))];
+			if (m_attachmentTextures[i])
 				m_attachmentTextures[i]->setBorrowed(image.imageView, image.imageSampler, m_specs.size);
 		}
 	}
@@ -142,11 +164,50 @@ void Framebuffer::unbind() {
 	vkh.unbindFramebuffer();
 	if (isMainTarget())
 		return;
+	if (isMultisampled()) {
+		vkh.recordTransfer([this](VkCommandBuffer iCmd) -> void { recordResolve(iCmd); });
+		return;
+	}
 	const bool needed = std::ranges::any_of(m_images, [](const Image& iImage) -> bool {
 		return iImage.layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	});
 	if (needed)
 		vkh.recordTransfer([this](VkCommandBuffer iCmd) -> void { prepareForSampling(iCmd); });
+}
+
+void Framebuffer::recordResolve(VkCommandBuffer iCmd) {
+	if (m_images.empty() || m_resolve.image == nullptr)
+		return;
+	const auto& source = m_images[attToImgIdx(0)];
+	internal::imageBarrier(iCmd, source.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+						   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+						   VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_RESOLVE_BIT,
+						   VK_ACCESS_2_TRANSFER_READ_BIT);
+	internal::imageBarrier(iCmd, m_resolve.image, VK_IMAGE_ASPECT_COLOR_BIT, m_resolve.layout,
+						   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+						   VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_RESOLVE_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+	constexpr VkImageSubresourceLayers layers{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+											  .mipLevel = 0,
+											  .baseArrayLayer = 0,
+											  .layerCount = 1};
+	const VkImageResolve region{.srcSubresource = layers,
+								.srcOffset = {0, 0, 0},
+								.dstSubresource = layers,
+								.dstOffset = {0, 0, 0},
+								.extent = {.width = m_specs.size.x(), .height = m_specs.size.y(), .depth = 1}};
+	vkCmdResolveImage(iCmd, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_resolve.image,
+					  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	internal::imageBarrier(iCmd, source.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						   VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_RESOLVE_BIT, VK_ACCESS_2_NONE,
+						   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+						   VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+	internal::imageBarrier(iCmd, m_resolve.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_RESOLVE_BIT,
+						   VK_ACCESS_2_TRANSFER_WRITE_BIT,
+						   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+						   VK_ACCESS_2_SHADER_READ_BIT);
+	m_resolve.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 void Framebuffer::prepareForRendering(VkCommandBuffer iCmd) {
@@ -229,6 +290,17 @@ void Framebuffer::cleanup() {
 			objects.images.push_back({.image = img.image, .allocation = img.imageMemory});
 	}
 	m_images.clear();
+	if (m_resolve.descriptorSet != nullptr)
+		objects.sets.push_back(m_resolve.descriptorSet);
+	if (m_resolve.descriptorSetLayout != nullptr)
+		objects.setLayouts.push_back(m_resolve.descriptorSetLayout);
+	if (m_resolve.imageSampler != nullptr)
+		objects.samplers.push_back(m_resolve.imageSampler);
+	if (m_resolve.imageView != nullptr)
+		objects.views.push_back(m_resolve.imageView);
+	if (m_resolve.imageMemory != nullptr)
+		objects.images.push_back({.image = m_resolve.image, .allocation = m_resolve.imageMemory});
+	m_resolve = {};
 	objects.swapChain = m_swapChain;
 	m_swapChain = nullptr;
 	// The swapchain is destroyed right away: the device is idle and a new one is created on the same surface.
@@ -240,7 +312,7 @@ void Framebuffer::cleanup() {
 }
 
 auto Framebuffer::readPixel(const uint32_t iAttachmentIndex, const int iX, const int iY) -> int {
-	if (iAttachmentIndex >= m_specs.attachments.size() ||
+	if (iAttachmentIndex >= m_specs.attachments.size() || isMultisampled() ||
 		m_specs.attachments[iAttachmentIndex].format == AttachmentSpecification::Format::Depth32F ||
 		(isMainTarget() && iAttachmentIndex == 0)) {
 		OWL_CORE_WARN_ONCE("Vulkan: Framebuffer '{}' cannot read a pixel of attachment {}.", m_specs.debugName,
@@ -284,7 +356,7 @@ auto Framebuffer::readPixel(const uint32_t iAttachmentIndex, const int iX, const
 }
 
 auto Framebuffer::readColorAttachment(const uint32_t iAttachmentIndex) -> std::vector<uint8_t> {
-	if (iAttachmentIndex >= m_specs.attachments.size() || isMainTarget()) {
+	if (iAttachmentIndex >= m_specs.attachments.size() || isMainTarget() || isMultisampled()) {
 		OWL_CORE_WARN("Vulkan: Framebuffer '{}' has no offscreen attachment {} to read back.", m_specs.debugName,
 					  iAttachmentIndex)
 		return {};
@@ -452,11 +524,13 @@ void Framebuffer::createImages() {
 		m_images[i].layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		const uint32_t attIndex = imgIdxToAtt(i);
 		const bool isDepth = m_specs.attachments[attIndex].format == AttachmentSpecification::Format::Depth32F;
+		// A multisampled colour image is never sampled: its resolve is.
+		const VkImageUsageFlags sampled = isMultisampled() ? 0 : VK_IMAGE_USAGE_SAMPLED_BIT;
 		const VkImageUsageFlags usage =
 				isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
 								  VK_IMAGE_USAGE_TRANSFER_DST_BIT
-						: VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-								  VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+						: VK_IMAGE_USAGE_TRANSFER_DST_BIT | sampled | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+								  VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 		const VkImageCreateInfo imageInfo{
 				.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
 				.pNext = nullptr,
@@ -466,7 +540,7 @@ void Framebuffer::createImages() {
 				.extent = {.width = m_specs.size.x(), .height = m_specs.size.y(), .depth = 1},
 				.mipLevels = 1,
 				.arrayLayers = 1,
-				.samples = VK_SAMPLE_COUNT_1_BIT,
+				.samples = m_sampleCount,
 				.tiling = internal::attachmentTilingToVulkan(m_specs.attachments[attIndex].tiling),
 				.usage = usage,
 				.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
@@ -483,12 +557,65 @@ void Framebuffer::createImages() {
 			m_images[i].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		}
 	}
+	if (isMultisampled())
+		createResolveImage();
 	// Colour images live in the attachment layout between passes: the render passes load them from it.
-	internal::VulkanHandler::get().recordTransfer([&colorImages](VkCommandBuffer iCmd) -> void {
+	internal::VulkanHandler::get().recordTransfer([&colorImages, this](VkCommandBuffer iCmd) -> void {
 		for (auto* const image: colorImages)
 			internal::transitionImageLayout(iCmd, image, VK_IMAGE_LAYOUT_UNDEFINED,
 											VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+		if (m_resolve.image != nullptr) {
+			internal::transitionImageLayout(iCmd, m_resolve.image, VK_IMAGE_LAYOUT_UNDEFINED,
+											VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			m_resolve.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		}
 	});
+}
+
+void Framebuffer::createResolveImage() {
+	const auto format = internal::attachmentFormatToVulkan(m_specs.attachments.front().format);
+	const VkImageCreateInfo imageInfo{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+									  .pNext = nullptr,
+									  .flags = {},
+									  .imageType = VK_IMAGE_TYPE_2D,
+									  .format = format,
+									  .extent = {.width = m_specs.size.x(), .height = m_specs.size.y(), .depth = 1},
+									  .mipLevels = 1,
+									  .arrayLayers = 1,
+									  .samples = VK_SAMPLE_COUNT_1_BIT,
+									  .tiling = VK_IMAGE_TILING_OPTIMAL,
+									  .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+											   VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+									  .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+									  .queueFamilyIndexCount = 1,
+									  .pQueueFamilyIndices = nullptr,
+									  .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
+	const auto allocated = internal::MemoryAllocator::get().createImage(imageInfo, "fb.resolve:" + m_specs.debugName);
+	if (allocated.image == nullptr)
+		return;
+	m_resolve = {};
+	m_resolve.image = allocated.image;
+	m_resolve.imageMemory = allocated.allocation;
+	m_resolve.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	const VkImageViewCreateInfo viewInfo{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+										 .pNext = nullptr,
+										 .flags = {},
+										 .image = m_resolve.image,
+										 .viewType = VK_IMAGE_VIEW_TYPE_2D,
+										 .format = format,
+										 .components = {VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
+														VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY},
+										 .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+															  .baseMipLevel = 0,
+															  .levelCount = 1,
+															  .baseArrayLayer = 0,
+															  .layerCount = 1}};
+	if (const VkResult result = vkCreateImageView(internal::VulkanCore::get().getLogicalDevice(), &viewInfo, nullptr,
+												  &m_resolve.imageView);
+		result != VK_SUCCESS) {
+		OWL_CORE_ERROR("Vulkan: Framebuffer '{}' cannot create its resolve view ({}).", m_specs.debugName,
+					   internal::resultString(result))
+	}
 }
 
 void Framebuffer::createImageViews() {
@@ -569,7 +696,7 @@ auto Framebuffer::buildRenderPass(const bool iFirst) const -> VkRenderPass {
 					VkAttachmentReference{.attachment = i, .layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL});
 			attDesc.push_back({.flags = {},
 							   .format = internal::attachmentFormatToVulkan(format),
-							   .samples = VK_SAMPLE_COUNT_1_BIT,
+							   .samples = m_sampleCount,
 							   .loadOp = iFirst ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
 							   .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
 							   .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
@@ -587,7 +714,7 @@ auto Framebuffer::buildRenderPass(const bool iFirst) const -> VkRenderPass {
 				initial = iFirst ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 			attDesc.push_back({.flags = {},
 							   .format = internal::attachmentFormatToVulkan(format),
-							   .samples = VK_SAMPLE_COUNT_1_BIT,
+							   .samples = m_sampleCount,
 							   .loadOp = cleared ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
 							   .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
 							   .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
@@ -731,7 +858,7 @@ auto Framebuffer::getColorAttachmentFormats() const -> std::vector<VkFormat> {
 }
 
 auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer::gpu::Texture2D> {
-	if (isMainTarget() || iIndex >= m_specs.attachments.size() ||
+	if (isMainTarget() || iIndex >= m_specs.attachments.size() || (isMultisampled() && iIndex != 0) ||
 		m_specs.attachments[iIndex].format == AttachmentSpecification::Format::Depth32F) {
 		OWL_CORE_WARN_ONCE("Vulkan: Framebuffer '{}' has no colour attachment {} to sample.", m_specs.debugName, iIndex)
 		return nullptr;
@@ -740,7 +867,7 @@ auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer
 		m_attachmentTextures.resize(iIndex + 1);
 	auto& texture = m_attachmentTextures[iIndex];
 	if (!texture) {
-		const auto& image = m_images[attToImgIdx(iIndex)];
+		const auto& image = isMultisampled() ? m_resolve : m_images[attToImgIdx(iIndex)];
 		texture = mkShared<Texture2D>(image.imageView, image.imageSampler, m_specs.size);
 	}
 	return texture;
@@ -748,7 +875,8 @@ auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer
 
 auto Framebuffer::copyAttachmentToCube(const uint32_t iIndex, renderer::gpu::TextureCube& ioTarget,
 									   const uint32_t iFace, const uint32_t iLevel) -> bool {
-	if (isMainTarget() || !renderer::gpu::Framebuffer::copyAttachmentToCube(iIndex, ioTarget, iFace, iLevel))
+	if (isMainTarget() || isMultisampled() ||
+		!renderer::gpu::Framebuffer::copyAttachmentToCube(iIndex, ioTarget, iFace, iLevel))
 		return false;
 	auto& vkd = internal::Descriptors::get();
 	const auto cubeId = static_cast<uint32_t>(ioTarget.getRendererId());
@@ -797,8 +925,9 @@ auto Framebuffer::copyAttachmentToCube(const uint32_t iIndex, renderer::gpu::Tex
 
 void Framebuffer::copyAttachment(const uint32_t iIndex, renderer::gpu::Framebuffer& ioTarget) {
 	auto* const target = dynamic_cast<Framebuffer*>(&ioTarget);
-	if (target == nullptr || target->isMainTarget() || isMainTarget() || target->m_specs.size != m_specs.size ||
-		iIndex >= m_specs.attachments.size() || iIndex >= target->m_specs.attachments.size() ||
+	if (target == nullptr || target->isMainTarget() || isMainTarget() || isMultisampled() || target->isMultisampled() ||
+		target->m_specs.size != m_specs.size || iIndex >= m_specs.attachments.size() ||
+		iIndex >= target->m_specs.attachments.size() ||
 		target->m_specs.attachments[iIndex].format != m_specs.attachments[iIndex].format) {
 		OWL_CORE_WARN_ONCE("Vulkan: Framebuffer '{}' cannot copy attachment {} to an unmatched framebuffer.",
 						   m_specs.debugName, iIndex)
@@ -845,10 +974,14 @@ auto Framebuffer::getPipelineFamily() const -> uint64_t {
 	uint64_t family = 0;
 	for (const auto& attachment: m_specs.attachments)
 		family = family * 31 + static_cast<uint64_t>(internal::attachmentFormatToVulkan(attachment.format));
+	if (isMultisampled())
+		family = family * 31 + static_cast<uint64_t>(m_sampleCount);
 	return family;
 }
 
 auto Framebuffer::getColorAttachmentRendererId(const uint32_t iIndex) const -> uint64_t {
+	if (isMultisampled())
+		return reinterpret_cast<uint64_t>(m_resolve.descriptorSet);
 	return reinterpret_cast<uint64_t>(m_images[imgIdxToAtt(iIndex)].descriptorSet);
 }
 
@@ -884,12 +1017,18 @@ void Framebuffer::createDescriptorSets() {
 													   .flags = {},
 													   .bindingCount = 1,
 													   .pBindings = &imageLayoutBinding};
-	for (uint32_t imgIdx = 0; imgIdx < m_images.size(); ++imgIdx) {
-		if (m_specs.attachments[imgIdxToAtt(imgIdx)].format == AttachmentSpecification::Format::Depth32F)
-			continue;
-		auto& img = m_images[imgIdx];
+	// A multisampled framebuffer samples its resolve only.
+	std::vector<std::pair<Image*, AttachmentSpecification::Format>> sampled;
+	if (isMultisampled() && m_resolve.image != nullptr)
+		sampled.emplace_back(&m_resolve, m_specs.attachments.front().format);
+	for (uint32_t imgIdx = 0; imgIdx < m_images.size() && !isMultisampled(); ++imgIdx) {
+		if (const auto format = m_specs.attachments[imgIdxToAtt(imgIdx)].format;
+			format != AttachmentSpecification::Format::Depth32F)
+			sampled.emplace_back(&m_images[imgIdx], format);
+	}
+	for (const auto& [image, format]: sampled) {
+		auto& img = *image;
 		// Data attachments (ids, shadow depths) are read texel for texel: nearest, which every format supports.
-		const auto format = m_specs.attachments[imgIdxToAtt(imgIdx)].format;
 		const bool data = format == AttachmentSpecification::Format::RedInteger ||
 						  format == AttachmentSpecification::Format::RedFloat;
 		VkSamplerCreateInfo imageSamplerInfo = samplerInfo;

@@ -365,11 +365,13 @@ INSTANTIATE_TEST_SUITE_P(HudTextLarge, RenderImage,
 						 });
 
 // Static meshes of the mesh layer: a glTF cube with its embedded base-colour texture, the same cube tinted, a ground slab
-// and a blended cube drawn after them.
+// and a blended cube drawn after them; in low quality at a render scale, in ultra quality multisampled (4 samples).
 INSTANTIATE_TEST_SUITE_P(Mesh, RenderImage,
 						 testing::Values(RenderCase{"mesh", "vulkan"}, RenderCase{"mesh", "opengl"},
 										 RenderCase{"mesh", "vulkan", g_captureSize, "low"},
-										 RenderCase{"mesh", "opengl", g_captureSize, "low"}),
+										 RenderCase{"mesh", "opengl", g_captureSize, "low"},
+										 RenderCase{"mesh", "vulkan", g_captureSize, "ultra"},
+										 RenderCase{"mesh", "opengl", g_captureSize, "ultra"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + (iInfo.param.quality.empty() ? "" : "_" + iInfo.param.quality) +
 									"_" + iInfo.param.backend;

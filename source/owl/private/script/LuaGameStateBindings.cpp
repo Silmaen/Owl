@@ -682,8 +682,7 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {{"preset", String}}, .returns = {{"done", Boolean}}},
 		{.table = "settings", .name = "get_quality", .function = guarded<luaSettingsGetQuality>,
 		 .description = "One graphics quality value: `render_scale`, `shadow_scale`, `max_cascades`, `lod_bias`, "
-						"`msaa_samples`, `particle_scale` or `texture_scale` (nil for another name). `msaa_samples` is kept "
-						"but not applied (see the renderer guide).",
+						"`msaa_samples`, `particle_scale` or `texture_scale` (nil for another name).",
 		 .params = {{"field", String}}, .returns = {{"value", Number}}},
 		{.table = "settings", .name = "set_quality", .function = guarded<luaSettingsSetQuality>,
 		 .description = "Set one graphics quality value (names as `settings.get_quality`), keep it in the settings and "

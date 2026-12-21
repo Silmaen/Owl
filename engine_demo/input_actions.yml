@@ -31,6 +31,10 @@ actions:
     type: button
     bindings:
       - {key: L}
+  - name: orbit_msaa
+    type: button
+    bindings:
+      - {key: N}
   - name: orbit_warp_up
     type: button
     bindings:

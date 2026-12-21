@@ -699,6 +699,8 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			recordPixelArtPasses(ioGraph, index, iSceneColor);
 		else if (threeD && !editorMode && rendering().getQuality().renderScale < 1.f)
 			recordPixelArtPasses(ioGraph, index, iSceneColor, rendering().getQuality().renderScale);
+		else if (threeD && !editorMode && rendering().getQuality().clamped().msaaSamples > 1)
+			recordMsaaPasses(ioGraph, index, iSceneColor);
 		else if (threeD && m_softParticleDepth.isValid())
 			ioGraph.addPass(layer->getName(), writeSceneReadShadowsAndDepth, body);
 		else if (threeD)
@@ -831,6 +833,106 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 												.settings = settings,
 												.smooth = iRenderScale > 0.f});
 			});
+}
+
+void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
+									 const renderer::RenderGraph::Resource iSceneColor) {
+	using Graph = renderer::RenderGraph;
+	if (m_msaaDepths.size() <= iIndex)
+		m_msaaDepths.resize(iIndex + 1);
+	m_msaaDepths[iIndex] = ioGraph.createTarget("msaa depth", Graph::TargetFormat::Depth);
+	ioGraph.addPass(
+			rendering().getRenderStack().getLayers()[iIndex]->getName(),
+			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.write(m_msaaDepths[iIndex]);
+				ioBuilder.read(iSceneColor);
+				readWorldInputs(ioBuilder);
+				if (m_softParticleDepth.isValid())
+					ioBuilder.read(m_softParticleDepth);
+			},
+			[this, iIndex, iSceneColor](const Graph::PassContext& iContext) -> void {
+				renderMultisampledLayer(iIndex, iSceneColor, iContext);
+				renderLayerDepth(iIndex);
+			});
+	ioGraph.addPass(
+			"msaa composite",
+			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.read(m_msaaDepths[iIndex]);
+				ioBuilder.write(iSceneColor);
+			},
+			[this, iIndex](const Graph::PassContext& iContext) -> void {
+				if (!m_msaaTarget)
+					return;
+				rendering().getPixelArt().draw({.color = m_msaaTarget->getAttachmentTexture(0),
+												.depth = iContext.getTexture(m_msaaDepths[iIndex]),
+												.size = iContext.getSize(),
+												.frameSize = iContext.getSize(),
+												.settings = {},
+												.smooth = false,
+												.cover = true});
+			});
+}
+
+void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer::RenderGraph::Resource iSceneColor,
+											const renderer::RenderGraph::PassContext& iContext) {
+	auto& device = rendering().getDevice();
+	const uint32_t samples = rendering().getQuality().clamped().msaaSamples;
+	const math::vec2ui size = iContext.getSize();
+	if (!m_msaaTarget || m_msaaTarget->getSpecification().size != size || m_msaaSamples != samples) {
+		m_msaaSamples = samples;
+		using Attachment = renderer::gpu::AttachmentSpecification;
+		m_msaaTarget = renderer::gpu::Framebuffer::create(
+				device,
+				{.size = size,
+				 .attachments = {{.format = Attachment::Format::Rgba16F, .tiling = Attachment::Tiling::Optimal},
+								 {.format = Attachment::Format::RedInteger, .tiling = Attachment::Tiling::Optimal},
+								 {.format = Attachment::Format::Depth32F, .tiling = Attachment::Tiling::Optimal}},
+				 .samples = samples,
+				 .swapChainTarget = false,
+				 .debugName = "msaa"});
+		if (!m_msaaTarget) {
+			OWL_CORE_ERROR_ONCE("SceneRenderer: Cannot create the multisampled target.")
+			return;
+		}
+	}
+	auto* const graphTarget = renderer::gpu::Framebuffer::getBound();
+	if (graphTarget != nullptr)
+		graphTarget->unbind();
+	m_msaaTarget->bind();
+	const math::vec4 clearColor = device.getClearColor();
+	device.setClearColor({renderer::ColorEncoder::srgbToLinear(clearColor.r()),
+						  renderer::ColorEncoder::srgbToLinear(clearColor.g()),
+						  renderer::ColorEncoder::srgbToLinear(clearColor.b()), clearColor.a()});
+	device.clear();
+	device.setClearColor(clearColor);
+	m_msaaTarget->clearAttachment(1, -1);
+	// The scene drawn so far, so the edges of the layer blend with it when the samples are resolved.
+	rendering().getPixelArt().draw({.color = iContext.getTexture(iSceneColor),
+									.depth = iContext.getTexture(m_msaaDepths[iIndex]),
+									.size = size,
+									.frameSize = size,
+									.settings = {},
+									.smooth = false,
+									.cover = true});
+	const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
+	useShadowMaps(iContext);
+	stackLayer->setViewport(m_scene.m_viewportSize);
+	stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+	m_currentLayerName = stackLayer->getName();
+	m_currentLayerIsFirst = iIndex == 0;
+	mp_currentLayer = stackLayer.get();
+	stackLayer->onRender(rendering(), m_scene);
+	if (!stackLayer->drawsOwnEntities())
+		render();
+	stackLayer->onEndFrame(rendering());
+	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+		renderDecals(iContext.getTexture(m_softParticleDepth));
+	m_currentLayerName.clear();
+	m_currentLayerIsFirst = true;
+	mp_currentLayer = nullptr;
+	m_msaaTarget->unbind();
+	if (graphTarget != nullptr)
+		graphTarget->bind();
 }
 
 void SceneRenderer::renderLayerDepth(const size_t iIndex) {

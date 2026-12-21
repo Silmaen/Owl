@@ -100,6 +100,8 @@ public:
 	 */
 	[[nodiscard]] auto getColorAttachmentRendererId(const uint32_t iIndex) const -> uint64_t override {
 		OWL_CORE_ASSERT(iIndex < m_colorAttachments.size(), "ColorAttachment out of bounds")
+		if (m_resolveTexture != 0 && iIndex == 0)
+			return m_resolveTexture;
 		return m_colorAttachments[iIndex];
 	}
 
@@ -167,6 +169,23 @@ private:
 	 * @return The texture name, 0 for a bad index.
 	 */
 	[[nodiscard]] auto getAttachmentName(uint32_t iIndex) const -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Create the single-sample framebuffer the first colour attachment of a multisampled one is resolved into.
+	 */
+	void createResolveTarget();
+
+	/**
+	 * @brief
+	 *  Delete the attachments, the framebuffer and the resolve target.
+	 */
+	void releaseObjects();
+
+	/// Single-sample framebuffer the first colour attachment is resolved into (0 when not multisampled).
+	uint32_t m_resolveId = 0;
+	/// Its colour texture, the one sampled in place of the multisampled attachment.
+	uint32_t m_resolveTexture = 0;
 
 	/// Wrappers of the colour attachments handed to `getAttachmentTexture`, repointed by `invalidate`.
 	std::vector<shared<Texture2D>> m_attachmentTextures;

@@ -6,7 +6,8 @@
 struct PixelArtParams {
 	float4 outline;// rgb: linear colour of the outline, a: 1 to draw it.
 	float4 frame;  // xy: frame size in pixels, zw: low-resolution size in texels.
-	float4 params; // x: brightness levels (below 2 keeps the colours), y: 1 to filter the colours (render scale).
+	float4 params; // x: brightness levels (below 2 keeps the colours), y: 1 to filter the colours (render scale),
+				   // z: 1 to cover every pixel (a multisampled layer, see `fragmentMain`).
 };
 
 [[vk::binding(0)]]
@@ -46,6 +47,8 @@ VertexOutput vertexMain(VertexInput input) {
 }
 
 static const float EMPTY_DEPTH = 1e-7f;
+// Depth a covering composite writes where the layer drew nothing: it passes over the cleared far plane only.
+static const float COVER_DEPTH = 1e-30f;
 
 float2 texelUv(int2 texel) {
 	return (float2(texel) + 0.5f) / gParams.frame.zw;
@@ -83,6 +86,13 @@ FragmentOutput fragmentMain(VertexOutput input) {
 	output.entityID = -1;
 	int2 texel = int2(floor(input.svPosition.xy / gParams.frame.xy * gParams.frame.zw));
 	float depth = depthAt(texel);
+	if (gParams.params.z > 0.5f) {
+		// Cover: the colour everywhere (a resolved layer drawn over a copy of the scene, its edges blended with it),
+		// its depth where it drew, elsewhere a depth nearer than the far plane only, so nearer layers stay.
+		output.color = float4(max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f)), 1.0f);
+		output.depth = depth > EMPTY_DEPTH ? depth : COVER_DEPTH;
+		return output;
+	}
 	if (depth > EMPTY_DEPTH) {
 		float3 color = max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f));
 		if (gParams.params.y > 0.5f)

@@ -13,6 +13,7 @@
 #include "renderer/gpu/Texture.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <utility>
 
@@ -115,6 +116,16 @@ Framebuffer::Framebuffer(FramebufferSpecification iSpec) : m_specs{std::move(iSp
 		else
 			m_depthAttachmentSpecification = spec;
 	}
+	if (m_specs.samples > 1) {
+		GLint colorSamples = 1;
+		GLint integerSamples = 1;
+		GLint depthSamples = 1;
+		glGetIntegerv(GL_MAX_COLOR_TEXTURE_SAMPLES, &colorSamples);
+		glGetIntegerv(GL_MAX_INTEGER_SAMPLES, &integerSamples);
+		glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &depthSamples);
+		const auto most = static_cast<uint32_t>(std::max(1, std::min({colorSamples, integerSamples, depthSamples})));
+		m_specs.samples = std::bit_floor(std::min(m_specs.samples, most));
+	}
 
 	invalidate();
 }
@@ -126,19 +137,47 @@ Framebuffer::~Framebuffer() {
 		if (read.buffer != 0)
 			glDeleteBuffers(1, &read.buffer);
 	}
-	glDeleteFramebuffers(1, &m_rendererId);
+	releaseObjects();
+}
+
+void Framebuffer::releaseObjects() {
+	if (m_rendererId > 0)
+		glDeleteFramebuffers(1, &m_rendererId);
 	glDeleteTextures(static_cast<GLsizei>(m_colorAttachments.size()), m_colorAttachments.data());
 	glDeleteTextures(1, &m_depthAttachment);
+	if (m_resolveId > 0)
+		glDeleteFramebuffers(1, &m_resolveId);
+	if (m_resolveTexture > 0)
+		glDeleteTextures(1, &m_resolveTexture);
+	m_rendererId = 0;
+	m_colorAttachments.clear();
+	m_depthAttachment = 0;
+	m_resolveId = 0;
+	m_resolveTexture = 0;
+}
+
+void Framebuffer::createResolveTarget() {
+	if (m_specs.samples <= 1 || m_colorAttachmentSpecifications.empty())
+		return;
+	const GLenum format = m_colorAttachmentSpecifications.front().format == AttachmentSpecification::Format::Rgba16F
+								  ? GL_RGBA16F
+								  : GL_RGBA8;
+	glCreateTextures(GL_TEXTURE_2D, 1, &m_resolveTexture);
+	glTextureStorage2D(m_resolveTexture, 1, format, static_cast<GLsizei>(m_specs.size.x()),
+					   static_cast<GLsizei>(m_specs.size.y()));
+	glTextureParameteri(m_resolveTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTextureParameteri(m_resolveTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTextureParameteri(m_resolveTexture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTextureParameteri(m_resolveTexture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glCreateFramebuffers(1, &m_resolveId);
+	glNamedFramebufferTexture(m_resolveId, GL_COLOR_ATTACHMENT0, m_resolveTexture, 0);
+	if (glCheckNamedFramebufferStatus(m_resolveId, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		OWL_CORE_WARN("OpenGL: Incomplete resolve framebuffer for '{}'.", m_specs.debugName)
 }
 
 void Framebuffer::invalidate() {
-	if (m_rendererId > 0) {
-		glDeleteFramebuffers(1, &m_rendererId);
-		glDeleteTextures(static_cast<GLsizei>(m_colorAttachments.size()), m_colorAttachments.data());
-		glDeleteTextures(1, &m_depthAttachment);
-		m_colorAttachments.clear();
-		m_depthAttachment = 0;
-	}
+	if (m_rendererId > 0)
+		releaseObjects();
 
 	glCreateFramebuffers(1, &m_rendererId);
 	glBindFramebuffer(GL_FRAMEBUFFER, m_rendererId);
@@ -212,14 +251,16 @@ void Framebuffer::invalidate() {
 	}
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	createResolveTarget();
 	for (size_t i = 0; i < m_attachmentTextures.size() && i < m_colorAttachments.size(); ++i) {
 		if (m_attachmentTextures[i])
-			m_attachmentTextures[i]->setBorrowed(m_colorAttachments[i], m_specs.size);
+			m_attachmentTextures[i]->setBorrowed(
+					i == 0 && m_resolveTexture != 0 ? m_resolveTexture : m_colorAttachments[i], m_specs.size);
 	}
 }
 
 auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer::gpu::Texture2D> {
-	if (iIndex >= m_colorAttachments.size()) {
+	if (iIndex >= m_colorAttachments.size() || (m_resolveTexture != 0 && iIndex != 0)) {
 		OWL_CORE_WARN_ONCE("OpenGL: Framebuffer has no colour attachment {} to sample.", iIndex)
 		return nullptr;
 	}
@@ -227,7 +268,8 @@ auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer
 		m_attachmentTextures.resize(iIndex + 1);
 	auto& texture = m_attachmentTextures[iIndex];
 	if (!texture)
-		texture = mkShared<Texture2D>(m_colorAttachments[iIndex],
+		texture = mkShared<Texture2D>(iIndex == 0 && m_resolveTexture != 0 ? m_resolveTexture
+																		   : m_colorAttachments[iIndex],
 									  renderer::gpu::Texture2D::Specification{.size = m_specs.size});
 	return texture;
 }
@@ -287,6 +329,19 @@ void Framebuffer::bind() {
 void Framebuffer::unbind() {
 	setBound(nullptr);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	if (m_resolveId == 0)
+		return;
+	// The blit is clipped by the scissor box: the whole frame is resolved.
+	const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+	if (scissor == GL_TRUE)
+		glDisable(GL_SCISSOR_TEST);
+	const auto width = static_cast<GLint>(m_specs.size.x());
+	const auto height = static_cast<GLint>(m_specs.size.y());
+	glNamedFramebufferReadBuffer(m_rendererId, GL_COLOR_ATTACHMENT0);
+	glBlitNamedFramebuffer(m_rendererId, m_resolveId, 0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT,
+						   GL_NEAREST);
+	if (scissor == GL_TRUE)
+		glEnable(GL_SCISSOR_TEST);
 }
 
 void Framebuffer::resize(const math::vec2ui iSize) {

@@ -1064,7 +1064,7 @@ gives it to the renderer and every scene drawn follows it:
 | `lodBias`       | Each unit halves the screen size a mesh is judged at to pick its level of detail                    |
 | `particleScale` | Multiplies the emission rate and the bursts of every `ParticleEmitter`                              |
 | `renderScale`   | The 3D layers of the stack are drawn at that fraction of the frame (0.25 to 1) and filtered back up |
-| `msaaSamples`   | Kept and persisted, not applied (see below)                                                         |
+| `msaaSamples`   | Above 1, the 3D layers are drawn multisampled and resolved into the scene colour (see below)        |
 | `textureScale`  | The images of meshes loaded afterwards skip their top mip levels (`round(-log2(scale))`)            |
 
 The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
@@ -1073,10 +1073,15 @@ with the empty texels, depth written nearest so the layers after it test against
 layers already drawn as pixel art keep their own size. The texture scale applies to the images embedded in the mesh
 files (glTF, OBJ), raw or KTX2; sprites, HUD textures, atlases and `.owlmat` maps keep their size.
 
-`msaaSamples` is kept but not applied, for a reason of the architecture: the graph targets are sampled by later passes
-(bloom, depth effects, the encode), each of which would need a resolve of a multisampled target, and the Vulkan
-framebuffers refuse more than one sample off-screen; the post-process anti-aliasing of the camera is the answer for
-now. The `OWL_QUALITY` environment variable (`low`, `medium`, `high`, `ultra`) names the preset a run starts from,
+With `msaaSamples` above 1 (the `ultra` preset has 4), a 3D layer is drawn into a multisampled target of the frame
+size: the scene drawn so far is copied into it first, so the edges of the layer blend with what lies behind them, then
+the layer, then the target is resolved (an off-screen framebuffer with `samples` above 1 resolves its first colour
+attachment at `unbind`, `glBlitNamedFramebuffer` on OpenGL, `vkCmdResolveImage` on Vulkan, and samples the resolve).
+A composite pass writes the resolved colour into the scene colour and the depth of the layer (drawn again at the frame
+size) so the layers after it test against it; the passes that sample the scene colour (bloom, depth effects, the encode)
+read single-sample targets as before. The sample count is lowered to what the device offers for every attachment
+format; WebGPU draws one sample. The editor viewport, the layers drawn as pixel art and a render scale below 1 keep
+the single-sample path; `msaaSamples` at 1 keeps it everywhere. The `OWL_QUALITY` environment variable (`low`, `medium`, `high`, `ultra`) names the preset a run starts from,
 under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,

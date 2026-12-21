@@ -99,6 +99,12 @@ public:
 		PixelArtSettings settings;
 		/// Whether the colours are filtered between the texels (a render-scale upscale) instead of shown texel by texel.
 		bool smooth = false;
+		/**
+		 * @brief
+		 *  Whether every pixel is written (a multisampled layer resolved over a copy of the scene): the colour, the
+		 *  depth where the layer drew, and elsewhere a depth that passes over the far plane only.
+		 */
+		bool cover = false;
 	};
 
 	/**

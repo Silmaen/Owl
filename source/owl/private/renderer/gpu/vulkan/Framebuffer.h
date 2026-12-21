@@ -268,6 +268,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Samples per pixel of the attachments, the rasterization samples of the pipelines drawing into them.
+	 * @return The sample count.
+	 */
+	[[nodiscard]] auto getSampleCount() const -> VkSampleCountFlagBits { return m_sampleCount; }
+
+	/**
+	 * @brief
+	 *  Check the attachments are multisampled (the first colour attachment is resolved at `unbind`).
+	 * @return True with more than one sample.
+	 */
+	[[nodiscard]] auto isMultisampled() const -> bool { return m_sampleCount != VK_SAMPLE_COUNT_1_BIT; }
+
+	/**
+	 * @brief
 	 *  Check the framebuffer has a depth attachment.
 	 * @return True with a depth attachment.
 	 */
@@ -360,6 +374,30 @@ private:
 	};
 	/// The images.
 	std::vector<Image> m_images;
+	/// Single-sample image the first colour attachment of a multisampled framebuffer is resolved into (sampled).
+	Image m_resolve{};
+	/// Samples per pixel of the attachments.
+	VkSampleCountFlagBits m_sampleCount = VK_SAMPLE_COUNT_1_BIT;
+
+	/**
+	 * @brief
+	 *  Highest sample count every attachment format supports, up to the requested one.
+	 * @return The sample count.
+	 */
+	[[nodiscard]] auto chooseSampleCount() const -> VkSampleCountFlagBits;
+
+	/**
+	 * @brief
+	 *  Record the resolve of the first multisampled colour attachment into the sampled image.
+	 * @param[in] iCmd Command buffer.
+	 */
+	void recordResolve(VkCommandBuffer iCmd);
+
+	/**
+	 * @brief
+	 *  Create the single-sample image and view the first colour attachment is resolved into.
+	 */
+	void createResolveImage();
 	/// Wrappers of the colour attachments handed to `getAttachmentTexture`, repointed by `invalidate`.
 	std::vector<shared<Texture2D>> m_attachmentTextures;
 	/// The framebuffers, one per swapchain image (one off-screen).

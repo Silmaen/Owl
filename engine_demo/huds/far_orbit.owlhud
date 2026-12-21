@@ -140,7 +140,7 @@ Entities:
     sizeUnit: [ParentWidth, ParentHeight]
     offset: [0, 0]
   UiText:
-    text: 'Mouse: pitch / yaw    A / D: roll    W / S: thrust    Q / E, Space / Ctrl: slide    Z: flight assist    J: jump to the other site    L: landing site    M: map    . / ,: time warp    Esc: back to the hub'
+    text: 'Mouse: pitch / yaw    A / D: roll    W / S: thrust    Q / E, Space / Ctrl: slide    Z: flight assist    J: jump to the other site    L: landing site    M: map    N: anti-aliasing    . / ,: time warp    Esc: back to the hub'
     color: [1, 1, 1, 0.85]
     fontSize: 18
     horizontalAlignment: Center

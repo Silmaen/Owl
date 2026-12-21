@@ -32,11 +32,10 @@ enum struct QualityPreset : uint8_t {
  * @brief
  *  The graphics options a player chooses, applied by the renderer to every scene it draws.
  *
- * Every field but `msaaSamples` is applied: `shadowScale`, `maxCascades`, `lodBias`, `particleScale`, `renderScale`
- * (the 3D layers of the stack are drawn at that fraction of the frame, then filtered up) and `textureScale` (the
- * images of the meshes loaded afterwards skip their top mip levels). `msaaSamples` is kept and persisted but not
- * applied: the graph targets are sampled by later passes, which would each need a resolve, and Vulkan refuses
- * multisampled off-screen framebuffers; anti-aliasing is the post-process of the camera.
+ * Every field is applied: `shadowScale`, `maxCascades`, `lodBias`, `particleScale`, `renderScale` (the 3D layers of
+ * the stack are drawn at that fraction of the frame, then filtered up), `msaaSamples` (above 1, the 3D layers are
+ * drawn multisampled, then resolved into the scene colour; ignored when the render scale is below 1) and
+ * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels).
  */
 struct OWL_API QualitySettings {
 	/// Fraction of the frame size the 3D layers are drawn at, from 0.25 to 1; they are filtered up to the frame.
@@ -47,7 +46,7 @@ struct OWL_API QualitySettings {
 	uint32_t maxCascades = 4;
 	/// Levels of detail bias: each unit halves the screen size a mesh is judged at (coarser), a negative one refines.
 	float lodBias = 0.f;
-	/// Samples per pixel of the scene, 1, 2, 4 or 8 (kept, not applied).
+	/// Samples per pixel of the 3D layers, 1, 2, 4 or 8 (1 draws them without multisampling).
 	uint32_t msaaSamples = 1;
 	/// Factor of the emission rate and the bursts of every particle emitter, from 0 to 2.
 	float particleScale = 1.f;

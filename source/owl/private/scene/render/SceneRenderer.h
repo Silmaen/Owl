@@ -498,6 +498,25 @@ private:
 							  renderer::RenderGraph::Resource iSceneColor, float iRenderScale = 0.f);
 	/**
 	 * @brief
+	 *  Add a 3D layer drawn multisampled to a frame graph (the MSAA of the graphics quality): its colour into the
+	 *  multisampled target, resolved at its unbind, its depth at the frame size, then their composite over the scene
+	 *  colour.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 * @param[in] iSceneColor The linear scene colour.
+	 */
+	void recordMsaaPasses(renderer::RenderGraph& ioGraph, size_t iIndex, renderer::RenderGraph::Resource iSceneColor);
+	/**
+	 * @brief
+	 *  Draw one layer of the stack into the multisampled target, sized to the frame and holding the scene drawn so far.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 * @param[in] iSceneColor The linear scene colour, copied into the target first.
+	 * @param[in] iContext Context of the running pass.
+	 */
+	void renderMultisampledLayer(size_t iIndex, renderer::RenderGraph::Resource iSceneColor,
+								 const renderer::RenderGraph::PassContext& iContext);
+	/**
+	 * @brief
 	 *  Draw the opaque meshes of one layer of the stack as depth (a shadow pass with the current camera).
 	 * @param[in] iIndex Index of the layer in the stack.
 	 */
@@ -577,6 +596,12 @@ private:
 	};
 	/// Pixel-art targets of the frame being recorded, by index of the layer in the stack.
 	std::vector<PixelArtTargets> m_pixelArtTargets;
+	/// Multisampled target the 3D layers are drawn into when the graphics quality asks for MSAA (created on demand).
+	shared<renderer::gpu::Framebuffer> m_msaaTarget;
+	/// Samples per pixel `m_msaaTarget` was asked for (a backend may draw fewer).
+	uint32_t m_msaaSamples = 0;
+	/// Depth of the multisampled layers of the frame being recorded, by index of the layer in the stack.
+	std::vector<renderer::RenderGraph::Resource> m_msaaDepths;
 	/// Depth of the 3D layers the depth of field and the motion blur read this frame, invalid without them.
 	renderer::RenderGraph::Resource m_postDepth{};
 	/// Depth of the 3D scene the soft particles and the decals of the frame read, invalid when none needs it.
