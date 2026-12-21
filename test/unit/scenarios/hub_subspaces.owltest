@@ -1,0 +1,17 @@
+# The time subspaces door west of the persistent world door: E at it opens a scene of two rocks, one in a subspace whose clock
+# runs eight times faster, Escape comes back to the hub.
+scene: ../../../engine_demo/scenes/world_map.owl
+steps:
+  - frames: 30
+  - input: {key: W, frames: 168}
+  - input: {key: D, frames: 175}
+  - expect: {player: true, translation.x: {greater: 46.0, less: 49.0}}
+  - input: {key: E, frames: 3}
+  - frames: 120
+  - expect: {entity: FastClockBody, exists: true}
+  - expect: {gamestate: subspace_fast_rate, equals: 8}
+  - expect: {gamestate: subspace_fast_ticks, greater: 600}
+  - expect: {gamestate: subspace_base_ticks, less: 200}
+  - input: {key: Escape, frames: 2}
+  - frames: 90
+  - expect: {entity: SubspacesDoor, exists: true}

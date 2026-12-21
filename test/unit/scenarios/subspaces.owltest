@@ -1,0 +1,7 @@
+# Two rocks on the same spin, one in a subspace of rate 8: its clock counts eight times the ticks of the base one.
+scene: ../../../engine_demo/scenes/subspaces.owl
+steps:
+  - frames: 100
+  - expect: {gamestate: subspace_fast_rate, equals: 8}
+  - expect: {gamestate: subspace_fast_ticks, greater: 500}
+  - expect: {gamestate: subspace_base_ticks, less: 150}

@@ -1,0 +1,79 @@
+Scene: Subspaces
+FormatVersion: 7
+SceneScript:
+  scriptPath: gid:6a2d84f1c93e5b07:scripts/world/subspaces.lua
+EnabledRenderers:
+  - Name: world
+    Enabled: false
+  - Name: mesh_world
+    Enabled: true
+  - Name: ui
+    Enabled: false
+Physics:
+  solverSubSteps: 1
+  interpolate: false
+  workerCount: 0
+  gravity: [0, 0, 0]
+Subspaces:
+  - {id: 1, rate: 8}
+Entities:
+  - Entity: 4500000000000000001
+    Tag:
+      tag: SubspaceCamera
+    Transform:
+      translation: [0, 0, 14]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Perspective
+        perspectiveFOV: 0.8
+        perspectiveNear: 0.1
+        perspectiveFar: 200
+        orthographicSize: 8
+        orthographicNear: -1
+        orthographicFar: 10
+        toneMapping: Aces
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000002
+    Tag:
+      tag: SubspaceSun
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [-0.6, 0.4, 0]
+      scale: [1, 1, 1]
+    Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 4, castShadows: false}
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000003
+    Tag:
+      tag: BaseClockBody
+    Transform:
+      translation: [-4, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [2.5, 2.5, 2.5]
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.45, 0.6, 0.4, 1]
+      transparent: false
+    Spin: {enabled: true, axis: [0, 1, 0], period: 20, angle: 0}
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000004
+    Tag:
+      tag: FastClockBody
+    Transform:
+      translation: [4, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [2.5, 2.5, 2.5]
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.95, 0.65, 0.3, 1]
+      transparent: false
+    Spin: {enabled: true, axis: [0, 1, 0], period: 20, angle: 0}
+    Subspace: {id: 1}
+    Visibility:
+      gameVisible: true
