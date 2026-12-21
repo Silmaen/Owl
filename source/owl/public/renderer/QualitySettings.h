@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/Macros.h"
 
 #include <cstdint>
 #include <optional>
@@ -53,6 +54,8 @@ struct OWL_API QualitySettings {
 	/// Fraction of the size the images of meshes load at, from 0.25 to 1 (rounded to whole mip levels skipped).
 	float textureScale = 1.f;
 
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 	/**
 	 * @brief
 	 *  Compare two settings.
@@ -60,6 +63,7 @@ struct OWL_API QualitySettings {
 	 * @return True when every field is equal.
 	 */
 	[[nodiscard]] auto operator==(const QualitySettings& iOther) const -> bool = default;
+	OWL_DIAG_POP
 
 	/**
 	 * @brief

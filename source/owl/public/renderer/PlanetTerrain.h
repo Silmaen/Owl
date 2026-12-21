@@ -9,6 +9,7 @@
 
 #include "Renderer3D.h"
 #include "core/Core.h"
+#include "core/Macros.h"
 #include "math/PerlinNoise.h"
 #include "math/vectors.h"
 
@@ -88,6 +89,8 @@ struct OWL_API PlanetShell {
 	/// Ring: outer radius, in planet radii.
 	float outerRadius = 2.2f;
 
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 	/**
 	 * @brief
 	 *  Field-wise comparison.
@@ -95,6 +98,7 @@ struct OWL_API PlanetShell {
 	 * @return True when all fields are equal.
 	 */
 	auto operator==(const PlanetShell& iOther) const -> bool = default;
+	OWL_DIAG_POP
 };
 
 /// Most scatter rules of a planet.
@@ -137,6 +141,8 @@ struct OWL_API PlanetScatterRule {
 	 */
 	[[nodiscard]] auto clamped() const -> PlanetScatterRule;
 
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 	/**
 	 * @brief
 	 *  Field-wise comparison.
@@ -144,6 +150,7 @@ struct OWL_API PlanetScatterRule {
 	 * @return True when all fields are equal.
 	 */
 	auto operator==(const PlanetScatterRule& iOther) const -> bool = default;
+	OWL_DIAG_POP
 };
 
 /**
