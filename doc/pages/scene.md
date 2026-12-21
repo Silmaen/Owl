@@ -1743,6 +1743,28 @@ in the file.
 | `onSelectCallback` | `string` | Lua function called when the selection changes (`_selected_index`)   |
 | `onBindCallback`   | `string` | Lua function called once for a row in view not filled (`_row_index`) |
 
+#### UiTable
+
+A table over a `UiList` of the same entity (adding a `UiTable` adds the list, which carries the rows: height, spacing,
+scrolling, colours, bar and selection). A header of columns sits above the rows; a click on a header sorts by its
+column (ascending, then descending), a click on a row selects it. The table holds the cells: a script fills them
+(`ui.table_set_rows`) and a scene may ship some. Numbers sort as numbers, any other text without regard to case. A
+column is `{title, weight, alignment, sortable}`; its `weight` is its share of the width. Rows, columns and indices are
+1-based in Lua, 0-based in the file.
+
+| Field              | Type     | Description                                                                 |
+|--------------------|----------|-----------------------------------------------------------------------------|
+| `columns`          | `list`   | `{title, weight, alignment (Left, Center, Right), sortable}` of each column |
+| `headerHeight`     | `float`  | Height of the header, in reference pixels                                   |
+| `headerColor`      | `vec4`   | Colour of the header                                                        |
+| `headerTextColor`  | `vec4`   | Colour of the header texts                                                  |
+| `gridColor`        | `vec4`   | Colour of the lines between the columns                                     |
+| `sortColumn`       | `int`    | Column the rows are sorted by (-1 keeps the order of the data)              |
+| `sortAscending`    | `bool`   | Direction of the sort                                                       |
+| `onSortCallback`   | `string` | Lua function run after a header click (`_sort_column`, `_sort_ascending`)   |
+| `onSelectCallback` | `string` | Lua function run when the selection changes (`_selected_row`)               |
+| `rows`             | `list`   | The cells, one list of texts per row, in the order of the data              |
+
 #### HudMarker {#hudmarker}
 
 An icon and a label drawn over a world entity by the HUD pass, with an arrow on the screen edge when the entity is out

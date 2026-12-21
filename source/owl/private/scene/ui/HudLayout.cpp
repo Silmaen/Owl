@@ -19,6 +19,7 @@
 #include "scene/component/UiList.h"
 #include "scene/component/UiPanel.h"
 #include "scene/component/UiScrollView.h"
+#include "scene/component/UiTable.h"
 #include "scene/component/UiWindow.h"
 
 #include <algorithm>
@@ -45,7 +46,8 @@ struct HudLayout::Pools {
 		: canvas{iRegistry.storage<component::Canvas>()}, rect{iRegistry.storage<component::UiRect>()},
 		  hierarchy{iRegistry.storage<component::Hierarchy>()}, layout{iRegistry.storage<component::UiLayout>()},
 		  window{iRegistry.storage<component::UiWindow>()}, panel{iRegistry.storage<component::UiPanel>()},
-		  scrollView{iRegistry.storage<component::UiScrollView>()}, list{iRegistry.storage<component::UiList>()} {}
+		  scrollView{iRegistry.storage<component::UiScrollView>()}, list{iRegistry.storage<component::UiList>()},
+		  table{iRegistry.storage<component::UiTable>()} {}
 
 	entt::storage_for_t<component::Canvas>& canvas;
 	entt::storage_for_t<component::UiRect>& rect;
@@ -55,6 +57,7 @@ struct HudLayout::Pools {
 	entt::storage_for_t<component::UiPanel>& panel;
 	entt::storage_for_t<component::UiScrollView>& scrollView;
 	entt::storage_for_t<component::UiList>& list;
+	entt::storage_for_t<component::UiTable>& table;
 };
 
 void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool iEditorMode) {
@@ -331,11 +334,21 @@ void HudLayout::attachScroll(Scene& iScene, const Pools& iPools, HudNode& ioNode
 		scroll.rowHeight = list->rowHeight * scale;
 		scroll.rowSpacing = list->rowSpacing * scale;
 		scroll.rowCount = list->itemCount;
+		auto* const table = findIn(iPools.table, ioNode.entity);
+		if (table != nullptr) {
+			if (table->order.size() != table->rows.size() || list->itemCount != table->rows.size())
+				table->rebuild(*list);
+			scroll.headerHeight = std::max(table->headerHeight, 0.f) * scale;
+			scroll.rowCount = list->itemCount;
+		}
 		wanted = {0.f, list->scrollOffset * scale};
 		content = {0.f, ui::listContentHeight(scroll.rowHeight, scroll.rowSpacing, list->itemCount)};
 	}
 	scroll.minThumb = g_minThumbReference * scale;
-	scroll.geometry = computeScrollGeometry(ioNode.bounds, content, vertical, horizontal, showBars, barWidth);
+	auto scrollBounds = ioNode.bounds;
+	scrollBounds.position.y() += scroll.headerHeight;
+	scrollBounds.size.y() = std::max(0.f, scrollBounds.size.y() - scroll.headerHeight);
+	scroll.geometry = computeScrollGeometry(scrollBounds, content, vertical, horizontal, showBars, barWidth);
 	scroll.offset = {std::clamp(wanted.x(), 0.f, scroll.geometry.maxOffset.x()),
 					 std::clamp(wanted.y(), 0.f, scroll.geometry.maxOffset.y())};
 	if (list != nullptr && list->revealSelected) {

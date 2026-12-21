@@ -397,6 +397,24 @@ function on_pick_vehicle()                            -- the list's onSelectCall
 end
 ```
 
+A `UiTable` is a list with columns whose rows a script gives at once; a click on a header sorts by the column, and
+the selection and the sort are events:
+
+```lua
+function on_create()
+    local stock = ui.find("Stock")
+    ui.table_set_columns(stock, {"Item", {title = "Qty", weight = 1, align = "right"}})
+    ui.table_set_rows(stock, {{"Iron", 12}, {"Copper", 7}, {"Gold", 30}})
+end
+
+function on_pick_item()                               -- the table's onSelectCallback
+    log.info("row " .. _selected_row)                 -- the row of the data, whatever the sort
+end
+```
+
+`ui.table_sort(id, column, ascending)` sorts from a script, `ui.table_get_row`, `ui.table_set_cell`,
+`ui.table_select` and `ui.table_get_selected` read and change the data.
+
 `ui.list_invalidate(id)` binds the rows in view again after the data changed; `ui.list_set_selected(id, index)` selects
 and scrolls without running the callback.
 

@@ -42,6 +42,10 @@ constexpr std::string_view g_extensionPrefix = "__owl_";
 constexpr std::string_view g_engineGlobals = R"(declare entity_id: number
 declare _clicked_entity: number
 declare _list_entity: number
+declare _table_entity: number
+declare _selected_row: number
+declare _sort_column: number
+declare _sort_ascending: boolean
 declare _focused_entity: number
 declare function tr(key: string, ...: any): string
 declare _slider_value: number

@@ -51,6 +51,7 @@
 #include "scene/UiInputSystem.h"
 #include "scene/WorldStreamer.h"
 #include "scene/ai/BehaviourTreeInstance.h"
+#include "scene/component/UiTable.h"
 #include "scene/component/components.h"
 #include "scene/nav/NavBake.h"
 #include "scene/nav/NavWorld.h"
@@ -411,6 +412,158 @@ auto luaUiListGetSelected(lua_State* iState) -> int {
 	return 1;
 }
 
+// The table and the list of an entity holding a `UiTable`.
+struct TableTarget {
+	scene::component::UiTable* table{nullptr};
+	scene::component::UiList* list{nullptr};
+};
+
+auto tableOf(lua_State* iState) -> TableTarget {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiTable>() ||
+		!entity->hasComponent<scene::component::UiList>())
+		return {};
+	return {&entity->getComponent<scene::component::UiTable>(), &entity->getComponent<scene::component::UiList>()};
+}
+
+// The text of the value at an index: a string as it is, a number as Lua writes it.
+auto cellText(lua_State* iState, const int iIndex) -> std::string {
+	size_t length = 0;
+	const char* text = luaL_tolstring(iState, iIndex, &length);
+	std::string result{text, length};
+	lua_pop(iState, 1);
+	return result;
+}
+
+auto luaUiTableSetColumns(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	const auto target = tableOf(iState);
+	if (target.table == nullptr)
+		return 0;
+	std::vector<scene::component::UiTableColumn> columns;
+	const auto count = static_cast<int>(lua_objlen(iState, 2));
+	for (int i = 1; i <= count; ++i) {
+		lua_rawgeti(iState, 2, i);
+		scene::component::UiTableColumn column;
+		if (lua_istable(iState, -1)) {
+			lua_getfield(iState, -1, "title");
+			column.title = cellText(iState, -1);
+			lua_pop(iState, 1);
+			lua_getfield(iState, -1, "weight");
+			if (lua_isnumber(iState, -1) != 0)
+				column.weight = static_cast<float>(lua_tonumber(iState, -1));
+			lua_pop(iState, 1);
+			lua_getfield(iState, -1, "align");
+			if (lua_isstring(iState, -1) != 0) {
+				const std::string align = lua_tostring(iState, -1);
+				column.alignment = align == "right"    ? data::fonts::HorizontalAlignment::Right
+								   : align == "center" ? data::fonts::HorizontalAlignment::Center
+													   : data::fonts::HorizontalAlignment::Left;
+			}
+			lua_pop(iState, 1);
+			lua_getfield(iState, -1, "sortable");
+			if (lua_isboolean(iState, -1) != 0)
+				column.sortable = lua_toboolean(iState, -1) != 0;
+			lua_pop(iState, 1);
+		} else {
+			column.title = cellText(iState, -1);
+		}
+		lua_pop(iState, 1);
+		columns.push_back(std::move(column));
+	}
+	target.table->columns = std::move(columns);
+	if (target.table->sortColumn >= static_cast<int32_t>(target.table->columns.size()))
+		target.table->sortColumn = -1;
+	target.table->rebuild(*target.list);
+	return 0;
+}
+
+auto luaUiTableSetRows(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	const auto target = tableOf(iState);
+	if (target.table == nullptr)
+		return 0;
+	std::vector<std::vector<std::string>> rows;
+	const auto count = static_cast<int>(lua_objlen(iState, 2));
+	rows.reserve(static_cast<size_t>(count));
+	for (int i = 1; i <= count; ++i) {
+		lua_rawgeti(iState, 2, i);
+		std::vector<std::string> cells;
+		if (lua_istable(iState, -1)) {
+			const auto width = static_cast<int>(lua_objlen(iState, -1));
+			for (int c = 1; c <= width; ++c) {
+				lua_rawgeti(iState, -1, c);
+				cells.push_back(cellText(iState, -1));
+				lua_pop(iState, 1);
+			}
+		}
+		lua_pop(iState, 1);
+		rows.push_back(std::move(cells));
+	}
+	target.table->setRows(std::move(rows), *target.list);
+	return 0;
+}
+
+auto luaUiTableSetCell(lua_State* iState) -> int {
+	const auto row = checkInteger(iState, 2);
+	const auto column = checkInteger(iState, 3);
+	const std::string text = cellText(iState, 4);
+	if (const auto target = tableOf(iState); target.table != nullptr && row >= 1 && column >= 1)
+		target.table->setCell(static_cast<size_t>(row) - 1, static_cast<size_t>(column) - 1, text, *target.list);
+	return 0;
+}
+
+auto luaUiTableGetRow(lua_State* iState) -> int {
+	const auto row = checkInteger(iState, 2);
+	const auto target = tableOf(iState);
+	if (target.table == nullptr || row < 1 || row > static_cast<int64_t>(target.table->rows.size())) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	const auto& cells = target.table->rows[static_cast<size_t>(row) - 1];
+	lua_createtable(iState, static_cast<int>(cells.size()), 0);
+	for (size_t i = 0; i < cells.size(); ++i) {
+		lua_pushlstring(iState, cells[i].data(), cells[i].size());
+		lua_rawseti(iState, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+
+auto luaUiTableGetCount(lua_State* iState) -> int {
+	const auto target = tableOf(iState);
+	pushInteger(iState, target.table != nullptr ? static_cast<int64_t>(target.table->rows.size()) : 0);
+	return 1;
+}
+
+auto luaUiTableSort(lua_State* iState) -> int {
+	const auto column = checkInteger(iState, 2);
+	const bool ascending = lua_isnoneornil(iState, 3) != 0 || lua_toboolean(iState, 3) != 0;
+	if (const auto target = tableOf(iState); target.table != nullptr)
+		target.table->sortBy(static_cast<int32_t>(column) - 1, ascending, *target.list);
+	return 0;
+}
+
+auto luaUiTableGetSort(lua_State* iState) -> int {
+	const auto target = tableOf(iState);
+	pushInteger(iState, target.table != nullptr ? static_cast<int64_t>(target.table->sortColumn) + 1 : 0);
+	lua_pushboolean(iState, target.table == nullptr || target.table->sortAscending ? 1 : 0);
+	return 2;
+}
+
+auto luaUiTableSelect(lua_State* iState) -> int {
+	const auto row = checkInteger(iState, 2);
+	if (const auto target = tableOf(iState); target.table != nullptr)
+		target.table->selectRow(row - 1, *target.list);
+	return 0;
+}
+
+auto luaUiTableGetSelected(lua_State* iState) -> int {
+	const auto target = tableOf(iState);
+	const auto row = target.table != nullptr ? target.table->getSelectedRow(*target.list) : std::nullopt;
+	pushInteger(iState, row ? static_cast<int64_t>(*row) + 1 : 0);
+	return 1;
+}
+
 auto luaUiListSetSelected(lua_State* iState) -> int {
 	const auto index = checkInteger(iState, 2);
 	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
@@ -612,6 +765,36 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Select a row of a `UiList`, 1-based (0 or out of range for none) and scroll it into view; "
 						"`onSelectCallback` does not run.",
 		 .params = {entityId, {"index", Integer}}},
+		{.table = "ui", .name = "table_set_columns", .function = guarded<luaUiTableSetColumns>,
+		 .description = "Set the columns of a `UiTable`: a list of titles, or of `{title, weight, align, sortable}` "
+						"(`align` is left, center or right).",
+		 .params = {entityId, {"columns", Table}}},
+		{.table = "ui", .name = "table_set_rows", .function = guarded<luaUiTableSetRows>,
+		 .description = "Replace the rows of a `UiTable`: a list of rows, each a list of cells (numbers are written as "
+						"text); the selection is cleared and the sort applied.",
+		 .params = {entityId, {"rows", Table}}},
+		{.table = "ui", .name = "table_set_cell", .function = guarded<luaUiTableSetCell>,
+		 .description = "Change a cell of a `UiTable`, by row of the data and column (both 1-based).",
+		 .params = {entityId, {"row", Integer}, {"column", Integer}, {"text", Any}}},
+		{.table = "ui", .name = "table_get_row", .function = guarded<luaUiTableGetRow>,
+		 .description = "The cells of a row of the data of a `UiTable` (1-based), nil past the end.",
+		 .params = {entityId, {"row", Integer}}, .returns = {{"cells", Table}}},
+		{.table = "ui", .name = "table_get_count", .function = guarded<luaUiTableGetCount>,
+		 .description = "Number of rows of a `UiTable`.", .params = {entityId}, .returns = {{"count", Integer}}},
+		{.table = "ui", .name = "table_sort", .function = guarded<luaUiTableSort>,
+		 .description = "Sort a `UiTable` by a column (1-based; 0 restores the order of the data), ascending by "
+						"default; the selected row stays selected; `onSortCallback` does not run.",
+		 .params = {entityId, {"column", Integer}, {"ascending", Boolean, true}}},
+		{.table = "ui", .name = "table_get_sort", .function = guarded<luaUiTableGetSort>,
+		 .description = "Column a `UiTable` is sorted by (1-based, 0 for none) and whether it is ascending.",
+		 .params = {entityId}, .returns = {{"column", Integer}, {"ascending", Boolean}}},
+		{.table = "ui", .name = "table_select", .function = guarded<luaUiTableSelect>,
+		 .description = "Select a row of the data of a `UiTable` (1-based; 0 or out of range for none); "
+						"`onSelectCallback` does not run.",
+		 .params = {entityId, {"row", Integer}}},
+		{.table = "ui", .name = "table_get_selected", .function = guarded<luaUiTableGetSelected>,
+		 .description = "Selected row of the data of a `UiTable`, 1-based (0 for none), whatever the sort.",
+		 .params = {entityId}, .returns = {{"row", Integer}}},
 		{.table = "ui", .name = "list_get_visible", .function = guarded<luaUiListGetVisible>,
 		 .description = "Rows of a `UiList` in view at the last frame drawn, 1-based and inclusive (0, 0 when none).",
 		 .params = {entityId}, .returns = {{"first", Integer}, {"last", Integer}}},

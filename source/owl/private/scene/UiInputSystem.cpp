@@ -23,6 +23,7 @@
 #include "scene/component/UiList.h"
 #include "scene/component/UiScrollView.h"
 #include "scene/component/UiSlider.h"
+#include "scene/component/UiTable.h"
 #include "scene/component/UiTooltip.h"
 #include "scene/component/UiWindow.h"
 #include "scene/component/Visibility.h"
@@ -133,6 +134,57 @@ void invokeListCallback(const Scene* iSurface, const Scene* iActive, const Entit
 					   iInstance.setProperty("_list_entity", handleFor(iInstance, uuid));
 					   iInstance.setProperty(std::string{iIndexProperty}, iIndex);
 				   });
+}
+
+// A callback of a table: it reads `_table_entity` and the integers (or the flag) the caller names.
+void invokeTableCallback(const Scene* iSurface, const Scene* iActive, const Entity& iEntity,
+						 const std::string& iCallbackName, const std::string_view iIntegerProperty,
+						 const int64_t iInteger, const std::optional<bool> iFlag = std::nullopt) {
+	if (iCallbackName.empty())
+		return;
+	const auto uuid = iEntity.getUUID();
+	invokeCallback(iSurface, iActive, iEntity, iCallbackName,
+				   [uuid, iIntegerProperty, iInteger, iFlag](const script::ScriptInstance& iInstance) -> void {
+					   iInstance.setProperty("_table_entity", handleFor(iInstance, uuid));
+					   iInstance.setProperty(std::string{iIntegerProperty}, iInteger);
+					   if (iFlag)
+						   iInstance.setProperty("_sort_ascending", *iFlag);
+				   });
+}
+
+// The selection of a list changed: a table on the same entity tells its script the row of the data.
+void notifyTableSelection(Scene& ioSurface, const Scene* iActive, const entt::entity iEntity) {
+	const auto* table = scene::RegistryAccess::get(ioSurface).try_get<component::UiTable>(iEntity);
+	const auto* list = scene::RegistryAccess::get(ioSurface).try_get<component::UiList>(iEntity);
+	if (table == nullptr || list == nullptr)
+		return;
+	if (const auto row = table->getSelectedRow(*list); row)
+		invokeTableCallback(&ioSurface, iActive, Entity{iEntity, &ioSurface}, table->onSelectCallback, "_selected_row",
+							static_cast<int64_t>(*row) + 1);
+}
+
+// A click on the header of a table sorts by the column under it; false when the click is elsewhere.
+auto clickTableHeader(Scene& ioSurface, Scene& ioActive, const ui::HudScroll& iScroll, const math::vec2& iMousePos)
+		-> bool {
+	auto& registry = scene::RegistryAccess::get(ioSurface);
+	auto* table = registry.try_get<component::UiTable>(iScroll.entity);
+	auto* list = registry.try_get<component::UiList>(iScroll.entity);
+	const auto& viewport = iScroll.geometry.viewport;
+	if (table == nullptr || list == nullptr || iScroll.headerHeight <= 0.f || iMousePos.x() < viewport.position.x() ||
+		iMousePos.x() >= viewport.position.x() + viewport.size.x() || iMousePos.y() >= viewport.position.y() ||
+		iMousePos.y() < viewport.position.y() - iScroll.headerHeight)
+		return false;
+	const auto edges = table->getColumnEdges(viewport.size.x());
+	const float along = iMousePos.x() - viewport.position.x();
+	for (size_t column = 0; column < table->columns.size(); ++column) {
+		if (along < edges[column] || along >= edges[column + 1])
+			continue;
+		if (table->toggleSort(column, *list))
+			invokeTableCallback(&ioSurface, &ioActive, Entity{iScroll.entity, &ioSurface}, table->onSortCallback,
+								"_sort_column", static_cast<int64_t>(column) + 1, table->sortAscending);
+		break;
+	}
+	return true;
 }
 
 auto isInteractive(const Scene& iScene, const entt::entity iEntity) -> bool {
@@ -437,6 +489,8 @@ void clickScroll(Scene& ioSurface, Scene& ioActive, const bool iInHud, const ui:
 		dragThumb(ioSurface, iScroll, vertical, iMousePos, grab);
 		return;
 	}
+	if (clickTableHeader(ioSurface, ioActive, iScroll, iMousePos))
+		return;
 	const auto row = rowUnder(iScroll, iMousePos);
 	if (!row)
 		return;
@@ -446,6 +500,7 @@ void clickScroll(Scene& ioSurface, Scene& ioActive, const bool iInHud, const ui:
 	const std::string callback = list.onSelectCallback;
 	invokeListCallback(&ioSurface, &ioActive, Entity{iScroll.entity, &ioSurface}, callback, "_selected_index",
 					   static_cast<int64_t>(*row) + 1);
+	notifyTableSelection(ioSurface, &ioActive, iScroll.entity);
 }
 
 // Keep a thumb under the mouse while the button is down; false once the drag is over.
@@ -852,6 +907,7 @@ auto stepListSelection(Scene& ioActive, const Candidate& iCurrent, const int64_t
 	const std::string callback = list->onSelectCallback;
 	invokeListCallback(iCurrent.surface, &ioActive, Entity{iCurrent.node->entity, iCurrent.surface}, callback,
 					   "_selected_index", wanted + 1);
+	notifyTableSelection(*iCurrent.surface, &ioActive, iCurrent.node->entity);
 	return true;
 }
 

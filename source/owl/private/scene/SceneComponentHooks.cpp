@@ -388,6 +388,13 @@ OWL_API void Scene::onComponentAdded<component::UiList>([[maybe_unused]] const E
 														[[maybe_unused]] component::UiList& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::UiTable>(const Entity& iEntity,
+														 [[maybe_unused]] component::UiTable& ioComponent) {
+	if (!iEntity.hasComponent<component::UiList>())
+		const_cast<Entity&>(iEntity).addComponent<component::UiList>();
+}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>([[maybe_unused]] const Entity& iEntity,
 															[[maybe_unused]] component::PrefabLink& ioComponent) {}
 

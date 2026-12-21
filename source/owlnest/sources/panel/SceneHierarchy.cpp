@@ -185,13 +185,14 @@ const std::array<KindRule, 6> g_kindsBeforeLight2D{{
 		{&hasAny<StreamingSource>, gui::icon::route, 0x8ce99a},
 }};
 
-const std::array<KindRule, 28> g_kindsAfterLight2D{{
+const std::array<KindRule, 29> g_kindsAfterLight2D{{
 		{&hasAny<Environment>, gui::icon::globe, 0x5ec8e8},
 		{&hasAny<Text, UiText>, gui::icon::type, 0xc7a6ff},
 		{&hasAny<UiButton>, gui::icon::mousePointerClick, 0x6fd6c0},
 		{&hasAny<UiImage>, gui::icon::image, 0x6fd6c0},
 		{&hasAny<UiWindow>, gui::icon::appWindow, 0x6fd6c0},
 		{&hasAny<UiLayout>, gui::icon::layoutGrid, 0x6fd6c0},
+		{&hasAny<UiTable>, gui::icon::table, 0x6fd6c0},
 		{&hasAny<UiList>, gui::icon::list, 0x6fd6c0},
 		{&hasAny<UiScrollView>, gui::icon::scrollText, 0x6fd6c0},
 		{&hasAny<UiToolCursor>, gui::icon::mousePointer2, 0x6fd6c0},
@@ -1094,6 +1095,8 @@ template<>
 constexpr bool isUiOnlyComponent<scene::component::UiScrollView> = true;
 template<>
 constexpr bool isUiOnlyComponent<scene::component::UiList> = true;
+template<>
+constexpr bool isUiOnlyComponent<scene::component::UiTable> = true;
 
 auto layerTypeKeyForEntity(const scene::Entity& iEntity) -> std::string {
 	const auto& stack = appRenderer().getRenderStack();

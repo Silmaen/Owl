@@ -74,7 +74,7 @@ per state, rounded corners, a gradient, a border, a soft shadow, a nine-slice te
 outline ([Scene > HUD themes](scene.md#scene-hud-themes)).
 
 - **New HUD Theme** in the Content Browser folder menu writes a theme holding a starting set of styles (panel, button,
-  title, text, slider, bar, list, window) and opens it; a double-click opens an existing one.
+  title, text, slider, bar, list, table, window) and opens it; a double-click opens an existing one.
 - The theme tab lists its styles on the left (add, duplicate, move up or down, delete) and the properties of the
   selected one on the right, each behind a box telling whether the style sets it. Every edit is one undo step
   (`theme.*` commands); a dragged value shows live and is committed when released.

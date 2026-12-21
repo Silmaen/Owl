@@ -229,6 +229,15 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   (`_list_entity`, `_row_index`, 1-based), so a script builds the row it is asked for and nothing else. A row not filled
   shows `Item N`. `ui.list_invalidate` binds the rows in view again after the data changed. There is no row template
   entity: the rows are drawn by the engine, which keeps a row at a few quads.
+- **`UiTable`.** A table over the `UiList` of its entity: the list gives the rows, the scroll and the selection, the table
+  a header of weighted columns (`UiTableColumn`), the cells (`rows`) and the sort. `HudLayout` takes `headerHeight` off
+  the top of the list viewport (`HudScroll::headerHeight`), so the scroll, the row hit test and the bar work on the
+  rows only; the pass draws each row as cells in the columns, then the header above the rows in the sort key (a row
+  scrolled under it is hidden). A click on a header toggles the sort of its column and runs `onSortCallback`
+  (`_table_entity`, `_sort_column`, `_sort_ascending`); a selection runs `onSelectCallback` with the row of the data
+  (`_selected_row`), whatever the sort. `UiList::selectedIndex` is a position of the sorted view; the table maps it to
+  the row of the data (`getSelectedRow`) and keeps the selected row selected across a sort. Editor: `table` in the
+  palette and in `hud.add_widget`; columns, header, colours and callbacks in the inspector, through `component.set`.
 - **Input.** The wheel scrolls the nearest container above the widget under the mouse that can move (`wheelStep`
   reference pixels per notch; a view that only scrolls sideways takes the vertical wheel); a bar is dragged by its
   thumb and a click on its track brings the thumb there. A click on a list row selects it and runs `onSelectCallback`

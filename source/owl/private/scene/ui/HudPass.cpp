@@ -287,9 +287,9 @@ void drawScrollBars(const HudScroll& iScroll, const float iHeight, const int iEn
 }
 
 // The background and the texts of the rows in view; the others are never touched.
-void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList, const size_t iRow,
-				 const component::UiRect::Bounds& iRowBox, const float iScale, const float iHeight, const int iEntityId,
-				 const float iRank, ShapeOrder& ioOrder) {
+void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList, const component::UiTable* ipTable,
+				 const size_t iRow, const component::UiRect::Bounds& iRowBox, const float iScale, const float iHeight,
+				 const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
 	const auto index = static_cast<int32_t>(iRow);
 	math::vec4 background = iRow % 2 == 0 ? iList.rowColor : iList.rowAltColor;
 	if (index == iList.selectedIndex)
@@ -298,8 +298,19 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 		background = iList.hoverColor;
 	drawStyledBox(ioRenderer, pixelTransform(iRowBox, iHeight), background, iList.box, BoxPart::NoShadow, iScale,
 				  iEntityId, iRank, ioOrder);
-	const auto* row = iList.findRow(iRow);
 	const float margin = 6.f * iScale;
+	if (ipTable != nullptr) {
+		const auto edges = ipTable->getColumnEdges(iRowBox.size.x());
+		for (size_t column = 0; column < ipTable->columns.size(); ++column) {
+			const component::UiRect::Bounds cellBox{
+					.position = {iRowBox.position.x() + edges[column] + margin, iRowBox.position.y()},
+					.size = {std::max(0.f, edges[column + 1] - edges[column] - 2.f * margin), iRowBox.size.y()}};
+			drawBoxedText(ioRenderer, cellBox, iScale, iHeight, ipTable->getCell(iRow, column), iList.textColor,
+						  iList.fontSize, ipTable->columns[column].alignment, iEntityId, iRank);
+		}
+		return;
+	}
+	const auto* row = iList.findRow(iRow);
 	float left = iRowBox.position.x() + margin;
 	shared<renderer::gpu::Texture2D> icon;
 	if (row != nullptr)
@@ -326,9 +337,9 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 					  data::fonts::HorizontalAlignment::Right, iEntityId, iRank);
 }
 
-void drawList(renderer::Renderer& ioRenderer, const component::UiList& iList, const HudNode& iNode,
-			  const HudScroll& iScroll, const float iHeight, const int iEntityId, const float iRank,
-			  ShapeOrder& ioOrder) {
+void drawList(renderer::Renderer& ioRenderer, const component::UiList& iList, const component::UiTable* ipTable,
+			  const HudNode& iNode, const HudScroll& iScroll, const float iHeight, const int iEntityId,
+			  const float iRank, ShapeOrder& ioOrder) {
 	const auto& viewport = iScroll.geometry.viewport;
 	const float pitch = iScroll.rowHeight + iScroll.rowSpacing;
 	const auto [first, end] =
@@ -338,7 +349,41 @@ void drawList(renderer::Renderer& ioRenderer, const component::UiList& iList, co
 				.position = {viewport.position.x(),
 							 viewport.position.y() + static_cast<float>(row) * pitch - iScroll.offset.y()},
 				.size = {viewport.size.x(), iScroll.rowHeight}};
-		drawListRow(ioRenderer, iList, row, box, iNode.scale, iHeight, iEntityId, iRank, ioOrder);
+		drawListRow(ioRenderer, iList, ipTable, row, box, iNode.scale, iHeight, iEntityId, iRank, ioOrder);
+	}
+}
+
+// The header of a table, above its rows in the sort key, and the lines between its columns.
+void drawTableHeader(renderer::Renderer& ioRenderer, const component::UiList& iList, const component::UiTable& iTable,
+					 const HudNode& iNode, const HudScroll& iScroll, const float iHeight, const int iEntityId,
+					 const float iRank, ShapeOrder& ioOrder) {
+	const auto& viewport = iScroll.geometry.viewport;
+	const float top = iNode.bounds.position.y();
+	const float rank = iRank + 0.75f;
+	const component::UiRect::Bounds header{.position = {iNode.bounds.position.x(), top},
+										   .size = {iNode.bounds.size.x(), iScroll.headerHeight}};
+	ioOrder.drawShape(
+			{.transform = pixelTransform(header, iHeight), .color = iTable.headerColor, .entityId = iEntityId}, rank);
+	const auto edges = iTable.getColumnEdges(viewport.size.x());
+	const float margin = 6.f * iNode.scale;
+	for (size_t column = 0; column < iTable.columns.size(); ++column) {
+		const auto& spec = iTable.columns[column];
+		std::string title = spec.title;
+		if (iTable.sortColumn == static_cast<int32_t>(column))
+			title += iTable.sortAscending ? " ^" : " v";
+		const component::UiRect::Bounds cellBox{
+				.position = {viewport.position.x() + edges[column] + margin, top},
+				.size = {std::max(0.f, edges[column + 1] - edges[column] - 2.f * margin), iScroll.headerHeight}};
+		drawBoxedText(ioRenderer, cellBox, iNode.scale, iHeight, title, iTable.headerTextColor, iList.fontSize,
+					  spec.alignment, iEntityId, rank);
+		if (column == 0)
+			continue;
+		const float lineWidth = std::max(1.f, iNode.scale);
+		const component::UiRect::Bounds line{
+				.position = {viewport.position.x() + edges[column] - lineWidth * 0.5f, top},
+				.size = {lineWidth, iNode.bounds.size.y()}};
+		ioOrder.drawShape(
+				{.transform = pixelTransform(line, iHeight), .color = iTable.gridColor, .entityId = iEntityId}, rank);
 	}
 }
 
@@ -427,8 +472,12 @@ void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entit
 		drawSlider(ioRenderer, iEntity.getComponent<component::UiSlider>(), iTransform, iNode.scale, entityId, iRank,
 				   ioOrder);
 	if (iScroll != nullptr && iScroll->isList) {
-		drawList(ioRenderer, iEntity.getComponent<component::UiList>(), iNode, *iScroll, iHeight, entityId, iRank,
-				 ioOrder);
+		const auto& list = iEntity.getComponent<component::UiList>();
+		const auto* table =
+				iEntity.hasComponent<component::UiTable>() ? &iEntity.getComponent<component::UiTable>() : nullptr;
+		drawList(ioRenderer, list, table, iNode, *iScroll, iHeight, entityId, iRank, ioOrder);
+		if (table != nullptr)
+			drawTableHeader(ioRenderer, list, *table, iNode, *iScroll, iHeight, entityId, iRank, ioOrder);
 		drawScrollBars(*iScroll, iHeight, entityId, iRank, ioOrder);
 	}
 }

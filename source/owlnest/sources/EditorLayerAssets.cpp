@@ -234,6 +234,7 @@ void EditorLayer::onContextualHelp() {
 			{"UiFocus", "editor_hud"},
 			{"UiScrollView", "editor_hud"},
 			{"UiList", "editor_hud"},
+			{"UiTable", "editor_hud"},
 	};
 	const auto& hovered = panel::SceneHierarchy::lastHoveredComponentName();
 	if (const auto it = kComponentToPage.find(hovered); it != kComponentToPage.end()) {

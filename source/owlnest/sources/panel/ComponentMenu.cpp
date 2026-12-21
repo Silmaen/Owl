@@ -147,6 +147,7 @@ const std::array g_entries{
 		ComponentMenuEntry{"UI Focus", "User Interface", icon::focus},
 		ComponentMenuEntry{"UI Scroll View", "User Interface", icon::moveVertical},
 		ComponentMenuEntry{"UI List", "User Interface", icon::list},
+		ComponentMenuEntry{"UI Table", "User Interface", icon::table},
 		ComponentMenuEntry{"HUD Marker", "User Interface", icon::flag},
 		// Network.
 		ComponentMenuEntry{"Replicated", "Network", icon::radio},

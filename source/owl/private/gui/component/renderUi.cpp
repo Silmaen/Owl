@@ -619,6 +619,58 @@ void renderProps(UiList& ioComponent) {
 	boxProps(widget, ioComponent.box);
 }
 
+void renderProps(UiTable& ioComponent) {
+	constexpr std::array<const char*, 3> alignments{"Left", "Center", "Right"};
+	ImGui::TextDisabled("Rows: %zu (filled from Lua with ui.table_set_rows).", ioComponent.rows.size());
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioComponent.columns.size(); ++index) {
+		auto& column = ioComponent.columns[index];
+		ImGui::PushID(static_cast<int>(index));
+		if (ImGui::TreeNodeEx("Column", ImGuiTreeNodeFlags_DefaultOpen, "Column %zu: %s", index + 1,
+							  column.title.c_str())) {
+			prop::InputText("Title", &column.title);
+			prop::DragFloat("Weight", &column.weight, 0.05f, 0.0f, 100.0f);
+			fieldTooltip("Share of the width of the table this column takes, against the other columns.");
+			auto alignment = static_cast<int>(column.alignment);
+			if (widgets::combo("Alignment", &alignment, alignments))
+				column.alignment = static_cast<data::fonts::HorizontalAlignment>(alignment);
+			prop::Checkbox("Sortable", &column.sortable);
+			fieldTooltip("A click on the header sorts by the column.");
+			if (ImGui::SmallButton("Remove Column"))
+				removed = index;
+			ImGui::TreePop();
+		}
+		ImGui::PopID();
+	}
+	if (removed) {
+		ioComponent.columns.erase(ioComponent.columns.begin() + static_cast<std::ptrdiff_t>(*removed));
+		if (ioComponent.sortColumn >= static_cast<int32_t>(ioComponent.columns.size()))
+			ioComponent.sortColumn = -1;
+	}
+	if (ImGui::SmallButton("Add Column"))
+		ioComponent.columns.push_back({.title = std::format("Column {}", ioComponent.columns.size() + 1)});
+	prop::DragFloat("Header Height", &ioComponent.headerHeight, 0.5f, 4.0f, 200.0f);
+	fieldTooltip("Height of the header above the rows, in reference pixels.");
+	auto sortColumn = ioComponent.sortColumn;
+	if (prop::DragInt("Sort Column", &sortColumn, 1.0f, -1,
+					  std::max(static_cast<int>(ioComponent.columns.size()) - 1, -1)))
+		ioComponent.sortColumn = sortColumn;
+	fieldTooltip("Column the rows are sorted by, 0-based; -1 keeps the order of the data.");
+	prop::Checkbox("Sort Ascending", &ioComponent.sortAscending);
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, Secondary, [&]() -> void { prop::ColorEdit4("Header Color", colorData(ioComponent.headerColor)); });
+	styled(widget, TextColor,
+		   [&]() -> void { prop::ColorEdit4("Header Text Color", colorData(ioComponent.headerTextColor)); });
+	prop::ColorEdit4("Grid Color", colorData(ioComponent.gridColor));
+	handlerRow("On Sort", ioComponent.onSortCallback, nullptr,
+			   "Lua function called after a header click sorted the table. Reads _table_entity, _sort_column "
+			   "(1-based) and _sort_ascending.");
+	handlerRow("On Select", ioComponent.onSelectCallback, nullptr,
+			   "Lua function called when the selection changes. Reads _table_entity and _selected_row (1-based, "
+			   "in the order the data was given).");
+}
+
 void renderProps(UiTooltip& ioComponent) {
 	prop::InputTextMultiline("Text", &ioComponent.text, ImVec2(0, 60));
 	fieldTooltip("Text shown near the mouse once the widget has been hovered for the delay.");

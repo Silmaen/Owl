@@ -401,6 +401,13 @@ OWL_API void renderProps(scene::component::UiScrollView& ioComponent);
 
 /**
  * @brief
+ *  Render a Gui for editing the table: its columns, header, sort and callbacks.
+ * @param ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::UiTable& ioComponent);
+
+/**
+ * @brief
  *  Render a Gui for editing the component: the model size, the rows, the colours and the callbacks.
  * @param ioComponent The component to edit.
  */
@@ -990,7 +997,7 @@ using DrawableComponents = std::tuple<
 		scene::component::UiText, scene::component::UiImage, scene::component::UiPanel, scene::component::UiButton,
 		scene::component::UiSlider, scene::component::UiProgressBar, scene::component::UiWindow,
 		scene::component::UiLayout, scene::component::UiTooltip, scene::component::UiToolCursor,
-		scene::component::UiFocus, scene::component::UiScrollView, scene::component::UiList>;
+		scene::component::UiFocus, scene::component::UiScrollView, scene::component::UiList, scene::component::UiTable>;
 
 
 }// namespace owl::gui::component

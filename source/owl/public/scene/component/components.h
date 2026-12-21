@@ -88,6 +88,7 @@
 #include "UiRect.h"
 #include "UiScrollView.h"
 #include "UiSlider.h"
+#include "UiTable.h"
 #include "UiText.h"
 #include "UiToolCursor.h"
 #include "UiTooltip.h"
@@ -122,7 +123,7 @@ using EngineComponents = std::tuple<
 		Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
 		FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel, UiProgressBar,
 		UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList,
-		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame, Decal>;
+		NativeScript, WheeledVehicle, CharacterController, Fluid, PhysicsRegion, Frame, Decal, UiTable>;
 
 namespace detail {
 /**

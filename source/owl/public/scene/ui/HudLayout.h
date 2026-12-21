@@ -108,6 +108,8 @@ struct OWL_API HudScroll {
 	float rowSpacing = 0.f;
 	/// Number of list rows.
 	size_t rowCount = 0;
+	/// Height of the header a `UiTable` of the list draws above the rows, in screen pixels (0 without a table).
+	float headerHeight = 0.f;
 	/// Colour of the bar tracks.
 	math::vec4 trackColor{1.f, 1.f, 1.f, 0.08f};
 	/// Colour of the bar thumbs.

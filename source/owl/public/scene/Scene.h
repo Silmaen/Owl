@@ -196,6 +196,7 @@ struct UiList;
 struct UiPanel;
 struct UiProgressBar;
 struct UiRect;
+struct UiTable;
 struct UiScrollView;
 struct UiSlider;
 struct UiText;
@@ -2904,6 +2905,9 @@ OWL_API void Scene::onComponentAdded<component::UiScrollView>(const Entity& iEnt
 
 template<>
 OWL_API void Scene::onComponentAdded<component::UiList>(const Entity& iEntity, component::UiList& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiTable>(const Entity& iEntity, component::UiTable& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>(const Entity& iEntity, component::PrefabLink& ioComponent);

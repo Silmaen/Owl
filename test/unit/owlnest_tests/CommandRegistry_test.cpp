@@ -723,6 +723,28 @@ TEST_F(HudCommandsTest, AddWidgetMakesAScrollViewAndAListAndUndoes) {
 	EXPECT_NE(std::ranges::find(kinds, "list"), kinds.end());
 }
 
+TEST_F(HudCommandsTest, AddWidgetMakesATableWithItsListAndUndoes) {
+	const auto table = addWidget("table", {{"name", std::string{"Stock"}}});
+	ASSERT_TRUE(table);
+	ASSERT_TRUE(table.hasComponent<scene::component::UiTable>());
+	ASSERT_TRUE(table.hasComponent<scene::component::UiList>());
+	EXPECT_EQ(table.getComponent<scene::component::UiTable>().rows.size(), 3u);
+	EXPECT_EQ(table.getComponent<scene::component::UiList>().itemCount, 3u);
+	const auto setTable = run("component.set", {{"entity", idOf(table)},
+												{"component", std::string{"UI Table"}},
+												{"values", std::string{R"({"headerHeight": 40, "sortColumn": 1})"}}});
+	ASSERT_TRUE(setTable.has_value()) << setTable.error().message;
+	EXPECT_FLOAT_EQ(table.getComponent<scene::component::UiTable>().headerHeight, 40.f);
+	EXPECT_EQ(table.getComponent<scene::component::UiTable>().sortColumn, 1);
+	const auto tableId = table.getUUID();
+	m_undo.undo(*m_scene);
+	EXPECT_FLOAT_EQ(table.getComponent<scene::component::UiTable>().headerHeight, 28.f);
+	m_undo.undo(*m_scene);
+	EXPECT_FALSE(m_scene->findEntityByUUID(tableId));
+	const auto& kinds = getHudWidgetKinds();
+	EXPECT_NE(std::ranges::find(kinds, "table"), kinds.end());
+}
+
 TEST_F(HudCommandsTest, SetComponentEditsAListAndAScrollViewAndUndoes) {
 	const auto view = addWidget("scroll_view");
 	const auto list = addWidget("list");

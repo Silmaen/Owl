@@ -404,7 +404,7 @@ struct KindDefaults {
 	math::vec2 size;
 };
 
-constexpr std::array<KindDefaults, 11> kindDefaults{{{"canvas", {0.f, 0.f}},
+constexpr std::array<KindDefaults, 12> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"panel", {240.f, 160.f}},
 													 {"label", {160.f, 32.f}},
 													 {"image", {96.f, 96.f}},
@@ -414,7 +414,8 @@ constexpr std::array<KindDefaults, 11> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"window", {320.f, 220.f}},
 													 {"layout", {240.f, 160.f}},
 													 {"scroll_view", {240.f, 160.f}},
-													 {"list", {240.f, 200.f}}}};
+													 {"list", {240.f, 200.f}},
+													 {"table", {320.f, 220.f}}}};
 
 void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const std::string& iTexture) {
 	namespace comp = scene::component;
@@ -449,6 +450,10 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 	} else if (iKind == "list") {
 		auto& list = ioEntity.addComponent<comp::UiList>();
 		list.setCount(12);
+	} else if (iKind == "table") {
+		auto& list = ioEntity.addComponent<comp::UiList>();
+		auto& table = ioEntity.addComponent<comp::UiTable>();
+		table.setRows({{"Iron", "12"}, {"Copper", "7"}, {"Gold", "3"}}, list);
 	}
 }
 
