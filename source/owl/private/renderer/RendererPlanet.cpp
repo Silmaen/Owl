@@ -303,6 +303,57 @@ static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey
 	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
+// The textures of a planet draw and how many the program reads.
+struct PlanetTextures {
+	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 2> slots{};
+	size_t count = 1;
+};
+
+// Picks the terrain program of a planet draw and fills its textures: the layers (or their atlases), the layer table,
+// the night lights; the colour ramp alone without a program.
+static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData, const PlanetTerrain& iTerrain,
+								 const PlanetDrawParams& iParams, const shared<gpu::Texture2D>& iWhite,
+								 const bool iNightLights) -> const MaterialProgram* {
+	auto& textures = oTextures.slots;
+	textures.fill(iWhite);
+	if (const auto& ramp = iTerrain.getColorRamp(); ramp)
+		textures[0] = ramp;
+	const MaterialProgram* program = nullptr;
+	bool rampTable = false;
+	const auto& settings = *iParams.settings;
+	if (settings.layered && iTerrain.getLayerTable()) {
+		program = readTerrainProgram(ioData);
+		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
+			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : iWhite;
+		// With normal maps the layers draw from the albedo atlas (slot 1) and the normal atlas (slot 2).
+		if (std::ranges::any_of(settings.layers,
+								[](const PlanetLayer& iLayer) -> bool { return !iLayer.normal.empty(); })) {
+			textures[0] = iParams.layerAtlas ? iParams.layerAtlas : iWhite;
+			textures[1] = iParams.normalAtlas ? iParams.normalAtlas : iWhite;
+			textures[2] = iWhite;
+			textures[3] = iWhite;
+		}
+		textures[g_planetLayerCount] = iTerrain.getLayerTable();
+	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
+			   settings.atmosphereContinuous) {
+		program = readRampProgram(ioData);
+		// The ocean and the continuous atmosphere read their values from the layer table.
+		if ((settings.ocean || settings.atmosphereContinuous) && iTerrain.getLayerTable()) {
+			textures[g_planetLayerCount] = iTerrain.getLayerTable();
+			rampTable = true;
+		}
+	}
+	if (program == nullptr)
+		return nullptr;
+	if (iNightLights) {
+		textures[g_planetLayerCount + 1] = iParams.nightTexture;
+		oTextures.count = textures.size();
+	} else if (settings.layered || rampTable) {
+		oTextures.count = textures.size() - 1;
+	}
+	return program;
+}
+
 // The per-chunk values of the terrain programs: the chunk from the eye, its centre and the morph distances.
 static void setChunkValues(std::array<math::vec4, 8>& ioValues, const PlanetDrawParams& iParams,
 						   const PlanetTerrain::DrawChunk& iChunk, const math::vec3d& iFromEye) {
@@ -484,45 +535,14 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		++data.stats.scaled;
 	const double scale = iParams.placement.scale;
 	const math::vec3d origin = iParams.eye + iParams.placement.center;
-	const auto& ramp = iTerrain.getColorRamp();
-	const auto& white = m_renderer.get3D().getWhiteTexture();
-	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 2> textures{ramp ? ramp : white};
-	const MaterialProgram* program = nullptr;
-	bool rampTable = false;
+	PlanetTextures textures;
 	const bool nightLights = iParams.nightTexture != nullptr && iParams.settings->nightIntensity > 0.f;
-	if (iParams.settings->layered && iTerrain.getLayerTable() && mp_data) {
-		program = readTerrainProgram(*mp_data);
-		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
-			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
-		// With normal maps the layers draw from the albedo atlas (slot 1) and the normal atlas (slot 2).
-		if (std::ranges::any_of(iParams.settings->layers,
-								[](const PlanetLayer& iLayer) -> bool { return !iLayer.normal.empty(); })) {
-			textures[0] = iParams.layerAtlas ? iParams.layerAtlas : white;
-			textures[1] = iParams.normalAtlas ? iParams.normalAtlas : white;
-			textures[2] = white;
-			textures[3] = white;
-		}
-		textures[g_planetLayerCount] = iTerrain.getLayerTable();
-	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f || nightLights ||
-				iParams.settings->ocean || iParams.settings->atmosphereContinuous) &&
-			   mp_data) {
-		program = readRampProgram(*mp_data);
-		for (size_t slot = 1; slot <= g_planetLayerCount; ++slot) textures[slot] = white;
-		// The ocean and the continuous atmosphere read their values from the layer table.
-		if ((iParams.settings->ocean || iParams.settings->atmosphereContinuous) && iTerrain.getLayerTable()) {
-			textures[g_planetLayerCount] = iTerrain.getLayerTable();
-			rampTable = true;
-		}
-	}
-	const bool layeredTextures = program != nullptr && (iParams.settings->layered || rampTable);
-	if (program != nullptr && nightLights)
-		textures[g_planetLayerCount + 1] = iParams.nightTexture;
-	size_t textureCount = 1;
-	if (program != nullptr && nightLights)
-		textureCount = textures.size();
-	else if (layeredTextures)
-		textureCount = textures.size() - 1;
-	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures}.first(textureCount);
+	const MaterialProgram* program = mp_data ? selectPlanetTextures(textures, *mp_data, iTerrain, iParams,
+																	m_renderer.get3D().getWhiteTexture(), nightLights)
+											 : nullptr;
+	if (!mp_data)
+		textures.slots[0] = iTerrain.getColorRamp() ? iTerrain.getColorRamp() : m_renderer.get3D().getWhiteTexture();
+	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures.slots}.first(textures.count);
 	std::array<math::vec4, 8> values{};
 	const math::vec3 ocean = oceanOf(*iParams.settings);
 	values[6] = hazeOf(*iParams.settings, (*mp_frame).sun, m_renderer.get3D().getExposure());
