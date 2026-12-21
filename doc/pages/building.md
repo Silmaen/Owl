@@ -186,12 +186,14 @@ is linked, and the engine shaders are baked again
 SDK) and, when the editor is built, `OwlNest-…` (Owl Nest, the runner, their shared libraries and assets in
 `bin/<platform>_<arch>/`, the editor SVG icons in `bin/<platform>_<arch>/assets/icons/`, the Engine Demo in
 `engine_demo/`); the released Owl Nest packages carry `runners.json` and the Web runner (`web/`) in that platform folder, next to the
-program, and every entry of an Owl Nest archive is under one top-level folder (`AssembleNest`, checked by `SmokeExport --bundled`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one.
+program, and every entry of an Owl Nest archive is under one top-level folder, named after the archive (`AssembleNest`, checked by `SmokeExport --bundled`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one.
 The CI packages the release tree it has just tested (the presets with `package: true`: `linux-clang-release`,
 `windows-clang-release`, `linux-cross-arm64`, `android-arm64`, `web-release`), so the archive holds the tested
 binaries.
 
-The SDK is all a consumer needs, with `CMAKE_PREFIX_PATH` on its folder:
+The SDK is all a consumer needs, with `CMAKE_PREFIX_PATH` on its folder (the one top-level folder of the archive, named
+after it, `OwlEngine-<version>-<hash>-<platform>/`; an Owl Nest archive likewise has one, `OwlNest-…/`: CPack writes it, then
+`cmake/CPackTopFolder.cmake` gives it the name of the archive):
 
 | Folder                           | Content                                                                                     |
 |----------------------------------|---------------------------------------------------------------------------------------------|

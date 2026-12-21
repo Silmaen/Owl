@@ -52,6 +52,14 @@ def test_a_tar_archive_gives_its_sdk_root(tmp_path: Path) -> None:
     assert unpack(empty, tmp_path / "none") is None
 
 
+def test_a_zip_gives_its_sdk_root_the_name_of_the_archive(tmp_path: Path) -> None:
+    archive = tmp_path / "OwlEngine-1.0.0-x64.zip"
+    with zipfile.ZipFile(archive, "w") as content:
+        content.writestr("OwlEngine-1.0.0-x64/lib/cmake/OwlEngine/OwlEngineConfig.cmake", b"")
+    root = unpack(archive, tmp_path / "out")
+    assert root is not None and root.name == archive.stem
+
+
 def test_a_zip_leaving_the_destination_is_refused(tmp_path: Path) -> None:
     archive = tmp_path / "sdk.zip"
     with zipfile.ZipFile(archive, "w") as content:

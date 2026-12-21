@@ -78,6 +78,10 @@ endif ()
 set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${_owl_package_suffix}")
 
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
+# Every entry of an archive goes under one top-level folder of the name of the archive (`OwlEngine-…`, `OwlNest-…`):
+# CPack names it after the package, the post-build script after the archive.
+set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)
+set(CPACK_POST_BUILD_SCRIPTS "${CMAKE_CURRENT_LIST_DIR}/cmake/CPackTopFolder.cmake")
 # The NDK toolchain compiles with debug information in every build type: the SDK ships stripped binaries (the engine
 # goes from about 530 MB to 21 MB).
 if (${PROJECT_PREFIX}_PLATFORM_ANDROID)
