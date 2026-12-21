@@ -141,8 +141,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PlanetSettings::atmosphereContinuous` integrates the air along the view ray from either side of the shell, so crossing the top of an atmosphere does not change the look.
 - `Planet::sun` names the light of a planet atmosphere.
 
+- `scene.preload(path)` / `ScenePreload` loads a scene on the task workers (file, textures, planet height maps) while the current one runs, with `scene.get_load_progress()`.
+- `scene.transition_to` takes an options table whose `loading` names a scene or `.owlhud` drawn while the next scene loads, else the scene's `LoadingScreen` set in Scene Settings (`scene.set_loading_screen`).
+- Engine Demo: the hub preloads the planet walk and shows a loading HUD with a progress bar at every door (`hub_preload.owltest`, `hub_loading_screen.owltest`).
+
 ### Changed
 
+- Every scene load goes through the preload of the engine context; the screen transition stays covered until the next scene is built (`ScreenTransition::setLoadPending`).
 - A planet atmosphere without a `sun` takes the brightest directional light, not the first one found, so a fill light does not darken the sky.
 - `on_entity_spawn(id, root_id)` runs for every entity of a subtree spawned at run time, root first, in the scene and HUD scripts as well as the mod entry scripts.
 - The Celestial bodies, Vehicles, Planets and Low-level drawing sets, with frames, physics regions, fluids, subspaces and the character controller, join the stable API: the Experimental API group is empty in 1.0.0.
@@ -236,6 +241,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Each HUD `Canvas` is drawn whole in `sortOrder`, so a canvas of a higher order covers the texts and images of the lower ones too.
 - The export packs the cloud and ring textures, the night lights and the scatter meshes of a planet.
 - `OwlRunner` and Owl Nest end with an error and exit code 1 when no window can be made, instead of a segmentation fault.
 - `transform.set_world_position` on the root of a dynamic physics body teleports the body too, so the next step does not put it back.
