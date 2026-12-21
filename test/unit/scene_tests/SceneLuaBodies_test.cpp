@@ -189,3 +189,78 @@ end
 	EXPECT_EQ(getString(scn, "joined_to"), "Anchor");
 	scn.onEndRuntime();
 }
+
+TEST_F(SceneLuaBodiesTest, ScriptHidesAndShowsAnEntity) {
+	const auto path = writeScript("hide.lua", R"(
+function on_create()
+    local rocket = scene.find_entity("Rocket")
+    gamestate.set("before", entity.is_visible(rocket))
+    gamestate.set("hidden", entity.set_visible(rocket, false))
+    gamestate.set("after", entity.is_visible(rocket))
+    gamestate.set("child", entity.is_visible(scene.find_entity("Nozzle")))
+    gamestate.set("missing", entity.set_visible(0, false))
+end
+)");
+	Scene scn;
+	scn.getSceneScript().scriptPath = path;
+	const auto rocket = scn.createEntity("Rocket");
+	const auto nozzle = scn.createEntity("Nozzle");
+	scn.setParent(nozzle, rocket);
+	scn.onStartRuntime();
+	const auto flag = [&scn](const std::string& iKey) -> bool {
+		return std::get<bool>(scn.getGameState().get(iKey, false));
+	};
+	EXPECT_TRUE(flag("before"));
+	EXPECT_TRUE(flag("hidden"));
+	EXPECT_FALSE(std::get<bool>(scn.getGameState().get("after", true)));
+	EXPECT_TRUE(flag("child"));
+	EXPECT_FALSE(std::get<bool>(scn.getGameState().get("missing", true)));
+	EXPECT_FALSE(scn.isEffectivelyVisible(rocket, false));
+	EXPECT_FALSE(scn.isEffectivelyVisible(nozzle, false));
+	EXPECT_TRUE(scn.isEffectivelyVisible(rocket, true));
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, DestroyKeepsTheChildrenWhereTheyStand) {
+	const auto path = writeScript("explode.lua", R"(
+function on_tick(dt)
+    if gamestate.get("done", false) then
+        return
+    end
+    gamestate.set("done", true)
+    entity.destroy(scene.find_entity("Rocket"), {keep_children = true})
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	scn.getSceneScript().scriptPath = path;
+	auto pad = scn.createEntity("Pad");
+	pad.getComponent<component::Transform>().transform.translation() = {10.f, 0.f, 0.f};
+	auto rocket = addBody(scn, "Rocket", {12.f, 0.f, 0.f}, "");
+	scn.setParent(rocket, pad);
+	auto camera = scn.createEntity("Camera");
+	camera.getComponent<component::Transform>().transform.translation() = {12.f, 4.f, 0.f};
+	scn.setParent(camera, rocket);
+	auto booster = addBody(scn, "Booster", {12.f, -2.f, 0.f}, "");
+	booster.getComponent<component::PhysicBody>().body.part = true;
+	scn.setParent(booster, rocket);
+	const auto cameraId = camera.getUUID();
+	const auto boosterId = booster.getUUID();
+	const auto padId = pad.getUUID();
+	const auto rocketId = rocket.getUUID();
+	scn.onStartRuntime();
+	ASSERT_EQ(physics::PhysicCommand::getAssemblyRoot(booster), rocket.getUUID());
+	scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_FALSE(scn.findEntityByUUID(rocketId));
+	const auto keptCamera = scn.findEntityByUUID(cameraId);
+	const auto keptBooster = scn.findEntityByUUID(boosterId);
+	ASSERT_TRUE(keptCamera);
+	ASSERT_TRUE(keptBooster);
+	EXPECT_EQ(keptCamera.getComponent<component::Hierarchy>().parentId, padId);
+	EXPECT_EQ(keptBooster.getComponent<component::Hierarchy>().parentId, padId);
+	EXPECT_NEAR(scn.getWorldTransform(keptCamera).translation().x(), 12.f, 1e-3f);
+	EXPECT_NEAR(scn.getWorldTransform(keptCamera).translation().y(), 4.f, 1e-3f);
+	EXPECT_EQ(physics::PhysicCommand::getAssemblyRoot(keptBooster), core::UUID{0});
+	EXPECT_NE(keptBooster.getComponent<component::PhysicBody>().body.bodyId, 0u);
+	scn.onEndRuntime();
+}

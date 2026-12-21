@@ -534,6 +534,10 @@ sprite). See `engine_demo/scripts/platformer/platformer_player.lua` and `coin.ow
 (nil for a root), and `entity.set_parent(id, parent_id)` moves it under another entity (to the root with nil) where it
 stands in the world: the camera attached to a spawned rocket follows it without lag. `set_parent` returns false for the
 entity itself or one of its children.
+`entity.set_visible(id, visible)` shows or hides an entity in game (its `Visibility`, as the eye of the hierarchy panel
+in the editor): a hidden entity draws none of its meshes, sprites, lights or particles, nor do its children, while its
+body, its scripts and its sounds go on; `entity.is_visible(id)` reads its own flag. `entity.set_mesh(id, "")` empties a
+`MeshRenderer` instead.
 `entity.set_camera_size(id, size)` sets the orthographic size of a `Camera` (the height it shows, in world units) and
 `entity.set_camera_fov(id, fov)` its vertical field of view in radians; `entity.get_camera_size(id)` and
 `entity.get_camera_fov(id)` read them. The Sokoban sample frames each level with the first.
@@ -851,6 +855,9 @@ Each script of the prefab is then created bound to the scene, gets its propertie
 until the end of the current `onUpdateRuntime()`, after scripts, physics and triggers have run. A script
 may therefore destroy its own entity and keep running. At that point the entity and all its children are
 destroyed; each of them gets `on_destroy()` once, loses its physics body and stops its `SoundSource`.
+`entity.destroy(id)` is the same call; `entity.destroy(id, {keep_children = true})` destroys the entity alone: its children move to its parent (to the
+root without one) right away, where they stand in the world, and a child merged into its assembly breaks off with the
+parts below it as a body of its own: the camera of an exploded rocket stays, the rocket goes.
 
 ## Sandbox and quotas {#sandbox-and-quotas}
 

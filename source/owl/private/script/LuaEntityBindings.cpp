@@ -391,6 +391,40 @@ auto luaEntityGetParent(lua_State* iState) -> int {
 	return 1;
 }
 
+// Hands the children of an entity to its parent, where they stand; a part of its assembly takes a body of its own.
+void releaseChildren(scene::Scene& ioScene, const scene::Entity& iEntity) {
+	const auto children = iEntity.getComponent<scene::component::Hierarchy>().childrenIds;
+	const scene::Entity parent = ioScene.findEntityByUUID(iEntity.getComponent<scene::component::Hierarchy>().parentId);
+	for (const auto childId: children) {
+		const scene::Entity child = ioScene.findEntityByUUID(childId);
+		if (!child)
+			continue;
+		if (physics::PhysicCommand::getAssemblyRoot(child) == iEntity.getUUID())
+			physics::PhysicCommand::detach(child, {.subtree = true});
+		if (parent)
+			ioScene.setParent(child, parent);
+		else
+			ioScene.unparent(child);
+	}
+}
+
+auto luaEntityDestroy(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity)
+		return 0;
+	bool keepChildren = false;
+	if (lua_istable(iState, 2) != 0) {
+		lua_getfield(iState, 2, "keep_children");
+		keepChildren = lua_toboolean(iState, -1) != 0;
+		lua_pop(iState, 1);
+	}
+	auto& activeScene = *entity->getScene();
+	if (keepChildren)
+		releaseChildren(activeScene, *entity);
+	activeScene.destroyEntityDeferred(*entity);
+	return 0;
+}
+
 auto luaEntitySetParent(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	if (!entity) {
@@ -483,6 +517,27 @@ auto luaEntitySetMesh(lua_State* iState) -> int {
 	}
 	entity->getComponent<scene::component::MeshRenderer>().setMeshPath(data::assets::toAssetPath(path));
 	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntitySetVisible(lua_State* iState) -> int {
+	const bool visible = lua_toboolean(iState, 2) != 0;
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Visibility>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getScene()->setVisible(*entity, visible, false);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityIsVisible(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && (!entity->hasComponent<scene::component::Visibility>() ||
+									   entity->getComponent<scene::component::Visibility>().gameVisible)
+									? 1
+									: 0);
 	return 1;
 }
 
@@ -1000,6 +1055,12 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "entity", .name = "get_parent", .function = guarded<luaEntityGetParent>,
 		 .description = "Parent of the entity in the hierarchy, nil for a root.", .params = {entityId},
 		 .returns = {{"parent_id", Entity, true}}},
+		{.table = "entity", .name = "destroy", .function = guarded<luaEntityDestroy>,
+		 .description = "Destroy the entity at the end of the frame, as `scene.destroy_entity`, its children with it; "
+						"with `{keep_children = true}`, its children go to its parent (the root without one) now, keeping "
+						"their place in the world, and only the entity is destroyed: a part of its assembly takes a body "
+						"of its own.",
+		 .params = {entityId, {"options", Table, true}}},
 		{.table = "entity", .name = "set_parent", .function = guarded<luaEntitySetParent>,
 		 .description = "Move the entity under a parent, or to the root with nil; it keeps its place in the world. "
 						"False when the parent is the entity itself or one of its children.",
@@ -1028,6 +1089,15 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Draw another mesh file (`.gltf`, `.glb`, `.obj`, asset path) with the entity's `MeshRenderer`, "
 						"loaded before the next frame; false when the entity has no `MeshRenderer`.",
 		 .params = {entityId, {"path", String}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_visible", .function = guarded<luaEntitySetVisible>,
+		 .description = "Show or hide the entity in game (its `Visibility`): a hidden entity draws none of its "
+						"meshes, sprites, lights or particles, nor do its children; its body, scripts and sound go on. "
+						"`set_mesh(id, \"\")` empties a `MeshRenderer` instead. False without an entity.",
+		 .params = {entityId, {"visible", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_visible", .function = guarded<luaEntityIsVisible>,
+		 .description = "Whether the entity itself is shown in game (`set_visible`); a hidden ancestor hides it "
+						"all the same. False without an entity.",
+		 .params = {entityId}, .returns = {{"visible", Boolean}}},
 		{.table = "entity", .name = "get_mesh", .function = guarded<luaEntityGetMesh>,
 		 .description = "Asset path of the mesh file of the entity's `MeshRenderer`; nothing when it has none.",
 		 .params = {entityId}, .returns = {{"path", String}}},
