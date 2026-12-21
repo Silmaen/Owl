@@ -197,6 +197,11 @@ Application::Application(AppParams iAppParams)// NOLINT(readability-function-cog
 	}
 
 	createMainWindow();
+	if (!hasUsableWindow()) {
+		OWL_CORE_ERROR("Application: No window could be created (no display?).")
+		m_state = State::Error;
+		return;
+	}
 
 	// initialize the renderer context (no shader compilation yet)
 	{
@@ -342,6 +347,8 @@ void Application::createMainWindow() {
 			.installDesktopEntry = m_initParams.installDesktopEntry,
 			.device = &getRenderer().getDevice(),
 	});
+	if (!hasUsableWindow())
+		return;
 
 	mp_engineContext->setInput(mkUniq<input::Input>(mp_appWindow->getType(), mp_appWindow->getNativeWindow()));
 	if (m_initParams.lowLatencyPresent)
@@ -351,6 +358,11 @@ void Application::createMainWindow() {
 	setFrameRateLimit(m_initParams.frameRateLimit);
 
 	OWL_CORE_INFO("Application: Window created.")
+}
+
+auto Application::hasUsableWindow() const -> bool {
+	return mp_appWindow != nullptr &&
+		   (mp_appWindow->getType() != window::Type::Glfw || mp_appWindow->getNativeWindow() != nullptr);
 }
 
 auto Application::fallBackRenderer() -> bool {
@@ -375,6 +387,11 @@ auto Application::fallBackRenderer() -> bool {
 	}
 	createMainWindow();
 	failedWindow.reset();
+	if (!hasUsableWindow()) {
+		OWL_CORE_ERROR("Application: The window of the {} fallback renderer could not be created.",
+					   magic_enum::enum_name(*fallback))
+		return false;
+	}
 	getRenderer().initContext();
 	if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Ready) {
 		OWL_CORE_ERROR("Application: The {} fallback renderer could not start either.",

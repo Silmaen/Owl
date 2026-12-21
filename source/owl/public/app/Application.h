@@ -651,6 +651,13 @@ private:
 
 	/**
 	 * @brief
+	 *  Whether the main window exists: a GLFW window that failed to open (no display) is not usable.
+	 * @return True when the window can be drawn in.
+	 */
+	[[nodiscard]] auto hasUsableWindow() const -> bool;
+
+	/**
+	 * @brief
 	 *  Replace a renderer that could not start by its fallback: the window is created again for it.
 	 * @return True when the fallback renderer is ready.
 	 */

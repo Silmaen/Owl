@@ -57,6 +57,9 @@ flowchart LR
   default); `scene.quit()` moves to the next scene. The runner exits with code 1 if any error was logged or a scene
   failed to load (`LogBuffer::getErrorCount`, `Application::setExitCode`).
 - The runner also exits with code 1 when `runner.yml` or the first scene is missing.
+- Without a display (no X11 or Wayland server), or when the window cannot be made, the runner and Owl Nest log
+  `No window could be created` and exit with code 1, instead of ending on a segmentation fault; `--headless` needs no
+  display.
 
 ## Automated test
 
