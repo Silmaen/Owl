@@ -125,6 +125,18 @@ struct OWL_API UiTable {
 
 	/**
 	 * @brief
+	 *  Move a row of the sorted view to another position: the data follows when the table is not sorted.
+	 *
+	 * With a sort column the data keeps its order (the view is the sort), only the selection moves.
+	 * @param[in] iFrom Position of the row in the list, 0-based.
+	 * @param[in] iTo Position it is moved to, 0-based.
+	 * @param[in,out] ioList The list of the entity.
+	 * @return False when a position does not exist.
+	 */
+	auto moveRow(size_t iFrom, size_t iTo, UiList& ioList) -> bool;
+
+	/**
+	 * @brief
 	 *  Select a row of the data.
 	 * @param[in] iRow Row of the data, 0-based; -1 clears the selection.
 	 * @param[in,out] ioList The list of the entity.

@@ -238,6 +238,13 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   (`_selected_row`), whatever the sort. `UiList::selectedIndex` is a position of the sorted view; the table maps it to
   the row of the data (`getSelectedRow`) and keeps the selected row selected across a sort. Editor: `table` in the
   palette and in `hud.add_widget`; columns, header, colours and callbacks in the inspector, through `component.set`.
+- **Drag and drop.** `UiDragDrop` marks a drag source and a drop target; `UiList::reorderable` lets a row be dragged
+  within its list. `UiInputSystem::updatePointer` keeps the drag in `Scene::UiInputState` (`dragDropPending` on a press
+  over a source, `dragDropActive` once the mouse moved 6 pixels, the payload, the row picked up). The release drops it on
+  the topmost widget under the mouse whose `UiDragDrop` accepts the payload (HUD asset first), else reorders the source
+  list when the mouse is on one of its rows. A drag blocks the world (`consuming`); the HUD pass draws the payload in a
+  box at the mouse above every window. Editor: `UI Drag Drop` in the Add Component menu, `Reorderable` and `On Reorder` in
+  the `UiList` inspector, undoable through `component.set`.
 - **Input.** The wheel scrolls the nearest container above the widget under the mouse that can move (`wheelStep`
   reference pixels per notch; a view that only scrolls sideways takes the vertical wheel); a bar is dragged by its
   thumb and a click on its track brings the thumb there. A click on a list row selects it and runs `onSelectCallback`

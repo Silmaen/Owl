@@ -399,6 +399,10 @@ OWL_API void Scene::onComponentAdded<component::UiTable>(const Entity& iEntity,
 }
 
 template<>
+OWL_API void Scene::onComponentAdded<component::UiDragDrop>([[maybe_unused]] const Entity& iEntity,
+															[[maybe_unused]] component::UiDragDrop& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>([[maybe_unused]] const Entity& iEntity,
 															[[maybe_unused]] component::PrefabLink& ioComponent) {}
 

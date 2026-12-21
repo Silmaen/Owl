@@ -413,6 +413,22 @@ function on_pick_item()                               -- the table's onSelectCal
 end
 ```
 
+Rows and widgets are dragged with `UiDragDrop` and a reorderable `UiList`; the script learns of a drop or a move
+through a callback and applies it to its model:
+
+```lua
+function on_queue_reordered()                         -- the list's onReorderCallback (1-based)
+    move_job(_from_index, _to_index)                  -- the script reorders its own model
+    ui.list_invalidate(_list_entity)
+end
+
+function on_bin_drop()                                -- the bin's onDropCallback
+    remove_job(_drag_row)                             -- the row picked up from the dragged list
+end
+```
+
+`ui.is_dragging()` tells whether a drag is under way and its payload, `ui.drag_cancel()` drops nothing.
+
 `ui.table_sort(id, column, ascending)` sorts from a script, `ui.table_get_row`, `ui.table_set_cell`,
 `ui.table_select` and `ui.table_get_selected` read and change the data.
 

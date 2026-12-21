@@ -43,6 +43,13 @@ constexpr std::string_view g_engineGlobals = R"(declare entity_id: number
 declare _clicked_entity: number
 declare _list_entity: number
 declare _table_entity: number
+declare _drop_source: number
+declare _drop_target: number
+declare _drop_payload: string
+declare _drag_row: number
+declare _drop_row: number
+declare _from_index: number
+declare _to_index: number
 declare _selected_row: number
 declare _sort_column: number
 declare _sort_ascending: boolean

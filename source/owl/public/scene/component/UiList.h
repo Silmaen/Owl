@@ -89,6 +89,10 @@ struct OWL_API UiList {
 	std::string onSelectCallback;
 	/// Lua function called once for a row in view that was not filled (reads `_list_entity`, `_row_index`; 1-based).
 	std::string onBindCallback;
+	/// Whether a drag of a row onto another row of the list moves it there.
+	bool reorderable = false;
+	/// Lua function called after a row was dragged elsewhere (`_list_entity`, `_from_index`, `_to_index`, 1-based).
+	std::string onReorderCallback;
 
 	/// Rows filled so far, `itemCount` of them (runtime only).
 	std::vector<UiListRow> rows;

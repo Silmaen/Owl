@@ -1097,6 +1097,8 @@ template<>
 constexpr bool isUiOnlyComponent<scene::component::UiList> = true;
 template<>
 constexpr bool isUiOnlyComponent<scene::component::UiTable> = true;
+template<>
+constexpr bool isUiOnlyComponent<scene::component::UiDragDrop> = true;
 
 auto layerTypeKeyForEntity(const scene::Entity& iEntity) -> std::string {
 	const auto& stack = appRenderer().getRenderStack();

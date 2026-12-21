@@ -19,6 +19,7 @@
 #include "scene/component/LuaScript.h"
 #include "scene/component/Tag.h"
 #include "scene/component/UiButton.h"
+#include "scene/component/UiDragDrop.h"
 #include "scene/component/UiFocus.h"
 #include "scene/component/UiList.h"
 #include "scene/component/UiScrollView.h"
@@ -1225,6 +1226,155 @@ void updateTooltip(const PointerFrame& iFrame, Scene::UiInputState& ioState) {
 	trackTooltip(ioState, tooltip, tooltipInHud, iFrame.pointer->pressed, iFrame.pointer->deltaTime);
 }
 
+constexpr float g_dragStartDistance = 6.f;
+
+// A node a drag starts on or ends on: the topmost one under a point that satisfies a predicate, the HUD asset first.
+struct DragNode {
+	Scene* surface = nullptr;
+	const ui::HudNode* node = nullptr;
+	const ui::HudLayout* layout = nullptr;
+	bool inHud = false;
+};
+
+template<typename Predicate>
+auto findDragNode(const PointerFrame& iFrame, const math::vec2& iPoint, const Predicate& iWanted) -> DragNode {
+	const auto search = [&](Scene* iSurface, const ui::HudLayout* iLayout, const bool iInHud) -> DragNode {
+		if (iSurface == nullptr || iLayout == nullptr)
+			return {};
+		for (const auto& node: iLayout->getNodes() | std::views::reverse) {
+			if (node.isHit(iPoint) && iSurface->isValid(node.entity) && iWanted(*iSurface, node.entity))
+				return {.surface = iSurface, .node = &node, .layout = iLayout, .inHud = iInHud};
+		}
+		return {};
+	};
+	if (const auto inHud = search(iFrame.hud, iFrame.hudLayout, true); inHud.node != nullptr)
+		return inHud;
+	return search(iFrame.scene, iFrame.layout, false);
+}
+
+// The 1-based row of the list under a point in a node, 0 without one.
+auto listRowUnder(const DragNode& iNode, const math::vec2& iPoint) -> int64_t {
+	const auto* scroll = scrollOf(*iNode.layout, *iNode.node);
+	if (scroll == nullptr)
+		return 0;
+	const auto row = rowUnder(*scroll, iPoint);
+	return row ? static_cast<int64_t>(*row) + 1 : 0;
+}
+
+void invokeDropCallback(const Scene* iSurface, const Scene* iActive, const Entity& iTarget, const core::UUID iSource,
+						const std::string& iCallbackName, const std::string& iPayload, const int64_t iDragRow,
+						const int64_t iDropRow) {
+	const auto target = iTarget.getUUID();
+	invokeCallback(iSurface, iActive, iTarget, iCallbackName, [=](const script::ScriptInstance& iInstance) -> void {
+		iInstance.setProperty("_drop_source", handleFor(iInstance, iSource));
+		iInstance.setProperty("_drop_target", handleFor(iInstance, target));
+		iInstance.setProperty("_drop_payload", iPayload);
+		iInstance.setProperty("_drag_row", iDragRow);
+		iInstance.setProperty("_drop_row", iDropRow);
+	});
+}
+
+// Move a row of a reorderable list: the table data follows, the script is told.
+void reorderRow(Scene& ioSurface, const Scene& iActive, const entt::entity iEntity, const int64_t iFrom,
+				const int64_t iTo) {
+	auto& registry = scene::RegistryAccess::get(ioSurface);
+	auto* list = registry.try_get<component::UiList>(iEntity);
+	if (list == nullptr || iFrom < 1 || iTo < 1 || iFrom == iTo || iFrom > static_cast<int64_t>(list->itemCount) ||
+		iTo > static_cast<int64_t>(list->itemCount))
+		return;
+	if (auto* table = registry.try_get<component::UiTable>(iEntity); table != nullptr)
+		table->moveRow(static_cast<size_t>(iFrom - 1), static_cast<size_t>(iTo - 1), *list);
+	else {
+		list->invalidateRows();
+		list->selectedIndex = -1;
+		list->select(iTo - 1);
+	}
+	const std::string callback = list->onReorderCallback;
+	const Entity entity{iEntity, &ioSurface};
+	const auto uuid = entity.getUUID();
+	invokeCallback(&ioSurface, &iActive, entity, callback,
+				   [uuid, iFrom, iTo](const script::ScriptInstance& iInstance) -> void {
+					   iInstance.setProperty("_list_entity", handleFor(iInstance, uuid));
+					   iInstance.setProperty("_from_index", iFrom);
+					   iInstance.setProperty("_to_index", iTo);
+				   });
+}
+
+// The button went up on a drag: reorder the list it started on, or drop on the widget under the mouse.
+void finishDrag(const PointerFrame& iFrame, Scene::UiInputState& ioState) {
+	const auto& position = iFrame.pointer->position;
+	Scene* const sourceSurface = ioState.dragDropInHud && iFrame.hud != nullptr ? iFrame.hud : iFrame.scene;
+	const entt::entity source = ioState.dragDropSource;
+	if (!sourceSurface->isValid(source))
+		return;
+	const Entity sourceEntity{source, sourceSurface};
+	const int64_t dragRow = ioState.dragDropRow >= 0 ? static_cast<int64_t>(ioState.dragDropRow) + 1 : 0;
+	const std::string payload = ioState.dragDropPayload;
+	const auto target = findDragNode(iFrame, position, [&](const Scene& iSurface, const entt::entity iEntity) -> bool {
+		const auto* drop = scene::RegistryAccess::get(iSurface).try_get<component::UiDragDrop>(iEntity);
+		return drop != nullptr && drop->accepting(payload);
+	});
+	if (target.node != nullptr) {
+		const auto& drop = scene::RegistryAccess::get(*target.surface).get<component::UiDragDrop>(target.node->entity);
+		invokeDropCallback(target.surface, iFrame.scene, Entity{target.node->entity, target.surface},
+						   sourceEntity.getUUID(), drop.onDropCallback, payload, dragRow,
+						   listRowUnder(target, position));
+		return;
+	}
+	const auto* list = scene::RegistryAccess::get(*sourceSurface).try_get<component::UiList>(source);
+	if (list == nullptr || !list->reorderable || dragRow == 0)
+		return;
+	const auto* node = (ioState.dragDropInHud ? iFrame.hudLayout : iFrame.layout)->findNode(source);
+	if (node == nullptr || !node->isHit(position))
+		return;
+	const DragNode same{.surface = sourceSurface,
+						.node = node,
+						.layout = ioState.dragDropInHud ? iFrame.hudLayout : iFrame.layout,
+						.inHud = ioState.dragDropInHud};
+	if (const auto row = listRowUnder(same, position); row > 0)
+		reorderRow(*sourceSurface, *iFrame.scene, source, dragRow, row);
+}
+
+// A press on a source starts a pending drag; a move of a few pixels makes it a drag; the release drops it.
+void updateDragDrop(const PointerFrame& iFrame, Scene::UiInputState& ioState, const bool iReleased) {
+	const auto& pointer = *iFrame.pointer;
+	if (iFrame.clicked && !ioState.dragDropActive && !iFrame.dragging) {
+		ioState.dragDropPending = false;
+		const auto source =
+				findDragNode(iFrame, pointer.position, [](const Scene& iSurface, const entt::entity iEntity) -> bool {
+					const auto& registry = scene::RegistryAccess::get(iSurface);
+					const auto* drop = registry.try_get<component::UiDragDrop>(iEntity);
+					const auto* list = registry.try_get<component::UiList>(iEntity);
+					return (drop != nullptr && drop->dragSource) || (list != nullptr && list->reorderable);
+				});
+		if (source.node != nullptr) {
+			const auto& registry = scene::RegistryAccess::get(*source.surface);
+			const auto* drop = registry.try_get<component::UiDragDrop>(source.node->entity);
+			const Entity entity{source.node->entity, source.surface};
+			const auto row = listRowUnder(source, pointer.position);
+			const bool isList = registry.all_of<component::UiList>(source.node->entity);
+			ioState.dragDropPending = !isList || row > 0 || (drop != nullptr && drop->dragSource);
+			ioState.dragDropSource = source.node->entity;
+			ioState.dragDropInHud = source.inHud;
+			ioState.dragDropRow = isList && row > 0 ? static_cast<int32_t>(row) - 1 : -1;
+			ioState.dragDropStart = pointer.position;
+			ioState.dragDropPayload = drop != nullptr && !drop->payload.empty() ? drop->payload : entity.getName();
+			ioState.dragDropColor = drop != nullptr ? drop->ghostColor : math::vec4{0.2f, 0.36f, 0.62f, 0.9f};
+		}
+	}
+	if (ioState.dragDropPending && pointer.pressed && !ioState.dragDropActive &&
+		(pointer.position - ioState.dragDropStart).norm() > g_dragStartDistance)
+		ioState.dragDropActive = true;
+	if (!pointer.pressed || iReleased) {
+		if (ioState.dragDropActive)
+			finishDrag(iFrame, ioState);
+		ioState.dragDropActive = false;
+		ioState.dragDropPending = false;
+		ioState.dragDropSource = entt::null;
+		ioState.dragDropRow = -1;
+	}
+}
+
 }// namespace
 
 void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer) {
@@ -1234,6 +1384,7 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 	state.windowShown = isWindowShown(*scene);
 
 	const bool clicked = !state.wasPressed && iPointer.pressed;
+	const bool released = state.wasPressed && !iPointer.pressed;
 	const bool mouseMoved = state.hasMouse && (std::abs(iPointer.position.x() - state.mousePosition.x()) > 0.5f ||
 											   std::abs(iPointer.position.y() - state.mousePosition.y()) > 0.5f);
 	state.wasPressed = iPointer.pressed;
@@ -1273,10 +1424,12 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 							 .clicked = clicked,
 							 .mouseMoved = mouseMoved};
 	clickSurfaces(frame);
+	updateDragDrop(frame, state, released);
 	wheelAndFocus(frame);
 	navigateFrame(*scene, iPointer.viewport, scene->getActions(), iPointer.deltaTime);
 	updateSurfaceWidgets(frame, state);
-	state.consuming = dragging || blockedByModal || hudProbe.consumes() || sceneProbe.consumes();
+	state.consuming =
+			dragging || state.dragDropActive || blockedByModal || hudProbe.consumes() || sceneProbe.consumes();
 	bindVisibleRows(*scene, scene, layout);
 	if (hud != nullptr)
 		bindVisibleRows(*hud, scene, *hudLayout);

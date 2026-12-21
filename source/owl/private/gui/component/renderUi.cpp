@@ -613,10 +613,31 @@ void renderProps(UiList& ioComponent) {
 	prop::ColorEdit4("Thumb Color", reinterpret_cast<float*>(&ioComponent.thumbColor));
 	handlerRow("On Select", ioComponent.onSelectCallback, nullptr,
 			   "Lua function called when the selection changes. Reads _list_entity and _selected_index (1-based).");
+	prop::Checkbox("Reorderable", &ioComponent.reorderable);
+	fieldTooltip("A row dragged onto another row of the list moves there; the table data follows, a script moves its "
+				 "own model in On Reorder.");
+	handlerRow("On Reorder", ioComponent.onReorderCallback, nullptr,
+			   "Lua function called after a row was dragged to another place. Reads _list_entity, _from_index and "
+			   "_to_index (1-based).");
 	handlerRow("On Bind", ioComponent.onBindCallback, nullptr,
 			   "Lua function called once for a row in view nobody filled. Reads _list_entity and _row_index "
 			   "(1-based); it fills the row with ui.list_set_row. A row not filled shows Item N.");
 	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiDragDrop& ioComponent) {
+	prop::Checkbox("Drag Source", &ioComponent.dragSource);
+	fieldTooltip("The mouse can pick the widget up (the row under the mouse for a list).");
+	prop::Checkbox("Drop Target", &ioComponent.dropTarget);
+	fieldTooltip("Something dragged can be dropped on the widget.");
+	prop::InputText("Payload", &ioComponent.payload);
+	fieldTooltip("Text carried by a drag from this widget and drawn at the mouse; the name of the widget when empty.");
+	prop::InputText("Accepts", &ioComponent.accepts);
+	fieldTooltip("Payload the target takes; empty takes every payload.");
+	prop::ColorEdit4("Ghost Color", colorData(ioComponent.ghostColor));
+	handlerRow("On Drop", ioComponent.onDropCallback, nullptr,
+			   "Lua function called on the target when a drag is dropped on it. Reads _drop_source, _drop_target, "
+			   "_drop_payload, _drag_row and _drop_row (rows 1-based, 0 for none).");
 }
 
 void renderProps(UiTable& ioComponent) {

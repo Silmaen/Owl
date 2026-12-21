@@ -121,3 +121,86 @@ Entities:
         - [Brass, '9', '21.5']
         - [Tin, '300', '1.25']
         - [Silver, '40', '120']
+  - Entity: 4500000000000000020
+    Tag: {tag: QueueTitle}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [440, 32]
+      sizeUnit: [Pixels, Pixels]
+      offset: [480, 24]
+      offsetUnit: [Pixels, Pixels]
+    UiText:
+      text: 'Queue: drag a row'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+  - Entity: 4500000000000000021
+    Tag: {tag: Queue}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [260, 240]
+      sizeUnit: [Pixels, Pixels]
+      offset: [480, 60]
+      offsetUnit: [Pixels, Pixels]
+    UiList:
+      itemCount: 5
+      rowHeight: 28
+      rowSpacing: 2
+      selectedIndex: -1
+      onBindCallback: on_queue_bind
+      reorderable: true
+      onReorderCallback: on_queue_reordered
+    UiDragDrop:
+      dragSource: true
+      dropTarget: false
+      payload: job
+  - Entity: 4500000000000000022
+    Tag: {tag: Bin}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [180, 100]
+      sizeUnit: [Pixels, Pixels]
+      offset: [760, 60]
+      offsetUnit: [Pixels, Pixels]
+    UiPanel:
+      backgroundColor: [0.45, 0.12, 0.12, 0.9]
+    UiText:
+      text: Bin
+      color: [1, 1, 1, 1]
+      fontSize: 26
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+    UiDragDrop:
+      dragSource: false
+      dropTarget: true
+      accepts: job
+      onDropCallback: on_bin_drop

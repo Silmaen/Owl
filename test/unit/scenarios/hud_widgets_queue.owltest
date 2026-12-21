@@ -1,0 +1,20 @@
+# The queue of the HUD widgets scene (1280 x 960 viewport, the HUD scaled by 4/3): a row dragged onto another one moves
+# there (the script reorders its model), a row dragged onto the bin is removed.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: queue_count, equals: 5}
+  - input: {mouse_pos: [800, 99], frames: 2}
+  - input: {mouse: Left, mouse_pos: [800, 99], frames: 2}
+  - input: {mouse: Left, mouse_pos: [800, 140], frames: 2}
+  - input: {mouse: Left, mouse_pos: [800, 179], frames: 2}
+  - input: {mouse_pos: [800, 179], frames: 2}
+  - expect: {gamestate: queue_moves, equals: 1}
+  - expect: {gamestate: queue_to, equals: 3}
+  - input: {mouse_pos: [800, 99], frames: 2}
+  - input: {mouse: Left, mouse_pos: [800, 99], frames: 2}
+  - input: {mouse: Left, mouse_pos: [1000, 110], frames: 2}
+  - input: {mouse: Left, mouse_pos: [1100, 130], frames: 2}
+  - input: {mouse_pos: [1100, 130], frames: 2}
+  - expect: {gamestate: bin_drops, equals: 1}
+  - expect: {gamestate: queue_count, equals: 4}

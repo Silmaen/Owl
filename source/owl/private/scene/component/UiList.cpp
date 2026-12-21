@@ -72,6 +72,8 @@ void UiList::serialize(const core::Serializer& iOut) const {
 	emitter << core::yaml::Key << "thumbColor" << core::yaml::Value << thumbColor;
 	emitter << core::yaml::Key << "onSelectCallback" << core::yaml::Value << onSelectCallback;
 	emitter << core::yaml::Key << "onBindCallback" << core::yaml::Value << onBindCallback;
+	emitter << core::yaml::Key << "reorderable" << core::yaml::Value << reorderable;
+	emitter << core::yaml::Key << "onReorderCallback" << core::yaml::Value << onReorderCallback;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
 	emitter << core::yaml::EndMap;
@@ -107,6 +109,8 @@ void UiList::deserialize(const core::Serializer& iNode) {
 	readValue(node, "thumbColor", thumbColor);
 	readValue(node, "onSelectCallback", onSelectCallback);
 	readValue(node, "onBindCallback", onBindCallback);
+	readValue(node, "reorderable", reorderable);
+	readValue(node, "onReorderCallback", onReorderCallback);
 	rows.clear();
 	if (selectedIndex >= static_cast<int32_t>(std::min<uint32_t>(itemCount, std::numeric_limits<int32_t>::max())))
 		selectedIndex = -1;

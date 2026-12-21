@@ -564,6 +564,26 @@ auto luaUiTableGetSelected(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaUiIsDragging(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	const bool active = activeScene != nullptr && activeScene->getUiInputState().dragDropActive;
+	lua_pushboolean(iState, active ? 1 : 0);
+	const std::string payload = active ? activeScene->getUiInputState().dragDropPayload : std::string{};
+	lua_pushlstring(iState, payload.data(), payload.size());
+	return 2;
+}
+
+auto luaUiDragCancel(lua_State* iState) -> int {
+	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr) {
+		auto& state = activeScene->getUiInputState();
+		state.dragDropActive = false;
+		state.dragDropPending = false;
+		state.dragDropSource = entt::null;
+		state.dragDropRow = -1;
+	}
+	return 0;
+}
+
 auto luaUiListSetSelected(lua_State* iState) -> int {
 	const auto index = checkInteger(iState, 2);
 	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiList>())
@@ -795,6 +815,12 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "ui", .name = "table_get_selected", .function = guarded<luaUiTableGetSelected>,
 		 .description = "Selected row of the data of a `UiTable`, 1-based (0 for none), whatever the sort.",
 		 .params = {entityId}, .returns = {{"row", Integer}}},
+		{.table = "ui", .name = "is_dragging", .function = guarded<luaUiIsDragging>,
+		 .description = "Whether a drag of a `UiDragDrop` widget or of a row of a reorderable `UiList` is under way, and "
+						"the text it carries.",
+		 .returns = {{"dragging", Boolean}, {"payload", String}}},
+		{.table = "ui", .name = "drag_cancel", .function = guarded<luaUiDragCancel>,
+		 .description = "Cancel the drag under way: releasing the button then drops nothing."},
 		{.table = "ui", .name = "list_get_visible", .function = guarded<luaUiListGetVisible>,
 		 .description = "Rows of a `UiList` in view at the last frame drawn, 1-based and inclusive (0, 0 when none).",
 		 .params = {entityId}, .returns = {{"first", Integer}, {"last", Integer}}},

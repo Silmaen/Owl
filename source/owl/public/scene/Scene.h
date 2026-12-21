@@ -197,6 +197,7 @@ struct UiLayout;
 struct UiList;
 struct UiPanel;
 struct UiProgressBar;
+struct UiDragDrop;
 struct UiRect;
 struct UiTable;
 struct UiScrollView;
@@ -1893,6 +1894,22 @@ public:
 		bool dragScrollVertical = true;
 		/// Distance from the start of the dragged thumb to the mouse, in pixels.
 		float dragScrollGrab = 0.f;
+		/// Widget a drag of `UiDragDrop` or of a reorderable list started on (`entt::null` for none).
+		entt::entity dragDropSource = entt::null;
+		/// Whether `dragDropSource` belongs to the HUD asset.
+		bool dragDropInHud = false;
+		/// Row of the source list picked up, -1 without one.
+		int32_t dragDropRow = -1;
+		/// Whether the button went down on a source and the mouse has not moved far enough to drag yet.
+		bool dragDropPending = false;
+		/// Whether a drag is under way: the payload is drawn at the mouse.
+		bool dragDropActive = false;
+		/// Mouse position where the drag started, in pixels.
+		math::vec2 dragDropStart{0.f, 0.f};
+		/// Text carried by the drag.
+		std::string dragDropPayload;
+		/// Colour of the box drawn at the mouse.
+		math::vec4 dragDropColor{0.2f, 0.36f, 0.62f, 0.9f};
 		/// Widget whose `UiTooltip` is waiting to show or shown (`entt::null` for none).
 		entt::entity tooltipWidget = entt::null;
 		/// Whether `tooltipWidget` belongs to the HUD asset.
@@ -3035,6 +3052,9 @@ OWL_API void Scene::onComponentAdded<component::UiList>(const Entity& iEntity, c
 
 template<>
 OWL_API void Scene::onComponentAdded<component::UiTable>(const Entity& iEntity, component::UiTable& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiDragDrop>(const Entity& iEntity, component::UiDragDrop& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>(const Entity& iEntity, component::PrefabLink& ioComponent);

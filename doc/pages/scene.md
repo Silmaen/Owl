@@ -1729,26 +1729,28 @@ count. A script gives the count (`ui.list_set_count`) and fills the rows in view
 `ui_down` on the focused list selects a row and runs `onSelectCallback`. Rows and indices are 1-based in Lua, 0-based
 in the file.
 
-| Field              | Type     | Description                                                          |
-|--------------------|----------|----------------------------------------------------------------------|
-| `itemCount`        | `uint`   | Number of rows of the model                                          |
-| `rowHeight`        | `float`  | Height of a row, in reference pixels                                 |
-| `rowSpacing`       | `float`  | Space between two rows                                               |
-| `selectedIndex`    | `int`    | Selected row (-1 for none)                                           |
-| `scrollOffset`     | `float`  | Distance scrolled, in reference pixels                               |
-| `wheelStep`        | `float`  | Scroll distance of a wheel notch                                     |
-| `fontSize`         | `float`  | Font size of the row texts                                           |
-| `rowColor`         | `vec4`   | Colour of the rows                                                   |
-| `rowAltColor`      | `vec4`   | Colour of every other row                                            |
-| `hoverColor`       | `vec4`   | Colour of the row under the mouse                                    |
-| `selectedColor`    | `vec4`   | Colour of the selected row                                           |
-| `textColor`        | `vec4`   | Colour of the texts                                                  |
-| `showScrollBar`    | `bool`   | Draw the bar (it takes room) when the rows overflow                  |
-| `scrollBarWidth`   | `float`  | Thickness of the bar, in reference pixels                            |
-| `trackColor`       | `vec4`   | Colour of the bar track                                              |
-| `thumbColor`       | `vec4`   | Colour of the bar thumb                                              |
-| `onSelectCallback` | `string` | Lua function called when the selection changes (`_selected_index`)   |
-| `onBindCallback`   | `string` | Lua function called once for a row in view not filled (`_row_index`) |
+| Field               | Type     | Description                                                          |
+|---------------------|----------|----------------------------------------------------------------------|
+| `itemCount`         | `uint`   | Number of rows of the model                                          |
+| `rowHeight`         | `float`  | Height of a row, in reference pixels                                 |
+| `rowSpacing`        | `float`  | Space between two rows                                               |
+| `selectedIndex`     | `int`    | Selected row (-1 for none)                                           |
+| `scrollOffset`      | `float`  | Distance scrolled, in reference pixels                               |
+| `wheelStep`         | `float`  | Scroll distance of a wheel notch                                     |
+| `fontSize`          | `float`  | Font size of the row texts                                           |
+| `rowColor`          | `vec4`   | Colour of the rows                                                   |
+| `rowAltColor`       | `vec4`   | Colour of every other row                                            |
+| `hoverColor`        | `vec4`   | Colour of the row under the mouse                                    |
+| `selectedColor`     | `vec4`   | Colour of the selected row                                           |
+| `textColor`         | `vec4`   | Colour of the texts                                                  |
+| `showScrollBar`     | `bool`   | Draw the bar (it takes room) when the rows overflow                  |
+| `scrollBarWidth`    | `float`  | Thickness of the bar, in reference pixels                            |
+| `trackColor`        | `vec4`   | Colour of the bar track                                              |
+| `thumbColor`        | `vec4`   | Colour of the bar thumb                                              |
+| `onSelectCallback`  | `string` | Lua function called when the selection changes (`_selected_index`)   |
+| `onBindCallback`    | `string` | Lua function called once for a row in view not filled (`_row_index`) |
+| `reorderable`       | `bool`   | A row dragged onto another row of the list moves there               |
+| `onReorderCallback` | `string` | Lua function called after a row moved (`_from_index`, `_to_index`)   |
 
 #### UiTable
 
@@ -1771,6 +1773,26 @@ column is `{title, weight, alignment, sortable}`; its `weight` is its share of t
 | `onSortCallback`   | `string` | Lua function run after a header click (`_sort_column`, `_sort_ascending`)   |
 | `onSelectCallback` | `string` | Lua function run when the selection changes (`_selected_row`)               |
 | `rows`             | `list`   | The cells, one list of texts per row, in the order of the data              |
+
+#### UiDragDrop
+
+Drag and drop between HUD elements: a widget the mouse picks up (`dragSource`), one that receives what is dropped on
+it (`dropTarget`), or both. A press on a source followed by a move of a few pixels starts a drag, and the HUD draws the
+`payload` at the mouse until the button goes up. Released over a target that `accepts` the payload, the target's
+`onDropCallback` runs and reads `_drop_source`, `_drop_target`, `_drop_payload`, `_drag_row` (the row of the source list
+picked up, 1-based, 0 without one) and `_drop_row` (the row of the target list under the mouse, 0 without one). A
+`UiList` with `reorderable` set moves a row dragged onto another row of the same list (a `UiTable` moves its data when
+it is not sorted) and runs `onReorderCallback` (`_list_entity`, `_from_index`, `_to_index`); the list may also be a
+drag source, to drag its rows onto other widgets.
+
+| Field            | Type     | Description                                                                      |
+|------------------|----------|----------------------------------------------------------------------------------|
+| `dragSource`     | `bool`   | The mouse can pick the widget up (the row under the mouse for a list)            |
+| `dropTarget`     | `bool`   | Something dragged can be dropped on the widget                                   |
+| `payload`        | `string` | Text a drag from the widget carries and draws at the mouse (its name when empty) |
+| `accepts`        | `string` | Payload a target takes (empty takes every payload)                               |
+| `onDropCallback` | `string` | Lua function called on a target after a drop (`_drop_*`, `_drag_row`)            |
+| `ghostColor`     | `vec4`   | Colour of the box drawn at the mouse during a drag                               |
 
 #### HudMarker {#hudmarker}
 

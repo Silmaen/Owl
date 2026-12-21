@@ -112,6 +112,20 @@ auto UiTable::toggleSort(const size_t iColumn, UiList& ioList) -> bool {
 	return true;
 }
 
+auto UiTable::moveRow(const size_t iFrom, const size_t iTo, UiList& ioList) -> bool {
+	if (iFrom >= rows.size() || iTo >= rows.size())
+		return false;
+	if (sortColumn < 0 && iFrom != iTo) {
+		auto moved = std::move(rows[iFrom]);
+		rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(iFrom));
+		rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(iTo), std::move(moved));
+		rebuild(ioList);
+	}
+	ioList.selectedIndex = -1;
+	ioList.select(static_cast<int64_t>(iTo));
+	return true;
+}
+
 auto UiTable::selectRow(const int64_t iRow, UiList& ioList) const -> bool {
 	if (iRow < 0 || iRow >= static_cast<int64_t>(rows.size()) || order.size() != rows.size())
 		return ioList.select(-1);

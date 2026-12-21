@@ -511,6 +511,23 @@ auto hasRoundedBox(const Scene& iScene) -> bool {
 		   any.template operator()<component::UiList>() || any.template operator()<component::UiWindow>();
 }
 
+// The payload of a drag, in a box at the mouse, above every window.
+void drawDragGhost(renderer::Renderer& ioRenderer, const Scene::UiInputState& iState, const math::vec2ui& iViewport,
+				   ShapeOrder& ioOrder) {
+	if (!iState.dragDropActive)
+		return;
+	const auto height = static_cast<float>(iViewport.y());
+	const float scale = height / 720.f;
+	const component::UiRect::Bounds box{
+			.position = {iState.mousePosition.x() + 12.f * scale, iState.mousePosition.y() + 12.f * scale},
+			.size = {std::max(80.f, 10.f * static_cast<float>(iState.dragDropPayload.size()) + 16.f) * scale,
+					 28.f * scale}};
+	constexpr float rank = 1000.f;
+	ioOrder.drawShape({.transform = pixelTransform(box, height), .color = iState.dragDropColor, .entityId = -1}, rank);
+	drawBoxedText(ioRenderer, box, scale, height, iState.dragDropPayload, {1.f, 1.f, 1.f, 1.f}, 14.f,
+				  data::fonts::HorizontalAlignment::Center, -1, rank);
+}
+
 void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& iWorld, const math::vec2ui& iViewport,
 				  const bool iEditorMode) {
 	if (const auto theme = ioScene.getHudTheme(); theme)
@@ -578,6 +595,7 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 			pendingBars.push_back(index);
 	}
 	flushBars(nodes.size());
+	drawDragGhost(ioRenderer, ioScene.getUiInputState(), iViewport, order);
 	ioRenderer.get2D().endScene();
 }
 
