@@ -107,6 +107,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The build prerequisites of a game on the SDK (CMake 4.4, Clang 22 or GCC 15, glibc 2.43, `GLIBCXX_3.4.34`) are written in [Building](building.md); the `PublishImage` action copies the pinned build image with its digest unchanged.
 - `platform::Storefront`, an optional store interface (achievements, stats, cloud files, presence, overlay) set by `EngineContext::setStorefront`, and the Lua `store` table, doing nothing without a store.
 
+- Engine Demo: a subspaces scene, behind a new door of the hub, runs two subspaces at rates 1 and 8 (`subspaces.owltest`, `hub_subspaces.owltest`).
+- Lua `entity.set_environment_intensity`, `entity.set_camera_exposure` and their getters set the sky and the exposure from a script; the planet walk of the Engine Demo uses them.
+- `Planet` atmospheres fade the sky of the `Environment` in with the camera altitude (`skyFadeStart`, `skyFadeEnd`, `Scene::setSkyBlend`), edited in the inspector.
+
 ### Changed
 
 - A visual-script custom node cannot be named `store`, now an engine table.
@@ -196,6 +200,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `transform.set_world_position` on the root of a dynamic physics body teleports the body too, so the next step does not put it back.
 - A tileset of 65536x65536 tiles is refused on the Web too: its size is counted in 64 bits, where the 32-bit `size_t` of WebAssembly wrapped it to zero.
 - The Web engine builds again: the crash reporter helpers the browser does not use are left out of it, so the nightly `web-release` job packages and checks the Web SDK.
 - The help names the current labels of Owl Nest: the **Light** menu with its rectangle, disc, sphere and reflection probe entries, **ImGui Overlay**, **Camera: Selected Camera Viewpoint**, **Fly Speed**.
