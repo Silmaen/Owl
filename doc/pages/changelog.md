@@ -71,6 +71,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owl Nest: a **Collision** group in the Planet inspector and the collider patches outlined in the viewport when the planet is selected.
 - Engine Demo far orbit: L flies to a landing site of Cinder where three probes drop and rest on the relief (scenario `far_orbit_landing`).
 - Post-process anti-aliasing (FXAA) per camera, `antiAliasing` in the post-process settings and the Camera inspector, for the world before the overlays and the HUD ([Renderer](renderer.md#renderer-post-process)).
+- `RenderTarget.isolatedLayers` draws only its own layers, kept out of the main view and the other images, for instruments and map views.
+- `Scene::setOutlines` and Lua `scene.set_outlines` outline several entities, each with its own pass.
+- `Light.cascadeSplits` and `cascadeSplitBlend` set the shadow cascade distances by hand, from the inspector, YAML and Lua `entity.set_light_cascade_splits`.
+- `Renderer3D::updateMesh` re-uploads the geometry of a mesh on OpenGL and Vulkan, and Lua `mesh.create` / `mesh.update` build runtime meshes that entities show.
+- `ParticleEmitter.softDistance` fades particles against the 3D geometry behind them, from the inspector, YAML and Lua `entity.set_particle_soft_distance`.
+- `renderer::QualitySettings` with the presets low, medium, high and ultra (render scale, texture scale, shadow scale, cascade cap, LOD bias, particle budget), saved by `SettingsManager` and set from Lua `settings.set_quality_preset` / `set_quality`.
+- `Decal` component projects an image through a box onto the 3D scene (tint, depth and angle fade, layer by `RendererTag`), with inspector, YAML and Lua.
+- `renderer::bakePlanetMap`, `RendererPlanet::bakeMap` and Lua `planetmap.bake` write the heights, layers or colours of a planet to an equirectangular texture for a `UiImage`.
+- `PlanetSettings::shells` draw clouds and rings around a planet (texture, opacity, rotation and spin), edited in the Planet inspector.
+- `PhysicCommand::setPartMass` and Lua `physics.set_part_mass` change the mass of one part of an assembly while keeping its shapes and velocity.
+- `scene::RailsOrbit` records keep orbits without a body on rails, saved with the scene, through `PhysicCommand::setRailsOrbit` / `getRailsOrbit` / `saveToRails` / `spawnFromRails` and their Lua bindings (experimental).
+- `predictTrajectory` documented and tested across spheres of influence with the `Patched` gravity model.
+- `CharacterController` component on Jolt `CharacterVirtual`, its up opposite to the local gravity, with slope and step limits, jump, an inspector, YAML and Lua `physics.set_character_input` (experimental).
+- `SceneJoint::MotorMode::Position`, `motorTarget` and `motorGain`, with `PhysicCommand::setJointTarget` and Lua `physics.set_joint_target`, hold a hinge or slider at a position as a servo.
+- `Fluid` component, `PhysicCommand::getFluidAt`, Lua `physics.get_fluid` and `SceneBody::buoyancy` give boxes of liquid and planet oceans that push up and slow the bodies inside them (experimental).
+- Physics regions (`PhysicsSettings::regionRadius`, `PhysicsRegion`, Lua `physics.get_region` / `set_region`) give each group of far bodies its own Jolt world and origin, bodies moving between regions as they travel (experimental).
+- Reference frames (`Frame`, `WorldPosition::frame`, `Scene::setActiveFrame`, the `scene.set_active_frame` command, Lua `scene.convert_position`) keep a double-precision origin per star system (experimental).
+- A 200-part assembly measure documents the cost of a detach and the stiffness of an assembly against welded bodies ([Physics](physics.md)).
+- `ScriptEngine::registerHostFunction` gives a game's C++ functions to its Lua scripts, dotted paths creating nested tables.
+- `gamestate.set` and `gamestate.get` store nested tables and arrays, kept across levels and written in saves.
+- `save.register_migration(version, fn)` runs a game's data migrations when an older save is loaded.
+- Autosave policy (interval, on scene change, slot) in the Saves tab of Project Settings or by Lua `save.set_autosave`, applied by the runner and by Play in Owl Nest.
+- Extension manifests accept `patches:` on `.owltable` rows, `maxVersion` on dependencies and `conflicts:`, editable in the Extension panel and by `extension.set`.
+- `math::snapToGrid`, `snapAngle`, `snapToSurface`, `scene::pickMesh` and `scene::EditHistory`, with the Lua `edit` table, give a game its own editing tools.
+- Engine Demo: the planet walk and the persistent world, reached from the hub through doors (scenarios `planet_walk`, `persistent_world`, `hub_planet_walk`, `hub_persistent_world`).
 
 ### Changed
 
