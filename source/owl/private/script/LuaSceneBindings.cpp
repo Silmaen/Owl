@@ -33,9 +33,11 @@
 #include "math/elementaryFunctions.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/MeshCache.h"
+#include "renderer/PlanetMap.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererIsometricLayer.h"
 #include "renderer/RendererParticles.h"
+#include "renderer/RendererPlanet.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
 #include "scene/PrefabSerializer.h"
@@ -222,6 +224,32 @@ auto luaMeshUpdate(lua_State* iState) -> int {
 	auto geometry = readMeshGeometry(iState, 2);
 	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry));
 	activeScene->markMeshBoundsChanged();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPlanetBakeMap(lua_State* iState) -> int {
+	const std::string typeName = luaL_checkstring(iState, 3);
+	const auto width = static_cast<uint32_t>(std::max(luaL_optnumber(iState, 4, 1024.0), 2.0));
+	auto* activeScene = getBoundScene(iState);
+	const auto planet = entityAt(iState, 1);
+	const auto image = entityAt(iState, 2);
+	const auto type = renderer::parsePlanetMapType(typeName);
+	if (activeScene == nullptr || !planet || !image || !type.has_value() ||
+		!planet->hasComponent<scene::component::Planet>() || !image->hasComponent<scene::component::UiImage>() ||
+		activeScene->getRenderer() == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const auto& surface = planet->getComponent<scene::component::Planet>().getSurface();
+	auto texture = surface ? activeScene->getRenderer()->getPlanet().bakeMap(*surface, *type, width) : nullptr;
+	if (!texture) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& ui = image->getComponent<scene::component::UiImage>();
+	ui.texture = std::move(texture);
+	ui.renderTarget.clear();
 	lua_pushboolean(iState, 1);
 	return 1;
 }
@@ -713,6 +741,15 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Replace the geometry of a runtime mesh made by `mesh.create`, same arguments; the entities "
 						"showing it follow from the next frame. False when no runtime mesh has that name.",
 		 .params = {{"name", String}, {"positions", Table}, {"indices", Table}, {"uvs", Table, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "planetmap", .name = "bake", .function = blocking<luaPlanetBakeMap>,
+		 .description = "Bake the ground of the entity's `Planet` into an equirectangular texture (longitude across, "
+						"north up, the +Z meridian in the middle) and give it to the `UiImage` of another entity. "
+						"`type` is `heights` (grey height values), `layers` (red sand, green grass, blue rock, alpha "
+						"snow; all zero is sea) or `colors` (the planet seen from afar). `width` is in pixels, 1024 by "
+						"default, at most 4096, the height is half of it; the bake runs on the CPU, a few hundred "
+						"milliseconds at 1024. False when either entity lacks its component or the type is unknown.",
+		 .params = {{"planet_id", Entity}, {"image_id", Entity}, {"type", String}, {"width", Integer, true}},
 		 .returns = {{"done", Boolean}}},
 		{.table = "scene", .name = "destroy_entity", .function = guarded<luaSceneDestroyEntity>,
 		 .description = "Destroy an entity and its children at the end of the frame.", .params = {entityId}},

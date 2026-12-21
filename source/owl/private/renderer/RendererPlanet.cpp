@@ -11,6 +11,7 @@
 
 #include "renderer/ClipSpace.h"
 #include "renderer/MaterialGraph.h"
+#include "renderer/PlanetMap.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/gpu/DrawData.h"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <numbers>
@@ -198,6 +200,36 @@ struct RendererPlanet::Frame : FrameData {};
 RendererPlanet::RendererPlanet(Renderer& ioRenderer) : m_renderer{ioRenderer}, mp_frame{mkUniq<Frame>()} {}
 
 RendererPlanet::~RendererPlanet() = default;
+
+auto RendererPlanet::bakeMap(const PlanetSurface& iSurface, const PlanetMapType iType, const uint32_t iResolution)
+		-> shared<gpu::Texture2D> {
+	OWL_PROFILE_FUNCTION()
+
+	const auto image = bakePlanetMap(iSurface, iType, iResolution);
+	auto texture = gpu::Texture2D::create(
+			m_renderer.getDevice(),
+			gpu::Texture2D::Specification{.size = image.size, .format = gpu::ImageFormat::Rgba8});
+	if (!texture)
+		return nullptr;
+	// The textures take the bottom row first.
+	std::vector<uint8_t> flipped(image.pixels.size());
+	const size_t rowBytes = size_t{image.size.x()} * 4;
+	for (size_t row = 0; row < image.size.y(); ++row)
+		std::copy_n(image.pixels.begin() + static_cast<std::ptrdiff_t>(row * rowBytes), rowBytes,
+					flipped.begin() + static_cast<std::ptrdiff_t>((image.size.y() - 1 - row) * rowBytes));
+	texture->setData(flipped.data(), static_cast<uint32_t>(flipped.size()));
+	return texture;
+}
+
+auto RendererPlanet::bakeMap(const PlanetTerrain& iTerrain, const PlanetMapType iType, const uint32_t iResolution)
+		-> shared<gpu::Texture2D> {
+	const auto& surface = iTerrain.getSurface();
+	if (!surface) {
+		OWL_CORE_WARN("RendererPlanet: Cannot bake a map of a terrain without a surface.")
+		return nullptr;
+	}
+	return bakeMap(*surface, iType, iResolution);
+}
 
 void RendererPlanet::init() {
 	OWL_PROFILE_FUNCTION()

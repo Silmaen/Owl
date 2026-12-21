@@ -1,4 +1,4 @@
-# Lua API: Splines, polylines, runtime meshes and data tables {#page-lua-api-data}
+# Lua API: Splines, polylines, runtime meshes, planet maps and data tables {#page-lua-api-data}
 
 [TOC]
 
@@ -47,6 +47,14 @@ Runtime meshes built from arrays of positions and indices, rewritten while the g
 |-----------------------------------------------------------------------------|-----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `mesh.create(name: string, positions: table, indices: table, [uvs: table])` | `path: string`  | Build a runtime mesh (or replace the one of that name) from flat arrays: `positions` as x, y, z per vertex, `indices` as three 1-based vertex numbers per triangle, optional `uvs` as u, v per vertex; the normals are smooth, computed from the triangles. Returns the asset path to give `entity.set_mesh` (or a `MeshRenderer`) to show it. |
 | `mesh.update(name: string, positions: table, indices: table, [uvs: table])` | `done: boolean` | Replace the geometry of a runtime mesh made by `mesh.create`, same arguments; the entities showing it follow from the next frame. False when no runtime mesh has that name.                                                                                                                                                                    |
+
+## `planetmap`
+
+Maps of a planet baked into textures for the HUD: heights, layers, colours.
+
+| Function                                                                              | Returns         | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|---------------------------------------------------------------------------------------|-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `planetmap.bake(planet_id: entity, image_id: entity, type: string, [width: integer])` | `done: boolean` | Bake the ground of the entity's `Planet` into an equirectangular texture (longitude across, north up, the +Z meridian in the middle) and give it to the `UiImage` of another entity. `type` is `heights` (grey height values), `layers` (red sand, green grass, blue rock, alpha snow; all zero is sea) or `colors` (the planet seen from afar). `width` is in pixels, 1024 by default, at most 4096, the height is half of it; the bake runs on the CPU, a few hundred milliseconds at 1024. False when either entity lacks its component or the type is unknown. |
 
 ## `datatable`
 

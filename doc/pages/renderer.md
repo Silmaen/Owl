@@ -993,6 +993,13 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   scaled space of `placePlanet` (the planet shrunk toward the camera beyond `scaledSpaceDistance`, level-0 chunks only).
 - **Atmosphere.** A shell drawn after the terrain with `engine_assets/shaders/planet/planet_atmosphere.slang`: single
   scattering, Rayleigh and Mie; front faces from outside, back faces from inside.
+- **Maps.** `renderer::bakePlanetMap` samples the ground of a `PlanetSurface` into an equirectangular RGBA picture
+  (longitude across, north up, the +Z meridian in the middle, height half the width, at most 4096 wide): `Heights` the
+  grey height values, `Layers` the weights of the land layers (red sand, green grass, blue rock, alpha snow; all zero
+  is sea), `Colors` the planet seen from afar (the sea, the layers or the colour ramp, sRGB as authored).
+  `RendererPlanet::bakeMap` makes a texture of it for a `UiImage`; Lua `planetmap.bake(planet, image, type, width)`
+  gives it to the `UiImage` of an entity. The bake runs on the CPU with the height map and the detail noise the terrain
+  uses (the regional noise of the layers aside): a few hundred milliseconds at 1024 pixels across.
 - **Config.** The layer reads `SunDirection`, `Ambient`, `SunIlluminance` and `AmbientLuminance` like `RendererMesh`.
 - **Cost.** The benches `planet/*` of `test/bench/cases/LargeWorldBench.cpp` measure the selection, the builds and the
   frame; the image tests `planet_orbit` and `planet_surface` cover both backends.

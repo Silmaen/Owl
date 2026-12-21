@@ -9,8 +9,10 @@
 
 #include "Camera.h"
 #include "MaterialGraph.h"
+#include "PlanetMap.h"
 #include "PlanetTerrain.h"
 #include "core/Core.h"
+#include "gpu/Texture.h"
 #include "math/vectors.h"
 
 #include <array>
@@ -142,6 +144,28 @@ public:
 	 * @return The sun.
 	 */
 	[[nodiscard]] auto getSun() -> const PlanetSun&;
+
+	/**
+	 * @brief
+	 *  Bake the heights, the layers or the colours of a planet into an equirectangular texture, usable by a `UiImage`.
+	 * @param[in] iSurface The surface of the planet.
+	 * @param[in] iType What to write (`bakePlanetMap`).
+	 * @param[in] iResolution Width of the texture in pixels, from 2 to `g_planetMapMaxWidth`; the height is half of it.
+	 * @return The texture, null without a device.
+	 */
+	[[nodiscard]] auto bakeMap(const PlanetSurface& iSurface, PlanetMapType iType, uint32_t iResolution)
+			-> shared<gpu::Texture2D>;
+
+	/**
+	 * @brief
+	 *  Bake a map of the surface a terrain draws.
+	 * @param[in] iTerrain The terrain of the planet.
+	 * @param[in] iType What to write.
+	 * @param[in] iResolution Width of the texture in pixels.
+	 * @return The texture, null when the terrain has no surface yet.
+	 */
+	[[nodiscard]] auto bakeMap(const PlanetTerrain& iTerrain, PlanetMapType iType, uint32_t iResolution)
+			-> shared<gpu::Texture2D>;
 
 	/**
 	 * @brief

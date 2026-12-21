@@ -112,6 +112,17 @@ TEST_F(LuaRender, aDecalIsShownHiddenAndTinted) {
 	EXPECT_FALSE(read->getPropertyBool("shown").value_or(true));
 }
 
+TEST_F(LuaRender, aPlanetMapNeedsBothEntitiesAndARenderer) {
+	m_entity.addComponent<scene::component::Planet>();
+	m_other.addComponent<scene::component::UiImage>();
+	const auto instance = run("a = planetmap.bake(ent, other, 'colors', 32)\n"
+							  "b = planetmap.bake(ent, other, 'clouds', 32)\n"
+							  "c = planetmap.bake(other, ent, 'heights')");
+	EXPECT_FALSE(instance->getPropertyBool("a").value_or(true));
+	EXPECT_FALSE(instance->getPropertyBool("b").value_or(true));
+	EXPECT_FALSE(instance->getPropertyBool("c").value_or(true));
+}
+
 TEST_F(LuaRender, aRuntimeMeshNeedsAnEngineContext) {
 	const auto instance = run("path = mesh.create('x', {0,0,0, 1,0,0, 0,1,0}, {1,2,3})\n"
 							  "ok = mesh.update('x', {0,0,0}, {})");
