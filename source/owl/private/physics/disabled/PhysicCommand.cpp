@@ -160,6 +160,10 @@ void PhysicCommand::addForceAtPoint([[maybe_unused]] const scene::Entity& iEntit
 									[[maybe_unused]] const math::vec3f& iForce,
 									[[maybe_unused]] const math::vec3f& iPoint) {}
 
+void PhysicCommand::addForceAtWorldPoint([[maybe_unused]] const scene::Entity& iEntity,
+										 [[maybe_unused]] const math::vec3f& iForce,
+										 [[maybe_unused]] const math::vec3d& iPoint) {}
+
 void PhysicCommand::addTorque([[maybe_unused]] const scene::Entity& iEntity,
 							  [[maybe_unused]] const math::vec3f& iTorque) {}
 
@@ -216,6 +220,10 @@ auto PhysicCommand::spawnFromRails([[maybe_unused]] const scene::Entity& iEntity
 
 auto PhysicCommand::getCenterOfMass([[maybe_unused]] const scene::Entity& iEntity) -> math::vec3f {
 	return {0.f, 0.f, 0.f};
+}
+
+auto PhysicCommand::getWorldCenterOfMass(const scene::Entity& iEntity) -> math::vec3d {
+	return iEntity ? iEntity.getScene()->getEntityWorldPosition(iEntity) : math::vec3d{0.0, 0.0, 0.0};
 }
 
 auto PhysicCommand::getGravityAt(const scene::Scene& iScene, const math::vec3f& iPoint) -> math::vec3f {

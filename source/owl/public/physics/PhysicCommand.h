@@ -399,9 +399,21 @@ public:
 	 *  also turns the body.
 	 * @param[in] iEntity The entity; a static body is left alone.
 	 * @param[in] iForce The force, in newtons (a 2D body keeps X and Y).
-	 * @param[in] iPoint The world point where it applies.
+	 * @param[in] iPoint The point where it applies, in scene coordinates (relative to `Scene::getWorldOrigin`, to the
+	 *  origin of its region for a body in a physics region); `addForceAtWorldPoint` takes world coordinates.
 	 */
 	static void addForceAtPoint(const scene::Entity& iEntity, const math::vec3f& iForce, const math::vec3f& iPoint);
+
+	/**
+	 * @brief
+	 *  Push the body of an entity with a force applied at a point given in world coordinates, in double: the point is
+	 *  brought into the frame of the physics world holding the body (the floating origin, or the origin of its region).
+	 * @param[in] iEntity The entity; a static body is left alone.
+	 * @param[in] iForce The force, in newtons (a 2D body keeps X and Y).
+	 * @param[in] iPoint The point where it applies, in world coordinates (as `Scene::getEntityWorldPosition`).
+	 */
+	static void addForceAtWorldPoint(const scene::Entity& iEntity, const math::vec3f& iForce,
+									 const math::vec3d& iPoint);
 
 	/**
 	 * @brief
@@ -469,9 +481,19 @@ public:
 	 * @brief
 	 *  Get the centre of mass of the body an entity moves (the whole assembly for a part).
 	 * @param[in] iEntity The entity.
-	 * @return The centre of mass in the world, the origin without a body.
+	 * @return The centre of mass in scene coordinates (relative to `Scene::getWorldOrigin`, to the origin of its region
+	 *  for a body in a physics region), the origin without a body; `getWorldCenterOfMass` gives world coordinates.
 	 */
 	[[nodiscard]] static auto getCenterOfMass(const scene::Entity& iEntity) -> math::vec3f;
+
+	/**
+	 * @brief
+	 *  Get the centre of mass of the body an entity moves (the whole assembly for a part), in world coordinates.
+	 * @param[in] iEntity The entity.
+	 * @return The centre of mass in double, as `Scene::getEntityWorldPosition` measures a position; the world position
+	 *  of the entity without a body.
+	 */
+	[[nodiscard]] static auto getWorldCenterOfMass(const scene::Entity& iEntity) -> math::vec3d;
 
 
 	/**

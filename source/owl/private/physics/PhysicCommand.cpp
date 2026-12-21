@@ -3270,6 +3270,13 @@ void PhysicCommand::addForceAtPoint(const scene::Entity& iEntity, const math::ve
 		pushed->first->jolt->addForce(pushed->second, iForce, iPoint);
 }
 
+void PhysicCommand::addForceAtWorldPoint(const scene::Entity& iEntity, const math::vec3f& iForce,
+										 const math::vec3d& iPoint) {
+	if (const auto pushed = pushedBody(iEntity, "addForceAtWorldPoint"); pushed)
+		pushed->first->jolt->addForce(pushed->second, iForce,
+									  PhysicsWorld::toFloat(iPoint - pushed->first->originOf(*iEntity.getScene())));
+}
+
 void PhysicCommand::addTorque(const scene::Entity& iEntity, const math::vec3f& iTorque) {
 	if (const auto pushed = pushedBody(iEntity, "addTorque"); pushed)
 		pushed->first->jolt->addTorque(pushed->second, iTorque);
@@ -3374,6 +3381,17 @@ auto PhysicCommand::getCenterOfMass(const scene::Entity& iEntity) -> math::vec3f
 		return {0.f, 0.f, 0.f};
 	const auto body = world->bodyOf(*iEntity.getScene(), static_cast<entt::entity>(iEntity));
 	return body ? world->jolt->getCenterOfMass(*body) : math::vec3f{0.f, 0.f, 0.f};
+}
+
+auto PhysicCommand::getWorldCenterOfMass(const scene::Entity& iEntity) -> math::vec3d {
+	if (!iEntity)
+		return {0.0, 0.0, 0.0};
+	const auto& scene = *iEntity.getScene();
+	const auto* const world = worldOf(iEntity);
+	const auto body = world != nullptr ? world->bodyOf(scene, static_cast<entt::entity>(iEntity)) : std::nullopt;
+	if (!body)
+		return scene.getEntityWorldPosition(iEntity);
+	return world->toWorld(scene, world->jolt->getCenterOfMass(*body));
 }
 
 }// namespace owl::physics

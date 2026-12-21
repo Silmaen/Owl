@@ -316,6 +316,30 @@ void MyScript::onUpdate(const owl::core::Timestep& iTimeStep) {
 }
 ```
 
+## Coordinates of the calls {#frames}
+
+A position crosses the physics API in one of two frames:
+
+- **Scene coordinates**: the float space of the `Transform` of a root entity and of the solver, relative to the world
+  origin (`scene.get_world_origin`, moved by the floating origin, see [World positions](scene.md#world-positions)). A
+  body in a [physics region](#regions) is measured from the origin of its region by `getCenterOfMass` and
+  `addForceAtPoint`.
+- **World coordinates**: doubles, as `transform.get_world_position` gives them: the world origin plus the scene
+  coordinates, in the active frame.
+
+| Frame             | Lua calls                                                                                                                                                                                                                           |
+|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Scene coordinates | `set_transform`, `get_gravity`, `predict_trajectory`, `raycast`, `raycast_3d`, `circle_cast`, `box_cast`, `sphere_cast`, `overlap_circle`, `overlap_box`, `overlap_sphere`, `add_force_at`, `add_force_at_3d`, `get_center_of_mass` |
+| World coordinates | `get_world_center_of_mass`, `add_force_at_world`, `get_atmosphere`, `get_fluid`, `get_orbit_path`, `get_rails_orbit` (`position`), `transform.get_world_position`, `scene.spawn_prefab`                                             |
+| Entity frame      | The anchor of `add_joint`                                                                                                                                                                                                           |
+
+Velocities (`get_velocity`, `get_angular_velocity`, `get_character_velocity`) are along the world axes, the same in
+both frames. A script converts a point from one frame to the other with the world origin: a world position is
+`scene.get_world_origin()` plus the scene position. `physics.get_world_center_of_mass(id)` and
+`physics.add_force_at_world(id, fx, fy, fz, px, py, pz)` (`PhysicCommand::getWorldCenterOfMass`,
+`addForceAtWorldPoint`) are the world-coordinate forms of `get_center_of_mass` and `add_force_at_3d`: in double, and
+right in a physics region too.
+
 ## Collision Events {#collision-events}
 
 A `CollisionEvent` carries `entityA`, `entityB`, `ended` (the pair stopped touching) and `sensor` (one side is a
@@ -510,10 +534,12 @@ turns it with its `Transform`.
 ## Forces and Torques {#forces}
 
 `PhysicCommand::addForce(entity, force)` pushes a body over the next step at its centre of mass,
-`addForceAtPoint(entity, force, point)` at a world point (off the centre, the body also turns) and
+`addForceAtPoint(entity, force, point)` at a point in scene coordinates (off the centre, the body also turns;
+`addForceAtWorldPoint` takes it in world coordinates, see [Coordinates](#frames)) and
 `addTorque(entity, torque)` turns it; a 2D body keeps X and Y of a force and Z of a torque, a static body is left alone.
 Lua: `physics.add_force(id, fx, fy, [fz])`, `physics.add_force_at(id, fx, fy, px, py)`,
-`physics.add_force_at_3d(id, fx, fy, fz, px, py, pz)`, `physics.add_torque(id, t)`,
+`physics.add_force_at_3d(id, fx, fy, fz, px, py, pz)`, `physics.add_force_at_world(id, fx, fy, fz, px, py, pz)`,
+`physics.add_torque(id, t)`,
 `physics.add_torque_3d(id, tx, ty, tz)`. `physics.get_angular_velocity(id)` and
 `physics.set_angular_velocity(id, wx, wy, wz)` read and set the turn rate around the world axes (only `wz` for a 2D
 body; `PhysicCommand::getAngularVelocity3D`, `setAngularVelocity3D`): a craft that turns at the rate of its stick and
@@ -533,7 +559,8 @@ its inertia add them up, and the parts follow the root through the hierarchy.
 | `detach(entity)`, Lua `physics.detach(id)`                         | Break the part off: it gets a body of its own, moving at the speed its point had                                                                |
 | `detach(entity, {.subtree = true})`, `detach(id, {subtree=true})`  | Break the part off with the parts below it in the hierarchy: one body weighing them all, moving at its speed                                    |
 | `getAssemblyRoot(entity)`, `get_assembly(id)`                      | The entity whose body carries the part (0, nil when not a part)                                                                                 |
-| `getMass`, `getCenterOfMass`, `get_mass`, `get_center_of_mass`     | Mass and world centre of mass of the body the entity moves, its assembly for a part                                                             |
+| `getMass`, `getCenterOfMass`, `get_mass`, `get_center_of_mass`     | Mass and centre of mass (scene coordinates) of the body the entity moves, its assembly for a part                                               |
+| `getWorldCenterOfMass`, Lua `physics.get_world_center_of_mass(id)` | Centre of mass in world coordinates, in double                                                                                                  |
 | `setPartMass(entity, mass)`, Lua `physics.set_part_mass(id, mass)` | Set the mass of one part (a tank emptying): its density is scaled, the assembly's mass, centre of mass and inertia follow, its velocity is kept |
 
 `setPartMass` takes the mass of the collider alone, in kilograms, above zero; it works on the root as well. The

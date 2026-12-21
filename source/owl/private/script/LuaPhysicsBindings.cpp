@@ -999,6 +999,14 @@ auto luaPhysicsAddForceAt3d(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaPhysicsAddForceAtWorld(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		physics::PhysicCommand::addForceAtWorldPoint(
+				*entity, {luaArg(iState, 2), luaArg(iState, 3), luaArg(iState, 4)},
+				{luaL_checknumber(iState, 5), luaL_checknumber(iState, 6), luaL_checknumber(iState, 7)});
+	return 0;
+}
+
 auto luaPhysicsAddTorque(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState))
 		physics::PhysicCommand::addTorque(*entity, {0.f, 0.f, luaArg(iState, 2)});
@@ -1063,6 +1071,12 @@ auto luaPhysicsGetCenterOfMass(lua_State* iState) -> int {
 	return 3;
 }
 
+auto luaPhysicsGetWorldCenterOfMass(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	return pushVector(iState,
+					  entity ? physics::PhysicCommand::getWorldCenterOfMass(*entity) : math::vec3d{0.0, 0.0, 0.0});
+}
+
 using enum LuaType;
 
 }// namespace
@@ -1075,10 +1089,11 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 	// clang-format off
 	std::vector<LuaBinding> bindings{
 		{.table = "transform", .name = "get_position", .function = guarded<luaTransformGetPosition>,
-		 .description = "Local position of the entity (zeros when it has no transform).",
+		 .description = "Local position of the entity, relative to its parent (in scene coordinates for a root: relative to "
+						"`scene.get_world_origin`); zeros when it has no transform.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "set_position", .function = guarded<luaTransformSetPosition>,
-		 .description = "Set the local position.",
+		 .description = "Set the local position, relative to the parent (scene coordinates for a root).",
 		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "get_frame", .function = guarded<luaTransformGetFrame>,
 		 .description = "Frame (the entity of a `Frame` component) the world position of the entity is measured "
@@ -1135,7 +1150,8 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Set the linear velocity of the body; vz for a 3D body.",
 		 .params = {entityId, {"vx", Number}, {"vy", Number}, {"vz", Number, true}}},
 		{.table = "physics", .name = "set_transform", .function = guarded<luaPhysicsSetTransform>,
-		 .description = "Move the body: x, y and its rotation (radians) in 2D; x, y, z and Euler angles rx, ry, rz in 3D.",
+		 .description = "Move the body, in scene coordinates (relative to `scene.get_world_origin`): x, y and its rotation (radians) in 2D; x, y, z "
+						"and Euler angles rx, ry, rz in 3D.",
 		 .params = {entityId,
 					{"x", Number},
 					{"y", Number},
@@ -1147,12 +1163,13 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Scale the world gravity for this body (0 = none).",
 		 .params = {entityId, {"scale", Number}}},
 		{.table = "physics", .name = "get_gravity", .function = guarded<luaPhysicsGetGravity>,
-		 .description = "Gravity at a point: the world gravity plus the `GravitySource` fields; gz with z for a 3D point.",
+		 .description = "Gravity at a point in scene coordinates (relative to `scene.get_world_origin`): the world gravity plus the "
+						"`GravitySource` fields; gz with z for a 3D point.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number, true}},
 		 .returns = {{"gx", Number}, {"gy", Number}, {"gz", Number, true}}},
 		{.table = "physics", .name = "predict_trajectory", .function = guarded<luaPhysicsPredictTrajectory>,
-		 .description = "Future positions `{x, y}` (with z for a 3D body) of the body under the gravity, one per fixed "
-						"step, collisions ignored.",
+		 .description = "Future positions `{x, y}` (with z for a 3D body) of the body under the gravity, in scene "
+						"coordinates (relative to `scene.get_world_origin`), one per fixed step, collisions ignored.",
 		 .params = {entityId, {"steps", Integer}}, .returns = {{"points", Table}}},
 		{.table = "physics", .name = "get_orbit", .function = guarded<luaPhysicsGetOrbit>,
 		 .description = "Orbit of the entity around the source whose sphere of influence holds it (its parent for an "
@@ -1162,7 +1179,7 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"source; nil without a source.",
 		 .params = {entityId}, .returns = {{"orbit", Table, true}}},
 		{.table = "physics", .name = "get_orbit_path", .function = guarded<luaPhysicsGetOrbitPath>,
-		 .description = "World positions `{x, y, z}` along the orbit of the entity from where it is: the whole ellipse, "
+		 .description = "Positions `{x, y, z}` in world coordinates along the orbit of the entity from where it is: the whole ellipse, "
 						"or the arc until it leaves the sphere of influence of its source.",
 		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}},
 		{.table = "physics", .name = "set_rails_orbit", .function = guarded<luaPhysicsSetRailsOrbit>,
@@ -1176,7 +1193,7 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_rails_orbit", .function = guarded<luaPhysicsGetRailsOrbit>,
 		 .description = "A rails orbit at the present time: `{reference, semi_major_axis, eccentricity, inclination, "
 						"ascending_node, periapsis_argument, mean_anomaly, position, velocity}`, angles in degrees, "
-						"`position` and `velocity` `{x, y, z}` in the world; nil for an unknown id.",
+						"`position` (world coordinates) and `velocity` `{x, y, z}`; nil for an unknown id.",
 		 .params = {{"id", Integer}}, .returns = {{"orbit", Table, true}}},
 		{.table = "physics", .name = "remove_rails_orbit", .function = guarded<luaPhysicsRemoveRailsOrbit>,
 		 .description = "Forget a rails orbit; false when the id is unknown.",
@@ -1190,7 +1207,7 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"velocity, and the record is forgotten.",
 		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_atmosphere", .function = guarded<luaPhysicsGetAtmosphere>,
-		 .description = "Air at a world point, of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
+		 .description = "Air at a point in world coordinates (as `transform.get_world_position`), of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}},
@@ -1203,7 +1220,7 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"choice by distance); it moves there at the next step.",
 		 .params = {entityId, {"region", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_fluid", .function = guarded<luaPhysicsGetFluid>,
-		 .description = "Liquid at a world point, of the first `Fluid` holding it: density in kg/m3, depth under its "
+		 .description = "Liquid at a point in world coordinates, of the first `Fluid` holding it: density in kg/m3, depth under its "
 						"surface in m, height of the surface (the world Y of a box's top face, the radius of a "
 						"sphere's sea); nil outside every fluid.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
@@ -1220,42 +1237,48 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Whether the last physics step ran on rails: a time warp beyond the scene's rails time scale.",
 		 .returns = {{"on_rails", Boolean}}},
 		{.table = "physics", .name = "raycast", .function = guarded<luaPhysicsRaycast>,
-		 .description = "First body a 2D ray meets, sensors ignored: `{entity, x, y, nx, ny, distance}`, nil for none.",
+		 .description = "First body a 2D ray meets, sensors ignored: `{entity, x, y, nx, ny, distance}`, nil for none; "
+						"the ray and the hit in scene coordinates (relative to `scene.get_world_origin`).",
 		 .params = {{"x", Number}, {"y", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
 					{"mask", Integer, true}},
 		 .returns = {{"hit", Table, true}}},
 		{.table = "physics", .name = "raycast_3d", .function = guarded<luaPhysicsRaycast3D>,
-		 .description = "First body a 3D ray meets: `{entity, x, y, z, nx, ny, nz, distance}`, nil for none.",
+		 .description = "First body a 3D ray meets: `{entity, x, y, z, nx, ny, nz, distance}`, nil for none; the ray and "
+						"the hit in scene coordinates (relative to `scene.get_world_origin`).",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"dx", Number}, {"dy", Number}, {"dz", Number},
 					{"distance", Number}, {"mask", Integer, true}},
 		 .returns = {{"hit", Table, true}}},
 		{.table = "physics", .name = "circle_cast", .function = guarded<luaPhysicsCircleCast>,
-		 .description = "First body a disc meets moving along (dx, dy); the hit as for `raycast`.",
+		 .description = "First body a disc meets moving along (dx, dy), in scene coordinates; the hit as for `raycast`.",
 		 .params = {{"x", Number}, {"y", Number}, {"radius", Number}, {"dx", Number}, {"dy", Number},
 					{"distance", Number}, {"mask", Integer, true}},
 		 .returns = {{"hit", Table, true}}},
 		{.table = "physics", .name = "box_cast", .function = guarded<luaPhysicsBoxCast>,
-		 .description = "First body a box (half sizes, rotation in radians) meets moving along (dx, dy).",
+		 .description = "First body a box (half sizes, rotation in radians) meets moving along (dx, dy), in scene "
+						"coordinates; the hit as for `raycast`.",
 		 .params = {{"x", Number}, {"y", Number}, {"half_width", Number}, {"half_height", Number},
 					{"rotation", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
 					{"mask", Integer, true}},
 		 .returns = {{"hit", Table, true}}},
 		{.table = "physics", .name = "sphere_cast", .function = guarded<luaPhysicsSphereCast>,
-		 .description = "First body a sphere meets moving along (dx, dy, dz); the hit as for `raycast_3d`.",
+		 .description = "First body a sphere meets moving along (dx, dy, dz), in scene coordinates; the hit as for "
+						"`raycast_3d`.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number}, {"dx", Number},
 					{"dy", Number}, {"dz", Number}, {"distance", Number}, {"mask", Integer, true}},
 		 .returns = {{"hit", Table, true}}},
 		{.table = "physics", .name = "overlap_circle", .function = guarded<luaPhysicsOverlapCircle>,
-		 .description = "Entities whose bodies overlap a disc, sensors ignored, in a fixed order.",
+		 .description = "Entities whose bodies overlap a disc (centre in scene coordinates), sensors ignored, in a fixed "
+						"order.",
 		 .params = {{"x", Number}, {"y", Number}, {"radius", Number}, {"mask", Integer, true}},
 		 .returns = {{"entity_ids", Table}}},
 		{.table = "physics", .name = "overlap_box", .function = guarded<luaPhysicsOverlapBox>,
-		 .description = "Entities whose bodies overlap a box (half sizes, rotation in radians).",
+		 .description = "Entities whose bodies overlap a box (centre in scene coordinates, half sizes, rotation in "
+						"radians).",
 		 .params = {{"x", Number}, {"y", Number}, {"half_width", Number}, {"half_height", Number},
 					{"rotation", Number}, {"mask", Integer, true}},
 		 .returns = {{"entity_ids", Table}}},
 		{.table = "physics", .name = "overlap_sphere", .function = guarded<luaPhysicsOverlapSphere>,
-		 .description = "Entities whose bodies overlap a sphere.",
+		 .description = "Entities whose bodies overlap a sphere (centre in scene coordinates).",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number}, {"mask", Integer, true}},
 		 .returns = {{"entity_ids", Table}}},
 		{.table = "physics", .name = "set_joint_motor", .function = guarded<luaPhysicsSetJointMotor>,
@@ -1298,7 +1321,7 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Whether the entity's `CharacterController` stands on the ground after the last step.",
 		 .params = {entityId}, .returns = {{"grounded", Boolean}}},
 		{.table = "physics", .name = "get_character_velocity", .function = guarded<luaPhysicsGetCharacterVelocity>,
-		 .description = "Velocity of the entity's `CharacterController` in the world, units per second.",
+		 .description = "Velocity of the entity's `CharacterController` along the world axes, units per second.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "physics", .name = "get_character_up", .function = guarded<luaPhysicsGetCharacterUp>,
 		 .description = "Up of the entity's `CharacterController`: the opposite of the gravity at its position.",
@@ -1346,10 +1369,17 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"call it in `on_tick` for a steady thrust; fz for a 3D body.",
 		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number, true}}},
 		{.table = "physics", .name = "add_force_at", .function = guarded<luaPhysicsAddForceAt>,
-		 .description = "Push a 2D body with a force applied at a world point (px, py): off the centre, it turns.",
+		 .description = "Push a 2D body with a force applied at a point (px, py) in scene coordinates (relative to "
+						"`scene.get_world_origin`): off the centre, it turns.",
 		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"px", Number}, {"py", Number}}},
 		{.table = "physics", .name = "add_force_at_3d", .function = guarded<luaPhysicsAddForceAt3d>,
-		 .description = "Push a 3D body with a force applied at a world point.",
+		 .description = "Push a 3D body with a force applied at a point in scene coordinates (relative to "
+						"`scene.get_world_origin`); `add_force_at_world` takes world coordinates.",
+		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number}, {"px", Number}, {"py", Number},
+					{"pz", Number}}},
+		{.table = "physics", .name = "add_force_at_world", .function = guarded<luaPhysicsAddForceAtWorld>,
+		 .description = "Push a body with a force applied at a point in world coordinates (as "
+						"`transform.get_world_position`, in double): off the centre of mass, it turns.",
 		 .params = {entityId, {"fx", Number}, {"fy", Number}, {"fz", Number}, {"px", Number}, {"py", Number},
 					{"pz", Number}}},
 		{.table = "physics", .name = "add_torque", .function = guarded<luaPhysicsAddTorque>,
@@ -1377,8 +1407,15 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"centre of mass and inertia follow and its velocity is kept.",
 		 .params = {entityId, {"mass", Number}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_center_of_mass", .function = guarded<luaPhysicsGetCenterOfMass>,
-		 .description = "Centre of mass of the body the entity moves, in the world; z for a 3D body.",
+		 .description = "Centre of mass of the body the entity moves (its whole assembly for a part), in scene "
+						"coordinates (relative to `scene.get_world_origin`); z for a 3D body; `get_world_center_of_mass` "
+						"gives world coordinates.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number, true}}},
+		{.table = "physics", .name = "get_world_center_of_mass", .function = guarded<luaPhysicsGetWorldCenterOfMass>,
+		 .description = "Centre of mass of the body the entity moves (its whole assembly for a part), in world "
+						"coordinates (as `transform.get_world_position`, in double); the world position of the entity "
+						"without a body.",
+		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 	};
 	// clang-format on
 	ioBindings.insert(ioBindings.end(), std::make_move_iterator(bindings.begin()),
