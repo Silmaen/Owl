@@ -199,7 +199,8 @@ is linked, and the engine shaders are baked again
 `cpack` works in any build tree and writes one archive per component: `OwlEngine-<version>-<hash>-<platform>` (the
 SDK) and, when the editor is built, `OwlNest-…` (Owl Nest, the runner, their shared libraries and assets in
 `bin/<platform>_<arch>/`, the editor SVG icons in `bin/<platform>_<arch>/assets/icons/`, the Engine Demo in
-`engine_demo/`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one.
+`engine_demo/`); the released Owl Nest packages carry `runners.json` and the Web runner (`web/`) in that platform folder, next to the
+program, and every entry of an Owl Nest archive is under one top-level folder (`AssembleNest`, checked by `SmokeExport --bundled`). The SDK ships the Release library only: build the engine in Debug from the sources for a Debug one.
 The CI packages the release tree it has just tested (the presets with `package: true`: `linux-clang-release`,
 `windows-clang-release`, `linux-cross-arm64`, `android-arm64`, `web-release`), so the archive holds the tested
 binaries.

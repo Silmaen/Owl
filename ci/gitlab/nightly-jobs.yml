@@ -336,6 +336,8 @@
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
       poetry run python3 ci_action.py AssembleNest linux-clang-release -- --input=output/build --output=output/assembled $SOURCE
+    # The assembled package exports for a target other than its host with the runner it carries (its platform folder).
+    - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --input=output/assembled --target=web --check=files --bundled=true
     - '[ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] || poetry run python3 ci_action.py PublishPackage linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN" --folder=output/assembled --components=OwlNest'
 
 # The sample games, published apart from the Owl Nest packages: per sample its sources and its game exported for every

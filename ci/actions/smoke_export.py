@@ -373,7 +373,8 @@ class SmokeExport(BaseAction):
             --input (the archives of the package jobs, the runner archives of the targets included). Optional: --host
             (one of :data:`HOSTS`, ``linux-x64`` by default), --check (``play`` or ``files``; ``play`` on the Linux x64
             host by default), --hash, --url (the delivery server the runners are downloaded from instead of --input),
-            --project.
+            --project, --bundled (true: the Web game is exported with the Web runner the Owl Nest package carries in
+            its platform folder, no ``--runner``: the check of an assembled package).
         :return: Exit code indicating success or failure.
         """
         params = self.parse_extra_args(extra_args)
@@ -442,8 +443,9 @@ class SmokeExport(BaseAction):
         runner_target, nest_target = SMOKE_TARGETS[target]
         out = work / "out" / target
         command = [str(program), "--export", str(project), str(out), "--target", nest_target]
-        # Owl Nest exports for its own platform with the runner it ships.
-        if runner_target != host:
+        # Owl Nest exports for its own platform with the runner it ships, for the Web with the one of its package.
+        bundled = target == "web" and params.get("bundled") == "true"
+        if runner_target != host and not bundled:
             runner = self.find_runner(params.get("url"), Path(params["input"]), version, git_hash, runner_target, work)
             if runner is None:
                 return False

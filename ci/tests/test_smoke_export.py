@@ -168,6 +168,23 @@ def test_it_exports_with_the_nest_and_the_runner_then_checks(
     assert Path(command[command.index("--runner") + 1]).name == runner
 
 
+def test_a_bundled_web_export_asks_for_no_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_nest(tmp_path)
+    monkeypatch.setattr(smoke_export, "check_web", lambda game: True)
+    asked: list[list[str]] = []
+    original = smoke_export.run_captured
+
+    def spy(command: list[str], env: dict[str, str] | None = None) -> tuple[int, str]:
+        asked.append(command)
+        return original(command, env)
+
+    monkeypatch.setattr(smoke_export, "run_captured", spy)
+    args = [f"--input={tmp_path}", "--target=web", "--bundled=true"]
+    assert SmokeExport().run(preset(), args) == 0
+    assert asked[0][asked[0].index("--target") + 1] == "web"
+    assert "--runner" not in asked[0]
+
+
 def test_a_failing_check_fails_the_action(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     make_nest(tmp_path)
     make_runner(tmp_path, "web")

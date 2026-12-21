@@ -26,7 +26,7 @@ TARGETS: dict[str, str] = {
 """Every export target and the format of its runner archive: tar.gz, the one format Owl Nest unpacks."""
 
 MANIFEST_NAME = "runners.json"
-"""The list of the runner archives of a release, in the `bin/` folder of each Owl Nest package."""
+"""The list of the runner archives of a release, in the platform folder (`bin/linux_x64/`) of each Owl Nest package."""
 
 WEB_RUNNER_FILES = ("OwlGameRunner.html", "OwlGameRunner.js", "OwlGameRunner.wasm")
 """The files of the Web runner (`GameExporter`)."""
@@ -190,7 +190,7 @@ def make_manifest(archives: list[Path], version: str, git_hash: str) -> dict:
 
 def nest_root(archive: Path) -> str:
     """
-    The top folder of an Owl Nest archive, as CPack writes it (the archive name without its extension).
+    The name of the top folder an Owl Nest archive gets when CPack wrote none (the archive name without its extension).
 
     :param archive: An Owl Nest archive.
     :return: The name of its top folder.
@@ -199,30 +199,72 @@ def nest_root(archive: Path) -> str:
     return name.removesuffix(".zip") if name.endswith(".zip") else name.removesuffix(".tar.gz")
 
 
+NEST_PROGRAMS = ("OwlNest", "OwlNest.exe")
+"""The file names of the Owl Nest program, the one the platform folder of a package is found by."""
+
+TOP_LEVEL_FOLDERS = ("bin", "engine_demo", "assets")
+"""The folders a Nest package has at its root: one of them as the only top-level entry is not a wrapping folder."""
+
+
+def nest_layout(names: list[str], archive: Path) -> tuple[str, str, str]:
+    """
+    Where an Owl Nest archive keeps its program: its top folder and its platform folder.
+
+    :param names: The member names of the archive (folders may be listed or not).
+    :param archive: The archive, whose name is the top folder when the members have none.
+    :return: The top folder, the prefix to put before each member to have one (empty when there is one), and the
+        platform folder of the program under the top folder (``bin/linux_x64``; ``bin`` when no program is found).
+    """
+    entries = [name.strip("/") for name in names if name.strip("/")]
+    firsts = {entry.split("/", 1)[0] for entry in entries}
+    wrapped = (
+        len(firsts) == 1 and next(iter(firsts)) not in TOP_LEVEL_FOLDERS and any("/" in entry for entry in entries)
+    )
+    root = next(iter(firsts)) if wrapped else nest_root(archive)
+    prefix = "" if wrapped else f"{root}/"
+    inside = [entry.removeprefix(f"{root}/") if wrapped else entry for entry in entries]
+    for entry in sorted(inside):
+        folder, _, name = entry.rpartition("/")
+        if name in NEST_PROGRAMS and folder.startswith("bin"):
+            return root, prefix, folder
+    return root, prefix, "bin"
+
+
 def add_to_nest(nest: Path, additions: list[tuple[bytes, str]], output: Path) -> None:
     """
-    Copy an Owl Nest archive with more files in it.
+    Copy an Owl Nest archive with more files in it, every entry under one top folder.
+
+    The files go in the platform folder next to the program (`<top folder>/bin/linux_x64/`), where Owl Nest looks for
+    `runners.json` and `web/`. An archive CPack wrote without a top folder gets one (its name without extension).
 
     :param nest: The Owl Nest archive CPack wrote.
-    :param additions: The contents and their path under the top folder of the archive.
+    :param additions: The contents and their path under the platform folder of the program.
     :param output: The archive to write (another path than `nest`).
     """
-    root = nest_root(nest)
+    import copy
+    import io
+
     output.parent.mkdir(parents=True, exist_ok=True)
     if nest.name.endswith(".zip"):
         with zipfile.ZipFile(nest) as source, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
+            root, prefix, folder = nest_layout(source.namelist(), nest)
             for item in source.infolist():
-                target.writestr(item, source.read(item.filename))
+                renamed = copy.copy(item)
+                renamed.filename = prefix + item.filename
+                target.writestr(renamed, source.read(item.filename))
             for content, name in additions:
-                target.writestr(f"{root}/{name}", content)
+                target.writestr(f"{root}/{folder}/{name}", content)
         return
-    import io
-
     with tarfile.open(nest, "r:gz") as source, tarfile.open(output, "w:gz") as target:
-        for member in source.getmembers():
+        members = source.getmembers()
+        root, prefix, folder = nest_layout([member.name for member in members], nest)
+        for member in members:
+            member.name = prefix + member.name
+            if member.islnk():
+                member.linkname = prefix + member.linkname
             target.addfile(member, source.extractfile(member) if member.isfile() else None)
         for content, name in additions:
-            info = tarfile.TarInfo(f"{root}/{name}")
+            info = tarfile.TarInfo(f"{root}/{folder}/{name}")
             info.size = len(content)
             info.mode = 0o644
             target.addfile(info, io.BytesIO(content))
@@ -230,10 +272,10 @@ def add_to_nest(nest: Path, additions: list[tuple[bytes, str]], output: Path) ->
 
 def web_runner_of(archive: Path) -> list[tuple[bytes, str]]:
     """
-    The files of the Web runner archive, to put in the `bin/web/` folder of an Owl Nest package.
+    The files of the Web runner archive, to put in the `web/` folder of the platform folder of an Owl Nest package.
 
     :param archive: The Web runner archive.
-    :return: The contents and their path under the top folder of a Nest archive.
+    :return: The contents and their path under the platform folder of the program.
     """
     files = []
     with tarfile.open(archive, "r:gz") as source:
@@ -241,5 +283,5 @@ def web_runner_of(archive: Path) -> list[tuple[bytes, str]]:
             member = source.extractfile(name)
             if member is None:
                 raise FileNotFoundError(f"{name} in {archive}")
-            files.append((member.read(), f"bin/web/{name}"))
+            files.append((member.read(), f"web/{name}"))
     return files

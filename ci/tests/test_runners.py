@@ -122,12 +122,15 @@ def make_release(folder: Path, version: str) -> None:
             write_archive(runner_files(web, "web"), folder / archive_name(version, HASH, target))
         else:
             touch(folder / "jobs" / target / archive_name(version, HASH, target), target.encode())
-    linux = folder / "nest" / f"OwlNest-{version}-{HASH}-linux-glibc_2.43-x64"
-    touch(linux / "bin" / "OwlNest")
-    with tarfile.open(folder / f"{linux.name}.tar.gz", "w:gz") as archive:
-        archive.add(linux, linux.name)
+    # What CPack writes: no top folder on Linux; a wrapped archive is kept as it is.
+    linux = folder / "nest" / "payload"
+    touch(linux / "bin" / "linux_x64" / "OwlNest")
+    touch(linux / "engine_demo" / "scene.owl")
+    with tarfile.open(folder / f"OwlNest-{version}-{HASH}-linux-glibc_2.43-x64.tar.gz", "w:gz") as archive:
+        archive.add(linux / "bin", "bin")
+        archive.add(linux / "engine_demo", "engine_demo")
     with zipfile.ZipFile(folder / f"OwlNest-{version}-{HASH}-windows-x64.zip", "w") as archive:
-        archive.writestr(f"OwlNest-{version}-{HASH}-windows-x64/bin/OwlNest.exe", b"exe")
+        archive.writestr(f"Owl-{version}/bin/windows_x64/OwlNest.exe", b"exe")
 
 
 def test_assemble_nest_adds_the_manifest_and_the_web_runner_to_every_nest(tmp_path: Path) -> None:
@@ -142,13 +145,17 @@ def test_assemble_nest_adds_the_manifest_and_the_web_runner_to_every_nest(tmp_pa
     root = f"OwlNest-{version}-{HASH}-linux-glibc_2.43-x64"
     with tarfile.open(tmp_path / "out" / f"{root}.tar.gz") as archive:
         names = archive.getnames()
-        assert f"{root}/bin/OwlNest" in names
-        assert f"{root}/bin/web/OwlGameRunner.wasm" in names
-        packed = archive.extractfile(f"{root}/bin/runners.json")
+        assert all(name.split("/")[0] == root for name in names)
+        assert f"{root}/bin/linux_x64/OwlNest" in names
+        assert f"{root}/engine_demo/scene.owl" in names
+        assert f"{root}/bin/linux_x64/web/OwlGameRunner.wasm" in names
+        packed = archive.extractfile(f"{root}/bin/linux_x64/runners.json")
         assert packed is not None and json.loads(packed.read()) == manifest
     with zipfile.ZipFile(tmp_path / "out" / f"OwlNest-{version}-{HASH}-windows-x64.zip") as archive:
-        assert archive.read(f"OwlNest-{version}-{HASH}-windows-x64/bin/web/OwlGameRunner.js") == b"OwlGameRunner.js"
-        assert f"OwlNest-{version}-{HASH}-windows-x64/bin/runners.json" in archive.namelist()
+        top = f"Owl-{version}"
+        assert {name.split("/")[0] for name in archive.namelist()} == {top}
+        assert archive.read(f"{top}/bin/windows_x64/web/OwlGameRunner.js") == b"OwlGameRunner.js"
+        assert f"{top}/bin/windows_x64/runners.json" in archive.namelist()
 
 
 def test_assemble_nest_needs_every_runner(tmp_path: Path, masked_caplog: pytest.LogCaptureFixture) -> None:
@@ -159,3 +166,16 @@ def test_assemble_nest_needs_every_runner(tmp_path: Path, masked_caplog: pytest.
     args = [f"--input={tmp_path / 'in'}", f"--output={tmp_path / 'out'}", f"--hash={HASH}"]
     assert AssembleNest().run(preset, args) == 1
     assert "no linux-arm64 runner" in masked_caplog.text
+
+
+def test_nest_layout_reads_the_top_folder_and_the_platform_folder(tmp_path: Path) -> None:
+    archive = tmp_path / "OwlNest-1.0.0-abc1234-linux-glibc_2.43-x64.tar.gz"
+    bare = ["bin/", "bin/linux_x64/OwlNest", "bin/linux_x64/assets/a.png", "engine_demo/scene.owl"]
+    assert runners.nest_layout(bare, archive) == (
+        "OwlNest-1.0.0-abc1234-linux-glibc_2.43-x64",
+        "OwlNest-1.0.0-abc1234-linux-glibc_2.43-x64/",
+        "bin/linux_x64",
+    )
+    wrapped = ["Owl-1.0.0/bin/windows_x64/OwlNest.exe", "Owl-1.0.0/engine_demo/scene.owl"]
+    assert runners.nest_layout(wrapped, archive) == ("Owl-1.0.0", "", "bin/windows_x64")
+    assert runners.nest_layout(["bin/readme"], archive)[2] == "bin"

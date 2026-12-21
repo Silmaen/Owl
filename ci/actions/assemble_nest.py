@@ -76,7 +76,7 @@ class AssembleNest(BaseAction):
                 log.error("AssembleNest: the Web runner is required: it goes into every Owl Nest package.")
                 return 1
             manifest = json.dumps(make_manifest(list(runners.values()), version, git_hash), indent=2).encode()
-            additions = [(manifest, f"bin/{MANIFEST_NAME}"), *web_runner_of(runners["web"])]
+            additions = [(manifest, MANIFEST_NAME), *web_runner_of(runners["web"])]
             output.mkdir(parents=True, exist_ok=True)
             (output / MANIFEST_NAME).write_bytes(manifest)
             for nest in nests:

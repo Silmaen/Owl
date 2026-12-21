@@ -51,7 +51,7 @@ def fake_get(tmp_path: Path, calls: list[tuple[str, dict[str, str]]], fail: str 
 def make_nest(folder: Path, version: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(folder / f"OwlNest-{version}-{HASH}-windows-x64.zip", "w") as archive:
-        archive.writestr(f"OwlNest-{version}-{HASH}-windows-x64/bin/OwlNest.exe", b"exe")
+        archive.writestr("bin/windows_x64/OwlNest.exe", b"exe")
 
 
 def test_download_runner_sends_the_nest_user_agent_to_the_runner_url(
@@ -94,8 +94,9 @@ def test_assemble_nest_downloads_every_runner_when_given_a_url(tmp_path: Path, m
     assert sorted(manifest["runners"]) == sorted(TARGETS)
     root = f"OwlNest-{version}-{HASH}-windows-x64"
     with zipfile.ZipFile(tmp_path / "out" / f"{root}.zip") as archive:
-        assert archive.read(f"{root}/bin/web/OwlGameRunner.js") == b"OwlGameRunner.js"
-        assert f"{root}/bin/runners.json" in archive.namelist()
+        assert archive.read(f"{root}/bin/windows_x64/web/OwlGameRunner.js") == b"OwlGameRunner.js"
+        assert f"{root}/bin/windows_x64/runners.json" in archive.namelist()
+        assert f"{root}/bin/windows_x64/OwlNest.exe" in archive.namelist()
 
 
 def test_assemble_nest_fails_when_a_download_fails(
@@ -132,7 +133,7 @@ def test_a_partial_assembly_leaves_out_the_runners_no_job_kept(tmp_path: Path) -
     assert sorted(manifest["runners"]) == ["android-arm64", "web"]
     root = f"OwlNest-{version}-{HASH}-windows-x64"
     with zipfile.ZipFile(tmp_path / "out" / f"{root}.zip") as archive:
-        assert f"{root}/bin/web/OwlGameRunner.js" in archive.namelist()
+        assert f"{root}/bin/windows_x64/web/OwlGameRunner.js" in archive.namelist()
 
 
 def test_a_whole_assembly_still_needs_every_runner(tmp_path: Path, masked_caplog: pytest.LogCaptureFixture) -> None:
