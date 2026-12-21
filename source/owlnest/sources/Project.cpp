@@ -193,8 +193,8 @@ auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const 
 }
 
 auto Project::getGameExecutable(const data::assets::pack::ExportTarget iTarget) const -> std::filesystem::path {
-	const auto name = std::string{RunnerStore::getTargetName(data::assets::pack::resolveExportTarget(iTarget))};
-	const auto found = gameExecutables.find(name);
+	const auto targetName = std::string{RunnerStore::getTargetName(data::assets::pack::resolveExportTarget(iTarget))};
+	const auto found = gameExecutables.find(targetName);
 	if (found == gameExecutables.end() || found->second.empty())
 		return {};
 	return (projectDirectory / found->second).lexically_normal();

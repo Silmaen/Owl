@@ -46,7 +46,7 @@ struct RenderCase {
 	// Capture size; a size other than the default suffixes the reference name with it.
 	math::vec2ui size = g_captureSize;
 	// Graphics quality preset the runner starts with (`OWL_QUALITY`); empty keeps the settings of the project.
-	std::string quality;
+	std::string quality{};
 };
 
 // Readable case names in the gtest output (the default prints the object bytes).
