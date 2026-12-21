@@ -102,8 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lockstep sessions keep inputs, tick limit and hash comparison per subspace; `GameSession::requestSubspace` moves a player at host-chosen ticks, its orbits advanced on rails.
 - Lua `net.get_subspace`, `request_subspace`, `set_subspace_rate`, `get_subspace_rate`, `get_subspace_tick` and the `on_subspace_change` hook; Owl Nest edits subspaces in the inspector and Scene Settings.
 
+- Desktop exports ship a game's own C++ executable in place of the runner (`gameExecutables` in `owl_project.yml`, Project Settings, `OwlNest --export --game-executable`); a [game executable](game_executable.md) page covers its entry point and packages.
+- The SDK carries an example game executable with its own C++, Lua and a host function, built and played by `SdkCheck` against every packaged SDK.
+- The build prerequisites of a game on the SDK (CMake 4.4, Clang 22 or GCC 15, glibc 2.43, `GLIBCXX_3.4.34`) are written in [Building](building.md); the `PublishImage` action copies the pinned build image with its digest unchanged.
+- `platform::Storefront`, an optional store interface (achievements, stats, cloud files, presence, overlay) set by `EngineContext::setStorefront`, and the Lua `store` table, doing nothing without a store.
+
 ### Changed
 
+- A visual-script custom node cannot be named `store`, now an engine table.
 - The six tutorials explain the why of each section, give one action per step, and gain diagrams, notes and screenshots of the templates.
 - Owl Nest help: GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) draw as coloured boxes and the steps of a numbered list as accent discs.
 - Owl Nest: the Add Component menu of the inspector sorts the components in folded categories, gives each one an icon, also drawn on its inspector header, and has a search field (`Enter` adds the first match).
