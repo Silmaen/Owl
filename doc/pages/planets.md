@@ -40,7 +40,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres), `seaRoughness` (0.06)                                                                                                                                               |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
-| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `nightLights` (image) and `nightIntensity` (nits) |
+| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `nightLights` (image) and `nightIntensity` (nits) |
 | Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
@@ -130,6 +130,15 @@ night side: the `sun` entity of the component when it is an enabled, visible dir
 enabled and visible directional light of the scene (its intensity times the luminance of its colour), so a fill light
 for the shaded side of a craft does not darken the sky (`scene::component::getPlanetSun`). Without any, the
 `SunDirection` and `SunIlluminance` of the layer stand in. The terrain and the meshes are lit by every light as usual.
+
+With `atmosphereContinuous` on (off by default) the atmosphere is one from both sides: the surface block of the terrain
+integrates the single scattering of the sun and the transmittance of the air along the view ray from the eye to the
+ground, clipped to the shell, whether the eye is inside or outside it (eight samples, four toward the sun, the
+coefficients and the radii in metres in the layer table), dims the lit ground by the transmittance and adds the
+scattered light; the shell then draws only the rays that miss the sea sphere (the sky, the limb). Crossing
+`atmosphereHeight` keeps the look, and the far mountains seen from the ground get their aerial perspective. It replaces
+`aerialDistance` and gives the sea its sky colour from the same air. The meshes (a craft, the surface objects) are not
+veiled.
 
 An `Environment` above such a planet can draw its image filtered (`filterSky`) and a sun disc and stars at the
 resolution of the screen (`sunDisc`, `stars`, [Environment](scene.md#environment-component)), the disc toward the sun of

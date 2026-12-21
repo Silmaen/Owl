@@ -41,9 +41,6 @@ inline namespace detail_rendererplanet {
 constexpr auto g_rendererKey = "planet";
 constexpr uint32_t g_shellRings = 32;
 constexpr uint32_t g_shellSegments = 64;
-// Scale heights of the Rayleigh and Mie densities, as fractions of the atmosphere thickness.
-constexpr double g_rayleighScale = 0.1;
-constexpr double g_mieScale = 0.015;
 
 static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
@@ -64,7 +61,7 @@ struct AtmosphereUbo {
 	math::vec4 sunColor{1.f, 1.f, 1.f, 0.f};
 	// x eye height above the shell, y eye height above the sea surface (drawn scale, from the CPU in double).
 	math::vec4 heights{0.f, 0.f, 0.f, 0.f};
-	// x entity id, y 1 when the eye is inside the shell.
+	// x entity id, y 1 when the eye is inside the shell, z 1 when the ground draws its own air (continuous atmosphere).
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };
 
@@ -258,8 +255,8 @@ static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const Pla
 	const auto height = static_cast<double>(settings.atmosphereHeight);
 	const double shell = (settings.radius + height) * scale;
 	const double distance = center.norm();
-	const double rayleighHeight = height * g_rayleighScale;
-	const double mieHeight = height * g_mieScale;
+	const double rayleighHeight = height * g_planetRayleighScale;
+	const double mieHeight = height * g_planetMieScale;
 	const auto coefficient = [scale](const double iDepth, const double iHeight) -> float {
 		return static_cast<float>(iDepth / iHeight / scale);
 	};
@@ -281,7 +278,7 @@ static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const Pla
 	const math::vec3 color = data.sun.illuminance * exposure;
 	ubo.sunColor = {color.x(), color.y(), color.z(), 0.f};
 	ubo.heights = {static_cast<float>(distance - shell), static_cast<float>(distance - radius), 0.f, 0.f};
-	ubo.ids = {iParams.entityId, queued.inside ? 1 : 0, 0, 0};
+	ubo.ids = {iParams.entityId, queued.inside ? 1 : 0, settings.atmosphereContinuous ? 1 : 0, 0};
 	data.atmospheres.push_back(queued);
 }
 
@@ -306,8 +303,12 @@ static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey
 	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
-// Sky colour the ground fades into (pre-exposed sunlight times the optical depths over 4 pi), w the fade per metre.
+// Sky colour the ground fades into and w the fade per metre, or the sunlight the air scatters and w -1 (continuous).
 static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const float iExposure) -> math::vec4 {
+	if (iSettings.atmosphere && iSettings.atmosphereContinuous && iSettings.atmosphereHeight > 0.f) {
+		const math::vec3 light = iSun.illuminance * (iExposure * iSettings.scatteringIntensity);
+		return {light.x(), light.y(), light.z(), -1.f};
+	}
 	if ((iSettings.aerialDistance <= 0.f && !iSettings.ocean) || !iSettings.atmosphere)
 		return {0.f, 0.f, 0.f, 0.f};
 	constexpr float inverseFourPi = 0.0795775f;
@@ -488,12 +489,12 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		}
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
 	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f || nightLights ||
-				iParams.settings->ocean) &&
+				iParams.settings->ocean || iParams.settings->atmosphereContinuous) &&
 			   mp_data) {
 		program = readRampProgram(*mp_data);
 		for (size_t slot = 1; slot <= g_planetLayerCount; ++slot) textures[slot] = white;
-		// The ocean reads the roughness of its water from the layer table.
-		if (iParams.settings->ocean && iTerrain.getLayerTable()) {
+		// The ocean and the continuous atmosphere read their values from the layer table.
+		if ((iParams.settings->ocean || iParams.settings->atmosphereContinuous) && iTerrain.getLayerTable()) {
 			textures[g_planetLayerCount] = iTerrain.getLayerTable();
 			rampTable = true;
 		}

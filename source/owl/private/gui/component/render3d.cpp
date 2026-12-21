@@ -495,6 +495,10 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	resetFloat("Sky Until", ioSettings.skyFadeEnd, defaults.skyFadeEnd, 10.f, 0.f, 1e9f, "%.0f m");
 	fieldTooltip("Altitude where the sky is whole: below it the camera of the scene sees the sky fade out into the "
 				 "atmosphere. 0 keeps the sky as authored at every altitude.");
+	resetCheckbox("Continuous", ioSettings.atmosphereContinuous, defaults.atmosphereContinuous);
+	fieldTooltip("One atmosphere from both sides: the ground gets the light the air scatters and the light it absorbs "
+				 "along the view, from orbit as from the ground, so crossing the top of the atmosphere does not change "
+				 "the look. Replaces the aerial distance.");
 	resetFloat("Aerial Distance", ioSettings.aerialDistance, defaults.aerialDistance, 10.f, 0.f, 1e9f, "%.0f m");
 	fieldTooltip("Distance over which the ground fades two thirds of the way into the colour of the sky (aerial "
 				 "perspective), darker on the night side. 0 draws none.");

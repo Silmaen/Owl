@@ -115,6 +115,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.textureFadeEnd = 9000.f;
 	planet.settings.geomorphRange = 0.6f;
 	planet.settings.aerialDistance = 2500.f;
+	planet.settings.atmosphereContinuous = true;
 	planet.settings.ocean = true;
 	planet.settings.oceanShallowColor = {0.2f, 0.5f, 0.6f};
 	planet.settings.oceanDepth = 75.f;
@@ -148,6 +149,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_FLOAT_EQ(read.settings.layers[2].tiling, 33.f);
 	EXPECT_FLOAT_EQ(read.settings.geomorphRange, 0.6f);
 	EXPECT_FLOAT_EQ(read.settings.aerialDistance, 2500.f);
+	EXPECT_TRUE(read.settings.atmosphereContinuous);
 	EXPECT_TRUE(read.settings.ocean);
 	EXPECT_FLOAT_EQ(read.settings.oceanDepth, 75.f);
 	EXPECT_FLOAT_EQ(read.settings.seaRoughness, 0.2f);

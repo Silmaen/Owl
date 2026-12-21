@@ -22,6 +22,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	planetOcean(m, input.uv.x, input.position);
 	planetAerialPerspective(m, input.position);
 	planetNightLights(m, input.position);
+	planetAtmosphereAlongView(m, input.position);
 	return m;
 }
 

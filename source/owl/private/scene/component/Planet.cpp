@@ -127,6 +127,8 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	}
 	if (iSettings.aerialDistance > 0.f)
 		ioOut << core::yaml::Key << "aerialDistance" << core::yaml::Value << iSettings.aerialDistance;
+	if (iSettings.atmosphereContinuous)
+		ioOut << core::yaml::Key << "atmosphereContinuous" << core::yaml::Value << iSettings.atmosphereContinuous;
 	if (!iSettings.nightLights.empty() || iSettings.nightIntensity > 0.f) {
 		ioOut << core::yaml::Key << "nightLights" << core::yaml::Value << iSettings.nightLights;
 		ioOut << core::yaml::Key << "nightIntensity" << core::yaml::Value << iSettings.nightIntensity;
@@ -197,6 +199,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["oceanDepth"], ioSettings.oceanDepth);
 	readValue(iNode["seaRoughness"], ioSettings.seaRoughness);
 	readValue(iNode["aerialDistance"], ioSettings.aerialDistance);
+	readValue(iNode["atmosphereContinuous"], ioSettings.atmosphereContinuous);
 	readValue(iNode["nightLights"], ioSettings.nightLights);
 	readValue(iNode["nightIntensity"], ioSettings.nightIntensity);
 	readValue(iNode["scaledSpaceDistance"], ioSettings.scaledSpaceDistance);

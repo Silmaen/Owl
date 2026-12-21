@@ -771,6 +771,7 @@ Entities:
       mieDepth: 0.02
       scatteringIntensity: 3
       aerialDistance: 25000
+      atmosphereContinuous: true
       nightLights: gid:bcf2f52f576ddb5a:textures/fire/embers.png
       nightIntensity: 400
       scatter:

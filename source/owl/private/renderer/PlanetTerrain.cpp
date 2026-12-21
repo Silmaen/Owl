@@ -590,9 +590,9 @@ auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed
 	return table;
 }
 
-auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 12> {
+auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 20> {
 	const auto settings = iSettings.clamped();
-	std::array<float, 12> table{};
+	std::array<float, 20> table{};
 	for (size_t index = 0; index < g_planetLayerCount; ++index) table[index] = settings.layers[index].roughness;
 	table[4] = settings.seaRoughness;
 	uint32_t mask = 0;
@@ -602,6 +602,16 @@ auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<floa
 	table[5] = static_cast<float>(mask);
 	for (size_t index = 0; index < g_planetLayerCount; ++index)
 		table[8 + index] = std::max(1.f, std::round(g_planetTexturePeriod / settings.layers[index].tiling));
+	const auto height = static_cast<double>(std::max(settings.atmosphereHeight, 1e-3f));
+	const double rayleighHeight = height * g_planetRayleighScale;
+	const double mieHeight = height * g_planetMieScale;
+	table[12] = static_cast<float>(settings.radius);
+	table[13] = static_cast<float>(settings.radius + height);
+	table[14] = static_cast<float>(rayleighHeight);
+	table[15] = static_cast<float>(mieHeight);
+	for (size_t channel = 0; channel < 3; ++channel)
+		table[16 + channel] = static_cast<float>(static_cast<double>(settings.rayleighDepth[channel]) / rayleighHeight);
+	table[19] = static_cast<float>(static_cast<double>(settings.mieDepth) / mieHeight);
 	return table;
 }
 
@@ -794,7 +804,7 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	}
 	const auto& settings = m_surface->getSettings();
 	if (isGpuBackend(mp_renderer)) {
-		if ((settings.layered || settings.ocean) && !m_layerTable)
+		if ((settings.layered || settings.ocean || settings.atmosphereContinuous) && !m_layerTable)
 			m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
 		if (!settings.layered && !m_colorRamp)
 			m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);

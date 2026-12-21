@@ -1,0 +1,14 @@
+# The far orbit: the atmosphere of Cinder is one from both sides (the ground gets the air along the view, from orbit as
+# from the ground) while L flies the ship down through the top of the shell to the landing site. The option is switched
+# off through the editor command and the edit undone; the probes land as they do without it.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 200
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {atmosphereContinuous: false}}}
+  - frames: 20
+  - undo: 1
+  - frames: 400
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}

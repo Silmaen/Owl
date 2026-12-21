@@ -8,15 +8,17 @@
 //   graph[4].w: distance, in metres, where a vertex reaches the surface of its parent level; 0 without geomorphing.
 //   graph[5].w: distance where it starts to move toward it.
 //   graph[6]: rgb the pre-exposed linear colour of the sky the ground fades into and the sea reflects, w: fade per
-//   metre of the aerial perspective; 0 without it.
+//   metre of the aerial perspective; 0 without it. With a continuous atmosphere, rgb the pre-exposed sunlight the air
+//   scatters and w -1: the ground gets the single scattering along the view ray (table texels 11 and 12).
 //   graph[7]: xyz world direction toward the sun, w: pre-exposed luminance of the night lights (slot 6); 0 without.
 // The vertices of a geomorphing chunk carry in uv.y the height, in metres, to move along the planet up to reach the
 // surface of the parent level.
 // The layer table of the planet is the texture of slot 5 (see planet_terrain.slangh), bound for a layered planet and for
-// a planet with an ocean; its texel 9 holds in x the roughness of the ocean water.
+// a planet with an ocean or a continuous atmosphere; its texel 9 holds in x the roughness of the ocean water, texel 11
+// the radii of the sea and of the shell and the scale heights in metres, texel 12 the scattering coefficients per metre.
 
 static const int PLANET_TABLE_SLOT = 5;
-static const float PLANET_TABLE_WIDTH = 11.0f;
+static const float PLANET_TABLE_WIDTH = 13.0f;
 
 float4 planetTable(int index) {
 	return gTextures[PLANET_TABLE_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_TABLE_WIDTH, 0.5f), 0.0f);
@@ -43,6 +45,17 @@ float3 planetMorphOffset(VertexSurfaceInput input) {
 	return up * (input.uv.y * morph / inverseScale);
 }
 
+// The colour of the sky the sea reflects: that of the block, or the sunlight times the optical depths over 4 pi with a
+// continuous atmosphere.
+float3 planetSkyColour() {
+	float4 haze = gMaterial.graph[6];
+	if (haze.w >= 0.0f)
+		return haze.rgb;
+	float4 shape = planetTable(11);
+	float4 beta = planetTable(12);
+	return haze.rgb * (beta.xyz * shape.z + beta.w * shape.w) * 0.0795775f;
+}
+
 // The sea as water, below the sea surface value: from the shallow colour at the shore to the deep colour of the block
 // with the depth, flat, with the roughness of the table (the sun specular of the lighting), the sky reflected by Fresnel
 // (Schlick, water).
@@ -63,7 +76,7 @@ void planetOcean(inout MaterialSurface ioSurface, float value, float3 position) 
 	ioSurface.normal = up;
 	ioSurface.metallic = 0.0f;
 	ioSurface.roughness = planetTable(9).x;
-	ioSurface.emissive += gMaterial.graph[6].rgb * (fresnel * daylight);
+	ioSurface.emissive += planetSkyColour() * (fresnel * daylight);
 }
 
 // The ground fades toward the colour of the sky with the distance: its lit colour by the transmittance, the sky colour
@@ -97,4 +110,87 @@ void planetNightLights(inout MaterialSurface ioSurface, float3 position) {
 	float2 uv = float2(atan2(local.x, local.z) / 6.2831853f + 0.5f, 0.5f - asin(clamp(local.y, -1.0f, 1.0f)) / 3.1415927f);
 	float3 lights = authoredColor(gTextures[PLANET_NIGHT_SLOT].SampleLevel(uv, 0.0f).rgb);
 	ioSurface.emissive += lights * (night.w * dusk);
+}
+
+static const int PLANET_AIR_SAMPLES = 8;
+static const int PLANET_AIR_LIGHT_SAMPLES = 4;
+
+// Distances along a ray from the eye (the origin) to a sphere around a centre; x > y when there is no hit.
+float2 planetSphereHits(float3 direction, float3 centre, float radius) {
+	float b = -dot(centre, direction);
+	float c = dot(centre, centre) - radius * radius;
+	float discriminant = b * b - c;
+	if (discriminant < 0.0f)
+		return float2(1.0f, -1.0f);
+	float root = sqrt(discriminant);
+	return float2(-b - root, -b + root);
+}
+
+// Optical depths (Rayleigh, Mie) from a point toward the sun to the edge of the shell, in metres; -1 in the shadow of
+// the planet.
+float2 planetSunDepths(float3 at, float3 centre, float4 shape, float3 toSun) {
+	float3 offset = at - centre;
+	float b = dot(offset, toSun);
+	float seaC = dot(offset, offset) - shape.x * shape.x;
+	if (b < 0.0f && b * b - seaC > 0.0f)
+		return float2(-1.0f, -1.0f);
+	float shellC = dot(offset, offset) - shape.y * shape.y;
+	float reach = max(-b + sqrt(max(b * b - shellC, 0.0f)), 0.0f);
+	float stride = reach / float(PLANET_AIR_LIGHT_SAMPLES);
+	float2 depths = float2(0.0f, 0.0f);
+	for (int i = 0; i < PLANET_AIR_LIGHT_SAMPLES; ++i) {
+		float height = max(length(offset + toSun * (stride * (float(i) + 0.5f))) - shape.x, 0.0f);
+		depths += float2(exp(-height / shape.z), exp(-height / shape.w)) * stride;
+	}
+	return depths;
+}
+
+// A continuous atmosphere: the single scattering of the sun (Rayleigh and Mie, as planet_atmosphere.slang) and the
+// transmittance along the view ray from the eye to the point, clipped to the shell, the eye inside or outside it. The
+// lit colour is dimmed by the transmittance (the emission too), the scattered light added as emission.
+void planetAtmosphereAlongView(inout MaterialSurface ioSurface, float3 position) {
+	float4 sun = gMaterial.graph[6];
+	if (sun.w >= 0.0f)
+		return;
+	float4 shape = planetTable(11);
+	float4 beta = planetTable(12);
+	float metres = gMaterial.graph[0].w;
+	float3 centre = planetCentreFromEye() * metres;
+	float3 target = position * metres;
+	float reach = length(target);
+	if (reach <= 0.0f)
+		return;
+	float3 direction = target / reach;
+	float2 shell = planetSphereHits(direction, centre, shape.y);
+	float start = max(shell.x, 0.0f);
+	float end = min(shell.y, reach);
+	if (shell.x > shell.y || end <= start)
+		return;
+	float3 toSun = normalize(gMaterial.graph[7].xyz);
+	float stride = (end - start) / float(PLANET_AIR_SAMPLES);
+	float2 viewDepths = float2(0.0f, 0.0f);
+	float3 sumR = float3(0.0f, 0.0f, 0.0f);
+	float3 sumM = float3(0.0f, 0.0f, 0.0f);
+	for (int i = 0; i < PLANET_AIR_SAMPLES; ++i) {
+		float3 at = direction * (start + stride * (float(i) + 0.5f));
+		float height = max(length(at - centre) - shape.x, 0.0f);
+		float2 densities = float2(exp(-height / shape.z), exp(-height / shape.w)) * stride;
+		viewDepths += densities;
+		float2 light = planetSunDepths(at, centre, shape, toSun);
+		if (light.x < 0.0f)
+			continue;
+		float3 attenuation = exp(-(beta.xyz * (viewDepths.x + light.x) + beta.w * 1.1f * (viewDepths.y + light.y)));
+		sumR += attenuation * densities.x;
+		sumM += attenuation * densities.y;
+	}
+	float mu = dot(direction, toSun);
+	float phaseR = 3.0f / (16.0f * 3.14159265f) * (1.0f + mu * mu);
+	const float g = 0.76f;
+	float g2 = g * g;
+	float phaseM = 3.0f / (8.0f * 3.14159265f) * ((1.0f - g2) * (1.0f + mu * mu)) /
+				   ((2.0f + g2) * pow(max(1.0f + g2 - 2.0f * g * mu, 1e-4f), 1.5f));
+	float3 transmittance = exp(-(beta.xyz * viewDepths.x + beta.w * 1.1f * viewDepths.y));
+	ioSurface.base.rgb *= transmittance;
+	ioSurface.emissive = ioSurface.emissive * transmittance +
+						 sun.rgb * (sumR * beta.xyz * phaseR + sumM * beta.w * phaseM);
 }

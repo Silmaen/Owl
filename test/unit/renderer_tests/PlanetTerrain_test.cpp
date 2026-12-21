@@ -490,6 +490,20 @@ TEST(PlanetLayers, TheSurfaceTableMasksTheLayersWithANormalMapAndHoldsTheirRepea
 	EXPECT_GE(table[8], 1.f);
 }
 
+TEST(PlanetLayers, TheSurfaceTableHoldsTheAtmosphereInMetres) {
+	PlanetSettings settings;
+	settings.radius = 30000.0;
+	settings.atmosphereHeight = 4000.f;
+	settings.mieDepth = 0.03f;
+	const auto table = buildPlanetSurfaceTable(settings);
+	EXPECT_FLOAT_EQ(table[12], 30000.f);
+	EXPECT_FLOAT_EQ(table[13], 34000.f);
+	EXPECT_FLOAT_EQ(table[14], 400.f);
+	EXPECT_FLOAT_EQ(table[15], 60.f);
+	EXPECT_FLOAT_EQ(table[16], settings.rayleighDepth.x() / 400.f);
+	EXPECT_FLOAT_EQ(table[19], 0.03f / 60.f);
+}
+
 TEST(PlanetLayers, TheLayerAtlasHoldsEachImageInItsCellAndFillsTheMissingOnes) {
 	std::array<DecodedImage, g_planetLayerCount> images;
 	images[2].size = {4, 4};

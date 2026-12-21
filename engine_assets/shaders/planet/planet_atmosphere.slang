@@ -13,7 +13,7 @@ struct AtmosphereParams {
 	float4 toSun;      // xyz unit direction toward the sun.
 	float4 sunColor;   // xyz pre-exposed illuminance of the sun.
 	float4 heights;    // x eye height above the shell, y eye height above the sea surface (from the CPU in double).
-	int4 ids;          // x entity id, y 1 when the eye is inside the shell.
+	int4 ids;          // x entity id, y 1 when the eye is inside the shell, z 1 when the ground draws its own air.
 };
 
 [[vk::binding(0)]]
@@ -100,7 +100,11 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	float start = max(shell.x, 0.0f);
 	float end = shell.y;
 	float2 sea = sphereHits(eye, direction, seaC);
-	if (sea.x <= sea.y && sea.x > 0.0f)
+	bool ground = sea.x <= sea.y && sea.x > 0.0f;
+	// A continuous atmosphere: the ground draws the air in front of it, the shell only the sky.
+	if (ground && gParams.ids.z != 0)
+		discard;
+	if (ground)
 		end = min(end, sea.x);
 	if (end <= start)
 		discard;

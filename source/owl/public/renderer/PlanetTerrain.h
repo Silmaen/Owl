@@ -270,6 +270,13 @@ struct OWL_API PlanetSettings {
 	float mieDepth = 0.02f;
 	/// Strength of the sunlight scattered by the atmosphere; above 1 it stands in for the multiple scattering.
 	float scatteringIntensity = 3.f;
+	/**
+	 * @brief
+	 *  One atmosphere from both sides: the ground gets the single scattering and the transmittance of the air along the
+	 *  view ray from the eye to it (inside or outside the shell) in place of `aerialDistance`, and the shell draws only
+	 *  the sky, so crossing `atmosphereHeight` does not change the look.
+	 */
+	bool atmosphereContinuous = false;
 	/// Altitude, in metres above the sea surface, where the sky of the `Environment` (the stars) starts to show.
 	float skyFadeStart = 0.f;
 	/// Altitude where the sky is whole; 0 keeps the sky as authored at every altitude.
@@ -381,18 +388,25 @@ constexpr uint32_t g_planetAtlasCell = 512;
 												 const std::array<uint8_t, 4>& iFill) -> gpu::TextureLevels;
 
 /// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, then the surface texels.
-constexpr uint32_t g_planetLayerTableWidth = 11;
+constexpr uint32_t g_planetLayerTableWidth = 13;
 
 /**
  * @brief
  *  The surface texels that follow the layer table in the texture the terrain shader reads: the roughness of the four
  *  layers, then the roughness of the ocean water and the mask of the layers with a normal map (sand 1, grass 2,
  *  rock 4, snow 8; not 0: the layers draw from the atlases of `buildPlanetLayerAtlas`), two zeros, then the repeats of
- *  each layer per texture period (from its tiling, whether it has a texture or not).
+ *  each layer per texture period (from its tiling, whether it has a texture or not), then the atmosphere in metres
+ *  (radius of the sea surface, of the shell, Rayleigh and Mie scale heights) and its scattering coefficients per metre
+ *  at the sea surface (Rayleigh per channel, Mie).
  * @param[in] iSettings The planet settings.
- * @return 12 floats.
+ * @return 20 floats.
  */
-[[nodiscard]] OWL_API auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 12>;
+[[nodiscard]] OWL_API auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 20>;
+
+/// Scale height of the Rayleigh density of a planet atmosphere, as a share of its thickness.
+constexpr double g_planetRayleighScale = 0.1;
+/// Scale height of the Mie density of a planet atmosphere, as a share of its thickness.
+constexpr double g_planetMieScale = 0.015;
 
 /**
  * @brief
