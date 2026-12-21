@@ -545,6 +545,25 @@ part's own body when it is detached. Removing the `PhysicBody` of a part rebuild
 root's gives each part a body of its own. The type, sensor flag, layers, friction and restitution of a part are the
 root's, and collisions of a part are reported on the root entity.
 
+### Large assemblies {#large-assemblies}
+
+Measured on a 200-part assembly (`AssemblyScale_test.cpp`, a 3D box of 1 x 0.5 x 0.5 m per part, release build, one
+core):
+
+| Measure                                                                    | Result                                         |
+|----------------------------------------------------------------------------|------------------------------------------------|
+| Build of the assembly (`init`, 199 parts joined)                           | about 1 ms                                     |
+| One `detach`: the compound shape, mass, centre of mass and inertia rebuilt | 0.09 ms on average, 0.11 ms at most            |
+| Step of the assembly welded once to a static anchor                        | 0.004 ms, no sag under its own weight          |
+| The same beam as 200 bodies welded one to the next, 10 + 2 iterations      | 0.67 ms a step, the tip sags 123 m over 200 m  |
+| The same 200 welded bodies, 64 + 64 iterations                             | 7.1 ms a step, the tip sags 119 m              |
+
+A detach is cheap enough to break an assembly apart part by part in one frame, and an assembly stays rigid at any
+size: it is one body. A chain of welded bodies does not: its joints give under the load of the bodies behind them, and
+ten times more solver iterations (`velocitySteps`, `positionSteps`, *Scene Settings*) buy 3 % less sag for ten times
+the step. A per-joint iteration count would therefore not stiffen such a structure, and there is none: build what must
+stay rigid as an assembly, and weld a few assemblies together, not many bodies.
+
 ## Gravity {#gravity}
 
 A dynamic body feels the **world gravity** of the scene (`PhysicsSettings::gravity`, a `vec3`, `(0, -9.81, 0)` by
