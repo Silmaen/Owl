@@ -47,6 +47,14 @@ windows, autopilot, life support.
   fading distant terrain into the sky.
 - **Sky and exposure from a script**: the `Environment` intensity and the camera exposure reachable from Lua, and a
   sky blend driven by the altitude in a `Planet` atmosphere.
+- **One atmosphere from both sides**: the in-scattering and the transmittance integrated along the view ray, inside or
+  outside the shell, applied to the ground and the meshes, so crossing the shell does not change the look.
+- **Terrain layer surfaces**: an optional normal map and a roughness per terrain layer, blended with the layer
+  weights, the sea smooth.
+- **Filtered sky**: the `Environment` image sampled with filtering, stars and sun disc drawn at screen resolution.
+- **Sun of the atmosphere**: a `sun` reference on the `Planet` atmosphere, and an ambient term from the sky by
+  altitude.
+- **Canvas order**: each canvas drawn whole in `sortOrder`, its texts and images included.
 
 ## SDK and tools {#game-capabilities-sdk}
 
@@ -76,6 +84,12 @@ windows, autopilot, life support.
   exported game runs on a fixed time step.
 - **Verifiable downloads**: a SHA-256 published for every archive, readable by a tool, and the user agent a tool
   sends to the delivery server written down.
+- **Physics queries from Lua**: the frame of every call written in the reference, the velocity of the assembly for a
+  merged part, `on_joint_break` in scene and mod scripts, `entity.set_visible`.
+- **Loading without a stop**: `scene.preload(path)` on a worker with a progress value, the planet height map built on
+  the workers.
+- **Scene transition look**: a loading scene or a `.owlhud` named by `transition_to`, drawn while the next scene
+  loads.
 
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
