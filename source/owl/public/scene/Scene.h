@@ -39,6 +39,7 @@
 
 #include <entt/entt.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -1452,6 +1453,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Visibility of the sky of the `Environment` (and the light it casts), from 0 to 1: the `owl.sky_blend` system
+	 *  sets it each frame from the altitude of the primary camera over the `Planet` with a sky fade.
+	 * @return The factor applied to the intensity of the environment, 1 by default.
+	 */
+	[[nodiscard]] auto getSkyBlend() const -> float { return m_skyBlend; }
+
+	/**
+	 * @brief
+	 *  Set the visibility of the sky of the `Environment`.
+	 * @param[in] iBlend The factor applied to its intensity, clamped to [0, 1].
+	 */
+	void setSkyBlend(const float iBlend) { m_skyBlend = std::clamp(iBlend, 0.f, 1.f); }
+
+	/**
+	 * @brief
 	 *  Rate of a subspace: the time of its entities (`component::Subspace`) runs that many times faster than the
 	 *  scene's, in whole ticks of the same duration.
 	 * @param[in] iSubspace The subspace, above 0 (the base subspace follows the scene's time scale).
@@ -2156,6 +2172,8 @@ private:
 	math::vec3d m_worldOrigin{0.0, 0.0, 0.0};
 	/// Fixed-tick accumulator of the runtime (systems' `tick`, physics steps).
 	SimulationClock m_simulationClock;
+	/// Visibility of the environment sky, driven by the altitude over a planet.
+	float m_skyBlend = 1.f;
 	/// Authored rate of the subspaces.
 	std::map<uint32_t, double> m_subspaceRates;
 	/// Clocks of the subspaces other than the base one.

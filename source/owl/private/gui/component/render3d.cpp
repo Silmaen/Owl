@@ -413,6 +413,11 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Optical depth of the haze (Mie): the glow around the sun.");
 	resetFloat("Intensity", ioSettings.scatteringIntensity, defaults.scatteringIntensity, 0.01f, 0.f, 1000.f);
 	fieldTooltip("Strength of the scattered sunlight.");
+	resetFloat("Sky From", ioSettings.skyFadeStart, defaults.skyFadeStart, 10.f, 0.f, 1e9f, "%.0f m");
+	fieldTooltip("Altitude above the sea where the sky of the Environment (the stars) starts to show.");
+	resetFloat("Sky Until", ioSettings.skyFadeEnd, defaults.skyFadeEnd, 10.f, 0.f, 1e9f, "%.0f m");
+	fieldTooltip("Altitude where the sky is whole: below it the camera of the scene sees the sky fade out into the "
+				 "atmosphere. 0 keeps the sky as authored at every altitude.");
 }
 }// namespace
 

@@ -200,6 +200,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 	add("owl.triggers", SystemPhase::PostPhysics, &updateTriggers);
 	add("owl.floating_origin", SystemPhase::PostPhysics, &updateFloatingOrigin);
 	add("owl.world_streaming", SystemPhase::PostPhysics, &updateWorldStreaming);
+	add("owl.sky_blend", SystemPhase::Late, &updateSkyBlend);
 	add("owl.particles", SystemPhase::Late, &updateParticles);
 	add("owl.navigation", SystemPhase::Late, &updateNavigation);
 	add("owl.sound", SystemPhase::Late, &updateSound);

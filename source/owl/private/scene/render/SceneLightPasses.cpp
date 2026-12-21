@@ -878,7 +878,7 @@ void SceneRenderer::recordEnvironmentPass(renderer::RenderGraph& ioGraph,
 	}
 	const auto& color = environment->ambient;
 	renderer::EnvironmentLighting constantSky;
-	constantSky.intensity = std::max(environment->intensity, 0.f);
+	constantSky.intensity = std::max(environment->intensity, 0.f) * m_scene.getSkyBlend();
 	constantSky.ambient =
 			math::vec3{renderer::ColorEncoder::srgbToLinear(color.x()), renderer::ColorEncoder::srgbToLinear(color.y()),
 					   renderer::ColorEncoder::srgbToLinear(color.z())};
@@ -934,7 +934,7 @@ void SceneRenderer::recordEnvironmentPass(renderer::RenderGraph& ioGraph,
 		rendering().get3D().setEnvironment(constantSky);
 		return;
 	}
-	state.lighting.intensity = std::max(environment->intensity, 0.f);
+	state.lighting.intensity = std::max(environment->intensity, 0.f) * m_scene.getSkyBlend();
 	state.lighting.rotation = environment->rotation;
 	state.lighting.bodies = sky != nullptr ? renderer::skyBodiesOf({.sunDirection = sky->sunDirection,
 																	.nightBrightness = sky->nightBrightness,

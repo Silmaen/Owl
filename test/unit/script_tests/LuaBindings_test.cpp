@@ -1525,3 +1525,33 @@ TEST(LuaBindings, transformWorldPositionTeleportsADynamicBody) {
 	physics::PhysicCommand::destroy(*scn);
 	core::Log::invalidate();
 }
+
+TEST(LuaBindings, skyAndExposureCanBeSetFromAScript) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	auto entity = scn->createEntity("Sky");
+	entity.addComponent<scene::component::Environment>();
+	entity.addComponent<scene::component::Camera>();
+	const std::string script = "ok_sky = false\nok_exposure = false\nsky = 0\nexposure = 0\nclamped = 0\n"
+							   "function on_create()\n"
+							   "  ok_sky = entity.set_environment_intensity(entity_id, 4000)\n"
+							   "  ok_exposure = entity.set_camera_exposure(entity_id, -1.5)\n"
+							   "  sky = entity.get_environment_intensity(entity_id)\n"
+							   "  exposure = entity.get_camera_exposure(entity_id)\n"
+							   "  entity.set_camera_exposure(entity_id, 100)\n"
+							   "  clamped = entity.get_camera_exposure(entity_id)\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "sky_exposure_test", static_cast<uint64_t>(entity.getUUID())));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("ok_sky").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("ok_exposure").value_or(false));
+	EXPECT_NEAR(inst.getPropertyFloat("sky").value_or(0), 4000.f, 1e-3f);
+	EXPECT_NEAR(inst.getPropertyFloat("exposure").value_or(0), -1.5f, 1e-6f);
+	EXPECT_NEAR(inst.getPropertyFloat("clamped").value_or(0), 16.f, 1e-6f);
+	EXPECT_NEAR(entity.getComponent<scene::component::Environment>().intensity, 4000.f, 1e-3f);
+	EXPECT_NEAR(entity.getComponent<scene::component::Camera>().camera.getPostProcess().exposure, 16.f, 1e-6f);
+	core::Log::invalidate();
+}

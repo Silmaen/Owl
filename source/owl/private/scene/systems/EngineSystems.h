@@ -353,6 +353,15 @@ void updateFloatingOrigin(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
+ *  Set the visibility of the environment sky from the altitude of the primary camera over the planets with a sky fade
+ *  (`owl.sky_blend`).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iContext The frame context.
+ */
+void updateSkyBlend(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
  *  Stream the world partition cells around the streaming sources, or the primary camera without one
  *  (`owl.world_streaming`).
  * @param[in,out] ioScene The scene.

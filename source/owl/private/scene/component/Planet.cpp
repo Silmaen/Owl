@@ -100,6 +100,10 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	ioOut << core::yaml::Key << "rayleighDepth" << core::yaml::Value << iSettings.rayleighDepth;
 	ioOut << core::yaml::Key << "mieDepth" << core::yaml::Value << iSettings.mieDepth;
 	ioOut << core::yaml::Key << "scatteringIntensity" << core::yaml::Value << iSettings.scatteringIntensity;
+	if (iSettings.skyFadeEnd > 0.f) {
+		ioOut << core::yaml::Key << "skyFadeStart" << core::yaml::Value << iSettings.skyFadeStart;
+		ioOut << core::yaml::Key << "skyFadeEnd" << core::yaml::Value << iSettings.skyFadeEnd;
+	}
 	ioOut << core::yaml::Key << "scaledSpaceDistance" << core::yaml::Value << iSettings.scaledSpaceDistance;
 	if (iSettings.shells.empty())
 		return;
@@ -140,6 +144,8 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["rayleighDepth"], ioSettings.rayleighDepth);
 	readValue(iNode["mieDepth"], ioSettings.mieDepth);
 	readValue(iNode["scatteringIntensity"], ioSettings.scatteringIntensity);
+	readValue(iNode["skyFadeStart"], ioSettings.skyFadeStart);
+	readValue(iNode["skyFadeEnd"], ioSettings.skyFadeEnd);
 	readValue(iNode["scaledSpaceDistance"], ioSettings.scaledSpaceDistance);
 	ioSettings.shells.clear();
 	if (const auto shells = iNode["shells"]; shells.isSequence()) {

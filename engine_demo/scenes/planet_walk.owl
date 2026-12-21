@@ -45,6 +45,16 @@ Entities:
     Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 4, castShadows: false}
     Visibility:
       gameVisible: true
+  - Entity: 4300000000000000007
+    Tag:
+      tag: WalkSky
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Environment: {hdri: gid:b3d0b2cba5cbe25a:textures/hdri/starfield.hdr, intensity: 20000, rotation: 0, showSky: true}
+    Visibility:
+      gameVisible: true
   - Entity: 4300000000000000003
     Tag:
       tag: SmallPlanet

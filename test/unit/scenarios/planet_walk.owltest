@@ -4,6 +4,8 @@
 scene: ../../../engine_demo/scenes/planet_walk.owl
 steps:
   - frames: 20
+  - expect: {gamestate: walk_sky_intensity, equals: 6000}
+  - expect: {gamestate: walk_exposure, equals: 0.5, tolerance: 0.01}
   - expect: {gamestate: walk_grounded, equals: 1}
   - expect: {gamestate: walk_up_y, greater: 0.99}
   - expect: {gamestate: fuel_mass, greater: 50}

@@ -191,6 +191,10 @@ struct OWL_API PlanetSettings {
 	float mieDepth = 0.02f;
 	/// Strength of the sunlight scattered by the atmosphere; above 1 it stands in for the multiple scattering.
 	float scatteringIntensity = 3.f;
+	/// Altitude, in metres above the sea surface, where the sky of the `Environment` (the stars) starts to show.
+	float skyFadeStart = 0.f;
+	/// Altitude where the sky is whole; 0 keeps the sky as authored at every altitude.
+	float skyFadeEnd = 0.f;
 	/// Beyond this distance from its centre, in metres, the planet is drawn in scaled space; 0 never.
 	double scaledSpaceDistance = 0.0;
 	/// Clouds and rings drawn over the terrain, at most `g_planetMaxShells`.

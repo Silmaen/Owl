@@ -760,6 +760,44 @@ auto luaEntityGetCameraSize(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySetCameraExposure(lua_State* iState) -> int {
+	const auto exposure = static_cast<float>(luaL_checknumber(iState, 2));
+	auto* camera = findCamera(iState);
+	if (camera != nullptr && std::isfinite(exposure)) {
+		auto settings = camera->getPostProcess();
+		settings.exposure = std::clamp(exposure, -16.f, 16.f);
+		camera->setPostProcess(settings);
+	}
+	lua_pushboolean(iState, camera != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetCameraExposure(lua_State* iState) -> int {
+	const auto* camera = findCamera(iState);
+	if (camera == nullptr)
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(camera->getPostProcess().exposure));
+	return 1;
+}
+
+auto luaEntitySetEnvironmentIntensity(lua_State* iState) -> int {
+	const auto intensity = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto entity = findEntity(iState);
+	const bool found = entity && entity->hasComponent<scene::component::Environment>();
+	if (found && std::isfinite(intensity))
+		entity->getComponent<scene::component::Environment>().intensity = std::max(0.f, intensity);
+	lua_pushboolean(iState, found ? 1 : 0);
+	return 1;
+}
+
+auto luaEntityGetEnvironmentIntensity(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Environment>())
+		return 0;
+	lua_pushnumber(iState, static_cast<lua_Number>(entity->getComponent<scene::component::Environment>().intensity));
+	return 1;
+}
+
 auto luaEntitySetCameraFov(lua_State* iState) -> int {
 	const auto fov = static_cast<float>(luaL_checknumber(iState, 2));
 	auto* camera = findCamera(iState);
@@ -970,6 +1008,20 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "entity", .name = "get_camera_size", .function = guarded<luaEntityGetCameraSize>,
 		 .description = "Orthographic size of the entity's `Camera`; nothing when it has none.",
 		 .params = {entityId}, .returns = {{"size", Number}}},
+		{.table = "entity", .name = "set_camera_exposure", .function = guarded<luaEntitySetCameraExposure>,
+		 .description = "Set the exposure compensation (EV, from -16 to 16; +1 doubles the brightness) of the entity's "
+						"`Camera`, on top of its `ev100` or its automatic exposure; false when it has none.",
+		 .params = {entityId, {"exposure", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_camera_exposure", .function = guarded<luaEntityGetCameraExposure>,
+		 .description = "Exposure compensation of the entity's `Camera`, in EV; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"exposure", Number}}},
+		{.table = "entity", .name = "set_environment_intensity", .function = guarded<luaEntitySetEnvironmentIntensity>,
+		 .description = "Set the intensity (luminance in cd/m2 of a pixel of 1, at least 0) of the entity's "
+						"`Environment`, its sky and its light; false when it has none.",
+		 .params = {entityId, {"intensity", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_environment_intensity", .function = guarded<luaEntityGetEnvironmentIntensity>,
+		 .description = "Intensity of the entity's `Environment`; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"intensity", Number}}},
 		{.table = "entity", .name = "set_camera_fov", .function = guarded<luaEntitySetCameraFov>,
 		 .description = "Set the vertical field of view (radians, from 0.01 to 3) of the entity's perspective "
 						"`Camera` (a zoom, a sprint); false when it has none.",

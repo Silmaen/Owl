@@ -40,7 +40,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side) |
 | Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height                                                                                 |
 | Layers     | `layered` and the terrain layers below                                                                                                                            |
-| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`                                                      |
+| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them) |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                          |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                           |
 
@@ -103,6 +103,12 @@ The atmosphere is a shell of `atmosphereHeight` metres above the sea surface, sh
 sky (Earth: 0.046, 0.108, 0.265), and a Mie term for the haze. The shell draws its front faces seen from outside and
 its back faces seen from inside. `scatteringIntensity` scales the scattered sunlight; above 1 it stands in for the
 multiple scattering.
+
+With `skyFadeEnd` above 0 the sky of the scene's `Environment` (the star field) follows the altitude of the primary
+camera over the planet: hidden below `skyFadeStart`, whole above `skyFadeEnd`, a smooth step between (the `owl.sky_blend`
+system sets `Scene::setSkyBlend`, a factor on the intensity of the `Environment`, so its light fades with it). With
+several such planets the lowest blend wins. A script sets the authored sky and exposure with
+`entity.set_environment_intensity` and `entity.set_camera_exposure` ([Entities](lua-api-entities.md)).
 
 ## Clouds and rings {#planets-shells}
 
