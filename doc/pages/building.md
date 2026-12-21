@@ -455,6 +455,28 @@ with a fixed time step and no user input, and reports the CPU time per phase and
 
 Options, output format, device selection and the measurement protocol: `test/bench/README.md`.
 
+## Downloading Owl from a build tool {#building-download}
+
+A game built against a release of Owl (its CI, a fetch script) downloads the Engine SDK, Owl Nest or a runner archive
+from the delivery site:
+
+- **User agent**: the site serves the archives to `OwlNest/X.Y.Z` only, the engine version written exactly so; any
+  other user agent gets a 403 outside the home page. A build tool names itself with the prefix `OwlTool/` followed by
+  its name and version (OwlTool/fetch-1.0); until the site lists that prefix among its known clients, a tool sends the
+  `OwlNest/X.Y.Z` of the release it fetches.
+- **Checksum**: the CI pushes every archive with its SHA-256 and lists the archives of a revision in a
+  `sha256sums.txt` (format of `sha256sum`); the site serving that list and showing the digest on the revision page is
+  a change on the site's side. With the list, check the download against it rather than pinning the digest of a first
+  download:
+
+```bash
+sha256sum -c --ignore-missing sha256sums.txt
+```
+
+- The runners of a release are also listed, with size and SHA-256, in the `runners.json` of each Owl Nest package.
+
+How the CI computes and publishes the checksums: [Continuous Integration](continuous_integration.md#ci-checksums).
+
 ## CI System
 
 The Python-based CI system wraps CMake operations. The same Python actions are invoked locally

@@ -47,6 +47,8 @@ EXCEPTIONS: dict[str, str] = {
     "crash_reports/": "folder of the crash reports, written in the user directory at a crash",
     "node-reference/": "folder the node reference test writes the pages to, in its working directory",
     "report.txt": "file of a crash report, written at a crash",
+    "OwlNest/X.Y.Z": "user agent the delivery site serves, a header value",
+    "OwlTool/": "user agent prefix of the build tools of a game, a header value",
 }
 """Cited names that live outside the repository, with the reason why."""
 

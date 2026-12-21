@@ -166,6 +166,26 @@ Code Style and Linux Clang Release run on documentation-only merge requests beca
   Doxygen documents it, with `WARN_AS_ERROR=YES` over `doc/`, `README.md`, `CHANGELOG.md`, `ROADMAP.md` and
   `CONTRIBUTING.md`.
 
+## Published archives and their checksums {#ci-checksums}
+
+Every archive the CI publishes to the delivery site (the Owl Nest packages, the Engine SDK archives, the game
+runners) has its SHA-256, computed by the job that publishes it (`PublishPackage`, `ci/utils/checksums.py`):
+
+- the push of the archive carries it, in a `sha256` field beside `hash`, `branch` and `flavor_name`;
+- the job adds it to `sha256sums.txt`, beside the archives of its tree, in the format of `sha256sum` (one
+  `<digest>  <file>` line per archive, sorted by name; the lines of the archives other jobs published are kept);
+- each Owl Nest package also lists its runners, with their size and SHA-256, in `runners.json`, and the sample
+  catalog lists every sample file the same way in `catalog.json`.
+
+The site (OwlDelivery, a repository of its own) stores the archive and answers with the revision page; showing the
+`sha256` field there and serving the list of a revision as a file is a change on the site's side. A tool that holds
+the list checks a download with `sha256sum -c --ignore-missing sha256sums.txt`.
+
+The site serves the archives to one user agent, exactly `OwlNest/X.Y.Z` (the engine version), and answers 403 to any
+other outside its home page: it keeps robots and anonymous scripts out. The prefix reserved for the build tools of a
+game (a fetch script, the CI of a game) is `OwlTool/`, followed by the tool name and version (OwlTool/fetch-1.0); the
+site lets it through once its known clients list it ([Downloading Owl from a build tool](building.md#building-download)).
+
 ## Reports
 
 - **Findings** (Code Style, clang-tidy, static analyzer) are GitLab Code Quality reports

@@ -14,7 +14,6 @@ plus `OwlSamples-<version>-<hash>-catalog.tar.gz`, the catalog and its images in
 from __future__ import annotations
 
 import gzip
-import hashlib
 import io
 import json
 import re
@@ -23,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ci import log
+from ci.utils.checksums import sha256_of
 
 CATALOG_SCHEMA = 1
 """The schema of `catalog.json`; Owl Nest refuses a catalog of a newer one."""
@@ -237,20 +237,6 @@ def write_folder_archive(folder: Path, output: Path) -> None:
     members: list[tuple[Path | bytes, str]] = [(folder, folder.name)]
     members += [(path, f"{folder.name}/{path.relative_to(folder).as_posix()}") for path in sorted(folder.rglob("*"))]
     _write_tar_gz(members, output)
-
-
-def sha256_of(path: Path) -> str:
-    """
-    SHA-256 of a file.
-
-    :param path: The file.
-    :return: Lower-case hexadecimal.
-    """
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def file_entry(path: Path, url: str) -> dict[str, Any]:

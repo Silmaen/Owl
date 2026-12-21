@@ -6,10 +6,11 @@ libraries (desktop), the page, script and module of the Web runner, or the strip
 (`lib/arm64-v8a/`). Owl Nest downloads the ones of its own release and checks them against `runners.json`.
 """
 
-import hashlib
 import tarfile
 import zipfile
 from pathlib import Path
+
+from ci.utils.checksums import sha256_of
 
 RUNNER_BASE_NAME = "OwlGameRunner"
 # The AppImage runtime of a Linux target, shipped with its runner: Owl Nest writes the AppImage of any Linux target.
@@ -155,20 +156,6 @@ def write_archive(files: list[tuple[Path, str]], output: Path) -> None:
     with tarfile.open(output, "w:gz") as archive:
         for file, name in files:
             archive.add(file, name, recursive=False)
-
-
-def sha256_of(path: Path) -> str:
-    """
-    SHA-256 of a file.
-
-    :param path: The file.
-    :return: The hexadecimal digest.
-    """
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def make_manifest(archives: list[Path], version: str, git_hash: str) -> dict:

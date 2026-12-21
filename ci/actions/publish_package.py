@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ci import log
 from ci.actions.base.action import BaseAction, PresetConfig
+from ci.utils.checksums import sha256_of, write_sums
 from ci.utils.publish import (
     DEPLOY_PASSWORD_ENV,
     Revision,
@@ -38,6 +39,7 @@ class PublishPackage(BaseAction):
         :param extra_args: Required: --url, --login (the password comes from
             OWL_DEPLOY_PASSWORD, never from the command line). Optional: --hash, --dry-run, --folder (where the
             archives are, the preset tree by default), --components (comma separated base names, all by default).
+            Each archive is pushed with its SHA-256, and listed in the `sha256sums.txt` of the folder.
         :return: Exit code indicating success or failure.
         """
         log.info(f"Publishing package with preset: {preset.cmake_preset}")
@@ -89,6 +91,8 @@ class PublishPackage(BaseAction):
         if not archives:
             log.error(f"No {' / '.join(components)} {version}-{git_hash} archive in {folder}.")
             return 1
+        digests = {archive.name: sha256_of(archive) for _, archive in archives}
+        log.info(f"Checksums of {len(digests)} archive(s) written to {write_sums(folder, digests)}.")
         result = 0
         for base_name, package_file in archives:
             revision = Revision(
@@ -99,6 +103,7 @@ class PublishPackage(BaseAction):
                 name=" ".join(re.findall("[A-Z][^A-Z]*", base_name)),
                 flavor_name=archive_flavor(package_file, base_name, version, git_hash),
                 date=datetime.now().isoformat(),
+                sha256=digests[package_file.name],
             )
             log.info(f"Package info: {revision}, user={login}, url={url}")
             if dry_run:

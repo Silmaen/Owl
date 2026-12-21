@@ -43,6 +43,8 @@ class Revision:
     """Platform flavour, e.g. ``linux glibc_2.39 x64`` (packages only)."""
     date: str = ""
     """ISO build date (packages only)."""
+    sha256: str = ""
+    """SHA-256 of the archive (packages only), for the server to publish beside it."""
 
 
 def normalize_server_url(url: str) -> str | None:
@@ -113,6 +115,7 @@ def push_revision(server_url: str, login: str, password: str, revision: Revision
                 "flavor_name": revision.flavor_name,
                 "date": revision.date,
                 "rev_type": revision.rev_type,
+                "sha256": revision.sha256,
             }
             # The server refuses an empty path field (a documentation has no hash): send only the filled ones.
             fields: dict[str, Any] = {key: value for key, value in text_fields.items() if value}

@@ -78,7 +78,16 @@ def test_push_package(tmp_path: Path, fake_post: _FakePost, masked_caplog: pytes
     assert (call["auth"].username, call["auth"].password) == ("bob", FAKE_PASSWORD)
     assert call["fields"]["action"] == "push"
     assert call["fields"]["hash"] == "abcdef0"
+    assert "sha256" not in call["fields"]
     assert FAKE_PASSWORD not in masked_caplog.text
+
+
+def test_push_package_sends_its_sha256(tmp_path: Path, fake_post: _FakePost) -> None:
+    package = tmp_path / "OwlNest-0.3.0-abcdef0-linux-x64.tar.gz"
+    package.write_bytes(b"payload")
+    digest = "c" * 64
+    assert push_revision("https://h", "bob", FAKE_PASSWORD, Revision("a", "0.3.0", package, sha256=digest)) == 0
+    assert fake_post.calls[0]["fields"]["sha256"] == digest
 
 
 def test_push_large_file_goes_to_upload(tmp_path: Path, fake_post: _FakePost, monkeypatch: pytest.MonkeyPatch) -> None:

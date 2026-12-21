@@ -69,4 +69,3 @@ def write_sums(folder: Path, sums: dict[str, str]) -> Path:
     merged.update(sums)
     output.write_text(format_sums(merged), encoding="utf-8")
     return output
-
