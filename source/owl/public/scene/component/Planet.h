@@ -142,6 +142,12 @@ struct OWL_API PlanetRuntime {
 	shared<const renderer::PlanetSurface> surface;
 	/// Graph, seed and resolution the surface was made from.
 	std::string surfaceKey;
+	/// Albedo atlas of the layers, made when a layer has a normal map.
+	shared<renderer::gpu::Texture2D> layerAtlas;
+	/// Normal atlas of the layers, made with the albedo atlas.
+	shared<renderer::gpu::Texture2D> normalAtlas;
+	/// Layer textures and normal maps the atlases were made from.
+	std::string atlasKey;
 
 	/**
 	 * @brief
@@ -170,6 +176,9 @@ struct OWL_API PlanetRuntime {
 			terrain.reset();
 			surface.reset();
 			surfaceKey.clear();
+			layerAtlas.reset();
+			normalAtlas.reset();
+			atlasKey.clear();
 		}
 		return *this;
 	}

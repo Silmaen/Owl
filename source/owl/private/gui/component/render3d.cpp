@@ -323,6 +323,9 @@ void renderPlanetLayers(renderer::PlanetSettings& ioSettings) {
 		fieldTooltip("Tint of the layer, and its colour seen from afar where the texture fades out.");
 		std::ignore = drawMapField(std::format("{} Texture", names[index]).c_str(), layer.texture);
 		fieldTooltip("Albedo texture tiled on the ground, drop an image; empty for the plain colour.");
+		std::ignore = drawMapField(std::format("{} Normal", names[index]).c_str(), layer.normal);
+		fieldTooltip("Normal map tiled on the ground like the texture (OpenGL convention, green up), drop an image; "
+					 "it fades out with the texture. Empty for the normal of the ground.");
 		resetFloat(std::format("{} Tiling", names[index]).c_str(), layer.tiling, base.tiling, 0.1f, 0.01f,
 				   renderer::g_planetMaxLayerTiling, "%.2f m");
 		fieldTooltip("Length of the ground one repeat of the texture covers, in metres.");

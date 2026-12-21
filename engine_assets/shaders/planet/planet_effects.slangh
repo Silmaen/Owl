@@ -16,7 +16,7 @@
 // a planet with an ocean; its texel 9 holds in x the roughness of the ocean water.
 
 static const int PLANET_TABLE_SLOT = 5;
-static const float PLANET_TABLE_WIDTH = 10.0f;
+static const float PLANET_TABLE_WIDTH = 11.0f;
 
 float4 planetTable(int index) {
 	return gTextures[PLANET_TABLE_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_TABLE_WIDTH, 0.5f), 0.0f);

@@ -74,6 +74,15 @@ colour of the layer; the colour is also what the layer looks like from afar. Eac
 (`sandRoughness`, ..., 0 to 1, 0.5 by default as the rest of the planet), blended with the layer weights like the colour:
 matte grass, glossier snow. The sea of a layered planet without an ocean keeps 0.5.
 
+A layer may also have a normal map (`sandNormal`, ..., a texture reference, OpenGL convention: green up), tiled with
+the tiling of the layer and sampled triplanar like the albedo: each projection tilts the ground normal along the two
+axes of its plane, the tilts blended with the layer weights and faded out with the textures, so a quad of the terrain
+gets light and shade finer than its size. With a normal map on any layer, the albedos and the normal maps are drawn
+from two atlases of 2 x 2 cells of 512 texels (`renderer::buildPlanetLayerAtlas`, mipmaps built cell by cell), made
+when the planet is first drawn and again when a layer image changes (the mesh shader has six material slots, four
+layer textures and four normal maps would not fit). Without any normal map the layers sample their own textures.
+The export packs the normal maps with the scene.
+
 The weight of each layer comes from the altitude above the sea (0 at `seaLevel`, 1 at the highest ground), the steepness
 (1 minus the cosine of the angle between the ground and the planet up), the latitude and a regional noise of the seed:
 

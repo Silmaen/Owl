@@ -55,6 +55,8 @@ void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSetti
 		ioOut << core::yaml::Key << name + "Tiling" << core::yaml::Value << layer.tiling;
 		if (differs(layer.roughness, defaults.layers[index].roughness))
 			ioOut << core::yaml::Key << name + "Roughness" << core::yaml::Value << layer.roughness;
+		if (!layer.normal.empty())
+			ioOut << core::yaml::Key << name + "Normal" << core::yaml::Value << layer.normal;
 	}
 	ioOut << core::yaml::Key << "rockSlope" << core::yaml::Value << iSettings.rockSlope;
 	ioOut << core::yaml::Key << "rockBlend" << core::yaml::Value << iSettings.rockBlend;
@@ -77,6 +79,7 @@ void readLayers(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetting
 		readValue(iNode[name + "Texture"], layer.texture);
 		readValue(iNode[name + "Tiling"], layer.tiling);
 		readValue(iNode[name + "Roughness"], layer.roughness);
+		readValue(iNode[name + "Normal"], layer.normal);
 	}
 	readValue(iNode["rockSlope"], ioSettings.rockSlope);
 	readValue(iNode["rockBlend"], ioSettings.rockBlend);

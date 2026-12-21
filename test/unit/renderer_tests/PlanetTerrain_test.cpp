@@ -16,6 +16,7 @@
 #include <renderer/RendererSet.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -475,6 +476,43 @@ TEST(PlanetLayers, TheSurfaceTableHoldsTheRoughnessOfTheLayersAndTheSea) {
 	EXPECT_FLOAT_EQ(table[3], 0.2f);
 	EXPECT_FLOAT_EQ(table[1], 1.f);
 	EXPECT_FLOAT_EQ(table[4], 0.15f);
+}
+
+TEST(PlanetLayers, TheSurfaceTableMasksTheLayersWithANormalMapAndHoldsTheirRepeats) {
+	PlanetSettings settings;
+	EXPECT_FLOAT_EQ(buildPlanetSurfaceTable(settings)[5], 0.f);
+	settings.layers[1].normal = "nam:textures/grass_normal.png";
+	settings.layers[3].normal = "nam:textures/snow_normal.png";
+	settings.layers[2].tiling = 64.f;
+	const auto table = buildPlanetSurfaceTable(settings);
+	EXPECT_FLOAT_EQ(table[5], 10.f);
+	EXPECT_FLOAT_EQ(table[8 + 2], g_planetTexturePeriod / 64.f);
+	EXPECT_GE(table[8], 1.f);
+}
+
+TEST(PlanetLayers, TheLayerAtlasHoldsEachImageInItsCellAndFillsTheMissingOnes) {
+	std::array<DecodedImage, g_planetLayerCount> images;
+	images[2].size = {4, 4};
+	images[2].pixels.assign(size_t{4} * 4 * 4, 0);
+	for (size_t texel = 0; texel < 16; ++texel) {
+		images[2].pixels[texel * 4] = 200;
+		images[2].pixels[texel * 4 + 3] = 255;
+	}
+	images[2].valid = true;
+	const auto levels = buildPlanetLayerAtlas(images, {128, 128, 255, 255});
+	constexpr uint32_t side = 2 * g_planetAtlasCell;
+	ASSERT_EQ(levels.size, (math::vec2ui{side, side}));
+	ASSERT_GT(levels.levels.size(), 1u);
+	const auto& top = levels.levels.front();
+	ASSERT_EQ(top.size(), size_t{side} * side * 4);
+	const auto texel = [&](const uint32_t iX, const uint32_t iY) -> const uint8_t* {
+		return top.data() + (size_t{iY} * side + iX) * 4;
+	};
+	// Rock is the first cell of the second row of cells.
+	EXPECT_EQ(texel(10, g_planetAtlasCell + 10)[0], 200);
+	EXPECT_EQ(texel(10, g_planetAtlasCell + 10)[1], 0);
+	EXPECT_EQ(texel(10, 10)[2], 255);
+	EXPECT_EQ(texel(g_planetAtlasCell + 10, g_planetAtlasCell + 10)[0], 128);
 }
 
 TEST(PlanetLayers, TheLayerSettingsAreClamped) {

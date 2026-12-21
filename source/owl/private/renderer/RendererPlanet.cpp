@@ -478,6 +478,14 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		program = readTerrainProgram(*mp_data);
 		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
 			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
+		// With normal maps the layers draw from the albedo atlas (slot 1) and the normal atlas (slot 2).
+		if (std::ranges::any_of(iParams.settings->layers,
+								[](const PlanetLayer& iLayer) -> bool { return !iLayer.normal.empty(); })) {
+			textures[0] = iParams.layerAtlas ? iParams.layerAtlas : white;
+			textures[1] = iParams.normalAtlas ? iParams.normalAtlas : white;
+			textures[2] = white;
+			textures[3] = white;
+		}
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
 	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f || nightLights ||
 				iParams.settings->ocean) &&

@@ -9,6 +9,7 @@
 
 #include "renderer/PlanetTerrain.h"
 
+#include "renderer/AtlasMips.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/RenderDevice.h"
 
@@ -17,6 +18,7 @@
 #include "core/task/Task.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +27,7 @@
 #include <numbers>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace owl::renderer {
 
@@ -587,12 +590,67 @@ auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed
 	return table;
 }
 
-auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 8> {
+auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 12> {
 	const auto settings = iSettings.clamped();
-	std::array<float, 8> table{};
+	std::array<float, 12> table{};
 	for (size_t index = 0; index < g_planetLayerCount; ++index) table[index] = settings.layers[index].roughness;
 	table[4] = settings.seaRoughness;
+	uint32_t mask = 0;
+	for (size_t index = 0; index < g_planetLayerCount; ++index)
+		if (!settings.layers[index].normal.empty())
+			mask |= 1u << index;
+	table[5] = static_cast<float>(mask);
+	for (size_t index = 0; index < g_planetLayerCount; ++index)
+		table[8 + index] = std::max(1.f, std::round(g_planetTexturePeriod / settings.layers[index].tiling));
 	return table;
+}
+
+auto buildPlanetLayerAtlas(const std::span<const DecodedImage> iImages, const std::array<uint8_t, 4>& iFill)
+		-> gpu::TextureLevels {
+	constexpr uint32_t cell = g_planetAtlasCell;
+	constexpr uint32_t side = 2 * cell;
+	std::vector<uint8_t> pixels(size_t{side} * side * 4);
+	for (uint32_t layer = 0; layer < g_planetLayerCount; ++layer) {
+		const DecodedImage* image = layer < iImages.size() ? &iImages[layer] : nullptr;
+		const bool valid = image != nullptr && image->valid && image->size.surface() > 0 &&
+						   image->pixels.size() >= size_t{image->size.surface()} * 4;
+		const uint32_t originX = (layer % 2) * cell;
+		const uint32_t originY = (layer / 2) * cell;
+		for (uint32_t y = 0; y < cell; ++y) {
+			for (uint32_t x = 0; x < cell; ++x) {
+				uint8_t* out = pixels.data() + (size_t{originY + y} * side + originX + x) * 4;
+				if (!valid) {
+					std::ranges::copy(iFill, out);
+					continue;
+				}
+				const auto width = static_cast<float>(image->size.x());
+				const auto height = static_cast<float>(image->size.y());
+				const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(cell) * width - 0.5f;
+				const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(cell) * height - 0.5f;
+				const float u0 = std::floor(u);
+				const float v0 = std::floor(v);
+				const float tu = u - u0;
+				const float tv = v - v0;
+				const auto wrap = [](const float iValue, const uint32_t iSize) -> uint32_t {
+					const auto size = static_cast<int64_t>(iSize);
+					return static_cast<uint32_t>(((static_cast<int64_t>(iValue) % size) + size) % size);
+				};
+				const uint32_t x0 = wrap(u0, image->size.x());
+				const uint32_t x1 = wrap(u0 + 1.f, image->size.x());
+				const uint32_t y0 = wrap(v0, image->size.y());
+				const uint32_t y1 = wrap(v0 + 1.f, image->size.y());
+				for (size_t channel = 0; channel < 4; ++channel) {
+					const auto at = [&](const uint32_t iX, const uint32_t iY) -> float {
+						return static_cast<float>(image->pixels[(size_t{iY} * image->size.x() + iX) * 4 + channel]);
+					};
+					const float top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * tu;
+					const float bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * tu;
+					out[channel] = static_cast<uint8_t>(std::clamp(std::lround(top + (bottom - top) * tv), 0l, 255l));
+				}
+			}
+		}
+	}
+	return buildCellMips(pixels, {side, side}, {cell, cell});
 }
 
 auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye) -> PlanetPlacement {

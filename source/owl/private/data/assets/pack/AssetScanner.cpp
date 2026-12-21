@@ -882,7 +882,8 @@ void scanPlanetPaths(const core::YamlNode& iPlanet, const std::string& iSceneNam
 		for (const auto shell: shells) scanNamedTexture(shell["texture"]);
 	if (const auto rules = iPlanet["scatter"]; rules && rules.isSequence())
 		for (const auto rule: rules) scanMeshRenderer(rule, iSceneName, ioAssets, ioWarnings);
-	for (const char* layer: {"sandTexture", "grassTexture", "rockTexture", "snowTexture"})
+	for (const char* layer: {"sandTexture", "grassTexture", "rockTexture", "snowTexture", "sandNormal", "grassNormal",
+							 "rockNormal", "snowNormal"})
 		scanNamedTexture(iPlanet[layer]);
 	if (auto graph = iPlanet["graph"]; graph && graph.isScalar() && !graph.as<std::string>().empty()) {
 		if (const auto ref = resolveDataAsset(graph.as<std::string>()); ref) {

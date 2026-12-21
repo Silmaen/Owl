@@ -12,6 +12,8 @@
 #include "app/Application.h"
 #include "app/EngineContext.h"
 #include "core/task/Scheduler.h"
+#include "data/assets/AssetReference.h"
+#include "data/assets/AssetSearchPaths.h"
 #include "data/voxel/Chunk.h"
 #include "data/voxel/TerrainGenerator.h"
 #include "input/Input.h"
@@ -36,6 +38,7 @@
 #include "renderer/RendererRaycast.h"
 #include "renderer/RendererTilemap.h"
 #include "renderer/RendererVoxel.h"
+#include "renderer/TextureDecoder.h"
 #include "renderer/gpu/Framebuffer.h"
 #include "renderer/utils/Billboards.h"
 #include "scene/ComponentRegistry.h"
@@ -162,6 +165,87 @@ void loadPlanetTextures(renderer::Renderer& ioRenderer, const renderer::PlanetSe
 			ioParams.shellTextures[shell] = std::move(texture);
 	if (iSettings.nightIntensity > 0.f)
 		ioParams.nightTexture = loaded(iSettings.nightLights);
+}
+
+// The decoded RGBA image of a texture reference, invalid when it cannot be read.
+auto decodeTextureReference(const std::string& iReference) -> renderer::DecodedImage {
+	if (iReference.empty())
+		return {};
+	const std::string serialized = data::assets::fromTextureReference(iReference);
+	const std::string path = serialized.size() > 4 && serialized[3] == ':' ? serialized.substr(4) : serialized;
+	const auto bytes = data::assets::readAssetBytes(path);
+	if (!bytes) {
+		OWL_CORE_WARN("SceneRenderer: The planet layer image '{}' is not found, its atlas cell stays plain.",
+					  iReference)
+		return {};
+	}
+	if (renderer::isKtx2(*bytes)) {
+		if (auto levels = renderer::transcodeKtx2(*bytes, renderer::gpu::ImageFormat::Rgba8);
+			levels && !levels->levels.empty())
+			return {.size = levels->size,
+					.format = renderer::gpu::ImageFormat::Rgba8,
+					.pixels = std::move(levels->levels.front()),
+					.valid = true};
+		OWL_CORE_WARN("SceneRenderer: The cooked planet layer image '{}' cannot be read, its atlas cell stays plain.",
+					  iReference)
+		return {};
+	}
+	auto image = renderer::decodeImageBytes(*bytes, 4);
+	if (!image.valid)
+		OWL_CORE_WARN("SceneRenderer: The planet layer image '{}' cannot be decoded, its atlas cell stays plain.",
+					  iReference)
+	return image;
+}
+
+auto makeAtlasTexture(renderer::Renderer& ioRenderer, const renderer::gpu::TextureLevels& iLevels)
+		-> shared<renderer::gpu::Texture2D> {
+	auto texture = renderer::gpu::Texture2D::create(
+			ioRenderer.getDevice(),
+			renderer::gpu::Texture2D::Specification{.size = iLevels.size,
+													.format = renderer::gpu::ImageFormat::Rgba8,
+													.generateMips = false,
+													.filterMode = renderer::gpu::FilterMode::Linear,
+													.levelCount = static_cast<uint32_t>(iLevels.levels.size()),
+													.atlasCell = {}});
+	if (texture && !texture->setLevels(iLevels)) {
+		OWL_CORE_WARN("SceneRenderer: The planet layer atlas cannot be uploaded.")
+		return nullptr;
+	}
+	return texture;
+}
+
+// The albedo and normal atlases of a planet with normal maps, made again when a layer image changes.
+void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioPlanet,
+						  const renderer::PlanetSettings& iSettings, renderer::PlanetDrawParams& ioParams) {
+	auto& runtime = ioPlanet.m_runtime;
+	const bool normals = iSettings.layered && std::ranges::any_of(iSettings.layers, [](const auto& iLayer) -> bool {
+							 return !iLayer.normal.empty();
+						 });
+	if (!normals || ioRenderer.getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null) {
+		runtime.layerAtlas.reset();
+		runtime.normalAtlas.reset();
+		runtime.atlasKey.clear();
+		return;
+	}
+	std::string key;
+	for (const auto& layer: iSettings.layers) key += layer.texture + "|" + layer.normal + "|";
+	if (key != runtime.atlasKey) {
+		OWL_PROFILE_SCOPE("Planet layer atlases")
+
+		std::array<renderer::DecodedImage, renderer::g_planetLayerCount> albedos;
+		std::array<renderer::DecodedImage, renderer::g_planetLayerCount> normalMaps;
+		for (size_t layer = 0; layer < renderer::g_planetLayerCount; ++layer) {
+			albedos[layer] = decodeTextureReference(iSettings.layers[layer].texture);
+			normalMaps[layer] = decodeTextureReference(iSettings.layers[layer].normal);
+		}
+		runtime.layerAtlas =
+				makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(albedos, {128, 128, 128, 255}));
+		runtime.normalAtlas =
+				makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(normalMaps, {128, 128, 255, 255}));
+		runtime.atlasKey = key;
+	}
+	ioParams.layerAtlas = runtime.layerAtlas;
+	ioParams.normalAtlas = runtime.normalAtlas;
 }
 
 // Draws every submesh of a scatter mesh that has a material.
@@ -651,8 +735,11 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .layerTextures = {},
 										  .shellTextures = {},
 										  .time = m_scene.m_materialSeconds,
-										  .nightTexture = nullptr};
+										  .nightTexture = nullptr,
+										  .layerAtlas = nullptr,
+										  .normalAtlas = nullptr};
 		loadPlanetTextures(rendering(), settings, params);
+		preparePlanetAtlases(rendering(), planet, settings, params);
 		rendering().getPlanet().setSun(sunOf(component::getPlanetSun(entity, iEditorMode)));
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}

@@ -73,7 +73,7 @@ constexpr std::array g_slowScenes{
 		std::string_view{"particles_soft"}, std::string_view{"planet_surface"},  std::string_view{"planet_shells"},
 		std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"}, std::string_view{"planet_aerial"},
 		std::string_view{"planet_ocean"},   std::string_view{"planet_scatter"},  std::string_view{"planet_roughness"},
-		std::string_view{"voxel"}};
+		std::string_view{"planet_normals"}, std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
@@ -595,7 +595,8 @@ INSTANTIATE_TEST_SUITE_P(
 // colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights;
 // the sea of the ground view drawn as water, under the aerial perspective; cubes scattered on the ground of the
 // ground view by a rule, drawn by the mesh layer; the atmosphere lit by its referenced sun beside a brighter fill light;
-// the layers and the sea of the ground view against the sun, each with its own roughness.
+// the layers and the sea of the ground view against the sun, each with its own roughness; the rock and the grass of the
+// layered view relieved by a normal map in a low sun.
 INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
 										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
@@ -608,7 +609,8 @@ INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
 										 RenderCase{"planet_ocean", "opengl"}, RenderCase{"planet_scatter", "vulkan"},
 										 RenderCase{"planet_scatter", "opengl"}, RenderCase{"planet_sun", "vulkan"},
 										 RenderCase{"planet_sun", "opengl"}, RenderCase{"planet_roughness", "vulkan"},
-										 RenderCase{"planet_roughness", "opengl"}),
+										 RenderCase{"planet_roughness", "opengl"}, RenderCase{"planet_normals", "vulkan"},
+										 RenderCase{"planet_normals", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

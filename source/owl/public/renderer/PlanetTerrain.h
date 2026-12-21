@@ -8,6 +8,7 @@
 #pragma once
 
 #include "Renderer3D.h"
+#include "TextureDecoder.h"
 #include "core/Core.h"
 #include "core/Macros.h"
 #include "math/PerlinNoise.h"
@@ -165,6 +166,12 @@ struct OWL_API PlanetLayer {
 	float tiling = 8.f;
 	/// Perceptual roughness of the layer, blended with the layer weights like the colour.
 	float roughness = 0.5f;
+	/**
+	 * @brief
+	 *  Normal map, a serialized texture reference (`nam:` or `pat:`, OpenGL convention: green up); empty for the
+	 *  normal of the ground. Sampled triplanar like the albedo, blended with the layer weights, faded with the texture.
+	 */
+	std::string normal;
 
 	/**
 	 * @brief
@@ -229,10 +236,10 @@ struct OWL_API PlanetSettings {
 	bool layered = false;
 	/// The land layers: sand, grass, rock, snow.
 	std::array<PlanetLayer, g_planetLayerCount> layers{
-			PlanetLayer{.color = {0.76f, 0.69f, 0.48f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f},
-			PlanetLayer{.color = {0.33f, 0.47f, 0.2f}, .texture = {}, .tiling = 8.f, .roughness = 0.5f},
-			PlanetLayer{.color = {0.45f, 0.4f, 0.35f}, .texture = {}, .tiling = 12.f, .roughness = 0.5f},
-			PlanetLayer{.color = {0.93f, 0.93f, 0.95f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f}};
+			PlanetLayer{.color = {0.76f, 0.69f, 0.48f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f, .normal = {}},
+			PlanetLayer{.color = {0.33f, 0.47f, 0.2f}, .texture = {}, .tiling = 8.f, .roughness = 0.5f, .normal = {}},
+			PlanetLayer{.color = {0.45f, 0.4f, 0.35f}, .texture = {}, .tiling = 12.f, .roughness = 0.5f, .normal = {}},
+			PlanetLayer{.color = {0.93f, 0.93f, 0.95f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f, .normal = {}}};
 	/// Steepness (1 minus the cosine of the angle with the planet up) where the rock starts.
 	float rockSlope = 0.12f;
 	/// Steepness range over which the rock takes over.
@@ -358,17 +365,34 @@ struct OWL_API PlanetLayerWeights {
 [[nodiscard]] OWL_API auto buildPlanetLayerTable(const PlanetSettings& iSettings, uint64_t iSeed)
 		-> std::array<float, 32>;
 
+/// Side, in texels, of a cell of the layer atlases a planet with normal maps draws from (2 x 2 cells).
+constexpr uint32_t g_planetAtlasCell = 512;
+
+/**
+ * @brief
+ *  The layer atlas of a planet with normal maps: the images of the four layers resampled (bilinear, wrapped: the
+ *  textures tile) into the cells of a 2 x 2 grid, with mipmaps built cell by cell. The rows run from the bottom, as
+ *  `decodeImageBytes` gives them: sand and grass in the first rows, rock and snow above.
+ * @param[in] iImages The decoded RGBA images of the layers, in layer order; a missing or invalid one fills its cell.
+ * @param[in] iFill The RGBA texel of a cell without an image.
+ * @return The levels of a `2 * g_planetAtlasCell` square RGBA8 texture.
+ */
+[[nodiscard]] OWL_API auto buildPlanetLayerAtlas(std::span<const DecodedImage> iImages,
+												 const std::array<uint8_t, 4>& iFill) -> gpu::TextureLevels;
+
 /// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, then the surface texels.
-constexpr uint32_t g_planetLayerTableWidth = 10;
+constexpr uint32_t g_planetLayerTableWidth = 11;
 
 /**
  * @brief
  *  The surface texels that follow the layer table in the texture the terrain shader reads: the roughness of the four
- *  layers, then the roughness of the ocean water.
+ *  layers, then the roughness of the ocean water and the mask of the layers with a normal map (sand 1, grass 2,
+ *  rock 4, snow 8; not 0: the layers draw from the atlases of `buildPlanetLayerAtlas`), two zeros, then the repeats of
+ *  each layer per texture period (from its tiling, whether it has a texture or not).
  * @param[in] iSettings The planet settings.
- * @return 8 floats.
+ * @return 12 floats.
  */
-[[nodiscard]] OWL_API auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 8>;
+[[nodiscard]] OWL_API auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 12>;
 
 /**
  * @brief

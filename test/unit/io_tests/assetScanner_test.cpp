@@ -1087,6 +1087,25 @@ TEST_F(AssetScannerTest, ScanSceneFollowsPlanetGraphsAndWorldCells) {
 	EXPECT_TRUE(names("scenes/cells/none.owl"));
 }
 
+TEST_F(AssetScannerTest, ScanSceneFollowsTheNormalMapsOfPlanetLayers) {
+	const auto scenePath = m_tempDir / "planet.owl";
+	writeFile(scenePath, "Scene: planet\n"
+						 "Entities:\n"
+						 "  - Entity: 1\n"
+						 "    Planet:\n"
+						 "      layered: true\n"
+						 "      rockNormal: 'nam:textures/none_rock_normal.png'\n"
+						 "      snowNormal: 'nam:textures/none_snow_normal.png'\n");
+	std::vector<std::string> warnings;
+	std::ignore = AssetScanner::scanScene(scenePath, &warnings);
+	const auto names = [&](const std::string& iNeedle) -> bool {
+		return std::ranges::any_of(warnings,
+								   [&](const std::string& iWarning) -> bool { return iWarning.contains(iNeedle); });
+	};
+	EXPECT_TRUE(names("none_rock_normal.png"));
+	EXPECT_TRUE(names("none_snow_normal.png"));
+}
+
 TEST_F(AssetScannerTest, ScanSceneFollowsTheTreeOfABehaviourTreeAgent) {
 	const auto scenePath = m_tempDir / "guards.owl";
 	writeFile(scenePath, "Scene: guards\n"
