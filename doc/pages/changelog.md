@@ -151,6 +151,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A ready merge request that changes the C++ runs `include-check`, `web-release` and `conan-package`, the nightly checks that broke `main` after a merge.
 - The Lua reference and [Physics](physics.md) state the frame of every physics call: scene coordinates, world coordinates or the frame of the entity.
 - Every scene load goes through the preload of the engine context; the screen transition stays covered until the next scene is built (`ScreenTransition::setLoadPending`).
 - A planet atmosphere without a `sun` takes the brightest directional light, not the first one found, so a fill light does not darken the sky.

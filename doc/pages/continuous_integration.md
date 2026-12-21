@@ -68,9 +68,12 @@ flowchart TD
 | `linux-clang-debug` (Clang coverage), `linux-cross-arm64` (qemu-user)                        | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `slow-suite` (Release, every test)                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `sanitizer-thread`, `sanitizer-undefined-behavior`                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `static-analyzer`, `include-check`                                                           | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `fuzz`, `dependency-report`, `abi-report`, `conan-package`                                   | ▶                         | ▶        | ▶                 | ▶           | ✅       |
-| `android-arm64`, `web-release` (Node tests)                                                  | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `static-analyzer`                                                                            | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `include-check`                                                                              | ▶                         | ✅ (C++)  | ▶                 | ▶           | ✅       |
+| `fuzz`, `dependency-report`, `abi-report`                                                    | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `conan-package`                                                                              | ▶                         | ✅ (C++)  | ▶                 | ▶           | ✅       |
+| `android-arm64`                                                                              | ▶                         | ▶        | ▶                 | ▶           | ✅       |
+| `web-release` (Node tests)                                                                   | ▶                         | ✅ (C++)  | ▶                 | ▶           | ✅       |
 | `package-linux-x64`, `-linux-arm64`, `-windows-x64`                                          | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `smoke-web`, `smoke-android`, `smoke-windows-host`, `smoke-arm64-host`                       | ▶                         | ▶        | ▶                 | ▶           | ✅       |
 | `assemble-nest`                                                                              | ▶                         | ▶        | ▶                 | ▶           | ✅       |

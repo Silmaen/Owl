@@ -330,6 +330,8 @@ nightly:
 # need, in a child pipeline (`ci/gitlab/chain-*.yml`): what already ran on this commit, played by hand or by an earlier
 # chain, is put back, not built again. Off `main` `assemble-nest` and `sample-catalog` are rehearsals, nothing is
 # published. The package jobs write their archives wherever they run (`OWL_CI_PACKAGE`).
+# Nightly jobs a ready merge request runs when it changes the C++ (`.ready-only`): the checks that broke `main` at night
+# (headers compiled alone, the WebAssembly build, the Conan package). The others wait for their ▶.
 .nightly-on-demand:
   needs: []
   rules:
@@ -357,13 +359,15 @@ fuzz:
   extends: [.nightly-on-demand, .night-fuzz]
 
 include-check:
-  extends: [.nightly-on-demand, .night-include-check]
+  extends: [.ready-only, .night-include-check]
+  needs: []
 
 android-arm64:
   extends: [.nightly-on-demand, .night-android-arm64]
 
 web-release:
-  extends: [.nightly-on-demand, .night-web-release]
+  extends: [.ready-only, .night-web-release]
+  needs: []
 
 dependency-report:
   extends: [.nightly-on-demand, .night-dependency-report]
@@ -372,7 +376,8 @@ abi-report:
   extends: [.nightly-on-demand, .night-abi-report]
 
 conan-package:
-  extends: [.nightly-on-demand, .night-conan-package]
+  extends: [.ready-only, .night-conan-package]
+  needs: []
 
 package-linux-x64:
   extends: [.nightly-on-demand, .night-package-linux-x64]

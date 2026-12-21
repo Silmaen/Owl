@@ -74,6 +74,9 @@ def _jobs(pipeline: dict) -> dict:
     return {name: job for name, job in pipeline.items() if not name.startswith(".") and name not in _GLOBALS}
 
 
+# The nightly jobs a ready merge request runs when it changes the C++.
+_READY_ONLY = ("include-check", "web-release", "conan-package")
+
 _CHAINS = (
     "smoke-web",
     "smoke-android",
@@ -89,13 +92,20 @@ def test_a_merge_request_offers_every_nightly_job_on_its_play_button() -> None:
     pipeline = _merge_request_pipeline()
     nightly = yaml.safe_load(nightly_pipeline(unchanged=False))
     # The merge requests run these two already, scoped to their diff.
-    offered = set(_jobs(nightly)) - {"clang-tidy", "bench"}
+    offered = set(_jobs(nightly)) - {"clang-tidy", "bench"} - set(_READY_ONLY)
     assert set(_CHAINS) <= offered
 
     for job in offered - set(_CHAINS):
         # The job's own definition comes last, so its stage and `needs` win over the defaults of the ▶.
         assert pipeline[job]["extends"] == [".nightly-on-demand", f".night-{job}"]
         assert pipeline[f".night-{job}"]["stage"] in pipeline["stages"]
+
+
+def test_a_ready_merge_request_runs_the_checks_that_broke_main_at_night() -> None:
+    pipeline = _merge_request_pipeline()
+    for job in _READY_ONLY:
+        assert pipeline[job]["extends"] == [".ready-only", f".night-{job}"]
+        assert pipeline[job]["needs"] == []
 
 
 def test_a_chain_job_starts_its_whole_chain_in_a_child_pipeline_without_waiting_for_anything() -> None:
