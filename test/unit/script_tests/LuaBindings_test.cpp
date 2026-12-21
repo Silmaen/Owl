@@ -11,6 +11,7 @@
 #include <app/EngineContext.h>
 #include <core/Core.h>
 #include <core/Log.h>
+#include <physics/PhysicCommand.h>
 #include <scene/Entity.h>
 #include <scene/GameState.h>
 #include <scene/Scene.h>
@@ -1489,5 +1490,38 @@ TEST(LuaBindings, hudMarkerSwitchAndLabel) {
 	EXPECT_FALSE(inst.getPropertyBool("was").value_or(true));
 	EXPECT_FALSE(marker.enabled);
 	EXPECT_EQ(marker.label, "Exit");
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, transformWorldPositionTeleportsADynamicBody) {
+	core::Log::init(core::Log::Level::Off);
+	OWL_REQUIRE_MODULE(PHYSICS);
+	const auto scn = mkShared<scene::Scene>();
+	scn->getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	scn->getPhysicsSettings().interpolate = false;
+	auto entity = scn->createEntity("Crate");
+	auto& [body] = entity.addComponent<scene::component::PhysicBody>();
+	body.type = scene::SceneBody::BodyType::Dynamic;
+	body.dimension = scene::SceneBody::Dimension::Space;
+	body.shape = scene::SceneBody::Shape::Sphere;
+	body.colliderSize = {0.5f, 0.5f, 0.5f};
+	physics::PhysicCommand::init(*scn);
+	const std::string script = "function on_create()\n"
+							   "  transform.set_world_position(entity_id, 40.0, 5.0, -3.0)\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "teleport_body_test", static_cast<uint64_t>(entity.getUUID())));
+	inst.onCreate();
+	for (int step = 0; step < 5; ++step) {
+		physics::PhysicCommand::step(*scn);
+		physics::PhysicCommand::writeFrameTransforms(*scn);
+	}
+	const auto position = scn->getEntityWorldPosition(entity);
+	EXPECT_NEAR(position.x(), 40.0, 1e-3);
+	EXPECT_NEAR(position.y(), 5.0, 1e-3);
+	EXPECT_NEAR(position.z(), -3.0, 1e-3);
+	physics::PhysicCommand::destroy(*scn);
 	core::Log::invalidate();
 }

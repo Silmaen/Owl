@@ -218,6 +218,12 @@ auto luaTransformSetWorldPosition(lua_State* iState) -> int {
 		entity->addComponent<scene::component::WorldPosition>();
 	entity->getComponent<scene::component::WorldPosition>().position = position;
 	entity->getScene()->syncWorldPositions();
+	if (entity->hasComponent<scene::component::PhysicBody>() &&
+		entity->getComponent<scene::component::PhysicBody>().body.type == scene::SceneBody::BodyType::Dynamic &&
+		physics::PhysicCommand::isInitialized(*entity->getScene())) {
+		const auto& placed = entity->getComponent<scene::component::Transform>().transform;
+		physics::PhysicCommand::setTransform3D(*entity, placed.translation(), placed.rotation());
+	}
 	return 0;
 }
 
@@ -1087,7 +1093,8 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "set_world_position", .function = guarded<luaTransformSetWorldPosition>,
 		 .description = "Place a root entity in the world, in double precision (adds a `WorldPosition` when it has "
-						"none); its local position is written around the world origin. Ignored on a child.",
+						"none); its local position is written around the world origin. A dynamic physics body is teleported "
+						"with it, so the next step does not put it back. Ignored on a child.",
 		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "get_rotation", .function = guarded<luaTransformGetRotation>,
 		 .description = "Local rotation, in radians.",
