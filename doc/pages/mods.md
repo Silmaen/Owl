@@ -128,6 +128,7 @@ the quotas are those of every script: no filesystem, and `require` reads its mod
 | `on_scene_load()`               | Every script of the level is created                      |
 | `on_entity_spawn(id, root_id)`  | Each entity of a subtree spawned at run time, root first  |
 | `on_entity_destroy(id)`         | An entity is destroyed at run time, before it goes        |
+| `on_joint_break(a, b)`          | A breakable joint breaks (`b` 0 for the world)            |
 | `on_update(dt)`                 | Every frame                                               |
 | `on_tick(dt)`                   | Every fixed simulation tick                               |
 | `on_destroy()`                  | Play ends                                                 |

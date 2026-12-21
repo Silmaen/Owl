@@ -464,7 +464,8 @@ cross, line to the connected body, axis.
 
 A joint with a break force or a break torque breaks when the load it held in a step goes beyond it: the force and the
 torque the solver applied in the last collision step, the motor left out. The joint is removed, its `jointId` goes back
-to 0 and both entities get `on_joint_break(other_id)` (`other_id` is 0 for the world); in C++,
+to 0 and both entities get `on_joint_break(other_id)` (`other_id` is 0 for the world), then the scene, HUD and mod
+scripts get `on_joint_break(a, b)` (the entity of the joint, then the other one); in C++,
 `PhysicCommand::takeJointBreaks(scene)` lists the breaks with the load they held. A broken joint is built again only
 when Play starts again. A long chain of joints sags under its own weight at the default solver iterations: raise
 `velocitySteps` (and `solverSubSteps`) in the scene settings.

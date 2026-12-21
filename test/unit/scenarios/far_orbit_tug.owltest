@@ -1,13 +1,16 @@
 # The salvage tug of the far orbit: its booster, a part of the tug's body, pulls harder every tick until the mooring (a
 # distance joint with a break force) snaps; two seconds later the spent booster breaks off with its nozzle as one body
-# of its own (`physics.detach` with `subtree`) and the tug, lighter, coasts on.
+# of its own (`physics.detach` with `subtree`) and the tug, lighter, coasts on. The scene script hears the break too.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 20
   - expect: {gamestate: orbit_tether_snapped, equals: 0}
   - expect: {gamestate: orbit_stage_separated, equals: 0}
+  - expect: {gamestate: orbit_scene_joint_break, equals: 0}
   - frames: 160
   - expect: {gamestate: orbit_tether_snapped, equals: 1}
+  - expect: {gamestate: orbit_scene_joint_break, equals: 1}
+  - expect: {gamestate: orbit_scene_joint_of, equals: Tug}
   - expect: {gamestate: orbit_stage_separated, equals: 0}
   - frames: 160
   - expect: {gamestate: orbit_stage_separated, equals: 1}

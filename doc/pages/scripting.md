@@ -140,6 +140,7 @@ end
 | `on_collision(other_id)`      | Body starts touching another entity's body                                           | `other_id`: handle            |
 | `on_collision_exit(other_id)` | Last contact with another entity's body ends                                         | `other_id`: handle            |
 | `on_joint_break(other_id)`    | A breakable joint of the entity, or linked to it, breaks under its load              | `other_id`: handle, 0 = world |
+| `on_joint_break(a, b)`        | Any breakable joint breaks; in the scene, HUD and mod scripts                        | `a`, `b`: handles, 0 = world  |
 | `on_block_broken(x, y, z, block)` | A `VoxelPlayer` breaks a block; in the script of the player and of the voxel world | position, the id it held      |
 | `on_block_placed(x, y, z, block)` | A `VoxelPlayer` places a block; in the script of the player and of the voxel world | position, the id placed       |
 | `on_demoted()`                | The entity's `SimulationLod` demotes it                                              | None                          |
@@ -257,6 +258,10 @@ the `.owl` file). It has the hooks and the `properties` of an entity script and 
 same frame, but it belongs to no entity: `entity_id` is `nil`, so it drives the scene through `scene.*`, `ui.*`,
 `gamestate.*` and the other tables, and finds the entities it moves by name or tag. Put there what is not bound to one
 entity; a script that moves its own entity stays a `LuaScript` of that entity.
+
+A joint that breaks calls `on_joint_break(other_id)` in the scripts of its two entities, then `on_joint_break(a, b)` in
+the scene script, the HUD script and the mod entry scripts: `a` is the entity of the `PhysicJoint`, `b` the other one (0
+for the world), so the script that joined two bodies with `physics.add_joint` learns that the joint gave way.
 
 `on_entity_spawn(id, root_id)` runs once per entity of a subtree spawned at run time, root first, once every script of
 the subtree got its `on_create`; a script that acts on the spawned object as a whole keeps the call where

@@ -69,6 +69,13 @@ auto getInt(const Scene& iScene, const std::string& iKey) -> int64_t {
 	return -1;
 }
 
+auto getString(const Scene& iScene, const std::string& iKey) -> std::string {
+	const auto value = iScene.getGameState().get(iKey, std::string{});
+	if (const auto* asString = std::get_if<std::string>(&value); asString != nullptr)
+		return *asString;
+	return {};
+}
+
 auto addBody(Scene& ioScene, const std::string& iName, const math::vec3f& iPosition, const std::string& iScript)
 		-> Entity {
 	auto entity = ioScene.createEntity(iName);
@@ -150,5 +157,35 @@ end
 	EXPECT_NEAR(physics::PhysicCommand::getVelocity(wing).x(), velocity.x(), 1e-4f);
 	EXPECT_NE(getInt(scn, "wing_vx"), 0);
 	EXPECT_EQ(getInt(scn, "wing_wz"), 100);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, BrokenJointReachesTheSceneScript) {
+	const auto path = writeScript("joiner.lua", R"(
+local joined = false
+
+function on_tick(dt)
+    if joined then
+        return
+    end
+    joined = physics.add_joint(scene.find_entity("Weight"), scene.find_entity("Anchor"), "distance", 0, 0, 0, 5)
+end
+
+function on_joint_break(a, b)
+    gamestate.set("breaks", gamestate.get("breaks", 0) + 1)
+    gamestate.set("joint_of", entity.get_name(a))
+    gamestate.set("joined_to", b ~= 0 and entity.get_name(b) or "world")
+end
+)");
+	Scene scn;
+	scn.getSceneScript().scriptPath = path;
+	auto anchor = addBody(scn, "Anchor", {0.f, 5.f, 0.f}, "");
+	anchor.getComponent<component::PhysicBody>().body.type = SceneBody::BodyType::Static;
+	addBody(scn, "Weight", {0.f, 3.f, 0.f}, "");
+	scn.onStartRuntime();
+	for (int i = 0; i < 30; ++i) scn.onUpdateRuntime(makeStep(16), false);
+	EXPECT_EQ(getInt(scn, "breaks"), 1);
+	EXPECT_EQ(getString(scn, "joint_of"), "Weight");
+	EXPECT_EQ(getString(scn, "joined_to"), "Anchor");
 	scn.onEndRuntime();
 }

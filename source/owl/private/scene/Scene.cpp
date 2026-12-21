@@ -1461,10 +1461,23 @@ void Scene::dispatchCollisionEvents() {
 			instance != nullptr && instance->isValid())
 			instance->onContact("on_joint_break", iOther);
 	};
-	for (const auto& broken: physics::PhysicCommand::takeJointBreaks(*this)) {
+	const auto breaks = physics::PhysicCommand::takeJointBreaks(*this);
+	if (breaks.empty())
+		return;
+	std::vector<const script::ScriptInstance*> listeners;
+	for (const auto* script: {&m_sceneScript, &m_hudScript}) listeners.push_back(script->instance.get());
+	for (const auto& modScript: m_modScripts) listeners.push_back(modScript.instance.get());
+	std::erase_if(listeners, [](const script::ScriptInstance* iInstance) -> bool {
+		return iInstance == nullptr || !iInstance->isValid() || !iInstance->hasFunction("on_joint_break");
+	});
+	for (const auto& broken: breaks) {
 		notifyBreak(broken.entity, broken.connected);
 		if (broken.connected != core::UUID{0})
 			notifyBreak(broken.connected, broken.entity);
+		const std::array<script::CallValue, 2> args{
+				static_cast<int64_t>(script::getEntityHandle(*this, broken.entity)),
+				static_cast<int64_t>(script::getEntityHandle(*this, broken.connected))};
+		for (const auto* listener: listeners) std::ignore = listener->callFunction("on_joint_break", args);
 	}
 }
 

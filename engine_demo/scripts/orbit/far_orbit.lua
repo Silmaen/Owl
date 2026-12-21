@@ -18,7 +18,8 @@
 -- A satellite circles Cinder on an `Orbit` (elements in the scene, no script moves it). M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show; M again puts the camera back where it was. N switches the multisampling of the graphics
--- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station.
+-- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station. When the mooring of
+-- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint).
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
@@ -26,7 +27,7 @@
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
 -- physics.get_orbit_path, entity.set_hud_marker_enabled, entity.set_ship_enabled, polyline.set_points,
--- settings.get_quality, settings.set_quality.
+-- settings.get_quality, settings.set_quality, on_joint_break in a scene script.
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -106,6 +107,7 @@ function on_create()
         end
     end
     gamestate.set("orbit_docked", 0)
+    gamestate.set("orbit_scene_joint_break", 0)
     gamestate.set("orbit_landing", 0)
     ui.transition_fade_in(0.4)
 end
@@ -287,6 +289,12 @@ local function update_warp()
     gamestate.set("orbit_demoted", demoted)
     gamestate.set("orbit_drift", drift)
     ui.set_text(warp_id, string.format("WARP x%d%s", warp_levels[warp_index], rails and "  ON RAILS" or ""))
+end
+
+function on_joint_break(a, b)
+    gamestate.set("orbit_scene_joint_break", 1)
+    gamestate.set("orbit_scene_joint_of", entity.get_name(a))
+    log.info("Far orbit: the mooring of " .. entity.get_name(a) .. " snapped.")
 end
 
 function on_update(dt)
