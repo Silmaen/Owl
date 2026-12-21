@@ -106,6 +106,8 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		ioOut << core::yaml::Key << "skyFadeStart" << core::yaml::Value << iSettings.skyFadeStart;
 		ioOut << core::yaml::Key << "skyFadeEnd" << core::yaml::Value << iSettings.skyFadeEnd;
 	}
+	if (iSettings.aerialDistance > 0.f)
+		ioOut << core::yaml::Key << "aerialDistance" << core::yaml::Value << iSettings.aerialDistance;
 	ioOut << core::yaml::Key << "scaledSpaceDistance" << core::yaml::Value << iSettings.scaledSpaceDistance;
 	if (iSettings.shells.empty())
 		return;
@@ -149,6 +151,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["scatteringIntensity"], ioSettings.scatteringIntensity);
 	readValue(iNode["skyFadeStart"], ioSettings.skyFadeStart);
 	readValue(iNode["skyFadeEnd"], ioSettings.skyFadeEnd);
+	readValue(iNode["aerialDistance"], ioSettings.aerialDistance);
 	readValue(iNode["scaledSpaceDistance"], ioSettings.scaledSpaceDistance);
 	ioSettings.shells.clear();
 	if (const auto shells = iNode["shells"]; shells.isSequence()) {

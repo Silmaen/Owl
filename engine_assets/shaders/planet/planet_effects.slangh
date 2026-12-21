@@ -1,8 +1,10 @@
 // Options of the planet terrain shared by its surface blocks (planet_terrain.slangh, planet_ramp.slangh): the
-// geomorphing of the vertices toward the surface of the parent level. The material block carries it beside the planet
-// of the draw (see planet_terrain.slangh for graph[0] to graph[5]):
+// geomorphing of the vertices toward the surface of the parent level and the aerial perspective of the ground. The
+// material block carries them beside the planet of the draw (see planet_terrain.slangh for graph[0] to graph[5]):
 //   graph[4].w: distance, in metres, where a vertex reaches the surface of its parent level; 0 without geomorphing.
 //   graph[5].w: distance where it starts to move toward it.
+//   graph[6]: rgb the pre-exposed linear colour of the sky the ground fades into, w: fade per metre; 0 without it.
+//   graph[7]: xyz world direction toward the sun.
 // The vertices of a geomorphing chunk carry in uv.y the height, in metres, to move along the planet up to reach the
 // surface of the parent level.
 
@@ -25,4 +27,18 @@ float3 planetMorphOffset(VertexSurfaceInput input) {
 	float morph = saturate((distance - start) / max(end - start, 0.001f));
 	float3 up = normalize(input.position - planetCentreFromEye());
 	return up * (input.uv.y * morph / inverseScale);
+}
+
+// The ground fades toward the colour of the sky with the distance: its lit colour by the transmittance, the sky colour
+// (dimmed on the night side) added as emission.
+void planetAerialPerspective(inout MaterialSurface ioSurface, float3 position) {
+	float4 haze = gMaterial.graph[6];
+	if (haze.w <= 0.0f)
+		return;
+	float distance = length(position) * gMaterial.graph[0].w;
+	float amount = 1.0f - exp(-distance * haze.w);
+	float3 up = normalize(position - planetCentreFromEye());
+	float daylight = saturate(dot(up, gMaterial.graph[7].xyz) * 2.0f + 0.25f);
+	ioSurface.base.rgb *= 1.0f - amount;
+	ioSurface.emissive += haze.rgb * (amount * daylight);
 }

@@ -734,6 +734,7 @@ Entities:
       rayleighDepth: [0.046, 0.108, 0.265]
       mieDepth: 0.02
       scatteringIntensity: 3
+      aerialDistance: 25000
       scaledSpaceDistance: 2000000
     Visibility:
       gameVisible: true

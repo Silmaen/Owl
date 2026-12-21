@@ -1,6 +1,6 @@
-// Surface block of a planet coloured by its colour ramp with geomorphing on (see RendererPlanet):
+// Surface block of a planet coloured by its colour ramp with geomorphing or aerial perspective on (see RendererPlanet):
 // the colour of the ramp texture (slot 1) at the height value in uv.x, the options of planet_effects.slangh. A planet
-// without it draws through the default block of mesh3d.
+// with neither option draws through the default block of mesh3d.
 
 #include "planet_effects.slangh"
 
@@ -19,6 +19,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	m.sheenRoughness = 0.0f;
 	m.anisotropy = 0.0f;
 	m.anisotropyRotation = 0.0f;
+	planetAerialPerspective(m, input.position);
 	return m;
 }
 

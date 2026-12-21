@@ -1,13 +1,16 @@
-# The horizon of Cinder: its terrain blends toward the coarser level of detail before a switch (geomorphRange 0.5)
-# while L flies the ship down to the landing site, the chunks splitting under it. The blend is raised through the
-# editor command, then undone, and the ship lands as it does without it.
+# The horizon of Cinder: its terrain blends toward the coarser level of detail before a switch (geomorphRange 0.5) and
+# fades into the colour of its sky with the distance (aerialDistance 25 km) while L flies the ship down to the landing
+# site, the chunks splitting under it. Both options are changed through the editor command, the last edit undone, and
+# the ship lands as it does without them.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - input: {key: L, frames: 1}
   - frames: 300
   - {command: component.set, args: {entity: Cinder, component: Planet, values: {geomorphRange: 1.0}}}
-  - frames: 60
+  - frames: 30
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {aerialDistance: 8000.0}}}
+  - frames: 30
   - undo: 1
   - frames: 300
   - expect: {gamestate: orbit_landing, equals: 1}

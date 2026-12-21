@@ -421,6 +421,9 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	resetFloat("Sky Until", ioSettings.skyFadeEnd, defaults.skyFadeEnd, 10.f, 0.f, 1e9f, "%.0f m");
 	fieldTooltip("Altitude where the sky is whole: below it the camera of the scene sees the sky fade out into the "
 				 "atmosphere. 0 keeps the sky as authored at every altitude.");
+	resetFloat("Aerial Distance", ioSettings.aerialDistance, defaults.aerialDistance, 10.f, 0.f, 1e9f, "%.0f m");
+	fieldTooltip("Distance over which the ground fades two thirds of the way into the colour of the sky (aerial "
+				 "perspective), darker on the night side. 0 draws none.");
 }
 }// namespace
 

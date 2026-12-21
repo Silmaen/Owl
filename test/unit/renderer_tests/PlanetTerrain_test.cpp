@@ -233,6 +233,7 @@ TEST(PlanetTerrain, SettingsAreClamped) {
 	settings.seaLevel = 4.f;
 	settings.lodFactor = std::numeric_limits<float>::quiet_NaN();
 	settings.scaledSpaceDistance = 10.0;
+	settings.aerialDistance = -3.f;
 	const auto clamped = settings.clamped();
 	EXPECT_DOUBLE_EQ(clamped.radius, 1.0);
 	EXPECT_EQ(clamped.maxLevel, g_planetMaxLevel);
@@ -240,6 +241,7 @@ TEST(PlanetTerrain, SettingsAreClamped) {
 	EXPECT_FLOAT_EQ(clamped.seaLevel, 1.f);
 	EXPECT_FLOAT_EQ(clamped.lodFactor, PlanetSettings{}.lodFactor);
 	EXPECT_DOUBLE_EQ(clamped.scaledSpaceDistance, 10.0);
+	EXPECT_FLOAT_EQ(clamped.aerialDistance, 0.f);
 	EXPECT_EQ(clamped, clamped.clamped());
 	EXPECT_NE(clamped, settings);
 }

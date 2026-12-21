@@ -113,7 +113,7 @@ struct InternalData {
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
-	// The colour-ramp surface block, read on the first planet drawn with geomorphing.
+	// The colour-ramp surface block, read on the first planet drawn with geomorphing or aerial perspective.
 	MaterialProgram rampProgram;
 	bool rampProgramRead = false;
 };
@@ -303,6 +303,19 @@ static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey
 	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
+// Sky colour the ground fades into (pre-exposed sunlight times the optical depths over 4 pi), w the fade per metre.
+static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const float iExposure) -> math::vec4 {
+	if (iSettings.aerialDistance <= 0.f || !iSettings.atmosphere)
+		return {0.f, 0.f, 0.f, 0.f};
+	constexpr float inverseFourPi = 0.0795775f;
+	const float strength = iExposure * iSettings.scatteringIntensity * inverseFourPi;
+	const math::vec3& light = iSun.illuminance;
+	const math::vec3& depth = iSettings.rayleighDepth;
+	const float mie = iSettings.mieDepth;
+	return {light.x() * (depth.x() + mie) * strength, light.y() * (depth.y() + mie) * strength,
+			light.z() * (depth.z() + mie) * strength, 1.f / iSettings.aerialDistance};
+}
+
 struct RendererPlanet::Data : InternalData {};
 
 struct RendererPlanet::Frame : FrameData {};
@@ -448,13 +461,15 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
 			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : white;
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
-	} else if (iParams.settings->geomorphRange > 0.f && mp_data) {
+	} else if ((iParams.settings->geomorphRange > 0.f || iParams.settings->aerialDistance > 0.f) && mp_data) {
 		program = readRampProgram(*mp_data);
 	}
 	const bool layeredTextures = program != nullptr && iParams.settings->layered;
 	const auto textureSpan =
 			std::span<const shared<gpu::Texture2D>>{textures}.first(layeredTextures ? textures.size() : 1);
 	std::array<math::vec4, 8> values{};
+	values[6] = hazeOf(*iParams.settings, (*mp_frame).sun, m_renderer.get3D().getExposure());
+	values[7] = {(*mp_frame).sun.toSun.x(), (*mp_frame).sun.toSun.y(), (*mp_frame).sun.toSun.z(), 0.f};
 	for (size_t axis = 0; axis < 3; ++axis) {
 		const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
 		const math::vec3d& direction = *axes[axis];

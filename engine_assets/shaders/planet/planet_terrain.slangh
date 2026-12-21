@@ -10,7 +10,7 @@
 //   graph[5]: xyz the same, modulo the texture period.
 // The layer table is the texture of slot 5 (eight RGBA32F texels, nearest): the sea (rgb, w sea level), the four layers
 // (rgb colour, w repeats per period, 0 without texture), rock and snow thresholds, beach, polar snow, biome strength and
-// frequency, seed offset and fade distances. The layer textures are the slots 1 to 4. The options (geomorphing) are
+// frequency, seed offset and fade distances. The layer textures are the slots 1 to 4. The options (geomorphing, aerial perspective) are
 // those of planet_effects.slangh.
 
 #include "planet_effects.slangh"
@@ -146,6 +146,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	m.sheenRoughness = 0.0f;
 	m.anisotropy = 0.0f;
 	m.anisotropyRotation = 0.0f;
+	planetAerialPerspective(m, input.position);
 	return m;
 }
 
