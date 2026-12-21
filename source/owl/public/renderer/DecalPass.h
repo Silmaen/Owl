@@ -11,6 +11,7 @@
 #include "core/Core.h"
 #include "gpu/Texture.h"
 #include "math/matrices.h"
+#include "math/matrixCreation.h"
 #include "math/vectors.h"
 
 #include <cstdint>
