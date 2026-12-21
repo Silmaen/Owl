@@ -66,6 +66,10 @@ struct OWL_API PlanetDrawParams {
 	int32_t entityId = -1;
 	/// Albedo textures of the layers of a layered planet (null for a layer without one).
 	std::array<shared<gpu::Texture2D>, g_planetLayerCount> layerTextures{};
+	/// Textures of the shells of the settings, in order (null for a shell without one).
+	std::array<shared<gpu::Texture2D>, g_planetMaxShells> shellTextures{};
+	/// Time, in seconds, the spin of the shells turns from.
+	double time = 0.0;
 };
 
 /**
@@ -103,6 +107,8 @@ public:
 		uint32_t atmospheres = 0;
 		/// Planets drawn in scaled space.
 		uint32_t scaled = 0;
+		/// Shells (clouds, rings) drawn.
+		uint32_t shells = 0;
 	};
 
 	/**

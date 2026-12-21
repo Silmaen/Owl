@@ -993,6 +993,10 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   scaled space of `placePlanet` (the planet shrunk toward the camera beyond `scaledSpaceDistance`, level-0 chunks only).
 - **Atmosphere.** A shell drawn after the terrain with `engine_assets/shaders/planet/planet_atmosphere.slang`: single
   scattering, Rayleigh and Mie; front faces from outside, back faces from inside.
+- **Shells.** `PlanetSettings::shells` (clouds, rings) are queued by `drawPlanet` and drawn in `endScene` with the
+  atmospheres, far to near, a planet's shells before its haze (`planet_shell.slang`, one block binding for the
+  texture): the cloud sphere reuses the atmosphere mesh (culling back faces from outside, front from inside), the ring
+  is an annulus of 64 segments scaled by its outer radius; both turn about the planet axis by `rotation + spin * time`.
 - **Maps.** `renderer::bakePlanetMap` samples the ground of a `PlanetSurface` into an equirectangular RGBA picture
   (longitude across, north up, the +Z meridian in the middle, height half the width, at most 4096 wide): `Heights` the
   grey height values, `Layers` the weights of the land layers (red sand, green grass, blue rock, alpha snow; all zero

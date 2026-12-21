@@ -180,6 +180,18 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.scaledSpaceDistance = clampFinite(scaledSpaceDistance, 0.0, 1e15, 0.0);
 	if (out.scaledSpaceDistance > 0.0)
 		out.scaledSpaceDistance = std::max(out.scaledSpaceDistance, out.radius * 2.0);
+	if (out.shells.size() > g_planetMaxShells)
+		out.shells.resize(g_planetMaxShells);
+	const PlanetShell shellDefaults;
+	for (auto& shell: out.shells) {
+		shell.opacity = clampFinite(shell.opacity, 0.f, 1.f, shellDefaults.opacity);
+		shell.rotation = clampFinite(shell.rotation, -1e6f, 1e6f, 0.f);
+		shell.spin = clampFinite(shell.spin, -1e4f, 1e4f, 0.f);
+		shell.height = clampFinite(shell.height, 0.f, 1e8f, shellDefaults.height);
+		shell.innerRadius = clampFinite(shell.innerRadius, 1.f, 100.f, shellDefaults.innerRadius);
+		shell.outerRadius = std::max(clampFinite(shell.outerRadius, 1.f, 100.f, shellDefaults.outerRadius),
+									 shell.innerRadius + 0.01f);
+	}
 	return out;
 }
 

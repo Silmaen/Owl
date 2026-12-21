@@ -131,6 +131,40 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.collision, planet.collision);
 }
 
+TEST_F(PlanetTest, TheShellsRoundTripAndAreClamped) {
+	const auto scene = mkShared<Scene>();
+	auto entity = scene->createEntityWithUUID(12, "Gas");
+	auto& planet = entity.addComponent<component::Planet>();
+	planet.settings.shells.push_back({.kind = renderer::PlanetShellKind::Clouds,
+									  .texture = "nam:textures/clouds.png",
+									  .color = {0.9f, 0.9f, 1.f},
+									  .opacity = 0.6f,
+									  .rotation = 30.f,
+									  .spin = 1.5f,
+									  .height = 40.f});
+	planet.settings.shells.push_back(
+			{.kind = renderer::PlanetShellKind::Ring, .innerRadius = 1.5f, .outerRadius = 3.f});
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	const auto& read = loaded->findEntityByUUID(12).getComponent<component::Planet>().settings;
+	ASSERT_EQ(read.shells.size(), 2u);
+	EXPECT_EQ(read.shells[0].texture, "nam:textures/clouds.png");
+	EXPECT_FLOAT_EQ(read.shells[0].spin, 1.5f);
+	EXPECT_FLOAT_EQ(read.shells[0].height, 40.f);
+	EXPECT_EQ(read.shells[1].kind, renderer::PlanetShellKind::Ring);
+	EXPECT_FLOAT_EQ(read.shells[1].outerRadius, 3.f);
+	renderer::PlanetSettings crowded;
+	crowded.shells.assign(9, {});
+	crowded.shells[0].opacity = 7.f;
+	crowded.shells[1].innerRadius = 5.f;
+	crowded.shells[1].outerRadius = 2.f;
+	const auto clamped = crowded.clamped();
+	EXPECT_EQ(clamped.shells.size(), renderer::g_planetMaxShells);
+	EXPECT_FLOAT_EQ(clamped.shells[0].opacity, 1.f);
+	EXPECT_GT(clamped.shells[1].outerRadius, clamped.shells[1].innerRadius);
+}
+
 TEST_F(PlanetTest, CollisionSettingsAreClamped) {
 	component::PlanetCollision collision;
 	collision.patchSize = -3.f;

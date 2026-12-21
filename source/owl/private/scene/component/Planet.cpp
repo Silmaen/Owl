@@ -101,6 +101,24 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	ioOut << core::yaml::Key << "mieDepth" << core::yaml::Value << iSettings.mieDepth;
 	ioOut << core::yaml::Key << "scatteringIntensity" << core::yaml::Value << iSettings.scatteringIntensity;
 	ioOut << core::yaml::Key << "scaledSpaceDistance" << core::yaml::Value << iSettings.scaledSpaceDistance;
+	if (iSettings.shells.empty())
+		return;
+	ioOut << core::yaml::Key << "shells" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& shell: iSettings.shells) {
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "kind" << core::yaml::Value << std::string{magic_enum::enum_name(shell.kind)};
+		if (!shell.texture.empty())
+			ioOut << core::yaml::Key << "texture" << core::yaml::Value << shell.texture;
+		ioOut << core::yaml::Key << "color" << core::yaml::Value << shell.color;
+		ioOut << core::yaml::Key << "opacity" << core::yaml::Value << shell.opacity;
+		ioOut << core::yaml::Key << "rotation" << core::yaml::Value << shell.rotation;
+		ioOut << core::yaml::Key << "spin" << core::yaml::Value << shell.spin;
+		ioOut << core::yaml::Key << "height" << core::yaml::Value << shell.height;
+		ioOut << core::yaml::Key << "innerRadius" << core::yaml::Value << shell.innerRadius;
+		ioOut << core::yaml::Key << "outerRadius" << core::yaml::Value << shell.outerRadius;
+		ioOut << core::yaml::EndMap;
+	}
+	ioOut << core::yaml::EndSeq;
 }
 
 void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
@@ -123,6 +141,26 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["mieDepth"], ioSettings.mieDepth);
 	readValue(iNode["scatteringIntensity"], ioSettings.scatteringIntensity);
 	readValue(iNode["scaledSpaceDistance"], ioSettings.scaledSpaceDistance);
+	ioSettings.shells.clear();
+	if (const auto shells = iNode["shells"]; shells.isSequence()) {
+		for (const auto node: shells) {
+			renderer::PlanetShell shell;
+			if (node["kind"]) {
+				if (const auto kind = magic_enum::enum_cast<renderer::PlanetShellKind>(node["kind"].as<std::string>());
+					kind.has_value())
+					shell.kind = *kind;
+			}
+			readValue(node["texture"], shell.texture);
+			readValue(node["color"], shell.color);
+			readValue(node["opacity"], shell.opacity);
+			readValue(node["rotation"], shell.rotation);
+			readValue(node["spin"], shell.spin);
+			readValue(node["height"], shell.height);
+			readValue(node["innerRadius"], shell.innerRadius);
+			readValue(node["outerRadius"], shell.outerRadius);
+			ioSettings.shells.push_back(std::move(shell));
+		}
+	}
 	ioSettings = ioSettings.clamped();
 }
 

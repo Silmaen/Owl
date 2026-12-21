@@ -68,6 +68,30 @@ struct AtmosphereUbo {
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };
 
+struct ShellUbo {
+	math::mat4 viewProjection = math::identity<float, 4>();
+	// Shell space to eye-relative space, scale and turn included.
+	math::mat4 model = math::identity<float, 4>();
+	// rgb tint (sRGB as authored), a opacity.
+	math::vec4 color{1.f, 1.f, 1.f, 1.f};
+	// xyz unit direction toward the sun.
+	math::vec4 toSun{0.f, 1.f, 0.f, 0.f};
+	// xyz pre-exposed illuminance of the sun times the intensity of the planet.
+	math::vec4 sunColor{1.f, 1.f, 1.f, 0.f};
+	// x 1 for a ring, y inner / outer radius of a ring, z 1 on a linear target, w 1 when textured.
+	math::vec4 shape{0.f, 0.f, 0.f, 0.f};
+	// x entity id.
+	std::array<int32_t, 4> ids{-1, 0, 0, 0};
+};
+
+struct QueuedShell {
+	ShellUbo ubo;
+	shared<gpu::Texture2D> texture;
+	double distance = 0.0;
+	// Draw to use: 0 sphere seen from outside, 1 sphere seen from inside, 2 ring.
+	size_t draw = 0;
+};
+
 struct QueuedAtmosphere {
 	AtmosphereUbo ubo;
 	double distance = 0.0;
@@ -83,6 +107,9 @@ struct InternalData {
 	// Front faces of the shell (an eye outside), then its back faces (an eye inside).
 	std::array<shared<gpu::DrawData>, 2> shells;
 	uint32_t indexCount = 0;
+	// Clouds seen from outside, from inside, and the ring.
+	std::array<shared<gpu::DrawData>, 3> shellDraws;
+	std::array<uint32_t, 3> shellIndexCounts{};
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
@@ -92,6 +119,7 @@ struct FrameData {
 	math::mat4 relativeViewProjection = math::identity<float, 4>();
 	PlanetSun sun;
 	std::vector<QueuedAtmosphere> atmospheres;
+	std::vector<QueuedShell> shells;
 	RendererPlanet::Stats stats;
 	bool open = false;
 };
@@ -131,6 +159,66 @@ static auto makeShell(std::vector<uint32_t>& oIndices) -> std::vector<math::vec3
 		}
 	}
 	return vertices;
+}
+
+// A flat annulus: for each of the segments, an inner vertex (y 0) and an outer one (y 1) on the unit circle of the XZ plane.
+static auto makeRing(std::vector<uint32_t>& oIndices) -> std::vector<math::vec3> {
+	std::vector<math::vec3> vertices;
+	vertices.reserve(size_t{2} * (g_shellSegments + 1));
+	for (uint32_t segment = 0; segment <= g_shellSegments; ++segment) {
+		const double phi = 2.0 * std::numbers::pi * static_cast<double>(segment) / g_shellSegments;
+		const auto x = static_cast<float>(std::cos(phi));
+		const auto z = static_cast<float>(-std::sin(phi));
+		vertices.emplace_back(x, 0.f, z);
+		vertices.emplace_back(x, 1.f, z);
+	}
+	for (uint32_t segment = 0; segment < g_shellSegments; ++segment) {
+		const uint32_t a = 2 * segment;
+		oIndices.insert(oIndices.end(), {a, a + 1, a + 2, a + 2, a + 1, a + 3});
+	}
+	return vertices;
+}
+
+// The planet axes turned about its Y axis by an angle, in degrees.
+static auto turnedParams(const PlanetDrawParams& iParams, const double iDegrees) -> PlanetDrawParams {
+	PlanetDrawParams turned = iParams;
+	const double angle = iDegrees * std::numbers::pi / 180.0;
+	const double cosine = std::cos(angle);
+	const double sine = std::sin(angle);
+	turned.axisX = iParams.axisX * cosine - iParams.axisZ * sine;
+	turned.axisZ = iParams.axisX * sine + iParams.axisZ * cosine;
+	return turned;
+}
+
+static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams) {
+	const auto& settings = *iParams.settings;
+	const double scale = iParams.placement.scale;
+	const double distance = iParams.placement.center.norm();
+	for (size_t index = 0; index < settings.shells.size() && index < g_planetMaxShells; ++index) {
+		const auto& shell = settings.shells[index];
+		if (shell.opacity <= 0.f)
+			continue;
+		const bool ring = shell.kind == PlanetShellKind::Ring;
+		const double radius = ring ? settings.radius * static_cast<double>(shell.outerRadius)
+								   : settings.radius + static_cast<double>(shell.height);
+		const auto turned = turnedParams(iParams, static_cast<double>(shell.rotation) +
+														  static_cast<double>(shell.spin) * iParams.time);
+		QueuedShell queued;
+		queued.distance = distance;
+		queued.draw = ring ? 2 : (distance < radius * scale ? 1 : 0);
+		queued.texture = iParams.shellTextures[index];
+		auto& ubo = queued.ubo;
+		ubo.viewProjection = ioFrame.relativeViewProjection;
+		ubo.model = modelOf(iParams.placement.center, radius * scale, turned);
+		ubo.color = {shell.color.x(), shell.color.y(), shell.color.z(), shell.opacity};
+		ubo.toSun = {ioFrame.sun.toSun.x(), ioFrame.sun.toSun.y(), ioFrame.sun.toSun.z(), 0.f};
+		const math::vec3 sunColor = ioFrame.sun.illuminance * (iExposure * settings.scatteringIntensity);
+		ubo.sunColor = {sunColor.x(), sunColor.y(), sunColor.z(), 0.f};
+		ubo.shape = {ring ? 1.f : 0.f, shell.innerRadius / std::max(shell.outerRadius, 1e-3f),
+					 gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f, queued.texture ? 1.f : 0.f};
+		ubo.ids = {iParams.entityId, 0, 0, 0};
+		ioFrame.shells.push_back(std::move(queued));
+	}
 }
 
 static auto readTerrainProgram(InternalData& ioData) -> const MaterialProgram* {
@@ -242,14 +330,19 @@ void RendererPlanet::init() {
 	mp_data->owner = this;
 	mp_data->renderer = &m_renderer;
 	mp_data->device = &m_renderer.getDevice();
-	const std::array<gpu::BindingDecl, 1> bindings{gpu::BindingDecl{.binding = 0,
+	const std::array<gpu::BindingDecl, 2> bindings{gpu::BindingDecl{.binding = 0,
 																	.type = gpu::BindingType::UniformBuffer,
 																	.count = 1,
-																	.stages = gpu::ShaderStage::VertexFragment}};
+																	.stages = gpu::ShaderStage::VertexFragment},
+												   gpu::BindingDecl{.binding = 1,
+																	.type = gpu::BindingType::CombinedImageSampler,
+																	.count = 1,
+																	.stages = gpu::ShaderStage::Fragment}};
 	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
-	mp_data->uniforms = gpu::UniformBuffer::create(m_renderer.getDevice(), static_cast<uint32_t>(sizeof(AtmosphereUbo)),
-												   0, g_rendererKey);
+	mp_data->uniforms = gpu::UniformBuffer::create(
+			m_renderer.getDevice(), static_cast<uint32_t>(std::max(sizeof(AtmosphereUbo), sizeof(ShellUbo))), 0,
+			g_rendererKey);
 	std::vector<uint32_t> indices;
 	const auto vertices = makeShell(indices);
 	mp_data->indexCount = static_cast<uint32_t>(indices.size());
@@ -262,10 +355,29 @@ void RendererPlanet::init() {
 		draw->setVertexData(vertices.data(), static_cast<uint32_t>(vertices.size() * sizeof(math::vec3)));
 		mp_data->shells[slot] = draw;
 	}
+	std::vector<uint32_t> ringIndices;
+	const auto ringVertices = makeRing(ringIndices);
+	const std::array<std::pair<const std::vector<math::vec3>*, const std::vector<uint32_t>*>, 3> geometries{
+			std::pair{&vertices, &indices}, std::pair{&vertices, &indices}, std::pair{&ringVertices, &ringIndices}};
+	const std::array cullModes{gpu::CullMode::Back, gpu::CullMode::Front, gpu::CullMode::None};
+	for (size_t slot = 0; slot < geometries.size(); ++slot) {
+		auto draw = gpu::DrawData::create(m_renderer.getDevice());
+		auto copy = *geometries[slot].second;
+		draw->init({{"a_Position", gpu::ShaderDataType::Float3}}, g_rendererKey, copy, "planet_shell",
+				   {.cullMode = cullModes[slot],
+					.blendMode = gpu::BlendMode::Alpha,
+					.depthTest = true,
+					.depthWrite = false});
+		draw->setVertexData(geometries[slot].first->data(),
+							static_cast<uint32_t>(geometries[slot].first->size() * sizeof(math::vec3)));
+		mp_data->shellDraws[slot] = draw;
+		mp_data->shellIndexCounts[slot] = static_cast<uint32_t>(geometries[slot].second->size());
+	}
 }
 
 void RendererPlanet::shutdown() {
 	(*mp_frame).atmospheres.clear();
+	(*mp_frame).shells.clear();
 	if (!mp_data)
 		return;
 	mp_data.reset();
@@ -279,6 +391,7 @@ void RendererPlanet::beginScene(const Camera& iCamera) {
 	data.relativeViewProjection = toDeviceClipSpace(m_renderer.getDevice(), iCamera,
 													iCamera.getProjection() * cameraRelativeView(iCamera.getView()));
 	data.atmospheres.clear();
+	data.shells.clear();
 	data.open = true;
 }
 
@@ -346,6 +459,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		}
 		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(position, scale, iParams), textureSpan, params);
 	}
+	queueShells(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 }
 
@@ -356,16 +470,40 @@ void RendererPlanet::endScene() {
 	if (!data.open)
 		return;
 	data.open = false;
-	if (!mp_data || data.atmospheres.empty()) {
+	if (!mp_data || (data.atmospheres.empty() && data.shells.empty())) {
 		data.stats.atmospheres += static_cast<uint32_t>(data.atmospheres.size());
+		data.stats.shells += static_cast<uint32_t>(data.shells.size());
 		data.atmospheres.clear();
+		data.shells.clear();
 		return;
 	}
-	std::ranges::sort(data.atmospheres, [](const QueuedAtmosphere& iA, const QueuedAtmosphere& iB) -> bool {
+	std::ranges::stable_sort(data.atmospheres, [](const QueuedAtmosphere& iA, const QueuedAtmosphere& iB) -> bool {
 		return iA.distance > iB.distance;
 	});
-	for (const auto& queued: data.atmospheres) {
-		const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	std::ranges::stable_sort(data.shells, [](const QueuedShell& iA, const QueuedShell& iB) -> bool {
+		return iA.distance > iB.distance;
+	});
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	const auto& white = m_renderer.get3D().getWhiteTexture();
+	size_t shell = 0;
+	size_t atmosphere = 0;
+	while (shell < data.shells.size() || atmosphere < data.atmospheres.size()) {
+		// Far to near, the shells of a planet before its atmosphere haze.
+		const bool shellNext =
+				shell < data.shells.size() && (atmosphere >= data.atmospheres.size() ||
+											   data.shells[shell].distance >= data.atmospheres[atmosphere].distance);
+		if (shellNext) {
+			const auto& queued = data.shells[shell++];
+			mp_data->uniforms->setData(&queued.ubo, static_cast<uint32_t>(sizeof(ShellUbo)), 0);
+			mp_data->uniforms->bind();
+			const std::array textures{queued.texture ? queued.texture : white};
+			m_renderer.getDevice().bindTextures(textures);
+			gpu::beginRenderPass(m_renderer.getDevice());
+			m_renderer.getDevice().drawData(mp_data->shellDraws[queued.draw], mp_data->shellIndexCounts[queued.draw]);
+			++data.stats.shells;
+			continue;
+		}
+		const auto& queued = data.atmospheres[atmosphere++];
 		mp_data->uniforms->setData(&queued.ubo, static_cast<uint32_t>(sizeof(AtmosphereUbo)), 0);
 		mp_data->uniforms->bind();
 		gpu::beginRenderPass(m_renderer.getDevice());
@@ -373,6 +511,7 @@ void RendererPlanet::endScene() {
 		++data.stats.atmospheres;
 	}
 	data.atmospheres.clear();
+	data.shells.clear();
 }
 
 auto RendererPlanet::getStats() -> Stats { return (*mp_frame).stats; }

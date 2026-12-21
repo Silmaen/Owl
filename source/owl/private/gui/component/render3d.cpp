@@ -348,6 +348,49 @@ void renderPlanetLayers(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Distance from which only the plain colours remain.");
 }
 
+void renderPlanetShells(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetShell defaults;
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioSettings.shells.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& shell = ioSettings.shells[index];
+		const bool ring = shell.kind == renderer::PlanetShellKind::Ring;
+		ImGui::SeparatorText(std::format("{} {}", ring ? "Ring" : "Clouds", index + 1).c_str());
+		resettable("Kind", shell.kind, defaults.kind, drawEnum<renderer::PlanetShellKind>);
+		fieldTooltip("Clouds: a sphere above the sea. Ring: a flat annulus in the equatorial plane.");
+		std::ignore = drawMapField("Texture", shell.texture);
+		fieldTooltip("Density of the clouds (luminance, or alpha when it has one), colour of the ring.");
+		resetColor("Colour", shell.color, defaults.color);
+		resetFloat("Opacity", shell.opacity, defaults.opacity, 0.005f, 0.f, 1.f);
+		fieldTooltip("Opacity of the shell.");
+		resetFloat("Rotation", shell.rotation, defaults.rotation, 0.5f, -1e6f, 1e6f, "%.1f deg");
+		fieldTooltip("Angle of the shell about the axis of the planet at time 0.");
+		resetFloat("Spin", shell.spin, defaults.spin, 0.01f, -1e4f, 1e4f, "%.2f deg/s");
+		fieldTooltip("Turn about the axis of the planet, in degrees per second.");
+		if (ring) {
+			resetFloat("Inner Radius", shell.innerRadius, defaults.innerRadius, 0.01f, 1.f, 100.f, "%.2f radii");
+			resetFloat("Outer Radius", shell.outerRadius, defaults.outerRadius, 0.01f, 1.f, 100.f, "%.2f radii");
+			fieldTooltip("Edges of the ring, in planet radii.");
+		} else {
+			resetFloat("Height", shell.height, defaults.height, 0.5f, 0.f, 1e8f, "%.1f m");
+			fieldTooltip("Height of the clouds above the sea surface, in metres.");
+		}
+		if (ImGui::Button("Remove"))
+			removed = index;
+		ImGui::PopID();
+	}
+	if (removed.has_value())
+		ioSettings.shells.erase(ioSettings.shells.begin() + static_cast<std::ptrdiff_t>(*removed));
+	ImGui::BeginDisabled(ioSettings.shells.size() >= renderer::g_planetMaxShells);
+	if (ImGui::Button("Add Clouds"))
+		ioSettings.shells.push_back({});
+	ImGui::SameLine();
+	if (ImGui::Button("Add Ring"))
+		ioSettings.shells.push_back({.kind = renderer::PlanetShellKind::Ring, .opacity = 0.9f});
+	ImGui::EndDisabled();
+	fieldTooltip("Clouds and rings drawn over the terrain, at most four.");
+}
+
 void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
 	resetColor("Sea", ioSettings.seaColor, defaults.seaColor);
@@ -810,6 +853,10 @@ void renderProps(Planet& ioComponent) {
 	}
 	if (ImGui::TreeNodeEx("Colours and Atmosphere", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetLook(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Clouds and Rings", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetShells(settings);
 		ImGui::TreePop();
 	}
 	if (ImGui::TreeNodeEx("Terrain Layers", ImGuiTreeNodeFlags_SpanAvailWidth)) {

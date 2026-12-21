@@ -47,6 +47,56 @@ constexpr float g_planetMaxLayerTiling = 16384.f;
 /// Length, in metres, over which the layer textures repeat a whole number of times.
 constexpr float g_planetTexturePeriod = 16384.f;
 
+/// Most shells (clouds, rings) of a planet.
+constexpr size_t g_planetMaxShells = 4;
+
+/**
+ * @brief
+ *  What a planet shell is.
+ * @ingroup experimental
+ */
+enum struct PlanetShellKind : uint8_t {
+	Clouds,///< A sphere a little above the sea surface, the texture wrapped equirectangularly (longitude across).
+	Ring///< A flat annulus in the equatorial plane, the texture running from the inner to the outer edge.
+};
+
+/**
+ * @brief
+ *  A layer of a planet drawn over its terrain and under its atmosphere haze: clouds or a ring.
+ *
+ * Lit by the sun (the night side of the clouds is dark), blended with the opacity, turned about the axis of the
+ * planet by `rotation` plus `spin` times the time.
+ * @ingroup experimental
+ */
+struct OWL_API PlanetShell {
+	/// Clouds or ring.
+	PlanetShellKind kind = PlanetShellKind::Clouds;
+	/// Serialized texture reference (`nam:` or `pat:`), the density of clouds or the colour of a ring; empty is plain.
+	std::string texture;
+	/// Colour multiplying the texture (sRGB as authored).
+	math::vec3 color{1.f, 1.f, 1.f};
+	/// Opacity of the shell, from 0 to 1.
+	float opacity = 0.8f;
+	/// Angle of the shell about the planet axis at time 0, in degrees.
+	float rotation = 0.f;
+	/// Turn about the planet axis, in degrees per second.
+	float spin = 0.f;
+	/// Clouds: height above the sea surface, in metres.
+	float height = 20.f;
+	/// Ring: inner radius, in planet radii.
+	float innerRadius = 1.3f;
+	/// Ring: outer radius, in planet radii.
+	float outerRadius = 2.2f;
+
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The shell to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetShell& iOther) const -> bool = default;
+};
+
 /**
  * @brief
  *  One land layer of a layered planet: a colour, an optional tiling albedo texture.
@@ -143,6 +193,8 @@ struct OWL_API PlanetSettings {
 	float scatteringIntensity = 3.f;
 	/// Beyond this distance from its centre, in metres, the planet is drawn in scaled space; 0 never.
 	double scaledSpaceDistance = 0.0;
+	/// Clouds and rings drawn over the terrain, at most `g_planetMaxShells`.
+	std::vector<PlanetShell> shells;
 
 	/**
 	 * @brief

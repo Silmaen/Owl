@@ -564,6 +564,13 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 					params.layerTextures[layer] = std::move(texture);
 			}
 		}
+		for (size_t shell = 0; shell < settings.shells.size(); ++shell) {
+			if (settings.shells[shell].texture.empty())
+				continue;
+			if (auto texture = rendering().getTexture(settings.shells[shell].texture); texture && texture->isLoaded())
+				params.shellTextures[shell] = std::move(texture);
+		}
+		params.time = m_scene.m_materialSeconds;
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }

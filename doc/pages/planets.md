@@ -104,6 +104,23 @@ sky (Earth: 0.046, 0.108, 0.265), and a Mie term for the haze. The shell draws i
 its back faces seen from inside. `scatteringIntensity` scales the scattered sunlight; above 1 it stands in for the
 multiple scattering.
 
+## Clouds and rings {#planets-shells}
+
+`shells` (at most four) draw clouds and rings over the terrain, between the ground and the atmosphere haze
+(`engine_assets/shaders/planet/planet_shell.slang`). Each shell has a `kind`, a `texture`, a `color`, an `opacity` and
+a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees per second.
+
+| Field          | Description                                                                                                                                  |
+|----------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| `kind: Clouds` | A sphere `height` metres above the sea surface; the texture is equirectangular, its luminance (or alpha) the density                         |
+| `kind: Ring`   | A flat annulus in the equatorial plane from `innerRadius` to `outerRadius` (planet radii); the texture runs from the inner to the outer edge |
+
+Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
+the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
+Planet inspector adds, edits and removes them. The ocean is the sea level of the terrain (the ground flattened to
+`seaLevel`, drawn in `seaColor`); a separate water surface, night lights on the dark side, instanced surface objects
+and eclipses are not part of the planet renderer yet.
+
 ## Scaled space {#planets-scaled-space}
 
 Beyond `scaledSpaceDistance` from its centre (at least twice the radius when set) the planet is drawn shrunk toward the
