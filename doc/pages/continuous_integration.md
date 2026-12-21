@@ -194,7 +194,8 @@ Code Style and Linux Clang Release run on documentation-only merge requests beca
 Every image a job runs in, and the development image of `docker_run.sh`, is pinned by its digest
 (`registry.argawaen.net/builder/<image>@sha256:…`), the same digest in every file (`ci/tests/test_image_pins.py`). A
 new image reaches the CI only through a commit that bumps its digest: the tree changes, so `Reuse` never takes a
-verdict given in another image. Read the digest of a pushed image with
+verdict given in another image. `PublishImage` copies the development image to a public repository with its digest unchanged
+([Publishing the image](building.md#build-image)). Read the digest of a pushed image with
 `docker buildx imagetools inspect registry.argawaen.net/builder/<image>:latest --format '{{.Manifest.Digest}}'`.
 
 ## GitHub status and nightly triage {#ci-github-triage}

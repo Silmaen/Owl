@@ -31,6 +31,54 @@ the checkout. Every command of this page works prefixed with it, which is how th
 ./docker_run.sh cmake --build output/build/linux-clang-release
 ```
 
+#### Publishing the image {#build-image}
+
+The image is `devel-ubuntu2604` of the `builder` repository of the project's registry, pinned by digest in
+`docker_run.sh` and in the CI files (`ci/tests/test_image_pins.py` keeps the digests the same everywhere). It is built outside
+this repository, by the project that makes every `builder/*` image; this repository holds only its pin. What a public
+copy has to be is therefore the pinned manifest itself, not a rebuild: the same digest means the same toolchain
+for a contributor, the CI and a game studio.
+
+The `PublishImage` action copies it, manifest unchanged, to a public repository and checks that the copy has the
+digest `docker_run.sh` pins:
+
+```bash
+OWL_IMAGE_REGISTRY_LOGIN=<login> OWL_IMAGE_REGISTRY_PASSWORD=<token> \
+    poetry run python ci_action.py PublishImage linux-clang-release -- --target=<registry>/<owner>/owl-build --dry-run=true
+```
+
+`--dry-run=true` prints the copy and stops; without it the action logs in (the password only from its environment
+variable), runs `docker buildx imagetools create` and compares digests. `--tag` defaults to the engine version. The
+`publish-build-image` job of `.gitlab-ci.yml` runs it on `main`, by hand, once the `OWL_IMAGE_TARGET` variable names the
+public repository; it is waiting for a public repository and a runner with the docker CLI. Once published,
+`OWL_DOCKER_IMAGE=<registry>/<owner>/owl-build@sha256:<digest> ./docker_run.sh ...` builds with it.
+
+### Prerequisites of a game built on the SDK {#sdk-prerequisites}
+
+A game, a tool or a [game executable](game_executable.md) that links `Owl::OwlEngine` from the Linux x64 SDK needs:
+
+| Requirement                   | Minimum             | Why                                                                                             |
+|-------------------------------|---------------------|-------------------------------------------------------------------------------------------------|
+| CMake                         | 4.4                 | The version of `test/package` and of the example, the one the package is checked with           |
+| Compiler                      | Clang 22 or GCC 15  | C++23 headers; the SDK is checked with the Clang 22.1 and GCC 15.2 of the build image           |
+| glibc                         | 2.43                | `GLIBC_2.43` is the newest symbol version of `libOwlEngine.so` and of the libraries beside it   |
+| libstdc++                     | `GLIBCXX_3.4.34`    | The runtime of GCC 15: `libOwlEngine.so` uses `std::format` symbols that GCC 14 does not export |
+| Vulkan, audio, X11 or Wayland | those of the system | The packages rely on the system's graphics, audio and windowing libraries (see Packaging)       |
+
+The glibc minimum comes from the C23 versions glibc 2.43 gives the single-precision math functions (`sqrtf`, `atan2f`,
+`acosf`, `asinf`, ...): `libOwlEngine.so` and the third-party libraries of the SDK (imgui, OpenAL, sndfile, plutovg)
+call them. Without them the highest version is `GLIBC_2.38` (`__isoc23_strto*`, `fmod`), which is what `OwlGameRunner` itself
+needs. In practice the Linux packages run on the system of the build image, Ubuntu 26.04, or a newer one; an older system
+needs the engine built from the sources. Measure a tree with:
+
+```bash
+./docker_run.sh bash -c 'objdump -T output/build/linux-clang-release/bin/libOwlEngine.so | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -1'
+./docker_run.sh bash -c 'objdump -T output/build/linux-clang-release/bin/libOwlEngine.so | grep -o "GLIBCXX_[0-9.]*" | sort -uV | tail -1'
+```
+
+The figures are measured on the Linux x64 release tree (`GLIBC_2.43`, `GLIBCXX_3.4.34`, `CXXABI_1.3.13`); the arm64
+package is cross-built in the same Ubuntu 26.04 sysroot and is measured with the same commands on its libraries.
+
 ### Software
 
 To build without the image, install:

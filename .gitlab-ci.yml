@@ -457,3 +457,23 @@ assemble-nest:
     # has no `CI_PROJECT_DIR`.
     forward:
       yaml_variables: false
+
+# --- Build image ------------------------------------------------------------------------------------------------
+
+# Copies the development image of `docker_run.sh`, digest unchanged, to the public repository `OWL_IMAGE_TARGET`
+# (`PublishImage`, `doc/pages/building.md#build-image`). Only on its ▶, off merge requests; it needs the docker CLI with
+# buildx and the masked variables OWL_IMAGE_REGISTRY_LOGIN and OWL_IMAGE_REGISTRY_PASSWORD. No runner image carries
+# the docker CLI yet: until one does, run the action from a host that has it.
+publish-build-image:
+  extends: [.linux]
+  stage: release
+  needs: []
+  interruptible: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $OWL_IMAGE_TARGET == ""
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  script:
+    - poetry run python3 ci_action.py PublishImage linux-clang-release -- "--target=$OWL_IMAGE_TARGET"
