@@ -41,23 +41,28 @@ inline void serializeComponents(const Entity& iEntity, const core::Serializer& i
  * @param[in] iEntityNode The YAML entity node.
  */
 inline void keepUnknownComponents(Entity& ioEntity, const core::YamlNode& iEntityNode) {
-	core::YamlEmitter unknown;
-	unknown << core::yaml::BeginMap;
+	const auto isUnknown = [](const std::string_view iKey) -> bool {
+		return iKey != "Entity" && !ComponentRegistry::hasKey(iKey);
+	};
+	// Almost every entity has none: the emitter is only built for one that does.
 	bool any = false;
-	const auto& all = ComponentRegistry::getAll();
 	for (const auto child: iEntityNode) {
-		const auto key = child.getKey();
-		if (key == "Entity" || std::ranges::find(all, key, &ComponentDescriptor::key) != all.end())
-			continue;
-		unknown << core::yaml::Key << key << core::yaml::Value << child;
-		any = true;
+		if (isUnknown(child.getKey())) {
+			any = true;
+			break;
+		}
 	}
-	unknown << core::yaml::EndMap;
 	if (!any) {
 		if (ioEntity.hasComponent<UnknownComponents>())
 			ioEntity.removeComponent<UnknownComponents>();
 		return;
 	}
+	core::YamlEmitter unknown;
+	unknown << core::yaml::BeginMap;
+	for (const auto child: iEntityNode)
+		if (const auto key = child.getKey(); isUnknown(key))
+			unknown << core::yaml::Key << key << core::yaml::Value << child;
+	unknown << core::yaml::EndMap;
 	const core::Serializer node;
 	node.getImpl()->node = unknown.getRoot();
 	ioEntity.addOrReplaceComponent<UnknownComponents>().deserialize(node);

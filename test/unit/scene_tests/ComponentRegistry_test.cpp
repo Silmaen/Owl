@@ -171,3 +171,14 @@ TEST(ComponentRegistry, TraitsComeFromTheComponentDeclaration) {
 		EXPECT_TRUE(desc->copiable) << key;
 	}
 }
+
+TEST_F(ComponentRegistryTest, HasKeyFollowsTheRegistrations) {
+	EXPECT_TRUE(ComponentRegistry::hasKey("Transform"));
+	EXPECT_TRUE(ComponentRegistry::hasKey(Score::key()));
+	EXPECT_FALSE(ComponentRegistry::hasKey(component::CircleRenderer::name()));
+	EXPECT_FALSE(ComponentRegistry::hasKey("NoSuchComponent"));
+	ASSERT_TRUE(ComponentRegistry::unregisterComponent(Score::key()));
+	EXPECT_FALSE(ComponentRegistry::hasKey(Score::key()));
+	ASSERT_TRUE(ComponentRegistry::registerComponent<Score>());
+	EXPECT_TRUE(ComponentRegistry::hasKey(Score::key()));
+}

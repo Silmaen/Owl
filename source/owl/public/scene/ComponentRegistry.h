@@ -21,6 +21,7 @@
 #include <functional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -227,6 +228,14 @@ public:
 	 * @return The descriptor, or nullptr.
 	 */
 	[[nodiscard]] static auto find(const std::string& iKeyOrName) -> const ComponentDescriptor*;
+
+	/**
+	 * @brief
+	 *  Whether a registered component has this YAML key (a sorted lookup, for the loaders).
+	 * @param[in] iKey The YAML key.
+	 * @return True when a registered component has the key.
+	 */
+	[[nodiscard]] static auto hasKey(std::string_view iKey) -> bool;
 };
 
 }// namespace owl::scene

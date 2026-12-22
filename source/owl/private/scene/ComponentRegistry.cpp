@@ -14,6 +14,7 @@
 #include "scene/component/components.h"
 
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -58,6 +59,24 @@ auto storage() -> std::vector<ComponentDescriptor>& {
 	return descriptors;
 }
 
+// The keys of the registered components, sorted; rebuilt when the registry changes.
+auto keyIndex() -> std::vector<std::string>& {
+	static std::vector<std::string> keys = []() -> std::vector<std::string> {
+		std::vector<std::string> list;
+		for (const auto& desc: storage()) list.push_back(desc.key);
+		std::ranges::sort(list);
+		return list;
+	}();
+	return keys;
+}
+
+void rebuildKeyIndex() {
+	auto& keys = keyIndex();
+	keys.clear();
+	for (const auto& desc: storage()) keys.push_back(desc.key);
+	std::ranges::sort(keys);
+}
+
 auto isComplete(const ComponentDescriptor& iDesc) -> bool {
 	return !iDesc.key.empty() && !iDesc.name.empty() && iDesc.has && iDesc.add && iDesc.remove && iDesc.serialize &&
 		   iDesc.deserialize && iDesc.copy && iDesc.copyAll;
@@ -83,6 +102,7 @@ auto ComponentRegistry::registerDescriptor(ComponentDescriptor iDescriptor) -> b
 	}
 	iDescriptor.builtin = false;
 	storage().push_back(std::move(iDescriptor));
+	rebuildKeyIndex();
 	return true;
 }
 
@@ -94,10 +114,15 @@ auto ComponentRegistry::unregisterComponent(const std::string& iKey) -> bool {
 		return false;
 	}
 	list.erase(it);
+	rebuildKeyIndex();
 	return true;
 }
 
 auto ComponentRegistry::getAll() -> const std::vector<ComponentDescriptor>& { return storage(); }
+
+auto ComponentRegistry::hasKey(const std::string_view iKey) -> bool {
+	return std::ranges::binary_search(keyIndex(), iKey, std::less<>{});
+}
 
 auto ComponentRegistry::find(const std::string& iKeyOrName) -> const ComponentDescriptor* {
 	const auto& list = storage();
