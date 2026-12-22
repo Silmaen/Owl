@@ -31,7 +31,7 @@ auto hillySettings() -> PlanetSettings {
 }
 
 auto rockRule() -> PlanetScatterRule {
-	return {.mesh = "meshes/rock.glb", .density = 0.01f, .distance = 200.f, .seed = 5};
+	return {.mesh = "meshes/rock.glb", .density = 0.01f, .layers = {}, .distance = 200.f, .seed = 5};
 }
 
 }// namespace
@@ -122,6 +122,7 @@ TEST(PlanetScatter, TheRulesAreClamped) {
 								 .density = -1.f,
 								 .minAltitude = 0.8f,
 								 .maxAltitude = 0.2f,
+								 .layers = {},
 								 .minScale = 3.f,
 								 .maxScale = 1.f};
 	const auto clamped = rule.clamped();

@@ -27,7 +27,7 @@ namespace owl::script {
  * Each script has its own Lua state: a message is copied out of the state of its sender into this tree, then into the
  * state of each receiver.
  */
-struct OWL_API EventValue {
+struct OWL_API EventValue {// NOLINT(misc-no-recursion) a copy copies the nested tables, bounded by the payload depth
 	/// Type of a value.
 	enum struct Kind : uint8_t {
 		Nil,///< No value.

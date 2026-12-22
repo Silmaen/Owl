@@ -73,6 +73,7 @@ auto EventValue::find(const std::string_view iKey) const -> const EventValue* {
 	return nullptr;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion) as deep as the tables of the payload, bounded by its depth
 auto EventValue::count() const -> size_t {
 	size_t total = 1;
 	for (const auto& key: keys) total += key.count();

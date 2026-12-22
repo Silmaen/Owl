@@ -190,6 +190,21 @@ auto readManifestFile(const std::filesystem::path& iFolder)
 	return std::pair{std::move(text), std::move(*manifest)};
 }
 
+// The trimmed, non-empty items of a comma-separated list.
+auto splitCommaList(const std::string_view iText) -> std::vector<std::string> {
+	std::vector<std::string> items;
+	for (size_t start = 0; start <= iText.size();) {
+		const auto comma = iText.find(',', start);
+		if (auto item = std::string{trim(iText.substr(start, comma == std::string::npos ? comma : comma - start))};
+			!item.empty())
+			items.push_back(std::move(item));
+		if (comma == std::string::npos)
+			break;
+		start = comma + 1;
+	}
+	return items;
+}
+
 auto applyArgs(const CommandArgs& iArgs, ExtensionManifest& ioManifest) -> std::optional<std::string> {
 	if (iArgs.has("name"))
 		ioManifest.name = iArgs.getText("name");
@@ -223,19 +238,10 @@ auto applyArgs(const CommandArgs& iArgs, ExtensionManifest& ioManifest) -> std::
 	}
 	if (iArgs.has("conflicts")) {
 		std::vector<std::string> conflicts;
-		const std::string text{iArgs.getText("conflicts")};
-		for (size_t start = 0; start <= text.size();) {
-			const auto comma = text.find(',', start);
-			const auto item = std::string{
-					trim(std::string_view{text}.substr(start, comma == std::string::npos ? comma : comma - start))};
-			if (!item.empty()) {
-				if (!data::assets::pack::isValidExtensionId(item) || item == ioManifest.id)
-					return std::format("`{}` is no id of another pack", item);
-				conflicts.push_back(item);
-			}
-			if (comma == std::string::npos)
-				break;
-			start = comma + 1;
+		for (const auto& item: splitCommaList(iArgs.getText("conflicts"))) {
+			if (!data::assets::pack::isValidExtensionId(item) || item == ioManifest.id)
+				return std::format("`{}` is no id of another pack", item);
+			conflicts.push_back(item);
 		}
 		ioManifest.conflicts = std::move(conflicts);
 	}
@@ -253,20 +259,11 @@ auto applyArgs(const CommandArgs& iArgs, ExtensionManifest& ioManifest) -> std::
 	}
 	if (iArgs.has("permissions")) {
 		data::assets::pack::PermissionSet permissions;
-		const std::string text{iArgs.getText("permissions")};
-		for (size_t start = 0; start <= text.size();) {
-			const auto comma = text.find(',', start);
-			const auto item =
-					trim(std::string_view{text}.substr(start, comma == std::string::npos ? comma : comma - start));
-			if (!item.empty()) {
-				const auto permission = data::assets::pack::parsePermission(item);
-				if (!permission)
-					return std::format("`{}` is no permission (network, userFiles, store, hostFunctions)", item);
-				permissions.add(*permission);
-			}
-			if (comma == std::string::npos)
-				break;
-			start = comma + 1;
+		for (const auto& item: splitCommaList(iArgs.getText("permissions"))) {
+			const auto permission = data::assets::pack::parsePermission(item);
+			if (!permission)
+				return std::format("`{}` is no permission (network, userFiles, store, hostFunctions)", item);
+			permissions.add(*permission);
 		}
 		ioManifest.permissions = permissions;
 	}

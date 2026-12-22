@@ -72,7 +72,7 @@ struct OWL_API PlanetShape {
 	/// Ellipsoid: the semi-axes along X, Y and Z, in planet radii.
 	math::vec3 axes{1.f, 1.f, 1.f};
 	/// Spheres: the spheres joined, at most `g_planetMaxShapeSpheres`.
-	std::vector<PlanetShapeSphere> spheres{};
+	std::vector<PlanetShapeSphere> spheres;
 	/// Spheres: the width of the smooth joint between two spheres, in planet radii; 0 is a sharp crease.
 	float smoothness = 0.2f;
 	/// Radial bumps added to the shape (fractal noise), in planet radii; 0 keeps the shape smooth.
@@ -80,7 +80,7 @@ struct OWL_API PlanetShape {
 	/// Cycles of the bumps around the body.
 	float noiseFrequency = 3.f;
 	/// Mesh: the mesh asset path (written as a `gid:` reference).
-	std::string mesh{};
+	std::string mesh;
 
 	/**
 	 * @brief

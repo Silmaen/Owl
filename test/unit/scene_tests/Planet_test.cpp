@@ -434,7 +434,7 @@ TEST_F(PlanetTest, AMeshShapeReadsItsRadiusMap) {
 	EXPECT_NEAR(map.sample({1.0, 0.0, 0.0}), 1.0 / std::sqrt(3.0), 0.02);
 	EXPECT_NEAR(map.sample(math::vec3d{1.0, 1.0, 1.0}.normalized()), 1.0, 0.02);
 	EXPECT_TRUE(component::loadPlanetShapeMap("meshes/none.glb").radii.empty());
-	const auto surface = component::buildPlanetSurface({}, 1, 16, [&mesh] {
+	const auto surface = component::buildPlanetSurface({}, 1, 16, [&mesh]() -> renderer::PlanetSettings {
 		renderer::PlanetSettings settings;
 		settings.shape.kind = renderer::PlanetShapeKind::Mesh;
 		settings.shape.mesh = mesh.string();

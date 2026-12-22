@@ -127,7 +127,7 @@ struct OWL_API PlanetScatterRule {
 	/// Steepest ground (1 minus the cosine of the angle with the planet up).
 	float maxSlope = 0.2f;
 	/// Names of the ground layers the objects stand on (the dominant layer of the point); empty for any layer.
-	std::vector<std::string> layers{};
+	std::vector<std::string> layers;
 	/// Distance from the camera, in metres, within which the objects are placed and drawn.
 	float distance = 300.f;
 	/// Smallest scale of an object.
@@ -169,7 +169,7 @@ struct OWL_API PlanetScatterRule {
  */
 struct OWL_API PlanetLayer {
 	/// Name of the layer, what the scatter rules target.
-	std::string name{};
+	std::string name;
 	/// Colour of the layer (sRGB as authored).
 	math::vec3 color{1.f, 1.f, 1.f};
 	/// Albedo texture, a serialized texture reference (`nam:` or `pat:`); empty for the plain colour.
@@ -1286,6 +1286,12 @@ private:
 	 *  Take the finished builds into the cache.
 	 */
 	void collectBuilds();
+
+	/**
+	 * @brief
+	 *  Make the shading tables the settings need (colour ramp, layer table and rules) on a GPU backend.
+	 */
+	void makeShadingTables();
 
 	/**
 	 * @brief

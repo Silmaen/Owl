@@ -214,7 +214,8 @@ public:
 	 * @param[in] iPayload The payload, copied into this state.
 	 * @return The status of the call; on a quota status, the quota listener is called.
 	 */
-	auto deliverEvent(uint64_t iToken, const std::string& iName, const EventValue& iPayload) const -> LuaStatus;
+	[[nodiscard]] auto deliverEvent(uint64_t iToken, const std::string& iName, const EventValue& iPayload) const
+			-> LuaStatus;
 
 	/**
 	 * @brief

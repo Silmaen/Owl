@@ -64,6 +64,7 @@ class PayloadReader final {
 public:
 	explicit PayloadReader(lua_State* iState) : m_state{iState} {}
 
+	// NOLINTNEXTLINE(misc-no-recursion) a table reads its values: bounded by g_MaxPayloadDepth
 	auto read(const int iIndex, const int iDepth, std::string& oError) -> std::optional<EventValue> {
 		if (++m_count > EventBus::maxPayloadValues) {
 			oError = std::format("the payload holds more than {} values", EventBus::maxPayloadValues);
@@ -91,6 +92,7 @@ public:
 	}
 
 private:
+	// NOLINTNEXTLINE(misc-no-recursion) bounded by g_MaxPayloadDepth
 	auto readTable(const int iIndex, const int iDepth, std::string& oError) -> std::optional<EventValue> {
 		if (iDepth >= g_MaxPayloadDepth) {
 			oError = std::format("the payload nests more than {} tables", g_MaxPayloadDepth);
@@ -218,6 +220,7 @@ auto luaEventsCount(lua_State* iState) -> int {
 
 }// namespace
 
+// NOLINTNEXTLINE(misc-no-recursion) as deep as the payload tables, bounded by their depth
 void pushEventValue(lua_State* iState, const EventValue& iValue) {
 	lua_checkstack(iState, 3);
 	switch (iValue.kind) {

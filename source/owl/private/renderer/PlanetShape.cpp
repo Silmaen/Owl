@@ -233,7 +233,7 @@ auto PlanetShapeMap::sample(const math::vec3d& iDirection) const -> double {
 	const double along = iDirection * normal;
 	if (!(along > 0.0))
 		return 1.0;
-	const double last = static_cast<double>(resolution - 1);
+	const auto last = static_cast<double>(resolution - 1);
 	const double fu = std::clamp(((iDirection * right) / along + 1.0) * 0.5 * last, 0.0, last);
 	const double fv = std::clamp(((iDirection * up) / along + 1.0) * 0.5 * last, 0.0, last);
 	const auto i0 = std::min(static_cast<uint32_t>(fu), resolution - 2);

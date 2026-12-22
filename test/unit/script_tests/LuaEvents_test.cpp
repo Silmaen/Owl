@@ -82,7 +82,7 @@ TEST(EventBus, deliversInRegistrationOrderAndQueuesNestedMessages) {
 		seen.push_back("first " + iName);
 		EXPECT_TRUE(bus.isDelivering());
 		EXPECT_TRUE(bus.emit("pong", {}));
-		seen.push_back("first done");
+		seen.emplace_back("first done");
 	});
 	bus.on("ping",
 		   [&](uint64_t, const std::string& iName, const EventValue&) -> void { seen.push_back("second " + iName); });

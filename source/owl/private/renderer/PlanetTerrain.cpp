@@ -344,9 +344,9 @@ auto PlanetLayer::clamped() const -> PlanetLayer {
 	out.tiling = clampFinite(tiling, 0.01f, g_planetMaxLayerTiling, defaults.tiling);
 	out.roughness = clampFinite(roughness, 0.f, 1.f, defaults.roughness);
 	// A band within [iLow, iHigh], its end not before its start; a value that is not finite falls back to the widest band.
-	const auto band = [](float& ioMin, float& ioMax, float& ioBlend, const float iLow, const float iHigh) -> void {
-		ioMin = clampFinite(ioMin, iLow, iHigh, iLow);
-		ioMax = std::max(clampFinite(ioMax, iLow, iHigh, iHigh), ioMin);
+	const auto band = [](float& ioStart, float& ioEnd, float& ioBlend, const float iLow, const float iHigh) -> void {
+		ioStart = clampFinite(ioStart, iLow, iHigh, iLow);
+		ioEnd = std::max(clampFinite(ioEnd, iLow, iHigh, iHigh), ioStart);
 		ioBlend = clampFinite(ioBlend, 0.f, iHigh - iLow, 0.f);
 	};
 	band(out.minAltitude, out.maxAltitude, out.altitudeBlend, -g_planetLayerAltitudeLimit, g_planetLayerAltitudeLimit);
@@ -467,7 +467,7 @@ auto findPlanetLayer(const PlanetSettings& iSettings, const std::string_view iNa
 }
 
 auto PlanetLayerWeights::dominant() const -> std::optional<size_t> {
-	const auto best = std::ranges::max_element(layers);
+	const auto* const best = std::ranges::max_element(layers);
 	if (*best <= 0.f || *best < sea)
 		return std::nullopt;
 	return static_cast<size_t>(std::distance(layers.begin(), best));
@@ -521,7 +521,7 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 							 std::vector<PlanetRiverPath> iRivers, PlanetShapeMap iShapeMap)
 	: m_settings{iSettings.clamped()}, m_heights{std::move(iHeights)}, m_seed{iSeed},
 	  m_noise{static_cast<uint32_t>(iSeed ^ (iSeed >> 32u))}, m_rivers{std::move(iRivers)},
-	  m_shapeMap{std::move(iShapeMap)} {
+	  m_shapeMap{std::move(iShapeMap)}, m_minBase{m_settings.radius}, m_maxBase{m_settings.radius} {
 	const double radius = m_settings.radius;
 	for (auto& path: m_rivers) {
 		if (path.points.size() > g_planetMaxRiverPoints)
@@ -552,8 +552,6 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 		river.liquid = m_settings.findLiquid(path.liquid);
 		m_riverCaps.push_back(std::move(river));
 	}
-	m_minBase = m_settings.radius;
-	m_maxBase = m_settings.radius;
 	if (m_settings.shape.isSphere())
 		return;
 	m_shapeCentre = getPlanetShapeCentre(m_settings.shape);
@@ -782,13 +780,11 @@ struct LiquidPoint {
 	bool sea = false;
 };
 
-// The liquid surfaces of a chunk grid (seabed sea, filled rivers); dry vertices sit where the ground cuts the shore.
-void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
-						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
-						 const uint32_t iPadded) {
+// The liquid of each vertex of a chunk grid (seabed sea, filled rivers); empty when the chunk is dry.
+auto sampleLiquidGrid(const PlanetSurface& iSurface, const std::span<const math::vec3d> iPoints,
+					  const std::span<const float> iValues, const uint32_t iPadded) -> std::vector<LiquidPoint> {
 	const auto& settings = iSurface.getSettings();
-	const uint32_t res = settings.chunkResolution;
-	const uint32_t side = res + 1;
+	const uint32_t side = settings.chunkResolution + 1;
 	const bool sea = settings.seabed && settings.ocean;
 	const int32_t seaIndex = std::max(settings.findLiquid(settings.seaLiquid), 0);
 	std::vector<LiquidPoint> grid(static_cast<size_t>(side) * side);
@@ -817,7 +813,19 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 		}
 	}
 	if (!anyWet)
+		grid.clear();
+	return grid;
+}
+
+// The liquid surfaces of a chunk grid; dry vertices sit where the ground cuts the shore.
+void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
+						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
+						 const uint32_t iPadded) {
+	auto grid = sampleLiquidGrid(iSurface, iPoints, iValues, iPadded);
+	if (grid.empty())
 		return;
+	const uint32_t res = iSurface.getSettings().chunkResolution;
+	const uint32_t side = res + 1;
 	const auto at = [&grid, side](const uint32_t iI, const uint32_t iJ) -> LiquidPoint& {
 		return grid[static_cast<size_t>(iJ) * side + iI];
 	};
@@ -1031,8 +1039,10 @@ auto rampBetween(const float iFrom, const float iTo, const float iValue) -> floa
 }// namespace
 
 auto getPlanetBandPresence(const float iValue, const float iMin, const float iMax, const float iBlend) -> float {
-	const float rise = iBlend > 0.f ? rampBetween(iMin - iBlend, iMin, iValue) : (iValue >= iMin ? 1.f : 0.f);
-	const float fall = iBlend > 0.f ? rampBetween(iMax, iMax + iBlend, iValue) : (iValue > iMax ? 1.f : 0.f);
+	if (!(iBlend > 0.f))
+		return iValue >= iMin && iValue <= iMax ? 1.f : 0.f;
+	const float rise = rampBetween(iMin - iBlend, iMin, iValue);
+	const float fall = rampBetween(iMax, iMax + iBlend, iValue);
 	return rise * (1.f - fall);
 }
 
@@ -1071,10 +1081,13 @@ namespace {
 // The hash and the value noise of planet_terrain.slangh, in the same float operations.
 auto shaderFract(const float iValue) -> float { return iValue - std::floor(iValue); }
 
+// NOLINTNEXTLINE(modernize-use-std-numbers) the literal of the shader, not 1/pi: the CPU hash matches the GPU one.
+constexpr float g_shaderHashScale = 0.3183099f;
+
 auto shaderHash(const float iX, const float iY, const float iZ) -> float {
-	float x = shaderFract(iX * 0.3183099f + 0.1f) * 17.f;
-	float y = shaderFract(iY * 0.3183099f + 0.1f) * 17.f;
-	float z = shaderFract(iZ * 0.3183099f + 0.1f) * 17.f;
+	const float x = shaderFract(iX * g_shaderHashScale + 0.1f) * 17.f;
+	const float y = shaderFract(iY * g_shaderHashScale + 0.1f) * 17.f;
+	const float z = shaderFract(iZ * g_shaderHashScale + 0.1f) * 17.f;
 	return shaderFract(x * y * z * (x + y + z));
 }
 
@@ -1417,15 +1430,7 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		return;
 	}
 	const auto& settings = m_surface->getSettings();
-	if (isGpuBackend(mp_renderer)) {
-		if ((settings.layered || settings.ocean || settings.atmosphereContinuous || m_surface->hasLiquidMeshes()) &&
-			!m_layerTable)
-			m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
-		if (settings.layered && !m_layerRules)
-			m_layerRules = makeLayerRules(mp_renderer->getDevice(), settings, m_surface->getSeed());
-		if (!settings.layered && !m_colorRamp)
-			m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
-	}
+	makeShadingTables();
 	if (iScaledSpace) {
 		m_selection.clear();
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
@@ -1482,6 +1487,19 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	m_stats.drawn = static_cast<uint32_t>(m_drawList.size());
 	m_stats.cached = static_cast<uint32_t>(m_cache.size());
 	m_stats.pending = static_cast<uint32_t>(m_pending.size());
+}
+
+void PlanetTerrain::makeShadingTables() {
+	if (!isGpuBackend(mp_renderer))
+		return;
+	const auto& settings = m_surface->getSettings();
+	if ((settings.layered || settings.ocean || settings.atmosphereContinuous || m_surface->hasLiquidMeshes()) &&
+		!m_layerTable)
+		m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
+	if (settings.layered && !m_layerRules)
+		m_layerRules = makeLayerRules(mp_renderer->getDevice(), settings, m_surface->getSeed());
+	if (!settings.layered && !m_colorRamp)
+		m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
 }
 
 void PlanetTerrain::waitForBuilds(core::task::Scheduler* ioScheduler) {

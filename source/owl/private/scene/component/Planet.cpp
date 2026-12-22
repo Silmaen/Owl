@@ -569,11 +569,15 @@ auto loadPlanetShapeMap(const std::string& iMesh) -> renderer::PlanetShapeMap {
 	indices.reserve(loaded.mesh->getTriangles().size() * 3);
 	const auto& vertices = loaded.mesh->getVertices();
 	for (const auto& triangle: loaded.mesh->getTriangles())
-		for (const auto* vertex: triangle.getVertices())
-			indices.push_back(vertex != nullptr && !vertices.empty()
-									  ? static_cast<uint32_t>(std::clamp<std::ptrdiff_t>(vertex - vertices.data(), 0,
-																						 std::ssize(vertices) - 1))
-									  : 0);
+		for (const auto* vertex: triangle.getVertices()) {
+			if (vertex == nullptr || vertices.empty()) {
+				indices.push_back(0);
+				continue;
+			}
+			// NOLINTNEXTLINE(bugprone-pointer-arithmetic-on-polymorphic-object) the triangle points into vertices
+			const std::ptrdiff_t offset = vertex - vertices.data();
+			indices.push_back(static_cast<uint32_t>(std::clamp<std::ptrdiff_t>(offset, 0, std::ssize(vertices) - 1)));
+		}
 	return renderer::buildPlanetShapeMap(positions, indices, renderer::g_planetShapeMapResolution);
 }
 

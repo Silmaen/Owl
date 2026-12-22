@@ -395,6 +395,22 @@ void ProjectSettings::renderFooter() {
 	}
 }
 
+namespace {
+
+// A tab of the dialog holding one property grid.
+template<typename Draw>
+void drawPropertiesTab(const std::string& iLabel, const char* iGridId, const Draw& iDraw) {
+	if (!ImGui::BeginTabItem(iLabel.c_str()))
+		return;
+	if (gui::widgets::beginProperties(iGridId)) {
+		iDraw();
+		gui::widgets::endProperties();
+	}
+	ImGui::EndTabItem();
+}
+
+}// namespace
+
 void ProjectSettings::onImGuiRender() {
 	if (m_pendingOpen) {
 		ImGui::OpenPopup(g_popupName);
@@ -420,27 +436,12 @@ void ProjectSettings::onImGuiRender() {
 				renderInputTab();
 				ImGui::EndTabItem();
 			}
-			if (ImGui::BeginTabItem(std::format("{}  Simulation###simulation", gui::icon::timer).c_str())) {
-				if (gui::widgets::beginProperties("##simulation")) {
-					drawSimulationSettings(m_localProject.simulation);
-					gui::widgets::endProperties();
-				}
-				ImGui::EndTabItem();
-			}
-			if (ImGui::BeginTabItem(std::format("{}  Saves###saves", gui::icon::save).c_str())) {
-				if (gui::widgets::beginProperties("##saves")) {
-					drawAutosaveSettings(m_localProject.autosave);
-					gui::widgets::endProperties();
-				}
-				ImGui::EndTabItem();
-			}
-			if (ImGui::BeginTabItem(std::format("{}  Network###network", gui::icon::globe).c_str())) {
-				if (gui::widgets::beginProperties("##network")) {
-					drawNetworkRules(m_localProject.network);
-					gui::widgets::endProperties();
-				}
-				ImGui::EndTabItem();
-			}
+			drawPropertiesTab(std::format("{}  Simulation###simulation", gui::icon::timer), "##simulation",
+							  [this]() -> void { drawSimulationSettings(m_localProject.simulation); });
+			drawPropertiesTab(std::format("{}  Saves###saves", gui::icon::save), "##saves",
+							  [this]() -> void { drawAutosaveSettings(m_localProject.autosave); });
+			drawPropertiesTab(std::format("{}  Network###network", gui::icon::globe), "##network",
+							  [this]() -> void { drawNetworkRules(m_localProject.network); });
 			if (ImGui::BeginTabItem(std::format("{}  Mods###mods", gui::icon::puzzle).c_str())) {
 				ImGui::TextDisabled("A mod reaches what its manifest asks for in `permissions:`, unless refused here.");
 				if (gui::widgets::beginProperties("##mods")) {
