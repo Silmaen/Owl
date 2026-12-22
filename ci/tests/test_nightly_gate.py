@@ -18,6 +18,29 @@ def test_a_new_commit_gets_every_nightly_job_with_its_templates() -> None:
     assert all(pipeline[job["extends"]]["stage"] in pipeline["stages"] for job in jobs.values())
 
 
+def test_a_quick_nightly_keeps_the_jobs_up_to_the_assembled_package() -> None:
+    pipeline = yaml.safe_load(nightly_pipeline(unchanged=False, quick=True))
+
+    globals_ = ("variables", "default", "stages")
+    jobs = {name: job for name, job in pipeline.items() if not name.startswith(".") and name not in globals_}
+    assert jobs.keys() == nightly_gate.QUICK_JOBS
+    for job in jobs.values():
+        needs = pipeline[job["extends"]].get("needs", [])
+        assert all((need["job"] if isinstance(need, dict) else need) in jobs for need in needs)
+
+
+def test_the_gate_reads_the_quick_scope(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setenv("CI_COMMIT_SHA", "abc123")
+    monkeypatch.setenv("CI_PIPELINE_SOURCE", "web")
+    monkeypatch.setenv("NIGHTLY_SCOPE", "quick")
+    monkeypatch.setattr(nightly_gate, "OUTPUT", tmp_path / "nightly.yml")
+
+    assert NightlyGate().run(PresetConfig("linux-clang-release")) == 0
+    pipeline = yaml.safe_load((tmp_path / "nightly.yml").read_text())
+    assert "assemble-nest" in pipeline
+    assert "slow-suite" not in pipeline
+
+
 def test_an_unchanged_commit_gets_a_single_job() -> None:
     pipeline = yaml.safe_load(nightly_pipeline(unchanged=True))
 

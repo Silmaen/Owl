@@ -94,6 +94,8 @@ TEST(CoreCoverage, WindowResizeEventGetSize) {
 // ============================================================================
 
 TEST(CoreCoverage, LogMacrosAllLevels) {
+	// A logger an earlier test left would keep its level: start from a fresh one.
+	core::Log::invalidate();
 	core::Log::init(core::Log::Level::Trace);
 	core::Log::getLogBuffer().clear();
 	const auto errorsBefore = core::Log::getLogBuffer().getErrorCount();

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
 - ImGui on the Web: the GUI module draws through the WebGPU and GLFW backends of ImGui in the canvas, so an exported game keeps its ImGui overlay in the browser and the Web SDK has `Owl::Gui`.
 - CI: the nightly `smoke-windows-host` and `smoke-arm64-host` jobs export a template for every target from the Owl Nest of Windows and of arm64 (under qemu-user) and check what each export wrote (`SmokeExport --host --check=files`); the Owl Nest packages and the sample catalog wait for them.
@@ -174,6 +175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI: the ccache of each runner grows to 100 GiB: at 20 GiB the presets evicted each other and rebuilt half their objects.
 - CI: `bench` runs on every push to `main`, so a drift of `main` against the baseline shows there and no longer turns the next merge request red.
 - A ready merge request that changes the C++ runs `include-check`, `web-release` and `conan-package`, the nightly checks that broke `main` after a merge.
 - The Lua reference and [Physics](physics.md) state the frame of every physics call: scene coordinates, world coordinates or the frame of the entity.

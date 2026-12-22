@@ -22,23 +22,63 @@ UNCHANGED = root / "ci" / "gitlab" / "nightly-unchanged.yml"
 OUTPUT = root / "output" / "nightly.yml"
 """The file the `nightly` trigger job includes."""
 
+QUICK_JOBS = frozenset(
+    {
+        "package-linux-x64",
+        "package-linux-arm64",
+        "package-windows-x64",
+        "android-arm64",
+        "web-release",
+        "smoke-web",
+        "smoke-android",
+        "smoke-windows-host",
+        "smoke-arm64-host",
+        "assemble-nest",
+        "sample-catalog",
+    }
+)
+"""The jobs of a quick nightly (`NIGHTLY_SCOPE` = `quick`): the packages up to the assembled Owl Nest, the samples."""
 
-def nightly_pipeline(unchanged: bool) -> str:
+
+def quick_jobs(nightly: str) -> str:
+    """
+    Keep the stages and the quick jobs of the nightly jobs file.
+
+    :param nightly: The text of `ci/gitlab/nightly.yml`: top-level keys, each with its indented body.
+    :return: The same text without the jobs left out of a quick nightly.
+    """
+    kept: list[str] = []
+    keep = True
+    for line in nightly.splitlines():
+        if line and not line[0].isspace() and not line.startswith("#"):
+            name = line.split(":", 1)[0]
+            keep = name == "stages" or name in QUICK_JOBS
+        if keep:
+            kept.append(line)
+    return "\n".join(kept) + "\n"
+
+
+def nightly_pipeline(unchanged: bool, quick: bool = False) -> str:
     """
     The child pipeline of tonight.
 
     :param unchanged: True when the commit already passed the last nightly.
+    :param quick: True for the packages, smoke tests and release jobs only.
     :return: The YAML of the child pipeline: the templates, what the jobs do and the jobs, or the single no-change job.
     """
     if unchanged:
         return UNCHANGED.read_text(encoding="utf-8")
-    return "\n".join(part.read_text(encoding="utf-8") for part in (TEMPLATES, JOBS, NIGHTLY))
+    jobs = NIGHTLY.read_text(encoding="utf-8")
+    if quick:
+        jobs = quick_jobs(jobs)
+    return "\n".join([TEMPLATES.read_text(encoding="utf-8"), JOBS.read_text(encoding="utf-8"), jobs])
 
 
 class NightlyGate(BaseAction):
     """
     Write the child pipeline of the scheduled pipeline: the nightly jobs when the default branch moved since the last
-    successful nightly, else a single job saying there is nothing new. Run by hand, it always writes the nightly jobs.
+    successful nightly, else a single job saying there is nothing new. Run by hand, it always writes the nightly jobs,
+    only the packages, smoke tests and release jobs when `NIGHTLY_SCOPE` is `quick`.
 
     A night without a reference (first nightly, no `OWL_GITLAB_API_TOKEN`, API unreachable) builds: skipping is an
     optimisation, missing a nightly is not.
@@ -61,6 +101,9 @@ class NightlyGate(BaseAction):
             log.info(f"NightlyGate: {commit[:8]} already passed the last nightly, nothing to build.")
         else:
             log.info(f"NightlyGate: building {commit[:8] or 'HEAD'} (last nightly: {(last or 'none')[:8]}).")
+        quick = os.environ.get("NIGHTLY_SCOPE", "full") == "quick"
+        if quick and not unchanged:
+            log.info(f"NightlyGate: quick scope, {len(QUICK_JOBS)} jobs.")
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-        OUTPUT.write_text(nightly_pipeline(unchanged), encoding="utf-8")
+        OUTPUT.write_text(nightly_pipeline(unchanged, quick), encoding="utf-8")
         return 0

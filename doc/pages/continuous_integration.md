@@ -150,6 +150,8 @@ flowchart TD
   artifacts (the Web and Android ones, a few MB each) and publishes nothing.
 - **Nightly by hand**: *Build > Pipelines > Run pipeline* on any branch with `NIGHTLY` = `true` runs the gate and the
   whole child pipeline on that branch, whether it moved or not, and none of the usual jobs; only `main` publishes.
+  `NIGHTLY_SCOPE` = `quick` keeps the packages, the smoke tests, `assemble-nest` and `sample-catalog`: an assembled
+  Owl Nest (published on `main`) without the builds, analyses and sanitizers.
 - **Reuse**: in a pipeline a push or a merge request started, a job that a successful job of the same name already
   ran on a commit with exactly the same tree (GitLab's `compare`, no diff) builds nothing and keeps that verdict: the
   pipeline of a draft marked ready, the `main` pipeline of an up-to-date merge request, a push of the same content.
@@ -236,7 +238,7 @@ The development image is public ([Development image](building.md#building-dev-im
 
 Jobs take tagged runners: `linux` + `docker` + `amd64` (an arm64 runner never takes an x64 image), `windows`, and
 `bench` (one machine, so timings stay comparable). The runner configuration provides `CONAN_HOME` and `CCACHE_DIR` on persistent volumes, `SYS_PTRACE` and
-`seccomp=unconfined` for the sanitizers, and qemu-user (`binfmt_misc`) for the arm64 tests; the YAML sets none of them. The YAML sets `CCACHE_MAXSIZE` to 20 GiB, since every preset of a runner shares the one cache.
+`seccomp=unconfined` for the sanitizers, and qemu-user (`binfmt_misc`) for the arm64 tests; the YAML sets none of them. The YAML sets `CCACHE_MAXSIZE` to 100 GiB, since every preset of a runner shares the one cache.
 Conan's cache takes one writer at a time, so each concurrent slot of a runner uses its own `$CONAN_HOME/slot-<n>`.
 
 The secrets are masked project CI/CD variables, never in the repository:

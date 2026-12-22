@@ -21,4 +21,5 @@ TEST(OpenFolder, RefusesWhatIsNotAFolder) {
 	EXPECT_FALSE(owl::platform::openFolder(file));
 	EXPECT_FALSE(owl::platform::openFolder(std::filesystem::temp_directory_path() / "owl_no_such_folder"));
 	std::filesystem::remove(file);
+	owl::core::Log::invalidate();
 }

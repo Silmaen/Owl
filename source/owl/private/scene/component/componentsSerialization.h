@@ -109,8 +109,8 @@ inline void deserializeComponents(Entity& ioEntity, const core::YamlNode& iEntit
 			slot = *value;
 			ioEntity.getComponent<Hierarchy>().deserialize(iScratch);
 		}
-		if (ioEntity.getScene() != nullptr)
-			ioEntity.getScene()->markVisibilityChanged();
+		// An entity holding components always belongs to a scene.
+		ioEntity.getScene()->markVisibilityChanged();
 	}
 	for (const auto& desc: ComponentRegistry::getAll()) {
 		if (!desc.optional)

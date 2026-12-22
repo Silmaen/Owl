@@ -826,6 +826,8 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 		return;
 	const uint32_t res = iSurface.getSettings().chunkResolution;
 	const uint32_t side = res + 1;
+	if (side == 0)// The largest resolution wraps around: no grid to cut.
+		return;
 	const auto at = [&grid, side](const uint32_t iI, const uint32_t iJ) -> LiquidPoint& {
 		return grid[static_cast<size_t>(iJ) * side + iI];
 	};

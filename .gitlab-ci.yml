@@ -9,7 +9,8 @@
 # - `main`: the builds again on the merged result, and the address sanitizer;
 # - the scheduled pipeline: only the nightly gate, which runs the nightly child pipeline when `main` moved;
 # - a pipeline run by hand with `NIGHTLY` = `true` (Build > Pipelines > Run pipeline, any branch): the nightly jobs
-#   on that branch, whether it moved or not, publishing nothing unless it is `main`;
+#   on that branch, whether it moved or not, publishing nothing unless it is `main`; `NIGHTLY_SCOPE` = `quick` keeps
+#   the packages, smoke tests, Owl Nest assembly and sample catalog only;
 # - anywhere else, every job left out still shows and runs on its ▶, the nightly jobs too;
 # - a job of a push or merge request pipeline stands on an earlier success on the same tree (`BuildAndTest` for the
 #   builds, `Reuse` for the others, `OWL_CI_REUSE`): a pipeline started again on the same commit only runs what is new;
@@ -46,6 +47,10 @@ variables:
   NIGHTLY:
     value: "false"
     description: "true: run the nightly jobs on this branch instead of the usual ones."
+  NIGHTLY_SCOPE:
+    value: "full"
+    options: ["full", "quick"]
+    description: "With NIGHTLY: quick runs only the packages, smoke tests, Owl Nest assembly and sample catalog."
 
 # --- When a job runs --------------------------------------------------------------------------------------------
 
