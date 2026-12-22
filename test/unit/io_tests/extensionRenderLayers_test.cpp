@@ -187,6 +187,13 @@ TEST_F(ExtensionRenderLayers, registryExtendsTheStackInLoadOrderUntilUnmounted) 
 	for (const auto& layer: built.getLayers()) layers.push_back(layer->getName());
 	EXPECT_EQ(layers, (std::vector<std::string>{"overlay", "world", "b", "a"}));
 
+	// Next to a disabled anchor of the scene, a pack layer keeps its place in the project order, not the lead.
+	renderer::EnabledRenderersConfig hidden;
+	hidden.entries.push_back({.name = "world", .enabled = false, .overrides = {}});
+	layers.clear();
+	for (const auto& layer: registry.buildRenderStack(base, hidden).getLayers()) layers.push_back(layer->getName());
+	EXPECT_EQ(layers, (std::vector<std::string>{"b", "a", "overlay"}));
+
 	EXPECT_EQ(registry.getGrantedPermissions("second").toString(), "network, store");
 	EXPECT_TRUE(registry.getGrantedPermissions("first").isEmpty());
 	EXPECT_TRUE(registry.getGrantedPermissions("absent").isEmpty());

@@ -111,8 +111,8 @@ A pack adds layers to the renderer stack of the game (`RendererStack` of the pro
 The packs insert their layers in load order, each list in order, so a later pack can anchor on the layer of an earlier
 one. A layer of an unknown family, next to a layer the stack does not hold, or with a name the stack already has is
 left out with a warning; the rest of the manifest still applies. A scene that orders its layers (`EnabledRenderers`)
-keeps a pack layer next to its anchor when it lists the anchor; the other pack layers come after the listed ones. An
-entity draws in a pack layer through its `RendererTag`, as in any layer.
+keeps a pack layer next to its anchor when it lists the anchor enabled; next to a disabled anchor, or an unlisted one,
+the pack layer keeps its place in the project stack, after the listed layers. An entity draws in a pack layer through its `RendererTag`, as in any layer.
 
 The stack is built again when a scene starts and when the packs change, so unmounting a pack (the mod manager, the
 check box of a plugin in Owl Nest) takes its layers out. `ExtensionRegistry::extendRendererStack` returns the stack

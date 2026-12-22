@@ -313,7 +313,8 @@ auto ExtensionRegistry::buildRenderStack(const renderer::RendererStackConfig& iP
 				}
 				const auto anchor =
 						std::ranges::find(entries, layer.anchor, &renderer::EnabledRenderersConfig::Entry::name);
-				if (anchor != entries.end())
+				// The scene draws its listed layers first: next to a disabled anchor the layer would lead the stack.
+				if (anchor != entries.end() && anchor->enabled)
 					entries.insert(layer.placement == LayerPlacement::After ? std::next(anchor) : anchor, entry);
 			}
 		}
