@@ -117,6 +117,9 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
 - ![Done][done] Rendering for games on the SDK: quality presets with MSAA, editable meshes, isolated views, planet
   surroundings, oceans and maps, decals, cascade splits, sky and exposure from a script
   ([Game capabilities](design/game-capabilities.md#game-capabilities-rendering))
+- ![In Progress][progress] Planet worlds: liquid profiles, waves, under the surface, rivers, free ground layers and
+  biomes, free-form small bodies
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-worlds))
 - ![Done][done] A game with its own C++: host functions in Lua, its executable exported, a public build image
   ([Game capabilities](design/game-capabilities.md#game-capabilities-sdk))
 - ![Done][done] Tools for games on the SDK: in-game editing, editor-like HUD, persistent worlds, storefront,

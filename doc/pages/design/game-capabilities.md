@@ -3,8 +3,8 @@
 [TOC]
 
 What a game built on the SDK, in Lua and its own C++, needs from Owl Engine 1.0 and does not find yet. Each entry
-is an **addition** under the [API freeze](../api_stability.md): a new function, component, enum value or optional
-YAML key, never a change of what exists. Every authored object among them ships its editor support in the same change
+may reshape the API it touches until 1.0.0 is released; from then on the [API freeze](../api_stability.md)
+applies. Every authored object among them ships its editor support in the same change
 ([editor coverage](ongoing-quality.md)). Gameplay stays in the game: fuel, stages, aerodynamics per part, transfer
 windows, autopilot, life support.
 
@@ -90,6 +90,22 @@ windows, autopilot, life support.
   the workers.
 - **Scene transition look**: a loading scene or a `.owlhud` named by `transition_to`, drawn while the next scene
   loads.
+
+## Planet worlds {#game-capabilities-worlds}
+
+- **Liquids**: named liquid profiles on a `Planet` (water, lava, methane, acid): colour, emission, roughness, density
+  and flow speed; the `Fluid` of the planet takes its density from the profile.
+- **Waves and shores**: animated waves on the liquid surface, foam along the shores, emissive liquids glowing on the
+  dark side; off by default, enabled per planet.
+- **Below the surface**: the sea floor keeps its relief, the camera under a liquid sees the fog and the colour of its
+  profile and the surface from below; off by default, enabled per planet.
+- **Rivers and channels**: splines on a planet carving a bed into the relief, filled with a liquid profile (a river,
+  a lava flow) or left dry (a canyon), edited in Owl Nest like the other splines.
+- **Free materials and biomes**: any number of named ground layers, each with its altitude, slope, latitude and
+  regional noise rules; biome presets (temperate, desert, tundra, volcanic, airless); scatter rules targeting layers
+  by name, so rocks and plants follow the kind of planet.
+- **Free-form bodies**: a small body whose base shape comes from a signed distance function or a mesh instead of a
+  sphere, with the same levels of detail, collisions and a gravity centred on its mass.
 
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
