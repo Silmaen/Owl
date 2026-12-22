@@ -126,12 +126,14 @@ TEST_F(AssemblyScaleTest, DetachingOnePartOfA200PartAssemblyIsCheap) {
 		worst = std::max(worst, elapsed);
 	}
 	std::fputs(std::format("[measure] 200-part assembly: built in {:.2f} ms, detach of one part {:.3f} ms on average, "
-						   "{:.3f} ms "
-						   "at most\n",
+						   "{:.3f} ms at most\n",
 						   build, total / detaches, worst)
 					   .c_str(),
 			   stdout);
+	// The bound holds for a plain build; a sanitizer, coverage or stack-trace build runs several times slower.
+#if !defined(OWL_SANITIZER) && !defined(OWL_COVERAGE) && !defined(OWL_STACKTRACE)
 	EXPECT_LT(worst, 50.0);
+#endif
 	EXPECT_NEAR(PhysicCommand::getMass(root), static_cast<float>(g_parts - detaches) * 0.25f, 0.5f);
 	PhysicCommand::destroy(scene);
 }
