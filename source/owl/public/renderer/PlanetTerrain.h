@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "PlanetShape.h"
 #include "Renderer3D.h"
 #include "TextureDecoder.h"
 #include "core/Core.h"
@@ -372,8 +373,10 @@ enum struct PlanetBiome : uint8_t {
  * Authored on `scene::component::Planet`; colours are sRGB as authored.
  */
 struct OWL_API PlanetSettings {
-	/// Radius of the sea surface, in metres.
+	/// Radius of the sea surface, in metres; the base shape is scaled by it.
 	double radius = 1000.0;
+	/// Base shape the relief stands on: a sphere, or the shape of a small body.
+	PlanetShape shape{};
 	/// Height, in metres, of a height value of 1 above a value of 0.
 	float heightScale = 60.f;
 	/// Height value of the sea surface: lower terrain is drawn as sea (flattened to it unless `seabed`).
@@ -735,9 +738,10 @@ public:
 	 * @param[in] iHeights The height map.
 	 * @param[in] iSeed Seed of the detail noise.
 	 * @param[in] iRivers The rivers carved into the relief.
+	 * @param[in] iShapeMap Radius map of a mesh shape (`buildPlanetShapeMap`); empty for the other shapes.
 	 */
 	PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, uint64_t iSeed,
-				  std::vector<PlanetRiverPath> iRivers = {});
+				  std::vector<PlanetRiverPath> iRivers = {}, PlanetShapeMap iShapeMap = {});
 
 	/// What the rivers do at a point of the planet.
 	struct RiverSample {
@@ -777,11 +781,34 @@ public:
 
 	/**
 	 * @brief
-	 *  Distance from the centre of the planet to its surface in a direction.
+	 *  Distance from the centre of the planet to its sea surface (its base shape) in a direction.
+	 * @param[in] iDirection Unit direction from the centre.
+	 * @return The radius of the base shape there, in metres: `radius` for a sphere.
+	 */
+	[[nodiscard]] auto getBaseRadius(const math::vec3d& iDirection) const -> double;
+
+	/**
+	 * @brief
+	 *  Distance from the centre of the planet to its surface in a direction: the base shape plus the height.
 	 * @param[in] iDirection Unit direction from the centre.
 	 * @return The radius of the ground (or the sea) there, in metres.
 	 */
 	[[nodiscard]] auto getSurfaceRadius(const math::vec3d& iDirection) const -> double;
+
+	/**
+	 * @brief
+	 *  Lowest radius the ground reaches: the nearest point of the base shape (with a margin for a free shape), less the
+	 *  deepest seabed and river bed.
+	 * @return The radius, in metres.
+	 */
+	[[nodiscard]] auto getMinSurfaceRadius() const -> double;
+
+	/**
+	 * @brief
+	 *  Highest radius the sea surface reaches: the farthest point of the base shape (with a margin for a free shape).
+	 * @return The radius, in metres.
+	 */
+	[[nodiscard]] auto getMaxBaseRadius() const -> double { return m_maxBase; }
 
 	/**
 	 * @brief
@@ -793,7 +820,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Highest radius the ground can reach: the sea radius plus the largest height of a value.
+	 *  Highest radius the ground can reach: the farthest point of the base shape (with a margin for a free shape) plus
+	 *  the largest height of a value.
 	 * @return The radius, in metres.
 	 */
 	[[nodiscard]] auto getMaxSurfaceRadius() const -> double;
@@ -811,6 +839,20 @@ public:
 	 * @return The map.
 	 */
 	[[nodiscard]] auto getHeights() const -> const PlanetHeightMap& { return m_heights; }
+
+	/**
+	 * @brief
+	 *  The radius map of a mesh shape.
+	 * @return The map, empty for the other shapes.
+	 */
+	[[nodiscard]] auto getShapeMap() const -> const PlanetShapeMap& { return m_shapeMap; }
+
+	/**
+	 * @brief
+	 *  Where the centre of mass of the base shape lies before the shape is centred on it, in planet radii.
+	 * @return The offset (the origin but for a shape of spheres).
+	 */
+	[[nodiscard]] auto getShapeCentre() const -> const math::vec3d& { return m_shapeCentre; }
 
 	/**
 	 * @brief
@@ -865,6 +907,14 @@ private:
 	std::vector<PlanetRiverPath> m_rivers;
 	/// Rivers ready to sample.
 	std::vector<River> m_riverCaps;
+	/// Radius map of a mesh shape.
+	PlanetShapeMap m_shapeMap;
+	/// Centre of mass of the shape of spheres, in planet radii.
+	math::vec3d m_shapeCentre{0.0, 0.0, 0.0};
+	/// Nearest and farthest radii of the base shape, in metres.
+	double m_minBase = 0.0;
+	/// Farthest radius of the base shape, in metres.
+	double m_maxBase = 0.0;
 };
 
 /**
@@ -962,6 +1012,17 @@ struct OWL_API PlanetFacePoint {
  * @param[out] oLeaves The selected chunks, cleared first.
  */
 OWL_API void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec3d& iEye,
+								std::vector<PlanetChunkKey>& oLeaves);
+
+/**
+ * @brief
+ *  Leaves of the quadtree of a surface for an eye, as `selectPlanetChunks` of its settings, the chunks placed on its
+ *  base shape and the horizon taken from its nearest and farthest radii.
+ * @param[in] iSurface The surface.
+ * @param[in] iEye Eye position relative to the centre of the planet, in metres.
+ * @param[out] oLeaves The selected chunks, cleared first.
+ */
+OWL_API void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d& iEye,
 								std::vector<PlanetChunkKey>& oLeaves);
 
 /**

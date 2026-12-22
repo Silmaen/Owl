@@ -175,8 +175,9 @@ auto castRayOnPlanet(const renderer::PlanetSurface& iSurface, const scene::compo
 	const double root = std::sqrt(outer);
 	const double start = std::max(0.0, -along - root);
 	double end = std::min(iDistance, -along + root);
-	// The ground never goes below the sea surface: a ray reaching it has met the ground by then.
-	if (const double inner = along * along - (iOrigin.normSq() - radius * radius); inner >= 0.0) {
+	// The ground never goes below the nearest sea surface: a ray reaching it has met the ground by then.
+	const double lowest = iSurface.getMinSurfaceRadius();
+	if (const double inner = along * along - (iOrigin.normSq() - lowest * lowest); inner >= 0.0) {
 		if (const double enter = -along - std::sqrt(inner); enter >= 0.0)
 			end = std::min(end, enter);
 	}

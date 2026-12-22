@@ -287,3 +287,24 @@ TEST_F(PlanetCollisionTest, TwoRunsBuildTheSamePatchesAndTheSameMotion) {
 	EXPECT_EQ(a.y(), b.y());
 	EXPECT_EQ(a.z(), b.z());
 }
+
+TEST(PlanetCollisionShape, ARayMeetsTheGroundOfAFreeShape) {
+	renderer::PlanetSettings settings;
+	settings.radius = 500.0;
+	settings.heightScale = 0.f;
+	settings.detailAmplitude = 0.f;
+	settings.seaLevel = 0.f;
+	settings.shape.kind = renderer::PlanetShapeKind::Ellipsoid;
+	settings.shape.axes = {1.f, 0.4f, 1.f};
+	const renderer::PlanetSurface surface{settings, {}, 1};
+	const component::PlanetCollision collision;
+	// Down the short axis the ground is 200 m from the centre, well inside the sphere of the radius.
+	const auto hit = castRayOnPlanet(surface, collision, {0.0, 400.0, 0.0}, {0.0, -1.0, 0.0}, 1000.0);
+	ASSERT_TRUE(hit.has_value());
+	EXPECT_NEAR(hit->point.y(), 200.0, 1.0);
+	const auto patch = buildPlanetPatch(
+			surface, collision,
+			findPlanetPatch({0.0, 1.0, 0.0}, getPlanetPatchCount(settings.radius, collision.patchSize)));
+	ASSERT_FALSE(patch.vertices.empty());
+	EXPECT_NEAR(patch.centre.norm(), surface.getBaseRadius(patch.centre.normalized()), 0.5);
+}

@@ -314,7 +314,7 @@ void Viewport::frameSelection() {
 	float radius = 0.5f * std::sqrt(world.scale().x() * world.scale().x() + world.scale().y() * world.scale().y());
 	if (selected.hasComponent<scene::component::Planet>()) {
 		const auto& settings = selected.getComponent<scene::component::Planet>().settings;
-		radius = static_cast<float>(settings.radius) + settings.heightScale;
+		radius = static_cast<float>(settings.radius) * settings.shape.getMaxExtent() + settings.heightScale;
 	}
 	// A walk area is framed on its floors, which lie anywhere around its entity.
 	if (selected.hasComponent<scene::component::WalkArea>()) {

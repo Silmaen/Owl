@@ -36,7 +36,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Group      | Fields                                                                                                                                                                                                                                                                                                      |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
-| Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                                 |
+| Shape      | `radius` of the sea surface in metres, `shape` (the base shape below), `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                               |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
 | Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`; see [Liquids](#planets-liquids)                                                                                                                                    |
@@ -65,6 +65,35 @@ level. A chunk standing in for children not built yet still switches at once.
 
 The heights come from a height map sampled on the sphere by a triplanar blend, plus a detail noise (`detailAmplitude`,
 `detailFrequency`) that adds relief finer than the map. Without a `graph` the planet is made of the noise alone.
+
+## Free-form bodies {#planets-free-form}
+
+`shape` makes a small body of the planet: its base shape, the surface its relief stands on and its sea lies on, is no
+longer a sphere of `radius` (`renderer::PlanetShape`; written only when it is not the plain
+sphere):
+
+| Key                                | What                                                                                                                       |
+|------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| `kind`                             | `Sphere` (the default), `Ellipsoid`, `Spheres` or `Mesh`.                                                                  |
+| `axes`                             | `Ellipsoid`: the semi-axes along X, Y and Z, in radii (0.05 to 1).                                                         |
+| `spheres`, `smoothness`            | `Spheres`: up to eight spheres (`centre`, `radius`, in radii) joined by a smooth minimum of their signed distances, `smoothness` the width of the joint in radii (0.2; 0 a sharp crease). |
+| `mesh`                             | `Mesh`: a `.glb`, `.gltf` or `.obj`, its outer surface scaled so that its farthest point is one radius away.              |
+| `noiseAmplitude`, `noiseFrequency` | Radial bumps on any shape (fractal noise of the seed), in radii (0 to 0.5) and cycles around the body.                    |
+
+The shape is placed so that its centre of mass (uniform density; the volume of the distance function on a grid, the
+signed tetrahedra of a closed mesh) is the centre of the planet: a `GravitySource` on the entity pulls from there. The
+gravity stays that of a point mass: on an elongated body it is not the field of the real shape (stronger at the tips
+than it would be), which keeps it cheap and the same as for a planet; a game wanting the real field sums sources.
+
+The terrain is a height field along the directions from the centre: the same cube sphere and quadtree project each
+direction onto the outermost surface of the shape (analytic for the ellipsoid, marched along the direction through the
+distance function of the spheres, read from a radius map of 6 x 48 x 48 directions for a mesh,
+`renderer::buildPlanetShapeMap`, built with the surface on a worker). A shape must therefore be star-shaped around its
+centre of mass, every point of its surface seen from there; an overhang of a mesh is filled. The heights, the sea, the
+layers, the scatter and the collision patches stand on that surface (`PlanetSurface::getBaseRadius`), the chunk
+selection takes its nearest and farthest radii (`getMinSurfaceRadius`, `getMaxBaseRadius`), and the steepness of the
+layers is measured against the direction from the centre, the way the gravity pulls. The atmosphere stays a sphere: a
+small body is airless.
 
 ## Terrain layers {#planets-terrain-layers}
 
@@ -361,7 +390,8 @@ precision, which steps the relief by a few centimetres at that radius.
 
 - **Scene Hierarchy > Effects > Planet** creates the entity (`entity.create_planet`: `name`, `radius`, `graph`,
   `translation`, `parent`).
-- The Planet inspector groups **Shape**, **Detail and Distance**, **Colours and Atmosphere**, **Terrain Layers** (the
+- The Planet inspector groups **Shape** (with the **Base Shape**: its kind, the ellipsoid axes, the spheres with
+  **Add Sphere** and **Remove**, the smoothness, a dropped shape mesh, the bumps), **Detail and Distance**, **Colours and Atmosphere**, **Terrain Layers** (the
   switch, a **Biome Preset** menu replacing the layers, then each layer in its own node: name, colour, dropped texture
   and normal map, tiling, roughness, the four bands, the polar drop and the noise shift, **Move Up**, **Move Down**,
   **Remove**; **Add Layer** below, the regional noise and the fade distances), **Surface Objects** (a checkbox per
@@ -384,4 +414,5 @@ precision, which steps the relief by a few centimetres at that radius.
 `scene.get_planet_altitude(planet_id, entity_id)` gives the height of an entity above the ground (the sea surface over
 the sea) of a planet, in metres ([Lua API](lua-api-scene.md)). The Engine Demo far orbit shows it in its HUD.
 `scene.get_planet_ground(planet_id, x, y, z)` gives the ground under a world position: the point, its normal and its
-height above the sea. In the far orbit, L flies to a landing site of Cinder where three probes drop onto the relief.
+height above the sea. In the far orbit, L flies to a landing site of Cinder where three probes drop onto the relief; P
+drops them on the tip of Pebble, a small body of three joined spheres with the airless layers.

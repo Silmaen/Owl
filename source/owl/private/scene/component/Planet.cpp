@@ -13,6 +13,7 @@
 #include "core/SerializerImpl.h"
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
+#include "data/geometry/MeshLoader.h"
 #include "math/YamlSerializers.h"
 #include "renderer/ColorEncoder.h"
 #include "scene/Entity.h"
@@ -24,7 +25,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -234,8 +237,63 @@ void readScatterLayers(const core::YamlNode& iNode, std::vector<std::string>& oL
 			oLayers.emplace_back(legacyNames[bit]);
 }
 
+void emitShape(core::YamlEmitter& ioOut, const renderer::PlanetShape& iShape) {
+	if (iShape == renderer::PlanetShape{})
+		return;
+	const renderer::PlanetShape defaults;
+	ioOut << core::yaml::Key << "shape" << core::yaml::Value << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "kind" << core::yaml::Value << std::string{magic_enum::enum_name(iShape.kind)};
+	if (iShape.kind == renderer::PlanetShapeKind::Ellipsoid)
+		ioOut << core::yaml::Key << "axes" << core::yaml::Value << iShape.axes;
+	if (!iShape.spheres.empty()) {
+		ioOut << core::yaml::Key << "spheres" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& sphere: iShape.spheres) {
+			ioOut << core::yaml::Flow << core::yaml::BeginMap;
+			ioOut << core::yaml::Key << "centre" << core::yaml::Value << sphere.centre;
+			ioOut << core::yaml::Key << "radius" << core::yaml::Value << sphere.radius;
+			ioOut << core::yaml::EndMap;
+		}
+		ioOut << core::yaml::EndSeq;
+	}
+	if (differs(iShape.smoothness, defaults.smoothness))
+		ioOut << core::yaml::Key << "smoothness" << core::yaml::Value << iShape.smoothness;
+	if (iShape.noiseAmplitude > 0.f) {
+		ioOut << core::yaml::Key << "noiseAmplitude" << core::yaml::Value << iShape.noiseAmplitude;
+		ioOut << core::yaml::Key << "noiseFrequency" << core::yaml::Value << iShape.noiseFrequency;
+	}
+	if (!iShape.mesh.empty())
+		ioOut << core::yaml::Key << "mesh" << core::yaml::Value << data::assets::toAssetReference(iShape.mesh);
+	ioOut << core::yaml::EndMap;
+}
+
+void readShape(const core::YamlNode& iNode, renderer::PlanetShape& oShape) {
+	oShape = {};
+	if (!iNode || !iNode.isMap())
+		return;
+	if (iNode["kind"]) {
+		if (const auto kind = magic_enum::enum_cast<renderer::PlanetShapeKind>(iNode["kind"].as<std::string>());
+			kind.has_value())
+			oShape.kind = *kind;
+	}
+	readValue(iNode["axes"], oShape.axes);
+	if (const auto spheres = iNode["spheres"]; spheres && spheres.isSequence()) {
+		for (const auto node: spheres) {
+			renderer::PlanetShapeSphere sphere;
+			readValue(node["centre"], sphere.centre);
+			readValue(node["radius"], sphere.radius);
+			oShape.spheres.push_back(sphere);
+		}
+	}
+	readValue(iNode["smoothness"], oShape.smoothness);
+	readValue(iNode["noiseAmplitude"], oShape.noiseAmplitude);
+	readValue(iNode["noiseFrequency"], oShape.noiseFrequency);
+	readValue(iNode["mesh"], oShape.mesh);
+	oShape.mesh = data::assets::toAssetPath(oShape.mesh);
+}
+
 void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
+	emitShape(ioOut, iSettings.shape);
 	ioOut << core::yaml::Key << "heightScale" << core::yaml::Value << iSettings.heightScale;
 	ioOut << core::yaml::Key << "seaLevel" << core::yaml::Value << iSettings.seaLevel;
 	ioOut << core::yaml::Key << "detailAmplitude" << core::yaml::Value << iSettings.detailAmplitude;
@@ -309,6 +367,7 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 
 void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
 	readValue(iNode["radius"], ioSettings.radius);
+	readShape(iNode["shape"], ioSettings.shape);
 	readValue(iNode["heightScale"], ioSettings.heightScale);
 	readValue(iNode["seaLevel"], ioSettings.seaLevel);
 	readValue(iNode["detailAmplitude"], ioSettings.detailAmplitude);
@@ -482,6 +541,42 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 	return map;
 }
 
+auto loadPlanetShapeMap(const std::string& iMesh) -> renderer::PlanetShapeMap {
+	OWL_PROFILE_FUNCTION()
+
+	if (iMesh.empty())
+		return {};
+	const auto bytes = data::assets::readAssetBytes(iMesh);
+	if (!bytes) {
+		OWL_CORE_WARN("Planet: The shape mesh '{}' is not found, the planet keeps a sphere.", iMesh)
+		return {};
+	}
+	const std::filesystem::path path{iMesh};
+	const auto readFile = [](const std::string& iPath) -> std::optional<std::vector<uint8_t>> {
+		return data::assets::readAssetBytes(iPath);
+	};
+	const auto loaded = data::geometry::MeshLoader::loadMeshFromMemory(*bytes, path.extension().string(), iMesh,
+																	   path.parent_path(), readFile);
+	if (!loaded.mesh) {
+		OWL_CORE_WARN("Planet: The shape mesh '{}' cannot be read, the planet keeps a sphere.", iMesh)
+		return {};
+	}
+	std::vector<math::vec3> positions;
+	positions.reserve(loaded.mesh->getVertices().size());
+	for (const auto& vertex: loaded.mesh->getVertices()) positions.push_back(vertex.getPosition());
+
+	std::vector<uint32_t> indices;
+	indices.reserve(loaded.mesh->getTriangles().size() * 3);
+	const auto& vertices = loaded.mesh->getVertices();
+	for (const auto& triangle: loaded.mesh->getTriangles())
+		for (const auto* vertex: triangle.getVertices())
+			indices.push_back(vertex != nullptr && !vertices.empty()
+									  ? static_cast<uint32_t>(std::clamp<std::ptrdiff_t>(vertex - vertices.data(), 0,
+																						 std::ssize(vertices) - 1))
+									  : 0);
+	return renderer::buildPlanetShapeMap(positions, indices, renderer::g_planetShapeMapResolution);
+}
+
 auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const uint32_t iResolution,
 						const renderer::PlanetSettings& iSettings,
 						const std::vector<renderer::PlanetRiverPath>& iRivers)
@@ -493,10 +588,18 @@ auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const u
 		else
 			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", iGraph)
 	}
-	return mkShared<const renderer::PlanetSurface>(iSettings.clamped(), std::move(heights), iSeed, iRivers);
+	renderer::PlanetShapeMap shapeMap;
+	if (iSettings.shape.kind == renderer::PlanetShapeKind::Mesh)
+		shapeMap = loadPlanetShapeMap(iSettings.shape.mesh);
+	return mkShared<const renderer::PlanetSurface>(iSettings.clamped(), std::move(heights), iSeed, iRivers,
+												   std::move(shapeMap));
 }
 
-auto Planet::getSurfaceKey() const -> std::string { return std::format("{}|{}|{}", graph, seed, heightResolution); }
+auto Planet::getSurfaceKey() const -> std::string {
+	// The radius map of a mesh shape is made with the heights: a new mesh builds the surface again.
+	const bool mesh = settings.shape.kind == renderer::PlanetShapeKind::Mesh;
+	return std::format("{}|{}|{}|{}", graph, seed, heightResolution, mesh ? settings.shape.mesh : std::string{});
+}
 
 auto Planet::adoptSurface(const shared<const renderer::PlanetSurface>& iSurface, const std::string& iKey) -> bool {
 	if (!iSurface || iKey != getSurfaceKey() || !(iSurface->getSettings() == settings.clamped()))
@@ -514,7 +617,7 @@ auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 		return m_runtime.surface;
 	if (m_runtime.surface && m_runtime.surfaceKey == key)
 		m_runtime.surface = mkShared<const renderer::PlanetSurface>(clamped, m_runtime.surface->getHeights(), seed,
-																	m_runtime.rivers);
+																	m_runtime.rivers, m_runtime.surface->getShapeMap());
 	else
 		m_runtime.surface = buildPlanetSurface(graph, seed, heightResolution, settings, m_runtime.rivers);
 	m_runtime.surfaceKey = key;

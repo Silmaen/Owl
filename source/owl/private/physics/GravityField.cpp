@@ -234,7 +234,7 @@ void gatherRailsGrounds(const scene::Scene& iScene, const std::span<const FieldS
 				if (auto& planet = entity.getComponent<scene::component::Planet>(); planet.collision.enabled) {
 					ground.surface = planet.getSurface();
 					if (ground.surface) {
-						ground.lowest = ground.surface->getSettings().radius;
+						ground.lowest = ground.surface->getMinSurfaceRadius();
 						ground.highest = ground.surface->getMaxSurfaceRadius();
 					}
 				}

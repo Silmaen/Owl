@@ -88,20 +88,31 @@ struct ChunkView {
 	bool hidden = false;
 };
 
-auto viewChunk(const PlanetSettings& iSettings, const PlanetChunkKey& iKey, const math::vec3d& iEye) -> ChunkView {
-	const double size = getChunkSize(iKey, iSettings.radius);
+// The nearest and farthest radii of the base shape, and the surface giving its radius in a direction (none: a sphere).
+struct ShapeBounds {
+	double low = 0.0;
+	double high = 0.0;
+	const PlanetSurface* surface = nullptr;
+};
+
+auto viewChunk(const PlanetSettings& iSettings, const ShapeBounds& iBounds, const PlanetChunkKey& iKey,
+			   const math::vec3d& iEye) -> ChunkView {
+	// Sized on the farthest radius: a chunk on a free shape is never larger than that.
+	const double size = getChunkSize(iKey, iBounds.high);
 	const double top =
 			static_cast<double>(iSettings.heightScale) * (1.0 + static_cast<double>(iSettings.detailAmplitude));
-	const math::vec3d center = getChunkDirection(iKey) * (iSettings.radius + top * 0.5);
-	// The relief a chunk spans is bounded by its size as much as by the height scale.
-	const double bound = size * 0.6 + std::min(top, size) * 0.5;
+	const math::vec3d direction = getChunkDirection(iKey);
+	const double base = iBounds.surface != nullptr ? iBounds.surface->getBaseRadius(direction) : iSettings.radius;
+	const math::vec3d center = direction * (base + top * 0.5);
+	// The relief a chunk spans, like the change of a free shape across it, is bounded by its size.
+	const double bound = size * 0.6 + std::min(top, size) * 0.5 + std::min(iBounds.high - iBounds.low, size) * 0.5;
 	const double distance = std::max(0.0, (iEye - center).norm() - bound);
-	// Hidden when farther than the horizon of the eye plus the horizon of the highest ground (a sphere at sea level).
-	const double radius = iSettings.radius;
+	// Hidden beyond the horizons of the eye and of the highest ground over a sphere of the nearest sea radius.
+	const double radius = iBounds.low;
 	const double eyeSquared = iEye.normSq();
 	bool hidden = false;
 	if (eyeSquared > radius * radius && iKey.level > 0) {
-		const double highest = radius + top;
+		const double highest = iBounds.high + top;
 		const double horizon = std::sqrt(eyeSquared - radius * radius) + std::sqrt(highest * highest - radius * radius);
 		hidden = distance > horizon;
 	}
@@ -109,19 +120,19 @@ auto viewChunk(const PlanetSettings& iSettings, const PlanetChunkKey& iKey, cons
 }
 
 // NOLINTNEXTLINE(misc-no-recursion) a quadtree walk, at most `g_planetMaxLevel` deep
-void selectNode(const PlanetSettings& iSettings, const math::vec3d& iEye, const PlanetChunkKey& iKey,
-				std::vector<PlanetChunkKey>& oLeaves) {
-	const auto view = viewChunk(iSettings, iKey, iEye);
+void selectNode(const PlanetSettings& iSettings, const ShapeBounds& iBounds, const math::vec3d& iEye,
+				const PlanetChunkKey& iKey, std::vector<PlanetChunkKey>& oLeaves) {
+	const auto view = viewChunk(iSettings, iBounds, iKey, iEye);
 	if (view.hidden)
 		return;
 	if (iKey.level >= iSettings.maxLevel ||
-		view.distance >= static_cast<double>(iSettings.lodFactor) * getChunkSize(iKey, iSettings.radius)) {
+		view.distance >= static_cast<double>(iSettings.lodFactor) * getChunkSize(iKey, iBounds.high)) {
 		oLeaves.push_back(iKey);
 		return;
 	}
 	const auto level = static_cast<uint8_t>(iKey.level + 1);
 	for (uint32_t child = 0; child < 4; ++child)
-		selectNode(iSettings, iEye,
+		selectNode(iSettings, iBounds, iEye,
 				   {.face = iKey.face, .level = level, .x = iKey.x * 2 + (child & 1u), .y = iKey.y * 2 + (child >> 1u)},
 				   oLeaves);
 }
@@ -142,7 +153,8 @@ auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 		   iA.detailAmplitude == iB.detailAmplitude && iA.detailFrequency == iB.detailFrequency &&
 		   iA.chunkResolution == iB.chunkResolution && iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) &&
 		   iA.seaLiquid == iB.seaLiquid &&
-		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name);
+		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name) &&
+		   iA.shape == iB.shape;
 }
 OWL_DIAG_POP
 
@@ -260,6 +272,7 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	PlanetSettings out = *this;
 	const PlanetSettings defaults;
 	out.radius = clampFinite(radius, 1.0, 1e12, defaults.radius);
+	out.shape = shape.clamped();
 	out.heightScale = clampFinite(heightScale, 0.f, 1e7f, defaults.heightScale);
 	out.seaLevel = clampFinite(seaLevel, 0.f, 1.f, defaults.seaLevel);
 	out.detailAmplitude = clampFinite(detailAmplitude, 0.f, 1.f, defaults.detailAmplitude);
@@ -505,9 +518,10 @@ auto PlanetHeightMap::sample(const math::vec3d& iDirection) const -> float {
 }
 
 PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, const uint64_t iSeed,
-							 std::vector<PlanetRiverPath> iRivers)
+							 std::vector<PlanetRiverPath> iRivers, PlanetShapeMap iShapeMap)
 	: m_settings{iSettings.clamped()}, m_heights{std::move(iHeights)}, m_seed{iSeed},
-	  m_noise{static_cast<uint32_t>(iSeed ^ (iSeed >> 32u))}, m_rivers{std::move(iRivers)} {
+	  m_noise{static_cast<uint32_t>(iSeed ^ (iSeed >> 32u))}, m_rivers{std::move(iRivers)},
+	  m_shapeMap{std::move(iShapeMap)} {
 	const double radius = m_settings.radius;
 	for (auto& path: m_rivers) {
 		if (path.points.size() > g_planetMaxRiverPoints)
@@ -538,6 +552,52 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 		river.liquid = m_settings.findLiquid(path.liquid);
 		m_riverCaps.push_back(std::move(river));
 	}
+	m_minBase = m_settings.radius;
+	m_maxBase = m_settings.radius;
+	if (m_settings.shape.isSphere())
+		return;
+	m_shapeCentre = getPlanetShapeCentre(m_settings.shape);
+	// The extremes of the shape from directions around it, widened by a margin for the ones between them.
+	constexpr uint32_t samples = 24;
+	double low = std::numeric_limits<double>::max();
+	double high = 0.0;
+	for (uint8_t face = 0; face < g_planetFaces; ++face)
+		for (uint32_t j = 0; j <= samples; ++j)
+			for (uint32_t i = 0; i <= samples; ++i) {
+				const double base =
+						getBaseRadius(cubeToSphere(face, -1.0 + 2.0 * i / samples, -1.0 + 2.0 * j / samples));
+				low = std::min(low, base);
+				high = std::max(high, base);
+			}
+	const double margin = (high - low) * 0.05 + m_settings.radius * 0.01;
+	m_minBase = std::max(low - margin, m_settings.radius * 0.005);
+	m_maxBase = high + margin;
+}
+
+auto PlanetSurface::getBaseRadius(const math::vec3d& iDirection) const -> double {
+	const auto& shape = m_settings.shape;
+	if (shape.isSphere())
+		return m_settings.radius;
+	double factor = shape.kind == PlanetShapeKind::Mesh ? m_shapeMap.sample(iDirection)
+														: getPlanetShapeRadius(shape, m_shapeCentre, iDirection);
+	if (shape.noiseAmplitude > 0.f && shape.noiseFrequency > 0.f) {
+		const float frequency = shape.noiseFrequency / std::numbers::pi_v<float>;
+		// Offset from the detail noise, so that the bumps do not follow the relief.
+		constexpr float offset = 37.17f;
+		factor +=
+				static_cast<double>(shape.noiseAmplitude) *
+				static_cast<double>(m_noise.fbm(static_cast<float>(iDirection.x()) * frequency + offset,
+												static_cast<float>(iDirection.y()) * frequency + offset,
+												static_cast<float>(iDirection.z()) * frequency + offset, 4, 2.f, 0.5f));
+	}
+	return m_settings.radius * std::max(factor, 0.01);
+}
+
+auto PlanetSurface::getMinSurfaceRadius() const -> double {
+	// A seabed and the river beds put the ground below the sea surface.
+	float carve = 0.f;
+	for (const auto& river: m_riverCaps) carve = std::max(carve, river.depth);
+	return m_minBase + std::min(0.0, getHeightOf(-m_settings.detailAmplitude - carve));
 }
 
 auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSample {
@@ -589,7 +649,7 @@ auto PlanetSurface::getHeightOf(const float iValue) const -> double {
 }
 
 auto PlanetSurface::getSurfaceRadius(const math::vec3d& iDirection) const -> double {
-	return m_settings.radius + getHeightOf(getValue(iDirection));
+	return getBaseRadius(iDirection) + getHeightOf(getValue(iDirection));
 }
 
 auto PlanetSurface::getGroundNormal(const math::vec3d& iDirection) const -> math::vec3d {
@@ -612,7 +672,7 @@ auto PlanetSurface::getGroundNormal(const math::vec3d& iDirection) const -> math
 
 auto PlanetSurface::getMaxSurfaceRadius() const -> double {
 	// The detail noise stays within its amplitude around the map value, which stays within [0, 1].
-	return m_settings.radius + getHeightOf(1.f + m_settings.detailAmplitude);
+	return m_maxBase + getHeightOf(1.f + m_settings.detailAmplitude);
 }
 
 auto PlanetChunkKey::packed() const -> uint64_t {
@@ -694,8 +754,22 @@ void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec3d& iEye
 
 	oLeaves.clear();
 	const auto settings = iSettings.clamped();
+	const ShapeBounds bounds{.low = settings.radius, .high = settings.radius, .surface = nullptr};
 	for (uint8_t face = 0; face < g_planetFaces; ++face)
-		selectNode(settings, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oLeaves);
+		selectNode(settings, bounds, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oLeaves);
+}
+
+void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d& iEye, std::vector<PlanetChunkKey>& oLeaves) {
+	OWL_PROFILE_FUNCTION()
+
+	oLeaves.clear();
+	const auto& settings = iSurface.getSettings();
+	const bool sphere = settings.shape.isSphere();
+	const ShapeBounds bounds{.low = iSurface.getMinSurfaceRadius(),
+							 .high = iSurface.getMaxBaseRadius(),
+							 .surface = sphere ? nullptr : &iSurface};
+	for (uint8_t face = 0; face < g_planetFaces; ++face)
+		selectNode(settings, bounds, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oLeaves);
 }
 
 namespace {
@@ -726,15 +800,14 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 			const float value = iValues[padded];
 			auto& point = grid[static_cast<size_t>(j) * side + i];
 			point.radius = ground;
+			// The sea lies on the base shape.
+			const double base = iSurface.getBaseRadius(iPoints[padded] * (1.0 / ground));
 			if (sea && value < settings.seaLevel) {
-				point = {.radius = settings.radius,
-						 .depth = static_cast<float>(settings.radius - ground),
-						 .liquid = seaIndex,
-						 .sea = true};
+				point = {.radius = base, .depth = static_cast<float>(base - ground), .liquid = seaIndex, .sea = true};
 			} else if (const auto river = iSurface.sampleRivers(iPoints[padded] * (1.0 / ground));
 					   river.liquid >= 0 && river.weight > 0.02f &&
 					   value + river.carve * river.fill > settings.seaLevel) {
-				const double surface = settings.radius + iSurface.getHeightOf(value + river.carve * river.fill);
+				const double surface = base + iSurface.getHeightOf(value + river.carve * river.fill);
 				point = {.radius = surface,
 						 .depth = static_cast<float>(surface - ground),
 						 .liquid = river.liquid,
@@ -768,7 +841,8 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 					continue;
 				out.liquid = neighbour.liquid;
 				if (neighbour.sea) {
-					out.radius = settings.radius;
+					out.radius =
+							iSurface.getBaseRadius(iPoints[static_cast<size_t>(j + 1) * iPadded + i + 1].normalized());
 					break;
 				}
 			}
@@ -835,7 +909,7 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 													   v0 + dv * (static_cast<double>(j) - 1.0));
 			const size_t index = static_cast<size_t>(j) * padded + i;
 			values[index] = iSurface.getValue(direction);
-			const double radius = settings.radius + iSurface.getHeightOf(values[index]);
+			const double radius = iSurface.getBaseRadius(direction) + iSurface.getHeightOf(values[index]);
 			points[index] = direction * radius;
 			if (i > 0 && j > 0 && i <= side && j <= side) {
 				low = std::min(low, radius);
@@ -1251,7 +1325,7 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 		return;
 	if (m_surface && iSurface && hasSameGround(m_surface->getSettings(), iSurface->getSettings()) &&
 		m_surface->getSeed() == iSurface->getSeed() && m_surface->getHeights() == iSurface->getHeights() &&
-		m_surface->getRivers() == iSurface->getRivers()) {
+		m_surface->getRivers() == iSurface->getRivers() && m_surface->getShapeMap() == iSurface->getShapeMap()) {
 		// The chunks stay: only the colours, the detail or the atmosphere changed.
 		if (!(m_surface->getSettings() == iSurface->getSettings())) {
 			m_colorRamp.reset();
@@ -1357,7 +1431,7 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
 			m_selection.push_back({.face = face, .level = 0, .x = 0, .y = 0});
 	} else {
-		selectPlanetChunks(settings, iEye, m_selection);
+		selectPlanetChunks(*m_surface, iEye, m_selection);
 	}
 	uint32_t budget = ioScheduler != nullptr ? g_asyncBuildBudget : g_syncBuildBudget;
 	// The roots first: a leaf always has a built ancestor to stand in for it.

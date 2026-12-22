@@ -274,6 +274,67 @@ void renderPlanetShape(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Cycles of the detail noise around the planet.");
 }
 
+// The base shape of a planet: a sphere, an ellipsoid, a union of spheres or a mesh, with radial bumps.
+void renderPlanetBaseShape(renderer::PlanetShape& ioShape) {
+	const renderer::PlanetShape defaults;
+	if (resettable("Base Shape", ioShape.kind, defaults.kind, drawEnum<renderer::PlanetShapeKind>) &&
+		ioShape.kind == renderer::PlanetShapeKind::Spheres && ioShape.spheres.empty()) {
+		ioShape.spheres.push_back({.centre = {-0.35f, 0.f, 0.f}, .radius = 0.55f});
+		ioShape.spheres.push_back({.centre = {0.4f, 0.05f, 0.f}, .radius = 0.45f});
+	}
+	fieldTooltip("What the relief stands on: a sphere of the radius, an ellipsoid, the smooth union of spheres or the "
+				 "outer surface of a mesh. The shape is centred on its centre of mass, where the gravity pulls from, "
+				 "and must be seen whole from there.");
+	switch (ioShape.kind) {
+		case renderer::PlanetShapeKind::Ellipsoid:
+			drawVec3Control("Axes", ioShape.axes, 1.f);
+			fieldTooltip("Semi-axes of the ellipsoid along X, Y and Z, in planet radii (0.05 to 1).");
+			break;
+		case renderer::PlanetShapeKind::Spheres:
+			{
+				std::optional<size_t> removed;
+				for (size_t index = 0; index < ioShape.spheres.size(); ++index) {
+					ImGui::PushID(static_cast<int>(index));
+					auto& sphere = ioShape.spheres[index];
+					ImGui::SeparatorText(std::format("Sphere {}", index + 1).c_str());
+					drawVec3Control("Centre", sphere.centre, 0.f);
+					fieldTooltip("Centre of the sphere, in planet radii.");
+					resetFloat("Sphere Radius", sphere.radius, 1.f, 0.005f, 0.01f, 1.f, "%.3f radii");
+					if (ImGui::Button("Remove"))
+						removed = index;
+					ImGui::PopID();
+				}
+				if (removed.has_value())
+					ioShape.spheres.erase(ioShape.spheres.begin() + static_cast<std::ptrdiff_t>(*removed));
+				ImGui::BeginDisabled(ioShape.spheres.size() >= renderer::g_planetMaxShapeSpheres);
+				if (ImGui::Button("Add Sphere"))
+					ioShape.spheres.push_back({.centre = {0.f, 0.f, 0.f}, .radius = 0.5f});
+				ImGui::EndDisabled();
+				fieldTooltip("Spheres joined into the shape, at most eight.");
+				resetFloat("Smoothness", ioShape.smoothness, defaults.smoothness, 0.005f, 0.f, 1.f, "%.3f radii");
+				fieldTooltip("Width of the smooth joint between two spheres; 0 is a sharp crease.");
+				break;
+			}
+		case renderer::PlanetShapeKind::Mesh:
+			if (assetPathRow("Shape Mesh", ioShape.mesh, "drop a mesh", "The mesh whose outer surface is the shape."))
+				ioShape.mesh.clear();
+			if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Any, dropped)) {
+				if (const auto extension = dropped.extension();
+					extension == ".glb" || extension == ".gltf" || extension == ".obj")
+					ioShape.mesh = dropped.generic_string();
+			}
+			break;
+		case renderer::PlanetShapeKind::Sphere:
+			break;
+	}
+	resetFloat("Bumps", ioShape.noiseAmplitude, defaults.noiseAmplitude, 0.002f, 0.f, 0.5f, "%.3f radii");
+	fieldTooltip("Height of the radial bumps added to the shape, in planet radii; 0 keeps it smooth.");
+	if (ioShape.noiseAmplitude > 0.f) {
+		resetFloat("Bump Frequency", ioShape.noiseFrequency, defaults.noiseFrequency, 0.05f, 0.f, 1000.f);
+		fieldTooltip("Cycles of the bumps around the body.");
+	}
+}
+
 void renderPlanetLod(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
 	resetUint("Max Level", ioSettings.maxLevel, defaults.maxLevel, 0.1f, 0, renderer::g_planetMaxLevel);
@@ -1124,6 +1185,7 @@ void renderProps(Planet& ioComponent) {
 	auto& settings = ioComponent.settings;
 	if (ImGui::TreeNodeEx("Shape", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen)) {
 		renderPlanetShape(settings);
+		renderPlanetBaseShape(settings.shape);
 		ImGui::TreePop();
 	}
 	if (ImGui::TreeNodeEx("Detail and Distance", ImGuiTreeNodeFlags_SpanAvailWidth)) {

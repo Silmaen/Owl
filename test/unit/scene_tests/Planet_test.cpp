@@ -16,6 +16,7 @@
 #include <scene/pcg/PcgGraph.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -396,4 +397,48 @@ TEST_F(PlanetTest, TheSunIsTheReferenceElseTheBrightestDirectionalLight) {
 	EXPECT_EQ(component::getPlanetSun(planet).getUUID(), core::UUID{32});
 	planet.getComponent<component::Planet>().sun = core::UUID{33};
 	EXPECT_EQ(component::getPlanetSun(planet).getUUID(), core::UUID{32});
+}
+
+TEST_F(PlanetTest, TheBaseShapeRoundTripsAndShapesTheGround) {
+	const auto scene = mkShared<Scene>();
+	auto& planet = scene->createEntityWithUUID(41, "Pebble").addComponent<component::Planet>();
+	planet.settings.radius = 300.0;
+	planet.settings.heightScale = 0.f;
+	planet.settings.detailAmplitude = 0.f;
+	planet.settings.seaLevel = 0.f;
+	planet.settings.shape.kind = renderer::PlanetShapeKind::Spheres;
+	planet.settings.shape.spheres = {renderer::PlanetShapeSphere{.centre = {-0.4f, 0.f, 0.f}, .radius = 0.55f},
+									 renderer::PlanetShapeSphere{.centre = {0.45f, 0.1f, 0.f}, .radius = 0.4f}};
+	planet.settings.shape.smoothness = 0.3f;
+	planet.settings.shape.noiseAmplitude = 0.02f;
+	const auto text = SceneSerializer(scene).serializeToString();
+	EXPECT_NE(text.find("shape:"), std::string::npos);
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	auto& read = loaded->findEntityByUUID(41).getComponent<component::Planet>();
+	EXPECT_EQ(read.settings.shape, planet.settings.shape.clamped());
+	const auto tip = read.getGround({1000.0, 0.0, 0.0});
+	const auto side = read.getGround({0.0, 0.0, 1000.0});
+	EXPECT_GT(tip.point.norm(), side.point.norm() * 1.3);
+	// A sphere writes no shape.
+	const auto plain = mkShared<Scene>();
+	plain->createEntityWithUUID(42, "Round").addComponent<component::Planet>();
+	EXPECT_EQ(SceneSerializer(plain).serializeToString().find("shape:"), std::string::npos);
+}
+
+TEST_F(PlanetTest, AMeshShapeReadsItsRadiusMap) {
+	const auto mesh = test::getTestAssetsPath("render_tests") / "meshes" / "textured_cube.glb";
+	const auto map = component::loadPlanetShapeMap(mesh.string());
+	ASSERT_EQ(map.resolution, renderer::g_planetShapeMapResolution);
+	// A cube seen from its centre: the corners are the farthest, the face centres 1 / sqrt(3) of them.
+	EXPECT_NEAR(map.sample({1.0, 0.0, 0.0}), 1.0 / std::sqrt(3.0), 0.02);
+	EXPECT_NEAR(map.sample(math::vec3d{1.0, 1.0, 1.0}.normalized()), 1.0, 0.02);
+	EXPECT_TRUE(component::loadPlanetShapeMap("meshes/none.glb").radii.empty());
+	const auto surface = component::buildPlanetSurface({}, 1, 16, [&mesh] {
+		renderer::PlanetSettings settings;
+		settings.shape.kind = renderer::PlanetShapeKind::Mesh;
+		settings.shape.mesh = mesh.string();
+		return settings;
+	}());
+	EXPECT_EQ(surface->getShapeMap(), map);
 }

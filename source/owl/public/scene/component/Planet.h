@@ -345,6 +345,14 @@ struct OWL_API Planet {
 
 /**
  * @brief
+ *  Radius map of the mesh of a planet shape (`renderer::buildPlanetShapeMap`), read through the asset search paths.
+ * @param[in] iMesh The mesh asset path.
+ * @return The map, empty when the mesh cannot be read.
+ */
+[[nodiscard]] OWL_API auto loadPlanetShapeMap(const std::string& iMesh) -> renderer::PlanetShapeMap;
+
+/**
+ * @brief
  *  Height map produced by a PCG graph: the field of its `output.height` node, clamped to [0, 1].
  * @param[in] iGraphText The text of the `.owlpcg` file.
  * @param[in] iSourceName Name of the graph in the messages.

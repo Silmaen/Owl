@@ -87,6 +87,7 @@ constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},
 								  std::string_view{"planet_liquids"},
 								  std::string_view{"planet_underwater"},
 								  std::string_view{"planet_biomes"},
+								  std::string_view{"planet_freeshape"},
 								  std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
@@ -613,7 +614,8 @@ INSTANTIATE_TEST_SUITE_P(
 // layered view relieved by a normal map in a low sun; the orbit view under a filtered Environment image with a sun
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
 // the top of the shell; the sea of the ground view with waves and foamy shores, a lava river glowing across the land;
-// the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above.
+// the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above; a small body
+// of three joined spheres with airless ground layers.
 INSTANTIATE_TEST_SUITE_P(
 		Planets, RenderImage,
 		testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
@@ -632,7 +634,8 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_continuous", "vulkan"}, RenderCase{"planet_continuous", "opengl"},
 						RenderCase{"planet_liquids", "vulkan"}, RenderCase{"planet_liquids", "opengl"},
 						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"},
-						RenderCase{"planet_biomes", "vulkan"}, RenderCase{"planet_biomes", "opengl"}),
+						RenderCase{"planet_biomes", "vulkan"}, RenderCase{"planet_biomes", "opengl"},
+						RenderCase{"planet_freeshape", "vulkan"}, RenderCase{"planet_freeshape", "opengl"}),
 		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});

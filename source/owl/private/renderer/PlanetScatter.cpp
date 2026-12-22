@@ -37,11 +37,12 @@ struct ScatterRandom {
 };
 
 // NOLINTNEXTLINE(misc-no-recursion) a quadtree walk, at most `g_planetMaxLevel` deep
-void selectCell(const PlanetSettings& iSettings, const double iReach, const uint8_t iLevel, const math::vec3d& iEye,
-				const PlanetChunkKey& iKey, std::vector<PlanetChunkKey>& oCells) {
+void selectCell(const PlanetSettings& iSettings, const double iReach, const double iSlack, const uint8_t iLevel,
+				const math::vec3d& iEye, const PlanetChunkKey& iKey, std::vector<PlanetChunkKey>& oCells) {
 	const double size = getChunkSize(iKey, iSettings.radius);
 	const math::vec3d centre = getChunkDirection(iKey) * iSettings.radius;
-	if ((iEye - centre).norm() - size * 0.75 > iReach)
+	// A free shape moves the ground off the sphere by up to `iSlack`.
+	if ((iEye - centre).norm() - size * 0.75 - iSlack > iReach)
 		return;
 	if (iKey.level >= iLevel) {
 		oCells.push_back(iKey);
@@ -49,7 +50,7 @@ void selectCell(const PlanetSettings& iSettings, const double iReach, const uint
 	}
 	const auto level = static_cast<uint8_t>(iKey.level + 1);
 	for (uint32_t child = 0; child < 4; ++child)
-		selectCell(iSettings, iReach, iLevel, iEye,
+		selectCell(iSettings, iReach, iSlack, iLevel, iEye,
 				   {.face = iKey.face, .level = level, .x = iKey.x * 2 + (child & 1u), .y = iKey.y * 2 + (child >> 1u)},
 				   oCells);
 }
@@ -69,8 +70,12 @@ void selectScatterCells(const PlanetSettings& iSettings, const PlanetScatterRule
 	const uint8_t level = getScatterCellLevel(iSettings, iRule);
 	// The eye above the ground counts its height in the reach, so the cells stop as it climbs.
 	const double reach = static_cast<double>(std::max(iRule.distance, 0.f));
+	const double slack =
+			iSettings.shape.isSphere()
+					? 0.0
+					: iSettings.radius * static_cast<double>(std::max(iSettings.shape.getMaxExtent() - 1.f, 1.f));
 	for (uint8_t face = 0; face < g_planetFaces; ++face)
-		selectCell(iSettings, reach, level, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oCells);
+		selectCell(iSettings, reach, slack, level, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oCells);
 }
 
 auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const PlanetChunkKey& iCell)
@@ -120,7 +125,7 @@ auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& i
 				std::ranges::find(rule.layers, settings.layers[*dominant].name) == rule.layers.end())
 				continue;
 		}
-		points.push_back({.position = direction * (settings.radius + iSurface.getHeightOf(value)),
+		points.push_back({.position = direction * (iSurface.getBaseRadius(direction) + iSurface.getHeightOf(value)),
 						  .up = normal,
 						  .yaw = yaw,
 						  .scale = rule.minScale + (rule.maxScale - rule.minScale) * scaleMix});
