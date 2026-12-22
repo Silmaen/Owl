@@ -61,6 +61,13 @@ TEST(YamlNode, AnAliasWithoutAnchorThrows) {
 	EXPECT_THROW(YamlDocument{"key: *missing"}, YamlError);
 }
 
+TEST(YamlNode, AnAliasInsideItsOwnAnchorThrows) {
+	EXPECT_THROW(YamlDocument{"e:\n  - &value - *value\n"}, YamlError);
+	EXPECT_THROW(YamlDocument{"a: &x {b: [1, {c: *x}]}\n"}, YamlError);
+	const YamlDocument sibling{"a: &x [1, 2]\nb: [*x, *x]\n"};
+	EXPECT_EQ(sibling.getRoot()["b"].size(), 2u);
+}
+
 TEST(YamlNode, MoreAnnotationsThanANodeHoldsThrow) {
 	EXPECT_THROW(YamlDocument{"!a\n!b\n!c\n!d"}, YamlError);
 	EXPECT_THROW(YamlDocument{"&a\n&b\n&c\nvalue"}, YamlError);

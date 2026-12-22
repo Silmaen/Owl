@@ -308,6 +308,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A texture, mesh, material, environment map or level path the system cannot query (too long, invalid) counts as missing instead of throwing.
 - CodeStyle refuses `std::print` in the engine, Owl Nest, the runner and the SDK consumer project, where the MinGW libc++ cannot link it.
 - A Windows scenario run exits as soon as its verdict is out, so a hang while the DLLs unload no longer times the test out.
+- A YAML alias inside the node of its own anchor raises a `YamlError` instead of overflowing the stack while the references resolve.
 
 ### Security
 

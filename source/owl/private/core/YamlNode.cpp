@@ -201,6 +201,36 @@ auto readFloating(std::string_view iText, T& oValue) noexcept -> bool {
 	return err == std::errc{} && ptr == iText.data() + iText.size() && std::isfinite(oValue);
 }
 
+auto refersTo(const ryml::Tree& iTree, const ryml::id_type iNode, const ryml::csubstr iAnchor) -> bool {
+	const auto strip = [](const ryml::csubstr iRef) -> ryml::csubstr {
+		return iRef.begins_with('*') ? iRef.sub(1) : iRef;
+	};
+	return (iTree.is_val_ref(iNode) && strip(iTree.val_ref(iNode)) == iAnchor) ||
+		   (iTree.is_key_ref(iNode) && strip(iTree.key_ref(iNode)) == iAnchor);
+}
+
+// An alias inside the node of its own anchor expands forever when the references are resolved.
+void throwOnRecursiveAlias(const ryml::Tree& iTree, const std::string_view iSourceName) {
+	std::vector<ryml::id_type> pending;
+	for (ryml::id_type node = 0; node < iTree.size(); ++node) {
+		if (!iTree.has_val_anchor(node) || !iTree.is_container(node))
+			continue;
+		const auto anchor = iTree.val_anchor(node);
+		pending.assign(1, node);
+		while (!pending.empty()) {
+			const auto current = pending.back();
+			pending.pop_back();
+			for (auto child = iTree.first_child(current); child != ryml::NONE; child = iTree.next_sibling(child)) {
+				if (refersTo(iTree, child, anchor))
+					throw YamlError(std::format("YAML: '{}' holds the alias '*{}' inside its own anchor.", iSourceName,
+												std::string_view{anchor.str, anchor.len}));
+				if (iTree.is_container(child))
+					pending.push_back(child);
+			}
+		}
+	}
+}
+
 }// namespace
 
 auto getYamlCallbacks() -> const ryml::Callbacks& { return throwingCallbacks(); }
@@ -400,8 +430,10 @@ YamlDocument::YamlDocument(const std::string_view iYaml, const std::string_view 
 	ryml::EventHandlerTree handler{throwingCallbacks()};
 	ryml::Parser parser{&handler};
 	ryml::parse_in_arena(&parser, ryml::csubstr{iSourceName.data(), iSourceName.size()}, text, mp_tree.get());
-	if (iYaml.find('*') != std::string_view::npos)
+	if (iYaml.find('*') != std::string_view::npos) {
+		throwOnRecursiveAlias(*mp_tree, iSourceName);
 		mp_tree->resolve();
+	}
 	m_root = mp_tree->root_id();
 	if (mp_tree->is_stream(m_root))
 		m_root = mp_tree->first_child(m_root);
