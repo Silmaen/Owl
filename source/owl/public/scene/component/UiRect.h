@@ -149,6 +149,8 @@ struct OWL_API UiRect {
 	Units sizeUnit;
 	/// Units of `anchorOffset`.
 	Units offsetUnit;
+	/// Turn of the widget about its pivot, in radians, counter-clockwise on screen; its children turn with it.
+	float rotation = 0.f;
 
 	/**
 	 * @brief

@@ -1,0 +1,129 @@
+Scene: RenderTestHudRenderTarget
+EnabledRenderers:
+- {Name: raycast_world, Enabled: false}
+Entities:
+- Entity: 9400000000000000101
+  Tag: {tag: MainCamera}
+  Transform:
+    translation: [0, 0, 5]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Orthographic, perspectiveFOV: 0.785398185, perspectiveNear: 0.00999999978, perspectiveFar: 1000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 9400000000000000102
+  Tag: {tag: ViewCamera}
+  Transform:
+    translation: [0, 0, 5]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Orthographic, perspectiveFOV: 0.785398185, perspectiveNear: 0.00999999978, perspectiveFar: 1000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: false
+    fixedAspectRatio: true
+  RenderTarget: {enabled: true, targetName: view, size: [160, 90], clearColor: [0.05, 0.05, 0.1, 1]}
+- Entity: 9400000000000000103
+  Tag: {tag: Background}
+  Transform:
+    translation: [0, 0, -1]
+    rotation: [0, 0, 0]
+    scale: [30, 20, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  BackgroundTexture:
+    mode: 0
+    type: 0
+    color: [0.16, 0.30, 0.20, 1]
+    topColor: [0.35, 0.50, 0.60, 1]
+- Entity: 9400000000000000104
+  Tag: {tag: TopLeftRed}
+  Transform:
+    translation: [-5, 2.5, 0]
+    rotation: [0, 0, 0]
+    scale: [2, 2, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  SpriteRenderer:
+    color: [0.9, 0.2, 0.2, 1]
+    tilingFactor: 1
+- Entity: 9400000000000000105
+  Tag: {tag: BottomCentreBlue}
+  Transform:
+    translation: [2, -2.8, 0]
+    rotation: [0, 0, 0]
+    scale: [4, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  SpriteRenderer:
+    color: [0.2, 0.4, 0.95, 1]
+    tilingFactor: 1
+- Entity: 9400000000000000106
+  Tag: {tag: HudCanvas}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Canvas:
+    space: ScreenOverlay
+    sortOrder: 0
+    referenceResolution: [320, 180]
+    scaleMode: ScaleWithHeight
+- Entity: 9400000000000000107
+  Tag: {tag: ViewFrame}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000106}
+  UiRect: {anchorMin: [1, 0], anchorMax: [1, 0], pivot: [1, 0], size: [132, 76], offset: [-6, 6]}
+  UiPanel: {backgroundColor: [0.95, 0.9, 0.7, 1]}
+- Entity: 9400000000000000108
+  Tag: {tag: ViewImage}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000107}
+  UiRect: {anchorMin: [0, 0], anchorMax: [1, 1], pivot: [0.5, 0.5], size: [-4, -4], offset: [0, 0]}
+  UiImage: {tint: [1, 1, 1, 1], renderTarget: view}
+- Entity: 9400000000000000109
+  Tag: {tag: Needle}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000106}
+  UiRect: {anchorMin: [0, 1], anchorMax: [0, 1], pivot: [0, 0.5], size: [70, 10], offset: [40, -40], rotation: 0.785398185}
+  UiPanel: {backgroundColor: [1, 0.6, 0.1, 1]}
+- Entity: 9400000000000000110
+  Tag: {tag: NeedleTip}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000109}
+  UiRect: {anchorMin: [1, 0.5], anchorMax: [1, 0.5], pivot: [0.5, 0.5], size: [14, 14], offset: [0, 0]}
+  UiPanel: {backgroundColor: [1, 1, 1, 1]}
+- Entity: 9400000000000000111
+  Tag: {tag: NeedleHub}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000106}
+  UiRect: {anchorMin: [0, 1], anchorMax: [0, 1], pivot: [0.5, 0.5], size: [8, 8], offset: [40, -40]}
+  UiPanel: {backgroundColor: [0, 0, 0, 1]}

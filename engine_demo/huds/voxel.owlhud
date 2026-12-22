@@ -150,6 +150,42 @@ Entities:
   UiImage:
     tint: [1, 1, 1, 1]
     renderTarget: minimap
+- Entity: 3500000000000000023
+  Tag: {tag: MinimapNorth}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3500000000000000021}
+  UiRect:
+    anchorMin: [0.5, 0.5]
+    anchorMax: [0.5, 0.5]
+    pivot: [0.5, 1]
+    size: [4, 64]
+    offset: [0, 0]
+  UiPanel:
+    backgroundColor: [0.95, 0.9, 0.7, 0.9]
+- Entity: 3500000000000000024
+  Tag: {tag: MinimapNorthLabel}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3500000000000000023}
+  UiRect:
+    anchorMin: [0.5, 0]
+    anchorMax: [0.5, 0]
+    pivot: [0.5, 1]
+    size: [24, 22]
+    offset: [0, -2]
+  UiText:
+    text: N
+    color: [0.95, 0.9, 0.7, 1]
+    fontSize: 20
+    horizontalAlignment: Center
+    verticalAlignment: Middle
 - Entity: 3500000000000000022
   Tag: {tag: MinimapPlayer}
   Transform:

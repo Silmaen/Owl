@@ -23,6 +23,7 @@
 #include "scene/component/UiWindow.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <ranges>
@@ -283,6 +284,17 @@ void HudLayout::layoutCanvas(Scene& iScene, const Pools& iPools, const entt::ent
 		}
 		if (window != nullptr)
 			node.window = m_nodes.size();
+		// The turn of the parent, then the widget's own about its pivot: its children turn with it.
+		const float parentAngle = parent == HudNode::noParent ? 0.f : m_nodes[parent].angle;
+		const math::vec2 parentOffset = parent == HudNode::noParent ? math::vec2{0.f, 0.f} : m_nodes[parent].turnOffset;
+		node.angle = parentAngle + rect->rotation;
+		node.turnOffset = parentOffset;
+		if (rect->rotation != 0.f) {
+			const math::vec2 pivot{node.bounds.position.x() + rect->pivot.x() * node.bounds.size.x(),
+								   node.bounds.position.y() + rect->pivot.y() * node.bounds.size.y()};
+			node.turnOffset =
+					HudNode::turnPoint(pivot - HudNode::turnPoint(pivot, rect->rotation), parentAngle) + parentOffset;
+		}
 		m_nodes.push_back(node);
 		pushChildren(iScene, iPools, entity, m_nodes.size() - 1, iEditorMode);
 	}
@@ -399,6 +411,12 @@ auto HudLayout::isComputedFor(const math::vec2ui& iViewport) const -> bool {
 auto HudLayout::findNode(const entt::entity iEntity) const -> const HudNode* {
 	const auto found = std::ranges::find(m_nodes, iEntity, &HudNode::entity);
 	return found == m_nodes.end() ? nullptr : &*found;
+}
+
+auto HudNode::turnPoint(const math::vec2& iPoint, const float iAngle) -> math::vec2 {
+	const float cosine = std::cos(iAngle);
+	const float sine = std::sin(iAngle);
+	return {cosine * iPoint.x() + sine * iPoint.y(), -sine * iPoint.x() + cosine * iPoint.y()};
 }
 
 auto HudLayout::hitTest(const math::vec2& iPoint) const -> const HudNode* {

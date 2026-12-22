@@ -28,6 +28,7 @@
 #include "gui/widgets/SectionHeader.h"
 #include "gui/widgets/Toggle.h"
 #include "input/ActionMap.h"
+#include "math/trigonometry.h"
 #include "renderer/MaterialLibrary.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
@@ -328,6 +329,12 @@ void renderProps(UiRect& ioComponent, const Entity& iOwner) {
 	fieldTooltip("Offset of the pivot from its anchor, to the right. Pixels or a ratio, as the size.");
 	field("Offset Y", ioComponent.anchorOffset.y(), ioComponent.offsetUnit, UiRect::Axis::Y, false);
 	fieldTooltip("Offset of the pivot from its anchor, downwards. Pixels or a ratio, as the size.");
+	// Stored in radians, edited in degrees.
+	if (float degrees = math::degrees(ioComponent.rotation);
+		prop::DragFloat("Rotation", &degrees, 0.5f, -360.f, 360.f, "%.1f deg"))
+		ioComponent.rotation = math::radians(std::clamp(degrees, -360.f, 360.f));
+	fieldTooltip("Turn of the widget about its pivot, counter-clockwise; its children turn with it and clicks follow "
+				 "the turned shape. Windows, lists, scroll views, sliders, plots and tables are drawn upright.");
 }
 
 void renderProps(UiText& ioComponent) {

@@ -103,6 +103,11 @@ Entities:
       parentId: 0
     FollowTarget: {enabled: true, target: 3400000000000000001, offset: [0, 60, 0], followYaw: true}
     RenderTarget: {enabled: true, targetName: minimap, size: [256, 256], clearColor: [0.05, 0.07, 0.1, 1]}
+    LuaScript:
+      scriptPath: gid:5c0be2a7d41e9f36:scripts/voxel/minimap_compass.lua
+      properties:
+      - {name: player, type: string, value: TerrainPlayer}
+      - {name: needle, type: string, value: MinimapNorth}
   - Entity: 3400000000000000002
     Tag:
       tag: ProceduralTerrain

@@ -779,7 +779,9 @@ YAML key: `Camera`. See [Renderer > Camera System](renderer.md).
 
 YAML key: `RenderTarget`. On an entity with a `Camera`: that camera draws the scene each frame into an off-screen
 image of `size` pixels instead of the screen, and a `UiImage` whose `renderTarget` is `targetName` shows it
-([HUD system > Minimap](design/hud-system.md#minimap)). With a `FollowTarget` on the same entity it makes a minimap.
+([HUD system > Minimap](design/hud-system.md#minimap)), the right way up on every backend (the top of the camera view at
+the top of the widget; the `hud_render_target` render test checks it on OpenGL and Vulkan). With a `FollowTarget` on
+the same entity it makes a minimap; a turned widget (`ui.set_rotation`) shows it at an angle.
 `hiddenLayers` keeps the markers drawn over the world (a build wheel, the hints of a tutorial) out of the image; the
 inspector shows a **Draw** switch per layer of the stack.
 
@@ -1543,13 +1545,20 @@ Lua `ui.set_style(id, name)` makes every widget of an entity follow a style. Owl
 
 #### UiRect
 
-| Field          | Type   | YAML Key    | Description                                                                       |
-|----------------|--------|-------------|-----------------------------------------------------------------------------------|
-| `anchorMin`    | `vec2` | `anchorMin` | Anchor of the top-left corner in the parent, (0, 0) top-left, (1, 1) bottom-right |
-| `anchorMax`    | `vec2` | `anchorMax` | Anchor of the bottom-right corner; distinct from `anchorMin`, the rect stretches  |
-| `pivot`        | `vec2` | `pivot`     | Point of the rect placed at the anchors plus the offset, (0, 0) top-left          |
-| `size`         | `vec2` | `size`      | Reference pixels, added to the span of the anchors                                |
-| `anchorOffset` | `vec2` | `offset`    | Offset of the pivot from its anchor, positive Y down                              |
+| Field          | Type    | YAML Key    | Description                                                                       |
+|----------------|---------|-------------|-----------------------------------------------------------------------------------|
+| `anchorMin`    | `vec2`  | `anchorMin` | Anchor of the top-left corner in the parent, (0, 0) top-left, (1, 1) bottom-right |
+| `anchorMax`    | `vec2`  | `anchorMax` | Anchor of the bottom-right corner; distinct from `anchorMin`, the rect stretches  |
+| `pivot`        | `vec2`  | `pivot`     | Point of the rect placed at the anchors plus the offset, (0, 0) top-left          |
+| `size`         | `vec2`  | `size`      | Reference pixels, added to the span of the anchors                                |
+| `anchorOffset` | `vec2`  | `offset`    | Offset of the pivot from its anchor, positive Y down                              |
+| `rotation`     | `float` | `rotation`  | Turn about the pivot in radians, counter-clockwise; written when not 0            |
+
+A turned widget (`rotation`, Lua `ui.set_rotation`, **Rotation** in degrees in the inspector) draws its image, panel,
+button, bar, text and sprite turned about its pivot, and its children turn with it about the same point: a compass
+needle, a dial, a tilted label. A click reaches it where it shows. Windows, lists, scroll views, sliders, plots and
+tables are drawn upright, and a clip rectangle stays upright. The layout itself does not change: the anchors and the
+size of the children are those of the unturned widget.
 
 The 9 presets (`UiRect::Anchor`, `setAnchor`, `getAnchor`) put both anchors on one point of the parent. Older files
 migrate without moving a widget ([Format versions](#format-versions-and-migrations)).

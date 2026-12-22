@@ -201,6 +201,8 @@ void UiRect::serialize(const core::Serializer& iOut) const {
 	emitVec2(emitter, "offset", anchorOffset);
 	emitUnits(emitter, "sizeUnit", sizeUnit);
 	emitUnits(emitter, "offsetUnit", offsetUnit);
+	if (rotation != 0.f)
+		emitter << core::yaml::Key << "rotation" << core::yaml::Value << rotation;
 	emitter << core::yaml::EndMap;
 }
 
@@ -213,6 +215,7 @@ void UiRect::deserialize(const core::Serializer& iNode) {
 	readVec2(node, "offset", anchorOffset);
 	readUnits(node, "sizeUnit", sizeUnit);
 	readUnits(node, "offsetUnit", offsetUnit);
+	rotation = node["rotation"].as<float>(0.f);
 }
 
 }// namespace owl::scene::component

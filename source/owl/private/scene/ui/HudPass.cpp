@@ -52,7 +52,11 @@ auto uniformTextTransform(math::Transform iTransform) -> math::Transform {
 auto leftFill(const math::Transform& iTransform, const float iFraction) -> math::Transform {
 	math::Transform fill = iTransform;
 	fill.scale().x() *= iFraction;
-	fill.translation().x() -= iTransform.scale().x() * (1.f - iFraction) * 0.5f;
+	// Along the bar, turned with it.
+	const float shift = iTransform.scale().x() * (1.f - iFraction) * 0.5f;
+	const float angle = iTransform.rotation().z();
+	fill.translation().x() -= shift * std::cos(angle);
+	fill.translation().y() -= shift * std::sin(angle);
 	return fill;
 }
 
@@ -62,6 +66,17 @@ auto pixelTransform(const component::UiRect::Bounds& iBounds, const float iHeigh
 	math::Transform transform;
 	transform.translation() = {center.x(), iHeight - center.y(), 0.f};
 	transform.scale() = {iBounds.size.x(), iBounds.size.y(), 1.f};
+	return transform;
+}
+
+// The rectangle of a laid out widget as a Y-up transform of the pixel camera, turned as the widget shows on screen.
+auto nodeTransform(const HudNode& iNode, const float iHeight) -> math::Transform {
+	math::Transform transform = pixelTransform(iNode.bounds, iHeight);
+	if (iNode.angle == 0.f && iNode.turnOffset == math::vec2{0.f, 0.f})
+		return transform;
+	const auto center = iNode.toScreen(iNode.bounds.getCenter());
+	transform.translation() = {center.x(), iHeight - center.y(), 0.f};
+	transform.rotation().z() = iNode.angle;
 	return transform;
 }
 
@@ -232,6 +247,7 @@ void drawText(renderer::Renderer& ioRenderer, const Entity& iEntity, const HudNo
 		font = app::Application::get().getFontLibrary().getDefaultFont();
 	math::Transform textTransform;
 	textTransform.translation() = iTransform.translation();
+	textTransform.rotation() = iTransform.rotation();
 	const float scale = legibleTextScale(iNode.scale, uiText.fontSize);
 	textTransform.scale() = {scale, scale, 1.f};
 
@@ -686,8 +702,8 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 			wanted = node.clipped ? node.bounds.intersect(node.clip) : node.bounds;
 		setClip(wanted);
 		rank = ranks[index];
-		drawWidget(ioRenderer, iWorld, Entity{node.entity, &ioScene}, node, pixelTransform(node.bounds, height), height,
-				   scroll, rank, order);
+		drawWidget(ioRenderer, iWorld, Entity{node.entity, &ioScene}, node, nodeTransform(node, height), height, scroll,
+				   rank, order);
 		if (scroll != nullptr && !scroll->isList)
 			pendingBars.push_back(index);
 	}

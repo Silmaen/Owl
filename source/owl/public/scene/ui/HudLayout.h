@@ -64,6 +64,10 @@ struct OWL_API HudNode {
 	size_t scroll = noParent;
 	/// Index of the nearest `UiScrollView` or `UiList` above the widget, `noParent` when it is in none.
 	size_t scrollAncestor = noParent;
+	/// Turn of the widget on screen, its own `UiRect::rotation` and those of its ancestors, in radians (counter-clockwise).
+	float angle = 0.f;
+	/// Where the layout origin lands on screen once turned: a screen point is `turn(angle) * layout point + turnOffset`.
+	math::vec2 turnOffset{0.f, 0.f};
 	/// Value of `parent`, `window`, `scroll` and `scrollAncestor` for a widget with none.
 	static constexpr size_t noParent = static_cast<size_t>(-1);
 
@@ -83,8 +87,41 @@ struct OWL_API HudNode {
 	 * @return True when the widget is visible there.
 	 */
 	[[nodiscard]] auto isHit(const math::vec2& iPoint) const -> bool {
-		return bounds.contains(iPoint) && (!clipped || clip.contains(iPoint));
+		return bounds.contains(toLayout(iPoint)) && (!clipped || clip.contains(iPoint));
 	}
+
+	/**
+	 * @brief
+	 *  Turn a point of the layout (the unturned bounds) to where the widget shows it on screen.
+	 * @param[in] iPoint The point, in Y-down layout pixels.
+	 * @return The point on screen, in Y-down viewport pixels.
+	 */
+	[[nodiscard]] auto toScreen(const math::vec2& iPoint) const -> math::vec2 {
+		if (angle == 0.f)
+			return iPoint + turnOffset;
+		return turnPoint(iPoint, angle) + turnOffset;
+	}
+
+	/**
+	 * @brief
+	 *  The point of the layout a point of the screen shows (the reverse of `toScreen`).
+	 * @param[in] iPoint The point, in Y-down viewport pixels.
+	 * @return The point in Y-down layout pixels.
+	 */
+	[[nodiscard]] auto toLayout(const math::vec2& iPoint) const -> math::vec2 {
+		if (angle == 0.f)
+			return iPoint - turnOffset;
+		return turnPoint(iPoint - turnOffset, -angle);
+	}
+
+	/**
+	 * @brief
+	 *  Turn a vector of the Y-down screen counter-clockwise (as seen on screen) about the origin.
+	 * @param[in] iPoint The vector.
+	 * @param[in] iAngle The angle in radians.
+	 * @return The turned vector.
+	 */
+	[[nodiscard]] static auto turnPoint(const math::vec2& iPoint, float iAngle) -> math::vec2;
 };
 
 /**

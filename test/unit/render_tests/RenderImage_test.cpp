@@ -313,6 +313,15 @@ INSTANTIATE_TEST_SUITE_P(HudWindows, RenderImage,
 												iInfo.param.size.x(), iInfo.param.size.y());
 						 });
 
+// A camera render target shown by a `UiImage`, the right way up (the red block top left, the blue one at the bottom,
+// as in the main view), and a needle turned by 45 degrees about its left end, its tip turning with it.
+INSTANTIATE_TEST_SUITE_P(HudRenderTarget, RenderImage,
+						 testing::Values(RenderCase{"hud_render_target", "vulkan"},
+										 RenderCase{"hud_render_target", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // A scroll view of buttons (placed by a column layout, scrolled by 40, with its bar) beside a list of 40 rows (row 5
 // selected, scrolled by 66): the content cut by the scissor, the rows in view only; at a scale of 1 and of 1.5.
 INSTANTIATE_TEST_SUITE_P(HudScroll, RenderImage,

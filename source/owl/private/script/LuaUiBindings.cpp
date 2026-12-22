@@ -167,6 +167,26 @@ auto luaUiSetOffset(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaUiSetRotation(lua_State* iState) -> int {
+	const auto radians = static_cast<float>(luaL_checknumber(iState, 2));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiRect>() || !std::isfinite(radians)) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::UiRect>().rotation = radians;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiGetRotation(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushnumber(iState, entity && entity->hasComponent<scene::component::UiRect>()
+								   ? static_cast<double>(entity->getComponent<scene::component::UiRect>().rotation)
+								   : 0.0);
+	return 1;
+}
+
 auto luaUiGetRect(lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	const auto entity = findEntity(iState);
@@ -819,6 +839,14 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 						"false when the entity has no `UiRect`.",
 		 .params = {entityId, {"x", Number}, {"y", Number}},
 		 .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "set_rotation", .function = guarded<luaUiSetRotation>,
+		 .description = "Turn the `UiRect` of a widget about its pivot, in radians counter-clockwise, its children "
+						"with it: a compass needle, a dial; clicks follow the turned shape. False when the entity has "
+						"no `UiRect`.",
+		 .params = {entityId, {"radians", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "get_rotation", .function = guarded<luaUiGetRotation>,
+		 .description = "Turn of the `UiRect` of a widget about its pivot, in radians (0 without a `UiRect`).",
+		 .params = {entityId}, .returns = {{"radians", Number}}},
 		{.table = "ui", .name = "get_rect", .function = guarded<luaUiGetRect>,
 		 .description = "Rectangle of a widget as the HUD lays it out, in pixels of the viewport from its top left (an "
 						"arrow aimed at a button at any interface size); nil when it is hidden or has no `UiRect`.",

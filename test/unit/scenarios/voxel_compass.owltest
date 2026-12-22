@@ -1,0 +1,8 @@
+# The north needle of the voxel minimap: the minimap turns with the player, the needle turns the other way about the
+# centre of the map (`ui.set_rotation`), its "N" with it.
+scene: ../../../engine_demo/scenes/voxel_terrain.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: compass_turn, equals: 0, tolerance: 0.01}
+  - input: {key: Left, frames: 20}
+  - expect: {gamestate: compass_turn, less: -0.1}
