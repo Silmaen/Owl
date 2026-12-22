@@ -467,10 +467,10 @@ auto findPlanetLayer(const PlanetSettings& iSettings, const std::string_view iNa
 }
 
 auto PlanetLayerWeights::dominant() const -> std::optional<size_t> {
-	const auto* const best = std::ranges::max_element(layers);
-	if (*best <= 0.f || *best < sea)
+	const auto best = static_cast<size_t>(std::ranges::distance(layers.begin(), std::ranges::max_element(layers)));
+	if (layers[best] <= 0.f || layers[best] < sea)
 		return std::nullopt;
-	return static_cast<size_t>(std::distance(layers.begin(), best));
+	return best;
 }
 
 auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float {
