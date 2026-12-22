@@ -148,6 +148,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `physics.get_world_center_of_mass` and `physics.add_force_at_world` (`PhysicCommand::getWorldCenterOfMass`, `addForceAtWorldPoint`) read and push a body in world coordinates, in double, inside physics regions too.
 - `on_joint_break(a, b)` reaches the scene, HUD and mod scripts, so the script that joined two bodies learns that the joint broke.
 - `entity.set_visible` and `entity.is_visible` show, hide and read an entity in game; `entity.destroy(id, {keep_children = true})` destroys it alone, its children moving to its parent where they stand.
+- Planets have named liquid profiles (water, lava, methane, acid presets) with colours, emission, roughness, density, flow and underwater fog; the sea takes one, and a spherical `Fluid` on the planet takes its density.
+- Liquids can have animated waves and foamy shores, off by default per planet, and emissive liquids glow on the night side.
+- With `seabed` on, a planet keeps the relief of its sea floor for drawing and physics, draws the sea surface over it, and a camera under the sea sees the liquid's fog and the surface from below.
+- A `PlanetRiver` on a spline child of a planet carves a river bed or a dry canyon into the relief used by both rendering and collision, filled with a liquid of the planet, and is created from the Scene Hierarchy (`entity.create_planet_river`).
+- The Engine Demo far orbit shows Cinder's waves and a lava river beside the landing site.
 
 ### Changed
 
@@ -302,6 +307,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SDK consumer project links on Windows (no `std::println`, which the MinGW libc++ cannot link) and the Conan package exports the help sources and the shader compiler and ships imgui, so the nightly Windows package and `conan-package` jobs pass again.
 - A texture, mesh, material, environment map or level path the system cannot query (too long, invalid) counts as missing instead of throwing.
 - CodeStyle refuses `std::print` in the engine, Owl Nest, the runner and the SDK consumer project, where the MinGW libc++ cannot link it.
+- A Windows scenario run exits as soon as its verdict is out, so a hang while the DLLs unload no longer times the test out.
 
 ### Security
 
