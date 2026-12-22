@@ -220,6 +220,17 @@ local function update_landing()
     local ox, oy, oz = scene.get_world_origin()
     local hit = physics.raycast_3d(px + ux * 60 - ox, py + uy * 60 - oy, pz + uz * 60 + 12 - oz, -ux, -uy, -uz, 200)
     gamestate.set("orbit_ground_hit", (hit ~= nil and hit.entity == planet_id) and 1 or 0)
+    -- The lava river rings Cinder about its pole (its spin axis) 60 m beside the site, toward +X: its bed lies below the
+    -- ground on both of its banks.
+    local far = 1.0e7
+    local function ground_height(angle)
+        local _, _, _, _, _, _, height = scene.get_planet_ground(planet_id, cx + math.sin(angle) * far,
+            cy + math.cos(angle) * far, cz)
+        return height or 0
+    end
+    local step = 60 / 30000
+    local dip = (ground_height(0) + ground_height(2 * step)) / 2 - ground_height(step)
+    gamestate.set("orbit_river_dip", math.floor(dip))
 end
 
 -- The map: the camera high over Cinder, the markers and the satellite's orbit shown; back to the cockpit after.

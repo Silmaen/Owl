@@ -1,0 +1,17 @@
+# The far orbit: a lava river rings Cinder about its spin axis, 60 m beside the landing site, glowing on the night side.
+# L flies the ship down to the site: the bed of the river lies below the ground on both of its banks, the probes land
+# beside it. Flattening the bed through the editor command fills it back, the undo carves it again.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 600
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_probes_resting, equals: 3}
+  - expect: {gamestate: orbit_river_dip, greater: 6}
+  - {command: component.set, args: {entity: LavaRiver, component: PlanetRiver, values: {depth: 0}}}
+  - frames: 5
+  - expect: {gamestate: orbit_river_dip, less: 2}
+  - undo: 1
+  - frames: 5
+  - expect: {gamestate: orbit_river_dip, greater: 6}

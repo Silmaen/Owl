@@ -1,12 +1,13 @@
-# The far orbit: the sea of Cinder is drawn as water (ocean: shallow to deep colour, the sun glint, the sky reflected)
-# while L flies the ship down to the landing site. The shallow colour is changed through the editor command and the
-# edit undone; the probes land as they do without it.
+# The far orbit: the sea of Cinder is drawn as its water liquid (ocean: shallow to deep colour, the sun glint, the sky
+# reflected, the waves and the foam of the shores) while L flies the ship down to the landing site. The seabed is turned
+# on through the editor command (the sea floor keeps its relief, the sea drawn over it) and the edit undone; the probes
+# land as they do without it.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - input: {key: L, frames: 1}
   - frames: 200
-  - {command: component.set, args: {entity: Cinder, component: Planet, values: {oceanShallowColor: [0.3, 0.6, 0.4]}}}
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {seabed: true}}}
   - frames: 20
   - undo: 1
   - frames: 400

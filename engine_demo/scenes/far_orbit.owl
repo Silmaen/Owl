@@ -729,11 +729,17 @@ Entities:
       lodFactor: 2
       chunkResolution: 16
       geomorphRange: 0.5
-      seaColor: [0.04, 0.12, 0.3]
+      liquids:
+        - {name: water, shallowColor: [0.12, 0.42, 0.45], deepColor: [0.04, 0.12, 0.3], depth: 300, roughness: 0.08,
+          density: 1000, flowSpeed: 0.5, fogColor: [0.05, 0.25, 0.3], fogDensity: 0.04}
+        - {name: lava, shallowColor: [0.95, 0.45, 0.08], deepColor: [0.25, 0.04, 0.02], depth: 2, emissionColor: [1, 0.38,
+            0.06], emission: 8000, roughness: 0.7, density: 3100, flowSpeed: 0.2, fogColor: [0.9, 0.3, 0.05], fogDensity: 2}
+      seaLiquid: water
       ocean: true
-      oceanShallowColor: [0.12, 0.42, 0.45]
-      oceanDepth: 300
-      seaRoughness: 0.08
+      waves: true
+      waveHeight: 0.6
+      waveLength: 30
+      foamDepth: 3
       lowColor: [0.36, 0.42, 0.22]
       highColor: [0.5, 0.38, 0.27]
       peakColor: [0.92, 0.92, 0.95]
@@ -780,6 +786,53 @@ Entities:
       scaledSpaceDistance: 2000000
     Visibility:
       gameVisible: true
+  - Entity: 4100000000000000041
+    Tag:
+      tag: LavaRiver
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Hierarchy: {parentId: 4100000000000000040}
+    Spline:
+      interpolation: CatmullRom
+      closed: true
+      resolution: 16
+      up: [0, 1, 0]
+      points:
+        - [7458.4, 30089.4, 0.0]
+        - [7315.1, 30089.4, 1455.1]
+        - [6890.7, 30089.4, 2854.2]
+        - [6201.5, 30089.4, 4143.7]
+        - [5273.9, 30089.4, 5273.9]
+        - [4143.7, 30089.4, 6201.5]
+        - [2854.2, 30089.4, 6890.7]
+        - [1455.1, 30089.4, 7315.1]
+        - [0.0, 30089.4, 7458.4]
+        - [-1455.1, 30089.4, 7315.1]
+        - [-2854.2, 30089.4, 6890.7]
+        - [-4143.7, 30089.4, 6201.5]
+        - [-5273.9, 30089.4, 5273.9]
+        - [-6201.5, 30089.4, 4143.7]
+        - [-6890.7, 30089.4, 2854.2]
+        - [-7315.1, 30089.4, 1455.1]
+        - [-7458.4, 30089.4, 0.0]
+        - [-7315.1, 30089.4, -1455.1]
+        - [-6890.7, 30089.4, -2854.2]
+        - [-6201.5, 30089.4, -4143.7]
+        - [-5273.9, 30089.4, -5273.9]
+        - [-4143.7, 30089.4, -6201.5]
+        - [-2854.2, 30089.4, -6890.7]
+        - [-1455.1, 30089.4, -7315.1]
+        - [-0.0, 30089.4, -7458.4]
+        - [1455.1, 30089.4, -7315.1]
+        - [2854.2, 30089.4, -6890.7]
+        - [4143.7, 30089.4, -6201.5]
+        - [5273.9, 30089.4, -5273.9]
+        - [6201.5, 30089.4, -4143.7]
+        - [6890.7, 30089.4, -2854.2]
+        - [7315.1, 30089.4, -1455.1]
+    PlanetRiver: {width: 40, depth: 12, falloff: 30, fill: 0.7, liquid: lava}
   - Entity: 4100000000000000200
     Tag:
       tag: Probe0
