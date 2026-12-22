@@ -69,9 +69,12 @@ the changes (they are not undo steps).
 | Simulation     | Tick rate (1 to 1000 per second, 60 by default), max ticks per frame (1 to 64, 8 by default)                                      |
 | Renderer Stack | The layers that draw every scene, in order, with their configuration                                                              |
 | Network        | The rules of the matches: model, players, crossplay, minimum machine, lockstep and snapshot rates                                 |
+| Mods           | The permissions refused to every mod and plugin, whatever its manifest asks: network, user files, store, host functions             |
 
 The **Network** tab writes the `network:` block ([match rules](networking.md#networking-rules)).
 **Mod Screen** (`ModScreen`, forwarded to `runner.yml`) names the scene `mods.open_screen` opens; empty, the game uses the screen of the engine ([Mods](mods.md#mods-manager)).
+The **Mods** tab writes `RefusedModPermissions` (forwarded to `runner.yml`): a permission it refuses stays out of reach
+of every pack ([What a mod can reach](mods.md#mods-sandbox)).
 A **Game Executable** field per desktop target names the game's own C++ program, shipped in place of the runner
 ([The game executable](game_executable.md)). An empty version follows the engine version and an empty icon gives the Owl logo. **ImGui Overlay** (off by default)
 makes the exported game create an ImGui layer and pack its fonts, for a game whose C++ code draws with ImGui; a game

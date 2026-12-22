@@ -8,7 +8,8 @@ An extension pack adds assets and scripts to a game, or replaces some of them. O
 loads a pack as a **mod**, a project or Owl Nest as a **plugin**. The manifest only says what the pack is; the host
 decides the role. A pack can run a script and add components ([entry script](#mods-script)), the player orders the mods of a game with
 the [mod manager](#mods-manager), a project shares nodes and templates as [plugins](#mods-plugins), and a pack extends
-the editor itself as an [Owl Nest plugin](#mods-nest-plugins). Plan of what comes next (native plugins):
+the editor itself as an [Owl Nest plugin](#mods-nest-plugins). A pack inserts [render layers](#mods-render-layers) into
+the renderer stack of the game, and its scripts reach only [what the sandbox lets them](#mods-sandbox). Plan of what comes next (native plugins):
 [Modding and platforms](design/modding-platforms.md#modding-plugins).
 
 ## A pack
@@ -47,6 +48,12 @@ OwlExtension:
       field: cost
       operation: multiply      # set, add, multiply or remove
       value: 1.5
+  renderLayers:                # layers inserted into the renderer stack of the game (optional)
+    - type: RendererParticles  # a layer family of the engine
+      name: mod_sparks         # its name in the stack, what a RendererTag names
+      after: particles         # or `before: <layer>`; neither: at the end of the stack
+      config: {}               # its configuration (the DefaultConfig of a stack entry)
+  permissions: [userFiles]     # what the scripts of the pack may reach beyond the game (optional)
 ```
 
 | Field          | Meaning                                                                                         |
@@ -61,6 +68,8 @@ OwlExtension:
 | `dependencies` | Each one mounted before the pack; a missing, older, newer or left out dependency leaves it out  |
 | `conflicts`    | Ids of packs it cannot share a game with: the pack is left out when one of them is mounted      |
 | `patches`      | Changes to the rows of `.owltable` data tables, applied in load order ([below](#mods-patches))  |
+| `renderLayers` | Layers inserted into the renderer stack of the game ([below](#mods-render-layers))              |
+| `permissions`  | `network`, `userFiles`, `store`, `hostFunctions` granted to its scripts ([below](#mods-sandbox)) |
 
 The manifest, the `.owlmeta` sidecars and the hidden files (a name starting with `.`) are never entries of a pack.
 
@@ -84,6 +93,73 @@ column. The patches are applied when the table is read by the game (`datatable.*
 in load order and each list in order, so a later pack sees the result of the earlier ones. A patch naming a column or
 a row that does not exist, or a number operation on a non-numeric cell, changes nothing and is logged; a patch without
 resource, row, known operation or value leaves the whole manifest unreadable.
+
+## Render layers {#mods-render-layers}
+
+A pack adds layers to the renderer stack of the game (`RendererStack` of the project, written to `runner.yml`) with
+`renderLayers`. Each entry names a `type`, a layer family the engine has (a `RenderLayerFactory` key: `Renderer2D`,
+`RendererRaycast`, `RendererVoxel`, `RendererMesh`, `RendererPlanet`, `RendererIsometric`, `RendererParticles`), its
+`name` in the stack, where it goes, and its `config`, the same map as the `DefaultConfig` of a stack entry:
+
+| Key                 | Placement                                                         |
+|---------------------|-------------------------------------------------------------------|
+| `after: <layer>`    | Right after the layer of that name (drawn over it)                |
+| `before: <layer>`   | Right before it (drawn under it)                                  |
+| `before: ""`        | At the start of the stack, drawn first                            |
+| neither             | At the end of the stack, drawn last                               |
+
+The packs insert their layers in load order, each list in order, so a later pack can anchor on the layer of an earlier
+one. A layer of an unknown family, next to a layer the stack does not hold, or with a name the stack already has is
+left out with a warning; the rest of the manifest still applies. A scene that orders its layers (`EnabledRenderers`)
+keeps a pack layer next to its anchor when it lists the anchor; the other pack layers come after the listed ones. An
+entity draws in a pack layer through its `RendererTag`, as in any layer.
+
+The stack is built again when a scene starts and when the packs change, so unmounting a pack (the mod manager, the
+check box of a plugin in Owl Nest) takes its layers out. `ExtensionRegistry::extendRendererStack` returns the stack
+with the layers of the mounted packs, `ExtensionRegistry::buildRenderStack` the stack a scene renders with.
+
+The Engine Demo pack `demo.sparks` inserts the particle layer `mod_sparks` after the `particles` layer of the game;
+`test/unit/scenarios/mod_sparks.owltest` checks its place with `expect: {render_layer: mod_sparks, after: particles}`.
+
+## What a mod can reach {#mods-sandbox}
+
+Every script a pack serves runs in the sandbox of every script ([Sandbox and quotas](scripting.md#sandbox-and-quotas)):
+its own Lua state, no `io`, `os`, `debug` or `package`, source text only, a memory ceiling and a time budget per call.
+That holds for its entry script, and for a scene, HUD or entity script the pack replaces: the pack serving the file
+decides. On top of it, the bindings that reach beyond the running game are refused to the scripts of a pack, unless its
+manifest asks for their permission and the game does not refuse it:
+
+| Permission      | Bindings                                                                                                     |
+|-----------------|--------------------------------------------------------------------------------------------------------------|
+| `network`       | Every `net.*` function                                                                                       |
+| `userFiles`     | `save.*`, `settings.*` but `get`, `get_quality`, `get_quality_preset`, `locale.set_language`, `mods.apply`, and `scene.spawn_prefab` of a `user://` prefab |
+| `store`         | `store.*` but `get_name` and `is_available`                                                                  |
+| `hostFunctions` | The functions the game gives to its scripts (`ScriptEngine::registerHostFunction`)                           |
+
+A refused call raises a Lua error naming the function, the pack and the permission
+(`net.host: the mod 'demo.sparks' has no 'network' permission ...`), which `pcall` catches, and logs a warning at its
+first refusal in the state. The reference pages mark each of these functions with *Mods: `<permission>` permission*.
+The game refuses a permission to every pack with **Refused Mod Permissions** (`RefusedModPermissions:
+[network]` in `owl_project.yml`, forwarded to `runner.yml`; the **Mods** tab of [Project Settings](editor_projects.md));
+the grants of a pack are `ExtensionRegistry::getGrantedPermissions(id)`.
+
+Without a permission, a mod still reaches the whole running game: the entities, components and physics of the scene,
+the HUD, the game state (`gamestate.*`, which the saves of the game then hold), the level changes (`scene.load_scene`,
+`scene.quit`), the mod list in memory, the assets of the game and of the packs, the log, and `require` of modules served
+by the packs or the game. The audit of every table is `script::getLuaAccessRules()`; `test/unit/script_tests/ModSandbox_test.cpp`
+fails when a table is added without a rule. The test pack `test/unit/test_helper/assets/mods/test.sandbox`, granted `store` only, is
+played by `test/unit/scenarios/mod_sandbox.owltest`.
+
+The boundary has limits:
+
+- A module a game script requires runs in the state of that script, with its access: a Script pack replacing a module
+  of the game (an asset at the same path) runs its code with the access of the game script that requires it.
+- The game state and the components a mod writes are read by the scripts of the game, which may act on them with their
+  own access.
+- The quotas bound the memory and the time of each call, not the work a mod asks of the engine (spawning entities,
+  loading levels).
+- The Owl Nest plugins (`editorScript`) run in the editor with the `editor` commands: a project only enables the packs
+  it trusts.
 
 ## Load order
 
@@ -120,7 +196,8 @@ A scenario mounts packs with its `mods:` key (a file, a pack folder or a folder 
 
 A `kind: Script` pack names an entry script with `script:`. Each mounted pack with one gets its own Lua state in Play,
 loaded after the scene and HUD scripts, in load order (`scene::loadModScripts`, `Scene::getModScripts`). The sandbox and
-the quotas are those of every script: no filesystem, and `require` reads its modules through the packs.
+the quotas are those of every script, `require` reads its modules through the packs, and the network, the user folder,
+the store and the host functions need a permission ([What a mod can reach](#mods-sandbox)).
 
 | Hook                            | When                                                      |
 |---------------------------------|-----------------------------------------------------------|
@@ -185,7 +262,8 @@ Move up / down, Apply and Back. The project setting **Mod Screen** (`ModScreen` 
 main menu has a **Mods** button (`engine_demo/scripts/ui/mods_button.lua`).
 
 The Engine Demo packs: `demo.bounty` (a Script mod: a Bounty component on `PickupAmmo1`, gold added to the game state
-`mod_gold` on pickup, played by `test/unit/scenarios/mod_bounty.owltest`), `demo.nodes` (the plugin below) and the
+`mod_gold` on pickup, played by `test/unit/scenarios/mod_bounty.owltest`), `demo.sparks` (a Data mod adding a render
+layer, [above](#mods-render-layers)), `demo.nodes` (the plugin below) and the
 `test/unit/scenarios/mod_screen.owltest` scenario for the screen.
 
 ## Plugins {#mods-plugins}
@@ -323,6 +401,10 @@ drawer of its `demo.notes.Note` component, the `.owlnote` check list document
   template (`extension.script editor=true`) and **Reload** (`plugin.reload`, after a change of the script); the errors
   of the plugin; and everything it adds, each with its handler, defined or not, and a jump to its line. The check box
   of a panel shows it (`plugin.show_panel`).
+- **Render layers**: the layers the pack inserts, each removed with the bin button or moved with the arrows, added with
+  its family, name, placement, anchor and configuration; under them, the stack the active scene renders with, the
+  layers of the pack marked with `*` (`extension.set render_layers=...`, a YAML list).
+- **Permissions**: a check box per permission the pack asks for (`extension.set permissions=network,userFiles`).
 - **Conflicts**: the assets held by several enabled packs, with the pack serving each.
 - **Export .owlmod** writes `exports/<id>.owlmod` of the project (`extension.export`), the file a player drops in the
   `mods` folder of the game.
@@ -351,6 +433,9 @@ the content browser.
 | `pack::writeExtensionPack`               | A pack folder written as a `.owlmod`                                                                  |
 | `pack::resolveLoadOrder`                 | Load order of a set of manifests, and the packs left out                                              |
 | `pack::ExtensionRegistry`                | The packs mounted: `mount`, `mountFolder`, `findProvider`, `readEntry`, `getConflicts`, `findEntries` |
+| `pack::ExtensionRegistry` (stack)        | `extendRendererStack`, `buildRenderStack`; `pack::insertRenderLayers` for one manifest               |
+| `pack::ExtensionRegistry` (permissions)  | `setRefusedPermissions`, `getGrantedPermissions`; `pack::PermissionSet`, `pack::ExtensionPermission` |
+| `script::ScriptInstance::setModAccess`   | Runs a script as a script of a pack, with the permissions it holds                                    |
 | `pack::ModManager`                       | The player's mod list: order, enabled state, `mods.yml`                                               |
 | `app::Application::getModManager()`      | The mod manager; `applyMods` mounts its choices                                                       |
 | `scene::loadModScripts`                  | Loads the entry script of each mounted Script pack                                                    |

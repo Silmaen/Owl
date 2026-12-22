@@ -952,8 +952,12 @@ process; the scenario and export tests set it from the CMake option of the same 
   pathological `string.find` pattern on a large string) is only interrupted when it
   returns to Lua code; the memory ceiling bounds the size of such strings. Engine bindings
   run with the memory ceiling lifted (they allocate a bounded amount). The quotas protect
-  the game from a runaway or buggy script; they are not a security boundary for
-  untrusted code from the network.
+  the game from a runaway or buggy script, not from the work a script asks of the engine.
+- **Scripts of extension packs:** a script a mod serves gets a Lua error from the bindings that reach the network, the
+  user folder, the game store or the host functions of the game, unless the manifest of the pack asks for their
+  permission and the game grants it. That is the boundary for a mod shared by other players, with its limits (a module
+  of the game replaced by a pack, the game state read by the game's own scripts):
+  [What a mod can reach](mods.md#mods-sandbox).
 
 ## Hot reload {#scripting-hot-reload}
 
@@ -1034,6 +1038,8 @@ integers, numbers, strings, and lists of numbers or strings (an entity crosses a
 `ok = false` or an exception raises a Lua error with its message. The tables of the path are created as needed;
 registering a path again replaces the function; `clearHostFunctions` forgets them all. Register the functions before
 the first scene loads; a state already created keeps what it had.
+The scripts of an extension pack get an error from them instead, unless the pack holds the `hostFunctions` permission
+([What a mod can reach](mods.md#mods-sandbox)).
 
 ## Storefront {#scripting-storefront}
 

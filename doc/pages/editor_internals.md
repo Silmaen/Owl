@@ -162,7 +162,8 @@ steps:
 |           | `exists`; or `gamestate: <key>`, or `setting: <key>` (a game setting). Each check is a value     |
 |           | or `equals` / `greater` / `less`, `tolerance` for a numeric `equals`; or `replay: synced` /      |
 |           | `finished` (no divergence so far / every recorded frame played), or `world_hash: 0x...`, or      |
-|           | `asset: <path>` with `provider: <extension id>` or `game` (the pack the asset is read from)      |
+|           | `asset: <path>` with `provider: <extension id>` or `game` (the pack the asset is read from), or  |
+|           | `render_layer: <name>` with `exists` (true by default) and `after: <name>` (the layer before it) |
 | `command` | An editor command by name, its arguments under `args`:                                           |
 |           | `{command: entity.delete, args: {entity: Crate}}`; a vector or a colour is a list of numbers,    |
 |           | a text argument may be a map (`component.set` values)                                            |
