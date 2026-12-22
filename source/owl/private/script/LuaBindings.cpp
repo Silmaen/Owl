@@ -108,6 +108,7 @@ auto declareBindings() -> std::vector<LuaBinding> {
 	appendUiBindings(bindings);
 	appendGameStateBindings(bindings);
 	appendStoreBindings(bindings);
+	appendEventBindings(bindings);
 	appendEditBindings(bindings);
 	appendWorldBindings(bindings);
 	appendNavigationBindings(bindings);
@@ -216,6 +217,9 @@ auto getLuaTables() -> const std::vector<LuaTable>& {
 			{.name = "engine", .description = "The engine running the game."},
 			{.name = "time", .description = "Frame and fixed-tick time."},
 			{.name = "log", .description = "Engine log."},
+			{.name = "events",
+			 .description = "Named messages between the scripts of a scene (scene, HUD, entity and mod scripts), "
+							"their payload copied from one script to the other."},
 			{.name = "entity", .description = "Entity queries."},
 			{.name = "ui", .description = "HUD widgets and screen transitions."},
 			{.name = "gamestate", .description = "Values kept across levels and stored in saves."},
@@ -285,7 +289,7 @@ auto getLuaReferencePages() -> const std::vector<LuaReferencePage>& {
 			{.file = "lua-api-entities.md", .title = "Entities and transforms", .tables = {"entity", "transform"}},
 			{.file = "lua-api-scene.md",
 			 .title = "Scene, engine and log",
-			 .tables = {"scene", "engine", "log", "math", "table", "edit"}},
+			 .tables = {"scene", "engine", "log", "events", "math", "table", "edit"}},
 			{.file = "lua-api-input.md", .title = "Input", .tables = {"input"}},
 			{.file = "lua-api-physics.md", .title = "Physics", .tables = {"physics"}},
 			{.file = "lua-api-sound.md", .title = "Sound", .tables = {"sound"}},

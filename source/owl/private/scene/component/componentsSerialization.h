@@ -10,10 +10,12 @@
 
 #include "core/Serializer.h"
 #include "core/SerializerImpl.h"
+#include "core/YamlEmitter.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
 #include "scene/component/components.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -29,6 +31,36 @@ namespace owl::scene::component {
  */
 inline void serializeComponents(const Entity& iEntity, const core::Serializer& iOut) {
 	for (const auto& desc: ComponentRegistry::getAll()) desc.serialize(iEntity, iOut);
+}
+
+/**
+ * @brief
+ *  Keep the keys of an entity node no registered component has (the components of a pack that is not mounted) in
+ *  its `UnknownComponents`, written back unchanged; the entity loses the component when there are none.
+ * @param[in,out] ioEntity The Entity.
+ * @param[in] iEntityNode The YAML entity node.
+ */
+inline void keepUnknownComponents(Entity& ioEntity, const core::YamlNode& iEntityNode) {
+	core::YamlEmitter unknown;
+	unknown << core::yaml::BeginMap;
+	bool any = false;
+	const auto& all = ComponentRegistry::getAll();
+	for (const auto child: iEntityNode) {
+		const auto key = child.getKey();
+		if (key == "Entity" || std::ranges::find(all, key, &ComponentDescriptor::key) != all.end())
+			continue;
+		unknown << core::yaml::Key << key << core::yaml::Value << child;
+		any = true;
+	}
+	unknown << core::yaml::EndMap;
+	if (!any) {
+		if (ioEntity.hasComponent<UnknownComponents>())
+			ioEntity.removeComponent<UnknownComponents>();
+		return;
+	}
+	const core::Serializer node;
+	node.getImpl()->node = unknown.getRoot();
+	ioEntity.addOrReplaceComponent<UnknownComponents>().deserialize(node);
 }
 
 /**
@@ -84,6 +116,7 @@ inline void deserializeComponents(Entity& ioEntity, const core::YamlNode& iEntit
 		}
 	}
 	slot = {};
+	keepUnknownComponents(ioEntity, iEntityNode);
 }
 
 }// namespace owl::scene::component

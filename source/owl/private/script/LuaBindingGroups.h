@@ -79,6 +79,13 @@ void appendStoreBindings(std::vector<LuaBinding>& ioBindings);
 
 /**
  * @brief
+ *  Append the bindings of the events table (messages between scripts) to the registry.
+ * @param[in,out] ioBindings The registry being declared.
+ */
+void appendEventBindings(std::vector<LuaBinding>& ioBindings);
+
+/**
+ * @brief
  *  Append the bindings of the edit table (edit history, snapping, mesh picking) to the registry.
  * @param[in,out] ioBindings The registry being declared.
  */

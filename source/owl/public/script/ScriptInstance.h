@@ -167,6 +167,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Add the time of every call into the script to a sink (the scripts of one extension pack share one).
+	 * @param[in] iSink The sink; null to stop timing.
+	 */
+	void setTimeSink(const shared<ScriptTime>& iSink) const;
+
+	/**
+	 * @brief
 	 *  Call the script's `on_create` callback.
 	 */
 	void onCreate() const;

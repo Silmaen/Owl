@@ -356,6 +356,50 @@ sprite of a billboard layer turned to it); a hit in a later layer of the render 
 a tag (`scene.pick_entity(nil, nil, "Tower")`) only the entities of that tag and their children count, and a hit on a
 child returns its tagged ancestor: a tower made of several meshes is picked as one.
 
+`scene.get_unknown_components([entity])` lists the components the scene keeps without knowing them, those of a pack
+that is not mounted ([Mods](mods.md#mods-components)): tables with `entity` and `key`.
+
+### `events` {#scripting-events}
+
+Messages between the scripts of a scene: the scene script, the HUD script, the entity scripts and the entry scripts of
+the mods share one bus. Each script has its own Lua state, so a message carries plain data and each handler gets its
+own copy:
+
+```lua
+-- In a mod: pay a bounty when the game says an enemy died.
+function on_create()
+    events.on("enemy_killed", function(payload, name)
+        gold = gold + payload.reward
+        events.emit("gold_changed", { gold = gold })
+    end)
+end
+
+-- In the game script:
+events.emit("enemy_killed", { id = enemy, reward = 5, at = { x = 3, y = 4 } })
+```
+
+| Function                          | Role                                                                                     |
+|-----------------------------------|------------------------------------------------------------------------------------------|
+| `events.on(name, handler)`        | Call `handler(payload, name)` for each message of the name; returns a token              |
+| `events.off(name, handler)`       | Remove the handlers of the name this script added with that function, or with that token |
+| `events.emit(name, [payload])`    | Send a message; false when it is refused or dropped                                      |
+| `events.count(name)`              | Number of handlers of the name in every script                                           |
+
+- **Payload**: nil (an empty table reaches the handlers), a boolean, a number, a string or a table of them, nested up
+  to 32 levels and 4096 values. A function, a userdata, a coroutine or a table holding itself refuses the message with
+  a warning naming the field: send an entity by its id.
+- **Order**: an emit delivers at once, to the handlers of the name in the order they were added, the sender's own
+  included. An emit from inside a handler is queued and delivered once the handlers of the current message are done,
+  before the first emit returns: a handler never runs inside another one. One emit delivers at most 256 messages,
+  queued ones included; the rest is dropped with a warning (two scripts answering each other forever).
+- **Removal**: a handler removed while a message is delivered is not called any more; one added waits for the next
+  message. A script that is destroyed (its entity, the end of Play) leaves the bus with all its handlers.
+- **Errors and quotas**: an error in a handler is logged and the other handlers still run. A handler runs under the
+  quotas of its own script: past them, that script is disabled and leaves the bus. The time the handlers take does not
+  count against the sender's time quota.
+- **C++**: `Scene::getEvents()` is the bus (`script::EventBus`): `emit(name, script::EventValue)` sends to the scripts,
+  `on(name, handler)` listens.
+
 ### `time`
 
 `time.delta()` is the duration of the frame (or of the fixed tick in `on_tick`) on the scene clock.

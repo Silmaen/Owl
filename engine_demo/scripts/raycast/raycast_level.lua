@@ -26,6 +26,10 @@
 --
 -- The five secret walls slide when the player presses E near them (built-in activation of `RaycastPushWall`); a wall
 -- that left the `idle` state counts as a found secret (`raycast_secrets` in gamestate, kept for the whole run).
+--
+-- Mods: a `bounty_paid` message of the `demo.bounty` mod (`events.on`) shows a toast and sets `bounty_heard`;
+-- `absent_components` counts the components of packs that are not mounted, kept in the level as they were
+-- (`scene.get_unknown_components`): the Bounty authored on `PickupAmmo2` when the mod is off.
 
 properties = {
     { name = "treasure_total", type = "int", default = 11 },
@@ -213,6 +217,13 @@ function on_create()
     facing_id = scene.find_entity("MinimapFacing")
     exit_id = scene.find_entity("ExitElevator")
     gamestate.set("exit_marker", 0)
+    -- A mod pays a bounty: its message carries a copy of the gold it paid.
+    events.on("bounty_paid", function(payload)
+        gamestate.set("bounty_heard", payload.total)
+        gamestate.set("inv_toast", string.format("Bounty: +%d gold", payload.gold))
+    end)
+    -- The components of a mod that is not mounted stay in the level, untouched (the Bounty of `PickupAmmo2`).
+    gamestate.set("absent_components", #scene.get_unknown_components())
     for i = 1, DOORS_NORTH + DOORS_WEST do
         local name = i <= DOORS_NORTH and ("Door_N_" .. i) or ("Door_W_" .. (i - DOORS_NORTH))
         local id = scene.find_entity(name)

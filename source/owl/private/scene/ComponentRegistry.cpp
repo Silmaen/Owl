@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -40,6 +41,18 @@ auto storage() -> std::vector<ComponentDescriptor>& {
 	static std::vector<ComponentDescriptor> descriptors = []() -> std::vector<ComponentDescriptor> {
 		std::vector<ComponentDescriptor> list;
 		describeEngineComponents(list, component::EngineComponents{});
+		// A kept component the entity now has for real (its pack mounted since) is written by that component only.
+		if (auto found = std::ranges::find(list, component::UnknownComponents::key(), &ComponentDescriptor::key);
+			found != list.end())
+			found->serialize = [](const Entity& iEntity, const core::Serializer& iOut) -> void {
+				if (!iEntity.hasComponent<component::UnknownComponents>())
+					return;
+				iEntity.getComponent<component::UnknownComponents>().serializeExcept(
+						iOut, [&iEntity](const std::string_view iKey) -> bool {
+							const auto* desc = ComponentRegistry::find(std::string{iKey});
+							return desc != nullptr && desc->key == iKey && desc->has(iEntity);
+						});
+			};
 		return list;
 	}();
 	return descriptors;

@@ -130,8 +130,9 @@ const std::map<std::string, std::set<std::string>> g_notDrawn{
 };
 
 // Headers without an inspector section: `NativeScript` is C++ only, never authored in a scene; `UiStyle` holds the box
-// and the style reference of the widgets, drawn in the section of each widget; `ComponentTraits` is no component.
-const std::set<std::string> g_noInspector{"NativeScript", "UiStyle", "ComponentTraits"};
+// and the style reference of the widgets, drawn in the section of each widget; `ComponentTraits` is no component;
+// `UnknownComponents` is never edited, Owl Nest shows each kept component read only (`drawUnknownComponents`).
+const std::set<std::string> g_noInspector{"NativeScript", "UiStyle", "ComponentTraits", "UnknownComponents"};
 
 }// namespace
 

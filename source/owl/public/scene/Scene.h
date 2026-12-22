@@ -35,6 +35,7 @@
 #include "scene/component/LuaScript.h"
 #include "scene/component/Visibility.h"
 #include "scene/ui/HudLayout.h"
+#include "script/EventBus.h"
 #include "sound/Mixer.h"
 
 #include <entt/entt.hpp>
@@ -238,6 +239,30 @@ struct OWL_API Layer2DLighting {
 	bool groundPlane = false;
 	/// The layer draws into a 3D scene (billboards or depth tested): it follows the light and exposure of the scene.
 	bool inScene3D = false;
+};
+
+/**
+ * @brief
+ *  A component of an entity kept as text because no registered component has its key (`Scene::getUnknownComponents`).
+ */
+struct OWL_API UnknownComponentUse {
+	/// The entity holding it.
+	core::UUID entity;
+	/// Key of the component.
+	std::string key;
+};
+
+/**
+ * @brief
+ *  The script time of the scripts of one extension pack (`Scene::getPackScriptTimes`).
+ */
+struct OWL_API PackScriptTime {
+	/// Id of the pack.
+	std::string packId;
+	/// Sink the calls into the scripts of the pack add their time to, emptied each frame.
+	shared<script::ScriptTime> sink;
+	/// Script time of the pack in the last frame, in milliseconds.
+	double lastFrameMs{0.0};
 };
 
 /**
@@ -2103,6 +2128,45 @@ public:
 
 	/**
 	 * @brief
+	 *  The messages between the scripts of the scene (`events.on`, `events.emit`): C++ may send and listen too.
+	 * @return The bus, shared with the Lua states of the scripts.
+	 */
+	[[nodiscard]] auto getEvents() const -> const shared<script::EventBus>& { return m_events; }
+
+	/**
+	 * @brief
+	 *  The components kept as text because no registered component has their key: those of an extension pack that is
+	 *  not mounted, written back unchanged (`component::UnknownComponents`).
+	 * @return One entry per kept component, entity by entity.
+	 */
+	[[nodiscard]] auto getUnknownComponents() const -> std::vector<UnknownComponentUse>;
+
+	/**
+	 * @brief
+	 *  The script time of each mounted extension pack in the last frame of Play: its entry script and every script
+	 *  of the scene served by the pack. Runtime only.
+	 * @return One entry per pack with a script that ran, in the order the packs were first timed.
+	 */
+	[[nodiscard]] auto getPackScriptTimes() const -> const std::vector<PackScriptTime>& { return m_packTimes; }
+
+	/**
+	 * @brief
+	 *  The script time of a pack in the last frame of Play.
+	 * @param[in] iPackId Id of the pack.
+	 * @return The time in milliseconds, 0 for a pack without script.
+	 */
+	[[nodiscard]] auto getPackScriptTime(std::string_view iPackId) const -> double;
+
+	/**
+	 * @brief
+	 *  The sink the scripts of a pack add their time to, created on first use.
+	 * @param[in] iPackId Id of the pack.
+	 * @return The sink.
+	 */
+	[[nodiscard]] auto getPackTimeSink(const std::string& iPackId) -> shared<script::ScriptTime>;
+
+	/**
+	 * @brief
 	 *  Path of the HUD asset the scene draws: its own `Hud:` key, else the project's `DefaultHud`.
 	 * @return The asset path, empty when the scene has no HUD.
 	 */
@@ -2297,6 +2361,10 @@ private:
 	double m_railsFactor = 1.0;
 	/// Roots of the subtrees spawned at runtime, started by `flushPendingSpawns()`.
 	std::vector<core::UUID> m_pendingSpawns;
+	/// Messages between the scripts of the scene (`events.*`), shared with their Lua states.
+	shared<script::EventBus> m_events = mkShared<script::EventBus>();
+	/// Time sinks of the scripts of each extension pack, with the time of the last frame (runtime only).
+	std::vector<PackScriptTime> m_packTimes;
 	/// Script the scene owns (runs before the entity scripts).
 	component::LuaScript m_sceneScript;
 	/// The script of the HUD, copied from the `.owlhud` and run in Play.

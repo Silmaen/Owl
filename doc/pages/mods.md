@@ -210,7 +210,9 @@ the store and the host functions need a permission ([What a mod can reach](#mods
 | `on_tick(dt)`                   | Every fixed simulation tick                               |
 | `on_destroy()`                  | Play ends                                                 |
 
-A mod script also receives the HUD widget callbacks that no scene or HUD script defines.
+A mod script also receives the HUD widget callbacks that no scene or HUD script defines. It talks with the game and
+the other mods through messages: `events.on(name, handler)` and `events.emit(name, payload)`, the payload copied from
+one script to the other ([Scripting > events](scripting.md#scripting-events)).
 
 ### Lua components {#mods-components}
 
@@ -229,8 +231,15 @@ A key must start with `<pack id>.`. While the pack is mounted, `scene::ScriptedC
 `ComponentRegistry`: the component is saved with scenes as `key: {field: value}`, copied by prefabs, duplication and
 Play, listed in the Add Component menu and drawn by the inspector of Owl Nest (every edit undoable). Lua reads and writes
 it with `entity.get_field(id, key, field)` and `entity.set_field(id, key, field, value)`; `entity.has_component`
-accepts any registry key and `entity.add_component` works with them. A scene saved without the pack mounted loses the
-component: its key is unknown.
+accepts any registry key and `entity.add_component` works with them.
+
+A scene, a prefab or a save read without the pack keeps its components: a key no registered component has is kept as
+it was read (`component::UnknownComponents` on the entity), copied with the entity (duplication, prefabs, Play) and
+written back unchanged, so opening and saving a level without a mod does not strip its data. Owl Nest shows each one in
+the inspector as a greyed, read-only **Unknown component (pack missing)** block with its YAML. Once the pack is mounted
+again, the next load reads them as the real component; a component the entity has for real is written by it alone.
+C++ lists them with `Scene::getUnknownComponents()`, Lua with `scene.get_unknown_components([entity])` (tables with
+`entity` and `key`).
 
 ## Mod manager {#mods-manager}
 
@@ -247,7 +256,8 @@ The Lua `mods` table drives it:
 |----------------------------|---------------------------------------------------------------------------------------------------|
 | `mods.is_managed()`        | A mod manager is configured (false in Owl Nest: the plugins of a project are chosen in the panel) |
 | `mods.count()`             | Number of mods                                                                                    |
-| `mods.get(index)`          | Table `id`, `name`, `version`, `author`, `description`, `enabled`, `mounted`, `issue`             |
+| `mods.get(index)`          | Table `id`, `name`, `version`, `author`, `description`, `enabled`, `mounted`, `issue`, `time_ms`  |
+| `mods.get_times()`         | Script time of each mounted pack in the last frame: tables with `id` and `time_ms`                |
 | `mods.set_enabled(id, on)` | Enable or disable a mod                                                                           |
 | `mods.move(id, offset)`    | Move a mod in the list                                                                            |
 | `mods.is_dirty()`          | The choices differ from what is mounted                                                           |
@@ -255,6 +265,11 @@ The Lua `mods` table drives it:
 | `mods.conflicts()`         | Assets held by several mods                                                                       |
 | `mods.open_screen(level)`  | Open the mod screen; `level` is where Back returns                                                |
 | `mods.return_level()`      | The level the mod screen goes back to                                                             |
+
+`time_ms` is the time the scripts of the pack took in the last frame of Play, in milliseconds: its entry script and
+every scene, HUD or entity script it serves (`Scene::getPackScriptTimes()`), each call into them timed, without the
+time of the handlers of other scripts they reach through `events.emit` (counted to those scripts); 0 outside Play. A mod screen shows the costly
+mods with it; `mods.get_times()` also works where no mod manager is configured (Owl Nest, scenarios).
 
 The default mod screen is `engine_assets/mods/mod_manager.owl` with `mod_manager.lua`: the list, Enable / Disable,
 Move up / down, Apply and Back. The project setting **Mod Screen** (`ModScreen` in `owl_project.yml` and `runner.yml`,

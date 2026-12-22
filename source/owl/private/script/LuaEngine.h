@@ -34,6 +34,9 @@ struct luaL_Reg;
 
 namespace owl::script {
 
+class EventBus;
+struct EventValue;
+
 /// Global table of the functions a script declared remote (`net.remote`): name to true.
 inline constexpr const char* g_RemoteFunctionsTable = "__owl_remote";
 /**
@@ -173,6 +176,60 @@ public:
 	 * @param[in] iReader The reader of the module files; empty to leave `require` raising an error.
 	 */
 	void setModuleReader(const ModuleReader& iReader) const;
+
+	/**
+	 * @brief
+	 *  The engine owning a Lua state.
+	 * @param[in] iState The state.
+	 * @return The engine.
+	 */
+	[[nodiscard]] static auto fromState(lua_State* iState) -> const LuaEngine*;
+
+	/**
+	 * @brief
+	 *  The message bus the handlers of this state are registered on (`events.on`); the state leaves it when it is
+	 *  destroyed.
+	 * @param[in] iBus The bus; null to leave the current one.
+	 */
+	void setEventBus(const shared<EventBus>& iBus) const;
+
+	/**
+	 * @brief
+	 *  The message bus of this state.
+	 * @return The bus, null before the first `events.on`.
+	 */
+	[[nodiscard]] auto getEventBus() const -> EventBus*;
+
+	/**
+	 * @brief
+	 *  Remove every message handler of this state from its bus.
+	 */
+	void leaveEvents() const;
+
+	/**
+	 * @brief
+	 *  Call the message handler stored under a token (`events.on`) with a copy of the payload and the name.
+	 * @param[in] iToken Token of the handler.
+	 * @param[in] iName Name of the message.
+	 * @param[in] iPayload The payload, copied into this state.
+	 * @return The status of the call; on a quota status, the quota listener is called.
+	 */
+	auto deliverEvent(uint64_t iToken, const std::string& iName, const EventValue& iPayload) const -> LuaStatus;
+
+	/**
+	 * @brief
+	 *  Function called when a call the host makes on its own behalf (a message handler) exceeds a quota, so that the
+	 *  script owning the state disables itself.
+	 * @param[in] iListener The function, given the name of the call and the status.
+	 */
+	void setQuotaListener(const std::function<void(std::string_view, LuaStatus)>& iListener) const;
+
+	/**
+	 * @brief
+	 *  Add the time of every call into this state to a sink.
+	 * @param[in] iSink The sink, shared by the scripts of one pack; null to stop timing.
+	 */
+	void setTimeSink(const shared<ScriptTime>& iSink) const;
 
 	/**
 	 * @brief

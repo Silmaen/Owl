@@ -2558,6 +2558,8 @@ Entities:
         - name: label
           type: string
           value: Ammo clip
+    demo.bounty.Bounty:
+      gold: 8
   - Entity: 5400000000000000117
     Tag:
       tag: PickupAmmo3

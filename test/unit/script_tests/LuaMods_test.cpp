@@ -16,6 +16,7 @@
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/ScriptedComponents.h>
+#include <scene/component/LuaScript.h>
 #include <script/ScriptInstance.h>
 
 #include <gtest/gtest.h>
@@ -207,4 +208,46 @@ TEST_F(LuaMods, dataPacksAndPacksWithoutScriptRunNothing) {
 	scene->onStartRuntime();
 	EXPECT_TRUE(scene->getModScripts().empty());
 	scene->onEndRuntime();
+}
+
+TEST_F(LuaMods, theScriptTimeOfEachPackIsMeasuredPerFrame) {
+	writeText(m_dir / "timed" / "extension.yml",
+			  "OwlExtension:\n  id: timed\n  kind: Script\n  script: scripts/timed/main.lua\n");
+	writeText(m_dir / "timed" / "scripts" / "timed" / "main.lua", R"(
+function on_update(dt)
+	local total = 0
+	for index = 1, 200000 do total = total + index end
+end
+)");
+	const auto reader = m_dir / "reader.lua";
+	writeText(reader, R"(
+function on_update(dt)
+	local times = mods.get_times()
+	count = #times
+	if count > 0 then
+		id = times[1].id
+		spent = times[1].time_ms
+	end
+end
+)");
+	ASSERT_EQ(m_app->setExtensionSources({m_dir / "timed"}), 1u);
+	const auto scene = mkShared<Scene>();
+	auto host = scene->createEntity("Reader");
+	host.addComponent<component::LuaScript>().scriptPath = reader.string();
+	scene->onStartRuntime();
+	EXPECT_EQ(scene->getPackScriptTime("timed"), 0.0);
+	core::Timestep step;
+	step.forceUpdate(std::chrono::milliseconds{16});
+	scene->onUpdateRuntime(step, false);
+	scene->onUpdateRuntime(step, false);
+	ASSERT_EQ(scene->getPackScriptTimes().size(), 1u);
+	EXPECT_EQ(scene->getPackScriptTimes().front().packId, "timed");
+	EXPECT_GT(scene->getPackScriptTime("timed"), 0.0);
+	EXPECT_EQ(scene->getPackScriptTime("absent"), 0.0);
+	const auto& script = *host.getComponent<component::LuaScript>().instance;
+	EXPECT_EQ(script.getPropertyInt("count"), 1);
+	EXPECT_EQ(script.getPropertyString("id"), "timed");
+	EXPECT_GT(script.getPropertyFloat("spent").value_or(0.f), 0.f);
+	scene->onEndRuntime();
+	EXPECT_TRUE(scene->getPackScriptTimes().empty());
 }

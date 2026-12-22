@@ -10,9 +10,11 @@
 
 #include "LuaEngine.h"
 
+#include "LuaEvents.h"
 #include "core/external/lua.h"
 #include "platform/FileUtils.h"
 #include "scene/EditHistory.h"
+#include "script/EventBus.h"
 #include "script/LuaBindings.h"
 #include "script/LuaValues.h"
 #include "script/ScriptDebugger.h"
@@ -88,6 +90,12 @@ struct LuaEngine::Quota {
 	std::map<int, std::vector<int>> breakpointLines;
 	// What the scripts of a pack may reach; none for a script of the game.
 	std::optional<ModAccess> modAccess;
+	// The engine owning the state, the bus its message handlers are on, who hears of a quota a handler exceeded.
+	const LuaEngine* owner = nullptr;
+	shared<EventBus> eventBus;
+	std::function<void(std::string_view, LuaStatus)> quotaListener;
+	// Sink of the time of the calls into the state (the scripts of a pack), null when not timed.
+	shared<ScriptTime> timeSink;
 };
 
 auto fixHint(const LuaStatus iStatus) -> std::string_view {
@@ -528,6 +536,45 @@ auto luaErrorType() -> const std::type_info& {
 	return type;
 }
 
+// Time of the calls nested in the one timed on this thread (left out of its time), and the depth of the timed calls.
+thread_local int64_t t_nestedNanoseconds = 0;
+thread_local uint32_t t_timedDepth = 0;
+
+// Adds the time of a call to the sink of its state, without the calls into other states nested in it.
+class CallTimer final {
+public:
+	explicit CallTimer(ScriptTime* iSink) : m_sink{iSink}, m_active{iSink != nullptr || t_timedDepth > 0} {
+		if (!m_active)
+			return;
+		if (m_sink != nullptr)
+			++t_timedDepth;
+		m_outerNested = std::exchange(t_nestedNanoseconds, 0);
+		m_start = std::chrono::steady_clock::now();
+	}
+	CallTimer(const CallTimer&) = delete;
+	CallTimer(CallTimer&&) = delete;
+	auto operator=(const CallTimer&) -> CallTimer& = delete;
+	auto operator=(CallTimer&&) -> CallTimer& = delete;
+	~CallTimer() {
+		if (!m_active)
+			return;
+		const auto elapsed =
+				std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - m_start)
+						.count();
+		if (m_sink != nullptr) {
+			m_sink->nanoseconds += elapsed - t_nestedNanoseconds;
+			--t_timedDepth;
+		}
+		t_nestedNanoseconds = m_outerNested + elapsed;
+	}
+
+private:
+	ScriptTime* m_sink;
+	bool m_active;
+	std::chrono::steady_clock::time_point m_start;
+	int64_t m_outerNested{0};
+};
+
 // Restores the memory enforcement of a state when the scope ends, an error unwinding it included.
 class EnforcementLift final {
 public:
@@ -786,10 +833,12 @@ LuaEngine::LuaEngine(const ScriptQuotas& iQuotas)
 	lua_pushcfunction(mp_state, messageHandler);
 	mp_quota->messageHandlerRef = lua_ref(mp_state, -1);
 	lua_pop(mp_state, 1);
+	mp_quota->owner = this;
 	OWL_CORE_TRACE("Lua: Lua state created.")
 }
 
 LuaEngine::~LuaEngine() {
+	leaveEvents();
 	if (mp_state != nullptr) {
 		lua_close(mp_state);
 		mp_state = nullptr;
@@ -799,6 +848,47 @@ LuaEngine::~LuaEngine() {
 auto LuaEngine::isValid() const -> bool { return mp_state != nullptr; }
 
 void LuaEngine::setModuleReader(const ModuleReader& iReader) const { mp_quota->moduleReader = iReader; }
+
+auto LuaEngine::fromState(lua_State* iState) -> const LuaEngine* { return quotaOf(iState)->owner; }
+
+void LuaEngine::setEventBus(const shared<EventBus>& iBus) const {
+	if (mp_quota->eventBus == iBus)
+		return;
+	leaveEvents();
+	mp_quota->eventBus = iBus;
+}
+
+auto LuaEngine::getEventBus() const -> EventBus* { return mp_quota->eventBus.get(); }
+
+void LuaEngine::leaveEvents() const {
+	if (mp_quota && mp_quota->eventBus)
+		mp_quota->eventBus->offOwner(this);
+}
+
+auto LuaEngine::deliverEvent(const uint64_t iToken, const std::string& iName, const EventValue& iPayload) const
+		-> LuaStatus {
+	if (mp_state == nullptr)
+		return LuaStatus::Invalid;
+	lua_rawgeti(mp_state, LUA_REGISTRYINDEX, mp_quota->messageHandlerRef);
+	const int handler = lua_gettop(mp_state);
+	if (!pushEventHandler(mp_state, iToken)) {
+		lua_settop(mp_state, handler - 1);
+		return LuaStatus::Missing;
+	}
+	pushEventValue(mp_state, iPayload);
+	lua_pushlstring(mp_state, iName.data(), iName.size());
+	std::ignore = protectedCall(handler, 2, std::format("events handler of '{}'", iName));
+	const auto status = mp_quota->lastStatus;
+	if ((status == LuaStatus::MemoryQuota || status == LuaStatus::TimeQuota) && mp_quota->quotaListener)
+		mp_quota->quotaListener(std::format("events handler of '{}'", iName), status);
+	return status;
+}
+
+void LuaEngine::setQuotaListener(const std::function<void(std::string_view, LuaStatus)>& iListener) const {
+	mp_quota->quotaListener = iListener;
+}
+
+void LuaEngine::setTimeSink(const shared<ScriptTime>& iSink) const { mp_quota->timeSink = iSink; }
 
 void LuaEngine::setQuotas(const ScriptQuotas& iQuotas) const {
 	mp_quota->memoryLimit = iQuotas.memoryBytes;
@@ -899,6 +989,7 @@ auto LuaEngine::protectedCall(const int iHandler, const int iArgCount, const std
 	slot.sequence.store(slot.sequence.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 	const bool outerEnforced = mp_quota->enforced;
 	mp_quota->enforced = true;
+	const CallTimer timer{mp_quota->timeSink.get()};
 	const int result = lua_pcall(mp_state, iArgCount, oResult == nullptr ? 0 : LUA_MULTRET, iHandler);
 	mp_quota->enforced = outerEnforced;
 	slot.state.store(outerState);

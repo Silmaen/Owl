@@ -557,6 +557,33 @@ auto luaSceneTransitionTo(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaSceneGetUnknownComponents(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	std::optional<core::UUID> only;
+	bool none = activeScene == nullptr;
+	if (!none && !lua_isnoneornil(iState, 1)) {
+		const auto entity = entityAt(iState, 1);
+		none = !entity;
+		if (entity)
+			only = entity->getUUID();
+	}
+	lua_newtable(iState);
+	if (none)
+		return 1;
+	int index = 0;
+	for (const auto& use: activeScene->getUnknownComponents()) {
+		if (only && use.entity != *only)
+			continue;
+		lua_createtable(iState, 0, 2);
+		pushEntity(iState, use.entity);
+		lua_setfield(iState, -2, "entity");
+		lua_pushlstring(iState, use.key.data(), use.key.size());
+		lua_setfield(iState, -2, "key");
+		lua_rawseti(iState, -2, ++index);
+	}
+	return 1;
+}
+
 auto luaSceneQuit([[maybe_unused]] lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	if (activeScene != nullptr)
@@ -608,6 +635,27 @@ auto luaModsGet(lua_State* iState) -> int {
 	lua_setfield(iState, -2, "enabled");
 	lua_pushboolean(iState, mod.mounted ? 1 : 0);
 	lua_setfield(iState, -2, "mounted");
+	const auto* scene = getBoundScene(iState);
+	lua_pushnumber(iState, scene != nullptr ? scene->getPackScriptTime(mod.manifest.id) : 0.0);
+	lua_setfield(iState, -2, "time_ms");
+	return 1;
+}
+
+auto luaModsGetTimes(lua_State* iState) -> int {
+	const auto* scene = getBoundScene(iState);
+	const auto* times = scene != nullptr ? &scene->getPackScriptTimes() : nullptr;
+	lua_createtable(iState, times != nullptr ? static_cast<int>(times->size()) : 0, 0);
+	if (times == nullptr)
+		return 1;
+	int index = 0;
+	for (const auto& pack: *times) {
+		lua_createtable(iState, 0, 2);
+		lua_pushlstring(iState, pack.packId.data(), pack.packId.size());
+		lua_setfield(iState, -2, "id");
+		lua_pushnumber(iState, pack.lastFrameMs);
+		lua_setfield(iState, -2, "time_ms");
+		lua_rawseti(iState, -2, ++index);
+	}
 	return 1;
 }
 
@@ -925,6 +973,11 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 					{"g", Number, true},
 					{"b", Number, true},
 					{"a", Number, true}}},
+		{.table = "scene", .name = "get_unknown_components", .function = guarded<luaSceneGetUnknownComponents>,
+		 .description = "The components kept as they were read because no component has their key (those of a pack "
+						"that is not mounted, written back unchanged): a list of tables with `entity` and `key`, of "
+						"one entity when given.",
+		 .params = {{"entity", Entity, true}}, .returns = {{"components", Table}}},
 		{.table = "scene", .name = "quit", .function = guarded<luaSceneQuit>,
 		 .description = "Quit the game (stop Play in the editor) after this frame."},
 		{.table = "engine", .name = "version", .function = guarded<luaEngineVersion>,
@@ -938,9 +991,14 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Number of mods in the mods folder, enabled or not.", .returns = {{"count", Integer}}},
 		{.table = "mods", .name = "get", .function = guarded<luaModsGet>,
 		 .description = "The mod at a place of the list (1 loads first): a table with `id`, `name`, `version`, "
-						"`author`, `description`, `enabled`, `mounted` and `issue` (why an enabled mod is not "
-						"mounted); nil past the end.",
+						"`author`, `description`, `enabled`, `mounted`, `issue` (why an enabled mod is not "
+						"mounted) and `time_ms` (time its scripts took in the last frame); nil past the end.",
 		 .params = {{"index", Integer}}, .returns = {{"mod", Table}}},
+		{.table = "mods", .name = "get_times", .function = guarded<luaModsGetTimes>,
+		 .description = "Script time of each mounted pack in the last frame: a list of tables with `id` and "
+						"`time_ms`, the time of its entry script and of every script of the scene it serves; "
+						"empty outside Play.",
+		 .returns = {{"times", Table}}},
 		{.table = "mods", .name = "set_enabled", .function = guarded<luaModsSetEnabled>,
 		 .description = "Enable or disable a mod, applied by `mods.apply`; false for an unknown id.",
 		 .params = {{"id", String}, {"enabled", Boolean}}, .returns = {{"known", Boolean}}},

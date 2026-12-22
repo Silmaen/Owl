@@ -1,0 +1,6 @@
+# The raycast level authors a Bounty of the demo.bounty mod on PickupAmmo2: without the mod, the level keeps it as it
+# was read (`scene.get_unknown_components`), with it the component is real and nothing is left unknown.
+scene: ../../../engine_demo/scenes/raycast_demo.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: absent_components, equals: 1}

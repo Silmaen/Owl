@@ -277,7 +277,8 @@ void renderProps(Replicated& ioComponent) {
 	if (!ImGui::TreeNodeEx("Components", ImGuiTreeNodeFlags_SpanAvailWidth))
 		return;
 	for (const auto& descriptor: scene::ComponentRegistry::getAll()) {
-		if (!descriptor.optional || descriptor.key == Replicated::key())
+		if (!descriptor.optional || descriptor.key == Replicated::key() ||
+			descriptor.key == scene::component::UnknownComponents::key())
 			continue;
 		const auto found = std::ranges::find(ioComponent.components, descriptor.key);
 		bool sent = found != ioComponent.components.end();

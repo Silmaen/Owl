@@ -119,6 +119,16 @@ struct OWL_API ScriptQuotas {
 
 /**
  * @brief
+ *  Time spent in the calls of the scripts sharing it (the scripts of one extension pack): each call the host makes
+ *  into their states, without the calls into other states nested in it (a message handler reached by `events.emit`).
+ */
+struct OWL_API ScriptTime {
+	/// Nanoseconds summed since the sink was last reset.
+	int64_t nanoseconds{0};
+};
+
+/**
+ * @brief
  *  Script services shared by every scene: default quotas and property parser.
  *
  * It holds no scene and no Lua state: every ScriptInstance owns its state and acts on the scene it is bound

@@ -935,6 +935,7 @@ auto SceneSerializer::applyEntity(const Entity& iEntity, const core::YamlNode& i
 		applyComponent<component::Transform>(entity, iNode, true, scratch);
 		applyComponent<component::Visibility>(entity, iNode, true, scratch);
 		applyOptionalComponents(entity, iNode, scratch);
+		component::keepUnknownComponents(entity, iNode);
 	} catch (...) {
 		OWL_CORE_ERROR("SceneSerializer: Unable to apply entity data.")
 		return false;

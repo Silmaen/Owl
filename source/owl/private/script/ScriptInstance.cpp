@@ -84,15 +84,27 @@ struct ScriptInstance::Impl {
 		if (iCalled)
 			return;
 		if (const auto status = engine.getLastStatus();
-			status == LuaStatus::MemoryQuota || status == LuaStatus::TimeQuota) {
-			disabled = true;
-			OWL_CORE_ERROR("ScriptInstance: Script '{}' on {} disabled, '{}' exceeded its {} quota. Fix: {}.", name,
-						   owner(), iFunction, status == LuaStatus::MemoryQuota ? "memory" : "time", fixHint(status))
-		}
+			status == LuaStatus::MemoryQuota || status == LuaStatus::TimeQuota)
+			disable(iFunction, status);
+	}
+
+	// A disabled script runs no callback and receives no message any more.
+	void disable(const std::string_view iFunction, const LuaStatus iStatus) {
+		if (disabled)
+			return;
+		disabled = true;
+		engine.leaveEvents();
+		OWL_CORE_ERROR("ScriptInstance: Script '{}' on {} disabled, '{}' exceeded its {} quota. Fix: {}.", name,
+					   owner(), iFunction, iStatus == LuaStatus::MemoryQuota ? "memory" : "time", fixHint(iStatus))
 	}
 };
 
-ScriptInstance::ScriptInstance() : mp_impl{mkUniq<Impl>()} {}
+ScriptInstance::ScriptInstance() : mp_impl{mkUniq<Impl>()} {
+	mp_impl->engine.setQuotaListener(
+			[impl = mp_impl.get()](const std::string_view iFunction, const LuaStatus iStatus) -> void {
+				impl->disable(iFunction, iStatus);
+			});
+}
 
 ScriptInstance::~ScriptInstance() = default;
 
@@ -180,6 +192,11 @@ auto ScriptInstance::isDisabled() const -> bool { return mp_impl && mp_impl->dis
 void ScriptInstance::setQuotas(const ScriptQuotas& iQuotas) const {
 	if (mp_impl)
 		mp_impl->engine.setQuotas(iQuotas);
+}
+
+void ScriptInstance::setTimeSink(const shared<ScriptTime>& iSink) const {
+	if (mp_impl)
+		mp_impl->engine.setTimeSink(iSink);
 }
 
 auto ScriptInstance::getQuotas() const -> ScriptQuotas {

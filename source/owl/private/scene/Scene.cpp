@@ -574,6 +574,8 @@ void Scene::onEndRuntime() {
 		if (modScript.instance && modScript.instance->isValid())
 			modScript.instance->onDestroy();
 	m_modScripts.clear();
+	m_events->clear();
+	m_packTimes.clear();
 
 	physics::PhysicCommand::destroy(*this);
 	status = Status::Editing;
@@ -591,6 +593,8 @@ void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender)
 	};
 	const auto tStart = now();
 	m_lastRuntimeTimings = {};
+	for (auto& pack: m_packTimes)
+		pack.lastFrameMs = static_cast<double>(std::exchange(pack.sink->nanoseconds, 0)) / 1'000'000.0;
 	input::InputState frameInput;
 	const core::Timestep& frameStep = beginReplayFrame(iTimeStep, frameInput) ? m_replayTimeStep : iTimeStep;
 	m_toastTimer = std::max(0.f, m_toastTimer - frameStep.getSeconds());
@@ -716,6 +720,26 @@ void Scene::flushPendingSpawns() {
 			for (const auto* listener: listeners) std::ignore = listener->callFunction("on_entity_spawn", args);
 		}
 	}
+}
+
+auto Scene::getUnknownComponents() const -> std::vector<UnknownComponentUse> {
+	std::vector<UnknownComponentUse> uses;
+	for (const auto&& [entity, unknown, id]:
+		 m_registry.view<const component::UnknownComponents, const component::ID>().each())
+		for (const auto& entry: unknown.entries) uses.push_back({.entity = id.id, .key = entry.key});
+	return uses;
+}
+
+auto Scene::getPackScriptTime(const std::string_view iPackId) const -> double {
+	const auto found = std::ranges::find(m_packTimes, iPackId, &PackScriptTime::packId);
+	return found == m_packTimes.end() ? 0.0 : found->lastFrameMs;
+}
+
+auto Scene::getPackTimeSink(const std::string& iPackId) -> shared<script::ScriptTime> {
+	if (const auto found = std::ranges::find(m_packTimes, iPackId, &PackScriptTime::packId); found != m_packTimes.end())
+		return found->sink;
+	m_packTimes.push_back({.packId = iPackId, .sink = mkShared<script::ScriptTime>(), .lastFrameMs = 0.0});
+	return m_packTimes.back().sink;
 }
 
 void Scene::notifyModScripts(const std::string& iEvent, const core::UUID iEntity) const {

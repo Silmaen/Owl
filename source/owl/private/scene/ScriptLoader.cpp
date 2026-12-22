@@ -12,6 +12,7 @@
 #include "app/Application.h"
 #include "data/assets/pack/ExtensionRegistry.h"
 #include "platform/FileUtils.h"
+#include "scene/Scene.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -55,6 +56,10 @@ auto loadScriptInstance(Scene& ioScene, const component::LuaScript& iScript, con
 	instance->setEntityName(iEntityName);
 	instance->setScene(&ioScene);
 	instance->setModuleReader(readModule);
+	// A script a pack serves adds its time to the pack's (`mods.get(i).time_ms`), its top-level chunk included.
+	if (app::Application::instanced())
+		if (const auto* pack = app::Application::get().getExtensions().findProvider(iScript.scriptPath))
+			instance->setTimeSink(ioScene.getPackTimeSink(pack->getManifest().id));
 	bool loaded = false;
 	if (app::Application::instanced()) {
 		const auto& app = app::Application::get();

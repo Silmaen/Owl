@@ -29,6 +29,9 @@ local function describe(mod)
     if mod.description ~= "" then
         text = text .. "\n" .. mod.description
     end
+    if mod.mounted then
+        text = text .. string.format("\nScript time: %.2f ms per frame", mod.time_ms)
+    end
     return text
 end
 
@@ -50,6 +53,17 @@ function on_create()
         ui.list_set_selected(list_id, 1)
     end
     refresh()
+end
+
+-- The script time of the selected mod changes from frame to frame: its line is written again twice a second.
+local since_refresh = 0
+
+function on_update(dt)
+    since_refresh = since_refresh + dt
+    if since_refresh >= 0.5 and mods.is_managed() then
+        since_refresh = 0
+        ui.set_text(info_id, describe((selected_mod())))
+    end
 end
 
 function on_mod_bind()

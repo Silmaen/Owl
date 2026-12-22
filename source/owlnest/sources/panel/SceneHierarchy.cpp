@@ -1268,6 +1268,27 @@ void drawGameComponents(scene::Entity& ioEntity, const commands::CommandTarget& 
 	}
 }
 
+// The components of a pack that is not mounted, kept as text and written back: shown greyed, read only.
+void drawUnknownComponents(const scene::Entity& iEntity) {
+	if (!iEntity.hasComponent<scene::component::UnknownComponents>())
+		return;
+	const auto& unknown = iEntity.getComponent<scene::component::UnknownComponents>();
+	for (const auto& entry: unknown.entries) {
+		ImGui::PushID(entry.key.c_str());
+		const auto title = std::format("Unknown component (pack missing): {}", entry.key);
+		if (gui::widgets::sectionHeader(title.c_str(), nullptr, false).open) {
+			ImGui::BeginDisabled();
+			ImGui::TextWrapped("No mounted pack declares '%s': the component is kept as read and saved back "
+							   "unchanged. Mount its pack to edit it.",
+							   entry.key.c_str());
+			ImGui::TextUnformatted(entry.yaml.c_str());
+			ImGui::EndDisabled();
+			gui::widgets::endSection();
+		}
+		ImGui::PopID();
+	}
+}
+
 }// namespace
 
 void SceneHierarchy::drawComponents(const scene::Entity& iEntity) {
@@ -1344,6 +1365,7 @@ void SceneHierarchy::drawComponents(const scene::Entity& iEntity) {
 	drawComponentsFromTuple(m_selection, getCommandTarget(), m_inspector, plugins,
 							gui::component::DrawableComponents{});
 	drawGameComponents(m_selection, getCommandTarget(), m_inspector, plugins);
+	drawUnknownComponents(m_selection);
 }
 
 }// namespace owl::nest::panel
