@@ -91,7 +91,7 @@ distance function of the spheres, read from a radius map of 6 x 48 x 48 directio
 `renderer::buildPlanetShapeMap`, built with the surface on a worker). A shape must therefore be star-shaped around its
 centre of mass, every point of its surface seen from there; an overhang of a mesh is filled. The heights, the sea, the
 layers, the scatter and the collision patches stand on that surface (`PlanetSurface::getBaseRadius`), the chunk
-selection takes its nearest and farthest radii (`getMinSurfaceRadius`, `getMaxBaseRadius`), and the steepness of the
+selection takes its nearest and farthest radii (`getMinBaseRadius`, `getMaxBaseRadius`; the collision `getMinSurfaceRadius`, seabed and river beds included), and the steepness of the
 layers is measured against the direction from the centre, the way the gravity pulls. The atmosphere stays a sphere: a
 small body is airless.
 

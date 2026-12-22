@@ -765,7 +765,7 @@ void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d& iEye, 
 	oLeaves.clear();
 	const auto& settings = iSurface.getSettings();
 	const bool sphere = settings.shape.isSphere();
-	const ShapeBounds bounds{.low = iSurface.getMinSurfaceRadius(),
+	const ShapeBounds bounds{.low = iSurface.getMinBaseRadius(),
 							 .high = iSurface.getMaxBaseRadius(),
 							 .surface = sphere ? nullptr : &iSurface};
 	for (uint8_t face = 0; face < g_planetFaces; ++face)

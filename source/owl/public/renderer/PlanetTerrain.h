@@ -812,6 +812,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Lowest radius the sea surface reaches: the nearest point of the base shape (with a margin for a free shape).
+	 * @return The radius, in metres.
+	 */
+	[[nodiscard]] auto getMinBaseRadius() const -> double { return m_minBase; }
+
+	/**
+	 * @brief
 	 *  Unit normal of the ground (or the sea) in a direction, from the ground points half a metre around it.
 	 * @param[in] iDirection Unit direction from the centre.
 	 * @return The normal, pointing up.
