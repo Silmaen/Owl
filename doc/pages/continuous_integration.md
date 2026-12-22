@@ -62,7 +62,7 @@ flowchart TD
 | `linux-gcc-debug` (coverage gate)                                                            | ▶                         | ✅        | ▶                 | ✅           | —       |
 | `windows-clang-release`                                                                      | ▶                         | ✅        | ▶                 | ✅           | —       |
 | `clang-tidy` (diff scope)                                                                    | ▶                         | ✅ (C++)  | ▶                 | ▶           | full    |
-| `bench` (runner tag `bench`)                                                                 | ▶                         | ✅ (C++)  | ▶                 | ▶           | ✅       |
+| `bench` (runner tag `bench`)                                                                 | ▶                         | ✅ (C++)  | ▶                 | ✅           | ✅       |
 | `sanitizer-address`                                                                          | ▶                         | ▶        | ▶                 | ✅           | —       |
 | `windows-{gcc,clang}-debug`, `windows-gcc-release`, `linux-gcc-release`                      | ▶                         | ▶        | ▶                 | ▶           | —       |
 | `linux-clang-debug` (Clang coverage), `linux-cross-arm64` (qemu-user)                        | ▶                         | ▶        | ▶                 | ▶           | ✅       |

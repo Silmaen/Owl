@@ -174,6 +174,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI: `bench` runs on every push to `main`, so a drift of `main` against the baseline shows there and no longer turns the next merge request red.
 - A ready merge request that changes the C++ runs `include-check`, `web-release` and `conan-package`, the nightly checks that broke `main` after a merge.
 - The Lua reference and [Physics](physics.md) state the frame of every physics call: scene coordinates, world coordinates or the frame of the entity.
 - Every scene load goes through the preload of the engine context; the screen transition stays covered until the next scene is built (`ScreenTransition::setLoadPending`).

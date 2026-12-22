@@ -277,8 +277,12 @@ clang-tidy:
   variables:
     TOOL: tidy
 
+# Also on every push to `main`: a drift of `main` against the baseline shows on `main`, not in the next merge request.
 bench:
-  extends: [.bench, .after-style, .ready-only]
+  extends: [.bench, .after-style]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - !reference [.ready-only, rules]
 
 # --- Nightly ----------------------------------------------------------------------------------------------------
 
