@@ -10,6 +10,7 @@
 
 #include "script/LuaHostFunctions.h"
 
+#include "LuaModAccess.h"
 #include "core/external/lua.h"
 #include "script/LuaEngine.h"
 #include "script/LuaValues.h"
@@ -177,8 +178,12 @@ void applyHostFunctions(lua_State* iState) {
 			rest.remove_prefix(dot + 1);
 		}
 		const std::string name{rest};
-		lua_pushlightuserdata(iState, entry.get());
-		lua_pushcclosurek(iState, guardedHostCall, name.c_str(), 1, nullptr);
+		if (isPermitted(iState, data::assets::pack::ExtensionPermission::HostFunctions)) {
+			lua_pushlightuserdata(iState, entry.get());
+			lua_pushcclosurek(iState, guardedHostCall, name.c_str(), 1, nullptr);
+		} else {
+			pushDeniedFunction(iState, entry->path, data::assets::pack::ExtensionPermission::HostFunctions);
+		}
 		lua_setfield(iState, -2, name.c_str());
 		lua_pop(iState, 1);
 	}

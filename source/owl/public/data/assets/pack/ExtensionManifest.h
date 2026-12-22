@@ -11,6 +11,7 @@
 #include "core/Core.h"
 #include "core/FormatVersion.h"
 #include "core/expected.h"
+#include "data/assets/pack/ExtensionPermission.h"
 #include "data/table/DataTable.h"
 
 #include <array>
@@ -157,6 +158,40 @@ struct OWL_API ExtensionPatch {
 
 /**
  * @brief
+ *  Where a render layer of a pack goes in the renderer stack of the game, next to its anchor.
+ */
+enum struct LayerPlacement : uint8_t {
+	After,///< Right after the anchor; at the end of the stack (drawn last) without an anchor.
+	Before///< Right before the anchor; at the start of the stack (drawn first) without an anchor.
+};
+
+/**
+ * @brief
+ *  A layer an extension pack inserts into the renderer stack of the game (`renderLayers:` of the manifest).
+ */
+struct OWL_API ExtensionRenderLayer {
+	/// Family of the layer, a type key of `renderer::RenderLayerFactory` (`RendererParticles`).
+	std::string type;
+	/// Instance name of the layer, unique in the stack (what a `RendererTag` names).
+	std::string name;
+	/// Side of the anchor the layer goes on.
+	LayerPlacement placement{LayerPlacement::After};
+	/// Name of the layer it goes next to; empty for the end (`After`) or the start (`Before`) of the stack.
+	std::string anchor;
+	/// Configuration of the layer, as YAML text of a map (the `DefaultConfig` of a stack entry); empty for none.
+	std::string config;
+
+	/**
+	 * @brief
+	 *  Equality of two layers.
+	 * @param[in] iOther The other layer.
+	 * @return True when every field is equal.
+	 */
+	auto operator==(const ExtensionRenderLayer& iOther) const -> bool = default;
+};
+
+/**
+ * @brief
  *  Why a manifest cannot be read.
  */
 enum struct ManifestError : uint8_t {
@@ -227,6 +262,12 @@ struct OWL_API ExtensionManifest {
 	std::string script;
 	/// Entry script of an Owl Nest plugin (asset path, `editor/mymod/main.lua`), run by the editor; empty for none.
 	std::string editorScript{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Layers inserted into the renderer stack of the game, in the order of the list, the packs in load order.
+	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+	std::vector<ExtensionRenderLayer> renderLayers{};
+	/// What the scripts of the pack may reach beyond the game (`permissions:`); the game may refuse some.
+	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+	PermissionSet permissions{};
 
 	/**
 	 * @brief
@@ -260,5 +301,23 @@ struct OWL_API ExtensionManifest {
 	 */
 	auto operator==(const ExtensionManifest& iOther) const -> bool = default;
 };
+
+/**
+ * @brief
+ *  Write render layers as the `renderLayers:` list of a manifest writes them (a YAML sequence).
+ * @param[in] iLayers The layers.
+ * @return The YAML text.
+ */
+[[nodiscard]] OWL_API auto renderLayersToYaml(const std::vector<ExtensionRenderLayer>& iLayers) -> std::string;
+
+/**
+ * @brief
+ *  Read render layers from the YAML text of a `renderLayers:` list; a malformed layer is skipped with a warning.
+ * @param[in] iText The YAML text; empty for no layer.
+ * @param[in] iSourceName Where the text comes from, for the log.
+ * @return The layers, or nothing when the text is no YAML sequence.
+ */
+[[nodiscard]] OWL_API auto renderLayersFromYaml(std::string_view iText, std::string_view iSourceName)
+		-> std::optional<std::vector<ExtensionRenderLayer>>;
 
 }// namespace owl::data::assets::pack

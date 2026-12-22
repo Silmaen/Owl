@@ -1497,6 +1497,13 @@ private:
 
 	/**
 	 * @brief
+	 *  Build the renderer stack of the active scene: the project stack, the layers of the mounted packs, the scene
+	 *  overrides; an empty stack without a scene.
+	 */
+	void installRenderStack();
+
+	/**
+	 * @brief
 	 *  Get the document currently in Play or Pause mode (at most one).
 	 * @return The matching playing scene document, or empty when nothing was found.
 	 */

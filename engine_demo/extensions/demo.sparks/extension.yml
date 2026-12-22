@@ -1,0 +1,13 @@
+FormatVersion: 1
+OwlExtension:
+  id: demo.sparks
+  name: Spark layer
+  version: 1.0.0
+  kind: Data
+  loadOrder: 0
+  author: Silmaen
+  description: Adds a second particle layer, drawn right after the particles of the game.
+  renderLayers:
+    - type: RendererParticles
+      name: mod_sparks
+      after: particles

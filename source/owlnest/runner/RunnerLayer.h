@@ -12,6 +12,7 @@
 #include "ScenarioTest.h"
 #include "SmokeTest.h"
 
+#include <data/assets/pack/ExtensionPermission.h>
 #include <data/assets/pack/PackReader.h>
 #include <network/Match.h>
 #include <owl.h>
@@ -56,6 +57,8 @@ struct RunnerConfig {
 	std::string defaultHudTheme;
 	/// Scene of the mod screen (`ModScreen`); empty for the screen of the engine.
 	std::string modScreen;
+	/// Permissions the game refuses to every mod, whatever its manifest asks (`RefusedModPermissions`).
+	data::assets::pack::PermissionSet refusedModPermissions;
 	/// Window width in pixels.
 	uint32_t windowWidth{1280};
 	/// Window height in pixels.

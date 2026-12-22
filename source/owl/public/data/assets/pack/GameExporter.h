@@ -10,6 +10,7 @@
 
 #include "AssetScanner.h"
 #include "ExportReport.h"
+#include "ExtensionPermission.h"
 #include "core/expected.h"
 #include "math/vectors.h"
 
@@ -78,6 +79,8 @@ struct OWL_API ExportSettings {
 	std::string defaultHudTheme;
 	/// Scene of the mod screen (`ModScreen`), forwarded to `runner.yml` and packed; empty for the screen of the engine.
 	std::string modScreen;
+	/// Permissions refused to every mod (`RefusedModPermissions`), forwarded to `runner.yml`.
+	PermissionSet refusedModPermissions{};// NOLINT(readability-redundant-member-init) designated inits omit it
 	/// Gamepad mapping file, relative to the project directory, packed and named in `runner.yml`; empty for none.
 	std::string gamepadMappings;
 	/// Project root directory (holds `game_settings.yml`).

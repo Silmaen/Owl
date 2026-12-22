@@ -9,8 +9,10 @@
 #pragma once
 
 #include "core/Core.h"
+#include "data/assets/pack/ExtensionPermission.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -155,6 +157,39 @@ OWL_API auto generateLuaReference() -> std::vector<LuaReferenceFile>;
  */
 OWL_API auto findDeprecatedUses(std::string_view iSource, std::span<const LuaBinding> iBindings)
 		-> std::vector<const LuaBinding*>;
+
+/**
+ * @brief
+ *  One rule of the audit of the bindings a script of an extension pack reaches.
+ */
+struct LuaAccessRule {
+	/// Lua table.
+	std::string_view table;
+	/// Function of the table, or `*` for every function of the table that no other rule names.
+	std::string_view name;
+	/// Permission the scripts of a pack need to call it; nothing when every script may.
+	std::optional<data::assets::pack::ExtensionPermission> permission;
+	/// Why the function is in that class.
+	std::string_view reason;
+};
+
+/**
+ * @brief
+ *  The audit of every bound table: what a script of an extension pack may call without a permission. Every table of
+ *  getLuaTables has a `*` rule.
+ * @return The rules, a table's `*` rule first.
+ */
+OWL_API auto getLuaAccessRules() -> const std::vector<LuaAccessRule>&;
+
+/**
+ * @brief
+ *  The permission a script of an extension pack needs to call a binding.
+ * @param[in] iTable Lua table.
+ * @param[in] iName Function name.
+ * @return The permission, or nothing when every script may call it.
+ */
+OWL_API auto getBindingPermission(std::string_view iTable, std::string_view iName)
+		-> std::optional<data::assets::pack::ExtensionPermission>;
 
 /**
  * @brief

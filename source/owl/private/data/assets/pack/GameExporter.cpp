@@ -625,6 +625,9 @@ void writeRunnerConfig(const ExportSettings& iSettings, const std::filesystem::p
 		out << core::yaml::Key << "DefaultHudTheme" << core::yaml::Value << iSettings.defaultHudTheme;
 	if (!iSettings.modScreen.empty())
 		out << core::yaml::Key << "ModScreen" << core::yaml::Value << iSettings.modScreen;
+	if (!iSettings.refusedModPermissions.isEmpty())
+		out << core::yaml::Key << "RefusedModPermissions" << core::yaml::Value << core::yaml::Flow
+			<< iSettings.refusedModPermissions.getNames();
 	out << core::yaml::Key << "TickRate" << core::yaml::Value << iSettings.tickRate;
 	out << core::yaml::Key << "MaxTicksPerFrame" << core::yaml::Value << iSettings.maxTicksPerFrame;
 	if (!iSettings.rendererStackYaml.empty())

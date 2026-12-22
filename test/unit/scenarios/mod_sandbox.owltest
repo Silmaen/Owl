@@ -1,0 +1,11 @@
+# The sandbox of the scripts of a pack: `test.sandbox`, granted `store` only, reaches the game and the store but gets
+# the permission error from the network, the save slots and the settings.
+scene: ../../../engine_demo/scenes/raycast_demo.owl
+mods: ../test_helper/assets/mods/test.sandbox
+steps:
+  - frames: 5
+  - expect: {gamestate: sandbox_network, equals: 0}
+  - expect: {gamestate: sandbox_user_files, equals: 0}
+  - expect: {gamestate: sandbox_settings, equals: 0}
+  - expect: {gamestate: sandbox_store, equals: 1}
+  - expect: {gamestate: sandbox_game, equals: 1}

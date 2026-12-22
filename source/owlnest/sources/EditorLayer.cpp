@@ -268,16 +268,19 @@ void EditorLayer::syncActiveDocumentPanels() {
 	m_voxelPalette.setProjectDirectory(m_project.projectDirectory);
 	m_sceneHierarchy.setActiveDocument(m_documents.getActive());
 	m_sceneHierarchy.setParentEditor(this);
-	if (doc != nullptr && doc->getActiveScene()) {
-		const auto& stackCfg = m_project.rendererStack.isEmpty() ? renderer::RendererStackConfig::makeDefault()
-																 : m_project.rendererStack;
-		auto stack = renderer::RenderStack::buildFromConfig(stackCfg, doc->getActiveScene()->getEnabledRenderers());
-		appRenderer().setRenderStack(std::move(stack));
-	} else {
-		appRenderer().setRenderStack(renderer::RenderStack{});
-	}
+	installRenderStack();
 	refreshWindowTitle();
 	m_ribbonBuilder.refresh();
+}
+
+void EditorLayer::installRenderStack() {
+	const auto* doc = activeSceneDocument();
+	if (doc == nullptr || !doc->getActiveScene()) {
+		appRenderer().setRenderStack(renderer::RenderStack{});
+		return;
+	}
+	appRenderer().setRenderStack(app::Application::get().getExtensions().buildRenderStack(
+			m_project.rendererStack, doc->getActiveScene()->getEnabledRenderers()));
 }
 
 void EditorLayer::handleContentBrowserDrop(const std::filesystem::path& iRelativePath,

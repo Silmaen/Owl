@@ -39,6 +39,7 @@
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -289,6 +290,24 @@ auto parseInputStep(const core::YamlNode& iInput, ScenarioStep& oStep) -> std::s
 	return oStep.frames == 0 ? "input frames must be positive" : "";
 }
 
+// The layer named by a `render_layer` expectation, in the renderer stack the scene renders with.
+auto checkRenderLayer(const ScenarioStep& iStep) -> std::string {
+	const auto& layers = appRenderer().getRenderStack().getLayers();
+	const auto found = std::ranges::find_if(
+			layers, [&iStep](const auto& iLayer) -> bool { return iLayer->getName() == iStep.renderLayer; });
+	const bool exists = found != layers.end();
+	if (exists != iStep.renderLayerExists)
+		return std::format("line {}: render layer `{}` is {}in the stack", iStep.line, iStep.renderLayer,
+						   exists ? "" : "not ");
+	if (!exists || iStep.renderLayerAfter.empty())
+		return "";
+	const std::string previous = found == layers.begin() ? std::string{"(start)"} : (*std::prev(found))->getName();
+	return previous == iStep.renderLayerAfter
+				   ? ""
+				   : std::format("line {}: render layer `{}` comes after `{}`, expected `{}`", iStep.line,
+								 iStep.renderLayer, previous, iStep.renderLayerAfter);
+}
+
 auto parseExpect(const core::YamlNode& expect, ScenarioStep& oStep) -> std::string {
 	if (const auto replay = expect["replay"]; replay) {
 		oStep.replay = replay.as<std::string>();
@@ -298,6 +317,14 @@ auto parseExpect(const core::YamlNode& expect, ScenarioStep& oStep) -> std::stri
 		oStep.asset = asset.as<std::string>();
 		oStep.provider = expect["provider"] ? expect["provider"].as<std::string>() : std::string{};
 		return oStep.provider.empty() ? "an `asset` expectation needs a `provider` (an extension id or `game`)" : "";
+	}
+	if (const auto layer = expect["render_layer"]; layer) {
+		oStep.renderLayer = layer.as<std::string>();
+		if (const auto exists = expect["exists"]; exists)
+			oStep.renderLayerExists = exists.as<bool>();
+		if (const auto after = expect["after"]; after)
+			oStep.renderLayerAfter = after.as<std::string>();
+		return "";
 	}
 	if (const auto hash = expect["world_hash"]; hash) {
 		oStep.worldHash = std::stoull(hash.as<std::string>(), nullptr, 0);
@@ -324,7 +351,8 @@ auto parseExpect(const core::YamlNode& expect, ScenarioStep& oStep) -> std::stri
 	else if (const auto player = expect["player"]; player && player.as<bool>())
 		oStep.player = true;
 	else
-		return "an expectation names an `entity`, the `player`, a `gamestate` key, a `setting` or an `asset`";
+		return "an expectation names an `entity`, the `player`, a `gamestate` key, a `setting`, an `asset` or a "
+			   "`render_layer`";
 	for (const auto item: expect) {
 		const auto field = std::string{item.getKey()};
 		if (field == "entity" || field == "player")
@@ -647,6 +675,8 @@ auto ScenarioTest::check(const ScenarioStep& iStep, const scene::Scene& iScene) 
 										  : std::format("line {}: asset `{}` comes from `{}`, expected `{}`",
 														iStep.line, iStep.asset, provider, iStep.provider);
 	}
+	if (!iStep.renderLayer.empty())
+		return checkRenderLayer(iStep);
 	if (iStep.worldHash.has_value()) {
 		if (const uint64_t hash = scene::computeWorldHash(iScene); hash != *iStep.worldHash)
 			return std::format("line {}: world hash is {:#018x}, expected {:#018x}", iStep.line, hash,

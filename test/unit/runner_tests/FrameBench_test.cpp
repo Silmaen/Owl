@@ -165,7 +165,7 @@ TEST(FrameBenchOptions, ParseMods) {
 
 TEST(FrameBenchProject, ListsTheEnabledExtensions) {
 	const auto demo = owl::test::getRootPath() / "engine_demo";
-	EXPECT_EQ(getProjectExtensions(demo).size(), 4u);
+	EXPECT_EQ(getProjectExtensions(demo).size(), 5u);
 	EXPECT_TRUE(getProjectExtensions({}).empty());
 
 	const auto project = std::filesystem::temp_directory_path() / "owl_frame_bench_extensions";
@@ -207,7 +207,7 @@ TEST(FrameBenchRun, MountsTheProjectPacksAndTheMods) {
 		return std::system(command.c_str());
 	};
 	ASSERT_EQ(run(std::format(R"("{}")", scene.string())), 0) << readLog();
-	EXPECT_NE(readLog().find("Extensions: 4 pack(s) mounted"), std::string::npos) << readLog();
+	EXPECT_NE(readLog().find("Extensions: 5 pack(s) mounted"), std::string::npos) << readLog();
 
 	const auto project = std::filesystem::temp_directory_path() / "owl_frame_bench_mods";
 	std::filesystem::create_directories(project);

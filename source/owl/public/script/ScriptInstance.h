@@ -23,6 +23,10 @@ namespace owl::scene {
 class Scene;
 }// namespace owl::scene
 
+namespace owl::data::assets::pack {
+struct PermissionSet;
+}// namespace owl::data::assets::pack
+
 namespace owl::script {
 /**
  * @brief
@@ -78,6 +82,22 @@ public:
 	 * @param[in] iReader The reader of the module files.
 	 */
 	void setModuleReader(const ModuleReader& iReader) const;
+
+	/**
+	 * @brief
+	 *  Run the script as a script of an extension pack (call before `create`): the bindings of the permissions it does
+	 *  not hold (network, user folder, store, host functions) raise a Lua error instead of running.
+	 * @param[in] iPackId Id of the pack, named in the errors.
+	 * @param[in] iGranted Permissions granted to the pack.
+	 */
+	void setModAccess(const std::string& iPackId, const data::assets::pack::PermissionSet& iGranted) const;
+
+	/**
+	 * @brief
+	 *  Id of the pack the script runs for.
+	 * @return The id given to `setModAccess`; nothing for a script of the game.
+	 */
+	[[nodiscard]] auto getModPack() const -> std::optional<std::string>;
 
 	/**
 	 * @brief

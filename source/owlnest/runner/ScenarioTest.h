@@ -107,6 +107,12 @@ struct ScenarioStep {
 	std::string asset;
 	/// Expected source of `asset` (`provider:`): the id of the extension pack serving it, or `game`.
 	std::string provider;
+	/// Layer of the renderer stack checked (`render_layer:`, an instance name), empty otherwise.
+	std::string renderLayer;
+	/// Whether `renderLayer` is expected in the stack (`exists:`, true by default).
+	bool renderLayerExists{true};
+	/// Name of the layer expected right before `renderLayer` (`after:`), empty for no check.
+	std::string renderLayerAfter;
 	/// Comparisons of an expectation.
 	std::vector<ScenarioCheck> checks;
 	/// Editor command run by the step (`command:`), empty otherwise.

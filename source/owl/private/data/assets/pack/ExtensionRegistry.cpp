@@ -10,6 +10,9 @@
 
 #include "data/assets/pack/ExtensionRegistry.h"
 
+#include "renderer/RenderLayerFactory.h"
+#include "renderer/RenderStack.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -275,6 +278,85 @@ auto ExtensionRegistry::findEntries(const std::string_view iExtension) const -> 
 	entries.reserve(served.size());
 	for (auto& [path, id]: served) entries.push_back({.id = std::move(id), .path = path});
 	return entries;
+}
+
+auto ExtensionRegistry::extendRendererStack(const renderer::RendererStackConfig& iBase) const
+		-> renderer::RendererStackConfig {
+	auto stack = iBase.isEmpty() ? renderer::RendererStackConfig::makeDefault() : iBase;
+	size_t inserted = 0;
+	for (const size_t index: m_order) inserted += insertRenderLayers(stack, m_candidates[index].getManifest());
+	return inserted == 0 ? iBase : stack;
+}
+
+auto ExtensionRegistry::buildRenderStack(const renderer::RendererStackConfig& iProject,
+										 const renderer::EnabledRenderersConfig& iScene) const
+		-> renderer::RenderStack {
+	auto stack = extendRendererStack(iProject);
+	if (stack.isEmpty())
+		stack = renderer::RendererStackConfig::makeDefault();
+	auto scene = iScene;
+	const auto base = iProject.isEmpty() ? renderer::RendererStackConfig::makeDefault() : iProject;
+	if (!scene.isEmpty()) {
+		for (const size_t index: m_order) {
+			for (const auto& layer: m_candidates[index].getManifest().renderLayers) {
+				if (stack.find(layer.name) == nullptr || base.find(layer.name) != nullptr ||
+					scene.find(layer.name) != nullptr)
+					continue;
+				auto& entries = scene.entries;
+				const renderer::EnabledRenderersConfig::Entry entry{.name = layer.name,
+																	.enabled = true,
+																	.overrides = {}};
+				if (layer.anchor.empty()) {
+					if (layer.placement == LayerPlacement::Before)
+						entries.insert(entries.begin(), entry);
+					continue;
+				}
+				const auto anchor =
+						std::ranges::find(entries, layer.anchor, &renderer::EnabledRenderersConfig::Entry::name);
+				if (anchor != entries.end())
+					entries.insert(layer.placement == LayerPlacement::After ? std::next(anchor) : anchor, entry);
+			}
+		}
+	}
+	return renderer::RenderStack::buildFromConfig(stack, scene);
+}
+
+auto ExtensionRegistry::getGrantedPermissions(const std::string_view iId) const -> PermissionSet {
+	for (const size_t index: m_order)
+		if (const auto& manifest = m_candidates[index].getManifest(); manifest.id == iId)
+			return manifest.permissions.without(m_refused);
+	return {};
+}
+
+auto insertRenderLayers(renderer::RendererStackConfig& ioStack, const ExtensionManifest& iManifest) -> size_t {
+	size_t inserted = 0;
+	auto& entries = ioStack.entries;
+	for (const auto& layer: iManifest.renderLayers) {
+		if (!renderer::RenderLayerFactory::hasType(layer.type)) {
+			OWL_CORE_WARN("Extensions: Pack '{}' adds the render layer '{}' of the unknown family '{}', skipped.",
+						  iManifest.id, layer.name, layer.type)
+			continue;
+		}
+		if (ioStack.find(layer.name) != nullptr) {
+			OWL_CORE_WARN("Extensions: Pack '{}' adds the render layer '{}' the stack already holds, skipped.",
+						  iManifest.id, layer.name)
+			continue;
+		}
+		auto position = layer.placement == LayerPlacement::After ? entries.end() : entries.begin();
+		if (!layer.anchor.empty()) {
+			const auto anchor = std::ranges::find(entries, layer.anchor, &renderer::RendererStackEntry::name);
+			if (anchor == entries.end()) {
+				OWL_CORE_WARN(
+						"Extensions: Pack '{}' puts the render layer '{}' next to the absent layer '{}', skipped.",
+						iManifest.id, layer.name, layer.anchor)
+				continue;
+			}
+			position = layer.placement == LayerPlacement::After ? std::next(anchor) : anchor;
+		}
+		entries.insert(position, {.typeKey = layer.type, .name = layer.name, .defaultConfig = layer.config});
+		++inserted;
+	}
+	return inserted;
 }
 
 }// namespace owl::data::assets::pack

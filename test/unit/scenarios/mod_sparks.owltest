@@ -1,0 +1,9 @@
+# The demo render layer mod: `demo.sparks` inserts the particle layer `mod_sparks` right after the particles layer of the
+# game, drawn over the particles of the level.
+scene: ../../../engine_demo/scenes/raycast_demo.owl
+mods: ../../../engine_demo/extensions
+steps:
+  - frames: 5
+  - expect: {render_layer: mod_sparks, after: particles}
+  - expect: {render_layer: raycast_world}
+  - expect: {render_layer: no_such_layer, exists: false}

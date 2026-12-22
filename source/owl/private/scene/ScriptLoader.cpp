@@ -58,6 +58,11 @@ auto loadScriptInstance(Scene& ioScene, const component::LuaScript& iScript, con
 	bool loaded = false;
 	if (app::Application::instanced()) {
 		const auto& app = app::Application::get();
+		// A script an extension pack serves runs with what the pack may reach, whatever runs it.
+		if (const auto* pack = app.getExtensions().findProvider(iScript.scriptPath); pack != nullptr) {
+			const auto& id = pack->getManifest().id;
+			instance->setModAccess(id, app.getExtensions().getGrantedPermissions(id));
+		}
 		if (app.packContains(iScript.scriptPath))
 			if (const auto data = app.loadFromPack(iScript.scriptPath))
 				loaded = instance->createFromBuffer(*data, iScript.scriptPath, iEntityId);

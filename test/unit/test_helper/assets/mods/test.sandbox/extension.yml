@@ -1,0 +1,11 @@
+FormatVersion: 1
+OwlExtension:
+  id: test.sandbox
+  name: Sandbox probe
+  version: 1.0.0
+  kind: Script
+  loadOrder: 0
+  author: Silmaen
+  description: Tries every class of guarded binding and records which ones its script reaches.
+  script: scripts/mods/test.sandbox/main.lua
+  permissions: [store]

@@ -35,6 +35,7 @@ void EditorLayer::applyProjectToEngine(const std::string& iPreviousMappings) {
 	context.setDefaultHud(m_project.defaultHud);
 	context.setDefaultHudTheme(m_project.defaultHudTheme);
 	context.setModScreen(m_project.modScreen);
+	app::Application::get().getExtensions().setRefusedPermissions(m_project.refusedModPermissions);
 	if (m_project.gamepadMappings != iPreviousMappings)
 		std::ignore = m_project.loadGamepadMappings();
 }

@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -58,6 +59,8 @@ struct ScriptInstance::Impl {
 	std::string entityName;
 	// Scene the bindings act on.
 	scene::Scene* boundScene = nullptr;
+	// What the script may reach when it comes from an extension pack; nothing for a script of the game.
+	std::optional<ModAccess> modAccess;
 
 	[[nodiscard]] auto owner() const -> std::string {
 		if (entityId == 0)
@@ -107,6 +110,17 @@ void ScriptInstance::setModuleReader(const ModuleReader& iReader) const {
 		mp_impl->engine.setModuleReader(iReader);
 }
 
+void ScriptInstance::setModAccess(const std::string& iPackId, const data::assets::pack::PermissionSet& iGranted) const {
+	if (mp_impl)
+		mp_impl->modAccess = ModAccess{.packId = iPackId, .granted = iGranted, .logged = {}};
+}
+
+auto ScriptInstance::getModPack() const -> std::optional<std::string> {
+	if (!mp_impl || !mp_impl->modAccess)
+		return std::nullopt;
+	return mp_impl->modAccess->packId;
+}
+
 void ScriptInstance::setScene(scene::Scene* iScene) const {
 	if (!mp_impl)
 		return;
@@ -122,7 +136,9 @@ auto ScriptInstance::create(const std::string& iScriptPath, const uint64_t iEnti
 
 	if (!mp_impl->engine.isValid())
 		return false;
-	// Register bindings in this instance's state.
+	// Register bindings in this instance's state, restricted first for a script of a pack.
+	if (mp_impl->modAccess)
+		LuaEngine::setModAccess(mp_impl->engine.getState(), *mp_impl->modAccess);
 	registerBindings(mp_impl->engine.getState());
 	setBoundScene(mp_impl->engine.getState(), mp_impl->boundScene);
 	if (const auto handle = mp_impl->handleOf(iEntityId); handle != 0)
@@ -142,6 +158,8 @@ auto ScriptInstance::createFromBuffer(const std::vector<uint8_t>& iData, const s
 
 	if (!mp_impl->engine.isValid())
 		return false;
+	if (mp_impl->modAccess)
+		LuaEngine::setModAccess(mp_impl->engine.getState(), *mp_impl->modAccess);
 	registerBindings(mp_impl->engine.getState());
 	setBoundScene(mp_impl->engine.getState(), mp_impl->boundScene);
 	if (const auto handle = mp_impl->handleOf(iEntityId); handle != 0)

@@ -87,6 +87,66 @@ auto parsePatch(const core::YamlNode& iNode) -> std::optional<ExtensionPatch> {
 	return patch;
 }
 
+// A malformed layer is left out with a warning: the rest of the manifest stays usable.
+auto parseRenderLayer(const core::YamlNode& iNode, const std::string_view iSourceName)
+		-> std::optional<ExtensionRenderLayer> {
+	if (!iNode.isMap()) {
+		OWL_CORE_WARN("Extensions: Manifest '{}' has a render layer that is no map, skipped.", iSourceName)
+		return std::nullopt;
+	}
+	ExtensionRenderLayer layer;
+	get(iNode, "type", layer.type);
+	get(iNode, "name", layer.name);
+	const auto before = iNode["before"];
+	const auto after = iNode["after"];
+	if (layer.type.empty() || layer.name.empty() || (before && after)) {
+		OWL_CORE_WARN("Extensions: Manifest '{}' has a malformed render layer (type, name, one anchor), skipped.",
+					  iSourceName)
+		return std::nullopt;
+	}
+	if (before) {
+		layer.placement = LayerPlacement::Before;
+		layer.anchor = before.isNull() ? std::string{} : before.as<std::string>();
+	} else if (after && !after.isNull()) {
+		layer.anchor = after.as<std::string>();
+	}
+	if (const auto config = iNode["config"]; config && config.isMap() && config.size() > 0)
+		layer.config = config.emit();
+	return layer;
+}
+
+void emitRenderLayers(core::YamlEmitter& ioOut, const std::vector<ExtensionRenderLayer>& iLayers) {
+	ioOut << core::yaml::BeginSeq;
+	for (const auto& layer: iLayers) {
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "type" << core::yaml::Value << layer.type;
+		ioOut << core::yaml::Key << "name" << core::yaml::Value << layer.name;
+		if (!layer.anchor.empty())
+			ioOut << core::yaml::Key << (layer.placement == LayerPlacement::Before ? "before" : "after")
+				  << core::yaml::Value << layer.anchor;
+		else if (layer.placement == LayerPlacement::Before)
+			ioOut << core::yaml::Key << "before" << core::yaml::Value << core::yaml::DoubleQuoted << std::string{};
+		if (!layer.config.empty())
+			ioOut << core::yaml::Key << "config" << core::yaml::Value << core::YamlDocument{layer.config}.getRoot();
+		ioOut << core::yaml::EndMap;
+	}
+	ioOut << core::yaml::EndSeq;
+}
+
+void readRenderLayers(const core::YamlNode& iNode, std::vector<ExtensionRenderLayer>& oLayers,
+					  const std::string_view iSourceName) {
+	for (const auto item: iNode)
+		if (auto layer = parseRenderLayer(item, iSourceName); layer)
+			oLayers.push_back(std::move(*layer));
+}
+
+void readExtras(const core::YamlNode& iNode, ExtensionManifest& oManifest, const std::string_view iSourceName) {
+	if (const auto layers = iNode["renderLayers"]; layers && layers.isSequence())
+		readRenderLayers(layers, oManifest.renderLayers, iSourceName);
+	if (const auto permissions = iNode["permissions"]; permissions && permissions.isSequence())
+		oManifest.permissions = PermissionSet::fromNames(permissions.as<std::vector<std::string>>(), iSourceName);
+}
+
 auto readFields(const core::YamlNode& iNode, ExtensionManifest& oManifest, const std::string_view iSourceName)
 		-> std::optional<ManifestError> {
 	get(iNode, "id", oManifest.id);
@@ -144,6 +204,7 @@ auto readFields(const core::YamlNode& iNode, ExtensionManifest& oManifest, const
 			oManifest.patches.push_back(*patch);
 		}
 	}
+	readExtras(iNode, oManifest, iSourceName);
 	return std::nullopt;
 }
 
@@ -169,6 +230,55 @@ auto ExtensionPatch::formatValue(const data::table::CellValue& iValue) -> std::s
 	if (const auto* text = std::get_if<std::string>(&iValue); text != nullptr)
 		return std::format("\"{}\"", *text);
 	return data::table::formatValue(iValue);
+}
+
+auto getPermissionName(const ExtensionPermission iPermission) -> std::string_view {
+	switch (iPermission) {
+		case ExtensionPermission::Network:
+			return "network";
+		case ExtensionPermission::UserFiles:
+			return "userFiles";
+		case ExtensionPermission::Store:
+			return "store";
+		case ExtensionPermission::HostFunctions:
+			return "hostFunctions";
+	}
+	return "network";
+}
+
+auto parsePermission(const std::string_view iName) -> std::optional<ExtensionPermission> {
+	for (const auto permission: g_extensionPermissions)
+		if (getPermissionName(permission) == iName)
+			return permission;
+	return std::nullopt;
+}
+
+auto PermissionSet::toString() const -> std::string {
+	std::string text;
+	for (const auto permission: g_extensionPermissions)
+		if (has(permission))
+			text += std::format("{}{}", text.empty() ? "" : ", ", getPermissionName(permission));
+	return text;
+}
+
+auto PermissionSet::getNames() const -> std::vector<std::string> {
+	std::vector<std::string> names;
+	for (const auto permission: g_extensionPermissions)
+		if (has(permission))
+			names.emplace_back(getPermissionName(permission));
+	return names;
+}
+
+auto PermissionSet::fromNames(const std::vector<std::string>& iNames, const std::string_view iSourceName)
+		-> PermissionSet {
+	PermissionSet set;
+	for (const auto& name: iNames) {
+		if (const auto permission = parsePermission(name); permission)
+			set.add(*permission);
+		else
+			OWL_CORE_WARN("Extensions: '{}' names an unknown permission '{}', skipped.", iSourceName, name)
+	}
+	return set;
 }
 
 auto getKindName(const ExtensionKind iKind) -> std::string_view {
@@ -334,11 +444,42 @@ auto ExtensionManifest::serialize() const -> std::string {
 		}
 		out << core::yaml::EndSeq;
 	}
+	if (!renderLayers.empty()) {
+		out << core::yaml::Key << "renderLayers" << core::yaml::Value;
+		emitRenderLayers(out, renderLayers);
+	}
+	if (!permissions.isEmpty()) {
+		out << core::yaml::Key << "permissions" << core::yaml::Value << core::yaml::Flow << permissions.getNames();
+	}
 	out << core::yaml::EndMap;
 	out << core::yaml::EndMap;
 	return std::string{out.str()} + "\n";
 }
 
 auto ExtensionManifest::format() -> const core::DocumentFormat& { return g_manifestFormat; }
+
+auto renderLayersToYaml(const std::vector<ExtensionRenderLayer>& iLayers) -> std::string {
+	core::YamlEmitter out;
+	emitRenderLayers(out, iLayers);
+	return std::string{out.str()};
+}
+
+auto renderLayersFromYaml(const std::string_view iText, const std::string_view iSourceName)
+		-> std::optional<std::vector<ExtensionRenderLayer>> {
+	std::vector<ExtensionRenderLayer> layers;
+	if (iText.find_first_not_of(" \t\r\n") == std::string_view::npos)
+		return layers;
+	try {
+		const core::YamlDocument document{std::string{iText}};
+		const auto root = document.getRoot();
+		if (!root.isSequence())
+			return std::nullopt;
+		readRenderLayers(root, layers, iSourceName);
+	} catch (const core::YamlError& exception) {
+		OWL_CORE_WARN("Extensions: Cannot read the render layers of '{}': {}.", iSourceName, exception.what())
+		return std::nullopt;
+	}
+	return layers;
+}
 
 }// namespace owl::data::assets::pack

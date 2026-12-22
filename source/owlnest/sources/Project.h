@@ -46,6 +46,8 @@ struct Project {
 	std::string defaultHudTheme;
 	/// Scene of the mod screen (`ModScreen`), relative to an asset folder; empty for the screen of the engine.
 	std::string modScreen;
+	/// Permissions refused to every mod and plugin, whatever its manifest asks (`RefusedModPermissions`).
+	data::assets::pack::PermissionSet refusedModPermissions;
 	/// Relative path to the project icon (PNG, relative to project directory).
 	std::string icon;
 	/// Optional gamepad mapping file (SDL_GameControllerDB format), relative to the project directory.

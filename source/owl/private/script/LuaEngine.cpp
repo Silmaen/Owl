@@ -86,6 +86,8 @@ struct LuaEngine::Quota {
 	// Registry references of the loaded chunks, by chunk name, and the breakpoint lines set in each.
 	std::vector<std::pair<std::string, int>> chunks;
 	std::map<int, std::vector<int>> breakpointLines;
+	// What the scripts of a pack may reach; none for a script of the game.
+	std::optional<ModAccess> modAccess;
 };
 
 auto fixHint(const LuaStatus iStatus) -> std::string_view {
@@ -863,6 +865,13 @@ void LuaEngine::registerTable(lua_State* iState, const char* iTableName, const l
 void LuaEngine::setHostPointer(lua_State* iState, void* iPointer) { quotaOf(iState)->hostPointer = iPointer; }
 
 auto LuaEngine::getHostPointer(lua_State* iState) -> void* { return quotaOf(iState)->hostPointer; }
+
+void LuaEngine::setModAccess(lua_State* iState, ModAccess iAccess) { quotaOf(iState)->modAccess = std::move(iAccess); }
+
+auto LuaEngine::getModAccess(lua_State* iState) -> ModAccess* {
+	auto& access = quotaOf(iState)->modAccess;
+	return access ? &*access : nullptr;
+}
 
 auto LuaEngine::getEditHistory(lua_State* iState) -> scene::EditHistory& {
 	auto& history = quotaOf(iState)->editHistory;

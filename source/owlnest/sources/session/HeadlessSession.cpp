@@ -156,8 +156,8 @@ void HeadlessSession::loadProjectSettings() {
 void HeadlessSession::installRenderStack() const {
 	if (!m_activeScene)
 		return;
-	const auto& config = m_rendererStack.isEmpty() ? renderer::RendererStackConfig::makeDefault() : m_rendererStack;
-	appRenderer().setRenderStack(renderer::RenderStack::buildFromConfig(config, m_activeScene->getEnabledRenderers()));
+	appRenderer().setRenderStack(app::Application::get().getExtensions().buildRenderStack(
+			m_rendererStack, m_activeScene->getEnabledRenderers()));
 }
 
 auto HeadlessSession::getSessionUndo() -> SceneUndoManager* { return m_editScene ? &m_undo : nullptr; }

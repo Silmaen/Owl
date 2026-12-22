@@ -12,6 +12,7 @@
 
 #include "EntityHandle.h"
 #include "LuaBindingHelpers.h"
+#include "LuaModAccess.h"
 #include "LuaNetBindings.h"
 #include "app/Application.h"
 #include "app/EngineContext.h"
@@ -298,6 +299,9 @@ auto luaSceneSpawnPrefab(lua_State* iState) -> int {
 	const auto x = static_cast<float>(luaL_optnumber(iState, 2, 0.0));
 	const auto y = static_cast<float>(luaL_optnumber(iState, 3, 0.0));
 	const auto z = static_cast<float>(luaL_optnumber(iState, 4, 0.0));
+	if (scene::SaveManager::isUserPrefabPath(path))
+		requirePermission(iState, std::format("scene.spawn_prefab {}", path),
+						  data::assets::pack::ExtensionPermission::UserFiles);
 	auto* activeScene = getBoundScene(iState);
 	if (activeScene == nullptr) {
 		pushInteger(iState, 0);

@@ -13,6 +13,7 @@
 #include "EntityHandle.h"
 #include "LuaBindingGroups.h"
 #include "LuaBindingHelpers.h"
+#include "LuaModAccess.h"
 #include "LuaNetBindings.h"
 
 #include "app/Application.h"
@@ -169,7 +170,10 @@ auto describeBinding(const LuaBinding& iBinding) -> std::string {
 		text = std::format("**Deprecated:** {} ", iBinding.deprecated);
 	if (iBinding.experimental)
 		text += "*Experimental.* ";
-	return text + std::string{iBinding.description};
+	text += std::string{iBinding.description};
+	if (const auto permission = getBindingPermission(iBinding.table, iBinding.name); permission)
+		text += std::format(" *Mods: `{}` permission.*", data::assets::pack::getPermissionName(*permission));
+	return text;
 }
 
 auto markdownTable(const std::vector<std::array<std::string, 3>>& iRows) -> std::string {
@@ -418,6 +422,12 @@ auto getRegistrations() -> const std::vector<Registration>& {
 void registerTable(lua_State* iState, const Registration& iRegistration) {
 	LuaEngine::registerTable(iState, iRegistration.table.c_str(), iRegistration.functions.data(),
 							 static_cast<int>(iRegistration.functions.size() - 1));
+	if (LuaEngine::getModAccess(iState) == nullptr)
+		return;
+	lua_pushglobaltable(iState);
+	lua_rawgetfield(iState, -1, iRegistration.table.c_str());
+	denyTableFunctions(iState, iRegistration.table);
+	lua_pop(iState, 2);
 }
 
 // `__index` of the globals: an engine table is created at its first read, a state pays only for those it uses.

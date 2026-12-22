@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "data/assets/pack/ExtensionPermission.h"
 #include "script/CallValue.h"
 #include "script/ScriptDebugger.h"
 #include "script/ScriptEngine.h"
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -46,6 +48,19 @@ enum struct LuaStatus : uint8_t {
 	MemoryQuota,///< An allocation was refused because the state reached its memory ceiling.
 	TimeQuota,///< The call ran longer than its time budget.
 	Invalid,///< The Lua state could not be created.
+};
+
+/**
+ * @brief
+ *  What a script of an extension pack may reach: the bindings of the permissions it does not hold raise an error.
+ */
+struct ModAccess {
+	/// Id of the pack the script comes from.
+	std::string packId;
+	/// Permissions granted to the pack (its manifest, less those the game refuses).
+	data::assets::pack::PermissionSet granted;
+	/// Bindings already refused once, logged at their first call only.
+	std::set<std::string, std::less<>> logged;
 };
 
 /**
@@ -214,6 +229,22 @@ public:
 	 * @return The pointer, or nullptr.
 	 */
 	[[nodiscard]] static auto getHostPointer(lua_State* iState) -> void*;
+
+	/**
+	 * @brief
+	 *  Restrict a state to what a pack may reach (its scripts run in it); kept until the state closes.
+	 * @param[in] iState The Lua state, or any of its coroutines.
+	 * @param[in] iAccess The pack and its permissions.
+	 */
+	static void setModAccess(lua_State* iState, ModAccess iAccess);
+
+	/**
+	 * @brief
+	 *  What a state may reach, when it runs the scripts of a pack.
+	 * @param[in] iState The Lua state, or any of its coroutines.
+	 * @return The access given to `setModAccess`, or nullptr for a script of the game (no restriction).
+	 */
+	[[nodiscard]] static auto getModAccess(lua_State* iState) -> ModAccess*;
 
 	/**
 	 * @brief

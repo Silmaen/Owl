@@ -22,6 +22,12 @@
 #include <unordered_map>
 #include <vector>
 
+namespace owl::renderer {
+struct RendererStackConfig;
+struct EnabledRenderersConfig;
+class RenderStack;
+}// namespace owl::renderer
+
 namespace owl::data::assets::pack {
 
 /**
@@ -229,6 +235,51 @@ public:
 	 */
 	[[nodiscard]] auto findEntries(std::string_view iExtension) const -> std::vector<ExtensionEntry>;
 
+	/**
+	 * @brief
+	 *  The renderer stack of the game with the `renderLayers` of the mounted packs inserted, pack after pack in load
+	 *  order (`insertRenderLayers`).
+	 * @param[in] iBase The stack of the game (`RendererStack` of the project or of `runner.yml`).
+	 * @return The stack the game renders with; the base when no pack adds a layer.
+	 */
+	[[nodiscard]] auto extendRendererStack(const renderer::RendererStackConfig& iBase) const
+			-> renderer::RendererStackConfig;
+
+	/**
+	 * @brief
+	 *  The renderer stack a scene renders with: the stack of the game extended by the packs (`extendRendererStack`),
+	 *  the scene listing with each pack layer placed next to its anchor when the scene lists the anchor, so the scene
+	 *  order keeps it there.
+	 * @param[in] iProject The stack of the game; empty for the default one.
+	 * @param[in] iScene The `EnabledRenderers` of the scene.
+	 * @return The built stack.
+	 */
+	[[nodiscard]] auto buildRenderStack(const renderer::RendererStackConfig& iProject,
+										const renderer::EnabledRenderersConfig& iScene) const -> renderer::RenderStack;
+
+	/**
+	 * @brief
+	 *  Refuse permissions to every pack, whatever their manifests ask (`RefusedModPermissions` of the game). Kept
+	 *  across mounts.
+	 * @param[in] iRefused The permissions refused.
+	 */
+	void setRefusedPermissions(const PermissionSet iRefused) { m_refused = iRefused; }
+
+	/**
+	 * @brief
+	 *  The permissions refused to every pack.
+	 * @return The set given to `setRefusedPermissions`.
+	 */
+	[[nodiscard]] auto getRefusedPermissions() const -> PermissionSet { return m_refused; }
+
+	/**
+	 * @brief
+	 *  The permissions the scripts of a mounted pack hold: those its manifest asks for, but the refused ones.
+	 * @param[in] iId Id of the pack.
+	 * @return The permissions; none when no mounted pack has this id.
+	 */
+	[[nodiscard]] auto getGrantedPermissions(std::string_view iId) const -> PermissionSet;
+
 private:
 	/// Every pack opened, mounted or left out.
 	std::vector<ExtensionPack> m_candidates;
@@ -240,6 +291,20 @@ private:
 	std::vector<ExtensionIssue> m_openIssues;
 	/// Ranks replacing the `loadOrder` of the manifests, by id.
 	std::unordered_map<std::string, int32_t> m_loadOrder;
+	/// Permissions refused to every pack.
+	PermissionSet m_refused;
 };
+
+/**
+ * @brief
+ *  Insert the `renderLayers` of a manifest into a renderer stack, in the order of the list: each layer before or
+ *  after its anchor, or at the start or the end of the stack without one. A layer of an unknown family (no
+ *  `renderer::RenderLayerFactory` type), naming an anchor absent from the stack, or whose name the stack already
+ *  holds is skipped with a warning.
+ * @param[in,out] ioStack The stack.
+ * @param[in] iManifest The manifest.
+ * @return The number of layers inserted.
+ */
+OWL_API auto insertRenderLayers(renderer::RendererStackConfig& ioStack, const ExtensionManifest& iManifest) -> size_t;
 
 }// namespace owl::data::assets::pack
