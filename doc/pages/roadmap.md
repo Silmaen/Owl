@@ -118,7 +118,7 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   surroundings, oceans and maps, decals, cascade splits, sky and exposure from a script
   ([Game capabilities](design/game-capabilities.md#game-capabilities-rendering))
 - ![In Progress][progress] Modding for games on the SDK: messages between scripts, unknown components kept, render
-  layers and native plugins from packs, sandbox and time per mod
+  layers from packs, sandbox and time per mod
   ([Game capabilities](design/game-capabilities.md#game-capabilities-modding))
 - ![In Progress][progress] Planet worlds: liquid profiles, waves, under the surface, rivers, free ground layers and
   biomes, free-form small bodies

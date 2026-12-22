@@ -104,8 +104,6 @@ windows, autopilot, life support.
 - **Sandbox for shared mods**: the bindings a mod reaches audited, network and `user://` access granted per pack in
   its manifest, and the page stating what a mod can reach.
 - **Time per mod**: the script time of each pack per frame, readable from Lua for a mod screen.
-- **Native plugins**: binaries per platform in a pack, loaded by the runner and by a game's own executable over a
-  versioned C interface, adding render layers, physics steps and Lua bindings.
 
 ## Planet worlds {#game-capabilities-worlds}
 
@@ -130,5 +128,6 @@ the stable API: the *Experimental API* group of [API stability](../api_stability
 
 ## Left to the game {#game-capabilities-game}
 
-The notice of the third-party licenses of a sold game, n-body gravity (an integrator on `getGravityAt`), and every
+Native plugins and open backends are planned after 1.0. The notice of the
+third-party licenses of a sold game, n-body gravity (an integrator on `getGravityAt`), and every
 rule of play.
