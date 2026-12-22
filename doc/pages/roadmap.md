@@ -119,12 +119,12 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
 - ![Done][done] Scale for games on the SDK: physics regions, time-rate subspaces, interstellar frames
   ([Game capabilities](design/game-capabilities.md#game-capabilities-physics))
 - ![Done][done] Rendering for games on the SDK: quality presets with MSAA, editable meshes, isolated views, planet
-  surroundings, oceans and maps, decals, cascade splits, sky and exposure from a script
+  surroundings, oceans and maps, decals, cascade splits, sky and exposure from a script, turned widgets
   ([Game capabilities](design/game-capabilities.md#game-capabilities-rendering))
-- ![In Progress][progress] Modding for games on the SDK: messages between scripts, unknown components kept, render
+- ![Done][done] Modding for games on the SDK: messages between scripts, unknown components kept, render
   layers from packs, sandbox and time per mod
   ([Game capabilities](design/game-capabilities.md#game-capabilities-modding))
-- ![In Progress][progress] Planet worlds: liquid profiles, waves, under the surface, rivers, free ground layers and
+- ![Done][done] Planet worlds: liquid profiles, waves, under the surface, rivers, free ground layers and
   biomes, free-form small bodies
   ([Game capabilities](design/game-capabilities.md#game-capabilities-worlds))
 - ![Done][done] A game with its own C++: host functions in Lua, its executable exported, a public build image
