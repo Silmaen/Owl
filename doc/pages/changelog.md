@@ -153,6 +153,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `seabed` on, a planet keeps the relief of its sea floor for drawing and physics, draws the sea surface over it, and a camera under the sea sees the liquid's fog and the surface from below.
 - A `PlanetRiver` on a spline child of a planet carves a river bed or a dry canyon into the relief used by both rendering and collision, filled with a liquid of the planet, and is created from the Scene Hierarchy (`entity.create_planet_river`).
 - The Engine Demo far orbit shows Cinder's waves and a lava river beside the landing site.
+- Planets take up to eight named ground layers, each placed by altitude, slope, latitude and regional-noise bands, in place of the four fixed ones; older scenes load onto the temperate set.
+- Biome presets (temperate, desert, tundra, volcanic, airless) give a planet a ready-made set of ground layers from the Owl Nest inspector.
+- Surface object rules target ground layers by name, so rocks and plants follow the kind of planet.
+- A planet's base shape can be an ellipsoid, a smooth union of spheres or the outer surface of a mesh, with radial bumps, keeping the same levels of detail, collisions and a gravity centred on its mass.
+- The far orbit of the Engine Demo layers Cinder by name and adds Pebble, a small body of three joined spheres where P drops the probes.
 
 ### Changed
 
