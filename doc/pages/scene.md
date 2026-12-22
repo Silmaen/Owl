@@ -1050,10 +1050,12 @@ Trail:
   color: [1, 0.6, 0.2, 1]
 ```
 
-#### Planet and StreamingSource {#planet-component}
+#### Planet, PlanetRiver and StreamingSource {#planet-component}
 
-YAML keys: `Planet`, `StreamingSource`. A `Planet` is a cube-sphere terrain with an atmosphere, drawn by a
-`RendererPlanet` layer; its centre is the world position of the entity. A `StreamingSource` (`enabled`, `radiusScale`)
+YAML keys: `Planet`, `PlanetRiver`, `StreamingSource`. A `Planet` is a cube-sphere terrain with an atmosphere, drawn by a
+`RendererPlanet` layer; its centre is the world position of the entity. A `PlanetRiver` on a child of a planet with a
+`Spline` carves a river bed or a canyon along it (`width`, `depth`, `falloff`, `fill`, `liquid`;
+[Rivers](planets.md#planets-rivers)). A `StreamingSource` (`enabled`, `radiusScale`)
 is a point the cells of the [world partition](world_partition.md) are streamed around, in Play. Every field is on
 [Planets](planets.md) and [World partition](world_partition.md).
 

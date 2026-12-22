@@ -623,6 +623,13 @@ OWL_API void renderProps(scene::component::Planet& ioComponent);
 
 /**
  * @brief
+ *  Render the properties of a planet river: the bed carved along the spline and its liquid.
+ * @param[in,out] ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::PlanetRiver& ioComponent);
+
+/**
+ * @brief
  *  Render a Gui for editing the component.
  * @param ioComponent The component to edit.
  */
@@ -1004,19 +1011,19 @@ using DrawableComponents = std::tuple<
 		scene::component::AdaptiveMusic, scene::component::LuaScript, scene::component::PrefabLink,
 		scene::component::RendererTag, scene::component::VoxelWorld, scene::component::FlyCamera,
 		scene::component::LightFlicker, scene::component::ParticleEmitter, scene::component::Trail,
-		scene::component::Polyline, scene::component::Planet, scene::component::StreamingSource,
-		scene::component::Oscillator, scene::component::Patrol, scene::component::Spline,
-		scene::component::SplineFollower, scene::component::WalkArea, scene::component::WalkAgent,
-		scene::component::WalkBehind, scene::component::NavMeshVolume, scene::component::NavAgent,
-		scene::component::NavObstacle, scene::component::NavLink, scene::component::BehaviourTreeAgent,
-		scene::component::SteeringAgent, scene::component::SequencePlayer, scene::component::Drift,
-		scene::component::GravitySource, scene::component::Orbit, scene::component::Spin, scene::component::Atmosphere,
-		scene::component::SimulationLod, scene::component::FollowTarget, scene::component::RenderTarget,
-		scene::component::ProceduralSky, scene::component::DayNightCycle, scene::component::ReflectionProbe,
-		scene::component::FirstPersonController, scene::component::ShipController, scene::component::Replicated,
-		scene::component::Persistent, scene::component::VoxelPlayer, scene::component::HudMarker,
-		scene::component::Canvas, scene::component::UiRect, scene::component::UiText, scene::component::UiImage,
-		scene::component::UiPanel, scene::component::UiButton, scene::component::UiSlider,
+		scene::component::Polyline, scene::component::Planet, scene::component::PlanetRiver,
+		scene::component::StreamingSource, scene::component::Oscillator, scene::component::Patrol,
+		scene::component::Spline, scene::component::SplineFollower, scene::component::WalkArea,
+		scene::component::WalkAgent, scene::component::WalkBehind, scene::component::NavMeshVolume,
+		scene::component::NavAgent, scene::component::NavObstacle, scene::component::NavLink,
+		scene::component::BehaviourTreeAgent, scene::component::SteeringAgent, scene::component::SequencePlayer,
+		scene::component::Drift, scene::component::GravitySource, scene::component::Orbit, scene::component::Spin,
+		scene::component::Atmosphere, scene::component::SimulationLod, scene::component::FollowTarget,
+		scene::component::RenderTarget, scene::component::ProceduralSky, scene::component::DayNightCycle,
+		scene::component::ReflectionProbe, scene::component::FirstPersonController, scene::component::ShipController,
+		scene::component::Replicated, scene::component::Persistent, scene::component::VoxelPlayer,
+		scene::component::HudMarker, scene::component::Canvas, scene::component::UiRect, scene::component::UiText,
+		scene::component::UiImage, scene::component::UiPanel, scene::component::UiButton, scene::component::UiSlider,
 		scene::component::UiProgressBar, scene::component::UiWindow, scene::component::UiLayout,
 		scene::component::UiTooltip, scene::component::UiToolCursor, scene::component::UiFocus,
 		scene::component::UiScrollView, scene::component::UiList, scene::component::UiTable,

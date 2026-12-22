@@ -1,10 +1,13 @@
 // Surface block of a planet coloured by its colour ramp with an option of planet_effects.slangh on (geomorphing,
-// ocean, aerial perspective, night lights; see RendererPlanet): the colour of the ramp texture (slot 1) at the height
-// value in uv.x, then the options. A planet with none of them draws through the default block of mesh3d.
+// liquids, aerial perspective, night lights; see RendererPlanet): the colour of the ramp texture (slot 1) at the height
+// value in uv.x, then the options; a liquid surface draw is shaded there whole. A planet with none of them draws
+// through the default block of mesh3d.
 
 #include "planet_effects.slangh"
 
 MaterialSurface evaluateSurface(SurfaceInput input) {
+	if (planetIsLiquidSurface())
+		return planetLiquidSurface(input);
 	float4 texel = gTextures[NonUniformResourceIndex(input.texIndex)].Sample(float2(input.uv.x, 0.5f));
 	MaterialSurface m;
 	m.base = float4(authoredColor(gMaterial.baseColor.rgb) * authoredColor(texel.rgb), 1.0f);
@@ -23,6 +26,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	planetAerialPerspective(m, input.position);
 	planetNightLights(m, input.position);
 	planetAtmosphereAlongView(m, input.position);
+	planetUnderwater(m, input.position);
 	return m;
 }
 

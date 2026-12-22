@@ -1,0 +1,70 @@
+Scene: RenderTestPlanetUnderwater
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: planet_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3840000000000000001
+  Tag: {tag: Camera}
+  Transform:
+    translation: [0, 998.5, 0]
+    rotation: [0.12, 0.6, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.9, perspectiveNear: 0.5, perspectiveFar: 1000000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 3840000000000000002
+  Tag: {tag: Sun}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [-0.8, 2.2, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Light:
+    type: Directional
+    intensity: 100000
+    castShadows: false
+- Entity: 3840000000000000003
+  Tag: {tag: Planet}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Planet:
+    graph: ""
+    seed: 7
+    heightResolution: 128
+    radius: 1000
+    heightScale: 60
+    seaLevel: 0.62
+    detailAmplitude: 0.08
+    detailFrequency: 40
+    maxLevel: 9
+    lodFactor: 2.5
+    chunkResolution: 16
+    liquids:
+    - {name: water, shallowColor: [0.15, 0.5, 0.5], deepColor: [0.04, 0.14, 0.36], depth: 10, roughness: 0.06,
+      density: 1000, flowSpeed: 0.5, fogColor: [0.05, 0.25, 0.3], fogDensity: 0.015}
+    - {name: lava, shallowColor: [0.95, 0.45, 0.08], deepColor: [0.25, 0.04, 0.02], depth: 2, emissionColor: [1, 0.38,
+        0.06], emission: 400, roughness: 0.7, density: 3100, flowSpeed: 0.2, fogColor: [0.9, 0.3, 0.05], fogDensity: 2}
+    seaLiquid: water
+    lowColor: [0.3, 0.46, 0.18]
+    highColor: [0.46, 0.38, 0.28]
+    peakColor: [0.94, 0.94, 0.96]
+    atmosphere: true
+    atmosphereHeight: 400
+    rayleighDepth: [0.046, 0.108, 0.265]
+    mieDepth: 0.02
+    scatteringIntensity: 3
+    ocean: true
+    seabed: true
+    aerialDistance: 1500
+    scaledSpaceDistance: 0

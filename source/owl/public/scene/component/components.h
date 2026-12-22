@@ -51,6 +51,7 @@
 #include "PhysicJoint.h"
 #include "PhysicsRegion.h"
 #include "Planet.h"
+#include "PlanetRiver.h"
 #include "Player.h"
 #include "Polyline.h"
 #include "PrefabLink.h"
@@ -121,13 +122,13 @@ using EngineComponents =
 				   Text, Tilemap, IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera,
 				   BackgroundTexture, Visibility, Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic,
 				   LuaScript, PrefabLink, RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer,
-				   LightFlicker, ParticleEmitter, Trail, Polyline, Planet, StreamingSource, Oscillator, Patrol, Spline,
-				   SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink,
-				   BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit, Spin, Atmosphere,
-				   SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle, ReflectionProbe,
-				   FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage, UiPanel,
-				   UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker, UiWindow,
-				   UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
+				   LightFlicker, ParticleEmitter, Trail, Polyline, Planet, PlanetRiver, StreamingSource, Oscillator,
+				   Patrol, Spline, SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent,
+				   NavObstacle, NavLink, BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit,
+				   Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle,
+				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage,
+				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
+				   UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
 				   PhysicsRegion, Frame, Decal, UiTable, Subspace, UiDragDrop, UiPlot>;
 
 namespace detail {

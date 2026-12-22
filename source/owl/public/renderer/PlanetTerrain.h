@@ -20,6 +20,7 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -182,6 +183,115 @@ struct OWL_API PlanetLayer {
 	auto operator==(const PlanetLayer& iOther) const -> bool;
 };
 
+/// Most liquid profiles of a planet.
+constexpr size_t g_planetMaxLiquids = 8;
+
+/**
+ * @brief
+ *  The ready-made liquid profiles of `PlanetLiquid::preset`.
+ */
+enum struct PlanetLiquidPreset : uint8_t {
+	Water,///< Blue-green, glossy, 1000 kg/m3.
+	Lava,///< Dark red crust glowing orange, rough, 3100 kg/m3.
+	Methane,///< Pale amber, very glossy, 450 kg/m3.
+	Acid///< Yellow-green, faintly glowing, 1800 kg/m3.
+};
+
+/**
+ * @brief
+ *  A liquid of a planet: its sea, a river, a lava flow. Colours are sRGB as authored.
+ *
+ * The colour goes from `shallowColor` at the shore to `deepColor` where the liquid is `depth` metres deep. The emission
+ * is added whatever the light, so a glowing liquid shows on the night side. Under the surface the view fades into
+ * `fogColor` by `fogDensity` per metre.
+ */
+struct OWL_API PlanetLiquid {
+	/// Name the sea and the rivers refer to it by.
+	std::string name = "water";
+	/// Colour at the shore.
+	math::vec3 shallowColor{0.1f, 0.45f, 0.5f};
+	/// Colour of the deep liquid.
+	math::vec3 deepColor{0.05f, 0.16f, 0.35f};
+	/// Depth, in metres, at which the liquid takes its deep colour.
+	float depth = 40.f;
+	/// Colour of the light the liquid emits.
+	math::vec3 emissionColor{1.f, 0.4f, 0.1f};
+	/// Luminance of the emission, in nits; 0 emits nothing.
+	float emission = 0.f;
+	/// Perceptual roughness of the surface.
+	float roughness = 0.06f;
+	/// Density, in kilograms per cubic metre: the buoyancy of the `Fluid` of the planet.
+	float density = 1000.f;
+	/// Speed of the liquid along a river and of the drift of its waves, in metres per second.
+	float flowSpeed = 0.5f;
+	/// Colour of the view under the surface.
+	math::vec3 fogColor{0.05f, 0.25f, 0.3f};
+	/// Fog of the view under the surface, per metre.
+	float fogDensity = 0.04f;
+
+	/**
+	 * @brief
+	 *  A ready-made profile, named after it in lower case.
+	 * @param[in] iPreset The preset.
+	 * @return The profile.
+	 */
+	[[nodiscard]] static auto preset(PlanetLiquidPreset iPreset) -> PlanetLiquid;
+
+	/**
+	 * @brief
+	 *  Copy of this profile with every field brought into its accepted range.
+	 * @return The clamped profile.
+	 */
+	[[nodiscard]] auto clamped() const -> PlanetLiquid;
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The profile to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetLiquid& iOther) const -> bool = default;
+	OWL_DIAG_POP
+};
+
+/// Most points of a river path.
+constexpr size_t g_planetMaxRiverPoints = 512;
+
+/**
+ * @brief
+ *  A river, a lava flow or a canyon carved into the relief of a planet along a path.
+ *
+ * Within `width / 2` of the path the ground is lowered by `depth`, then rises back over `falloff` metres. A river
+ * named after a liquid of the planet is filled with it up to `fill` of its depth; without one it stays dry.
+ */
+struct OWL_API PlanetRiverPath {
+	/// The path, unit directions from the centre of the planet, in the planet frame (at most `g_planetMaxRiverPoints`).
+	std::vector<math::vec3d> points;
+	/// Width of the bed, in metres.
+	float width = 8.f;
+	/// Depth of the bed below the ground, in metres.
+	float depth = 3.f;
+	/// Distance, in metres, over which the banks rise from the bed back to the ground.
+	float falloff = 6.f;
+	/// Share of the depth the liquid fills, from 0 to 1.
+	float fill = 0.8f;
+	/// Name of the liquid of the bed (a `PlanetLiquid` of the planet); empty or unknown leaves it dry.
+	std::string liquid;
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The path to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetRiverPath& iOther) const -> bool = default;
+	OWL_DIAG_POP
+};
+
 /**
  * @brief
  *  How a planet looks: its size, its relief, its colours, its atmosphere and when it goes to scaled space.
@@ -193,7 +303,7 @@ struct OWL_API PlanetSettings {
 	double radius = 1000.0;
 	/// Height, in metres, of a height value of 1 above a value of 0.
 	float heightScale = 60.f;
-	/// Height value of the sea surface: lower terrain is flattened to it and drawn as sea.
+	/// Height value of the sea surface: lower terrain is drawn as sea (flattened to it unless `seabed`).
 	float seaLevel = 0.35f;
 	/// Amplitude of the detail noise added to the height map, in height values.
 	float detailAmplitude = 0.08f;
@@ -212,20 +322,34 @@ struct OWL_API PlanetSettings {
 	 *  the blend spans grows with the value.
 	 */
 	float geomorphRange = 0.f;
-	/// Colour of the deep sea.
-	math::vec3 seaColor{0.05f, 0.16f, 0.35f};
+	/// The liquids of the planet, at most `g_planetMaxLiquids`: the sea and the rivers name one of them.
+	std::vector<PlanetLiquid> liquids{PlanetLiquid{}};
+	/// Name of the liquid of the sea; its deep colour is the colour of the sea, an ocean or not.
+	std::string seaLiquid = "water";
 	/**
 	 * @brief
-	 *  Draw the sea as water: the colour from `oceanShallowColor` at the shore to the deep sea colour at `oceanDepth`,
-	 *  a glossy surface with the sun specular, the sky reflected by Fresnel.
+	 *  Draw the sea as its liquid: the colour from the shallow colour at the shore to the deep colour at its depth, a
+	 *  glossy surface with the sun specular, the sky reflected by Fresnel, its emission.
 	 */
 	bool ocean = false;
-	/// Colour of the water at the shore (sRGB as authored).
-	math::vec3 oceanShallowColor{0.1f, 0.45f, 0.5f};
-	/// Depth of water, in metres, at which the sea takes the deep sea colour.
-	float oceanDepth = 40.f;
-	/// Perceptual roughness of the water of the ocean.
-	float seaRoughness = 0.06f;
+	/**
+	 * @brief
+	 *  Animated waves on the liquids (a sum of directional waves moving the normal), foam where the liquid is
+	 *  shallower than `foamDepth`.
+	 */
+	bool waves = false;
+	/// Height of the largest wave, in metres.
+	float waveHeight = 0.3f;
+	/// Length of the largest wave, in metres.
+	float waveLength = 12.f;
+	/// Depth, in metres, under which the shore foams; 0 draws no foam.
+	float foamDepth = 1.5f;
+	/**
+	 * @brief
+	 *  Keep the relief of the sea floor (for the drawing and the physics) and draw the sea surface over it; a camera
+	 *  under the surface sees the fog of the liquid and the surface from below.
+	 */
+	bool seabed = false;
 	/// Colour of the shores and the low land.
 	math::vec3 lowColor{0.33f, 0.47f, 0.2f};
 	/// Colour of the high land.
@@ -311,6 +435,21 @@ struct OWL_API PlanetSettings {
 
 	/**
 	 * @brief
+	 *  Index of a liquid by name.
+	 * @param[in] iName The name.
+	 * @return The index in `liquids`, or -1 when none has that name.
+	 */
+	[[nodiscard]] auto findLiquid(std::string_view iName) const -> int32_t;
+
+	/**
+	 * @brief
+	 *  The liquid of the sea: the one named `seaLiquid`, else the first one, else plain water.
+	 * @return The profile.
+	 */
+	[[nodiscard]] auto getSeaLiquid() const -> const PlanetLiquid&;
+
+	/**
+	 * @brief
 	 *  Field-wise comparison.
 	 * @param[in] iOther The settings to compare with.
 	 * @return True when all fields are equal.
@@ -387,13 +526,17 @@ constexpr uint32_t g_planetAtlasCell = 512;
 [[nodiscard]] OWL_API auto buildPlanetLayerAtlas(std::span<const DecodedImage> iImages,
 												 const std::array<uint8_t, 4>& iFill) -> gpu::TextureLevels;
 
-/// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, then the surface texels.
-constexpr uint32_t g_planetLayerTableWidth = 13;
+/// First texel of the liquid texels (`buildPlanetLiquidTable`) in the layer table the terrain shader reads.
+constexpr uint32_t g_planetLiquidTableStart = 13;
+/// Texels of the liquid table: two of waves, then four per liquid.
+constexpr uint32_t g_planetLiquidTableWidth = 2 + 4 * static_cast<uint32_t>(g_planetMaxLiquids);
+/// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, the surface texels, the liquids.
+constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planetLiquidTableWidth;
 
 /**
  * @brief
  *  The surface texels that follow the layer table in the texture the terrain shader reads: the roughness of the four
- *  layers, then the roughness of the ocean water and the mask of the layers with a normal map (sand 1, grass 2,
+ *  layers, then the roughness of the liquid of the sea and the mask of the layers with a normal map (sand 1, grass 2,
  *  rock 4, snow 8; not 0: the layers draw from the atlases of `buildPlanetLayerAtlas`), two zeros, then the repeats of
  *  each layer per texture period (from its tiling, whether it has a texture or not), then the atmosphere in metres
  *  (radius of the sea surface, of the shell, Rayleigh and Mie scale heights) and its scattering coefficients per metre
@@ -402,6 +545,18 @@ constexpr uint32_t g_planetLayerTableWidth = 13;
  * @return 20 floats.
  */
 [[nodiscard]] OWL_API auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 20>;
+
+/**
+ * @brief
+ *  The liquid texels that follow the surface texels in the texture the terrain shader reads: the waves (height and
+ *  length in metres, foam depth in metres, 1 when the waves are on), the sea (index of its liquid, height scale in
+ *  metres, 1 with a seabed, 0), then four texels per liquid: shallow colour (sRGB) and depth in metres, deep colour
+ *  (sRGB) and roughness, linear emission times its luminance in nits and flow speed, fog colour (sRGB) and fog density.
+ * @param[in] iSettings The planet settings.
+ * @return `4 * g_planetLiquidTableWidth` floats.
+ */
+[[nodiscard]] OWL_API auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
+		-> std::array<float, size_t{4} * g_planetLiquidTableWidth>;
 
 /// Scale height of the Rayleigh density of a planet atmosphere, as a share of its thickness.
 constexpr double g_planetRayleighScale = 0.1;
@@ -457,22 +612,44 @@ public:
 	 * @param[in] iSettings The planet settings (clamped here).
 	 * @param[in] iHeights The height map.
 	 * @param[in] iSeed Seed of the detail noise.
+	 * @param[in] iRivers The rivers carved into the relief.
 	 */
-	PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, uint64_t iSeed);
+	PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, uint64_t iSeed,
+				  std::vector<PlanetRiverPath> iRivers = {});
+
+	/// What the rivers do at a point of the planet.
+	struct RiverSample {
+		/// Height value the beds lower the ground by there (the deepest bed), 0 away from every river.
+		float carve = 0.f;
+		/// Share of the bed depth there, from 0 on the banks to 1 in the bed, of the deepest bed.
+		float weight = 0.f;
+		/// Index of the liquid filling that bed in the settings, -1 when it is dry.
+		int32_t liquid = -1;
+		/// Share of the depth of that bed its liquid fills.
+		float fill = 0.f;
+	};
 
 	/**
 	 * @brief
 	 *  Height value (before the sea flattens it) in a direction.
 	 * @param[in] iDirection Unit direction from the centre.
-	 * @return The value, the height map plus the detail noise.
+	 * @return The value, the height map plus the detail noise, lowered by the rivers.
 	 */
 	[[nodiscard]] auto getValue(const math::vec3d& iDirection) const -> float;
 
 	/**
 	 * @brief
+	 *  What the rivers do in a direction.
+	 * @param[in] iDirection Unit direction from the centre.
+	 * @return The carve of the deepest bed there and its liquid.
+	 */
+	[[nodiscard]] auto sampleRivers(const math::vec3d& iDirection) const -> RiverSample;
+
+	/**
+	 * @brief
 	 *  Height of the ground above the sea surface for a height value.
 	 * @param[in] iValue The height value.
-	 * @return The height in metres, 0 at sea and below.
+	 * @return The height in metres: 0 at sea and below, negative below the sea with a `seabed`.
 	 */
 	[[nodiscard]] auto getHeightOf(float iValue) const -> double;
 
@@ -520,7 +697,40 @@ public:
 	 */
 	[[nodiscard]] auto getSeed() const -> uint64_t { return m_seed; }
 
+	/**
+	 * @brief
+	 *  The rivers carved into the relief.
+	 * @return The rivers.
+	 */
+	[[nodiscard]] auto getRivers() const -> const std::vector<PlanetRiverPath>& { return m_rivers; }
+
+	/**
+	 * @brief
+	 *  Whether the chunks carry a liquid mesh: the sea over a seabed, or a river filled with a liquid.
+	 * @return True when a chunk can have one.
+	 */
+	[[nodiscard]] auto hasLiquidMeshes() const -> bool;
+
 private:
+	/// A river with what speeds up its sampling.
+	struct River {
+		/// Points of the path, unit directions.
+		std::vector<math::vec3d> points;
+		/// Direction of the centre of the cap bounding the path.
+		math::vec3d centre{0.0, 1.0, 0.0};
+		/// Cosine of the angle of that cap, the banks included.
+		double reach = 1.0;
+		/// Half width of the bed, in radians of the planet.
+		double halfWidth = 0.0;
+		/// Width of the banks, in radians of the planet.
+		double falloff = 0.0;
+		/// Depth of the bed, in height values.
+		float depth = 0.f;
+		/// Share of the depth the liquid fills.
+		float fill = 0.f;
+		/// Index of the liquid, -1 dry.
+		int32_t liquid = -1;
+	};
 	/// Clamped settings.
 	PlanetSettings m_settings;
 	/// Height map.
@@ -529,6 +739,10 @@ private:
 	uint64_t m_seed = 0;
 	/// Detail noise.
 	math::PerlinNoise m_noise;
+	/// Rivers as given.
+	std::vector<PlanetRiverPath> m_rivers;
+	/// Rivers ready to sample.
+	std::vector<River> m_riverCaps;
 };
 
 /**
@@ -647,12 +861,20 @@ struct OWL_API PlanetChunkMesh {
 	std::vector<uint32_t> indices;
 	/// Lowest and highest ground radius met, in metres.
 	math::vec2d radiusRange{0.0, 0.0};
+	/**
+	 * @brief
+	 *  Vertices of the liquid surfaces of the chunk (the sea over a seabed, the rivers), relative to `center`; `uv.x`
+	 *  holds the depth of the liquid in metres, `uv.y` the index of its liquid. Empty without liquid.
+	 */
+	std::vector<Mesh3DVertex> liquidVertices;
+	/// Triangles of the liquid surfaces.
+	std::vector<uint32_t> liquidIndices;
 };
 
 /**
  * @brief
  *  Mesh a chunk: `(resolution + 1)²` vertices on the ground, normals from the neighbouring heights, a skirt along the
- *  four edges dropped toward the centre.
+ *  four edges dropped toward the centre; the liquid surfaces over the cells holding some (`hasLiquidMeshes`).
  * @param[in] iSurface The surface of the planet.
  * @param[in] iKey The chunk.
  * @return The mesh.
@@ -704,6 +926,8 @@ public:
 	struct DrawChunk {
 		/// The GPU mesh (null on the Null backend).
 		Renderer3D::MeshHandle mesh;
+		/// The GPU mesh of the liquid surfaces (null without any, or on the Null backend).
+		Renderer3D::MeshHandle liquid;
 		/// Centre of the chunk relative to the centre of the planet, in metres.
 		math::vec3d center{0.0, 0.0, 0.0};
 		/// The chunk.
@@ -845,6 +1069,8 @@ private:
 		PlanetChunkMesh mesh;
 		/// The GPU mesh.
 		Renderer3D::MeshHandle gpuMesh;
+		/// The GPU mesh of the liquid surfaces.
+		Renderer3D::MeshHandle gpuLiquid;
 		/// Update count when the chunk was last drawn.
 		uint64_t lastUsed = 0;
 		/// Update count when the chunk was last put in the draw list (an ancestor standing in included).

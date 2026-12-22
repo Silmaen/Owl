@@ -457,24 +457,110 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Rules placing copies of a mesh on the ground around the camera, at most eight.");
 }
 
+// A choice among the liquids of a planet; with `iDry`, an empty name for none.
+auto drawLiquidChoice(const char* iLabel, std::string& ioName, const renderer::PlanetSettings& iSettings,
+					  const bool iDry) -> bool {
+	bool changed = false;
+	const std::string current = ioName.empty() ? std::string{"(dry)"} : ioName;
+	if (!prop::BeginCombo(iLabel, current.c_str()))
+		return false;
+	if (iDry && ImGui::Selectable("(dry)", ioName.empty())) {
+		ioName.clear();
+		changed = true;
+	}
+	for (const auto& liquid: iSettings.liquids) {
+		if (ImGui::Selectable(liquid.name.c_str(), liquid.name == ioName)) {
+			ioName = liquid.name;
+			changed = true;
+		}
+	}
+	ImGui::EndCombo();
+	return changed;
+}
+
+void renderPlanetLiquids(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetSettings defaults;
+	resettable("Sea Liquid", ioSettings.seaLiquid, defaults.seaLiquid,
+			   [&ioSettings](const char* iId, std::string& ioField) -> bool {
+				   return drawLiquidChoice(iId, ioField, ioSettings, false);
+			   });
+	fieldTooltip("Liquid of the sea: its deep colour is the colour of the sea, an ocean or not.");
+	resetCheckbox("Ocean", ioSettings.ocean, defaults.ocean);
+	fieldTooltip(
+			"Draw the sea as its liquid: shallow to deep colour with the depth, the sun glint, the sky reflected at "
+			"grazing angles and its emission.");
+	resetCheckbox("Waves", ioSettings.waves, defaults.waves);
+	fieldTooltip("Animated waves on the liquids and foam along the shores.");
+	if (ioSettings.waves) {
+		resetFloat("Wave Height", ioSettings.waveHeight, defaults.waveHeight, 0.01f, 0.f, 100.f, "%.2f m");
+		fieldTooltip("Height of the largest wave.");
+		resetFloat("Wave Length", ioSettings.waveLength, defaults.waveLength, 0.1f, 0.1f, 1e4f, "%.1f m");
+		fieldTooltip("Length of the largest wave; the shorter ones follow it.");
+		resetFloat("Foam Depth", ioSettings.foamDepth, defaults.foamDepth, 0.05f, 0.f, 1e3f, "%.2f m");
+		fieldTooltip("Depth of liquid under which the shore foams; 0 draws no foam.");
+	}
+	resetCheckbox("Seabed", ioSettings.seabed, defaults.seabed);
+	fieldTooltip("Keep the relief of the sea floor, for the drawing and the physics, the sea surface drawn over it; a "
+				 "camera under the surface sees the fog of the liquid and the surface from below.");
+	std::optional<size_t> removed;
+	const renderer::PlanetLiquid liquidDefaults;
+	for (size_t index = 0; index < ioSettings.liquids.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& liquid = ioSettings.liquids[index];
+		ImGui::SeparatorText(liquid.name.empty() ? "(unnamed)" : liquid.name.c_str());
+		prop::InputText("Name", &liquid.name);
+		fieldTooltip("Name the sea and the rivers refer to the liquid by.");
+		resetColor("Shallow", liquid.shallowColor, liquidDefaults.shallowColor);
+		resetColor("Deep", liquid.deepColor, liquidDefaults.deepColor);
+		fieldTooltip("Colours of the liquid at the shore and where it is deep.");
+		resetFloat("Depth", liquid.depth, liquidDefaults.depth, 0.5f, 0.01f, 1e7f, "%.1f m");
+		fieldTooltip("Depth at which the liquid takes its deep colour.");
+		resetColor("Emission Colour", liquid.emissionColor, liquidDefaults.emissionColor);
+		resetFloat("Emission", liquid.emission, liquidDefaults.emission, 1.f, 0.f, 1e6f, "%.0f nits");
+		fieldTooltip("Light the liquid emits whatever the sun (lava): it glows on the night side. 0 emits none.");
+		resetFloat("Roughness", liquid.roughness, liquidDefaults.roughness, 0.005f, 0.f, 1.f);
+		fieldTooltip("Perceptual roughness of the surface: low gives a sharp sun glint, high spreads it.");
+		resetFloat("Density", liquid.density, liquidDefaults.density, 10.f, 0.f, 1e5f, "%.0f kg/m3");
+		fieldTooltip("Density of the liquid: the buoyancy of a spherical Fluid on the planet entity.");
+		resetFloat("Flow Speed", liquid.flowSpeed, liquidDefaults.flowSpeed, 0.01f, -1e3f, 1e3f, "%.2f m/s");
+		fieldTooltip("Drift of the waves of the liquid, in metres per second.");
+		resetColor("Fog Colour", liquid.fogColor, liquidDefaults.fogColor);
+		resetFloat("Fog Density", liquid.fogDensity, liquidDefaults.fogDensity, 0.001f, 0.f, 1e3f, "%.3f /m");
+		fieldTooltip("The view under the surface (with a seabed) fades into the fog colour by this much per metre.");
+		ImGui::BeginDisabled(ioSettings.liquids.size() <= 1);
+		if (ImGui::Button("Remove"))
+			removed = index;
+		ImGui::EndDisabled();
+		ImGui::PopID();
+	}
+	if (removed.has_value())
+		ioSettings.liquids.erase(ioSettings.liquids.begin() + static_cast<std::ptrdiff_t>(*removed));
+	ImGui::BeginDisabled(ioSettings.liquids.size() >= renderer::g_planetMaxLiquids);
+	bool first = true;
+	for (const auto preset: magic_enum::enum_values<renderer::PlanetLiquidPreset>()) {
+		if (!first)
+			ImGui::SameLine();
+		first = false;
+		const std::string label = std::format("Add {}", magic_enum::enum_name(preset));
+		if (ImGui::Button(label.c_str())) {
+			auto liquid = renderer::PlanetLiquid::preset(preset);
+			const std::string base = liquid.name;
+			for (uint32_t suffix = 2; ioSettings.findLiquid(liquid.name) >= 0; ++suffix)
+				liquid.name = std::format("{}{}", base, suffix);
+			ioSettings.liquids.push_back(std::move(liquid));
+		}
+	}
+	ImGui::EndDisabled();
+	fieldTooltip("Liquids of the planet, at most eight: the sea takes one, each river another.");
+}
+
 void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
-	resetColor("Sea", ioSettings.seaColor, defaults.seaColor);
 	resetColor("Low Land", ioSettings.lowColor, defaults.lowColor);
 	resetColor("High Land", ioSettings.highColor, defaults.highColor);
 	resetColor("Peaks", ioSettings.peakColor, defaults.peakColor);
-	fieldTooltip("Colours of the ground by height, from the sea floor to the peaks.");
-	resetCheckbox("Ocean", ioSettings.ocean, defaults.ocean);
-	fieldTooltip("Draw the sea as water: shallow to deep colour with the depth, the sun glint and the sky reflected at "
-				 "grazing angles.");
-	if (ioSettings.ocean) {
-		resetColor("Shallow Water", ioSettings.oceanShallowColor, defaults.oceanShallowColor);
-		fieldTooltip("Colour of the water at the shore; the sea colour above is the deep water.");
-		resetFloat("Ocean Depth", ioSettings.oceanDepth, defaults.oceanDepth, 0.5f, 0.01f, 1e7f, "%.1f m");
-		fieldTooltip("Depth of water at which the sea takes its deep colour.");
-		resetFloat("Sea Roughness", ioSettings.seaRoughness, defaults.seaRoughness, 0.005f, 0.f, 1.f);
-		fieldTooltip("Perceptual roughness of the water: low gives a sharp sun glint, high spreads it.");
-	}
+	fieldTooltip("Colours of the land by height, from the shore to the peaks; the sea takes the deep colour of its "
+				 "liquid.");
 	resetCheckbox("Atmosphere", ioSettings.atmosphere, defaults.atmosphere);
 	fieldTooltip("Draw the atmosphere shell: the sky from the ground, the blue limb from orbit.");
 	if (!ioSettings.atmosphere)
@@ -973,6 +1059,10 @@ void renderProps(Planet& ioComponent) {
 		renderPlanetLook(settings);
 		ImGui::TreePop();
 	}
+	if (ImGui::TreeNodeEx("Sea and Liquids", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetLiquids(settings);
+		ImGui::TreePop();
+	}
 	if (ImGui::TreeNodeEx("Clouds and Rings", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetShells(settings);
 		ImGui::TreePop();
@@ -996,6 +1086,22 @@ void renderProps(Planet& ioComponent) {
 	} else {
 		ImGui::TextDisabled("Drawn by a RendererPlanet layer of the renderer stack.");
 	}
+}
+
+void renderProps(PlanetRiver& ioComponent) {
+	const PlanetRiver defaults;
+	resetFloat("Width", ioComponent.width, defaults.width, 0.1f, 0.f, 1e7f, "%.1f m");
+	fieldTooltip("Width of the bed along the spline of the entity.");
+	resetFloat("Depth", ioComponent.depth, defaults.depth, 0.05f, 0.f, 1e7f, "%.2f m");
+	fieldTooltip("Depth of the bed below the ground.");
+	resetFloat("Falloff", ioComponent.falloff, defaults.falloff, 0.1f, 0.f, 1e7f, "%.1f m");
+	fieldTooltip("Distance over which the banks rise from the bed back to the ground.");
+	resetFloat("Fill", ioComponent.fill, defaults.fill, 0.005f, 0.f, 1.f);
+	fieldTooltip("Share of the depth the liquid fills.");
+	resettable("Liquid", ioComponent.liquid, defaults.liquid,
+			   [](const char* iId, std::string& ioField) -> bool { return prop::InputText(iId, &ioField); });
+	fieldTooltip("Name of a liquid of the planet filling the bed (water, lava...); empty for a dry canyon.");
+	ImGui::TextDisabled("Carves the planet this entity is a child of, along its Spline.");
 }
 
 void renderProps(StreamingSource& ioComponent) {

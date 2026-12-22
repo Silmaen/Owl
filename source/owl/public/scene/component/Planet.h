@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace owl::scene {
 class Entity;
@@ -123,11 +124,11 @@ struct OWL_API PlanetFrame {
  *  The ground of a planet under a point.
  */
 struct OWL_API PlanetGround {
-	/// The ground point (the sea surface over the sea).
+	/// The ground point (the sea surface over the sea, the sea floor over a seabed).
 	math::vec3d point{0.0, 0.0, 0.0};
 	/// Unit normal of the ground there, pointing up.
 	math::vec3d normal{0.0, 1.0, 0.0};
-	/// Height of the ground above the sea surface, in metres (0 at sea).
+	/// Height of the ground above the sea surface, in metres (0 at sea, negative on a seabed).
 	double height = 0.0;
 };
 
@@ -148,6 +149,8 @@ struct OWL_API PlanetRuntime {
 	shared<renderer::gpu::Texture2D> normalAtlas;
 	/// Layer textures and normal maps the atlases were made from.
 	std::string atlasKey;
+	/// The rivers of the planet, read from its `PlanetRiver` children (`syncPlanetRivers`).
+	std::vector<renderer::PlanetRiverPath> rivers;
 
 	/**
 	 * @brief
@@ -179,6 +182,7 @@ struct OWL_API PlanetRuntime {
 			layerAtlas.reset();
 			normalAtlas.reset();
 			atlasKey.clear();
+			rivers.clear();
 		}
 		return *this;
 	}
@@ -254,8 +258,8 @@ struct OWL_API Planet {
 
 	/**
 	 * @brief
-	 *  The surface of the planet, made again when the graph, the seed, the resolution or the settings changed: the
-	 *  graph is read through the asset search paths and evaluated on a `heightResolution`² region.
+	 *  The surface of the planet, made again when the graph, the seed, the resolution, the settings or the rivers
+	 *  changed: the graph is read through the asset search paths and evaluated on a `heightResolution`² region.
 	 * @return The surface.
 	 */
 	auto getSurface() -> const shared<const renderer::PlanetSurface>&;
@@ -331,10 +335,12 @@ struct OWL_API Planet {
  * @param[in] iSeed Seed of the graph and of the detail noise.
  * @param[in] iResolution Side of the region the graph is evaluated on, in cells.
  * @param[in] iSettings Settings of the planet (`Planet::settings`), clamped here.
+ * @param[in] iRivers The rivers carved into the relief.
  * @return The surface.
  */
 [[nodiscard]] OWL_API auto buildPlanetSurface(const std::string& iGraph, uint64_t iSeed, uint32_t iResolution,
-											  const renderer::PlanetSettings& iSettings)
+											  const renderer::PlanetSettings& iSettings,
+											  const std::vector<renderer::PlanetRiverPath>& iRivers = {})
 		-> shared<const renderer::PlanetSurface>;
 
 /**

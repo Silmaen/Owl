@@ -171,6 +171,7 @@ struct PhysicJoint;
 struct WheeledVehicle;
 struct CharacterController;
 struct Fluid;
+struct PlanetRiver;
 struct PhysicsRegion;
 struct Subspace;
 struct Frame;
@@ -3144,6 +3145,10 @@ OWL_API void Scene::onComponentAdded<component::CharacterController>(const Entit
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Fluid>(const Entity& iEntity, component::Fluid& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::PlanetRiver>(const Entity& iEntity,
+															 component::PlanetRiver& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Frame>(const Entity& iEntity, component::Frame& ioComponent);

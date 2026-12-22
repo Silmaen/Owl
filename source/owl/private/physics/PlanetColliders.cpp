@@ -111,6 +111,7 @@ void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost, con
 		seen.push_back(uuid);
 		auto& tracked = m_planets[uuid];
 		tracked.entity = handle;
+		scene::component::syncPlanetRivers(ioScene, entity);
 		const auto& surface = planet.getSurface();
 		if (const auto collision = planet.collision.clamped();
 			surface != tracked.surface || collision != tracked.collision) {

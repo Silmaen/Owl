@@ -74,7 +74,7 @@ TEST(PlanetMap, LayersAreEmptyAtSeaAndHoldTheLandWeights) {
 
 TEST(PlanetMap, ColorsShowTheSeaAndTheLand) {
 	auto planet = settings();
-	planet.seaColor = {0.f, 0.f, 1.f};
+	planet.liquids.front().deepColor = {0.f, 0.f, 1.f};
 	planet.lowColor = {1.f, 0.f, 0.f};
 	planet.highColor = {1.f, 0.f, 0.f};
 	planet.peakColor = {1.f, 0.f, 0.f};

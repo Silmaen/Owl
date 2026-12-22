@@ -28,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace owl::nest::commands {
 
@@ -180,6 +181,39 @@ auto createPlanet(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs)
 	planet.graph = iArgs.getText("graph");
 	if (parent)
 		ioScene->setParent(entity, *parent);
+	return PreparedCommand{.command = mkUniq<CreateEntityCommand>(entity), .applied = true, .entity = entity.getUUID()};
+}
+
+// A river child of a planet: five spline points across its +Y pole, a bed filled with the liquid of the sea.
+auto createPlanetRiver(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
+	auto found = entityArg(*ioScene, iArgs, "planet");
+	if (!found)
+		return unexpected<CommandFailure>{found.error()};
+	const scene::Entity planetEntity = *found;
+	if (!planetEntity.hasComponent<scene::component::Planet>())
+		return fail(CommandError::InvalidArgument, "`planet` has no Planet component");
+	const auto& settings = planetEntity.getComponent<scene::component::Planet>().settings;
+	const double length = iArgs.get<double>("length").value_or(120.0);
+	if (!std::isfinite(length) || length <= 0.0)
+		return fail(CommandError::InvalidArgument, "`length` must be positive");
+	auto entity = ioScene->createEntity(iArgs.getText("name", "River"));
+	auto& spline = entity.addComponent<scene::component::Spline>();
+	std::vector<math::SplinePoint> points;
+	const double radius = settings.radius + static_cast<double>(settings.heightScale);
+	for (int index = -2; index <= 2; ++index) {
+		const double along = length * 0.25 * static_cast<double>(index) / settings.radius;
+		const double across =
+				0.15 * length * 0.25 * (index % 2 == 0 ? 0.0 : static_cast<double>(index)) / settings.radius;
+		const math::vec3d direction = math::vec3d{along, 1.0, across}.normalized() * radius;
+		points.push_back({.position = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
+									   static_cast<float>(direction.z())},
+						  .tangentIn = {},
+						  .tangentOut = {}});
+	}
+	spline.curve.setPoints(std::move(points));
+	auto& river = entity.addComponent<scene::component::PlanetRiver>();
+	river.liquid = iArgs.getText("liquid", settings.getSeaLiquid().name);
+	ioScene->setParent(entity, planetEntity);
 	return PreparedCommand{.command = mkUniq<CreateEntityCommand>(entity), .applied = true, .entity = entity.getUUID()};
 }
 
@@ -386,6 +420,25 @@ void registerCreationCommands(CommandRegistry& ioRegistry) {
 					  {.name = "translation", .type = ArgType::Vec3, .description = "Position of the centre."},
 					  {.name = "parent", .type = ArgType::Entity, .description = "Parent entity (root when absent)."}},
 			 .factory = createPlanet});
+	ioRegistry.add(
+			{.name = "entity.create_planet_river",
+			 .description = "Create a river of a planet: a child entity whose `Spline` (five points across the +Y pole "
+							"of the planet) carves the bed of a `PlanetRiver` filled with the liquid of the sea.",
+			 .args = {{.name = "planet",
+					   .type = ArgType::Entity,
+					   .required = true,
+					   .description = "The planet entity."},
+					  {.name = "name",
+					   .type = ArgType::Text,
+					   .description = "Tag of the entity (`River` when absent)."},
+					  {.name = "length",
+					   .type = ArgType::Number,
+					   .description = "Length of the river in metres (120 when absent)."},
+					  {.name = "liquid",
+					   .type = ArgType::Text,
+					   .description = "Liquid of the bed, a liquid of the planet; empty for a dry canyon (the liquid "
+									  "of the sea when absent)."}},
+			 .factory = createPlanetRiver});
 	ioRegistry.add(
 			{.name = "particles.preview",
 			 .description =

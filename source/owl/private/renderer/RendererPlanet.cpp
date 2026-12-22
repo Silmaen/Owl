@@ -303,6 +303,11 @@ static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey
 	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
+// Whether the chunks of a terrain carry liquid surfaces.
+static auto hasLiquids(const PlanetTerrain& iTerrain) -> bool {
+	return iTerrain.getSurface() && iTerrain.getSurface()->hasLiquidMeshes();
+}
+
 // The textures of a planet draw and how many the program reads.
 struct PlanetTextures {
 	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 2> slots{};
@@ -334,10 +339,10 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 		}
 		textures[g_planetLayerCount] = iTerrain.getLayerTable();
 	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
-			   settings.atmosphereContinuous) {
+			   settings.atmosphereContinuous || hasLiquids(iTerrain)) {
 		program = readRampProgram(ioData);
-		// The ocean and the continuous atmosphere read their values from the layer table.
-		if ((settings.ocean || settings.atmosphereContinuous) && iTerrain.getLayerTable()) {
+		// The liquids and the continuous atmosphere read their values from the layer table.
+		if ((settings.ocean || settings.atmosphereContinuous || hasLiquids(iTerrain)) && iTerrain.getLayerTable()) {
 			textures[g_planetLayerCount] = iTerrain.getLayerTable();
 			rampTable = true;
 		}
@@ -369,12 +374,13 @@ static void setChunkValues(std::array<math::vec4, 8>& ioValues, const PlanetDraw
 }
 
 // Sky colour the ground fades into and w the fade per metre, or the sunlight the air scatters and w -1 (continuous).
-static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const float iExposure) -> math::vec4 {
+static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const float iExposure, const bool iLiquids)
+		-> math::vec4 {
 	if (iSettings.atmosphere && iSettings.atmosphereContinuous && iSettings.atmosphereHeight > 0.f) {
 		const math::vec3 light = iSun.illuminance * (iExposure * iSettings.scatteringIntensity);
 		return {light.x(), light.y(), light.z(), -1.f};
 	}
-	if ((iSettings.aerialDistance <= 0.f && !iSettings.ocean) || !iSettings.atmosphere)
+	if ((iSettings.aerialDistance <= 0.f && !iSettings.ocean && !iLiquids) || !iSettings.atmosphere)
 		return {0.f, 0.f, 0.f, 0.f};
 	constexpr float inverseFourPi = 0.0795775f;
 	const float strength = iExposure * iSettings.scatteringIntensity * inverseFourPi;
@@ -386,16 +392,20 @@ static auto hazeOf(const PlanetSettings& iSettings, const PlanetSun& iSun, const
 			iSettings.aerialDistance > 0.f ? 1.f / iSettings.aerialDistance : 0.f};
 }
 
-// Ocean values of the material block: deep-water depth in height values, packed sRGB shallow colour, sea level.
-static auto oceanOf(const PlanetSettings& iSettings) -> math::vec3 {
+// The liquid modes of a draw (graph[1].w of the material block, see planet_effects.slangh).
+constexpr uint32_t g_liquidSea = 1u;
+constexpr uint32_t g_liquidSurface = 2u;
+constexpr uint32_t g_liquidFloor = 4u;
+constexpr uint32_t g_liquidEyeUnder = 8u;
+
+// The liquid modes of the ground: the sea on the flattened ground, or a seabed under its own sea, the eye under it.
+static auto groundLiquidModes(const PlanetSettings& iSettings, const PlanetPlacement& iPlacement) -> uint32_t {
 	if (!iSettings.ocean || iSettings.heightScale <= 0.f)
-		return {0.f, 0.f, 0.f};
-	const auto channel = [](const float iValue) -> float {
-		return static_cast<float>(std::lround(std::clamp(iValue, 0.f, 1.f) * 255.f));
-	};
-	const math::vec3& shallow = iSettings.oceanShallowColor;
-	return {iSettings.oceanDepth / iSettings.heightScale,
-			channel(shallow.x()) * 65536.f + channel(shallow.y()) * 256.f + channel(shallow.z()), iSettings.seaLevel};
+		return 0;
+	if (!iSettings.seabed)
+		return g_liquidSea;
+	const bool under = !iPlacement.scaledSpace && iPlacement.center.norm() < iSettings.radius * iPlacement.scale;
+	return g_liquidFloor | (under ? g_liquidEyeUnder : 0u);
 }
 
 struct RendererPlanet::Data : InternalData {};
@@ -543,8 +553,11 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		textures.slots[0] = iTerrain.getColorRamp() ? iTerrain.getColorRamp() : m_renderer.get3D().getWhiteTexture();
 	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures.slots}.first(textures.count);
 	std::array<math::vec4, 8> values{};
-	const math::vec3 ocean = oceanOf(*iParams.settings);
-	values[6] = hazeOf(*iParams.settings, (*mp_frame).sun, m_renderer.get3D().getExposure());
+	const auto& settings = *iParams.settings;
+	const uint32_t groundModes = groundLiquidModes(settings, iParams.placement);
+	const float exposure = m_renderer.get3D().getExposure();
+	const math::vec3 ocean{static_cast<float>(groundModes), exposure, settings.seaLevel};
+	values[6] = hazeOf(settings, (*mp_frame).sun, exposure, hasLiquids(iTerrain));
 	values[7] = {(*mp_frame).sun.toSun.x(), (*mp_frame).sun.toSun.y(), (*mp_frame).sun.toSun.z(),
 				 nightLights ? iParams.settings->nightIntensity * m_renderer.get3D().getExposure() : 0.f};
 	for (size_t axis = 0; axis < 3; ++axis) {
@@ -566,7 +579,16 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 			params.program = program;
 			params.programValues = values;
 		}
-		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(position, scale, iParams), textureSpan, params);
+		const math::mat4 model = modelOf(position, scale, iParams);
+		m_renderer.get3D().drawMesh(chunk.mesh, model, textureSpan, params);
+		if (!chunk.liquid || program == nullptr)
+			continue;
+		// The liquid surfaces do not geomorph: their uv carry the depth and the liquid.
+		auto liquidValues = values;
+		liquidValues[1].w() = static_cast<float>(g_liquidSurface | (groundModes & g_liquidEyeUnder));
+		liquidValues[4].w() = 0.f;
+		params.programValues = liquidValues;
+		m_renderer.get3D().drawMesh(chunk.liquid, model, textureSpan, params);
 	}
 	queueShells(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);

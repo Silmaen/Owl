@@ -703,7 +703,9 @@ sphere of influence of a moon goes on around its planet.
 The `Fluid` component (YAML key `Fluid`, inspector *Fluid*, Physics category of the Add Component menu) is a volume of
 liquid: a `Box` of `size` along the axes of its entity (its scale and rotation apply, its surface is the top face), or
 a `Sphere` of `radius` around it, the ocean of a planet (a radius of 0 takes the `radius` of the `GravitySource` of the
-entity, the sea level of the planet), with a `density` in kilograms per cubic metre (1000 for fresh water).
+entity, else the radius of its `Planet`: the sea level of the planet), with a `density` in kilograms per cubic metre
+(1000 for fresh water; on a `Planet` entity, the density of the liquid of its sea,
+[Liquids](planets.md#planets-liquids)).
 
 `PhysicCommand::getFluidAt(scene, point)` (Lua `physics.get_fluid(x, y, z)`) returns the first fluid, in UUID order,
 that holds a world point: its `density`, the `depth` of the point under the surface and the `surfaceHeight` (the world

@@ -14,7 +14,7 @@
 // the ocean water and the mask of the layers with a normal map, the repeats per period of the four layers. With a
 // normal map on any layer, the albedos are read from the atlas of slot 1 and the normal maps from the atlas of slot 2
 // (2 x 2 cells, buildPlanetLayerAtlas). The layer textures are the slots 1 to 4. The options (geomorphing, ocean, aerial perspective, night lights) are
-// those of planet_effects.slangh.
+// those of planet_effects.slangh; a liquid surface draw is shaded there whole.
 
 #include "planet_effects.slangh"
 
@@ -128,6 +128,8 @@ float3 planetLayerColor(int layer, float weight, float fade, float3 reduced, flo
 }
 
 MaterialSurface evaluateSurface(SurfaceInput input) {
+	if (planetIsLiquidSurface())
+		return planetLiquidSurface(input);
 	float4 centre = gMaterial.graph[0];
 	float3 axisX = gMaterial.graph[1].xyz;
 	float3 axisY = gMaterial.graph[2].xyz;
@@ -153,7 +155,8 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float3 color;
 	float roughness = gMaterial.factors.y;
 	float3 shadingNormal = input.normal;
-	if (altitude <= 0.0f) {
+	// Over a seabed the ground below the sea keeps its layers: the sea is drawn on its own.
+	if (altitude <= 0.0f && (planetLiquidModes() & 4) == 0) {
 		float3 deep = sea.rgb * lerp(0.45f, 1.0f, saturate(sea.w > 0.0f ? value / sea.w : 1.0f));
 		color = authoredColor(deep);
 	} else {
@@ -215,6 +218,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	planetAerialPerspective(m, input.position);
 	planetNightLights(m, input.position);
 	planetAtmosphereAlongView(m, input.position);
+	planetUnderwater(m, input.position);
 	return m;
 }
 

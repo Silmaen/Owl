@@ -682,6 +682,7 @@ void SceneRenderer::preparePlanetRenderData() {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, editorMode))
 			continue;
+		component::syncPlanetRivers(m_scene, entity);
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
 		// The terrain is chosen in the planet frame: it turns with the planet.

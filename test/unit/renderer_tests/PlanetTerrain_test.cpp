@@ -236,8 +236,10 @@ TEST(PlanetTerrain, SettingsAreClamped) {
 	settings.scaledSpaceDistance = 10.0;
 	settings.aerialDistance = -3.f;
 	settings.nightIntensity = -8.f;
-	settings.oceanDepth = -2.f;
-	settings.oceanShallowColor = {2.f, -1.f, 0.5f};
+	settings.liquids.front().depth = -2.f;
+	settings.liquids.front().shallowColor = {2.f, -1.f, 0.5f};
+	settings.liquids.resize(g_planetMaxLiquids + 3);
+	settings.waveLength = -1.f;
 	const auto clamped = settings.clamped();
 	EXPECT_DOUBLE_EQ(clamped.radius, 1.0);
 	EXPECT_EQ(clamped.maxLevel, g_planetMaxLevel);
@@ -247,8 +249,10 @@ TEST(PlanetTerrain, SettingsAreClamped) {
 	EXPECT_DOUBLE_EQ(clamped.scaledSpaceDistance, 10.0);
 	EXPECT_FLOAT_EQ(clamped.aerialDistance, 0.f);
 	EXPECT_FLOAT_EQ(clamped.nightIntensity, 0.f);
-	EXPECT_FLOAT_EQ(clamped.oceanDepth, 0.01f);
-	EXPECT_EQ(clamped.oceanShallowColor, (math::vec3{1.f, 0.f, 0.5f}));
+	EXPECT_FLOAT_EQ(clamped.liquids.front().depth, 0.01f);
+	EXPECT_EQ(clamped.liquids.front().shallowColor, (math::vec3{1.f, 0.f, 0.5f}));
+	EXPECT_EQ(clamped.liquids.size(), g_planetMaxLiquids);
+	EXPECT_FLOAT_EQ(clamped.waveLength, 0.1f);
 	EXPECT_EQ(clamped, clamped.clamped());
 	EXPECT_NE(clamped, settings);
 }
@@ -270,7 +274,7 @@ TEST(PlanetTerrain, AFarPlanetGoesToScaledSpaceAndKeepsItsAngularSize) {
 
 TEST(PlanetTerrain, TheColorRampGoesFromTheSeaToThePeaks) {
 	auto settings = flatSettings();
-	settings.seaColor = {0.f, 0.f, 1.f};
+	settings.liquids.front().deepColor = {0.f, 0.f, 1.f};
 	settings.peakColor = {1.f, 1.f, 1.f};
 	const auto ramp = buildPlanetColorRamp(settings, 64);
 	ASSERT_EQ(ramp.size(), 64u);
@@ -471,7 +475,7 @@ TEST(PlanetLayers, TheSurfaceTableHoldsTheRoughnessOfTheLayersAndTheSea) {
 	EXPECT_FLOAT_EQ(defaults[4], 0.06f);
 	settings.layers[3].roughness = 0.2f;
 	settings.layers[1].roughness = 3.f;
-	settings.seaRoughness = 0.15f;
+	settings.liquids.front().roughness = 0.15f;
 	const auto table = buildPlanetSurfaceTable(settings);
 	EXPECT_FLOAT_EQ(table[3], 0.2f);
 	EXPECT_FLOAT_EQ(table[1], 1.f);

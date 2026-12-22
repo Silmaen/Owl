@@ -38,14 +38,16 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
 | Shape      | `radius` of the sea surface in metres, `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                                 |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
-| Colours    | `seaColor`, `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height; `ocean`, `oceanShallowColor`, `oceanDepth` (metres), `seaRoughness` (0.06)                                                                                                                                               |
+| Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
+| Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`; see [Liquids](#planets-liquids)                                                                                                                                    |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `nightLights` (image) and `nightIntensity` (nits) |
 | Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
 
-Heights below `seaLevel` are flattened to it and drawn as sea.
+Heights below `seaLevel` are drawn as sea: flattened to it, or kept as a sea floor under a sea drawn on its own with
+`seabed` ([Below the surface](#planets-below)).
 
 ## Terrain {#planets-terrain}
 
@@ -88,7 +90,7 @@ The weight of each layer comes from the altitude above the sea (0 at `seaLevel`,
 
 | Layer | Where                                                                                                                     |
 |-------|---------------------------------------------------------------------------------------------------------------------------|
-| Sea   | Below `seaLevel`, in `seaColor`, darker with depth.                                                                       |
+| Sea   | Below `seaLevel`, in the deep colour of the liquid of the sea, darker with depth (over a `seabed`: the land layers).      |
 | Rock  | Steepness from `rockSlope` over `rockBlend`, whatever the altitude.                                                       |
 | Snow  | Not rock, above `snowAltitude` over `snowBlend`; the line drops by `polarSnow` toward the poles and moves with the noise. |
 | Sand  | Not rock nor snow, within `beachWidth` of the sea (wider where the noise is high).                                        |
@@ -170,20 +172,78 @@ a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees p
 
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
-Planet inspector adds, edits and removes them. The sea is the sea level of the terrain (the ground flattened to
-`seaLevel`), drawn in `seaColor` or as water ([Ocean](#planets-ocean)); surface objects, night lights and eclipses are below.
+Planet inspector adds, edits and removes them. The sea is the sea level of the terrain, drawn in the colour of its liquid
+or as that liquid ([Liquids](#planets-liquids)); surface objects, night lights and eclipses are below.
 
-## Ocean {#planets-ocean}
+## Liquids {#planets-liquids}
 
-With `ocean` on, the sea (the ground below `seaLevel`, flattened to the sea surface, a sphere tessellated by the
-terrain chunks) is drawn as water by the surface block of the terrain: its colour goes from `oceanShallowColor` at
-the shore to the deep sea colour (`seaColor`, or the sea of the colour ramp) where the water is `oceanDepth` metres
-deep, the depth read from the height value under the surface; the surface is flat and glossy (`seaRoughness`, 0.06 by
-default, read from the layer table the terrain builds for a planet with an ocean; not metallic), so the sun draws its specular glint through the lighting of the scene; at grazing angles it reflects the
-colour of the sky by Fresnel (Schlick, 2 % head-on), the same sky colour as the aerial perspective, dimmed on the night
-side. The aerial perspective applies after it, so a far sea fades into the haze like the land. The physics keeps the
-sea surface solid as before. Off (the default) the sea keeps its plain colour; a planet coloured by its ramp draws
-through `engine_assets/shaders/planet/planet_ramp.slangh` with it on.
+`liquids` (at most eight) are the liquid profiles of the planet; the sea takes the one named `seaLiquid` (the first one
+when no profile has that name), the rivers name theirs. A planet without the key gets one `water` profile.
+
+| Field                        | Description                                                                                      |
+|------------------------------|--------------------------------------------------------------------------------------------------|
+| `name`                       | What the sea and the rivers call it                                                              |
+| `shallowColor`, `deepColor`  | Colour at the shore and where the liquid is `depth` metres deep (sRGB)                           |
+| `emissionColor`, `emission`  | Light the liquid gives off, in nits whatever the sun: lava glows on the night side; 0 for none   |
+| `roughness`                  | Perceptual roughness of the surface: the sharpness of the sun glint (0.06 for water)             |
+| `density`                    | Kilograms per cubic metre: the buoyancy of a spherical `Fluid` on the planet entity              |
+| `flowSpeed`                  | Metres per second the waves of the liquid drift by                                               |
+| `fogColor`, `fogDensity`     | Colour of the view under the surface and how much of it each metre adds ([Below](#planets-below))|
+
+`renderer::PlanetLiquid::preset` gives the four ready-made profiles: `water` (the default), `lava` (dark crust, orange
+glow, rough, 3100 kg/m³), `methane` (pale amber, very glossy, 450 kg/m³) and `acid` (yellow-green, faint glow,
+1800 kg/m³). The deep colour of the liquid of the sea is the colour of the sea, an ocean or not.
+
+With `ocean` on, the sea is drawn as its liquid by the surface block of the terrain: its colour goes from the shallow
+colour at the shore to the deep colour (darkened with the depth, or the sea of the colour ramp) where it is `depth`
+metres deep, the depth read from the height value under the surface; the surface is glossy with the roughness of the
+liquid (not metallic), so the sun draws its specular glint through the lighting of the scene; at grazing angles it
+reflects the colour of the sky by Fresnel (Schlick, 2 % head-on), the same sky colour as the aerial perspective,
+dimmed on the night side; the emission of the liquid is added on top. The aerial perspective applies after it, so a
+far sea fades into the haze like the land. Off (the default) the sea keeps its plain colour; a planet coloured by its
+ramp draws through `engine_assets/shaders/planet/planet_ramp.slangh` with it on. The values are read from the liquid
+texels of the layer table (`renderer::buildPlanetLiquidTable`).
+
+A `Fluid` with the `Sphere` shape on the planet entity is its sea for the physics: it takes the `density` of the liquid
+of the sea, and the `radius` of the planet when neither it nor a `GravitySource` gives one
+([Physics](physics.md#fluids)).
+
+### Waves and shores {#planets-waves}
+
+With `waves` on, every liquid surface of the planet moves: four directional waves, the largest `waveHeight` metres high
+and `waveLength` metres long, the others shorter, tilt the normal of the surface (the glint and the reflection break
+up), travel at the speed of deep-water waves plus the `flowSpeed` of the liquid, from the time of the scene, and fade
+out with the distance where they would shimmer. Each wave makes a whole number of cycles over the texture period of the
+planet, so the pattern has no seam. Where the liquid is shallower than `foamDepth` metres, the shore foams along the
+crests (0 draws no foam). Off by default.
+
+### Below the surface {#planets-below}
+
+With `seabed` on, the ground below `seaLevel` keeps its relief instead of being flattened: the chunks draw the sea
+floor with the land layers, the colliders and the ground queries (`getPlanetGround`, a negative height under the sea)
+follow it, and the sea is drawn over it as a mesh of its own at the sea radius, built with each chunk (the ground cuts
+the shore). A camera under the sea surface sees the floor and the surface from below (the light of the sky through the
+liquid) fading into the `fogColor` of the liquid by `fogDensity` per metre. The other meshes of the scene keep their
+look. Off by default.
+
+### Rivers and channels {#planets-rivers}
+
+A river is a child entity of the planet with a `Spline` and a `PlanetRiver` (YAML key `PlanetRiver`):
+
+| Field     | Description                                                                                   |
+|-----------|-----------------------------------------------------------------------------------------------|
+| `width`   | Width of the bed in metres (8)                                                                |
+| `depth`   | Depth the bed lowers the ground by, in metres (3)                                             |
+| `falloff` | Metres over which the banks rise back to the ground (6)                                       |
+| `fill`    | Share of the depth its liquid fills (0.8)                                                     |
+| `liquid`  | A liquid of the planet (`water`, `lava`...); empty, or a name the planet lacks, for a canyon  |
+
+The points of the spline are placed in the frame of the planet by the transform of the river entity; only their
+direction from the centre counts, the bed follows the ground under them. The curve is sampled every half width (at
+most 512 points) and lowers the height function itself: the drawn chunks, the colliders, the scattered objects and the
+ground queries see the same bed. A filled river draws its liquid as a surface of its own over the bed, `fill` of the way
+up (glowing for lava, with the waves of the planet); a bed below the sea level is left to the sea. The planet reads its
+rivers each frame (`component::syncPlanetRivers`) and builds its chunks again when one moves.
 
 ## Surface objects {#planets-scatter}
 
@@ -258,7 +318,7 @@ graph, `maxLevel` 7); with `scaledSpaceDistance` set, a far planet costs the sam
 
 ## Collision {#planets-collision}
 
-With `collision` on, the ground (the sea surface over the sea) is solid for the physics: dynamic bodies land and rest
+With `collision` on, the ground (the sea surface over the sea, the sea floor with a `seabed`) is solid for the physics: dynamic bodies land and rest
 on the relief, get `on_collision` with the planet entity, and physics rays stop on it. The colliders are patches built
 from the height function around each dynamic body near the ground, in the frame of the planet entity, independent of
 the camera and of the drawn chunks ([Physics](physics.md#planet-terrain)). The drawn chunks and the patches sample the
@@ -286,6 +346,12 @@ precision, which steps the relief by a few centimetres at that radius.
   switch, each layer's colour, dropped texture and tiling, the thresholds and the fade distances), then the **Height Graph**
   (a dropped `.owlpcg`), the **Seed**, the **Height Resolution**, **Eclipses** and the **Sun** picker (any directional
   light of the scene, none for the brightest); every edit is an undo step.
+- The **Sea and Liquids** group picks the liquid of the sea, switches the ocean, the waves (height, length, foam depth)
+  and the seabed, edits every field of each liquid, adds one from a preset (water, lava, methane, acid) and removes one.
+- On a planet entity, **Scene Hierarchy > Effects > Planet River** (`entity.create_planet_river`: `planet`, `name`, `length`,
+  `liquid`) adds a river child, five spline points across the +Y pole of the planet; its points are moved in the
+  viewport like the points of any spline, its bed edited in the **Planet River** inspector (also in the World category
+  of the Add Component menu).
 - A planet is picked in the viewport like a mesh.
 - The **Collision** group switches the collision and sets the patch size and resolution; with the planet selected, the
   viewport outlines its collider patches: the live ones in Play, those the dynamic bodies of the scene would ask for

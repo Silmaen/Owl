@@ -120,6 +120,23 @@ TEST_F(FluidTest, ThePlanetOceanIsASphereAtTheRadiusOfItsGravitySource) {
 	EXPECT_TRUE(PhysicCommand::getFluidAt(m_scene, {0.0, 49.0, 0.0}).has_value());
 }
 
+TEST_F(FluidTest, TheSeaOfAPlanetTakesTheDensityOfItsLiquidAndItsRadius) {
+	auto entity = m_scene.createEntity("planet");
+	auto& planet = entity.addComponent<component::Planet>();
+	planet.settings.radius = 200.0;
+	planet.settings.liquids.push_back(renderer::PlanetLiquid::preset(renderer::PlanetLiquidPreset::Methane));
+	planet.settings.seaLiquid = "methane";
+	auto& fluid = entity.addComponent<component::Fluid>();
+	fluid.shape = component::Fluid::Shape::Sphere;
+	fluid.radius = 0.f;
+	fluid.density = 1000.f;
+	const auto under = PhysicCommand::getFluidAt(m_scene, {0.0, 195.0, 0.0});
+	ASSERT_TRUE(under.has_value());
+	EXPECT_NEAR(under->density, 450.0, 1e-3);
+	EXPECT_NEAR(under->depth, 5.0, 1e-4);
+	EXPECT_FALSE(PhysicCommand::getFluidAt(m_scene, {0.0, 201.0, 0.0}).has_value());
+}
+
 TEST_F(FluidTest, ALightBodyFloatsAtTheSurfaceAndAHeavyOneSinks) {
 	m_scene.getPhysicsSettings().gravity = {0.f, -9.81f, 0.f};
 	addPond(m_scene, {0.f, 0.f, 0.f});

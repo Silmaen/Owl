@@ -269,6 +269,10 @@ OWL_API void Scene::onComponentAdded<component::Fluid>([[maybe_unused]] const En
 													   [[maybe_unused]] component::Fluid& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::PlanetRiver>([[maybe_unused]] const Entity& iEntity,
+															 [[maybe_unused]] component::PlanetRiver& ioComponent) {}
+
+template<>
 OWL_API void
 Scene::onComponentAdded<component::CharacterController>([[maybe_unused]] const Entity& iEntity,
 														[[maybe_unused]] component::CharacterController& ioComponent) {}

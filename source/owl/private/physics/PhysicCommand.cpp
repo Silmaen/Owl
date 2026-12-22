@@ -1706,6 +1706,13 @@ public:
 				source.radius = static_cast<double>(fluid.radius);
 				if (source.radius <= 0.0 && entity.hasComponent<scene::component::GravitySource>())
 					source.radius = static_cast<double>(entity.getComponent<scene::component::GravitySource>().radius);
+				// The sea of a planet: the density of its liquid, its sea surface without a radius.
+				if (entity.hasComponent<scene::component::Planet>()) {
+					const auto& settings = entity.getComponent<scene::component::Planet>().settings;
+					source.fluid.density = settings.getSeaLiquid().density;
+					if (source.radius <= 0.0)
+						source.radius = settings.radius;
+				}
 			} else {
 				const math::Transform world = scene.getWorldTransform(entity);
 				source.toLocal = math::inverse(world());

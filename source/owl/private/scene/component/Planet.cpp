@@ -93,6 +93,76 @@ void readLayers(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetting
 	readValue(iNode["textureFadeEnd"], ioSettings.textureFadeEnd);
 }
 
+void emitLiquids(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
+	ioOut << core::yaml::Key << "liquids" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& liquid: iSettings.liquids) {
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "name" << core::yaml::Value << liquid.name;
+		ioOut << core::yaml::Key << "shallowColor" << core::yaml::Value << liquid.shallowColor;
+		ioOut << core::yaml::Key << "deepColor" << core::yaml::Value << liquid.deepColor;
+		ioOut << core::yaml::Key << "depth" << core::yaml::Value << liquid.depth;
+		if (liquid.emission > 0.f) {
+			ioOut << core::yaml::Key << "emissionColor" << core::yaml::Value << liquid.emissionColor;
+			ioOut << core::yaml::Key << "emission" << core::yaml::Value << liquid.emission;
+		}
+		ioOut << core::yaml::Key << "roughness" << core::yaml::Value << liquid.roughness;
+		ioOut << core::yaml::Key << "density" << core::yaml::Value << liquid.density;
+		ioOut << core::yaml::Key << "flowSpeed" << core::yaml::Value << liquid.flowSpeed;
+		ioOut << core::yaml::Key << "fogColor" << core::yaml::Value << liquid.fogColor;
+		ioOut << core::yaml::Key << "fogDensity" << core::yaml::Value << liquid.fogDensity;
+		ioOut << core::yaml::EndMap;
+	}
+	ioOut << core::yaml::EndSeq;
+	ioOut << core::yaml::Key << "seaLiquid" << core::yaml::Value << iSettings.seaLiquid;
+	if (iSettings.ocean)
+		ioOut << core::yaml::Key << "ocean" << core::yaml::Value << iSettings.ocean;
+	if (iSettings.waves) {
+		ioOut << core::yaml::Key << "waves" << core::yaml::Value << iSettings.waves;
+		ioOut << core::yaml::Key << "waveHeight" << core::yaml::Value << iSettings.waveHeight;
+		ioOut << core::yaml::Key << "waveLength" << core::yaml::Value << iSettings.waveLength;
+		ioOut << core::yaml::Key << "foamDepth" << core::yaml::Value << iSettings.foamDepth;
+	}
+	if (iSettings.seabed)
+		ioOut << core::yaml::Key << "seabed" << core::yaml::Value << iSettings.seabed;
+}
+
+// The liquids, or the water of an older scene (`seaColor`, `oceanShallowColor`, `oceanDepth`, `seaRoughness`).
+void readLiquids(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
+	ioSettings.liquids.clear();
+	if (const auto liquids = iNode["liquids"]; liquids.isSequence()) {
+		for (const auto node: liquids) {
+			renderer::PlanetLiquid liquid;
+			readValue(node["name"], liquid.name);
+			readValue(node["shallowColor"], liquid.shallowColor);
+			readValue(node["deepColor"], liquid.deepColor);
+			readValue(node["depth"], liquid.depth);
+			readValue(node["emissionColor"], liquid.emissionColor);
+			readValue(node["emission"], liquid.emission);
+			readValue(node["roughness"], liquid.roughness);
+			readValue(node["density"], liquid.density);
+			readValue(node["flowSpeed"], liquid.flowSpeed);
+			readValue(node["fogColor"], liquid.fogColor);
+			readValue(node["fogDensity"], liquid.fogDensity);
+			ioSettings.liquids.push_back(std::move(liquid));
+		}
+		readValue(iNode["seaLiquid"], ioSettings.seaLiquid);
+	} else {
+		renderer::PlanetLiquid water;
+		readValue(iNode["seaColor"], water.deepColor);
+		readValue(iNode["oceanShallowColor"], water.shallowColor);
+		readValue(iNode["oceanDepth"], water.depth);
+		readValue(iNode["seaRoughness"], water.roughness);
+		ioSettings.liquids.push_back(std::move(water));
+		ioSettings.seaLiquid = ioSettings.liquids.front().name;
+	}
+	readValue(iNode["ocean"], ioSettings.ocean);
+	readValue(iNode["waves"], ioSettings.waves);
+	readValue(iNode["waveHeight"], ioSettings.waveHeight);
+	readValue(iNode["waveLength"], ioSettings.waveLength);
+	readValue(iNode["foamDepth"], ioSettings.foamDepth);
+	readValue(iNode["seabed"], ioSettings.seabed);
+}
+
 void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
 	ioOut << core::yaml::Key << "heightScale" << core::yaml::Value << iSettings.heightScale;
@@ -104,7 +174,7 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	ioOut << core::yaml::Key << "chunkResolution" << core::yaml::Value << iSettings.chunkResolution;
 	if (iSettings.geomorphRange > 0.f)
 		ioOut << core::yaml::Key << "geomorphRange" << core::yaml::Value << iSettings.geomorphRange;
-	ioOut << core::yaml::Key << "seaColor" << core::yaml::Value << iSettings.seaColor;
+	emitLiquids(ioOut, iSettings);
 	ioOut << core::yaml::Key << "lowColor" << core::yaml::Value << iSettings.lowColor;
 	ioOut << core::yaml::Key << "highColor" << core::yaml::Value << iSettings.highColor;
 	ioOut << core::yaml::Key << "peakColor" << core::yaml::Value << iSettings.peakColor;
@@ -117,13 +187,6 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	if (iSettings.skyFadeEnd > 0.f) {
 		ioOut << core::yaml::Key << "skyFadeStart" << core::yaml::Value << iSettings.skyFadeStart;
 		ioOut << core::yaml::Key << "skyFadeEnd" << core::yaml::Value << iSettings.skyFadeEnd;
-	}
-	if (iSettings.ocean) {
-		ioOut << core::yaml::Key << "ocean" << core::yaml::Value << iSettings.ocean;
-		ioOut << core::yaml::Key << "oceanShallowColor" << core::yaml::Value << iSettings.oceanShallowColor;
-		ioOut << core::yaml::Key << "oceanDepth" << core::yaml::Value << iSettings.oceanDepth;
-		if (differs(iSettings.seaRoughness, renderer::PlanetSettings{}.seaRoughness))
-			ioOut << core::yaml::Key << "seaRoughness" << core::yaml::Value << iSettings.seaRoughness;
 	}
 	if (iSettings.aerialDistance > 0.f)
 		ioOut << core::yaml::Key << "aerialDistance" << core::yaml::Value << iSettings.aerialDistance;
@@ -182,7 +245,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["lodFactor"], ioSettings.lodFactor);
 	readValue(iNode["chunkResolution"], ioSettings.chunkResolution);
 	readValue(iNode["geomorphRange"], ioSettings.geomorphRange);
-	readValue(iNode["seaColor"], ioSettings.seaColor);
+	readLiquids(iNode, ioSettings);
 	readValue(iNode["lowColor"], ioSettings.lowColor);
 	readValue(iNode["highColor"], ioSettings.highColor);
 	readValue(iNode["peakColor"], ioSettings.peakColor);
@@ -194,10 +257,6 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["scatteringIntensity"], ioSettings.scatteringIntensity);
 	readValue(iNode["skyFadeStart"], ioSettings.skyFadeStart);
 	readValue(iNode["skyFadeEnd"], ioSettings.skyFadeEnd);
-	readValue(iNode["ocean"], ioSettings.ocean);
-	readValue(iNode["oceanShallowColor"], ioSettings.oceanShallowColor);
-	readValue(iNode["oceanDepth"], ioSettings.oceanDepth);
-	readValue(iNode["seaRoughness"], ioSettings.seaRoughness);
 	readValue(iNode["aerialDistance"], ioSettings.aerialDistance);
 	readValue(iNode["atmosphereContinuous"], ioSettings.atmosphereContinuous);
 	readValue(iNode["nightLights"], ioSettings.nightLights);
@@ -352,7 +411,9 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 }
 
 auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const uint32_t iResolution,
-						const renderer::PlanetSettings& iSettings) -> shared<const renderer::PlanetSurface> {
+						const renderer::PlanetSettings& iSettings,
+						const std::vector<renderer::PlanetRiverPath>& iRivers)
+		-> shared<const renderer::PlanetSurface> {
 	renderer::PlanetHeightMap heights;
 	if (!iGraph.empty()) {
 		if (const auto text = data::assets::readAssetText(iGraph); text)
@@ -360,7 +421,7 @@ auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const u
 		else
 			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", iGraph)
 	}
-	return mkShared<const renderer::PlanetSurface>(iSettings.clamped(), std::move(heights), iSeed);
+	return mkShared<const renderer::PlanetSurface>(iSettings.clamped(), std::move(heights), iSeed, iRivers);
 }
 
 auto Planet::getSurfaceKey() const -> std::string { return std::format("{}|{}|{}", graph, seed, heightResolution); }
@@ -376,12 +437,14 @@ auto Planet::adoptSurface(const shared<const renderer::PlanetSurface>& iSurface,
 auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 	const auto clamped = settings.clamped();
 	const auto key = getSurfaceKey();
-	if (m_runtime.surface && m_runtime.surfaceKey == key && m_runtime.surface->getSettings() == clamped)
+	if (m_runtime.surface && m_runtime.surfaceKey == key && m_runtime.surface->getSettings() == clamped &&
+		m_runtime.surface->getRivers() == m_runtime.rivers)
 		return m_runtime.surface;
 	if (m_runtime.surface && m_runtime.surfaceKey == key)
-		m_runtime.surface = mkShared<const renderer::PlanetSurface>(clamped, m_runtime.surface->getHeights(), seed);
+		m_runtime.surface = mkShared<const renderer::PlanetSurface>(clamped, m_runtime.surface->getHeights(), seed,
+																	m_runtime.rivers);
 	else
-		m_runtime.surface = buildPlanetSurface(graph, seed, heightResolution, settings);
+		m_runtime.surface = buildPlanetSurface(graph, seed, heightResolution, settings, m_runtime.rivers);
 	m_runtime.surfaceKey = key;
 	return m_runtime.surface;
 }

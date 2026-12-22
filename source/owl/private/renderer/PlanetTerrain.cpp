@@ -10,6 +10,7 @@
 #include "renderer/PlanetTerrain.h"
 
 #include "renderer/AtlasMips.h"
+#include "renderer/ColorEncoder.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/RenderDevice.h"
 
@@ -135,7 +136,9 @@ OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 	return iA.radius == iB.radius && iA.heightScale == iB.heightScale && iA.seaLevel == iB.seaLevel &&
 		   iA.detailAmplitude == iB.detailAmplitude && iA.detailFrequency == iB.detailFrequency &&
-		   iA.chunkResolution == iB.chunkResolution;
+		   iA.chunkResolution == iB.chunkResolution && iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) &&
+		   iA.seaLiquid == iB.seaLiquid &&
+		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name);
 }
 OWL_DIAG_POP
 
@@ -144,7 +147,96 @@ auto isGpuBackend(Renderer* ioRenderer) -> bool {
 		   ioRenderer->get3D().isReady();
 }
 
+// Hermite ramp from 1 at `iFrom` to 0 at `iTo`.
+auto fallOff(const double iFrom, const double iTo, const double iValue) -> double {
+	if (iValue <= iFrom)
+		return 1.0;
+	if (iValue >= iTo)
+		return 0.0;
+	const double t = (iValue - iFrom) / (iTo - iFrom);
+	return 1.0 - t * t * (3.0 - 2.0 * t);
+}
+
+// Index of the liquid of the sea in the liquid table: the named one, else the first.
+auto seaLiquidIndex(const PlanetSettings& iSettings) -> int32_t {
+	return std::max(iSettings.findLiquid(iSettings.seaLiquid), 0);
+}
+
 }// namespace
+
+auto PlanetLiquid::preset(const PlanetLiquidPreset iPreset) -> PlanetLiquid {
+	switch (iPreset) {
+		case PlanetLiquidPreset::Water:
+			break;
+		case PlanetLiquidPreset::Lava:
+			return {.name = "lava",
+					.shallowColor = {0.95f, 0.45f, 0.08f},
+					.deepColor = {0.25f, 0.04f, 0.02f},
+					.depth = 2.f,
+					.emissionColor = {1.f, 0.38f, 0.06f},
+					.emission = 8000.f,
+					.roughness = 0.7f,
+					.density = 3100.f,
+					.flowSpeed = 0.2f,
+					.fogColor = {0.9f, 0.3f, 0.05f},
+					.fogDensity = 2.f};
+		case PlanetLiquidPreset::Methane:
+			return {.name = "methane",
+					.shallowColor = {0.55f, 0.45f, 0.25f},
+					.deepColor = {0.2f, 0.13f, 0.06f},
+					.depth = 60.f,
+					.emissionColor = {1.f, 1.f, 1.f},
+					.emission = 0.f,
+					.roughness = 0.03f,
+					.density = 450.f,
+					.flowSpeed = 0.8f,
+					.fogColor = {0.35f, 0.25f, 0.1f},
+					.fogDensity = 0.02f};
+		case PlanetLiquidPreset::Acid:
+			return {.name = "acid",
+					.shallowColor = {0.7f, 0.85f, 0.2f},
+					.deepColor = {0.2f, 0.35f, 0.05f},
+					.depth = 15.f,
+					.emissionColor = {0.6f, 1.f, 0.2f},
+					.emission = 60.f,
+					.roughness = 0.1f,
+					.density = 1800.f,
+					.flowSpeed = 0.4f,
+					.fogColor = {0.4f, 0.55f, 0.1f},
+					.fogDensity = 0.15f};
+	}
+	return {};
+}
+
+auto PlanetLiquid::clamped() const -> PlanetLiquid {
+	PlanetLiquid out = *this;
+	const PlanetLiquid defaults;
+	out.shallowColor = clampColor(shallowColor);
+	out.deepColor = clampColor(deepColor);
+	out.depth = clampFinite(depth, 0.01f, 1e7f, defaults.depth);
+	out.emissionColor = clampColor(emissionColor);
+	out.emission = clampFinite(emission, 0.f, 1e6f, 0.f);
+	out.roughness = clampFinite(roughness, 0.f, 1.f, defaults.roughness);
+	out.density = clampFinite(density, 0.f, 1e5f, defaults.density);
+	out.flowSpeed = clampFinite(flowSpeed, -1e3f, 1e3f, defaults.flowSpeed);
+	out.fogColor = clampColor(fogColor);
+	out.fogDensity = clampFinite(fogDensity, 0.f, 1e3f, defaults.fogDensity);
+	return out;
+}
+
+auto PlanetSettings::findLiquid(const std::string_view iName) const -> int32_t {
+	for (size_t index = 0; index < liquids.size() && index < g_planetMaxLiquids; ++index)
+		if (liquids[index].name == iName)
+			return static_cast<int32_t>(index);
+	return -1;
+}
+
+auto PlanetSettings::getSeaLiquid() const -> const PlanetLiquid& {
+	static const PlanetLiquid sWater;
+	if (liquids.empty())
+		return sWater;
+	return liquids[static_cast<size_t>(seaLiquidIndex(*this))];
+}
 
 auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	PlanetScatterRule out = *this;
@@ -172,10 +264,12 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.lodFactor = clampFinite(lodFactor, 0.5f, 16.f, defaults.lodFactor);
 	out.chunkResolution = std::clamp(chunkResolution, 2u, g_planetMaxChunkResolution);
 	out.geomorphRange = clampFinite(geomorphRange, 0.f, 1.f, 0.f);
-	out.seaColor = clampColor(seaColor);
-	out.oceanShallowColor = clampColor(oceanShallowColor);
-	out.oceanDepth = clampFinite(oceanDepth, 0.01f, 1e7f, defaults.oceanDepth);
-	out.seaRoughness = clampFinite(seaRoughness, 0.f, 1.f, defaults.seaRoughness);
+	if (out.liquids.size() > g_planetMaxLiquids)
+		out.liquids.resize(g_planetMaxLiquids);
+	for (auto& liquid: out.liquids) liquid = liquid.clamped();
+	out.waveHeight = clampFinite(waveHeight, 0.f, 100.f, defaults.waveHeight);
+	out.waveLength = clampFinite(waveLength, 0.1f, 1e4f, defaults.waveLength);
+	out.foamDepth = clampFinite(foamDepth, 0.f, 1e3f, defaults.foamDepth);
 	out.lowColor = clampColor(lowColor);
 	out.highColor = clampColor(highColor);
 	out.peakColor = clampColor(peakColor);
@@ -279,9 +373,70 @@ auto PlanetHeightMap::sample(const math::vec3d& iDirection) const -> float {
 	return (project(z, y, x < 0.f) * wx + project(x, z, y < 0.f) * wy + project(x, y, z < 0.f) * wz) / total;
 }
 
-PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, const uint64_t iSeed)
+PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, const uint64_t iSeed,
+							 std::vector<PlanetRiverPath> iRivers)
 	: m_settings{iSettings.clamped()}, m_heights{std::move(iHeights)}, m_seed{iSeed},
-	  m_noise{static_cast<uint32_t>(iSeed ^ (iSeed >> 32u))} {}
+	  m_noise{static_cast<uint32_t>(iSeed ^ (iSeed >> 32u))}, m_rivers{std::move(iRivers)} {
+	const double radius = m_settings.radius;
+	for (auto& path: m_rivers) {
+		if (path.points.size() > g_planetMaxRiverPoints)
+			path.points.resize(g_planetMaxRiverPoints);
+		path.width = clampFinite(path.width, 0.f, 1e7f, PlanetRiverPath{}.width);
+		path.depth = clampFinite(path.depth, 0.f, 1e7f, PlanetRiverPath{}.depth);
+		path.falloff = clampFinite(path.falloff, 0.f, 1e7f, PlanetRiverPath{}.falloff);
+		path.fill = clampFinite(path.fill, 0.f, 1.f, PlanetRiverPath{}.fill);
+		River river;
+		for (const auto& point: path.points) {
+			if (const double length = point.norm(); length > 0.0 && std::isfinite(length))
+				river.points.push_back(point * (1.0 / length));
+		}
+		if (river.points.empty() || m_settings.heightScale <= 0.f || path.depth <= 0.f ||
+			path.width + path.falloff <= 0.f)
+			continue;
+		math::vec3d sum{0.0, 0.0, 0.0};
+		for (const auto& point: river.points) sum += point;
+		river.centre = sum.norm() > 1e-9 ? sum.normalized() : river.points.front();
+		river.halfWidth = static_cast<double>(path.width) * 0.5 / radius;
+		river.falloff = static_cast<double>(path.falloff) / radius;
+		double widest = 0.0;
+		for (const auto& point: river.points)
+			widest = std::max(widest, std::acos(std::clamp(point * river.centre, -1.0, 1.0)));
+		river.reach = std::cos(std::min(widest + river.halfWidth + river.falloff, std::numbers::pi));
+		river.depth = path.depth / m_settings.heightScale;
+		river.fill = path.fill;
+		river.liquid = m_settings.findLiquid(path.liquid);
+		m_riverCaps.push_back(std::move(river));
+	}
+}
+
+auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSample {
+	RiverSample sample;
+	for (const auto& river: m_riverCaps) {
+		if (iDirection * river.centre < river.reach)
+			continue;
+		// Chord distance to the nearest segment: the arc on the scale of a river bed.
+		double nearest = (iDirection - river.points.front()).normSq();
+		for (size_t index = 1; index < river.points.size(); ++index) {
+			const math::vec3d& start = river.points[index - 1];
+			const math::vec3d segment = river.points[index] - start;
+			const double lengthSq = segment.normSq();
+			const double t = lengthSq > 0.0 ? std::clamp(((iDirection - start) * segment) / lengthSq, 0.0, 1.0) : 0.0;
+			nearest = std::min(nearest, (iDirection - (start + segment * t)).normSq());
+		}
+		const auto weight =
+				static_cast<float>(fallOff(river.halfWidth, river.halfWidth + river.falloff, std::sqrt(nearest)));
+		const float carve = river.depth * weight;
+		if (carve > sample.carve)
+			sample = {.carve = carve, .weight = weight, .liquid = river.liquid, .fill = river.fill};
+	}
+	return sample;
+}
+
+auto PlanetSurface::hasLiquidMeshes() const -> bool {
+	if (m_settings.seabed && m_settings.ocean)
+		return true;
+	return std::ranges::any_of(m_riverCaps, [](const River& iRiver) -> bool { return iRiver.liquid >= 0; });
+}
 
 auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
 	float value = m_heights.sample(iDirection);
@@ -291,10 +446,14 @@ auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
 														  static_cast<float>(iDirection.y()) * frequency,
 														  static_cast<float>(iDirection.z()) * frequency, 4, 2.f, 0.5f);
 	}
+	if (!m_riverCaps.empty())
+		value -= sampleRivers(iDirection).carve;
 	return value;
 }
 
 auto PlanetSurface::getHeightOf(const float iValue) const -> double {
+	if (m_settings.seabed)
+		return static_cast<double>((iValue - m_settings.seaLevel) * m_settings.heightScale);
 	return static_cast<double>(std::max(iValue - m_settings.seaLevel, 0.f) * m_settings.heightScale);
 }
 
@@ -408,6 +567,121 @@ void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec3d& iEye
 		selectNode(settings, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oLeaves);
 }
 
+namespace {
+
+// A vertex of the liquid surfaces of a chunk.
+struct LiquidPoint {
+	double radius = 0.0;
+	float depth = 0.f;
+	int32_t liquid = -1;
+	bool sea = false;
+};
+
+// The liquid surfaces of a chunk grid (seabed sea, filled rivers); dry vertices sit where the ground cuts the shore.
+void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
+						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
+						 const uint32_t iPadded) {
+	const auto& settings = iSurface.getSettings();
+	const uint32_t res = settings.chunkResolution;
+	const uint32_t side = res + 1;
+	const bool sea = settings.seabed && settings.ocean;
+	const int32_t seaIndex = std::max(settings.findLiquid(settings.seaLiquid), 0);
+	std::vector<LiquidPoint> grid(static_cast<size_t>(side) * side);
+	bool anyWet = false;
+	for (uint32_t j = 0; j < side; ++j) {
+		for (uint32_t i = 0; i < side; ++i) {
+			const size_t padded = static_cast<size_t>(j + 1) * iPadded + i + 1;
+			const double ground = iPoints[padded].norm();
+			const float value = iValues[padded];
+			auto& point = grid[static_cast<size_t>(j) * side + i];
+			point.radius = ground;
+			if (sea && value < settings.seaLevel) {
+				point = {.radius = settings.radius,
+						 .depth = static_cast<float>(settings.radius - ground),
+						 .liquid = seaIndex,
+						 .sea = true};
+			} else if (const auto river = iSurface.sampleRivers(iPoints[padded] * (1.0 / ground));
+					   river.liquid >= 0 && river.weight > 0.02f &&
+					   value + river.carve * river.fill > settings.seaLevel) {
+				const double surface = settings.radius + iSurface.getHeightOf(value + river.carve * river.fill);
+				point = {.radius = surface,
+						 .depth = static_cast<float>(surface - ground),
+						 .liquid = river.liquid,
+						 .sea = false};
+			}
+			anyWet = anyWet || point.liquid >= 0;
+		}
+	}
+	if (!anyWet)
+		return;
+	const auto at = [&grid, side](const uint32_t iI, const uint32_t iJ) -> LiquidPoint& {
+		return grid[static_cast<size_t>(iJ) * side + iI];
+	};
+	// A dry vertex takes the liquid of a wet neighbour, at the sea radius next to the sea.
+	std::vector<LiquidPoint> dry(grid.size());
+	for (uint32_t j = 0; j < side; ++j) {
+		for (uint32_t i = 0; i < side; ++i) {
+			const auto& point = at(i, j);
+			auto& out = dry[static_cast<size_t>(j) * side + i];
+			out = point;
+			if (point.liquid >= 0)
+				continue;
+			for (const auto& [di, dj]: {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1},
+										std::pair{-1, -1}, std::pair{1, 1}, std::pair{1, -1}, std::pair{-1, 1}}) {
+				const int64_t ni = static_cast<int64_t>(i) + di;
+				const int64_t nj = static_cast<int64_t>(j) + dj;
+				if (ni < 0 || nj < 0 || ni >= side || nj >= side)
+					continue;
+				const auto& neighbour = at(static_cast<uint32_t>(ni), static_cast<uint32_t>(nj));
+				if (neighbour.liquid < 0)
+					continue;
+				out.liquid = neighbour.liquid;
+				if (neighbour.sea) {
+					out.radius = settings.radius;
+					break;
+				}
+			}
+		}
+	}
+	const auto wet = [&at](const uint32_t iI, const uint32_t iJ) -> bool { return at(iI, iJ).liquid >= 0; };
+	// Only the vertices of the wet cells are kept, in the order the triangles meet them.
+	std::vector<uint32_t> remap(dry.size(), std::numeric_limits<uint32_t>::max());
+	const auto vertexOf = [&](const uint32_t iGrid) -> uint32_t {
+		if (remap[iGrid] != std::numeric_limits<uint32_t>::max())
+			return remap[iGrid];
+		const auto& point = dry[iGrid];
+		const uint32_t i = iGrid % side;
+		const uint32_t j = iGrid / side;
+		const math::vec3d direction = iPoints[static_cast<size_t>(j + 1) * iPadded + i + 1].normalized();
+		remap[iGrid] = static_cast<uint32_t>(ioMesh.liquidVertices.size());
+		ioMesh.liquidVertices.push_back(
+				{.position = toFloat(direction * point.radius - ioMesh.center),
+				 .normal = toFloat(direction),
+				 .uv = {std::max(point.depth, 0.f), static_cast<float>(std::max(point.liquid, 0))},
+				 .textureIndex = 1,
+				 .tileRect = {0.f, 0.f, 1.f, 1.f},
+				 .ao = 1.f});
+		return remap[iGrid];
+	};
+	const auto triangle = [&](const uint32_t iA, const uint32_t iB, const uint32_t iC) -> void {
+		ioMesh.liquidIndices.insert(ioMesh.liquidIndices.end(), {vertexOf(iA), vertexOf(iB), vertexOf(iC)});
+	};
+	for (uint32_t j = 0; j < res; ++j) {
+		for (uint32_t i = 0; i < res; ++i) {
+			const uint32_t a = j * side + i;
+			const uint32_t b = a + 1;
+			const uint32_t c = a + side + 1;
+			const uint32_t d = a + side;
+			if (wet(i, j) || wet(i + 1, j) || wet(i + 1, j + 1))
+				triangle(a, b, c);
+			if (wet(i, j) || wet(i + 1, j + 1) || wet(i, j + 1))
+				triangle(a, c, d);
+		}
+	}
+}
+
+}// namespace
+
 auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey) -> PlanetChunkMesh {
 	const auto& settings = iSurface.getSettings();
 	const uint32_t res = settings.chunkResolution;
@@ -510,6 +784,8 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 			mesh.indices.insert(mesh.indices.end(), {top0, bottom0, bottom1, top0, bottom1, top1});
 		}
 	}
+	if (iSurface.hasLiquidMeshes())
+		buildLiquidSurfaces(iSurface, mesh, points, values, padded);
 	return mesh;
 }
 
@@ -517,11 +793,12 @@ auto buildPlanetColorRamp(const PlanetSettings& iSettings, const uint32_t iWidth
 	const auto settings = iSettings.clamped();
 	std::vector<uint32_t> texels(iWidth);
 	const float sea = settings.seaLevel;
+	const math::vec3& seaColor = settings.getSeaLiquid().deepColor;
 	for (uint32_t index = 0; index < iWidth; ++index) {
 		const float value = iWidth > 1 ? static_cast<float>(index) / static_cast<float>(iWidth - 1) : 0.f;
 		math::vec3 color;
 		if (value < sea) {
-			color = lerp(settings.seaColor * 0.45f, settings.seaColor, sea > 0.f ? value / sea : 1.f);
+			color = lerp(seaColor * 0.45f, seaColor, sea > 0.f ? value / sea : 1.f);
 		} else {
 			const float land = sea < 1.f ? (value - sea) / (1.f - sea) : 0.f;
 			if (land < 0.55f)
@@ -576,7 +853,8 @@ auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed
 		table[iTexel * 4 + 2] = iZ;
 		table[iTexel * 4 + 3] = iW;
 	};
-	set(0, settings.seaColor.x(), settings.seaColor.y(), settings.seaColor.z(), settings.seaLevel);
+	const math::vec3& seaColor = settings.getSeaLiquid().deepColor;
+	set(0, seaColor.x(), seaColor.y(), seaColor.z(), settings.seaLevel);
 	for (size_t index = 0; index < g_planetLayerCount; ++index) {
 		const auto& layer = settings.layers[index];
 		// The shader tiles with a whole number of repeats per period of the planet, a texture seamless across chunks.
@@ -594,7 +872,7 @@ auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<floa
 	const auto settings = iSettings.clamped();
 	std::array<float, 20> table{};
 	for (size_t index = 0; index < g_planetLayerCount; ++index) table[index] = settings.layers[index].roughness;
-	table[4] = settings.seaRoughness;
+	table[4] = settings.getSeaLiquid().roughness;
 	uint32_t mask = 0;
 	for (size_t index = 0; index < g_planetLayerCount; ++index)
 		if (!settings.layers[index].normal.empty())
@@ -612,6 +890,35 @@ auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<floa
 	for (size_t channel = 0; channel < 3; ++channel)
 		table[16 + channel] = static_cast<float>(static_cast<double>(settings.rayleighDepth[channel]) / rayleighHeight);
 	table[19] = static_cast<float>(static_cast<double>(settings.mieDepth) / mieHeight);
+	return table;
+}
+
+auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
+		-> std::array<float, size_t{4} * g_planetLiquidTableWidth> {
+	const auto settings = iSettings.clamped();
+	std::array<float, size_t{4} * g_planetLiquidTableWidth> table{};
+	const auto set = [&table](const size_t iTexel, const math::vec3& iRgb, const float iW) -> void {
+		table[iTexel * 4] = iRgb.x();
+		table[iTexel * 4 + 1] = iRgb.y();
+		table[iTexel * 4 + 2] = iRgb.z();
+		table[iTexel * 4 + 3] = iW;
+	};
+	set(0, {settings.waveHeight, settings.waveLength, settings.foamDepth}, settings.waves ? 1.f : 0.f);
+	set(1, {static_cast<float>(seaLiquidIndex(settings)), settings.heightScale, settings.seabed ? 1.f : 0.f}, 0.f);
+	for (size_t index = 0; index < g_planetMaxLiquids; ++index) {
+		if (index > 0 && index >= settings.liquids.size())
+			break;
+		const PlanetLiquid& liquid =
+				index < settings.liquids.size() ? settings.liquids[index] : settings.getSeaLiquid();
+		const size_t first = 2 + index * 4;
+		set(first, liquid.shallowColor, liquid.depth);
+		set(first + 1, liquid.deepColor, liquid.roughness);
+		const math::vec3 emission{ColorEncoder::srgbToLinear(liquid.emissionColor.x()),
+								  ColorEncoder::srgbToLinear(liquid.emissionColor.y()),
+								  ColorEncoder::srgbToLinear(liquid.emissionColor.z())};
+		set(first + 2, emission * liquid.emission, liquid.flowSpeed);
+		set(first + 3, liquid.fogColor, liquid.fogDensity);
+	}
 	return table;
 }
 
@@ -689,9 +996,11 @@ auto makeLayerTable(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings
 		-> shared<gpu::Texture2D> {
 	const auto layers = buildPlanetLayerTable(iSettings, iSeed);
 	const auto surfaces = buildPlanetSurfaceTable(iSettings);
+	const auto liquids = buildPlanetLiquidTable(iSettings);
 	std::array<float, size_t{g_planetLayerTableWidth} * 4> table{};
 	std::ranges::copy(layers, table.begin());
 	std::ranges::copy(surfaces, table.begin() + static_cast<std::ptrdiff_t>(layers.size()));
+	std::ranges::copy(liquids, table.begin() + static_cast<std::ptrdiff_t>(size_t{4} * g_planetLiquidTableStart));
 	auto texture = gpu::Texture2D::create(ioDevice, gpu::Texture2D::Specification{.size = {g_planetLayerTableWidth, 1},
 																				  .format = gpu::ImageFormat::Rgba32F});
 	if (texture) {
@@ -721,7 +1030,8 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	if (m_surface == iSurface)
 		return;
 	if (m_surface && iSurface && hasSameGround(m_surface->getSettings(), iSurface->getSettings()) &&
-		m_surface->getSeed() == iSurface->getSeed() && m_surface->getHeights() == iSurface->getHeights()) {
+		m_surface->getSeed() == iSurface->getSeed() && m_surface->getHeights() == iSurface->getHeights() &&
+		m_surface->getRivers() == iSurface->getRivers()) {
 		// The chunks stay: only the colours, the detail or the atmosphere changed.
 		if (!(m_surface->getSettings() == iSurface->getSettings())) {
 			m_colorRamp.reset();
@@ -749,7 +1059,11 @@ void PlanetTerrain::collectBuilds() {
 	for (auto& mesh: done) {
 		const uint64_t packed = mesh.key.packed();
 		m_pending.erase(packed);
-		m_cache[packed] = CachedChunk{.mesh = std::move(mesh), .gpuMesh = nullptr, .lastUsed = m_frame, .drawFrame = 0};
+		m_cache[packed] = CachedChunk{.mesh = std::move(mesh),
+									  .gpuMesh = nullptr,
+									  .gpuLiquid = nullptr,
+									  .lastUsed = m_frame,
+									  .drawFrame = 0};
 		++m_stats.built;
 	}
 }
@@ -762,6 +1076,7 @@ void PlanetTerrain::requestBuild(const PlanetChunkKey& iKey, core::task::Schedul
 	if (ioScheduler == nullptr) {
 		m_cache[packed] = CachedChunk{.mesh = buildPlanetChunk(*m_surface, iKey),
 									  .gpuMesh = nullptr,
+									  .gpuLiquid = nullptr,
 									  .lastUsed = m_frame,
 									  .drawFrame = 0};
 		++m_stats.built;
@@ -782,8 +1097,12 @@ auto PlanetTerrain::drawChunkOf(const uint64_t iPacked) -> CachedChunk* {
 	auto& chunk = found->second;
 	if (!chunk.gpuMesh && isGpuBackend(mp_renderer) && !chunk.mesh.vertices.empty()) {
 		chunk.gpuMesh = mp_renderer->get3D().createMesh(chunk.mesh.vertices, chunk.mesh.indices);
+		if (!chunk.mesh.liquidIndices.empty())
+			chunk.gpuLiquid = mp_renderer->get3D().createMesh(chunk.mesh.liquidVertices, chunk.mesh.liquidIndices);
 		chunk.mesh.vertices = {};
 		chunk.mesh.indices = {};
+		chunk.mesh.liquidVertices = {};
+		chunk.mesh.liquidIndices = {};
 	}
 	return &chunk;
 }
@@ -804,7 +1123,8 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	}
 	const auto& settings = m_surface->getSettings();
 	if (isGpuBackend(mp_renderer)) {
-		if ((settings.layered || settings.ocean || settings.atmosphereContinuous) && !m_layerTable)
+		if ((settings.layered || settings.ocean || settings.atmosphereContinuous || m_surface->hasLiquidMeshes()) &&
+			!m_layerTable)
 			m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
 		if (!settings.layered && !m_colorRamp)
 			m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
@@ -853,7 +1173,10 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		if (chunk == nullptr || hasDrawnAncestor(m_cache, m_frame, chunk->mesh.key))
 			continue;
 		chunk->lastUsed = m_frame;
-		m_drawList.push_back({.mesh = chunk->gpuMesh, .center = chunk->mesh.center, .key = chunk->mesh.key});
+		m_drawList.push_back({.mesh = chunk->gpuMesh,
+							  .liquid = chunk->gpuLiquid,
+							  .center = chunk->mesh.center,
+							  .key = chunk->mesh.key});
 	}
 	std::erase_if(m_cache, [this](const auto& iEntry) -> bool {
 		return iEntry.second.mesh.key.level > 0 && m_frame - iEntry.second.lastUsed > g_cacheFrames;

@@ -131,6 +131,7 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `entity.create_light2d`           | `type` (`Ambient`, `Point`, `Spot`), `name`, `translation`, `parent`                                    |
 | `entity.create_reflection_probe`  | `name`, `translation`, `parent`                                                                         |
 | `entity.create_planet`            | `name`, `radius`, `graph`, `translation`, `parent`                                                      |
+| `entity.create_planet_river`      | `planet`, `name`, `length`, `liquid`                                                                    |
 | `entity.create_particle_emitter`  | `type` (`Fire`, `Smoke`, `Sparks`, `Magic`, `Snow`), `name`, `translation`, `parent`                    |
 | `component.add`                   | `entity`, `component` (display name `Circle Renderer` or file key)                                      |
 | `component.remove`                | `entity`, `component`                                                                                   |

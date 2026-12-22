@@ -117,9 +117,15 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.aerialDistance = 2500.f;
 	planet.settings.atmosphereContinuous = true;
 	planet.settings.ocean = true;
-	planet.settings.oceanShallowColor = {0.2f, 0.5f, 0.6f};
-	planet.settings.oceanDepth = 75.f;
-	planet.settings.seaRoughness = 0.2f;
+	planet.settings.liquids.front().shallowColor = {0.2f, 0.5f, 0.6f};
+	planet.settings.liquids.front().depth = 75.f;
+	planet.settings.liquids.front().roughness = 0.2f;
+	planet.settings.liquids.push_back(renderer::PlanetLiquid::preset(renderer::PlanetLiquidPreset::Lava));
+	planet.settings.seaLiquid = "lava";
+	planet.settings.waves = true;
+	planet.settings.waveHeight = 0.7f;
+	planet.settings.foamDepth = 2.5f;
+	planet.settings.seabed = true;
 	planet.settings.layers[1].roughness = 0.8f;
 	planet.settings.layers[2].normal = "nam:textures/rock_normal.png";
 	planet.settings.scatter.push_back({.mesh = "meshes/rock.glb",
@@ -151,8 +157,15 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_FLOAT_EQ(read.settings.aerialDistance, 2500.f);
 	EXPECT_TRUE(read.settings.atmosphereContinuous);
 	EXPECT_TRUE(read.settings.ocean);
-	EXPECT_FLOAT_EQ(read.settings.oceanDepth, 75.f);
-	EXPECT_FLOAT_EQ(read.settings.seaRoughness, 0.2f);
+	EXPECT_FLOAT_EQ(read.settings.liquids.front().depth, 75.f);
+	EXPECT_FLOAT_EQ(read.settings.liquids.front().roughness, 0.2f);
+	ASSERT_EQ(read.settings.liquids.size(), 2u);
+	EXPECT_EQ(read.settings.getSeaLiquid().name, "lava");
+	EXPECT_FLOAT_EQ(read.settings.getSeaLiquid().emission, 8000.f);
+	EXPECT_TRUE(read.settings.waves);
+	EXPECT_FLOAT_EQ(read.settings.waveHeight, 0.7f);
+	EXPECT_FLOAT_EQ(read.settings.foamDepth, 2.5f);
+	EXPECT_TRUE(read.settings.seabed);
 	EXPECT_FLOAT_EQ(read.settings.layers[1].roughness, 0.8f);
 	EXPECT_FLOAT_EQ(read.settings.layers[0].roughness, 0.5f);
 	EXPECT_EQ(read.settings.layers[2].normal, "nam:textures/rock_normal.png");

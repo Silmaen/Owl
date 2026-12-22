@@ -51,6 +51,7 @@
 #include <scene/component/Hierarchy.h>
 #include <scene/component/Light.h>
 #include <scene/component/NavMeshVolume.h>
+#include <scene/component/Planet.h>
 #include <scene/component/ReflectionProbe.h>
 #include <scene/component/ReverbZone.h>
 
@@ -312,8 +313,9 @@ void drawCreateLightMenu(const auto& iTarget, const std::optional<commands::ArgV
 	ImGui::EndMenu();
 }
 
-// "Effects" submenu: `entity.create_particle_emitter` per preset and `entity.create_planet`, optionally under a parent.
-void drawCreateEffectsMenu(const auto& iTarget, const std::optional<commands::ArgValue>& iParent) {
+// "Effects" submenu: particle presets, planet, optionally under a parent; a planet river under a planet parent.
+void drawCreateEffectsMenu(const auto& iTarget, const std::optional<commands::ArgValue>& iParent,
+						   const bool iPlanet = false) {
 	if (!ImGui::BeginMenu("Effects"))
 		return;
 	for (const auto& [kind, glyph]: {std::pair{"Fire", gui::icon::zap}, std::pair{"Smoke", gui::icon::eyeOff},
@@ -333,6 +335,8 @@ void drawCreateEffectsMenu(const auto& iTarget, const std::optional<commands::Ar
 				iParent ? commands::CommandArgs{{"parent", *iParent}} : commands::CommandArgs{};
 		std::ignore = iTarget.execute("entity.create_planet", args);
 	}
+	if (iPlanet && gui::widgets::menuItem({.glyph = gui::icon::globe, .label = "Planet River"}))
+		std::ignore = iTarget.execute("entity.create_planet_river", commands::CommandArgs{{"planet", *iParent}});
 	ImGui::EndMenu();
 }
 
@@ -876,7 +880,8 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 	if (gui::widgets::menuItem({.glyph = gui::icon::plus, .label = "Create Child Entity"}))
 		std::ignore = target.execute("entity.create", {{"name", std::string{"Child Entity"}}, {"parent", entityArg}});
 	drawCreateLightMenu(target, std::optional<commands::ArgValue>{entityArg});
-	drawCreateEffectsMenu(target, std::optional<commands::ArgValue>{entityArg});
+	drawCreateEffectsMenu(target, std::optional<commands::ArgValue>{entityArg},
+						  iEntity.hasComponent<scene::component::Planet>());
 	drawCreateAudioMenu(target, std::optional<commands::ArgValue>{entityArg});
 
 	ImGui::Separator();

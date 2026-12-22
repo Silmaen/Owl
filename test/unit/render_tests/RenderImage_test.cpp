@@ -67,13 +67,26 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 // Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
 constexpr uint32_t g_warmupFrames = 10;
 // The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
-constexpr std::array g_slowScenes{
-		std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},      std::string_view{"mesh"},
-		std::string_view{"mixed"},          std::string_view{"particles"},         std::string_view{"particles_2d"},
-		std::string_view{"particles_soft"}, std::string_view{"planet_surface"},    std::string_view{"planet_shells"},
-		std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"},   std::string_view{"planet_aerial"},
-		std::string_view{"planet_ocean"},   std::string_view{"planet_scatter"},    std::string_view{"planet_roughness"},
-		std::string_view{"planet_normals"}, std::string_view{"planet_continuous"}, std::string_view{"voxel"}};
+constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},
+								  std::string_view{"lens_effects"},
+								  std::string_view{"mesh"},
+								  std::string_view{"mixed"},
+								  std::string_view{"particles"},
+								  std::string_view{"particles_2d"},
+								  std::string_view{"particles_soft"},
+								  std::string_view{"planet_surface"},
+								  std::string_view{"planet_shells"},
+								  std::string_view{"planet_layers"},
+								  std::string_view{"planet_geomorph"},
+								  std::string_view{"planet_aerial"},
+								  std::string_view{"planet_ocean"},
+								  std::string_view{"planet_scatter"},
+								  std::string_view{"planet_roughness"},
+								  std::string_view{"planet_normals"},
+								  std::string_view{"planet_continuous"},
+								  std::string_view{"planet_liquids"},
+								  std::string_view{"planet_underwater"},
+								  std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
@@ -598,27 +611,29 @@ INSTANTIATE_TEST_SUITE_P(
 // the layers and the sea of the ground view against the sun, each with its own roughness; the rock and the grass of the
 // layered view relieved by a normal map in a low sun; the orbit view under a filtered Environment image with a sun
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
-// the top of the shell.
-INSTANTIATE_TEST_SUITE_P(Planets, RenderImage,
-						 testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
-										 RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
-										 RenderCase{"planet_layers", "vulkan"}, RenderCase{"planet_layers", "opengl"},
-										 RenderCase{"planet_shells", "vulkan"}, RenderCase{"planet_shells", "opengl"},
-										 RenderCase{"planet_geomorph", "vulkan"},
-										 RenderCase{"planet_geomorph", "opengl"}, RenderCase{"planet_aerial", "vulkan"},
-										 RenderCase{"planet_aerial", "opengl"}, RenderCase{"planet_night", "vulkan"},
-										 RenderCase{"planet_night", "opengl"}, RenderCase{"planet_ocean", "vulkan"},
-										 RenderCase{"planet_ocean", "opengl"}, RenderCase{"planet_scatter", "vulkan"},
-										 RenderCase{"planet_scatter", "opengl"}, RenderCase{"planet_sun", "vulkan"},
-										 RenderCase{"planet_sun", "opengl"}, RenderCase{"planet_roughness", "vulkan"},
-										 RenderCase{"planet_roughness", "opengl"},
-										 RenderCase{"planet_normals", "vulkan"}, RenderCase{"planet_normals", "opengl"},
-										 RenderCase{"planet_sky", "vulkan"}, RenderCase{"planet_sky", "opengl"},
-										 RenderCase{"planet_continuous", "vulkan"},
-										 RenderCase{"planet_continuous", "opengl"}),
-						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
-							 return iInfo.param.scene + "_" + iInfo.param.backend;
-						 });
+// the top of the shell; the sea of the ground view with waves and foamy shores, a lava river glowing across the land;
+// the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above.
+INSTANTIATE_TEST_SUITE_P(
+		Planets, RenderImage,
+		testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
+						RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
+						RenderCase{"planet_layers", "vulkan"}, RenderCase{"planet_layers", "opengl"},
+						RenderCase{"planet_shells", "vulkan"}, RenderCase{"planet_shells", "opengl"},
+						RenderCase{"planet_geomorph", "vulkan"}, RenderCase{"planet_geomorph", "opengl"},
+						RenderCase{"planet_aerial", "vulkan"}, RenderCase{"planet_aerial", "opengl"},
+						RenderCase{"planet_night", "vulkan"}, RenderCase{"planet_night", "opengl"},
+						RenderCase{"planet_ocean", "vulkan"}, RenderCase{"planet_ocean", "opengl"},
+						RenderCase{"planet_scatter", "vulkan"}, RenderCase{"planet_scatter", "opengl"},
+						RenderCase{"planet_sun", "vulkan"}, RenderCase{"planet_sun", "opengl"},
+						RenderCase{"planet_roughness", "vulkan"}, RenderCase{"planet_roughness", "opengl"},
+						RenderCase{"planet_normals", "vulkan"}, RenderCase{"planet_normals", "opengl"},
+						RenderCase{"planet_sky", "vulkan"}, RenderCase{"planet_sky", "opengl"},
+						RenderCase{"planet_continuous", "vulkan"}, RenderCase{"planet_continuous", "opengl"},
+						RenderCase{"planet_liquids", "vulkan"}, RenderCase{"planet_liquids", "opengl"},
+						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"}),
+		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+			return iInfo.param.scene + "_" + iInfo.param.backend;
+		});
 
 // A Vulkan run without any usable device falls back to OpenGL and renders the OpenGL reference.
 TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
