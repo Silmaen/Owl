@@ -119,6 +119,26 @@ void drawSimulationSettings(scene::SimulationSettings& ioSimulation) {
 	ioSimulation = ioSimulation.clamped();
 }
 
+void drawModPermissions(data::assets::pack::PermissionSet& ioRefused) {
+	using data::assets::pack::ExtensionPermission;
+	constexpr std::array<std::pair<ExtensionPermission, const char*>, 4> rows{
+			{{ExtensionPermission::Network, "Mods may host, join and message a multiplayer session (`net`)."},
+			 {ExtensionPermission::UserFiles,
+			  "Mods may read and write the user folder: saves, settings, user prefabs, the mod choices."},
+			 {ExtensionPermission::Store, "Mods may unlock achievements, set statistics and use the cloud files."},
+			 {ExtensionPermission::HostFunctions, "Mods may call the functions the game gives to its scripts."}}};
+	for (const auto& [permission, tooltip]: rows) {
+		bool allowed = !ioRefused.has(permission);
+		const auto label = std::format("Allow {}", data::assets::pack::getPermissionName(permission));
+		if (gui::widgets::propertyBool(label.c_str(), allowed, true, tooltip)) {
+			if (allowed)
+				ioRefused.remove(permission);
+			else
+				ioRefused.add(permission);
+		}
+	}
+}
+
 void drawAutosaveSettings(scene::AutosaveSettings& ioAutosave) {
 	const scene::AutosaveSettings defaults;
 	std::ignore =
@@ -417,6 +437,14 @@ void ProjectSettings::onImGuiRender() {
 			if (ImGui::BeginTabItem(std::format("{}  Network###network", gui::icon::globe).c_str())) {
 				if (gui::widgets::beginProperties("##network")) {
 					drawNetworkRules(m_localProject.network);
+					gui::widgets::endProperties();
+				}
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem(std::format("{}  Mods###mods", gui::icon::puzzle).c_str())) {
+				ImGui::TextDisabled("A mod reaches what its manifest asks for in `permissions:`, unless refused here.");
+				if (gui::widgets::beginProperties("##mods")) {
+					drawModPermissions(m_localProject.refusedModPermissions);
 					gui::widgets::endProperties();
 				}
 				ImGui::EndTabItem();

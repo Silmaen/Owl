@@ -226,6 +226,21 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw the render layers the selected pack inserts, with their removal, their order, the addition row and the
+	 *  renderer stack in use.
+	 * @param[in] iEntry The selected pack.
+	 */
+	void renderRenderLayers(const Entry& iEntry);
+
+	/**
+	 * @brief
+	 *  Draw the permissions the selected pack asks for, each one a check box.
+	 * @param[in] iEntry The selected pack.
+	 */
+	void renderPermissions(const Entry& iEntry);
+
+	/**
+	 * @brief
 	 *  Draw the entry script of the selected pack: its file, the game events it handles and its components.
 	 * @param[in] iEntry The selected pack.
 	 */
@@ -308,6 +323,16 @@ private:
 	std::string m_patchValue;
 	/// Operation of the patch to add, an index of `data::table::PatchOperation`.
 	int m_patchOperation{0};
+	/// Family of the render layer to add, an index of `RenderLayerFactory::registeredTypes`.
+	int m_layerType{0};
+	/// Name of the render layer to add.
+	std::string m_layerName;
+	/// Side of its anchor the render layer to add goes on, an index of `LayerPlacement`.
+	int m_layerPlacement{0};
+	/// Anchor of the render layer to add; empty for the end or the start of the stack.
+	std::string m_layerAnchor;
+	/// Configuration of the render layer to add, YAML text of a map.
+	std::string m_layerConfig;
 	/// Write time of the selected manifest when it was read: another time means an undo or an edit on disk.
 	std::filesystem::file_time_type m_manifestTime;
 	/// Result of the last command, shown under the list.

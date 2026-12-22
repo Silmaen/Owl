@@ -8,6 +8,7 @@
 
 #include "ExtensionPanel.h"
 
+#include "../AppContext.h"
 #include "../DockLayout.h"
 #include "../commands/ExtensionCommands.h"
 #include "core/Log.h"
@@ -26,6 +27,7 @@
 #include <gui/widgets/SectionHeader.h>
 #include <gui/widgets/Toggle.h>
 #include <platform/FileUtils.h>
+#include <renderer/RenderLayerFactory.h>
 
 #include <algorithm>
 #include <array>
@@ -383,6 +385,133 @@ void ExtensionPanel::renderPatches(const Entry& iEntry) {
 	gui::widgets::endSection();
 }
 
+void ExtensionPanel::renderRenderLayers(const Entry& iEntry) {
+	using data::assets::pack::ExtensionRenderLayer;
+	using data::assets::pack::LayerPlacement;
+	if (!gui::widgets::sectionHeader("Render layers", gui::icon::layers, false).open)
+		return;
+	const auto& layers = iEntry.manifest.renderLayers;
+	const auto runWith = [this](const std::vector<ExtensionRenderLayer>& iLayers) -> bool {
+		return run(
+				"extension.set",
+				{{"render_layers", iLayers.empty() ? std::string{} : data::assets::pack::renderLayersToYaml(iLayers)}});
+	};
+	if (layers.empty())
+		ImGui::TextDisabled("Adds no layer to the renderer stack of the game.");
+	for (size_t index = 0; index < layers.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		const auto& layer = layers[index];
+		if (gui::widgets::iconButton("##removeLayer", {.glyph = gui::icon::trash2, .tooltip = "Remove the layer"})) {
+			auto changed = layers;
+			changed.erase(changed.begin() + static_cast<std::ptrdiff_t>(index));
+			std::ignore = runWith(changed);
+		}
+		ImGui::SameLine();
+		if (gui::widgets::iconButton(
+					"##layerUp",
+					{.glyph = gui::icon::arrowUp, .tooltip = "Insert it earlier", .disabled = index == 0})) {
+			auto changed = layers;
+			std::swap(changed[index], changed[index - 1]);
+			std::ignore = runWith(changed);
+		}
+		ImGui::SameLine();
+		if (gui::widgets::iconButton("##layerDown", {.glyph = gui::icon::arrowDown,
+													 .tooltip = "Insert it later",
+													 .disabled = index + 1 >= layers.size()})) {
+			auto changed = layers;
+			std::swap(changed[index], changed[index + 1]);
+			std::ignore = runWith(changed);
+		}
+		ImGui::SameLine();
+		const auto where =
+				layer.anchor.empty()
+						? std::string{layer.placement == LayerPlacement::Before ? "at the start" : "at the end"}
+						: std::format("{} {}", layer.placement == LayerPlacement::Before ? "before" : "after",
+									  layer.anchor);
+		ImGui::Text("%s  (%s)  %s", layer.name.c_str(), layer.type.c_str(), where.c_str());
+		if (!layer.config.empty() && ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", layer.config.c_str());
+		ImGui::PopID();
+	}
+	const auto types = renderer::RenderLayerFactory::registeredTypes();
+	std::vector<const char*> typeNames;
+	typeNames.reserve(types.size());
+	for (const auto& type: types) typeNames.push_back(type.c_str());
+	constexpr std::array<const char*, 2> placements{"After", "Before"};
+	if (gui::widgets::beginProperties("##newLayer")) {
+		gui::widgets::propertyLabel("Family", "Kind of layer, one the engine has.");
+		m_layerType = std::clamp(m_layerType, 0, std::max(0, static_cast<int>(typeNames.size()) - 1));
+		std::ignore = gui::widgets::combo("##layerType", &m_layerType, typeNames);
+		std::ignore = gui::widgets::propertyReset(false);
+		std::ignore = gui::widgets::propertyText("Name", m_layerName, "mod_layer",
+												 "Name of the layer in the stack, what a RendererTag names.");
+		gui::widgets::propertyLabel("Placement", "Side of the anchor the layer goes on.");
+		std::ignore = gui::widgets::combo("##layerPlacement", &m_layerPlacement, placements);
+		std::ignore = gui::widgets::propertyReset(m_layerPlacement != 0);
+		std::ignore = gui::widgets::propertyText("Anchor", m_layerAnchor, "(end of the stack)",
+												 "Layer of the game it goes next to; empty for the end (after) or "
+												 "the start (before) of the stack.");
+		std::ignore = gui::widgets::propertyText("Config", m_layerConfig, "{Fov: 60}",
+												 "Configuration of the layer, a YAML map; empty for its defaults.");
+		gui::widgets::endProperties();
+	}
+	if (gui::widgets::button("##addLayer", {.glyph = gui::icon::plus,
+											.label = "Add",
+											.tooltip = "Add the layer",
+											.disabled = m_layerName.empty() || typeNames.empty()})) {
+		auto changed = layers;
+		changed.push_back({.type = types[static_cast<size_t>(m_layerType)],
+						   .name = m_layerName,
+						   .placement = m_layerPlacement == 1 ? LayerPlacement::Before : LayerPlacement::After,
+						   .anchor = m_layerAnchor,
+						   .config = m_layerConfig});
+		if (runWith(changed)) {
+			m_layerName.clear();
+			m_layerConfig.clear();
+		}
+	}
+	std::string inUse;
+	for (const auto& layer: appRenderer().getRenderStack().getLayers()) {
+		const bool fromPack = std::ranges::any_of(layers, [&layer](const ExtensionRenderLayer& iLayer) -> bool {
+			return iLayer.name == layer->getName();
+		});
+		inUse += std::format("{}{}{}", inUse.empty() ? "" : " > ", layer->getName(), fromPack ? " *" : "");
+	}
+	ImGui::TextDisabled("Stack in use: %s", inUse.empty() ? "(no scene)" : inUse.c_str());
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("The layers of the active scene, back to front; * marks the layers of this pack.");
+	gui::widgets::endSection();
+}
+
+void ExtensionPanel::renderPermissions(const Entry& iEntry) {
+	using data::assets::pack::ExtensionPermission;
+	if (!gui::widgets::sectionHeader("Permissions", gui::icon::shield, false).open)
+		return;
+	constexpr std::array<std::pair<ExtensionPermission, const char*>, 4> rows{
+			{{ExtensionPermission::Network, "Host, join and message a multiplayer session (`net`)."},
+			 {ExtensionPermission::UserFiles,
+			  "Read and write the user folder: saves, settings, user prefabs, the mod choices."},
+			 {ExtensionPermission::Store, "Achievements, statistics, cloud files, presence and overlay (`store`)."},
+			 {ExtensionPermission::HostFunctions, "The functions the game gives to its scripts."}}};
+	ImGui::TextDisabled("Without one, the scripts of the pack get a Lua error from these functions.");
+	if (gui::widgets::beginProperties("##permissions")) {
+		for (const auto& [permission, tooltip]: rows) {
+			bool granted = iEntry.manifest.permissions.has(permission);
+			const auto label = std::string{data::assets::pack::getPermissionName(permission)};
+			if (gui::widgets::propertyBool(label.c_str(), granted, false, tooltip)) {
+				auto changed = iEntry.manifest.permissions;
+				if (granted)
+					changed.add(permission);
+				else
+					changed.remove(permission);
+				std::ignore = run("extension.set", {{"permissions", changed.toString()}});
+			}
+		}
+		gui::widgets::endProperties();
+	}
+	gui::widgets::endSection();
+}
+
 void ExtensionPanel::renderScript(const Entry& iEntry) {
 	if (iEntry.manifest.kind != data::assets::pack::ExtensionKind::Script)
 		return;
@@ -571,6 +700,8 @@ void ExtensionPanel::onImGuiRender() {
 		renderPlugin(*entry);
 		renderDependencies(*entry);
 		renderPatches(*entry);
+		renderRenderLayers(*entry);
+		renderPermissions(*entry);
 		if (gui::widgets::button("##exportPack",
 								 {.glyph = gui::icon::upload,
 								  .label = "Export .owlmod",

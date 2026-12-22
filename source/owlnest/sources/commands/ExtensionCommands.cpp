@@ -245,6 +245,31 @@ auto applyArgs(const CommandArgs& iArgs, ExtensionManifest& ioManifest) -> std::
 			return "patches are lines `resource|row|field|operation|value` (operation: set, add, multiply, remove)";
 		ioManifest.patches = std::move(*patches);
 	}
+	if (iArgs.has("render_layers")) {
+		auto layers = data::assets::pack::renderLayersFromYaml(iArgs.getText("render_layers"), ioManifest.id);
+		if (!layers)
+			return "render layers are a YAML list of `{type, name, after or before, config}`";
+		ioManifest.renderLayers = std::move(*layers);
+	}
+	if (iArgs.has("permissions")) {
+		data::assets::pack::PermissionSet permissions;
+		const std::string text{iArgs.getText("permissions")};
+		for (size_t start = 0; start <= text.size();) {
+			const auto comma = text.find(',', start);
+			const auto item =
+					trim(std::string_view{text}.substr(start, comma == std::string::npos ? comma : comma - start));
+			if (!item.empty()) {
+				const auto permission = data::assets::pack::parsePermission(item);
+				if (!permission)
+					return std::format("`{}` is no permission (network, userFiles, store, hostFunctions)", item);
+				permissions.add(*permission);
+			}
+			if (comma == std::string::npos)
+				break;
+			start = comma + 1;
+		}
+		ioManifest.permissions = permissions;
+	}
 	return std::nullopt;
 }
 
@@ -311,14 +336,19 @@ auto setManifest(const shared<scene::Scene>& /*ioScene*/, const CommandArgs& iAr
 		return fail(CommandError::InvalidArgument, *error);
 	if (manifest == read->second)
 		return fail(CommandError::NotApplicable, "the manifest does not change");
-	return PreparedCommand{.command = mkUniq<SetExtensionManifestCommand>(*folder / g_extensionManifestEntry,
-																		  read->first, manifest.serialize()),
-						   .applied = false,
-						   .entity = core::UUID{0},
-						   .data = {{"id", manifest.id},
-									{"dependencies", formatDependencies(manifest.dependencies)},
-									{"conflicts", formatConflicts(manifest.conflicts)},
-									{"patches", formatPatches(manifest.patches)}}};
+	return PreparedCommand{
+			.command = mkUniq<SetExtensionManifestCommand>(*folder / g_extensionManifestEntry, read->first,
+														   manifest.serialize()),
+			.applied = false,
+			.entity = core::UUID{0},
+			.data = {{"id", manifest.id},
+					 {"dependencies", formatDependencies(manifest.dependencies)},
+					 {"conflicts", formatConflicts(manifest.conflicts)},
+					 {"patches", formatPatches(manifest.patches)},
+					 {"render_layers", manifest.renderLayers.empty()
+											   ? std::string{}
+											   : data::assets::pack::renderLayersToYaml(manifest.renderLayers)},
+					 {"permissions", manifest.permissions.toString()}}};
 }
 
 constexpr auto g_entryScriptTemplate =
@@ -523,7 +553,16 @@ void addExtensionCommands(CommandRegistry& ioRegistry) {
 			{.name = "patches",
 			 .type = ArgType::Text,
 			 .description = "Changes to data tables, one per line: `resource|row|field|operation|value` (operation: "
-							"set, add, multiply, remove; a text value between double quotes)."}};
+							"set, add, multiply, remove; a text value between double quotes)."},
+			{.name = "render_layers",
+			 .type = ArgType::Text,
+			 .description = "Layers inserted into the renderer stack of the game, a YAML list of `{type, name, after "
+							"or before, config}` (`[{type: RendererParticles, name: sparks, after: world}]`); empty "
+							"for none."},
+			{.name = "permissions",
+			 .type = ArgType::Text,
+			 .description = "What the scripts of the pack may reach, separated by commas: network, userFiles, store, "
+							"hostFunctions; empty for none."}};
 	ioRegistry.add({.name = "extension.list",
 					.description = "List the extension packs of the project (`<project>/extensions`).",
 					.args = {},

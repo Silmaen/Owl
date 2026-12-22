@@ -170,6 +170,42 @@ TEST_F(ExtensionCommandsTest, SetIsUndoable) {
 	EXPECT_NE(command.description().find("none"), std::string::npos);
 }
 
+TEST_F(ExtensionCommandsTest, SetEditsRenderLayersAndPermissions) {
+	ASSERT_TRUE(run("extension.create", {{"id", std::string{"mod"}}}));
+	const auto set = run("extension.set",
+						 {{"path", std::string{"mod"}},
+						  {"render_layers", std::string{"[{type: RendererParticles, name: sparks, after: world, "
+														"config: {Additive: true}}, {type: Renderer2D, name: back, "
+														"before: world}]"}},
+						  {"permissions", std::string{"userFiles, network"}}});
+	ASSERT_TRUE(set.has_value()) << set.error().message;
+	EXPECT_EQ(std::get<std::string>(set->data.at("permissions")), "network, userFiles");
+	auto manifest = manifestOf("mod");
+	ASSERT_EQ(manifest.renderLayers.size(), 2u);
+	EXPECT_EQ(manifest.renderLayers[0].name, "sparks");
+	EXPECT_EQ(manifest.renderLayers[0].anchor, "world");
+	EXPECT_NE(manifest.renderLayers[0].config.find("Additive"), std::string::npos);
+	EXPECT_EQ(manifest.renderLayers[1].placement, data::assets::pack::LayerPlacement::Before);
+	EXPECT_TRUE(manifest.permissions.has(data::assets::pack::ExtensionPermission::UserFiles));
+	m_undo.undo(*m_scene);
+	EXPECT_TRUE(manifestOf("mod").renderLayers.empty());
+	EXPECT_TRUE(manifestOf("mod").permissions.isEmpty());
+	m_undo.redo(*m_scene);
+	EXPECT_EQ(manifestOf("mod").renderLayers.size(), 2u);
+	ASSERT_TRUE(run("extension.set",
+					{{"path", std::string{"mod"}}, {"render_layers", std::string{}}, {"permissions", std::string{}}}));
+	EXPECT_TRUE(manifestOf("mod").renderLayers.empty());
+	EXPECT_TRUE(manifestOf("mod").permissions.isEmpty());
+	EXPECT_EQ(run("extension.set", {{"path", std::string{"mod"}}, {"permissions", std::string{"teleport"}}})
+					  .error()
+					  .error,
+			  CommandError::InvalidArgument);
+	EXPECT_EQ(run("extension.set", {{"path", std::string{"mod"}}, {"render_layers", std::string{"{a: 1}"}}})
+					  .error()
+					  .error,
+			  CommandError::InvalidArgument);
+}
+
 TEST_F(ExtensionCommandsTest, ExportWritesAnOwlmod) {
 	ASSERT_TRUE(run("extension.create", {{"id", std::string{"mod"}}}));
 	{
