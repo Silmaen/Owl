@@ -1672,13 +1672,13 @@
     {
       "name": "sample/editor_update/far_orbit",
       "items": 1,
-      "batch": 295,
+      "batch": 232,
       "samples": 15,
-      "median_ns": 42551.5,
-      "p25_ns": 42514.2,
-      "p75_ns": 42589.3,
-      "min_ns": 42427.2,
-      "max_ns": 42619.7
+      "median_ns": 53537.4,
+      "p25_ns": 53498.9,
+      "p75_ns": 53586.1,
+      "min_ns": 53453.4,
+      "max_ns": 53665.1
     },
     {
       "name": "sample/editor_update/game_over",
@@ -1817,11 +1817,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 702831.0,
-      "p25_ns": 696790.0,
-      "p75_ns": 705066.0,
-      "min_ns": 690119.0,
-      "max_ns": 706952.0
+      "median_ns": 965441.0,
+      "p25_ns": 964812.0,
+      "p75_ns": 966558.5,
+      "min_ns": 961600.0,
+      "max_ns": 981784.0
     },
     {
       "name": "sample/load/game_over",
@@ -1949,11 +1949,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 1685803.0,
-      "p25_ns": 1679727.0,
-      "p75_ns": 1687618.5,
-      "min_ns": 1677003.0,
-      "max_ns": 1689784.0
+      "median_ns": 2073921.0,
+      "p25_ns": 2069276.0,
+      "p75_ns": 2075702.0,
+      "min_ns": 2064841.0,
+      "max_ns": 2082930.0
     },
     {
       "name": "scene/copy/1000",
@@ -2999,6 +2999,94 @@
       "p75_ns": 39231.2,
       "min_ns": 39149.7,
       "max_ns": 39256.6
+    },
+    {
+      "name": "sample/load/hud_widgets",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 220774.0,
+      "p25_ns": 220495.0,
+      "p75_ns": 221438.0,
+      "min_ns": 219726.0,
+      "max_ns": 229574.0
+    },
+    {
+      "name": "sample/editor_update/hud_widgets",
+      "items": 1,
+      "batch": 319,
+      "samples": 15,
+      "median_ns": 37071.4,
+      "p25_ns": 37001.3,
+      "p75_ns": 37106.7,
+      "min_ns": 36893.1,
+      "max_ns": 37129.2
+    },
+    {
+      "name": "sample/load/persistent_world",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 50287.0,
+      "p25_ns": 50217.0,
+      "p75_ns": 50322.0,
+      "min_ns": 49938.0,
+      "max_ns": 50776.0
+    },
+    {
+      "name": "sample/editor_update/persistent_world",
+      "items": 1,
+      "batch": 1714,
+      "samples": 15,
+      "median_ns": 6907.3,
+      "p25_ns": 6890.8,
+      "p75_ns": 6916.6,
+      "min_ns": 6854.0,
+      "max_ns": 6948.1
+    },
+    {
+      "name": "sample/load/planet_walk",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 148346.0,
+      "p25_ns": 147998.0,
+      "p75_ns": 148556.0,
+      "min_ns": 147858.0,
+      "max_ns": 157147.0
+    },
+    {
+      "name": "sample/editor_update/planet_walk",
+      "items": 1,
+      "batch": 1333,
+      "samples": 15,
+      "median_ns": 8622.2,
+      "p25_ns": 8604.6,
+      "p75_ns": 8647.1,
+      "min_ns": 8584.0,
+      "max_ns": 8708.6
+    },
+    {
+      "name": "sample/load/subspaces",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 104765.0,
+      "p25_ns": 104555.0,
+      "p75_ns": 105044.0,
+      "min_ns": 104415.0,
+      "max_ns": 113076.0
+    },
+    {
+      "name": "sample/editor_update/subspaces",
+      "items": 1,
+      "batch": 1455,
+      "samples": 15,
+      "median_ns": 8197.9,
+      "p25_ns": 8185.9,
+      "p75_ns": 8212.1,
+      "min_ns": 8156.3,
+      "max_ns": 8255.2
     }
   ],
   "metrics": [
