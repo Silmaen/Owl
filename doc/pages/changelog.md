@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
 - ImGui on the Web: the GUI module draws through the WebGPU and GLFW backends of ImGui in the canvas, so an exported game keeps its ImGui overlay in the browser and the Web SDK has `Owl::Gui`.
 - CI: the nightly `smoke-windows-host` and `smoke-arm64-host` jobs export a template for every target from the Owl Nest of Windows and of arm64 (under qemu-user) and check what each export wrote (`SmokeExport --host --check=files`); the Owl Nest packages and the sample catalog wait for them.
 - `SdkCheck` runs the consumer programs of the Web SDK under Node instead of only building them.

@@ -24,6 +24,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [Gameplay systems](gameplay-systems.md)               | The gameplay systems                               |
 | [Simulation and networking](simulation-networking.md) | Deterministic simulation and networking            |
 | [Modding and platforms](modding-platforms.md)         | Modding and new platforms                          |
+| [Engine extension](engine-extension.md)               | Replacing a part of the engine from a game         |
 | [Content pipeline](content-pipeline.md)               | Assets, animation, effects                         |
 | [Skeletal animation](skeletal-animation.md)           | Skinning, state machines, mesh LODs and sockets    |
 | [HUD system](hud-system.md)                           | The HUD and its text                               |
@@ -51,6 +52,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: crash-reporter.md -->
 <!-- subpage: editor-reach.md -->
 <!-- subpage: editor-scripting.md -->
+<!-- subpage: engine-extension.md -->
 <!-- subpage: game-capabilities.md -->
 <!-- subpage: game-export.md -->
 <!-- subpage: gpu-effects.md -->

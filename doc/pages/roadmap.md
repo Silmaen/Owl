@@ -31,8 +31,12 @@ hold.
   ([Localisation](design/localisation.md))
 - ![To evaluate][evaluate] Hot reload of a C++ game module ([Content pipeline](design/content-pipeline.md#hot-reload))
 - ![To evaluate][evaluate] macOS (Metal) ([Modding and platforms](design/modding-platforms.md))
-- ![To evaluate][evaluate] Native plugins shipped built by their authors
-  ([Modding and platforms](design/modding-platforms.md#modding-plugins))
+- ![To evaluate][evaluate] Open backends: a game registers its own GPU, sound, window or input backend, or its own
+  physics step ([Engine extension](design/engine-extension.md#engine-extension-backends))
+- ![To evaluate][evaluate] Native plugins shipped built by their authors, on the open registries
+  ([Engine extension](design/engine-extension.md#engine-extension-plugins))
+- ![To evaluate][evaluate] The engine split into one library per module
+  ([Engine extension](design/engine-extension.md#engine-extension-split))
 - ![To evaluate][evaluate] Linux Flatpak of a game: it needs the Flatpak toolchain and downloaded runtimes on the host,
   unlike the C++-native tar.gz, AppImage and APK, so it waits past 1.0 ([Game export](design/game-export.md#game-export-targets))
 - ![To evaluate][evaluate] Android window lifecycle: the game pauses when the system takes its window (background,

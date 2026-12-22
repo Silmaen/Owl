@@ -57,7 +57,7 @@ Plugins extend the engine and Owl Nest; teams of developers and designers share 
 mechanism: an extension pack (manifest, version, dependencies, load order) that a game loads as a mod, a project or
 Owl Nest as a plugin ([Mods and extension packs](../mods.md)). Data and script plugins are described in
 [Plugins](../mods.md#mods-plugins), Owl Nest plugins in [Owl Nest plugins](../mods.md#mods-nest-plugins); native
-plugins are to be evaluated after 1.0.
+plugins, on the open registries of [Engine extension](engine-extension.md), are to be evaluated after 1.0.
 
 | Kind     | What it adds                                                                     | Targets                          |
 |----------|----------------------------------------------------------------------------------|----------------------------------|
