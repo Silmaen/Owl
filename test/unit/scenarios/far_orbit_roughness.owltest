@@ -1,12 +1,23 @@
 # The far orbit: each terrain layer of Cinder has its own roughness (matte grass and sand, glossier snow) and its sea a
-# smoother water (the roughness of its water liquid), while L flies the ship down to the landing site. The roughness of the snow is changed through the
-# editor command and the edit undone; the probes land as they do without it.
+# smoother water (the roughness of its water liquid), while L flies the ship down to the landing site. The roughness of
+# the snow and the waves are changed through the editor command and the edit undone; the probes land as without it.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - input: {key: L, frames: 1}
   - frames: 200
-  - {command: component.set, args: {entity: Cinder, component: Planet, values: {snowRoughness: 0.6, waveHeight: 0.2}}}
+  - command: component.set
+    args:
+      entity: Cinder
+      component: Planet
+      values:
+        waveHeight: 0.2
+        layers:
+          - {name: grass, color: [0.4, 0.46, 0.25], texture: gid:50522060a9dffd46:textures/pbr/burned_ground_01/burned_ground_01_diff.jpg, normal: gid:a45c2e6374164dac:textures/pbr/burned_ground_01/burned_ground_01_nor.jpg, tiling: 30, roughness: 0.9}
+          - {name: ash, color: [0.3, 0.27, 0.25], texture: gid:50522060a9dffd46:textures/pbr/burned_ground_01/burned_ground_01_diff.jpg, tiling: 45, roughness: 0.95, minAltitude: 0.12, maxAltitude: 0.5, altitudeBlend: 0.08, maxSlope: 0.15, slopeBlend: 0.05, minNoise: 0.66, noiseBlend: 0.08}
+          - {name: sand, color: [0.74, 0.66, 0.5], texture: gid:d646592701070d74:textures/pbr/plastered_stone_wall/plastered_stone_wall_diff.jpg, tiling: 40, roughness: 0.8, maxAltitude: 0, altitudeBlend: 0.05, noiseShift: 0.1}
+          - {name: snow, color: [0.93, 0.93, 0.96], tiling: 6, roughness: 0.6, minAltitude: 0.74, altitudeBlend: 0.12, polarDrop: 0.5, noiseShift: 0.25}
+          - {name: rock, color: [0.62, 0.52, 0.42], texture: gid:b0835bf3583e82b1:textures/pbr/stacked_stone_wall/stacked_stone_wall_diff.jpg, normal: gid:d57a27e8c69a1b9e:textures/pbr/stacked_stone_wall/stacked_stone_wall_nor.jpg, tiling: 60, roughness: 0.7, minSlope: 0.22, slopeBlend: 0.12}
   - frames: 20
   - undo: 1
   - frames: 400
