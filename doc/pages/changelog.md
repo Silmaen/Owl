@@ -166,6 +166,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A game refuses mod permissions with `RefusedModPermissions`, edited in the Mods tab of Project Settings.
 - The Lua reference marks each binding that needs a mod permission.
 - The Engine Demo pack `demo.sparks` adds a particle layer to the game.
+- Scripts of a scene (scene, HUD, entity and mod scripts) exchange messages with `events.on`, `events.off` and `events.emit`, the payload copied from one Lua state to the other, nested emits queued.
+- Components of an extension pack that is not mounted are kept as read from scenes, prefabs and saves, written back unchanged, listed by `scene.get_unknown_components()` and shown read-only in the Owl Nest inspector.
+- The script time of each mounted pack is measured per frame and read from Lua with `mods.get(i).time_ms` and `mods.get_times()`, and the mod screen shows it.
+- `ui.set_rotation` and the `UiRect` `rotation` field turn a HUD widget and its children about its pivot, clicks included, and the Engine Demo voxel minimap gains a north needle.
+- A render test checks that a camera render target shown by a `UiImage` is upright on OpenGL and Vulkan.
 
 ### Changed
 

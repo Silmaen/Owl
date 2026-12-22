@@ -128,6 +128,6 @@ the stable API: the *Experimental API* group of [API stability](../api_stability
 
 ## Left to the game {#game-capabilities-game}
 
-Native plugins and open backends are planned after 1.0. The notice of the
+Native plugins and open backends are planned after 1.0 ([Engine extension](engine-extension.md)). The notice of the
 third-party licenses of a sold game, n-body gravity (an integrator on `getGravityAt`), and every
 rule of play.
