@@ -31,6 +31,10 @@ actions:
     type: button
     bindings:
       - {key: L}
+  - name: orbit_pebble
+    type: button
+    bindings:
+      - {key: P}
   - name: orbit_msaa
     type: button
     bindings:

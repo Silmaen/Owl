@@ -1,0 +1,22 @@
+# The far orbit: P flies the ship to the tip of Pebble, a small body whose base shape is three spheres joined smoothly,
+# and drops the three probes there. The tip stands much farther from the centre of mass than the side, the point
+# gravity of Pebble pulls the probes onto its far end and its terrain collision stops them. The shape is then edited
+# through the editor command and the edit undone.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: P, frames: 1}
+  - frames: 20
+  - expect: {gamestate: orbit_pebble_landing, equals: 1}
+  - expect: {gamestate: orbit_pebble_elongation, greater: 1.3}
+  - command: component.set
+    args:
+      entity: Pebble
+      component: Planet
+      values:
+        shape: {kind: Ellipsoid, axes: [1, 0.6, 0.7]}
+  - frames: 5
+  - undo: 1
+  - frames: 600
+  - expect: {gamestate: orbit_probes_resting, equals: 3}
+  - expect: {gamestate: orbit_ground_hit, equals: 1}

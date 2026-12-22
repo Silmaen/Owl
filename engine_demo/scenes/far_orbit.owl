@@ -825,6 +825,61 @@ Entities:
         - [6890.7, 30089.4, -2854.2]
         - [7315.1, 30089.4, -1455.1]
     PlanetRiver: {width: 40, depth: 12, falloff: 30, fill: 0.7, liquid: lava}
+  - Entity: 4100000000000000061
+    Tag:
+      tag: Pebble
+    Transform:
+      translation: [2600, 300, -1800]
+      rotation: [0, 0.4, 0.2]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [149600002600, 300, -1800]}
+    GravitySource: {type: Point, enabled: true, strength: 2, radius: 200, range: 1500, direction: [0, -1, 0]}
+    Planet:
+      graph: ''
+      seed: 5
+      heightResolution: 64
+      radius: 240
+      shape:
+        kind: Spheres
+        spheres:
+          - {centre: [-0.38, 0, 0], radius: 0.55}
+          - {centre: [0.42, 0.06, 0.04], radius: 0.42}
+          - {centre: [0.05, -0.12, 0.3], radius: 0.3}
+        smoothness: 0.3
+        noiseAmplitude: 0.03
+        noiseFrequency: 5
+      heightScale: 14
+      seaLevel: 0
+      detailAmplitude: 0.12
+      detailFrequency: 18
+      maxLevel: 8
+      lodFactor: 2.5
+      chunkResolution: 16
+      lowColor: [0.5, 0.49, 0.47]
+      highColor: [0.6, 0.58, 0.55]
+      peakColor: [0.72, 0.71, 0.68]
+      layered: true
+      layers:
+        - {name: regolith, color: [0.5, 0.49, 0.47], tiling: 8, roughness: 0.95}
+        - {name: mare, color: [0.27, 0.27, 0.28], tiling: 8, roughness: 0.9, maxAltitude: 0.48, altitudeBlend: 0.06, maxNoise: 0.45,
+          noiseBlend: 0.1}
+        - {name: highland, color: [0.72, 0.71, 0.68], tiling: 8, roughness: 0.9, minAltitude: 0.56, altitudeBlend: 0.04}
+        - {name: rock, color: [0.38, 0.37, 0.36], texture: gid:b0835bf3583e82b1:textures/pbr/stacked_stone_wall/stacked_stone_wall_diff.jpg,
+          tiling: 12, roughness: 0.8, minSlope: 0.25, slopeBlend: 0.1}
+      biomeStrength: 0.4
+      biomeFrequency: 4
+      textureFadeStart: 400
+      textureFadeEnd: 1500
+      atmosphere: false
+      scatter:
+        - {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, density: 0.004, minAltitude: 0, maxAltitude: 1, maxSlope: 0.4,
+          layers: [regolith, highland], distance: 300, minScale: 0.4, maxScale: 1.2, seed: 3}
+      scaledSpaceDistance: 0
+      collision: true
+      collisionPatchSize: 16
+      collisionPatchResolution: 16
+    Visibility:
+      gameVisible: true
   - Entity: 4100000000000000200
     Tag:
       tag: Probe0

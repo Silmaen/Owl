@@ -14,7 +14,9 @@
 -- and drops three probes there: Cinder's `GravitySource` pulls them down, its terrain collision stops them on the
 -- relief, and a physics ray cast down by the site meets the ground. Cinder turns on itself every five minutes (`Spin`,
 -- about an axis 14 degrees off the vertical, a short day so the turn shows): the probes start with the ground under
--- them and rest on it as it turns, under the time warp too, and its `Atmosphere` holds air at the site.
+-- them and rest on it as it turns, under the time warp too, and its `Atmosphere` holds air at the site. P drops them
+-- on the tip of Pebble instead, a small body shaped by three spheres joined smoothly (a `Planet` with a free-form
+-- base shape and airless ground layers): its point gravity, at its centre of mass, pulls them onto its far end.
 -- A satellite circles Cinder on an `Orbit` (elements in the scene, no script moves it). M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show; M again puts the camera back where it was. N switches the multisampling of the graphics
@@ -34,6 +36,7 @@ properties = {
     { name = "camera", type = "string", default = "OrbitCamera" },
     { name = "relay_offset", type = "float", default = 400000000.0 },  -- metres from the station to the relay, along x
     { name = "planet", type = "string", default = "Cinder" },
+    { name = "pebble", type = "string", default = "Pebble" },
     { name = "satellite", type = "string", default = "Satellite" },
     { name = "map_height", type = "float", default = 120000.0 },   -- metres over Cinder of the map camera
     { name = "map_distance", type = "float", default = 200000.0 }, -- metres back from Cinder, along +Z
@@ -74,6 +77,7 @@ local assist_off_id = 0
 local assist_shown = nil
 local camera_id = 0
 local planet_id = 0
+local pebble_id = 0
 local debris_id = 0
 local leaving = false
 local at_relay = false
@@ -89,6 +93,7 @@ function on_create()
     assist_off_id = ui.find("AssistOff")
     camera_id = scene.find_entity(camera)
     planet_id = scene.find_entity(planet)
+    pebble_id = scene.find_entity(pebble)
     satellite_id = scene.find_entity(satellite)
     satellite_path_id = scene.find_entity("SatellitePath")
     debris_id = scene.find_entity(debris)
@@ -109,6 +114,7 @@ function on_create()
     gamestate.set("orbit_docked", 0)
     gamestate.set("orbit_scene_joint_break", 0)
     gamestate.set("orbit_landing", 0)
+    gamestate.set("orbit_pebble_landing", 0)
     ui.transition_fade_in(0.4)
 end
 
@@ -169,18 +175,19 @@ local function launch_moonlets()
     gamestate.set("orbit_launched", 1)
 end
 
--- Fly over the landing site and drop the probes above it, from the ground point and normal of the planet there.
-local function land()
-    if planet_id == 0 then
-        return
+-- Fly over a site of a body in a direction from its centre and drop the probes above it, from the ground point and
+-- normal of the body there.
+local function land_on(body_id, dx, dy, dz)
+    if body_id == 0 then
+        return false
     end
-    local cx, cy, cz = transform.get_world_position(planet_id)
+    local cx, cy, cz = transform.get_world_position(body_id)
     local far = 1.0e7
-    local gx, gy, gz, nx, ny, nz = scene.get_planet_ground(planet_id, cx + site_x * far, cy + site_y * far, cz + site_z * far)
+    local gx, gy, gz, nx, ny, nz = scene.get_planet_ground(body_id, cx + dx * far, cy + dy * far, cz + dz * far)
     if gx == nil then
-        return
+        return false
     end
-    site = { x = gx, y = gy, z = gz, nx = nx, ny = ny, nz = nz }
+    site = { x = gx, y = gy, z = gz, nx = nx, ny = ny, nz = nz, body = body_id }
     transform.set_world_position(camera_id, gx + nx * 25, gy + ny * 25, gz + nz * 25 + 40)
     transform.set_rotation(camera_id, -0.56, 0, 0)
     local ox, oy, oz = scene.get_world_origin()
@@ -190,18 +197,45 @@ local function land()
         local px, py, pz = gx + nx * up + side, gy + ny * up, gz + nz * up
         physics.set_transform(id, px - ox, py - oy, pz - oz, 0.4 * index, 0.7, 0)
         -- Cinder turns: a probe starts with the ground under it.
-        physics.set_velocity(id, scene.get_carried_velocity(planet_id, px, py, pz))
+        physics.set_velocity(id, scene.get_carried_velocity(body_id, px, py, pz))
     end
-    gamestate.set("orbit_landing", 1)
+    return true
+end
+
+local function land()
+    if land_on(planet_id, site_x, site_y, site_z) then
+        gamestate.set("orbit_landing", 1)
+    end
+end
+
+-- The tip of Pebble: the far end of its largest sphere, along the X axis of the body; its ground there is much farther
+-- from the centre than on its side.
+local function land_on_pebble()
+    if pebble_id == 0 then
+        return
+    end
+    local cx, cy, cz = transform.get_world_position(pebble_id)
+    local far = 1.0e6
+    local tx, ty, tz = scene.get_planet_ground(pebble_id, cx - far, cy, cz)
+    local sx, sy, sz = scene.get_planet_ground(pebble_id, cx, cy + far, cz)
+    if tx ~= nil and sx ~= nil then
+        local tip = math.sqrt((tx - cx) ^ 2 + (ty - cy) ^ 2 + (tz - cz) ^ 2)
+        local side = math.sqrt((sx - cx) ^ 2 + (sy - cy) ^ 2 + (sz - cz) ^ 2)
+        gamestate.set("orbit_pebble_elongation", tip / side)
+    end
+    if land_on(pebble_id, -1, 0, 0) then
+        gamestate.set("orbit_pebble_landing", 1)
+    end
 end
 
 -- The probes resting on the turning ground, the air at the site, and a ray cast down by the site meeting the planet.
 local function update_landing()
     local resting = 0
+    local body_id = site.body
     for _, id in ipairs(probes) do
-        local altitude = scene.get_planet_altitude(planet_id, id)
+        local altitude = scene.get_planet_altitude(body_id, id)
         local px, py, pz = transform.get_world_position(id)
-        local gx, gy, gz = scene.get_carried_velocity(planet_id, px, py, pz)
+        local gx, gy, gz = scene.get_carried_velocity(body_id, px, py, pz)
         local vx, vy, vz = physics.get_velocity(id)
         vx, vy, vz = vx - gx, vy - gy, vz - gz
         if altitude > -0.5 and altitude < 2.5 and math.sqrt(vx * vx + vy * vy + vz * vz) < 0.2 then
@@ -213,13 +247,16 @@ local function update_landing()
     local px, py, pz = transform.get_world_position(probes[1])
     local density = physics.get_atmosphere(px, py, pz)
     gamestate.set("orbit_site_air", density ~= nil and density > 0.5 and 1 or 0)
-    local cx, cy, cz = transform.get_world_position(planet_id)
+    local cx, cy, cz = transform.get_world_position(body_id)
     local ux, uy, uz = px - cx, py - cy, pz - cz
     local length = math.sqrt(ux * ux + uy * uy + uz * uz)
     ux, uy, uz = ux / length, uy / length, uz / length
     local ox, oy, oz = scene.get_world_origin()
     local hit = physics.raycast_3d(px + ux * 60 - ox, py + uy * 60 - oy, pz + uz * 60 + 12 - oz, -ux, -uy, -uz, 200)
-    gamestate.set("orbit_ground_hit", (hit ~= nil and hit.entity == planet_id) and 1 or 0)
+    gamestate.set("orbit_ground_hit", (hit ~= nil and hit.entity == body_id) and 1 or 0)
+    if body_id ~= planet_id then
+        return
+    end
     -- The lava river rings Cinder about its pole (its spin axis) 60 m beside the site, toward +X: its bed lies below the
     -- ground on both of its banks.
     local far = 1.0e7
@@ -347,6 +384,10 @@ function on_update(dt)
     end
     if input.is_action_just_pressed("orbit_land") then
         land()
+        x, y, z = transform.get_world_position(camera_id)
+    end
+    if input.is_action_just_pressed("orbit_pebble") then
+        land_on_pebble()
         x, y, z = transform.get_world_position(camera_id)
     end
     if input.is_action_just_pressed("orbit_msaa") then
