@@ -307,6 +307,54 @@ void renderPlanetCollision(PlanetCollision& ioCollision) {
 				 "samples.");
 }
 
+// A band of a layer rule: its start, its end and its blend.
+void renderPlanetBand(const char* iName, float& ioMin, float& ioMax, float& ioBlend, const float iLow,
+					  const float iHigh, const char* iTooltip) {
+	const auto label = [iName](const char* iField) -> std::string { return std::format("{} {}", iName, iField); };
+	resetFloat(label("Min").c_str(), ioMin, iLow, 0.002f, iLow, iHigh, "%.3f");
+	resetFloat(label("Max").c_str(), ioMax, iHigh, 0.002f, iLow, iHigh, "%.3f");
+	resetFloat(label("Blend").c_str(), ioBlend, 0.f, 0.002f, 0.f, iHigh - iLow, "%.3f");
+	fieldTooltip(iTooltip);
+}
+
+// The look and the rules of one ground layer.
+void renderPlanetLayer(renderer::PlanetLayer& ioLayer, const bool iBase) {
+	const renderer::PlanetLayer defaults;
+	prop::InputText("Name", &ioLayer.name);
+	fieldTooltip("Name of the layer, what the surface object rules target.");
+	resetColor("Colour", ioLayer.color, defaults.color);
+	fieldTooltip("Tint of the layer, and its colour seen from afar where the texture fades out.");
+	std::ignore = drawMapField("Texture", ioLayer.texture);
+	fieldTooltip("Albedo texture tiled on the ground, drop an image; empty for the plain colour.");
+	std::ignore = drawMapField("Normal", ioLayer.normal);
+	fieldTooltip("Normal map tiled on the ground like the texture (OpenGL convention, green up), drop an image; it "
+				 "fades out with the texture. Empty for the normal of the ground.");
+	resetFloat("Tiling", ioLayer.tiling, defaults.tiling, 0.1f, 0.01f, renderer::g_planetMaxLayerTiling, "%.2f m");
+	fieldTooltip("Length of the ground one repeat of the texture covers, in metres.");
+	resetFloat("Roughness", ioLayer.roughness, defaults.roughness, 0.005f, 0.f, 1.f);
+	fieldTooltip("Perceptual roughness of the layer, blended with the other layers like the colour: low is glossy, "
+				 "high is matte.");
+	if (iBase) {
+		ImGui::TextDisabled("The first layer covers the ground the others leave.");
+		return;
+	}
+	renderPlanetBand("Altitude", ioLayer.minAltitude, ioLayer.maxAltitude, ioLayer.altitudeBlend,
+					 -renderer::g_planetLayerAltitudeLimit, renderer::g_planetLayerAltitudeLimit,
+					 "Altitudes the layer covers (0 at the sea, 1 at the highest ground, negative on a seabed): whole "
+					 "from the min to the max, fading out over the blend beyond them.");
+	renderPlanetBand("Slope", ioLayer.minSlope, ioLayer.maxSlope, ioLayer.slopeBlend, 0.f, 2.f,
+					 "Steepness the layer covers (1 minus the cosine of the angle with the planet up).");
+	renderPlanetBand("Latitude", ioLayer.minLatitude, ioLayer.maxLatitude, ioLayer.latitudeBlend, 0.f, 1.f,
+					 "Latitudes the layer covers, 0 on the equator and 1 at the poles.");
+	renderPlanetBand("Noise", ioLayer.minNoise, ioLayer.maxNoise, ioLayer.noiseBlend, 0.f, 1.f,
+					 "Values of the regional noise the layer covers: a narrow band paints it over some regions only.");
+	resetFloat("Polar Drop", ioLayer.polarDrop, defaults.polarDrop, 0.005f, -2.f, 2.f);
+	fieldTooltip("Altitude the altitude band drops by at the poles: a lower snow line there.");
+	resetFloat("Noise Shift", ioLayer.noiseShift, defaults.noiseShift, 0.005f, -2.f, 2.f);
+	fieldTooltip("Altitude the altitude band moves by with the regional bias (the noise times the biome strength): a "
+				 "snow line or a shore that wanders over the regions.");
+}
+
 void renderPlanetLayers(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
 	resetCheckbox("Layered", ioSettings.layered, defaults.layered);
@@ -314,42 +362,57 @@ void renderPlanetLayers(renderer::PlanetSettings& ioSettings) {
 				 "instead of the colour ramp above.");
 	if (!ioSettings.layered)
 		return;
-	constexpr std::array<const char*, renderer::g_planetLayerCount> names{"Sand", "Grass", "Rock", "Snow"};
-	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
+	if (prop::BeginCombo("Biome Preset", "Apply a preset...")) {
+		for (const auto biome: magic_enum::enum_values<renderer::PlanetBiome>()) {
+			if (ImGui::Selectable(std::string{magic_enum::enum_name(biome)}.c_str()))
+				ioSettings.layers = renderer::makePlanetBiomeLayers(biome);
+		}
+		ImGui::EndCombo();
+	}
+	fieldTooltip("Replace the layers by the ready-made ones of a kind of planet (temperate, desert, tundra, volcanic, "
+				 "airless); undo brings the previous ones back.");
+	std::optional<size_t> removed;
+	std::optional<std::pair<size_t, size_t>> swapped;
+	for (size_t index = 0; index < ioSettings.layers.size(); ++index) {
 		ImGui::PushID(static_cast<int>(index));
 		auto& layer = ioSettings.layers[index];
-		const auto& base = defaults.layers[index];
-		resetColor(std::format("{} Colour", names[index]).c_str(), layer.color, base.color);
-		fieldTooltip("Tint of the layer, and its colour seen from afar where the texture fades out.");
-		std::ignore = drawMapField(std::format("{} Texture", names[index]).c_str(), layer.texture);
-		fieldTooltip("Albedo texture tiled on the ground, drop an image; empty for the plain colour.");
-		std::ignore = drawMapField(std::format("{} Normal", names[index]).c_str(), layer.normal);
-		fieldTooltip("Normal map tiled on the ground like the texture (OpenGL convention, green up), drop an image; "
-					 "it fades out with the texture. Empty for the normal of the ground.");
-		resetFloat(std::format("{} Tiling", names[index]).c_str(), layer.tiling, base.tiling, 0.1f, 0.01f,
-				   renderer::g_planetMaxLayerTiling, "%.2f m");
-		fieldTooltip("Length of the ground one repeat of the texture covers, in metres.");
-		resetFloat(std::format("{} Roughness", names[index]).c_str(), layer.roughness, base.roughness, 0.005f, 0.f,
-				   1.f);
-		fieldTooltip("Perceptual roughness of the layer, blended with the other layers like the colour: low is glossy, "
-					 "high is matte.");
+		const std::string title =
+				std::format("{}: {}###layer", index + 1, layer.name.empty() ? std::string{"(unnamed)"} : layer.name);
+		if (ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) {
+			renderPlanetLayer(layer, index == 0);
+			ImGui::BeginDisabled(index == 0);
+			if (ImGui::Button("Move Up"))
+				swapped = std::pair{index - 1, index};
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			ImGui::BeginDisabled(index + 1 >= ioSettings.layers.size());
+			if (ImGui::Button("Move Down"))
+				swapped = std::pair{index, index + 1};
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			ImGui::BeginDisabled(ioSettings.layers.size() <= 1);
+			if (ImGui::Button("Remove"))
+				removed = index;
+			ImGui::EndDisabled();
+			ImGui::TreePop();
+		}
 		ImGui::PopID();
 	}
-	resetFloat("Rock Slope", ioSettings.rockSlope, defaults.rockSlope, 0.002f, 0.f, 1.f, "%.3f");
-	fieldTooltip("Steepness (1 minus the cosine of the angle with the planet up) where the rock starts.");
-	resetFloat("Rock Blend", ioSettings.rockBlend, defaults.rockBlend, 0.002f, 0.f, 1.f, "%.3f");
-	fieldTooltip("Steepness range over which the rock takes over.");
-	resetFloat("Snow Altitude", ioSettings.snowAltitude, defaults.snowAltitude, 0.005f, 0.f, 1.f);
-	fieldTooltip(
-			"Altitude above the sea (0 at the sea, 1 at the highest ground) where the snow starts on the equator.");
-	resetFloat("Snow Blend", ioSettings.snowBlend, defaults.snowBlend, 0.005f, 0.f, 1.f);
-	fieldTooltip("Altitude range over which the snow takes over.");
-	resetFloat("Beach Width", ioSettings.beachWidth, defaults.beachWidth, 0.002f, 0.f, 1.f, "%.3f");
-	fieldTooltip("Altitude range of the sand along the shores.");
-	resetFloat("Polar Snow", ioSettings.polarSnow, defaults.polarSnow, 0.005f, 0.f, 1.f);
-	fieldTooltip("Altitude the snow line drops by at the poles.");
+	if (swapped.has_value())
+		std::swap(ioSettings.layers[swapped->first], ioSettings.layers[swapped->second]);
+	if (removed.has_value())
+		ioSettings.layers.erase(ioSettings.layers.begin() + static_cast<std::ptrdiff_t>(*removed));
+	ImGui::BeginDisabled(ioSettings.layers.size() >= renderer::g_planetMaxLayers);
+	if (ImGui::Button("Add Layer")) {
+		renderer::PlanetLayer layer;
+		layer.name = std::format("layer{}", ioSettings.layers.size() + 1);
+		ioSettings.layers.push_back(std::move(layer));
+	}
+	ImGui::EndDisabled();
+	fieldTooltip("Layers stack in order, each one covering those above it in the list where its rules hold; at most "
+				 "eight.");
 	resetFloat("Biome Strength", ioSettings.biomeStrength, defaults.biomeStrength, 0.005f, 0.f, 1.f);
-	fieldTooltip("Strength of the regional noise moving the snow line and the sand.");
+	fieldTooltip("Strength of the regional bias the Noise Shift of the layers follows.");
 	resetFloat("Biome Frequency", ioSettings.biomeFrequency, defaults.biomeFrequency, 0.05f, 0.f, 1000.f);
 	fieldTooltip("Cycles of the regional noise around the planet.");
 	resetFloat("Texture Fade Start", ioSettings.textureFadeStart, defaults.textureFadeStart, 1.f, 0.f, 1e9f, "%.0f m");
@@ -407,6 +470,7 @@ void renderPlanetShells(renderer::PlanetSettings& ioSettings) {
 
 void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetScatterRule defaults;
+	const size_t layerCount = std::min(ioSettings.layers.size(), renderer::g_planetMaxLayers);
 	std::optional<size_t> removed;
 	for (size_t index = 0; index < ioSettings.scatter.size(); ++index) {
 		ImGui::PushID(static_cast<int>(index));
@@ -426,13 +490,24 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 		fieldTooltip("Land altitudes the objects stand between: 0 at the sea, 1 at the highest ground.");
 		resetFloat("Max Slope", rule.maxSlope, defaults.maxSlope, 0.005f, 0.f, 2.f);
 		fieldTooltip("Steepest ground an object stands on (1 minus the cosine of its angle with the planet up).");
-		constexpr std::array<const char*, renderer::g_planetLayerCount> names{"Sand", "Grass", "Rock", "Snow"};
-		for (uint32_t layer = 0; layer < renderer::g_planetLayerCount; ++layer) {
-			bool allowed = (rule.layers & (1u << layer)) != 0;
-			if (prop::row(names[layer], [&](const char* iRowId) -> bool { return ImGui::Checkbox(iRowId, &allowed); }))
-				rule.layers = allowed ? rule.layers | (1u << layer) : rule.layers & ~(1u << layer);
+		for (size_t layer = 0; layer < layerCount; ++layer) {
+			const std::string& name = ioSettings.layers[layer].name;
+			if (name.empty())
+				continue;
+			ImGui::PushID(static_cast<int>(layer));
+			const auto found = std::ranges::find(rule.layers, name);
+			bool allowed = found != rule.layers.end();
+			if (prop::row(std::format("On {}", name).c_str(),
+						  [&](const char* iRowId) -> bool { return ImGui::Checkbox(iRowId, &allowed); })) {
+				if (allowed)
+					rule.layers.push_back(name);
+				else
+					rule.layers.erase(found);
+			}
+			ImGui::PopID();
 		}
-		fieldTooltip("Layers of the ground the objects stand on (the dominant layer of the point).");
+		fieldTooltip(
+				"Ground layers the objects stand on (the dominant layer of the point); none checked is any layer.");
 		resetFloat("Distance", rule.distance, defaults.distance, 1.f, 1.f, 1e6f, "%.0f m");
 		fieldTooltip("Distance from the camera within which the objects are placed and drawn.");
 		resetFloat("Min Scale", rule.minScale, defaults.minScale, 0.01f, 0.001f, 1000.f);

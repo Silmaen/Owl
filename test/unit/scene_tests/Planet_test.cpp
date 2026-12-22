@@ -109,8 +109,9 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.layers[2].texture = "nam:textures/rock.png";
 	planet.settings.layers[2].tiling = 33.f;
 	planet.settings.layers[3].color = {0.5f, 0.6f, 0.7f};
-	planet.settings.rockSlope = 0.3f;
-	planet.settings.snowAltitude = 0.55f;
+	planet.settings.layers[3].minSlope = 0.3f;
+	planet.settings.layers[2].minAltitude = 0.55f;
+	planet.settings.layers.push_back(renderer::makePlanetBiomeLayers(renderer::PlanetBiome::Desert)[1]);
 	planet.settings.biomeFrequency = 7.f;
 	planet.settings.textureFadeEnd = 9000.f;
 	planet.settings.geomorphRange = 0.6f;
@@ -131,7 +132,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.scatter.push_back({.mesh = "meshes/rock.glb",
 									   .density = 0.01f,
 									   .maxSlope = 0.3f,
-									   .layers = 5u,
+									   .layers = {"sand", "rock"},
 									   .distance = 250.f,
 									   .seed = 9});
 	planet.settings.nightLights = "nam:textures/city_lights.png";
@@ -290,19 +291,78 @@ TEST_F(PlanetTest, ThePlanetCentreIsItsWorldPosition) {
 }
 
 TEST_F(PlanetTest, ALayerlessPlanetFileReadsWithTheDefaultLayers) {
-	const auto scene = mkShared<Scene>();
-	scene->createEntityWithUUID(12, "Old").addComponent<component::Planet>();
-	std::string text = SceneSerializer(scene).serializeToString();
-	for (const char* key: {"layered", "rockSlope"}) {
-		const auto at = text.find(std::string{key} + ":");
-		ASSERT_NE(at, std::string::npos);
-		text.erase(at, text.find('\n', at) - at);
-	}
+	const std::string text = "Scene: old\n"
+							 "Entities:\n"
+							 "  - Entity: 12\n"
+							 "    Planet:\n"
+							 "      radius: 1000\n";
 	const auto loaded = mkShared<Scene>();
 	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
 	const auto& read = loaded->findEntityByUUID(12).getComponent<component::Planet>();
 	EXPECT_FALSE(read.settings.layered);
-	EXPECT_FLOAT_EQ(read.settings.rockSlope, renderer::PlanetSettings{}.rockSlope);
+	EXPECT_EQ(read.settings.layers, renderer::PlanetSettings{}.layers);
+}
+
+TEST_F(PlanetTest, TheFourFixedLayersOfAnOlderFileMapOntoTheLayerList) {
+	const std::string text = "Scene: old\n"
+							 "Entities:\n"
+							 "  - Entity: 31\n"
+							 "    Planet:\n"
+							 "      layered: true\n"
+							 "      sandColor: [0.7, 0.6, 0.5]\n"
+							 "      rockTexture: 'nam:textures/rock.png'\n"
+							 "      rockTiling: 24\n"
+							 "      snowRoughness: 0.2\n"
+							 "      grassNormal: 'nam:textures/grass_normal.png'\n"
+							 "      rockSlope: 0.2\n"
+							 "      rockBlend: 0.05\n"
+							 "      snowAltitude: 0.6\n"
+							 "      snowBlend: 0.08\n"
+							 "      beachWidth: 0.03\n"
+							 "      polarSnow: 0.4\n"
+							 "      scatter:\n"
+							 "        - {mesh: meshes/rock.glb, layers: 5}\n"
+							 "        - {mesh: meshes/tree.glb, layers: 15}\n";
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	const auto& settings = loaded->findEntityByUUID(31).getComponent<component::Planet>().settings;
+	ASSERT_EQ(settings.layers.size(), 4u);
+	const auto layer = [&settings](const char* iName) -> const renderer::PlanetLayer& {
+		return settings.layers[renderer::findPlanetLayer(settings, iName).value_or(0)];
+	};
+	EXPECT_FLOAT_EQ(layer("sand").color.x(), 0.7f);
+	EXPECT_FLOAT_EQ(layer("sand").altitudeBlend, 0.03f);
+	EXPECT_EQ(layer("rock").texture, "nam:textures/rock.png");
+	EXPECT_FLOAT_EQ(layer("rock").tiling, 24.f);
+	EXPECT_FLOAT_EQ(layer("rock").minSlope, 0.25f);
+	EXPECT_FLOAT_EQ(layer("rock").slopeBlend, 0.05f);
+	EXPECT_FLOAT_EQ(layer("snow").roughness, 0.2f);
+	EXPECT_FLOAT_EQ(layer("snow").minAltitude, 0.68f);
+	EXPECT_FLOAT_EQ(layer("snow").altitudeBlend, 0.08f);
+	EXPECT_FLOAT_EQ(layer("snow").polarDrop, 0.4f);
+	EXPECT_EQ(layer("grass").normal, "nam:textures/grass_normal.png");
+	ASSERT_EQ(settings.scatter.size(), 2u);
+	EXPECT_EQ(settings.scatter[0].layers, (std::vector<std::string>{"sand", "rock"}));
+	EXPECT_TRUE(settings.scatter[1].layers.empty());
+}
+
+TEST_F(PlanetTest, ALayerKeyByNameChangesThatLayerOfTheList) {
+	const auto scene = mkShared<Scene>();
+	auto& planet = scene->createEntityWithUUID(32, "World").addComponent<component::Planet>();
+	planet.settings.layered = true;
+	planet.settings.layers = renderer::makePlanetBiomeLayers(renderer::PlanetBiome::Volcanic);
+	std::string text = SceneSerializer(scene).serializeToString();
+	const auto at = text.find("layered:");
+	ASSERT_NE(at, std::string::npos);
+	text.insert(at, "basaltRoughness: 0.15\n" + std::string(at - text.rfind('\n', at) - 1, ' '));
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	const auto& settings = loaded->findEntityByUUID(32).getComponent<component::Planet>().settings;
+	ASSERT_EQ(settings.layers.size(), planet.settings.layers.size());
+	const auto basalt = renderer::findPlanetLayer(settings, "basalt");
+	ASSERT_TRUE(basalt.has_value());
+	EXPECT_FLOAT_EQ(settings.layers[*basalt].roughness, 0.15f);
+	EXPECT_EQ(settings.layers[0], planet.settings.layers[0]);
 }
 
 TEST_F(PlanetTest, TheSunReferenceRoundTrips) {

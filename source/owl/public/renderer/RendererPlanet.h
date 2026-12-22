@@ -61,15 +61,13 @@ struct OWL_API PlanetDrawParams {
 	math::vec3d axisZ{0.0, 0.0, 1.0};
 	/// Entity id written for picking.
 	int32_t entityId = -1;
-	/// Albedo textures of the layers of a layered planet (null for a layer without one).
-	std::array<shared<gpu::Texture2D>, g_planetLayerCount> layerTextures{};
 	/// Textures of the shells of the settings, in order (null for a shell without one).
 	std::array<shared<gpu::Texture2D>, g_planetMaxShells> shellTextures{};
 	/// Time, in seconds, the spin of the shells turns from.
 	double time = 0.0;
 	/// Texture of the night lights of the settings (null without one).
 	shared<gpu::Texture2D> nightTexture;
-	/// Albedo atlas of the layers (`buildPlanetLayerAtlas`), drawn in place of the layer textures with normal maps.
+	/// Albedo atlas of the layers (`buildPlanetLayerAtlas`), read when a layer has an albedo texture.
 	shared<gpu::Texture2D> layerAtlas;
 	/// Normal atlas of the layers, read when a layer has a normal map; null draws the normal of the ground.
 	shared<gpu::Texture2D> normalAtlas;

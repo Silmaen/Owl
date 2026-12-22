@@ -819,8 +819,9 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "planetmap", .name = "bake", .function = blocking<luaPlanetBakeMap>,
 		 .description = "Bake the ground of the entity's `Planet` into an equirectangular texture (longitude across, "
 						"north up, the +Z meridian in the middle) and give it to the `UiImage` of another entity. "
-						"`type` is `heights` (grey height values), `layers` (red sand, green grass, blue rock, alpha "
-						"snow; all zero is sea) or `colors` (the planet seen from afar). `width` is in pixels, 1024 by "
+						"`type` is `heights` (grey height values), `layers` (red the dominant ground layer, its index "
+						"times 32, green its weight, blue and alpha 255 on land; "
+						"all zero is sea) or `colors` (the planet seen from afar). `width` is in pixels, 1024 by "
 						"default, at most 4096, the height is half of it; the bake runs on the CPU, a few hundred "
 						"milliseconds at 1024. False when either entity lacks its component or the type is unknown.",
 		 .params = {{"planet_id", Entity}, {"image_id", Entity}, {"type", String}, {"width", Integer, true}},

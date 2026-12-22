@@ -86,6 +86,7 @@ constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},
 								  std::string_view{"planet_continuous"},
 								  std::string_view{"planet_liquids"},
 								  std::string_view{"planet_underwater"},
+								  std::string_view{"planet_biomes"},
 								  std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
@@ -630,7 +631,8 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_sky", "vulkan"}, RenderCase{"planet_sky", "opengl"},
 						RenderCase{"planet_continuous", "vulkan"}, RenderCase{"planet_continuous", "opengl"},
 						RenderCase{"planet_liquids", "vulkan"}, RenderCase{"planet_liquids", "opengl"},
-						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"}),
+						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"},
+						RenderCase{"planet_biomes", "vulkan"}, RenderCase{"planet_biomes", "opengl"}),
 		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});

@@ -71,22 +71,23 @@ auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapType iType, con
 			const PlanetLayerInput input{.altitude = altitude,
 										 .steepness =
 												 static_cast<float>(1.0 - std::clamp(normal * direction, 0.0, 1.0)),
-										 .latitude = static_cast<float>(std::abs(latitude) / (0.5 * pi)),
-										 .biome = 0.5f};
+										 .latitude = static_cast<float>(std::abs(direction.y())),
+										 .biome = getPlanetRegionalNoise(settings, iSurface.getSeed(), direction)};
 			const auto weights = computePlanetLayerWeights(settings, input);
 			if (iType == PlanetMapType::Layers) {
-				pixel[0] = toByte(weights.sand);
-				pixel[1] = toByte(weights.grass);
-				pixel[2] = toByte(weights.rock);
-				pixel[3] = toByte(weights.snow);
+				const auto dominant = weights.dominant();
+				pixel[0] = dominant.has_value() ? static_cast<uint8_t>(*dominant * g_planetMapLayerStep) : 0;
+				pixel[1] = dominant.has_value() ? toByte(weights.layers[*dominant]) : 0;
+				pixel[2] = pixel[3] = dominant.has_value() ? 255 : 0;
 				continue;
 			}
 			math::vec3 color = settings.getSeaLiquid().deepColor;
 			if (altitude >= 0.f) {
 				if (settings.layered) {
-					color = settings.layers[0].color * weights.sand + settings.layers[1].color * weights.grass +
-							settings.layers[2].color * weights.rock + settings.layers[3].color * weights.snow +
-							settings.getSeaLiquid().deepColor * weights.sea;
+					color = settings.getSeaLiquid().deepColor * weights.sea;
+					const size_t count = std::min(settings.layers.size(), g_planetMaxLayers);
+					for (size_t layer = 0; layer < count; ++layer)
+						color = color + settings.layers[layer].color * weights.layers[layer];
 				} else {
 					color = rampColor(settings, altitude);
 				}

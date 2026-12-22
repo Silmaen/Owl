@@ -147,7 +147,7 @@ auto selectWorldPass(const WorldPassInputs& iInputs) -> WorldPass {
 	return WorldPass::Plain;
 }
 
-// Loads the layer, shell and night textures of a planet into its draw parameters, the ones loaded only.
+// Loads the shell and night textures of a planet into its draw parameters, the ones loaded only.
 void loadPlanetTextures(renderer::Renderer& ioRenderer, const renderer::PlanetSettings& iSettings,
 						renderer::PlanetDrawParams& ioParams) {
 	const auto loaded = [&ioRenderer](const std::string& iPath) -> shared<renderer::gpu::Texture2D> {
@@ -156,10 +156,6 @@ void loadPlanetTextures(renderer::Renderer& ioRenderer, const renderer::PlanetSe
 		auto texture = ioRenderer.getTexture(iPath);
 		return texture && texture->isLoaded() ? texture : nullptr;
 	};
-	if (iSettings.layered)
-		for (size_t layer = 0; layer < renderer::g_planetLayerCount; ++layer)
-			if (auto texture = loaded(iSettings.layers[layer].texture); texture)
-				ioParams.layerTextures[layer] = std::move(texture);
 	for (size_t shell = 0; shell < iSettings.shells.size(); ++shell)
 		if (auto texture = loaded(iSettings.shells[shell].texture); texture)
 			ioParams.shellTextures[shell] = std::move(texture);
@@ -214,34 +210,41 @@ auto makeAtlasTexture(renderer::Renderer& ioRenderer, const renderer::gpu::Textu
 	return texture;
 }
 
-// The albedo and normal atlases of a planet with normal maps, made again when a layer image changes.
+// The albedo and normal atlases of a layered planet with textured layers, made again when a layer image changes.
 void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioPlanet,
 						  const renderer::PlanetSettings& iSettings, renderer::PlanetDrawParams& ioParams) {
 	auto& runtime = ioPlanet.m_runtime;
-	const bool normals = iSettings.layered && std::ranges::any_of(iSettings.layers, [](const auto& iLayer) -> bool {
-							 return !iLayer.normal.empty();
-						 });
-	if (!normals || ioRenderer.getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null) {
+	const size_t count = std::min(iSettings.layers.size(), renderer::g_planetMaxLayers);
+	const auto layers = std::span{iSettings.layers}.first(count);
+	const bool albedos =
+			std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.texture.empty(); });
+	const bool normals = std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.normal.empty(); });
+	if (!iSettings.layered || (!albedos && !normals) ||
+		ioRenderer.getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null) {
 		runtime.layerAtlas.reset();
 		runtime.normalAtlas.reset();
 		runtime.atlasKey.clear();
 		return;
 	}
 	std::string key;
-	for (const auto& layer: iSettings.layers) key += layer.texture + "|" + layer.normal + "|";
+	for (const auto& layer: layers) key += layer.texture + "|" + layer.normal + "|";
 	if (key != runtime.atlasKey) {
 		OWL_PROFILE_SCOPE("Planet layer atlases")
 
-		std::array<renderer::DecodedImage, renderer::g_planetLayerCount> albedos;
-		std::array<renderer::DecodedImage, renderer::g_planetLayerCount> normalMaps;
-		for (size_t layer = 0; layer < renderer::g_planetLayerCount; ++layer) {
-			albedos[layer] = decodeTextureReference(iSettings.layers[layer].texture);
-			normalMaps[layer] = decodeTextureReference(iSettings.layers[layer].normal);
+		std::vector<renderer::DecodedImage> images(count);
+		runtime.layerAtlas.reset();
+		runtime.normalAtlas.reset();
+		if (albedos) {
+			for (size_t layer = 0; layer < count; ++layer)
+				images[layer] = decodeTextureReference(layers[layer].texture);
+			runtime.layerAtlas =
+					makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(images, {128, 128, 128, 255}));
 		}
-		runtime.layerAtlas =
-				makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(albedos, {128, 128, 128, 255}));
-		runtime.normalAtlas =
-				makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(normalMaps, {128, 128, 255, 255}));
+		if (normals) {
+			for (size_t layer = 0; layer < count; ++layer) images[layer] = decodeTextureReference(layers[layer].normal);
+			runtime.normalAtlas =
+					makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(images, {128, 128, 255, 255}));
+		}
 		runtime.atlasKey = key;
 	}
 	ioParams.layerAtlas = runtime.layerAtlas;
@@ -733,7 +736,6 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .axisY = frame.axisY,
 										  .axisZ = frame.axisZ,
 										  .entityId = static_cast<int32_t>(handle),
-										  .layerTextures = {},
 										  .shellTextures = {},
 										  .time = m_scene.m_materialSeconds,
 										  .nightTexture = nullptr,

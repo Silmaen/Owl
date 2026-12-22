@@ -1,6 +1,7 @@
 // Surface block of the planet terrain, compiled into a variant of mesh3d (see RendererPlanet): the ground is coloured
-// per pixel by layers (sea, sand, grass, rock, snow) weighted by altitude, slope, latitude and a regional noise, the
-// layer textures sampled triplanar in planet-local coordinates. The weights are those of computePlanetLayerWeights
+// per pixel by the sea and up to eight ground layers stacked in order, each covering the ones before it by its
+// presence (the product of its altitude, slope, latitude and regional noise bands), the layer textures sampled
+// triplanar in planet-local coordinates. The weights are those of computePlanetLayerWeights
 // (renderer/PlanetTerrain.h): change both together.
 //
 // Inputs: the vertices carry the height value in uv.x. The material block carries the planet of the draw:
@@ -8,13 +9,13 @@
 //   graph[1..3]: xyz world direction of the planet X, Y and Z axes.
 //   graph[4]: xyz centre of the chunk in the planet frame, in metres.
 //   graph[5]: xyz the same, modulo the texture period.
-// The layer table is the texture of slot 5 (eleven RGBA32F texels, nearest, read by planetTable): the sea (rgb, w sea
-// level), the four layers (rgb colour, w repeats per period, 0 without texture), rock and snow thresholds, beach, polar
-// snow, biome strength and frequency, seed offset and fade distances, the roughness of the four layers, the roughness of
-// the ocean water and the mask of the layers with a normal map, the repeats per period of the four layers. With a
-// normal map on any layer, the albedos are read from the atlas of slot 1 and the normal maps from the atlas of slot 2
-// (2 x 2 cells, buildPlanetLayerAtlas). The layer textures are the slots 1 to 4. The options (geomorphing, ocean, aerial perspective, night lights) are
-// those of planet_effects.slangh; a liquid surface draw is shaded there whole.
+// The rules of the layers are the texture of slot 3 (buildPlanetLayerRules, RGBA32F, nearest): the layer count, the
+// biome strength and frequency and the seed offset; the fade distances, the rows of the atlases and 1 with normal
+// maps; then five texels per layer: colour and repeats per period, altitude band and polar drop, slope band and noise
+// shift, latitude band and roughness, noise band and flags (1 albedo texture, 2 normal map). The albedos are read from
+// the atlas of slot 1 and the normal maps from the atlas of slot 2 (buildPlanetLayerAtlas). The sea comes from texel 0
+// of the table of slot 5. The options (geomorphing, ocean, aerial perspective, night lights) are those of
+// planet_effects.slangh; a liquid surface draw is shaded there whole.
 
 #include "planet_effects.slangh"
 
@@ -50,81 +51,79 @@ float planetRamp(float from, float to, float x) {
 	return t * t * (3.0f - 2.0f * t);
 }
 
-// Triplanar sample of a layer texture at the planet-local coordinate q (in repeats), explicit gradients so that the
-// branches on the weights stay legal.
-float3 planetTriplanar(int slot, float3 q, float3 dqx, float3 dqy, float3 w) {
-	float3 sum = float3(0.0f, 0.0f, 0.0f);
-	if (w.x > 0.01f)
-		sum += w.x * gTextures[slot].SampleGrad(q.yz, dqx.yz, dqy.yz).rgb;
-	if (w.y > 0.01f)
-		sum += w.y * gTextures[slot].SampleGrad(q.xz, dqx.xz, dqy.xz).rgb;
-	if (w.z > 0.01f)
-		sum += w.z * gTextures[slot].SampleGrad(q.xy, dqx.xy, dqy.xy).rgb;
-	return sum / max(w.x + w.y + w.z, 0.001f);
-}
-
 static const int PLANET_ALBEDO_ATLAS_SLOT = 1;
 static const int PLANET_NORMAL_ATLAS_SLOT = 2;
-static const float PLANET_ATLAS_SIDE = 1024.0f;
+static const int PLANET_RULES_SLOT = 3;
+static const float PLANET_RULES_WIDTH = 42.0f;
+static const int PLANET_RULE_TEXELS = 5;
+static const int PLANET_MAX_LAYERS = 8;
+static const float PLANET_ATLAS_CELL = 512.0f;
 
-// Sample of the cell of a layer in an atlas of 2 x 2 cells (buildPlanetLayerAtlas) at a tiling coordinate, half a
-// texel inside the cell, the gradients of the continuous coordinate.
-float3 planetAtlasSample(int slot, int layer, float2 uv, float2 duvx, float2 duvy) {
-	float2 origin = float2(float(layer % 2), float(layer / 2)) * 0.5f;
-	float inset = 0.5f / PLANET_ATLAS_SIDE;
-	float span = 0.5f - 2.0f * inset;
+float4 planetRule(int index) {
+	return gTextures[PLANET_RULES_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_RULES_WIDTH, 0.5f), 0.0f);
+}
+
+// Sample of the cell of a layer in an atlas two cells across (buildPlanetLayerAtlas) at a tiling coordinate, half a
+// texel inside the cell, the gradients of the continuous coordinate; `rows` is the number of rows of cells.
+float3 planetAtlasSample(int slot, int layer, float rows, float2 uv, float2 duvx, float2 duvy) {
+	float2 cell = float2(0.5f, 1.0f / rows);
+	float2 origin = float2(float(layer % 2), float(layer / 2)) * cell;
+	float2 inset = 0.5f / (PLANET_ATLAS_CELL * float2(2.0f, rows));
+	float2 span = cell - 2.0f * inset;
 	return gTextures[slot].SampleGrad(origin + inset + frac(uv) * span, duvx * span, duvy * span).rgb;
 }
 
 // Triplanar sample of the cell of a layer in an atlas.
-float3 planetAtlasTriplanar(int slot, int layer, float3 q, float3 dqx, float3 dqy, float3 w) {
+float3 planetAtlasTriplanar(int slot, int layer, float rows, float3 q, float3 dqx, float3 dqy, float3 w) {
 	float3 sum = float3(0.0f, 0.0f, 0.0f);
 	if (w.x > 0.01f)
-		sum += w.x * planetAtlasSample(slot, layer, q.yz, dqx.yz, dqy.yz);
+		sum += w.x * planetAtlasSample(slot, layer, rows, q.yz, dqx.yz, dqy.yz);
 	if (w.y > 0.01f)
-		sum += w.y * planetAtlasSample(slot, layer, q.xz, dqx.xz, dqy.xz);
+		sum += w.y * planetAtlasSample(slot, layer, rows, q.xz, dqx.xz, dqy.xz);
 	if (w.z > 0.01f)
-		sum += w.z * planetAtlasSample(slot, layer, q.xy, dqx.xy, dqy.xy);
+		sum += w.z * planetAtlasSample(slot, layer, rows, q.xy, dqx.xy, dqy.xy);
 	return sum / max(w.x + w.y + w.z, 0.001f);
 }
 
 // The tilt a normal map gives the planet-local normal (whiteout of each projection: its tangent normal added along
 // the two axes of its plane), weighted by the projection weights.
-float3 planetNormalTilt(int layer, float3 q, float3 dqx, float3 dqy, float3 w) {
+float3 planetNormalTilt(int layer, float rows, float3 q, float3 dqx, float3 dqy, float3 w) {
 	float3 tilt = float3(0.0f, 0.0f, 0.0f);
 	if (w.x > 0.01f) {
-		float2 t = planetAtlasSample(PLANET_NORMAL_ATLAS_SLOT, layer, q.yz, dqx.yz, dqy.yz).xy * 2.0f - 1.0f;
+		float2 t = planetAtlasSample(PLANET_NORMAL_ATLAS_SLOT, layer, rows, q.yz, dqx.yz, dqy.yz).xy * 2.0f - 1.0f;
 		tilt += w.x * float3(0.0f, t.x, t.y);
 	}
 	if (w.y > 0.01f) {
-		float2 t = planetAtlasSample(PLANET_NORMAL_ATLAS_SLOT, layer, q.xz, dqx.xz, dqy.xz).xy * 2.0f - 1.0f;
+		float2 t = planetAtlasSample(PLANET_NORMAL_ATLAS_SLOT, layer, rows, q.xz, dqx.xz, dqy.xz).xy * 2.0f - 1.0f;
 		tilt += w.y * float3(t.x, 0.0f, t.y);
 	}
 	if (w.z > 0.01f) {
-		float2 t = planetAtlasSample(PLANET_NORMAL_ATLAS_SLOT, layer, q.xy, dqx.xy, dqy.xy).xy * 2.0f - 1.0f;
+		float2 t = planetAtlasSample(PLANET_NORMAL_ATLAS_SLOT, layer, rows, q.xy, dqx.xy, dqy.xy).xy * 2.0f - 1.0f;
 		tilt += w.z * float3(t.x, t.y, 0.0f);
 	}
 	return tilt / max(w.x + w.y + w.z, 0.001f);
 }
 
-// The colour of a layer at this pixel: its table colour, times its texture while the pixel is within fade distance;
-// the texture comes from the albedo atlas when a layer has a normal map.
-float3 planetLayerColor(int layer, float weight, float fade, float3 reduced, float3 localNormalWeights,
-						float3 dReducedX, float3 dReducedY, bool atlas) {
-	float4 entry = planetTable(1 + layer);
+// The colour of a layer at this pixel: its colour, times its texture from the albedo atlas while the pixel is within
+// fade distance.
+float3 planetLayerColor(int layer, float rows, float4 entry, bool textured, float weight, float fade, float3 reduced,
+						float3 localNormalWeights, float3 dReducedX, float3 dReducedY) {
 	float3 color = authoredColor(entry.rgb);
-	if (entry.w > 0.5f && fade > 0.0f && weight > 0.004f) {
+	if (textured && fade > 0.0f && weight > 0.004f) {
 		float scale = entry.w / PLANET_TEXTURE_PERIOD;
-		float3 texel;
-		if (atlas)
-			texel = planetAtlasTriplanar(PLANET_ALBEDO_ATLAS_SLOT, layer, reduced * scale, dReducedX * scale,
-										 dReducedY * scale, localNormalWeights);
-		else
-			texel = planetTriplanar(1 + layer, reduced * scale, dReducedX * scale, dReducedY * scale,
-									localNormalWeights);
+		float3 texel = planetAtlasTriplanar(PLANET_ALBEDO_ATLAS_SLOT, layer, rows, reduced * scale, dReducedX * scale,
+											dReducedY * scale, localNormalWeights);
 		color = lerp(color, color * (2.0f * authoredColor(texel)), fade);
 	}
 	return color;
+}
+
+// Presence of a band of a layer rule: 1 from the minimum to the maximum, fading to 0 over the blend below the minimum
+// and above the maximum (getPlanetBandPresence).
+float planetBand(float x, float from, float to, float blend) {
+	float rise = blend > 0.0f ? planetRamp(from - blend, from, x) : (x >= from ? 1.0f : 0.0f);
+	float fall = blend > 0.0f ? planetRamp(to, to + blend, x) : (x > to ? 1.0f : 0.0f);
+	return rise * (1.0f - fall);
 }
 
 MaterialSurface evaluateSurface(SurfaceInput input) {
@@ -142,9 +141,9 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float steepness = 1.0f - saturate(dot(normal, up));
 
 	float4 sea = planetTable(0);
-	float4 snowRock = planetTable(5);
-	float4 shore = planetTable(6);
-	float4 extra = planetTable(7);
+	float4 header = planetRule(0);
+	float4 fades = planetRule(1);
+	float rows = max(fades.z, 1.0f);
 	float value = input.uv.x;
 	float altitude = (value - sea.w) / max(1.0f - sea.w, 0.0001f);
 
@@ -155,49 +154,63 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float3 color;
 	float roughness = gMaterial.factors.y;
 	float3 shadingNormal = input.normal;
+	int count = min(int(header.x + 0.5f), PLANET_MAX_LAYERS);
 	// Over a seabed the ground below the sea keeps its layers: the sea is drawn on its own.
-	if (altitude <= 0.0f && (planetLiquidModes() & 4) == 0) {
+	if ((altitude <= 0.0f && (planetLiquidModes() & 4) == 0) || count <= 0) {
 		float3 deep = sea.rgb * lerp(0.45f, 1.0f, saturate(sea.w > 0.0f ? value / sea.w : 1.0f));
 		color = authoredColor(deep);
 	} else {
-		float bias = (planetNoise(direction * shore.w + extra.x) - 0.5f) * 2.0f * shore.z;
+		float noise = planetNoise(direction * header.z + header.w);
+		float bias = (noise - 0.5f) * 2.0f * header.y;
 		float latitude = abs(direction.y);
-		float snowLine = snowRock.z - shore.y * latitude * latitude + bias * 0.25f;
-		float sandWidth = shore.x * (1.0f + 4.0f * max(bias, 0.0f));
-		float rock = planetRamp(snowRock.x, snowRock.x + snowRock.y, steepness);
-		float snowAmount = planetRamp(snowLine, snowLine + snowRock.w, altitude);
-		float sandAmount = 1.0f - planetRamp(0.0f, sandWidth, altitude);
-		float flatness = 1.0f - rock;
-		float weights[4];
-		weights[0] = flatness * (1.0f - snowAmount) * sandAmount;
-		weights[1] = flatness * (1.0f - snowAmount) * (1.0f - sandAmount);
-		weights[2] = rock;
-		weights[3] = flatness * snowAmount;
+		float weights[PLANET_MAX_LAYERS];
+		float remaining = 1.0f;
+		for (int layer = PLANET_MAX_LAYERS - 1; layer > 0; layer--) {
+			weights[layer] = 0.0f;
+			if (layer >= count)
+				continue;
+			int first = 2 + layer * PLANET_RULE_TEXELS;
+			float4 heights = planetRule(first + 1);
+			float4 slopes = planetRule(first + 2);
+			float4 latitudes = planetRule(first + 3);
+			float4 noises = planetRule(first + 4);
+			float shift = bias * slopes.w - heights.w * latitude * latitude;
+			float presence = planetBand(altitude, heights.x + shift, heights.y + shift, heights.z) *
+							 planetBand(steepness, slopes.x, slopes.y, slopes.z) *
+							 planetBand(latitude, latitudes.x, latitudes.y, latitudes.z) *
+							 planetBand(noise, noises.x, noises.y, noises.z);
+			weights[layer] = remaining * presence;
+			remaining *= 1.0f - presence;
+		}
+		weights[0] = remaining;
 
 		float eyeDistance = length(input.position) * centre.w;
-		float fade = 1.0f - planetRamp(extra.y, extra.z, eyeDistance);
+		float fade = 1.0f - planetRamp(fades.x, fades.y, eyeDistance);
 		float3 signedLocal = float3(dot(normal, axisX), dot(normal, axisY), dot(normal, axisZ));
 		float3 w = pow(abs(signedLocal), 4.0f);
 		w /= max(w.x + w.y + w.z, 0.0001f);
 		color = float3(0.0f, 0.0f, 0.0f);
-		float4 layerRoughness = planetTable(8);
-		roughness = dot(float4(weights[0], weights[1], weights[2], weights[3]), layerRoughness);
-		int normalMask = int(planetTable(9).y + 0.5f);
-		bool atlas = normalMask != 0;
-		float4 repeats = planetTable(10);
+		roughness = 0.0f;
 		float3 tilt = float3(0.0f, 0.0f, 0.0f);
-		for (int layer = 0; layer < 4; layer++) {
-			if (weights[layer] <= 0.0f)
+		// With normal maps the shading normal is the ground normal bent by them.
+		bool tilted = fades.w > 0.5f;
+		for (int layer = 0; layer < PLANET_MAX_LAYERS; layer++) {
+			if (layer >= count || weights[layer] <= 0.0f)
 				continue;
-			color += weights[layer] * planetLayerColor(layer, weights[layer], fade, reduced, w, dx, dy, atlas);
-			if ((normalMask & (1 << layer)) != 0 && fade > 0.0f && weights[layer] > 0.004f) {
-				float scale = repeats[layer] / PLANET_TEXTURE_PERIOD;
-				tilt += (weights[layer] * fade) * planetNormalTilt(layer, reduced * scale, dx * scale, dy * scale, w);
+			int first = 2 + layer * PLANET_RULE_TEXELS;
+			float4 entry = planetRule(first);
+			int flags = int(planetRule(first + 4).w + 0.5f);
+			roughness += weights[layer] * planetRule(first + 3).w;
+			color += weights[layer] *
+					 planetLayerColor(layer, rows, entry, (flags & 1) != 0, weights[layer], fade, reduced, w, dx, dy);
+			if ((flags & 2) != 0 && fade > 0.0f && weights[layer] > 0.004f) {
+				float scale = entry.w / PLANET_TEXTURE_PERIOD;
+				tilt += (weights[layer] * fade) * planetNormalTilt(layer, rows, reduced * scale, dx * scale, dy * scale, w);
 			}
 		}
-		if (atlas) {
-			float3 tilted = normalize(signedLocal + tilt);
-			shadingNormal = normalize(axisX * tilted.x + axisY * tilted.y + axisZ * tilted.z);
+		if (tilted) {
+			float3 bent = normalize(signedLocal + tilt);
+			shadingNormal = normalize(axisX * bent.x + axisY * bent.y + axisZ * bent.z);
 		}
 	}
 

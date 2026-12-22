@@ -28,7 +28,9 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace owl::scene::component {
 
@@ -42,51 +44,102 @@ void readValue(const core::YamlNode& iNode, T& oValue) {
 
 auto differs(const float iValue, const float iDefault) -> bool { return iValue < iDefault || iValue > iDefault; }
 
-constexpr std::array<const char*, renderer::g_planetLayerCount> g_layerNames{"sand", "grass", "rock", "snow"};
+// The float fields of a layer rule with their YAML keys, written when they differ from the default layer.
+constexpr std::array<std::pair<const char*, float renderer::PlanetLayer::*>, 14> g_layerRuleFields{
+		std::pair{"minAltitude", &renderer::PlanetLayer::minAltitude},
+		std::pair{"maxAltitude", &renderer::PlanetLayer::maxAltitude},
+		std::pair{"altitudeBlend", &renderer::PlanetLayer::altitudeBlend},
+		std::pair{"minSlope", &renderer::PlanetLayer::minSlope},
+		std::pair{"maxSlope", &renderer::PlanetLayer::maxSlope},
+		std::pair{"slopeBlend", &renderer::PlanetLayer::slopeBlend},
+		std::pair{"minLatitude", &renderer::PlanetLayer::minLatitude},
+		std::pair{"maxLatitude", &renderer::PlanetLayer::maxLatitude},
+		std::pair{"latitudeBlend", &renderer::PlanetLayer::latitudeBlend},
+		std::pair{"minNoise", &renderer::PlanetLayer::minNoise},
+		std::pair{"maxNoise", &renderer::PlanetLayer::maxNoise},
+		std::pair{"noiseBlend", &renderer::PlanetLayer::noiseBlend},
+		std::pair{"polarDrop", &renderer::PlanetLayer::polarDrop},
+		std::pair{"noiseShift", &renderer::PlanetLayer::noiseShift}};
 
 void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
-	const renderer::PlanetSettings defaults;
+	const renderer::PlanetLayer defaults;
 	ioOut << core::yaml::Key << "layered" << core::yaml::Value << iSettings.layered;
-	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
-		const std::string name = g_layerNames[index];
-		const auto& layer = iSettings.layers[index];
-		ioOut << core::yaml::Key << name + "Color" << core::yaml::Value << layer.color;
-		ioOut << core::yaml::Key << name + "Texture" << core::yaml::Value << layer.texture;
-		ioOut << core::yaml::Key << name + "Tiling" << core::yaml::Value << layer.tiling;
-		if (differs(layer.roughness, defaults.layers[index].roughness))
-			ioOut << core::yaml::Key << name + "Roughness" << core::yaml::Value << layer.roughness;
+	ioOut << core::yaml::Key << "layers" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& layer: iSettings.layers) {
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "name" << core::yaml::Value << layer.name;
+		ioOut << core::yaml::Key << "color" << core::yaml::Value << layer.color;
+		if (!layer.texture.empty())
+			ioOut << core::yaml::Key << "texture" << core::yaml::Value << layer.texture;
 		if (!layer.normal.empty())
-			ioOut << core::yaml::Key << name + "Normal" << core::yaml::Value << layer.normal;
+			ioOut << core::yaml::Key << "normal" << core::yaml::Value << layer.normal;
+		ioOut << core::yaml::Key << "tiling" << core::yaml::Value << layer.tiling;
+		ioOut << core::yaml::Key << "roughness" << core::yaml::Value << layer.roughness;
+		for (const auto& [key, field]: g_layerRuleFields)
+			if (differs(layer.*field, defaults.*field))
+				ioOut << core::yaml::Key << key << core::yaml::Value << layer.*field;
+		ioOut << core::yaml::EndMap;
 	}
-	ioOut << core::yaml::Key << "rockSlope" << core::yaml::Value << iSettings.rockSlope;
-	ioOut << core::yaml::Key << "rockBlend" << core::yaml::Value << iSettings.rockBlend;
-	ioOut << core::yaml::Key << "snowAltitude" << core::yaml::Value << iSettings.snowAltitude;
-	ioOut << core::yaml::Key << "snowBlend" << core::yaml::Value << iSettings.snowBlend;
-	ioOut << core::yaml::Key << "beachWidth" << core::yaml::Value << iSettings.beachWidth;
-	ioOut << core::yaml::Key << "polarSnow" << core::yaml::Value << iSettings.polarSnow;
+	ioOut << core::yaml::EndSeq;
 	ioOut << core::yaml::Key << "biomeStrength" << core::yaml::Value << iSettings.biomeStrength;
 	ioOut << core::yaml::Key << "biomeFrequency" << core::yaml::Value << iSettings.biomeFrequency;
 	ioOut << core::yaml::Key << "textureFadeStart" << core::yaml::Value << iSettings.textureFadeStart;
 	ioOut << core::yaml::Key << "textureFadeEnd" << core::yaml::Value << iSettings.textureFadeEnd;
 }
 
+// The rules of the four fixed layers of a scene written before the layer list, onto the temperate preset.
+void readLegacyRules(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
+	const auto layer = [&ioSettings](const std::string_view iName) -> renderer::PlanetLayer* {
+		const auto index = renderer::findPlanetLayer(ioSettings, iName);
+		return index.has_value() ? &ioSettings.layers[*index] : nullptr;
+	};
+	// The old thresholds were where a layer starts to fade in: the band is whole one blend above.
+	if (auto* rock = layer("rock"); rock != nullptr) {
+		float start = rock->minSlope - rock->slopeBlend;
+		readValue(iNode["rockSlope"], start);
+		readValue(iNode["rockBlend"], rock->slopeBlend);
+		rock->minSlope = start + rock->slopeBlend;
+	}
+	if (auto* snow = layer("snow"); snow != nullptr) {
+		float start = snow->minAltitude - snow->altitudeBlend;
+		readValue(iNode["snowAltitude"], start);
+		readValue(iNode["snowBlend"], snow->altitudeBlend);
+		snow->minAltitude = start + snow->altitudeBlend;
+		readValue(iNode["polarSnow"], snow->polarDrop);
+	}
+	if (auto* sand = layer("sand"); sand != nullptr)
+		readValue(iNode["beachWidth"], sand->altitudeBlend);
+}
+
 void readLayers(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
 	readValue(iNode["layered"], ioSettings.layered);
-	for (size_t index = 0; index < renderer::g_planetLayerCount; ++index) {
-		const std::string name = g_layerNames[index];
-		auto& layer = ioSettings.layers[index];
-		readValue(iNode[name + "Color"], layer.color);
-		readValue(iNode[name + "Texture"], layer.texture);
-		readValue(iNode[name + "Tiling"], layer.tiling);
-		readValue(iNode[name + "Roughness"], layer.roughness);
-		readValue(iNode[name + "Normal"], layer.normal);
+	if (const auto layers = iNode["layers"]; layers && layers.isSequence()) {
+		ioSettings.layers.clear();
+		for (const auto node: layers) {
+			renderer::PlanetLayer layer;
+			readValue(node["name"], layer.name);
+			readValue(node["color"], layer.color);
+			readValue(node["texture"], layer.texture);
+			readValue(node["normal"], layer.normal);
+			readValue(node["tiling"], layer.tiling);
+			readValue(node["roughness"], layer.roughness);
+			for (const auto& [key, field]: g_layerRuleFields) readValue(node[key], layer.*field);
+			ioSettings.layers.push_back(std::move(layer));
+		}
+	} else {
+		ioSettings.layers = renderer::makePlanetBiomeLayers(renderer::PlanetBiome::Temperate);
+		readLegacyRules(iNode, ioSettings);
 	}
-	readValue(iNode["rockSlope"], ioSettings.rockSlope);
-	readValue(iNode["rockBlend"], ioSettings.rockBlend);
-	readValue(iNode["snowAltitude"], ioSettings.snowAltitude);
-	readValue(iNode["snowBlend"], ioSettings.snowBlend);
-	readValue(iNode["beachWidth"], ioSettings.beachWidth);
-	readValue(iNode["polarSnow"], ioSettings.polarSnow);
+	// A layer's look by its name (`rockNormal`): the keys of the scenes written before the layer list.
+	for (auto& layer: ioSettings.layers) {
+		if (layer.name.empty())
+			continue;
+		readValue(iNode[layer.name + "Color"], layer.color);
+		readValue(iNode[layer.name + "Texture"], layer.texture);
+		readValue(iNode[layer.name + "Tiling"], layer.tiling);
+		readValue(iNode[layer.name + "Roughness"], layer.roughness);
+		readValue(iNode[layer.name + "Normal"], layer.normal);
+	}
 	readValue(iNode["biomeStrength"], ioSettings.biomeStrength);
 	readValue(iNode["biomeFrequency"], ioSettings.biomeFrequency);
 	readValue(iNode["textureFadeStart"], ioSettings.textureFadeStart);
@@ -163,6 +216,24 @@ void readLiquids(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettin
 	readValue(iNode["seabed"], ioSettings.seabed);
 }
 
+// The layers a scatter rule targets: names, or the old bit mask (sand 1, grass 2, rock 4, snow 8; all four is any).
+void readScatterLayers(const core::YamlNode& iNode, std::vector<std::string>& oLayers) {
+	oLayers.clear();
+	if (!iNode)
+		return;
+	if (iNode.isSequence()) {
+		for (const auto name: iNode) oLayers.push_back(name.as<std::string>());
+		return;
+	}
+	constexpr std::array<const char*, 4> legacyNames{"sand", "grass", "rock", "snow"};
+	const auto mask = iNode.as<uint32_t>() & 0xfu;
+	if (mask == 0xfu)
+		return;
+	for (uint32_t bit = 0; bit < legacyNames.size(); ++bit)
+		if ((mask & (1u << bit)) != 0)
+			oLayers.emplace_back(legacyNames[bit]);
+}
+
 void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
 	ioOut << core::yaml::Key << "heightScale" << core::yaml::Value << iSettings.heightScale;
@@ -206,7 +277,8 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 			ioOut << core::yaml::Key << "minAltitude" << core::yaml::Value << rule.minAltitude;
 			ioOut << core::yaml::Key << "maxAltitude" << core::yaml::Value << rule.maxAltitude;
 			ioOut << core::yaml::Key << "maxSlope" << core::yaml::Value << rule.maxSlope;
-			ioOut << core::yaml::Key << "layers" << core::yaml::Value << rule.layers;
+			if (!rule.layers.empty())
+				ioOut << core::yaml::Key << "layers" << core::yaml::Value << rule.layers;
 			ioOut << core::yaml::Key << "distance" << core::yaml::Value << rule.distance;
 			ioOut << core::yaml::Key << "minScale" << core::yaml::Value << rule.minScale;
 			ioOut << core::yaml::Key << "maxScale" << core::yaml::Value << rule.maxScale;
@@ -292,7 +364,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["minAltitude"], rule.minAltitude);
 			readValue(node["maxAltitude"], rule.maxAltitude);
 			readValue(node["maxSlope"], rule.maxSlope);
-			readValue(node["layers"], rule.layers);
+			readScatterLayers(node["layers"], rule.layers);
 			readValue(node["distance"], rule.distance);
 			readValue(node["minScale"], rule.minScale);
 			readValue(node["maxScale"], rule.maxScale);

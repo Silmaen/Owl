@@ -308,13 +308,17 @@ static auto hasLiquids(const PlanetTerrain& iTerrain) -> bool {
 	return iTerrain.getSurface() && iTerrain.getSurface()->hasLiquidMeshes();
 }
 
+// Slots (shader slot minus one): albedo atlas, normal atlas, layer rules, free, sea and atmosphere table, night lights.
+constexpr size_t g_tableSlot = 4;
+constexpr size_t g_nightSlot = 5;
+
 // The textures of a planet draw and how many the program reads.
 struct PlanetTextures {
-	std::array<shared<gpu::Texture2D>, g_planetLayerCount + 2> slots{};
+	std::array<shared<gpu::Texture2D>, g_nightSlot + 1> slots{};
 	size_t count = 1;
 };
 
-// Picks the terrain program of a planet draw and fills its textures (layers or atlases, layer table, night lights).
+// Picks the terrain program of a planet draw and fills its textures (atlases, layer rules, table, night lights).
 static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData, const PlanetTerrain& iTerrain,
 								 const PlanetDrawParams& iParams, const shared<gpu::Texture2D>& iWhite,
 								 const bool iNightLights) -> const MaterialProgram* {
@@ -325,32 +329,25 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 	const MaterialProgram* program = nullptr;
 	bool rampTable = false;
 	const auto& settings = *iParams.settings;
-	if (settings.layered && iTerrain.getLayerTable()) {
+	if (settings.layered && iTerrain.getLayerTable() && iTerrain.getLayerRules()) {
 		program = readTerrainProgram(ioData);
-		for (size_t layer = 0; layer < g_planetLayerCount; ++layer)
-			textures[layer] = iParams.layerTextures[layer] ? iParams.layerTextures[layer] : iWhite;
-		// With normal maps the layers draw from the albedo atlas (slot 1) and the normal atlas (slot 2).
-		if (std::ranges::any_of(settings.layers,
-								[](const PlanetLayer& iLayer) -> bool { return !iLayer.normal.empty(); })) {
-			textures[0] = iParams.layerAtlas ? iParams.layerAtlas : iWhite;
-			textures[1] = iParams.normalAtlas ? iParams.normalAtlas : iWhite;
-			textures[2] = iWhite;
-			textures[3] = iWhite;
-		}
-		textures[g_planetLayerCount] = iTerrain.getLayerTable();
+		textures[0] = iParams.layerAtlas ? iParams.layerAtlas : iWhite;
+		textures[1] = iParams.normalAtlas ? iParams.normalAtlas : iWhite;
+		textures[2] = iTerrain.getLayerRules();
+		textures[g_tableSlot] = iTerrain.getLayerTable();
 	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
 			   settings.atmosphereContinuous || hasLiquids(iTerrain)) {
 		program = readRampProgram(ioData);
 		// The liquids and the continuous atmosphere read their values from the layer table.
 		if ((settings.ocean || settings.atmosphereContinuous || hasLiquids(iTerrain)) && iTerrain.getLayerTable()) {
-			textures[g_planetLayerCount] = iTerrain.getLayerTable();
+			textures[g_tableSlot] = iTerrain.getLayerTable();
 			rampTable = true;
 		}
 	}
 	if (program == nullptr)
 		return nullptr;
 	if (iNightLights) {
-		textures[g_planetLayerCount + 1] = iParams.nightTexture;
+		textures[g_nightSlot] = iParams.nightTexture;
 		oTextures.count = textures.size();
 	} else if (settings.layered || rampTable) {
 		oTextures.count = textures.size() - 1;

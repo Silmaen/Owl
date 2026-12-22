@@ -102,7 +102,7 @@ TEST(PlanetScatter, TheLimitsKeepTheObjectsOffSteepHighAndMaskedGround) {
 	auto low = rule;
 	low.maxAltitude = 0.3f;
 	auto none = rule;
-	none.layers = 0;
+	none.layers = {"lava"};
 	EXPECT_LT(countAll(flat), all);
 	EXPECT_LT(countAll(low), all);
 	EXPECT_EQ(countAll(none), 0u);

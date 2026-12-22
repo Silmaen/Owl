@@ -21,6 +21,8 @@ class PlanetSurface;
 
 /// Widest map `bakePlanetMap` makes, in pixels.
 constexpr uint32_t g_planetMapMaxWidth = 4096;
+/// Red value of a layer map per layer index: the dominant layer is the red value divided by it.
+constexpr uint32_t g_planetMapLayerStep = 32;
 
 /**
  * @brief
@@ -28,7 +30,7 @@ constexpr uint32_t g_planetMapMaxWidth = 4096;
  */
 enum struct PlanetMapType : uint8_t {
 	Heights,///< Grey: the height value of the ground (0 black, 1 white), before the sea flattens it.
-	Layers,///< Data: red sand, green grass, blue rock, alpha snow (weights from 0 to 255); all zero is sea.
+	Layers,///< Data: red the dominant layer (its index times `g_planetMapLayerStep`), green its weight, blue and alpha 255 on land; all zero is sea.
 	Colors///< What the planet looks like from afar: the sea, the land layers (or the colour ramp), sRGB as authored.
 };
 

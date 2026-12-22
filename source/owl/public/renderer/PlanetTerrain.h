@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -43,8 +44,10 @@ constexpr uint8_t g_planetFaces = 6;
 constexpr uint32_t g_planetMaxLevel = 20;
 /// Most quads along a chunk side.
 constexpr uint32_t g_planetMaxChunkResolution = 64;
-/// Land layers of a layered planet: sand, grass, rock and snow, in this order.
-constexpr size_t g_planetLayerCount = 4;
+/// Most ground layers of a layered planet.
+constexpr size_t g_planetMaxLayers = 8;
+/// Widest altitude a layer band reaches, either way: a seabed puts the ground far below the sea level.
+constexpr float g_planetLayerAltitudeLimit = 10.f;
 /// Largest tiling scale of a layer texture, in metres.
 constexpr float g_planetMaxLayerTiling = 16384.f;
 /// Length, in metres, over which the layer textures repeat a whole number of times.
@@ -122,8 +125,8 @@ struct OWL_API PlanetScatterRule {
 	float maxAltitude = 1.f;
 	/// Steepest ground (1 minus the cosine of the angle with the planet up).
 	float maxSlope = 0.2f;
-	/// Land layers allowed, one bit each: sand 1, grass 2, rock 4, snow 8 (the dominant layer of the point).
-	uint32_t layers = 0xfu;
+	/// Names of the ground layers the objects stand on (the dominant layer of the point); empty for any layer.
+	std::vector<std::string> layers{};
 	/// Distance from the camera, in metres, within which the objects are placed and drawn.
 	float distance = 300.f;
 	/// Smallest scale of an object.
@@ -154,11 +157,18 @@ struct OWL_API PlanetScatterRule {
 
 /**
  * @brief
- *  One land layer of a layered planet: a colour, an optional tiling albedo texture.
+ *  One ground layer of a layered planet: its look (a colour, optional tiling albedo and normal textures) and the rules
+ *  saying where it lies (altitude, slope, latitude and regional noise bands).
  *
- * The colour tints the texture and is what the layer looks like from afar, where the texture fades out.
+ * The colour tints the texture and is what the layer looks like from afar, where the texture fades out. Each band
+ * gives a presence from 0 to 1: 1 from its minimum to its maximum, fading to 0 over its blend below the minimum and
+ * above the maximum (a step with no blend). The presence of a layer is the product of its
+ * four bands; the layers stack in order, each one covering those before it by its presence, the first one taking what
+ * the others leave (its rules are not read).
  */
 struct OWL_API PlanetLayer {
+	/// Name of the layer, what the scatter rules target.
+	std::string name{};
 	/// Colour of the layer (sRGB as authored).
 	math::vec3 color{1.f, 1.f, 1.f};
 	/// Albedo texture, a serialized texture reference (`nam:` or `pat:`); empty for the plain colour.
@@ -173,6 +183,49 @@ struct OWL_API PlanetLayer {
 	 *  normal of the ground. Sampled triplanar like the albedo, blended with the layer weights, faded with the texture.
 	 */
 	std::string normal;
+	/**
+	 * @brief
+	 *  Altitude (0 at the sea, 1 at the highest ground, negative on a seabed) where the altitude band starts, within
+	 *  `±g_planetLayerAltitudeLimit`.
+	 */
+	float minAltitude = -g_planetLayerAltitudeLimit;
+	/// Altitude where the altitude band ends.
+	float maxAltitude = g_planetLayerAltitudeLimit;
+	/// Altitude range over which the altitude band fades out below its minimum and above its maximum.
+	float altitudeBlend = 0.f;
+	/// Steepness (1 minus the cosine of the angle between the ground and the planet up) where the slope band starts.
+	float minSlope = 0.f;
+	/// Steepness where the slope band ends.
+	float maxSlope = 2.f;
+	/// Steepness range over which the slope band fades out below its minimum and above its maximum.
+	float slopeBlend = 0.f;
+	/// Latitude (0 on the equator, 1 at the poles) where the latitude band starts.
+	float minLatitude = 0.f;
+	/// Latitude where the latitude band ends.
+	float maxLatitude = 1.f;
+	/// Latitude range over which the latitude band fades out below its minimum and above its maximum.
+	float latitudeBlend = 0.f;
+	/// Value of the regional noise (from 0 to 1) where the noise band starts.
+	float minNoise = 0.f;
+	/// Value of the regional noise where the noise band ends.
+	float maxNoise = 1.f;
+	/// Noise range over which the noise band fades out below its minimum and above its maximum.
+	float noiseBlend = 0.f;
+	/// Altitude the altitude band drops by at the poles (times the square of the latitude): a lower snow line there.
+	float polarDrop = 0.f;
+	/**
+	 * @brief
+	 *  Altitude the altitude band moves by per unit of the regional bias (the noise from -1 to 1 times the biome
+	 *  strength of the planet): a snow line or a shore that wanders over the regions.
+	 */
+	float noiseShift = 0.f;
+
+	/**
+	 * @brief
+	 *  Copy of this layer with every field brought into its accepted range.
+	 * @return The clamped layer.
+	 */
+	[[nodiscard]] auto clamped() const -> PlanetLayer;
 
 	/**
 	 * @brief
@@ -294,6 +347,26 @@ struct OWL_API PlanetRiverPath {
 
 /**
  * @brief
+ *  Ready-made sets of ground layers for a kind of planet.
+ */
+enum struct PlanetBiome : uint8_t {
+	Temperate,///< Grass, sand along the shores, snow on the heights and the poles, rock on the slopes.
+	Desert,///< Sand, red dunes over some regions, pale salt flats by the shores, rock on the slopes.
+	Tundra,///< Moss, frozen ground over some regions, ice on the heights and wide polar caps, dark rock on the slopes.
+	Volcanic,///< Ash, black basalt on the heights and the slopes, glowing-red scoria in the low regions.
+	Airless///< Regolith, bright highland dust, dark mare plains in some regions, grey rock on the slopes.
+};
+
+/**
+ * @brief
+ *  The ground layers of a biome preset.
+ * @param[in] iBiome The biome.
+ * @return The layers, the first one the base of the ground.
+ */
+[[nodiscard]] OWL_API auto makePlanetBiomeLayers(PlanetBiome iBiome) -> std::vector<PlanetLayer>;
+
+/**
+ * @brief
  *  How a planet looks: its size, its relief, its colours, its atmosphere and when it goes to scaled space.
  *
  * Authored on `scene::component::Planet`; colours are sRGB as authored.
@@ -356,27 +429,11 @@ struct OWL_API PlanetSettings {
 	math::vec3 highColor{0.45f, 0.38f, 0.3f};
 	/// Colour of the peaks.
 	math::vec3 peakColor{0.93f, 0.93f, 0.95f};
-	/// Colour the ground by layers (sand, grass, rock, snow) chosen per pixel instead of by the colour ramp.
+	/// Colour the ground by layers chosen per pixel instead of by the colour ramp.
 	bool layered = false;
-	/// The land layers: sand, grass, rock, snow.
-	std::array<PlanetLayer, g_planetLayerCount> layers{
-			PlanetLayer{.color = {0.76f, 0.69f, 0.48f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f, .normal = {}},
-			PlanetLayer{.color = {0.33f, 0.47f, 0.2f}, .texture = {}, .tiling = 8.f, .roughness = 0.5f, .normal = {}},
-			PlanetLayer{.color = {0.45f, 0.4f, 0.35f}, .texture = {}, .tiling = 12.f, .roughness = 0.5f, .normal = {}},
-			PlanetLayer{.color = {0.93f, 0.93f, 0.95f}, .texture = {}, .tiling = 6.f, .roughness = 0.5f, .normal = {}}};
-	/// Steepness (1 minus the cosine of the angle with the planet up) where the rock starts.
-	float rockSlope = 0.12f;
-	/// Steepness range over which the rock takes over.
-	float rockBlend = 0.12f;
-	/// Land altitude (0 at the sea, 1 at the highest ground) where the snow starts on the equator.
-	float snowAltitude = 0.7f;
-	/// Altitude range over which the snow takes over.
-	float snowBlend = 0.12f;
-	/// Land altitude range of the sand along the shores.
-	float beachWidth = 0.06f;
-	/// Altitude the snow line drops by at the poles.
-	float polarSnow = 0.6f;
-	/// Strength of the regional noise moving the snow line and the sand, from 0 to 1.
+	/// The ground layers, at most `g_planetMaxLayers`, in stacking order (the temperate preset by default).
+	std::vector<PlanetLayer> layers = makePlanetBiomeLayers(PlanetBiome::Temperate);
+	/// Strength of the regional bias the `noiseShift` of the layers follows, from 0 to 1.
 	float biomeStrength = 0.4f;
 	/// Cycles of the regional noise around the planet.
 	float biomeFrequency = 3.f;
@@ -459,6 +516,16 @@ struct OWL_API PlanetSettings {
 
 /**
  * @brief
+ *  Index of the layer of a name.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iName The layer name.
+ * @return The index in `layers`, none when no layer has the name.
+ */
+[[nodiscard]] OWL_API auto findPlanetLayer(const PlanetSettings& iSettings, std::string_view iName)
+		-> std::optional<size_t>;
+
+/**
+ * @brief
  *  What decides the layers of a point of the ground.
  */
 struct OWL_API PlanetLayerInput {
@@ -468,31 +535,45 @@ struct OWL_API PlanetLayerInput {
 	float steepness = 0.f;
 	/// Latitude, 0 on the equator and 1 at the poles.
 	float latitude = 0.f;
-	/// Regional noise in [0, 1], 0.5 for none.
+	/// Regional noise in [0, 1] (`getPlanetRegionalNoise`), 0.5 for none.
 	float biome = 0.5f;
 };
 
 /**
  * @brief
- *  Weight of each layer at a point of the ground; they sum to 1.
+ *  Weight of the sea and of each ground layer at a point; they sum to 1.
  */
 struct OWL_API PlanetLayerWeights {
 	/// Sea.
 	float sea = 0.f;
-	/// Sand.
-	float sand = 0.f;
-	/// Grass.
-	float grass = 0.f;
-	/// Rock.
-	float rock = 0.f;
-	/// Snow.
-	float snow = 0.f;
+	/// Ground layers, in the order of the settings; the ones past the layer count are 0.
+	std::array<float, g_planetMaxLayers> layers{};
+
+	/**
+	 * @brief
+	 *  The layer of the largest weight.
+	 * @return Its index, none under the sea.
+	 */
+	[[nodiscard]] auto dominant() const -> std::optional<size_t>;
 };
 
 /**
  * @brief
- *  Weights of the layers at a point: sea under the sea level; on land, rock on steep ground, snow on high and flat
- *  ground (lower at the poles and where the regional noise is low), sand along the shores, grass elsewhere.
+ *  Presence of a band of a layer rule at a value: 1 from the minimum to the maximum, fading to 0 over the blend below
+ *  the minimum and above the maximum; steps without a blend.
+ * @param[in] iValue The value.
+ * @param[in] iMin Start of the band.
+ * @param[in] iMax End of the band.
+ * @param[in] iBlend Range of the fades.
+ * @return The presence, from 0 to 1.
+ */
+[[nodiscard]] OWL_API auto getPlanetBandPresence(float iValue, float iMin, float iMax, float iBlend) -> float;
+
+/**
+ * @brief
+ *  Weights of the layers at a point: sea under the sea level; on land the layers stacked in order, each covering the
+ *  ones before it by its presence (the product of its altitude, slope, latitude and noise bands), the first layer
+ *  taking the rest.
  * @param[in] iSettings The planet settings.
  * @param[in] iInput What the point looks like.
  * @return The weights, summing to 1.
@@ -502,26 +583,50 @@ struct OWL_API PlanetLayerWeights {
 
 /**
  * @brief
- *  The layer table the terrain shader reads: eight RGBA texels, the sea, the four layers, the thresholds, the
- *  regional noise and the fade distances.
+ *  The regional noise of a planet in a direction, as the terrain shader computes it: a value noise of
+ *  `biomeFrequency` cycles, offset by the seed.
  * @param[in] iSettings The planet settings.
- * @param[in] iSeed Seed of the planet, which offsets the regional noise.
+ * @param[in] iSeed Seed of the planet.
+ * @param[in] iDirection Unit direction from the centre, in the planet frame.
+ * @return The noise, from 0 to 1.
+ */
+[[nodiscard]] OWL_API auto getPlanetRegionalNoise(const PlanetSettings& iSettings, uint64_t iSeed,
+												  const math::vec3d& iDirection) -> float;
+
+/**
+ * @brief
+ *  The sea and atmosphere table the terrain shader reads, its first eight RGBA texels: the sea (rgb colour, w sea
+ *  level), then seven texels of zeros.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iSeed Seed of the planet.
  * @return 32 floats.
  */
 [[nodiscard]] OWL_API auto buildPlanetLayerTable(const PlanetSettings& iSettings, uint64_t iSeed)
 		-> std::array<float, 32>;
 
-/// Side, in texels, of a cell of the layer atlases a planet with normal maps draws from (2 x 2 cells).
+/// Side, in texels, of a cell of the layer atlases a planet with textured layers draws from.
 constexpr uint32_t g_planetAtlasCell = 512;
+/// Cells across a layer atlas; it has as many rows as the layers need.
+constexpr uint32_t g_planetAtlasColumns = 2;
 
 /**
  * @brief
- *  The layer atlas of a planet with normal maps: the images of the four layers resampled (bilinear, wrapped: the
- *  textures tile) into the cells of a 2 x 2 grid, with mipmaps built cell by cell. The rows run from the bottom, as
- *  `decodeImageBytes` gives them: sand and grass in the first rows, rock and snow above.
+ *  Rows of cells of the layer atlas of a number of layers.
+ * @param[in] iLayerCount The number of layers.
+ * @return The rows, at least 1.
+ */
+[[nodiscard]] OWL_API auto getPlanetAtlasRows(size_t iLayerCount) -> uint32_t;
+
+/**
+ * @brief
+ *  The layer atlas of a planet with textured layers: the images of the layers resampled (bilinear, wrapped: the
+ *  textures tile) into the cells of a grid `g_planetAtlasColumns` cells across, with mipmaps built cell by cell. Layer
+ *  `i` lies in column `i % g_planetAtlasColumns` and row `i / g_planetAtlasColumns`; the rows run from the bottom, as
+ *  `decodeImageBytes` gives them.
  * @param[in] iImages The decoded RGBA images of the layers, in layer order; a missing or invalid one fills its cell.
  * @param[in] iFill The RGBA texel of a cell without an image.
- * @return The levels of a `2 * g_planetAtlasCell` square RGBA8 texture.
+ * @return The levels of a `g_planetAtlasColumns * g_planetAtlasCell` wide RGBA8 texture, `getPlanetAtlasRows` cells
+ *  high.
  */
 [[nodiscard]] OWL_API auto buildPlanetLayerAtlas(std::span<const DecodedImage> iImages,
 												 const std::array<uint8_t, 4>& iFill) -> gpu::TextureLevels;
@@ -535,12 +640,10 @@ constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planet
 
 /**
  * @brief
- *  The surface texels that follow the layer table in the texture the terrain shader reads: the roughness of the four
- *  layers, then the roughness of the liquid of the sea and the mask of the layers with a normal map (sand 1, grass 2,
- *  rock 4, snow 8; not 0: the layers draw from the atlases of `buildPlanetLayerAtlas`), two zeros, then the repeats of
- *  each layer per texture period (from its tiling, whether it has a texture or not), then the atmosphere in metres
- *  (radius of the sea surface, of the shell, Rayleigh and Mie scale heights) and its scattering coefficients per metre
- *  at the sea surface (Rayleigh per channel, Mie).
+ *  The surface texels that follow the layer table in the texture the terrain shader reads: four zeros, then the
+ *  roughness of the liquid of the sea and three zeros, four zeros, then the atmosphere in metres (radius of the sea
+ *  surface, of the shell, Rayleigh and Mie scale heights) and its scattering coefficients per metre at the sea surface
+ *  (Rayleigh per channel, Mie).
  * @param[in] iSettings The planet settings.
  * @return 20 floats.
  */
@@ -557,6 +660,25 @@ constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planet
  */
 [[nodiscard]] OWL_API auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 		-> std::array<float, size_t{4} * g_planetLiquidTableWidth>;
+
+/// Texels the ground layers take in the rules table: colour, altitude, slope, latitude and noise.
+constexpr uint32_t g_planetLayerRuleTexels = 5;
+/// Texels of the rules table the terrain shader reads: two header texels, then those of each layer.
+constexpr uint32_t g_planetLayerRulesWidth = 2 + g_planetLayerRuleTexels * g_planetMaxLayers;
+
+/**
+ * @brief
+ *  The rules table the terrain shader reads for the ground layers, `g_planetLayerRulesWidth` RGBA texels: the layer
+ *  count, the biome strength, the biome frequency and the seed offset of the regional noise; the texture fade
+ *  distances, the rows of the atlases and 1 when a layer has a normal map; then for each layer its colour (rgb, w repeats
+ *  per texture period), its altitude band (min, max, blend, polar drop), its slope band (min, max, blend, noise shift), its latitude band (min,
+ *  max, blend, roughness) and its noise band (min, max, blend, flags: 1 with an albedo texture, 2 with a normal map).
+ * @param[in] iSettings The planet settings.
+ * @param[in] iSeed Seed of the planet, which offsets the regional noise.
+ * @return `4 * g_planetLayerRulesWidth` floats.
+ */
+[[nodiscard]] OWL_API auto buildPlanetLayerRules(const PlanetSettings& iSettings, uint64_t iSeed)
+		-> std::array<float, size_t{4} * g_planetLayerRulesWidth>;
 
 /// Scale height of the Rayleigh density of a planet atmosphere, as a share of its thickness.
 constexpr double g_planetRayleighScale = 0.1;
@@ -1053,6 +1175,13 @@ public:
 	 */
 	[[nodiscard]] auto getLayerTable() const -> const shared<gpu::Texture2D>& { return m_layerTable; }
 
+	/**
+	 * @brief
+	 *  The rules table texture of the ground layers of a layered planet (`buildPlanetLayerRules`).
+	 * @return The texture, or null for a planet drawn by the colour ramp.
+	 */
+	[[nodiscard]] auto getLayerRules() const -> const shared<gpu::Texture2D>& { return m_layerRules; }
+
 	/// Chunks built on the calling thread per update without a scheduler.
 	static constexpr uint32_t g_syncBuildBudget = 24;
 	/// Chunk builds handed to the scheduler per update.
@@ -1127,6 +1256,8 @@ private:
 	shared<gpu::Texture2D> m_colorRamp;
 	/// Layer table of a layered planet.
 	shared<gpu::Texture2D> m_layerTable;
+	/// Rules table of the ground layers of a layered planet.
+	shared<gpu::Texture2D> m_layerRules;
 	/// Number of updates.
 	uint64_t m_frame = 0;
 	/// Counters.

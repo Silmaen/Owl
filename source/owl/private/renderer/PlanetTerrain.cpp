@@ -23,10 +23,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <numbers>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -245,7 +249,7 @@ auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	out.minAltitude = clampFinite(minAltitude, 0.f, 1.f, defaults.minAltitude);
 	out.maxAltitude = std::max(clampFinite(maxAltitude, 0.f, 1.f, defaults.maxAltitude), out.minAltitude);
 	out.maxSlope = clampFinite(maxSlope, 0.f, 2.f, defaults.maxSlope);
-	out.layers = layers & 0xfu;
+	std::erase_if(out.layers, [](const std::string& iName) -> bool { return iName.empty(); });
 	out.distance = clampFinite(distance, 1.f, 1e6f, defaults.distance);
 	out.minScale = clampFinite(minScale, 0.001f, 1000.f, defaults.minScale);
 	out.maxScale = std::max(clampFinite(maxScale, 0.001f, 1000.f, defaults.maxScale), out.minScale);
@@ -273,18 +277,9 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.lowColor = clampColor(lowColor);
 	out.highColor = clampColor(highColor);
 	out.peakColor = clampColor(peakColor);
-	for (size_t index = 0; index < g_planetLayerCount; ++index) {
-		out.layers[index].color = clampColor(layers[index].color);
-		out.layers[index].tiling =
-				clampFinite(layers[index].tiling, 0.01f, g_planetMaxLayerTiling, defaults.layers[index].tiling);
-		out.layers[index].roughness = clampFinite(layers[index].roughness, 0.f, 1.f, defaults.layers[index].roughness);
-	}
-	out.rockSlope = clampFinite(rockSlope, 0.f, 1.f, defaults.rockSlope);
-	out.rockBlend = clampFinite(rockBlend, 0.f, 1.f, defaults.rockBlend);
-	out.snowAltitude = clampFinite(snowAltitude, 0.f, 1.f, defaults.snowAltitude);
-	out.snowBlend = clampFinite(snowBlend, 0.f, 1.f, defaults.snowBlend);
-	out.beachWidth = clampFinite(beachWidth, 0.f, 1.f, defaults.beachWidth);
-	out.polarSnow = clampFinite(polarSnow, 0.f, 1.f, defaults.polarSnow);
+	if (out.layers.size() > g_planetMaxLayers)
+		out.layers.resize(g_planetMaxLayers);
+	for (auto& layer: out.layers) layer = layer.clamped();
 	out.biomeStrength = clampFinite(biomeStrength, 0.f, 1.f, defaults.biomeStrength);
 	out.biomeFrequency = clampFinite(biomeFrequency, 0.f, 1000.f, defaults.biomeFrequency);
 	out.textureFadeStart = clampFinite(textureFadeStart, 0.f, 1e9f, defaults.textureFadeStart);
@@ -328,6 +323,142 @@ auto PlanetSettings::operator==(const PlanetSettings& iOther) const -> bool = de
 
 auto PlanetLayer::operator==(const PlanetLayer& iOther) const -> bool = default;
 OWL_DIAG_POP
+
+auto PlanetLayer::clamped() const -> PlanetLayer {
+	PlanetLayer out = *this;
+	const PlanetLayer defaults;
+	out.color = clampColor(color);
+	out.tiling = clampFinite(tiling, 0.01f, g_planetMaxLayerTiling, defaults.tiling);
+	out.roughness = clampFinite(roughness, 0.f, 1.f, defaults.roughness);
+	// A band within [iLow, iHigh], its end not before its start; a value that is not finite falls back to the widest band.
+	const auto band = [](float& ioMin, float& ioMax, float& ioBlend, const float iLow, const float iHigh) -> void {
+		ioMin = clampFinite(ioMin, iLow, iHigh, iLow);
+		ioMax = std::max(clampFinite(ioMax, iLow, iHigh, iHigh), ioMin);
+		ioBlend = clampFinite(ioBlend, 0.f, iHigh - iLow, 0.f);
+	};
+	band(out.minAltitude, out.maxAltitude, out.altitudeBlend, -g_planetLayerAltitudeLimit, g_planetLayerAltitudeLimit);
+	band(out.minSlope, out.maxSlope, out.slopeBlend, 0.f, 2.f);
+	band(out.minLatitude, out.maxLatitude, out.latitudeBlend, 0.f, 1.f);
+	band(out.minNoise, out.maxNoise, out.noiseBlend, 0.f, 1.f);
+	out.polarDrop = clampFinite(polarDrop, -2.f, 2.f, 0.f);
+	out.noiseShift = clampFinite(noiseShift, -2.f, 2.f, 0.f);
+	return out;
+}
+
+namespace {
+
+auto makeLayer(std::string iName, const math::vec3& iColor, const float iTiling, const float iRoughness)
+		-> PlanetLayer {
+	PlanetLayer layer;
+	layer.name = std::move(iName);
+	layer.color = iColor;
+	layer.tiling = iTiling;
+	layer.roughness = iRoughness;
+	return layer;
+}
+
+// A layer on the slopes, fading in from `iSlope` over `iBlend`.
+auto slopeLayer(std::string iName, const math::vec3& iColor, const float iTiling, const float iRoughness,
+				const float iSlope, const float iBlend) -> PlanetLayer {
+	PlanetLayer layer = makeLayer(std::move(iName), iColor, iTiling, iRoughness);
+	layer.minSlope = iSlope + iBlend;
+	layer.slopeBlend = iBlend;
+	return layer;
+}
+
+// A layer on the heights, fading in from `iAltitude` over `iBlend`.
+auto heightLayer(std::string iName, const math::vec3& iColor, const float iTiling, const float iRoughness,
+				 const float iAltitude, const float iBlend) -> PlanetLayer {
+	PlanetLayer layer = makeLayer(std::move(iName), iColor, iTiling, iRoughness);
+	layer.minAltitude = iAltitude + iBlend;
+	layer.altitudeBlend = iBlend;
+	return layer;
+}
+
+// A layer along the shores, below an altitude, fading out over `iBlend`.
+auto shoreLayer(std::string iName, const math::vec3& iColor, const float iTiling, const float iRoughness,
+				const float iAltitude, const float iBlend) -> PlanetLayer {
+	PlanetLayer layer = makeLayer(std::move(iName), iColor, iTiling, iRoughness);
+	layer.minAltitude = -g_planetLayerAltitudeLimit;
+	layer.maxAltitude = iAltitude;
+	layer.altitudeBlend = iBlend;
+	return layer;
+}
+
+}// namespace
+
+auto makePlanetBiomeLayers(const PlanetBiome iBiome) -> std::vector<PlanetLayer> {
+	switch (iBiome) {
+		case PlanetBiome::Desert:
+			{
+				auto dunes = makeLayer("dunes", {0.72f, 0.42f, 0.24f}, 8.f, 0.75f);
+				dunes.minNoise = 0.55f;
+				dunes.noiseBlend = 0.1f;
+				dunes.maxSlope = 0.15f;
+				dunes.slopeBlend = 0.05f;
+				return {makeLayer("sand", {0.82f, 0.66f, 0.42f}, 6.f, 0.7f), std::move(dunes),
+						shoreLayer("salt", {0.9f, 0.88f, 0.82f}, 6.f, 0.4f, 0.03f, 0.04f),
+						slopeLayer("rock", {0.55f, 0.38f, 0.26f}, 12.f, 0.6f, 0.1f, 0.1f)};
+			}
+		case PlanetBiome::Tundra:
+			{
+				auto frozen = makeLayer("frozen", {0.6f, 0.62f, 0.6f}, 8.f, 0.6f);
+				frozen.minNoise = 0.5f;
+				frozen.noiseBlend = 0.15f;
+				auto ice = heightLayer("ice", {0.86f, 0.92f, 0.98f}, 6.f, 0.15f, 0.45f, 0.1f);
+				ice.polarDrop = 0.9f;
+				ice.noiseShift = 0.2f;
+				return {makeLayer("moss", {0.42f, 0.45f, 0.32f}, 8.f, 0.8f), std::move(frozen), std::move(ice),
+						slopeLayer("rock", {0.3f, 0.3f, 0.32f}, 12.f, 0.6f, 0.1f, 0.1f)};
+			}
+		case PlanetBiome::Volcanic:
+			{
+				auto scoria = makeLayer("scoria", {0.55f, 0.18f, 0.1f}, 8.f, 0.85f);
+				scoria.maxNoise = 0.4f;
+				scoria.noiseBlend = 0.1f;
+				scoria.maxAltitude = 0.4f;
+				scoria.altitudeBlend = 0.1f;
+				return {makeLayer("ash", {0.28f, 0.26f, 0.25f}, 8.f, 0.9f), std::move(scoria),
+						heightLayer("basalt", {0.1f, 0.1f, 0.11f}, 10.f, 0.6f, 0.55f, 0.15f),
+						slopeLayer("cliffs", {0.14f, 0.13f, 0.13f}, 12.f, 0.65f, 0.1f, 0.1f)};
+			}
+		case PlanetBiome::Airless:
+			{
+				auto mare = makeLayer("mare", {0.27f, 0.27f, 0.28f}, 8.f, 0.9f);
+				mare.maxNoise = 0.45f;
+				mare.noiseBlend = 0.1f;
+				mare.maxAltitude = 0.35f;
+				mare.altitudeBlend = 0.15f;
+				return {makeLayer("regolith", {0.5f, 0.49f, 0.47f}, 8.f, 0.95f), std::move(mare),
+						heightLayer("highland", {0.72f, 0.71f, 0.68f}, 8.f, 0.9f, 0.6f, 0.2f),
+						slopeLayer("rock", {0.38f, 0.37f, 0.36f}, 12.f, 0.8f, 0.15f, 0.1f)};
+			}
+		case PlanetBiome::Temperate:
+			break;
+	}
+	auto sand = shoreLayer("sand", {0.76f, 0.69f, 0.48f}, 6.f, 0.5f, 0.f, 0.06f);
+	sand.noiseShift = 0.1f;
+	auto snow = heightLayer("snow", {0.93f, 0.93f, 0.95f}, 6.f, 0.5f, 0.7f, 0.12f);
+	snow.polarDrop = 0.6f;
+	snow.noiseShift = 0.25f;
+	return {makeLayer("grass", {0.33f, 0.47f, 0.2f}, 8.f, 0.5f), std::move(sand), std::move(snow),
+			slopeLayer("rock", {0.45f, 0.4f, 0.35f}, 12.f, 0.5f, 0.12f, 0.12f)};
+}
+
+auto findPlanetLayer(const PlanetSettings& iSettings, const std::string_view iName) -> std::optional<size_t> {
+	const size_t count = std::min(iSettings.layers.size(), g_planetMaxLayers);
+	for (size_t index = 0; index < count; ++index)
+		if (iSettings.layers[index].name == iName)
+			return index;
+	return std::nullopt;
+}
+
+auto PlanetLayerWeights::dominant() const -> std::optional<size_t> {
+	const auto best = std::ranges::max_element(layers);
+	if (*best <= 0.f || *best < sea)
+		return std::nullopt;
+	return static_cast<size_t>(std::distance(layers.begin(), best));
+}
 
 auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float {
 	if (size.x() == 0 || size.y() == 0 || values.size() < static_cast<size_t>(size.x()) * size.y())
@@ -825,27 +956,104 @@ auto rampBetween(const float iFrom, const float iTo, const float iValue) -> floa
 
 }// namespace
 
-auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput) -> PlanetLayerWeights {
-	if (iInput.altitude <= 0.f)
-		return {.sea = 1.f, .sand = 0.f, .grass = 0.f, .rock = 0.f, .snow = 0.f};
-	const float bias = (std::clamp(iInput.biome, 0.f, 1.f) - 0.5f) * 2.f * iSettings.biomeStrength;
-	const float latitude = std::clamp(iInput.latitude, 0.f, 1.f);
-	const float snowLine = iSettings.snowAltitude - iSettings.polarSnow * latitude * latitude + bias * 0.25f;
-	const float sandWidth = iSettings.beachWidth * (1.f + 4.f * std::max(bias, 0.f));
-	const float rock = rampBetween(iSettings.rockSlope, iSettings.rockSlope + iSettings.rockBlend, iInput.steepness);
-	const float snowAmount = rampBetween(snowLine, snowLine + iSettings.snowBlend, iInput.altitude);
-	const float sandAmount = 1.f - rampBetween(0.f, sandWidth, iInput.altitude);
-	const float flat = 1.f - rock;
-	return {.sea = 0.f,
-			.sand = flat * (1.f - snowAmount) * sandAmount,
-			.grass = flat * (1.f - snowAmount) * (1.f - sandAmount),
-			.rock = rock,
-			.snow = flat * snowAmount};
+auto getPlanetBandPresence(const float iValue, const float iMin, const float iMax, const float iBlend) -> float {
+	const float rise = iBlend > 0.f ? rampBetween(iMin - iBlend, iMin, iValue) : (iValue >= iMin ? 1.f : 0.f);
+	const float fall = iBlend > 0.f ? rampBetween(iMax, iMax + iBlend, iValue) : (iValue > iMax ? 1.f : 0.f);
+	return rise * (1.f - fall);
 }
 
-auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed) -> std::array<float, 32> {
+auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput) -> PlanetLayerWeights {
+	PlanetLayerWeights weights;
+	if (iInput.altitude <= 0.f) {
+		weights.sea = 1.f;
+		return weights;
+	}
+	const size_t count = std::min(iSettings.layers.size(), g_planetMaxLayers);
+	if (count == 0)
+		return weights;
+	const float noise = std::clamp(iInput.biome, 0.f, 1.f);
+	const float bias = (noise - 0.5f) * 2.f * iSettings.biomeStrength;
+	const float latitude = std::clamp(iInput.latitude, 0.f, 1.f);
+	// From the top of the stack down: each layer takes its presence of what the ones above leave.
+	float remaining = 1.f;
+	for (size_t index = count - 1; index > 0; --index) {
+		const auto& layer = iSettings.layers[index];
+		const float shift = bias * layer.noiseShift - layer.polarDrop * latitude * latitude;
+		const float presence =
+				getPlanetBandPresence(iInput.altitude, layer.minAltitude + shift, layer.maxAltitude + shift,
+									  layer.altitudeBlend) *
+				getPlanetBandPresence(iInput.steepness, layer.minSlope, layer.maxSlope, layer.slopeBlend) *
+				getPlanetBandPresence(latitude, layer.minLatitude, layer.maxLatitude, layer.latitudeBlend) *
+				getPlanetBandPresence(noise, layer.minNoise, layer.maxNoise, layer.noiseBlend);
+		weights.layers[index] = remaining * presence;
+		remaining *= 1.f - presence;
+	}
+	weights.layers[0] = remaining;
+	return weights;
+}
+
+namespace {
+
+// The hash and the value noise of planet_terrain.slangh, in the same float operations.
+auto shaderFract(const float iValue) -> float { return iValue - std::floor(iValue); }
+
+auto shaderHash(const float iX, const float iY, const float iZ) -> float {
+	float x = shaderFract(iX * 0.3183099f + 0.1f) * 17.f;
+	float y = shaderFract(iY * 0.3183099f + 0.1f) * 17.f;
+	float z = shaderFract(iZ * 0.3183099f + 0.1f) * 17.f;
+	return shaderFract(x * y * z * (x + y + z));
+}
+
+auto shaderNoise(const float iX, const float iY, const float iZ) -> float {
+	const float ix = std::floor(iX);
+	const float iy = std::floor(iY);
+	const float iz = std::floor(iZ);
+	const auto smooth = [](const float iT) -> float { return iT * iT * (3.f - 2.f * iT); };
+	const float fx = smooth(iX - ix);
+	const float fy = smooth(iY - iy);
+	const float fz = smooth(iZ - iz);
+	const auto at = [&](const float iDx, const float iDy, const float iDz) -> float {
+		return shaderHash(ix + iDx, iy + iDy, iz + iDz);
+	};
+	const auto mixed = [](const float iA, const float iB, const float iT) -> float { return iA + (iB - iA) * iT; };
+	return mixed(mixed(mixed(at(0, 0, 0), at(1, 0, 0), fx), mixed(at(0, 1, 0), at(1, 1, 0), fx), fy),
+				 mixed(mixed(at(0, 0, 1), at(1, 0, 1), fx), mixed(at(0, 1, 1), at(1, 1, 1), fx), fy), fz);
+}
+
+auto seedOffsetOf(const uint64_t iSeed) -> float { return static_cast<float>(iSeed % 997) * 1.37f; }
+
+}// namespace
+
+auto getPlanetRegionalNoise(const PlanetSettings& iSettings, const uint64_t iSeed, const math::vec3d& iDirection)
+		-> float {
+	const float frequency = iSettings.biomeFrequency;
+	const float offset = seedOffsetOf(iSeed);
+	return shaderNoise(static_cast<float>(iDirection.x()) * frequency + offset,
+					   static_cast<float>(iDirection.y()) * frequency + offset,
+					   static_cast<float>(iDirection.z()) * frequency + offset);
+}
+
+auto buildPlanetLayerTable(const PlanetSettings& iSettings, [[maybe_unused]] const uint64_t iSeed)
+		-> std::array<float, 32> {
 	const auto settings = iSettings.clamped();
 	std::array<float, 32> table{};
+	const math::vec3& seaColor = settings.getSeaLiquid().deepColor;
+	table[0] = seaColor.x();
+	table[1] = seaColor.y();
+	table[2] = seaColor.z();
+	table[3] = settings.seaLevel;
+	return table;
+}
+
+auto getPlanetAtlasRows(const size_t iLayerCount) -> uint32_t {
+	const size_t count = std::clamp<size_t>(iLayerCount, 1, g_planetMaxLayers);
+	return static_cast<uint32_t>((count + g_planetAtlasColumns - 1) / g_planetAtlasColumns);
+}
+
+auto buildPlanetLayerRules(const PlanetSettings& iSettings, const uint64_t iSeed)
+		-> std::array<float, size_t{4} * g_planetLayerRulesWidth> {
+	const auto settings = iSettings.clamped();
+	std::array<float, size_t{4} * g_planetLayerRulesWidth> table{};
 	const auto set = [&table](const size_t iTexel, const float iX, const float iY, const float iZ,
 							  const float iW) -> void {
 		table[iTexel * 4] = iX;
@@ -853,33 +1061,31 @@ auto buildPlanetLayerTable(const PlanetSettings& iSettings, const uint64_t iSeed
 		table[iTexel * 4 + 2] = iZ;
 		table[iTexel * 4 + 3] = iW;
 	};
-	const math::vec3& seaColor = settings.getSeaLiquid().deepColor;
-	set(0, seaColor.x(), seaColor.y(), seaColor.z(), settings.seaLevel);
-	for (size_t index = 0; index < g_planetLayerCount; ++index) {
+	const size_t count = std::min(settings.layers.size(), g_planetMaxLayers);
+	set(0, static_cast<float>(count), settings.biomeStrength, settings.biomeFrequency, seedOffsetOf(iSeed));
+	const bool normals = std::ranges::any_of(std::span{settings.layers}.first(count),
+											 [](const PlanetLayer& iLayer) -> bool { return !iLayer.normal.empty(); });
+	set(1, settings.textureFadeStart, settings.textureFadeEnd, static_cast<float>(getPlanetAtlasRows(count)),
+		normals ? 1.f : 0.f);
+	for (size_t index = 0; index < count; ++index) {
 		const auto& layer = settings.layers[index];
+		const size_t first = 2 + index * g_planetLayerRuleTexels;
 		// The shader tiles with a whole number of repeats per period of the planet, a texture seamless across chunks.
-		const float tiles =
-				layer.texture.empty() ? 0.f : std::max(1.f, std::round(g_planetTexturePeriod / layer.tiling));
-		set(1 + index, layer.color.x(), layer.color.y(), layer.color.z(), tiles);
+		const float repeats = std::max(1.f, std::round(g_planetTexturePeriod / layer.tiling));
+		const float flags = (layer.texture.empty() ? 0.f : 1.f) + (layer.normal.empty() ? 0.f : 2.f);
+		set(first, layer.color.x(), layer.color.y(), layer.color.z(), repeats);
+		set(first + 1, layer.minAltitude, layer.maxAltitude, layer.altitudeBlend, layer.polarDrop);
+		set(first + 2, layer.minSlope, layer.maxSlope, layer.slopeBlend, layer.noiseShift);
+		set(first + 3, layer.minLatitude, layer.maxLatitude, layer.latitudeBlend, layer.roughness);
+		set(first + 4, layer.minNoise, layer.maxNoise, layer.noiseBlend, flags);
 	}
-	set(5, settings.rockSlope, settings.rockBlend, settings.snowAltitude, settings.snowBlend);
-	set(6, settings.beachWidth, settings.polarSnow, settings.biomeStrength, settings.biomeFrequency);
-	set(7, static_cast<float>(iSeed % 997) * 1.37f, settings.textureFadeStart, settings.textureFadeEnd, 0.f);
 	return table;
 }
 
 auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 20> {
 	const auto settings = iSettings.clamped();
 	std::array<float, 20> table{};
-	for (size_t index = 0; index < g_planetLayerCount; ++index) table[index] = settings.layers[index].roughness;
 	table[4] = settings.getSeaLiquid().roughness;
-	uint32_t mask = 0;
-	for (size_t index = 0; index < g_planetLayerCount; ++index)
-		if (!settings.layers[index].normal.empty())
-			mask |= 1u << index;
-	table[5] = static_cast<float>(mask);
-	for (size_t index = 0; index < g_planetLayerCount; ++index)
-		table[8 + index] = std::max(1.f, std::round(g_planetTexturePeriod / settings.layers[index].tiling));
 	const auto height = static_cast<double>(std::max(settings.atmosphereHeight, 1e-3f));
 	const double rayleighHeight = height * g_planetRayleighScale;
 	const double mieHeight = height * g_planetMieScale;
@@ -925,14 +1131,16 @@ auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 auto buildPlanetLayerAtlas(const std::span<const DecodedImage> iImages, const std::array<uint8_t, 4>& iFill)
 		-> gpu::TextureLevels {
 	constexpr uint32_t cell = g_planetAtlasCell;
-	constexpr uint32_t side = 2 * cell;
-	std::vector<uint8_t> pixels(size_t{side} * side * 4);
-	for (uint32_t layer = 0; layer < g_planetLayerCount; ++layer) {
+	constexpr uint32_t side = g_planetAtlasColumns * cell;
+	const uint32_t rows = getPlanetAtlasRows(iImages.size());
+	const uint32_t high = rows * cell;
+	std::vector<uint8_t> pixels(size_t{side} * high * 4);
+	for (uint32_t layer = 0; layer < rows * g_planetAtlasColumns; ++layer) {
 		const DecodedImage* image = layer < iImages.size() ? &iImages[layer] : nullptr;
 		const bool valid = image != nullptr && image->valid && image->size.surface() > 0 &&
 						   image->pixels.size() >= size_t{image->size.surface()} * 4;
-		const uint32_t originX = (layer % 2) * cell;
-		const uint32_t originY = (layer / 2) * cell;
+		const uint32_t originX = (layer % g_planetAtlasColumns) * cell;
+		const uint32_t originY = (layer / g_planetAtlasColumns) * cell;
 		for (uint32_t y = 0; y < cell; ++y) {
 			for (uint32_t x = 0; x < cell; ++x) {
 				uint8_t* out = pixels.data() + (size_t{originY + y} * side + originX + x) * 4;
@@ -967,7 +1175,7 @@ auto buildPlanetLayerAtlas(const std::span<const DecodedImage> iImages, const st
 			}
 		}
 	}
-	return buildCellMips(pixels, {side, side}, {cell, cell});
+	return buildCellMips(pixels, {side, high}, {cell, cell});
 }
 
 auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye) -> PlanetPlacement {
@@ -992,6 +1200,19 @@ auto hasDrawnAncestor(const Cache& iCache, const uint64_t iFrame, PlanetChunkKey
 	return false;
 }
 
+// A row of RGBA32F texels read with nearest filtering.
+auto makeTableTexture(gpu::RenderDevice& ioDevice, const std::span<const float> iTable) -> shared<gpu::Texture2D> {
+	auto texture = gpu::Texture2D::create(
+			ioDevice, gpu::Texture2D::Specification{.size = {static_cast<uint32_t>(iTable.size() / 4), 1},
+													.format = gpu::ImageFormat::Rgba32F});
+	if (texture) {
+		texture->setFilterMode(gpu::FilterMode::Nearest);
+		std::vector<float> texels{iTable.begin(), iTable.end()};
+		texture->setData(texels.data(), static_cast<uint32_t>(texels.size() * sizeof(float)));
+	}
+	return texture;
+}
+
 auto makeLayerTable(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings, const uint64_t iSeed)
 		-> shared<gpu::Texture2D> {
 	const auto layers = buildPlanetLayerTable(iSettings, iSeed);
@@ -1001,13 +1222,12 @@ auto makeLayerTable(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings
 	std::ranges::copy(layers, table.begin());
 	std::ranges::copy(surfaces, table.begin() + static_cast<std::ptrdiff_t>(layers.size()));
 	std::ranges::copy(liquids, table.begin() + static_cast<std::ptrdiff_t>(size_t{4} * g_planetLiquidTableStart));
-	auto texture = gpu::Texture2D::create(ioDevice, gpu::Texture2D::Specification{.size = {g_planetLayerTableWidth, 1},
-																				  .format = gpu::ImageFormat::Rgba32F});
-	if (texture) {
-		texture->setFilterMode(gpu::FilterMode::Nearest);
-		texture->setData(table.data(), static_cast<uint32_t>(table.size() * sizeof(float)));
-	}
-	return texture;
+	return makeTableTexture(ioDevice, table);
+}
+
+auto makeLayerRules(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings, const uint64_t iSeed)
+		-> shared<gpu::Texture2D> {
+	return makeTableTexture(ioDevice, buildPlanetLayerRules(iSettings, iSeed));
 }
 
 auto makeColorRamp(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings) -> shared<gpu::Texture2D> {
@@ -1048,6 +1268,7 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	m_drawList.clear();
 	m_colorRamp.reset();
 	m_layerTable.reset();
+	m_layerRules.reset();
 }
 
 void PlanetTerrain::collectBuilds() {
@@ -1126,6 +1347,8 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		if ((settings.layered || settings.ocean || settings.atmosphereContinuous || m_surface->hasLiquidMeshes()) &&
 			!m_layerTable)
 			m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
+		if (settings.layered && !m_layerRules)
+			m_layerRules = makeLayerRules(mp_renderer->getDevice(), settings, m_surface->getSeed());
 		if (!settings.layered && !m_colorRamp)
 			m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
 	}

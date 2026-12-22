@@ -14,7 +14,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <iterator>
 #include <numbers>
 #include <vector>
 
@@ -110,15 +109,17 @@ auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& i
 		const auto steepness = static_cast<float>(1.0 - std::clamp(normal * direction, -1.0, 1.0));
 		if (steepness > rule.maxSlope)
 			continue;
-		const auto weights =
-				computePlanetLayerWeights(settings, {.altitude = altitude,
-													 .steepness = steepness,
-													 .latitude = static_cast<float>(std::abs(direction.y())),
-													 .biome = 0.5f});
-		const std::array<float, g_planetLayerCount> land{weights.sand, weights.grass, weights.rock, weights.snow};
-		const auto dominant = static_cast<uint32_t>(std::distance(land.begin(), std::ranges::max_element(land)));
-		if ((rule.layers & (1u << dominant)) == 0)
-			continue;
+		if (!rule.layers.empty()) {
+			const auto weights = computePlanetLayerWeights(
+					settings, {.altitude = altitude,
+							   .steepness = steepness,
+							   .latitude = static_cast<float>(std::abs(direction.y())),
+							   .biome = getPlanetRegionalNoise(settings, iSurface.getSeed(), direction)});
+			const auto dominant = weights.dominant();
+			if (!dominant.has_value() ||
+				std::ranges::find(rule.layers, settings.layers[*dominant].name) == rule.layers.end())
+				continue;
+		}
 		points.push_back({.position = direction * (settings.radius + iSurface.getHeightOf(value)),
 						  .up = normal,
 						  .yaw = yaw,

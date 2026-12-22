@@ -68,36 +68,55 @@ The heights come from a height map sampled on the sphere by a triplanar blend, p
 
 ## Terrain layers {#planets-terrain-layers}
 
-With `layered: true` the ground is coloured per pixel by four land layers (sand, grass, rock, snow) and the sea, instead
-of the colour ramp; a planet without it keeps the ramp, unchanged. A layer has a colour (`sandColor`, `grassColor`,
-`rockColor`, `snowColor`, sRGB), an optional albedo texture (`sandTexture`, ..., a texture reference like any other) and a
-tiling length in metres (`sandTiling`, ...: the ground one repeat of the texture covers). A mid-grey texel keeps the
-colour of the layer; the colour is also what the layer looks like from afar. Each layer also has a perceptual roughness
-(`sandRoughness`, ..., 0 to 1, 0.5 by default as the rest of the planet), blended with the layer weights like the colour:
-matte grass, glossier snow. The sea of a layered planet without an ocean keeps 0.5.
+With `layered: true` the ground is coloured per pixel by the sea and up to eight named ground layers
+(`renderer::g_planetMaxLayers`), instead of the colour ramp; a planet without it keeps the ramp, unchanged. `layers` is
+the list of the layers, each a map:
 
-A layer may also have a normal map (`sandNormal`, ..., a texture reference, OpenGL convention: green up), tiled with
-the tiling of the layer and sampled triplanar like the albedo: each projection tilts the ground normal along the two
-axes of its plane, the tilts blended with the layer weights and faded out with the textures, so a quad of the terrain
-gets light and shade finer than its size. With a normal map on any layer, the albedos and the normal maps are drawn
-from two atlases of 2 x 2 cells of 512 texels (`renderer::buildPlanetLayerAtlas`, mipmaps built cell by cell), made
-when the planet is first drawn and again when a layer image changes (the mesh shader has six material slots, four
-layer textures and four normal maps would not fit). Without any normal map the layers sample their own textures.
-The export packs the normal maps with the scene.
+| Key                                                   | What                                                                                                                                       |
+|-------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| `name`                                                | What the surface object rules target.                                                                                                      |
+| `color`, `texture`, `tiling`                          | sRGB colour, optional albedo texture (a texture reference), length of ground in metres one repeat of it covers. A mid-grey texel keeps the colour; the colour is what the layer looks like from afar. |
+| `roughness`                                           | Perceptual roughness (0 to 1), blended with the layer weights like the colour. The sea of a layered planet without an ocean keeps 0.5.     |
+| `normal`                                              | Optional normal map (OpenGL convention: green up), tiled and sampled like the albedo.                                                      |
+| `minAltitude`, `maxAltitude`, `altitudeBlend`         | Altitudes the layer covers: 0 at `seaLevel`, 1 at the highest ground, negative below the sea (on a `seabed`), from -10 to 10.               |
+| `minSlope`, `maxSlope`, `slopeBlend`                  | Steepness it covers: 1 minus the cosine of the angle between the ground and the planet up (0 to 2).                                        |
+| `minLatitude`, `maxLatitude`, `latitudeBlend`         | Latitudes it covers, 0 on the equator and 1 at the poles.                                                                                  |
+| `minNoise`, `maxNoise`, `noiseBlend`                  | Values of the regional noise it covers (0 to 1): a narrow band paints the layer over some regions only.                                    |
+| `polarDrop`                                           | Altitude the altitude band drops by at the poles (times the square of the latitude): a lower snow line there.                              |
+| `noiseShift`                                          | Altitude the altitude band moves by per unit of the regional bias (the noise from -1 to 1 times `biomeStrength`): a wandering snow line.  |
 
-The weight of each layer comes from the altitude above the sea (0 at `seaLevel`, 1 at the highest ground), the steepness
-(1 minus the cosine of the angle between the ground and the planet up), the latitude and a regional noise of the seed:
+Each band is whole from its minimum to its maximum and fades out over its blend below the minimum and above the
+maximum (a step without a blend; `getPlanetBandPresence`). The presence of a layer is the product of its
+four bands. The layers stack in order: from the last one down, each takes its presence of what the layers after it
+leave, and the first layer takes the rest, whatever its rules. Below `seaLevel` the ground is the sea, in the deep colour
+of the liquid of the sea, darker with depth; over a `seabed` the shader gives the sea floor its layers, by the same
+rules at negative altitudes. The weights are `computePlanetLayerWeights` (`renderer/PlanetTerrain.h`) and sum to 1; the shader
+computes the same ones. `biomeStrength` scales the regional bias and `biomeFrequency` sets the cycles of the regional
+noise around the planet (`getPlanetRegionalNoise`, the value noise of the shader, offset by the seed).
 
-| Layer | Where                                                                                                                     |
-|-------|---------------------------------------------------------------------------------------------------------------------------|
-| Sea   | Below `seaLevel`, in the deep colour of the liquid of the sea, darker with depth (over a `seabed`: the land layers).      |
-| Rock  | Steepness from `rockSlope` over `rockBlend`, whatever the altitude.                                                       |
-| Snow  | Not rock, above `snowAltitude` over `snowBlend`; the line drops by `polarSnow` toward the poles and moves with the noise. |
-| Sand  | Not rock nor snow, within `beachWidth` of the sea (wider where the noise is high).                                        |
-| Grass | The rest.                                                                                                                 |
+The biome presets (`renderer::makePlanetBiomeLayers`) give a set of layers for a kind of planet:
 
-`biomeStrength` scales the regional noise and `biomeFrequency` sets its cycles around the planet. The weights are
-`computePlanetLayerWeights` (`renderer/PlanetTerrain.h`) and sum to 1.
+| Preset      | Layers                                                                                                 |
+|-------------|--------------------------------------------------------------------------------------------------------|
+| `Temperate` | grass, sand along the shores, snow on the heights and the poles, rock on the slopes (the default)      |
+| `Desert`    | sand, red dunes over some regions, salt flats by the shores, rock on the slopes                        |
+| `Tundra`    | moss, frozen ground over some regions, ice on the heights with wide polar caps, rock on the slopes     |
+| `Volcanic`  | ash, scoria in the low regions, basalt on the heights, cliffs on the slopes                            |
+| `Airless`   | regolith, dark mare plains in some regions, bright highlands, rock on the slopes                       |
+
+A scene written with the four fixed layers of earlier versions (`sandColor`, `rockTexture`, `snowRoughness`,
+`grassNormal`, ..., and `rockSlope`, `rockBlend`, `snowAltitude`, `snowBlend`, `beachWidth`, `polarSnow`, the slope and
+altitude where rock and snow started to fade in) loads into the temperate preset with those values, and is written back as a list; in a scene file, a key made of a layer name and
+`Color`, `Texture`, `Tiling`, `Roughness` or `Normal` (`basaltRoughness`) still changes the look of that layer of the
+list.
+
+With a texture on any layer, the albedos are drawn from an atlas two cells of 512 texels across and a row of cells per
+two layers (`renderer::buildPlanetLayerAtlas`, mipmaps built cell by cell); with a normal map on any layer, the normal
+maps from a second atlas of the same layout. Each projection of a normal map tilts the ground normal along the two axes
+of its plane, the tilts blended with the layer weights and faded out with the textures, so a quad of the terrain gets
+light and shade finer than its size. The atlases are made when the planet is first drawn and again when a layer image
+changes. The rules of the layers go to the shader in a table of RGBA32F texels (`buildPlanetLayerRules`). The export
+packs the textures and the normal maps with the scene.
 
 The textures are sampled triplanar in planet-local coordinates, so they do not stretch on the sphere and keep their
 precision far from the world origin: the chunk centre is reduced in double to a period of 16 384 m, each tiling length
@@ -343,7 +362,10 @@ precision, which steps the relief by a few centimetres at that radius.
 - **Scene Hierarchy > Effects > Planet** creates the entity (`entity.create_planet`: `name`, `radius`, `graph`,
   `translation`, `parent`).
 - The Planet inspector groups **Shape**, **Detail and Distance**, **Colours and Atmosphere**, **Terrain Layers** (the
-  switch, each layer's colour, dropped texture and tiling, the thresholds and the fade distances), then the **Height Graph**
+  switch, a **Biome Preset** menu replacing the layers, then each layer in its own node: name, colour, dropped texture
+  and normal map, tiling, roughness, the four bands, the polar drop and the noise shift, **Move Up**, **Move Down**,
+  **Remove**; **Add Layer** below, the regional noise and the fade distances), **Surface Objects** (a checkbox per
+  named layer for the layers a rule targets), then the **Height Graph**
   (a dropped `.owlpcg`), the **Seed**, the **Height Resolution**, **Eclipses** and the **Sun** picker (any directional
   light of the scene, none for the brightest); every edit is an undo step.
 - The **Sea and Liquids** group picks the liquid of the sea, switches the ocean, the waves (height, length, foam depth)
