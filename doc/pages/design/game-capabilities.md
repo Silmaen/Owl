@@ -55,6 +55,8 @@ windows, autopilot, life support.
 - **Sun of the atmosphere**: a `sun` reference on the `Planet` atmosphere, and an ambient term from the sky by
   altitude.
 - **Canvas order**: each canvas drawn whole in `sortOrder`, its texts and images included.
+- **Turned widgets and upright views**: a render target shown by a `UiImage` the right way up, and
+  `ui.set_rotation` turning a widget about its pivot.
 
 ## SDK and tools {#game-capabilities-sdk}
 
@@ -90,6 +92,20 @@ windows, autopilot, life support.
   the workers.
 - **Scene transition look**: a loading scene or a `.owlhud` named by `transition_to`, drawn while the next scene
   loads.
+
+## Modding {#game-capabilities-modding}
+
+- **Messages between scripts**: `events.on`, `events.off` and `events.emit` shared by the scene, HUD and mod scripts
+  of a scene, the payload copied between their states.
+- **Components of an absent pack kept**: an unknown component read from a scene, a prefab or a save kept as opaque
+  data, written back as it was, and listed by `scene.get_unknown_components()`.
+- **Render layers from packs**: a `renderLayers` key in a pack manifest inserting layers of existing families into the
+  renderer stack before or after a named layer, in load order.
+- **Sandbox for shared mods**: the bindings a mod reaches audited, network and `user://` access granted per pack in
+  its manifest, and the page stating what a mod can reach.
+- **Time per mod**: the script time of each pack per frame, readable from Lua for a mod screen.
+- **Native plugins**: binaries per platform in a pack, loaded by the runner and by a game's own executable over a
+  versioned C interface, adding render layers, physics steps and Lua bindings.
 
 ## Planet worlds {#game-capabilities-worlds}
 
