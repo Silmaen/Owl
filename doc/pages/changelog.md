@@ -158,6 +158,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Surface object rules target ground layers by name, so rocks and plants follow the kind of planet.
 - A planet's base shape can be an ellipsoid, a smooth union of spheres or the outer surface of a mesh, with radial bumps, keeping the same levels of detail, collisions and a gravity centred on its mass.
 - The far orbit of the Engine Demo layers Cinder by name and adds Pebble, a small body of three joined spheres where P drops the probes.
+- An extension pack inserts layers of the engine's families into the renderer stack of the game with `renderLayers:`, before or after a named layer, in load order, removed when it is unmounted.
+- Scenarios check the renderer stack with `expect: {render_layer: <name>, exists, after}`.
+- The Extensions panel of Owl Nest edits the render layers and the permissions of a pack and shows the stack in use.
+- The scripts of an extension pack get a Lua error from the network, user-folder, store and host-function bindings unless its manifest asks for the permission (`permissions:`).
+- A game refuses mod permissions with `RefusedModPermissions`, edited in the Mods tab of Project Settings.
+- The Lua reference marks each binding that needs a mod permission.
+- The Engine Demo pack `demo.sparks` adds a particle layer to the game.
 
 ### Changed
 
