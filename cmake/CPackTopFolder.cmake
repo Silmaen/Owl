@@ -44,3 +44,14 @@ foreach (_archive IN LISTS CPACK_PACKAGE_FILES)
     file(REMOVE_RECURSE "${_work}")
     message(STATUS "CPackTopFolder: '${_file}' has the top-level folder '${_wanted}'.")
 endforeach ()
+
+# The staging tree nests the top-level folder twice (`<folder>/<component>/<folder>/...`): past 260 characters on
+# Windows, `git clean` cannot remove it from a runner's checkout. The archives beside it are kept for CPack to copy.
+if (DEFINED CPACK_TOPLEVEL_DIRECTORY AND IS_DIRECTORY "${CPACK_TOPLEVEL_DIRECTORY}")
+    file(GLOB _staged LIST_DIRECTORIES true "${CPACK_TOPLEVEL_DIRECTORY}/*")
+    foreach (_entry IN LISTS _staged)
+        if (IS_DIRECTORY "${_entry}")
+            file(REMOVE_RECURSE "${_entry}")
+        endif ()
+    endforeach ()
+endif ()
