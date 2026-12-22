@@ -128,20 +128,25 @@ auto teardownRendererStack() -> void {
 	core::Log::invalidate();
 }
 
+// Boots the renderer stack for each test and shuts it down even when an assertion ends the test early: a renderer
+// left to the static destructors would outlive the descriptor registry it releases from.
+class RendererRaycast : public testing::Test {
+protected:
+	void SetUp() override { bootRendererStack(); }
+	void TearDown() override { teardownRendererStack(); }
+};
+
 }// namespace
 
-TEST(RendererRaycast, factoryRegistersRendererRaycastTypeKey) {
-	bootRendererStack();
+TEST_F(RendererRaycast, factoryRegistersRendererRaycastTypeKey) {
 	EXPECT_TRUE(RenderLayerFactory::hasType("RendererRaycast"));
 	const auto layer = RenderLayerFactory::create("RendererRaycast", "world");
 	ASSERT_NE(layer, nullptr);
 	EXPECT_STREQ(layer->getTypeKey(), "RendererRaycast");
 	EXPECT_EQ(layer->getName(), "world");
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, applyConfigParsesYaml) {
-	bootRendererStack();
+TEST_F(RendererRaycast, applyConfigParsesYaml) {
 	auto layerBase = RenderLayerFactory::create("RendererRaycast", "world");
 	ASSERT_NE(layerBase, nullptr);
 	auto* layer = dynamic_cast<RendererRaycastLayer*>(layerBase.get());
@@ -163,11 +168,9 @@ TEST(RendererRaycast, applyConfigParsesYaml) {
 	EXPECT_EQ(parsed.numRays, 320u);
 	EXPECT_FLOAT_EQ(parsed.ceilingColor.x(), 0.1f);
 	EXPECT_FLOAT_EQ(parsed.floorColor.x(), 0.4f);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, setViewportLatchesNonZeroSize) {
-	bootRendererStack();
+TEST_F(RendererRaycast, setViewportLatchesNonZeroSize) {
 	auto layerBase = RenderLayerFactory::create("RendererRaycast", "world");
 	auto* layer = dynamic_cast<RendererRaycastLayer*>(layerBase.get());
 	ASSERT_NE(layer, nullptr);
@@ -179,11 +182,9 @@ TEST(RendererRaycast, setViewportLatchesNonZeroSize) {
 	layer->setViewport({0, 0});
 	EXPECT_EQ(layer->getViewport().x(), 800u);
 	EXPECT_EQ(layer->getViewport().y(), 600u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawWithEmptyTilemapDoesNothing) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawWithEmptyTilemapDoesNothing) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -195,11 +196,9 @@ TEST(RendererRaycast, drawWithEmptyTilemapDoesNothing) {
 	EXPECT_EQ(stats.drawCalls, 0u);
 	EXPECT_EQ(stats.stripeCount, 0u);
 	EXPECT_EQ(stats.hitCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, missAllRaysWhenSurroundedByEmptyCells) {
-	bootRendererStack();
+TEST_F(RendererRaycast, missAllRaysWhenSurroundedByEmptyCells) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	// 4×4 fully empty tilemap, camera at origin pointing +Y. Every ray should miss.
 	TilemapAsset tm;
@@ -232,11 +231,9 @@ TEST(RendererRaycast, missAllRaysWhenSurroundedByEmptyCells) {
 	EXPECT_EQ(stats.stripeCount, 32u);
 	EXPECT_EQ(stats.hitCount, 0u);
 	EXPECT_EQ(stats.missCount, 32u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, hitsWallRowFromBelow) {
-	bootRendererStack();
+TEST_F(RendererRaycast, hitsWallRowFromBelow) {
 	// Camera at world (0, 0), facing +Y. Wall row at cellY=5 in a 16×16 grid centred
 	// at world origin → world Y of that row is `(15/2 - 5) * 1 = 2.5`. Looking +Y,
 	// every ray within FOV that hits y=2.5 should register a hit.
@@ -256,11 +253,9 @@ TEST(RendererRaycast, hitsWallRowFromBelow) {
 	// 16-cell budget — none should miss.
 	EXPECT_EQ(stats.hitCount, 64u);
 	EXPECT_EQ(stats.missCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, transparentTilesDoNotStopTheRay) {
-	bootRendererStack();
+TEST_F(RendererRaycast, transparentTilesDoNotStopTheRay) {
 	// Build a corridor where the wall row at y=5 has tile #1 (opaque) and a transparent
 	// pre-wall at y=3 (tile #2 with `transparent = true`). A ray pointing straight at
 	// both should register both hits — `hitCount` for one ray is 2 instead of 1.
@@ -307,11 +302,9 @@ TEST(RendererRaycast, transparentTilesDoNotStopTheRay) {
 	// Two stripes drawn for that single ray (transparent + opaque).
 	EXPECT_EQ(stats.hitCount, 2u);
 	EXPECT_EQ(stats.missCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, transparentBudgetCapsTheStack) {
-	bootRendererStack();
+TEST_F(RendererRaycast, transparentBudgetCapsTheStack) {
 	// 16 transparent tiles in a row, no opaque behind. The DDA should bail at the
 	// `kMaxTransparentHits` budget (8) so a pathological scene doesn't blow up.
 	const CameraOrtho cam(0, 800, 0, 600);
@@ -348,11 +341,9 @@ TEST(RendererRaycast, transparentBudgetCapsTheStack) {
 	EXPECT_EQ(stats.stripeCount, 1u);
 	// Cap at kMaxTransparentHits = 8 — never more.
 	EXPECT_LE(stats.hitCount, 8u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, opaqueWallStopsRayLikeBeforePR3) {
-	bootRendererStack();
+TEST_F(RendererRaycast, opaqueWallStopsRayLikeBeforePR3) {
 	// With no transparent tiles the multi-hit path gives one stripe per ray that hit.
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();// row 5 fully opaque
@@ -364,11 +355,9 @@ TEST(RendererRaycast, opaqueWallStopsRayLikeBeforePR3) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.stripeCount, 64u);
 	EXPECT_EQ(stats.hitCount, 64u);// exactly one per ray
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawSpritesEmptySpanIsNoOp) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawSpritesEmptySpanIsNoOp) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -378,11 +367,9 @@ TEST(RendererRaycast, drawSpritesEmptySpanIsNoOp) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawSpritesCullsBehindCamera) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawSpritesCullsBehindCamera) {
 	const CameraOrtho cam(0, 800, 0, 600);// rotation=0 → forward = +Y
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -397,11 +384,9 @@ TEST(RendererRaycast, drawSpritesCullsBehindCamera) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawSpritesEmitsStripesWhenInFront) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawSpritesEmitsStripesWhenInFront) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -417,11 +402,9 @@ TEST(RendererRaycast, drawSpritesEmitsStripesWhenInFront) {
 	EXPECT_EQ(stats.spriteCount, 1u);
 	EXPECT_GT(stats.spriteStripeCount, 0u);
 	EXPECT_EQ(stats.spriteOccludedCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawSpritesOccludedByWall) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawSpritesOccludedByWall) {
 	// Wall row at cellY=5 (worldY=2.5). Place a sprite *behind* the wall
 	// (at worldY=4) so all stripes that would land in its column should be
 	// occluded — `spriteCount` stays 0 because every column was rejected.
@@ -442,11 +425,9 @@ TEST(RendererRaycast, drawSpritesOccludedByWall) {
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
 	EXPECT_GT(stats.spriteOccludedCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawSpritesBeyondMaxDistanceIsCulled) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawSpritesBeyondMaxDistanceIsCulled) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 5.f, 64);
 	rend().getRaycast().resetStats();
@@ -461,11 +442,9 @@ TEST(RendererRaycast, drawSpritesBeyondMaxDistanceIsCulled) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawSpritesWithoutTextureIsSkipped) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawSpritesWithoutTextureIsSkipped) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -480,11 +459,9 @@ TEST(RendererRaycast, drawSpritesWithoutTextureIsSkipped) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.spriteCount, 0u);
 	EXPECT_EQ(stats.spriteStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, statsResetClearsAllCounters) {
-	bootRendererStack();
+TEST_F(RendererRaycast, statsResetClearsAllCounters) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 32);
@@ -505,11 +482,9 @@ TEST(RendererRaycast, statsResetClearsAllCounters) {
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
 	EXPECT_EQ(stats.doorCount, 0u);
 	EXPECT_EQ(stats.doorStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDynamicWallsEmptySpanIsNoOp) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawDynamicWallsEmptySpanIsNoOp) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -519,11 +494,9 @@ TEST(RendererRaycast, drawDynamicWallsEmptySpanIsNoOp) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDynamicWallsEmitsStripesWhenInFront) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawDynamicWallsEmitsStripesWhenInFront) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -540,10 +513,9 @@ TEST(RendererRaycast, drawDynamicWallsEmitsStripesWhenInFront) {
 	EXPECT_GT(stats.dynamicWallStripeCount, 0u);
 }
 
-TEST(RendererRaycast, drawDynamicWallsOccludedByCloserStaticWall) {
+TEST_F(RendererRaycast, drawDynamicWallsOccludedByCloserStaticWall) {
 	// Static corridor wall at cellY=5 (worldY=~2.5) blocks every ray; the door
 	// sitting at worldY=4 is fully behind and should produce no stripes.
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(60.f, 16.f, 64);
@@ -560,11 +532,9 @@ TEST(RendererRaycast, drawDynamicWallsOccludedByCloserStaticWall) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDynamicWallsBeyondMaxDistanceIsCulled) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawDynamicWallsBeyondMaxDistanceIsCulled) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 4.f, 64);
 	rend().getRaycast().resetStats();
@@ -579,11 +549,9 @@ TEST(RendererRaycast, drawDynamicWallsBeyondMaxDistanceIsCulled) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDynamicWallsWithoutTextureIsSkipped) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawDynamicWallsWithoutTextureIsSkipped) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -598,11 +566,9 @@ TEST(RendererRaycast, drawDynamicWallsWithoutTextureIsSkipped) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.dynamicWallCount, 0u);
 	EXPECT_EQ(stats.dynamicWallStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDoorsEmptySpanIsNoOp) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawDoorsEmptySpanIsNoOp) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -612,14 +578,12 @@ TEST(RendererRaycast, drawDoorsEmptySpanIsNoOp) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 0u);
 	EXPECT_EQ(stats.doorStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDoorsClosedShowsLateralsAndPlate) {
+TEST_F(RendererRaycast, drawDoorsClosedShowsLateralsAndPlate) {
 	// Closed door (plateOffset = 0) at 3 cells ahead: the plate sits at the cell
 	// centre so a ray cast head-on through the cell should hit it. Plus the two
 	// laterals are always there, hit by rays at the cell edges.
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 128);
 	rend().getRaycast().resetStats();
@@ -636,14 +600,12 @@ TEST(RendererRaycast, drawDoorsClosedShowsLateralsAndPlate) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 1u);
 	EXPECT_GT(stats.doorStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDoorsOpenStillRendersLaterals) {
+TEST_F(RendererRaycast, drawDoorsOpenStillRendersLaterals) {
 	// Open door (plateOffset = cellSize): the plate is hidden inside the pocket,
 	// but the two static laterals are still drawn — so the door must still
 	// contribute at least some stripes (just not the plate stripes).
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 128);
 	rend().getRaycast().resetStats();
@@ -660,11 +622,9 @@ TEST(RendererRaycast, drawDoorsOpenStillRendersLaterals) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 1u);
 	EXPECT_GT(stats.doorStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, drawDoorsWithoutTextureIsSkipped) {
-	bootRendererStack();
+TEST_F(RendererRaycast, drawDoorsWithoutTextureIsSkipped) {
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -679,14 +639,12 @@ TEST(RendererRaycast, drawDoorsWithoutTextureIsSkipped) {
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.doorCount, 0u);
 	EXPECT_EQ(stats.doorStripeCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, fogDisabledByDefault) {
+TEST_F(RendererRaycast, fogDisabledByDefault) {
 	// Default config has fogEnd == fogStart == 0 — no fog should be applied.
 	// We exercise the path with a wall pass and just verify the renderer
 	// doesn't crash and still emits stripes.
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
@@ -696,14 +654,12 @@ TEST(RendererRaycast, fogDisabledByDefault) {
 	rend().getRaycast().endScene();
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_GT(stats.hitCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, fogConfiguredAppliesWithoutCrash) {
+TEST_F(RendererRaycast, fogConfiguredAppliesWithoutCrash) {
 	// Configure a fog range that covers the corridor wall depth; the test only
 	// verifies the renderer survives the fog math (the actual tint blend is
 	// emitted to Renderer2D and isn't directly observable in the stats).
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const TilemapAsset tm = makeCorridorTilemap();
 	RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
@@ -716,14 +672,12 @@ TEST(RendererRaycast, fogConfiguredAppliesWithoutCrash) {
 	rend().getRaycast().endScene();
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_GT(stats.hitCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, backdropTextureEmitsScanlines) {
+TEST_F(RendererRaycast, backdropTextureEmitsScanlines) {
 	// When the config carries floor / ceiling textures the renderer should
 	// emit one quad per screen row instead of two solid full-screen quads.
 	// `backdropScanlineCount` counts both halves combined.
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	auto cfg = makeTestConfig(75.f, 16.f, 64);
 	cfg.floorTexture = makeSpriteTexture();
@@ -744,13 +698,11 @@ TEST(RendererRaycast, backdropTextureEmitsScanlines) {
 	EXPECT_GT(stats.backdropScanlineCount, 0u);
 	// Roughly one scanline per row across both halves (600 = floor + ceiling).
 	EXPECT_LE(stats.backdropScanlineCount, 600u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, backdropFallsBackToSolidWhenNoTexture) {
+TEST_F(RendererRaycast, backdropFallsBackToSolidWhenNoTexture) {
 	// With no textures the backdrop is the original 2-quad solid fill — the
 	// scanline counter stays at zero.
-	bootRendererStack();
 	const CameraOrtho cam(0, 800, 0, 600);
 	const RaycastConfig config = makeTestConfig(75.f, 16.f, 64);
 	rend().getRaycast().resetStats();
@@ -764,11 +716,9 @@ TEST(RendererRaycast, backdropFallsBackToSolidWhenNoTexture) {
 	rend().getRaycast().endScene();
 	const auto stats = rend().getRaycast().getStats();
 	EXPECT_EQ(stats.backdropScanlineCount, 0u);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, projectToViewportFollowsTheSpriteProjection) {
-	bootRendererStack();
+TEST_F(RendererRaycast, projectToViewportFollowsTheSpriteProjection) {
 	const auto layer = RenderLayerFactory::create("RendererRaycast", "world");
 	ASSERT_NE(layer, nullptr);
 	const auto* raycast = dynamic_cast<RendererRaycastLayer*>(layer.get());
@@ -789,11 +739,9 @@ TEST(RendererRaycast, projectToViewportFollowsTheSpriteProjection) {
 	const auto behind = layer->projectToViewport(camera, viewport, {1.f, -2.f, 0.f});
 	EXPECT_FALSE(behind.ahead);
 	EXPECT_GT(behind.position.x(), 400.f);
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, particleLayerReadsItsProjection) {
-	bootRendererStack();
+TEST_F(RendererRaycast, particleLayerReadsItsProjection) {
 	const auto layer = RenderLayerFactory::create("RendererParticles", "fx");
 	ASSERT_NE(layer, nullptr);
 	const auto* particles = dynamic_cast<RendererParticlesLayer*>(layer.get());
@@ -813,11 +761,9 @@ TEST(RendererRaycast, particleLayerReadsItsProjection) {
 		for (size_t col = 0; col < 4; ++col)
 			EXPECT_FLOAT_EQ(viewProjection(row, col), camera.getViewProjection()(row, col));
 	}
-	teardownRendererStack();
 }
 
-TEST(RendererRaycast, particleLayerProjectsAsTheRaycaster) {
-	bootRendererStack();
+TEST_F(RendererRaycast, particleLayerProjectsAsTheRaycaster) {
 	const auto raycast = RenderLayerFactory::create("RendererRaycast", "world");
 	const auto particles = RenderLayerFactory::create("RendererParticles", "fx");
 	ASSERT_NE(raycast, nullptr);
@@ -843,5 +789,4 @@ TEST(RendererRaycast, particleLayerProjectsAsTheRaycaster) {
 	// Behind the eye: not ahead, as for the raycaster.
 	const auto behind = particles->projectToViewport(camera, viewport, {3.f - forwardX, -2.f - forwardY, 0.f});
 	EXPECT_FALSE(behind.ahead);
-	teardownRendererStack();
 }
