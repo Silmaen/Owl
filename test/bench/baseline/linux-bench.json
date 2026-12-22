@@ -341,13 +341,13 @@
     {
       "name": "frame/runtime_update/logic_ticks4_flat1000",
       "items": 1000,
-      "batch": 214,
+      "batch": 203,
       "samples": 15,
-      "median_ns": 55918.6,
-      "p25_ns": 55888.9,
-      "p75_ns": 55938.1,
-      "min_ns": 55842.8,
-      "max_ns": 56221.1
+      "median_ns": 58972.3,
+      "p25_ns": 58956.0,
+      "p75_ns": 59046.0,
+      "min_ns": 58885.3,
+      "max_ns": 59349.4
     },
     {
       "name": "frame/runtime_update/render_flat1000",
@@ -385,24 +385,24 @@
     {
       "name": "hud/frame/500_styled_widgets",
       "items": 500,
-      "batch": 60,
+      "batch": 56,
       "samples": 15,
-      "median_ns": 198118.1,
-      "p25_ns": 198043.1,
-      "p75_ns": 198244.4,
-      "min_ns": 197869.0,
-      "max_ns": 202142.3
+      "median_ns": 212255.6,
+      "p25_ns": 212218.9,
+      "p75_ns": 212351.7,
+      "min_ns": 212086.0,
+      "max_ns": 212475.2
     },
     {
       "name": "hud/frame/500_widgets",
       "items": 500,
-      "batch": 61,
+      "batch": 58,
       "samples": 15,
-      "median_ns": 194608.1,
-      "p25_ns": 194588.1,
-      "p75_ns": 194696.8,
-      "min_ns": 194485.6,
-      "max_ns": 195213.8
+      "median_ns": 204578.9,
+      "p25_ns": 204513.8,
+      "p75_ns": 204618.6,
+      "min_ns": 204442.8,
+      "max_ns": 204665.5
     },
     {
       "name": "hud/layout/500_widgets",
@@ -541,11 +541,11 @@
       "items": 256,
       "batch": 1000,
       "samples": 15,
-      "median_ns": 10760.1,
-      "p25_ns": 10757.7,
-      "p75_ns": 10773.6,
-      "min_ns": 10732.1,
-      "max_ns": 10783.9
+      "median_ns": 11631.1,
+      "p25_ns": 11625.5,
+      "p75_ns": 11634.5,
+      "min_ns": 11622.2,
+      "max_ns": 11654.3
     },
     {
       "name": "particles/simulate_cpu/1000",
@@ -594,13 +594,13 @@
     {
       "name": "path/edit/sync_one_cell",
       "items": 1,
-      "batch": 1218,
+      "batch": 1000,
       "samples": 15,
-      "median_ns": 9855.4,
-      "p25_ns": 9850.8,
-      "p75_ns": 9858.2,
-      "min_ns": 9849.0,
-      "max_ns": 9895.5
+      "median_ns": 10662.5,
+      "p25_ns": 10661.1,
+      "p75_ns": 10666.6,
+      "min_ns": 10656.2,
+      "max_ns": 10713.0
     },
     {
       "name": "path/long_query/flat/1024x1024_comb",
@@ -882,11 +882,11 @@
       "items": 5000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 5835741.0,
-      "p25_ns": 5827744.5,
-      "p75_ns": 5836649.0,
-      "min_ns": 5808852.0,
-      "max_ns": 5870244.0
+      "median_ns": 6131874.0,
+      "p25_ns": 6120001.5,
+      "p75_ns": 6159008.0,
+      "min_ns": 6109035.0,
+      "max_ns": 6242087.0
     },
     {
       "name": "physics/rollback/restore_state/1000_bodies",
@@ -1278,66 +1278,66 @@
       "items": 100,
       "batch": 3,
       "samples": 15,
-      "median_ns": 4147680.0,
-      "p25_ns": 4145805.7,
-      "p75_ns": 4148238.5,
-      "min_ns": 4141394.0,
-      "max_ns": 4153756.3
+      "median_ns": 4513330.7,
+      "p25_ns": 4511956.8,
+      "p75_ns": 4514704.0,
+      "min_ns": 4507510.3,
+      "max_ns": 4535238.0
     },
     {
       "name": "prefab/apply/10_entities",
       "items": 10,
-      "batch": 24,
+      "batch": 22,
       "samples": 15,
-      "median_ns": 476341.7,
-      "p25_ns": 476175.8,
-      "p75_ns": 476867.0,
-      "min_ns": 475966.2,
-      "max_ns": 478713.4
+      "median_ns": 517089.7,
+      "p25_ns": 516791.3,
+      "p75_ns": 517304.0,
+      "min_ns": 516534.1,
+      "max_ns": 517686.5
     },
     {
       "name": "prefab/instantiate/100_entities/scene0",
       "items": 100,
       "batch": 1,
       "samples": 15,
-      "median_ns": 958387.0,
-      "p25_ns": 957444.5,
-      "p75_ns": 959120.0,
-      "min_ns": 953778.0,
-      "max_ns": 969422.0
+      "median_ns": 1035214.0,
+      "p25_ns": 1033782.5,
+      "p75_ns": 1036401.5,
+      "min_ns": 1029557.0,
+      "max_ns": 1039405.0
     },
     {
       "name": "prefab/instantiate/100_entities/scene10000",
       "items": 100,
       "batch": 1,
       "samples": 15,
-      "median_ns": 962648.0,
-      "p25_ns": 959400.0,
-      "p75_ns": 964568.0,
-      "min_ns": 953568.0,
-      "max_ns": 972635.0
+      "median_ns": 1041290.0,
+      "p25_ns": 1040208.0,
+      "p75_ns": 1043386.0,
+      "min_ns": 1037659.0,
+      "max_ns": 1048694.0
     },
     {
       "name": "prefab/instantiate/10_entities/scene0",
       "items": 10,
       "batch": 1,
       "samples": 15,
-      "median_ns": 159382.0,
-      "p25_ns": 158788.5,
-      "p75_ns": 159906.5,
-      "min_ns": 158195.0,
-      "max_ns": 168322.0
+      "median_ns": 169369.0,
+      "p25_ns": 168880.5,
+      "p75_ns": 169614.0,
+      "min_ns": 167973.0,
+      "max_ns": 177261.0
     },
     {
       "name": "prefab/instantiate/10_entities/scene10000",
       "items": 10,
       "batch": 1,
       "samples": 15,
-      "median_ns": 167484.0,
-      "p25_ns": 165912.5,
-      "p75_ns": 170592.0,
-      "min_ns": 164900.0,
-      "max_ns": 174608.0
+      "median_ns": 176633.0,
+      "p25_ns": 175166.5,
+      "p75_ns": 177122.0,
+      "min_ns": 174398.0,
+      "max_ns": 185433.0
     },
     {
       "name": "renderer2d/circles/1000",
@@ -1463,13 +1463,13 @@
     {
       "name": "renderer2d/quads_world_index/1000",
       "items": 1000,
-      "batch": 558,
+      "batch": 531,
       "samples": 15,
-      "median_ns": 21447.8,
-      "p25_ns": 21439.6,
-      "p75_ns": 21453.5,
-      "min_ns": 21414.0,
-      "max_ns": 21694.7
+      "median_ns": 22521.3,
+      "p25_ns": 22510.3,
+      "p75_ns": 22527.6,
+      "min_ns": 22490.4,
+      "max_ns": 22534.5
     },
     {
       "name": "renderer2d/quads_world_index/10000",
@@ -1661,13 +1661,13 @@
     {
       "name": "replay/world_hash/1000_bodies",
       "items": 1000,
-      "batch": 4,
+      "batch": 3,
       "samples": 15,
-      "median_ns": 2721035.2,
-      "p25_ns": 2713369.9,
-      "p75_ns": 2733938.9,
-      "min_ns": 2702806.2,
-      "max_ns": 2762242.8
+      "median_ns": 3454416.0,
+      "p25_ns": 3443101.5,
+      "p75_ns": 3461470.2,
+      "min_ns": 3429878.0,
+      "max_ns": 3476649.7
     },
     {
       "name": "sample/editor_update/far_orbit",
@@ -1683,13 +1683,13 @@
     {
       "name": "sample/editor_update/game_over",
       "items": 1,
-      "batch": 988,
+      "batch": 862,
       "samples": 15,
-      "median_ns": 11926.7,
-      "p25_ns": 11902.4,
-      "p75_ns": 11956.0,
-      "min_ns": 11871.7,
-      "max_ns": 12078.9
+      "median_ns": 13702.0,
+      "p25_ns": 13696.3,
+      "p75_ns": 13707.6,
+      "min_ns": 13686.8,
+      "max_ns": 13732.4
     },
     {
       "name": "sample/editor_update/iso_town",
@@ -1716,24 +1716,24 @@
     {
       "name": "sample/editor_update/pcg_caves",
       "items": 1,
-      "batch": 1000,
+      "batch": 896,
       "samples": 15,
-      "median_ns": 11612.5,
-      "p25_ns": 11596.0,
-      "p75_ns": 11629.2,
-      "min_ns": 11548.1,
-      "max_ns": 11662.7
+      "median_ns": 13210.0,
+      "p25_ns": 13203.8,
+      "p75_ns": 13234.6,
+      "min_ns": 13195.1,
+      "max_ns": 13265.8
     },
     {
       "name": "sample/editor_update/platformer_house",
       "items": 1,
-      "batch": 357,
+      "batch": 337,
       "samples": 15,
-      "median_ns": 33613.5,
-      "p25_ns": 33573.3,
-      "p75_ns": 33634.0,
-      "min_ns": 33529.2,
-      "max_ns": 33688.8
+      "median_ns": 35307.0,
+      "p25_ns": 35286.6,
+      "p75_ns": 35322.5,
+      "min_ns": 35268.3,
+      "max_ns": 35340.8
     },
     {
       "name": "sample/editor_update/raycast_demo",
@@ -1771,24 +1771,24 @@
     {
       "name": "sample/editor_update/tavern_cellar",
       "items": 1,
-      "batch": 453,
+      "batch": 429,
       "samples": 15,
-      "median_ns": 26089.6,
-      "p25_ns": 26063.7,
-      "p75_ns": 26179.8,
-      "min_ns": 26035.1,
-      "max_ns": 26210.0
+      "median_ns": 27990.6,
+      "p25_ns": 27970.1,
+      "p75_ns": 28005.0,
+      "min_ns": 27941.1,
+      "max_ns": 28016.7
     },
     {
       "name": "sample/editor_update/victory",
       "items": 1,
-      "batch": 1000,
+      "batch": 910,
       "samples": 15,
-      "median_ns": 11583.6,
-      "p25_ns": 11545.4,
-      "p75_ns": 11602.7,
-      "min_ns": 11499.5,
-      "max_ns": 11637.9
+      "median_ns": 13053.5,
+      "p25_ns": 13047.9,
+      "p75_ns": 13060.9,
+      "min_ns": 13019.8,
+      "max_ns": 13097.7
     },
     {
       "name": "sample/editor_update/voxel_terrain",
@@ -1806,11 +1806,11 @@
       "items": 1,
       "batch": 100,
       "samples": 15,
-      "median_ns": 111368.3,
-      "p25_ns": 111325.4,
-      "p75_ns": 111446.9,
-      "min_ns": 111215.4,
-      "max_ns": 111633.7
+      "median_ns": 118803.8,
+      "p25_ns": 118772.4,
+      "p75_ns": 118835.6,
+      "min_ns": 118726.3,
+      "max_ns": 118889.7
     },
     {
       "name": "sample/load/far_orbit",
@@ -1828,121 +1828,121 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 154633.0,
-      "p25_ns": 154423.0,
-      "p75_ns": 155261.0,
-      "min_ns": 153655.0,
-      "max_ns": 164131.0
+      "median_ns": 163363.0,
+      "p25_ns": 163083.5,
+      "p75_ns": 163921.5,
+      "min_ns": 162525.0,
+      "max_ns": 173001.0
     },
     {
       "name": "sample/load/iso_town",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 6263600.0,
-      "p25_ns": 6251692.0,
-      "p75_ns": 6271667.0,
-      "min_ns": 6237270.0,
-      "max_ns": 6361730.0
+      "median_ns": 6693553.0,
+      "p25_ns": 6686393.5,
+      "p75_ns": 6702003.5,
+      "min_ns": 6681819.0,
+      "max_ns": 6716740.0
     },
     {
       "name": "sample/load/main_menu",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 721619.0,
-      "p25_ns": 713691.5,
-      "p75_ns": 722073.0,
-      "min_ns": 710794.0,
-      "max_ns": 724063.0
+      "median_ns": 768484.0,
+      "p25_ns": 767366.5,
+      "p75_ns": 769985.5,
+      "min_ns": 758077.0,
+      "max_ns": 789995.0
     },
     {
       "name": "sample/load/pcg_caves",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 67468.0,
-      "p25_ns": 67224.0,
-      "p75_ns": 67503.5,
-      "min_ns": 67119.0,
-      "max_ns": 67748.0
+      "median_ns": 71659.0,
+      "p25_ns": 71484.5,
+      "p75_ns": 71728.5,
+      "min_ns": 71379.0,
+      "max_ns": 79482.0
     },
     {
       "name": "sample/load/platformer_house",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 2883543.0,
-      "p25_ns": 2881098.5,
-      "p75_ns": 2886092.0,
-      "min_ns": 2866501.0,
-      "max_ns": 2914413.0
+      "median_ns": 3054728.0,
+      "p25_ns": 3049733.5,
+      "p75_ns": 3058184.0,
+      "min_ns": 3047184.0,
+      "max_ns": 3067229.0
     },
     {
       "name": "sample/load/raycast_demo",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 1400773.0,
-      "p25_ns": 1399551.0,
-      "p75_ns": 1408561.0,
-      "min_ns": 1398538.0,
-      "max_ns": 1411599.0
+      "median_ns": 1506515.0,
+      "p25_ns": 1501312.5,
+      "p75_ns": 1509798.5,
+      "min_ns": 1498274.0,
+      "max_ns": 1513290.0
     },
     {
       "name": "sample/load/settings_menu",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 460266.0,
-      "p25_ns": 457996.0,
-      "p75_ns": 467285.0,
-      "min_ns": 456704.0,
-      "max_ns": 470393.0
+      "median_ns": 499378.0,
+      "p25_ns": 490647.5,
+      "p75_ns": 500739.5,
+      "min_ns": 488832.0,
+      "max_ns": 503429.0
     },
     {
       "name": "sample/load/tavern",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 1574823.0,
-      "p25_ns": 1568816.0,
-      "p75_ns": 1577651.5,
-      "min_ns": 1566162.0,
-      "max_ns": 1579991.0
+      "median_ns": 1673999.0,
+      "p25_ns": 1668132.5,
+      "p75_ns": 1676024.5,
+      "min_ns": 1664640.0,
+      "max_ns": 1677142.0
     },
     {
       "name": "sample/load/tavern_cellar",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 525919.0,
-      "p25_ns": 518864.5,
-      "p75_ns": 528049.0,
-      "min_ns": 517048.0,
-      "max_ns": 531926.0
+      "median_ns": 557348.0,
+      "p25_ns": 548862.5,
+      "p75_ns": 558430.0,
+      "min_ns": 547989.0,
+      "max_ns": 559723.0
     },
     {
       "name": "sample/load/victory",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 138009.0,
-      "p25_ns": 137695.0,
-      "p75_ns": 138324.0,
-      "min_ns": 137381.0,
-      "max_ns": 145623.0
+      "median_ns": 145692.0,
+      "p25_ns": 145448.5,
+      "p75_ns": 145937.0,
+      "min_ns": 144784.0,
+      "max_ns": 153515.0
     },
     {
       "name": "sample/load/voxel_terrain",
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 157985.0,
-      "p25_ns": 157741.0,
-      "p75_ns": 158230.0,
-      "min_ns": 157496.0,
-      "max_ns": 166925.0
+      "median_ns": 168741.0,
+      "p25_ns": 168566.5,
+      "p75_ns": 169300.0,
+      "min_ns": 167484.0,
+      "max_ns": 178030.0
     },
     {
       "name": "sample/load/world_map",
@@ -2200,13 +2200,13 @@
     {
       "name": "script/create_instance/empty_script",
       "items": 1,
-      "batch": 222,
+      "batch": 210,
       "samples": 15,
-      "median_ns": 52778.1,
-      "p25_ns": 52723.1,
-      "p75_ns": 52820.1,
-      "min_ns": 52689.4,
-      "max_ns": 52931.6
+      "median_ns": 56004.8,
+      "p25_ns": 55947.8,
+      "p75_ns": 56085.3,
+      "min_ns": 55809.3,
+      "max_ns": 56212.7
     },
     {
       "name": "script/on_update/arith_100/1000_instances",
@@ -2332,24 +2332,24 @@
     {
       "name": "serialize/entity_to_string/scene1",
       "items": 1,
-      "batch": 1391,
+      "batch": 1303,
       "samples": 15,
-      "median_ns": 8584.5,
-      "p25_ns": 8581.0,
-      "p75_ns": 8596.5,
-      "min_ns": 8563.8,
-      "max_ns": 8618.6
+      "median_ns": 9203.5,
+      "p25_ns": 9194.9,
+      "p75_ns": 9213.8,
+      "min_ns": 9177.0,
+      "max_ns": 9242.1
     },
     {
       "name": "serialize/entity_to_string/scene10000",
       "items": 1,
-      "batch": 1390,
+      "batch": 1302,
       "samples": 15,
-      "median_ns": 8629.5,
-      "p25_ns": 8623.9,
-      "p75_ns": 8634.3,
-      "min_ns": 8605.2,
-      "max_ns": 8647.3
+      "median_ns": 9212.8,
+      "p25_ns": 9205.6,
+      "p75_ns": 9220.0,
+      "min_ns": 9197.7,
+      "max_ns": 9295.6
     },
     {
       "name": "serialize/save/1000",
@@ -2378,44 +2378,44 @@
       "items": 1000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 4188701.0,
-      "p25_ns": 4180879.0,
-      "p75_ns": 4198199.0,
-      "min_ns": 4173824.0,
-      "max_ns": 4245344.0
+      "median_ns": 4853327.0,
+      "p25_ns": 4845015.5,
+      "p75_ns": 4860904.5,
+      "min_ns": 4837193.0,
+      "max_ns": 4869950.0
     },
     {
       "name": "serialize/scene_from_binary/10000",
       "items": 10000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 64036289.0,
-      "p25_ns": 63981008.0,
-      "p75_ns": 64081092.5,
-      "min_ns": 63789253.0,
-      "max_ns": 64249241.0
+      "median_ns": 70764113.0,
+      "p25_ns": 70711277.5,
+      "p75_ns": 70851067.5,
+      "min_ns": 70636091.0,
+      "max_ns": 71157050.0
     },
     {
       "name": "serialize/scene_from_string/1000",
       "items": 1000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 7028103.0,
-      "p25_ns": 7012633.0,
-      "p75_ns": 7054608.5,
-      "min_ns": 6985428.0,
-      "max_ns": 7092498.0
+      "median_ns": 7725903.0,
+      "p25_ns": 7719721.5,
+      "p75_ns": 7730932.0,
+      "min_ns": 7709700.0,
+      "max_ns": 7754888.0
     },
     {
       "name": "serialize/scene_from_string/10000",
       "items": 10000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 127601416.0,
-      "p25_ns": 127511179.0,
-      "p75_ns": 127753673.5,
-      "min_ns": 127378686.0,
-      "max_ns": 127941552.0
+      "median_ns": 134564171.0,
+      "p25_ns": 134500474.0,
+      "p75_ns": 134654129.0,
+      "min_ns": 134413869.0,
+      "max_ns": 134967166.0
     },
     {
       "name": "serialize/scene_parse_only/1000",
@@ -2444,11 +2444,11 @@
       "items": 1000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 8870354.0,
-      "p25_ns": 8856281.5,
-      "p75_ns": 8884463.0,
-      "min_ns": 8847656.0,
-      "max_ns": 8891308.0
+      "median_ns": 9380137.0,
+      "p25_ns": 9373501.5,
+      "p75_ns": 9394943.5,
+      "min_ns": 9361209.0,
+      "max_ns": 9410938.0
     },
     {
       "name": "serialize/scene_to_string/10000",
@@ -2464,24 +2464,24 @@
     {
       "name": "serialize/world_hash/100",
       "items": 100,
-      "batch": 48,
+      "batch": 38,
       "samples": 15,
-      "median_ns": 245313.8,
-      "p25_ns": 245036.6,
-      "p75_ns": 245742.3,
-      "min_ns": 244379.6,
-      "max_ns": 245965.6
+      "median_ns": 304091.3,
+      "p25_ns": 303613.4,
+      "p75_ns": 305374.2,
+      "min_ns": 303209.1,
+      "max_ns": 306480.7
     },
     {
       "name": "serialize/world_hash/1000",
       "items": 1000,
       "batch": 4,
       "samples": 15,
-      "median_ns": 2475920.8,
-      "p25_ns": 2468456.4,
-      "p75_ns": 2485375.9,
-      "min_ns": 2458949.2,
-      "max_ns": 2497607.2
+      "median_ns": 3041509.5,
+      "p25_ns": 3031626.8,
+      "p75_ns": 3050824.6,
+      "min_ns": 3023333.0,
+      "max_ns": 3067142.0
     },
     {
       "name": "sky/draw/1024",
@@ -2562,14 +2562,14 @@
     },
     {
       "name": "slang/compile_warm/all_engine_shaders_vulkan",
-      "items": 37,
+      "items": 39,
       "batch": 1,
       "samples": 15,
-      "median_ns": 1200068713.0,
-      "p25_ns": 1199667429.5,
-      "p75_ns": 1200394845.5,
-      "min_ns": 1199076871.0,
-      "max_ns": 1201378411.0
+      "median_ns": 1317511780.0,
+      "p25_ns": 1317184774.5,
+      "p75_ns": 1317912085.5,
+      "min_ns": 1317086576.0,
+      "max_ns": 1320785046.0
     },
     {
       "name": "slang/compile_warm/quad_opengl",
@@ -2873,11 +2873,11 @@
       "items": 1,
       "batch": 6,
       "samples": 15,
-      "median_ns": 1667865.2,
-      "p25_ns": 1664105.3,
-      "p75_ns": 1679069.1,
-      "min_ns": 1653559.0,
-      "max_ns": 1694196.0
+      "median_ns": 1762176.0,
+      "p25_ns": 1753800.8,
+      "p75_ns": 1766878.9,
+      "min_ns": 1729128.7,
+      "max_ns": 1781953.5
     },
     {
       "name": "voxel/mesh_by_kind/full/ao",
@@ -2948,13 +2948,13 @@
     {
       "name": "voxel/mesh_by_kind/terrain_underground/ao",
       "items": 1,
-      "batch": 13,
+      "batch": 14,
       "samples": 15,
-      "median_ns": 779642.6,
-      "p25_ns": 760065.0,
-      "p75_ns": 799969.7,
-      "min_ns": 730311.8,
-      "max_ns": 836134.9
+      "median_ns": 852534.7,
+      "p25_ns": 838044.8,
+      "p75_ns": 875256.2,
+      "min_ns": 817867.6,
+      "max_ns": 885984.6
     },
     {
       "name": "voxel/mesh_by_kind/terrain_underground/no_ao",
