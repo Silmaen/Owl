@@ -63,6 +63,11 @@ void ScenarioWatchdog::onShutdown(const int iVerdict) noexcept {
 void ScenarioWatchdog::onExit() noexcept {
 	m_phase.store(Phase::Exiting, std::memory_order_relaxed);
 	m_progress.fetch_add(1, std::memory_order_release);
+#ifdef OWL_PLATFORM_WINDOWS
+	// The verdict is out and the engine shut down: ExitProcess kills this thread before the DLL detach, which can hang.
+	std::fflush(nullptr);
+	std::_Exit(m_verdict.load(std::memory_order_relaxed));
+#endif
 }
 
 auto ScenarioWatchdog::getStallExitCode() const noexcept -> int {
