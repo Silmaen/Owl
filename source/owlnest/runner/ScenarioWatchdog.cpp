@@ -63,11 +63,6 @@ void ScenarioWatchdog::onShutdown(const int iVerdict) noexcept {
 void ScenarioWatchdog::onExit() noexcept {
 	m_phase.store(Phase::Exiting, std::memory_order_relaxed);
 	m_progress.fetch_add(1, std::memory_order_release);
-#ifdef OWL_PLATFORM_WINDOWS
-	// The verdict is out and the engine shut down: ExitProcess kills this thread before the DLL detach, which can hang.
-	std::fflush(nullptr);
-	std::_Exit(m_verdict.load(std::memory_order_relaxed));
-#endif
 }
 
 auto ScenarioWatchdog::getStallExitCode() const noexcept -> int {
@@ -129,8 +124,15 @@ void ScenarioWatchdog::start(const size_t iStepCount) {
 	g_instance.store(watchdog);
 	// Runs before the static objects of the engine are destroyed (they were built before): the log is not read after.
 	std::atexit([]() -> void {
-		if (auto* instance = g_instance.load(); instance != nullptr)
-			instance->onExit();
+		auto* instance = g_instance.load();
+		if (instance == nullptr)
+			return;
+		instance->onExit();
+#ifdef OWL_PLATFORM_WINDOWS
+		// Verdict out, engine down: ExitProcess kills the watchdog before the DLL detach, which can hang.
+		std::fflush(nullptr);
+		std::_Exit(instance->getStallExitCode());
+#endif
 	});
 	std::thread([watchdog]() -> void {
 		const auto tick = std::min<clock::duration>(watchdog->m_shutdownLimit / 4, std::chrono::seconds{1});

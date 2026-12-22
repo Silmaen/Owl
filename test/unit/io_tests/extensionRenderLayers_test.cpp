@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <core/Log.h>
 #include <data/assets/pack/ExtensionManifest.h>
 #include <data/assets/pack/ExtensionRegistry.h>
 #include <renderer/RenderLayer.h>
