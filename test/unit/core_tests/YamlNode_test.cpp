@@ -64,6 +64,8 @@ TEST(YamlNode, AnAliasWithoutAnchorThrows) {
 TEST(YamlNode, AnAliasInsideItsOwnAnchorThrows) {
 	EXPECT_THROW(YamlDocument{"e:\n  - &value - *value\n"}, YamlError);
 	EXPECT_THROW(YamlDocument{"a: &x {b: [1, {c: *x}]}\n"}, YamlError);
+	EXPECT_THROW(YamlDocument{":\n **\n&*"}, YamlError);
+	EXPECT_THROW(YamlDocument{"&*\n?\n:**"}, YamlError);
 	const YamlDocument sibling{"a: &x [1, 2]\nb: [*x, *x]\n"};
 	EXPECT_EQ(sibling.getRoot()["b"].size(), 2u);
 }

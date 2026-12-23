@@ -273,6 +273,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- YAML: an alias to an anchor named `*` inside that anchor is refused instead of recursing until the stack overflows.
 - `physics.get_velocity` and `physics.get_angular_velocity` on a part merged into an assembly return the velocity of the assembly at the part instead of zero.
 - Each HUD `Canvas` is drawn whole in `sortOrder`, so a canvas of a higher order covers the texts and images of the lower ones too.
 - The export packs the cloud and ring textures, the night lights and the scatter meshes of a planet.

@@ -201,12 +201,10 @@ auto readFloating(std::string_view iText, T& oValue) noexcept -> bool {
 	return err == std::errc{} && ptr == iText.data() + iText.size() && std::isfinite(oValue);
 }
 
+// The tree stores the name of an alias without its leading '*': the alias `**` names the anchor `&*`.
 auto refersTo(const ryml::Tree& iTree, const ryml::id_type iNode, const ryml::csubstr iAnchor) -> bool {
-	const auto strip = [](const ryml::csubstr iRef) -> ryml::csubstr {
-		return iRef.begins_with('*') ? iRef.sub(1) : iRef;
-	};
-	return (iTree.is_val_ref(iNode) && strip(iTree.val_ref(iNode)) == iAnchor) ||
-		   (iTree.is_key_ref(iNode) && strip(iTree.key_ref(iNode)) == iAnchor);
+	return (iTree.is_val_ref(iNode) && iTree.val_ref(iNode) == iAnchor) ||
+		   (iTree.is_key_ref(iNode) && iTree.key_ref(iNode) == iAnchor);
 }
 
 // An alias inside the node of its own anchor expands forever when the references are resolved.
