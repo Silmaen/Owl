@@ -4,7 +4,8 @@
 # Everything here is too long for every push, or publishes. The jobs are laid out in stages, the same in the nightly
 # pipeline and in a merge request (where each waits for its ▶), and chained by `needs`, not by the stage order:
 #   build       compile and run the tests of a preset, the Clang Debug one measuring its coverage; at night with every
-#               content test (`OWL_CI_CONTENT_TESTS`), arm64 aside (the games are the same there).
+#               content test but those of the sample games (`OWL_CI_CONTENT_TESTS`), which the slow suite plays in
+#               release; arm64 none (the games are the same there).
 #   analysis    tidy, the static analyzer, the include check, the sanitizers, the dependency report.
 #   validation  what is too long for a build: the slow suite, the benchmarks, the fuzzers.
 #   package     the packages and the runners: each builds its own tree and writes its archives (`OWL_CI_PACKAGE`),
@@ -20,7 +21,7 @@
   needs: []
   variables:
     PRESET: linux-clang-debug
-    OWL_CI_CONTENT_TESTS: "true"
+    OWL_CI_CONTENT_TESTS: "no-samples"
 
 # Cross compiled on x64 (Clang --target=aarch64-linux-gnu, the arm64 sysroot of the image); the tests run under
 # qemu-user, in release because QEMU multiplies the cost of every instruction. No content test: the games are the
@@ -33,8 +34,8 @@
   variables:
     PRESET: linux-cross-arm64
 
-# The whole suite, the `slow` tests the other builds leave out included, on the release tree where a slow scenario
-# takes seconds (in Debug with coverage, minutes). Neither documented nor packaged.
+# The whole suite, the `slow` tests and the sample games the other builds leave out included, on the release tree where
+# a slow scenario takes seconds (in Debug with coverage, minutes). Neither documented nor packaged.
 .night-slow-suite:
   extends: .linux
   stage: validation
@@ -56,7 +57,7 @@
   needs: []
   variables:
     PRESET: linux-sanitizer-thread
-    OWL_CI_CONTENT_TESTS: "true"
+    OWL_CI_CONTENT_TESTS: "no-samples"
 
 .night-sanitizer-undefined-behavior:
   extends: .build-linux
@@ -64,7 +65,7 @@
   needs: []
   variables:
     PRESET: linux-sanitizer-undefined-behavior
-    OWL_CI_CONTENT_TESTS: "true"
+    OWL_CI_CONTENT_TESTS: "no-samples"
 
 .night-clang-tidy:
   extends: .analysis
@@ -132,6 +133,7 @@
     expire_in: 1 week
     paths:
       - output/build/*/OwlGameRunner-*
+      - output/frozen_release
     reports:
       junit: output/build/*/test/test/*_Report.xml
   script:
@@ -153,6 +155,7 @@
     expire_in: 1 week
     paths:
       - output/build/*/OwlGameRunner-*
+      - output/frozen_release
     reports:
       junit: output/build/*/test/test/*_Report.xml
   script:
@@ -214,6 +217,9 @@
       - output/build/*/OwlNest-*
       # The desktop runners, for the exports of the Owl Nest of the other hosts (`smoke-*-host`).
       - output/build/*/OwlGameRunner-*
+      # Written when the site refused the version as a release (`ci/utils/publish.py`): the release jobs then read the
+      # runners from these artifacts and upload nothing.
+      - output/frozen_release
 
 .night-package-linux-x64:
   extends: [.build-linux, .release-archives]
@@ -314,8 +320,10 @@
 # The Owl Nest packages, once every runner of the commit is built and the exports of that Owl Nest pass their smoke
 # tests (a package that cannot export is not published): `runners.json` (size and SHA-256 of each runner archive) and the
 # Web runner added to each. On `main` and on a release tag the runners come from the delivery server and the packages
-# are published; Owl Nest downloads the other runners. Elsewhere the assembly is a rehearsal: only the runners the jobs kept as artifacts (the
-# Web and Android ones) are in `runners.json`, and nothing is published.
+# are published; Owl Nest downloads the other runners. When the site keeps the version as a release (a package job
+# left `output/frozen_release`), every runner comes from the artifacts and nothing is published. Elsewhere the
+# assembly is a rehearsal: only the runners the jobs kept as artifacts (the Web and Android ones) are in
+# `runners.json`, and nothing is published.
 .night-assemble-nest:
   extends: .linux
   stage: release
@@ -335,7 +343,9 @@
       artifacts: false
   script:
     - |
-      if [ "$OWL_PUBLISH" = "true" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
+      if [ "$OWL_PUBLISH" != "true" ]; then SOURCE="--partial"
+      elif [ -e output/frozen_release ]; then SOURCE=""
+      else SOURCE="--url=$OWL_DEPLOY_URL"; fi
       poetry run python3 ci_action.py AssembleNest linux-clang-release -- --input=output/build --output=output/assembled $SOURCE
     # The assembled package exports for a target other than its host with the runner it carries (its platform folder).
     - poetry run python3 ci_action.py SmokeExport linux-clang-release -- --input=output/assembled --target=web --check=files --bundled=true
@@ -344,8 +354,9 @@
 # The sample games, published apart from the Owl Nest packages: per sample its sources and its game exported for every
 # target by the Owl Nest of the Linux x64 package, plus the catalog Owl Nest browses (`PackageSamples`,
 # `doc/pages/design/sample-catalog.md`). On `main` and on a release tag the runners come from the delivery server and
-# everything is published, the catalog last; elsewhere it is a rehearsal on the runners the jobs kept (Web, Android), published
-# nowhere. Only the catalog stays as an artifact: the games weigh hundreds of MB.
+# everything is published, the catalog last; on a version the site keeps as a release (`output/frozen_release`) every
+# runner comes from the artifacts and nothing is published; elsewhere it is a rehearsal on the runners the jobs kept
+# (Web, Android), published nowhere. Only the catalog stays as an artifact: the games weigh hundreds of MB.
 .night-sample-catalog:
   extends: .linux
   stage: release
@@ -371,7 +382,9 @@
       - output/samples/OwlSamples-*
   script:
     - |
-      if [ "$OWL_PUBLISH" = "true" ]; then SOURCE="--url=$OWL_DEPLOY_URL"; else SOURCE="--partial"; fi
+      if [ "$OWL_PUBLISH" != "true" ]; then SOURCE="--partial"
+      elif [ -e output/frozen_release ]; then SOURCE=""
+      else SOURCE="--url=$OWL_DEPLOY_URL"; fi
       poetry run python3 ci_action.py PackageSamples linux-clang-release -- --input=output/build $SOURCE
     - '[ "$OWL_PUBLISH" != "true" ] || poetry run python3 ci_action.py PublishSamples linux-clang-release -- "--url=$OWL_DEPLOY_URL" "--login=$OWL_DEPLOY_LOGIN"'
 

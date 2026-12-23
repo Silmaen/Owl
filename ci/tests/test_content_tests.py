@@ -7,7 +7,15 @@ import pytest
 
 from ci import root
 from ci.utils import content_tests, gitlab
-from ci.utils.content_tests import ALL, content_project, label_exclude, projects, projects_to_test, tested_projects
+from ci.utils.content_tests import (
+    ALL,
+    content_project,
+    label_exclude,
+    projects,
+    projects_to_test,
+    tested_projects,
+    without_samples,
+)
 
 
 @pytest.fixture
@@ -57,6 +65,11 @@ def test_the_label_expression_leaves_out_the_untouched_games(repository: Path) -
     assert label_exclude(projects(repository), repository) == ""
 
 
+def test_a_job_without_the_samples_keeps_the_other_projects(repository: Path) -> None:
+    assert without_samples(repository) == {"template_voxel", "engine_demo", "engine_mods", "fixtures"}
+    assert label_exclude(without_samples(repository), repository) == "^content_(breakout|sokoban)$"
+
+
 def test_an_unknown_diff_or_a_shared_file_runs_them_all(repository: Path) -> None:
     assert projects_to_test(None, repository) is None
     assert projects_to_test(["engine_assets/fonts/OpenSans-Regular.ttf"], repository) is None
@@ -70,6 +83,8 @@ def test_who_runs_which(monkeypatch: pytest.MonkeyPatch) -> None:
     assert tested_projects() == set(), "a push pipeline leaves them to the nightly"
     monkeypatch.setenv("OWL_CI_CONTENT_TESTS", "true")
     assert tested_projects() is None, "the nightly runs them all"
+    monkeypatch.setenv("OWL_CI_CONTENT_TESTS", "no-samples")
+    assert tested_projects() == without_samples(), "a Debug or sanitizer job leaves the sample games to the slow suite"
     monkeypatch.delenv("OWL_CI_CONTENT_TESTS")
     monkeypatch.setenv("CI_MERGE_REQUEST_IID", "3")
     monkeypatch.setattr(gitlab, "merge_request_changes", lambda: None)

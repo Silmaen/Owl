@@ -46,6 +46,7 @@ hold.
   13 and Vulkan 1.3 (the tablet of the CI has Android 12L and Vulkan 1.1) ([Game export](design/game-export.md#game-export-smoke-tests))
 - ![To evaluate][evaluate] Windows SDK compatible with MSVC (clang-cl), next to MinGW, very low priority
   ([Platforms](design/modding-platforms.md#platforms-msvc))
+- ![To evaluate][evaluate] The OwlEngine Conan package published on a public remote ([Packaging](building.md#packaging))
 
 ## v1.0.0 -- Expected 2026-12-31
 
@@ -102,15 +103,15 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   ([Crash reporter](design/crash-reporter.md))
 - ![In Progress][progress] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
   ([Game export](design/game-export.md#game-export-smoke-tests))
-- ![Planned][planned] CI green everywhere: every configuration and the smoke test of every exported target
+- ![Done][done] CI green everywhere: every configuration and the smoke test of every exported target
 - ![Done][done] Zero known crash; fuzzers on every file loader
 - ![Done][done] Performance budgets verified in CI on Linux, on the reference bench machine
   ([Ongoing quality](design/ongoing-quality.md))
 - ![Done][done] Complete user documentation: tutorials, Lua and visual-scripting references
 - ![In Progress][progress] Test protocols and release checklists written for the hardening phase, then passed
   ([Release protocols](design/release-protocols.md))
-- ![Planned][planned] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles, picked
-  from the sample games
+- ![In Progress][progress] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles,
+  picked from the sample games ([Showcase games](design/showcase-games.md))
 - ![Done][done] Every game of the sample-game pool possible with the engine, built or not
   ([Pool](design/sample-games.md#sample-games-pool))
 - ![Done][done] Physics for games on the SDK: variable part mass, orbits off the scene, character controller,

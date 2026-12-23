@@ -30,6 +30,39 @@ FROZEN_RELEASE_MARK = "is a release (stable)"
 _frozen_branches: set[str] = set()
 """Branches the server refused as releases in this process: their next pushes are skipped without an upload."""
 
+FROZEN_RELEASE_FILE = root / "output" / "frozen_release"
+"""The versions the server refused as releases, one per line, kept as an artifact of the package jobs: the jobs after
+them read the runners from those artifacts instead of the server, and skip their pushes without an upload."""
+
+
+def is_frozen_release(branch: str) -> bool:
+    """
+    Tell whether the server already refused a version as a release, in this job or in a job it has the artifacts of.
+
+    :param branch: The version.
+    :return: True when its pushes are to be skipped.
+    """
+    if branch in _frozen_branches:
+        return True
+    try:
+        return branch in FROZEN_RELEASE_FILE.read_text(encoding="utf-8").split()
+    except OSError:
+        return False
+
+
+def mark_frozen_release(branch: str) -> None:
+    """
+    Remember a version the server refused as a release, for this job and the jobs after it.
+
+    :param branch: The version.
+    """
+    if is_frozen_release(branch):
+        return
+    _frozen_branches.add(branch)
+    FROZEN_RELEASE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with FROZEN_RELEASE_FILE.open("a", encoding="utf-8") as marker:
+        marker.write(f"{branch}\n")
+
 
 def is_frozen_release_refusal(status_code: int, body: str) -> bool:
     """
@@ -121,7 +154,7 @@ def push_revision(server_url: str, login: str, password: str, revision: Revision
     if not upload.is_file():
         log.error(f"Publish: nothing to upload at {upload}.")
         return 1
-    if revision.branch in _frozen_branches:
+    if is_frozen_release(revision.branch):
         log.warning(f"Publish: {upload.name} skipped, {revision.branch} is a release.")
         return 0
     endpoint = "api" if upload.stat().st_size < LARGE_FILE_THRESHOLD else "upload"
@@ -162,7 +195,7 @@ def push_revision(server_url: str, login: str, password: str, revision: Revision
         return 0
     if is_frozen_release_refusal(response.status_code, body):
         # Between a release and the version bump the nightly of `main` builds the released version again.
-        _frozen_branches.add(revision.branch)
+        mark_frozen_release(revision.branch)
         log.warning(f"Publish: {upload.name} skipped, the server keeps {revision.branch} as released: {body}")
         return 0
     if response.status_code != 200:

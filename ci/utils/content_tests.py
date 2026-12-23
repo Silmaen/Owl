@@ -2,9 +2,10 @@
 The content tests a CI build job runs.
 
 `test/unit/content_tests.txt` lists the export and scenario cases that cover no engine line the other tests miss: they
-check a game, not the engine. CMake labels each `content` and `content_<project>`. Outside GitLab CI and in the nightly
-pipeline every one runs; a merge request runs those of the projects its diff changes (all of them when the diff cannot
-be read, or when it changes what every game uses); any other pipeline none, the nightly runs them.
+check a game, not the engine. CMake labels each `content` and `content_<project>`. Outside GitLab CI every one runs; a
+merge request runs those of the projects its diff changes (all of them when the diff cannot be read, or when it changes
+what every game uses); any other pipeline none. `OWL_CI_CONTENT_TESTS` overrides that: `true` runs them all,
+`no-samples` all but those of the sample games (the slow suite plays these in release, where they cost a fraction).
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from ci import root
 
 CONTENT_TESTS_FILE = Path("test/unit/content_tests.txt")
 """The list of content tests, relative to the repository."""
+
+NO_SAMPLES = "no-samples"
+"""The `OWL_CI_CONTENT_TESTS` value of a Debug or sanitizer job: every content test but those of the sample games."""
 
 ALL = "*"
 """What `content_project` answers for a file every game depends on."""
@@ -99,6 +103,16 @@ def projects(repository: Path = root) -> set[str]:
     return found
 
 
+def without_samples(repository: Path = root) -> set[str]:
+    """
+    Every project but the sample games.
+
+    :param repository: The repository to read.
+    :return: The templates, the Engine Demo, the engine mods and the fixtures.
+    """
+    return projects(repository) - {folder.name for folder in (repository / "samples").glob("*") if folder.is_dir()}
+
+
 def projects_to_test(changes: list[str] | None, repository: Path = root) -> set[str] | None:
     """
     The projects whose content tests a merge request runs.
@@ -141,8 +155,11 @@ def tested_projects() -> set[str] | None:
     """
     from ci.utils.gitlab import in_gitlab_ci, merge_request_changes
 
-    if not in_gitlab_ci() or os.environ.get("OWL_CI_CONTENT_TESTS", "").lower() == "true":
+    wanted = os.environ.get("OWL_CI_CONTENT_TESTS", "").lower()
+    if not in_gitlab_ci() or wanted == "true":
         return None
+    if wanted == NO_SAMPLES:
+        return without_samples()
     if os.environ.get("CI_MERGE_REQUEST_IID", ""):
         return projects_to_test(merge_request_changes())
     return set()

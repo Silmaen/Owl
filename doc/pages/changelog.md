@@ -177,6 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - CI: a push the delivery site refuses because the version is a release is skipped, not failed.
+- CI: on a released version the Owl Nest assembly and the sample catalog take the runners from the package jobs, not from the site.
+- CI: the nightly Clang Debug and sanitizer jobs leave the sample games to the slow suite, which plays them in release.
 - CI: the ccache of each runner grows to 100 GiB: at 20 GiB the presets evicted each other and rebuilt half their objects.
 - CI: `bench` runs on every push to `main`, so a drift of `main` against the baseline shows there and no longer turns the next merge request red.
 - A ready merge request that changes the C++ runs `include-check`, `web-release` and `conan-package`, the nightly checks that broke `main` after a merge.

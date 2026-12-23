@@ -38,6 +38,15 @@ class _FakePost:
         return SimpleNamespace(status_code=self.status, reason="R", content=self.body)
 
 
+@pytest.fixture(autouse=True)
+def no_frozen_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Start every test with no release known as frozen, its marker file in the test folder."""
+    marker = tmp_path / "output" / "frozen_release"
+    monkeypatch.setattr(publish, "_frozen_branches", set())
+    monkeypatch.setattr(publish, "FROZEN_RELEASE_FILE", marker)
+    return marker
+
+
 @pytest.fixture
 def fake_post(monkeypatch: pytest.MonkeyPatch) -> _FakePost:
     """Replace `requests.post` by a recorder."""
@@ -138,7 +147,6 @@ _FROZEN = b"branch 1.0.0 is a release (stable): unset stable in the admin to pub
 def test_a_released_version_skips_the_push(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, masked_caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(publish, "_frozen_branches", set())
     refusal = _FakePost(406, _FROZEN)
     monkeypatch.setattr(requests, "post", refusal)
     package = tmp_path / "p.zip"
@@ -149,8 +157,24 @@ def test_a_released_version_skips_the_push(
     assert "skipped" in masked_caplog.text
 
 
-def test_any_other_refusal_still_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_released_version_is_known_to_the_next_jobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_frozen_release: Path
+) -> None:
+    refusal = _FakePost(406, _FROZEN)
+    monkeypatch.setattr(requests, "post", refusal)
+    package = tmp_path / "p.zip"
+    package.write_bytes(b"x")
+    assert push_revision("https://h", "bob", FAKE_PASSWORD, Revision("r", "1.0.0", package)) == 0
+    assert no_frozen_release.read_text(encoding="utf-8").split() == ["1.0.0"]
+    # A later job has the marker as an artifact, not the memory of this process: it uploads nothing either.
     monkeypatch.setattr(publish, "_frozen_branches", set())
+    assert publish.is_frozen_release("1.0.0")
+    assert not publish.is_frozen_release("1.1.0")
+    assert push_revision("https://h", "bob", FAKE_PASSWORD, Revision("a", "1.0.0", package)) == 0
+    assert len(refusal.calls) == 1
+
+
+def test_any_other_refusal_still_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(requests, "post", _FakePost(406, b"catalog: missing file OwlSample-x"))
     package = tmp_path / "p.zip"
     package.write_bytes(b"x")

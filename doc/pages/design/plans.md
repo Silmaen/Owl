@@ -35,6 +35,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 | [Game capabilities](game-capabilities.md)             | What a game on the SDK needs from 1.0              |
 | [Sample games](sample-games.md)                       | The sample games                                   |
 | [Sample catalog](sample-catalog.md)                   | The sample games published apart from Owl Nest     |
+| [Showcase games](showcase-games.md)                   | The samples enriched and new ones, in Owl Nest     |
 | [Owl Nest UI](nest-ui.md)                             | The editor user interface                          |
 | [Owl Nest style guide](nest-style-guide.md)           | Rules every editor panel follows                   |
 | [Editor reach](editor-reach.md)                       | Everything a game uses is authorable in the editor |
@@ -73,6 +74,7 @@ One page per subsystem or work item: the design that holds today and, for items 
 <!-- subpage: release-protocols.md -->
 <!-- subpage: sample-catalog.md -->
 <!-- subpage: sample-games.md -->
+<!-- subpage: showcase-games.md -->
 <!-- subpage: simulation-networking.md -->
 <!-- subpage: stable-release.md -->
 <!-- subpage: visual-scripting.md -->

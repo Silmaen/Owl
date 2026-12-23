@@ -95,8 +95,9 @@ flowchart TD
   other tests miss (measured test by test, `tools/coverage/per_test_coverage.py`): they check a game. A merge request
   runs those of the games its diff changes (a sample, a template, the Engine Demo, a scenario, read from the GitLab diff
   of the merge request), every one when it changes what all games use (`engine_assets/`, the export tests, the list) or
-  when its diff cannot be read; a `main` push none. At night `linux-clang-debug`, the sanitizers and the slow suite run
-  them all (`OWL_CI_CONTENT_TESTS=true`); `linux-cross-arm64` none, the games being the x64 ones
+  when its diff cannot be read; a `main` push none. At night the slow suite runs them all, in release;
+  `linux-clang-debug` and the sanitizers all but those of the sample games (`OWL_CI_CONTENT_TESTS=no-samples`), whose
+  exports and scenarios cost several times more there; `linux-cross-arm64` none, the games being the x64 ones
   (`ci/utils/content_tests.py`). A test missing from the list runs everywhere.
 - **A draft marked ready**: GitLab starts no pipeline when the draft status changes; *Run pipeline* on the merge
   request starts the ready set, which reuses what the draft already passed (see **Reuse**): only the jobs the draft
@@ -157,8 +158,10 @@ flowchart TD
   catalog and the documentation of the release, before the version is marked stable on the site.
 - **Released version**: the site keeps a version marked stable as it is and refuses (`406`, "is a release (stable)")
   any commit it does not hold and any documentation. `push_revision` (`ci/utils/publish.py`) takes that answer as a
-  skip and sends nothing more to that version: the nightlies of `main` between a release and the version bump stay
-  green. Any other refusal still fails the job.
+  skip and sends nothing more to that version. It writes the version in `output/frozen_release`, an artifact of the
+  package jobs: `assemble-nest` and `sample-catalog` then take every runner from the artifacts instead of the site
+  (which never got those of this commit), play their exports and upload nothing. The nightlies of `main` between a
+  release and the version bump stay green. Any other refusal still fails the job.
 - **Reuse**: in a pipeline a push or a merge request started, a job that a successful job of the same name already
   ran on a commit with exactly the same tree (GitLab's `compare`, no diff) builds nothing and keeps that verdict: the
   pipeline of a draft marked ready, the `main` pipeline of an up-to-date merge request, a push of the same content.
