@@ -41,6 +41,30 @@ def test_the_gate_reads_the_quick_scope(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert "slow-suite" not in pipeline
 
 
+def test_a_release_tag_gets_the_quick_jobs(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    from ci.utils.publish import get_project_version
+
+    monkeypatch.setenv("CI_COMMIT_SHA", "abc123")
+    monkeypatch.setenv("CI_PIPELINE_SOURCE", "push")
+    monkeypatch.setenv("CI_COMMIT_TAG", get_project_version())
+    monkeypatch.delenv("NIGHTLY_SCOPE", raising=False)
+    monkeypatch.setattr(nightly_gate, "OUTPUT", tmp_path / "nightly.yml")
+
+    assert NightlyGate().run(PresetConfig("linux-clang-release")) == 0
+    pipeline = yaml.safe_load((tmp_path / "nightly.yml").read_text())
+    assert "assemble-nest" in pipeline
+    assert "slow-suite" not in pipeline
+
+
+def test_a_tag_that_is_not_the_project_version_fails(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setenv("CI_COMMIT_SHA", "abc123")
+    monkeypatch.setenv("CI_COMMIT_TAG", "0.0.1")
+    monkeypatch.setattr(nightly_gate, "OUTPUT", tmp_path / "nightly.yml")
+
+    assert NightlyGate().run(PresetConfig("linux-clang-release")) == 1
+    assert not (tmp_path / "nightly.yml").exists()
+
+
 def test_an_unchanged_commit_gets_a_single_job() -> None:
     pipeline = yaml.safe_load(nightly_pipeline(unchanged=True))
 
@@ -277,3 +301,31 @@ def test_each_job_sits_in_the_stage_of_its_family() -> None:
     for name, job in jobs.items():
         if stage_of[name] in ("build", "analysis", "validation", "package"):
             assert pipeline[job["extends"]].get("needs") == [], name
+
+
+def test_a_release_tag_pipeline_runs_only_the_nightly_gate_and_its_child() -> None:
+    pipeline = _merge_request_pipeline()
+
+    def rules_of(job: dict) -> list[dict] | None:
+        """The rules of a job, else those of its last template that has some, every `!reference` expanded."""
+        rules = job.get("rules")
+        if rules is None:
+            extends = job.get("extends", [])
+            for parent in reversed([extends] if isinstance(extends, str) else extends):
+                if (found := rules_of(pipeline[parent])) is not None:
+                    return found
+            return None
+        flat: list[dict] = []
+        for rule in rules:
+            flat += (rules_of({"rules": pipeline[rule[0]][rule[1]]}) or []) if isinstance(rule, list) else [rule]
+        return flat
+
+    assert any("CI_COMMIT_TAG" in rule.get("if", "") for rule in pipeline["workflow"]["rules"])
+    assert {"if": "$CI_COMMIT_TAG"} in pipeline[".nightly"]["rules"]
+    for name, job in _jobs(pipeline).items():
+        if name in ("nightly-gate", "nightly", "workflow") or ("stage" not in job and "extends" not in job):
+            continue
+        # The first rule a tag matches is a `when: never`.
+        matching = (rule for rule in rules_of(job) or [] if "if" not in rule or "CI_COMMIT_TAG" in rule["if"])
+        first = next(matching, {})
+        assert first.get("when") == "never", name

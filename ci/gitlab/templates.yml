@@ -43,6 +43,8 @@ default:
     # Conan's cache takes one writer at a time: two jobs of the same runner installing the same package fail on
     # "Reference already exists". One home per concurrent slot of the runner.
     - '[ -z "$CONAN_HOME" ] || export CONAN_HOME="$CONAN_HOME/slot-$CI_CONCURRENT_ID"'
+    # `main` and the release tags publish; every other pipeline rehearses.
+    - if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ] || [ -n "$CI_COMMIT_TAG" ]; then export OWL_PUBLISH=true; else export OWL_PUBLISH=false; fi
     - poetry sync --no-root
     # An interrupted job can leave a half-written library in this persistent slot; the next job reusing it then
     # fails to load it (ldd). Drop the slot when its integrity check fails, so the build re-fills it clean.
@@ -59,6 +61,8 @@ default:
     paths: [.cache/]
   before_script:
     - if ($env:CONAN_HOME) { $env:CONAN_HOME = "$env:CONAN_HOME/slot-$env:CI_CONCURRENT_ID" }
+    # `main` and the release tags publish; every other pipeline rehearses.
+    - $env:OWL_PUBLISH = if (($env:CI_COMMIT_BRANCH -and $env:CI_COMMIT_BRANCH -eq $env:CI_DEFAULT_BRANCH) -or $env:CI_COMMIT_TAG) { "true" } else { "false" }
     - poetry sync --no-root
     # Drop the per-slot Conan cache when its integrity check fails (a half-written library left by an interrupted job).
     - if ($env:CONAN_HOME -and (Test-Path "$env:CONAN_HOME/p")) { poetry run conan cache check-integrity "*" 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { Write-Host "Conan slot $env:CONAN_HOME failed its integrity check; dropping it."; Remove-Item -Recurse -Force $env:CONAN_HOME } }

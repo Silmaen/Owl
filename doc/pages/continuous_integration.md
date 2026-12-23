@@ -138,7 +138,7 @@ flowchart TD
   benchmarks, the fuzzers); `package` the packages and the runners, untested; `smoke` and `release` after
   them. What really orders the jobs is `needs`, so a job starts as soon as what it reads is there, not when its stage
   begins. A package job writes its archives wherever it runs (`OWL_CI_PACKAGE=true`, `main` otherwise), but only `main`
-  publishes them.
+  and the release tags publish them (`OWL_PUBLISH`, set by the job templates).
 - **Nightly jobs in a merge request**: every nightly job but `clang-tidy` and `bench` (already in the merge request,
   scoped to its diff) waits for its ▶ in its own stage, under its own name, never blocking. The package and runner jobs
   are single jobs, playable alone. The ones that read their archives, the `smoke-*` jobs, `assemble-nest` and
@@ -152,6 +152,13 @@ flowchart TD
   whole child pipeline on that branch, whether it moved or not, and none of the usual jobs; only `main` publishes.
   `NIGHTLY_SCOPE` = `quick` keeps the packages, the smoke tests, `assemble-nest` and `sample-catalog`: an assembled
   Owl Nest (published on `main`) without the builds, analyses and sanitizers.
+- **Release tag**: a tag `X.Y.Z` runs the gate and the quick child pipeline on the tagged commit, and nothing else; the
+  gate fails when the tag is not the version of `CMakeLists.txt`. It publishes the packages, the runners, the sample
+  catalog and the documentation of the release, before the version is marked stable on the site.
+- **Released version**: the site keeps a version marked stable as it is and refuses (`406`, "is a release (stable)")
+  any commit it does not hold and any documentation. `push_revision` (`ci/utils/publish.py`) takes that answer as a
+  skip and sends nothing more to that version: the nightlies of `main` between a release and the version bump stay
+  green. Any other refusal still fails the job.
 - **Reuse**: in a pipeline a push or a merge request started, a job that a successful job of the same name already
   ran on a commit with exactly the same tree (GitLab's `compare`, no diff) builds nothing and keeps that verdict: the
   pipeline of a draft marked ready, the `main` pipeline of an up-to-date merge request, a push of the same content.

@@ -24,6 +24,23 @@ LARGE_FILE_THRESHOLD = 100 * 1024 * 1024
 UPLOAD_TIMEOUT = (30, 3600)
 """Connect and read timeouts (seconds) of an upload request."""
 
+FROZEN_RELEASE_MARK = "is a release (stable)"
+"""Part of the server's refusal of a push to a stable branch, which accepts only the commits it already holds."""
+
+_frozen_branches: set[str] = set()
+"""Branches the server refused as releases in this process: their next pushes are skipped without an upload."""
+
+
+def is_frozen_release_refusal(status_code: int, body: str) -> bool:
+    """
+    Tell the refusal of a push to a released version from any other refusal.
+
+    :param status_code: The HTTP status of the answer.
+    :param body: The text of the answer.
+    :return: True for the ``406`` a stable branch answers to a commit it does not hold.
+    """
+    return status_code == 406 and FROZEN_RELEASE_MARK in body
+
 
 @dataclass
 class Revision:
@@ -85,7 +102,7 @@ def push_revision(server_url: str, login: str, password: str, revision: Revision
     :param login: The account login.
     :param password: The account password (never logged).
     :param revision: What to upload; a documentation directory is compacted first.
-    :return: 0 on success, 1 on failure.
+    :return: 0 on success, or when the branch is a release that does not take this commit (skipped); 1 on failure.
     """
     import requests
     from requests.auth import HTTPBasicAuth
@@ -104,6 +121,9 @@ def push_revision(server_url: str, login: str, password: str, revision: Revision
     if not upload.is_file():
         log.error(f"Publish: nothing to upload at {upload}.")
         return 1
+    if revision.branch in _frozen_branches:
+        log.warning(f"Publish: {upload.name} skipped, {revision.branch} is a release.")
+        return 0
     endpoint = "api" if upload.stat().st_size < LARGE_FILE_THRESHOLD else "upload"
     try:
         with open(upload, "rb") as stream:
@@ -139,6 +159,11 @@ def push_revision(server_url: str, login: str, password: str, revision: Revision
     body = redact(response.content.decode("utf-8", errors="replace")[:2000])
     if response.status_code == 201:
         log.warning(f"Publish: server answered {response.status_code} {response.reason}: {body}")
+        return 0
+    if is_frozen_release_refusal(response.status_code, body):
+        # Between a release and the version bump the nightly of `main` builds the released version again.
+        _frozen_branches.add(revision.branch)
+        log.warning(f"Publish: {upload.name} skipped, the server keeps {revision.branch} as released: {body}")
         return 0
     if response.status_code != 200:
         log.error(f"Publish: server answered {response.status_code} {response.reason}: {body}")

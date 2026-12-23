@@ -8,6 +8,8 @@
 # - ready merge requests: the full set, minus the jobs that cannot change a verdict when only the documentation moved;
 # - `main`: the builds again on the merged result, and the address sanitizer;
 # - the scheduled pipeline: only the nightly gate, which runs the nightly child pipeline when `main` moved;
+# - a release tag `X.Y.Z`: the quick nightly jobs on the tagged commit, which publish its packages, samples and
+#   documentation;
 # - a pipeline run by hand with `NIGHTLY` = `true` (Build > Pipelines > Run pipeline, any branch): the nightly jobs
 #   on that branch, whether it moved or not, publishing nothing unless it is `main`; `NIGHTLY_SCOPE` = `quick` keeps
 #   the packages, smoke tests, Owl Nest assembly and sample catalog only;
@@ -26,6 +28,7 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/
 
 stages:
   - style
@@ -57,7 +60,7 @@ variables:
 # Every pipeline but the nightly ones.
 .always:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - when: on_success
 
@@ -70,7 +73,7 @@ variables:
 # Ready merge requests that change more than the documentation, and `main`.
 .ready:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - if: $CI_PIPELINE_SOURCE != "merge_request_event"
     - !reference [.ready-merge-request, rules]
@@ -80,7 +83,7 @@ variables:
 # night only. A merge request on the sample games, the Engine Demo or the tools cannot move their verdict.
 .ready-only:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_PIPELINE_SOURCE != "merge_request_event"
@@ -148,14 +151,14 @@ variables:
 # Only on their ▶, in every pipeline but the nightly ones: the presets no other job builds.
 .on-demand:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - !reference [.by-hand, rules]
 
 # Pushes to `main` and pipelines run by hand; by hand in a merge request.
 .main:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
@@ -201,7 +204,7 @@ github-success:
   extends: [.github-status]
   stage: .post
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - when: on_success
   script:
@@ -211,7 +214,7 @@ github-failure:
   extends: [.github-status]
   stage: .post
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
       when: never
     - when: on_failure
   script:
@@ -291,11 +294,12 @@ bench:
 
 # --- Nightly ----------------------------------------------------------------------------------------------------
 
-# The nightly schedule, and a pipeline run by hand with `NIGHTLY` = `true`.
+# The nightly schedule, a pipeline run by hand with `NIGHTLY` = `true`, and a release tag.
 .nightly:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "web" && $NIGHTLY == "true"
+    - if: $CI_COMMIT_TAG
 
 # The schedule (Build > Pipeline schedules, `main`, 02:00) runs these two only. The gate writes the child pipeline:
 # the nightly jobs when `main` moved since the last successful nightly (or always, when run by hand), else a single

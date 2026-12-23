@@ -87,6 +87,10 @@ With the projects of the previous release (its sample games and one project of e
 - [ ] Version set in `CMakeLists.txt`; `[Unreleased]` of `doc/pages/changelog.md` renamed to the version and date; the
   roadmap section of the version dated and the previous one removed; the root `CHANGELOG.md` and `ROADMAP.md` rows
   added.
-- [ ] The tag pushed; the release pipeline publishes the packages, the SDK archives, the Conan package, the sample
-  catalog and the documentation site.
+- [ ] The tag `X.Y.Z` (the version of `CMakeLists.txt`) pushed on the candidate; its pipeline (quick nightly scope)
+  green: it publishes the packages, the SDK archives, the runners, the sample catalog and the documentation.
+- [ ] The version marked **stable** in the admin of the delivery site, after the tag pipeline: from then on the site
+  refuses any other commit and any documentation for that version.
 - [ ] A package of each host downloaded from the published release starts.
+- [ ] The kickoff merge request of the next version bumps `CMakeLists.txt`: until it lands, the nightlies of `main`
+  skip the publication of the released version.

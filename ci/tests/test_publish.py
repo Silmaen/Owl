@@ -132,6 +132,31 @@ def test_push_error_body_is_masked(
     assert FAKE_PASSWORD not in masked_caplog.text
 
 
+_FROZEN = b"branch 1.0.0 is a release (stable): unset stable in the admin to publish to it"
+
+
+def test_a_released_version_skips_the_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, masked_caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(publish, "_frozen_branches", set())
+    refusal = _FakePost(406, _FROZEN)
+    monkeypatch.setattr(requests, "post", refusal)
+    package = tmp_path / "p.zip"
+    package.write_bytes(b"x")
+    assert push_revision("https://h", "bob", FAKE_PASSWORD, Revision("a", "1.0.0", package)) == 0
+    assert push_revision("https://h", "bob", FAKE_PASSWORD, Revision("e", "1.0.0", package)) == 0
+    assert len(refusal.calls) == 1  # the second file of the release is not uploaded
+    assert "skipped" in masked_caplog.text
+
+
+def test_any_other_refusal_still_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(publish, "_frozen_branches", set())
+    monkeypatch.setattr(requests, "post", _FakePost(406, b"catalog: missing file OwlSample-x"))
+    package = tmp_path / "p.zip"
+    package.write_bytes(b"x")
+    assert push_revision("https://h", "bob", FAKE_PASSWORD, Revision("s", "1.0.0", package)) == 1
+
+
 def test_publication_never_downloads_code() -> None:
     source = Path(publish.__file__).read_text(encoding="utf-8")
     assert "static/scripts" not in source
