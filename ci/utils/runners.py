@@ -87,6 +87,36 @@ def download_runner(
     return archive
 
 
+def runner_on_server(server: str, version: str, git_hash: str, target: str, timeout: float = 30.0) -> bool | None:
+    """
+    Whether the delivery server already serves the runner archive of a target (public HEAD, no authentication).
+
+    :param server: The delivery server base URL.
+    :param version: The project version.
+    :param git_hash: The abbreviated commit hash.
+    :param target: One of :data:`TARGETS`.
+    :param timeout: The request timeout in seconds.
+    :return: True when it serves it, False when it answers 404, None when the server cannot tell.
+    """
+    import requests
+
+    from ci import log
+    from ci.utils.secrets import redact
+
+    url = f"{server.rstrip('/')}/runners/{version}/{git_hash}/{archive_name(version, git_hash, target)}"
+    try:
+        response = requests.head(url, headers={"User-Agent": f"OwlNest/{version}"}, timeout=timeout)
+    except Exception as err:
+        log.warning(redact(f"Runners: check of {url} failed: {type(err).__name__}: {err}"))
+        return None
+    if response.status_code == 200:
+        return True
+    if response.status_code == 404:
+        return False
+    log.warning(redact(f"Runners: check of {url} answered {response.status_code} {response.reason}."))
+    return None
+
+
 def target_of(archive: Path, version: str, git_hash: str) -> str | None:
     """
     Target of a runner archive, read from its name.

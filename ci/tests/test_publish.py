@@ -231,6 +231,63 @@ def test_the_flavor_comes_from_the_archive_name_not_the_publishing_machine() -> 
     assert archive_flavor(windows, "OwlEngine", "0.3.0", "abcdef1") == "windows x64"
 
 
+def _publish_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_post: _FakePost, head: Any
+) -> tuple[int, list[str]]:
+    """Publish one runner and one Engine SDK archive, `requests.head` answering through `head`."""
+    from ci.utils.runners import archive_name
+
+    version = publish.get_project_version()
+    (tmp_path / archive_name(version, "abcdef1", "web")).write_bytes(b"runner")
+    (tmp_path / f"OwlEngine-{version}-abcdef1-web.tar.gz").write_bytes(b"sdk")
+    checked: list[str] = []
+
+    def fake_head(url: str, **_kwargs: Any) -> SimpleNamespace:
+        checked.append(url)
+        return head(url)
+
+    monkeypatch.setattr(requests, "head", fake_head)
+    monkeypatch.setenv(publish.DEPLOY_PASSWORD_ENV, FAKE_PASSWORD)
+    preset: Any = SimpleNamespace(cmake_preset="web-release")
+    args = ["--url=https://h", "--login=bob", f"--folder={tmp_path}", "--hash=abcdef1"]
+    return PublishPackage().run(preset, args), checked
+
+
+def test_a_runner_the_server_already_serves_is_not_pushed_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_post: _FakePost, masked_caplog: pytest.LogCaptureFixture
+) -> None:
+    code, checked = _publish_runner(
+        tmp_path, monkeypatch, fake_post, lambda _url: SimpleNamespace(status_code=200, reason="OK")
+    )
+    assert code == 0
+    assert len(checked) == 1 and checked[0].startswith("https://h/runners/")
+    # The Owl Nest packages already published check the first runner's SHA-256: only the SDK goes up.
+    assert [call["fields"]["rev_type"] for call in fake_post.calls] == ["e"]
+    assert "already serves the web runner" in masked_caplog.text
+
+
+@pytest.mark.parametrize("status", [404, 500])
+def test_a_runner_the_server_lacks_or_cannot_tell_is_pushed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_post: _FakePost, status: int
+) -> None:
+    code, _ = _publish_runner(
+        tmp_path, monkeypatch, fake_post, lambda _url: SimpleNamespace(status_code=status, reason="R")
+    )
+    assert code == 0
+    assert [call["fields"]["rev_type"] for call in fake_post.calls] == ["r", "e"]
+
+
+def test_a_runner_is_pushed_when_the_check_cannot_reach_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_post: _FakePost
+) -> None:
+    def down(_url: str) -> SimpleNamespace:
+        raise ConnectionError("down")
+
+    code, _ = _publish_runner(tmp_path, monkeypatch, fake_post, down)
+    assert code == 0
+    assert [call["fields"]["rev_type"] for call in fake_post.calls] == ["r", "e"]
+
+
 def test_publish_package_needs_a_packaged_tree(masked_caplog: pytest.LogCaptureFixture) -> None:
     preset: Any = SimpleNamespace(cmake_preset="linux-clang-debug", run_package=False, runner_target=None)
     assert PublishPackage().run(preset, ["--url=https://h", "--login=bob", "--dry-run=true"]) == 1

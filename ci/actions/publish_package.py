@@ -17,7 +17,7 @@ from ci.utils.publish import (
     normalize_server_url,
     push_revision,
 )
-from ci.utils.runners import RUNNER_BASE_NAME, TARGETS, archive_name, target_of
+from ci.utils.runners import RUNNER_BASE_NAME, TARGETS, archive_name, runner_on_server, target_of
 from ci.utils.secrets import get_secret, reject_secret_args
 
 PACKAGE_TYPES: dict[str, str] = {"OwlEngine": "e", "OwlNest": "a", RUNNER_BASE_NAME: "r"}
@@ -109,8 +109,29 @@ class PublishPackage(BaseAction):
             if dry_run:
                 log.info("Dry-run mode: skipping actual publication.")
                 continue
+            if base_name == RUNNER_BASE_NAME and runner_already_published(url, version, git_hash, package_file):
+                continue
             result = push_revision(url, login, password, revision) or result
         return result
+
+
+def runner_already_published(url: str, version: str, git_hash: str, archive: Path) -> bool:
+    """
+    Keep the first runner the server took for a commit: the server replaces a runner pushed again, while the Owl Nest
+    packages it already holds keep the checksums of the first one in their `runners.json`.
+
+    :param url: The delivery server base URL.
+    :param version: The project version.
+    :param git_hash: The abbreviated commit hash.
+    :param archive: The runner archive about to be pushed.
+    :return: True when the server already serves a runner of this target for this commit: the push is skipped.
+    """
+    target = target_of(archive, version, git_hash)
+    server = normalize_server_url(url)
+    if target is None or server is None or not runner_on_server(server, version, git_hash, target):
+        return False
+    log.warning(f"Publish: {archive.name} skipped, the server already serves the {target} runner of {git_hash}.")
+    return True
 
 
 def find_archives(folder: Path, version: str, git_hash: str) -> list[tuple[str, Path]]:

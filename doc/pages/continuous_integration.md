@@ -114,7 +114,9 @@ flowchart TD
   site (Linux x64 also publishes the documentation); `android-arm64` and `web-release` check and publish their SDK
   the same way. `conan-package` creates the OwlEngine Conan package and runs its `test_package` (`ConanPackage`). The five trees with a
   runner target (vendor `runner`: Linux x64 and arm64, Windows x64, Android, Web) also write their game runner archive
-  (`PackageRunner`), published as a revision of type `r`; `assemble-nest` waits for all five, adds `runners.json`
+  (`PackageRunner`), published as a revision of type `r`, once per commit: a runner the site already serves for that
+  commit is not pushed again, so it keeps matching the `runners.json` of the Owl Nest packages already published;
+  `assemble-nest` waits for all five, adds `runners.json`
   (size and SHA-256 of each runner archive) and the Web runner to every Owl Nest package (`AssembleNest`) and
   publishes them ([Game export](design/game-export.md#game-export-templates)).
   `smoke-web` and `smoke-android` (stage `smoke`) wait for the Linux x64 package and for the Web or Android runner
