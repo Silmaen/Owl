@@ -62,5 +62,5 @@ sensor with `exit.owlvs`, the scene it leads to and the spawn point it enters by
 
 The tiles, the hero, the old man, the creatures and the sword are the Kenney Tiny Dungeon sheet (CC0) of the Engine
 Demo, copied; the back and the sides of the hero are drawn in its colours; the hearts, the key, the stroke, the plate, the title, the sounds, the music and the jingles are
-home-made by `tools/samples/sunken_shrine/generate_assets.py`; `generate_level.py` and `generate_menus.py` wrote the
-first layout of the rooms, the trees, the dialogue, the HUD and the graphs.
+home-made. Owl Nest is the only author of the game: every change is an editor command (console, macro or
+[MCP](../../doc/pages/mcp.md)).

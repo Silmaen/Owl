@@ -93,23 +93,18 @@ two. The menus work with the mouse, the arrows and Enter, or the D-pad and A / B
 | `sounds/`    | Doors, secret walls, pick-ups, elevator and ambience of the Engine Demo; jingle and tally (`ui/`); the |
 |              | home-made music of the menus and of the floors (`music/`); shots, guards and pick-ups (`combat/`)      |
 
-The floors are carved by `tools/samples/wolfenstein/generate_levels.py` (it checks that every cell can be reached), then
-edited in Owl Nest like any scene: a pick-up is counted by its tag (`Cross`, `Chalice`, `Chest`, `Crown`, `Food`,
+Owl Nest is the only author of the game: every change is an editor command (console, macro or
+[MCP](../../doc/pages/mcp.md)). A pick-up is counted by its tag (`Cross`, `Chalice`, `Chest`, `Crown`, `Food`,
 `DogFood`, `GoldKey`, `BlueKey`), a secret wall by the tag `Secret`, so duplicating one in the editor adds it to the
 tally; the sparks of the pick-ups are drawn by the `raycast_fx` particle layer, in the raycast view. The `next_scene` property of the `ExitElevator` script names the floor that follows (`scenes/victory.owl` after
-the last one): a new floor is a duplicated scene whose previous floor points at it. Running the generator again
-overwrites such edits.
+the last one): a new floor is a duplicated scene whose previous floor points at it.
 
-The guards, the gear and the `Arsenal` entity of each floor are placed by
-`tools/samples/wolfenstein/place_combat.py`, which only replaces those entities and can run again after an edit of the
-floor in Owl Nest; `generate_combat.py` slices the two CC0 sheets of OpenGameArt (*The Guard*, *FPS weapons
-overlay*) and synthesises the combat sounds.
+Each floor holds its guards, its gear and its `Arsenal` entity; the guards and the weapons come from the two CC0 sheets
+of OpenGameArt (*The Guard*, *FPS weapons overlay*), the combat sounds are home-made.
 
-The status bar, its face, its weapon icons, the red sheets of the hits and of low health and `status.owlvs` are written
-by `tools/samples/wolfenstein/generate_status.py`, the bar itself is laid out in `huds/play.owlhud` by
-`generate_menus.py`.
+The status bar is laid out in `huds/play.owlhud`, with its face, its weapon icons, the red sheets of the hits and of low
+health, driven by `status.owlvs`.
 
-The menus are the DOS menus of 1992 (`tools/samples/wolfenstein/generate_menus.py`, menu sounds and music by
-`generate_assets.py`): a raycast view of the courtyard of floor 3 turns slowly behind the riveted steel title, the menus
+The menus are the DOS menus of 1992, their sounds and music home-made: a raycast view of the courtyard of floor 3 turns slowly behind the riveted steel title, the menus
 are blood red windows with grey pixel entries and a skull beside the selected one, and every change of screen fades
 through dark red.

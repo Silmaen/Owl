@@ -63,6 +63,22 @@ auto resolvePath(const std::string& iPath) -> std::optional<std::filesystem::pat
 	return std::nullopt;
 }
 
+// A folder to write in: an existing one, or a new one under the first editable asset folder (created by the command).
+auto targetFolder(const std::string& iPath) -> std::optional<std::filesystem::path> {
+	if (auto found = resolvePath(iPath); found)
+		return std::filesystem::is_directory(*found) ? found : std::nullopt;
+	const std::filesystem::path path{iPath};
+	if (path.empty())
+		return std::nullopt;
+	if (path.is_absolute())
+		return path.lexically_normal();
+	auto roots = getRegistry().getEditableDirectories();
+	for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories()) roots.push_back(assetsPath);
+	if (roots.empty() || path.lexically_normal().begin()->string() == "..")
+		return std::nullopt;
+	return (roots.front() / path).lexically_normal();
+}
+
 auto isUnder(const std::filesystem::path& iFile, const std::filesystem::path& iFolder) -> bool {
 	const auto relative = iFile.lexically_normal().lexically_relative(iFolder.lexically_normal());
 	return !relative.empty() && *relative.begin() != "..";
@@ -332,6 +348,13 @@ ImportAssetsCommand::~ImportAssetsCommand() {
 
 auto ImportAssetsCommand::apply() -> std::string {
 	std::error_code error;
+	m_createdFolder.clear();
+	for (auto missing = m_folder; !missing.empty() && !std::filesystem::exists(missing, error);
+		 missing = missing.parent_path()) {
+		m_createdFolder = missing;
+		if (missing == missing.parent_path())
+			break;
+	}
 	std::filesystem::create_directories(m_folder, error);
 	for (size_t index = 0; index < m_items.size(); ++index) {
 		auto& item = m_items[index];
@@ -358,6 +381,11 @@ void ImportAssetsCommand::revert() {
 		if (!item.displaced.empty() && std::filesystem::exists(item.displaced, error))
 			std::ignore = relocate(item.displaced, item.destination);
 	}
+	// The folders the import created go with it, when nothing else was put in them.
+	for (auto folder = m_folder; !m_createdFolder.empty(); folder = folder.parent_path()) {
+		if (!std::filesystem::remove(folder, error) || folder == m_createdFolder || folder == folder.parent_path())
+			break;
+	}
 }
 
 void ImportAssetsCommand::redo(scene::Scene& /*ioScene*/) {
@@ -382,9 +410,9 @@ namespace {
 
 auto importAssets(const shared<scene::Scene>& /*ioScene*/, const CommandArgs& iArgs)
 		-> expected<PreparedCommand, CommandFailure> {
-	const auto folder = resolvePath(iArgs.getText("folder"));
-	if (!folder || !std::filesystem::is_directory(*folder))
-		return fail(CommandError::InvalidArgument, "asset.copy_in: the destination folder is not found");
+	const auto folder = targetFolder(iArgs.getText("folder"));
+	if (!folder)
+		return fail(CommandError::InvalidArgument, "asset.copy_in: the destination is not a folder of the assets");
 	std::vector<std::filesystem::path> sources;
 	std::istringstream items{iArgs.getText("sources")};
 	for (std::string item; std::getline(items, item, ';');) {

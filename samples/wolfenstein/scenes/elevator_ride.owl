@@ -1,0 +1,132 @@
+Scene: untitled
+FormatVersion: 7
+EnabledRenderers:
+  - Name: world
+    Enabled: false
+  - Name: raycast_world
+    Enabled: false
+  - Name: raycast_props
+    Enabled: false
+  - Name: mesh_world
+    Enabled: true
+  - Name: raycast_fx
+    Enabled: false
+  - Name: overlay
+    Enabled: true
+    Overrides:
+      Space: Screen
+      ReferenceHeight: 720
+Entities:
+  - Entity: 17445145443317545456
+    Tag:
+      tag: RideCamera
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Perspective
+        toneMapping: None
+        perspectiveFOV: 1
+        perspectiveNear: 0.05
+        perspectiveFar: 200
+        orthographicSize: 10
+        orthographicNear: -1
+        orthographicFar: 1
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+  - Entity: 8141446330503514405
+    Tag:
+      tag: Shaft
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:ddb5407571d6504c:models/ride/shaft.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 12233145936972761845
+    Tag:
+      tag: Cabin
+    Transform:
+      translation: [0, 0, 0.05]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:04fbd77162fc480d:models/ride/cage.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+    Oscillator:
+      enabled: true
+      offset: [0, 0, 16]
+      period: 10.4
+      phase: 0
+      easing: Smooth
+  - Entity: 6165106631157618396
+    Tag:
+      tag: RideDirector
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    LuaScript:
+      scriptPath: gid:56f3c63aedff2a06:scripts/game/ride.owlvs
+    SequencePlayer:
+      sequence: sequences/elevator_climb.owlseq
+      camera: 17445145443317545456
+      playOnStart: true
+      loop: false
+      speed: 1
+      onFinished: on_ride_end

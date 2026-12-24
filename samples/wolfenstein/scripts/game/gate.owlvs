@@ -1,0 +1,19 @@
+FormatVersion: 1
+VisualScript:
+  variables: []
+  nodes:
+    - id: 3096035744176194986
+      type: event.custom
+      position: [0, 0]
+      values:
+        function: on_gate_use
+    - id: 7897721214891741526
+      type: call.scene.transition_to
+      position: [320, 0]
+      values:
+        duration: 0.8
+        kind: fade_out
+        rgba: 0.22, 0.02, 0.02, 1
+        scene_path: scenes/briefing_3.owl
+  links:
+    - {from: 3096035744176194986, fromPin: Then, to: 7897721214891741526, toPin: Exec}

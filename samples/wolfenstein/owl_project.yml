@@ -19,8 +19,18 @@ OwlProject:
       DefaultConfig:
         Fov: 75.0
         MaxDistance: 32.0
-        CeilingColor: [0.2, 0.2, 0.21, 1.0]
-        FloorColor: [0.44, 0.44, 0.42, 1.0]
+        CeilingColor: [0.2,0.2,0.21,1.0]
+        FloorColor: [0.44,0.44,0.42,1.0]
+    - Type: RendererMesh
+      Name: raycast_props
+      DefaultConfig:
+        Projection: Raycast
+        Fov: 75
+        SunDirection: [-0.4,-0.6,-1.0]
+        Ambient: [0.45,0.45,0.5]
+    - Type: RendererMesh
+      Name: mesh_world
+      DefaultConfig: {SunDirection: [-0.3,0.5,-1.0],Ambient: [0.18,0.17,0.2]}
     - Type: RendererParticles
       Name: raycast_fx
       DefaultConfig:

@@ -43,7 +43,7 @@ struct RaycastSprite {
 	float depth;// Perpendicular distance to the camera.
 	int textureSlot;
 	int entityId;
-	int pad;
+	float deviceDepth;// Depth buffer value (`raycast::deviceDepth`): the meshes drawn after hide behind the sprite.
 };
 
 struct SortItem {
@@ -112,6 +112,7 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 	const float x = lerp(left, right, corner.x);
 	const float y = sprite.rect.y + (corner.y - 0.5f) * sprite.rect.w;
 	output.svPosition = mul(gParams.viewProjection, float4(x, y, 0.0f, 1.0f));
+	output.svPosition.z = sprite.deviceDepth * output.svPosition.w;
 	output.frag.color = sprite.color;
 	output.frag.pixelX = x;
 	output.frag.v = lerp(sprite.uv.z, sprite.uv.w, corner.y);

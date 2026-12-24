@@ -15,12 +15,15 @@
 #include <app/EngineContext.h>
 #include <input/ActionMap.h>
 #include <input/Input.h>
+#include <platform/AtomicFile.h>
+#include <platform/FileUtils.h>
 #include <renderer/Renderer.h>
 #include <renderer/gpu/RenderDevice.h>
 #include <scene/SceneSerializer.h>
 #include <window/Window.h>
 
 #include <core/YamlEmitter.h>
+#include <core/YamlNode.h>
 
 #include <chrono>
 #include <cstddef>
@@ -115,7 +118,7 @@ auto HeadlessSession::loadScene(const std::filesystem::path& iPath) -> expected<
 			app.removeAssetDirectory(m_project);
 		m_project = project;
 		if (!m_project.empty())
-			app.addAssetDirectory({.title = "Session project", .assetsPath = m_project});
+			app.addAssetDirectory({.title = "Session project", .assetsPath = m_project}, true);
 	}
 	const auto loaded = mkShared<scene::Scene>();
 	if (const scene::SceneSerializer serializer{loaded, scene::documentKindOf(path)}; !serializer.deserialize(path))
@@ -125,6 +128,7 @@ auto HeadlessSession::loadScene(const std::filesystem::path& iPath) -> expected<
 	m_editScene = loaded;
 	m_activeScene = loaded;
 	m_scenePath = path;
+	m_documents.setProjectDirectory(m_project);
 	m_undo.clear();
 	m_undo.markSaved();
 	loadProjectSettings();
@@ -163,6 +167,25 @@ void HeadlessSession::installRenderStack() const {
 			m_rendererStack, m_activeScene->getEnabledRenderers()));
 }
 
+void HeadlessSession::saveProjectStack() const {
+	if (m_project.empty())
+		return;
+	const auto file = m_project / "owl_project.yml";
+	try {
+		core::YamlDocument document{platform::fileToString(file), file.string()};
+		const auto project = document.getEditableRoot()["OwlProject"];
+		if (!project.isMap()) {
+			OWL_WARN("HeadlessSession: '{}' has no OwlProject map, the stack is not saved.", file.string())
+			return;
+		}
+		project.getOrAdd("RendererStack").assign(core::YamlDocument{m_rendererStack.toYaml()}.getRoot());
+		if (const auto written = platform::writeFileAtomic(file, document.emit()); !written)
+			OWL_WARN("HeadlessSession: Cannot write '{}': {}.", file.string(), platform::describe(written.error()))
+	} catch (const std::exception& iEx) {
+		OWL_WARN("HeadlessSession: Cannot save the stack to '{}' ({}).", file.string(), iEx.what())
+	}
+}
+
 auto HeadlessSession::getSessionUndo() -> SceneUndoManager* { return m_editScene ? &m_undo : nullptr; }
 
 auto HeadlessSession::makeCommandContext() -> commands::CommandContext {
@@ -172,7 +195,11 @@ auto HeadlessSession::makeCommandContext() -> commands::CommandContext {
 			.scenePath = m_scenePath,
 			.onSaved = [this](const std::filesystem::path& iPath) -> void { m_scenePath = iPath; },
 			.projectStack = m_project.empty() ? nullptr : &m_rendererStack,
-			.onProjectStackChanged = [this]() -> void { installRenderStack(); },
+			.onProjectStackChanged = [this]() -> void {
+				saveProjectStack();
+				installRenderStack();
+			},
+			.documents = &m_documents,
 			.projectDirectory = m_project,
 			.newScene = [this](const scene::DocumentKind iKind) -> void { newScene(iKind); },
 			.openScene = [this](const std::filesystem::path& iPath) -> expected<void, std::string> {

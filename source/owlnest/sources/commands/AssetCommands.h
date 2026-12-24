@@ -184,6 +184,8 @@ private:
 	std::vector<Item> m_items;
 	/// The folder that receives the copies.
 	std::filesystem::path m_folder;
+	/// The outermost folder the import created (empty when the destination existed).
+	std::filesystem::path m_createdFolder;
 	/// Folder holding what the copies replaced.
 	std::filesystem::path m_backup;
 };

@@ -10,8 +10,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/RendererParticlesLayer.h"
 
-#include "math/matrixCreation.h"
-#include "math/trigonometry.h"
+#include "renderer/RaycastProjection.h"
 #include "renderer/RenderLayerFactory.h"
 #include "renderer/RenderStackYaml.h"
 #include "renderer/RendererParticles.h"
@@ -25,10 +24,6 @@
 namespace owl::renderer {
 
 namespace {
-// Nearest and farthest depths of the raycast view, in map cells.
-constexpr float g_raycastNear = 0.02f;
-constexpr float g_raycastFar = 1000.f;
-
 auto parseProjection(const std::string& iValue) -> RendererParticlesLayer::Projection {
 	std::string lower = iValue;
 	std::ranges::transform(lower, lower.begin(),
@@ -36,14 +31,6 @@ auto parseProjection(const std::string& iValue) -> RendererParticlesLayer::Proje
 	return lower == "raycast" ? RendererParticlesLayer::Projection::Raycast : RendererParticlesLayer::Projection::Scene;
 }
 
-auto planar(const math::vec4& iDirection, const math::vec2& iFallback) -> math::vec2 {
-	constexpr float epsilon = 1e-5f;
-	math::vec2 result{iDirection.x(), iDirection.y()};
-	if (result.normSq() < epsilon)
-		return iFallback;
-	result.normalize();
-	return result;
-}
 }// namespace
 
 void RendererParticlesLayer::registerWithFactory() {
@@ -86,28 +73,7 @@ auto RendererParticlesLayer::getEffectiveViewProjection(const Camera& iCamera) c
 }
 
 auto RendererParticlesLayer::makeRaycastCamera(const Camera& iCamera, const float iFovDegrees) -> Camera {
-	const math::mat4 toWorld = inverse(iCamera.getView());
-	const math::vec4 eye = toWorld * math::vec4{0.f, 0.f, 0.f, 1.f};
-	const math::vec2 forward = planar(toWorld * math::vec4{0.f, 1.f, 0.f, 0.f}, {0.f, 1.f});
-	const math::vec2 right = planar(toWorld * math::vec4{1.f, 0.f, 0.f, 0.f}, {1.f, 0.f});
-	const float halfTan = std::tan(math::radians(iFovDegrees) * 0.5f);
-	// A wall one unit high at one unit fills the screen height: the vertical half-angle has a tangent of 0.5.
-	Camera camera{math::perspectiveReversedZ(2.f * std::atan(0.5f), 2.f * halfTan, g_raycastNear, g_raycastFar)};
-	math::mat4 transform = math::identity<float, 4>();
-	transform(0, 0) = right.x();
-	transform(1, 0) = right.y();
-	transform(2, 0) = 0.f;
-	transform(0, 1) = 0.f;
-	transform(1, 1) = 0.f;
-	transform(2, 1) = 1.f;
-	transform(0, 2) = -forward.x();
-	transform(1, 2) = -forward.y();
-	transform(2, 2) = 0.f;
-	transform(0, 3) = eye.x();
-	transform(1, 3) = eye.y();
-	transform(2, 3) = 0.f;
-	camera.setTransform(transform);
-	return camera;
+	return raycast::makeCamera(iCamera, iFovDegrees);
 }
 
 }// namespace owl::renderer

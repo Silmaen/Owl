@@ -1,0 +1,22 @@
+# Wolfenstein mini: the courtyard between floors 2 and 3, in full 3D. The player stands on the cobbles, the crates
+# piled too high fall (Jolt), W walks towards the gate, and using the gate (aimed at, E) opens the briefing of floor 3,
+# where E deploys.
+scene: ../../../samples/wolfenstein/scenes/courtyard.owl
+project: ../../../samples/wolfenstein
+steps:
+  - frames: 120
+  - expect: {entity: Player, translation.y: {equals: 1.65, tolerance: 0.1}}
+  - expect: {entity: Crate6, translation.y: {less: 2.2}}
+  - input: {key: W, frames: 60}
+  - expect: {entity: Player, translation.z: {less: 11.5}}
+  - {command: entity.set_transform, args: {entity: Player, translation: [0, 1.65, -13.0], rotation: [0, 0, 0]}}
+  - frames: 5
+  - input: {key: E, frames: 3}
+  - frames: 120
+  - expect: {entity: Gate, exists: false}
+  # The briefing shows the map of floor 3; E deploys.
+  - expect: {entity: BriefingTitle, exists: true}
+  - expect: {entity: ExitMarker, exists: true}
+  - input: {key: E, frames: 3}
+  - frames: 90
+  - expect: {entity: ElevatorRide, exists: true}

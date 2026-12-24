@@ -37,7 +37,8 @@ struct OWL_API BoxMoveResult {
  *  faces; a horizontal move blocked by a box whose top is at most `iStepHeight` above the bottom of the moving box
  *  climbs onto it when there is room.
  *
- * A box the moving box already overlaps before the move is ignored, so a body placed inside an obstacle walks out.
+ * A box sunk at most `iStepHeight` into the top of an obstacle is first lifted onto it when there is room above; a box the
+ * moving box still overlaps before the move is ignored, so a body placed inside an obstacle walks out.
  * @param[in] iCenter Centre of the moving box.
  * @param[in] iHalfExtents Half size of the moving box.
  * @param[in] iDelta Displacement wanted.

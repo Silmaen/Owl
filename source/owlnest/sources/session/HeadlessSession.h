@@ -9,6 +9,7 @@
 #pragma once
 
 #include "EditorSession.h"
+#include "HeadlessDocuments.h"
 #include "PluginHost.h"
 
 #include <input/ActionMap.h>
@@ -237,6 +238,12 @@ private:
 
 	/**
 	 * @brief
+	 *  Write the renderer stack of the session into the project file, as the editor saves it.
+	 */
+	void saveProjectStack() const;
+
+	/**
+	 * @brief
 	 *  Read the project settings the run depends on (renderer stack, simulation).
 	 */
 	void loadProjectSettings();
@@ -257,6 +264,8 @@ private:
 	renderer::RendererStackConfig m_rendererStack;
 	/// Undo history of the edited scene.
 	SceneUndoManager m_undo;
+	/// The sequences and visual scripts the commands edit, written at each change.
+	HeadlessDocuments m_documents;
 	/// Offscreen frame the scene renders into.
 	shared<renderer::gpu::Framebuffer> m_target;
 	/// Size of the frames.

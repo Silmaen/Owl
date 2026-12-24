@@ -632,6 +632,12 @@ flowchart LR
   fragment shader drops the pixels behind the wall of their column, using the column depths uploaded from the wall
   pass. More sprites or textures, or the Null backend, fall back to CPU per-column stripes
   ([Raycaster method](raycaster_method.md)).
+- **Depth.** The layers drawn after the raycaster in its projection (`Projection: Raycast` on a `RendererMesh` or a
+  `RendererParticles` layer) hide behind its walls and sprites: the GPU sprites write the depth of their distance, and
+  `endScene` draws every opaque wall stripe of the frame (tilemap, doors, pushwalls) once more as a depth-only quad
+  (`raycast_depth.slang`, block `RendererRaycastDepth`, colour writes off), so the depth test keeps the nearest of
+  stacked walls. A wall or a sprite gets the depth the camera of the raycast projection gives a point at its distance.
+  The CPU sprite fallback writes no depth.
 
 ### Configuration
 
@@ -742,6 +748,11 @@ It owns a binding block (`RendererDescriptors`) like the other renderers.
 
 A `scene::component::MeshRenderer` draws a mesh file at its entity transform through a `RendererMesh` layer of the
 stack (fields: [Scene components](scene.md#components)).
+
+Over a raycast layer, `Projection: Raycast` (with the `Fov` of the raycast layer) draws the meshes of the layer in the
+first-person view of the raycaster, hidden behind its walls and sprites: the floor at Z = -0.5, the ceiling at 0.5, a
+glTF mesh turned a quarter turn about X to stand up (Y up in the file). The Engine Demo `raycast_demo` scene has a
+barrel by the corridor and one behind the door.
 
 ```mermaid
 flowchart LR

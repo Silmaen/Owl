@@ -1,0 +1,354 @@
+Scene: untitled
+FormatVersion: 7
+Entities:
+  - Entity: 2888919066462901958
+    Tag:
+      tag: MainCamera
+    Transform:
+      translation: [10, 0, 5]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Orthographic
+        toneMapping: None
+        perspectiveFOV: 0.7853982
+        perspectiveNear: 0.01
+        perspectiveFar: 1000
+        orthographicSize: 36
+        orthographicNear: -1
+        orthographicFar: 10
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+  - Entity: 11225940731017391434
+    Tag:
+      tag: Background
+    Transform:
+      translation: [0, 0, -1]
+      rotation: [0, 0, 0]
+      scale: [120, 60, 1]
+    BackgroundTexture:
+      mode: 0
+      type: 0
+      color: [0.06, 0.06, 0.08, 1]
+      topColor: [0.8, 0.9, 1, 1]
+    Visibility:
+      gameVisible: true
+  - Entity: 4607053846056049125
+    Tag:
+      tag: FloorMap
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Tilemap:
+      tilemapPath: gid:09c8b168415d8954:tilemaps/level_2.owltilemap
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: world
+  - Entity: 14415310220202174626
+    Tag:
+      tag: InsertionMarker
+    Transform:
+      translation: [-0.5, -13.5, 0.2]
+      rotation: [0, 0, 0]
+      scale: [1.6, 1.6, 1]
+    CircleRenderer:
+      color: [0.3, 0.95, 0.35, 1]
+      thickness: 0.35
+      fade: 0.05
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: world
+  - Entity: 6658812245427600337
+    Tag:
+      tag: ExitMarker
+    Transform:
+      translation: [-14.5, 6.5, 0.2]
+      rotation: [0, 0, 0]
+      scale: [1.6, 1.6, 1]
+    CircleRenderer:
+      color: [1, 0.25, 0.2, 1]
+      thickness: 0.35
+      fade: 0.05
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: world
+  - Entity: 10617982573533998135
+    Tag:
+      tag: BriefingCanvas
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Canvas:
+      space: ScreenOverlay
+      sortOrder: 0
+      referenceResolution: [1280, 720]
+      scaleMode: ScaleWithHeight
+      wrapFocus: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    LuaScript:
+      scriptPath: gid:29e9447102ed8142:scripts/game/briefing.owlvs
+      properties:
+        - name: next_scene
+          type: string
+          value: scenes/level_2.owl
+  - Entity: 15040630587196260261
+    Tag:
+      tag: BriefingPanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 10617982573533998135
+    UiPanel:
+      backgroundColor: [0.1, 0.1, 0.12, 0.92]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0.97, 0.5]
+      anchorMax: [0.97, 0.5]
+      pivot: [1, 0.5]
+      size: [0.62, 0.8]
+      offset: [0, 0]
+      sizeUnit: [ScreenHeight, ScreenHeight]
+  - Entity: 10866099849821794381
+    Tag:
+      tag: BriefingTitle
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15040630587196260261
+    UiRect:
+      anchorMin: [0.04, 0.04]
+      anchorMax: [0.04, 0.04]
+      pivot: [0, 0]
+      size: [0.92, 0.14]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
+    UiText:
+      text: FLOOR 2
+      color: [0.95, 0.95, 0.9, 1]
+      fontSize: 64
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 1
+      font: Jersey10-Regular
+  - Entity: 14861279858760514055
+    Tag:
+      tag: BriefingSubtitle
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15040630587196260261
+    UiRect:
+      anchorMin: [0.04, 0.19]
+      anchorMax: [0.04, 0.19]
+      pivot: [0, 0]
+      size: [0.92, 0.07]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
+    UiText:
+      text: MISSION BRIEFING
+      color: [0.78, 0.66, 0.4, 1]
+      fontSize: 30
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 1
+      font: Jersey10-Regular
+  - Entity: 1649209546221094616
+    Tag:
+      tag: InsertionLabel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15040630587196260261
+    UiRect:
+      anchorMin: [0.04, 0.37]
+      anchorMax: [0.04, 0.37]
+      pivot: [0, 0]
+      size: [0.92, 0.07]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
+    UiText:
+      text: 'Green: your insertion point'
+      color: [0.3, 0.95, 0.35, 1]
+      fontSize: 28
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 1
+      font: Jersey10-Regular
+  - Entity: 16115768785874942176
+    Tag:
+      tag: ExitLabel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15040630587196260261
+    UiRect:
+      anchorMin: [0.04, 0.45]
+      anchorMax: [0.04, 0.45]
+      pivot: [0, 0]
+      size: [0.92, 0.07]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
+    UiText:
+      text: 'Red: the exit lift'
+      color: [1, 0.35, 0.3, 1]
+      fontSize: 28
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 1
+      font: Jersey10-Regular
+  - Entity: 11642142595493824801
+    Tag:
+      tag: OrdersLabel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15040630587196260261
+    UiRect:
+      anchorMin: [0.04, 0.59]
+      anchorMax: [0.04, 0.59]
+      pivot: [0, 0]
+      size: [0.92, 0.07]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
+    UiText:
+      text: Reach the lift. Keys open the locked doors.
+      color: [0.85, 0.85, 0.82, 1]
+      fontSize: 24
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 1
+      font: Jersey10-Regular
+  - Entity: 6727439215255692437
+    Tag:
+      tag: DeployHint
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15040630587196260261
+    UiRect:
+      anchorMin: [0.04, 0.88]
+      anchorMax: [0.04, 0.88]
+      pivot: [0, 0]
+      size: [0.92, 0.06]
+      offset: [0, 0]
+      sizeUnit: [ParentWidth, ParentHeight]
+    UiText:
+      text: E, Enter or pad A to deploy
+      color: [0.72, 0.72, 0.72, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 12
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0, 0, 0, 1]
+      outlineWidth: 1
+      font: Jersey10-Regular

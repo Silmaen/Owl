@@ -7,8 +7,8 @@ EnabledRenderers:
   - Name: raycast_world
     Enabled: true
     Overrides:
-      FloorColor: [0.44, 0.44, 0.42, 1]
-      CeilingColor: [0.2, 0.2, 0.21, 1]
+      FloorColor: [0.44,0.44,0.42,1]
+      CeilingColor: [0.2,0.2,0.21,1]
   - Name: raycast_fx
     Enabled: true
   - Name: overlay
@@ -27,12 +27,51 @@ Entities:
     Camera:
       camera:
         projectionType: Orthographic
+        toneMapping: None
         perspectiveFOV: 0.7853982
         perspectiveNear: 0.01
         perspectiveFar: 1000
         orthographicSize: 8
         orthographicNear: -1
         orthographicFar: 10
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
       primary: true
       fixedAspectRatio: false
     PhysicBody:
@@ -93,7 +132,7 @@ Entities:
           value: 1
         - name: title
           type: string
-          value: "Floor 1: the cellars"
+          value: 'Floor 1: the cellars'
   - Entity: 8713049107395651323
     Tag:
       tag: Ambience
@@ -113,6 +152,7 @@ Entities:
       playOnStart: true
       maxDistance: 50
       rolloff: 1
+      doppler: true
   - Entity: 2782997447708708009
     Tag:
       tag: Music
@@ -132,6 +172,7 @@ Entities:
       playOnStart: true
       maxDistance: 50
       rolloff: 1
+      doppler: true
   - Entity: 629170576321793867
     Tag:
       tag: GoldSparkle
@@ -141,6 +182,8 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
+    RendererTag:
+      Name: raycast_fx
     ParticleEmitter:
       playOnStart: false
       maxParticles: 96
@@ -152,20 +195,32 @@ Entities:
       lifetimeMax: 0.8
       shape: Sphere
       shapeSize: [0.18, 0.18, 0.12]
+      coneAngle: 0.3
       speedMin: 0.3
       speedMax: 0.9
+      velocity: [0, 0, 0]
       gravity: [0, 0, 0.8]
       drag: 3
       sizeMin: 0.018
       sizeMax: 0.04
-      sizeOverLife: {interpolation: Linear, keys: [[0, 1], [1, 0.3]]}
+      sizeOverLife:
+        interpolation: Linear
+        keys:
+          - [0, 1]
+          - [1, 0.3]
+      spinMin: 0
+      spinMax: 0
       color: [1, 1, 1, 1]
-      colorOverLife: [[0, 1, 0.92, 0.55, 1], [1, 1, 0.6, 0.12, 0]]
+      colorOverLife:
+        - [0, 1, 0.92, 0.55, 1]
+        - [1, 1, 0.6, 0.12, 0]
       emissive: 0
       blend: Additive
       space: World
-    RendererTag:
-      Name: raycast_fx
+      trailLength: 0
+      trailInterval: 0.05
+      trailWidth: 0.5
+      seed: 1
   - Entity: 2314048387741312711
     Tag:
       tag: BlueSparkle
@@ -175,6 +230,8 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
+    RendererTag:
+      Name: raycast_fx
     ParticleEmitter:
       playOnStart: false
       maxParticles: 96
@@ -186,20 +243,32 @@ Entities:
       lifetimeMax: 0.8
       shape: Sphere
       shapeSize: [0.18, 0.18, 0.12]
+      coneAngle: 0.3
       speedMin: 0.3
       speedMax: 0.9
+      velocity: [0, 0, 0]
       gravity: [0, 0, 0.8]
       drag: 3
       sizeMin: 0.018
       sizeMax: 0.04
-      sizeOverLife: {interpolation: Linear, keys: [[0, 1], [1, 0.3]]}
+      sizeOverLife:
+        interpolation: Linear
+        keys:
+          - [0, 1]
+          - [1, 0.3]
+      spinMin: 0
+      spinMax: 0
       color: [1, 1, 1, 1]
-      colorOverLife: [[0, 0.75, 0.88, 1, 1], [1, 0.25, 0.45, 1, 0]]
+      colorOverLife:
+        - [0, 0.75, 0.88, 1, 1]
+        - [1, 0.25, 0.45, 1, 0]
       emissive: 0
       blend: Additive
       space: World
-    RendererTag:
-      Name: raycast_fx
+      trailLength: 0
+      trailInterval: 0.05
+      trailWidth: 0.5
+      seed: 1
   - Entity: 5124457048982797346
     Tag:
       tag: Minimap
@@ -254,8 +323,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 5203991928896319614
     Tag:
       tag: Door
@@ -397,8 +465,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 6888302555623808287
     Tag:
       tag: Secret
@@ -471,19 +538,18 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 8643682425793351171
     Tag:
       tag: Chalice
     Transform:
-      translation: [-10.5, 10.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-10.5, 10.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:36ef481f1a0012dd:models/pickups/chalice.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:2436643b7fe9530f:textures/wolf3d/sprites/treasure_calice.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -498,18 +564,23 @@ Entities:
           type: string
           value: Chalice
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 8385202199113942106
     Tag:
       tag: DogFood
     Transform:
-      translation: [-1.5, 10.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-1.5, 10.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:16449bfe5db8c926:models/pickups/dog_food.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:c72da1797396b132:textures/wolf3d/sprites/sausages.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -524,18 +595,23 @@ Entities:
           type: string
           value: DogFood
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 6766067927226621581
     Tag:
       tag: Food
     Transform:
-      translation: [-13.5, 6.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-13.5, 6.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:08fd43310c03e40f:models/pickups/food.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:a6c0b90e1ba7ab3f:textures/wolf3d/sprites/food.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -550,18 +626,23 @@ Entities:
           type: string
           value: Food
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 5640407603937848618
     Tag:
       tag: Cross
     Transform:
-      translation: [2.5, 6.5, 0]
-      rotation: [0, 0, 0]
+      translation: [2.5, 6.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -576,18 +657,23 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 1371022426072535448
     Tag:
       tag: Chest
     Transform:
-      translation: [6.5, 3.5, 0]
-      rotation: [0, 0, 0]
+      translation: [6.5, 3.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:1faa11919caa5b6f:models/pickups/chest.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:e2466cb23728903b:textures/wolf3d/sprites/treasure.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -602,18 +688,23 @@ Entities:
           type: string
           value: Chest
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 5200713059141460395
     Tag:
       tag: Crown
     Transform:
-      translation: [-4.5, 2.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-4.5, 2.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:3fda693424722f8f:models/pickups/crown.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:06e6f1c078950afa:textures/wolf3d/sprites/treasure_crown.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -628,18 +719,23 @@ Entities:
           type: string
           value: Crown
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 931522159085552255
     Tag:
       tag: Cross
     Transform:
-      translation: [11.5, 0.5, 0]
-      rotation: [0, 0, 0]
+      translation: [11.5, 0.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -654,18 +750,23 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 8328140867569455161
     Tag:
       tag: Chalice
     Transform:
-      translation: [13.5, -3.5, 0]
-      rotation: [0, 0, 0]
+      translation: [13.5, -3.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:36ef481f1a0012dd:models/pickups/chalice.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:2436643b7fe9530f:textures/wolf3d/sprites/treasure_calice.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -680,18 +781,23 @@ Entities:
           type: string
           value: Chalice
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 6336163965597988216
     Tag:
       tag: Crown
     Transform:
-      translation: [-9.5, -4.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-9.5, -4.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:3fda693424722f8f:models/pickups/crown.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:06e6f1c078950afa:textures/wolf3d/sprites/treasure_crown.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -706,18 +812,23 @@ Entities:
           type: string
           value: Crown
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 919178226590027754
     Tag:
       tag: Food
     Transform:
-      translation: [9.5, -4.5, 0]
-      rotation: [0, 0, 0]
+      translation: [9.5, -4.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:08fd43310c03e40f:models/pickups/food.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:a6c0b90e1ba7ab3f:textures/wolf3d/sprites/food.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -732,18 +843,23 @@ Entities:
           type: string
           value: Food
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 8133862889105202319
     Tag:
       tag: Chest
     Transform:
-      translation: [-10.5, -5.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-10.5, -5.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:1faa11919caa5b6f:models/pickups/chest.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:e2466cb23728903b:textures/wolf3d/sprites/treasure.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -758,18 +874,23 @@ Entities:
           type: string
           value: Chest
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 4008093812776291842
     Tag:
       tag: Food
     Transform:
-      translation: [6.5, -7.5, 0]
-      rotation: [0, 0, 0]
+      translation: [6.5, -7.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:08fd43310c03e40f:models/pickups/food.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:a6c0b90e1ba7ab3f:textures/wolf3d/sprites/food.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -784,18 +905,23 @@ Entities:
           type: string
           value: Food
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 8422111839831563130
     Tag:
       tag: Chalice
     Transform:
-      translation: [2.5, -10.5, 0]
-      rotation: [0, 0, 0]
+      translation: [2.5, -10.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:36ef481f1a0012dd:models/pickups/chalice.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:2436643b7fe9530f:textures/wolf3d/sprites/treasure_calice.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -810,18 +936,23 @@ Entities:
           type: string
           value: Chalice
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 5008657669687718018
     Tag:
       tag: Chest
     Transform:
-      translation: [14.5, -10.5, 0]
-      rotation: [0, 0, 0]
+      translation: [14.5, -10.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:1faa11919caa5b6f:models/pickups/chest.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:e2466cb23728903b:textures/wolf3d/sprites/treasure.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -836,23 +967,43 @@ Entities:
           type: string
           value: Chest
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 7305314248433193955
     Tag:
       tag: GoldKey
     Transform:
-      translation: [-14.5, -11.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-14.5, -11.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:0ed93b604db15761:models/pickups/gold_key.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:58087b3156b9845f:textures/wolf3d/sprites/key_yellow.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
     Visibility:
       gameVisible: true
+    Hierarchy:
+      parentId: 5652357851195159757
+    LuaScript:
+      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
+      properties:
+        - name: item
+          type: string
+          value: GoldKey
+    RendererTag:
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
     HudMarker:
       enabled: false
       color: [1, 0.82, 0.25, 1]
@@ -865,27 +1016,17 @@ Entities:
       maxDistance: 0
       offscreenIndicator: true
       edgeMargin: 40
-    Hierarchy:
-      parentId: 5652357851195159757
-    LuaScript:
-      scriptPath: gid:876f1f4106f8ec9c:scripts/game/pickup.owlvs
-      properties:
-        - name: item
-          type: string
-          value: GoldKey
-    RendererTag:
-      Name: raycast_world
   - Entity: 823355875255845642
     Tag:
       tag: Cross
     Transform:
-      translation: [-11.5, -11.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-11.5, -11.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -900,18 +1041,23 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 3215141927020011433
     Tag:
       tag: Food
     Transform:
-      translation: [-9.5, -13.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-9.5, -13.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:08fd43310c03e40f:models/pickups/food.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:a6c0b90e1ba7ab3f:textures/wolf3d/sprites/food.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -926,18 +1072,23 @@ Entities:
           type: string
           value: Food
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 3687203929403713786
     Tag:
       tag: Cross
     Transform:
-      translation: [-0.5, -14.5, 0]
-      rotation: [0, 0, 0]
+      translation: [-0.5, -14.5, -0.5]
+      rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -952,7 +1103,12 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 1375117390095145552
     Tag:
       tag: Props
@@ -962,8 +1118,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 874407761274186903
     Tag:
       tag: Armor
@@ -1726,6 +1881,14 @@ Entities:
       CallbackName: on_elevator_use
     Visibility:
       gameVisible: true
+    LuaScript:
+      scriptPath: gid:52ca3a542daadd52:scripts/game/exit.owlvs
+      properties:
+        - name: next_scene
+          type: string
+          value: scenes/briefing_2.owl
+    RendererTag:
+      Name: raycast_world
     HudMarker:
       enabled: false
       color: [0.35, 0.95, 0.45, 1]
@@ -1738,14 +1901,6 @@ Entities:
       maxDistance: 0
       offscreenIndicator: true
       edgeMargin: 40
-    LuaScript:
-      scriptPath: gid:52ca3a542daadd52:scripts/game/exit.owlvs
-      properties:
-        - name: next_scene
-          type: string
-          value: scenes/level_2.owl
-    RendererTag:
-      Name: raycast_world
   - Entity: 7559949029673280964
     Tag:
       tag: ElevatorCamera
@@ -1756,12 +1911,51 @@ Entities:
     Camera:
       camera:
         projectionType: Orthographic
+        toneMapping: None
         perspectiveFOV: 0.7853982
         perspectiveNear: 0.01
         perspectiveFar: 1000
         orthographicSize: 8
         orthographicNear: -1
         orthographicFar: 10
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
       primary: false
       fixedAspectRatio: false
     Visibility:
@@ -1777,6 +1971,10 @@ Entities:
       gameVisible: true
     LuaScript:
       scriptPath: gid:3bfbe497039c1361:scripts/game/elevator.owlvs
+      properties:
+        - name: tally_scene
+          type: string
+          value: scenes/elevator_ride.owl
     SequencePlayer:
       sequence: gid:94267f7f400725b5:sequences/elevator.owlseq
       camera: 7559949029673280964
@@ -1822,15 +2020,15 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
       scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 7738160657823720861
     Tag:
       tag: Guard
@@ -1854,9 +2052,6 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
@@ -1870,6 +2065,9 @@ Entities:
           value: 24
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 6397726128291984557
     Tag:
       tag: Guard
@@ -1893,15 +2091,15 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
       scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 1257868706997679645
     Tag:
       tag: Guard
@@ -1925,9 +2123,6 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
@@ -1941,6 +2136,9 @@ Entities:
           value: 9
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 3425562379357079110
     Tag:
       tag: Guard
@@ -1964,9 +2162,6 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
@@ -1980,6 +2175,9 @@ Entities:
           value: 6
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 1096581969256041815
     Tag:
       tag: Guard
@@ -2003,9 +2201,6 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
@@ -2019,6 +2214,9 @@ Entities:
           value: 9
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 1755641357778650704
     Tag:
       tag: Guard
@@ -2042,26 +2240,26 @@ Entities:
       density: 1
       restitution: 0
       friction: 0
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/guard.owlbt
     Visibility:
       gameVisible: true
     LuaScript:
       scriptPath: gid:c4950c11513a97a4:scripts/game/guard.owlvs
     RendererTag:
       Name: raycast_world
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/guard.owlbt
   - Entity: 4513809957132631811
     Tag:
       tag: MachineGun
     Transform:
-      translation: [-13.5, -6.5, 0]
+      translation: [-13.5, -6.5, -0.5]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    SpriteRenderer:
+    MeshRenderer:
+      mesh: gid:e47fc3083fb0a1ec:models/pickups/machine_gun.glb
       color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:f1cc13787d4d722c:textures/wolf3d/sprites/machine_gun.png
+      transparent: false
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -2074,7 +2272,12 @@ Entities:
           type: string
           value: MachineGun
     RendererTag:
-      Name: raycast_world
+      Name: raycast_props
+    Spin:
+      enabled: true
+      axis: [0, 0, 1]
+      period: 3
+      angle: 0
   - Entity: 8849301586326032165
     Tag:
       tag: Ammo

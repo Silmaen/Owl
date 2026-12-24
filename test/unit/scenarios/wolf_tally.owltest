@@ -1,6 +1,6 @@
 # Wolfenstein mini: the tally of floor 1 (tally.lua) counts its lines up one after the other; accept during the count
-# shows them all at once without leaving, the next accept takes the elevator to floor 2. The elevator ride before it is
-# skipped with a second press of E.
+# shows them all at once without leaving, the next accept opens the briefing of floor 2, where E deploys. The elevator
+# ride before it and the 3D climb of the cabin are skipped with a press of E.
 scene: ../../../samples/wolfenstein/scenes/level_1.owl
 project: ../../../samples/wolfenstein
 steps:
@@ -13,6 +13,10 @@ steps:
   - input: {key: E, frames: 3}
   - frames: 3
   - expect: {gamestate: wolf_ride_skipped, equals: 1}
+  - frames: 60
+  # The 3D climb of the cabin is skipped the same way.
+  - expect: {entity: RideDirector, exists: true}
+  - input: {key: E, frames: 3}
   - frames: 120
   - expect: {entity: TallyTitle, exists: true}
   - expect: {gamestate: wolf_tally_step, less: 4}
@@ -25,5 +29,10 @@ steps:
   - frames: 5
   - actions: {ui_accept: true, frames: 1}
   - frames: 120
+  # The briefing shows the map of floor 2; E deploys.
+  - expect: {entity: BriefingTitle, exists: true}
+  - expect: {entity: ExitMarker, exists: true}
+  - input: {key: E, frames: 3}
+  - frames: 90
   - expect: {entity: Player, exists: true}
   - expect: {gamestate: wolf_level, equals: 2}

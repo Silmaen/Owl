@@ -27,6 +27,15 @@ The server only listens on `127.0.0.1`. Every request must carry the bearer toke
 The file is readable by you only, exists while the server listens and holds nothing but the token. **Regenerate
 Token** in the settings draws a new one and refuses the old one at once.
 
+### Without a window {#mcp-headless}
+
+`OwlNest --mcp <project dir> [--scene <file>] [--port <n>] [--token-file <file>]` serves a project with no window and no
+GPU: the first scene of the project (or `--scene`, relative to the project) on the port (47800 by default), the token in
+`--token-file` (the file of the editor when absent: give another one while the editor serves too). The
+tools are the same; `scene.new` and `scene.open` move to another scene or HUD, `play.run` plays on the Null renderer. The `sequence.*` and `vs.*` commands write their file at each change; the other
+document commands (sounds, tables, dialogues, behaviour trees, HUD themes, materials) need the editor window.
+It runs until the process is stopped.
+
 ## Connect a client
 
 ### Claude Code

@@ -1,4 +1,4 @@
-Scene: E1M1
+Scene: untitled
 FormatVersion: 7
 Hud: gid:459397e71e2170e0:huds/raycast.owlhud
 EnabledRenderers:
@@ -7,16 +7,13 @@ EnabledRenderers:
   - Name: raycast_world
     Enabled: true
     Overrides:
-      FloorColor:
-        - 0.517374516
-        - 0.517374516
-        - 0.517374516
-        - 1
-      CeilingColor:
-        - 0.17307432
-        - 0.173186138
-        - 0.173745155
-        - 1
+      FloorColor: [0.517374516,0.517374516,0.517374516,1]
+      CeilingColor: [0.17307432,0.173186138,0.173745155,1]
+  - Name: mesh_world
+    Enabled: true
+    Overrides:
+      Projection: Raycast
+      Fov: 75
   - Name: overlay
     Enabled: true
     Overrides:
@@ -24,17 +21,23 @@ EnabledRenderers:
       ReferenceHeight: 720
 Entities:
   - Entity: 9100000000000000003
-    Tag: {tag: ControlsHint}
+    Tag:
+      tag: ControlsHint
     Transform:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility: {gameVisible: true}
+    Visibility:
+      gameVisible: true
     LuaScript:
       scriptPath: gid:a423579b85486cc3:scripts/ui/controls_hint.owlvs
       properties:
-      - {name: hint, type: string, value: HUDHint}
-      - {name: duration, type: float, value: 4.5}
+        - name: hint
+          type: string
+          value: HUDHint
+        - name: duration
+          type: float
+          value: 4.5
   - Entity: 1109273511855769907
     Tag:
       tag: Door_N_14
@@ -54,7 +57,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 9617544720156475500
     Tag:
@@ -75,7 +78,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 7707047990288234945
     Tag:
@@ -94,7 +97,7 @@ Entities:
       slideDirection: [0, 1]
       slideDistance: 2
       slideSpeed: 1
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 4693536621908687394
     Tag:
@@ -113,7 +116,7 @@ Entities:
       slideDirection: [0, -1]
       slideDistance: 2
       slideSpeed: 1
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 4816982720607291966
     Tag:
@@ -132,7 +135,7 @@ Entities:
       slideDirection: [-1, 0]
       slideDistance: 2
       slideSpeed: 1
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 2463698951735042764
     Tag:
@@ -151,7 +154,7 @@ Entities:
       slideDirection: [0, -1]
       slideDistance: 2
       slideSpeed: 1
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 12761360492524549743
     Tag:
@@ -172,7 +175,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 18163827506903232268
     Tag:
@@ -193,7 +196,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 4705395812698532816
     Tag:
@@ -214,7 +217,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 6366540168095739967
     Tag:
@@ -235,7 +238,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 3104584812369362581
     Tag:
@@ -256,7 +259,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 13130281520105570456
     Tag:
@@ -726,8 +729,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 14349284351598000989
     Tag:
       tag: L__2
@@ -1052,8 +1054,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
     RendererTag:
       Name: raycast_world
   - Entity: 8650208992513593986
@@ -1170,35 +1171,73 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
     RendererTag:
       Name: raycast_world
   - Entity: 2100000000000000001
     Tag:
       tag: MainCamera
     Transform:
-      translation: [-3.0940001, -25.5, 0.5]
-      rotation: [0, 0, -1.57079601]
+      translation: [-3.094, -25.5, 0.5]
+      rotation: [0, 0, -1.570796]
       scale: [1, 1, 1]
     Camera:
       camera:
         projectionType: Orthographic
-        perspectiveFOV: 0.785398185
-        perspectiveNear: 0.00999999978
+        toneMapping: None
+        perspectiveFOV: 0.7853982
+        perspectiveNear: 0.01
         perspectiveFar: 1000
         orthographicSize: 8
         orthographicNear: -1
         orthographicFar: 10
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
       primary: true
       fixedAspectRatio: false
     PhysicBody:
       type: Dynamic
       fixedRotation: true
-      colliderSize: [0.400000006, 0.400000006, 1]
+      colliderSize: [0.4, 0.4, 1]
       density: 1
       restitution: 0
-      friction: 0.200000003
+      friction: 0.2
     Player:
       primary: true
       linearImpulse: 0
@@ -1216,7 +1255,7 @@ Entities:
           value: 3
         - name: turn_speed
           type: float
-          value: 1.79999995
+          value: 1.8
   - Entity: 2100000000000000010
     Tag:
       tag: RaycastWalls
@@ -1359,8 +1398,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 13926010408478971264
     Tag:
       tag: Trees
@@ -1370,8 +1408,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 7103139458259188987
     Tag:
       tag: Miscs
@@ -1381,8 +1418,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 4357767739718798466
     Tag:
       tag: tree10
@@ -1786,7 +1822,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 7914424718491497247
     Tag:
@@ -1807,7 +1843,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 8709991871152238740
     Tag:
@@ -1828,7 +1864,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 16731096240640822849
     Tag:
@@ -1849,7 +1885,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 4875570522218979313
     Tag:
@@ -1870,7 +1906,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 5786374676567017740
     Tag:
@@ -1891,7 +1927,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 4785646929351818825
     Tag:
@@ -1912,7 +1948,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 4159833242736249918
     Tag:
@@ -1933,7 +1969,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 3074479235521369551
     Tag:
@@ -1954,7 +1990,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 15080631519745923441
     Tag:
@@ -1975,7 +2011,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 16505307289450441072
     Tag:
@@ -1996,7 +2032,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 10571168313358168120
     Tag:
@@ -2017,7 +2053,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 15760338944063512795
     Tag:
@@ -2038,7 +2074,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 7574941272774416685
     Tag:
@@ -2059,7 +2095,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 5264955648884749830
     Tag:
@@ -2080,7 +2116,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 14351862571808334051
     Tag:
@@ -2101,7 +2137,7 @@ Entities:
       slideSpeed: 2
       holdTime: 5
       closeSpeed: 2
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 9339588492333270992
     Tag:
@@ -2112,8 +2148,7 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
+    Hierarchy: {}
   - Entity: 16530266759637445267
     Tag:
       tag: Secret1
@@ -2131,7 +2166,7 @@ Entities:
       slideDirection: [-1, 0]
       slideDistance: 2
       slideSpeed: 1
-      interactionKey: 69
+      interactionAction: interact
       interactionRange: 1.5
   - Entity: 5400000000000000100
     Tag:
@@ -2623,6 +2658,12 @@ Entities:
       CallbackName: on_elevator_use
     Visibility:
       gameVisible: true
+    LuaScript:
+      scriptPath: gid:c3fbe48f21296dde:scripts/raycast/raycast_exit.owlvs
+      properties:
+        - name: kind
+          type: string
+          value: main
     HudMarker:
       enabled: false
       color: [0.35, 0.95, 0.45, 1]
@@ -2635,12 +2676,6 @@ Entities:
       maxDistance: 0
       offscreenIndicator: true
       edgeMargin: 40
-    LuaScript:
-      scriptPath: gid:c3fbe48f21296dde:scripts/raycast/raycast_exit.owlvs
-      properties:
-        - name: kind
-          type: string
-          value: main
   - Entity: 5400000000000000051
     Tag:
       tag: SecretElevator
@@ -2693,8 +2728,6 @@ Entities:
       tilemapPath: gid:60f7de40137a28ab:tilemaps/minimap.owltilemap
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
     RendererTag:
       Name: overlay
   - Entity: 5400000000000000071
@@ -2710,8 +2743,6 @@ Entities:
       fade: 0.05
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
     RendererTag:
       Name: overlay
   - Entity: 5400000000000000072
@@ -2727,8 +2758,6 @@ Entities:
       fade: 0.05
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
     RendererTag:
       Name: overlay
   - Entity: 5400000000000000080
@@ -2740,8 +2769,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy:
-      {}
     SoundSource:
       soundAsset: gid:f478c08580b02a25:sounds/raycast/ambience.wav
       category: Ambient
@@ -2752,3 +2779,34 @@ Entities:
       playOnStart: true
       maxDistance: 50
       rolloff: 1
+      doppler: true
+  - Entity: 4072675360141050386
+    Tag:
+      tag: MeshBarrel
+    Transform:
+      translation: [-1.4, -24.9, -0.5]
+      rotation: [1.5707963, 0, 0]
+      scale: [0.4, 0.4, 0.4]
+    MeshRenderer:
+      mesh: gid:04dd2abdfcec9e7a:meshes/tavern/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 6225509791376361559
+    Tag:
+      tag: MeshBarrelBehindDoor
+    Transform:
+      translation: [6, -25.5, -0.5]
+      rotation: [1.5707963, 0, 0]
+      scale: [0.4, 0.4, 0.4]
+    MeshRenderer:
+      mesh: gid:04dd2abdfcec9e7a:meshes/tavern/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world

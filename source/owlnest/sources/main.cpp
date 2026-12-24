@@ -15,6 +15,7 @@
 #include "RunnerStore.h"
 #include "SettingsImport.h"
 #include "core/Log.h"
+#include "mcp/McpHeadless.h"
 #include "packaging/GameArchive.h"
 #include <app/EntryPoint.h>
 #include <core/Core.h>
@@ -28,6 +29,8 @@
 #include <platform/UserDirectory.h>
 
 #include <algorithm>
+#include <charconv>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -36,6 +39,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <tuple>
 #include <vector>
 
@@ -72,6 +76,8 @@ constexpr auto g_usage =
 		"  OwlNest --export <project dir or owl_project.yml> <output dir> [options]\n"
 		"                                                            export a game, headless\n"
 		"  OwlNest --upgrade <project dir> [--no-backup]              migrate a project to this Owl version\n"
+		"  OwlNest --mcp <project dir> [--scene <file>] [--port <n>] [--token-file <file>]\n"
+		"                                                            serve the project to an agent, headless\n"
 		"  OwlNest --help                                             print this text\n"
 		"\n"
 		"Options of --export:\n"
@@ -163,6 +169,32 @@ auto parseUpgradeCommand(const int iArgc, char** iArgv) -> std::optional<Upgrade
 			if (std::string_view(args[i]) == "--no-backup")
 				command->backup = false;
 	return command;
+}
+
+// A headless MCP server: `OwlNest --mcp <project dir> [--scene <file>] [--port <n>] [--token-file <file>]`.
+auto parseMcpCommand(const int iArgc, char** iArgv) -> std::optional<nest::mcp::McpHeadlessOptions> {
+	const std::span args(iArgv, static_cast<size_t>(iArgc));
+	std::optional<nest::mcp::McpHeadlessOptions> options;
+	for (size_t i = 1; i + 1 < args.size(); ++i)
+		if (std::string_view(args[i]) == "--mcp")
+			options = nest::mcp::McpHeadlessOptions{.project = std::filesystem::absolute(args[i + 1])};
+	if (!options)
+		return std::nullopt;
+	for (size_t i = 1; i + 1 < args.size(); ++i) {
+		const std::string_view arg{args[i]};
+		const std::string_view value{args[i + 1]};
+		if (arg == "--scene")
+			options->scene = std::filesystem::path{value};
+		if (arg == "--token-file")
+			options->tokenFile = std::filesystem::absolute(value);
+		if (uint16_t port = 0; arg == "--port") {
+			if (const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), port);
+				error != std::errc{} || end != value.data() + value.size() || port == 0)
+				return std::nullopt;
+			options->port = port;
+		}
+	}
+	return options;
 }
 
 // Project to open at start-up: `OwlNest --project <project dir or owl_project.yml>`.
@@ -283,6 +315,23 @@ private:
 	}
 };
 
+// Headless Owl Nest: a project served to an agent through MCP, until the process is stopped.
+class OwlNestMcp final : public app::Application {
+public:
+	OwlNestMcp() = delete;
+	OwlNestMcp(const app::AppParams& iParam, const nest::mcp::McpHeadlessOptions& iOptions) : Application(iParam) {
+		if (getState() != State::Running)
+			return;
+		const auto layer = mkShared<nest::mcp::McpHeadlessLayer>(iOptions);
+		pushLayer(layer);
+		if (!layer->getError().empty()) {
+			OWL_ERROR("Mcp: {}.", layer->getError())
+			setExitCode(1);
+			close();
+		}
+	}
+};
+
 // Headless Owl Nest: migrates the documents of a project, gives its assets sidecars and GUID references, then stops.
 class OwlNestUpgrade final : public app::Application {
 public:
@@ -363,6 +412,23 @@ auto app::createApplication(int iArgc, char** iArgv) -> shared<Application> {
 						.isDummy = true,
 				},
 				*project);
+	}
+	if (const auto options = parseMcpCommand(iArgc, iArgv); options) {
+		std::filesystem::current_path(platform::getExecutableDirectory());
+		return mkShared<OwlNestMcp>(
+				AppParams{
+						.args = iArgv,
+						.name = "Owl Nest - MCP",
+#ifdef OWL_ASSETS_LOCATION
+						.assetsPattern = OWL_ASSETS_LOCATION,
+#endif
+						.argCount = iArgc,
+						.renderer = renderer::gpu::RenderAPI::Type::Null,
+						.sound = sound::SoundAPI::Type::Null,
+						.hasGui = false,
+						.isDummy = true,
+				},
+				*options);
 	}
 	if (const auto command = parseExportCommand(iArgc, iArgv); command) {
 		// Engine and editor assets are searched from the working directory: start from the executable's.

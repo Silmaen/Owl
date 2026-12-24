@@ -86,6 +86,19 @@ auto moveBoxAmong(const math::vec3& iCenter, const math::vec3& iHalfExtents, con
 				  const std::span<const math::box3f> iObstacles, const float iStepHeight) -> BoxMoveResult {
 	BoxMoveResult result;
 	math::vec3 position = iCenter;
+	// A box sunk less than a step into the top of an obstacle stands on it, when there is room above.
+	if (iStepHeight > 0.f) {
+		float lift = 0.f;
+		for (const auto& box: iObstacles) {
+			if (const float depth = box.max().y() - (position.y() - iHalfExtents.y());
+				overlaps(position, iHalfExtents, box) && depth <= iStepHeight)
+				lift = std::max(lift, depth);
+		}
+		math::vec3 raised = position;
+		raised.y() += lift + g_skin;
+		if (lift > 0.f && !overlapsAny(raised, iHalfExtents, iObstacles, std::vector<bool>(iObstacles.size(), false)))
+			position = raised;
+	}
 	std::vector<bool> ignored(iObstacles.size(), false);
 	for (size_t index = 0; index < iObstacles.size(); ++index)
 		ignored[index] = overlaps(position, iHalfExtents, iObstacles[index]);

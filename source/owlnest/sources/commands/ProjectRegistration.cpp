@@ -105,10 +105,19 @@ auto addRenderLayer(const CommandContext& iContext, const CommandArgs& iArgs)
 		stack = renderer::RendererStackConfig::makeDefault();
 	if (stack.find(name) != nullptr)
 		return fail(CommandError::InvalidArgument, std::format("the project stack already has a layer `{}`", name));
+	const auto config = iArgs.getText("config");
+	if (!config.empty()) {
+		try {
+			if (!core::YamlDocument{config}.getRoot().isMap())
+				return fail(CommandError::InvalidArgument, "`config` must be a YAML or JSON map of settings");
+		} catch (const std::exception& iEx) {
+			return fail(CommandError::InvalidArgument, std::format("`config` is not valid YAML: {}", iEx.what()));
+		}
+	}
 	const auto position = std::clamp<int64_t>(iArgs.get<int64_t>("position").value_or(1), 0,
 											  static_cast<int64_t>(stack.entries.size()));
 	stack.entries.insert(stack.entries.begin() + static_cast<std::ptrdiff_t>(position),
-						 {.typeKey = type, .name = name, .defaultConfig = {}});
+						 {.typeKey = type, .name = name, .defaultConfig = config});
 	if (iContext.onProjectStackChanged)
 		iContext.onProjectStackChanged();
 	return CommandResult{.entity = core::UUID{0},
@@ -332,7 +341,11 @@ void registerProjectCommands(CommandRegistry& ioRegistry) {
 					  {.name = "name", .type = ArgType::Text, .description = "Layer name (the type when absent)."},
 					  {.name = "position",
 					   .type = ArgType::Integer,
-					   .description = "Index in the stack (after the first layer when absent, clamped to the stack)."}},
+					   .description = "Index in the stack (after the first layer when absent, clamped to the stack)."},
+					  {.name = "config",
+					   .type = ArgType::Text,
+					   .description = "Settings of the layer, a YAML or JSON map as `DefaultConfig` in the project "
+									  "(`{Projection: Raycast, Fov: 75}`); none when absent."}},
 			 .factory = {},
 			 .run = addRenderLayer});
 	ioRegistry.add({.name = "project.upgrade",

@@ -1,5 +1,5 @@
 # Wolfenstein mini: the elevator ends floor 1 (exit.lua): its marker shows once the switch is in sight, the elevator
-# ride plays (elevator.lua: the view turns round, the markers are hidden), then the tally screen opens with the ratios
+# ride plays (elevator.lua: the view turns round, the markers are hidden), the 3D climb of the cabin, then the tally screen opens with the ratios
 # of the floor and its bonus, counted up, and its button leads to floor 2, which starts with fresh counters.
 scene: ../../../samples/wolfenstein/scenes/level_1.owl
 project: ../../../samples/wolfenstein
@@ -17,6 +17,10 @@ steps:
   - expect: {entity: Player, exists: true}
   - expect: {entity: ElevatorCamera, rotation.z: {equals: 1.5708, tolerance: 0.05}}
   - frames: 150
+  # The 3D climb of the cabin plays (elevator_ride.owl), then the tally opens.
+  - expect: {entity: RideDirector, exists: true}
+  - expect: {entity: Player, exists: false}
+  - frames: 360
   - expect: {entity: TallyTitle, exists: true}
   - expect: {entity: Player, exists: false}
   - expect: {gamestate: wolf_tally_level, equals: 1}
@@ -27,6 +31,11 @@ steps:
   - frames: 360
   - expect: {gamestate: wolf_tally_done, equals: true}
   - actions: {ui_accept: true, frames: 1}
+  - frames: 90
+  # The briefing shows the map of floor 2; E deploys.
+  - expect: {entity: BriefingTitle, exists: true}
+  - expect: {entity: ExitMarker, exists: true}
+  - input: {key: E, frames: 3}
   - frames: 90
   - expect: {entity: Player, exists: true}
   - expect: {gamestate: wolf_level, equals: 2}

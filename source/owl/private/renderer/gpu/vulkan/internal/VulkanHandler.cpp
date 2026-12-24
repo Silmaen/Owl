@@ -250,6 +250,7 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 	hashCombine(key, static_cast<size_t>(iState.topology));
 	hashCombine(key, static_cast<size_t>(iState.cullMode));
 	hashCombine(key, static_cast<size_t>(iState.blendMode));
+	hashCombine(key, static_cast<size_t>(iState.colorWrite));
 	hashCombine(key, std::bit_cast<uint64_t>(*setLayout));
 	hashCombine(key, m_currentFramebuffer->getPipelineFamily());
 	for (uint32_t i = 0; i < iVertexInputInfo.vertexBindingDescriptionCount; ++i) {
@@ -334,6 +335,10 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 		vkGetPhysicalDeviceFormatProperties(core.getPhysicalDevice(), colorFormats.front(), &formatProperties);
 	const bool canBlend = (formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) != 0;
 	const bool additive = iState.blendMode == gpu::BlendMode::Additive;
+	const VkColorComponentFlags colorMask =
+			iState.colorWrite ? VkColorComponentFlags{VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+													  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT}
+							  : VkColorComponentFlags{0};
 	std::vector<VkPipelineColorBlendAttachmentState> att = {
 			{.blendEnable = iState.blendMode != gpu::BlendMode::Opaque && canBlend ? VK_TRUE : VK_FALSE,
 			 .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
@@ -342,8 +347,7 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 			 .srcAlphaBlendFactor = additive ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_ONE,
 			 .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
 			 .alphaBlendOp = VK_BLEND_OP_ADD,
-			 .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-							   VK_COLOR_COMPONENT_A_BIT},
+			 .colorWriteMask = colorMask},
 			{.blendEnable = VK_FALSE,
 			 .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
 			 .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
@@ -351,8 +355,7 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 			 .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
 			 .dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
 			 .alphaBlendOp = VK_BLEND_OP_ADD,
-			 .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-							   VK_COLOR_COMPONENT_A_BIT}};
+			 .colorWriteMask = colorMask}};
 	const VkPipelineColorBlendStateCreateInfo colorBlending{
 			.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 			.pNext = nullptr,

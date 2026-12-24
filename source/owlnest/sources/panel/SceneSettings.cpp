@@ -273,14 +273,13 @@ auto renderIsometricOverrides(const core::YamlRef& ioOverrides) -> bool {
 	return changed;
 }
 
-auto renderParticlesOverrides(const core::YamlRef& ioOverrides) -> bool {
+// The camera a layer draws with: the scene one, or the first-person view of a raycast layer and its field of view.
+auto renderProjectionOverrides(const core::YamlRef& ioOverrides, const char* iSceneHint) -> bool {
 	constexpr float defaultFov = 75.f;
 	bool changed = false;
 	const std::string projection =
 			ioOverrides["Projection"] ? ioOverrides["Projection"].as<std::string>("Scene") : std::string{"Scene"};
-	gui::widgets::propertyLabel("Projection",
-								"Scene draws the particles with the scene camera; Raycast in the "
-								"first-person view of a raycast layer, world Z the height above the eye.");
+	gui::widgets::propertyLabel("Projection", iSceneHint);
 	if (gui::widgets::beginCombo("##projection", projection.c_str())) {
 		for (const auto* candidate: {"Scene", "Raycast"}) {
 			const bool selected = (projection == candidate);
@@ -301,6 +300,12 @@ auto renderParticlesOverrides(const core::YamlRef& ioOverrides) -> bool {
 		changed = true;
 	}
 	return changed;
+}
+
+auto renderParticlesOverrides(const core::YamlRef& ioOverrides) -> bool {
+	return renderProjectionOverrides(ioOverrides, "Scene draws the particles with the scene camera; Raycast in the "
+												  "first-person view of a raycast layer, world Z the height above the "
+												  "eye, hidden behind its walls.");
 }
 
 
@@ -360,7 +365,10 @@ auto render2DOverrides(const core::YamlRef& ioOverrides) -> bool {
 }
 
 auto renderMeshOverrides(const core::YamlRef& ioOverrides) -> bool {
-	bool changed = false;
+	bool changed =
+			renderProjectionOverrides(ioOverrides, "Scene draws the meshes with the scene camera; Raycast in the "
+												   "first-person view of a raycast layer, the floor at Z -0.5, "
+												   "hidden behind its walls and sprites.");
 	const renderer::MeshLayerConfig defaults;
 	bool occlusion = ioOverrides["OcclusionCulling"] ? ioOverrides["OcclusionCulling"].as<bool>(false) : false;
 	if (gui::widgets::propertyBool("Occlusion Culling", occlusion, defaults.occlusionCulling,

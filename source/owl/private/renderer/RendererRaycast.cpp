@@ -13,6 +13,7 @@
 #include "math/trigonometry.h"
 #include "renderer/CameraOrtho.h"
 #include "renderer/ClipSpace.h"
+#include "renderer/RaycastProjection.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2D.h"
 #include "renderer/gpu/DrawData.h"
@@ -55,6 +56,11 @@ static auto spriteBlockId() -> gpu::RendererId {
 	return sId;
 }
 
+static auto depthBlockId() -> gpu::RendererId {
+	static const gpu::RendererId sId = gpu::RendererDescriptors::getId("RendererRaycastDepth");
+	return sId;
+}
+
 // Texture slots of the `raycast_sprite` shader.
 constexpr uint32_t g_spriteTextureSlots = 16;
 
@@ -77,10 +83,25 @@ struct GpuSprite {
 	float depth = 0.f;
 	int32_t textureSlot = 0;
 	int32_t entityId = -1;
-	int32_t pad = 0;
+	// Depth buffer value of the sprite (`raycast::deviceDepth`).
+	float deviceDepth = 0.f;
 };
 
 static_assert(sizeof(GpuSprite) == 64, "GpuSprite must match RaycastSprite in raycast_sprite.slang.");
+
+// std140 layout: must match `DepthParams` in `raycast_depth.slang`.
+struct DepthParamsUbo {
+	math::mat4 viewProjection;
+};
+
+// std430 layout: must match `DepthSpan` in `raycast_depth.slang`.
+struct GpuDepthSpan {
+	math::vec4 rect;// Pixel space: centre x, centre y, width, height.
+	float depth = 0.f;// Depth buffer value.
+	std::array<float, 3> pad{};
+};
+
+static_assert(sizeof(GpuDepthSpan) == 32, "GpuDepthSpan must match DepthSpan in raycast_depth.slang.");
 
 struct StripeParamsUbo {
 	math::mat4 viewProjection;
@@ -144,6 +165,14 @@ struct State {
 	uint32_t columnCapacity = 0;
 	// True once the `RendererRaycastSprites` descriptor block has been declared.
 	bool spriteBlockReady = false;
+	// Depth pass: the opaque wall stripes of the frame, written to the depth buffer at `endScene`.
+	std::vector<GpuDepthSpan> depthSpans;
+	shared<gpu::DrawData> depthDrawData;
+	shared<gpu::UniformBuffer> depthParams;
+	shared<gpu::StorageBuffer> depthSsbo;
+	uint32_t depthCapacity = 0;
+	// True once the `RendererRaycastDepth` descriptor block has been declared.
+	bool depthBlockReady = false;
 };
 
 
@@ -158,6 +187,27 @@ constexpr float g_NoWallDepth = 1e30f;
 
 // Squared-length floor used when picking a fallback for degenerate camera vectors.
 constexpr float g_DirEpsilonSq = 1e-8f;
+
+// Screen span of a wall stripe: its centre and its height, in pixels.
+struct StripeSpan {
+	float centerY;
+	float height;
+};
+
+static auto stripeSpan(const float iViewportY, const float iHorizonY, const float iPerpDist, const float iWallHeight)
+		-> StripeSpan {
+	const float lineHeightUnit = std::floor((iViewportY / iPerpDist) * 0.5f) * 2.f;
+	return {.centerY = iHorizonY + lineHeightUnit * (iWallHeight - 1.f) * 0.5f, .height = lineHeightUnit * iWallHeight};
+}
+
+// Record an opaque wall stripe for the depth pass.
+static void recordDepth(State& ioData, const float iStripeX, const float iWidth, const StripeSpan& iSpan,
+						const float iPerpDist) {
+	if (!ioData.depthDrawData)
+		return;
+	ioData.depthSpans.push_back({.rect = math::vec4{iStripeX, iSpan.centerY, iWidth, iSpan.height},
+								 .depth = raycast::deviceDepth(iPerpDist)});
+}
 
 static auto pickActiveLayerIndex(const scene::TilemapAsset& iTilemap) -> size_t {
 	for (size_t i = 0; i < iTilemap.layers.size(); ++i) {
@@ -277,9 +327,11 @@ static auto cpuEmitColumn(State& ioData, const WallStripeContext& iCtx, const ui
 	const float stripeX = (static_cast<float>(iCol) + 0.5f) * iCtx.stripePxWidth;
 	for (const auto& wallHit: std::ranges::reverse_view(iHits)) {
 		ioData.stats.hitCount++;
-		const float lineHeightUnit = std::floor((iCtx.viewport.y() / wallHit.perpDist) * 0.5f) * 2.f;
-		const float lineHeight = lineHeightUnit * wallHit.wallHeight;
-		const float screenCenterY = iCtx.horizonY + lineHeightUnit * (wallHit.wallHeight - 1.f) * 0.5f;
+		const auto span = stripeSpan(iCtx.viewport.y(), iCtx.horizonY, wallHit.perpDist, wallHit.wallHeight);
+		const float lineHeight = span.height;
+		const float screenCenterY = span.centerY;
+		if (!wallHit.transparent)
+			recordDepth(ioData, stripeX, iCtx.stripePxWidth, span, wallHit.perpDist);
 		const auto tileUv = iCtx.tileset.getTileUv(static_cast<uint32_t>(wallHit.tileIndex));
 		const float uvLeft = tileUv[0].x();
 		const float uvRight = tileUv[1].x();
@@ -345,6 +397,11 @@ static auto emitWallStripesGpu(State& ioData, const WallStripeContext& iCtx) -> 
 		const auto opaque =
 				std::ranges::find_if(hits, [](const CpuColumnHit& iHit) -> bool { return !iHit.transparent; });
 		ioData.zBufferPerColumn[col] = opaque == hits.end() ? g_NoWallDepth : opaque->perpDist;
+		const float stripeX = (static_cast<float>(col) + 0.5f) * iCtx.stripePxWidth;
+		for (const auto& hit: hits)
+			if (!hit.transparent)
+				recordDepth(ioData, stripeX, iCtx.stripePxWidth,
+							stripeSpan(iCtx.viewport.y(), iCtx.horizonY, hit.perpDist, hit.wallHeight), hit.perpDist);
 	}
 
 	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, blockId()};
@@ -408,11 +465,63 @@ static void initSpritePath(State& ioData) {
 	ioData.spriteDrawData = gpu::DrawData::create(*ioData.device);
 	std::vector<uint32_t> indices = {0, 1, 2, 2, 3, 0};
 	ioData.spriteDrawData->init({{"i_CornerIndex", gpu::ShaderDataType::Int}}, "raycast_sprite", indices,
-								"raycast_sprite", {.blendMode = gpu::BlendMode::Alpha});
+								"raycast_sprite",
+								{.blendMode = gpu::BlendMode::Alpha, .depthTest = true, .depthWrite = true});
 	constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
 	ioData.spriteDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
 	ioData.spriteSort = mkUniq<utils::BitonicSortPass>();
 	ioData.spriteSort->init(*ioData.device);
+}
+
+static void initDepthPath(State& ioData) {
+	if (ioData.device->getApi() == gpu::RenderAPI::Type::Null)
+		return;
+	const std::array<gpu::BindingDecl, 2> bindings{
+			gpu::BindingDecl{.binding = 0,
+							 .type = gpu::BindingType::UniformBuffer,
+							 .count = 1,
+							 .stages = gpu::ShaderStage::Vertex},
+			gpu::BindingDecl{.binding = 2,
+							 .type = gpu::BindingType::StorageBuffer,
+							 .count = 1,
+							 .stages = gpu::ShaderStage::Vertex},
+	};
+	gpu::RendererDescriptors::declare(*ioData.device, "RendererRaycastDepth", bindings);
+	ioData.depthBlockReady = true;
+	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, depthBlockId()};
+	ioData.depthParams = gpu::UniformBuffer::create(*ioData.device, static_cast<uint32_t>(sizeof(DepthParamsUbo)), 0,
+													"RendererRaycastDepth");
+	ioData.depthDrawData = gpu::DrawData::create(*ioData.device);
+	std::vector<uint32_t> indices = {0, 1, 2, 2, 3, 0};
+	ioData.depthDrawData->init(
+			{{"i_CornerIndex", gpu::ShaderDataType::Int}}, "raycast_depth", indices, "raycast_depth",
+			{.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true, .colorWrite = false});
+	constexpr std::array<int32_t, 4> corners{0, 1, 2, 3};
+	ioData.depthDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
+}
+
+// Write the depth of the opaque wall stripes of the frame, for the meshes of the raycast projection drawn after.
+static void flushDepth(State& ioData) {
+	if (!ioData.depthDrawData || !ioData.depthParams || ioData.depthSpans.empty())
+		return;
+	const auto count = static_cast<uint32_t>(ioData.depthSpans.size());
+	if (count > ioData.depthCapacity || !ioData.depthSsbo) {
+		ioData.depthCapacity = std::max(count, std::max(ioData.depthCapacity * 2, 1024u));
+		ioData.depthSsbo = gpu::StorageBuffer::create(
+				*ioData.device, ioData.depthCapacity * static_cast<uint32_t>(sizeof(GpuDepthSpan)), 2,
+				"RendererRaycastDepth");
+	}
+	if (!ioData.depthSsbo)
+		return;
+	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, depthBlockId()};
+	const DepthParamsUbo ubo{.viewProjection = ioData.viewProjection};
+	ioData.depthParams->setData(&ubo, static_cast<uint32_t>(sizeof(DepthParamsUbo)), 0);
+	ioData.depthParams->bind();
+	ioData.depthSsbo->setData(ioData.depthSpans.data(), count * static_cast<uint32_t>(sizeof(GpuDepthSpan)), 0);
+	ioData.depthSsbo->bind(2u);
+	gpu::beginRenderPass(*ioData.device);
+	ioData.device->drawDataInstanced(ioData.depthDrawData, /*iIndexCount=*/6u, count);
+	ioData.depthSpans.clear();
 }
 
 }// namespace detail_rendererraycast
@@ -485,6 +594,7 @@ void RendererRaycast::init() {
 		mp_data->stripeDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(int32_t)));
 	}
 	initSpritePath(*mp_data);
+	initDepthPath(*mp_data);
 }
 
 void RendererRaycast::shutdown() {
@@ -503,13 +613,19 @@ void RendererRaycast::shutdown() {
 	mp_data->spriteParams.reset();
 	mp_data->spritesSsbo.reset();
 	mp_data->columnDepthsSsbo.reset();
+	mp_data->depthDrawData.reset();
+	mp_data->depthParams.reset();
+	mp_data->depthSsbo.reset();
 	const bool wasReady = mp_data->descriptorBlockReady;
 	const bool spritesReady = mp_data->spriteBlockReady;
+	const bool depthReady = mp_data->depthBlockReady;
 	mp_data.reset();
 	if (wasReady)
 		gpu::RendererDescriptors::release("RendererRaycast");
 	if (spritesReady)
 		gpu::RendererDescriptors::release("RendererRaycastSprites");
+	if (depthReady)
+		gpu::RendererDescriptors::release("RendererRaycastDepth");
 }
 
 void RendererRaycast::beginScene(const Camera& iCamera, const math::vec2ui& iViewport, const RaycastConfig& iConfig) {
@@ -521,6 +637,7 @@ void RendererRaycast::beginScene(const Camera& iCamera, const math::vec2ui& iVie
 	}
 	mp_data->viewport = (iViewport.x() == 0 || iViewport.y() == 0) ? math::vec2ui{1, 1} : iViewport;
 	mp_data->config = iConfig;
+	mp_data->depthSpans.clear();
 	// Stripes are pixel-space, like Renderer2D's raycast layer setup — match its ortho instead of the world VP.
 	const CameraOrtho ortho(0.f, static_cast<float>(mp_data->viewport.x()), 0.f,
 							static_cast<float>(mp_data->viewport.y()));
@@ -857,9 +974,10 @@ static void emitStripe(State& ioData, uint32_t iCol, float iStripeX, float iStri
 					   const math::vec2& iVp, float iPerpDist, int iSide, float iWallU, float iWallHeight,
 					   const shared<gpu::Texture>& iTexture, const math::vec4& iUvRect, const math::vec4& iTint,
 					   int iEntityId) {
-	const float lineHeightUnit = std::floor((iVp.y() / iPerpDist) * 0.5f) * 2.f;
-	const float lineHeight = lineHeightUnit * iWallHeight;
-	const float screenCenterY = iHorizonY + lineHeightUnit * (iWallHeight - 1.f) * 0.5f;
+	const auto span = stripeSpan(iVp.y(), iHorizonY, iPerpDist, iWallHeight);
+	const float lineHeight = span.height;
+	const float screenCenterY = span.centerY;
+	recordDepth(ioData, iStripeX, iStripePxWidth, span, iPerpDist);
 	const auto texSize = iTexture->getSize();
 	const float halfU = texSize.x() > 0 ? 0.5f / static_cast<float>(texSize.x()) : 0.f;
 	const float halfV = texSize.y() > 0 ? 0.5f / static_cast<float>(texSize.y()) : 0.f;
@@ -1224,7 +1342,8 @@ static auto drawSpritesGpu(State& ioData, std::span<const RaycastSpriteData> iSp
 						   .color = applyFog(ioData, source.tint, computeFogFactor(ioData, placed.depth)),
 						   .depth = placed.depth,
 						   .textureSlot = static_cast<int32_t>(std::distance(textures.begin(), slot)),
-						   .entityId = source.entityId});
+						   .entityId = source.entityId,
+						   .deviceDepth = raycast::deviceDepth(placed.depth)});
 	}
 	const auto count = static_cast<uint32_t>(sprites.size());
 	if (count > state.spriteCapacity || !state.spritesSsbo) {
@@ -1440,7 +1559,8 @@ void RendererRaycast::endScene() {
 	if (!mp_data)
 		return;
 	mp_data->sceneOpen = false;
-	// Renderer2D batch is flushed by the layer's onEndFrame — nothing to do here.
+	flushDepth(*mp_data);
+	// Renderer2D batch is flushed by the layer's onEndFrame.
 }
 
 void RendererRaycast::resetStats() {

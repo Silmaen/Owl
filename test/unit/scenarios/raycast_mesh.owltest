@@ -1,0 +1,10 @@
+# Two 3D barrels in the raycast view, drawn by the mesh layer in the raycast projection: one by the corridor, one
+# behind the door, hidden by its depth until the door opens.
+scene: ../../../engine_demo/scenes/raycast_demo.owl
+steps:
+  - frames: 10
+  - expect: {entity: MeshBarrel, exists: true}
+  - expect: {entity: MeshBarrelBehindDoor, exists: true}
+  - expect: {entity: MeshBarrel, translation.z: {equals: -0.5, tolerance: 0.001}}
+  - input: {key: W, frames: 30}
+  - expect: {player: true, translation.x: {greater: -3.0}}

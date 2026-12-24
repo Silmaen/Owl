@@ -159,5 +159,12 @@ TEST_F(EditorGestureCommandsTest, CopyInImportsUndoesAndAsksBeforeReplacing) {
 	EXPECT_FALSE(std::filesystem::exists(root / "dest" / "a.txt"));
 	m_undo.redo(*m_scene);
 	EXPECT_TRUE(std::filesystem::exists(root / "dest" / "a.txt"));
+	// A missing folder is created, and goes with the undo.
+	const auto fresh = root / "models" / "pickups";
+	ASSERT_TRUE(run("asset.copy_in", {{"sources", source.string()}, {"folder", fresh.string()}}).has_value());
+	EXPECT_TRUE(std::filesystem::exists(fresh / "a.txt"));
+	m_undo.undo(*m_scene);
+	EXPECT_FALSE(std::filesystem::exists(root / "models"));
+	EXPECT_TRUE(std::filesystem::exists(root / "dest" / "a.txt"));
 	std::filesystem::remove_all(root);
 }

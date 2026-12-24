@@ -107,6 +107,7 @@ void RenderAPI::setClearColor(const math::vec4& iColor) {
 void RenderAPI::clear() {
 	// glClear honours the depth mask: a draw that left it off would keep the old depth.
 	glDepthMask(GL_TRUE);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	m_appliedState.reset();
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
@@ -140,6 +141,10 @@ auto RenderAPI::prepareDraw(const shared<DrawData>& iData) -> uint32_t {
 			glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
 		else if (state.blendMode == BlendMode::Alpha && (first || m_appliedState->blendMode == BlendMode::Additive))
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	}
+	if (first || m_appliedState->colorWrite != state.colorWrite) {
+		const GLboolean mask = state.colorWrite ? GL_TRUE : GL_FALSE;
+		glColorMask(mask, mask, mask, mask);
 	}
 	m_appliedState = state;
 	iData->bind();

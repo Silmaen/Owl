@@ -1,0 +1,43 @@
+FormatVersion: 1
+VisualScript:
+  variables:
+    - {name: next_scene, type: string, default: scenes/level_2.owl}
+  nodes:
+    - id: 5446996439991030060
+      type: event.on_update
+      position: [0, 0]
+    - id: 7308614277785055133
+      type: call.input.is_action_just_pressed
+      position: [0, 160]
+      values:
+        action: interact
+    - id: 5501978227647974546
+      type: call.input.is_action_just_pressed
+      position: [0, 300]
+      values:
+        action: ui_accept
+    - id: 12463131910524169975
+      type: logic.or
+      position: [260, 220]
+    - id: 14735421300080523733
+      type: flow.branch
+      position: [460, 0]
+    - id: 6521490830379805743
+      type: call.scene.transition_to
+      position: [700, 0]
+      values:
+        duration: 0.4
+        kind: fade_out
+        rgba: 0.05, 0.05, 0.08, 1
+    - id: 6514898777546957574
+      type: var.get
+      position: [460, 200]
+      values:
+        variable: next_scene
+  links:
+    - {from: 5446996439991030060, fromPin: Then, to: 14735421300080523733, toPin: Exec}
+    - {from: 7308614277785055133, fromPin: pressed, to: 12463131910524169975, toPin: A}
+    - {from: 5501978227647974546, fromPin: pressed, to: 12463131910524169975, toPin: B}
+    - {from: 12463131910524169975, fromPin: Result, to: 14735421300080523733, toPin: Condition}
+    - {from: 14735421300080523733, fromPin: True, to: 6521490830379805743, toPin: Exec}
+    - {from: 6514898777546957574, fromPin: Value, to: 6521490830379805743, toPin: scene_path}

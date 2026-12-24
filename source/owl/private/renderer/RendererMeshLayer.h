@@ -11,6 +11,7 @@
 #include "renderer/RenderLayer.h"
 #include "renderer/RendererMesh.h"
 
+#include <cstdint>
 #include <string>
 
 namespace owl::renderer {
@@ -22,11 +23,21 @@ class Renderer;
  *  Render-stack layer drawing static meshes through `RendererMesh`.
  *
  * Entities of this layer (a `RendererTag` matching the layer name, or untagged when it is the first layer) with a
- * `scene::component::MeshRenderer` are drawn in 3D: opaque ones first, then the blended ones back-to-front. It keeps
- * the scene camera's view-projection, so it needs a perspective camera to look 3D.
+ * `scene::component::MeshRenderer` are drawn in 3D: opaque ones first, then the blended ones back-to-front. With the
+ * `Scene` projection (the default) it keeps the scene camera's view-projection, so it needs a perspective camera to look
+ * 3D; with `Raycast` it draws through the camera of the raycast view (`Fov`, 75 degrees by default), hidden behind its
+ * walls and sprites.
  */
 class OWL_API RendererMeshLayer final : public RenderLayer {
 public:
+	/// Camera the meshes are drawn with.
+	enum struct Projection : uint8_t {
+		/// The scene camera.
+		Scene,
+		/// The perspective camera of the raycast view.
+		Raycast,
+	};
+
 	/**
 	 * @brief
 	 *  The factory type key for this layer.
@@ -83,10 +94,32 @@ public:
 
 	/**
 	 * @brief
-	 *  Apply the merged YAML configuration (lighting).
+	 *  Apply the merged YAML configuration: lighting, `Projection` (`Scene` or `Raycast`, case-insensitive) and `Fov`.
 	 * @param[in] iConfig The merged config node.
 	 */
 	void applyConfig(const std::string& iConfig) override;
+
+	/**
+	 * @brief
+	 *  The view-projection the meshes are drawn with.
+	 * @param[in] iCamera The active camera.
+	 * @return The camera's own one, or the one of the raycast view.
+	 */
+	[[nodiscard]] auto getEffectiveViewProjection(const Camera& iCamera) const -> math::mat4 override;
+
+	/**
+	 * @brief
+	 *  Get the camera the meshes are drawn with.
+	 * @return The projection.
+	 */
+	[[nodiscard]] auto getProjection() const -> Projection { return m_projection; }
+
+	/**
+	 * @brief
+	 *  Get the horizontal field of view of the raycast projection.
+	 * @return The angle, in degrees.
+	 */
+	[[nodiscard]] auto getFovDegrees() const -> float { return m_fovDegrees; }
 
 	/**
 	 * @brief
@@ -107,6 +140,10 @@ private:
 	std::string m_name;
 	/// Mesh rendering configuration (lighting).
 	MeshLayerConfig m_config;
+	/// Camera the meshes are drawn with.
+	Projection m_projection = Projection::Scene;
+	/// Horizontal field of view of the raycast projection, in degrees.
+	float m_fovDegrees = 75.f;
 };
 
 }// namespace owl::renderer

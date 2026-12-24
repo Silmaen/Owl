@@ -28,8 +28,8 @@ and the design decisions behind them.
 ## Common to every game {#sample-games-menus}
 
 - Title, settings, victory and game over scenes; menus of its own, written by `tools/samples/<game>/generate_menus.py`
-  (Lunar Lander, Asteroid Field, The Sunken Shrine and Bridge Builder on `tools/samples/menu_kit.py` and its
-  `Layout`): its look, its title art, its buttons, its transitions
+  (Lunar Lander, Asteroid Field and Bridge Builder on `tools/samples/menu_kit.py` and its `Layout`) or in Owl Nest for
+  the games it alone authors: its look, its title art, its buttons, its transitions
   (`scene.transition_to` in a colour) and an animated background. A How to play window on the title and the pause
   window are the only places that show the controls.
 - `input_actions.yml` on the built-in actions (`move`, `look`, `jump`, `interact`, `primary`, `secondary`, `ui_*`)
@@ -135,18 +135,17 @@ function.
 
 [Wolfenstein mini](../sample_wolfenstein.md), `samples/wolfenstein/`: three guarded floors to explore.
 
-- Floors carved by `tools/samples/wolfenstein/generate_levels.py`, which refuses a floor with a cell out of reach (so
-  100 % is always possible; a slid secret wall counts as a wall where it stops), then written as Owl Nest saves them.
+- Authored in Owl Nest alone ([showcase games](showcase-games.md)); every cell of a floor can be reached, so 100 % is
+  always possible (a slid secret wall counts as a wall where it stops).
 - Map explored: the fog of `explore.owlvs` on a 32×32 minimap, set up 8 rows per frame (a single `on_create` loop
   overruns the script time quota on emulated arm64), kept in the gamestate across saves.
 - Pick-up sparks: a `RendererParticles` layer with `Projection: Raycast` draws them in the first-person view.
 - Guards: `guard.owlbt` (flinch, fire, chase when alerted, patrol), its leaves exported functions of `guard.owlvs`;
   line of sight by `physics.raycast`, chase over the grid; 50 health, 0.5 to 1 second of surprise once alerted, hits
   likelier the closer the player, shots heard within 10 cells through the walls.
-- Art: *The Guard* and *FPS weapons overlay* (CC0, OpenGameArt), sliced by
-  `tools/samples/wolfenstein/generate_combat.py` from the downloaded sheets; `place_combat.py` writes the guards, the
-  gear, the `Arsenal` and `Status` entities into the floor scenes, replacing only those entities.
-- Feedback: the status bar face and `status.owlvs` come from `generate_status.py`; the red overlays are frames of
+- Art: *The Guard* and *FPS weapons overlay* (CC0, OpenGameArt), sliced into sheets; each floor scene holds its guards,
+  its gear, its `Arsenal` and `Status` entities.
+- Feedback: the status bar face is driven by `status.owlvs`; the red overlays are frames of
   sprite sheets (`ui.set_image_frame`), the side of a hit the guard position `guard.owlvs` records (`wolf_hit_x`,
   `wolf_hit_y`), the shake a small yaw wobble `player.owlvs` adds from the `wolf_shake_yaw` game-state key.
 

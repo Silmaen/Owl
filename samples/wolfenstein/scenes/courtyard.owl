@@ -1,0 +1,1149 @@
+Scene: untitled
+FormatVersion: 7
+EnabledRenderers:
+  - Name: world
+    Enabled: false
+  - Name: raycast_world
+    Enabled: false
+  - Name: raycast_props
+    Enabled: false
+  - Name: raycast_fx
+    Enabled: false
+  - Name: mesh_world
+    Enabled: true
+  - Name: overlay
+    Enabled: true
+Entities:
+  - Entity: 75566695643094540
+    Tag:
+      tag: Player
+    Transform:
+      translation: [0, 1.6, 12.6]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Perspective
+        toneMapping: Aces
+        perspectiveFOV: 1.15
+        perspectiveNear: 0.05
+        perspectiveFar: 300
+        orthographicSize: 10
+        orthographicNear: -1
+        orthographicFar: 1
+        postProcess:
+          ev100: 13.2
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: true
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.08
+          bloomScatter: 0.7
+          vignette: true
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+    FirstPersonController:
+      enabled: true
+      walkSpeed: 3
+      runSpeed: 5.5
+      lookSpeed: 1.8
+      mouseSensitivity: 0.0025
+      captureCursor: true
+      eyeHeight: 1.6
+      height: 1.75
+      radius: 0.3
+      stepHeight: 0.3
+      gravity: 9.81
+      jumpSpeed: 0
+      reach: 2.2
+  - Entity: 8414941286303216581
+    Tag:
+      tag: Sky
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Environment:
+      hdri: ""
+      intensity: 12000
+      ambient: [0.63, 0.63, 0.67]
+      rotation: 0
+      showSky: true
+    Visibility:
+      gameVisible: true
+    ProceduralSky:
+      enabled: true
+      sunDirection: [-0.35, 0.78, 0.51]
+      turbidity: 5
+      groundColor: [0.3, 0.28, 0.26]
+      nightColor: [0.42, 0.48, 0.66]
+      nightBrightness: 0.015
+      stars: 0.6
+      discSize: 2.5
+      resolution: 512
+  - Entity: 13941323755907864795
+    Tag:
+      tag: Sun
+    Transform:
+      translation: [0, 20, 0]
+      rotation: [-0.9, -0.6, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Directional
+      enabled: true
+      color: [1, 0.62, 0.38]
+      intensity: 30000
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 40
+      cascadeCount: 2
+      shadowResolution: 2048
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+  - Entity: 13557643705464608522
+    Tag:
+      tag: Ground
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:fde2ee0eb4922822:models/courtyard/ground.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 7695760254625070668
+    Tag:
+      tag: NorthWall
+    Transform:
+      translation: [0, 0, -15]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:7bff64781877fe7b:models/courtyard/wall_gate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 8579356662327088221
+    Tag:
+      tag: SouthWall
+    Transform:
+      translation: [0, 0, 15]
+      rotation: [0, 3.1415927, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:7bff64781877fe7b:models/courtyard/wall_gate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 1796371598954449909
+    Tag:
+      tag: EastWall
+    Transform:
+      translation: [15, 0, 0]
+      rotation: [0, -1.5707964, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:ecbebd5063640370:models/courtyard/wall.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 10949157693096251999
+    Tag:
+      tag: WestWall
+    Transform:
+      translation: [-15, 0, 0]
+      rotation: [0, 1.5707964, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:ecbebd5063640370:models/courtyard/wall.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 2342303681317838227
+    Tag:
+      tag: Tower1
+    Transform:
+      translation: [15, 0, 15]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:722ef49f60bc4b10:models/courtyard/tower.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 7892611743236286153
+    Tag:
+      tag: Tower2
+    Transform:
+      translation: [-15, 0, 15]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:722ef49f60bc4b10:models/courtyard/tower.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 14956498565317270075
+    Tag:
+      tag: Tower3
+    Transform:
+      translation: [15, 0, -15]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:722ef49f60bc4b10:models/courtyard/tower.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 17843252806454471711
+    Tag:
+      tag: Tower4
+    Transform:
+      translation: [-15, 0, -15]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:722ef49f60bc4b10:models/courtyard/tower.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 11360927007514989204
+    Tag:
+      tag: Gate
+    Transform:
+      translation: [0, 0, -14.42]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:56c4e27f55e13a8c:models/courtyard/gate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Trigger:
+      Type: Interaction
+      InteractionRange: 3
+      CallbackName: on_gate_use
+    Visibility:
+      gameVisible: true
+    LuaScript:
+      scriptPath: gid:937ba3fe7142f133:scripts/game/gate.owlvs
+    RendererTag:
+      Name: mesh_world
+  - Entity: 10677462191341615535
+    Tag:
+      tag: ElevatorDoor
+    Transform:
+      translation: [0, 0, 14.42]
+      rotation: [0, 3.1415927, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:2d5f0a2f8ab25f2f:models/courtyard/steel_door.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 17294824428778395199
+    Tag:
+      tag: Well
+    Transform:
+      translation: [0, 0, -3]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:f847a07b6dbeb20d:models/courtyard/well.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Mesh
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 2357385352869934574
+    Tag:
+      tag: Crate1
+    Transform:
+      translation: [9, 0.45, 5]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 17743129171684849076
+    Tag:
+      tag: Crate2
+    Transform:
+      translation: [10, 0.45, 5]
+      rotation: [0, 0.25, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 1882400709463117925
+    Tag:
+      tag: Crate3
+    Transform:
+      translation: [11, 0.45, 5]
+      rotation: [0, 0.5, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 1572419083908032542
+    Tag:
+      tag: Crate4
+    Transform:
+      translation: [9.5, 1.36, 5]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 17315381589064053435
+    Tag:
+      tag: Crate5
+    Transform:
+      translation: [10.5, 1.36, 5]
+      rotation: [0, 0.25, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 14279475053090333581
+    Tag:
+      tag: Crate6
+    Transform:
+      translation: [11.25, 2.3, 5.1]
+      rotation: [0, 0.5, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 6352737965453622333
+    Tag:
+      tag: Crate7
+    Transform:
+      translation: [-9.5, 0.45, -6]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 214525724653750155
+    Tag:
+      tag: Crate8
+    Transform:
+      translation: [-9.5, 1.36, -6]
+      rotation: [0, 0.25, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 17301833923127576669
+    Tag:
+      tag: Crate9
+    Transform:
+      translation: [-9.1, 2.3, -5.8]
+      rotation: [0, 0.5, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 15496479437655638221
+    Tag:
+      tag: Crate10
+    Transform:
+      translation: [-8.4, 0.45, -6.4]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:9b6c675bd3478e8f:models/courtyard/crate.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      fixedRotation: false
+      colliderSize: [0.9, 0.9, 0.9]
+      density: 0.6
+      restitution: 0.05
+      friction: 0.6
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 10125587062988887235
+    Tag:
+      tag: Barrel1
+    Transform:
+      translation: [10.3, 3.3, 5]
+      rotation: [0, 0, 1.3]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:28bfe34b49c92226:models/courtyard/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Cylinder
+      fixedRotation: false
+      colliderSize: [0.72, 0.9, 0.72]
+      density: 0.5
+      restitution: 0.1
+      friction: 0.4
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 7320961855656023767
+    Tag:
+      tag: Barrel2
+    Transform:
+      translation: [-6, 0.45, 9]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:28bfe34b49c92226:models/courtyard/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Cylinder
+      fixedRotation: false
+      colliderSize: [0.72, 0.9, 0.72]
+      density: 0.5
+      restitution: 0.1
+      friction: 0.4
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 10829641776850215588
+    Tag:
+      tag: Barrel3
+    Transform:
+      translation: [-5.2, 0.45, 9.4]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:28bfe34b49c92226:models/courtyard/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Cylinder
+      fixedRotation: false
+      colliderSize: [0.72, 0.9, 0.72]
+      density: 0.5
+      restitution: 0.1
+      friction: 0.4
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 4498401831919158453
+    Tag:
+      tag: Barrel4
+    Transform:
+      translation: [-5.6, 0.7, 10.2]
+      rotation: [1.5707964, 0, 0.3]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:28bfe34b49c92226:models/courtyard/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Cylinder
+      fixedRotation: false
+      colliderSize: [0.72, 0.9, 0.72]
+      density: 0.5
+      restitution: 0.1
+      friction: 0.4
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 16258520084698633139
+    Tag:
+      tag: Barrel5
+    Transform:
+      translation: [6, 0.45, -9]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:28bfe34b49c92226:models/courtyard/barrel.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Cylinder
+      fixedRotation: false
+      colliderSize: [0.72, 0.9, 0.72]
+      density: 0.5
+      restitution: 0.1
+      friction: 0.4
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 7381875276415257374
+    Tag:
+      tag: Torch1
+    Transform:
+      translation: [-3.4, 2.6, -14.4]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:cc1f0de52e643339:models/courtyard/torch.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    RendererTag:
+      Name: mesh_world
+  - Entity: 6354971202764600246
+    Tag:
+      tag: TorchLight1
+    Transform:
+      translation: [3.4, -2.05, 14.7]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.55, 0.22]
+      intensity: 1500
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7381875276415257374
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.25
+      speed: 1
+      seed: 0
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]
+  - Entity: 17142250763829142456
+    Tag:
+      tag: Torch2
+    Transform:
+      translation: [3.4, 2.6, -14.4]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:cc1f0de52e643339:models/courtyard/torch.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    RendererTag:
+      Name: mesh_world
+  - Entity: 751665858800511812
+    Tag:
+      tag: TorchLight2
+    Transform:
+      translation: [-3.4, -2.05, 14.7]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.55, 0.22]
+      intensity: 1500
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 17142250763829142456
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.25
+      speed: 1
+      seed: 1
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]
+  - Entity: 17859865519388496808
+    Tag:
+      tag: Torch3
+    Transform:
+      translation: [-14.4, 2.6, 4]
+      rotation: [0, 1.5707964, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:cc1f0de52e643339:models/courtyard/torch.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    RendererTag:
+      Name: mesh_world
+  - Entity: 14958526333740902586
+    Tag:
+      tag: TorchLight3
+    Transform:
+      translation: [3.6999993, -2.05, 14.4]
+      rotation: [-0, -1.5707964, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.55, 0.22]
+      intensity: 1500
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 17859865519388496808
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.25
+      speed: 1
+      seed: 2
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]
+  - Entity: 9044315231022374228
+    Tag:
+      tag: Torch4
+    Transform:
+      translation: [14.4, 2.6, -4]
+      rotation: [0, -1.5707964, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:cc1f0de52e643339:models/courtyard/torch.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    RendererTag:
+      Name: mesh_world
+  - Entity: 11285543343821302644
+    Tag:
+      tag: TorchLight4
+    Transform:
+      translation: [4.3000007, -2.05, 14.4]
+      rotation: [-0, 1.5707964, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.55, 0.22]
+      intensity: 1500
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 9044315231022374228
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.25
+      speed: 1
+      seed: 3
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]
+  - Entity: 1462283163292406109
+    Tag:
+      tag: Torch5
+    Transform:
+      translation: [-2.2, 2.6, 14.4]
+      rotation: [0, 3.1415927, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:cc1f0de52e643339:models/courtyard/torch.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    RendererTag:
+      Name: mesh_world
+  - Entity: 13416652797968519930
+    Tag:
+      tag: TorchLight5
+    Transform:
+      translation: [-2.2000012, -2.05, 14.099999]
+      rotation: [3.1415927, 8.742278e-08, 3.1415927]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.55, 0.22]
+      intensity: 1500
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1462283163292406109
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.25
+      speed: 1
+      seed: 4
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]
+  - Entity: 6059247666116128605
+    Tag:
+      tag: Torch6
+    Transform:
+      translation: [2.2, 2.6, 14.4]
+      rotation: [0, 3.1415927, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:cc1f0de52e643339:models/courtyard/torch.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    RendererTag:
+      Name: mesh_world
+  - Entity: 1416097384126747600
+    Tag:
+      tag: TorchLight6
+    Transform:
+      translation: [2.1999989, -2.05, 14.099999]
+      rotation: [3.1415927, 8.742278e-08, 3.1415927]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.55, 0.22]
+      intensity: 1500
+      range: 10
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6059247666116128605
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.25
+      speed: 1
+      seed: 5
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]
+  - Entity: 13273949282326668619
+    Tag:
+      tag: Banner1
+    Transform:
+      translation: [-6, 4.6, -14.45]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:49add517ae2de97a:models/courtyard/banner.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 12520080159313067358
+    Tag:
+      tag: Banner2
+    Transform:
+      translation: [6, 4.6, -14.45]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:49add517ae2de97a:models/courtyard/banner.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 18347397220809535214
+    Tag:
+      tag: Banner3
+    Transform:
+      translation: [-14.45, 4.6, -6]
+      rotation: [0, 1.5707964, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:49add517ae2de97a:models/courtyard/banner.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world
+  - Entity: 1281123258083490540
+    Tag:
+      tag: Banner4
+    Transform:
+      translation: [14.45, 4.6, 6]
+      rotation: [0, -1.5707964, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:49add517ae2de97a:models/courtyard/banner.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: mesh_world

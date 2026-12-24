@@ -69,6 +69,8 @@ struct PipelineState {
 	bool depthTest = false;
 	/// Write the depth of the fragments that pass (only meaningful with `depthTest`).
 	bool depthWrite = false;
+	/// Write the colour attachments; off, a draw only writes depth.
+	bool colorWrite = true;
 
 	/**
 	 * @brief

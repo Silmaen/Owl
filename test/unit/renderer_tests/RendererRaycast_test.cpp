@@ -11,8 +11,10 @@
 #include <app/Application.h>
 #include <math/Transform.h>
 #include <math/YamlSerializers.h>
+#include <math/linAlgebra.h>
 #include <math/trigonometry.h>
 #include <renderer/CameraOrtho.h>
+#include <renderer/ClipSpace.h>
 #include <renderer/RenderLayerFactory.h>
 #include <renderer/Renderer.h>
 #include <renderer/RendererRaycast.h>
@@ -21,6 +23,8 @@
 #include <scene/component/Tilemap.h>
 
 #include "core/YamlEmitter.h"
+#include "renderer/RaycastProjection.h"
+#include "renderer/RendererMeshLayer.h"
 #include "renderer/RendererParticlesLayer.h"
 #include "renderer/RendererRaycastLayer.h"
 
@@ -38,7 +42,9 @@ using owl::renderer::RaycastConfig;
 using owl::renderer::RaycastDynamicWallData;
 using owl::renderer::RaycastSpriteData;
 using owl::renderer::Renderer;
+using owl::renderer::RendererMeshLayer;
 using owl::renderer::RendererParticlesLayer;
+namespace raycast = owl::renderer::raycast;
 using owl::renderer::RendererRaycastLayer;
 using owl::renderer::RenderLayerFactory;
 using owl::scene::TilemapAsset;
@@ -789,4 +795,43 @@ TEST_F(RendererRaycast, particleLayerProjectsAsTheRaycaster) {
 	// Behind the eye: not ahead, as for the raycaster.
 	const auto behind = particles->projectToViewport(camera, viewport, {3.f - forwardX, -2.f - forwardY, 0.f});
 	EXPECT_FALSE(behind.ahead);
+}
+
+TEST_F(RendererRaycast, meshLayerReadsItsProjectionAndProjectsAsTheRaycaster) {
+	const auto layer = RenderLayerFactory::create("RendererMesh", "props");
+	ASSERT_NE(layer, nullptr);
+	const auto* mesh = dynamic_cast<RendererMeshLayer*>(layer.get());
+	ASSERT_NE(mesh, nullptr);
+	EXPECT_EQ(mesh->getProjection(), RendererMeshLayer::Projection::Scene);
+	layer->applyConfig("{Projection: RAYCAST, Fov: 66}");
+	EXPECT_EQ(mesh->getProjection(), RendererMeshLayer::Projection::Raycast);
+	EXPECT_FLOAT_EQ(mesh->getFovDegrees(), 66.f);
+	const auto raycast = RenderLayerFactory::create("RendererRaycast", "world");
+	ASSERT_NE(raycast, nullptr);
+	raycast->applyConfig("{Fov: 66}");
+	CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
+	camera.setTransform(math::Transform{{1.f, 4.f, 0.5f}, {0.f, 0.f, -0.4f}}());
+	const math::vec2ui viewport{800, 600};
+	const math::vec3 point{1.f - std::sin(-0.4f) * 3.f, 4.f + std::cos(-0.4f) * 3.f, 0.2f};
+	const auto expected = raycast->projectToViewport(camera, viewport, point);
+	const auto actual = layer->projectToViewport(camera, viewport, point);
+	EXPECT_TRUE(actual.ahead);
+	EXPECT_NEAR(actual.position.x(), expected.position.x(), 0.05f);
+	EXPECT_NEAR(actual.position.y(), expected.position.y(), 0.05f);
+}
+
+TEST_F(RendererRaycast, wallDepthIsTheDepthOfAMeshAtTheSameDistance) {
+	EXPECT_FLOAT_EQ(raycast::deviceDepth(raycast::g_near), owl::renderer::g_nearDepth);
+	EXPECT_FLOAT_EQ(raycast::deviceDepth(raycast::g_far), owl::renderer::g_farDepth);
+	EXPECT_FLOAT_EQ(raycast::deviceDepth(0.f), owl::renderer::g_nearDepth);
+	EXPECT_GT(raycast::deviceDepth(1.f), raycast::deviceDepth(2.f));
+	CameraOrtho player{-1.f, 1.f, -1.f, 1.f};
+	player.setTransform(math::Transform{{-2.f, 3.f, 0.5f}, {0.f, 0.f, 1.1f}}());
+	const auto camera = raycast::makeCamera(player, 75.f);
+	const math::vec2 forward{-std::sin(1.1f), std::cos(1.1f)};
+	for (const float distance: {0.5f, 1.f, 3.f, 12.f, 60.f}) {
+		const math::vec4 point{-2.f + forward.x() * distance, 3.f + forward.y() * distance, 0.3f, 1.f};
+		const math::vec4 clip = camera.getViewProjection() * point;
+		EXPECT_NEAR(clip.z() / clip.w(), raycast::deviceDepth(distance), 1e-5f) << distance;
+	}
 }

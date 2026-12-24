@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owl Nest: `tileset.create`, `tilemap.create` and `prefab.create` write a new tileset, tilemap or prefab from a command; **Create Prefab...** runs `prefab.create`.
 - Owl Nest: `scene.new`, `scene.open` and `hud.create` let the console and MCP start, open and edit another scene or HUD.
 - Owl Nest: `voxel.fill` fills or empties a box of a voxel world, `voxel.set_block_type` adds or edits a block of its palette.
+- Owl Nest: `OwlNest --mcp <project>` serves a project to an agent through MCP, without a window.
+- Owl Nest: `project.add_render_layer` takes the `config` of the new layer; the headless session saves it in the project file.
+- Owl Nest: `asset.copy_in` creates its destination folder, removed again by the undo.
+- Owl Nest: `OwlNest --mcp` edits sequences and visual scripts, each change written to its file.
+- Owl Nest: the headless session gives the assets it writes their sidecar, as the editor does.
+- Renderer: `Projection: Raycast` on a mesh layer draws 3D meshes in the raycast view, hidden behind its walls and sprites (Engine Demo `raycast_demo`, scenario `raycast_mesh`).
+- Renderer: `PipelineState::colorWrite` turns the colour writes off for a draw that only writes depth.
+- Wolfenstein mini: the pick-ups are spinning 3D models in the raycast view.
+- Wolfenstein mini: between two floors, the elevator cabin climbs its shaft in a full 3D cutscene.
+- Wolfenstein mini: a castle courtyard walked in full 3D between floors 2 and 3, its crates and barrels on Jolt.
+- Wolfenstein mini: a 2D briefing shows the map of the next floor, its start and its exit, before floors 2 and 3.
 - CI: a release tag `X.Y.Z` runs the quick nightly jobs on its commit and publishes the release.
 - CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
@@ -186,6 +197,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Renderer: the raycast walls and sprites hide the particles of a raycast projection behind them.
 - CI: a push the delivery site refuses because the version is a release is skipped, not failed.
 - CI: on a released version the Owl Nest assembly and the sample catalog take the runners from the package jobs, not from the site.
 - CI: the nightly Clang Debug and sanitizer jobs leave the sample games to the slow suite, which plays them in release.
@@ -280,6 +292,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The generators of The Sunken Shrine and Wolfenstein mini: Owl Nest is the only author of the two games.
 - `RenderCommand` (now `gpu::RenderDevice`), `SoundCommand` (merged into `sound::SoundSystem`) and the static `Renderer`, `Renderer2D`, `Renderer3D`, `Input` and `SoundSystem` APIs: the only process-wide value left is `gpu::getProcessApi()`.
 - yaml-cpp and its local Conan recipe.
 - `extractPack` and `PackExtractor.h` leave the public API: nothing in a game extracts a pack.
@@ -287,6 +300,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Engine: a first-person walker or a voxel player starting sunk less than a step into a floor stands on it instead of falling through it.
 - Owl Nest: the headless session (MCP, scripts) opens a `.owlhud` file, read as a HUD rather than as a scene.
 - CI: a second nightly on the same commit no longer replaces its runners on the site, which broke the downloads of the Owl Nest packages already published (checksum mismatch).
 - `setPartMass` keeps the colliders of the assembly and updates its mass properties only, about ten times faster.

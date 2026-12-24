@@ -202,7 +202,10 @@ auto DrawData::getPipeline(const std::vector<wgpu::TextureFormat>& iFormats, con
 	targets.reserve(iFormats.size());
 	// An integer attachment (entity identifiers) is written as is: no blending.
 	for (const auto format: iFormats)
-		targets.push_back({.format = format, .blend = isBlendableFormat(format) ? &blend : nullptr});
+		targets.push_back(
+				{.format = format,
+				 .blend = isBlendableFormat(format) ? &blend : nullptr,
+				 .writeMask = m_pipelineState.colorWrite ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None});
 	const wgpu::FragmentState fragment{.module = mp_shader->getFragment(),
 									   .entryPoint = "fragmentMain",
 									   .targetCount = targets.size(),

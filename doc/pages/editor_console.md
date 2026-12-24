@@ -103,7 +103,7 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `voxel.set_blocks`                | `entity`, `blocks` (`x y z id [meta]` separated by `;`), `description`                                 |
 | `voxel.fill`                      | `entity`, `from`, `to` (corner blocks), `block` (name, id or `air`), `meta`, `hollow`, `description`    |
 | `voxel.set_block_type`            | `entity`, `name` (added when new), `faces` (one tile or six), `render`, `solid`, `metallic`, `roughness`, `emissive` |
-| `asset.copy_in`                   | `sources` (separated by `;`), `folder`, `overwrite`; undoable                                           |
+| `asset.copy_in`                   | `sources` (separated by `;`), `folder` (created when missing), `overwrite`; undoable                    |
 | `font.add_range`, `font.set_range` | `path`, `first`, `last` (code points), `index` for `set_range`                                          |
 | `font.remove_ranges`              | `path`, `indices` (`0, 2`)                                                                              |
 | `tileset.create`                  | `path` (new `.owltileset`), `columns`, `rows` (4), `tile_width`, `tile_height` (32 pixels)              |
@@ -213,6 +213,7 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `walk.delete_vertices`            | `entity`, `vertices`; a ring left with fewer than three goes                                            |
 | `material.assign`                 | `entity`, `slot` (from 0, -1 for every slot), `material` (empty for the file's own)                     |
 | `scene.save`                      | `path` (the scene file when absent)                                                                     |
+| `project.add_render_layer`        | `type`, `name`, `position`, `config` (its `DefaultConfig`, a YAML map); saved in the project file       |
 | `scene.new`                       | `kind` (`scene`, or `hud` with its root canvas); the next commands edit it, refused in a macro          |
 | `scene.open`                      | `path` (`.owl`, `.owlhud` or `.owlprefab`); the next commands edit it, refused in a macro               |
 | `scene.capture_reflection_probes` | none: every probe is captured again (not an undo entry)                                                 |

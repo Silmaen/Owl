@@ -13,7 +13,10 @@
 #include "session/HeadlessSession.h"
 
 #include <app/Application.h>
+#include <core/YamlNode.h>
+#include <data/sequence/Sequence.h>
 #include <input/KeyCodes.h>
+#include <renderer/RenderStack.h>
 #include <renderer/Renderer.h>
 #include <renderer/TextureDecoder.h>
 #include <renderer/gpu/Texture.h>
@@ -29,6 +32,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -348,4 +352,69 @@ TEST(SessionProject, FindsTheProjectOfAScene) {
 	const auto root = owl::test::getRootPath();
 	EXPECT_EQ(findProjectDirectory(root / "engine_demo" / "scenes" / "main_menu.owl"), root / "engine_demo");
 	EXPECT_TRUE(findProjectDirectory(std::filesystem::path{"/no_such_dir/scene.owl"}).empty());
+}
+
+TEST_F(HeadlessSessionTest, AddedRenderLayerIsSavedInTheProject) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_add_layer";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Layers\n  firstScene: scenes/main.owl\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		EXPECT_FALSE(session.execute("project.add_render_layer", {{"type", std::string{"RendererMesh"}},
+																  {"name", std::string{"props"}},
+																  {"config", std::string{"[1, 2]"}}})
+							 .has_value());
+		ASSERT_TRUE(
+				session.execute("project.add_render_layer", {{"type", std::string{"RendererMesh"}},
+															 {"name", std::string{"props"}},
+															 {"config", std::string{"{Projection: Raycast, Fov: 66}"}}})
+						.has_value());
+	}
+	const auto project = core::YamlDocument::fromFile(root / "owl_project.yml");
+	const auto stack =
+			renderer::RendererStackConfig::fromYaml(project->getRoot()["OwlProject"]["RendererStack"].emit());
+	const auto* props = stack.find("props");
+	ASSERT_NE(props, nullptr);
+	EXPECT_EQ(props->typeKey, "RendererMesh");
+	EXPECT_NE(props->defaultConfig.find("Raycast"), std::string::npos);
+	EXPECT_EQ(project->getRoot()["OwlProject"]["name"].as<std::string>(std::string{}), "Layers");
+	std::filesystem::remove_all(root);
+}
+
+TEST_F(HeadlessSessionTest, EditsSequencesAndScriptsInTheirFiles) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_documents";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Documents\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		ASSERT_TRUE(session.execute("sequence.create", {{"path", (root / "ride.owlseq").string()}}).has_value());
+		const auto longer = session.execute("sequence.set_duration",
+											{{"path", (root / "ride.owlseq").string()}, {"duration", 7.5}});
+		ASSERT_TRUE(longer.has_value()) << longer.error().message;
+		ASSERT_TRUE(session.execute("vs.create", {{"path", (root / "ride.owlvs").string()}}).has_value());
+		const auto added = session.execute(
+				"vs.add_node", {{"path", (root / "ride.owlvs").string()}, {"type", std::string{"event.on_update"}}});
+		ASSERT_TRUE(added.has_value()) << added.error().message;
+		EXPECT_FALSE(
+				session.execute("sequence.set_duration", {{"path", (root / "none.owlseq").string()}, {"duration", 2.0}})
+						.has_value());
+	}
+	const auto sequence = data::sequence::Sequence::loadFile(root / "ride.owlseq");
+	ASSERT_TRUE(sequence.has_value());
+	EXPECT_FLOAT_EQ(sequence->duration, 7.5f);
+	std::string script;
+	{
+		const std::ifstream file{root / "ride.owlvs"};
+		std::stringstream content;
+		content << file.rdbuf();
+		script = content.str();
+	}
+	EXPECT_NE(script.find("event.on_update"), std::string::npos);
+	std::filesystem::remove_all(root);
 }
