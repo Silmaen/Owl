@@ -70,8 +70,10 @@ OWL_DIAG_POP
 
 namespace owl::nest {
 
+using vsdetail::idText;
 using vsdetail::isLinked;
 using vsdetail::isSelected;
+using vsdetail::resultNode;
 
 void VisualScriptDocument::onImGuiRender() {
 	compileIfStale();
@@ -118,7 +120,9 @@ void VisualScriptDocument::onImGuiRender() {
 			ImGui::EndChild();
 		}
 		if (result.edit.has_value())
-			commit(result.edit->script, result.edit->description, result.edit->merge);
+			if (const auto done = sendCommand(result.edit->command, result.edit->args);
+				done.has_value() && done->data.contains("node"))
+				m_view.setSelection({resultNode(*done)});
 		if (result.droppedType.has_value())
 			std::ignore = addNode(*result.droppedType, result.mouse);
 		if (result.contextMenu || result.linkDropped.has_value()) {
@@ -314,12 +318,8 @@ void VisualScriptDocument::renderPinContextMenu(const VisualScriptPinRef& iPin) 
 	}
 	if (isLinked(m_script, pin.node, pin.pin, pin.output) &&
 		gui::widgets::menuItem({.glyph = gui::icon::unlink, .label = "Break Links", .shortcut = "Alt+Click"})) {
-		auto next = m_script;
-		std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-			return pin.output ? iLink.fromNode == pin.node && iLink.fromPin == pin.pin
-							  : iLink.toNode == pin.node && iLink.toPin == pin.pin;
-		});
-		commit(std::move(next), "Break Links");
+		std::ignore = sendCommand("vs.unlink", {{pin.output ? "from_node" : "to_node", idText(pin.node)},
+												{pin.output ? "from_pin" : "to_pin", pin.pin}});
 	}
 }
 

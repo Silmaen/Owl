@@ -74,6 +74,7 @@ using vsdetail::categoryRank;
 using vsdetail::containsNoCase;
 using vsdetail::findCompatiblePin;
 using vsdetail::g_variableTypes;
+using vsdetail::idText;
 using vsdetail::isLinked;
 using vsdetail::parseBound;
 using vsdetail::typedCombo;
@@ -279,20 +280,21 @@ void VisualScriptDocument::renderPropertiesPanel() {
 
 void VisualScriptDocument::drawVariableBounds(const size_t iIndex) {
 	const auto& variable = m_script.variables[iIndex];
-	const std::array<std::pair<const char*, std::optional<float> vs::GraphVariable::*>, 3> bounds{
-			{{"Min", &vs::GraphVariable::min}, {"Max", &vs::GraphVariable::max}, {"Step", &vs::GraphVariable::step}}};
-	for (const auto& [label, member]: bounds) {
+	const std::array<std::tuple<const char*, const char*, std::optional<float> vs::GraphVariable::*>, 3> bounds{
+			{{"Min", "min", &vs::GraphVariable::min},
+			 {"Max", "max", &vs::GraphVariable::max},
+			 {"Step", "step", &vs::GraphVariable::step}}};
+	for (const auto& [label, key, member]: bounds) {
 		const auto& bound = variable.*member;
 		gui::widgets::propertyLabel(label, "Bound of the inspector field; empty for none.");
 		const auto text = bound.has_value() ? std::format("{}", *bound) : std::string{};
 		const auto value = valueField(std::format("##{}", label).c_str(), vs::PinType::Number, 1, text, {});
 		if (gui::widgets::propertyReset(bound.has_value()) || value.has_value()) {
-			auto next = m_script;
-			auto& edited = next.variables[iIndex].*member;
-			edited.reset();
-			if (value.has_value() && !value->empty())
-				edited = parseBound(*value);
-			commit(std::move(next), "Edit Variable Bounds", true);
+			const auto parsed = value.has_value() && !value->empty() ? parseBound(*value) : std::nullopt;
+			std::ignore = sendCommand("vs.set_variable",
+									  {{"name", variable.name},
+									   {key, parsed.has_value() ? std::format("{}", *parsed) : std::string{}},
+									   {"merge", true}});
 		}
 	}
 }
@@ -323,11 +325,8 @@ void VisualScriptDocument::renderVariables() {
 			renderVariableProperties(i);
 		ImGui::PopID();
 	}
-	if (removed.has_value()) {
-		auto next = m_script;
-		next.variables.erase(next.variables.begin() + static_cast<std::ptrdiff_t>(*removed));
-		commit(std::move(next), "Remove Variable");
-	}
+	if (removed.has_value())
+		std::ignore = sendCommand("vs.remove_variable", {{"name", m_script.variables[*removed].name}});
 	if (m_script.variables.empty())
 		std::ignore = gui::widgets::emptyState(gui::icon::variable, "No variable",
 											   "Variables are script properties, set per entity in the inspector.");
@@ -341,15 +340,8 @@ void VisualScriptDocument::renderVariableProperties(const size_t iIndex) {
 	if (gui::widgets::beginProperties("##variable")) {
 		auto name = variable.name;
 		gui::widgets::propertyLabel("Name", "Lua name of the property; renaming updates its nodes.");
-		if (ImGui::InputText("##name", &name)) {
-			auto next = m_script;
-			for (auto& node: next.nodes)
-				if (const auto it = node.values.find("variable");
-					it != node.values.end() && it->second == variable.name)
-					it->second = name;
-			next.variables[iIndex].name = name;
-			commit(std::move(next), "Rename Variable", true);
-		}
+		if (ImGui::InputText("##name", &name))
+			std::ignore = sendCommand("vs.set_variable", {{"name", variable.name}, {"rename", name}, {"merge", true}});
 		if (!vs::isValidName(name) && ImGui::IsItemHovered())
 			ImGui::SetTooltip("Not a usable Lua name.");
 		std::ignore = gui::widgets::propertyReset(false);
@@ -363,30 +355,25 @@ void VisualScriptDocument::renderVariableProperties(const size_t iIndex) {
 							 .type = vs::getVariablePinType(type)});
 		}
 		if (const auto picked = typedCombo("##type", types, currentType);
-			picked.has_value() && g_variableTypes[*picked] != variable.type) {
-			auto next = m_script;
-			next.variables[iIndex].type = g_variableTypes[*picked];
-			next.variables[iIndex].defaultValue.clear();
-			commit(std::move(next), "Change Variable Type");
-		}
+			picked.has_value() && g_variableTypes[*picked] != variable.type)
+			std::ignore = sendCommand(
+					"vs.set_variable",
+					{{"name", variable.name},
+					 {"type", std::string{script::ScriptEngine::propertyTypeName(g_variableTypes[*picked])}}});
 		std::ignore = gui::widgets::propertyReset(false);
 		gui::widgets::propertyLabel("Default", "Value of the property until the inspector sets another.");
 		const auto value =
 				valueField("##default", pinType, vs::getPinComponents(pinType).size(), variable.defaultValue, {});
-		if (gui::widgets::propertyReset(!variable.defaultValue.empty()) || value.has_value()) {
-			auto next = m_script;
-			next.variables[iIndex].defaultValue = value.value_or(std::string{});
-			commit(std::move(next), "Edit Variable Default", true);
-		}
+		if (gui::widgets::propertyReset(!variable.defaultValue.empty()) || value.has_value())
+			std::ignore =
+					sendCommand("vs.set_variable",
+								{{"name", variable.name}, {"default", value.value_or(std::string{})}, {"merge", true}});
 		if (pinType == vs::PinType::Number || pinType == vs::PinType::Integer)
 			drawVariableBounds(iIndex);
 		if (auto exposed = variable.exposed;
 			gui::widgets::propertyBool("Exposed", exposed, true,
-									   "A property the inspector shows; otherwise internal state of the script.")) {
-			auto next = m_script;
-			next.variables[iIndex].exposed = exposed;
-			commit(std::move(next), "Expose Variable");
-		}
+									   "A property the inspector shows; otherwise internal state of the script."))
+			std::ignore = sendCommand("vs.set_variable", {{"name", variable.name}, {"exposed", exposed}});
 		gui::widgets::endProperties();
 	}
 	gui::widgets::endSection();
@@ -399,18 +386,7 @@ void VisualScriptDocument::renderAddVariable() {
 							  .tooltip = "Add Variable",
 							  .description = "A script property; drag its header onto the graph to read it.",
 							  .width = -1.f})) {
-		auto next = m_script;
-		std::string name = "variable";
-		for (uint32_t counter = 2; next.findVariable(name) != nullptr; ++counter)
-			name = std::format("variable_{}", counter);
-		next.variables.push_back({.name = name,
-								  .type = script::ScriptPropertyType::Float,
-								  .defaultValue = "0",
-								  .min = {},
-								  .max = {},
-								  .step = {},
-								  .exposed = true});
-		commit(std::move(next), "Add Variable");
+		std::ignore = sendCommand("vs.add_variable", {});
 	}
 }
 
@@ -439,36 +415,15 @@ void VisualScriptDocument::renderSelectedNode() {
 }
 
 void VisualScriptDocument::setNodeValue(const core::UUID iNode, const std::string& iKey, const std::string& iValue) {
-	auto next = m_script;
-	if (auto* edited = next.findNode(iNode); edited != nullptr) {
-		if (iValue.empty())
-			edited->values.erase(iKey);
-		else
-			edited->values[iKey] = iValue;
-	}
-	commit(std::move(next), "Edit Node Value", true);
+	std::ignore = sendCommand("vs.set_value", {{"node", std::format("{}", static_cast<uint64_t>(iNode))},
+											   {"key", iKey},
+											   {"value", iValue},
+											   {"merge", true}});
 }
 
 void VisualScriptDocument::setListItemCount(const core::UUID iNode, const size_t iCount) {
-	auto next = m_script;
-	auto* node = next.findNode(iNode);
-	if (node == nullptr)
-		return;
-	node->values["count"] = std::to_string(std::clamp<size_t>(iCount, 1, vs::g_MaxListItems));
-	const auto pins = vs::getNodePins(next, *node);
-	const auto kept = [&pins](const std::string& iPin, const bool iOutput) -> bool {
-		return std::ranges::any_of(iOutput ? pins.outputs : pins.inputs,
-								   [&iPin](const vs::PinSpec& iSpec) -> bool { return iSpec.name == iPin; });
-	};
-	std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-		return (iLink.toNode == iNode && !kept(iLink.toPin, false)) ||
-			   (iLink.fromNode == iNode && !kept(iLink.fromPin, true));
-	});
-	std::erase_if(node->values, [&kept](const auto& iValue) -> bool {
-		return iValue.first.size() == 1 && std::isupper(static_cast<unsigned char>(iValue.first.front())) != 0 &&
-			   !kept(iValue.first, false);
-	});
-	commit(std::move(next), "Change List Items", true);
+	std::ignore = sendCommand("vs.set_list_items",
+							  {{"node", idText(iNode)}, {"count", static_cast<int64_t>(iCount)}, {"merge", true}});
 }
 
 void VisualScriptDocument::renderNodeHeader(const vs::GraphNode& iNode, const vs::NodeType& iType) {

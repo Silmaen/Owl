@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Planet detail noise: octaves, lacunarity, gain and a height mask, and a draw-only micro relief, edited in Owl Nest.
 - Engine Demo settings menu: graphics quality, VSync and frame rate limit buttons (scenario `settings_display`).
 - Engine Demo: the platformer health bar turns from green to red, the far orbit tug drops its booster and panel in one call, Cinder gets a detail mask and a micro relief.
+- Owl Nest: `vs.*` commands build and refactor a visual script without the canvas (nodes, links, values, variables, functions, custom nodes, groups); every edit gesture of the editor runs them.
+- Owl Nest: `tileset.create`, `tilemap.create` and `prefab.create` write a new tileset, tilemap or prefab from a command; **Create Prefab...** runs `prefab.create`.
+- Owl Nest: `scene.new`, `scene.open` and `hud.create` let the console and MCP start, open and edit another scene or HUD.
+- Owl Nest: `voxel.fill` fills or empties a box of a voxel world, `voxel.set_block_type` adds or edits a block of its palette.
 - CI: a release tag `X.Y.Z` runs the quick nightly jobs on its commit and publishes the release.
 - CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
@@ -283,6 +287,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Owl Nest: the headless session (MCP, scripts) opens a `.owlhud` file, read as a HUD rather than as a scene.
 - CI: a second nightly on the same commit no longer replaces its runners on the site, which broke the downloads of the Owl Nest packages already published (checksum mismatch).
 - `setPartMass` keeps the colliders of the assembly and updates its mass properties only, about ten times faster.
 - A planet layer drawn after another multisampled 3D layer keeps its planets and sky under MSAA.

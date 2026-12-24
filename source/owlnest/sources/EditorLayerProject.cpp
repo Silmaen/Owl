@@ -8,6 +8,7 @@
 
 #include "AssetKind.h"
 #include "EditorLayer.h"
+#include "commands/HudCommands.h"
 #include "core/Log.h"
 #include "document/ActionMapDocument.h"
 #include "document/AnimationDocument.h"
@@ -157,9 +158,7 @@ void EditorLayer::newHud() {
 	if (target == nullptr || !target->getActiveScene())
 		return;
 	const auto& hud = target->getActiveScene();
-	hud->setDocumentKind(scene::DocumentKind::Hud);
-	hud->setHudPath(std::string{});
-	hud->createEntity("HUD Canvas").addComponent<scene::component::Canvas>();
+	commands::makeHudScene(*hud);
 	target->setHudMode(true);
 	syncActiveDocumentPanels();
 }
@@ -823,6 +822,22 @@ auto EditorLayer::openBehaviourTree(const std::filesystem::path& iPath) -> comma
 		for (const auto& docPtr: m_documents.list())
 			if (docPtr && docPtr->type() == DocumentType::NodeGraph && docPtr->filePath() == path)
 				return dynamic_cast<BehaviourTreeDocument*>(docPtr.get());
+		return nullptr;
+	};
+	if (auto* editor = find(); editor != nullptr)
+		return editor;
+	openNodeGraphFile(path);
+	return find();
+}
+
+auto EditorLayer::openVisualScript(const std::filesystem::path& iPath) -> commands::VisualScriptEditor* {
+	if (iPath.extension() != script::visual::g_VisualScriptExtension)
+		return nullptr;
+	const auto path = normalised(iPath);
+	const auto find = [this, &path]() -> commands::VisualScriptEditor* {
+		for (const auto& docPtr: m_documents.list())
+			if (docPtr && docPtr->type() == DocumentType::NodeGraph && docPtr->filePath() == path)
+				return dynamic_cast<VisualScriptDocument*>(docPtr.get());
 		return nullptr;
 	};
 	if (auto* editor = find(); editor != nullptr)

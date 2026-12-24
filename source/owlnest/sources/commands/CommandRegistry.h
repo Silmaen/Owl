@@ -283,6 +283,11 @@ struct CommandContext {
 	std::function<void()> onExtensionsChanged{};// NOLINT(readability-redundant-member-init) callers may omit it
 	/// Called after `project.upgrade` migrated the project (the editor records the engine version it now holds).
 	std::function<void()> onProjectUpgraded{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Starts a new scene or HUD that the next commands edit (`scene.new`); empty without a session.
+	std::function<void(scene::DocumentKind iKind)> newScene{};// NOLINT(readability-redundant-member-init) optional
+	/// Opens the scene, HUD or prefab file that the next commands edit (`scene.open`), or says why it cannot.
+	std::function<expected<void, std::string>(const std::filesystem::path& iPath)>
+			openScene{};// NOLINT(readability-redundant-member-init) callers may omit it
 };
 
 /**

@@ -20,6 +20,8 @@ OWL_DIAG_POP
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -32,27 +34,24 @@ namespace vs = script::visual;
 // Helpers shared by the files of `VisualScriptCanvas`.
 namespace vscdetail {
 
-inline constexpr float g_headerHeight = 30.f;
+using vslayout::fieldWidth;
+using vslayout::g_bodyBottom;
+using vslayout::g_bodyTop;
+using vslayout::g_columnGap;
+using vslayout::g_fieldGap;
+using vslayout::g_glyphWidth;
+using vslayout::g_headerHeight;
+using vslayout::g_minWidth;
+using vslayout::g_padding;
+using vslayout::g_pinRadius;
+using vslayout::g_pinSpace;
+using vslayout::g_rerouteSize;
+using vslayout::g_rowHeight;
+using vslayout::humanize;
+using vslayout::isDefaultExec;
 
-inline constexpr float g_rowHeight = 26.f;
-
-inline constexpr float g_bodyTop = 6.f;
-
-inline constexpr float g_bodyBottom = 8.f;
-
-inline constexpr float g_padding = 12.f;
-
-inline constexpr float g_pinRadius = 5.f;
-
-inline constexpr float g_pinSpace = 20.f;
-
-inline constexpr float g_columnGap = 28.f;
-
-inline constexpr float g_fieldGap = 6.f;
-
-inline constexpr float g_minWidth = 140.f;
-
-inline constexpr float g_glyphWidth = 22.f;
+// A node identifier as the `vs.*` commands read it.
+inline auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
 
 inline constexpr float g_fieldZoom = 0.55f;
 
@@ -62,9 +61,6 @@ inline constexpr float g_snap = 8.f;
 
 // Smallest width or height a group keeps, canvas units.
 inline constexpr float g_minGroupSize = 80.f;
-
-// Size of a reroute node, canvas units.
-inline constexpr std::array g_rerouteSize{40.f, 22.f};
 
 auto rgb(float iRed, float iGreen, float iBlue) -> math::vec4;
 
@@ -77,14 +73,6 @@ auto lighter(const math::vec4& iColor, float iAmount) -> math::vec4;
 auto valueOf(const vs::GraphNode& iNode, const std::string& iKey) -> std::string;
 
 auto isCompactNode(const vs::GraphNode& iNode) -> bool;
-
-// `get_position` reads `Get Position`.
-auto humanize(std::string_view iName) -> std::string;
-
-auto isDefaultExec(const vs::PinSpec& iPin) -> bool;
-
-// Width of the inline value field of an unlinked input, 0 for a type typed nowhere.
-auto fieldWidth(vs::PinType iType) -> float;
 
 auto parseFloats(const std::string& iText, std::span<float> oValues) -> bool;
 

@@ -183,6 +183,44 @@ Every node with its pins and their defaults: [Visual script nodes](nodes-visual-
 
 Every edit is undoable (**Ctrl+Z**, **Ctrl+Y**); consecutive value edits merge into one step.
 
+### Commands {#visual-scripts-commands}
+
+Every edit of the graph is a command of the registry: the canvas, the panels and the menus run them, so the console,
+the journal, macros and MCP see them and can build a graph without the canvas:
+
+| Command                       | Does                                                                                  |
+|-------------------------------|---------------------------------------------------------------------------------------|
+| `vs.create`                   | Create a `.owlvs` file with its `on_create` and `on_update` events                    |
+| `vs.add_node`                 | Add a node (`flow.branch`, `var.get\|speed`...), linked to a pin when given           |
+| `vs.remove_nodes`             | Remove nodes and their links                                                          |
+| `vs.move_nodes`               | Move nodes, the waypoints between them and a group                                    |
+| `vs.paste`                    | Paste nodes copied as a graph text, with fresh identifiers                            |
+| `vs.link`                     | Link an output to an input (replaces the link the pin already holds)                  |
+| `vs.unlink`                   | Remove the links of a pin, or one link                                                |
+| `vs.set_link`                 | Set the colour or the waypoints (`x y;x y`) of a link                                 |
+| `vs.add_reroute`              | Cut a value link with a reroute node                                                  |
+| `vs.set_value`                | Set the value of an unlinked input, or a setting (`variable`, `function`...)          |
+| `vs.split_pin`                | Split a vector or colour pin into its components, or recombine them                   |
+| `vs.set_list_items`           | Set the number of items of a Make List or Break List node                             |
+| `vs.add_variable`             | Declare a variable                                                                    |
+| `vs.set_variable`             | Edit a variable (rename, type, default, exposed, bounds); its nodes follow a new name |
+| `vs.remove_variable`          | Remove a variable                                                                     |
+| `vs.add_function`             | Add a function or a macro, its entry linked to its return                             |
+| `vs.set_function`             | Edit a function (rename, `name:type` inputs and outputs, exits, pure, exported)       |
+| `vs.remove_function`          | Remove a function and its calls                                                       |
+| `vs.add_custom_node`          | Add a Lua custom node and one call of it                                              |
+| `vs.set_custom_node`          | Edit a custom node (rename, title, typed pins, Lua body, pure)                        |
+| `vs.remove_custom_node`       | Remove a custom node and its calls                                                    |
+| `vs.group`                    | Frame nodes in a group                                                                |
+| `vs.set_group`                | Edit a group (title, colour, corner, size)                                            |
+| `vs.ungroup`                  | Remove a group, with its nodes or not                                                 |
+| `vs.group_events`             | Group each event with the nodes it runs                                               |
+| `vs.straighten`               | Straighten the links of nodes                                                         |
+| `vs.collapse_to_function`     | Move nodes into a new function, called where they were (Set as Function)              |
+| `vs.move_function_to_library` | Move a function and its body to a library script                                      |
+
+A node is named by the identifier `vs.add_node` gives back; `help vs.add_node` in the console lists its arguments.
+
 ## Groups
 
 A group is a titled frame behind nodes, to gather a part of a graph: **Ctrl+G** or **Group** in the menu of a node

@@ -211,6 +211,14 @@ private:
 
 /**
  * @brief
+ *  Turn an empty scene into a new HUD: the HUD document kind and its root canvas, `HUD Canvas`.
+ * @param[in,out] ioScene The scene.
+ * @return The canvas entity.
+ */
+auto makeHudScene(scene::Scene& ioScene) -> scene::Entity;
+
+/**
+ * @brief
  *  Register the `hud.*` commands.
  * @param[in,out] ioRegistry The registry that receives them.
  */

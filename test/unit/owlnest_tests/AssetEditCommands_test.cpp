@@ -73,6 +73,8 @@ public:
 
 	auto openBehaviourTree(const std::filesystem::path& /*iPath*/) -> BehaviourTreeEditor* override { return nullptr; }
 
+	auto openVisualScript(const std::filesystem::path& /*iPath*/) -> VisualScriptEditor* override { return nullptr; }
+
 	auto openHudTheme(const std::filesystem::path& /*iPath*/) -> HudThemeEditor* override { return nullptr; }
 
 	auto openMaterial(const std::filesystem::path& /*iPath*/) -> MaterialEditor* override { return nullptr; }
@@ -150,6 +152,38 @@ protected:
 OWL_DIAG_POP
 
 }// namespace
+
+TEST_F(AssetEditCommandsTest, CreateWritesATilesetAndATilemap) {
+	const auto tileset = m_root / "tiles" / "ground.owltileset";
+	ASSERT_TRUE(run("tileset.create", {{"columns", int64_t{8}}, {"rows", int64_t{2}}, {"tile_width", int64_t{16}}},
+					tileset));
+	TilesetDocument read;
+	read.onAttach(nullptr);
+	ASSERT_TRUE(read.loadFromFile(tileset));
+	EXPECT_EQ(read.tileset().tileWidth, 16u);
+	EXPECT_EQ(read.tileset().tileHeight, 32u);
+	read.onDetach();
+	EXPECT_FALSE(run("tileset.create", {}, tileset));
+	EXPECT_FALSE(run("tileset.create", {}, m_root / "ground.png"));
+	EXPECT_FALSE(run("tileset.create", {{"rows", int64_t{0}}}, m_root / "flat.owltileset"));
+
+	const auto tilemap = m_root / "maps" / "cave.owltilemap";
+	ASSERT_TRUE(run("tilemap.create",
+					{{"width", int64_t{24}},
+					 {"cell_size", 0.5},
+					 {"layer", std::string{"floor"}},
+					 {"tileset", std::string{"tiles/ground.owltileset"}}},
+					tilemap));
+	scene::TilemapAsset map;
+	ASSERT_TRUE(map.loadFromFile(tilemap));
+	EXPECT_EQ(map.width, 24u);
+	EXPECT_EQ(map.height, 16u);
+	EXPECT_FLOAT_EQ(map.cellSize, 0.5f);
+	ASSERT_EQ(map.layers.size(), 1u);
+	EXPECT_EQ(map.tilesetPath, "tiles/ground.owltileset");
+	EXPECT_FALSE(run("tilemap.create", {}, tilemap));
+	EXPECT_FALSE(run("tilemap.create", {{"cell_size", -1.0}}, m_root / "bad.owltilemap"));
+}
 
 TEST_F(AssetEditCommandsTest, FontRangesAreEditedThroughTheHistory) {
 	ASSERT_TRUE(run("font.add_range", {{"first", int64_t{0x400}}, {"last", int64_t{0x4FF}}}, m_fontFile));

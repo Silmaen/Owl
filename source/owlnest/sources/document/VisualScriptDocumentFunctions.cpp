@@ -71,6 +71,10 @@ OWL_DIAG_POP
 namespace owl::nest {
 
 using vsdetail::assetDirectoryOf;
+using vsdetail::nameList;
+using vsdetail::parameterList;
+using vsdetail::resultNode;
+using vsdetail::resultText;
 using vsdetail::typedCombo;
 using vsdetail::TypedItem;
 using vsdetail::valueOf;
@@ -115,235 +119,58 @@ auto VisualScriptDocument::prepareSceneGraph(const std::filesystem::path& iScene
 }
 
 auto VisualScriptDocument::addFunction(const bool iMacro) -> std::string {
-	auto next = m_script;
-	std::string name = iMacro ? "macro" : "function";
-	const std::string base = name;
-	for (uint32_t counter = 2; next.findFunction(name) != nullptr; ++counter)
-		name = std::format("{}_{}", base, counter);
-	next.functions.push_back(
-			{.name = name,
-			 .inputs = {},
-			 .outputs = {},
-			 .macro = iMacro,
-			 .exits = iMacro ? std::vector<std::string>{"Then", "Else"} : std::vector<std::string>{"Then"},
-			 .exported = false,
-			 .category = {},
-			 .pure = false});
 	const auto center = m_view.getViewCenter();
-	const vs::GraphNode entry{.id = core::UUID{},
-							  .type = "func.entry",
-							  .position = {center[0] - 220.f, center[1]},
-							  .values = {{"function", name}}};
-	vs::GraphNode ret{.id = core::UUID{},
-					  .type = "func.return",
-					  .position = {center[0] + 80.f, center[1]},
-					  .values = {{"function", name}}};
-	if (iMacro)
-		ret.values["exit"] = "Then";
-	next.links.push_back({.fromNode = entry.id, .fromPin = "Then", .toNode = ret.id, .toPin = "Exec", .waypoints = {}});
-	next.nodes.push_back(entry);
-	next.nodes.push_back(std::move(ret));
-	commit(std::move(next), iMacro ? "Add Macro" : "Add Function");
-	m_view.setSelection({entry.id});
-	return name;
+	const auto result =
+			sendCommand("vs.add_function", {{"macro", iMacro}, {"position", math::vec2{center[0], center[1]}}});
+	if (!result)
+		return {};
+	m_view.setSelection({resultNode(*result)});
+	return resultText(*result, "name");
 }
 
 void VisualScriptDocument::removeFunction(const std::string& iName) {
-	auto next = m_script;
-	std::erase_if(next.functions, [&](const vs::GraphFunction& iFunction) -> bool { return iFunction.name == iName; });
-	std::vector<core::UUID> doomed;
-	for (const auto& node: next.nodes)
-		if (node.type.starts_with("func.") && valueOf(node, "function") == iName && valueOf(node, "library").empty())
-			doomed.push_back(node.id);
-	for (const auto id: doomed) next.removeNode(id);
-	commit(std::move(next), "Remove Function");
+	std::ignore = sendCommand("vs.remove_function", {{"name", iName}});
 }
 
 void VisualScriptDocument::renameFunction(const std::string& iName, const std::string& iNewName) {
-	if (iName == iNewName || m_script.findFunction(iNewName) != nullptr)
-		return;
-	auto next = m_script;
-	for (auto& function: next.functions)
-		if (function.name == iName)
-			function.name = iNewName;
-	for (auto& node: next.nodes)
-		if (node.type.starts_with("func.") && valueOf(node, "function") == iName && valueOf(node, "library").empty())
-			node.values["function"] = iNewName;
-	commit(std::move(next), "Rename Function", true);
+	std::ignore = sendCommand("vs.set_function", {{"name", iName}, {"rename", iNewName}, {"merge", true}});
 }
-
-namespace {
-
-void renameFunctionLinks(vs::VisualScript& ioScript, const std::string& iName,
-						 const std::map<std::string, std::string>& iInputs,
-						 const std::map<std::string, std::string>& iOutputs) {
-	for (auto& link: ioScript.links) {
-		const auto* from = ioScript.findNode(link.fromNode);
-		const auto* to = ioScript.findNode(link.toNode);
-		const auto named = [&iName](const vs::GraphNode* iNode, const char* iType) -> bool {
-			return iNode != nullptr && iNode->type == iType && valueOf(*iNode, "function") == iName &&
-				   valueOf(*iNode, "library").empty();
-		};
-		if (((named(from, "func.call") || named(from, "func.pure")) && iOutputs.contains(link.fromPin)))
-			link.fromPin = iOutputs.at(link.fromPin);
-		if ((named(from, "func.entry") && iInputs.contains(link.fromPin)))
-			link.fromPin = iInputs.at(link.fromPin);
-		if (((named(to, "func.call") || named(to, "func.pure")) && iInputs.contains(link.toPin)))
-			link.toPin = iInputs.at(link.toPin);
-		if ((named(to, "func.return") && iOutputs.contains(link.toPin)))
-			link.toPin = iOutputs.at(link.toPin);
-	}
-}
-
-void eraseDanglingFunctionLinks(vs::VisualScript& ioScript) {
-	std::erase_if(ioScript.links, [&ioScript](const vs::GraphLink& iLink) -> bool {
-		for (const auto& [nodeId, pinName, output]:
-			 {std::tuple{iLink.fromNode, iLink.fromPin, true}, std::tuple{iLink.toNode, iLink.toPin, false}}) {
-			const auto* node = ioScript.findNode(nodeId);
-			if (node == nullptr || !node->type.starts_with("func."))
-				continue;
-			const auto pins = vs::getNodePins(ioScript, *node);
-			const auto& side = output ? pins.outputs : pins.inputs;
-			if (std::ranges::find(side, pinName, &vs::PinSpec::name) == side.end())
-				return true;
-		}
-		return false;
-	});
-}
-
-}// namespace
 
 void VisualScriptDocument::setFunction(const std::string& iName, vs::GraphFunction iFunction, const bool iMerge) {
-	auto next = m_script;
-	const auto found = std::ranges::find(next.functions, iName, &vs::GraphFunction::name);
-	if (found == next.functions.end())
-		return;
-	iFunction.name = iName;
-	if (iFunction.exits.empty())
-		iFunction.exits = {"Then"};
-	// A pin renamed in place keeps its links and the returns their exit.
-	std::map<std::string, std::string> inputs;
-	std::map<std::string, std::string> outputs;
-	const auto renames = [](const auto& iBefore, const auto& iAfter, auto&& iKey,
-							std::map<std::string, std::string>& oMap) -> void {
-		if (iBefore.size() != iAfter.size())
-			return;
-		for (size_t i = 0; i < iBefore.size(); ++i)
-			if (iKey(iBefore[i]) != iKey(iAfter[i]))
-				oMap[iKey(iBefore[i])] = iKey(iAfter[i]);
-	};
-	const auto parameterName = [](const vs::GraphParameter& iParameter) -> std::string { return iParameter.name; };
-	const auto exitName = [](const std::string& iExit) -> std::string { return iExit; };
-	renames(found->inputs, iFunction.inputs, parameterName, inputs);
-	renames(found->outputs, iFunction.outputs, parameterName, outputs);
-	renames(found->exits, iFunction.exits, exitName, outputs);
-	renameFunctionLinks(next, iName, inputs, outputs);
-	for (auto& node: next.nodes)
-		if (node.type == "func.return" && valueOf(node, "function") == iName && outputs.contains(valueOf(node, "exit")))
-			node.values["exit"] = outputs.at(valueOf(node, "exit"));
-	*found = std::move(iFunction);
-	eraseDanglingFunctionLinks(next);
-	for (auto& node: next.nodes)
-		if (node.type == "func.return" && valueOf(node, "function") == iName && found->exits.size() > 1 &&
-			!std::ranges::contains(found->exits, valueOf(node, "exit")))
-			node.values["exit"] = found->exits.front();
-	commit(std::move(next), "Edit Function", iMerge);
+	std::ignore = sendCommand("vs.set_function", {{"name", iName},
+												  {"inputs", parameterList(iFunction.inputs)},
+												  {"outputs", parameterList(iFunction.outputs)},
+												  {"exits", nameList(iFunction.exits)},
+												  {"exported", iFunction.exported},
+												  {"category", iFunction.category},
+												  {"merge", iMerge}});
 }
 
 auto VisualScriptDocument::addCustomNode() -> std::string {
-	auto next = m_script;
-	std::string name = "custom";
-	for (uint32_t counter = 2; next.findCustomNode(name) != nullptr || next.findFunction(name) != nullptr; ++counter)
-		name = std::format("custom_{}", counter);
-	next.customNodes.push_back({.name = name,
-								.title = "Custom",
-								.inputs = {{.name = "value", .type = vs::PinType::Number}},
-								.outputs = {{.name = "result", .type = vs::PinType::Number}},
-								.code = "return value",
-								.pure = true});
 	const auto center = m_view.getViewCenter();
-	const vs::GraphNode call{.id = core::UUID{},
-							 .type = "custom.pure",
-							 .position = {center[0] - 60.f, center[1] - 30.f},
-							 .values = {{"custom", name}}};
-	next.nodes.push_back(call);
-	commit(std::move(next), "Add Custom Node");
-	m_view.setSelection({call.id});
-	return name;
+	const auto result = sendCommand("vs.add_custom_node", {{"position", math::vec2{center[0], center[1]}}});
+	if (!result)
+		return {};
+	m_view.setSelection({resultNode(*result)});
+	return resultText(*result, "name");
 }
 
 void VisualScriptDocument::removeCustomNode(const std::string& iName) {
-	auto next = m_script;
-	std::erase_if(next.customNodes, [&](const vs::CustomNode& iCustom) -> bool { return iCustom.name == iName; });
-	std::vector<core::UUID> doomed;
-	for (const auto& node: next.nodes)
-		if (node.type.starts_with("custom.") && valueOf(node, "custom") == iName)
-			doomed.push_back(node.id);
-	for (const auto id: doomed) next.removeNode(id);
-	commit(std::move(next), "Remove Custom Node");
+	std::ignore = sendCommand("vs.remove_custom_node", {{"name", iName}});
 }
 
 void VisualScriptDocument::renameCustomNode(const std::string& iName, const std::string& iNewName) {
-	if (iName == iNewName || m_script.findCustomNode(iNewName) != nullptr || m_script.findFunction(iNewName) != nullptr)
-		return;
-	auto next = m_script;
-	for (auto& custom: next.customNodes)
-		if (custom.name == iName)
-			custom.name = iNewName;
-	for (auto& node: next.nodes)
-		if (node.type.starts_with("custom.") && valueOf(node, "custom") == iName)
-			node.values["custom"] = iNewName;
-	commit(std::move(next), "Rename Custom Node", true);
+	std::ignore = sendCommand("vs.set_custom_node", {{"name", iName}, {"rename", iNewName}, {"merge", true}});
 }
 
 void VisualScriptDocument::setCustomNode(const std::string& iName, vs::CustomNode iCustom, const bool iMerge) {
-	auto next = m_script;
-	const auto found = std::ranges::find(next.customNodes, iName, &vs::CustomNode::name);
-	if (found == next.customNodes.end())
-		return;
-	iCustom.name = iName;
-	const auto renamed = [](const std::vector<vs::GraphParameter>& iBefore,
-							const std::vector<vs::GraphParameter>& iAfter) -> std::map<std::string, std::string> {
-		std::map<std::string, std::string> out;
-		if (iBefore.size() == iAfter.size())
-			for (size_t i = 0; i < iBefore.size(); ++i)
-				if (iBefore[i].name != iAfter[i].name)
-					out[iBefore[i].name] = iAfter[i].name;
-		return out;
-	};
-	const auto inputs = renamed(found->inputs, iCustom.inputs);
-	const auto outputs = renamed(found->outputs, iCustom.outputs);
-	const auto isCall = [&iName](const vs::GraphNode* iNode) -> bool {
-		return iNode != nullptr && iNode->type.starts_with("custom.") && valueOf(*iNode, "custom") == iName;
-	};
-	for (auto& link: next.links) {
-		if (isCall(next.findNode(link.fromNode)) && outputs.contains(link.fromPin))
-			link.fromPin = outputs.at(link.fromPin);
-		if (isCall(next.findNode(link.toNode)) && inputs.contains(link.toPin))
-			link.toPin = inputs.at(link.toPin);
-	}
-	for (auto& node: next.nodes)
-		if (isCall(&node)) {
-			node.type = iCustom.pure ? "custom.pure" : "custom.call";
-			for (const auto& [before, after]: inputs)
-				if (const auto value = node.values.extract(before); !value.empty())
-					node.values[after] = value.mapped();
-		}
-	*found = std::move(iCustom);
-	std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-		for (const auto& [nodeId, pinName, output]:
-			 {std::tuple{iLink.fromNode, iLink.fromPin, true}, std::tuple{iLink.toNode, iLink.toPin, false}}) {
-			const auto* node = next.findNode(nodeId);
-			if (!isCall(node))
-				continue;
-			const auto pins = vs::getNodePins(next, *node);
-			const auto& side = output ? pins.outputs : pins.inputs;
-			if (std::ranges::find(side, pinName, &vs::PinSpec::name) == side.end())
-				return true;
-		}
-		return false;
-	});
-	commit(std::move(next), "Edit Custom Node", iMerge);
+	std::ignore = sendCommand("vs.set_custom_node", {{"name", iName},
+													 {"title", iCustom.title},
+													 {"inputs", parameterList(iCustom.inputs)},
+													 {"outputs", parameterList(iCustom.outputs)},
+													 {"code", iCustom.code},
+													 {"pure", iCustom.pure},
+													 {"merge", iMerge}});
 }
 
 void VisualScriptDocument::renderCustomNodeProperties(const vs::CustomNode& iCustom) {
@@ -579,34 +406,7 @@ void VisualScriptDocument::refreshLibraries() {
 }
 
 void VisualScriptDocument::setFunctionPure(const std::string& iName, const bool iPure) {
-	auto next = m_script;
-	const auto found = std::ranges::find(next.functions, iName, &vs::GraphFunction::name);
-	if (found == next.functions.end() || found->macro)
-		return;
-	found->pure = iPure;
-	std::set<uint64_t> calls;
-	for (auto& node: next.nodes)
-		if ((node.type == "func.call" || node.type == "func.pure") && valueOf(node, "function") == iName &&
-			valueOf(node, "library").empty()) {
-			node.type = iPure ? "func.pure" : "func.call";
-			calls.insert(static_cast<uint64_t>(node.id));
-		}
-	// A pure call has no execution pins: the links of its old ones go.
-	std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-		const auto touches = [&](const core::UUID iNode, const std::string& iPin) -> bool {
-			if (!calls.contains(static_cast<uint64_t>(iNode)))
-				return false;
-			const auto* node = next.findNode(iNode);
-			const auto pins = vs::getNodePins(next, *node);
-			const auto has = [&iPin](const std::vector<vs::PinSpec>& iPins) -> bool {
-				return std::ranges::any_of(iPins,
-										   [&iPin](const vs::PinSpec& iSpec) -> bool { return iSpec.name == iPin; });
-			};
-			return !has(pins.inputs) && !has(pins.outputs);
-		};
-		return touches(iLink.fromNode, iLink.fromPin) || touches(iLink.toNode, iLink.toPin);
-	});
-	commit(std::move(next), iPure ? "Make Function Pure" : "Make Function Not Pure");
+	std::ignore = sendCommand("vs.set_function", {{"name", iName}, {"pure", iPure}});
 }
 
 void VisualScriptDocument::focusFunctionEntry(const std::string& iName) {

@@ -22,6 +22,7 @@
 #include <renderer/RenderStack.h>
 #include <scene/ComponentRegistry.h>
 #include <scene/Entity.h>
+#include <scene/PrefabSerializer.h>
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/component/AdaptiveMusic.h>
@@ -139,7 +140,7 @@ TEST_F(CommandRegistryTest, DeclaresTheBuiltinCommands) {
 		EXPECT_FALSE(spec->allowedInPlay) << name;
 	}
 	EXPECT_EQ(m_registry.find("entity.explode"), nullptr);
-	EXPECT_EQ(m_registry.getCommands().size(), 222u);
+	EXPECT_EQ(m_registry.getCommands().size(), 258u);
 }
 
 TEST_F(CommandRegistryTest, CreateUnderAParentThenUndoRedo) {
@@ -333,7 +334,7 @@ TEST_F(CommandRegistryTest, IncompleteTargetRefusesCommands) {
 TEST_F(CommandRegistryTest, AddReplacesACommandOfTheSameName) {
 	m_registry.add({.name = "entity.create", .description = "Replaced.", .args = {}, .factory = {}});
 	EXPECT_EQ(m_registry.find("entity.create")->description, "Replaced.");
-	EXPECT_EQ(m_registry.getCommands().size(), 222u);
+	EXPECT_EQ(m_registry.getCommands().size(), 258u);
 }
 
 TEST_F(CommandRegistryTest, ParsesVectorColourAndEnumArguments) {
@@ -655,6 +656,30 @@ TEST_F(HudCommandsTest, DeclaresTheHudCommands) {
 					<< name << " " << arg;
 		}
 	}
+}
+
+TEST_F(HudCommandsTest, WidgetPropertiesAreSetThroughTheComponentCommands) {
+	const auto button = addWidget("button");
+	ASSERT_TRUE(button);
+	const auto id = idOf(button);
+	ASSERT_TRUE(run("component.set", {{"entity", id},
+									  {"component", std::string{"UiText"}},
+									  {"values", std::string{"{text: Start, textKey: menu.start, fontSize: 24}"}}})
+						.has_value());
+	ASSERT_TRUE(run("component.set_field", {{"entity", id},
+											{"component", std::string{"UiButton"}},
+											{"field", std::string{"onClickCallback"}},
+											{"value", std::string{"onStart"}}})
+						.has_value());
+	const auto& text = button.getComponent<scene::component::UiText>();
+	EXPECT_EQ(text.text, "Start");
+	EXPECT_EQ(text.textKey, "menu.start");
+	EXPECT_FLOAT_EQ(text.fontSize, 24.f);
+	EXPECT_EQ(button.getComponent<scene::component::UiButton>().onClickCallback, "onStart");
+	m_undo.undo(*m_scene);
+	EXPECT_TRUE(m_scene->findEntityByUUID(button.getUUID())
+						.getComponent<scene::component::UiButton>()
+						.onClickCallback.empty());
 }
 
 TEST_F(HudCommandsTest, AddWidgetCreatesTheCanvasWhenTheSceneHasNone) {
@@ -1290,6 +1315,74 @@ TEST_F(CommandRegistryTest, MaterialCreateWritesAGraphMaterial) {
 	EXPECT_FALSE(run("material.add_node", {{"path", file.string()}, {"type", std::string{"math.add"}}}).has_value())
 			<< "no material tab without an editor";
 	std::filesystem::remove_all(dir);
+}
+
+TEST_F(CommandRegistryTest, PrefabCreateWritesTheSubtreeAndLeavesTheScene) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_prefab_create_test";
+	std::filesystem::remove_all(dir);
+	auto crate = m_scene->createEntity("Crate");
+	const auto lid = m_scene->createEntity("Lid");
+	ASSERT_TRUE(run("entity.reparent", {{"entity", idOf(lid)}, {"parent", idOf(crate)}}));
+	const auto undoBefore = m_undo.undoDescription();
+	const auto file = dir / "prefabs" / "crate.owlprefab";
+	const auto made = run("prefab.create", {{"entity", idOf(crate)}, {"path", file.string()}});
+	ASSERT_TRUE(made.has_value()) << made.error().message;
+	EXPECT_EQ(made->entity, crate.getUUID());
+	EXPECT_EQ(m_undo.undoDescription(), undoBefore);
+	const auto info = scene::PrefabSerializer::readInfo(file);
+	ASSERT_TRUE(info.has_value());
+	EXPECT_EQ(info->name, "Crate");
+	ASSERT_TRUE(run("prefab.instantiate", {{"path", file.string()}}).has_value());
+	EXPECT_EQ(count(), 4u);
+	EXPECT_FALSE(run("prefab.create", {{"entity", idOf(crate)}, {"path", (dir / "crate.owl").string()}}).has_value());
+	std::filesystem::remove_all(dir);
+}
+
+TEST_F(CommandRegistryTest, HudCreateWritesACanvasThatSceneOpenEdits) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_hud_create_test";
+	std::filesystem::remove_all(dir);
+	const auto file = dir / "huds" / "game.owlhud";
+	const auto made = run("hud.create", {{"path", file.string()}, {"resolution", math::vec2{640.f, 360.f}}});
+	ASSERT_TRUE(made.has_value()) << made.error().message;
+	EXPECT_FALSE(run("hud.create", {{"path", file.string()}}).has_value());
+	EXPECT_FALSE(run("hud.create", {{"path", (dir / "game.owl").string()}}).has_value());
+
+	std::filesystem::path opened;
+	CommandContext context{.scene = m_scene, .undo = &m_undo};
+	EXPECT_EQ(m_registry.execute("scene.open", {{"path", file.string()}}, context).error().error,
+			  CommandError::NotApplicable);
+	context.openScene = [&opened](const std::filesystem::path& iPath) -> expected<void, std::string> {
+		opened = iPath;
+		return {};
+	};
+	ASSERT_TRUE(m_registry.execute("scene.open", {{"path", file.string()}}, context).has_value());
+	EXPECT_EQ(opened, file);
+	EXPECT_FALSE(m_registry.execute("scene.open", {{"path", (dir / "a.txt").string()}}, context).has_value());
+	context.source = CommandSource::Replay;
+	EXPECT_FALSE(m_registry.execute("scene.open", {{"path", file.string()}}, context).has_value());
+
+	const auto hud = mkShared<scene::Scene>();
+	const scene::SceneSerializer serializer{hud, scene::DocumentKind::Hud};
+	ASSERT_TRUE(serializer.deserialize(file).has_value());
+	const auto canvases = hud->view<scene::component::Canvas>();
+	ASSERT_EQ(canvases.size(), 1u);
+	const auto resolution = canvases.get<scene::component::Canvas>(*canvases.begin()).referenceResolution;
+	EXPECT_EQ(resolution, (math::vec2{640.f, 360.f}));
+	std::filesystem::remove_all(dir);
+}
+
+TEST_F(CommandRegistryTest, SceneNewStartsASceneOrAHud) {
+	std::vector<scene::DocumentKind> started;
+	CommandContext context{.scene = m_scene, .undo = &m_undo};
+	EXPECT_FALSE(m_registry.execute("scene.new", {}, context).has_value());
+	context.newScene = [&started](const scene::DocumentKind iKind) -> void { started.push_back(iKind); };
+	ASSERT_TRUE(m_registry.execute("scene.new", {}, context).has_value());
+	ASSERT_TRUE(m_registry.execute("scene.new", {{"kind", std::string{"hud"}}}, context).has_value());
+	EXPECT_EQ(started, (std::vector{scene::DocumentKind::Scene, scene::DocumentKind::Hud}));
+	const auto empty = mkShared<scene::Scene>();
+	const auto canvas = makeHudScene(*empty);
+	EXPECT_EQ(empty->getDocumentKind(), scene::DocumentKind::Hud);
+	EXPECT_TRUE(canvas.hasComponent<scene::component::Canvas>());
 }
 
 TEST_F(CommandRegistryTest, SoundCreateWritesACue) {

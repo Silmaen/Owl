@@ -8,6 +8,9 @@
 
 #pragma once
 
+#include "../commands/CommandRegistry.h"
+#include "../commands/VisualScriptLayout.h"
+
 #include <core/UUID.h>
 #include <gui/widgets/NodeCanvas.h>
 #include <math/vectors.h>
@@ -52,39 +55,14 @@ struct VisualScriptPinRef {
 
 /**
  * @brief
- *  A change of the graph asked by the canvas, applied by the document as one undoable edit.
+ *  A change of the graph asked by the canvas: the `vs.*` command the document runs, as one undoable edit.
  */
 struct VisualScriptEdit {
-	/// The graph after the change.
-	script::visual::VisualScript script;
-	/// Undo entry text.
-	std::string description;
-	/// Whether it may merge with the previous edit of the same text.
-	bool merge{false};
+	/// The `vs.*` command the document runs for it.
+	std::string command;
+	/// Arguments of the command, its `path` aside.
+	commands::CommandArgs args;
 };
-
-/**
- * @brief
- *  Place of a node and of its pins, in canvas units, from its top-left corner.
- */
-struct VisualScriptNodeLayout {
-	/// Width and height.
-	std::array<float, 2> size{0.f, 0.f};
-	/// Height of the title bar.
-	float headerHeight{0.f};
-	/// Centre of each input pin, in the order of `getNodePins`.
-	std::vector<std::array<float, 2>> inputs;
-	/// Centre of each output pin, in the order of `getNodePins`.
-	std::vector<std::array<float, 2>> outputs;
-	/// Left edge and width of the inline value field of each input, width 0 when it has none.
-	std::vector<std::array<float, 2>> fields;
-};
-
-/**
- * @brief
- *  Width of a text at the canvas base size.
- */
-using TextMeasure = std::function<float(std::string_view)>;
 
 /**
  * @brief
@@ -152,35 +130,6 @@ using TextMeasure = std::function<float(std::string_view)>;
  * @return The name (`number`, `color`).
  */
 [[nodiscard]] auto getPinTypeName(script::visual::PinType iType) -> std::string_view;
-
-/**
- * @brief
- *  Title of a node: `Get Position` for `transform.get_position`, `Set climbing` for a variable.
- * @param[in] iNode The node.
- * @param[in] iType Its type.
- * @return The title.
- */
-[[nodiscard]] auto getNodeTitle(const script::visual::GraphNode& iNode, const script::visual::NodeType& iType)
-		-> std::string;
-
-/**
- * @brief
- *  Line under the title of a node: the binding table, `Event`, `Variable`.
- * @param[in] iType The node type.
- * @return The subtitle, empty when the title says enough.
- */
-[[nodiscard]] auto getNodeSubtitle(const script::visual::NodeType& iType) -> std::string;
-
-/**
- * @brief
- *  Place a node and its pins: one row per pin, inputs and outputs aligned row by row.
- * @param[in] iScript The graph holding the node.
- * @param[in] iNode The node.
- * @param[in] iMeasure Text width at the base size.
- * @return The layout.
- */
-[[nodiscard]] auto layoutNode(const script::visual::VisualScript& iScript, const script::visual::GraphNode& iNode,
-							  const TextMeasure& iMeasure) -> VisualScriptNodeLayout;
 
 /**
  * @brief
@@ -396,9 +345,8 @@ private:
 	 * @brief
 	 *  A waypoint added, moved or removed: the edit giving the link the waypoints of the canvas.
 	 * @param[in] iLink The canvas link.
-	 * @param[in] iBefore Number of waypoints before the gesture.
 	 */
-	void changeWaypoints(core::UUID iLink, size_t iBefore);
+	void changeWaypoints(core::UUID iLink);
 
 	/**
 	 * @brief
@@ -417,12 +365,11 @@ private:
 
 	/**
 	 * @brief
-	 *  Ask for a change of the graph.
-	 * @param[in] iScript The graph after the change.
-	 * @param[in] iDescription Undo entry text.
-	 * @param[in] iMerge Whether it may merge with the previous edit of the same text.
+	 *  Ask for a change of the graph made by a `vs.*` command.
+	 * @param[in] iCommand The command.
+	 * @param[in] iArgs Its arguments, its `path` aside.
 	 */
-	void setEdit(script::visual::VisualScript iScript, std::string iDescription, bool iMerge = false);
+	void setCommand(std::string iCommand, commands::CommandArgs iArgs);
 
 	/**
 	 * @brief
@@ -521,8 +468,6 @@ private:
 	gui::widgets::NodeCanvas m_canvas;
 	/// Selected nodes.
 	std::vector<core::UUID> m_selection;
-	/// Selection set by a gesture of the frame, applied once the canvas has drawn.
-	std::optional<std::vector<core::UUID>> m_pendingSelection;
 	/// Whether the moved nodes and waypoints snap to the grid.
 	bool m_snap{false};
 	/// Breakpoints, stopped node and wire values.

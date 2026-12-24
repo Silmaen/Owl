@@ -46,24 +46,8 @@ OWL_DIAG_POP
 
 namespace owl::nest {
 
-using vscdetail::fieldWidth;
-using vscdetail::g_bodyBottom;
-using vscdetail::g_bodyTop;
-using vscdetail::g_columnGap;
-using vscdetail::g_fieldGap;
-using vscdetail::g_glyphWidth;
-using vscdetail::g_headerHeight;
-using vscdetail::g_minWidth;
-using vscdetail::g_padding;
-using vscdetail::g_pinRadius;
-using vscdetail::g_pinSpace;
-using vscdetail::g_rerouteSize;
-using vscdetail::g_rowHeight;
-using vscdetail::humanize;
-using vscdetail::isDefaultExec;
 using vscdetail::rgb;
 using vscdetail::scaled;
-using vscdetail::valueOf;
 
 auto getCategoryGlyph(const std::string_view iCategory) -> const char* {
 	static const std::unordered_map<std::string_view, const char*> categories{
@@ -415,130 +399,6 @@ auto getNodeColor(const vs::VisualScript& iScript, const vs::GraphNode& iNode, c
 			break;
 	}
 	return rgb(0.3f, 0.31f, 0.35f);
-}
-
-auto getNodeTitle(const vs::GraphNode& iNode, const vs::NodeType& iType) -> std::string {
-	switch (iType.kind) {
-		case vs::NodeKind::GetVariable:
-			return std::format("Get {}", valueOf(iNode, "variable"));
-		case vs::NodeKind::SetVariable:
-			return std::format("Set {}", valueOf(iNode, "variable"));
-		case vs::NodeKind::CustomEvent:
-		case vs::NodeKind::FunctionEntry:
-		case vs::NodeKind::FunctionCall:
-			return valueOf(iNode, "function");
-		case vs::NodeKind::FunctionReturn:
-			return iNode.values.contains("exit") ? std::format("Exit {}", valueOf(iNode, "exit")) : "Return";
-		case vs::NodeKind::CustomCall:
-			return humanize(valueOf(iNode, "custom"));
-		case vs::NodeKind::LuaCall:
-			return humanize(valueOf(iNode, "function"));
-		case vs::NodeKind::Call:
-			{
-				const auto dot = iType.title.find('.');
-				return humanize(dot == std::string::npos ? iType.title : iType.title.substr(dot + 1));
-			}
-		case vs::NodeKind::Event:
-		case vs::NodeKind::Operator:
-		case vs::NodeKind::Statement:
-		case vs::NodeKind::Branch:
-		case vs::NodeKind::Sequence:
-		case vs::NodeKind::ForLoop:
-		case vs::NodeKind::ForEach:
-			break;
-	}
-	return iType.title;
-}
-
-auto getNodeSubtitle(const vs::NodeType& iType) -> std::string {
-	switch (iType.kind) {
-		case vs::NodeKind::Call:
-			return iType.category;
-		case vs::NodeKind::CustomEvent:
-			return "Custom Event";
-		case vs::NodeKind::GetVariable:
-		case vs::NodeKind::SetVariable:
-			return "Variable";
-		case vs::NodeKind::FunctionEntry:
-			return "Function Entry";
-		case vs::NodeKind::FunctionCall:
-			return "Function";
-		case vs::NodeKind::CustomCall:
-			return "Custom Node";
-		case vs::NodeKind::LuaCall:
-			return "Lua";
-		case vs::NodeKind::FunctionReturn:
-		case vs::NodeKind::Event:
-		case vs::NodeKind::Operator:
-		case vs::NodeKind::Statement:
-		case vs::NodeKind::Branch:
-		case vs::NodeKind::Sequence:
-		case vs::NodeKind::ForLoop:
-		case vs::NodeKind::ForEach:
-			break;
-	}
-	return {};
-}
-
-auto layoutNode(const vs::VisualScript& iScript, const vs::GraphNode& iNode, const TextMeasure& iMeasure)
-		-> VisualScriptNodeLayout {
-	VisualScriptNodeLayout layout;
-	const auto* type = vs::findNodeType(iNode.type);
-	if (type == nullptr) {
-		layout.size = {g_minWidth, g_headerHeight + g_bodyTop + g_bodyBottom};
-		layout.headerHeight = g_headerHeight;
-		return layout;
-	}
-	if (iNode.type == vs::g_RerouteNode) {
-		layout.size = {g_rerouteSize[0], g_rerouteSize[1]};
-		layout.inputs.push_back({g_pinRadius + 3.f, g_rerouteSize[1] * 0.5f});
-		layout.outputs.push_back({g_rerouteSize[0] - g_pinRadius - 3.f, g_rerouteSize[1] * 0.5f});
-		layout.fields.push_back({0.f, 0.f});
-		return layout;
-	}
-	if (iNode.type == "var.get") {
-		const float height = g_rowHeight + g_bodyTop;
-		const float width = std::max(72.f, g_padding + iMeasure(valueOf(iNode, "variable")) + g_columnGap + g_pinSpace);
-		layout.size = {width, height};
-		layout.outputs.push_back({width - g_padding - g_pinRadius * 1.6f + 4.f, height * 0.5f});
-		return layout;
-	}
-	const auto pins = vs::getNodePins(iScript, iNode);
-	std::set<std::string> linked;
-	for (const auto& link: iScript.links)
-		if (link.toNode == iNode.id)
-			linked.insert(link.toPin);
-	float inputWidth = 0.f;
-	for (const auto& pin: pins.inputs) {
-		float width = pin.field ? -g_fieldGap : g_pinSpace;
-		if (!isDefaultExec(pin) && !pin.field)
-			width += iMeasure(pin.name);
-		float field = 0.f;
-		if (pin.type != vs::PinType::Exec && !linked.contains(pin.name))
-			field = fieldWidth(pin.type);
-		layout.fields.push_back({g_padding + width + g_fieldGap, field});
-		if (field > 0.f)
-			width += g_fieldGap + field;
-		inputWidth = std::max(inputWidth, width);
-	}
-	float outputWidth = 0.f;
-	for (const auto& pin: pins.outputs)
-		outputWidth = std::max(outputWidth, g_pinSpace + (isDefaultExec(pin) ? 0.f : iMeasure(pin.name)));
-	const auto subtitle = getNodeSubtitle(*type);
-	const float titleWidth = g_glyphWidth + std::max(iMeasure(getNodeTitle(iNode, *type)), iMeasure(subtitle) * 0.8f);
-	const float headerHeight = subtitle.empty() ? g_headerHeight : g_headerHeight + 10.f;
-	const float body = inputWidth + outputWidth + (inputWidth > 0.f && outputWidth > 0.f ? g_columnGap : 0.f);
-	const float width = std::max({g_minWidth, body + 2.f * g_padding, titleWidth + 2.f * g_padding});
-	const auto rows = std::max(pins.inputs.size(), pins.outputs.size());
-	layout.headerHeight = headerHeight;
-	layout.size = {width, headerHeight + g_bodyTop + static_cast<float>(rows) * g_rowHeight + g_bodyBottom};
-	const auto rowCenter = [&](const size_t iRow) -> float {
-		return headerHeight + g_bodyTop + (static_cast<float>(iRow) + 0.5f) * g_rowHeight;
-	};
-	for (size_t i = 0; i < pins.inputs.size(); ++i) layout.inputs.push_back({g_padding + g_pinRadius, rowCenter(i)});
-	for (size_t i = 0; i < pins.outputs.size(); ++i)
-		layout.outputs.push_back({width - g_padding - g_pinRadius * 1.6f, rowCenter(i)});
-	return layout;
 }
 
 }// namespace owl::nest

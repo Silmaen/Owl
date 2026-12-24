@@ -65,6 +65,7 @@ OWL_DIAG_POP
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace owl::nest::vsdetail {
@@ -116,22 +117,6 @@ auto findCompatiblePin(const std::vector<vs::PinSpec>& iPins, const VisualScript
 			found = &pin;
 	}
 	return found;
-}
-
-// Pins a grouped pin of the node stands for, whether it is split or not.
-auto componentNames(const vs::VisualScript& iScript, const vs::GraphNode& iNode, const std::string& iGroup)
-		-> std::vector<std::string> {
-	std::vector<std::string> out;
-	const auto pins = vs::getNodePins(iScript, iNode);
-	for (const auto* side: {&pins.inputs, &pins.outputs})
-		for (const auto& pin: *side) {
-			if (pin.group != iGroup)
-				continue;
-			if (pin.name == iGroup)
-				return pin.components;
-			out.push_back(pin.name);
-		}
-	return out;
 }
 
 void typedLabel(const TypedItem& iItem) {
@@ -379,6 +364,49 @@ auto assetDirectoryOf(const std::filesystem::path& iFile) -> std::filesystem::pa
 			!relative.empty() && *relative.begin() != "..")
 			return directory.assetsPath;
 	return directories.front().assetsPath;
+}
+
+auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
+
+auto idList(const std::span<const core::UUID> iIds) -> std::string {
+	std::string text;
+	for (const auto id: iIds) text += (text.empty() ? "" : ",") + idText(id);
+	return text;
+}
+
+auto parseUuid(const std::string_view iText) -> core::UUID {
+	uint64_t id = 0;
+	std::ignore = std::from_chars(iText.data(), iText.data() + iText.size(), id);
+	return core::UUID{id};
+}
+
+auto resultText(const commands::CommandResult& iResult, const std::string& iKey) -> std::string {
+	const auto found = iResult.data.find(iKey);
+	const auto* text = found != iResult.data.end() ? std::get_if<std::string>(&found->second) : nullptr;
+	return text != nullptr ? *text : std::string{};
+}
+
+auto resultNode(const commands::CommandResult& iResult, const std::string& iKey) -> core::UUID {
+	return parseUuid(resultText(iResult, iKey));
+}
+
+auto resultCount(const commands::CommandResult& iResult) -> size_t {
+	const auto found = iResult.data.find("count");
+	const auto* count = found != iResult.data.end() ? std::get_if<int64_t>(&found->second) : nullptr;
+	return count != nullptr ? static_cast<size_t>(*count) : 0;
+}
+
+auto parameterList(const std::vector<vs::GraphParameter>& iParameters) -> std::string {
+	std::string text;
+	for (const auto& parameter: iParameters)
+		text += std::format("{}{}:{}", text.empty() ? "" : ",", parameter.name, vs::getPinTypeKey(parameter.type));
+	return text;
+}
+
+auto nameList(const std::vector<std::string>& iNames) -> std::string {
+	std::string text;
+	for (const auto& name: iNames) text += (text.empty() ? "" : ",") + name;
+	return text;
 }
 
 }// namespace owl::nest::vsdetail

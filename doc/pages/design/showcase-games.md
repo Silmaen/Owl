@@ -20,13 +20,13 @@ style of Owl Engine: **The Sunken Shrine** for 2D, **Wolfenstein mini** for 3D. 
 
 ### Commands to add first {#showcase-games-commands}
 
-| Need                      | Commands                                                                                                                 |
-|---------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| Visual scripts (`.owlvs`) | `vs.create`, `vs.add_node`, `vs.remove_nodes`, `vs.move_nodes`, `vs.link`, `vs.unlink`, `vs.set_value` and the variables |
-| New tilemap and tileset   | `tilemap.create`, `tileset.create`                                                                                       |
-| New HUD                   | `hud.create`, plus the widget properties beyond the rectangle (text, image, style, binding)                              |
-| New prefab                | `prefab.create` from an entity of the scene                                                                              |
-| New voxel world           | Creation of the voxel world data of a `VoxelWorld` component                                                             |
+| Need                      | Commands                                                                                                |
+|---------------------------|---------------------------------------------------------------------------------------------------------|
+| Visual scripts (`.owlvs`) | The `vs.*` commands ([list](../visual-scripts.md#visual-scripts-commands)), every gesture of the editor |
+| New tilemap and tileset   | `tilemap.create`, `tileset.create`                                                                      |
+| New HUD                   | `hud.create`, `scene.new`, `scene.open`; text, image, style and callbacks through `component.set`       |
+| New prefab                | `prefab.create` from an entity of the scene                                                             |
+| New voxel world           | `voxel.fill`, `voxel.set_block_type`                                                                    |
 
 The gestures of the visual-script editor become these commands in the same change, so the editor and the console
 share one path ([every edit gesture is an editor command](ongoing-quality.md)).

@@ -156,6 +156,8 @@ Implementation notes:
   journaled, replayable in macros and reachable through the MCP server. A gesture previews on the scene; when it ends
   the scene is put back and one command runs with the final values (a drag is one undo step, a nudge merges into the
   previous one within a second).
+- A HUD file starts from `hud.create` or `scene.new kind=hud`; the text, image, style and callback of a widget are
+  fields of its components, set by `component.set` as the inspector does.
 - The project `DefaultHud` stays a field of Project Settings, applied with the dialog: it is a project setting, not a
   scene edit, so it has no undo entry and no command (the dialog applies and saves the whole project at once).
 

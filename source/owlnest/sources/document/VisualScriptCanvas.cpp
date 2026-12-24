@@ -33,6 +33,7 @@ namespace owl::nest {
 
 using vscdetail::g_minGroupSize;
 using vscdetail::g_snap;
+using vscdetail::idText;
 using vscdetail::isCompactNode;
 using vscdetail::isDefaultExec;
 using vscdetail::measureWithImGui;
@@ -99,10 +100,6 @@ auto VisualScriptCanvas::render(const vs::VisualScript& iScript,
 	m_canvas.setSnapToGrid(m_snap);
 	m_canvas.onRender();
 	m_selection = m_canvas.selection();
-	if (m_pendingSelection.has_value()) {
-		m_selection = std::move(*m_pendingSelection);
-		m_pendingSelection.reset();
-	}
 	m_result.deleteUsed = m_canvas.usedDeleteKey();
 	// The canvas is the last item: its child window.
 	if (ImGui::BeginDragDropTargetCustom(ImRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()},
@@ -217,9 +214,8 @@ auto VisualScriptCanvas::findLinkIndex(const core::UUID iLink) const -> std::opt
 	return std::nullopt;
 }
 
-void VisualScriptCanvas::setEdit(vs::VisualScript iScript, std::string iDescription, const bool iMerge) {
-	m_result.edit =
-			VisualScriptEdit{.script = std::move(iScript), .description = std::move(iDescription), .merge = iMerge};
+void VisualScriptCanvas::setCommand(std::string iCommand, commands::CommandArgs iArgs) {
+	m_result.edit = VisualScriptEdit{.command = std::move(iCommand), .args = std::move(iArgs)};
 }
 
 void VisualScriptCanvas::bindCanvas() {
@@ -244,14 +240,14 @@ void VisualScriptCanvas::bindCanvas() {
 		const auto index = findLinkIndex(iLink);
 		if (!index.has_value())
 			return;
-		auto next = *mp_script;
-		next.links.erase(next.links.begin() + static_cast<std::ptrdiff_t>(*index));
-		// Alt + click cuts a link; the Delete key and the link menu remove it.
-		setEdit(std::move(next), ImGui::GetIO().KeyAlt ? "Cut Link" : "Remove Link");
+		const auto& link = mp_script->links[*index];
+		setCommand("vs.unlink", {{"from_node", idText(link.fromNode)},
+								 {"from_pin", link.fromPin},
+								 {"to_node", idText(link.toNode)},
+								 {"to_pin", link.toPin}});
 	});
-	m_canvas.setOnLinkWaypointsChanged([this](const core::UUID iLink, const std::vector<math::vec2f>& iBefore) -> void {
-		changeWaypoints(iLink, iBefore.size());
-	});
+	m_canvas.setOnLinkWaypointsChanged(
+			[this](const core::UUID iLink, const std::vector<math::vec2f>&) -> void { changeWaypoints(iLink); });
 	m_canvas.setOnMoveFinished([this](const math::vec2f iDelta, const std::optional<core::UUID> iGroup) -> void {
 		finishMove(iDelta, iGroup);
 	});
@@ -294,102 +290,63 @@ void VisualScriptCanvas::breakPinLinks(const core::UUID iPin) {
 	if (found == m_pins.end())
 		return;
 	const auto& pin = found->second;
-	auto next = *mp_script;
-	std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-		return pin.output ? iLink.fromNode == pin.node && iLink.fromPin == pin.pin
-						  : iLink.toNode == pin.node && iLink.toPin == pin.pin;
-	});
-	setEdit(std::move(next), "Break Links");
+	setCommand("vs.unlink", {{pin.output ? "from_node" : "to_node", idText(pin.node)},
+							 {pin.output ? "from_pin" : "to_pin", pin.pin}});
 }
 
-void VisualScriptCanvas::changeWaypoints(const core::UUID iLink, const size_t iBefore) {
+void VisualScriptCanvas::changeWaypoints(const core::UUID iLink) {
 	const auto index = findLinkIndex(iLink);
 	const auto* link = m_canvas.findLink(iLink);
 	if (!index.has_value() || link == nullptr)
 		return;
-	auto next = *mp_script;
-	auto& points = next.links[*index].waypoints;
-	points.clear();
-	for (const auto& point: link->waypoints) points.push_back({point.x(), point.y()});
-	const char* description = "Move Link Waypoint";
-	if (link->waypoints.size() > iBefore)
-		description = "Add Link Waypoint";
-	else if (link->waypoints.size() < iBefore)
-		description = "Remove Link Waypoint";
-	setEdit(std::move(next), description);
+	const auto& graphLink = mp_script->links[*index];
+	std::string points;
+	for (const auto& point: link->waypoints)
+		points += std::format("{}{} {}", points.empty() ? "" : ";", point.x(), point.y());
+	setCommand("vs.set_link", {{"from_node", idText(graphLink.fromNode)},
+							   {"from_pin", graphLink.fromPin},
+							   {"to_node", idText(graphLink.toNode)},
+							   {"to_pin", graphLink.toPin},
+							   {"waypoints", points}});
 }
 
 void VisualScriptCanvas::resizeGroup(const core::UUID iGroup) {
 	const auto* resized = m_canvas.findGroup(iGroup);
 	if (resized == nullptr)
 		return;
-	auto next = *mp_script;
-	for (auto& group: next.groups)
-		if (group.id == iGroup)
-			group.size = {std::max(g_minGroupSize, std::round(resized->size.x() / g_snap) * g_snap),
-						  std::max(g_minGroupSize, std::round(resized->size.y() / g_snap) * g_snap)};
-	setEdit(std::move(next), "Resize Group");
+	setCommand("vs.set_group",
+			   {{"group", idText(iGroup)},
+				{"size", math::vec2{std::max(g_minGroupSize, std::round(resized->size.x() / g_snap) * g_snap),
+									std::max(g_minGroupSize, std::round(resized->size.y() / g_snap) * g_snap)}}});
 }
 
 void VisualScriptCanvas::createLink(const VisualScriptPinRef& iFrom, const VisualScriptPinRef& iTo) {
-	auto next = *mp_script;
-	const bool exec = iFrom.type == vs::PinType::Exec;
-	std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-		if (exec)
-			return iLink.fromNode == iFrom.node && iLink.fromPin == iFrom.pin;
-		return iLink.toNode == iTo.node && iLink.toPin == iTo.pin;
-	});
-	next.links.push_back(
-			{.fromNode = iFrom.node, .fromPin = iFrom.pin, .toNode = iTo.node, .toPin = iTo.pin, .waypoints = {}});
-	setEdit(std::move(next), "Add Link");
+	setCommand("vs.link", {{"from_node", idText(iFrom.node)},
+						   {"from_pin", iFrom.pin},
+						   {"to_node", idText(iTo.node)},
+						   {"to_pin", iTo.pin}});
 }
 
 void VisualScriptCanvas::finishMove(const math::vec2f iDelta, const std::optional<core::UUID> iGroup) {
-	const auto selection = m_canvas.selection();
-	auto next = *mp_script;
-	const auto isSelected = [&](const core::UUID iId) -> bool {
-		return std::ranges::find(selection, iId) != selection.end();
-	};
+	std::string nodes;
+	for (const auto id: m_canvas.selection()) nodes += std::format("{}{}", nodes.empty() ? "" : ",", idText(id));
 	// With the grid snap the offset already lands the pressed node on the grid; else positions round to g_snap.
-	const auto round = [this](const float iValue) -> float {
-		return m_snap ? iValue : std::round(iValue / g_snap) * g_snap;
-	};
-	const std::array snapped{round(iDelta.x()), round(iDelta.y())};
-	for (auto& node: next.nodes)
-		if (isSelected(node.id))
-			node.position = {round(node.position[0] + iDelta.x()), round(node.position[1] + iDelta.y())};
-	for (auto& link: next.links)
-		if (isSelected(link.fromNode) && isSelected(link.toNode))
-			for (auto& [x, y]: link.waypoints) {
-				x += snapped[0];
-				y += snapped[1];
-			}
-	std::string description = selection.size() > 1 ? "Move Nodes" : "Move Node";
-	for (auto& group: next.groups)
-		if (group.id == iGroup) {
-			group.position = {round(group.position[0] + iDelta.x()), round(group.position[1] + iDelta.y())};
-			description = "Move Group";
-		}
-	setEdit(std::move(next), std::move(description));
+	commands::CommandArgs args{{"nodes", nodes},
+							   {"offset", math::vec2{iDelta.x(), iDelta.y()}},
+							   {"round", m_snap ? 0.0 : static_cast<double>(g_snap)}};
+	if (iGroup.has_value() && std::ranges::contains(mp_script->groups, *iGroup, &vs::GraphGroup::id))
+		args.set("group", idText(*iGroup));
+	setCommand("vs.move_nodes", std::move(args));
 }
 
 void VisualScriptCanvas::insertReroute(const size_t iLink, const math::vec2f& iPoint) {
-	auto next = *mp_script;
-	const core::UUID id{};
-	next.nodes.push_back({.id = id,
-						  .type = std::string{vs::g_RerouteNode},
-						  .position = {iPoint.x() - vscdetail::g_rerouteSize[0] * 0.5f,
-									   iPoint.y() - vscdetail::g_rerouteSize[1] * 0.5f},
-						  .values = {}});
-	const auto& link = next.links[iLink];
-	next.links.push_back(
-			{.fromNode = id, .fromPin = "Out", .toNode = link.toNode, .toPin = link.toPin, .waypoints = {}});
-	auto& head = next.links[iLink];
-	head.toNode = id;
-	head.toPin = "In";
-	head.waypoints.clear();
-	m_pendingSelection = std::vector{id};
-	setEdit(std::move(next), "Add Reroute Node");
+	const auto& link = mp_script->links[iLink];
+	setCommand("vs.add_reroute", {{"from_node", idText(link.fromNode)},
+								  {"from_pin", link.fromPin},
+								  {"to_node", idText(link.toNode)},
+								  {"to_pin", link.toPin},
+								  {"position", math::vec2{iPoint.x() - vscdetail::g_rerouteSize[0] * 0.5f,
+														  iPoint.y() - vscdetail::g_rerouteSize[1] * 0.5f}}});
 }
 
 }// namespace owl::nest

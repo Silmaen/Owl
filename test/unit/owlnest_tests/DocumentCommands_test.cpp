@@ -16,6 +16,7 @@
 #include "document/LocalisationDocument.h"
 #include "document/SequenceDocument.h"
 #include "document/SoundDocument.h"
+#include "document/VisualScriptDocument.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -74,6 +75,10 @@ public:
 		return iPath == tree.filePath() ? &tree : nullptr;
 	}
 
+	auto openVisualScript(const std::filesystem::path& iPath) -> VisualScriptEditor* override {
+		return iPath == script.filePath() ? &script : nullptr;
+	}
+
 	auto openHudTheme(const std::filesystem::path& iPath) -> HudThemeEditor* override {
 		return iPath == theme.filePath() ? &theme : nullptr;
 	}
@@ -87,6 +92,7 @@ public:
 	SequenceDocument sequence;
 	HudThemeDocument theme;
 	BehaviourTreeDocument tree;
+	VisualScriptDocument script;
 };
 
 class DocumentCommandsTest : public ::testing::Test {
@@ -121,6 +127,9 @@ protected:
 		const CommandContext context;
 		ASSERT_TRUE(m_registry.execute("bt.create", {{"path", m_tree.generic_string()}}, context));
 		ASSERT_TRUE(m_host.tree.loadFromFile(m_tree));
+		m_script = m_root / "door.owlvs";
+		ASSERT_TRUE(m_registry.execute("vs.create", {{"path", m_script.generic_string()}}, context));
+		ASSERT_TRUE(m_host.script.loadFromFile(m_script));
 	}
 
 	void TearDown() override {
@@ -131,6 +140,7 @@ protected:
 		m_host.sequence.onDetach();
 		m_host.theme.onDetach();
 		m_host.tree.onDetach();
+		m_host.script.onDetach();
 		std::filesystem::remove_all(m_root);
 		core::Log::invalidate();
 	}
@@ -151,6 +161,7 @@ protected:
 	std::filesystem::path m_sequence;
 	std::filesystem::path m_theme;
 	std::filesystem::path m_tree;
+	std::filesystem::path m_script;
 	TestHost m_host;
 	CommandRegistry m_registry;
 };
@@ -626,6 +637,230 @@ TEST_F(DocumentCommandsTest, TreeKeyCommandsEditTheBlackboard) {
 	ASSERT_TRUE(run("bt.remove_key", {{"name", std::string{"life"}}}, m_tree));
 	EXPECT_EQ(m_host.tree.tree().findKey("life"), nullptr);
 	EXPECT_FALSE(run("bt.remove_key", {{"name", std::string{"life"}}}, m_tree));
+}
+
+TEST_F(DocumentCommandsTest, ScriptCreateWritesTheTwoEvents) {
+	const auto& graph = m_host.script.getScript();
+	ASSERT_EQ(graph.nodes.size(), 2u);
+	EXPECT_EQ(graph.nodes[0].type, "event.on_create");
+	EXPECT_EQ(graph.nodes[1].type, "event.on_update");
+	EXPECT_FALSE(run("vs.create", {}, m_script));
+	EXPECT_FALSE(run("vs.create", {}, m_root / "door.lua"));
+	ASSERT_TRUE(run("vs.create", {}, m_root / "scripts" / "door.owlvs"));
+	EXPECT_TRUE(exists(m_root / "scripts" / "door.owlvs"));
+}
+
+TEST_F(DocumentCommandsTest, ScriptCommandsBuildAndEditAGraph) {
+	const auto update = std::format("{}", static_cast<uint64_t>(m_host.script.getScript().nodes[1].id));
+	// A node dragged from the `Then` of the event takes its `Exec`.
+	const auto branch = run("vs.add_node",
+							{{"type", std::string{"flow.branch"}},
+							 {"position", math::vec2{240.f, 160.f}},
+							 {"link_node", update},
+							 {"link_pin", std::string{"Then"}},
+							 {"link_output", true}},
+							m_script);
+	ASSERT_TRUE(branch);
+	const auto branchId = idOf(textOf(branch, "node"));
+	ASSERT_EQ(m_host.script.getScript().links.size(), 1u);
+	EXPECT_EQ(m_host.script.getScript().links[0].toNode, branchId);
+	EXPECT_EQ(m_host.script.getScript().links[0].toPin, "Exec");
+	EXPECT_FALSE(run("vs.add_node", {{"type", std::string{"flow.dance"}}}, m_script));
+
+	ASSERT_TRUE(run("vs.add_variable", {{"name", std::string{"open"}}, {"type", std::string{"bool"}}}, m_script));
+	EXPECT_FALSE(run("vs.add_variable", {{"name", std::string{"open"}}}, m_script));
+	EXPECT_FALSE(run("vs.add_variable", {{"name", std::string{"not a name"}}}, m_script));
+	const auto read = run("vs.add_node", {{"type", std::string{"var.get|open"}}}, m_script);
+	ASSERT_TRUE(read);
+	const auto readId = idOf(textOf(read, "node"));
+	EXPECT_EQ(m_host.script.getScript().findNode(readId)->values.at("variable"), "open");
+	ASSERT_TRUE(run("vs.link",
+					{{"from_node", textOf(read, "node")},
+					 {"from_pin", std::string{"Value"}},
+					 {"to_node", textOf(branch, "node")},
+					 {"to_pin", std::string{"Condition"}}},
+					m_script));
+	EXPECT_EQ(m_host.script.getScript().links.size(), 2u);
+	// An execution output feeds no data input; a pin that does not exist is refused.
+	EXPECT_FALSE(run("vs.link",
+					 {{"from_node", update},
+					  {"from_pin", std::string{"Then"}},
+					  {"to_node", textOf(branch, "node")},
+					  {"to_pin", std::string{"Condition"}}},
+					 m_script));
+	EXPECT_FALSE(run("vs.link",
+					 {{"from_node", update},
+					  {"from_pin", std::string{"Later"}},
+					  {"to_node", textOf(branch, "node")},
+					  {"to_pin", std::string{"Exec"}}},
+					 m_script));
+
+	ASSERT_TRUE(run("vs.set_variable", {{"name", std::string{"open"}}, {"rename", std::string{"unlocked"}}}, m_script));
+	EXPECT_EQ(m_host.script.getScript().findNode(readId)->values.at("variable"), "unlocked");
+	ASSERT_TRUE(run("vs.set_variable",
+					{{"name", std::string{"unlocked"}},
+					 {"type", std::string{"float"}},
+					 {"min", std::string{"0"}},
+					 {"max", std::string{"1"}}},
+					m_script));
+	EXPECT_EQ(m_host.script.getScript().findVariable("unlocked")->max, 1.f);
+	ASSERT_TRUE(run("vs.set_variable", {{"name", std::string{"unlocked"}}, {"max", std::string{}}}, m_script));
+	EXPECT_FALSE(m_host.script.getScript().findVariable("unlocked")->max.has_value());
+
+	ASSERT_TRUE(
+			run("vs.set_value",
+				{{"node", textOf(branch, "node")}, {"key", std::string{"Condition"}}, {"value", std::string{"true"}}},
+				m_script));
+	EXPECT_EQ(m_host.script.getScript().findNode(branchId)->values.at("Condition"), "true");
+	EXPECT_FALSE(run("vs.set_value",
+					 {{"node", textOf(branch, "node")}, {"key", std::string{"Speed"}}, {"value", std::string{"2"}}},
+					 m_script));
+
+	ASSERT_TRUE(run("vs.move_nodes",
+					{{"nodes", textOf(branch, "node")}, {"offset", math::vec2{13.f, 7.f}}, {"round", 10.0}}, m_script));
+	EXPECT_FLOAT_EQ(m_host.script.getScript().findNode(branchId)->position[0], 250.f);
+	EXPECT_FLOAT_EQ(m_host.script.getScript().findNode(branchId)->position[1], 170.f);
+
+	ASSERT_TRUE(
+			run("vs.unlink", {{"to_node", textOf(branch, "node")}, {"to_pin", std::string{"Condition"}}}, m_script));
+	EXPECT_EQ(m_host.script.getScript().links.size(), 1u);
+	EXPECT_FALSE(
+			run("vs.unlink", {{"to_node", textOf(branch, "node")}, {"to_pin", std::string{"Condition"}}}, m_script));
+	ASSERT_TRUE(run("vs.remove_nodes", {{"nodes", textOf(branch, "node")}}, m_script));
+	EXPECT_TRUE(m_host.script.getScript().links.empty());
+	ASSERT_TRUE(run("vs.remove_variable", {{"name", std::string{"unlocked"}}}, m_script));
+	EXPECT_TRUE(m_host.script.getScript().variables.empty());
+
+	m_host.script.performUndo();
+	EXPECT_EQ(m_host.script.getScript().variables.size(), 1u);
+	m_host.script.performUndo();
+	EXPECT_NE(m_host.script.getScript().findNode(branchId), nullptr);
+	EXPECT_TRUE(m_host.script.save());
+	EXPECT_FALSE(m_host.script.isDirty());
+}
+
+TEST_F(DocumentCommandsTest, ScriptFunctionCommandsKeepTheirCallsInStep) {
+	const auto added = run("vs.add_function", {{"position", math::vec2{0.f, 400.f}}}, m_script);
+	ASSERT_TRUE(added);
+	const auto name = textOf(added, "name");
+	ASSERT_NE(m_host.script.getScript().findFunction(name), nullptr);
+	const auto call = run("vs.add_node", {{"type", std::format("func.call|{}", name)}}, m_script);
+	ASSERT_TRUE(call);
+	const auto callId = idOf(textOf(call, "node"));
+	ASSERT_TRUE(run("vs.set_function",
+					{{"name", name}, {"inputs", std::string{"speed:number,target:entity"}}, {"exported", true}},
+					m_script));
+	const auto* function = m_host.script.getScript().findFunction(name);
+	ASSERT_EQ(function->inputs.size(), 2u);
+	EXPECT_EQ(function->inputs[1].type, script::visual::PinType::Entity);
+	EXPECT_TRUE(function->exported);
+	EXPECT_FALSE(run("vs.set_function", {{"name", name}, {"inputs", std::string{"speed"}}}, m_script));
+	ASSERT_TRUE(run("vs.set_function", {{"name", name}, {"pure", true}}, m_script));
+	EXPECT_EQ(m_host.script.getScript().findNode(callId)->type, "func.pure");
+	ASSERT_TRUE(run("vs.set_function", {{"name", name}, {"rename", std::string{"jump"}}}, m_script));
+	EXPECT_EQ(m_host.script.getScript().findNode(callId)->values.at("function"), "jump");
+	EXPECT_EQ(m_host.script.getUndoManager().undoDescription(), "Rename Function");
+	ASSERT_TRUE(run("vs.remove_function", {{"name", std::string{"jump"}}}, m_script));
+	EXPECT_EQ(m_host.script.getScript().findNode(callId), nullptr);
+	EXPECT_FALSE(run("vs.remove_function", {{"name", std::string{"jump"}}}, m_script));
+
+	const auto custom = run("vs.add_custom_node", {}, m_script);
+	ASSERT_TRUE(custom);
+	const auto customCall = idOf(textOf(custom, "node"));
+	ASSERT_TRUE(run("vs.set_custom_node",
+					{{"name", textOf(custom, "name")},
+					 {"rename", std::string{"twice"}},
+					 {"inputs", std::string{"x:number"}},
+					 {"code", std::string{"return x * 2"}}},
+					m_script));
+	EXPECT_EQ(m_host.script.getScript().findCustomNode("twice")->code, "return x * 2");
+	EXPECT_EQ(m_host.script.getScript().findNode(customCall)->values.at("custom"), "twice");
+	ASSERT_TRUE(run("vs.remove_custom_node", {{"name", std::string{"twice"}}}, m_script));
+	EXPECT_EQ(m_host.script.getScript().findNode(customCall), nullptr);
+}
+
+TEST_F(DocumentCommandsTest, ScriptStructureCommandsGroupLinkAndPaste) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	const auto& graph = m_host.script.getScript();
+	const auto create = std::format("{}", static_cast<uint64_t>(graph.nodes[0].id));
+	const auto update = std::format("{}", static_cast<uint64_t>(graph.nodes[1].id));
+	const auto grouped = run("vs.group", {{"nodes", update}, {"title", std::string{"Tick"}}}, m_script);
+	ASSERT_TRUE(grouped);
+	const auto group = textOf(grouped, "group");
+	ASSERT_EQ(graph.groups.size(), 1u);
+	EXPECT_EQ(graph.groups[0].title, "Tick");
+	ASSERT_TRUE(run("vs.set_group", {{"group", group}, {"size", math::vec2{320.f, 240.f}}}, m_script));
+	EXPECT_FLOAT_EQ(graph.groups[0].size[0], 320.f);
+	EXPECT_EQ(m_host.script.getUndoManager().undoDescription(), "Resize Group");
+	ASSERT_TRUE(run("vs.ungroup", {{"group", group}}, m_script));
+	EXPECT_TRUE(graph.groups.empty());
+	EXPECT_EQ(graph.nodes.size(), 2u);
+	ASSERT_TRUE(run("vs.group_events", {}, m_script));
+	EXPECT_FALSE(graph.groups.empty());
+
+	const auto set = run("vs.add_node", {{"type", std::string{"call.transform.set_position"}}}, m_script);
+	const auto get =
+			run("vs.add_node",
+				{{"type", std::string{"call.transform.get_position"}}, {"position", math::vec2{0.f, 200.f}}}, m_script);
+	ASSERT_TRUE(set && get);
+	const CommandArgs ends{{"from_node", textOf(get, "node")},
+						   {"from_pin", std::string{"xyz"}},
+						   {"to_node", textOf(set, "node")},
+						   {"to_pin", std::string{"xyz"}}};
+	auto link = ends;
+	ASSERT_TRUE(run("vs.link", link, m_script));
+	link.set("waypoints", std::string{"10 20; 30 40"});
+	ASSERT_TRUE(run("vs.set_link", link, m_script));
+	ASSERT_EQ(graph.links.back().waypoints.size(), 2u);
+	EXPECT_FLOAT_EQ(graph.links.back().waypoints[1][1], 40.f);
+	EXPECT_EQ(m_host.script.getUndoManager().undoDescription(), "Add Link Waypoint");
+	link.set("waypoints", std::string{"10 twenty"});
+	EXPECT_FALSE(run("vs.set_link", link, m_script));
+
+	// A copy of the pair, straightened, then made a function moved to a library.
+	const auto before = graph.nodes.size();
+	const auto copied = m_host.script.copyNodes(std::vector{idOf(textOf(set, "node")), idOf(textOf(get, "node"))});
+	const auto pasted = run("vs.paste", {{"text", copied}, {"offset", math::vec2{40.f, 40.f}}}, m_script);
+	ASSERT_TRUE(pasted);
+	EXPECT_EQ(graph.nodes.size(), before + 2);
+	EXPECT_FALSE(run("vs.paste", {{"text", std::string{"nodes: []"}}}, m_script));
+	const auto straightened = run("vs.straighten", {{"nodes", textOf(pasted, "nodes")}}, m_script);
+	ASSERT_TRUE(straightened);
+	EXPECT_GE(std::get<int64_t>(straightened->data.at("count")), 1);
+	EXPECT_FALSE(run("vs.straighten", {{"nodes", textOf(pasted, "nodes")}}, m_script));
+	const auto pastedSet = textOf(pasted, "nodes").substr(0, textOf(pasted, "nodes").find(','));
+	ASSERT_TRUE(run("vs.link",
+					{{"from_node", create},
+					 {"from_pin", std::string{"Then"}},
+					 {"to_node", pastedSet},
+					 {"to_pin", std::string{"Exec"}}},
+					m_script));
+	ASSERT_TRUE(run("vs.collapse_to_function", {{"nodes", textOf(pasted, "nodes")}}, m_script));
+	ASSERT_EQ(graph.functions.size(), 1u);
+	EXPECT_FALSE(run("vs.collapse_to_function", {{"nodes", create}}, m_script));
+	ASSERT_TRUE(run("vs.move_function_to_library",
+					{{"name", graph.functions[0].name},
+					 {"library", std::string{"scripts/lib/shared.owlvs"}},
+					 {"folder", m_root.generic_string()}},
+					m_script));
+	EXPECT_TRUE(graph.functions.empty());
+	EXPECT_TRUE(exists(m_root / "scripts/lib/shared.owlvs"));
+
+	auto reroute = ends;
+	reroute.set("position", math::vec2{100.f, 100.f});
+	const auto rerouted = run("vs.add_reroute", reroute, m_script);
+	ASSERT_TRUE(rerouted);
+	EXPECT_EQ(graph.findNode(idOf(textOf(rerouted, "node")))->type, script::visual::g_RerouteNode);
+	EXPECT_FALSE(run("vs.add_reroute", reroute, m_script));
+	ASSERT_TRUE(run("vs.split_pin", {{"node", textOf(set, "node")}, {"pin", std::string{"xyz"}}, {"split", true}},
+					m_script));
+	EXPECT_EQ(m_host.script.getUndoManager().undoDescription(), "Split Pin");
+	EXPECT_FALSE(run("vs.split_pin", {{"node", create}, {"pin", std::string{"xyz"}}}, m_script));
+	const auto list = run("vs.add_node", {{"type", std::string{"table.make_list"}}}, m_script);
+	ASSERT_TRUE(list);
+	ASSERT_TRUE(run("vs.set_list_items", {{"node", textOf(list, "node")}, {"count", int64_t{7}}}, m_script));
+	EXPECT_EQ(graph.findNode(idOf(textOf(list, "node")))->values.at("count"), "7");
+	EXPECT_FALSE(run("vs.set_list_items", {{"node", create}, {"count", int64_t{2}}}, m_script));
 }
 
 TEST_F(DocumentCommandsTest, TreeNodesHaveAGlyphAndASummary) {

@@ -97,12 +97,16 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `entity.copy`                     | `entities`; the result field `text` is the clipboard text                                               |
 | `entity.paste`                    | `text`, `parent`; new UUIDs, one undo step                                                              |
 | `entity.set_layer`                | `entity`, `layer`                                                                                       |
+| `prefab.create`                   | `entity` (root), `path` (the `.owlprefab` written), `name`; the scene is not changed                    |
 | `prefab.update`, `prefab.revert`  | `entity` (instance root), `path` (the prefab file)                                                      |
 | `prefab.revert_component`         | `entity`, `component`, `path`                                                                           |
 | `voxel.set_blocks`                | `entity`, `blocks` (`x y z id [meta]` separated by `;`), `description`                                 |
+| `voxel.fill`                      | `entity`, `from`, `to` (corner blocks), `block` (name, id or `air`), `meta`, `hollow`, `description`    |
+| `voxel.set_block_type`            | `entity`, `name` (added when new), `faces` (one tile or six), `render`, `solid`, `metallic`, `roughness`, `emissive` |
 | `asset.copy_in`                   | `sources` (separated by `;`), `folder`, `overwrite`; undoable                                           |
 | `font.add_range`, `font.set_range` | `path`, `first`, `last` (code points), `index` for `set_range`                                          |
 | `font.remove_ranges`              | `path`, `indices` (`0, 2`)                                                                              |
+| `tileset.create`                  | `path` (new `.owltileset`), `columns`, `rows` (4), `tile_width`, `tile_height` (32 pixels)              |
 | `tileset.set_filter`, `tileset.set_kind` | `path`, `filter` (`Linear`, `Nearest`, `PixelArt`) or `kind` (`Orthogonal`, `Isometric`)                |
 | `tileset.add_slope_set`           | `path`, `id`; `remove_slope_set` and `set_slope_set_id` take `index`                                    |
 | `tileset.set_slope_tile`          | `path`, `index`, `slope`, `tile`, `foundation`                                                          |
@@ -114,6 +118,7 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `tileset.set_tile_size`           | `path`, `width`, `height` (pixels)                                                                      |
 | `tileset.set_texture`             | `path`, `map` (texture, normal, roughness, opacity), `texture` (empty to clear)                         |
 | `tileset.set_tile_meta`           | `path`, `tile`, `name`, `collidable`, `wall_height`, `transparent` (absent kept)                        |
+| `tilemap.create`                  | `path` (new `.owltilemap`), `width`, `height` (16), `cell_size` (1), `layer`, `tileset`                 |
 | `tilemap.add_layer`               | `path`, `name`; `rename_layer` (`index`, `name`), `remove_layer` (`index`)                              |
 | `tilemap.set_layer_visible`       | `path`, `index`, `visible`; `set_layer_parallax` (`x`, `y`), `move_layer` (`down`)                      |
 | `tilemap.set_tileset`             | `path`, `tileset` (a `.owltileset`, empty to clear)                                                     |
@@ -208,6 +213,8 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `walk.delete_vertices`            | `entity`, `vertices`; a ring left with fewer than three goes                                            |
 | `material.assign`                 | `entity`, `slot` (from 0, -1 for every slot), `material` (empty for the file's own)                     |
 | `scene.save`                      | `path` (the scene file when absent)                                                                     |
+| `scene.new`                       | `kind` (`scene`, or `hud` with its root canvas); the next commands edit it, refused in a macro          |
+| `scene.open`                      | `path` (`.owl`, `.owlhud` or `.owlprefab`); the next commands edit it, refused in a macro               |
 | `scene.capture_reflection_probes` | none: every probe is captured again (not an undo entry)                                                 |
 | `scene.set_world_partition`       | `enabled`, `cell_size`, `load_radius`, `unload_radius`                                                  |
 | `scene.add_world_cell`            | `cell` (`x y z`), `scene`                                                                               |
@@ -235,6 +242,7 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `asset.import`                    | `path` (a source file), `importer` (a plugin importer, the first fitting one when absent); undoable     |
 | `edit.undo`, `edit.redo`          | none                                                                                                    |
 | `macro.run`                       | `path` (`.owlmacro`)                                                                                    |
+| `hud.create`                      | `path` (new `.owlhud`), `resolution` (1280 x 720); a root canvas, opened by `scene.open`               |
 | `hud.add_widget`                  | `kind` (`panel`, `label`...), `name`, `parent`, `size`, `anchor`, `offset`, `size_unit`, `offset_unit`  |
 | `hud.set_rect`                    | `entity`, `anchor_min`, `anchor_max`, `pivot`, `size`, `offset`, `size_unit`, `offset_unit`             |
 | `hud.move`, `hud.delete`          | `entities` (comma separated), `delta` for a move                                                        |

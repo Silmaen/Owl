@@ -414,6 +414,14 @@ public:
 
 	/**
 	 * @brief
+	 *  The tab of a visual script, opened when it is not.
+	 * @param[in] iPath The `.owlvs` file.
+	 * @return The editor of the script, or null when it cannot be opened.
+	 */
+	auto openVisualScript(const std::filesystem::path& iPath) -> commands::VisualScriptEditor* override;
+
+	/**
+	 * @brief
 	 *  Open an `input_actions.yml` in an `ActionMapDocument` (or switch to it); a missing file starts from the built-in
 	 *  actions and is created by the first save.
 	 * @param[in] iPath Absolute path to the file.

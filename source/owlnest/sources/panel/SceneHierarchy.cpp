@@ -925,8 +925,11 @@ void SceneHierarchy::drawEntityContextMenu(const scene::Entity& iEntity, const b
 	}
 	if (gui::widgets::menuItem({.glyph = gui::icon::packagePlus, .label = "Create Prefab..."})) {
 		if (const auto filepath = platform::FileDialog::saveFile("Owl Prefab (*.owlprefab)|owlprefab\n");
-			!filepath.empty() && !scene::PrefabSerializer::serialize(iEntity, *m_context, filepath, iEntity.getName()))
-			OWL_ERROR("SceneHierarchy: Prefab '{}' was not created.", filepath.string())
+			!filepath.empty())
+			if (const auto done =
+						target.execute("prefab.create", {{"entity", entityArg}, {"path", filepath.generic_string()}});
+				!done)
+				OWL_ERROR("SceneHierarchy: Prefab '{}' was not created: {}.", filepath.string(), done.error().message)
 	}
 	// --- HUD: a root canvas moves to an `.owlhud` the scene then draws.
 	if (iEntity.hasComponent<scene::component::Canvas>() && iParentId == core::UUID{0}) {

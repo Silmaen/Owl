@@ -7,6 +7,7 @@
  */
 
 #include "HeadlessSession.h"
+#include "../commands/HudCommands.h"
 #include "AppContext.h"
 #include "core/Log.h"
 
@@ -91,10 +92,12 @@ auto HeadlessSession::loadPlugins() -> size_t {
 	return m_plugins.load(app::Application::get().getExtensions());
 }
 
-void HeadlessSession::newScene() {
+void HeadlessSession::newScene(const scene::DocumentKind iKind) {
 	if (m_playing)
 		std::ignore = stopPlay();
 	m_editScene = mkShared<scene::Scene>();
+	if (iKind == scene::DocumentKind::Hud)
+		commands::makeHudScene(*m_editScene);
 	m_activeScene = m_editScene;
 	m_scenePath.clear();
 	m_undo.clear();
@@ -115,7 +118,7 @@ auto HeadlessSession::loadScene(const std::filesystem::path& iPath) -> expected<
 			app.addAssetDirectory({.title = "Session project", .assetsPath = m_project});
 	}
 	const auto loaded = mkShared<scene::Scene>();
-	if (const scene::SceneSerializer serializer{loaded}; !serializer.deserialize(path))
+	if (const scene::SceneSerializer serializer{loaded, scene::documentKindOf(path)}; !serializer.deserialize(path))
 		return failure(SessionError::LoadFailed, std::format("cannot load scene {}", path.string()));
 	if (m_playing)
 		std::ignore = stopPlay();
@@ -170,7 +173,13 @@ auto HeadlessSession::makeCommandContext() -> commands::CommandContext {
 			.onSaved = [this](const std::filesystem::path& iPath) -> void { m_scenePath = iPath; },
 			.projectStack = m_project.empty() ? nullptr : &m_rendererStack,
 			.onProjectStackChanged = [this]() -> void { installRenderStack(); },
-			.projectDirectory = m_project};
+			.projectDirectory = m_project,
+			.newScene = [this](const scene::DocumentKind iKind) -> void { newScene(iKind); },
+			.openScene = [this](const std::filesystem::path& iPath) -> expected<void, std::string> {
+				if (const auto loaded = loadScene(iPath); !loaded)
+					return unexpected<std::string>{loaded.error().message};
+				return {};
+			}};
 }
 
 void HeadlessSession::ensureTarget() {

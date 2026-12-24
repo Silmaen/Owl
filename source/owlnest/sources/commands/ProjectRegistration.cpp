@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -180,6 +181,41 @@ auto saveScene(const CommandContext& iContext, const CommandArgs& iArgs) -> expe
 						 .data = {{"path", path.generic_string()}}};
 }
 
+// A macro is one undo entry of one scene: it cannot move to another.
+auto switchRefused(const CommandContext& iContext) -> std::optional<CommandFailure> {
+	if (iContext.source == CommandSource::Replay)
+		return CommandFailure{.error = CommandError::NotApplicable, .message = "a macro cannot change of scene"};
+	return std::nullopt;
+}
+
+auto newScene(const CommandContext& iContext, const CommandArgs& iArgs) -> expected<CommandResult, CommandFailure> {
+	if (const auto refused = switchRefused(iContext); refused)
+		return unexpected<CommandFailure>{*refused};
+	if (!iContext.newScene)
+		return fail(CommandError::NotApplicable, "no session to open a scene in");
+	const bool hud = iArgs.getText("kind", "scene") == "hud";
+	iContext.newScene(hud ? scene::DocumentKind::Hud : scene::DocumentKind::Scene);
+	return CommandResult{.entity = core::UUID{0},
+						 .description = hud ? "New HUD" : "New scene",
+						 .data = {{"kind", std::string{hud ? "hud" : "scene"}}}};
+}
+
+auto openScene(const CommandContext& iContext, const CommandArgs& iArgs) -> expected<CommandResult, CommandFailure> {
+	if (const auto refused = switchRefused(iContext); refused)
+		return unexpected<CommandFailure>{*refused};
+	if (!iContext.openScene)
+		return fail(CommandError::NotApplicable, "no session to open a scene in");
+	const std::filesystem::path path{iArgs.getText("path")};
+	if (const auto extension = path.extension();
+		extension != ".owl" && extension != ".owlhud" && extension != ".owlprefab")
+		return fail(CommandError::InvalidArgument, "`path` must be a `.owl`, `.owlhud` or `.owlprefab` file");
+	if (const auto opened = iContext.openScene(path); !opened)
+		return fail(CommandError::NotApplicable, opened.error());
+	return CommandResult{.entity = core::UUID{0},
+						 .description = std::format("Open {}", path.filename().string()),
+						 .data = {{"path", path.generic_string()}}};
+}
+
 auto historyResult(const SceneUndoManager& iUndo, std::string iDescription) -> CommandResult {
 	CommandResult result{.entity = iUndo.lastSelectionHint(), .description = std::move(iDescription), .data = {}};
 	result.data = {{"can_undo", iUndo.canUndo()}, {"can_redo", iUndo.canRedo()}};
@@ -262,6 +298,30 @@ void registerProjectCommands(CommandRegistry& ioRegistry) {
 							  .projectPath = true}},
 					.factory = {},
 					.run = saveScene});
+	ioRegistry.add({.name = "scene.new",
+					.description = "Start a new scene, or a new HUD with its root canvas, that the next commands edit "
+								   "(a new tab in the editor; not inside a macro).",
+					.args = {{.name = "kind",
+							  .type = ArgType::Enum,
+							  .description = "What it starts.",
+							  .defaultValue = std::string{"scene"},
+							  .choices = {"scene", "hud"}}},
+					.factory = {},
+					.run = newScene,
+					.allowedInPlay = false,
+					.needsScene = false});
+	ioRegistry.add({.name = "scene.open",
+					.description = "Open a scene, a HUD or a prefab file that the next commands edit (its tab when "
+								   "already open; not inside a macro).",
+					.args = {{.name = "path",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "`.owl`, `.owlhud` or `.owlprefab` file.",
+							  .projectPath = true}},
+					.factory = {},
+					.run = openScene,
+					.allowedInPlay = false,
+					.needsScene = false});
 	ioRegistry.add(
 			{.name = "project.add_render_layer",
 			 .description = "Add a layer to the render stack of the project and save the project (not an undo entry).",

@@ -70,9 +70,10 @@ public:
 
 	/**
 	 * @brief
-	 *  Start an empty, never saved scene.
+	 *  Start an empty, never saved scene, or a HUD holding its root canvas.
+	 * @param[in] iKind The document started.
 	 */
-	void newScene();
+	void newScene(scene::DocumentKind iKind = scene::DocumentKind::Scene);
 
 	/**
 	 * @brief

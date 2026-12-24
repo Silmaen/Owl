@@ -10,6 +10,8 @@
 
 #include "VisualScriptCanvas.h"
 
+#include "../commands/VisualScriptEdits.h"
+
 #include <script/ScriptTypeChecker.h>
 #include <script/visual/VisualScript.h>
 
@@ -17,6 +19,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,9 +57,7 @@ auto isLinked(const vs::VisualScript& iScript, core::UUID iNode, const std::stri
 // The pin of iPins that takes a link from iFrom (or gives one to it), the same type first.
 auto findCompatiblePin(const std::vector<vs::PinSpec>& iPins, const VisualScriptPinRef& iFrom) -> const vs::PinSpec*;
 
-// Pins a grouped pin of the node stands for, whether it is split or not.
-auto componentNames(const vs::VisualScript& iScript, const vs::GraphNode& iNode, const std::string& iGroup)
-		-> std::vector<std::string>;
+using vsedit::componentNames;
 
 // An entry of a typed combo: its text and the type giving its glyph and colour.
 struct TypedItem {
@@ -97,6 +98,28 @@ auto parseBound(const std::string& iText) -> std::optional<float>;
 
 // Asset folder holding a file, the first one of the project when none does.
 auto assetDirectoryOf(const std::filesystem::path& iFile) -> std::filesystem::path;
+
+// A node or group identifier as the `vs.*` commands take it, and a list of them separated by commas.
+auto idText(core::UUID iId) -> std::string;
+
+auto idList(std::span<const core::UUID> iIds) -> std::string;
+
+// An identifier written by `idText`, 0 when the text is none.
+auto parseUuid(std::string_view iText) -> core::UUID;
+
+// A text field of the result of a command, empty when it has none.
+auto resultText(const commands::CommandResult& iResult, const std::string& iKey) -> std::string;
+
+// The node (or group) a command gives back.
+auto resultNode(const commands::CommandResult& iResult, const std::string& iKey = "node") -> core::UUID;
+
+// The `count` a command gives back.
+auto resultCount(const commands::CommandResult& iResult) -> size_t;
+
+// Typed parameters as the `vs.*` commands take them: `name:type` separated by commas.
+auto parameterList(const std::vector<vs::GraphParameter>& iParameters) -> std::string;
+
+auto nameList(const std::vector<std::string>& iNames) -> std::string;
 
 }// namespace vsdetail
 

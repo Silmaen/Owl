@@ -51,6 +51,7 @@ using vscdetail::editField;
 using vscdetail::g_fieldZoom;
 using vscdetail::g_glyphWidth;
 using vscdetail::g_padding;
+using vscdetail::idText;
 using vscdetail::isCompactNode;
 using vscdetail::lighter;
 using vscdetail::rgb;
@@ -207,14 +208,7 @@ void VisualScriptCanvas::drawField(const core::UUID iNode, const core::UUID iPin
 	ImGui::PopID();
 	if (!edited.has_value())
 		return;
-	auto next = *mp_script;
-	if (auto* target = next.findNode(node.id); target != nullptr) {
-		if (edited->empty())
-			target->values.erase(spec->name);
-		else
-			target->values[spec->name] = *edited;
-	}
-	setEdit(std::move(next), "Edit Node Value", true);
+	setCommand("vs.set_value", {{"node", idText(node.id)}, {"key", spec->name}, {"value", *edited}, {"merge", true}});
 }
 
 void VisualScriptCanvas::drawLinkValue(const core::UUID iLink, const math::vec2f& iFrom, const math::vec2f& iTo,
@@ -313,9 +307,12 @@ void VisualScriptCanvas::extendLinkMenu(const core::UUID iLink, const math::vec2
 	ImGui::SeparatorText("Colour");
 	const auto& current = mp_script->links[*index].color;
 	if (const auto chosen = gui::widgets::linkColorSwatches(current); chosen.has_value() && *chosen != current) {
-		auto next = *mp_script;
-		next.links[*index].color = *chosen;
-		setEdit(std::move(next), "Set Link Colour");
+		const auto& link = mp_script->links[*index];
+		setCommand("vs.set_link", {{"from_node", idText(link.fromNode)},
+								   {"from_pin", link.fromPin},
+								   {"to_node", idText(link.toNode)},
+								   {"to_pin", link.toPin},
+								   {"color", *chosen}});
 		ImGui::CloseCurrentPopup();
 	}
 }

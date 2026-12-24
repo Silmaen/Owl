@@ -108,7 +108,22 @@ auto EditorLayer::makeCommandContext() -> commands::CommandContext {
 					OWL_ERROR("Extensions: Cannot write the project file.")
 				mountProjectExtensions();
 			},
-			.onProjectUpgraded = [this]() -> void { m_project.engineVersion = getVersionString(); }};
+			.onProjectUpgraded = [this]() -> void { m_project.engineVersion = getVersionString(); },
+			.newScene = [this](const scene::DocumentKind iKind) -> void {
+				if (iKind == scene::DocumentKind::Hud)
+					newHud();
+				else
+					newScene();
+			},
+			.openScene = [this](const std::filesystem::path& iPath) -> expected<void, std::string> {
+				auto* opened = loadOrOpenSceneDocument(iPath);
+				if (opened == nullptr)
+					return unexpected<std::string>{std::format("cannot open {}", iPath.generic_string())};
+				m_documents.setActive(opened);
+				opened->requestFocus();
+				syncActiveDocumentPanels();
+				return {};
+			}};
 }
 
 auto EditorLayer::startPlay(const session::PlayRequest& iRequest) -> expected<void, session::SessionFailure> {

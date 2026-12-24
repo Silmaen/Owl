@@ -69,54 +69,6 @@ auto isCompactNode(const vs::GraphNode& iNode) -> bool {
 	return iNode.type == vs::g_RerouteNode || iNode.type == "var.get";
 }
 
-// `get_position` reads `Get Position`.
-auto humanize(const std::string_view iName) -> std::string {
-	std::string out;
-	bool upper = true;
-	for (const char c: iName) {
-		if (c == '_') {
-			out += ' ';
-			upper = true;
-			continue;
-		}
-		out += upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
-		upper = false;
-	}
-	return out;
-}
-
-auto isDefaultExec(const vs::PinSpec& iPin) -> bool {
-	return iPin.type == vs::PinType::Exec && (iPin.name == "Exec" || iPin.name == "Then");
-}
-
-// Width of the inline value field of an unlinked input, 0 for a type typed nowhere.
-auto fieldWidth(const vs::PinType iType) -> float {
-	switch (iType) {
-		case vs::PinType::Boolean:
-			return 18.f;
-		case vs::PinType::Integer:
-		case vs::PinType::Number:
-		case vs::PinType::Entity:
-			return 56.f;
-		case vs::PinType::String:
-		case vs::PinType::Table:
-			return 96.f;
-		case vs::PinType::Color:
-			return 36.f;
-		case vs::PinType::Vector2:
-			return 104.f;
-		case vs::PinType::Vector3:
-			return 156.f;
-		case vs::PinType::Any:
-			return 64.f;
-		case vs::PinType::Exec:
-		case vs::PinType::Transform:
-		case vs::PinType::Matrix:
-			break;
-	}
-	return 0.f;
-}
-
 auto parseFloats(const std::string& iText, std::span<float> oValues) -> bool {
 	size_t start = 0;
 	for (auto& value: oValues) {

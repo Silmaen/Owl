@@ -26,6 +26,7 @@
 #include "NavCommands.h"
 #include "SequenceCommands.h"
 #include "SplineCommands.h"
+#include "VisualScriptCommands.h"
 #include "VoxelCommands.h"
 #include "WalkAreaCommands.h"
 #include "core/Log.h"
@@ -196,6 +197,7 @@ CommandRegistry::CommandRegistry() {
 	addSequenceCommands(*this);
 	addAssetEditCommands(*this);
 	addBehaviourTreeCommands(*this);
+	addVisualScriptCommands(*this);
 	addAssetCommands(*this);
 	addExtensionCommands(*this);
 	addDocumentCommands(*this);

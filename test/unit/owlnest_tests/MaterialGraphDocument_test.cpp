@@ -50,6 +50,8 @@ public:
 
 	auto openBehaviourTree(const std::filesystem::path& /*iPath*/) -> BehaviourTreeEditor* override { return nullptr; }
 
+	auto openVisualScript(const std::filesystem::path& /*iPath*/) -> VisualScriptEditor* override { return nullptr; }
+
 	auto openHudTheme(const std::filesystem::path& /*iPath*/) -> HudThemeEditor* override { return nullptr; }
 
 	auto openMaterial(const std::filesystem::path& iPath) -> MaterialEditor* override {

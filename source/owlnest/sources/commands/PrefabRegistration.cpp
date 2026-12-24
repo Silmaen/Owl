@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <format>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -81,6 +82,26 @@ auto applyPrefab(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs, 
 																 iRevert ? "Revert to Prefab" : "Update from Prefab"),
 						   .applied = true,
 						   .entity = root->getUUID()};
+}
+
+auto createPrefab(const CommandContext& iContext, const CommandArgs& iArgs) -> expected<CommandResult, CommandFailure> {
+	if (!iContext.scene)
+		return fail(CommandError::NotApplicable, "no scene");
+	const auto entity = entityArg(*iContext.scene, iArgs, "entity");
+	if (!entity)
+		return unexpected<CommandFailure>{entity.error()};
+	const std::filesystem::path path{iArgs.getText("path")};
+	if (path.extension() != ".owlprefab")
+		return fail(CommandError::InvalidArgument, "`path` must end with `.owlprefab`");
+	std::error_code error;
+	if (path.has_parent_path())
+		std::filesystem::create_directories(path.parent_path(), error);
+	const auto name = iArgs.has("name") ? iArgs.getText("name") : entity->getName();
+	if (!scene::PrefabSerializer::serialize(*entity, *iContext.scene, path, name))
+		return fail(CommandError::NotApplicable, std::format("cannot write {}", path.string()));
+	return CommandResult{.entity = entity->getUUID(),
+						 .description = std::format("Create prefab {}", name),
+						 .data = {{"path", path.generic_string()}}};
 }
 
 auto updateFromPrefab(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
@@ -164,6 +185,21 @@ void registerPrefabCommands(CommandRegistry& ioRegistry) {
 					   .description = "Path recorded in the instance link (relative to the asset folder holding the "
 									  "file when absent)."}},
 			 .factory = instantiatePrefab});
+	ioRegistry.add({.name = "prefab.create",
+					.description = "Write an entity and its children to a prefab file (the scene is not changed).",
+					.args = {entitySpec("Root entity of the prefab."),
+							 {.name = "path",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "Prefab file written (`.owlprefab`), replaced when it exists.",
+							  .projectPath = true},
+							 {.name = "name",
+							  .type = ArgType::Text,
+							  .description = "Name of the prefab (the entity name when absent)."}},
+					.factory = {},
+					.run = createPrefab,
+					.allowedInPlay = false,
+					.needsScene = true});
 	const ArgSpec prefabPath{.name = "path",
 							 .type = ArgType::Text,
 							 .required = true,

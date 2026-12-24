@@ -33,6 +33,7 @@ class TilesetEditor;
 class TilemapEditor;
 class NodeGraphEditor;
 class BehaviourTreeEditor;
+class VisualScriptEditor;
 
 /**
  * @brief
@@ -292,6 +293,14 @@ public:
 	 * @return The editor of the tree, or null when it cannot be opened.
 	 */
 	virtual auto openBehaviourTree(const std::filesystem::path& iPath) -> BehaviourTreeEditor* = 0;
+
+	/**
+	 * @brief
+	 *  The tab of a visual script, opened when it is not.
+	 * @param[in] iPath The `.owlvs` file.
+	 * @return The editor of the script, or null when it cannot be opened.
+	 */
+	virtual auto openVisualScript(const std::filesystem::path& iPath) -> VisualScriptEditor* = 0;
 
 	/**
 	 * @brief

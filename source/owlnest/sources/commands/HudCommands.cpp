@@ -18,6 +18,7 @@
 #include <renderer/gpu/Texture.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
+#include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
 #include <scene/ui/HudLayout.h>
 
@@ -26,9 +27,11 @@
 #include <cctype>
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <ranges>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -677,7 +680,56 @@ auto getHudReferenceResolution(const scene::Scene& iScene, const scene::Entity& 
 	return std::nullopt;
 }
 
+auto makeHudScene(scene::Scene& ioScene) -> scene::Entity {
+	ioScene.setDocumentKind(scene::DocumentKind::Hud);
+	ioScene.setHudPath(std::string{});
+	auto canvas = ioScene.createEntity("HUD Canvas");
+	canvas.addComponent<scene::component::Canvas>();
+	return canvas;
+}
+
+namespace {
+
+auto createHud(const CommandContext& /*iContext*/, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	const std::filesystem::path path{iArgs.getText("path")};
+	if (path.extension() != ".owlhud")
+		return fail(CommandError::InvalidArgument, "`path` must end with `.owlhud`");
+	if (exists(path))
+		return fail(CommandError::NotApplicable, std::format("{} already exists", path.generic_string()));
+	const auto resolution = iArgs.get<math::vec2>("resolution").value_or(math::vec2{1280.f, 720.f});
+	if (resolution.x() < 1.f || resolution.y() < 1.f)
+		return fail(CommandError::InvalidArgument, "`resolution` must be at least one pixel wide and high");
+	std::error_code error;
+	if (path.has_parent_path())
+		std::filesystem::create_directories(path.parent_path(), error);
+	const auto hud = mkShared<scene::Scene>();
+	makeHudScene(*hud).getComponent<scene::component::Canvas>().referenceResolution = resolution;
+	if (const scene::SceneSerializer serializer{hud}; !serializer.serialize(path))
+		return fail(CommandError::NotApplicable, std::format("cannot write {}", path.generic_string()));
+	return CommandResult{.entity = core::UUID{0},
+						 .description = std::format("Create HUD {}", path.filename().string()),
+						 .data = {{"path", path.generic_string()}}};
+}
+
+}// namespace
+
 void addHudCommands(CommandRegistry& ioRegistry) {
+	ioRegistry.add({.name = "hud.create",
+					.description = "Write a new HUD file holding its root canvas; `scene.open` opens it to add the "
+								   "widgets (not an undo entry).",
+					.args = {{.name = "path",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "`.owlhud` file written, its folders created; it must not exist.",
+							  .projectPath = true},
+							 {.name = "resolution",
+							  .type = ArgType::Vec2,
+							  .description = "Reference resolution of the canvas, pixels (1280 x 720 when absent)."}},
+					.factory = {},
+					.run = createHud,
+					.allowedInPlay = true,
+					.needsScene = false});
 	ioRegistry.add(
 			{.name = "hud.add_widget",
 			 .description = "Add a HUD widget (or a canvas) under a canvas or a widget; the first canvas is "

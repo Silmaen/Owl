@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "../commands/VisualScriptCommands.h"
 #include "HistoryDocument.h"
 #include "NodeGraphDocument.h"
 #include "VisualScriptCanvas.h"
@@ -25,6 +26,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -57,7 +59,8 @@ enum struct VisualScriptViewMode : uint8_t {
  * the Properties panel edits the variables and the selected node.
  * The toolbar shows the graph, the generated Lua (coloured, read-only) or both side by side.
  */
-class VisualScriptDocument final : public HistoryDocument<script::visual::VisualScript, NodeGraphDocument> {
+class VisualScriptDocument final : public HistoryDocument<script::visual::VisualScript, NodeGraphDocument>,
+								   public commands::VisualScriptEditor {
 public:
 	VisualScriptDocument(const VisualScriptDocument&) = delete;
 
@@ -181,6 +184,33 @@ public:
 	 * @return True when the graph changed.
 	 */
 	auto commit(script::visual::VisualScript iNext, const std::string& iDescription, bool iMerge = false) -> bool;
+
+	/**
+	 * @brief
+	 *  The graph, as the `vs.*` commands read it.
+	 * @return The visual script.
+	 */
+	[[nodiscard]] auto visualScript() const -> const script::visual::VisualScript& override { return m_script; }
+
+	/**
+	 * @brief
+	 *  Width of a text on the canvas: ImGui's when it runs, a fixed advance per character otherwise.
+	 * @param[in] iText The text.
+	 * @return Its width, canvas units.
+	 */
+	[[nodiscard]] auto measureText(std::string_view iText) const -> float override;
+
+	/**
+	 * @brief
+	 *  Replace the graph for a `vs.*` command, as one undoable edit.
+	 * @param[in] iNext The new graph.
+	 * @param[in] iDescription Undo entry text.
+	 * @param[in] iMerge Whether the edit may merge with the previous one of the same text.
+	 * @return True when the graph changed.
+	 */
+	auto applyGraph(script::visual::VisualScript iNext, const std::string& iDescription, bool iMerge) -> bool override {
+		return commit(std::move(iNext), iDescription, iMerge);
+	}
 
 	/**
 	 * @brief
@@ -810,6 +840,16 @@ private:
 	 * @param[in] iValue The value; empty clears it.
 	 */
 	void setNodeValue(core::UUID iNode, const std::string& iKey, const std::string& iValue);
+
+	/**
+	 * @brief
+	 *  Run a `vs.*` command on this script: through the editor, which records it, or on the document alone when it
+	 *  has no editor or no file yet.
+	 * @param[in] iName The command.
+	 * @param[in] iArgs Its arguments, its `path` aside.
+	 * @return Its result, nothing when it failed.
+	 */
+	auto sendCommand(std::string_view iName, commands::CommandArgs iArgs) -> std::optional<commands::CommandResult>;
 
 	/**
 	 * @brief

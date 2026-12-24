@@ -18,9 +18,12 @@
 #include <renderer/TextureDecoder.h>
 #include <renderer/gpu/Texture.h>
 #include <scene/Entity.h>
+#include <scene/component/Canvas.h>
 #include <scene/component/SpriteRenderer.h>
+#include <scene/component/Tag.h>
 #include <scene/component/Transform.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -140,6 +143,27 @@ TEST_F(HeadlessSessionTest, SavesThroughTheSceneCommand) {
 	EXPECT_EQ(session.getSessionScenePath(), file);
 	EXPECT_FALSE(session.getSessionUndo()->isDirty());
 	EXPECT_TRUE(exists(file));
+	std::filesystem::remove(file);
+}
+
+TEST_F(HeadlessSessionTest, BuildsAHudFromNewToOpen) {
+	HeadlessSession session;
+	ASSERT_TRUE(session.execute("scene.new", {{"kind", std::string{"hud"}}}).has_value());
+	EXPECT_EQ(session.getSessionScene()->getDocumentKind(), scene::DocumentKind::Hud);
+	EXPECT_EQ(session.getSessionScene()->view<scene::component::Canvas>().size(), 1u);
+	ASSERT_TRUE(session.execute("hud.add_widget", {{"kind", std::string{"label"}}, {"name", std::string{"Score"}}})
+						.has_value());
+	const auto file = std::filesystem::temp_directory_path() / "owl_headless_session_hud.owlhud";
+	std::filesystem::remove(file);
+	ASSERT_TRUE(session.execute("scene.save", {{"path", file.string()}}).has_value());
+	ASSERT_TRUE(session.execute("scene.new", {}).has_value());
+	EXPECT_EQ(session.getSessionScene()->getDocumentKind(), scene::DocumentKind::Scene);
+	EXPECT_FALSE(session.execute("scene.open", {{"path", (file.parent_path() / "none.owlhud").string()}}).has_value());
+	ASSERT_TRUE(session.execute("scene.open", {{"path", file.string()}}).has_value());
+	const auto tags = session.getSessionScene()->view<scene::component::Tag>();
+	EXPECT_TRUE(std::ranges::any_of(tags, [&tags](const auto iEntity) -> bool {
+		return tags.get<scene::component::Tag>(iEntity).tag == "Score";
+	}));
 	std::filesystem::remove(file);
 }
 

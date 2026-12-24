@@ -10,6 +10,8 @@
 #include "VisualScriptDocumentSupport.h"
 
 #include "../SnapshotCommand.h"
+#include "../commands/CommandRegistry.h"
+#include "../commands/DocumentCommands.h"
 
 #include "EditorLayer.h"
 #include "codeEditor/LanguageDefinitions.h"
@@ -58,6 +60,7 @@ OWL_DIAG_POP
 #include <map>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -66,12 +69,15 @@ OWL_DIAG_POP
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace owl::nest {
 
-using vsdetail::componentNames;
-using vsdetail::findCompatiblePin;
+using vsdetail::idText;
+using vsdetail::parseUuid;
+using vsdetail::resultNode;
+using vsdetail::resultText;
 
 VisualScriptDocument::VisualScriptDocument() { m_savedText = vs::serialize(m_script); }
 
@@ -210,120 +216,86 @@ void VisualScriptDocument::setDebugState(const std::vector<script::WatchValue>& 
 	m_view.setDebugView(std::move(view));
 }
 
+namespace {
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wweak-vtables")
+// The documents a command of a script without an editor reaches: that script alone.
+class LoneScriptHost final : public commands::DocumentHost {
+public:
+	explicit LoneScriptHost(commands::VisualScriptEditor& iScript) : m_script{iScript} {}
+	auto openSoundCue(const std::filesystem::path& /*iPath*/) -> commands::SoundCueEditor* override { return nullptr; }
+	auto openLocalisation(const std::filesystem::path& /*iPath*/) -> commands::LocalisationEditor* override {
+		return nullptr;
+	}
+	auto openDataTable(const std::filesystem::path& /*iPath*/) -> commands::DataTableEditor* override {
+		return nullptr;
+	}
+	auto openDialogue(const std::filesystem::path& /*iPath*/) -> commands::DialogueEditor* override { return nullptr; }
+	auto openSequence(const std::filesystem::path& /*iPath*/) -> commands::SequenceEditor* override { return nullptr; }
+	auto openBehaviourTree(const std::filesystem::path& /*iPath*/) -> commands::BehaviourTreeEditor* override {
+		return nullptr;
+	}
+	auto openVisualScript(const std::filesystem::path& /*iPath*/) -> commands::VisualScriptEditor* override {
+		return &m_script;
+	}
+	auto openHudTheme(const std::filesystem::path& /*iPath*/) -> commands::HudThemeEditor* override { return nullptr; }
+	auto openMaterial(const std::filesystem::path& /*iPath*/) -> commands::MaterialEditor* override { return nullptr; }
+
+private:
+	commands::VisualScriptEditor& m_script;
+};
+OWL_DIAG_POP
+
+}// namespace
+
+auto VisualScriptDocument::sendCommand(const std::string_view iName, commands::CommandArgs iArgs)
+		-> std::optional<commands::CommandResult> {
+	if (mp_editorLayer != nullptr && !m_path.empty()) {
+		iArgs.set("path", m_path.generic_string());
+		auto result = mp_editorLayer->execute(iName, iArgs, commands::CommandSource::Gesture);
+		if (!result)
+			return std::nullopt;
+		return std::move(*result);
+	}
+	// Without an editor, or before its first save, the same command edits this document alone.
+	static const commands::CommandRegistry registry;
+	LoneScriptHost host{*this};
+	commands::CommandContext context;
+	context.documents = &host;
+	iArgs.set("path", m_path.empty() ? std::string{"untitled.owlvs"} : m_path.generic_string());
+	auto result = registry.execute(iName, iArgs, context);
+	if (!result)
+		return std::nullopt;
+	return std::move(*result);
+}
+
 auto VisualScriptDocument::addNode(const std::string& iType, const std::array<float, 2> iPosition,
 								   const std::optional<VisualScriptPinRef>& iLinkFrom) -> core::UUID {
-	const auto separator = iType.find('|');
-	const auto typeId = iType.substr(0, separator);
-	const auto* type = vs::findNodeType(typeId);
-	if (type == nullptr) {
-		OWL_WARN("VisualScriptDocument: Unknown node type '{}'.", iType)
+	commands::CommandArgs args{{"type", iType}, {"position", math::vec2{iPosition[0], iPosition[1]}}};
+	if (iLinkFrom.has_value()) {
+		args.set("link_node", std::format("{}", static_cast<uint64_t>(iLinkFrom->node)));
+		args.set("link_pin", iLinkFrom->pin);
+		args.set("link_output", iLinkFrom->output);
+	}
+	const auto result = sendCommand("vs.add_node", std::move(args));
+	if (!result) {
+		OWL_WARN("VisualScriptDocument: Cannot add a node '{}'.", iType)
 		return core::UUID{0};
 	}
-	auto next = m_script;
-	vs::GraphNode node{.id = core::UUID{}, .type = typeId, .position = iPosition, .values = {}};
-	if (type->kind == vs::NodeKind::GetVariable || type->kind == vs::NodeKind::SetVariable) {
-		if (separator != std::string::npos)
-			node.values["variable"] = iType.substr(separator + 1);
-		else if (!m_script.variables.empty())
-			node.values["variable"] = m_script.variables.front().name;
-	} else if (type->kind == vs::NodeKind::CustomEvent) {
-		node.values["function"] = "my_event";
-	} else if (type->kind == vs::NodeKind::FunctionEntry || type->kind == vs::NodeKind::FunctionReturn ||
-			   type->kind == vs::NodeKind::FunctionCall) {
-		const auto rest = separator == std::string::npos ? std::string{} : iType.substr(separator + 1);
-		const auto split = rest.find('|');
-		node.values["function"] = rest.substr(0, split);
-		if (split != std::string::npos)
-			node.values["library"] = rest.substr(split + 1);
-		if (const auto* function = vs::findNodeFunction(next, node);
-			function != nullptr && function->exits.size() > 1 && type->kind == vs::NodeKind::FunctionReturn)
-			node.values["exit"] = function->exits.front();
-	} else if (type->kind == vs::NodeKind::CustomCall) {
-		if (separator != std::string::npos)
-			node.values["custom"] = iType.substr(separator + 1);
-	} else if (type->kind == vs::NodeKind::LuaCall && separator != std::string::npos) {
-		const auto rest = iType.substr(separator + 1);
-		const auto split = rest.find('|');
-		node.values["module"] = rest.substr(0, split);
-		if (split != std::string::npos)
-			node.values["function"] = rest.substr(split + 1);
-	}
-	const auto id = node.id;
-	if (iLinkFrom.has_value()) {
-		const auto pins = vs::getNodePins(next, node);
-		if (const auto* pin = findCompatiblePin(iLinkFrom->output ? pins.inputs : pins.outputs, *iLinkFrom);
-			pin != nullptr) {
-			const VisualScriptPinRef created{.node = id,
-											 .pin = pin->name,
-											 .output = !iLinkFrom->output,
-											 .type = pin->type};
-			const auto& from = iLinkFrom->output ? *iLinkFrom : created;
-			const auto& to = iLinkFrom->output ? created : *iLinkFrom;
-			std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-				if (from.type == vs::PinType::Exec)
-					return iLink.fromNode == from.node && iLink.fromPin == from.pin;
-				return iLink.toNode == to.node && iLink.toPin == to.pin;
-			});
-			next.links.push_back(
-					{.fromNode = from.node, .fromPin = from.pin, .toNode = to.node, .toPin = to.pin, .waypoints = {}});
-		}
-	}
-	next.nodes.push_back(std::move(node));
-	commit(std::move(next), "Add Node");
+	const auto id = resultNode(*result);
 	m_view.setSelection({id});
 	return id;
 }
 
 void VisualScriptDocument::deleteNodes(const std::span<const core::UUID> iNodes) {
-	auto next = m_script;
-	for (const auto id: iNodes) next.removeNode(id);
-	commit(std::move(next), iNodes.size() > 1 ? "Delete Nodes" : "Delete Node");
+	std::string nodes;
+	for (const auto id: iNodes) nodes += std::format("{}{}", nodes.empty() ? "" : ",", static_cast<uint64_t>(id));
+	std::ignore = sendCommand("vs.remove_nodes", {{"nodes", nodes}});
 }
 
 void VisualScriptDocument::setPinSplit(const core::UUID iNode, const std::string& iGroup, const bool iSplit) {
-	auto next = m_script;
-	auto* node = next.findNode(iNode);
-	if (node == nullptr)
-		return;
-	const auto key = std::string{vs::g_SplitPrefix} + iGroup;
-	const auto components = componentNames(m_script, *m_script.findNode(iNode), iGroup);
-	if (iSplit) {
-		node->values[key] = "true";
-		if (const auto it = node->values.find(iGroup); it != node->values.end()) {
-			size_t start = 0;
-			for (const auto& component: components) {
-				const auto end = std::min(it->second.find(',', start), it->second.size());
-				if (start < it->second.size()) {
-					auto part = it->second.substr(start, end - start);
-					std::erase(part, ' ');
-					node->values[component] = part;
-				}
-				start = end + 1;
-			}
-			node->values.erase(iGroup);
-		}
-	} else {
-		node->values.erase(key);
-		std::string joined;
-		bool complete = true;
-		for (const auto& component: components) {
-			const auto it = node->values.find(component);
-			complete = complete && it != node->values.end();
-			if (it != node->values.end()) {
-				joined += (joined.empty() ? "" : ", ") + it->second;
-				node->values.erase(it);
-			}
-		}
-		if (complete)
-			node->values[iGroup] = joined;
-	}
-	std::erase_if(next.links, [&](const vs::GraphLink& iLink) -> bool {
-		const auto touches = [&](const std::string& iPin) -> bool {
-			return iSplit ? iPin == iGroup : std::ranges::find(components, iPin) != components.end();
-		};
-		return (iLink.fromNode == iNode && touches(iLink.fromPin)) || (iLink.toNode == iNode && touches(iLink.toPin));
-	});
-	commit(std::move(next), iSplit ? "Split Pin" : "Recombine Pin");
+	std::ignore = sendCommand("vs.split_pin", {{"node", idText(iNode)}, {"pin", iGroup}, {"split", iSplit}});
 }
 
 auto VisualScriptDocument::copyNodes(const std::span<const core::UUID> iNodes) const -> std::string {
@@ -346,29 +318,12 @@ auto VisualScriptDocument::copyNodes(const std::span<const core::UUID> iNodes) c
 
 auto VisualScriptDocument::pasteNodes(const std::string& iText, const std::array<float, 2> iOffset)
 		-> std::vector<core::UUID> {
-	auto part = vs::deserialize(iText, "clipboard");
-	if (!part || part->nodes.empty())
+	const auto result = sendCommand("vs.paste", {{"text", iText}, {"offset", math::vec2{iOffset[0], iOffset[1]}}});
+	if (!result)
 		return {};
-	auto next = m_script;
-	std::unordered_map<uint64_t, core::UUID> fresh;
 	std::vector<core::UUID> pasted;
-	for (auto node: part->nodes) {
-		const core::UUID id{};
-		fresh[node.id] = id;
-		node.id = id;
-		node.position = {node.position[0] + iOffset[0], node.position[1] + iOffset[1]};
-		pasted.push_back(id);
-		next.nodes.push_back(std::move(node));
-	}
-	for (auto link: part->links) {
-		link.fromNode = fresh[link.fromNode];
-		link.toNode = fresh[link.toNode];
-		next.links.push_back(std::move(link));
-	}
-	for (const auto& variable: part->variables)
-		if (next.findVariable(variable.name) == nullptr)
-			next.variables.push_back(variable);
-	commit(std::move(next), "Paste Nodes");
+	for (const auto part: std::string_view{resultText(*result, "nodes")} | std::views::split(','))
+		pasted.push_back(parseUuid(std::string_view{part.begin(), part.end()}));
 	m_view.setSelection(pasted);
 	return pasted;
 }

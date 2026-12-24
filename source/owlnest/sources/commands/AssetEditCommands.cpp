@@ -94,6 +94,74 @@ auto number(const CommandArgs& iArgs, const std::string& iName) -> std::optional
 	return std::nullopt;
 }
 
+// --- New assets ---------------------------------------------------------------------------------------------------
+
+// The file a `*.create` command writes: of its extension, absent; its folder is made when missing.
+auto newFile(const CommandArgs& iArgs, const std::string_view iExtension)
+		-> expected<std::filesystem::path, CommandFailure> {
+	std::filesystem::path path{iArgs.getText("path")};
+	if (path.extension() != iExtension)
+		return fail(CommandError::InvalidArgument, std::format("`path` must end with `{}`", iExtension));
+	if (exists(path))
+		return fail(CommandError::InvalidArgument, std::format("{} exists already", path.string()));
+	std::error_code error;
+	if (path.has_parent_path())
+		std::filesystem::create_directories(path.parent_path(), error);
+	return path;
+}
+
+// A size argument, at least 1.
+auto count(const CommandArgs& iArgs, const char* iName, const int64_t iDefault) -> expected<uint32_t, CommandFailure> {
+	const auto value = iArgs.get<int64_t>(iName).value_or(iDefault);
+	if (value < 1 || value > 4096)
+		return fail(CommandError::InvalidArgument, std::format("`{}` must be 1 to 4096", iName));
+	return static_cast<uint32_t>(value);
+}
+
+auto createTileset(const CommandContext& /*iContext*/, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	const auto path = newFile(iArgs, scene::Tileset::fileExtension());
+	if (!path)
+		return unexpected<CommandFailure>{path.error()};
+	const auto columns = count(iArgs, "columns", 4);
+	const auto rows = count(iArgs, "rows", 4);
+	const auto width = count(iArgs, "tile_width", 32);
+	const auto height = count(iArgs, "tile_height", 32);
+	for (const auto* value: {&columns, &rows, &width, &height})
+		if (!*value)
+			return unexpected<CommandFailure>{value->error()};
+	scene::Tileset tileset;
+	tileset.tileWidth = *width;
+	tileset.tileHeight = *height;
+	tileset.resize(*columns, *rows);
+	if (!tileset.saveToFile(*path, path->stem().string()))
+		return fail(CommandError::NotApplicable, std::format("cannot write {}", path->string()));
+	return done(*path, "Create tileset");
+}
+
+auto createTilemap(const CommandContext& /*iContext*/, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	const auto path = newFile(iArgs, scene::TilemapAsset::fileExtension());
+	if (!path)
+		return unexpected<CommandFailure>{path.error()};
+	const auto width = count(iArgs, "width", 16);
+	const auto height = count(iArgs, "height", 16);
+	if (!width || !height)
+		return unexpected<CommandFailure>{(!width ? width : height).error()};
+	const auto cellSize = number(iArgs, "cell_size").value_or(1.f);
+	if (cellSize <= 0.f)
+		return fail(CommandError::InvalidArgument, "`cell_size` must be positive");
+	scene::TilemapAsset tilemap;
+	tilemap.width = *width;
+	tilemap.height = *height;
+	tilemap.cellSize = cellSize;
+	tilemap.tilesetPath = iArgs.getText("tileset");
+	tilemap.addLayer(iArgs.getText("layer", "layer0"));
+	if (!tilemap.saveToFile(*path, path->stem().string()))
+		return fail(CommandError::NotApplicable, std::format("cannot write {}", path->string()));
+	return done(*path, "Create tilemap");
+}
+
 // --- Font ---------------------------------------------------------------------------------------------------------
 
 auto fontRunner(auto iEdit) -> CommandSpec::Runner {
@@ -730,6 +798,19 @@ void addAssetEditCommands(CommandRegistry& ioRegistry) {
 		fontRunner(fontRemoveRanges));
 
 	const char* tileset = "`.owltileset`";
+	const auto newPath = [](const char* iExtension) -> ArgSpec {
+		return {.name = "path",
+				.type = ArgType::Text,
+				.required = true,
+				.description = std::format("File to write ({}, must not exist).", iExtension),
+				.projectPath = true};
+	};
+	add("tileset.create", "Create an empty `.owltileset` tileset: its grid and its tile size, no texture yet.",
+		{newPath(tileset), integer("columns", "Columns of tiles (4 when absent)."),
+		 integer("rows", "Rows of tiles (4 when absent)."),
+		 integer("tile_width", "Width of a tile in texture pixels (32 when absent)."),
+		 integer("tile_height", "Height of a tile in texture pixels (32 when absent).")},
+		createTileset);
 	add("tileset.set_filter", "Set the texture filter of a tileset.",
 		withPath(tileset, {{.name = "filter",
 							.type = ArgType::Enum,
@@ -812,6 +893,12 @@ void addAssetEditCommands(CommandRegistry& ioRegistry) {
 		withPath(tilemap,
 				 {integer("index", "Index of the layer, from 0.", true), flag("down", "Move down instead of up.")}),
 		tilemapRunner(moveLayer));
+	add("tilemap.create", "Create an empty `.owltilemap` tilemap with one layer.",
+		{newPath(tilemap), integer("width", "Columns of cells (16 when absent)."),
+		 integer("height", "Rows of cells (16 when absent)."), real("cell_size", "Size of a cell in world units (1)."),
+		 text("layer", "Name of its layer (`layer0` when absent)."),
+		 text("tileset", "Its `.owltileset`, relative to an asset folder.")},
+		createTilemap);
 	add("tilemap.set_tileset", "Set the tileset of a tilemap, or clear it with an empty path.",
 		withPath(tilemap, {text("tileset", "The `.owltileset` file, empty to clear.")}),
 		tilemapRunner(setTilemapTileset));
