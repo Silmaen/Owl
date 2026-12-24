@@ -42,16 +42,35 @@ float3 planetCentreFromEye() {
 	return centre.xyz - chunkWorld / centre.w;
 }
 
-float3 planetMorphOffset(VertexSurfaceInput input) {
+// How far a vertex has moved to the surface of its parent chunk: 0 near the eye, 1 at the merge distance.
+float planetMorphFactor(float3 position) {
 	float end = gMaterial.graph[4].w;
 	if (end <= 0.0f)
-		return float3(0.0f, 0.0f, 0.0f);
+		return 0.0f;
 	float start = gMaterial.graph[5].w;
-	float inverseScale = gMaterial.graph[0].w;
-	float distance = length(input.position) * inverseScale;
-	float morph = saturate((distance - start) / max(end - start, 0.001f));
+	float distance = length(position) * gMaterial.graph[0].w;
+	return saturate((distance - start) / max(end - start, 0.001f));
+}
+
+float3 planetMorphOffset(VertexSurfaceInput input) {
+	float morph = planetMorphFactor(input.position);
+	if (morph <= 0.0f)
+		return float3(0.0f, 0.0f, 0.0f);
 	float3 up = normalize(input.position - planetCentreFromEye());
-	return up * (input.uv.y * morph / inverseScale);
+	return up * (input.uv.y * morph / gMaterial.graph[0].w);
+}
+
+// The vertices of a geomorphing chunk carry the normal (xyz) and the height value (w) of their parent in place of the
+// sub-rect of the uv: both are blended toward them as the position is, so the light and the layer rules do not pop.
+#define OWL_MATERIAL_VERTEX_MORPH 1
+void evaluateVertexMorph(float3 position, float3 parentNormal, float parentValue, float2 vertexUv,
+						 inout float3 normal, inout float2 uv) {
+	uv = vertexUv;
+	float morph = planetMorphFactor(position);
+	if (morph <= 0.0f)
+		return;
+	normal = normalize(lerp(normal, normalize(parentNormal), morph));
+	uv.x = lerp(uv.x, parentValue, morph);
 }
 
 // The colour of the sky the sea reflects: that of the block, or the sunlight times the optical depths over 4 pi with a

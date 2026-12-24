@@ -784,6 +784,66 @@ auto JoltWorld::setShape(const uint32_t iBody, const BodyDescription& iDescripti
 	return true;
 }
 
+auto JoltWorld::setColliderMasses(const uint32_t iBody, const std::span<const std::optional<float>> iMasses) -> bool {
+	const auto id = toBodyId(iBody);
+	JPH::RefConst<JPH::Shape> current;
+	{
+		const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), id);
+		if (!lock.Succeeded() || !lock.GetBody().IsDynamic())
+			return false;
+		current = lock.GetBody().GetShape();
+	}
+	JPH::RefConst<JPH::Shape> inner = current;
+	if (inner->GetSubType() == JPH::EShapeSubType::OffsetCenterOfMass)
+		inner = static_cast<const JPH::OffsetCenterOfMassShape&>(*inner).GetInnerShape();
+	JPH::MassProperties properties;
+	JPH::Vec3 centre = JPH::Vec3::sZero();
+	if (iMasses.size() == 1) {
+		if (!iMasses.front() || !(*iMasses.front() > 0.f))
+			return false;
+		properties = inner->GetMassProperties();
+		properties.ScaleToMass(*iMasses.front());
+	} else {
+		if (inner->GetSubType() != JPH::EShapeSubType::StaticCompound)
+			return false;
+		const auto& subShapes = static_cast<const JPH::CompoundShape&>(*inner).GetSubShapes();
+		if (subShapes.size() != iMasses.size())
+			return false;
+		std::vector<JPH::MassProperties> children;
+		children.reserve(subShapes.size());
+		float total = 0.f;
+		for (size_t i = 0; i < subShapes.size(); ++i) {
+			auto child = subShapes[i].mShape->GetMassProperties();
+			if (iMasses[i] && *iMasses[i] > 0.f)
+				child.ScaleToMass(*iMasses[i]);
+			total += child.mMass;
+			centre += subShapes[i].GetPositionCOM() * child.mMass;
+			children.push_back(child);
+		}
+		if (!(total > 0.f))
+			return false;
+		centre /= total;
+		// Summed as `CompoundShape::GetMassProperties` does, around the new centre of mass.
+		properties.mMass = total;
+		properties.mInertia = JPH::Mat44::sZero();
+		for (size_t i = 0; i < subShapes.size(); ++i) {
+			children[i].Rotate(JPH::Mat44::sRotation(subShapes[i].GetRotation()));
+			children[i].Translate(subShapes[i].GetPositionCOM() - centre);
+			properties.mInertia += children[i].mInertia;
+		}
+		properties.mInertia.SetColumn4(3, JPH::Vec4(0.f, 0.f, 0.f, 1.f));
+	}
+	const JPH::RefConst<JPH::Shape> shape =
+			centre.IsNearZero(0.f) ? inner : new JPH::OffsetCenterOfMassShape(inner, centre);
+	mp_impl->bodies().SetShape(id, shape, false, JPH::EActivation::Activate);
+	const JPH::BodyLockWrite lock(mp_impl->system->GetBodyLockInterfaceNoLock(), id);
+	if (!lock.Succeeded())
+		return false;
+	auto* motion = lock.GetBody().GetMotionProperties();
+	motion->SetMassProperties(motion->GetAllowedDOFs(), properties);
+	return true;
+}
+
 auto JoltWorld::getMass(const uint32_t iBody) const -> float {
 	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
 	if (!lock.Succeeded() || !lock.GetBody().IsDynamic())

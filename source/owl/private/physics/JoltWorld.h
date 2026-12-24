@@ -647,6 +647,17 @@ public:
 
 	/**
 	 * @brief
+	 *  Set the masses of the colliders of a dynamic body without building them again: mass, centre of mass and inertia
+	 *  follow as `setShape` would compute them, the colliders, the pose and the velocities stay.
+	 * @param[in] iBody The body.
+	 * @param[in] iMasses The mass of each collider in the order `setShape` places them (the body's own, then its parts);
+	 *  empty for a collider keeping its mass.
+	 * @return False when the body is not dynamic or its colliders do not match the masses: nothing changed.
+	 */
+	auto setColliderMasses(uint32_t iBody, std::span<const std::optional<float>> iMasses) -> bool;
+
+	/**
+	 * @brief
 	 *  Get the mass of a body.
 	 * @param[in] iBody The body.
 	 * @return The mass, 0 for a static or kinematic body.

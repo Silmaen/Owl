@@ -17,9 +17,11 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 using namespace owl;
 using namespace owl::physics;
@@ -243,6 +245,67 @@ TEST_F(PhysicArticulatedTest, PartMassChangesTheAssemblyAndKeepsItsVelocity) {
 	EXPECT_FALSE(PhysicCommand::setPartMass(tank, 0.f));
 }
 
+namespace {
+
+// A 3D hull and three parts off its axes, one turned and one a sphere: an assembly with a full inertia matrix.
+auto buildAsymmetricAssembly(Scene& ioScene) -> std::vector<Entity> {
+	ioScene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto add = [&ioScene](const std::string& iName, const math::vec3f& iPosition) -> Entity {
+		auto entity = ioScene.createEntity(iName);
+		entity.getComponent<component::Transform>().transform.translation() = iPosition;
+		auto& [body] = entity.addComponent<component::PhysicBody>();
+		body.dimension = SceneBody::Dimension::Space;
+		return entity;
+	};
+	const auto hull = add("hull", {0.f, 0.f, 0.f});
+	std::vector entities{hull, add("tank", {2.f, 1.f, 0.f}), add("engine", {-1.f, 0.f, 1.5f}),
+						 add("panel", {0.5f, -1.f, -1.f})};
+	entities[1].getComponent<component::Transform>().transform.rotation() = {0.3f, 0.5f, 0.2f};
+	entities[2].getComponent<component::PhysicBody>().body.shape = SceneBody::Shape::Sphere;
+	entities[3].getComponent<component::PhysicBody>().body.colliderSize = {2.f, 0.2f, 1.f};
+	for (size_t i = 1; i < entities.size(); ++i) {
+		entities[i].getComponent<component::PhysicBody>().body.part = true;
+		ioScene.setParent(entities[i], hull);
+	}
+	PhysicCommand::init(ioScene);
+	return entities;
+}
+
+// The spin a torque gives to the body over one frame, which the inertia sets.
+auto spinOf(Scene& ioScene, const Entity& iEntity) -> math::vec3f {
+	PhysicCommand::addTorque(iEntity, {3.f, -2.f, 5.f});
+	runFrames(ioScene, 1);
+	return PhysicCommand::getAngularVelocity3D(iEntity);
+}
+
+}// namespace
+
+TEST_F(PhysicArticulatedTest, aPartMassMatchesTheRebuiltAssembly) {
+	const auto kept = buildAsymmetricAssembly(m_scene);
+	Scene rebuiltScene;
+	const auto rebuilt = buildAsymmetricAssembly(rebuiltScene);
+	for (const auto* entities: {&kept, &rebuilt}) {
+		ASSERT_TRUE(PhysicCommand::setPartMass((*entities)[1], 7.f));
+		ASSERT_TRUE(PhysicCommand::setPartMass((*entities)[3], 0.5f));
+		ASSERT_TRUE(PhysicCommand::setPartMass((*entities)[0], 3.f));
+		ASSERT_TRUE(PhysicCommand::setPartMass((*entities)[1], 4.f));
+	}
+	// A part leaving and coming back rebuilds every collider with the masses set.
+	PhysicCommand::detach(rebuilt[2]);
+	ASSERT_TRUE(PhysicCommand::attach(rebuilt[2]));
+	const float sphere = PhysicCommand::getMass(rebuilt[0]) - 3.f - 4.f - 0.5f;
+	EXPECT_GT(sphere, 0.f);
+	EXPECT_NEAR(PhysicCommand::getMass(kept[0]), PhysicCommand::getMass(rebuilt[0]), 1e-4f);
+	const auto centre = PhysicCommand::getCenterOfMass(kept[0]);
+	const auto expected = PhysicCommand::getCenterOfMass(rebuilt[0]);
+	for (size_t i = 0; i < 3; ++i) EXPECT_NEAR(centre[i], expected[i], 1e-4f);
+	const auto spin = spinOf(m_scene, kept[0]);
+	const auto expectedSpin = spinOf(rebuiltScene, rebuilt[0]);
+	EXPECT_GT(std::abs(expectedSpin.x()) + std::abs(expectedSpin.y()) + std::abs(expectedSpin.z()), 1e-3f);
+	for (size_t i = 0; i < 3; ++i) EXPECT_NEAR(spin[i], expectedSpin[i], 1e-4f);
+	PhysicCommand::destroy(rebuiltScene);
+}
+
 TEST_F(PhysicArticulatedTest, aSubtreeDetachesAsOneBody) {
 	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
 	const auto hull = addBox("hull", {0.f, 0.f, 0.f}, SceneBody::Dimension::Space);
@@ -277,4 +340,45 @@ TEST_F(PhysicArticulatedTest, aSubtreeDetachesAsOneBody) {
 	PhysicCommand::detach(engine, {});
 	EXPECT_EQ(PhysicCommand::getAssemblyRoot(engine), core::UUID{0});
 	EXPECT_NEAR(PhysicCommand::getMass(decoupler), 6.f, 1e-3f);
+}
+
+TEST_F(PhysicArticulatedTest, severalPartsDetachInOneCall) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto hull = addBox("hull", {0.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto panel = addBox("panel", {-2.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto antenna = addBox("antenna", {0.f, 2.f, 0.f}, SceneBody::Dimension::Space);
+	auto decoupler = addBox("decoupler", {2.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto tank = addBox("tank", {3.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto engine = addBox("engine", {4.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	for (auto part: {panel, antenna, decoupler, tank, engine})
+		part.getComponent<component::PhysicBody>().body.part = true;
+	m_scene.setParent(panel, hull);
+	m_scene.setParent(antenna, hull);
+	m_scene.setParent(decoupler, hull);
+	m_scene.setParent(tank, decoupler);
+	m_scene.setParent(engine, tank);
+	auto lone = addBox("lone", {0.f, -5.f, 0.f}, SceneBody::Dimension::Space);
+	PhysicCommand::init(m_scene);
+	ASSERT_TRUE(PhysicCommand::setPartMass(tank, 5.f));
+	PhysicCommand::setVelocity3D(hull, {0.f, 2.f, 0.f});
+	const std::vector<DetachRequest> requests{{.part = panel, .options = {}},
+											  {.part = decoupler, .options = {.subtree = true}},
+											  {.part = engine, .options = {}},
+											  {.part = lone, .options = {}},
+											  {.part = Entity{}, .options = {}}};
+	PhysicCommand::detach(requests);
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(panel), core::UUID{0});
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(decoupler), core::UUID{0});
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(tank), decoupler.getUUID());
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(engine), core::UUID{0});
+	EXPECT_EQ(PhysicCommand::getAssemblyRoot(antenna), hull.getUUID());
+	EXPECT_NEAR(PhysicCommand::getMass(hull), 2.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getCenterOfMass(hull).y(), 1.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getMass(decoupler), 6.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getCenterOfMass(decoupler).x(), 17.f / 6.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getMass(engine), 1.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getMass(panel), 1.f, 1e-3f);
+	for (const auto& part: {panel, decoupler, engine}) EXPECT_NEAR(PhysicCommand::getVelocity3D(part).y(), 2.f, 1e-3f);
+	EXPECT_NEAR(PhysicCommand::getMass(lone), 1.f, 1e-3f);
+	EXPECT_FALSE(lone.getComponent<component::PhysicBody>().body.part);
 }

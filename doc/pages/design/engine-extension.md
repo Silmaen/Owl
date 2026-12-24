@@ -72,6 +72,8 @@ Rules for every interface an outside code implements:
 - Desktop and Android load plugins; the Web has no runtime loading, a Web game links its extensions.
 - Native code runs with the rights of the game: a game chooses whether its mods may carry native plugins, off by
   default.
+- A pack names its plugins in its manifest, one binary per platform; the runner and a game executable load them with
+  the pack, and a plugin adds render layers, components, Lua functions and physics steps.
 
 ## Library split {#engine-extension-split}
 
@@ -89,6 +91,7 @@ Rules for every interface an outside code implements:
 
 ## Order {#engine-extension-order}
 
-1. Open backends and the physics step callback.
-2. Native plugins on the open registries.
+1. Native plugins on the registries that exist (render layers, components, Lua functions) and the physics step
+   callback, in 1.0.
+2. Open backends, a plugin then registering backends too.
 3. The library split, when one of its conditions holds.

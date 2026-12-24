@@ -790,6 +790,17 @@
       "max_ns": 17062.4
     },
     {
+      "name": "physics/compound/set_part_mass/24_parts",
+      "items": 1,
+      "batch": 7776,
+      "samples": 15,
+      "median_ns": 2632.4,
+      "p25_ns": 2458.3,
+      "p75_ns": 2859.2,
+      "min_ns": 2247.4,
+      "max_ns": 3237.1
+    },
+    {
       "name": "physics/compound/stage_separation/50_parts",
       "items": 1,
       "batch": 1,
@@ -799,6 +810,17 @@
       "p75_ns": 8976132.0,
       "min_ns": 8879294.0,
       "max_ns": 8998656.0
+    },
+    {
+      "name": "physics/compound/stage_separation_one_call/50_parts",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 1695110.6,
+      "p25_ns": 1656876.7,
+      "p75_ns": 1773154.7,
+      "min_ns": 1563460.9,
+      "max_ns": 2186794.4
     },
     {
       "name": "physics/compound/vehicle_step/200_parts",
@@ -2178,24 +2200,24 @@
     {
       "name": "scene/world_transform/forest10000_all",
       "items": 10000,
-      "batch": 15,
+      "batch": 10,
       "samples": 15,
-      "median_ns": 777079.1,
-      "p25_ns": 776802.1,
-      "p75_ns": 777358.5,
-      "min_ns": 776026.8,
-      "max_ns": 778005.7
+      "median_ns": 1126296.7,
+      "p25_ns": 1124390.1,
+      "p75_ns": 1129670.2,
+      "min_ns": 1122846.5,
+      "max_ns": 1135858.3
     },
     {
       "name": "scene/world_transform/wide10000_all",
       "items": 10000,
-      "batch": 15,
+      "batch": 11,
       "samples": 15,
-      "median_ns": 774611.4,
-      "p25_ns": 774422.8,
-      "p75_ns": 774765.0,
-      "min_ns": 773717.4,
-      "max_ns": 781479.3
+      "median_ns": 1081012.4,
+      "p25_ns": 1080361.5,
+      "p75_ns": 1081568.0,
+      "min_ns": 1075278.9,
+      "max_ns": 1083463.3
     },
     {
       "name": "script/create_instance/empty_script",

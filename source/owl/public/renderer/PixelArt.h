@@ -105,6 +105,12 @@ public:
 		 *  depth where the layer drew, and elsewhere a depth that passes over the far plane only.
 		 */
 		bool cover = false;
+		/**
+		 * @brief
+		 *  Rank of a covering composite in the frame, from 0: where the layer drew nothing, its depth passes over the
+		 *  one an earlier covering composite left there too, so consecutive multisampled layers all land.
+		 */
+		uint32_t coverRank = 0;
 	};
 
 	/**

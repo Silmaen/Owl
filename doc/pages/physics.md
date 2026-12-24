@@ -559,15 +559,24 @@ its inertia add them up, and the parts follow the root through the hierarchy.
 | `attach(entity)`, Lua `physics.attach(id)`                         | Merge the entity into its ancestor's body; false without one (it keeps its own body)                                                            |
 | `detach(entity)`, Lua `physics.detach(id)`                         | Break the part off: it gets a body of its own, moving at the speed its point had                                                                |
 | `detach(entity, {.subtree = true})`, `detach(id, {subtree=true})`  | Break the part off with the parts below it in the hierarchy: one body weighing them all, moving at its speed                                    |
+| `detach(requests)`, Lua `physics.detach({a, {b, subtree=true}})`   | Break several parts off in one call, each with its options: every assembly left behind is rebuilt once                                          |
 | `getAssemblyRoot(entity)`, `get_assembly(id)`                      | The entity whose body carries the part (0, nil when not a part)                                                                                 |
 | `getMass`, `getCenterOfMass`, `get_mass`, `get_center_of_mass`     | Mass and centre of mass (scene coordinates) of the body the entity moves, its assembly for a part                                               |
 | `getWorldCenterOfMass`, Lua `physics.get_world_center_of_mass(id)` | Centre of mass in world coordinates, in double                                                                                                  |
 | `setPartMass(entity, mass)`, Lua `physics.set_part_mass(id, mass)` | Set the mass of one part (a tank emptying): its density is scaled, the assembly's mass, centre of mass and inertia follow, its velocity is kept |
 
 `setPartMass` takes the mass of the collider alone, in kilograms, above zero; it works on the root as well. The
-colliders are not rebuilt other than for the new density: the shapes, the joints and the velocity of the body stay.
-The mass is kept while the entity lives, a part that detaches keeps it. A `subtree` detach (a rocket stage released with
-its tank and engine) takes the parts of the same assembly below the part; they stay parts, of the part detached now.
+colliders are not built again: the mass, centre of mass and inertia of the body are computed from the shapes it has,
+each scaled to its mass, and come out as a rebuild would give them; the shapes, the joints and the velocity of the body
+stay. A kinematic or static body takes the new mass at a rebuild instead. The mass is kept while the entity lives, a
+part that detaches keeps it. A `subtree` detach (a rocket stage released with its tank and engine) takes the parts of
+the same assembly below the part; they stay parts, of the part detached now.
+
+A list of detach requests (`std::span<const DetachRequest>`, each a part and its `DetachOptions`; in Lua a table of
+entities or of `{entity, subtree = true}`, the second argument giving the options of the plain entities) releases
+several groups in the same frame: each part leaves at the speed its point had before the release, and each assembly
+left behind is rebuilt once, after the last one. A request may name a part of a group released before it in the same
+list: it leaves that new body.
 
 A force, an impulse or a velocity set on a part acts on its assembly; `addForce` on a part pushes at the part, so a
 thruster turns the assembly it pushes. The velocity read on a part (`getVelocity3D`, Lua `physics.get_velocity`) is the
@@ -585,6 +594,8 @@ core):
 |----------------------------------------------------------------------------|-----------------------------------------------|
 | Build of the assembly (`init`, 199 parts joined)                           | about 1 ms                                    |
 | One `detach`: the compound shape, mass, centre of mass and inertia rebuilt | 0.09 ms on average, 0.11 ms at most           |
+| 50 parts released in one `detach` call, then a step (`owl_bench`)          | 0.92 ms, against 5.8 ms for 50 calls          |
+| `setPartMass` on a 24-part assembly (`owl_bench`), colliders kept          | 1.4 us, against 13 us for a rebuild           |
 | Step of the assembly welded once to a static anchor                        | 0.004 ms, no sag under its own weight         |
 | The same beam as 200 bodies welded one to the next, 10 + 2 iterations      | 0.67 ms a step, the tip sags 123 m over 200 m |
 | The same 200 welded bodies, 64 + 64 iterations                             | 7.1 ms a step, the tip sags 119 m             |

@@ -275,6 +275,51 @@ TEST(SettingsManager, WindowSettingsApplyOnlyWhenTheyChange) {
 	releaseWindowApp(application);
 }
 
+TEST(SettingsManager, FrameRateSettingsReachTheWindowAndTheLoop) {
+	auto application = makeWindowApp();
+	SettingsGuard guard;
+	auto& app = app::Application::get();
+	app.setFrameRateLimit(0);
+	app.getWindow().setVSync(true);
+	guard.settings.set(SettingsManager::KeyVSync, false);
+	guard.settings.set(SettingsManager::KeyFrameRateLimit, int64_t{30});
+	guard.settings.applyBuiltins();
+	EXPECT_TRUE(app.getWindow().isVSync());
+	EXPECT_EQ(app.getFrameRateLimit(), 0u);
+	guard.settings.setWindowOwned(true);
+	guard.settings.applyBuiltins();
+	EXPECT_FALSE(app.getWindow().isVSync());
+	EXPECT_EQ(app.getFrameRateLimit(), 30u);
+	// A pace the game sets afterwards stays until the setting changes; a number is rounded, a negative is no limit.
+	app.setFrameRateLimit(144);
+	guard.settings.applyBuiltins();
+	EXPECT_EQ(app.getFrameRateLimit(), 144u);
+	guard.settings.set(SettingsManager::KeyFrameRateLimit, 59.6f);
+	guard.settings.applyBuiltins();
+	EXPECT_EQ(app.getFrameRateLimit(), 60u);
+	guard.settings.set(SettingsManager::KeyFrameRateLimit, int64_t{-5});
+	guard.settings.set(SettingsManager::KeyVSync, true);
+	guard.settings.applyBuiltins();
+	EXPECT_EQ(app.getFrameRateLimit(), 0u);
+	EXPECT_TRUE(app.getWindow().isVSync());
+	releaseWindowApp(application);
+}
+
+TEST(SettingsManager, FrameRateSettingsArePersisted) {
+	SettingsGuard guard;
+	const std::string game =
+			"OwlFrameRateRoundTrip_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+	guard.settings.setGameName(game);
+	guard.settings.set(SettingsManager::KeyVSync, false);
+	guard.settings.set(SettingsManager::KeyFrameRateLimit, int64_t{75});
+	ASSERT_TRUE(guard.settings.saveUserSettings());
+	SettingsManager reloaded;
+	reloaded.setGameName(game);
+	reloaded.loadUserSettings();
+	EXPECT_EQ(reloaded.getAs<bool>(SettingsManager::KeyVSync), false);
+	EXPECT_EQ(reloaded.getAs<int64_t>(SettingsManager::KeyFrameRateLimit), 75);
+}
+
 TEST(SettingsManager, QualityDefaultsToHighAndKeysOverrideThePreset) {
 	SettingsGuard guard;
 	EXPECT_EQ(guard.settings.readQuality(), renderer::QualitySettings{});

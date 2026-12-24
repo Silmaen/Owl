@@ -649,6 +649,43 @@ INSTANTIATE_TEST_SUITE_P(
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});
 
+// The planet of the orbit view behind a crate of the mesh layer, the planet layer drawn after it: at one sample (high
+// quality) and at four (ultra), both 3D layers multisampled and composited one after the other.
+INSTANTIATE_TEST_SUITE_P(PlanetMsaa, RenderImage,
+						 testing::Values(RenderCase{"planet_msaa", "vulkan"}, RenderCase{"planet_msaa", "opengl"},
+										 RenderCase{"planet_msaa", "vulkan", g_captureSize, "ultra"},
+										 RenderCase{"planet_msaa", "opengl", g_captureSize, "ultra"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + (iInfo.param.quality.empty() ? "" : "_" + iInfo.param.quality) +
+									"_" + iInfo.param.backend;
+						 });
+
+// The planet, its sky and the crate drawn at four samples as at one: the two references differ on the edges only, and
+// the planet covers a good part of both.
+TEST(RenderImageCompare, aPlanetDrawsTheSameAtOneAndFourSamples) {
+	const auto references = test::getTestAssetsPath("render_tests") / "references";
+	for (const std::string backend: {"vulkan", "opengl"}) {
+		const auto single = renderer::decodeImageFile(references / backend / "planet_msaa.png", 4);
+		const auto multi = renderer::decodeImageFile(references / backend / "planet_msaa_ultra.png", 4);
+		ASSERT_TRUE(single.valid && multi.valid) << backend;
+		ASSERT_TRUE(single.size.x() == multi.size.x() && single.size.y() == multi.size.y()) << backend;
+		const auto result = compareImages(multi.size, multi.pixels, single.pixels, {.channel = 24, .ratio = 0.03});
+		EXPECT_TRUE(result.match) << backend << ": " << result.ratio * 100.0 << " % of the pixels differ";
+		for (const auto* image: {&single, &multi}) {
+			const auto& pixels = image->pixels;
+			size_t lit = 0;
+			for (size_t index = 0; index + 3 < pixels.size(); index += 4) {
+				const int difference = std::abs(int{pixels[index]} - int{pixels[0]}) +
+									   std::abs(int{pixels[index + 1]} - int{pixels[1]}) +
+									   std::abs(int{pixels[index + 2]} - int{pixels[2]});
+				if (difference > 48)
+					++lit;
+			}
+			EXPECT_GT(lit * 5, pixels.size() / 4) << backend << ": the planet covers less than a fifth of the image";
+		}
+	}
+}
+
 // A Vulkan run without any usable device falls back to OpenGL and renders the OpenGL reference.
 TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
 #ifndef OWL_RUNNER_EXECUTABLE

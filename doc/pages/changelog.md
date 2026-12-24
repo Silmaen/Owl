@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::detach` and Lua `physics.detach` release a list of parts in one call, each assembly left rebuilt once.
+- Built-in `vsync` and `frame_rate_limit` settings, applied by `settings.apply()` to the window of the game.
+- Lua `ui.set_color` sets the main colour of a widget (text, panel, bar fill, image tint) without a HUD theme.
+- Planet detail noise: octaves, lacunarity, gain and a height mask, and a draw-only micro relief, edited in Owl Nest.
+- Engine Demo settings menu: graphics quality, VSync and frame rate limit buttons (scenario `settings_display`).
+- Engine Demo: the platformer health bar turns from green to red, the far orbit tug drops its booster and panel in one call, Cinder gets a detail mask and a micro relief.
 - CI: a release tag `X.Y.Z` runs the quick nightly jobs on its commit and publishes the release.
 - CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
@@ -278,6 +284,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - CI: a second nightly on the same commit no longer replaces its runners on the site, which broke the downloads of the Owl Nest packages already published (checksum mismatch).
+- `setPartMass` keeps the colliders of the assembly and updates its mass properties only, about ten times faster.
+- A planet layer drawn after another multisampled 3D layer keeps its planets and sky under MSAA.
+- Planet terrain no longer flickers while the eye moves: shading geomorphed, stand-ins kept until their chunks are built, ancestors kept cached.
+- The quality `lodBias` lowers or raises the detail of planet terrain.
+- Keyboard and gamepad focus moves to the widgets of its row or column first, never to one almost straight below or above when moving sideways.
 - YAML: an alias to an anchor named `*` inside that anchor is refused instead of recursing until the stack overflows.
 - `physics.get_velocity` and `physics.get_angular_velocity` on a part merged into an assembly return the velocity of the assembly at the part instead of zero.
 - Each HUD `Canvas` is drawn whole in `sortOrder`, so a canvas of a higher order covers the texts and images of the lower ones too.

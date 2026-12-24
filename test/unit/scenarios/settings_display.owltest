@@ -1,0 +1,43 @@
+# The display row of the Engine Demo settings menu with actions only: `ui_down` from the sliders reaches its VSync button
+# below the controls row, `ui_accept` turns the vsync off, `ui_right` then `ui_accept` cycles the frame rate limit to 30,
+# `ui_left` twice then `ui_accept` the graphics quality from high to ultra.
+scene: ../../../engine_demo/scenes/settings_menu.owl
+project: ../../../engine_demo
+steps:
+  - frames: 10
+  - expect: {setting: vsync, equals: true}
+  - expect: {setting: frame_rate_limit, equals: 0}
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: vsync, equals: false}
+  - actions: {ui_right: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: frame_rate_limit, equals: 30}
+  - actions: {ui_left: true, frames: 1}
+  - frames: 2
+  - actions: {ui_left: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: quality_preset, equals: ultra}
+  - expect: {setting: vsync, equals: false}

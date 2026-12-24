@@ -33,8 +33,6 @@ hold.
 - ![To evaluate][evaluate] macOS (Metal) ([Modding and platforms](design/modding-platforms.md))
 - ![To evaluate][evaluate] Open backends: a game registers its own GPU, sound, window or input backend, or its own
   physics step ([Engine extension](design/engine-extension.md#engine-extension-backends))
-- ![To evaluate][evaluate] Native plugins shipped built by their authors, on the open registries
-  ([Engine extension](design/engine-extension.md#engine-extension-plugins))
 - ![To evaluate][evaluate] The engine split into one library per module
   ([Engine extension](design/engine-extension.md#engine-extension-split))
 - ![To evaluate][evaluate] Linux Flatpak of a game: it needs the Flatpak toolchain and downloaded runtimes on the host,
@@ -133,6 +131,16 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
 - ![Done][done] Tools for games on the SDK: in-game editing, editor-like HUD, persistent worlds, storefront,
   patching mods, Owl Nest archive, user folder and command line
   ([Game capabilities](design/game-capabilities.md#game-capabilities-sdk))
+- ![Done][done] Assemblies, terrain and settings for games on the SDK: part mass without a rebuild, several releases
+  in one call, steady terrain under a moving eye, planets under MSAA, planet detail in the quality settings, frame
+  rate from the settings, widget colours from Lua, terrain detail finer than the height map
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-assemblies))
+- ![Planned][planned] Weather and volumes: shadows and light of particles, wind, ray-marched volumes, smoke written
+  at run time, shadows of volumes, volumetric planet clouds
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-weather))
+- ![Planned][planned] Native plugins from a pack: versioned C interface, loaded by the runner and a game executable,
+  adding render layers, components, Lua functions and physics steps
+  ([Engine extension](design/engine-extension.md#engine-extension-plugins))
 - ![Done][done] Celestial bodies, vehicles, planets and low-level drawing frozen with the rest of the API
   ([Game capabilities](design/game-capabilities.md#game-capabilities-freeze))
 

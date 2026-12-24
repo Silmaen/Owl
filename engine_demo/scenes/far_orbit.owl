@@ -725,6 +725,9 @@ Entities:
       seaLevel: 0.42
       detailAmplitude: 0.05
       detailFrequency: 60
+      detailMask: 0.6
+      microAmplitude: 1.5
+      microWavelength: 6
       maxLevel: 12
       lodFactor: 2
       chunkResolution: 16

@@ -48,7 +48,11 @@ struct Mesh3DVertex {
 	math::vec2 uv;
 	/// Index into the bound texture array (`0` is the default white texture).
 	uint32_t textureIndex = 0;
-	/// Atlas sub-rect `(uMin, vMin, uSize, vSize)` the UV maps into; `{0,0,1,1}` = full texture.
+	/**
+	 * @brief
+	 *  Atlas sub-rect `(uMin, vMin, uSize, vSize)` the UV maps into; `{0,0,1,1}` = full texture. A geomorphing planet
+	 *  chunk holds the normal and the height value of its parent there instead (read by its terrain program).
+	 */
 	math::vec4 tileRect{0.f, 0.f, 1.f, 1.f};
 	/// Per-vertex ambient-occlusion multiplier of the lighting in `[0, 1]` (`1` = unoccluded).
 	float ao = 1.f;

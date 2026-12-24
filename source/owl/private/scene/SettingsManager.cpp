@@ -21,6 +21,8 @@
 #include "sound/SoundSystem.h"
 
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -254,11 +256,21 @@ void SettingsManager::applyQuality() const {
 		app::Application::get().getEngineContext().getRenderer().setQuality(readQuality());
 }
 
+auto SettingsManager::readFrameRateLimit() const -> std::optional<int64_t> {
+	if (const auto whole = getAs<int64_t>(KeyFrameRateLimit); whole.has_value())
+		return whole;
+	if (const auto number = getAs<float>(KeyFrameRateLimit); number.has_value())
+		return static_cast<int64_t>(std::lround(*number));
+	return std::nullopt;
+}
+
 void SettingsManager::applyWindow() const {
 	const WindowSettings wanted{.width = getAs<int64_t>(KeyResolutionWidth),
 								.height = getAs<int64_t>(KeyResolutionHeight),
 								.fullscreen = getAs<bool>(KeyFullscreen),
-								.resizable = getAs<bool>(KeyResizable)};
+								.resizable = getAs<bool>(KeyResizable),
+								.vsync = getAs<bool>(KeyVSync),
+								.frameRateLimit = readFrameRateLimit()};
 	const WindowSettings applied = m_appliedWindow.value_or(WindowSettings{});
 	const bool first = !m_appliedWindow.has_value();
 	auto& window = app::Application::get().getWindow();
@@ -268,6 +280,10 @@ void SettingsManager::applyWindow() const {
 		window.setFullscreen(*wanted.fullscreen);
 	if (wanted.resizable && (first || wanted.resizable != applied.resizable))
 		window.setResizable(*wanted.resizable);
+	if (wanted.vsync && (first || wanted.vsync != applied.vsync))
+		window.setVSync(*wanted.vsync);
+	if (wanted.frameRateLimit && (first || wanted.frameRateLimit != applied.frameRateLimit))
+		app::Application::get().setFrameRateLimit(static_cast<uint32_t>(std::max<int64_t>(*wanted.frameRateLimit, 0)));
 	m_appliedWindow = wanted;
 }
 

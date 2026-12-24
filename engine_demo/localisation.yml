@@ -74,6 +74,33 @@ strings:
   - key: settings.controls_next
     table: settings
     values: {en: Next input, fr: Entrée suivante}
+  - key: settings.quality
+    table: settings
+    values: {en: 'Graphics: %s', fr: 'Graphismes : %s'}
+  - key: settings.quality.low
+    table: settings
+    values: {en: Low, fr: Bas}
+  - key: settings.quality.medium
+    table: settings
+    values: {en: Medium, fr: Moyen}
+  - key: settings.quality.high
+    table: settings
+    values: {en: High, fr: Haut}
+  - key: settings.quality.ultra
+    table: settings
+    values: {en: Ultra, fr: Ultra}
+  - key: settings.quality.custom
+    table: settings
+    values: {en: Custom, fr: Personnalisés}
+  - key: settings.vsync
+    table: settings
+    values: {en: 'VSync: %s', fr: 'Synchro verticale : %s'}
+  - key: settings.frame_rate
+    table: settings
+    values: {en: 'Frame Rate: %s', fr: 'Images par seconde : %s'}
+  - key: settings.frame_rate_unlimited
+    table: settings
+    values: {en: Unlimited, fr: Illimitées}
   - key: settings.on
     table: settings
     values: {en: 'On', fr: activé}

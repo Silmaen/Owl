@@ -150,7 +150,7 @@ void PixelArtPass::draw(const Inputs& iInputs) {
 					static_cast<float>(std::max(iInputs.size.x(), 1u)),
 					static_cast<float>(std::max(iInputs.size.y(), 1u))};
 	params.params = {static_cast<float>(iInputs.settings.colorLevels), iInputs.smooth ? 1.f : 0.f,
-					 iInputs.cover ? 1.f : 0.f, 0.f};
+					 iInputs.cover ? 1.f : 0.f, static_cast<float>(iInputs.coverRank + 1)};
 	mp_data->uniformBuffer->setData(&params, sizeof(PixelArtUbo), 0);
 	const std::array textures{iInputs.color, iInputs.depth};
 	m_renderer.getDevice().bindTextures(textures);

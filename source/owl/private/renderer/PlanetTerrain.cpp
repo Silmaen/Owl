@@ -11,6 +11,7 @@
 
 #include "renderer/AtlasMips.h"
 #include "renderer/ColorEncoder.h"
+#include "renderer/QualitySettings.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/RenderDevice.h"
 
@@ -151,8 +152,10 @@ OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
 auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 	return iA.radius == iB.radius && iA.heightScale == iB.heightScale && iA.seaLevel == iB.seaLevel &&
 		   iA.detailAmplitude == iB.detailAmplitude && iA.detailFrequency == iB.detailFrequency &&
-		   iA.chunkResolution == iB.chunkResolution && iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) &&
-		   iA.seaLiquid == iB.seaLiquid &&
+		   iA.detailOctaves == iB.detailOctaves && iA.detailLacunarity == iB.detailLacunarity &&
+		   iA.detailGain == iB.detailGain && iA.detailMask == iB.detailMask && iA.microAmplitude == iB.microAmplitude &&
+		   iA.microWavelength == iB.microWavelength && iA.chunkResolution == iB.chunkResolution &&
+		   iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) && iA.seaLiquid == iB.seaLiquid &&
 		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name) &&
 		   iA.shape == iB.shape;
 }
@@ -277,6 +280,12 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	out.seaLevel = clampFinite(seaLevel, 0.f, 1.f, defaults.seaLevel);
 	out.detailAmplitude = clampFinite(detailAmplitude, 0.f, 1.f, defaults.detailAmplitude);
 	out.detailFrequency = clampFinite(detailFrequency, 0.f, 10000.f, defaults.detailFrequency);
+	out.detailOctaves = std::clamp(detailOctaves, 1u, g_planetMaxDetailOctaves);
+	out.detailLacunarity = clampFinite(detailLacunarity, 1.f, 4.f, defaults.detailLacunarity);
+	out.detailGain = clampFinite(detailGain, 0.f, 1.f, defaults.detailGain);
+	out.detailMask = clampFinite(detailMask, 0.f, 1.f, 0.f);
+	out.microAmplitude = clampFinite(microAmplitude, 0.f, 1e4f, 0.f);
+	out.microWavelength = clampFinite(microWavelength, 0.01f, 1e6f, defaults.microWavelength);
 	out.maxLevel = std::min(maxLevel, g_planetMaxLevel);
 	out.lodFactor = clampFinite(lodFactor, 0.5f, 16.f, defaults.lodFactor);
 	out.chunkResolution = std::clamp(chunkResolution, 2u, g_planetMaxChunkResolution);
@@ -631,13 +640,34 @@ auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
 	float value = m_heights.sample(iDirection);
 	if (m_settings.detailAmplitude > 0.f && m_settings.detailFrequency > 0.f) {
 		const float frequency = m_settings.detailFrequency / std::numbers::pi_v<float>;
-		value += m_settings.detailAmplitude * m_noise.fbm(static_cast<float>(iDirection.x()) * frequency,
-														  static_cast<float>(iDirection.y()) * frequency,
-														  static_cast<float>(iDirection.z()) * frequency, 4, 2.f, 0.5f);
+		float detail = m_settings.detailAmplitude * m_noise.fbm(static_cast<float>(iDirection.x()) * frequency,
+																static_cast<float>(iDirection.y()) * frequency,
+																static_cast<float>(iDirection.z()) * frequency,
+																m_settings.detailOctaves, m_settings.detailLacunarity,
+																m_settings.detailGain);
+		if (m_settings.detailMask > 0.f)
+			detail *= 1.f - m_settings.detailMask * (1.f - std::clamp(value, 0.f, 1.f));
+		value += detail;
 	}
 	if (!m_riverCaps.empty())
 		value -= sampleRivers(iDirection).carve;
 	return value;
+}
+
+auto PlanetSurface::getMicroRelief(const math::vec3d& iDirection) const -> double {
+	if (m_settings.microAmplitude <= 0.f)
+		return 0.0;
+	// Wrapped on the period of the noise, so the far-away coordinates of a large planet keep their float precision.
+	constexpr double period = 256.0;
+	const double cycles = m_settings.radius / static_cast<double>(m_settings.microWavelength);
+	const auto wrapped = [cycles](const double iAxis) -> float {
+		const double cell = std::fmod(iAxis * cycles, period);
+		return static_cast<float>(cell < 0.0 ? cell + period : cell);
+	};
+	constexpr float offset = 91.3f;
+	return static_cast<double>(m_settings.microAmplitude) *
+		   static_cast<double>(m_noise.fbm(wrapped(iDirection.x()) + offset, wrapped(iDirection.y()) + offset,
+										   wrapped(iDirection.z()) + offset, 2, 2.f, 0.5f));
 }
 
 auto PlanetSurface::getHeightOf(const float iValue) const -> double {
@@ -757,11 +787,22 @@ void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec3d& iEye
 		selectNode(settings, bounds, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oLeaves);
 }
 
-void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d& iEye, std::vector<PlanetChunkKey>& oLeaves) {
+auto biasPlanetDetail(const PlanetSettings& iSettings, const float iLodBias) -> PlanetSettings {
+	PlanetSettings biased = iSettings;
+	if (!std::isfinite(iLodBias))
+		return biased;
+	biased.lodFactor = std::max(iSettings.lodFactor * std::exp2(-iLodBias), 0.25f);
+	const auto level = static_cast<int64_t>(iSettings.maxLevel) - static_cast<int64_t>(std::lround(iLodBias));
+	biased.maxLevel = static_cast<uint32_t>(std::clamp<int64_t>(level, 0, g_planetMaxLevel));
+	return biased;
+}
+
+void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d& iEye, std::vector<PlanetChunkKey>& oLeaves,
+						const float iLodBias) {
 	OWL_PROFILE_FUNCTION()
 
 	oLeaves.clear();
-	const auto& settings = iSurface.getSettings();
+	const auto settings = biasPlanetDetail(iSurface.getSettings(), iLodBias);
 	const bool sphere = settings.shape.isSphere();
 	const ShapeBounds bounds{.low = iSurface.getMinBaseRadius(),
 							 .high = iSurface.getMaxBaseRadius(),
@@ -895,70 +936,114 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 	}
 }
 
+// Weight of the micro relief on quads of a size: 0 above half its wavelength, then 1 two levels finer.
+auto microWeight(const PlanetSettings& iSettings, const double iQuadSize) -> double {
+	if (iSettings.microAmplitude <= 0.f || iQuadSize <= 0.0)
+		return 0.0;
+	return std::clamp(std::log2(static_cast<double>(iSettings.microWavelength) * 0.5 / iQuadSize) * 0.5, 0.0, 1.0);
+}
+
 }// namespace
 
 auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey) -> PlanetChunkMesh {
 	const auto& settings = iSurface.getSettings();
 	const uint32_t res = settings.chunkResolution;
 	const uint32_t side = res + 1;
-	const uint32_t padded = res + 3;
+	const bool morphs = settings.geomorphRange > 0.f && iKey.level > 0;
+	// A geomorphing chunk samples two cells more on every side, for the normals of its parent at the border.
+	const uint32_t pad = morphs ? 2 : 1;
+	const uint32_t padded = side + 2 * pad;
 	const auto [u0, v0, u1, v1] = chunkRect(iKey);
 	const double du = (u1 - u0) / static_cast<double>(res);
 	const double dv = (v1 - v0) / static_cast<double>(res);
 	PlanetChunkMesh mesh;
 	mesh.key = iKey;
 	mesh.center = getChunkDirection(iKey) * settings.radius;
-	// Ground points on a grid one cell wider on every side, for the normals of the border vertices.
+	// Ground points on a grid wider than the chunk on every side, for the normals of the border vertices.
 	std::vector<math::vec3d> points(static_cast<size_t>(padded) * padded);
 	std::vector<float> values(points.size());
 	double low = std::numeric_limits<double>::max();
 	double high = 0.0;
 	for (uint32_t j = 0; j < padded; ++j) {
 		for (uint32_t i = 0; i < padded; ++i) {
-			const math::vec3d direction = cubeToSphere(iKey.face, u0 + du * (static_cast<double>(i) - 1.0),
-													   v0 + dv * (static_cast<double>(j) - 1.0));
+			const math::vec3d direction =
+					cubeToSphere(iKey.face, u0 + du * (static_cast<double>(i) - static_cast<double>(pad)),
+								 v0 + dv * (static_cast<double>(j) - static_cast<double>(pad)));
 			const size_t index = static_cast<size_t>(j) * padded + i;
 			values[index] = iSurface.getValue(direction);
 			const double radius = iSurface.getBaseRadius(direction) + iSurface.getHeightOf(values[index]);
 			points[index] = direction * radius;
-			if (i > 0 && j > 0 && i <= side && j <= side) {
+			if (i >= pad && j >= pad && i < pad + side && j < pad + side) {
 				low = std::min(low, radius);
 				high = std::max(high, radius);
 			}
 		}
 	}
-	mesh.radiusRange = {low, high};
 	const double size = getChunkSize(iKey, settings.radius);
+	// The micro relief, on the drawn ground only: the chunk and its parent each at the weight of their quad size.
+	std::vector<math::vec3d> drawn;
+	std::vector<math::vec3d> parentDrawn;
+	if (const double own = microWeight(settings, size / static_cast<double>(res)); own > 0.0) {
+		const double parentWeight = morphs ? microWeight(settings, 2.0 * size / static_cast<double>(res)) : own;
+		drawn.resize(points.size());
+		parentDrawn.resize(points.size());
+		for (size_t index = 0; index < points.size(); ++index) {
+			const math::vec3d up = points[index].normalized();
+			const double relief = iSurface.getMicroRelief(up);
+			drawn[index] = points[index] + up * (relief * own);
+			parentDrawn[index] = points[index] + up * (relief * parentWeight);
+		}
+		low -= static_cast<double>(settings.microAmplitude) * own;
+		high += static_cast<double>(settings.microAmplitude) * own;
+	}
+	const std::vector<math::vec3d>& ground = drawn.empty() ? points : drawn;
+	const std::vector<math::vec3d>& parentGround = parentDrawn.empty() ? points : parentDrawn;
+	mesh.radiusRange = {low, high};
 	const double skirt = std::max(size * 0.08, 0.5) + static_cast<double>(settings.heightScale) * 0.05;
 	mesh.vertices.reserve(static_cast<size_t>(side) * side + size_t{4} * side);
-	const bool morphs = settings.geomorphRange > 0.f && iKey.level > 0;
 	// Offset of the chunk grid in the grid of its parent, whose vertices are every other one of the children.
 	const uint32_t offsetX = (iKey.x & 1u) * res;
 	const uint32_t offsetY = (iKey.y & 1u) * res;
+	const auto at = [&](const uint32_t iX, const uint32_t iY) -> const math::vec3d& {
+		return ground[static_cast<size_t>(iY) * padded + iX];
+	};
+	const auto parentAt = [&](const uint32_t iX, const uint32_t iY) -> const math::vec3d& {
+		return parentGround[static_cast<size_t>(iY) * padded + iX];
+	};
+	const auto valueAt = [&](const uint32_t iX, const uint32_t iY) -> float {
+		return std::clamp(values[static_cast<size_t>(iY) * padded + iX], 0.f, 1.f);
+	};
+	// The normal of the parent at one of its vertices, from its neighbours two cells away.
+	const auto parentNormalAt = [&](const uint32_t iX, const uint32_t iY) -> math::vec3d {
+		return ((parentAt(iX + 2, iY) - parentAt(iX - 2, iY)) ^ (parentAt(iX, iY + 2) - parentAt(iX, iY - 2)))
+				.normalized();
+	};
 	const auto vertexAt = [&](const uint32_t iI, const uint32_t iJ, const double iDrop) -> Mesh3DVertex {
-		const auto at = [&](const uint32_t iX, const uint32_t iY) -> const math::vec3d& {
-			return points[static_cast<size_t>(iY) * padded + iX];
-		};
-		const uint32_t pi = iI + 1;
-		const uint32_t pj = iJ + 1;
+		const uint32_t pi = iI + pad;
+		const uint32_t pj = iJ + pad;
 		const math::vec3d normal = ((at(pi + 1, pj) - at(pi - 1, pj)) ^ (at(pi, pj + 1) - at(pi, pj - 1))).normalized();
-		const math::vec3d& ground = at(pi, pj);
-		const math::vec3d position = iDrop > 0.0 ? ground - ground.normalized() * iDrop : ground;
-		const float value = values[static_cast<size_t>(pj) * padded + pi];
-		float morph = 0.5f;
+		const math::vec3d& point = at(pi, pj);
+		const math::vec3d position = iDrop > 0.0 ? point - point.normalized() * iDrop : point;
+		Mesh3DVertex vertex{.position = toFloat(position - mesh.center),
+							.normal = toFloat(normal),
+							.uv = {valueAt(pi, pj), 0.5f},
+							.textureIndex = 1,
+							.tileRect = {0.f, 0.f, 1.f, 1.f},
+							.ao = 1.f};
 		if (morphs) {
 			// The parent surface there: its vertex, the middle of its edge, or the middle of its quad diagonal.
 			const uint32_t oddX = (iI + offsetX) & 1u;
 			const uint32_t oddY = (iJ + offsetY) & 1u;
-			const math::vec3d parent = (at(pi - oddX, pj - oddY) + at(pi + oddX, pj + oddY)) * 0.5;
-			morph = static_cast<float>(parent.norm() - ground.norm());
+			const math::vec3d parent = (parentAt(pi - oddX, pj - oddY) + parentAt(pi + oddX, pj + oddY)) * 0.5;
+			vertex.uv.y() = static_cast<float>(parent.norm() - point.norm());
+			// The shading of the parent there: its normal and its height value, carried in place of the sub-rect.
+			const math::vec3d parentNormal =
+					(parentNormalAt(pi - oddX, pj - oddY) + parentNormalAt(pi + oddX, pj + oddY)).normalized();
+			const float parentValue = (valueAt(pi - oddX, pj - oddY) + valueAt(pi + oddX, pj + oddY)) * 0.5f;
+			const math::vec3 packedNormal = toFloat(parentNormal);
+			vertex.tileRect = {packedNormal.x(), packedNormal.y(), packedNormal.z(), parentValue};
 		}
-		return {.position = toFloat(position - mesh.center),
-				.normal = toFloat(normal),
-				.uv = {std::clamp(value, 0.f, 1.f), morph},
-				.textureIndex = 1,
-				.tileRect = {0.f, 0.f, 1.f, 1.f},
-				.ao = 1.f};
+		return vertex;
 	};
 	for (uint32_t j = 0; j < side; ++j)
 		for (uint32_t i = 0; i < side; ++i) mesh.vertices.push_back(vertexAt(i, j, 0.0));
@@ -1000,7 +1085,9 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 		}
 	}
 	if (iSurface.hasLiquidMeshes())
-		buildLiquidSurfaces(iSurface, mesh, points, values, padded);
+		buildLiquidSurfaces(iSurface, mesh,
+							std::span<const math::vec3d>{points}.subspan(size_t{pad - 1} * (padded + 1)),
+							std::span<const float>{values}.subspan(size_t{pad - 1} * (padded + 1)), padded);
 	return mesh;
 }
 
@@ -1278,15 +1365,14 @@ auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFrom
 
 namespace {
 
-// An ancestor standing in for a leaf hides the built leaves below it: they would overlap.
-template<typename Cache>
-auto hasDrawnAncestor(const Cache& iCache, const uint64_t iFrame, PlanetChunkKey iNode) -> bool {
-	while (iNode.level > 0) {
-		iNode = iNode.getParent();
-		if (const auto found = iCache.find(iNode.packed()); found != iCache.end() && found->second.drawFrame == iFrame)
-			return true;
-	}
-	return false;
+// Levels below a leaf not built yet searched for the built chunks of a merge.
+constexpr uint32_t g_mergeDepth = 3;
+
+auto childOf(const PlanetChunkKey& iKey, const uint32_t iChild) -> PlanetChunkKey {
+	return {.face = iKey.face,
+			.level = static_cast<uint8_t>(iKey.level + 1),
+			.x = iKey.x * 2 + (iChild & 1u),
+			.y = iKey.y * 2 + (iChild >> 1u)};
 }
 
 // A row of RGBA32F texels read with nearest filtering.
@@ -1369,11 +1455,8 @@ void PlanetTerrain::collectBuilds() {
 	for (auto& mesh: done) {
 		const uint64_t packed = mesh.key.packed();
 		m_pending.erase(packed);
-		m_cache[packed] = CachedChunk{.mesh = std::move(mesh),
-									  .gpuMesh = nullptr,
-									  .gpuLiquid = nullptr,
-									  .lastUsed = m_frame,
-									  .drawFrame = 0};
+		m_cache[packed] =
+				CachedChunk{.mesh = std::move(mesh), .gpuMesh = nullptr, .gpuLiquid = nullptr, .lastUsed = m_frame};
 		++m_stats.built;
 	}
 }
@@ -1387,8 +1470,7 @@ void PlanetTerrain::requestBuild(const PlanetChunkKey& iKey, core::task::Schedul
 		m_cache[packed] = CachedChunk{.mesh = buildPlanetChunk(*m_surface, iKey),
 									  .gpuMesh = nullptr,
 									  .gpuLiquid = nullptr,
-									  .lastUsed = m_frame,
-									  .drawFrame = 0};
+									  .lastUsed = m_frame};
 		++m_stats.built;
 		return;
 	}
@@ -1438,7 +1520,7 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
 			m_selection.push_back({.face = face, .level = 0, .x = 0, .y = 0});
 	} else {
-		selectPlanetChunks(*m_surface, iEye, m_selection);
+		selectPlanetChunks(*m_surface, iEye, m_selection, ioRenderer.getQuality().clamped().lodBias);
 	}
 	uint32_t budget = ioScheduler != nullptr ? g_asyncBuildBudget : g_syncBuildBudget;
 	// The roots first: a leaf always has a built ancestor to stand in for it.
@@ -1447,24 +1529,28 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		requestBuild({.face = face, .level = 0, .x = 0, .y = 0}, ioScheduler, rootBudget);
 	}
 	m_missing.clear();
+	m_selectedKeys.clear();
+	m_branchKeys.clear();
+	// Sorted vectors rather than hash sets: reused from frame to frame, no allocation per key.
+	std::array<uint64_t, g_planetMaxLevel + 1> lastAncestor{};
+	lastAncestor.fill(~uint64_t{0});
 	for (const auto& leaf: m_selection) {
-		PlanetChunkKey node = leaf;
-		auto found = m_cache.find(node.packed());
-		if (found == m_cache.end()) {
-			if (!m_pending.contains(node.packed()))
-				m_missing.emplace_back((getChunkDirection(leaf) * settings.radius - iEye).normSq(), leaf);
-			while (found == m_cache.end() && node.level > 0) {
-				node = node.getParent();
-				found = m_cache.find(node.packed());
-			}
-			if (found == m_cache.end())
-				continue;
-		}
-		if (found->second.drawFrame != m_frame) {
-			found->second.drawFrame = m_frame;
-			m_drawnKeys.push_back(found->first);
+		m_selectedKeys.push_back(leaf.packed());
+		if (!m_cache.contains(leaf.packed()) && !m_pending.contains(leaf.packed()))
+			m_missing.emplace_back((getChunkDirection(leaf) * settings.radius - iEye).normSq(), leaf);
+		// The selection walks the quadtree depth first: an ancestor shared with the previous leaf ends the chain.
+		for (PlanetChunkKey node = leaf; node.level > 0;) {
+			node = node.getParent();
+			if (lastAncestor[node.level] == node.packed())
+				break;
+			lastAncestor[node.level] = node.packed();
+			m_branchKeys.push_back(node.packed());
 		}
 	}
+	std::ranges::sort(m_selectedKeys);
+	std::ranges::sort(m_branchKeys);
+	const auto [first, last] = std::ranges::unique(m_branchKeys);
+	m_branchKeys.erase(first, last);
 	// The nearest missing chunks are asked for first.
 	std::ranges::sort(m_missing, [](const auto& iA, const auto& iB) -> bool { return iA.first < iB.first; });
 	for (const auto& missing: m_missing) {
@@ -1472,9 +1558,11 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 			break;
 		requestBuild(missing.second, ioScheduler, budget);
 	}
+	for (uint8_t face = 0; face < g_planetFaces; ++face)
+		coverNode({.face = face, .level = 0, .x = 0, .y = 0}, ioScheduler, budget);
 	for (const uint64_t packed: m_drawnKeys) {
 		auto* chunk = drawChunkOf(packed);
-		if (chunk == nullptr || hasDrawnAncestor(m_cache, m_frame, chunk->mesh.key))
+		if (chunk == nullptr)
 			continue;
 		chunk->lastUsed = m_frame;
 		m_drawList.push_back({.mesh = chunk->gpuMesh,
@@ -1489,6 +1577,60 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	m_stats.drawn = static_cast<uint32_t>(m_drawList.size());
 	m_stats.cached = static_cast<uint32_t>(m_cache.size());
 	m_stats.pending = static_cast<uint32_t>(m_pending.size());
+}
+
+// NOLINTNEXTLINE(misc-no-recursion) a quadtree walk, at most `g_planetMaxLevel` deep
+auto PlanetTerrain::coverNode(const PlanetChunkKey& iKey, core::task::Scheduler* ioScheduler, uint32_t& ioBudget)
+		-> bool {
+	const uint64_t packed = iKey.packed();
+	if (std::ranges::binary_search(m_selectedKeys, packed)) {
+		if (m_cache.contains(packed)) {
+			m_drawnKeys.push_back(packed);
+			return true;
+		}
+		return coverWithDescendants(iKey, g_mergeDepth);
+	}
+	// Nothing selected below: the horizon hides the node.
+	if (!std::ranges::binary_search(m_branchKeys, packed))
+		return true;
+	// An ancestor of the chunks drawn below stays cached while they draw.
+	const auto found = m_cache.find(packed);
+	const bool cached = found != m_cache.end();
+	if (cached)
+		found->second.lastUsed = m_frame;
+	const size_t mark = m_drawnKeys.size();
+	bool covered = true;
+	for (uint32_t child = 0; child < 4 && covered; ++child)
+		covered = coverNode(childOf(iKey, child), ioScheduler, ioBudget);
+	if (covered)
+		return true;
+	m_drawnKeys.resize(mark);
+	if (!cached) {
+		// Built, it stands in for its leaves next time instead of a coarser ancestor.
+		requestBuild(iKey, ioScheduler, ioBudget);
+		return false;
+	}
+	m_drawnKeys.push_back(packed);
+	return true;
+}
+
+// NOLINTNEXTLINE(misc-no-recursion) at most `g_mergeDepth` levels deep
+auto PlanetTerrain::coverWithDescendants(const PlanetChunkKey& iKey, const uint32_t iDepth) -> bool {
+	if (iDepth == 0 || iKey.level >= g_planetMaxLevel)
+		return false;
+	const size_t mark = m_drawnKeys.size();
+	for (uint32_t child = 0; child < 4; ++child) {
+		const PlanetChunkKey key = childOf(iKey, child);
+		if (m_cache.contains(key.packed())) {
+			m_drawnKeys.push_back(key.packed());
+			continue;
+		}
+		if (!coverWithDescendants(key, iDepth - 1)) {
+			m_drawnKeys.resize(mark);
+			return false;
+		}
+	}
+	return true;
 }
 
 void PlanetTerrain::makeShadingTables() {

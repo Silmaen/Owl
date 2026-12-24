@@ -3,6 +3,8 @@
 --               ui.set_text, ui.set_slider_value, ui.get_slider_value,
 --               ui.get_focus, UiFocus callback, input.is_action_just_pressed("ui_cancel"),
 --               the accessibility settings (color_blind_mode, reduced_motion, subtitles) and ui.show_subtitle,
+--               the display settings (vsync, frame_rate_limit) applied to the window by settings.apply,
+--               settings.get_quality_preset / set_quality_preset (graphics quality),
 --               scene.transition_to (engine-driven scene-load orchestration),
 --               the controls row: input.get_action_names / get_binding_count / get_binding_label / start_rebind /
 --               cancel_rebind / is_rebinding / reset_bindings (the player's bindings are kept between runs, Reset
@@ -22,6 +24,15 @@ local ui_scale_slider_id = 0
 local color_blind_id = 0
 local reduced_motion_id = 0
 local subtitles_id = 0
+local quality_id = 0
+local vsync_id = 0
+local frame_rate_id = 0
+
+-- The frame rate limits the Frame Rate button cycles, 0 for none.
+local frame_rate_limits = { 0, 30, 60, 120, 144 }
+
+-- The graphics quality presets the Graphics button cycles.
+local quality_presets = { "low", "medium", "high", "ultra" }
 
 local controls_action_id = 0
 local controls_input_id = 0
@@ -48,6 +59,21 @@ local function update_accessibility_labels()
     end
     if subtitles_id ~= 0 then
         ui.set_text(subtitles_id, string.format(tr("settings.subtitles"), on_off(settings.get("subtitles", true))))
+    end
+end
+
+local function update_display_labels()
+    if quality_id ~= 0 then
+        local preset = settings.get_quality_preset()
+        ui.set_text(quality_id, string.format(tr("settings.quality"), tr("settings.quality." .. preset)))
+    end
+    if vsync_id ~= 0 then
+        ui.set_text(vsync_id, string.format(tr("settings.vsync"), on_off(settings.get("vsync", true))))
+    end
+    if frame_rate_id ~= 0 then
+        local limit = settings.get("frame_rate_limit", 0)
+        local shown = limit > 0 and tostring(limit) or tr("settings.frame_rate_unlimited")
+        ui.set_text(frame_rate_id, string.format(tr("settings.frame_rate"), shown))
     end
 end
 
@@ -104,6 +130,9 @@ function on_create()
     color_blind_id = scene.find_entity("ColorBlindButton")
     reduced_motion_id = scene.find_entity("ReducedMotionButton")
     subtitles_id = scene.find_entity("SubtitlesButton")
+    quality_id = scene.find_entity("QualityButton")
+    vsync_id = scene.find_entity("VsyncButton")
+    frame_rate_id = scene.find_entity("FrameRateButton")
     for _, bus in ipairs(bus_volumes) do
         bus.slider_id = scene.find_entity(bus.slider)
         bus.label_id = scene.find_entity(bus.label)
@@ -206,6 +235,7 @@ function update_labels()
         update_bus_label(bus)
     end
     update_accessibility_labels()
+    update_display_labels()
     update_controls_labels()
 end
 
@@ -240,6 +270,42 @@ function on_subtitles_clicked()
         ui.clear_subtitles()
     end
     update_accessibility_labels()
+end
+
+-- Graphics button: the next quality preset, applied to the renderer at once (a custom quality goes back to low).
+function on_quality_clicked()
+    local current = settings.get_quality_preset()
+    local next_preset = quality_presets[1]
+    for index, preset in ipairs(quality_presets) do
+        if preset == current then
+            next_preset = quality_presets[index % #quality_presets + 1]
+            break
+        end
+    end
+    settings.set_quality_preset(next_preset)
+    update_display_labels()
+end
+
+-- VSync button: the window waits for the screen refresh, or presents at once.
+function on_vsync_clicked()
+    settings.set("vsync", not settings.get("vsync", true))
+    settings.apply()
+    update_display_labels()
+end
+
+-- Frame Rate button: the next frame rate limit, applied to the window at once.
+function on_frame_rate_clicked()
+    local current = settings.get("frame_rate_limit", 0)
+    local next_limit = frame_rate_limits[1]
+    for index, limit in ipairs(frame_rate_limits) do
+        if limit == current then
+            next_limit = frame_rate_limits[index % #frame_rate_limits + 1]
+            break
+        end
+    end
+    settings.set("frame_rate_limit", next_limit)
+    settings.apply()
+    update_display_labels()
 end
 
 local leaving = false

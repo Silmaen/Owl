@@ -149,6 +149,40 @@ TEST_F(HudFocusTest, directionsPickTheNearestWidgetThatWay) {
 	EXPECT_EQ(focusName(menu.scn), "Middle");
 }
 
+TEST_F(HudFocusTest, aWidgetAlmostStraightBelowIsNotToTheSide) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	const auto canvas = makeCanvas(scn);
+	addButton(scn, canvas, "Left", {100.f, 100.f});
+	addButton(scn, canvas, "Centre", {220.f, 100.f});
+	addButton(scn, canvas, "Right", {340.f, 100.f});
+	addButton(scn, canvas, "Below", {221.f, 140.f});
+	tap(scn, input::key::Down);
+	tap(scn, input::key::Right);
+	ASSERT_EQ(focusName(scn), "Centre");
+	tap(scn, input::key::Right);
+	EXPECT_EQ(focusName(scn), "Right");
+	tap(scn, input::key::Left);
+	tap(scn, input::key::Down);
+	EXPECT_EQ(focusName(scn), "Below");
+	tap(scn, input::key::Up);
+	EXPECT_EQ(focusName(scn), "Centre");
+}
+
+TEST_F(HudFocusTest, aWidgetOfTheSameRowWinsOverACloserOneBelow) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	const auto canvas = makeCanvas(scn);
+	addButton(scn, canvas, "Left", {100.f, 100.f});
+	addButton(scn, canvas, "Right", {340.f, 100.f});
+	makeWidget(scn, canvas, "Wide", {150.f, 135.f}, {160.f, 30.f}).addComponent<UiButton>();
+	tap(scn, input::key::Down);
+	tap(scn, input::key::Right);
+	ASSERT_EQ(focusName(scn), "Right");
+	tap(scn, input::key::Left);
+	EXPECT_EQ(focusName(scn), "Left");
+}
+
 TEST_F(HudFocusTest, anInitialWidgetTakesTheFocusFirst) {
 	Menu menu;
 	menu.bottom.addComponent<UiFocus>().initial = true;

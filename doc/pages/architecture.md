@@ -434,9 +434,10 @@ key-value store for game configuration:
 - **User overrides** — loaded from `games/<game>/settings.yml` in the
   [user directory](#architecture-user-directory)
 
-Built-in keys (`resolution_width`, `resolution_height`, `fullscreen`, `resizable`,
+Built-in keys (`resolution_width`, `resolution_height`, `fullscreen`, `resizable`, `vsync`, `frame_rate_limit`,
 `volume_master`, `volume_music`, `volume_sfx`, `volume_ambient`, `volume_voice`, `language`) are auto-applied to the
-Window, the player's volume of the mixer buses and the engine context's language via
+Window, the frame rate limit of the application, the player's volume of the mixer buses and the engine context's
+language via
 `SettingsManager::applyBuiltins()`, which also gives `reduced_motion` to the screen transition. The accessibility keys
 (`color_blind_mode`, `reduced_motion`, `subtitles`, ...) are read every frame through `scene::Accessibility`
 ([Accessibility](design/accessibility.md)). Custom keys (e.g., `player_speed`)

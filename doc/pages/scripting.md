@@ -716,6 +716,8 @@ project assets) overlaid with user overrides (`settings.yml` in user directory).
 | `resolution_height` | int    | Window height in pixels                                                       |
 | `fullscreen`        | bool   | Fullscreen mode                                                               |
 | `resizable`         | bool   | Window resizable                                                              |
+| `vsync`             | bool   | Vertical synchronisation of the window                                        |
+| `frame_rate_limit`  | int    | Most frames per second of the main loop, 0 for no limit                       |
 | `volume_master`     | float  | Master bus volume                                                             |
 | `volume_music`      | float  | Music bus volume                                                              |
 | `volume_sfx`        | float  | SFX bus volume                                                                |
@@ -729,6 +731,10 @@ The accessibility keys (`ui_scale`, `color_blind_mode`, `color_blind_strength`, 
 wipes of `reduced_motion`; a script with a camera shake of its own reads `settings.get("reduced_motion")`
 ([Accessibility](design/accessibility.md)). `ui.show_subtitle(text, seconds)` shows a subtitle, `ui.clear_subtitles()`
 removes them.
+
+The window keys (`resolution_*`, `fullscreen`, `resizable`, `vsync`, `frame_rate_limit`) apply to the game's own window
+(the runner, an exported game), not to the window of Owl Nest, and only when they changed since the last
+`settings.apply()`: a pace the game sets otherwise stays until the player changes the setting.
 
 The `volume_*` keys are the player's volume of each mixer bus, multiplied by the designer mix of the scene
 ([Mixer](sound.md#sound-mixer)).

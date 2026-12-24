@@ -1025,12 +1025,45 @@ auto luaPhysicsAttach(lua_State* iState) -> int {
 	return 1;
 }
 
-auto luaPhysicsDetach(lua_State* iState) -> int {
-	physics::DetachOptions options;
-	if (lua_istable(iState, 2) != 0) {
-		lua_getfield(iState, 2, "subtree");
+// The `subtree` field of the options table at a stack index, `iDefault` without one.
+auto readDetachOptions(lua_State* iState, const int iIndex, const physics::DetachOptions& iDefault)
+		-> physics::DetachOptions {
+	physics::DetachOptions options = iDefault;
+	if (lua_istable(iState, iIndex) == 0)
+		return options;
+	lua_getfield(iState, iIndex, "subtree");
+	if (!lua_isnil(iState, -1))
 		options.subtree = lua_toboolean(iState, -1) != 0;
+	lua_pop(iState, 1);
+	return options;
+}
+
+// A list of parts, each an entity or `{entity, subtree = true}`, released in one call.
+void detachList(lua_State* iState, const physics::DetachOptions& iDefault) {
+	std::vector<physics::DetachRequest> requests;
+	const auto count = static_cast<int>(lua_objlen(iState, 1));
+	for (int index = 1; index <= count; ++index) {
+		lua_rawgeti(iState, 1, index);
+		if (lua_istable(iState, -1) != 0) {
+			const auto options = readDetachOptions(iState, lua_gettop(iState), iDefault);
+			lua_rawgeti(iState, -1, 1);
+			if (const auto entity = lua_isnumber(iState, -1) != 0 ? entityAt(iState, -1) : std::nullopt; entity)
+				requests.push_back({.part = *entity, .options = options});
+			lua_pop(iState, 1);
+		} else if (lua_isnumber(iState, -1) != 0) {
+			if (const auto entity = entityAt(iState, -1); entity)
+				requests.push_back({.part = *entity, .options = iDefault});
+		}
 		lua_pop(iState, 1);
+	}
+	physics::PhysicCommand::detach(requests);
+}
+
+auto luaPhysicsDetach(lua_State* iState) -> int {
+	const auto options = readDetachOptions(iState, 2, {});
+	if (lua_istable(iState, 1) != 0) {
+		detachList(iState, options);
+		return 0;
 	}
 	if (const auto entity = findEntity(iState))
 		physics::PhysicCommand::detach(*entity, options);
@@ -1395,8 +1428,10 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId}, .returns = {{"attached", Boolean}}},
 		{.table = "physics", .name = "detach", .function = guarded<luaPhysicsDetach>,
 		 .description = "Take a part out of its assembly: it flies on with a body of its own; with "
-						"`{subtree = true}`, the parts below it in the hierarchy leave with it as one body.",
-		 .params = {entityId, {"options", Table, true}}},
+						"`{subtree = true}`, the parts below it in the hierarchy leave with it as one body. A list of "
+						"parts (each an entity or `{entity, subtree = true}`) leaves in one call, each assembly left "
+						"behind rebuilt once.",
+		 .params = {{"entity_or_list", Any}, {"options", Table, true}}},
 		{.table = "physics", .name = "get_assembly", .function = guarded<luaPhysicsGetAssembly>,
 		 .description = "Entity whose body carries the part, nil when the entity is not a merged part.",
 		 .params = {entityId}, .returns = {{"root_id", Entity, true}}},

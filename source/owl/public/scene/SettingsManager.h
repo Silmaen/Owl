@@ -30,7 +30,7 @@ namespace owl::scene {
  * overlaid with user overrides (settings.yml in user directory). Settings
  * persist across scene transitions and game launches.
  *
- * Built-in keys (resolution, fullscreen, volumes, language) can be auto-applied to
+ * Built-in keys (resolution, fullscreen, vsync, frame rate limit, volumes, language) can be auto-applied to
  * engine subsystems via applyBuiltins().
  */
 class OWL_API SettingsManager final {
@@ -188,11 +188,12 @@ public:
 	 * @brief
 	 *  Apply built-in settings to engine subsystems (window, sound).
 	 *
-	 * Applies resolution, fullscreen, resizable to the window, the `volume_*` keys to the player's volume of the
-	 * mixer buses (applyVolumes), the language to the engine context and the reduced motion (`Accessibility`) to its
-	 * screen transition, and the `quality_*` keys to the renderer (`applyQuality`). The window settings reach the window only when the game owns it (`setWindowOwned`, the
-	 * runner) and only when they changed since the last application: an editor window is never resized, and changing
-	 * another setting keeps a window the player resized.
+	 * Applies resolution, fullscreen, resizable and vsync to the window and the frame rate limit to the application
+	 * (the window settings), the `volume_*` keys to the player's volume of the mixer buses (applyVolumes), the language
+	 * to the engine context and the reduced motion (`Accessibility`) to its screen transition, and the `quality_*` keys
+	 * to the renderer (`applyQuality`). The window settings apply only when the game owns the window
+	 * (`setWindowOwned`, the runner) and only when they changed since the last application: an editor window is never
+	 * resized nor paced, and changing another setting keeps a window the player resized.
 	 */
 	void applyBuiltins() const;
 
@@ -236,6 +237,10 @@ public:
 	static constexpr auto KeyFullscreen = "fullscreen";
 	/// Built-in key for resizable window.
 	static constexpr auto KeyResizable = "resizable";
+	/// Built-in key: vertical synchronisation of the window (bool).
+	static constexpr auto KeyVSync = "vsync";
+	/// Built-in key: most frames per second of the main loop (integer, 0 for no limit).
+	static constexpr auto KeyFrameRateLimit = "frame_rate_limit";
 	/// Built-in key for master volume.
 	static constexpr auto KeyVolumeMaster = "volume_master";
 	/// Built-in key for music volume.
@@ -293,6 +298,13 @@ private:
 	 */
 	void applyWindow() const;
 
+	/**
+	 * @brief
+	 *  Read the `frame_rate_limit` key, stored as an integer or a number.
+	 * @return The limit, empty when the key is absent.
+	 */
+	[[nodiscard]] auto readFrameRateLimit() const -> std::optional<int64_t>;
+
 	/// Game name for directory path.
 	std::string m_gameName;
 	/// Game defaults (from game_settings.yml).
@@ -309,6 +321,10 @@ private:
 		std::optional<bool> fullscreen;
 		/// Resizable, if set.
 		std::optional<bool> resizable;
+		/// Vertical synchronisation, if set.
+		std::optional<bool> vsync;
+		/// Frame rate limit, if set.
+		std::optional<int64_t> frameRateLimit;
 		/**
 		 * @brief
 		 *  Compare two window settings.

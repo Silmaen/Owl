@@ -803,20 +803,48 @@ auto axesOf(const math::vec2& iDelta, const Direction iDirection) -> std::pair<f
 	return {0.f, 0.f};
 }
 
-// The nearest widget past the current one in a direction; a sideways drift weighs double.
+// Half the extent of a widget along a direction.
+auto halfExtentAlong(const component::UiRect::Bounds& iBounds, const Direction iDirection) -> float {
+	return (iDirection == Direction::Left || iDirection == Direction::Right ? iBounds.size.x() : iBounds.size.y()) *
+		   0.5f;
+}
+
+// Ahead in a direction: past the far edge of the current widget, or more along the direction than across it.
+auto isAhead(const Candidate& iCurrent, const Candidate& iCandidate, const Direction iDirection, const float iAlong,
+			 const float iAcross) -> bool {
+	if (iAlong <= 0.5f)
+		return false;
+	const float gap = iAlong - halfExtentAlong(iCurrent.node->bounds, iDirection) -
+					  halfExtentAlong(iCandidate.node->bounds, iDirection);
+	return gap >= 0.f || iAlong >= std::abs(iAcross);
+}
+
+// The two widgets overlap across the direction: the candidate lies in the beam of the current one (same row or column).
+auto isInBeam(const component::UiRect::Bounds& iCurrent, const component::UiRect::Bounds& iCandidate,
+			  const Direction iDirection) -> bool {
+	const size_t axis = iDirection == Direction::Left || iDirection == Direction::Right ? 1 : 0;
+	return iCandidate.position[axis] < iCurrent.position[axis] + iCurrent.size[axis] &&
+		   iCurrent.position[axis] < iCandidate.position[axis] + iCandidate.size[axis];
+}
+
+// The nearest widget ahead of the current one in a direction, one in its beam first; a sideways drift weighs double.
 auto pickInDirection(const std::span<const Candidate> iCandidates, const Candidate& iCurrent,
 					 const Direction iDirection) -> const Candidate* {
 	const math::vec2 from = iCurrent.node->bounds.getCenter();
 	const Candidate* best = nullptr;
+	bool bestInBeam = false;
 	float bestScore = std::numeric_limits<float>::max();
 	for (const auto& candidate: iCandidates) {
 		if (candidate.node == iCurrent.node)
 			continue;
 		const auto [along, across] = axesOf(candidate.node->bounds.getCenter() - from, iDirection);
-		if (along <= 0.5f)
+		if (!isAhead(iCurrent, candidate, iDirection, along, across))
 			continue;
-		if (const float score = along + 2.f * std::abs(across); score < bestScore) {
+		const bool inBeam = isInBeam(iCurrent.node->bounds, candidate.node->bounds, iDirection);
+		const float score = along + 2.f * std::abs(across);
+		if ((inBeam && !bestInBeam) || (inBeam == bestInBeam && score < bestScore)) {
 			bestScore = score;
+			bestInBeam = inBeam;
 			best = &candidate;
 		}
 	}

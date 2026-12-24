@@ -95,7 +95,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.5, 0.075]
+      size: [0.5, 0.06]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -122,7 +122,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.075]
+      size: [0.9, 0.06]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiLayout:
@@ -200,6 +200,127 @@ Entities:
       lineSpacing: 0
       fit: Shrink
       minFontSize: 12
+  - Entity: 800000000000000060
+    Tag: {tag: DisplayRow}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000010}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.9, 0.06]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiLayout:
+      arrangement: Row
+      crossAlign: Center
+      spacing: 4
+      padding: 0
+      columns: 1
+      cellSize: [0, 0]
+  - Entity: 800000000000000062
+    Tag: {tag: FrameRateButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000060}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_frame_rate_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.32, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Frame Rate: Unlimited'
+      color: [1, 1, 1, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 10
+  - Entity: 800000000000000061
+    Tag: {tag: VsyncButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000060}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_vsync_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.32, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'VSync: On'
+      color: [1, 1, 1, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 10
+  - Entity: 800000000000000063
+    Tag: {tag: QualityButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000060}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_quality_clicked
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.32, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Graphics: High'
+      color: [1, 1, 1, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 10
   - Entity: 800000000000000040
     Tag: {tag: ControlsRow}
     Transform:
@@ -212,7 +333,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.075]
+      size: [0.9, 0.06]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiLayout:
@@ -333,7 +454,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.075]
+      size: [0.9, 0.06]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiLayout:

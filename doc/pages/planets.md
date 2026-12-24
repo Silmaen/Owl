@@ -36,7 +36,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Group      | Fields                                                                                                                                                                                                                                                                                                      |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
-| Shape      | `radius` of the sea surface in metres, `shape` (the base shape below), `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`                                                                                                                                                               |
+| Shape      | `radius` of the sea surface in metres, `shape` (the base shape below), `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`, `detailOctaves`, `detailLacunarity`, `detailGain`, `detailMask`, `microAmplitude`, `microWavelength`                                                                                                                                                             |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
 | Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`; see [Liquids](#planets-liquids)                                                                                                                                    |
@@ -52,19 +52,36 @@ Heights below `seaLevel` are drawn as sea: flattened to it, or kept as a sea flo
 ## Terrain {#planets-terrain}
 
 The sphere is a cube projected onto a sphere: six faces, each the root of a quadtree. A chunk splits while the eye is
-nearer than `lodFactor` times its size, down to `maxLevel`. Chunks are built on the workers of the task scheduler and
-uploaded by the main thread; until a chunk is ready its nearest built ancestor stands in. Each chunk carries skirts that
-hide the cracks between levels, and chunks hidden behind the horizon are not drawn.
+nearer than `lodFactor` times its size, down to `maxLevel`. The `lodBias` of the graphics quality
+(`QualitySettings`, see [renderer](renderer.md)) applies to both: the split distance is scaled by `2^-lodBias` and the
+deepest level lowered by the bias rounded (`renderer::biasPlanetDetail`), so the `low` preset (bias 2) draws the terrain
+two levels coarser and `ultra` (bias -1) one level finer, the scene unchanged. Chunks are built on the workers of the
+task scheduler and uploaded by the main thread. While a chunk is not built yet the level switch waits: a split keeps the
+parent drawn until its four children are built, a merge keeps the built children until the parent is (a chunk further
+up stands in only when neither is there). The ancestors of every drawn chunk stay cached, so going back up never finds
+them gone. Each chunk carries skirts that hide the cracks between levels, and chunks hidden behind the horizon are not
+drawn.
 
 With `geomorphRange` above 0 a level switch does not pop: every vertex of a chunk carries the height it would have on
 the surface of its parent level (its parent's vertex, the middle of the parent's edge or of its quad diagonal), and the
 vertex stage moves it there as the eye nears the distance where the chunk merges into its parent (about 1.4 times
 `lodFactor` times its size). The blend starts `0.6 × geomorphRange` of that distance earlier; at 0 the vertices stay on
-their own level, as the planet always drew. The relief moves, not the colours: the height value of a vertex keeps its own
-level. A chunk standing in for children not built yet still switches at once.
+their own level. The shading follows: each vertex also carries the normal and the height value of its parent there
+(in the `tileRect` of its `Mesh3DVertex`), and the vertex stage blends them with the same factor (`evaluateVertexMorph`
+of `planet_effects.slangh`), so the light, the slope rules and the altitude rules of the layers do not change at once
+when a chunk splits. A chunk standing in for children not built yet morphs like a leaf at its distance.
 
 The heights come from a height map sampled on the sphere by a triplanar blend, plus a detail noise (`detailAmplitude`,
-`detailFrequency`) that adds relief finer than the map. Without a `graph` the planet is made of the noise alone.
+`detailFrequency`) that adds relief finer than the map. Without a `graph` the planet is made of the noise alone. The
+detail is a sum of `detailOctaves` octaves (1 to 8, 4 by default), each `detailLacunarity` times finer (2) and
+`detailGain` times weaker (0.5) than the one before. `detailMask` (0 to 1, 0 off) masks it by the height map: the
+detail amplitude is scaled by `1 - detailMask × (1 - value)`, so at 1 the plains (value 0) stay smooth and the peaks
+(value 1) get it whole.
+
+`microAmplitude` (metres, 0 off) adds a micro relief of wavelength `microWavelength` (metres) to the drawn ground only:
+it fades in on the chunks whose quads are finer than half the wavelength, full two levels further, so it shows near the
+eye and costs nothing far away. The collision, the scatter, the maps and `PlanetSurface::getSurfaceRadius` keep the
+ground without it (`getMicroRelief` gives it); a body standing on the ground may sink or float by up to its amplitude.
 
 ## Free-form bodies {#planets-free-form}
 

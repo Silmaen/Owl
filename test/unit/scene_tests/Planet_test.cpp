@@ -116,6 +116,12 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.biomeFrequency = 7.f;
 	planet.settings.textureFadeEnd = 9000.f;
 	planet.settings.geomorphRange = 0.6f;
+	planet.settings.detailOctaves = 6;
+	planet.settings.detailLacunarity = 2.5f;
+	planet.settings.detailGain = 0.4f;
+	planet.settings.detailMask = 0.7f;
+	planet.settings.microAmplitude = 0.3f;
+	planet.settings.microWavelength = 1.5f;
 	planet.settings.aerialDistance = 2500.f;
 	planet.settings.atmosphereContinuous = true;
 	planet.settings.ocean = true;
@@ -156,6 +162,12 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.settings.layers[2].texture, "nam:textures/rock.png");
 	EXPECT_FLOAT_EQ(read.settings.layers[2].tiling, 33.f);
 	EXPECT_FLOAT_EQ(read.settings.geomorphRange, 0.6f);
+	EXPECT_EQ(read.settings.detailOctaves, 6u);
+	EXPECT_FLOAT_EQ(read.settings.detailLacunarity, 2.5f);
+	EXPECT_FLOAT_EQ(read.settings.detailGain, 0.4f);
+	EXPECT_FLOAT_EQ(read.settings.detailMask, 0.7f);
+	EXPECT_FLOAT_EQ(read.settings.microAmplitude, 0.3f);
+	EXPECT_FLOAT_EQ(read.settings.microWavelength, 1.5f);
 	EXPECT_FLOAT_EQ(read.settings.aerialDistance, 2500.f);
 	EXPECT_TRUE(read.settings.atmosphereContinuous);
 	EXPECT_TRUE(read.settings.ocean);
@@ -302,6 +314,12 @@ TEST_F(PlanetTest, ALayerlessPlanetFileReadsWithTheDefaultLayers) {
 	const auto& read = loaded->findEntityByUUID(12).getComponent<component::Planet>();
 	EXPECT_FALSE(read.settings.layered);
 	EXPECT_EQ(read.settings.layers, renderer::PlanetSettings{}.layers);
+	// A file without the octaves, the mask and the micro relief keeps the detail it was made with.
+	EXPECT_EQ(read.settings.detailOctaves, 4u);
+	EXPECT_FLOAT_EQ(read.settings.detailLacunarity, 2.f);
+	EXPECT_FLOAT_EQ(read.settings.detailGain, 0.5f);
+	EXPECT_FLOAT_EQ(read.settings.detailMask, 0.f);
+	EXPECT_FLOAT_EQ(read.settings.microAmplitude, 0.f);
 }
 
 TEST_F(PlanetTest, TheFourFixedLayersOfAnOlderFileMapOntoTheLayerList) {

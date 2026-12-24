@@ -1067,7 +1067,8 @@ void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_
 												.frameSize = iContext.getSize(),
 												.settings = {},
 												.smooth = false,
-												.cover = true});
+												.cover = true,
+												.coverRank = static_cast<uint32_t>(iIndex)});
 			});
 }
 
@@ -1111,7 +1112,8 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 									.frameSize = size,
 									.settings = {},
 									.smooth = false,
-									.cover = true});
+									.cover = true,
+									.coverRank = 0});
 	const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
 	useShadowMaps(iContext);
 	stackLayer->setViewport(m_scene.m_viewportSize);
@@ -1141,6 +1143,8 @@ void SceneRenderer::renderLayerDepth(const size_t iIndex) {
 	m_currentLayerIsFirst = iIndex == 0;
 	mp_currentLayer = layer.get();
 	renderMeshes(m_scene.status == Scene::Status::Editing);
+	if (std::string_view{layer->getTypeKey()} == "RendererPlanet")
+		renderPlanets(m_scene.status == Scene::Status::Editing);
 	layer->onEndFrame(rendering());
 	m_currentLayerName.clear();
 	m_currentLayerIsFirst = true;

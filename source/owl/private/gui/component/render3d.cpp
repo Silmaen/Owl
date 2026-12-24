@@ -272,6 +272,22 @@ void renderPlanetShape(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Amplitude of the noise added to the heights of the graph, in height values.");
 	resetFloat("Detail Frequency", ioSettings.detailFrequency, defaults.detailFrequency, 0.1f, 0.f, 10000.f);
 	fieldTooltip("Cycles of the detail noise around the planet.");
+	resetUint("Detail Octaves", ioSettings.detailOctaves, defaults.detailOctaves, 0.05f, 1,
+			  renderer::g_planetMaxDetailOctaves);
+	fieldTooltip("Layers of the detail noise, each finer and weaker than the one before.");
+	resetFloat("Detail Lacunarity", ioSettings.detailLacunarity, defaults.detailLacunarity, 0.01f, 1.f, 4.f);
+	fieldTooltip("How much finer each octave of the detail is than the one before.");
+	resetFloat("Detail Gain", ioSettings.detailGain, defaults.detailGain, 0.005f, 0.f, 1.f);
+	fieldTooltip("How much weaker each octave of the detail is than the one before.");
+	resetFloat("Detail Mask", ioSettings.detailMask, defaults.detailMask, 0.005f, 0.f, 1.f);
+	fieldTooltip("Above 0, the detail fades toward the low ground of the height map: smooth plains, rough peaks.");
+	resetFloat("Micro Relief", ioSettings.microAmplitude, defaults.microAmplitude, 0.01f, 0.f, 1e4f, "%.2f m");
+	fieldTooltip("Height of a fine relief drawn near the camera only; the collision keeps the ground without it.");
+	if (ioSettings.microAmplitude > 0.f) {
+		resetFloat("Micro Wavelength", ioSettings.microWavelength, defaults.microWavelength, 0.05f, 0.01f, 1e6f,
+				   "%.2f m");
+		fieldTooltip("Size of the bumps of the micro relief, in metres.");
+	}
 }
 
 // The base shape of a planet: a sphere, an ellipsoid, a union of spheres or a mesh, with radial bumps.

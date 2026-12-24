@@ -11,6 +11,7 @@
 #include <app/EngineContext.h>
 #include <core/Log.h>
 #include <scene/Entity.h>
+#include <scene/HudTheme.h>
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
@@ -126,5 +127,45 @@ TEST(LuaHud, uiSetStyleNamesTheStyleOfEveryWidgetOfTheEntity) {
 	EXPECT_FALSE(inst.getPropertyBool("bare").value_or(true));
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().style.name, "button");
 	EXPECT_EQ(button.getComponent<scene::component::UiText>().style.name, "button");
+	core::Log::invalidate();
+}
+
+TEST(LuaHud, uiSetColorPaintsTheMainColourOfEachWidget) {
+	core::Log::init(core::Log::Level::Off);
+	const auto world = mkShared<scene::Scene>();
+	auto label = world->createEntity("Label");
+	label.addComponent<scene::component::UiText>().style.name = "text";
+	auto gauge = world->createEntity("Gauge");
+	gauge.addComponent<scene::component::UiPanel>();
+	gauge.addComponent<scene::component::UiProgressBar>().style.name = "bar";
+	auto icon = world->createEntity("Icon");
+	icon.addComponent<scene::component::UiImage>();
+	world->createEntity("Bare");
+	const std::string script = "label = false\ngauge = false\nicon = false\nbare = true\n"
+							   "function on_create()\n"
+							   "  label = ui.set_color(scene.find_entity('Label'), 1, 0, 0)\n"
+							   "  gauge = ui.set_color(scene.find_entity('Gauge'), 0, 1, 0, 0.5)\n"
+							   "  icon = ui.set_color(scene.find_entity('Icon'), 0.2, 0.4, 0.6, 0.8)\n"
+							   "  bare = ui.set_color(scene.find_entity('Bare'), 1, 1, 1)\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(world.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "set_color_test", 1));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("label").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("gauge").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("icon").value_or(false));
+	EXPECT_FALSE(inst.getPropertyBool("bare").value_or(true));
+	EXPECT_EQ(label.getComponent<scene::component::UiText>().color, (math::vec4{1.f, 0.f, 0.f, 1.f}));
+	EXPECT_EQ(gauge.getComponent<scene::component::UiPanel>().backgroundColor, (math::vec4{0.f, 1.f, 0.f, 0.5f}));
+	EXPECT_EQ(gauge.getComponent<scene::component::UiProgressBar>().fillColor, (math::vec4{0.f, 1.f, 0.f, 0.5f}));
+	const auto tint = icon.getComponent<scene::component::UiImage>().tint;
+	EXPECT_NEAR(tint.x(), 0.2f, 1e-6f);
+	EXPECT_NEAR(tint.w(), 0.8f, 1e-6f);
+	// A theme applied afterwards keeps the colours set by the script.
+	scene::applyHudTheme(*world, scene::HudTheme::makeDefault());
+	EXPECT_EQ(label.getComponent<scene::component::UiText>().color, (math::vec4{1.f, 0.f, 0.f, 1.f}));
+	EXPECT_EQ(gauge.getComponent<scene::component::UiProgressBar>().fillColor, (math::vec4{0.f, 1.f, 0.f, 0.5f}));
 	core::Log::invalidate();
 }

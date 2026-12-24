@@ -1,6 +1,6 @@
 # The controls row of the Engine Demo settings menu with actions only: `ui_down` from the sliders reaches the
 # accessibility row, one more `ui_down` the input button of the controls row, `ui_accept` presses it, the next key given
-# is bound to the input shown, and Reset Defaults (left, then down) gives back the project's input.
+# is bound to the input shown, and Reset Defaults (left, then down twice past the display row) gives back the project's input.
 scene: ../../../engine_demo/scenes/settings_menu.owl
 project: ../../../engine_demo
 steps:
@@ -31,6 +31,8 @@ steps:
   - expect: {gamestate: controls_rebinding, equals: false}
   - expect: {gamestate: controls_input, equals: Key J}
   - actions: {ui_left: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
   - frames: 2
   - actions: {ui_down: true, frames: 1}
   - frames: 2

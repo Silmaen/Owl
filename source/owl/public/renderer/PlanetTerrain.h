@@ -45,6 +45,8 @@ constexpr uint8_t g_planetFaces = 6;
 constexpr uint32_t g_planetMaxLevel = 20;
 /// Most quads along a chunk side.
 constexpr uint32_t g_planetMaxChunkResolution = 64;
+/// Most octaves of the detail noise of a planet.
+constexpr uint32_t g_planetMaxDetailOctaves = 8;
 /// Most ground layers of a layered planet.
 constexpr size_t g_planetMaxLayers = 8;
 /// Widest altitude a layer band reaches, either way: a seabed puts the ground far below the sea level.
@@ -385,6 +387,26 @@ struct OWL_API PlanetSettings {
 	float detailAmplitude = 0.08f;
 	/// Frequency of the detail noise, in cycles around the planet.
 	float detailFrequency = 12.f;
+	/// Octaves of the detail noise (1 to 8), each `detailLacunarity` times finer and `detailGain` times weaker.
+	uint32_t detailOctaves = 4;
+	/// Frequency ratio between two octaves of the detail noise (1 to 4).
+	float detailLacunarity = 2.f;
+	/// Amplitude ratio between two octaves of the detail noise (0 to 1).
+	float detailGain = 0.5f;
+	/**
+	 * @brief
+	 *  Mask of the detail noise by the height map, 0 (off) to 1: the detail scales down toward the low ground, so at 1
+	 *  the plains (height value 0) stay smooth and the peaks (1) get the whole amplitude.
+	 */
+	float detailMask = 0.f;
+	/**
+	 * @brief
+	 *  Height of the micro relief, in metres; 0 is off. Drawn only, on the chunks whose quads are finer than its
+	 *  wavelength (so near the eye): the collision, the scatter and the map keep the ground without it.
+	 */
+	float microAmplitude = 0.f;
+	/// Wavelength of the micro relief, in metres.
+	float microWavelength = 4.f;
 	/// Deepest level of the quadtree (each level halves the chunk size).
 	uint32_t maxLevel = 8;
 	/// A chunk splits while the eye is closer than this many times its size.
@@ -797,6 +819,15 @@ public:
 
 	/**
 	 * @brief
+	 *  The micro relief at a direction, in metres at its full weight: drawn on the finest chunks only, never part of
+	 *  `getSurfaceRadius`.
+	 * @param[in] iDirection Unit direction from the centre of the planet.
+	 * @return The offset along the up direction, 0 when `microAmplitude` is 0.
+	 */
+	[[nodiscard]] auto getMicroRelief(const math::vec3d& iDirection) const -> double;
+
+	/**
+	 * @brief
 	 *  Lowest radius the ground reaches: the nearest point of the base shape (with a margin for a free shape), less the
 	 *  deepest seabed and river bed.
 	 * @return The radius, in metres.
@@ -1023,14 +1054,25 @@ OWL_API void selectPlanetChunks(const PlanetSettings& iSettings, const math::vec
 
 /**
  * @brief
+ *  The quadtree settings under a level-of-detail bias (`QualitySettings::lodBias`): the split distance `lodFactor`
+ *  scaled by `2^-bias` and the deepest level `maxLevel` lowered by the bias rounded, so a positive bias draws less.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iLodBias The bias, 0 keeping the settings.
+ * @return The settings with the biased `lodFactor` and `maxLevel`.
+ */
+[[nodiscard]] OWL_API auto biasPlanetDetail(const PlanetSettings& iSettings, float iLodBias) -> PlanetSettings;
+
+/**
+ * @brief
  *  Leaves of the quadtree of a surface for an eye, as `selectPlanetChunks` of its settings, the chunks placed on its
  *  base shape and the horizon taken from its nearest and farthest radii.
  * @param[in] iSurface The surface.
  * @param[in] iEye Eye position relative to the centre of the planet, in metres.
  * @param[out] oLeaves The selected chunks, cleared first.
+ * @param[in] iLodBias Level-of-detail bias of the quality settings (`biasPlanetDetail`).
  */
 OWL_API void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d& iEye,
-								std::vector<PlanetChunkKey>& oLeaves);
+								std::vector<PlanetChunkKey>& oLeaves, float iLodBias = 0.f);
 
 /**
  * @brief
@@ -1189,8 +1231,8 @@ public:
 	/**
 	 * @brief
 	 *  Select the leaves for an eye, ask for the chunks missing (on the scheduler's workers when there is one, a few per
-	 *  call otherwise), take the finished ones and build the draw list: a leaf not built yet is stood in for by its
-	 *  nearest built ancestor.
+	 *  call otherwise), take the finished ones and build the draw list. A split keeps the parent until its four children
+	 *  are built, a merge keeps the built children until the parent is; a chunk drawn, its ancestors stay cached.
 	 *
 	 *  Creates GPU meshes: call it before the layers record their draws.
 	 * @param[in,out] ioRenderer The engine renderer the GPU meshes and the colour ramp are created with (kept for the
@@ -1268,10 +1310,8 @@ private:
 		Renderer3D::MeshHandle gpuMesh;
 		/// The GPU mesh of the liquid surfaces.
 		Renderer3D::MeshHandle gpuLiquid;
-		/// Update count when the chunk was last drawn.
+		/// Update count when the chunk, or a leaf below it, was last drawn.
 		uint64_t lastUsed = 0;
-		/// Update count when the chunk was last put in the draw list (an ancestor standing in included).
-		uint64_t drawFrame = 0;
 	};
 	/// Chunks finished by the workers, waiting for the main thread.
 	struct Inbox {
@@ -1286,6 +1326,26 @@ private:
 	 *  Take the finished builds into the cache.
 	 */
 	void collectBuilds();
+
+	/**
+	 * @brief
+	 *  Choose the chunks drawing the area of a node: its leaves, or itself while one of them is missing (a node
+	 *  missing too is asked for).
+	 * @param[in] iKey The node.
+	 * @param[in,out] ioScheduler The scheduler building the chunks, or null.
+	 * @param[in,out] ioBudget Builds still allowed in this update.
+	 * @return False when no built chunk covers the area, so an ancestor has to.
+	 */
+	auto coverNode(const PlanetChunkKey& iKey, core::task::Scheduler* ioScheduler, uint32_t& ioBudget) -> bool;
+
+	/**
+	 * @brief
+	 *  Choose the built descendants covering the area of a leaf not built yet (a merge).
+	 * @param[in] iKey The leaf, or one of its descendants.
+	 * @param[in] iDepth Levels still searched below the node.
+	 * @return False when they do not cover it.
+	 */
+	auto coverWithDescendants(const PlanetChunkKey& iKey, uint32_t iDepth) -> bool;
 
 	/**
 	 * @brief
@@ -1322,8 +1382,12 @@ private:
 	std::vector<PlanetChunkKey> m_selection;
 	/// Draw list of the last update.
 	std::vector<DrawChunk> m_drawList;
-	/// Packed keys of the chunks chosen to draw (an ancestor standing in for several leaves once).
+	/// Packed keys of the chunks chosen to draw.
 	std::vector<uint64_t> m_drawnKeys;
+	/// Packed keys of the leaves of the last update, sorted.
+	std::vector<uint64_t> m_selectedKeys;
+	/// Packed keys of the ancestors of the leaves of the last update, sorted.
+	std::vector<uint64_t> m_branchKeys;
 	/// Leaves without a chunk yet, with their squared distance to the eye.
 	std::vector<std::pair<double, PlanetChunkKey>> m_missing;
 	/// The colour ramp texture.

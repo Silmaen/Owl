@@ -1530,7 +1530,9 @@ Styles:
     sliceInsets: [16, 16, 16, 16]
 ```
 
-Lua `ui.set_style(id, name)` makes every widget of an entity follow a style. Owl Nest edits a theme in its own tab
+Lua `ui.set_style(id, name)` makes every widget of an entity follow a style. Lua `ui.set_color(id, r, g, b, [a])` sets
+the main colour of every widget of an entity, with or without a theme (`UiText` colour, `UiPanel` background,
+`UiProgressBar` fill, `UiImage` tint): the property joins the overrides of the widget, so a style keeps it. Owl Nest edits a theme in its own tab
 ([HUD editor > Themes](editor_hud.md#editor-hud-themes)). Design: [HUD system](design/hud-system.md#hud-themes).
 
 #### Canvas

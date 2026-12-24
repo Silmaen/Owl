@@ -171,7 +171,8 @@ auto makeAssemblyScene() -> std::pair<shared<scene::Scene>, scene::Entity> {
 constexpr uint32_t g_VehicleParts = 199;
 constexpr uint32_t g_StageParts = 50;
 
-auto makeVehicleScene() -> std::pair<shared<scene::Scene>, std::vector<scene::Entity>> {
+auto makeVehicleScene(const uint32_t iParts = g_VehicleParts)
+		-> std::pair<shared<scene::Scene>, std::vector<scene::Entity>> {
 	auto scn = mkShared<scene::Scene>();
 	auto ground = scn->createEntity("ground");
 	ground.getComponent<scene::component::Transform>().transform.translation() = {0.f, -0.5f, 0.f};
@@ -182,8 +183,8 @@ auto makeVehicleScene() -> std::pair<shared<scene::Scene>, std::vector<scene::En
 	auto hull = addBody(*scn, {0.f, 1.f, 0.f}, scene::SceneBody::Dimension::Space, scene::SceneBody::Shape::Box,
 						{2.f, 2.f, 2.f});
 	std::vector<scene::Entity> parts;
-	parts.reserve(g_VehicleParts);
-	for (uint32_t p = 0; p < g_VehicleParts; ++p) {
+	parts.reserve(iParts);
+	for (uint32_t p = 0; p < iParts; ++p) {
 		const math::vec3f place{0.5f * static_cast<float>(p % 5) - 1.f, 2.25f + 0.5f * static_cast<float>(p / 25),
 								0.5f * static_cast<float>((p / 5) % 5) - 1.f};
 		auto part = addBody(*scn, place, scene::SceneBody::Dimension::Space, scene::SceneBody::Shape::Box,
@@ -310,6 +311,26 @@ void runSimulationBenches(Runner& ioRunner) {
 									  physics::PhysicCommand::detach(vehicleParts[p]);
 								  physics::PhysicCommand::frame(*scn, step);
 							  });
+	ioRunner.measureWithSetup(std::format("physics/compound/stage_separation_one_call/{}_parts", g_StageParts), 1,
+							  buildVehicle, [&]() -> void {
+								  std::vector<physics::DetachRequest> stage;
+								  stage.reserve(g_StageParts);
+								  for (uint32_t p = 0; p < g_StageParts; ++p)
+									  stage.push_back({.part = vehicleParts[p], .options = {}});
+								  physics::PhysicCommand::detach(stage);
+								  physics::PhysicCommand::frame(*scn, step);
+							  });
+	// The mass of one part of a 24-part assembly changed back and forth (a tank draining), its colliders kept.
+	constexpr uint32_t massParts = 24;
+	if (const auto name = std::format("physics/compound/set_part_mass/{}_parts", massParts); ioRunner.wants(name)) {
+		std::tie(scn, vehicleParts) = makeVehicleScene(massParts - 1);
+		physics::PhysicCommand::init(*scn);
+		bool full = false;
+		ioRunner.measure(name, 1, [&]() -> void {
+			full = !full;
+			doNotOptimize(physics::PhysicCommand::setPartMass(vehicleParts.front(), full ? 3.f : 2.f));
+		});
+	}
 }
 
 }// namespace

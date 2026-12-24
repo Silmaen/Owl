@@ -38,6 +38,12 @@ GameSettings:
   - key: reduced_motion
     type: bool
     value: false
+  - key: vsync
+    type: bool
+    value: true
+  - key: frame_rate_limit
+    type: int
+    value: 0
   - key: subtitles
     type: bool
     value: true

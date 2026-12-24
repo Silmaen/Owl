@@ -16,7 +16,8 @@
 --   * hazards (hazard.owlvs) leave a request in the gamestate that is read here: a hit costs health, flashes the
 --     sprite, shakes the camera, kicks the player back and gives a short invulnerability; a fall into a pit costs
 --     health and respawns at the last checkpoint behind a fade (checkpoint.owlvs stores it in the gamestate);
---   * `platformer_banner` (a gamestate string) replaces the objective text for a moment.
+--   * `platformer_banner` (a gamestate string) replaces the objective text for a moment;
+--   * the health bar turns from green to red as the health drops (`ui.set_color`).
 
 properties = {
     { name = "speed", type = "float", default = 5.5 },
@@ -147,10 +148,20 @@ local function follow_camera(dt, vx, snap_now)
 end
 
 -- Damage ------------------------------------------------------------------------
+local shown_health = -1
+
+-- The health bar fills with the health and turns from green to red as it drops (`ui.set_color`).
+local function show_health()
+    if health_bar_id == 0 or health == shown_health then return end
+    shown_health = health
+    ui.set_progress(health_bar_id, health)
+    ui.set_color(health_bar_id, 0.9 * (1.0 - health) + 0.2 * health, 0.2 + 0.6 * health, 0.15)
+end
+
 local function set_health(value)
     health = clamp(value, 0.0, 1.0)
     gamestate.set("health", health)
-    if health_bar_id ~= 0 then ui.set_progress(health_bar_id, health) end
+    show_health()
 end
 
 local function flash(on)
@@ -286,7 +297,7 @@ function on_create()
     objective_id = ui.find("ObjectiveText")
     if sprite_id ~= 0 then sprite_scale = transform.get_scale(sprite_id) end
     tool_cursor_id = ui.find("BuildCursor")
-    if health_bar_id ~= 0 then ui.set_progress(health_bar_id, health) end
+    show_health()
     if camera_id ~= 0 then
         local _, _, z = transform.get_position(camera_id)
         cam_z = z
@@ -411,7 +422,7 @@ function on_update(dt)
 
     -- HUD sync (a heart picked up elsewhere changes the gamestate).
     health = gamestate.get("health", health)
-    if health_bar_id ~= 0 then ui.set_progress(health_bar_id, health) end
+    show_health()
 
     follow_camera(dt, vx, false)
     local px, _, _ = transform.get_position(entity_id)

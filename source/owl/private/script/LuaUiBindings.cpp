@@ -305,6 +305,36 @@ auto luaUiSetStyle(lua_State* iState) -> int {
 	return 1;
 }
 
+// The main colour of every widget of the entity, kept over the style of a HUD theme; true when it has one.
+auto luaUiSetColor(lua_State* iState) -> int {
+	const math::vec4 color{
+			static_cast<float>(luaL_checknumber(iState, 2)), static_cast<float>(luaL_checknumber(iState, 3)),
+			static_cast<float>(luaL_checknumber(iState, 4)), static_cast<float>(luaL_optnumber(iState, 5, 1.0))};
+	bool colored = false;
+	if (const auto entity = findEntity(iState); entity) {
+		using scene::component::UiStyleProperty;
+		auto& registry = scene::RegistryAccess::get(*entity->getScene());
+		const auto handle = static_cast<entt::entity>(*entity);
+		const auto paint = [&colored, &color](math::vec4& ioField, scene::component::UiStyleRef* ioStyle,
+											  const UiStyleProperty iProperty) -> void {
+			ioField = color;
+			if (ioStyle != nullptr)
+				ioStyle->overrides |= scene::component::styleBit(iProperty);
+			colored = true;
+		};
+		if (auto* text = registry.try_get<scene::component::UiText>(handle); text != nullptr)
+			paint(text->color, &text->style, UiStyleProperty::TextColor);
+		if (auto* panel = registry.try_get<scene::component::UiPanel>(handle); panel != nullptr)
+			paint(panel->backgroundColor, &panel->style, UiStyleProperty::Background);
+		if (auto* bar = registry.try_get<scene::component::UiProgressBar>(handle); bar != nullptr)
+			paint(bar->fillColor, &bar->style, UiStyleProperty::Accent);
+		if (auto* image = registry.try_get<scene::component::UiImage>(handle); image != nullptr)
+			paint(image->tint, nullptr, UiStyleProperty::Background);
+	}
+	lua_pushboolean(iState, colored ? 1 : 0);
+	return 1;
+}
+
 auto luaUiSetTooltip(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiTooltip>())
 		entity->getComponent<scene::component::UiTooltip>().text = luaL_checkstring(iState, 2);
@@ -877,6 +907,12 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Make every widget of an entity follow a style of the HUD theme (empty: none); false when the "
 						"entity has no widget. The style applies from the next frame, its overrides kept.",
 		 .params = {entityId, {"style", String}}, .returns = {{"styled", Boolean}}},
+		{.table = "ui", .name = "set_color", .function = guarded<luaUiSetColor>,
+		 .description = "Set the main colour of every widget of an entity (`UiText` colour, `UiPanel` background, "
+						"`UiProgressBar` fill, `UiImage` tint), components 0 to 1, alpha 1 when left out; the colour "
+						"stays over the style of a HUD theme. False when the entity has none of these widgets.",
+		 .params = {entityId, {"r", Number}, {"g", Number}, {"b", Number}, {"a", Number, true}},
+		 .returns = {{"colored", Boolean}}},
 		{.table = "ui", .name = "set_tooltip", .function = guarded<luaUiSetTooltip>,
 		 .description = "Set the text of a `UiTooltip`.", .params = {entityId, {"text", String}}},
 		{.table = "ui", .name = "set_tool_cursor", .function = guarded<luaUiSetToolCursor>,

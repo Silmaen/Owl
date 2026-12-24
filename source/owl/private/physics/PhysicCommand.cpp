@@ -883,8 +883,9 @@ public:
 			rebuildAssembly(ioScene, iRoot);
 	}
 
-	// Takes a part out of its assembly; with `iOwnBody`, the part flies on in a body of its own at the speed of its point.
-	void leavePart(scene::Scene& ioScene, const entt::entity iPart, const bool iOwnBody) {
+	// Takes a part out (with `iOwnBody`, flying on at the speed of its point); `ioDeferred` keeps the root to rebuild.
+	void leavePart(scene::Scene& ioScene, const entt::entity iPart, const bool iOwnBody,
+				   std::vector<entt::entity>* ioDeferred = nullptr) {
 		const auto it = partRoot.find(iPart);
 		if (it == partRoot.end())
 			return;
@@ -897,8 +898,10 @@ public:
 		}
 		const auto* rootBody = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(root);
 		const auto rootJolt = rootBody != nullptr ? find(rootBody->body.bodyId) : std::nullopt;
-		if (rootJolt)
+		if (rootJolt && ioDeferred == nullptr)
 			rebuildAssembly(ioScene, root);
+		else if (rootJolt && !std::ranges::contains(*ioDeferred, root))
+			ioDeferred->push_back(root);
 		if (!iOwnBody)
 			return;
 		const scene::Entity part{iPart, &ioScene};
@@ -987,6 +990,18 @@ public:
 			}
 		}
 		std::ignore = jolt->setShape(*body, description);
+	}
+
+	// The masses of a root's colliders set on its body without building them again; false when it needs a rebuild.
+	auto setAssemblyMasses(const scene::Scene& iScene, const entt::entity iRoot) -> bool {
+		const auto* rootBody = scene::RegistryAccess::get(iScene).try_get<scene::component::PhysicBody>(iRoot);
+		const auto body = rootBody != nullptr ? find(rootBody->body.bodyId) : std::nullopt;
+		if (!body)
+			return true;
+		std::vector<std::optional<float>> masses{massOverride(iRoot)};
+		if (const auto it = partsOf.find(iRoot); it != partsOf.end())
+			for (const auto part: it->second) masses.push_back(massOverride(part));
+		return jolt->setColliderMasses(*body, masses);
 	}
 
 	// The body an entity moves: its own, or the one of the assembly it is a part of.
@@ -3369,6 +3384,45 @@ void PhysicCommand::detach(const scene::Entity& iEntity, const DetachOptions& iO
 		for (const auto part: std::vector{it->second}) rebindJoints(*world, scene, scene::Entity{part, &scene});
 }
 
+void PhysicCommand::detach(const std::span<const DetachRequest> iRequests) {
+	struct LeftBehind {
+		PhysicsWorld* world;
+		scene::Scene* scene;
+		std::vector<entt::entity> roots;
+	};
+	std::vector<LeftBehind> leftBehind;
+	std::vector<std::pair<PhysicsWorld*, const DetachRequest*>> released;
+	for (const auto& request: iRequests) {
+		const auto& part = request.part;
+		if (!part || !part.hasComponent<scene::component::PhysicBody>())
+			continue;
+		auto* const world = worldOf(part);
+		const auto handle = static_cast<entt::entity>(part);
+		if (world == nullptr || !world->partRoot.contains(handle)) {
+			part.getComponent<scene::component::PhysicBody>().body.part = false;
+			continue;
+		}
+		auto& scene = *part.getScene();
+		auto entry = std::ranges::find(leftBehind, world, &LeftBehind::world);
+		if (entry == leftBehind.end())
+			entry = leftBehind.insert(leftBehind.end(), {.world = world, .scene = &scene, .roots = {}});
+		if (request.options.subtree)
+			world->moveSubtreeParts(scene, handle);
+		world->leavePart(scene, handle, true, &entry->roots);
+		released.emplace_back(world, &request);
+	}
+	for (auto& [world, scene, roots]: leftBehind)
+		for (const auto root: roots) world->rebuildAssembly(*scene, root);
+	for (const auto& [world, request]: released) {
+		auto& scene = *request->part.getScene();
+		rebindJoints(*world, scene, request->part);
+		if (!request->options.subtree)
+			continue;
+		if (const auto it = world->partsOf.find(static_cast<entt::entity>(request->part)); it != world->partsOf.end())
+			for (const auto part: std::vector{it->second}) rebindJoints(*world, scene, scene::Entity{part, &scene});
+	}
+}
+
 auto PhysicCommand::getAssemblyRoot(const scene::Entity& iEntity) -> core::UUID {
 	const auto* const world = worldOf(iEntity);
 	if (world == nullptr)
@@ -3399,7 +3453,9 @@ auto PhysicCommand::setPartMass(const scene::Entity& iEntity, const float iMass)
 	auto& scene = *iEntity.getScene();
 	world->partMass[handle] = iMass;
 	const auto it = world->partRoot.find(handle);
-	world->rebuildAssembly(scene, it != world->partRoot.end() ? it->second : handle);
+	const entt::entity root = it != world->partRoot.end() ? it->second : handle;
+	if (!world->setAssemblyMasses(scene, root))
+		world->rebuildAssembly(scene, root);
 	return true;
 }
 

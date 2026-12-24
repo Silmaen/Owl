@@ -52,7 +52,11 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 	}
 	float3 worldNormal = normalize(mul((float3x3) model, input.normal));
 	float2 uv = input.tileRect.xy + input.uv * input.tileRect.zw;
-	float3 position = offsetVertex(relativePosition(model, input.position), worldNormal, uv);
+	float3 relative = relativePosition(model, input.position);
+#ifdef OWL_MATERIAL_VERTEX_MORPH
+	evaluateVertexMorph(relative, mul((float3x3) model, input.tileRect.xyz), input.tileRect.w, input.uv, worldNormal, uv);
+#endif
+	float3 position = offsetVertex(relative, worldNormal, uv);
 	output.svPosition = mul(gScene.viewProjection, float4(position, 1.0f));
 	if (flat)
 		output.svPosition = flattenDepth(output.svPosition, model);

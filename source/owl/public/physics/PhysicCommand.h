@@ -12,6 +12,7 @@
 #include "math/Orbit.h"
 #include "physics/PhysicsSettings.h"
 #include "physics/PlanetCollision.h"
+#include "scene/Entity.h"
 #include "scene/PhysicsSnapshot.h"
 #include "scene/Scene.h"
 #include "scene/SceneBody.h"
@@ -34,6 +35,15 @@ namespace owl::physics {
  */
 struct DetachOptions {
 	bool subtree = false;///< The parts of the same assembly below the part in the hierarchy leave with it as one body.
+};
+
+/**
+ * @brief
+ *  One part of a `PhysicCommand::detach` of several parts, and how it leaves.
+ */
+struct DetachRequest {
+	scene::Entity part;///< The part.
+	DetachOptions options;///< How it leaves its assembly.
 };
 
 /**
@@ -450,6 +460,15 @@ public:
 	 * @param[in] iOptions How the part leaves.
 	 */
 	static void detach(const scene::Entity& iEntity, const DetachOptions& iOptions);
+
+	/**
+	 * @brief
+	 *  Take several parts out of their assemblies at once, each with its options: every assembly left behind is rebuilt
+	 *  once, after the last part left; each part flies on at the speed its point had before the release.
+	 * @param[in] iRequests The parts and how each leaves, in order (a part already released by an earlier one in its
+	 *  subtree leaves that new body).
+	 */
+	static void detach(std::span<const DetachRequest> iRequests);
 
 	/**
 	 * @brief

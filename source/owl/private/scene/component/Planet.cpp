@@ -291,6 +291,26 @@ void readShape(const core::YamlNode& iNode, renderer::PlanetShape& oShape) {
 	oShape.mesh = data::assets::toAssetPath(oShape.mesh);
 }
 
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+// The octaves, the mask and the micro relief of the detail, written when they differ from the defaults.
+void emitDetail(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
+	const renderer::PlanetSettings defaults;
+	if (iSettings.detailOctaves != defaults.detailOctaves)
+		ioOut << core::yaml::Key << "detailOctaves" << core::yaml::Value << iSettings.detailOctaves;
+	if (iSettings.detailLacunarity != defaults.detailLacunarity)
+		ioOut << core::yaml::Key << "detailLacunarity" << core::yaml::Value << iSettings.detailLacunarity;
+	if (iSettings.detailGain != defaults.detailGain)
+		ioOut << core::yaml::Key << "detailGain" << core::yaml::Value << iSettings.detailGain;
+	if (iSettings.detailMask > 0.f)
+		ioOut << core::yaml::Key << "detailMask" << core::yaml::Value << iSettings.detailMask;
+	if (iSettings.microAmplitude > 0.f) {
+		ioOut << core::yaml::Key << "microAmplitude" << core::yaml::Value << iSettings.microAmplitude;
+		ioOut << core::yaml::Key << "microWavelength" << core::yaml::Value << iSettings.microWavelength;
+	}
+}
+OWL_DIAG_POP
+
 void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
 	emitShape(ioOut, iSettings.shape);
@@ -298,6 +318,7 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 	ioOut << core::yaml::Key << "seaLevel" << core::yaml::Value << iSettings.seaLevel;
 	ioOut << core::yaml::Key << "detailAmplitude" << core::yaml::Value << iSettings.detailAmplitude;
 	ioOut << core::yaml::Key << "detailFrequency" << core::yaml::Value << iSettings.detailFrequency;
+	emitDetail(ioOut, iSettings);
 	ioOut << core::yaml::Key << "maxLevel" << core::yaml::Value << iSettings.maxLevel;
 	ioOut << core::yaml::Key << "lodFactor" << core::yaml::Value << iSettings.lodFactor;
 	ioOut << core::yaml::Key << "chunkResolution" << core::yaml::Value << iSettings.chunkResolution;
@@ -372,6 +393,12 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["seaLevel"], ioSettings.seaLevel);
 	readValue(iNode["detailAmplitude"], ioSettings.detailAmplitude);
 	readValue(iNode["detailFrequency"], ioSettings.detailFrequency);
+	readValue(iNode["detailOctaves"], ioSettings.detailOctaves);
+	readValue(iNode["detailLacunarity"], ioSettings.detailLacunarity);
+	readValue(iNode["detailGain"], ioSettings.detailGain);
+	readValue(iNode["detailMask"], ioSettings.detailMask);
+	readValue(iNode["microAmplitude"], ioSettings.microAmplitude);
+	readValue(iNode["microWavelength"], ioSettings.microWavelength);
 	readValue(iNode["maxLevel"], ioSettings.maxLevel);
 	readValue(iNode["lodFactor"], ioSettings.lodFactor);
 	readValue(iNode["chunkResolution"], ioSettings.chunkResolution);

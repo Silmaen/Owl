@@ -104,6 +104,9 @@ windows, autopilot, life support.
 - **Sandbox for shared mods**: the bindings a mod reaches audited, network and `user://` access granted per pack in
   its manifest, and the page stating what a mod can reach.
 - **Time per mod**: the script time of each pack per frame, readable from Lua for a mod screen.
+- **Native plugins**: a pack carries native plugins over the versioned C interface
+  ([Engine extension](engine-extension.md#engine-extension-plugins)), loaded by the runner and by a game executable,
+  adding render layers, components, Lua functions and physics steps; off unless the game allows them.
 
 ## Planet worlds {#game-capabilities-worlds}
 
@@ -121,6 +124,46 @@ windows, autopilot, life support.
 - **Free-form bodies**: a small body whose base shape comes from a signed distance function or a mesh instead of a
   sphere, with the same levels of detail, collisions and a gravity centred on its mass.
 
+## Assemblies, terrain and settings {#game-capabilities-assemblies}
+
+- **Part mass without a rebuild**: `setPartMass` scales the mass of the part's collider and updates the mass, centre
+  of mass and inertia of the body, keeping its shapes and velocity; benchmarked in `test/bench/`.
+- **Several releases in one call**: `PhysicCommand::detach` and `physics.detach` take a list of parts, subtrees
+  included, and rebuild each assembly left once.
+- **Steady terrain under a moving eye**: each morphing vertex carries its parent's normal and height value, blended
+  with the position; a split keeps the parent until its four children are built, a merge keeps the cached children
+  until the parent is built, a stand-in morphs like a leaf, and the ancestors of every drawn chunk stay cached.
+- **Planets under MSAA**: a planet layer drawn after another multisampled 3D layer keeps its planets and sky, proven
+  by a render test at 1 and 4 samples.
+- **Planet detail in the quality settings**: `QualitySettings::lodBias` scales the split distance and the deepest
+  level of the planet quadtree.
+- **Frame rate from the settings**: `vsync` and `frame_rate_limit` built-in settings applied by `settings.apply()`
+  when the game owns its window.
+- **Widget colours from Lua**: `ui.set_color(id, r, g, b, [a])` on the main colour of a widget, with or without a HUD
+  theme.
+- **Terrain detail finer than the height map**: `detailOctaves`, `detailLacunarity`, `detailGain` and `detailMask` on
+  the detail noise, and a draw-only micro relief (`microAmplitude`, `microWavelength`) leaving the collision alone.
+
+## Weather and volumes {#game-capabilities-weather}
+
+- **Shadows and light of particles**: an optional `castShadows` on `ParticleEmitter`, the alpha particles drawn into
+  the shadow cascades with their opacity as a coverage, and an optional lighting of alpha particles by the sun and the
+  ambient; today the cascades draw opaque meshes and voxel worlds only, and particles are unlit.
+- **Wind**: a wind on the `Atmosphere` (a velocity profile by altitude, gusts as a noise of a strength and a scale)
+  read by `physics.get_wind(x, y, z)`; `World`-space particles carried by it through an optional `windResponse`, the
+  volumes and the cloud shells advected by it.
+- **Volumes**: a `Volume` component, a box or sphere of participating medium (density from a 3D texture or a noise,
+  extinction, albedo, phase function), ray marched after the opaque world, lit by the sun with self-shadowing and by
+  the sky ambient, depth tested and blended before the particles and the blended meshes.
+- **Smoke written at run time**: an emitter or a script injects puffs into a world-space volume or a froxel grid
+  around the camera, advected by the wind and dissipated over minutes.
+- **Shadows of volumes**: a transmittance map in the sun cascades, on the terrain and the meshes.
+- **Volumetric planet clouds**: a cloud layer of that medium on a `Planet`, coverage and type from a weather map,
+  base and top heights, aerial perspective and atmosphere applied, a shell beyond a distance and from orbit, march
+  steps and resolution in `QualitySettings`.
+
+Each of them is authored in Owl Nest like its neighbours and shown in the Engine Demo.
+
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
 *Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing*, with everything the entries above add, are part of
@@ -128,6 +171,6 @@ the stable API: the *Experimental API* group of [API stability](../api_stability
 
 ## Left to the game {#game-capabilities-game}
 
-Native plugins and open backends are planned after 1.0 ([Engine extension](engine-extension.md)). The notice of the
+Open backends are planned after 1.0 ([Engine extension](engine-extension.md)). The notice of the
 third-party licenses of a sold game, n-body gravity (an integrator on `getGravityAt`), and every
 rule of play.

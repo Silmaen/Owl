@@ -12,6 +12,7 @@
 #include "renderer/ClipSpace.h"
 #include "renderer/MaterialGraph.h"
 #include "renderer/PlanetMap.h"
+#include "renderer/QualitySettings.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/gpu/DrawData.h"
@@ -294,12 +295,12 @@ auto makePlanetTerrainProgram(std::string iCode) -> MaterialProgram {
 }
 
 // Eye distances over which a chunk vertex moves to its parent surface, reached before the merge at ~2 lodFactor sizes.
-static auto morphDistances(const PlanetSettings& iSettings, const PlanetChunkKey& iKey,
+static auto morphDistances(const PlanetSettings& iSettings, const float iLodFactor, const PlanetChunkKey& iKey,
 						   const PlanetPlacement& iPlacement) -> std::pair<float, float> {
 	if (iSettings.geomorphRange <= 0.f || iKey.level == 0 || iPlacement.scaledSpace)
 		return {0.f, 0.f};
 	const auto size = static_cast<float>(getChunkSize(iKey, iSettings.radius));
-	const float end = 1.4f * iSettings.lodFactor * size;
+	const float end = 1.4f * iLodFactor * size;
 	return {end * (1.f - 0.6f * std::clamp(iSettings.geomorphRange, 0.f, 1.f)), end};
 }
 
@@ -356,12 +357,12 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 }
 
 // The per-chunk values of the terrain programs: the chunk from the eye, its centre and the morph distances.
-static void setChunkValues(std::array<math::vec4, 8>& ioValues, const PlanetDrawParams& iParams,
+static void setChunkValues(std::array<math::vec4, 8>& ioValues, const PlanetDrawParams& iParams, const float iLodFactor,
 						   const PlanetTerrain::DrawChunk& iChunk, const math::vec3d& iFromEye) {
 	const double scale = iParams.placement.scale;
 	ioValues[0] = {static_cast<float>(iFromEye.x()), static_cast<float>(iFromEye.y()), static_cast<float>(iFromEye.z()),
 				   static_cast<float>(1.0 / scale)};
-	const auto [morphStart, morphEnd] = morphDistances(*iParams.settings, iChunk.key, iParams.placement);
+	const auto [morphStart, morphEnd] = morphDistances(*iParams.settings, iLodFactor, iChunk.key, iParams.placement);
 	ioValues[4] = {static_cast<float>(iChunk.center.x()), static_cast<float>(iChunk.center.y()),
 				   static_cast<float>(iChunk.center.z()), morphEnd};
 	const auto wrapped = [](const double iValue) -> float {
@@ -536,9 +537,13 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	auto& data = (*mp_frame);
 	if (!data.open || iParams.settings == nullptr)
 		return;
-	++data.stats.planets;
-	if (iParams.placement.scaledSpace)
-		++data.stats.scaled;
+	// A depth pass (a multisampled or pixel-art layer) draws the ground only, the planet counted by its colour pass.
+	const bool depthOnly = m_renderer.get3D().isShadowPass();
+	if (!depthOnly) {
+		++data.stats.planets;
+		if (iParams.placement.scaledSpace)
+			++data.stats.scaled;
+	}
 	const double scale = iParams.placement.scale;
 	const math::vec3d origin = iParams.eye + iParams.placement.center;
 	PlanetTextures textures;
@@ -563,8 +568,11 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		values[1 + axis] = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
 							static_cast<float>(direction.z()), ocean[axis]};
 	}
+	// The merge distance of the quadtree under the level-of-detail bias, which the morph reaches first.
+	const float lodFactor = biasPlanetDetail(settings, m_renderer.getQuality().clamped().lodBias).lodFactor;
 	for (const auto& chunk: iTerrain.getDrawList()) {
-		++data.stats.chunks;
+		if (!depthOnly)
+			++data.stats.chunks;
 		if (!chunk.mesh || !m_renderer.get3D().isReady())
 			continue;
 		const math::vec3d turned =
@@ -572,7 +580,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		const math::vec3d position = origin + turned * scale;
 		MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
 		if (program != nullptr) {
-			setChunkValues(values, iParams, chunk, iParams.placement.center + turned * scale);
+			setChunkValues(values, iParams, lodFactor, chunk, iParams.placement.center + turned * scale);
 			params.program = program;
 			params.programValues = values;
 		}
@@ -587,6 +595,8 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		params.programValues = liquidValues;
 		m_renderer.get3D().drawMesh(chunk.liquid, model, textureSpan, params);
 	}
+	if (depthOnly)
+		return;
 	queueShells(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 }

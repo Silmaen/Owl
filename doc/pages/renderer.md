@@ -1061,7 +1061,7 @@ gives it to the renderer and every scene drawn follows it:
 |-----------------|-----------------------------------------------------------------------------------------------------|
 | `shadowScale`   | Multiplies the shadow map size of every light (the result stays within 256 and 4096 texels)         |
 | `maxCascades`   | Caps the cascades of the directional light                                                          |
-| `lodBias`       | Each unit halves the screen size a mesh is judged at to pick its level of detail                    |
+| `lodBias`       | Each unit halves the screen size a mesh is judged at, and the split distance of a planet quadtree whose deepest level it lowers by one ([planets](planets.md#planets-terrain)) |
 | `particleScale` | Multiplies the emission rate and the bursts of every `ParticleEmitter`                              |
 | `renderScale`   | The 3D layers of the stack are drawn at that fraction of the frame (0.25 to 1) and filtered back up |
 | `msaaSamples`   | Above 1, the 3D layers are drawn multisampled and resolved into the scene colour (see below)        |
