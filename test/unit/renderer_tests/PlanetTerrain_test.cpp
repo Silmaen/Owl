@@ -11,6 +11,7 @@
 #include <renderer/Renderer.h>
 
 #include <core/task/Scheduler.h>
+#include <renderer/Camera.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/RendererPlanet.h>
 #include <renderer/RendererSet.h>
@@ -339,6 +340,67 @@ TEST(PlanetTerrain, ThePlanetLayerBelongsToThe3DFamily) {
 	EXPECT_FLOAT_EQ(renderer.getPlanet().getSun().toSun.y(), 1.f);
 	renderer.getPlanet().endScene();
 	EXPECT_EQ(renderer.getPlanet().getStats().atmospheres, 0u);
+}
+
+TEST(PlanetTerrain, ACloudLayerIsMarchedWithinItsRange) {
+	const auto settings = flatSettings();
+	PlanetShell clouds;
+	clouds.height = 100.f;
+	clouds.thickness = 200.f;
+	clouds.volumetric = true;
+	clouds.volumetricRange = 5000.f;
+	const PlanetPlacement near{.center = {0.0, -1300.0, 0.0}, .scale = 1.0, .scaledSpace = false};
+	const PlanetPlacement far{.center = {0.0, -7000.0, 0.0}, .scale = 1.0, .scaledSpace = false};
+	EXPECT_TRUE(isCloudLayerMarched(settings, clouds, near));
+	EXPECT_FALSE(isCloudLayerMarched(settings, clouds, far));
+	PlanetShell flat = clouds;
+	flat.volumetric = false;
+	EXPECT_FALSE(isCloudLayerMarched(settings, flat, near));
+	PlanetShell ring = clouds;
+	ring.kind = PlanetShellKind::Ring;
+	EXPECT_FALSE(isCloudLayerMarched(settings, ring, near));
+	PlanetShell hidden = clouds;
+	hidden.opacity = 0.f;
+	EXPECT_FALSE(isCloudLayerMarched(settings, hidden, near));
+}
+
+TEST(PlanetTerrain, ADepthPassKeepsTheCloudLayersForTheCloudTarget) {
+	Renderer renderer{gpu::RenderAPI::Type::Null};
+	auto settings = flatSettings();
+	PlanetShell clouds;
+	clouds.height = 100.f;
+	clouds.thickness = 200.f;
+	clouds.volumetric = true;
+	settings.shells.push_back(clouds);
+	PlanetTerrain terrain;
+	terrain.setSurface(mkShared<const PlanetSurface>(settings, PlanetHeightMap{}, 3));
+	PlanetDrawParams params;
+	params.settings = &settings;
+	params.placement = {.center = {0.0, -1010.0, 0.0}, .scale = 1.0, .scaledSpace = false};
+	auto& planet = renderer.getPlanet();
+	planet.resetStats();
+	const Camera camera;
+	// The depth pass keeps the layer, draws no shell and counts no planet; marching the layer empties the list.
+	planet.setCloudCapture(true);
+	planet.beginScene(camera);
+	planet.drawPlanet(terrain, params);
+	planet.endScene();
+	planet.setCloudCapture(false);
+	EXPECT_EQ(planet.getStats().planets, 0u);
+	EXPECT_EQ(planet.getStats().shells, 0u);
+	planet.drawClouds(nullptr);
+	EXPECT_EQ(planet.getStats().marchedClouds, 1u);
+	planet.drawClouds(nullptr);
+	EXPECT_EQ(planet.getStats().marchedClouds, 1u);
+	// The colour pass queues the layer and keeps nothing for the cloud target.
+	planet.beginScene(camera);
+	planet.drawPlanet(terrain, params);
+	planet.endScene();
+	EXPECT_EQ(planet.getStats().planets, 1u);
+	EXPECT_EQ(planet.getStats().shells, 1u);
+	EXPECT_EQ(planet.getStats().cloudComposites, 0u);
+	planet.drawClouds(nullptr);
+	EXPECT_EQ(planet.getStats().marchedClouds, 1u);
 }
 
 TEST(PlanetTerrain, SphereToCubeInvertsCubeToSphere) {

@@ -792,13 +792,13 @@
     {
       "name": "physics/compound/set_part_mass/24_parts",
       "items": 1,
-      "batch": 7776,
+      "batch": 6162,
       "samples": 15,
-      "median_ns": 2632.4,
-      "p25_ns": 2458.3,
-      "p75_ns": 2859.2,
-      "min_ns": 2247.4,
-      "max_ns": 3237.1
+      "median_ns": 1937.7,
+      "p25_ns": 1937.6,
+      "p75_ns": 1938.2,
+      "min_ns": 1936.3,
+      "max_ns": 1942.0
     },
     {
       "name": "physics/compound/stage_separation/50_parts",
@@ -816,11 +816,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 1695110.6,
-      "p25_ns": 1656876.7,
-      "p75_ns": 1773154.7,
-      "min_ns": 1563460.9,
-      "max_ns": 2186794.4
+      "median_ns": 1212895.0,
+      "p25_ns": 1211777.5,
+      "p75_ns": 1213523.5,
+      "min_ns": 1210520.0,
+      "max_ns": 1216388.0
     },
     {
       "name": "physics/compound/vehicle_step/200_parts",

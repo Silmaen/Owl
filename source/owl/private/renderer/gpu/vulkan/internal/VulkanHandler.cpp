@@ -335,17 +335,18 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 		vkGetPhysicalDeviceFormatProperties(core.getPhysicalDevice(), colorFormats.front(), &formatProperties);
 	const bool canBlend = (formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) != 0;
 	const bool additive = iState.blendMode == gpu::BlendMode::Additive;
+	const bool premultiplied = iState.blendMode == gpu::BlendMode::Premultiplied;
 	const VkColorComponentFlags colorMask =
 			iState.colorWrite ? VkColorComponentFlags{VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
 													  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT}
 							  : VkColorComponentFlags{0};
 	std::vector<VkPipelineColorBlendAttachmentState> att = {
 			{.blendEnable = iState.blendMode != gpu::BlendMode::Opaque && canBlend ? VK_TRUE : VK_FALSE,
-			 .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+			 .srcColorBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA,
 			 .dstColorBlendFactor = additive ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 			 .colorBlendOp = VK_BLEND_OP_ADD,
 			 .srcAlphaBlendFactor = additive ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_ONE,
-			 .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+			 .dstAlphaBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE,
 			 .alphaBlendOp = VK_BLEND_OP_ADD,
 			 .colorWriteMask = colorMask},
 			{.blendEnable = VK_FALSE,

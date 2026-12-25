@@ -271,6 +271,8 @@ public:
 	static constexpr auto KeyQualityTextureScale = "quality_texture_scale";
 	/// Built-in key: steps of the march through the volumes of the graphics quality.
 	static constexpr auto KeyQualityVolumeSteps = "quality_volume_steps";
+	/// Built-in key: size scale of the volumetric planet clouds of the graphics quality.
+	static constexpr auto KeyQualityCloudScale = "quality_cloud_scale";
 
 	/**
 	 * @brief

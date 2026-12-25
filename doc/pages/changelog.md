@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `clickSound` on `UiButton` and `UiSlider`: a sound or cue played on click and on value change, edited in Owl Nest.
 - Engine Demo: the far orbit engine follows the throttle, is muffled on the map and a beacon sounds from the debris; the menu buttons click.
 - Weather and volumes: a `Volume` component (noise, 3D texture or run-time smoke grid) ray marched and lit by the sun, `Atmosphere` wind and gusts read by `physics.get_wind`, lit and shadow-casting alpha particles, emitters writing smoke into a volume, volumes casting sun shadows, volumetric planet clouds, `QualitySettings::volumeSteps`; all authored in Owl Nest and shown in the Engine Demo.
+- Volumetric planet clouds are marched against the depth of the planet layer, so the relief hides the clouds behind it, at `QualitySettings::cloudScale` of the frame (Lua `cloud_scale`, setting `quality_cloud_scale`) and filtered up along the depth.
+- `gpu::BlendMode::Premultiplied` blends a colour premultiplied by its alpha, the same on OpenGL, Vulkan and WebGPU.
 - Native plugins: a pack names shared libraries (`plugins:` of its manifest) that add Lua functions, components, render layer families and physics steps over a versioned C interface, loaded by Owl Nest, the runner and a game executable when the game allows them ([Mods](mods.md#mods-native)).
 - Permission `nativePlugins` and project option `AllowNativePlugins` (off by default) gate native code; the Extensions panel of Owl Nest shows each plugin, its load state and what it registered.
 - `scene::PhysicsSteps`: steps a game or a plugin runs after the Jolt update at every fixed tick (`owl.physics_steps`).
@@ -54,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI: the nightly `smoke-windows-host` and `smoke-arm64-host` jobs export a template for every target from the Owl Nest of Windows and of arm64 (under qemu-user) and check what each export wrote (`SmokeExport --host --check=files`); the Owl Nest packages and the sample catalog wait for them.
 - `SdkCheck` runs the consumer programs of the Web SDK under Node instead of only building them.
 - Release protocols of the hardening phase: export from each host to each target, editor tour, sample games, upgrade from the previous version, documentation, and the release checklist ([Release protocols](design/release-protocols.md)).
+- Linux, Windows, Android and the Web exported from every Owl Nest host pass their smoke tests, and the release protocols are passed.
 - Five tutorials, one per rendering style beyond the first game: a game made with a visual script only, a lit 3D scene with physics, a raycast maze, a voxel world and an isometric map ([Tutorial: A Game Without Code](tutorial-visual-script.md)).
 - CodeStyle `ui-labels`: every button, menu or field the help names in bold is a label of Owl Nest, so a renamed control cannot leave the help describing a screen that is gone.
 - Node reference of the four graph editors (visual scripts, material graphs, PCG graphs, behaviour trees), generated from their node catalogues and checked by a test like the Lua API reference ([Visual script nodes](nodes-visual-scripts.md)).
@@ -234,6 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owl Nest: `Ctrl+S` saves without a progress dialog nor a success message; only a failure shows one.
 - Android writes its crash log through the crash reporter: the report folder, and the reason and the stack at the end of the log as before.
 - The nightly static analyzer reuses its verdicts from any runner (fingerprints without the Conan and checkout paths, cache shared through the job artifacts), skips the tests left to clang-tidy and stops starting units at its time budget, the next night taking the rest.
+- Bench: `physics/compound/set_part_mass` and `stage_separation_one_call` take the medians measured on the bench runner instead of estimates.
 - Bench: the Linux baseline is recalibrated on the bench agent (5 rounds, 2026-12-16), with wider thresholds for the cases whose timing moves with their placement in the engine library.
 - `OwlNest --upgrade` replaces `--upgrade-assets`: it migrates the documents after a backup, then gives the assets their sidecars and GUID references.
 - The terrain patches of a planet moved by its `Orbit` or its `Spin` are kinematic bodies moved over each step: the ground has the velocity of the planet surface and carries what rests on it ([Planet Terrain](physics.md#planet-terrain)).

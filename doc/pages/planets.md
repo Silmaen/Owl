@@ -249,7 +249,11 @@ the sun and the ambient and faded into the haze; its texture is the weather map 
 | `volumetricRange` | Height of the eye over the top of the layer beyond which the textured sphere draws instead (from orbit)         |
 
 The march steps are the `volumeSteps` of the [graphics quality](renderer.md#renderer-quality); the wind of the
-`Atmosphere` of the planet turns the layer.
+`Atmosphere` of the planet turns the layer. In a frame, a planet layer with a marched cloud layer first draws its
+depth, then marches its clouds against it into a target at the `cloudScale` of the graphics quality (half the frame
+by default): a mountain hides the clouds behind it. The layer filters that target up in place of its cloud shells,
+each texel weighted by how close the depth it was marched against is to the depth of the pixel, so the clouds keep
+the edge of the relief; the atmosphere haze then draws over them as over the shells.
 
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the

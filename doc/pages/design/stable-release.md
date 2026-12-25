@@ -22,8 +22,8 @@ Criteria of the 1.0.0 release: it ships when every one holds, each verified by C
     - One 2D game and one 3D game, built in Owl Nest without engine-side C++ (Lua and visual scripting only), each
       mixing at least two rendering styles
 - Platforms: Linux and Windows flawless (build, editor, runner, packaging), Android and the Web, each exported from every Owl Nest host
-    - Windows executables signed by the `Package` action (`ci/utils/signing.py`, off without a certificate): with
-      a Certum open-source code-signing certificate
+    - Windows executables signed by the `Package` action when a certificate is configured (`ci/utils/signing.py`);
+      the Certum open-source code-signing certificate comes after 1.0
     - An exported Windows game carries its project icon in its executable (resource rewritten at export)
     - Settings, logs and caches stay in the application folder on every OS (nothing scattered in the user
       profile); a new version can import the settings of a previous one

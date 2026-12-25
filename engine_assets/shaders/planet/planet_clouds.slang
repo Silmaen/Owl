@@ -1,11 +1,12 @@
 // Volumetric clouds of a planet: a layer between two spheres around the planet, ray marched from the eye, the density
 // from a fractal noise shaped by the height in the layer (stratus to cumulus) and by a weather map, lit by the sun
 // (attenuated by a short march towards it, Henyey-Greenstein phase) and the ambient, faded into the haze with the
-// distance. The draw covers the frame; everything is relative to the eye, at the drawn scale.
+// distance. The draw covers the frame; everything is relative to the eye, at the drawn scale. Into the cloud target of
+// the frame, the march stops at the depth of the scene and writes a premultiplied colour.
 //
 // Layout contract (must match `renderer::RendererPlanet`):
 //   binding 0 : UBO - CloudParams
-//   binding 1 : Sampler2D[1] - the weather map, equirectangular like the shells (white when none)
+//   binding 1 : Sampler2D[2] - 0 the weather map, equirectangular like the shells (white when none), 1 the scene depth
 
 #include "volume_noise.slangh"
 
@@ -22,7 +23,7 @@ struct CloudParams {
 	float4 axisX;    // xyz planet axes turned by the rotation of the layer; w opacity.
 	float4 axisY;
 	float4 axisZ;
-	int4 ids;        // x entity id.
+	int4 ids;        // x entity id, y 1 into the cloud target (scene depth, premultiplied colour).
 };
 
 [[vk::binding(0)]]
@@ -37,7 +38,7 @@ OWL_WEBGPU_TEXTURE_TABLE(gTextures)
 #else
 [[vk::binding(0)]]
 #endif
-Sampler2D gTextures[1];
+Sampler2D gTextures[2];
 #endif
 
 struct VertexInput {
@@ -74,6 +75,16 @@ float2 sphereRange(float3 direction, float radius) {
 		return float2(1.0f, 0.0f);
 	float root = sqrt(disc);
 	return float2(b - root, b + root);
+}
+
+// Distance from the eye to the scene behind a pixel, from its reversed-Z depth; far when nothing is drawn there.
+float sceneDistance(float2 pixel) {
+	float depth = gTextures[1].SampleLevel((floor(pixel) + 0.5f) / gParams.frame.xy, 0.0f).r;
+	if (depth <= 1e-7f)
+		return 1e30f;
+	float2 ndc = pixel / gParams.frame.xy * 2.0f - 1.0f;
+	float4 world = mul(gParams.inverseViewProjection, float4(ndc, depth, 1.0f));
+	return length(world.xyz / world.w);
 }
 
 float density(float3 position) {
@@ -134,6 +145,9 @@ FragmentOutput fragmentMain(VertexOutput input) {
 	}
 	if (ground.y > ground.x && ground.x > 0.0f)
 		end = min(end, ground.x);
+	bool intoTarget = gParams.ids.y == 1;
+	if (intoTarget)
+		end = min(end, sceneDistance(pixel));
 	float thickness = topRadius - baseRadius;
 	end = min(end, start + thickness * 40.0f);
 	if (end <= start)
@@ -175,7 +189,7 @@ FragmentOutput fragmentMain(VertexOutput input) {
 	float3 colour = scattered / max(1.0f - transmittance, 1e-4f);
 	float fog = 1.0f - exp(-(travelled / max(weight, 1e-4f)) / max(gParams.ambient.w, 1.0f));
 	colour = lerp(colour, gParams.ambient.rgb * albedo, fog * 0.8f);
-	output.color = float4(colour, alpha);
+	output.color = intoTarget ? float4(colour * alpha, alpha) : float4(colour, alpha);
 	output.entityID = gParams.ids.x;
 	return output;
 }

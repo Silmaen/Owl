@@ -179,7 +179,10 @@ from the debris, and the menu buttons click.
 - **Volumetric planet clouds**: a `Clouds` shell of a `Planet` with `volumetric` is a ray marched layer between two
   spheres (`height`, `thickness`, `coverage`, `cloudType` from stratus 0 to cumulus 1, `extinction`, `noiseScale`), its
   texture the weather map, lit by the sun and the ambient and faded into the haze; the steps come from `volumeSteps`.
-  Beyond `volumetricRange` over the top of the layer (from orbit) the textured sphere draws instead.
+  The layer is marched against the depth of the planet layer, so the relief hides the clouds behind it, into a target
+  at `QualitySettings::cloudScale` of the frame (a quarter in `low`, a half in `medium` and `high`, the whole in
+  `ultra`) filtered up with the depth as a guide. Beyond `volumetricRange` over the top of the layer (from orbit) the
+  textured sphere draws instead.
 
 Each of them is authored in Owl Nest like its neighbours and shown in the Engine Demo.
 

@@ -45,6 +45,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.particleScale = std::clamp(particleScale, 0.f, 2.f);
 	result.textureScale = std::clamp(textureScale, 0.25f, 1.f);
 	result.volumeSteps = std::clamp(volumeSteps, 8u, 256u);
+	result.cloudScale = std::clamp(cloudScale, 0.25f, 1.f);
 	return result;
 }
 
@@ -58,7 +59,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.msaaSamples = 1,
 					.particleScale = 0.5f,
 					.textureScale = 0.5f,
-					.volumeSteps = 16};
+					.volumeSteps = 16,
+					.cloudScale = 0.25f};
 		case QualityPreset::Medium:
 			return {.renderScale = 1.f,
 					.shadowScale = 0.5f,
@@ -67,7 +69,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.msaaSamples = 1,
 					.particleScale = 0.75f,
 					.textureScale = 1.f,
-					.volumeSteps = 32};
+					.volumeSteps = 32,
+					.cloudScale = 0.5f};
 		case QualityPreset::Ultra:
 			return {.renderScale = 1.f,
 					.shadowScale = 2.f,
@@ -76,7 +79,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.msaaSamples = 4,
 					.particleScale = 1.f,
 					.textureScale = 1.f,
-					.volumeSteps = 96};
+					.volumeSteps = 96,
+					.cloudScale = 1.f};
 		case QualityPreset::High:
 		case QualityPreset::Custom:
 			break;

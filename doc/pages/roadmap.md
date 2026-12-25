@@ -25,6 +25,8 @@ hold.
 
 ## After 1.0 -- To evaluate
 
+- ![Planned][planned] Owl Nest and the runners signed for Windows with a Certum open-source code-signing certificate
+  ([Game export](design/game-export.md#game-export-signing))
 - ![To evaluate][evaluate] WASM game modules and compiled mods: C++, Rust or Zig built once, run by the runner on every
   target ([Modding and platforms](design/modding-platforms.md))
 - ![To evaluate][evaluate] Owl Nest in several languages, on the string tables of the games
@@ -95,18 +97,16 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
 - ![Done][done] Engine SDK for Android and the Web, published next to the desktop ones once a consumer test
   builds against each with the NDK and Emscripten; the Android archive slimmed down
   ([Stable release](design/stable-release.md))
-- ![Planned][planned] Owl Nest and the runners signed for Windows with a Certum open-source code-signing certificate
-  ([Game export](design/game-export.md#game-export-signing))
 - ![Done][done] Crash reporter: a local report to attach to a GitHub issue, nothing sent
   ([Crash reporter](design/crash-reporter.md))
-- ![In Progress][progress] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
+- ![Done][done] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
   ([Game export](design/game-export.md#game-export-smoke-tests))
 - ![Done][done] CI green everywhere: every configuration and the smoke test of every exported target
 - ![Done][done] Zero known crash; fuzzers on every file loader
 - ![Done][done] Performance budgets verified in CI on Linux, on the reference bench machine
   ([Ongoing quality](design/ongoing-quality.md))
 - ![Done][done] Complete user documentation: tutorials, Lua and visual-scripting references
-- ![In Progress][progress] Test protocols and release checklists written for the hardening phase, then passed
+- ![Done][done] Test protocols and release checklists written for the hardening phase, then passed
   ([Release protocols](design/release-protocols.md))
 - ![In Progress][progress] Two showcase games (2D and 3D) authored only in the editor, each mixing rendering styles,
   picked from the sample games ([Showcase games](design/showcase-games.md))

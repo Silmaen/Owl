@@ -1108,6 +1108,7 @@ gives it to the renderer and every scene drawn follows it:
 | `msaaSamples`   | Above 1, the 3D layers are drawn multisampled and resolved into the scene colour (see below)        |
 | `textureScale`  | The images of meshes loaded afterwards skip their top mip levels (`round(-log2(scale))`)            |
 | `volumeSteps`   | Steps of the march through a volume and a volumetric planet cloud (8 to 256; presets 16, 32, 48, 96) |
+| `cloudScale`    | Volumetric planet clouds are marched at that fraction of the frame (0.25 to 1; presets 0.25, 0.5, 0.5, 1) and filtered back up ([planets](planets.md#planets-shells)) |
 
 The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
 then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
@@ -1131,7 +1132,8 @@ the single-sample path; `msaaSamples` at 1 keeps it everywhere. The `OWL_QUALITY
 under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
-`quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`):
+`quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`,
+`quality_volume_steps`, `quality_cloud_scale`):
 the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
 `settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.
 

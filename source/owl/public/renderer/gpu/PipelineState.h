@@ -47,6 +47,8 @@ enum struct BlendMode : uint8_t {
 	Opaque,
 	/// The colour is added: `src * a + dst`, the destination alpha kept (fire, sparks, flares).
 	Additive,
+	/// The colour is premultiplied by its alpha: `src + dst * (1 - a)`, for the colour and the alpha alike.
+	Premultiplied,
 };
 
 /**

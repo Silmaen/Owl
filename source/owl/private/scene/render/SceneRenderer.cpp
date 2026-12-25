@@ -736,6 +736,17 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eyeLocal = toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	const math::vec3d eye = m_scene.m_worldOrigin + eyeLocal;
+	if (!rendering().get3D().isShadowPass()) {
+		const auto& layers = rendering().getRenderStack().getLayers();
+		const auto found = std::ranges::find_if(
+				layers, [this](const auto& iLayer) -> bool { return iLayer.get() == mp_currentLayer; });
+		const auto index = static_cast<size_t>(std::distance(layers.begin(), found));
+		if (found != layers.end() && index < m_cloudTargets.size())
+			rendering().getPlanet().setCloudComposite(m_cloudTargets[index].colorTexture,
+													  m_cloudTargets[index].depthTexture);
+		else
+			rendering().getPlanet().setCloudComposite(nullptr, nullptr);
+	}
 	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) ||
@@ -806,8 +817,15 @@ void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
 		const std::string_view type{layer->getTypeKey()};
 		if (!isWorldLayerType(type) || !layerHasContent(layer->getName()))
 			continue;
+		if (type == "RendererPlanet" && hasMarchedClouds(layer->getName(), iEditorMode))
+			recordCloudPasses(ioGraph, index);
 		ioGraph.addPass(
-				layer->getName(), writeSceneReadShadows, [this, index](const Graph::PassContext& iContext) -> void {
+				layer->getName(),
+				[this, index, &writeSceneReadShadows](Graph::PassBuilder& ioBuilder) -> void {
+					writeSceneReadShadows(ioBuilder);
+					readCloudTargets(ioBuilder, index);
+				},
+				[this, index](const Graph::PassContext& iContext) -> void {
 					useShadowMaps(iContext);
 					const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
 					stackLayer->setViewport(m_scene.m_viewportSize);
@@ -841,6 +859,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	};
 	const auto& layers = rendering().getRenderStack().getLayers();
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	for (auto& clouds: m_cloudTargets) clouds = {};
 	if (layers.empty() || (editorMode && getSelfDrawnLayer() == nullptr && !hasDepthTested2DLayer())) {
 		recordEditorPasses(ioGraph, iSceneColor, editorMode);
 		return;
@@ -903,6 +922,14 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			readWorldInputs(ioBuilder);
 			ioBuilder.read(m_softParticleDepth);
 		};
+		if (type == "RendererPlanet" && hasMarchedClouds(layer->getName(), editorMode))
+			recordCloudPasses(ioGraph, index);
+		const auto withClouds = [this, index](const auto& iSetup) -> auto {
+			return [this, index, &iSetup](Graph::PassBuilder& ioBuilder) -> void {
+				iSetup(ioBuilder);
+				readCloudTargets(ioBuilder, index);
+			};
+		};
 		const auto& quality = rendering().getQuality();
 		switch (selectWorldPass({.threeD = threeD,
 								 .editorMode = editorMode,
@@ -921,16 +948,16 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				recordMsaaPasses(ioGraph, index, iSceneColor);
 				break;
 			case WorldPass::ShadowsAndDepth:
-				ioGraph.addPass(layer->getName(), writeSceneReadShadowsAndDepth, body);
+				ioGraph.addPass(layer->getName(), withClouds(writeSceneReadShadowsAndDepth), body);
 				break;
 			case WorldPass::Shadows:
-				ioGraph.addPass(layer->getName(), writeSceneReadShadows, body);
+				ioGraph.addPass(layer->getName(), withClouds(writeSceneReadShadows), body);
 				break;
 			case WorldPass::SoftDepth:
-				ioGraph.addPass(layer->getName(), writeSceneReadSoftDepth, body);
+				ioGraph.addPass(layer->getName(), withClouds(writeSceneReadSoftDepth), body);
 				break;
 			case WorldPass::Plain:
-				ioGraph.addPass(layer->getName(), writeScene, body);
+				ioGraph.addPass(layer->getName(), withClouds(writeScene), body);
 				break;
 		}
 	}
@@ -1012,6 +1039,70 @@ void SceneRenderer::queueVolumes(const shared<renderer::gpu::Texture2D>& iDepth)
 	}
 }
 
+auto SceneRenderer::hasMarchedClouds(const std::string& iLayerName, const bool iEditorMode) const -> bool {
+	if (mp_renderCamera == nullptr)
+		return false;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) || !isPlanetOfLayer(rendering(), entity, iLayerName) ||
+			!planet.m_runtime.terrain || !planet.m_runtime.terrain->getSurface())
+			continue;
+		const auto& settings = planet.m_runtime.terrain->getSurface()->getSettings();
+		const auto placement =
+				renderer::placePlanet(planet.settings, component::getPlanetFrame(m_scene, entity).centre - eye);
+		if (std::ranges::any_of(settings.shells, [&settings, &placement](const renderer::PlanetShell& iShell) -> bool {
+				return renderer::isCloudLayerMarched(settings, iShell, placement);
+			}))
+			return true;
+	}
+	return false;
+}
+
+void SceneRenderer::recordCloudPasses(renderer::RenderGraph& ioGraph, const size_t iIndex) {
+	using Graph = renderer::RenderGraph;
+	if (m_cloudTargets.size() <= iIndex)
+		m_cloudTargets.resize(iIndex + 1);
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const float scale = rendering().getQuality().clamped().cloudScale;
+	const auto scaled = [scale](const uint32_t iSize) -> uint32_t {
+		return std::max(1u, static_cast<uint32_t>(std::lround(static_cast<float>(iSize) * scale)));
+	};
+	auto& targets = m_cloudTargets[iIndex];
+	targets.depth = ioGraph.createTarget("cloud depth", Graph::TargetFormat::Depth);
+	targets.color = ioGraph.createTarget("planet clouds", Graph::TargetFormat::Linear,
+										 {scaled(frameSize.x()), scaled(frameSize.y())});
+	ioGraph.addPass(
+			"cloud depth",
+			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(m_cloudTargets[iIndex].depth); },
+			[this, iIndex](const Graph::PassContext&) -> void {
+				rendering().getPlanet().setCloudCapture(true);
+				renderLayerDepth(iIndex);
+				rendering().getPlanet().setCloudCapture(false);
+			});
+	ioGraph.addPass(
+			"planet clouds",
+			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.read(m_cloudTargets[iIndex].depth);
+				ioBuilder.write(m_cloudTargets[iIndex].color);
+			},
+			[this, iIndex](const Graph::PassContext& iContext) -> void {
+				auto& clouds = m_cloudTargets[iIndex];
+				clouds.depthTexture = iContext.getTexture(clouds.depth);
+				clouds.colorTexture = iContext.getTexture(clouds.color);
+				rendering().getPlanet().drawClouds(clouds.depthTexture);
+			});
+}
+
+void SceneRenderer::readCloudTargets(renderer::RenderGraph::PassBuilder& ioBuilder, const size_t iIndex) const {
+	if (iIndex >= m_cloudTargets.size() || !m_cloudTargets[iIndex].color.isValid())
+		return;
+	ioBuilder.read(m_cloudTargets[iIndex].depth);
+	ioBuilder.read(m_cloudTargets[iIndex].color);
+}
+
 auto SceneRenderer::hasSoftParticles() const -> bool {
 	const auto view = m_scene.m_registry.view<const component::ParticleEmitter>();
 	return std::ranges::any_of(view, [this, &view](const entt::entity iHandle) -> bool {
@@ -1056,6 +1147,7 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				if (overScene)
 					ioBuilder.read(iSceneColor);
 				readWorldInputs(ioBuilder);
+				readCloudTargets(ioBuilder, iIndex);
 				if (m_softParticleDepth.isValid())
 					ioBuilder.read(m_softParticleDepth);
 			},
@@ -1133,6 +1225,7 @@ void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_
 				ioBuilder.read(iSceneColor);
 				ioBuilder.read(before);
 				readWorldInputs(ioBuilder);
+				readCloudTargets(ioBuilder, iIndex);
 				if (m_softParticleDepth.isValid())
 					ioBuilder.read(m_softParticleDepth);
 			},

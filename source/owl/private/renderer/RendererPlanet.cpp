@@ -40,11 +40,18 @@ namespace owl::renderer {
 inline namespace detail_rendererplanet {
 
 constexpr auto g_rendererKey = "planet";
+// Descriptor block of the cloud march and composite (two textures each); their shaders sit in the planet folder.
+constexpr auto g_cloudKey = "planet_clouds";
 constexpr uint32_t g_shellRings = 32;
 constexpr uint32_t g_shellSegments = 64;
 
 static auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
+	return sId;
+}
+
+static auto cloudBlockId() -> gpu::RendererId {
+	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_cloudKey);
 	return sId;
 }
 
@@ -104,6 +111,14 @@ struct CloudUbo {
 	math::vec4 axisX{1.f, 0.f, 0.f, 1.f};
 	math::vec4 axisY{0.f, 1.f, 0.f, 0.f};
 	math::vec4 axisZ{0.f, 0.f, 1.f, 0.f};
+	// x entity id, y 1 into the cloud target (stopped by the scene depth, premultiplied colour).
+	std::array<int32_t, 4> ids{-1, 0, 0, 0};
+};
+
+struct CompositeUbo {
+	math::mat4 inverseViewProjection = math::identity<float, 4>();
+	// xy size of the target drawn into, zw size of the cloud target.
+	math::vec4 frame{1.f, 1.f, 1.f, 1.f};
 	// x entity id.
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };
@@ -135,8 +150,11 @@ struct InternalData {
 	// Clouds seen from outside, from inside, and the ring.
 	std::array<shared<gpu::DrawData>, 3> shellDraws;
 	std::array<uint32_t, 3> shellIndexCounts{};
-	// The frame-covering draw of the volumetric clouds.
+	// The frame-covering draws of the volumetric clouds: marched in place, marched into the cloud target, filtered up.
+	shared<gpu::UniformBuffer> cloudUniforms;
 	shared<gpu::DrawData> cloudDraw;
+	shared<gpu::DrawData> cloudMarchDraw;
+	shared<gpu::DrawData> cloudCompositeDraw;
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
@@ -152,6 +170,11 @@ struct FrameData {
 	std::vector<QueuedShell> shells;
 	RendererPlanet::Stats stats;
 	bool open = false;
+	// The volumetric layers kept from a depth pass for `drawClouds`, and the cloud target `endScene` filters up.
+	bool capture = false;
+	std::vector<QueuedShell> captured;
+	shared<gpu::Texture2D> compositeClouds;
+	shared<gpu::Texture2D> compositeDepth;
 };
 
 
@@ -255,7 +278,9 @@ static void queueClouds(const FrameData& iFrame, const float iExposure, const Pl
 	cloud.ids = {iParams.entityId, 0, 0, 0};
 }
 
-static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams) {
+// Queues the shells of a planet into `ioShells`; with `iCloudsOnly`, its marched cloud layers alone.
+static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams,
+						std::vector<QueuedShell>& ioShells, const bool iCloudsOnly) {
 	const auto& settings = *iParams.settings;
 	const double scale = iParams.placement.scale;
 	const double distance = iParams.placement.center.norm();
@@ -264,6 +289,9 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 		if (shell.opacity <= 0.f)
 			continue;
 		const bool ring = shell.kind == PlanetShellKind::Ring;
+		const bool marched = isCloudLayerMarched(settings, shell, iParams.placement);
+		if (iCloudsOnly && !marched)
+			continue;
 		const double radius = ring ? settings.radius * static_cast<double>(shell.outerRadius)
 								   : settings.radius + static_cast<double>(shell.height);
 		const double spin = static_cast<double>(shell.spin) + static_cast<double>(iParams.shellWindSpin[index]);
@@ -271,13 +299,10 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 		QueuedShell queued;
 		queued.distance = distance;
 		queued.texture = iParams.shellTextures[index];
-		if (!ring && shell.volumetric) {
-			const double top = settings.radius + static_cast<double>(shell.height + shell.thickness);
-			if (distance / scale - top < static_cast<double>(shell.volumetricRange)) {
-				queueClouds(ioFrame, iExposure, iParams, shell, turned, queued);
-				ioFrame.shells.push_back(std::move(queued));
-				continue;
-			}
+		if (marched) {
+			queueClouds(ioFrame, iExposure, iParams, shell, turned, queued);
+			ioShells.push_back(std::move(queued));
+			continue;
 		}
 		if (ring)
 			queued.draw = 2;
@@ -294,7 +319,7 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 		ubo.shape = {ring ? 1.f : 0.f, shell.innerRadius / std::max(shell.outerRadius, 1e-3f),
 					 gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f, queued.texture ? 1.f : 0.f};
 		ubo.ids = {iParams.entityId, 0, 0, 0};
-		ioFrame.shells.push_back(std::move(queued));
+		ioShells.push_back(std::move(queued));
 	}
 }
 
@@ -357,6 +382,14 @@ static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const Pla
 }
 
 }// namespace detail_rendererplanet
+
+auto isCloudLayerMarched(const PlanetSettings& iSettings, const PlanetShell& iShell, const PlanetPlacement& iPlacement)
+		-> bool {
+	if (iShell.kind == PlanetShellKind::Ring || !iShell.volumetric || iShell.opacity <= 0.f)
+		return false;
+	const double top = iSettings.radius + static_cast<double>(iShell.height + iShell.thickness);
+	return iPlacement.center.norm() / iPlacement.scale - top < static_cast<double>(iShell.volumetricRange);
+}
 
 auto makePlanetTerrainProgram(std::string iCode) -> MaterialProgram {
 	MaterialProgram program;
@@ -479,6 +512,77 @@ static auto groundLiquidModes(const PlanetSettings& iSettings, const PlanetPlace
 	return g_liquidFloor | (under ? g_liquidEyeUnder : 0u);
 }
 
+static void initClouds(InternalData& ioData) {
+	const std::array<gpu::BindingDecl, 2> bindings{gpu::BindingDecl{.binding = 0,
+																	.type = gpu::BindingType::UniformBuffer,
+																	.count = 1,
+																	.stages = gpu::ShaderStage::VertexFragment},
+												   gpu::BindingDecl{.binding = 1,
+																	.type = gpu::BindingType::CombinedImageSampler,
+																	.count = 2,
+																	.stages = gpu::ShaderStage::Fragment}};
+	gpu::RendererDescriptors::declare(*ioData.device, g_cloudKey, bindings);
+	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, cloudBlockId()};
+	ioData.cloudUniforms = gpu::UniformBuffer::create(
+			*ioData.device, static_cast<uint32_t>(std::max(sizeof(CloudUbo), sizeof(CompositeUbo))), 0, g_cloudKey);
+	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
+	const auto makeQuad = [&ioData, &corners](const char* iShader,
+											  const gpu::BlendMode iBlend) -> shared<gpu::DrawData> {
+		auto draw = gpu::DrawData::create(*ioData.device);
+		std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
+		draw->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, iShader,
+				   {.blendMode = iBlend, .depthTest = false, .depthWrite = false});
+		draw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+		return draw;
+	};
+	ioData.cloudDraw = makeQuad("planet_clouds", gpu::BlendMode::Alpha);
+	ioData.cloudMarchDraw = makeQuad("planet_clouds", gpu::BlendMode::Premultiplied);
+	ioData.cloudCompositeDraw = makeQuad("planet_clouds_composite", gpu::BlendMode::Premultiplied);
+}
+
+static void drawCloudLayer(InternalData& ioData, const QueuedShell& iQueued, const bool iIntoTarget,
+						   const shared<gpu::Texture2D>& iSceneDepth) {
+	auto cloud = iQueued.cloud;
+	const auto medium = ioData.renderer->get3D().getMediumLight();
+	cloud.ambient = {medium.ambient.x(), medium.ambient.y(), medium.ambient.z(), cloud.ambient.w()};
+	if (iIntoTarget) {
+		// The cloud target is linear and smaller than the frame the layer was queued for.
+		if (const auto* const bound = gpu::Framebuffer::getBound(); bound != nullptr)
+			cloud.frame = {static_cast<float>(bound->getSpecification().size.x()),
+						   static_cast<float>(bound->getSpecification().size.y()), 0.f, 0.f};
+		cloud.albedo.w() = 1.f;
+		cloud.ids[1] = 1;
+	}
+	const gpu::RendererDescriptors::ScopedActive scoped{ioData.renderer->getDevice(), cloudBlockId()};
+	ioData.cloudUniforms->setData(&cloud, static_cast<uint32_t>(sizeof(CloudUbo)), 0);
+	ioData.cloudUniforms->bind();
+	const auto& white = ioData.renderer->get3D().getWhiteTexture();
+	const std::array textures{iQueued.texture ? iQueued.texture : white, iSceneDepth ? iSceneDepth : white};
+	ioData.renderer->getDevice().bindTextures(textures);
+	gpu::beginRenderPass(ioData.renderer->getDevice());
+	ioData.renderer->getDevice().drawData(iIntoTarget ? ioData.cloudMarchDraw : ioData.cloudDraw, 6);
+}
+
+static void drawCloudComposite(InternalData& ioData, const FrameData& iFrame, const int32_t iEntityId) {
+	const auto* const bound = gpu::Framebuffer::getBound();
+	const math::vec2ui frame = bound != nullptr ? bound->getSpecification().size : math::vec2ui{1, 1};
+	const math::vec2ui clouds = iFrame.compositeClouds->getSize();
+	CompositeUbo ubo;
+	ubo.inverseViewProjection = inverse(iFrame.relativeViewProjection);
+	ubo.frame = {static_cast<float>(frame.x()), static_cast<float>(frame.y()), static_cast<float>(clouds.x()),
+				 static_cast<float>(clouds.y())};
+	ubo.ids = {iEntityId, 0, 0, 0};
+	const gpu::RendererDescriptors::ScopedActive scoped{ioData.renderer->getDevice(), cloudBlockId()};
+	ioData.cloudUniforms->setData(&ubo, static_cast<uint32_t>(sizeof(CompositeUbo)), 0);
+	ioData.cloudUniforms->bind();
+	const std::array textures{iFrame.compositeClouds, iFrame.compositeDepth
+															  ? iFrame.compositeDepth
+															  : ioData.renderer->get3D().getWhiteTexture()};
+	ioData.renderer->getDevice().bindTextures(textures);
+	gpu::beginRenderPass(ioData.renderer->getDevice());
+	ioData.renderer->getDevice().drawData(ioData.cloudCompositeDraw, 6);
+}
+
 struct RendererPlanet::Data : InternalData {};
 
 struct RendererPlanet::Frame : FrameData {};
@@ -572,21 +676,21 @@ void RendererPlanet::init() {
 		mp_data->shellDraws[slot] = draw;
 		mp_data->shellIndexCounts[slot] = static_cast<uint32_t>(geometries[slot].second->size());
 	}
-	mp_data->cloudDraw = gpu::DrawData::create(m_renderer.getDevice());
-	std::vector<uint32_t> quadIndices{0, 1, 2, 2, 3, 0};
-	mp_data->cloudDraw->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, quadIndices, "planet_clouds",
-							 {.blendMode = gpu::BlendMode::Alpha, .depthTest = false, .depthWrite = false});
-	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
-	mp_data->cloudDraw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	initClouds(*mp_data);
 }
 
 void RendererPlanet::shutdown() {
-	(*mp_frame).atmospheres.clear();
-	(*mp_frame).shells.clear();
+	auto& frame = *mp_frame;
+	frame.atmospheres.clear();
+	frame.shells.clear();
+	frame.captured.clear();
+	frame.compositeClouds.reset();
+	frame.compositeDepth.reset();
 	if (!mp_data)
 		return;
 	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
+	gpu::RendererDescriptors::release(g_cloudKey);
 }
 
 auto RendererPlanet::isReady() -> bool { return mp_data != nullptr; }
@@ -617,8 +721,8 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	auto& data = (*mp_frame);
 	if (!data.open || iParams.settings == nullptr)
 		return;
-	// A depth pass (a multisampled or pixel-art layer) draws the ground only, the planet counted by its colour pass.
-	const bool depthOnly = m_renderer.get3D().isShadowPass();
+	// A depth pass (a multisampled or pixel-art layer, the clouds) draws the ground only, counted by its colour pass.
+	const bool depthOnly = data.capture || m_renderer.get3D().isShadowPass();
 	if (!depthOnly) {
 		++data.stats.planets;
 		if (iParams.placement.scaledSpace)
@@ -675,9 +779,12 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		params.programValues = liquidValues;
 		m_renderer.get3D().drawMesh(chunk.liquid, model, textureSpan, params);
 	}
-	if (depthOnly)
+	if (depthOnly) {
+		if (data.capture)
+			queueShells(data, m_renderer.get3D().getExposure(), iParams, data.captured, true);
 		return;
-	queueShells(*mp_frame, m_renderer.get3D().getExposure(), iParams);
+	}
+	queueShells(data, m_renderer.get3D().getExposure(), iParams, data.shells, false);
 	queueAtmosphere(*mp_frame, m_renderer.get3D().getExposure(), iParams);
 }
 
@@ -688,11 +795,17 @@ void RendererPlanet::endScene() {
 	if (!data.open)
 		return;
 	data.open = false;
+	const bool composite = data.compositeClouds != nullptr;
 	if (!mp_data || (data.atmospheres.empty() && data.shells.empty())) {
 		data.stats.atmospheres += static_cast<uint32_t>(data.atmospheres.size());
 		data.stats.shells += static_cast<uint32_t>(data.shells.size());
+		if (composite &&
+			std::ranges::any_of(data.shells, [](const QueuedShell& iShell) -> bool { return iShell.draw == 3; }))
+			++data.stats.cloudComposites;
 		data.atmospheres.clear();
 		data.shells.clear();
+		data.compositeClouds.reset();
+		data.compositeDepth.reset();
 		return;
 	}
 	std::ranges::stable_sort(data.atmospheres, [](const QueuedAtmosphere& iA, const QueuedAtmosphere& iB) -> bool {
@@ -705,6 +818,7 @@ void RendererPlanet::endScene() {
 	const auto& white = m_renderer.get3D().getWhiteTexture();
 	size_t shell = 0;
 	size_t atmosphere = 0;
+	bool composited = false;
 	while (shell < data.shells.size() || atmosphere < data.atmospheres.size()) {
 		// Far to near, the shells of a planet before its atmosphere haze.
 		const bool shellNext =
@@ -713,17 +827,16 @@ void RendererPlanet::endScene() {
 		if (shellNext) {
 			const auto& queued = data.shells[shell++];
 			if (queued.draw == 3) {
-				auto cloud = queued.cloud;
-				const auto medium = m_renderer.get3D().getMediumLight();
-				cloud.ambient = {medium.ambient.x(), medium.ambient.y(), medium.ambient.z(), cloud.ambient.w()};
-				mp_data->uniforms->setData(&cloud, static_cast<uint32_t>(sizeof(CloudUbo)), 0);
-				mp_data->uniforms->bind();
-				const std::array textures{queued.texture ? queued.texture : white};
-				m_renderer.getDevice().bindTextures(textures);
-				gpu::beginRenderPass(m_renderer.getDevice());
-				m_renderer.getDevice().drawData(mp_data->cloudDraw, 6);
 				++data.stats.shells;
 				++data.stats.volumetricClouds;
+				// The cloud target holds every marched layer: it is filtered up once, at the farthest of them.
+				if (composite && !composited) {
+					drawCloudComposite(*mp_data, data, queued.cloud.ids[0]);
+					++data.stats.cloudComposites;
+					composited = true;
+				} else if (!composite) {
+					drawCloudLayer(*mp_data, queued, false, nullptr);
+				}
 				continue;
 			}
 			mp_data->uniforms->setData(&queued.ubo, static_cast<uint32_t>(sizeof(ShellUbo)), 0);
@@ -744,6 +857,42 @@ void RendererPlanet::endScene() {
 	}
 	data.atmospheres.clear();
 	data.shells.clear();
+	data.compositeClouds.reset();
+	data.compositeDepth.reset();
+}
+
+void RendererPlanet::setCloudCapture(const bool iCapture) {
+	auto& data = *mp_frame;
+	data.capture = iCapture;
+	if (iCapture)
+		data.captured.clear();
+}
+
+void RendererPlanet::drawClouds(const shared<gpu::Texture2D>& iSceneDepth) {
+	OWL_PROFILE_FUNCTION()
+
+	auto& data = *mp_frame;
+	auto& device = m_renderer.getDevice();
+	const math::vec4 clearColor = device.getClearColor();
+	device.setClearColor({0.f, 0.f, 0.f, 0.f});
+	device.clear();
+	device.setClearColor(clearColor);
+	std::ranges::stable_sort(data.captured, [](const QueuedShell& iA, const QueuedShell& iB) -> bool {
+		return iA.distance > iB.distance;
+	});
+	for (const auto& queued: data.captured) {
+		++data.stats.marchedClouds;
+		if (mp_data)
+			drawCloudLayer(*mp_data, queued, true, iSceneDepth);
+	}
+	data.captured.clear();
+}
+
+void RendererPlanet::setCloudComposite(const shared<gpu::Texture2D>& iClouds,
+									   const shared<gpu::Texture2D>& iSceneDepth) {
+	auto& data = *mp_frame;
+	data.compositeClouds = iClouds;
+	data.compositeDepth = iSceneDepth;
 }
 
 auto RendererPlanet::getStats() -> Stats { return (*mp_frame).stats; }

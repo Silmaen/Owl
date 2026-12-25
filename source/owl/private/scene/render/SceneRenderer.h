@@ -540,6 +540,29 @@ private:
 	void queueVolumes(const shared<renderer::gpu::Texture2D>& iDepth);
 	/**
 	 * @brief
+	 *  Whether a planet of a layer draws a ray marched cloud layer for the render camera (`isCloudLayerMarched`).
+	 * @param[in] iLayerName Name of the planet layer.
+	 * @param[in] iEditorMode True in the editor (its visibility flags).
+	 * @return True when the layer needs its cloud passes.
+	 */
+	[[nodiscard]] auto hasMarchedClouds(const std::string& iLayerName, bool iEditorMode) const -> bool;
+	/**
+	 * @brief
+	 *  Add the cloud passes of a planet layer to a frame graph: the depth of the layer, then its volumetric clouds
+	 *  marched against it into a target at the `cloudScale` of the graphics quality, filtered up by the layer.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 */
+	void recordCloudPasses(renderer::RenderGraph& ioGraph, size_t iIndex);
+	/**
+	 * @brief
+	 *  Declare the cloud targets of a layer as read by the pass drawing it (nothing when it has none).
+	 * @param[in,out] ioBuilder The builder of the pass.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 */
+	void readCloudTargets(renderer::RenderGraph::PassBuilder& ioBuilder, size_t iIndex) const;
+	/**
+	 * @brief
 	 *  Add a 3D layer drawn as pixel art to a frame graph: its colour and its depth at the low resolution of its
 	 *  `PixelArtSettings`, then their composite over the scene colour.
 	 * @param[in,out] ioGraph The graph of the frame.
@@ -671,6 +694,22 @@ private:
 	};
 	/// Pixel-art targets of the frame being recorded, by index of the layer in the stack.
 	std::vector<PixelArtTargets> m_pixelArtTargets;
+	/**
+	 * @brief
+	 *  The cloud passes of a planet layer in the frame being recorded.
+	 */
+	struct CloudTargets {
+		/// Depth of the layer the clouds stop at.
+		renderer::RenderGraph::Resource depth;
+		/// The marched clouds, premultiplied.
+		renderer::RenderGraph::Resource color;
+		/// The textures of both, set when the cloud pass runs, filtered up by the layer.
+		shared<renderer::gpu::Texture2D> colorTexture;
+		/// Texture of the depth.
+		shared<renderer::gpu::Texture2D> depthTexture;
+	};
+	/// Cloud targets of the frame being recorded, by index of the layer in the stack.
+	std::vector<CloudTargets> m_cloudTargets;
 	/// Objects a planet scatters on its ground: the mesh and the placed cells of each rule.
 	struct PlanetScatterState {
 		/// The objects of one cell and when they were last drawn.

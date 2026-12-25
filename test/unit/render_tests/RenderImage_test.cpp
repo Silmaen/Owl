@@ -618,7 +618,7 @@ INSTANTIATE_TEST_SUITE_P(
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
 // the top of the shell; the sea of the ground view with waves and foamy shores, a lava river glowing across the land;
 // the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above; a small body
-// of three joined spheres with airless ground layers.
+// of three joined spheres with airless ground layers; volumetric clouds over a hill that hides those behind it.
 INSTANTIATE_TEST_SUITE_P(
 		Planets, RenderImage,
 		testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
@@ -660,6 +660,17 @@ INSTANTIATE_TEST_SUITE_P(PlanetMsaa, RenderImage,
 INSTANTIATE_TEST_SUITE_P(PlanetScaled, RenderImage,
 						 testing::Values(RenderCase{"planet_msaa", "vulkan", g_captureSize, "low"},
 										 RenderCase{"planet_msaa", "opengl", g_captureSize, "low"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
+						 });
+
+// The volumetric clouds of the cloud view marched at the frame size into a multisampled planet layer (ultra), and at a
+// quarter of it into a layer at half the render scale (low): the hill hides the clouds behind it in both.
+INSTANTIATE_TEST_SUITE_P(PlanetCloudQuality, RenderImage,
+						 testing::Values(RenderCase{"planet_clouds", "vulkan", g_captureSize, "ultra"},
+										 RenderCase{"planet_clouds", "opengl", g_captureSize, "ultra"},
+										 RenderCase{"planet_clouds", "vulkan", g_captureSize, "low"},
+										 RenderCase{"planet_clouds", "opengl", g_captureSize, "low"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
 						 });

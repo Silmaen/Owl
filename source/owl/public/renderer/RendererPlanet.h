@@ -33,6 +33,18 @@ class Renderer;
 
 /**
  * @brief
+ *  Whether a shell of a planet draws as a ray marched cloud layer for an eye (a volumetric `Clouds` shell, the eye
+ *  less than its `volumetricRange` above the top of the layer), not as its textured sphere.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iShell The shell, one of the settings.
+ * @param[in] iPlacement Where the planet is drawn for the eye.
+ * @return True when the layer is marched.
+ */
+[[nodiscard]] OWL_API auto isCloudLayerMarched(const PlanetSettings& iSettings, const PlanetShell& iShell,
+											   const PlanetPlacement& iPlacement) -> bool;
+
+/**
+ * @brief
  *  The sun lighting the planets of a frame.
  */
 struct OWL_API PlanetSun {
@@ -117,6 +129,10 @@ public:
 		uint32_t shells = 0;
 		/// Of those, the volumetric cloud layers.
 		uint32_t volumetricClouds = 0;
+		/// Volumetric cloud layers marched into a cloud target (`drawClouds`).
+		uint32_t marchedClouds = 0;
+		/// Cloud targets filtered up into a layer (`setCloudComposite`).
+		uint32_t cloudComposites = 0;
 	};
 
 	/**
@@ -191,9 +207,34 @@ public:
 
 	/**
 	 * @brief
-	 *  Draw the queued atmospheres, the farthest first, and close the frame.
+	 *  Draw the queued atmospheres, the farthest first, and close the frame. With a cloud composite set, the volumetric
+	 *  cloud layers draw as that target filtered up, in their place among the shells; otherwise each is marched here.
 	 */
 	void endScene();
+
+	/**
+	 * @brief
+	 *  Draw the next planets as a depth pass (the ground only) and keep the volumetric cloud layers they would draw, for
+	 *  `drawClouds`. Off by default.
+	 * @param[in] iCapture True to keep them, false to stop.
+	 */
+	void setCloudCapture(bool iCapture);
+
+	/**
+	 * @brief
+	 *  March the kept volumetric cloud layers into the bound target (cleared to transparent), the farthest first, with a
+	 *  premultiplied colour; each ray stops at the scene depth. The kept layers are then dropped.
+	 * @param[in] iSceneDepth Depth of the planet layer (`RenderGraph::TargetFormat::Depth`), of any size.
+	 */
+	void drawClouds(const shared<gpu::Texture2D>& iSceneDepth);
+
+	/**
+	 * @brief
+	 *  Set the cloud target `endScene` filters up in place of its volumetric cloud layers.
+	 * @param[in] iClouds The target `drawClouds` wrote; null marches the layers in `endScene`.
+	 * @param[in] iSceneDepth The depth given to `drawClouds`.
+	 */
+	void setCloudComposite(const shared<gpu::Texture2D>& iClouds, const shared<gpu::Texture2D>& iSceneDepth);
 
 	/**
 	 * @brief

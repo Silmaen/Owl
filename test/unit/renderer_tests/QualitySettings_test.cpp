@@ -46,7 +46,8 @@ TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
 										 .msaaSamples = 5,
 										 .particleScale = -1.f,
 										 .textureScale = 0.f,
-										 .volumeSteps = 1000}
+										 .volumeSteps = 1000,
+										 .cloudScale = 0.f}
 								 .clamped();
 	EXPECT_FLOAT_EQ(clamped.renderScale, 1.f);
 	EXPECT_FLOAT_EQ(clamped.shadowScale, 0.25f);
@@ -58,6 +59,10 @@ TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
 	EXPECT_EQ(clamped.volumeSteps, 256u);
 	EXPECT_LT(QualitySettings::fromPreset(QualityPreset::Low).volumeSteps, QualitySettings{}.volumeSteps);
 	EXPECT_GT(QualitySettings::fromPreset(QualityPreset::Ultra).volumeSteps, QualitySettings{}.volumeSteps);
+	EXPECT_FLOAT_EQ(clamped.cloudScale, 0.25f);
+	EXPECT_FLOAT_EQ(QualitySettings{.cloudScale = 3.f}.clamped().cloudScale, 1.f);
+	EXPECT_LT(QualitySettings::fromPreset(QualityPreset::Low).cloudScale, QualitySettings{}.cloudScale);
+	EXPECT_FLOAT_EQ(QualitySettings::fromPreset(QualityPreset::Ultra).cloudScale, 1.f);
 }
 
 TEST(QualitySettings, TheShadowScaleStaysWithinTheMapSizes) {

@@ -96,6 +96,13 @@ auto toBlend(const BlendMode iMode) -> wgpu::BlendState {
 					.alpha = {.operation = wgpu::BlendOperation::Add,
 							  .srcFactor = wgpu::BlendFactor::Zero,
 							  .dstFactor = wgpu::BlendFactor::One}};
+		case BlendMode::Premultiplied:
+			return {.color = {.operation = wgpu::BlendOperation::Add,
+							  .srcFactor = wgpu::BlendFactor::One,
+							  .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha},
+					.alpha = {.operation = wgpu::BlendOperation::Add,
+							  .srcFactor = wgpu::BlendFactor::One,
+							  .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha}};
 		case BlendMode::Alpha:
 			break;
 	}

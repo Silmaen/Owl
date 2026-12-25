@@ -36,8 +36,8 @@ enum struct QualityPreset : uint8_t {
  * Every field is applied: `shadowScale`, `maxCascades`, `lodBias`, `particleScale`, `renderScale` (the 3D layers of
  * the stack are drawn at that fraction of the frame, then filtered up), `msaaSamples` (above 1, the 3D layers are
  * drawn multisampled, then resolved into the scene colour; ignored when the render scale is below 1) and
- * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels) and `volumeSteps` (the march
- * of the volumes).
+ * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels), `volumeSteps` (the march
+ * of the volumes) and `cloudScale` (the size the volumetric planet clouds are marched at).
  */
 struct OWL_API QualitySettings {
 	/// Fraction of the frame size the 3D layers are drawn at, from 0.25 to 1; they are filtered up to the frame.
@@ -56,6 +56,8 @@ struct OWL_API QualitySettings {
 	float textureScale = 1.f;
 	/// Steps of the march of a pixel through a volume of participating medium, from 8 to 256.
 	uint32_t volumeSteps = 48;
+	/// Fraction of the frame size the volumetric planet clouds are marched at, from 0.25 to 1; filtered up to the frame.
+	float cloudScale = 0.5f;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
