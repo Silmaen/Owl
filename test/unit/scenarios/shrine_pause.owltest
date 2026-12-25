@@ -1,7 +1,10 @@
-# The Sunken Shrine paused: Escape opens the pause window and the hero cannot walk; Escape closes it.
+# The Sunken Shrine paused: Escape opens the pause window and the hero cannot walk; Escape closes it. The hall floats
+# over its 3D depths, drawn before the room.
 scene: ../../../samples/sunken_shrine/scenes/room_1.owl
 steps:
   - frames: 10
+  - expect: {render_layer: world, after: depths}
+  - expect: {entity: DepthWater, exists: true}
   - input: {key: Escape, frames: 1}
   - frames: 2
   - expect: {gamestate: shrine_paused, equals: true}

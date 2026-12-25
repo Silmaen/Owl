@@ -10,13 +10,25 @@
 
 A Zelda-like after The Legend of Zelda: six rooms of a dungeon, one screen each, seen from above. The hero talks to an
 old man, finds a key, takes a sword, lights the braziers of a dark crypt, pushes a block onto a plate and defeats a
-guardian with three phases to take the heart of the shrine. The project is `samples/sunken_shrine`; play
+guardian with three phases to take the heart of the shrine. The quest starts outside, on an isometric map: the hero
+walks from the village up the path to the gate of the shrine. The project is `samples/sunken_shrine`; play
 `scenes/title.owl`.
 
 ## What it brings
 
 A top-down 2D adventure whose rules are visual scripts.
 
+- **Isometric approach:** `scenes/approach.owl` is an isometric tilemap (`RendererIsometric`) with the village houses
+  (`IsometricObject`), trees and lamps; the hero walks the screen axes (`approach_hero.owlvs`) on a `WalkArea`
+  whose holes are the houses, the pond and the trees, and the gate of the shrine leads into the hall.
+- **3D depths:** every room floats over drowned ruins (`models/depths/`: columns, arches, rune stones, giant swords,
+  tilted slabs, tombs, bones, lotus pads on the water or the slime), drawn by the `depths` mesh layer in the
+  `Perspective` projection, first in the stack, below the 2D camera of the room; the slime pit, the crypt and the den
+  override its light in their Scene Settings, the crypt and the den light their braziers with point lights and a
+  directional light of their own.
+- **3D guardian:** in the den the guardian is a stone golem mesh (`models/depths/guardian.glb`) on the `arena` mesh
+  layer, in perspective after the 2D world: it keeps its 2D body, steering and behaviour tree, and its rage tints the
+  mesh; four 3D braziers stand on the torches.
 - **Tilemaps:** each room is an `.owltilemap` painted with the Kenney Tiny Dungeon sheet; its walls are a static body,
   see [Tilemaps and Tilesets](editor_tilemaps.md).
 - **Behaviour trees and steering in the plane:** the creatures and the guardian are `SteeringAgent`s (plane
@@ -43,6 +55,7 @@ A top-down 2D adventure whose rules are visual scripts.
 
 | Path                                            | Content                                          |
 |-------------------------------------------------|--------------------------------------------------|
+| `scenes/approach.owl`                           | The village and the path to the shrine           |
 | `scenes/room_1.owl` to `6`                      | The rooms                                        |
 | `scenes/`                                       | Also `title`, `settings`, `victory`, `game_over` |
 | `scripts/game/room.owlvs`                       | The rules of a room                              |
@@ -50,6 +63,7 @@ A top-down 2D adventure whose rules are visual scripts.
 | `scripts/game/creature.owlvs`, `guardian.owlvs` | The creatures and the guardian                   |
 | `scripts/game/*.owlbt`                          | Their behaviour trees                            |
 | `scripts/game/exit.owlvs`, `heart.owlvs`        | The exits and the heart of the shrine            |
-| `tilemaps/`, `tilesets/`                        | The rooms and the tiles                          |
+| `tilemaps/`, `tilesets/`                        | The rooms, the approach and their tiles          |
+| `models/depths/`                                | The drowned ruins, the braziers and the guardian |
 | `dialogues/old_man.owldlg`                      | The old man                                      |
 | `huds/play.owlhud`                              | The HUD                                          |

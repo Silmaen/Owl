@@ -12,6 +12,7 @@
 
 #include "core/YamlEmitter.h"
 
+#include "renderer/RendererMeshLayer.h"
 #include <renderer/CameraOrtho.h>
 #include <renderer/RenderLayerFactory.h>
 #include <renderer/RenderStack.h>
@@ -223,6 +224,29 @@ TEST(RenderStack, frameCallbackOrder) {
 	EXPECT_EQ(a->endCount, 1);
 	EXPECT_EQ(b->endCount, 1);
 
+	RenderLayerFactory::clear();
+	owl::core::Log::invalidate();
+}
+
+TEST(RenderStack, defaultLayerSkipsAPerspectiveBackdrop) {
+	owl::core::Log::init(owl::core::Log::Level::Off);
+	RenderLayerFactory::clear();
+	registerTrackingFactory();
+	owl::renderer::RendererMeshLayer::registerWithFactory();
+
+	RendererStackConfig project;
+	project.entries.push_back(
+			{.typeKey = "RendererMesh", .name = "depths", .defaultConfig = "{Projection: Perspective, Fov: 50}"});
+	project.entries.push_back({.typeKey = "Tracking", .name = "world", .defaultConfig = {}});
+	const auto stack = RenderStack::buildFromConfig(project, EnabledRenderersConfig{});
+	ASSERT_EQ(stack.getLayers().size(), 2u);
+	EXPECT_FALSE(stack.getLayers().front()->takesUntaggedEntities());
+	EXPECT_EQ(stack.getDefaultLayer()->getName(), "world");
+
+	RendererStackConfig scene;
+	scene.entries.push_back({.typeKey = "RendererMesh", .name = "props", .defaultConfig = "{Projection: Scene}"});
+	scene.entries.push_back({.typeKey = "Tracking", .name = "world", .defaultConfig = {}});
+	EXPECT_EQ(RenderStack::buildFromConfig(scene, EnabledRenderersConfig{}).getDefaultLayer()->getName(), "props");
 	RenderLayerFactory::clear();
 	owl::core::Log::invalidate();
 }

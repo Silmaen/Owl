@@ -1,0 +1,271 @@
+FormatVersion: 1
+VisualScript:
+  variables:
+    - {name: speed, type: float, default: 3.5}
+    - {name: entrance_x, type: float, default: 3.5}
+    - {name: entrance_y, type: float, default: 3.5}
+    - {name: entrance_radius, type: float, default: 1.2}
+    - {name: next_scene, type: string, default: scenes/room_1.owl}
+    - {name: ground, type: string, default: Ground}
+    - {name: leaving, type: bool, default: false, exposed: false}
+  nodes:
+    - id: 17494383111165517509
+      type: event.on_update
+      position: [0, 0]
+    - id: 577339754867175823
+      type: call.input.get_action_vector
+      position: [0, 200]
+      values:
+        action: move
+        split.xy: true
+    - id: 4039287972153476185
+      type: logic.or
+      position: [520, 200]
+    - id: 947648740315247417
+      type: compare.not_equal
+      position: [300, 160]
+      values:
+        B: 0
+    - id: 6706849300732767288
+      type: compare.not_equal
+      position: [300, 260]
+      values:
+        B: 0
+    - id: 3081592806277106128
+      type: flow.branch
+      position: [760, 0]
+    - id: 7173947406534186070
+      type: math.abs
+      position: [300, 400]
+    - id: 12219011362792560338
+      type: math.abs
+      position: [300, 480]
+    - id: 13548559926201986141
+      type: compare.greater
+      position: [520, 420]
+    - id: 11847350796734105469
+      type: compare.less
+      position: [520, 520]
+      values:
+        B: 0
+    - id: 5656033777223423689
+      type: compare.less
+      position: [520, 600]
+      values:
+        B: 0
+    - id: 9028332374870214846
+      type: logic.select
+      position: [760, 500]
+      values:
+        False: 3
+        True: 2
+    - id: 10070200054554489543
+      type: logic.select
+      position: [760, 600]
+      values:
+        False: 0
+        True: 1
+    - id: 3580426066624751831
+      type: logic.select
+      position: [980, 480]
+    - id: 9225406310620079177
+      type: value.self
+      position: [980, 360]
+    - id: 5598192317292362371
+      type: call.entity.set_sprite_frame
+      position: [1200, 0]
+    - id: 16942576517164577091
+      type: var.get
+      position: [0, 700]
+      values:
+        variable: speed
+    - id: 7163913766809738143
+      type: math.multiply
+      position: [220, 700]
+    - id: 6901715158786290828
+      type: math.multiply
+      position: [420, 700]
+      values:
+        B: 0.70710678
+    - id: 9239736100210720260
+      type: math.add
+      position: [220, 820]
+    - id: 3066929256301611447
+      type: math.subtract
+      position: [220, 920]
+    - id: 4886028537506055955
+      type: math.multiply
+      position: [620, 820]
+    - id: 2861013286978336854
+      type: math.multiply
+      position: [620, 920]
+    - id: 5127210555982408027
+      type: call.transform.get_position
+      position: [620, 1040]
+      values:
+        split.xyz: true
+    - id: 1153975047699474005
+      type: math.add
+      position: [860, 820]
+    - id: 17984444307226143465
+      type: math.add
+      position: [860, 920]
+    - id: 251400629964087171
+      type: var.get
+      position: [860, 1100]
+      values:
+        variable: ground
+    - id: 1624727518887298519
+      type: call.scene.find_entity
+      position: [1060, 1100]
+    - id: 7735280454667167455
+      type: call.walk.is_inside
+      position: [1260, 1000]
+      values:
+        split.xy: true
+    - id: 7142346422295284516
+      type: flow.branch
+      position: [1440, 0]
+    - id: 15710223721104834726
+      type: call.transform.set_position
+      position: [1680, 0]
+      values:
+        split.xyz: true
+    - id: 10250782097155437571
+      type: var.get
+      position: [1260, 1240]
+      values:
+        variable: entrance_x
+    - id: 8815003960204550597
+      type: var.get
+      position: [1260, 1320]
+      values:
+        variable: entrance_y
+    - id: 18349112501770786105
+      type: math.subtract
+      position: [1460, 1240]
+    - id: 17892385001434819519
+      type: math.subtract
+      position: [1460, 1340]
+    - id: 18226574535291044031
+      type: math.multiply
+      position: [1660, 1240]
+    - id: 5343632054025980689
+      type: math.multiply
+      position: [1660, 1340]
+    - id: 8628243828329189583
+      type: math.add
+      position: [1860, 1280]
+    - id: 4809371598287860293
+      type: var.get
+      position: [1660, 1440]
+      values:
+        variable: entrance_radius
+    - id: 9814977463816840119
+      type: math.multiply
+      position: [1860, 1440]
+    - id: 9325845145054102822
+      type: compare.less
+      position: [2060, 1320]
+    - id: 5732640225769432881
+      type: var.get
+      position: [2060, 1440]
+      values:
+        variable: leaving
+    - id: 14418727608187241648
+      type: logic.not
+      position: [2260, 1440]
+    - id: 442281292507964914
+      type: logic.and
+      position: [2260, 1320]
+    - id: 4317840362315912538
+      type: flow.branch
+      position: [1920, 0]
+    - id: 18347954501967366138
+      type: var.set
+      position: [2160, 0]
+      values:
+        Value: true
+        variable: leaving
+    - id: 13205719333107234754
+      type: var.get
+      position: [2160, 160]
+      values:
+        variable: next_scene
+    - id: 4014940476565220499
+      type: call.scene.transition_to
+      position: [2400, 0]
+      values:
+        duration: 0.8
+        kind: fade_out
+        rgba: 0.02, 0.02, 0.05, 1
+  links:
+    - {from: 577339754867175823, fromPin: x, to: 947648740315247417, toPin: A}
+    - {from: 577339754867175823, fromPin: y, to: 6706849300732767288, toPin: A}
+    - {from: 947648740315247417, fromPin: Result, to: 4039287972153476185, toPin: A}
+    - {from: 6706849300732767288, fromPin: Result, to: 4039287972153476185, toPin: B}
+    - {from: 17494383111165517509, fromPin: Then, to: 3081592806277106128, toPin: Exec}
+    - {from: 4039287972153476185, fromPin: Result, to: 3081592806277106128, toPin: Condition}
+    - {from: 577339754867175823, fromPin: x, to: 7173947406534186070, toPin: A}
+    - {from: 577339754867175823, fromPin: y, to: 12219011362792560338, toPin: A}
+    - {from: 7173947406534186070, fromPin: Result, to: 13548559926201986141, toPin: A}
+    - {from: 12219011362792560338, fromPin: Result, to: 13548559926201986141, toPin: B}
+    - {from: 577339754867175823, fromPin: x, to: 11847350796734105469, toPin: A}
+    - {from: 577339754867175823, fromPin: y, to: 5656033777223423689, toPin: A}
+    - {from: 11847350796734105469, fromPin: Result, to: 9028332374870214846, toPin: Condition}
+    - {from: 5656033777223423689, fromPin: Result, to: 10070200054554489543, toPin: Condition}
+    - {from: 13548559926201986141, fromPin: Result, to: 3580426066624751831, toPin: Condition}
+    - {from: 9028332374870214846, fromPin: Result, to: 3580426066624751831, toPin: True}
+    - {from: 10070200054554489543, fromPin: Result, to: 3580426066624751831, toPin: False}
+    - {from: 3081592806277106128, fromPin: True, to: 5598192317292362371, toPin: Exec}
+    - {from: 9225406310620079177, fromPin: Result, to: 5598192317292362371, toPin: entity_id}
+    - {from: 3580426066624751831, fromPin: Result, to: 5598192317292362371, toPin: frame}
+    - {from: 16942576517164577091, fromPin: Value, to: 7163913766809738143, toPin: A}
+    - {from: 17494383111165517509, fromPin: dt, to: 7163913766809738143, toPin: B}
+    - {from: 7163913766809738143, fromPin: Result, to: 6901715158786290828, toPin: A}
+    - {from: 577339754867175823, fromPin: x, to: 9239736100210720260, toPin: A}
+    - {from: 577339754867175823, fromPin: y, to: 9239736100210720260, toPin: B}
+    - {from: 577339754867175823, fromPin: y, to: 3066929256301611447, toPin: A}
+    - {from: 577339754867175823, fromPin: x, to: 3066929256301611447, toPin: B}
+    - {from: 9239736100210720260, fromPin: Result, to: 4886028537506055955, toPin: A}
+    - {from: 6901715158786290828, fromPin: Result, to: 4886028537506055955, toPin: B}
+    - {from: 3066929256301611447, fromPin: Result, to: 2861013286978336854, toPin: A}
+    - {from: 6901715158786290828, fromPin: Result, to: 2861013286978336854, toPin: B}
+    - {from: 9225406310620079177, fromPin: Result, to: 5127210555982408027, toPin: entity_id}
+    - {from: 5127210555982408027, fromPin: x, to: 1153975047699474005, toPin: A}
+    - {from: 4886028537506055955, fromPin: Result, to: 1153975047699474005, toPin: B}
+    - {from: 5127210555982408027, fromPin: y, to: 17984444307226143465, toPin: A}
+    - {from: 2861013286978336854, fromPin: Result, to: 17984444307226143465, toPin: B}
+    - {from: 251400629964087171, fromPin: Value, to: 1624727518887298519, toPin: name}
+    - {from: 1624727518887298519, fromPin: entity_id, to: 7735280454667167455, toPin: entity_id}
+    - {from: 1153975047699474005, fromPin: Result, to: 7735280454667167455, toPin: x}
+    - {from: 17984444307226143465, fromPin: Result, to: 7735280454667167455, toPin: y}
+    - {from: 5598192317292362371, fromPin: Then, to: 7142346422295284516, toPin: Exec}
+    - {from: 7735280454667167455, fromPin: inside, to: 7142346422295284516, toPin: Condition}
+    - {from: 7142346422295284516, fromPin: True, to: 15710223721104834726, toPin: Exec}
+    - {from: 9225406310620079177, fromPin: Result, to: 15710223721104834726, toPin: entity_id}
+    - {from: 1153975047699474005, fromPin: Result, to: 15710223721104834726, toPin: x}
+    - {from: 17984444307226143465, fromPin: Result, to: 15710223721104834726, toPin: y}
+    - {from: 5127210555982408027, fromPin: z, to: 15710223721104834726, toPin: z}
+    - {from: 1153975047699474005, fromPin: Result, to: 18349112501770786105, toPin: A}
+    - {from: 10250782097155437571, fromPin: Value, to: 18349112501770786105, toPin: B}
+    - {from: 17984444307226143465, fromPin: Result, to: 17892385001434819519, toPin: A}
+    - {from: 8815003960204550597, fromPin: Value, to: 17892385001434819519, toPin: B}
+    - {from: 18349112501770786105, fromPin: Result, to: 18226574535291044031, toPin: A}
+    - {from: 18349112501770786105, fromPin: Result, to: 18226574535291044031, toPin: B}
+    - {from: 17892385001434819519, fromPin: Result, to: 5343632054025980689, toPin: A}
+    - {from: 17892385001434819519, fromPin: Result, to: 5343632054025980689, toPin: B}
+    - {from: 18226574535291044031, fromPin: Result, to: 8628243828329189583, toPin: A}
+    - {from: 5343632054025980689, fromPin: Result, to: 8628243828329189583, toPin: B}
+    - {from: 4809371598287860293, fromPin: Value, to: 9814977463816840119, toPin: A}
+    - {from: 4809371598287860293, fromPin: Value, to: 9814977463816840119, toPin: B}
+    - {from: 8628243828329189583, fromPin: Result, to: 9325845145054102822, toPin: A}
+    - {from: 9814977463816840119, fromPin: Result, to: 9325845145054102822, toPin: B}
+    - {from: 5732640225769432881, fromPin: Value, to: 14418727608187241648, toPin: A}
+    - {from: 9325845145054102822, fromPin: Result, to: 442281292507964914, toPin: A}
+    - {from: 14418727608187241648, fromPin: Result, to: 442281292507964914, toPin: B}
+    - {from: 15710223721104834726, fromPin: Then, to: 4317840362315912538, toPin: Exec}
+    - {from: 442281292507964914, fromPin: Result, to: 4317840362315912538, toPin: Condition}
+    - {from: 4317840362315912538, fromPin: True, to: 18347954501967366138, toPin: Exec}
+    - {from: 18347954501967366138, fromPin: Then, to: 4014940476565220499, toPin: Exec}
+    - {from: 13205719333107234754, fromPin: Value, to: 4014940476565220499, toPin: scene_path}

@@ -50,7 +50,8 @@ flowchart LR
    A 197×32 level in three zones (meadow, farm, factory): spike traps and hits cost a third of the health bar, which turns
    from green to red (`ui.set_color`; then a short invulnerability and a kick back), a fall into a water pit costs the same and respawns at the last checkpoint
    (flags), hearts heal, a secret cave hides behind the farm cliff. **Objective: reach the door** (gold checkered
-   victory zone) at the top of the factory tower.
+   victory zone) at the top of the factory tower. Barrels and logs in front of the level are 3D meshes in perspective
+   (`mesh_parallax` layer, after the world): they slide past faster than the level.
 4. **Raycast level** (`raycast_demo.owl`) — Wolfenstein 3D E1M1 in first person. W/S walk, A/D turn, **E** opens
    doors and pushes the five secret walls, **Tab** (gamepad Y) opens the inventory window (arrows / D-pad between
    slots, Enter / A inspects, Escape / B closes, a journal list scrolls). Treasure (cross, chalice, chest, crown),

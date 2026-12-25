@@ -22,41 +22,44 @@ OwlProject:
       DefaultConfig:
         Fov: 75.0
         MaxDistance: 32.0
-        CeilingColor: [0.18, 0.20, 0.30, 1.0]
-        FloorColor: [0.20, 0.16, 0.12, 1.0]
+        CeilingColor: [0.18,0.20,0.30,1.0]
+        FloorColor: [0.20,0.16,0.12,1.0]
     - Type: RendererVoxel
       Name: voxel_world
       DefaultConfig:
-        SunDirection: [-0.4, -1.0, -0.6]
-        Ambient: [0.4, 0.4, 0.45]
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.4,0.4,0.45]
     - Type: RendererMesh
       Name: mesh_world
       DefaultConfig:
-        SunDirection: [-0.4, -1.0, -0.6]
-        Ambient: [0.4, 0.4, 0.45]
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.4,0.4,0.45]
     - Type: RendererMesh
       Name: mesh_pixel
       DefaultConfig:
-        SunDirection: [-0.4, -1.0, -0.6]
-        Ambient: [0.4, 0.4, 0.45]
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.4,0.4,0.45]
         PixelHeight: 180
         PixelColorLevels: 8
-        PixelOutline: [0.08, 0.06, 0.1, 1]
+        PixelOutline: [0.08,0.06,0.1,1]
     - Type: RendererPlanet
       Name: planet_world
       DefaultConfig:
-        SunDirection: [-0.4, -1.0, -0.6]
-        Ambient: [0.05, 0.06, 0.08]
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.05,0.06,0.08]
     - Type: RendererMesh
       Name: mesh_fx
       DefaultConfig:
-        SunDirection: [-0.4, -1.0, -0.6]
-        Ambient: [0.4, 0.4, 0.45]
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.4,0.4,0.45]
     - Type: RendererMesh
       Name: mesh_after
       DefaultConfig:
-        SunDirection: [-0.4, -1.0, -0.6]
-        Ambient: [0.4, 0.4, 0.45]
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.4,0.4,0.45]
+    - Type: RendererMesh
+      Name: mesh_parallax
+      DefaultConfig: {Projection: Perspective,Fov: 50,SunDirection: [0.3,-0.4,-1],Ambient: [0.4,0.4,0.45]}
     - Type: RendererIsometric
       Name: iso_world
       DefaultConfig:

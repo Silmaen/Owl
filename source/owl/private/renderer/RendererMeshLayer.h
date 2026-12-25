@@ -26,7 +26,8 @@ class Renderer;
  * `scene::component::MeshRenderer` are drawn in 3D: opaque ones first, then the blended ones back-to-front. With the
  * `Scene` projection (the default) it keeps the scene camera's view-projection, so it needs a perspective camera to look
  * 3D; with `Raycast` it draws through the camera of the raycast view (`Fov`, 75 degrees by default), hidden behind its
- * walls and sprites.
+ * walls and sprites; with `Perspective` it draws an orthographic 2D camera in depth: the plane Z = 0 fills the same
+ * screen rectangle, what lies below it shrinks with its depth (`Fov` the vertical field of view).
  */
 class OWL_API RendererMeshLayer final : public RenderLayer {
 public:
@@ -36,6 +37,8 @@ public:
 		Scene,
 		/// The perspective camera of the raycast view.
 		Raycast,
+		/// A perspective camera that shows the plane Z = 0 as the orthographic scene camera does.
+		Perspective,
 	};
 
 	/**
@@ -50,6 +53,16 @@ public:
 	 *  Register this layer type with the `RenderLayerFactory`.
 	 */
 	static void registerWithFactory();
+
+	/**
+	 * @brief
+	 *  The perspective camera of the `Perspective` projection.
+	 * @param[in] iCamera The scene camera, orthographic and looking down -Z.
+	 * @param[in] iFovDegrees The vertical field of view, in degrees.
+	 * @return A camera above the scene camera that frames the plane Z = 0 as it does, or the scene camera itself when
+	 *  it is not orthographic.
+	 */
+	[[nodiscard]] static auto makePerspectiveCamera(const Camera& iCamera, float iFovDegrees) -> Camera;
 
 	/**
 	 * @brief
@@ -94,7 +107,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Apply the merged YAML configuration: lighting, `Projection` (`Scene` or `Raycast`, case-insensitive) and `Fov`.
+	 *  Apply the merged YAML configuration: lighting, `Projection` (`Scene`, `Raycast` or `Perspective`,
+	 *  case-insensitive) and `Fov`.
 	 * @param[in] iConfig The merged config node.
 	 */
 	void applyConfig(const std::string& iConfig) override;
@@ -103,9 +117,18 @@ public:
 	 * @brief
 	 *  The view-projection the meshes are drawn with.
 	 * @param[in] iCamera The active camera.
-	 * @return The camera's own one, or the one of the raycast view.
+	 * @return The camera's own one, the one of the raycast view or the one of the perspective camera.
 	 */
 	[[nodiscard]] auto getEffectiveViewProjection(const Camera& iCamera) const -> math::mat4 override;
+
+	/**
+	 * @brief
+	 *  Whether the layer draws the untagged entities.
+	 * @return False in the `Perspective` projection, a backdrop that only draws the entities tagged with it.
+	 */
+	[[nodiscard]] auto takesUntaggedEntities() const -> bool override {
+		return m_projection != Projection::Perspective;
+	}
 
 	/**
 	 * @brief
@@ -116,7 +139,7 @@ public:
 
 	/**
 	 * @brief
-	 *  Get the horizontal field of view of the raycast projection.
+	 *  Get the field of view: horizontal for the raycast projection, vertical for the perspective one.
 	 * @return The angle, in degrees.
 	 */
 	[[nodiscard]] auto getFovDegrees() const -> float { return m_fovDegrees; }
@@ -142,7 +165,7 @@ private:
 	MeshLayerConfig m_config;
 	/// Camera the meshes are drawn with.
 	Projection m_projection = Projection::Scene;
-	/// Horizontal field of view of the raycast projection, in degrees.
+	/// Field of view of the raycast (horizontal) or perspective (vertical) projection, in degrees.
 	float m_fovDegrees = 75.f;
 };
 

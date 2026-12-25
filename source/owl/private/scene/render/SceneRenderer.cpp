@@ -344,15 +344,15 @@ auto SceneRenderer::layerAccepts(const Entity& iEntity) const -> bool {
 	if (m_currentLayerName.empty())
 		return true;// single pass without a stack — every entity is drawn.
 	if (!iEntity.hasComponent<component::RendererTag>())
-		return m_currentLayerIsFirst;// untagged entities default to the first layer.
+		return currentLayerTakesUntagged();
 	return iEntity.getComponent<component::RendererTag>().rendererName == m_currentLayerName;
 }
 
 auto SceneRenderer::getSelfDrawnLayer() const -> shared<renderer::RenderLayer> {
 	const auto& layers = rendering().getRenderStack().getLayers();
-	for (size_t index = 0; index < layers.size(); ++index) {
-		if (layers[index]->drawsOwnEntities() && layerHasContent(layers[index]->getName(), index == 0))
-			return layers[index];
+	for (const auto& layer: layers) {
+		if (layer->drawsOwnEntities() && layerHasContent(layer->getName()))
+			return layer;
 	}
 	return nullptr;
 }
@@ -361,13 +361,12 @@ auto SceneRenderer::projectToViewport(const Entity& iEntity, const math::vec3& i
 									  const math::vec2ui& iViewport) const -> std::optional<renderer::ViewportPoint> {
 	if (mp_renderCamera == nullptr)
 		return std::nullopt;
-	const auto& layers = rendering().getRenderStack().getLayers();
-	const auto* tag =
-			iEntity.hasComponent<component::RendererTag>() ? &iEntity.getComponent<component::RendererTag>() : nullptr;
-	for (size_t index = 0; index < layers.size(); ++index) {
-		if (tag == nullptr ? index == 0 : layers[index]->getName() == tag->rendererName)
-			return layers[index]->projectToViewport(*mp_renderCamera, iViewport, iWorld);
-	}
+	const auto& stack = rendering().getRenderStack();
+	const auto layer = iEntity.hasComponent<component::RendererTag>()
+							   ? stack.findByName(iEntity.getComponent<component::RendererTag>().rendererName)
+							   : stack.getDefaultLayer();
+	if (layer != nullptr)
+		return layer->projectToViewport(*mp_renderCamera, iViewport, iWorld);
 	return renderer::projectToViewport(mp_renderCamera->getViewProjection(), iViewport, iWorld);
 }
 
@@ -380,10 +379,23 @@ auto SceneRenderer::getViewerPosition() const -> std::optional<math::vec3> {
 	return math::vec3{eye.x(), eye.y(), eye.z()};
 }
 
-auto SceneRenderer::layerHasContent(const std::string& iLayerName, const bool iIsFirst) const -> bool {
+auto SceneRenderer::currentLayerTakesUntagged() const -> bool {
+	if (mp_currentLayer == nullptr)
+		return m_currentLayerIsFirst;
+	const auto& layers = rendering().getRenderStack().getLayers();
+	const auto layer =
+			std::ranges::find_if(layers, [](const auto& iLayer) -> bool { return iLayer->takesUntaggedEntities(); });
+	return layer == layers.end() ? m_currentLayerIsFirst : layer->get() == mp_currentLayer;
+}
+
+auto SceneRenderer::layerHasContent(const std::string& iLayerName) const -> bool {
 	OWL_PROFILE_FUNCTION()
 
-	auto& cache = iIsFirst ? m_layerContentCacheFirst : m_layerContentCacheNotFirst;
+	auto& cache = m_layerContentCache;
+	const auto& stack = rendering().getRenderStack();
+	const auto defaultLayer = stack.getDefaultLayer();
+	const bool takesUntagged = defaultLayer != nullptr && defaultLayer->getName() == iLayerName;
+	const bool isFirst = !stack.getLayers().empty() && stack.getLayers().front()->getName() == iLayerName;
 	if (m_scene.m_inUpdatePass) {
 		if (const auto it = cache.find(iLayerName); it != cache.end())
 			return it->second;
@@ -395,7 +407,7 @@ auto SceneRenderer::layerHasContent(const std::string& iLayerName, const bool iI
 		if (!m_scene.isEffectivelyVisible(ent, /*iEditorMode=*/false))
 			return false;
 		if (!ent.hasComponent<component::RendererTag>())
-			return iIsFirst;
+			return takesUntagged;
 		return ent.getComponent<component::RendererTag>().rendererName == iLayerName;
 	};
 	const auto matchesEffect = [&](const entt::entity e) -> bool {
@@ -430,7 +442,10 @@ auto SceneRenderer::layerHasContent(const std::string& iLayerName, const bool iI
 			anyInView<component::Planet>(m_scene.m_registry, scatters))
 			return true;
 		// Backgrounds always sit behind every layer — they only contribute to the first one.
-		return iIsFirst && anyInView<component::BackgroundTexture>(m_scene.m_registry, matches);
+		return isFirst &&
+			   anyInView<component::BackgroundTexture>(m_scene.m_registry, [&](const entt::entity e) -> bool {
+				   return m_scene.isEffectivelyVisible(Entity{e, self}, /*iEditorMode=*/false);
+			   });
 	};
 	const bool result = scan();
 	if (m_scene.m_inUpdatePass)
@@ -789,7 +804,7 @@ void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
 	for (size_t index = 0; index < layers.size(); ++index) {
 		const auto& layer = layers[index];
 		const std::string_view type{layer->getTypeKey()};
-		if (!isWorldLayerType(type) || !layerHasContent(layer->getName(), index == 0))
+		if (!isWorldLayerType(type) || !layerHasContent(layer->getName()))
 			continue;
 		ioGraph.addPass(
 				layer->getName(), writeSceneReadShadows, [this, index](const Graph::PassContext& iContext) -> void {
@@ -846,7 +861,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		// The raycaster casts from the scene camera: the editor never draws it.
 		if (editorMode && std::string_view{layer->getTypeKey()} == "RendererRaycast")
 			continue;
-		if (!layerHasContent(layer->getName(), index == 0))
+		if (!layerHasContent(layer->getName()))
 			continue;
 		if (mp_drawnTarget != nullptr && !mp_drawnTarget->drawsLayer(layer->getName()))
 			continue;
@@ -1395,6 +1410,11 @@ void SceneRenderer::render() {
 	}
 
 	if (meshLayer) {
+		// The background waits for a 2D batch: an empty one draws it now, behind the meshes of a first mesh layer.
+		if (rendering().getBackground().hasPending()) {
+			rendering().get2D().beginScene(*mp_renderCamera);
+			rendering().get2D().endScene();
+		}
 		renderMeshes(editorMode);
 		return;
 	}

@@ -12,8 +12,25 @@ OwlProject:
     fullscreen: false
     resizable: true
   RendererStack:
+    - Type: RendererMesh
+      Name: depths
+      DefaultConfig:
+        Projection: Perspective
+        Fov: 50
+        SunDirection: [0.3,-0.5,-1]
+        Ambient: [0.16,0.24,0.3]
     - Type: Renderer2D
       Name: world
+    - Type: RendererMesh
+      Name: arena
+      DefaultConfig: {Projection: Perspective,Fov: 50,SunDirection: [0.2,-0.3,-1],Ambient: [0.22,0.2,0.2]}
+    - Type: RendererIsometric
+      Name: iso_world
+      DefaultConfig:
+        TileWidth: 64
+        TileHeight: 32
+        ZStep: 16
+        Zoom: 0
     - Type: Renderer2D
       Name: ui
     - Type: Renderer2D

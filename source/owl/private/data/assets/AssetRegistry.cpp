@@ -501,6 +501,9 @@ auto rewriteReferenceValue(const AssetRegistry& iRegistry, const std::string_vie
 		reference = iRegistry.toAssetReference(bare.substr(4));
 	else if (!bare.starts_with(g_GuidReferencePrefix))
 		reference = iRegistry.toAssetReference(bare);
+	else if (const auto parsed = parseReference(bare); parsed.guid && !iRegistry.find(*parsed.guid))
+		// A GUID of another project, left by a copied file: its path names the asset here.
+		reference = iRegistry.toAssetReference(parsed.path);
 	if (!reference.starts_with(g_GuidReferencePrefix))
 		return {};
 	const auto quote = quoted ? std::string(1, value.front()) : std::string{};

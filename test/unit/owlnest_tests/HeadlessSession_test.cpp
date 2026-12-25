@@ -21,6 +21,7 @@
 #include <renderer/TextureDecoder.h>
 #include <renderer/gpu/Texture.h>
 #include <scene/Entity.h>
+#include <scene/TilemapAsset.h>
 #include <scene/component/Canvas.h>
 #include <scene/component/SpriteRenderer.h>
 #include <scene/component/Tag.h>
@@ -416,5 +417,37 @@ TEST_F(HeadlessSessionTest, EditsSequencesAndScriptsInTheirFiles) {
 		script = content.str();
 	}
 	EXPECT_NE(script.find("event.on_update"), std::string::npos);
+	std::filesystem::remove_all(root);
+}
+
+TEST_F(HeadlessSessionTest, PaintsTilemapsInTheirFiles) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_tilemaps";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Tilemaps\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	const auto path = (root / "ground.owltilemap").string();
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		const auto created =
+				session.execute("tilemap.create", {{"path", path}, {"width", int64_t{4}}, {"height", int64_t{4}}});
+		ASSERT_TRUE(created.has_value()) << created.error().message;
+		const auto painted =
+				session.execute("tilemap.set_cells", {{"path", path}, {"cells", std::string{"0 1 2 5;0 3 3 7"}}});
+		ASSERT_TRUE(painted.has_value()) << painted.error().message;
+		const auto raised =
+				session.execute("tilemap.set_corner_heights", {{"path", path}, {"corners", std::string{"2 2 3"}}});
+		ASSERT_TRUE(raised.has_value()) << raised.error().message;
+		EXPECT_FALSE(session.execute("tilemap.set_cells",
+									 {{"path", (root / "none.owltilemap").string()}, {"cells", std::string{"0 0 0 1"}}})
+							 .has_value());
+	}
+	scene::TilemapAsset tilemap;
+	ASSERT_TRUE(tilemap.loadFromFile(path));
+	ASSERT_EQ(tilemap.layers.size(), 1u);
+	EXPECT_EQ(tilemap.layers[0].getCell(1, 2).terrain, 5);
+	EXPECT_EQ(tilemap.layers[0].getCell(3, 3).terrain, 7);
+	EXPECT_EQ(tilemap.getCornerHeight(2, 2), 3);
 	std::filesystem::remove_all(root);
 }

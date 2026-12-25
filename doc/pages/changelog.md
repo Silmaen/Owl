@@ -33,14 +33,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owl Nest: `OwlNest --mcp <project>` serves a project to an agent through MCP, without a window.
 - Owl Nest: `project.add_render_layer` takes the `config` of the new layer; the headless session saves it in the project file.
 - Owl Nest: `asset.copy_in` creates its destination folder, removed again by the undo.
-- Owl Nest: `OwlNest --mcp` edits sequences and visual scripts, each change written to its file.
+- Owl Nest: `OwlNest --mcp` edits sequences, visual scripts and tilemaps, each change written to its file.
 - Owl Nest: the headless session gives the assets it writes their sidecar, as the editor does.
 - Renderer: `Projection: Raycast` on a mesh layer draws 3D meshes in the raycast view, hidden behind its walls and sprites (Engine Demo `raycast_demo`, scenario `raycast_mesh`).
+- Renderer: `Projection: Perspective` on a mesh layer draws 3D meshes in depth around an orthographic 2D camera, the plane Z = 0 framed as it is, as a backdrop or a foreground; it leaves the untagged entities to the next layer.
+- Engine Demo: barrels and logs in front of the platformer house slide past in perspective, faster than the level (scenario `platformer_camera`).
+- Owl Nest: `project.move_render_layer`, `project.remove_render_layer` and `project.set_render_layer_config` edit the project render stack.
 - Renderer: `PipelineState::colorWrite` turns the colour writes off for a draw that only writes depth.
 - Wolfenstein mini: the pick-ups are spinning 3D models in the raycast view.
 - Wolfenstein mini: between two floors, the elevator cabin climbs its shaft in a full 3D cutscene.
 - Wolfenstein mini: a castle courtyard walked in full 3D between floors 2 and 3, its crates and barrels on Jolt.
 - Wolfenstein mini: a 2D briefing shows the map of the next floor, its start and its exit, before floors 2 and 3.
+- The Sunken Shrine: the quest starts on an isometric map, from the village up the path to the gate of the shrine.
+- The Sunken Shrine: every room floats over drowned 3D ruins seen in perspective, the dark crypt over tombs lit by braziers.
+- The Sunken Shrine: the guardian is a 3D stone golem above the 2D floor of its den, between braziers with point lights.
 - CI: a release tag `X.Y.Z` runs the quick nightly jobs on its commit and publishes the release.
 - CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
@@ -309,6 +315,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Renderer: a background no longer covers the meshes of a first mesh layer of the stack; it draws behind them.
+- Owl Nest: `asset.copy_in` registers what it copies, so the headless session writes their sidecars; its undo removes them.
+- Owl Nest: `material.assign` on every slot loads a mesh no frame drew yet instead of refusing it (headless session).
+- Asset references: a `gid:` reference copied from another project takes the GUID of its path, written by `--upgrade` and `asset.upgrade_references`.
 - Engine: a first-person walker or a voxel player starting sunk less than a step into a floor stands on it instead of falling through it.
 - Owl Nest: the headless session (MCP, scripts) opens a `.owlhud` file, read as a HUD rather than as a scene.
 - CI: a second nightly on the same commit no longer replaces its runners on the site, which broke the downloads of the Owl Nest packages already published (checksum mismatch).

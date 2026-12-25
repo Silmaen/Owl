@@ -213,6 +213,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether the layer can draw the untagged entities (`RenderStack::getDefaultLayer`).
+	 * @return False for a backdrop (a mesh layer in the `Perspective` projection), true otherwise.
+	 */
+	[[nodiscard]] virtual auto takesUntaggedEntities() const -> bool { return true; }
+
+	/**
+	 * @brief
 	 *  Get how the layer is drawn as pixel art (a low-resolution image composited over the frame).
 	 *
 	 * The scene draws a layer whose settings are active into a target of `PixelArtSettings::getTargetSize` and its

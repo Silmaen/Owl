@@ -276,6 +276,18 @@ TEST_F(AssetRegistryTest, RewriteReferencesTouchesOnlyReferenceKeys) {
 	EXPECT_EQ(registry.getEditableDirectories().size(), 1u);
 }
 
+TEST_F(AssetRegistryTest, RewriteReferencesRepairsTheGuidOfACopiedFile) {
+	AssetRegistry registry;
+	std::ignore = registry.addDirectory(m_root, true);
+	const auto texture = formatReference(*registry.findGuid("textures/hero.png"), "textures/hero.png");
+	const std::string text =
+			"texture: gid:0123456789abcdef:textures/hero.png\nmesh: gid:0123456789abcdef:missing.glb\n";
+	const auto rewritten = registry.rewriteReferences(text);
+	EXPECT_NE(rewritten.find("texture: " + texture + "\n"), std::string::npos);
+	EXPECT_NE(rewritten.find("mesh: gid:0123456789abcdef:missing.glb\n"), std::string::npos);
+	EXPECT_EQ(registry.rewriteReferences(rewritten), rewritten);
+}
+
 TEST_F(AssetRegistryTest, RewriteReferencesFollowsAdaptiveMusicLayersAndStingers) {
 	writeFile(m_root / "sounds" / "pads.wav", "wav");
 	writeFile(m_root / "sounds" / "danger.wav", "wav");

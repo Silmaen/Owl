@@ -12,8 +12,11 @@
 
 #include <platform/AtomicFile.h>
 #include <platform/FileUtils.h>
+#include <scene/pcg/PcgTilemap.h>
 
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace owl::nest::session {
 
@@ -34,6 +37,7 @@ void HeadlessDocuments::setProjectDirectory(const std::filesystem::path& iProjec
 	m_project = iProject;
 	m_sequences.clear();
 	m_scripts.clear();
+	m_tilemaps.clear();
 }
 
 auto HeadlessDocuments::resolve(const std::filesystem::path& iPath) const -> std::filesystem::path {
@@ -91,6 +95,16 @@ auto HeadlessDocuments::openMaterial(const std::filesystem::path& /*iPath*/) -> 
 	return nullptr;
 }
 
+auto HeadlessDocuments::openTilemap(const std::filesystem::path& iPath) -> commands::TilemapEditor* {
+	const auto path = resolve(iPath);
+	if (const auto found = m_tilemaps.find(path); found != m_tilemaps.end())
+		return &found->second;
+	scene::TilemapAsset asset;
+	if (!std::filesystem::exists(path) || !asset.loadFromFile(path))
+		return nullptr;
+	return &m_tilemaps.try_emplace(path, path, std::move(asset)).first->second;
+}
+
 HeadlessDocuments::SequenceFile::SequenceFile(std::filesystem::path iPath, data::sequence::Sequence iSequence)
 	: m_path{std::move(iPath)}, m_sequence{std::move(iSequence)} {}
 
@@ -124,6 +138,75 @@ auto HeadlessDocuments::ScriptFile::applyGraph(script::visual::VisualScript iNex
 
 auto HeadlessDocuments::ScriptFile::measureText(const std::string_view iText) const -> float {
 	return g_glyphWidth * static_cast<float>(iText.size());
+}
+
+HeadlessDocuments::TilemapFile::TilemapFile(std::filesystem::path iPath, scene::TilemapAsset iAsset)
+	: m_path{std::move(iPath)}, m_asset{std::move(iAsset)} {}
+
+auto HeadlessDocuments::TilemapFile::write() const -> bool {
+	if (m_asset.saveToFile(m_path, m_path.stem().string()))
+		return true;
+	OWL_WARN("HeadlessDocuments: Cannot write '{}'.", m_path.string())
+	return false;
+}
+
+auto HeadlessDocuments::TilemapFile::edit(const std::string& /*iDescription*/,
+										  const std::function<void(scene::TilemapAsset&)>& iMutate) -> bool {
+	const scene::TilemapAsset before = m_asset;
+	iMutate(m_asset);
+	if (before.hasSameContent(m_asset))
+		return false;
+	return write();
+}
+
+auto HeadlessDocuments::TilemapFile::writeCells(const std::string& /*iDescription*/,
+												const std::span<const commands::CellWrite> iCells) -> bool {
+	bool changed = false;
+	for (const auto& cell: iCells) {
+		if (cell.layer >= m_asset.layers.size() || cell.x >= m_asset.width || cell.y >= m_asset.height)
+			continue;
+		auto& layer = m_asset.layers[cell.layer];
+		if (layer.getCell(cell.x, cell.y) != cell.cell)
+			changed = layer.setCell(cell.x, cell.y, cell.cell) || changed;
+	}
+	return changed && write();
+}
+
+auto HeadlessDocuments::TilemapFile::setCornerHeights(const std::string& /*iDescription*/,
+													  const std::span<const commands::CornerWrite> iCorners) -> bool {
+	std::vector<scene::CornerHeightChange> changes;
+	for (const auto& corner: iCorners) {
+		if (corner.x > m_asset.width || corner.y > m_asset.height)
+			continue;
+		if (const auto before = m_asset.getCornerHeight(corner.x, corner.y); before != corner.height)
+			changes.push_back(
+					{.index = corner.y * (m_asset.width + 1) + corner.x, .before = before, .after = corner.height});
+	}
+	if (changes.empty())
+		return false;
+	m_asset.applyCornerChanges(changes, false);
+	return write();
+}
+
+void HeadlessDocuments::TilemapFile::setGenerator(const std::optional<scene::TilemapGenerator>& iGenerator) {
+	if (m_asset.generator == iGenerator)
+		return;
+	m_asset.generator = iGenerator;
+	std::ignore = write();
+}
+
+auto HeadlessDocuments::TilemapFile::generate(const std::optional<uint64_t> iSeed) -> bool {
+	if (!m_asset.generator)
+		return false;
+	const auto graph = scene::pcg::loadGraphAsset(m_asset.generator->graphPath);
+	if (!graph) {
+		OWL_WARN("HeadlessDocuments: Cannot read the graph '{}'.", m_asset.generator->graphPath.string())
+		return false;
+	}
+	if (iSeed)
+		m_asset.generator->seed = *iSeed;
+	const auto written = scene::pcg::generateTilemap(*graph, m_asset, *m_asset.generator);
+	return written.has_value() && *written > 0 && write();
 }
 
 }// namespace owl::nest::session

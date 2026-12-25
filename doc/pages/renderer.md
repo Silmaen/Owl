@@ -110,7 +110,7 @@ flowchart LR
     Hud --> T["toasts"]
 ```
 
-Untagged entities go to the first layer, and backgrounds draw on the first pass only. The HUD pass takes every
+Untagged entities go to the default layer (`RenderStack::getDefaultLayer`): the first one that takes them, every layer but a mesh layer in the `Perspective` projection. Backgrounds draw on the first pass only. The HUD pass takes every
 `Canvas` whatever its `RendererTag` (see [Scene](scene.md#ui-components)). A project without `RendererStack:` gets a
 single implicit `Renderer2D`, drawn in a single pass.
 
@@ -754,6 +754,14 @@ Over a raycast layer, `Projection: Raycast` (with the `Fov` of the raycast layer
 first-person view of the raycaster, hidden behind its walls and sprites: the floor at Z = -0.5, the ceiling at 0.5, a
 glTF mesh turned a quarter turn about X to stand up (Y up in the file). The Engine Demo `raycast_demo` scene has a
 barrel by the corridor and one behind the door.
+
+Below an orthographic 2D camera, `Projection: Perspective` (`Fov` the vertical field of view, 75 degrees by default)
+draws the meshes of the layer with a perspective camera above the scene camera, at the height where the plane Z = 0
+fills the same screen rectangle (`RendererMeshLayer::makePerspectiveCamera`): the 2D layers drawn after it stay in
+place, what lies below Z = 0 shrinks toward the centre with its depth and what stands above it grows and slides faster
+when the camera scrolls. The layer takes no untagged entity: tag its meshes with it. First in the stack it is a
+backdrop (the Sunken Shrine rooms float over their depths); after the 2D world it is a foreground (the stone guardian
+of the Sunken Shrine den, the barrels in front of the Engine Demo `platformer_house`).
 
 ```mermaid
 flowchart LR

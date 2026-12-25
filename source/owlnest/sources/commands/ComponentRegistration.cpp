@@ -14,6 +14,7 @@
 #include "ComponentCommands.h"
 #include "PrefabCommands.h"
 
+#include <app/EngineContext.h>
 #include <core/YamlEmitter.h>
 #include <renderer/MeshCache.h>
 #include <scene/ComponentRegistry.h>
@@ -209,6 +210,9 @@ auto assignMaterial(const shared<scene::Scene>& ioScene, const CommandArgs& iArg
 	if (!material.empty() && std::filesystem::path{material}.extension() != ".owlmat")
 		return fail(CommandError::InvalidArgument, "`material` must be a `.owlmat` file or empty");
 	auto& meshRenderer = entity->getComponent<scene::component::MeshRenderer>();
+	// The renderer loads the mesh at its first frame; a session that draws none (headless) loads it here.
+	if (auto* context = ioScene->getEngineContext(); !meshRenderer.mesh && context != nullptr)
+		meshRenderer.mesh = context->getMeshCache().get(meshRenderer.meshPath);
 	const size_t loaded = meshRenderer.mesh ? meshRenderer.mesh->getSubmeshes().size() : 0;
 	const size_t known = std::max(meshRenderer.materials.size(), loaded);
 	if (slot < -1 || (slot >= 0 && loaded != 0 && static_cast<size_t>(slot) >= loaded) ||

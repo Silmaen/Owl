@@ -37,6 +37,7 @@
 #include <utility>
 
 using namespace owl;
+using owl::renderer::Camera;
 using owl::renderer::CameraOrtho;
 using owl::renderer::RaycastConfig;
 using owl::renderer::RaycastDynamicWallData;
@@ -818,6 +819,35 @@ TEST_F(RendererRaycast, meshLayerReadsItsProjectionAndProjectsAsTheRaycaster) {
 	EXPECT_TRUE(actual.ahead);
 	EXPECT_NEAR(actual.position.x(), expected.position.x(), 0.05f);
 	EXPECT_NEAR(actual.position.y(), expected.position.y(), 0.05f);
+}
+
+TEST_F(RendererRaycast, meshLayerPerspectiveFramesTheGroundPlaneAsTheOrthographicCamera) {
+	const auto layer = RenderLayerFactory::create("RendererMesh", "backdrop");
+	ASSERT_NE(layer, nullptr);
+	const auto* mesh = dynamic_cast<RendererMeshLayer*>(layer.get());
+	ASSERT_NE(mesh, nullptr);
+	layer->applyConfig("{Projection: perspective, Fov: 50}");
+	EXPECT_EQ(mesh->getProjection(), RendererMeshLayer::Projection::Perspective);
+	CameraOrtho camera{-8.f, 8.f, -4.5f, 4.5f};
+	camera.setTransform(math::Transform{{3.f, -2.f, 5.f}, {0.f, 0.f, 0.f}}());
+	const auto viewProjection = layer->getEffectiveViewProjection(camera);
+	const auto toNdc = [](const math::mat4& iMatrix, const math::vec3& iPoint) -> math::vec2 {
+		const math::vec4 clip = iMatrix * math::vec4{iPoint.x(), iPoint.y(), iPoint.z(), 1.f};
+		return {clip.x() / clip.w(), clip.y() / clip.w()};
+	};
+	for (const math::vec3 point: {math::vec3{3.f, -2.f, 0.f}, math::vec3{9.f, 1.f, 0.f}, math::vec3{-4.f, -6.f, 0.f}}) {
+		const auto expected = toNdc(camera.getViewProjection(), point);
+		const auto actual = toNdc(viewProjection, point);
+		EXPECT_NEAR(actual.x(), expected.x(), 1e-4f);
+		EXPECT_NEAR(actual.y(), expected.y(), 1e-4f);
+	}
+	const auto deep = toNdc(viewProjection, {9.f, 1.f, -6.f});
+	const auto ground = toNdc(viewProjection, {9.f, 1.f, 0.f});
+	EXPECT_LT(deep.x(), ground.x());
+	EXPECT_LT(deep.y(), ground.y());
+	const Camera perspective{math::perspectiveReversedZ(1.f, 1.5f, 0.1f, 100.f)};
+	const auto same = RendererMeshLayer::makePerspectiveCamera(perspective, 50.f);
+	EXPECT_FLOAT_EQ(same.getProjection()(1, 1), perspective.getProjection()(1, 1));
 }
 
 TEST_F(RendererRaycast, wallDepthIsTheDepthOfAMeshAtTheSameDistance) {

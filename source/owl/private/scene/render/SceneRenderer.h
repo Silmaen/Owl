@@ -214,10 +214,7 @@ public:
 	 * @brief
 	 *  Forget the per-pass answers of `layerHasContent` (the world changed).
 	 */
-	void clearLayerContentCache() {
-		m_layerContentCacheFirst.clear();
-		m_layerContentCacheNotFirst.clear();
-	}
+	void clearLayerContentCache() { m_layerContentCache.clear(); }
 
 private:
 	/**
@@ -242,14 +239,10 @@ private:
 	void render2D(bool iEditorMode);
 	/**
 	 * @brief
-	 *  Per-pass cache for `layerHasContent(name, iIsFirst=true)`. Populated
-	 *  lazily by the render-stack walk, dropped at the start of every update
-	 *  tick. Avoids the 7-view scan being
-	 *  repeated for every render frame of a stable scene.
+	 *  Per-pass cache of `layerHasContent`, populated lazily by the render-stack walk and dropped at the start of every
+	 *  update tick, so a stable scene does not scan its views again at every frame.
 	 */
-	mutable std::unordered_map<std::string, bool> m_layerContentCacheFirst;
-	/// Per-pass cache for `layerHasContent(name, iIsFirst=false)`.
-	mutable std::unordered_map<std::string, bool> m_layerContentCacheNotFirst;
+	mutable std::unordered_map<std::string, bool> m_layerContentCache;
 	/**
 	 * @brief
 	 *  Draw the elements.
@@ -613,11 +606,15 @@ private:
 	 * `beginScene/endScene` pair (which on Vulkan translates into an empty render pass and causes
 	 * visible flicker on the neighbouring layers).
 	 * @param[in] iLayerName Name of the layer to test.
-	 * @param[in] iIsFirst Whether the layer is the first one in the stack — untagged renderable
-	 * entities default to it.
-	 * @return True if at least one visible entity is routed to this layer.
+	 * @return True if at least one visible entity is routed to this layer, the untagged ones to the default layer.
 	 */
-	[[nodiscard]] auto layerHasContent(const std::string& iLayerName, bool iIsFirst) const -> bool;
+	[[nodiscard]] auto layerHasContent(const std::string& iLayerName) const -> bool;
+	/**
+	 * @brief
+	 *  Whether the untagged entities draw on the current layer (`RenderStack::getDefaultLayer`).
+	 * @return True on the default layer of the stack.
+	 */
+	[[nodiscard]] auto currentLayerTakesUntagged() const -> bool;
 	/// Inverse of camera view rotation matrix (for skybox rendering).
 	math::mat4 m_inverseViewRotation = math::identity<float, 4>();
 	/**

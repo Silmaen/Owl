@@ -617,7 +617,7 @@ struct SceneRenderer::ProbePassRecorder {
 		for (size_t index = 0; index < layers.size() && !drawsThreeD; ++index) {
 			const std::string_view type{layers[index]->getTypeKey()};
 			drawsThreeD = (type == "RendererVoxel" || type == "RendererMesh") &&
-						  self.layerHasContent(layers[index]->getName(), index == 0);
+						  self.layerHasContent(layers[index]->getName());
 		}
 		return drawsThreeD;
 	}
@@ -830,7 +830,7 @@ void SceneRenderer::renderProbeFace(const renderer::Camera& iCamera, const uint3
 	for (size_t index = 0; index < layers.size(); ++index) {
 		const auto& layer = layers[index];
 		const std::string_view type{layer->getTypeKey()};
-		if ((type != "RendererVoxel" && type != "RendererMesh") || !layerHasContent(layer->getName(), index == 0))
+		if ((type != "RendererVoxel" && type != "RendererMesh") || !layerHasContent(layer->getName()))
 			continue;
 		layer->setViewport({iFaceSize, iFaceSize});
 		layer->onBeginFrame(rendering(), iCamera);
@@ -854,10 +854,9 @@ void SceneRenderer::recordOcclusionPasses(renderer::RenderGraph& ioGraph) {
 	m_occluderDepth = {};
 	const auto& layers = rendering().getRenderStack().getLayers();
 	float scale = 0.f;
-	for (size_t index = 0; index < layers.size(); ++index) {
-		const auto* meshLayer = dynamic_cast<const renderer::RendererMeshLayer*>(layers[index].get());
-		if (meshLayer != nullptr && meshLayer->getConfig().occlusionCulling &&
-			layerHasContent(meshLayer->getName(), index == 0))
+	for (const auto& layer: layers) {
+		const auto* meshLayer = dynamic_cast<const renderer::RendererMeshLayer*>(layer.get());
+		if (meshLayer != nullptr && meshLayer->getConfig().occlusionCulling && layerHasContent(meshLayer->getName()))
 			scale = std::max(scale, meshLayer->getConfig().occlusionScale);
 	}
 	if (scale <= 0.f)
@@ -1154,7 +1153,7 @@ void SceneRenderer::renderShadowCasters(const renderer::Camera& iCamera, const b
 		const auto& layer = layers[index];
 		const std::string_view type{layer->getTypeKey()};
 		if ((type != "RendererVoxel" && type != "RendererMesh") || (iMeshesOnly && type != "RendererMesh") ||
-			!layerHasContent(layer->getName(), index == 0))
+			!layerHasContent(layer->getName()))
 			continue;
 		layer->onBeginFrame(rendering(), iCamera);
 		m_currentLayerName = layer->getName();

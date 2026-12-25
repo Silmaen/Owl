@@ -214,6 +214,9 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `material.assign`                 | `entity`, `slot` (from 0, -1 for every slot), `material` (empty for the file's own)                     |
 | `scene.save`                      | `path` (the scene file when absent)                                                                     |
 | `project.add_render_layer`        | `type`, `name`, `position`, `config` (its `DefaultConfig`, a YAML map); saved in the project file       |
+| `project.move_render_layer`       | `name`, `position` (from 0, clamped to the stack); saved in the project file                            |
+| `project.remove_render_layer`     | `name`; saved in the project file                                                                       |
+| `project.set_render_layer_config` | `name`, `config` (its `DefaultConfig`, a YAML map, empty for none); saved in the project file           |
 | `scene.new`                       | `kind` (`scene`, or `hud` with its root canvas); the next commands edit it, refused in a macro          |
 | `scene.open`                      | `path` (`.owl`, `.owlhud` or `.owlprefab`); the next commands edit it, refused in a macro               |
 | `scene.capture_reflection_probes` | none: every probe is captured again (not an undo entry)                                                 |

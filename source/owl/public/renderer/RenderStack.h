@@ -206,8 +206,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Get the first layer in the stack (used as fallback for untagged entities).
-	 * @return The first layer, or nullptr if the stack is empty.
+	 *  Get the layer of the untagged entities: the first one that takes them (`RenderLayer::takesUntaggedEntities`).
+	 * @return That layer, the first one when none takes them, or nullptr if the stack is empty.
 	 */
 	[[nodiscard]] auto getDefaultLayer() const -> shared<RenderLayer>;
 

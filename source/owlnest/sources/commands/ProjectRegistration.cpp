@@ -30,14 +30,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace owl::nest::commands {
 
@@ -91,6 +94,79 @@ auto createSoundCue(const CommandContext& /*iContext*/, const CommandArgs& iArgs
 						 .data = {{"path", path.generic_string()}}};
 }
 
+// Why a layer configuration is refused: not YAML, or not a map; none for an empty one.
+auto checkLayerConfig(const std::string& iConfig) -> std::optional<CommandFailure> {
+	if (iConfig.empty())
+		return std::nullopt;
+	try {
+		if (!core::YamlDocument{iConfig}.getRoot().isMap())
+			return fail(CommandError::InvalidArgument, "`config` must be a YAML or JSON map of settings").error();
+	} catch (const std::exception& iEx) {
+		return fail(CommandError::InvalidArgument, std::format("`config` is not valid YAML: {}", iEx.what())).error();
+	}
+	return std::nullopt;
+}
+
+// The entry of the project stack named by the `name` argument, or why there is none.
+auto findStackEntry(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<std::vector<renderer::RendererStackEntry>::iterator, CommandFailure> {
+	if (iContext.projectStack == nullptr)
+		return fail(CommandError::NotApplicable, "no project is open");
+	auto& entries = iContext.projectStack->entries;
+	const auto name = iArgs.getText("name");
+	const auto entry = std::ranges::find(entries, name, &renderer::RendererStackEntry::name);
+	if (entry == entries.end())
+		return fail(CommandError::InvalidArgument, std::format("the project stack has no layer `{}`", name));
+	return entry;
+}
+
+auto stackEdited(const CommandContext& iContext, std::string iDescription) -> CommandResult {
+	if (iContext.onProjectStackChanged)
+		iContext.onProjectStackChanged();
+	return CommandResult{.entity = core::UUID{0}, .description = std::move(iDescription)};
+}
+
+auto moveRenderLayer(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	const auto entry = findStackEntry(iContext, iArgs);
+	if (!entry)
+		return std::unexpected{entry.error()};
+	auto& entries = iContext.projectStack->entries;
+	const auto from = std::distance(entries.begin(), *entry);
+	const auto to = std::clamp<int64_t>(iArgs.get<int64_t>("position").value_or(0), 0,
+										static_cast<int64_t>(entries.size()) - 1);
+	if (from == to)
+		return fail(CommandError::NotApplicable, "nothing changes");
+	auto moved = std::move(**entry);
+	entries.erase(*entry);
+	entries.insert(entries.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+	return stackEdited(iContext, std::format("Move the layer {} of the project to {}", iArgs.getText("name"), to));
+}
+
+auto removeRenderLayer(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	const auto entry = findStackEntry(iContext, iArgs);
+	if (!entry)
+		return std::unexpected{entry.error()};
+	iContext.projectStack->entries.erase(*entry);
+	return stackEdited(iContext, std::format("Remove the layer {} from the project", iArgs.getText("name")));
+}
+
+auto setRenderLayerConfig(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	const auto entry = findStackEntry(iContext, iArgs);
+	if (!entry)
+		return std::unexpected{entry.error()};
+	auto config = iArgs.getText("config");
+	if (auto invalid = checkLayerConfig(config); invalid)
+		return std::unexpected{std::move(*invalid)};
+	if ((*entry)->defaultConfig == config)
+		return fail(CommandError::NotApplicable, "nothing changes");
+	(*entry)->defaultConfig = std::move(config);
+	return stackEdited(iContext,
+					   std::format("Set the configuration of the layer {} of the project", iArgs.getText("name")));
+}
+
 auto addRenderLayer(const CommandContext& iContext, const CommandArgs& iArgs)
 		-> expected<CommandResult, CommandFailure> {
 	if (iContext.projectStack == nullptr)
@@ -106,14 +182,8 @@ auto addRenderLayer(const CommandContext& iContext, const CommandArgs& iArgs)
 	if (stack.find(name) != nullptr)
 		return fail(CommandError::InvalidArgument, std::format("the project stack already has a layer `{}`", name));
 	const auto config = iArgs.getText("config");
-	if (!config.empty()) {
-		try {
-			if (!core::YamlDocument{config}.getRoot().isMap())
-				return fail(CommandError::InvalidArgument, "`config` must be a YAML or JSON map of settings");
-		} catch (const std::exception& iEx) {
-			return fail(CommandError::InvalidArgument, std::format("`config` is not valid YAML: {}", iEx.what()));
-		}
-	}
+	if (auto invalid = checkLayerConfig(config); invalid)
+		return std::unexpected{std::move(*invalid)};
 	const auto position = std::clamp<int64_t>(iArgs.get<int64_t>("position").value_or(1), 0,
 											  static_cast<int64_t>(stack.entries.size()));
 	stack.entries.insert(stack.entries.begin() + static_cast<std::ptrdiff_t>(position),
@@ -348,6 +418,36 @@ void registerProjectCommands(CommandRegistry& ioRegistry) {
 									  "(`{Projection: Raycast, Fov: 75}`); none when absent."}},
 			 .factory = {},
 			 .run = addRenderLayer});
+	const ArgSpec layerName{.name = "name",
+							.type = ArgType::Text,
+							.required = true,
+							.description = "Name of the layer in the project stack."};
+	ioRegistry.add({.name = "project.move_render_layer",
+					.description = "Move a layer of the project render stack and save the project (not an undo entry).",
+					.args = {layerName,
+							 {.name = "position",
+							  .type = ArgType::Integer,
+							  .required = true,
+							  .description = "New index in the stack, from 0 (clamped to the stack)."}},
+					.factory = {},
+					.run = moveRenderLayer});
+	ioRegistry.add(
+			{.name = "project.remove_render_layer",
+			 .description = "Remove a layer from the project render stack and save the project (not an undo entry).",
+			 .args = {layerName},
+			 .factory = {},
+			 .run = removeRenderLayer});
+	ioRegistry.add({.name = "project.set_render_layer_config",
+					.description = "Replace the settings of a layer of the project render stack and save the project "
+								   "(not an undo entry).",
+					.args = {layerName,
+							 {.name = "config",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "Settings of the layer, a YAML or JSON map as `DefaultConfig` in the "
+											 "project; empty for none."}},
+					.factory = {},
+					.run = setRenderLayerConfig});
 	ioRegistry.add({.name = "project.upgrade",
 					.description =
 							"Migrate every document of the project written in an earlier format version, after a copy "

@@ -17,7 +17,10 @@
 #include <app/Application.h>
 #include <app/EngineContext.h>
 #include <core/SerializerImpl.h>
+#include <data/assets/AssetMeta.h>
+#include <data/assets/AssetRegistry.h>
 #include <renderer/Material.h>
+#include <renderer/MeshCache.h>
 #include <renderer/RenderLayerFactory.h>
 #include <renderer/RenderStack.h>
 #include <scene/ComponentRegistry.h>
@@ -132,15 +135,16 @@ TEST_F(CommandRegistryTest, DeclaresTheBuiltinCommands) {
 		EXPECT_FALSE(spec->description.empty()) << name;
 		EXPECT_TRUE(spec->factory) << name;
 	}
-	for (const auto* name: {"component.set", "scene.save", "project.add_render_layer", "project.upgrade", "edit.undo",
-							"edit.redo", "macro.run"}) {
+	for (const auto* name: {"component.set", "scene.save", "project.add_render_layer", "project.move_render_layer",
+							"project.remove_render_layer", "project.set_render_layer_config", "project.upgrade",
+							"edit.undo", "edit.redo", "macro.run"}) {
 		const auto* spec = m_registry.find(name);
 		ASSERT_NE(spec, nullptr) << name;
 		EXPECT_TRUE(spec->factory || spec->run) << name;
 		EXPECT_FALSE(spec->allowedInPlay) << name;
 	}
 	EXPECT_EQ(m_registry.find("entity.explode"), nullptr);
-	EXPECT_EQ(m_registry.getCommands().size(), 258u);
+	EXPECT_EQ(m_registry.getCommands().size(), 261u);
 }
 
 TEST_F(CommandRegistryTest, CreateUnderAParentThenUndoRedo) {
@@ -334,7 +338,7 @@ TEST_F(CommandRegistryTest, IncompleteTargetRefusesCommands) {
 TEST_F(CommandRegistryTest, AddReplacesACommandOfTheSameName) {
 	m_registry.add({.name = "entity.create", .description = "Replaced.", .args = {}, .factory = {}});
 	EXPECT_EQ(m_registry.find("entity.create")->description, "Replaced.");
-	EXPECT_EQ(m_registry.getCommands().size(), 258u);
+	EXPECT_EQ(m_registry.getCommands().size(), 261u);
 }
 
 TEST_F(CommandRegistryTest, ParsesVectorColourAndEnumArguments) {
@@ -1265,6 +1269,47 @@ TEST_F(CommandRegistryTest, AddRenderLayerEditsTheProjectStack) {
 	EXPECT_TRUE(renderer::RenderLayerFactory::unregisterType("FakeMeshLayer"));
 }
 
+TEST_F(CommandRegistryTest, MoveRemoveAndConfigureProjectLayers) {
+	renderer::RendererStackConfig stack;
+	stack.entries = {{.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}},
+					 {.typeKey = "RendererMesh", .name = "depths", .defaultConfig = {}},
+					 {.typeKey = "Renderer2D", .name = "ui", .defaultConfig = {}}};
+	int notified = 0;
+	CommandContext context{.scene = m_scene, .undo = &m_undo, .playing = false};
+	const CommandArgs depths{{"name", std::string{"depths"}}, {"position", int64_t{0}}};
+	EXPECT_EQ(m_registry.execute("project.move_render_layer", depths, context).error().error,
+			  CommandError::NotApplicable);
+	context.projectStack = &stack;
+	context.onProjectStackChanged = [&notified]() -> void { ++notified; };
+	ASSERT_TRUE(m_registry.execute("project.move_render_layer", depths, context).has_value());
+	EXPECT_EQ(stack.entries[0].name, "depths");
+	EXPECT_EQ(stack.entries[1].name, "world");
+	EXPECT_FALSE(m_registry.execute("project.move_render_layer", depths, context).has_value());
+	ASSERT_TRUE(m_registry
+						.execute("project.move_render_layer",
+								 {{"name", std::string{"depths"}}, {"position", int64_t{9}}}, context)
+						.has_value());
+	EXPECT_EQ(stack.entries.back().name, "depths");
+	const CommandArgs config{{"name", std::string{"depths"}}, {"config", std::string{"{Projection: Perspective}"}}};
+	ASSERT_TRUE(m_registry.execute("project.set_render_layer_config", config, context).has_value());
+	EXPECT_EQ(stack.entries.back().defaultConfig, "{Projection: Perspective}");
+	EXPECT_FALSE(m_registry.execute("project.set_render_layer_config", config, context).has_value());
+	EXPECT_EQ(m_registry
+					  .execute("project.set_render_layer_config",
+							   {{"name", std::string{"depths"}}, {"config", std::string{"[1, 2]"}}}, context)
+					  .error()
+					  .error,
+			  CommandError::InvalidArgument);
+	EXPECT_EQ(m_registry.execute("project.remove_render_layer", {{"name", std::string{"missing"}}}, context)
+					  .error()
+					  .error,
+			  CommandError::InvalidArgument);
+	ASSERT_TRUE(m_registry.execute("project.remove_render_layer", {{"name", std::string{"ui"}}}, context).has_value());
+	ASSERT_EQ(stack.entries.size(), 2u);
+	EXPECT_EQ(notified, 4);
+	EXPECT_FALSE(m_undo.canUndo());
+}
+
 TEST_F(CommandRegistryTest, MaterialCreateWritesAReadableFile) {
 	const auto dir = std::filesystem::temp_directory_path() / "owl_material_create_test";
 	std::filesystem::remove_all(dir);
@@ -1431,6 +1476,53 @@ TEST_F(CommandRegistryTest, MaterialAssignSetsTheSlotsAndUndoRestoresThem) {
 	const auto& restored = crate.getComponent<scene::component::MeshRenderer>().materials;
 	EXPECT_EQ(restored[0].material.generic_string(), "materials/old.owlmat");
 	EXPECT_TRUE(restored[1].material.empty());
+}
+
+TEST_F(CommandRegistryTest, MaterialAssignLoadsAMeshNoFrameDrewYet) {
+	const DummyApp app;
+	m_scene->setEngineContext(&app.mp_app->getEngineContext());
+	auto cube = m_scene->createEntity("Cube");
+	cube.addComponent<scene::component::MeshRenderer>().meshPath =
+			test::getTestAssetsPath("render_tests") / "meshes" / "textured_cube.glb";
+	ASSERT_TRUE(run("material.assign", {{"entity", idOf(cube)}, {"material", std::string{"materials/gold.owlmat"}}})
+						.has_value());
+	const auto& meshRenderer = cube.getComponent<scene::component::MeshRenderer>();
+	ASSERT_NE(meshRenderer.mesh, nullptr);
+	ASSERT_FALSE(meshRenderer.materials.empty());
+	EXPECT_EQ(meshRenderer.materials.size(), meshRenderer.mesh->getSubmeshes().size());
+	EXPECT_EQ(meshRenderer.materials[0].material.generic_string(), "materials/gold.owlmat");
+	m_scene->setEngineContext(nullptr);
+}
+
+TEST_F(CommandRegistryTest, CopyInGivesTheNewAssetsASidecarAndUndoTakesItBack) {
+	const DummyApp app;
+	const auto root = std::filesystem::temp_directory_path() / "owl_copy_in_sidecar_test";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "assets");
+	std::filesystem::create_directories(root / "src");
+	std::ignore = app.mp_app->getAssetRegistry().addDirectory(root / "assets", true);
+	const auto source = root / "src" / "rock.png";
+	{ std::ofstream{source} << "png"; }
+	ASSERT_TRUE(
+			run("asset.copy_in", {{"sources", source.string()}, {"folder", (root / "assets").string()}}).has_value());
+	const auto copy = root / "assets" / "rock.png";
+	const auto sidecar = data::assets::metaPathOf(copy);
+	EXPECT_TRUE(std::filesystem::exists(sidecar));
+	const auto guid = app.mp_app->getAssetRegistry().findGuid("rock.png");
+	ASSERT_TRUE(guid.has_value());
+	// A replaced asset keeps its sidecar, hence its GUID.
+	ASSERT_TRUE(run("asset.copy_in",
+					{{"sources", source.string()}, {"folder", (root / "assets").string()}, {"overwrite", true}})
+						.has_value());
+	EXPECT_EQ(app.mp_app->getAssetRegistry().findGuid("rock.png"), guid);
+	m_undo.undo(*m_scene);
+	EXPECT_TRUE(std::filesystem::exists(sidecar));
+	m_undo.undo(*m_scene);
+	EXPECT_FALSE(std::filesystem::exists(copy));
+	EXPECT_FALSE(std::filesystem::exists(sidecar));
+	EXPECT_FALSE(app.mp_app->getAssetRegistry().findGuid("rock.png").has_value());
+	app.mp_app->getAssetRegistry().removeDirectory(root / "assets");
+	std::filesystem::remove_all(root);
 }
 
 TEST_F(CommandRegistryTest, MaterialAssignRefusesBadArguments) {

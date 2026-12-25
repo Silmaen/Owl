@@ -38,9 +38,9 @@ The dungeon of six tilemap rooms stays the heart of the game; around it:
 | Part           | Rendering                                                                      |
 |----------------|--------------------------------------------------------------------------------|
 | Approach       | An isometric map outside: the village, the path and the entrance of the shrine |
-| Rooms          | The 2D tilemap rooms, each over a 3D or voxel background (water, pillars)      |
-| Dark crypt     | Voxel, the braziers lighting it, the block pushed in volume                    |
-| Guardian's den | 3D: meshes, PBR lights, a camera looking down                                  |
+| Rooms          | The 2D tilemap rooms, each over 3D depths in perspective (water, pillars)      |
+| Dark crypt     | 2D braziers lit one by one over 3D tombs and braziers with point lights        |
+| Guardian's den | A 3D stone guardian above the 2D floor, 3D braziers with point lights          |
 
 ## Wolfenstein mini: 3D with every style {#showcase-games-wolfenstein}
 

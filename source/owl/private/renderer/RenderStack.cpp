@@ -261,7 +261,9 @@ auto RenderStack::findByName(const std::string& iName) const -> shared<RenderLay
 auto RenderStack::getDefaultLayer() const -> shared<RenderLayer> {
 	if (m_layers.empty())
 		return nullptr;
-	return m_layers.front();
+	const auto layer = std::ranges::find_if(
+			m_layers, [](const shared<RenderLayer>& iLayer) -> bool { return iLayer->takesUntaggedEntities(); });
+	return layer != m_layers.end() ? *layer : m_layers.front();
 }
 
 void RenderStack::beginFrame(Renderer& ioRenderer, const Camera& iCamera) const {

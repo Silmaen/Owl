@@ -17,11 +17,16 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <string>
 
 namespace owl::renderer {
 
 namespace {
+// Room left above the eye of the perspective camera and below the plane it frames.
+constexpr float g_perspectiveNear = 0.05f;
+constexpr float g_perspectiveDepth = 1000.f;
+
 auto readVec3(const core::YamlNode& iNode, const math::vec3& iFallback) -> math::vec3 {
 	if (iNode && iNode.isSequence() && iNode.size() >= 3)
 		return math::vec3{iNode[0].as<float>(), iNode[1].as<float>(), iNode[2].as<float>()};
@@ -37,6 +42,26 @@ void RendererMeshLayer::registerWithFactory() {
 	});
 }
 
+auto RendererMeshLayer::makePerspectiveCamera(const Camera& iCamera, const float iFovDegrees) -> Camera {
+	const math::mat4& projection = iCamera.getProjection();
+	if (projection(3, 3) != 1.f || projection(1, 1) == 0.f)
+		return iCamera;
+	const float halfHeight = 1.f / projection(1, 1);
+	const float aspect = projection(1, 1) / projection(0, 0);
+	const float distance = halfHeight / std::tan(math::radians(iFovDegrees) * 0.5f);
+	Camera camera{math::perspectiveReversedZ(math::radians(iFovDegrees), aspect, g_perspectiveNear,
+											 distance + g_perspectiveDepth)};
+	math::mat4 transform = inverse(iCamera.getView());
+	// The centre of the orthographic view, offset by its projection, lifted to frame the plane Z = 0.
+	const math::vec4 centre = transform * math::vec4{-projection(0, 3) / projection(0, 0),
+													 -projection(1, 3) / projection(1, 1), 0.f, 1.f};
+	transform(0, 3) = centre.x();
+	transform(1, 3) = centre.y();
+	transform(2, 3) = distance;
+	camera.setTransform(transform);
+	return camera;
+}
+
 RendererMeshLayer::RendererMeshLayer(std::string iName) : m_name{std::move(iName)} {}
 
 void RendererMeshLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera) {
@@ -46,12 +71,18 @@ void RendererMeshLayer::onBeginFrame(Renderer& ioRenderer, const Camera& iCamera
 		ioRenderer.getMesh().beginScene(raycast::makeCamera(iCamera, m_fovDegrees), m_config);
 		return;
 	}
+	if (m_projection == Projection::Perspective) {
+		ioRenderer.getMesh().beginScene(makePerspectiveCamera(iCamera, m_fovDegrees), m_config);
+		return;
+	}
 	ioRenderer.getMesh().beginScene(iCamera, m_config);
 }
 
 auto RendererMeshLayer::getEffectiveViewProjection(const Camera& iCamera) const -> math::mat4 {
 	if (m_projection == Projection::Raycast)
 		return raycast::makeCamera(iCamera, m_fovDegrees).getViewProjection();
+	if (m_projection == Projection::Perspective)
+		return makePerspectiveCamera(iCamera, m_fovDegrees).getViewProjection();
 	return iCamera.getViewProjection();
 }
 
@@ -82,7 +113,11 @@ void RendererMeshLayer::applyConfig(const std::string& iConfig) {
 		auto value = projection.as<std::string>();
 		std::ranges::transform(value, value.begin(),
 							   [](const unsigned char iC) -> char { return static_cast<char>(std::tolower(iC)); });
-		m_projection = value == "raycast" ? Projection::Raycast : Projection::Scene;
+		m_projection = Projection::Scene;
+		if (value == "raycast")
+			m_projection = Projection::Raycast;
+		else if (value == "perspective")
+			m_projection = Projection::Perspective;
 	}
 	if (const auto fov = config["Fov"]; fov && fov.isScalar())
 		m_fovDegrees = std::clamp(fov.as<float>(m_fovDegrees), 1.f, 179.f);

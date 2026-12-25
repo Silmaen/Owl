@@ -8,15 +8,21 @@
 
 #pragma once
 
+#include "../commands/AssetEditCommands.h"
 #include "../commands/DocumentCommands.h"
 #include "../commands/SequenceCommands.h"
 #include "../commands/VisualScriptCommands.h"
 
 #include <data/sequence/Sequence.h>
+#include <scene/TilemapAsset.h>
 #include <script/visual/VisualScript.h>
 
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -122,6 +128,14 @@ public:
 	 */
 	auto openMaterial(const std::filesystem::path& iPath) -> commands::MaterialEditor* override;
 
+	/**
+	 * @brief
+	 *  A tilemap, read from its file at the first call and written back at each change.
+	 * @param[in] iPath The `.owltilemap` file, relative to the project or absolute.
+	 * @return Its editor; null when the file cannot be read.
+	 */
+	auto openTilemap(const std::filesystem::path& iPath) -> commands::TilemapEditor* override;
+
 private:
 	/// A sequence file and its content.
 	class SequenceFile final : public commands::SequenceEditor {
@@ -153,6 +167,32 @@ private:
 		script::visual::VisualScript m_script;
 	};
 
+	/// A tilemap file and its content.
+	class TilemapFile final : public commands::TilemapEditor {
+	public:
+		TilemapFile(std::filesystem::path iPath, scene::TilemapAsset iAsset);
+		[[nodiscard]] auto tilemap() const -> const scene::TilemapAsset& override { return m_asset; }
+		auto edit(const std::string& iDescription, const std::function<void(scene::TilemapAsset&)>& iMutate)
+				-> bool override;
+		auto writeCells(const std::string& iDescription, std::span<const commands::CellWrite> iCells) -> bool override;
+		auto setCornerHeights(const std::string& iDescription, std::span<const commands::CornerWrite> iCorners)
+				-> bool override;
+		void setGenerator(const std::optional<scene::TilemapGenerator>& iGenerator) override;
+		auto generate(std::optional<uint64_t> iSeed) -> bool override;
+
+	private:
+		/**
+		 * @brief
+		 *  Write the tilemap to its file.
+		 * @return False when the file cannot be written.
+		 */
+		[[nodiscard]] auto write() const -> bool;
+		/// The file.
+		std::filesystem::path m_path;
+		/// Its content.
+		scene::TilemapAsset m_asset;
+	};
+
 	/**
 	 * @brief
 	 *  The file a path names.
@@ -167,6 +207,8 @@ private:
 	std::map<std::filesystem::path, SequenceFile> m_sequences;
 	/// The visual scripts opened, by file.
 	std::map<std::filesystem::path, ScriptFile> m_scripts;
+	/// The tilemaps opened, by file.
+	std::map<std::filesystem::path, TilemapFile> m_tilemaps;
 };
 
 }// namespace owl::nest::session

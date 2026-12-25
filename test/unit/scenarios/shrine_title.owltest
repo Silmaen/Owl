@@ -1,5 +1,5 @@
 # The Sunken Shrine title: the How to play window opens from its button (Down, Enter) and closes with Escape, then
-# Play (Up, Enter) plays the jingle and starts the quest in the hall.
+# Play (Up, Enter) plays the jingle and starts the quest on the approach to the shrine.
 scene: ../../../samples/sunken_shrine/scenes/title.owl
 steps:
   - frames: 10
@@ -17,5 +17,5 @@ steps:
   - frames: 1
   - input: {key: Enter, frames: 2}
   - frames: 60
-  - expect: {gamestate: shrine_room, equals: 1}
-  - expect: {gamestate: shrine_state, equals: play}
+  - expect: {entity: Approach, exists: true}
+  - expect: {entity: TitleArt, exists: false}

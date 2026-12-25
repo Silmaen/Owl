@@ -1,6 +1,21 @@
-Scene: room_3
+Scene: untitled
 FormatVersion: 7
 Hud: gid:dd713d4ba74b32fc:huds/play.owlhud
+EnabledRenderers:
+  - Name: depths
+    Enabled: true
+  - Name: world
+    Enabled: true
+  - Name: ui
+    Enabled: false
+Physics:
+  solverSubSteps: 1
+  interpolate: true
+  workerCount: 0
+  gravity: [0, 0, 0]
+  railsTimeScale: 8
+  velocitySteps: 10
+  positionSteps: 2
 SceneScript:
   scriptPath: gid:685f1850b11c16d3:scripts/game/room.owlvs
   properties:
@@ -22,14 +37,6 @@ SceneScript:
     - name: end_scene
       type: string
       value: scenes/victory.owl
-EnabledRenderers:
-  - {Name: world, Enabled: true}
-  - {Name: ui, Enabled: false}
-Physics:
-  solverSubSteps: 1
-  interpolate: true
-  workerCount: 0
-  gravity: [0, 0, 0]
 Entities:
   - Entity: 7700000000000030001
     Tag:
@@ -38,20 +45,58 @@ Entities:
       translation: [0, -0.6, 5]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     Camera:
       camera:
         projectionType: Orthographic
+        toneMapping: None
         perspectiveFOV: 0.7853982
         perspectiveNear: 0.01
         perspectiveFar: 1000
         orthographicSize: 11
         orthographicNear: -1
         orthographicFar: 10
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
       primary: true
       fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
   - Entity: 7700000000000030002
     Tag:
       tag: Background
@@ -59,14 +104,13 @@ Entities:
       translation: [0, 0, -1]
       rotation: [0, 0, 0]
       scale: [40, 26, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     BackgroundTexture:
       mode: 0
       type: 0
       color: [0.08, 0.05, 0.07, 1]
       topColor: [0.8, 0.9, 1, 1]
+    Visibility:
+      gameVisible: true
   - Entity: 7700000000000030003
     Tag:
       tag: Room
@@ -74,11 +118,10 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     Tilemap:
       tilemapPath: gid:47ef44f36c06b556:tilemaps/room_3.owltilemap
+    Visibility:
+      gameVisible: true
   - Entity: 7700000000000030004
     Tag:
       tag: Ambient
@@ -86,10 +129,20 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Light2D:
+      type: Ambient
+      enabled: true
+      color: [0.85, 0.8, 1]
+      intensity: 0.72
+      radius: 5
+      falloff: 2
+      height: 1
+      innerAngle: 0.43633232
+      outerAngle: 0.69813174
+      castShadows: false
+      shadowSoftness: 1
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Light2D: {type: Ambient, enabled: true, color: [0.85, 0.8, 1], intensity: 0.72, radius: 5, falloff: 2, height: 1, castShadows: false}
   - Entity: 7700000000000030005
     Tag:
       tag: ExitN
@@ -97,21 +150,18 @@ Entities:
       translation: [0, 4.35, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     PhysicBody:
       type: Static
-      shape: Box
       fixedRotation: true
+      sensor: true
+      layer: 3
       colliderSize: [1, 0.3, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
-      sensor: true
-      layer: 3
-      mask: 255
+    Visibility:
+      gameVisible: true
     LuaScript:
       scriptPath: gid:a52876968871c6fd:scripts/game/exit.owlvs
       properties:
@@ -128,9 +178,6 @@ Entities:
       translation: [0, 4, 0.06]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
       texture: gid:007111dca97df923:textures/tiles/dungeon.png
@@ -142,13 +189,14 @@ Entities:
       loop: false
     PhysicBody:
       type: Static
-      shape: Box
       fixedRotation: true
       colliderSize: [1, 1, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
+    Visibility:
+      gameVisible: true
   - Entity: 7700000000000030007
     Tag:
       tag: Torch
@@ -156,10 +204,20 @@ Entities:
       translation: [-6, 3, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Light2D:
+      type: Point
+      enabled: true
+      color: [1, 0.65, 0.3]
+      intensity: 1.4
+      radius: 4.5
+      falloff: 2
+      height: 1
+      innerAngle: 0.43633232
+      outerAngle: 0.69813174
+      castShadows: false
+      shadowSoftness: 1
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Light2D: {type: Point, enabled: true, color: [1, 0.65, 0.3], intensity: 1.4, radius: 4.5, falloff: 2, height: 1, castShadows: false}
   - Entity: 7700000000000030008
     Tag:
       tag: Torch
@@ -167,10 +225,20 @@ Entities:
       translation: [6, 3, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Light2D:
+      type: Point
+      enabled: true
+      color: [1, 0.65, 0.3]
+      intensity: 1.4
+      radius: 4.5
+      falloff: 2
+      height: 1
+      innerAngle: 0.43633232
+      outerAngle: 0.69813174
+      castShadows: false
+      shadowSoftness: 1
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Light2D: {type: Point, enabled: true, color: [1, 0.65, 0.3], intensity: 1.4, radius: 4.5, falloff: 2, height: 1, castShadows: false}
   - Entity: 7700000000000030009
     Tag:
       tag: Bat1
@@ -178,9 +246,6 @@ Entities:
       translation: [-4, 1, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
       texture: gid:007111dca97df923:textures/tiles/dungeon.png
@@ -194,13 +259,23 @@ Entities:
       type: Kinematic
       shape: Sphere
       fixedRotation: true
+      layer: 2
       colliderSize: [0.7, 0.7, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
-      layer: 2
-      mask: 255
+    Visibility:
+      gameVisible: true
+    LuaScript:
+      scriptPath: gid:1356efa292e99187:scripts/game/creature.owlvs
+      properties:
+        - name: hits
+          type: float
+          value: 1
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/bat.owlbt
     SteeringAgent:
       enabled: true
       plane: Plane2D
@@ -215,22 +290,12 @@ Entities:
       panicDistance: 0
       prediction: 0.5
       wander: {radius: 1, distance: 1.5, jitter: 3}
-      flock: ''
+      flock: ""
       neighbourRadius: 2
       separationDistance: 0.8
       lookAhead: 1
       leader: 0
       slot: [0, 0, -2]
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/bat.owlbt
-      overrides: []
-    LuaScript:
-      scriptPath: gid:1356efa292e99187:scripts/game/creature.owlvs
-      properties:
-        - name: hits
-          type: float
-          value: 1.0
   - Entity: 7700000000000030010
     Tag:
       tag: Bat2
@@ -238,9 +303,6 @@ Entities:
       translation: [4, 1, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
       texture: gid:007111dca97df923:textures/tiles/dungeon.png
@@ -254,13 +316,23 @@ Entities:
       type: Kinematic
       shape: Sphere
       fixedRotation: true
+      layer: 2
       colliderSize: [0.7, 0.7, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
-      layer: 2
-      mask: 255
+    Visibility:
+      gameVisible: true
+    LuaScript:
+      scriptPath: gid:1356efa292e99187:scripts/game/creature.owlvs
+      properties:
+        - name: hits
+          type: float
+          value: 1
+    BehaviourTreeAgent:
+      enabled: true
+      tree: scripts/game/bat.owlbt
     SteeringAgent:
       enabled: true
       plane: Plane2D
@@ -275,22 +347,12 @@ Entities:
       panicDistance: 0
       prediction: 0.5
       wander: {radius: 1, distance: 1.5, jitter: 3}
-      flock: ''
+      flock: ""
       neighbourRadius: 2
       separationDistance: 0.8
       lookAhead: 1
       leader: 0
       slot: [0, 0, -2]
-    BehaviourTreeAgent:
-      enabled: true
-      tree: scripts/game/bat.owlbt
-      overrides: []
-    LuaScript:
-      scriptPath: gid:1356efa292e99187:scripts/game/creature.owlvs
-      properties:
-        - name: hits
-          type: float
-          value: 1.0
   - Entity: 7700000000000030011
     Tag:
       tag: ExitW
@@ -298,21 +360,18 @@ Entities:
       translation: [-7, 0, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     PhysicBody:
       type: Static
-      shape: Box
       fixedRotation: true
+      sensor: true
+      layer: 3
       colliderSize: [1, 1, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
-      sensor: true
-      layer: 3
-      mask: 255
+    Visibility:
+      gameVisible: true
     LuaScript:
       scriptPath: gid:a52876968871c6fd:scripts/game/exit.owlvs
       properties:
@@ -329,9 +388,6 @@ Entities:
       translation: [0, 0, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
       texture: gid:007111dca97df923:textures/tiles/dungeon.png
@@ -343,13 +399,14 @@ Entities:
       loop: false
     PhysicBody:
       type: Static
-      shape: Box
       fixedRotation: true
       colliderSize: [0.6, 0.8, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
+    Visibility:
+      gameVisible: true
   - Entity: 7700000000000030013
     Tag:
       tag: Torch
@@ -357,10 +414,20 @@ Entities:
       translation: [-6, -3, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Light2D:
+      type: Point
+      enabled: true
+      color: [1, 0.65, 0.3]
+      intensity: 1.4
+      radius: 4.5
+      falloff: 2
+      height: 1
+      innerAngle: 0.43633232
+      outerAngle: 0.69813174
+      castShadows: false
+      shadowSoftness: 1
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Light2D: {type: Point, enabled: true, color: [1, 0.65, 0.3], intensity: 1.4, radius: 4.5, falloff: 2, height: 1, castShadows: false}
   - Entity: 7700000000000030014
     Tag:
       tag: Torch
@@ -368,10 +435,20 @@ Entities:
       translation: [6, -3, 0.05]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Light2D:
+      type: Point
+      enabled: true
+      color: [1, 0.65, 0.3]
+      intensity: 1.4
+      radius: 4.5
+      falloff: 2
+      height: 1
+      innerAngle: 0.43633232
+      outerAngle: 0.69813174
+      castShadows: false
+      shadowSoftness: 1
     Visibility:
       gameVisible: true
-    Hierarchy: {}
-    Light2D: {type: Point, enabled: true, color: [1, 0.65, 0.3], intensity: 1.4, radius: 4.5, falloff: 2, height: 1, castShadows: false}
   - Entity: 7700000000000030015
     Tag:
       tag: SpawnN
@@ -381,7 +458,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
   - Entity: 7700000000000030016
     Tag:
       tag: SpawnS
@@ -391,7 +467,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
   - Entity: 7700000000000030017
     Tag:
       tag: SpawnE
@@ -401,7 +476,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
   - Entity: 7700000000000030018
     Tag:
       tag: SpawnW
@@ -411,7 +485,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
   - Entity: 7700000000000030019
     Tag:
       tag: SpawnStart
@@ -421,7 +494,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
   - Entity: 7700000000000030020
     Tag:
       tag: Player
@@ -429,9 +501,6 @@ Entities:
       translation: [0, -2, 0.1]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
       texture: gid:a4944d5973cab170:textures/fx/hero.png
@@ -445,13 +514,15 @@ Entities:
       type: Dynamic
       shape: Sphere
       fixedRotation: true
+      layer: 1
       colliderSize: [0.72, 0.72, 1]
       density: 1
       restitution: 0
       friction: 0
       gravityScale: 0
-      layer: 1
-      mask: 255
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
     LuaScript:
       scriptPath: gid:b3131b548ae9a4e6:scripts/game/player.owlvs
   - Entity: 7700000000000030021
@@ -461,11 +532,22 @@ Entities:
       translation: [0, 0, 0]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    Light2D:
+      type: Point
+      enabled: true
+      color: [1, 0.85, 0.6]
+      intensity: 0.5
+      radius: 2.5
+      falloff: 2
+      height: 1
+      innerAngle: 0.43633232
+      outerAngle: 0.69813174
+      castShadows: false
+      shadowSoftness: 1
     Visibility:
       gameVisible: true
     Hierarchy:
       parentId: 7700000000000030020
-    Light2D: {type: Point, enabled: true, color: [1, 0.85, 0.6], intensity: 0.5, radius: 2.5, falloff: 2, height: 1, castShadows: false}
   - Entity: 7700000000000030022
     Tag:
       tag: Slash
@@ -473,13 +555,12 @@ Entities:
       translation: [0.8, 0, 0.1]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: false
-    Hierarchy: {}
     SpriteRenderer:
       color: [1, 1, 1, 1]
       tilingFactor: 1
       texture: gid:042798d33981c888:textures/fx/slash.png
+    Visibility:
+      gameVisible: false
   - Entity: 7700000000000030023
     Tag:
       tag: Blade
@@ -487,9 +568,6 @@ Entities:
       translation: [0.6, 0, 0.25]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    Visibility:
-      gameVisible: false
-    Hierarchy: {}
     AnimatedSpriteRenderer:
       color: [1, 1, 1, 1]
       texture: gid:007111dca97df923:textures/tiles/dungeon.png
@@ -499,6 +577,8 @@ Entities:
       lastFrame: 104
       frameDuration: 0.1
       loop: false
+    Visibility:
+      gameVisible: false
   - Entity: 7700000000000030025
     Tag:
       tag: RoomMusic
@@ -508,7 +588,6 @@ Entities:
       scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    Hierarchy: {}
     SoundSource:
       soundAsset: gid:3f5c3c4ce8029cb0:sounds/music/shrine.wav
       category: Music
@@ -519,3 +598,184 @@ Entities:
       playOnStart: true
       maxDistance: 50
       rolloff: 1
+      doppler: true
+  - Entity: 3745917685210655292
+    Tag:
+      tag: DepthWater
+    Transform:
+      translation: [0, 0, -9]
+      rotation: [1.5707963, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:69021d980bff58e2:models/depths/water.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 8322126582775159698
+    Tag:
+      tag: DepthSword1
+    Transform:
+      translation: [-10.6, 0.5, -8.4]
+      rotation: [1.7207963, 0, 0.2]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:24674ab7a11e6025:models/depths/sword.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 10713581761688451037
+    Tag:
+      tag: DepthSword2
+    Transform:
+      translation: [10.6, 0.5, -8.4]
+      rotation: [1.7207963, 0, 0.2]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:24674ab7a11e6025:models/depths/sword.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 11581050069333686507
+    Tag:
+      tag: DepthSwordLow
+    Transform:
+      translation: [0, -7.2, -8.4]
+      rotation: [1.9207963, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:24674ab7a11e6025:models/depths/sword.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 12313904870535709919
+    Tag:
+      tag: DepthBroken1
+    Transform:
+      translation: [-10.4, 6.5, -9.6]
+      rotation: [1.5707963, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:6df306550c369d87:models/depths/column_broken.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 3921976255832925176
+    Tag:
+      tag: DepthBroken2
+    Transform:
+      translation: [10.4, 6.5, -9.6]
+      rotation: [1.5707963, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:6df306550c369d87:models/depths/column_broken.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 8609735999577078427
+    Tag:
+      tag: DepthBroken3
+    Transform:
+      translation: [-11, -6, -9.6]
+      rotation: [1.5707963, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:6df306550c369d87:models/depths/column_broken.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 6018616452952473956
+    Tag:
+      tag: DepthBroken4
+    Transform:
+      translation: [11, -6, -9.6]
+      rotation: [1.5707963, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:6df306550c369d87:models/depths/column_broken.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 6883624136746531724
+    Tag:
+      tag: DepthRubble1
+    Transform:
+      translation: [-12, -2.5, -9.2]
+      rotation: [1.5707963, 0, 0]
+      scale: [1.2, 1.2, 1.2]
+    MeshRenderer:
+      mesh: gid:fea7fc4a8997f95b:models/depths/rubble.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 11357153291874930284
+    Tag:
+      tag: DepthRubble2
+    Transform:
+      translation: [12, -2.5, -9.2]
+      rotation: [1.5707963, 0, 0]
+      scale: [1.2, 1.2, 1.2]
+    MeshRenderer:
+      mesh: gid:fea7fc4a8997f95b:models/depths/rubble.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 8792250955689351318
+    Tag:
+      tag: DepthRubble3
+    Transform:
+      translation: [-6.5, -8.5, -9.2]
+      rotation: [1.5707963, 0, 0]
+      scale: [1.2, 1.2, 1.2]
+    MeshRenderer:
+      mesh: gid:fea7fc4a8997f95b:models/depths/rubble.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths
+  - Entity: 8751705168328336362
+    Tag:
+      tag: DepthRubble4
+    Transform:
+      translation: [6.5, -8.5, -9.2]
+      rotation: [1.5707963, 0, 0]
+      scale: [1.2, 1.2, 1.2]
+    MeshRenderer:
+      mesh: gid:fea7fc4a8997f95b:models/depths/rubble.glb
+      color: [1, 1, 1, 1]
+      transparent: false
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: depths

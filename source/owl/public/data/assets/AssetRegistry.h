@@ -211,7 +211,8 @@ public:
 	 *
 	 * Only the values of the reference keys (`texture`, `mesh`, `scriptPath`, `tilesetPath`, the `asset` of a music
 	 * layer, `stinger`...) of a block YAML text, or of a one-line flow map entry of a sequence, are changed, and only
-	 * when the registry knows the file; what follows a document end (`...`) is kept as is.
+	 * when the registry knows the file; a reference by a GUID the registry does not know, copied from another project,
+	 * takes the GUID of its path. What follows a document end (`...`) is kept as is.
 	 * @param[in] iText The document text.
 	 * @return The rewritten text.
 	 */

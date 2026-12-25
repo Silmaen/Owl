@@ -130,14 +130,15 @@ public:
 
 	/**
 	 * @brief
-	 *  Copy the sources into the folder, setting aside what they replace.
+	 *  Copy the sources into the folder, setting aside what they replace, and register the copies in the asset registry,
+	 *  which gives each new asset its sidecar (a replaced asset keeps its own, hence its GUID).
 	 * @return The failure message, empty when everything was copied.
 	 */
 	auto apply() -> std::string;
 
 	/**
 	 * @brief
-	 *  Remove the copies and put back what they replaced.
+	 *  Remove the copies with the sidecars the import created and put back what they replaced.
 	 */
 	void revert();
 
@@ -188,6 +189,17 @@ private:
 	std::filesystem::path m_createdFolder;
 	/// Folder holding what the copies replaced.
 	std::filesystem::path m_backup;
+	/// The copied files registered as assets.
+	std::vector<std::filesystem::path> m_registered;
+	/// The sidecars the registration created.
+	std::vector<std::filesystem::path> m_createdSidecars;
+
+	/**
+	 * @brief
+	 *  Register a copied file, or every file of a copied folder, in the asset registry.
+	 * @param[in] iPath The copy.
+	 */
+	void registerCopy(const std::filesystem::path& iPath);
 };
 
 /**

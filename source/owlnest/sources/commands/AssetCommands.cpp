@@ -14,6 +14,7 @@
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/assets/AssetMeta.h>
 #include <data/assets/AssetRegistry.h>
 #include <data/assets/cook/CookCache.h>
 #include <platform/AtomicFile.h>
@@ -368,18 +369,52 @@ auto ImportAssetsCommand::apply() -> std::string {
 		}
 		if (const auto copied = copyTree(item.source, item.destination); copied)
 			return std::format("cannot copy {}: {}", item.source.string(), copied.message());
+		registerCopy(item.destination);
 	}
 	return {};
+}
+
+void ImportAssetsCommand::registerCopy(const std::filesystem::path& iPath) {
+	// Without a file watcher (headless session) nothing else registers the copies.
+	if (!app::Application::instanced())
+		return;
+	const auto registerFile = [this](const std::filesystem::path& iFile) -> void {
+		if (iFile.extension() == data::assets::g_MetaExtension)
+			return;
+		std::error_code error;
+		const auto sidecar = data::assets::metaPathOf(iFile);
+		const bool hadSidecar = std::filesystem::exists(sidecar, error);
+		if (!getRegistry().registerFile(iFile))
+			return;
+		m_registered.push_back(iFile);
+		if (!hadSidecar && std::filesystem::exists(sidecar, error))
+			m_createdSidecars.push_back(sidecar);
+	};
+	std::error_code error;
+	if (!std::filesystem::is_directory(iPath, error)) {
+		registerFile(iPath);
+		return;
+	}
+	for (const auto& entry: std::filesystem::recursive_directory_iterator{iPath, error})
+		if (entry.is_regular_file(error))
+			registerFile(entry.path());
 }
 
 void ImportAssetsCommand::undo(scene::Scene& /*ioScene*/) { revert(); }
 
 void ImportAssetsCommand::revert() {
 	std::error_code error;
+	for (const auto& file: m_registered) getRegistry().forgetFile(file);
+	for (const auto& sidecar: m_createdSidecars) std::filesystem::remove(sidecar, error);
+	m_registered.clear();
+	m_createdSidecars.clear();
 	for (auto& item: m_items | std::views::reverse) {
 		std::filesystem::remove_all(item.destination, error);
-		if (!item.displaced.empty() && std::filesystem::exists(item.displaced, error))
+		if (!item.displaced.empty() && std::filesystem::exists(item.displaced, error)) {
 			std::ignore = relocate(item.displaced, item.destination);
+			if (app::Application::instanced())
+				std::ignore = getRegistry().registerFile(item.destination);
+		}
 	}
 	// The folders the import created go with it, when nothing else was put in them.
 	for (auto folder = m_folder; !m_createdFolder.empty(); folder = folder.parent_path()) {

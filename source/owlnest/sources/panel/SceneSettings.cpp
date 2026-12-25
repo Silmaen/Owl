@@ -39,6 +39,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <string>
@@ -273,15 +274,16 @@ auto renderIsometricOverrides(const core::YamlRef& ioOverrides) -> bool {
 	return changed;
 }
 
-// The camera a layer draws with: the scene one, or the first-person view of a raycast layer and its field of view.
-auto renderProjectionOverrides(const core::YamlRef& ioOverrides, const char* iSceneHint) -> bool {
+// The camera a layer draws with (the scene one, the first-person view of a raycast layer...) and its field of view.
+auto renderProjectionOverrides(const core::YamlRef& ioOverrides, const char* iSceneHint,
+							   const std::initializer_list<const char*> iCandidates = {"Scene", "Raycast"}) -> bool {
 	constexpr float defaultFov = 75.f;
 	bool changed = false;
 	const std::string projection =
 			ioOverrides["Projection"] ? ioOverrides["Projection"].as<std::string>("Scene") : std::string{"Scene"};
 	gui::widgets::propertyLabel("Projection", iSceneHint);
 	if (gui::widgets::beginCombo("##projection", projection.c_str())) {
-		for (const auto* candidate: {"Scene", "Raycast"}) {
+		for (const auto* candidate: iCandidates) {
 			const bool selected = (projection == candidate);
 			if (ImGui::Selectable(candidate, selected) && !selected) {
 				ioOverrides.getOrAdd("Projection").set(std::string{candidate});
@@ -295,7 +297,8 @@ auto renderProjectionOverrides(const core::YamlRef& ioOverrides, const char* iSc
 	std::ignore = gui::widgets::propertyReset(false);
 	float fov = overrideFloat(ioOverrides, "Fov", defaultFov);
 	if (gui::widgets::propertyFloat("Field of View", fov, defaultFov, 0.5f, "%.1f deg",
-									"Raycast projection: the field of view of the raycast layer it draws over.")) {
+									"Raycast projection: the field of view of the raycast layer it draws over; "
+									"Perspective: the vertical one.")) {
 		ioOverrides.getOrAdd("Fov").set(std::clamp(fov, 30.f, 120.f));
 		changed = true;
 	}
@@ -366,9 +369,11 @@ auto render2DOverrides(const core::YamlRef& ioOverrides) -> bool {
 
 auto renderMeshOverrides(const core::YamlRef& ioOverrides) -> bool {
 	bool changed =
-			renderProjectionOverrides(ioOverrides, "Scene draws the meshes with the scene camera; Raycast in the "
-												   "first-person view of a raycast layer, the floor at Z -0.5, "
-												   "hidden behind its walls and sprites.");
+			renderProjectionOverrides(ioOverrides,
+									  "Scene draws the meshes with the scene camera; Raycast in the first-person view "
+									  "of a raycast layer, the floor at Z -0.5, hidden behind its walls and sprites; "
+									  "Perspective in depth below a 2D camera, the plane Z = 0 framed as it is.",
+									  {"Scene", "Raycast", "Perspective"});
 	const renderer::MeshLayerConfig defaults;
 	bool occlusion = ioOverrides["OcclusionCulling"] ? ioOverrides["OcclusionCulling"].as<bool>(false) : false;
 	if (gui::widgets::propertyBool("Occlusion Culling", occlusion, defaults.occlusionCulling,

@@ -3,23 +3,24 @@ scene: scenes/platformer_house.owl
 seed: 7
 tick_rate: 60
 max_ticks_per_frame: 8
-start_hash: 0x8da0d6a7278c3859
+start_hash: 0x5ebefddb841ffb4e
 start: {}
 durations:
-  - [16666666, 366]
+  - [16666666, 365]
 events:
   - {frame: 0, pointer: {viewport: [1600, 960], position: [0, 0], pressed: false, wheel: [0, 0], dt: 0.016666666}}
-  - {frame: 59, keys: [D]}
-  - {frame: 149, keys: [Space, D]}
-  - {frame: 161, keys: [D]}
-  - {frame: 221, keys: []}
-  - {frame: 251, keys: [A]}
-  - {frame: 296, keys: [Space]}
-  - {frame: 306, keys: []}
+  - {frame: 19, keys: [Right]}
+  - {frame: 109, keys: [Space]}
+  - {frame: 115, keys: [Right]}
+  - {frame: 185, keys: [Space]}
+  - {frame: 191, keys: [Right]}
+  - {frame: 251, keys: []}
+  - {frame: 271, keys: [Left]}
+  - {frame: 331, keys: []}
 checkpoints:
-  - [60, 0x9917f8c1cdc6a3c9]
-  - [120, 0xc3d1981809a244ec]
-  - [180, 0xb6b2abef8268aec2]
-  - [240, 0xa635f850e7fd74f2]
-  - [300, 0xc61b9a280156a8e9]
-  - [360, 0xd9a0340dbe5ed950]
+  - [60, 0x3f151a4ebd67437f]
+  - [120, 0xf3928df88e3383c3]
+  - [180, 0x588085d1baf61c47]
+  - [240, 0xe68736dfd57e7cbb]
+  - [300, 0xff7d3c9e07626544]
+  - [360, 0x8636d83bea6888ee]

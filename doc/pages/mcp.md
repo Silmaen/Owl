@@ -32,8 +32,9 @@ Token** in the settings draws a new one and refuses the old one at once.
 `OwlNest --mcp <project dir> [--scene <file>] [--port <n>] [--token-file <file>]` serves a project with no window and no
 GPU: the first scene of the project (or `--scene`, relative to the project) on the port (47800 by default), the token in
 `--token-file` (the file of the editor when absent: give another one while the editor serves too). The
-tools are the same; `scene.new` and `scene.open` move to another scene or HUD, `play.run` plays on the Null renderer. The `sequence.*` and `vs.*` commands write their file at each change; the other
-document commands (sounds, tables, dialogues, behaviour trees, HUD themes, materials) need the editor window.
+tools are the same; `scene.new` and `scene.open` move to another scene or HUD, `play.run` plays on the Null renderer. The `sequence.*`, `vs.*` and `tilemap.*` commands write their file at each change; the
+other document commands (sounds, tables, dialogues, behaviour trees, HUD themes, materials, tilesets) need the editor
+window.
 It runs until the process is stopped.
 
 ## Connect a client
@@ -84,7 +85,7 @@ curl -s http://127.0.0.1:47800/mcp \
 `tools/list` gives one tool per editor command, so whatever the console, the command palette and the macros can do,
 the agent can: `entity.create`, `entity.delete`, `entity.duplicate`, `entity.reparent`, `entity.rename`,
 `entity.set_transform`, `entity.create_light`, `component.add`, `component.remove`, `component.set`, `prefab.instantiate`, `mesh.create`, `material.create`, `material.assign`, the `material.*` graph commands, `sound.create`,
-`scene.new`, `scene.open`, `scene.save`, `asset.set_import`, `asset.rename`, `asset.move`, `asset.delete`, `asset.cook`, `asset.clear_cache`, `asset.upgrade_references`, the `extension.*` pack commands, `project.add_render_layer`, `project.upgrade`, `edit.undo`, `edit.redo`, `macro.run`, and the commands of the open documents. Each tool declares its arguments (type,
+`scene.new`, `scene.open`, `scene.save`, `asset.set_import`, `asset.rename`, `asset.move`, `asset.delete`, `asset.cook`, `asset.clear_cache`, `asset.upgrade_references`, the `extension.*` pack commands, `project.add_render_layer`, `project.move_render_layer`, `project.remove_render_layer`, `project.set_render_layer_config`, `project.upgrade`, `edit.undo`, `edit.redo`, `macro.run`, and the commands of the open documents. Each tool declares its arguments (type,
 default, choices) in its input schema. Entities are named by their UUID or their tag.
 
 - A command runs as one undo step and is recorded in the command journal with the `mcp` source (see the
