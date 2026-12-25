@@ -250,6 +250,39 @@ TEST_F(MeshCacheTest, rendererMeshGroupsOpaqueInstancesAndCullsThem) {
 	rend().getMesh().clearOcclusion();
 }
 
+// A shadow pass skips the blended meshes; the depth of a multisampled layer draws them as depth writers.
+TEST_F(MeshCacheTest, aBlendedDepthPassDrawsTheBlendedMeshes) {
+	const auto resource = (*mp_cache).get(cubePath());
+	ASSERT_NE(resource, nullptr);
+	const CameraOrtho camera{-4.f, 4.f, -4.f, 4.f};
+	const auto model = math::identity<float, 4>();
+	const auto drawn = [&](const bool iBlendedDepth, const bool iOnly = false) -> uint32_t {
+		rend().get3D().setShadowPass(true);
+		rend().get3D().setBlendedDepth(iBlendedDepth);
+		rend().get3D().setBlendedDepthOnly(iOnly);
+		EXPECT_EQ(rend().get3D().isBlendedDepthOnly(), iOnly);
+		EXPECT_EQ(rend().get3D().isBlendedDepth(), iBlendedDepth);
+		rend().getMesh().beginScene(camera, {});
+		rend().getMesh().drawMesh(*resource, model, nullptr, {.entityId = 1}, true);
+		rend().getMesh().endScene();
+		rend().get3D().setBlendedDepth(false);
+		rend().get3D().setBlendedDepthOnly(false);
+		rend().get3D().setShadowPass(false);
+		return rend().getMesh().getStatistics().opaqueDrawCount;
+	};
+	EXPECT_EQ(drawn(false), 0u);
+	EXPECT_EQ(drawn(true), 1u);
+	// Blended meshes only: an opaque one is skipped.
+	rend().get3D().setShadowPass(true);
+	rend().get3D().setBlendedDepthOnly(true);
+	rend().getMesh().beginScene(camera, {});
+	rend().getMesh().drawMesh(*resource, model, nullptr, {.entityId = 1}, false);
+	rend().getMesh().endScene();
+	rend().get3D().setBlendedDepthOnly(false);
+	rend().get3D().setShadowPass(false);
+	EXPECT_EQ(rend().getMesh().getStatistics().opaqueDrawCount, 0u);
+}
+
 TEST(RendererMeshLayer, registersCreatesAndReadsItsLighting) {
 	core::Log::init(core::Log::Level::Off);
 	RendererMeshLayer::registerWithFactory();

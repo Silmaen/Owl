@@ -125,6 +125,11 @@ struct OWL_API ParticleEmitterSettings {
 	math::vec3 velocity{0.f, 0.f, 0.f};
 	/// Acceleration of every particle, in world units per second squared.
 	math::vec3 gravity{0.f, 0.f, 0.f};
+	/**
+	 * How fast a `World` particle takes the velocity of the wind (`Atmosphere`), per second: 0 ignores it, 1 reaches
+	 * most of it within a second.
+	 */
+	float windResponse = 0.f;
 	/// Share of the velocity lost per second (air resistance).
 	float drag = 0.f;
 	/// Smallest start size, in world units.
@@ -151,6 +156,10 @@ struct OWL_API ParticleEmitterSettings {
 	float softDistance = 0.f;
 	/// How particles cover what is behind them.
 	ParticleBlend blend = ParticleBlend::Additive;
+	/// Whether the particles of an `Alpha` emitter are drawn into the sun shadow cascades, their opacity as coverage.
+	bool castShadows = false;
+	/// Whether the particles of an `Alpha` emitter are lit by the sun and the ambient, their colour as an albedo.
+	bool lit = false;
 	/// Space the particles live in.
 	ParticleSpace space = ParticleSpace::World;
 	/// Texture of a particle; none draws a soft disc.
@@ -265,6 +274,8 @@ struct OWL_API ParticleStepParams {
 	std::array<uint32_t, 4> config{0, 0, 0, 0};
 	/// x 1 to kill every particle first, yzw unused.
 	std::array<uint32_t, 4> flags{0, 0, 0, 0};
+	/// xyz velocity of the wind in the simulation space, w how fast the particles take it per second.
+	math::vec4 wind{0.f, 0.f, 0.f, 0.f};
 };
 
 /**
@@ -407,6 +418,14 @@ public:
 	 * @param[in] iScale The factor, 0 stops the emission, 1 keeps the emitter's own values.
 	 */
 	void setEmissionScale(const float iScale) { m_emissionScale = std::max(iScale, 0.f); }
+
+	/**
+	 * @brief
+	 *  Set the velocity of the wind the `World` particles drift with (`ParticleEmitterSettings::windResponse`), kept
+	 *  for the next steps.
+	 * @param[in] iWind The world velocity of the wind, in units per second.
+	 */
+	void setWind(const math::vec3& iWind) { m_wind = iWind; }
 	/**
 	 * @brief
 	 *  Follow a shift of the floating origin: the world-space particles and their trails move back by it.
@@ -551,6 +570,8 @@ private:
 	float m_quiet = std::numeric_limits<float>::max();
 	/// Origin shift waiting for the next step.
 	math::vec3 m_shift{0.f, 0.f, 0.f};
+	/// Velocity of the wind, world space.
+	math::vec3 m_wind{0.f, 0.f, 0.f};
 	/// World matrix of the emitter, last frame.
 	math::mat4 m_emitter = math::identity<float, 4>();
 	/// The step recorded for the GPU, or run on the CPU.

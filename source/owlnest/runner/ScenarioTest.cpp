@@ -24,6 +24,7 @@
 #include <input/Input.h>
 #include <input/InputNames.h>
 #include <input/KeyCodes.h>
+#include <physics/PhysicCommand.h>
 #include <scene/Entity.h>
 #include <scene/GameState.h>
 #include <scene/SettingsManager.h>
@@ -410,6 +411,26 @@ auto entityField(const scene::Scene& iScene, const scene::Entity& iEntity, const
 		return static_cast<bool>(iEntity) ? 1.0 : 0.0;
 	if (!iEntity)
 		return std::nullopt;
+	if (iField == "volume.smoke") {
+		if (!iEntity.hasComponent<scene::component::Volume>())
+			return std::nullopt;
+		const auto& grid = iEntity.getComponent<scene::component::Volume>().m_runtime.grid;
+		return grid ? static_cast<double>(grid->getTotal()) : 0.0;
+	}
+	if (iField.starts_with("wind.")) {
+		// The air felt by the entity: the wind minus its own motion, so a body carried by a turning planet reads the wind.
+		const math::vec3f motion = physics::PhysicCommand::getVelocity3D(iEntity);
+		const auto wind = physics::PhysicCommand::getWindAt(iScene, iScene.getEntityWorldPosition(iEntity)) -
+						  math::vec3d{static_cast<double>(motion.x()), static_cast<double>(motion.y()),
+									  static_cast<double>(motion.z())};
+		if (iField == "wind.speed")
+			return wind.norm();
+		if (iField == "wind.x")
+			return wind.x();
+		if (iField == "wind.y")
+			return wind.y();
+		return iField == "wind.z" ? std::optional<double>{wind.z()} : std::nullopt;
+	}
 	const auto world = iScene.getWorldTransform(iEntity);
 	const auto axis = [&iField]() -> int {
 		if (iField.ends_with(".x"))

@@ -42,6 +42,8 @@ struct OWL_API UiSlider {
 	float step = 0.f;
 	/// Lua callback name (called when value changes).
 	std::string onValueChangedCallback;
+	/// Sound or cue asset played when the value changes, empty for none.
+	std::string clickSound;
 
 	/**
 	 * @brief

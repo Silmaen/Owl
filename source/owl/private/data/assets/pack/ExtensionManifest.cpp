@@ -140,11 +140,30 @@ void readRenderLayers(const core::YamlNode& iNode, std::vector<ExtensionRenderLa
 			oLayers.push_back(std::move(*layer));
 }
 
+void readPlugins(const core::YamlNode& iNode, std::vector<ExtensionPlugin>& oPlugins,
+				 const std::string_view iSourceName) {
+	for (const auto item: iNode) {
+		ExtensionPlugin plugin;
+		get(item, "name", plugin.name);
+		if (const auto binaries = item["binaries"]; binaries && binaries.isMap())
+			for (const auto path: binaries)
+				if (path.isScalar())
+					plugin.binaries.emplace(std::string{path.getKey()}, path.as<std::string>());
+		if (plugin.name.empty()) {
+			OWL_CORE_WARN("Extensions: Manifest '{}' has a native plugin without a name, skipped.", iSourceName)
+			continue;
+		}
+		oPlugins.push_back(std::move(plugin));
+	}
+}
+
 void readExtras(const core::YamlNode& iNode, ExtensionManifest& oManifest, const std::string_view iSourceName) {
 	if (const auto layers = iNode["renderLayers"]; layers && layers.isSequence())
 		readRenderLayers(layers, oManifest.renderLayers, iSourceName);
 	if (const auto permissions = iNode["permissions"]; permissions && permissions.isSequence())
 		oManifest.permissions = PermissionSet::fromNames(permissions.as<std::vector<std::string>>(), iSourceName);
+	if (const auto plugins = iNode["plugins"]; plugins && plugins.isSequence())
+		readPlugins(plugins, oManifest.plugins, iSourceName);
 }
 
 auto readFields(const core::YamlNode& iNode, ExtensionManifest& oManifest, const std::string_view iSourceName)
@@ -242,6 +261,8 @@ auto getPermissionName(const ExtensionPermission iPermission) -> std::string_vie
 			return "store";
 		case ExtensionPermission::HostFunctions:
 			return "hostFunctions";
+		case ExtensionPermission::NativePlugins:
+			return "nativePlugins";
 	}
 	return "network";
 }
@@ -451,12 +472,30 @@ auto ExtensionManifest::serialize() const -> std::string {
 	if (!permissions.isEmpty()) {
 		out << core::yaml::Key << "permissions" << core::yaml::Value << core::yaml::Flow << permissions.getNames();
 	}
+	if (!plugins.empty()) {
+		out << core::yaml::Key << "plugins" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& plugin: plugins) {
+			out << core::yaml::BeginMap << core::yaml::Key << "name" << core::yaml::Value << plugin.name;
+			out << core::yaml::Key << "binaries" << core::yaml::Value << core::yaml::BeginMap;
+			for (const auto& [platform, path]: plugin.binaries)
+				out << core::yaml::Key << platform << core::yaml::Value << path;
+			out << core::yaml::EndMap << core::yaml::EndMap;
+		}
+		out << core::yaml::EndSeq;
+	}
 	out << core::yaml::EndMap;
 	out << core::yaml::EndMap;
 	return std::string{out.str()} + "\n";
 }
 
 auto ExtensionManifest::format() -> const core::DocumentFormat& { return g_manifestFormat; }
+
+auto ExtensionManifest::getRequestedPermissions() const -> PermissionSet {
+	auto requested = permissions;
+	if (!plugins.empty())
+		requested.add(ExtensionPermission::NativePlugins);
+	return requested;
+}
 
 auto renderLayersToYaml(const std::vector<ExtensionRenderLayer>& iLayers) -> std::string {
 	core::YamlEmitter out;

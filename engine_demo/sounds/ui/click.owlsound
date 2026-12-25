@@ -1,0 +1,14 @@
+SoundCue: ''
+FormatVersion: 1
+volume: 0.7
+volumeJitter: 0.1
+pitch: 1
+pitchJitter: 0.05
+loop: false
+variants:
+  - file: sounds/town/click_build.wav
+    trimStart: 0
+    trimEnd: 0
+    loopStart: 0
+    loopEnd: 0
+    weight: 1

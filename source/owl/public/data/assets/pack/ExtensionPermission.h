@@ -28,16 +28,18 @@ enum struct ExtensionPermission : uint8_t {
 	Network,///< The `net` table: hosting, joining and messaging a multiplayer session.
 	UserFiles,///< The user folder of the game (`user://`): saves, settings, user prefabs, the mod choices.
 	Store,///< The game store: achievements, statistics, cloud files, presence and overlay.
-	HostFunctions///< The functions the game gives to its scripts (`ScriptEngine::registerHostFunction`).
+	HostFunctions,///< The functions the game gives to its scripts (`ScriptEngine::registerHostFunction`).
+	NativePlugins///< The native plugins the pack carries (`plugins:`), refused unless the game allows them.
 };
 
 /// Every permission, in declaration order.
 constexpr std::array g_extensionPermissions{ExtensionPermission::Network, ExtensionPermission::UserFiles,
-											ExtensionPermission::Store, ExtensionPermission::HostFunctions};
+											ExtensionPermission::Store, ExtensionPermission::HostFunctions,
+											ExtensionPermission::NativePlugins};
 
 /**
  * @brief
- *  Name of a permission, as a manifest writes it (`network`, `userFiles`, `store`, `hostFunctions`).
+ *  Name of a permission, as a manifest writes it (`network`, `userFiles`, `store`, `hostFunctions`, `nativePlugins`).
  * @param[in] iPermission The permission.
  * @return The name.
  */

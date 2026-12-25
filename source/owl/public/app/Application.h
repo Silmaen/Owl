@@ -11,6 +11,7 @@
 #include "app/EngineContext.h"
 #include "app/HotReload.h"
 #include "app/layer/LayerStack.h"
+#include "app/plugin/PluginManager.h"
 #include "core/FramePacer.h"
 #include "core/Macros.h"
 #include "core/Timestep.h"
@@ -621,6 +622,29 @@ public:
 
 	/**
 	 * @brief
+	 *  Access the native plugins of the mounted packs (`setExtensionSources` and `syncPlugins` load them).
+	 * @return The plugin manager.
+	 */
+	[[nodiscard]] auto getPlugins() -> plugin::PluginManager& { return m_plugins; }
+
+	/**
+	 * @brief
+	 *  Access the native plugins of the mounted packs, read only.
+	 * @return The plugin manager.
+	 */
+	[[nodiscard]] auto getPlugins() const -> const plugin::PluginManager& { return m_plugins; }
+
+	/**
+	 * @brief
+	 *  Load the native plugins of the mounted packs the game allows, unload the others (after a mount made on the
+	 *  registry directly, or a change of `ExtensionRegistry::setNativePluginsAllowed`), and register the components of
+	 *  their entry scripts.
+	 * @return The number of plugins loaded.
+	 */
+	auto syncPlugins() -> size_t;
+
+	/**
+	 * @brief
 	 *  Access the pack reader.
 	 * @return The pack reader (may not be open).
 	 */
@@ -766,6 +790,8 @@ private:
 	data::assets::pack::ExtensionRegistry m_extensions;
 	/// Choices of the player over the mods of the game.
 	data::assets::pack::ModManager m_modManager;
+	/// Native plugins of the mounted packs.
+	plugin::PluginManager m_plugins;
 	/// Mark the body of the entry point (main, android_main) as friend.
 	friend auto detail::runMain(int iArgc, char** iArgv) -> int;
 };

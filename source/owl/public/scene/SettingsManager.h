@@ -269,6 +269,8 @@ public:
 	static constexpr auto KeyQualityParticleScale = "quality_particle_scale";
 	/// Built-in key: texture size scale of the graphics quality (inert).
 	static constexpr auto KeyQualityTextureScale = "quality_texture_scale";
+	/// Built-in key: steps of the march through the volumes of the graphics quality.
+	static constexpr auto KeyQualityVolumeSteps = "quality_volume_steps";
 
 	/**
 	 * @brief

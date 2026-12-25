@@ -24,9 +24,9 @@ constexpr std::string_view g_raycastName{"RendererRaycast"};
 constexpr std::string_view g_isometricName{"RendererIsometric"};
 constexpr std::string_view g_renderer3DName{"Renderer3D"};
 
-constexpr std::array<std::string_view, 13> g_baseFolders{
+constexpr std::array<std::string_view, 14> g_baseFolders{
 		"renderer2D",        "common",    "background", "color_encode", "outline",   "post_process", "depth_effects",
-		"tilemap_instanced", "particles", "lens_flare", "bitonic_sort", "pixel_art", "decal"};
+		"tilemap_instanced", "particles", "lens_flare", "bitonic_sort", "pixel_art", "decal",        "volume"};
 constexpr std::array<std::string_view, 4> g_raycastFolders{"raycast_dda", "raycast_stripe", "raycast_sprite",
 														   "raycast_depth"};
 constexpr std::array<std::string_view, 1> g_isometricFolders{"isometric"};

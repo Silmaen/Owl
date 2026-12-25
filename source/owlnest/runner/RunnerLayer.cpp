@@ -124,6 +124,7 @@ void RunnerConfig::loadYaml(const std::filesystem::path& iPath) {
 		if (const auto refused = appConfig["RefusedModPermissions"]; refused && refused.isSequence())
 			refusedModPermissions = data::assets::pack::PermissionSet::fromNames(refused.as<std::vector<std::string>>(),
 																				 iPath.string());
+		get(appConfig, "AllowNativePlugins", allowNativePlugins);
 		get(appConfig, "WindowWidth", windowWidth);
 		get(appConfig, "WindowHeight", windowHeight);
 		get(appConfig, "Fullscreen", fullscreen);
@@ -190,6 +191,8 @@ void RunnerConfig::saveYaml(const std::filesystem::path& iPath) const {
 	if (!refusedModPermissions.isEmpty())
 		out << core::yaml::Key << "RefusedModPermissions" << core::yaml::Value << core::yaml::Flow
 			<< refusedModPermissions.getNames();
+	if (allowNativePlugins)
+		out << core::yaml::Key << "AllowNativePlugins" << core::yaml::Value << true;
 	out << core::yaml::Key << "WindowWidth" << core::yaml::Value << windowWidth;
 	out << core::yaml::Key << "WindowHeight" << core::yaml::Value << windowHeight;
 	out << core::yaml::Key << "Fullscreen" << core::yaml::Value << fullscreen;
@@ -283,6 +286,7 @@ void RunnerLayer::onAttach() {
 	app::Application::get().getEngineContext().setDefaultHudTheme(m_config.defaultHudTheme);
 	app::Application::get().getEngineContext().setModScreen(m_config.modScreen);
 	app::Application::get().getExtensions().setRefusedPermissions(m_config.refusedModPermissions);
+	app::Application::get().getExtensions().setNativePluginsAllowed(m_config.allowNativePlugins);
 
 	// Initialize settings system.
 	if (!m_config.gameName.empty()) {
@@ -300,7 +304,6 @@ void RunnerLayer::onAttach() {
 											  ? std::filesystem::path{}
 											  : app.getEngineContext().getSettings().getUserDirectory() / "mods.yml");
 		std::ignore = app.applyMods();
-		std::ignore = scene::ScriptedComponents::sync(app.getExtensions());
 	}
 
 	// Populate defaults from runner config.
@@ -560,6 +563,7 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 				if (const auto refused = project["RefusedModPermissions"]; refused && refused.isSequence())
 					m_config.refusedModPermissions = data::assets::pack::PermissionSet::fromNames(
 							refused.as<std::vector<std::string>>(), "owl_project.yml");
+				get(project, "AllowNativePlugins", m_config.allowNativePlugins);
 			}
 		} catch (const std::exception& iEx) {
 			OWL_WARN("{}: Cannot read '{}/owl_project.yml' ({}).", iMode, iProject.string(), iEx.what())
@@ -581,6 +585,8 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 	app::Application::get().getEngineContext().setDefaultHudTheme(m_config.defaultHudTheme);
 	app::Application::get().getEngineContext().setModScreen(m_config.modScreen);
 	app::Application::get().getExtensions().setRefusedPermissions(m_config.refusedModPermissions);
+	app::Application::get().getExtensions().setNativePluginsAllowed(m_config.allowNativePlugins);
+	std::ignore = app.syncPlugins();
 	m_viewportSize = app.getWindow().getSize();
 	m_activeScene = mkShared<scene::Scene>();
 	if (const scene::SceneSerializer sc(m_activeScene); !sc.deserialize(iScene)) {

@@ -335,6 +335,35 @@ Entities:
       blend: Alpha
       space: World
       seed: 23
+      lit: true
+      castShadows: true
+      smokeVolume: 3900000000000000903
+      smokeAmount: 2
+      smokeRadius: 0.25
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000000903
+    Tag:
+      tag: HearthHaze
+    Transform:
+      translation: [0, 1.2, 0.3]
+      rotation: [0, 0, 0]
+      scale: [2.4, 2.4, 2.4]
+    Hierarchy: {parentId: 3900000000000000007}
+    RendererTag:
+      Name: mesh_world
+    Volume:
+      enabled: true
+      shape: Box
+      source: Grid
+      extinction: 3
+      albedo: [0.75, 0.72, 0.7]
+      anisotropy: 0.4
+      edgeFade: 0.3
+      windDrift: 1
+      gridResolution: 32
+      dissipation: 25
+      castShadows: false
     Visibility:
       gameVisible: true
   - Entity: 3900000000000000013

@@ -127,6 +127,19 @@ struct GpuLight {
 
 /**
  * @brief
+ *  The light a participating medium (particles, volumes) receives: one sun and a uniform ambient, pre-exposed.
+ */
+struct MediumLight {
+	/// Direction the sun light travels, normalized (straight down without a sun).
+	math::vec3 sunTravel{0.f, -1.f, 0.f};
+	/// Linear colour times the illuminance of the sun, pre-exposed; black without a sun.
+	math::vec3 sun{0.f, 0.f, 0.f};
+	/// Light a white diffuse surface receives from the sky, averaged over the directions, pre-exposed.
+	math::vec3 ambient{0.f, 0.f, 0.f};
+};
+
+/**
+ * @brief
  *  The directional shadow the 3D shaders sample.
  */
 struct ShadowSettings {
@@ -432,6 +445,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Sun and ambient a participating medium is lit by: the directional light casting the shadow (else the first
+	 *  directional scene light, else the layer sun) and the ambient of `getSurfaceLight` averaged over the directions.
+	 * @return The light, pre-exposed.
+	 */
+	[[nodiscard]] auto getMediumLight() -> MediumLight;
+
+	/**
+	 * @brief
 	 *  Exposure of a camera set to an exposure value at ISO 100: 1 / (1.2 · 2^EV100).
 	 * @param[in] iEv100 The exposure value (15 sunny day, 4 candle-lit room).
 	 * @return The exposure.
@@ -524,6 +545,36 @@ public:
 	 * @return True during a shadow pass.
 	 */
 	[[nodiscard]] auto isShadowPass() -> bool;
+
+	/**
+	 * @brief
+	 *  Make a shadow pass draw the blended meshes as depth writers (a layer depth the composite of a multisampled
+	 *  layer reads), instead of skipping them as a shadow map does.
+	 * @param[in] iBlendedDepth True to draw the blended meshes in the next shadow pass.
+	 */
+	void setBlendedDepth(bool iBlendedDepth);
+
+	/**
+	 * @brief
+	 *  Check whether a shadow pass draws the blended meshes (`setBlendedDepth`).
+	 * @return True when the blended meshes write depth in a shadow pass.
+	 */
+	[[nodiscard]] auto isBlendedDepth() -> bool;
+
+	/**
+	 * @brief
+	 *  Make a shadow pass draw the blended meshes only (`setBlendedDepth` on): the opaque meshes and the planets are
+	 *  skipped.
+	 * @param[in] iOnly True to skip what is not blended in the next shadow pass.
+	 */
+	void setBlendedDepthOnly(bool iOnly);
+
+	/**
+	 * @brief
+	 *  Check whether a shadow pass draws the blended meshes only (`setBlendedDepthOnly`).
+	 * @return True when the opaque meshes are skipped in a shadow pass.
+	 */
+	[[nodiscard]] auto isBlendedDepthOnly() -> bool;
 
 	/**
 	 * @brief

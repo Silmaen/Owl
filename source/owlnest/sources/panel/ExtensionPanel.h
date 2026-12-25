@@ -256,6 +256,13 @@ private:
 
 	/**
 	 * @brief
+	 *  Draw the native plugins of the selected pack: their binaries, whether they loaded and what they add.
+	 * @param[in] iEntry The selected pack.
+	 */
+	static void renderNativePlugins(const Entry& iEntry);
+
+	/**
+	 * @brief
 	 *  Draw the assets several mounted packs hold, and the pack serving each one.
 	 */
 	static void renderConflicts();

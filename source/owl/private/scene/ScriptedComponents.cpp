@@ -138,7 +138,7 @@ auto ScriptedComponents::registerType(const ScriptedComponentType& iType) -> boo
 		return false;
 	}
 	if (auto found = std::ranges::find(types(), iType.key, &ScriptedComponentType::key); found != types().end()) {
-		if (found->extensionId != iType.extensionId)
+		if (found->extensionId != iType.extensionId || found->native != iType.native)
 			return false;
 		found->fields = iType.fields;
 		return true;
@@ -163,6 +163,9 @@ auto ScriptedComponents::unregisterType(const std::string& iKey) -> bool {
 
 auto ScriptedComponents::sync(const data::assets::pack::ExtensionRegistry& iExtensions) -> size_t {
 	std::vector<std::string> declared;
+	for (const auto& type: types())
+		if (type.native)
+			declared.push_back(type.key);
 	for (const auto* pack: iExtensions.getPacks()) {
 		const auto& manifest = pack->getManifest();
 		if (manifest.kind != data::assets::pack::ExtensionKind::Script || manifest.script.empty())
@@ -210,6 +213,18 @@ auto ScriptedComponents::add(const Entity& iEntity, const std::string& iKey) -> 
 	if (!storage.contains(handle))
 		storage.emplace(handle, defaultsOf(iKey));
 	return &storage.get(handle);
+}
+
+void ScriptedComponents::forEach(
+		Scene& iScene, const std::string& iKey,
+		const std::function<void(Entity& ioEntity, component::ScriptedComponent& ioValues)>& iVisitor) {
+	if (findType(iKey) == nullptr)
+		return;
+	auto& storage = storageOf(scene::RegistryAccess::get(iScene), iKey);
+	for (const auto handle: static_cast<const entt::sparse_set&>(storage)) {
+		Entity entity{handle, &iScene};
+		iVisitor(entity, storage.get(handle));
+	}
 }
 
 }// namespace owl::scene

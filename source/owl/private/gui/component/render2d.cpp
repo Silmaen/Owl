@@ -310,6 +310,11 @@ void renderParticleMotion(renderer::ParticleEmitterSettings& ioSettings) {
 	fieldTooltip("Acceleration of every particle, in world units per second squared (smoke rises, sparks fall).");
 	resetFloat("Drag", ioSettings.drag, defaults.drag, 0.01f, 0.f, 100.f);
 	fieldTooltip("Share of the velocity lost per second.");
+	if (ioSettings.space == renderer::ParticleSpace::World) {
+		resetFloat("Wind Response", ioSettings.windResponse, defaults.windResponse, 0.01f, 0.f, 100.f, "%.2f /s");
+		fieldTooltip("How fast the particles take the velocity of the wind of an Atmosphere, per second: 0 ignores "
+					 "it, 1 reaches most of it within a second.");
+	}
 	resetFloat("Spin Min", ioSettings.spinMin, defaults.spinMin, 0.01f, -100.f, 100.f, "%.2f rad/s");
 	resetFloat("Spin Max", ioSettings.spinMax, defaults.spinMax, 0.01f, -100.f, 100.f, "%.2f rad/s");
 	fieldTooltip("Each particle turns at a random speed between the two.");
@@ -338,6 +343,14 @@ void renderParticleLook(renderer::ParticleEmitterSettings& ioSettings) {
 	resettable("Blend", ioSettings.blend, defaults.blend, drawEnum<renderer::ParticleBlend>);
 	fieldTooltip("Additive: added to the scene in any order (fire, sparks); Alpha: blended over it, sorted far to near "
 				 "on the GPU (smoke, dust).");
+	if (ioSettings.blend == renderer::ParticleBlend::Alpha) {
+		prop::Checkbox("Lit", &ioSettings.lit);
+		fieldTooltip("Light the particles by the sun and the ambient of the 3D scene, their colour as an albedo; off "
+					 "draws the colour as it is.");
+		prop::Checkbox("Cast Shadows", &ioSettings.castShadows);
+		fieldTooltip("Draw the particles into the shadow of the sun, their opacity as a coverage: smoke darkens the "
+					 "ground under it.");
+	}
 	widgets::textureField("Texture", ioSettings.texture);
 	fieldTooltip("Texture of a particle; none draws a soft disc.");
 }
@@ -647,6 +660,23 @@ void renderProps(ParticleEmitter& ioComponent) {
 		renderParticleLook(settings);
 	if (widgets::subHeader("Trails"))
 		renderParticleTrail(settings);
+	if (widgets::subHeader("Smoke")) {
+		auto volume = static_cast<uint64_t>(ioComponent.smokeVolume);
+		prop::row("Smoke Volume", [&](const char*) -> bool {
+			if (scriptEntityPicker(volume, ImGui::GetContentRegionAvail().x)) {
+				ioComponent.smokeVolume = core::UUID{volume};
+				return true;
+			}
+			return false;
+		});
+		fieldTooltip("Entity of a Volume with the Grid source the emitter puffs smoke into while it emits; none for "
+					 "no smoke.");
+		const ParticleEmitter defaults;
+		resetFloat("Smoke Amount", ioComponent.smokeAmount, defaults.smokeAmount, 0.01f, 0.f, 1000.f, "%.2f /s");
+		fieldTooltip("Density of smoke puffed per second at the emitter.");
+		resetFloat("Smoke Radius", ioComponent.smokeRadius, defaults.smokeRadius, 0.01f, 0.001f, 1000.f);
+		fieldTooltip("Radius of a puff of smoke, in world units.");
+	}
 }
 
 void renderProps(Trail& ioComponent) {

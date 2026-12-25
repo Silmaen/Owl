@@ -55,6 +55,7 @@ void readEmission(const core::YamlNode& iNode, renderer::ParticleEmitterSettings
 	readValue(iNode["velocity"], ioSettings.velocity);
 	readValue(iNode["gravity"], ioSettings.gravity);
 	readValue(iNode["drag"], ioSettings.drag);
+	readValue(iNode["windResponse"], ioSettings.windResponse);
 	readValue(iNode["seed"], ioSettings.seed);
 }
 
@@ -69,6 +70,8 @@ void readLook(const core::YamlNode& iNode, renderer::ParticleEmitterSettings& io
 	readValue(iNode["emissive"], ioSettings.emissive);
 	readValue(iNode["softDistance"], ioSettings.softDistance);
 	readEnum(iNode["blend"], ioSettings.blend);
+	readValue(iNode["castShadows"], ioSettings.castShadows);
+	readValue(iNode["lit"], ioSettings.lit);
 	readEnum(iNode["space"], ioSettings.space);
 	if (iNode["texture"])
 		ioSettings.textureReference = iNode["texture"].as<std::string>();
@@ -85,6 +88,11 @@ void ParticleEmitter::serialize(const core::Serializer& iOut) const {
 	const auto& set = settings;
 	out << core::yaml::Key << key() << core::yaml::BeginMap;
 	out << core::yaml::Key << "playOnStart" << core::yaml::Value << playOnStart;
+	if (smokeVolume != core::UUID{0}) {
+		out << core::yaml::Key << "smokeVolume" << core::yaml::Value << static_cast<uint64_t>(smokeVolume);
+		out << core::yaml::Key << "smokeAmount" << core::yaml::Value << smokeAmount;
+		out << core::yaml::Key << "smokeRadius" << core::yaml::Value << smokeRadius;
+	}
 	out << core::yaml::Key << "maxParticles" << core::yaml::Value << set.maxParticles;
 	out << core::yaml::Key << "rate" << core::yaml::Value << set.rate;
 	out << core::yaml::Key << "burst" << core::yaml::Value << set.burst;
@@ -100,6 +108,8 @@ void ParticleEmitter::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "velocity" << core::yaml::Value << set.velocity;
 	out << core::yaml::Key << "gravity" << core::yaml::Value << set.gravity;
 	out << core::yaml::Key << "drag" << core::yaml::Value << set.drag;
+	if (set.windResponse > 0.f)
+		out << core::yaml::Key << "windResponse" << core::yaml::Value << set.windResponse;
 	out << core::yaml::Key << "sizeMin" << core::yaml::Value << set.sizeMin;
 	out << core::yaml::Key << "sizeMax" << core::yaml::Value << set.sizeMax;
 	utils::emitCurve(out, "sizeOverLife", set.sizeOverLife);
@@ -111,6 +121,10 @@ void ParticleEmitter::serialize(const core::Serializer& iOut) const {
 	if (set.softDistance > 0.f)
 		out << core::yaml::Key << "softDistance" << core::yaml::Value << set.softDistance;
 	out << core::yaml::Key << "blend" << core::yaml::Value << std::string{magic_enum::enum_name(set.blend)};
+	if (set.castShadows)
+		out << core::yaml::Key << "castShadows" << core::yaml::Value << set.castShadows;
+	if (set.lit)
+		out << core::yaml::Key << "lit" << core::yaml::Value << set.lit;
 	out << core::yaml::Key << "space" << core::yaml::Value << std::string{magic_enum::enum_name(set.space)};
 	if (const auto reference = set.texture ? set.texture->getSerializeString() : set.textureReference;
 		!reference.empty())
@@ -126,6 +140,9 @@ void ParticleEmitter::deserialize(const core::Serializer& iNode) {
 	const auto& node = iNode.getImpl()->node;
 	settings = {};
 	readValue(node["playOnStart"], playOnStart);
+	smokeVolume = core::UUID{node["smokeVolume"] ? node["smokeVolume"].as<uint64_t>() : 0};
+	smokeAmount = node["smokeAmount"] ? std::max(node["smokeAmount"].as<float>(), 0.f) : 1.f;
+	smokeRadius = node["smokeRadius"] ? std::max(node["smokeRadius"].as<float>(), 0.001f) : 0.5f;
 	readEmission(node, settings);
 	readLook(node, settings);
 	m_slot.system.reset();

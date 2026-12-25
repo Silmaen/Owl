@@ -107,6 +107,8 @@ void computeMain(uint3 id : SV_DispatchThreadID) {
 	}
 	float3 velocity = p.velocity.xyz + step.gravity.xyz * seconds;
 	velocity = velocity * (1.0f / (1.0f + step.gravity.w * seconds));
+	if (step.wind.w > 0.0f)
+		velocity = (velocity + step.wind.xyz * (step.wind.w * seconds)) * (1.0f / (1.0f + step.wind.w * seconds));
 	position = position + velocity * seconds;
 	p.position = float4(position, age);
 	p.velocity = float4(velocity, p.velocity.w);

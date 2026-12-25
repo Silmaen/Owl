@@ -1,0 +1,14 @@
+SoundCue: ''
+FormatVersion: 1
+volume: 0.8
+volumeJitter: 0
+pitch: 1
+pitchJitter: 0
+loop: true
+variants:
+  - file: sounds/town/chirp.wav
+    trimStart: 0
+    trimEnd: 0
+    loopStart: 0
+    loopEnd: 0
+    weight: 1

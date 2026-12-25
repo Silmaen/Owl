@@ -135,12 +135,15 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   in one call, steady terrain under a moving eye, planets under MSAA, planet detail in the quality settings, frame
   rate from the settings, widget colours from Lua, terrain detail finer than the height map
   ([Game capabilities](design/game-capabilities.md#game-capabilities-assemblies))
-- ![Planned][planned] Weather and volumes: shadows and light of particles, wind, ray-marched volumes, smoke written
+- ![Done][done] Weather and volumes: shadows and light of particles, wind, ray-marched volumes, smoke written
   at run time, shadows of volumes, volumetric planet clouds
   ([Game capabilities](design/game-capabilities.md#game-capabilities-weather))
-- ![Planned][planned] Native plugins from a pack: versioned C interface, loaded by the runner and a game executable,
+- ![Done][done] Native plugins from a pack: versioned C interface, loaded by the runner and a game executable,
   adding render layers, components, Lua functions and physics steps
   ([Engine extension](design/engine-extension.md#engine-extension-plugins))
+- ![Done][done] Sound control from Lua: pitch, position with its Doppler and filter of a playback, `SoundSource`
+  of an entity started and stopped, a click sound on buttons and sliders
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-sound))
 - ![Done][done] Celestial bodies, vehicles, planets and low-level drawing frozen with the rest of the API
   ([Game capabilities](design/game-capabilities.md#game-capabilities-freeze))
 

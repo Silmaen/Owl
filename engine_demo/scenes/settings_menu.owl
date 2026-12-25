@@ -91,6 +91,7 @@ Entities:
       pressedColor: [0.300000012, 0.150000006, 0.150000006, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: go_back
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -147,6 +148,7 @@ Entities:
       pressedColor: [0.349999994, 0.25, 0.0500000007, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_language_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -181,6 +183,7 @@ Entities:
       pressedColor: [0.349999994, 0.25, 0.0500000007, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_reset_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -237,6 +240,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_frame_rate_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -270,6 +274,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_vsync_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -303,6 +308,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_quality_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -358,6 +364,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_controls_input_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -391,6 +398,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_controls_rebind_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -424,6 +432,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_controls_action_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -479,6 +488,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_subtitles_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -512,6 +522,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_reduced_motion_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -545,6 +556,7 @@ Entities:
       pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
       disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
       onClickCallback: on_color_blind_clicked
+      clickSound: sounds/ui/click.owlsound
     UiRect:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
@@ -587,6 +599,7 @@ Entities:
       fillColor: [0.95, 0.75, 0.25, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_ui_scale_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {onFocusCallback: on_slider_focused}
   - Entity: 5678901234567890130
     Tag: {tag: UiScaleLabel}
@@ -638,6 +651,7 @@ Entities:
       fillColor: [0.200000003, 0.800000012, 0.300000012, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_speed_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {onFocusCallback: on_slider_focused}
   - Entity: 5678901234567890123
     Tag: {tag: PlayerSpeedLabel}
@@ -689,6 +703,7 @@ Entities:
       fillColor: [0.300000012, 0.600000024, 0.899999976, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_voice_vol_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {onFocusCallback: on_slider_focused}
   - Entity: 800000000000000027
     Tag: {tag: VoiceVolLabel}
@@ -740,6 +755,7 @@ Entities:
       fillColor: [0.300000012, 0.600000024, 0.899999976, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_ambient_vol_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {onFocusCallback: on_slider_focused}
   - Entity: 800000000000000025
     Tag: {tag: AmbientVolLabel}
@@ -791,6 +807,7 @@ Entities:
       fillColor: [0.300000012, 0.600000024, 0.899999976, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_sfx_vol_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {onFocusCallback: on_slider_focused}
   - Entity: 800000000000000023
     Tag: {tag: SfxVolLabel}
@@ -842,6 +859,7 @@ Entities:
       fillColor: [0.300000012, 0.600000024, 0.899999976, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_music_vol_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {onFocusCallback: on_slider_focused}
   - Entity: 800000000000000021
     Tag: {tag: MusicVolLabel}
@@ -893,6 +911,7 @@ Entities:
       fillColor: [0.300000012, 0.600000024, 0.899999976, 1]
       handleColor: [1, 1, 1, 1]
       onValueChangedCallback: on_master_vol_changed
+      clickSound: sounds/ui/click.owlsound
     UiFocus: {initial: true, onFocusCallback: on_slider_focused}
   - Entity: 3456789012345678901
     Tag: {tag: MasterVolLabel}

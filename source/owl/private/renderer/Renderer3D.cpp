@@ -206,6 +206,8 @@ struct InternalData {
 	uint32_t textureSlotCount = k_MaxTextureSlots;
 	uint32_t cubeSlotCount = k_MaxCubeSlots;
 	bool shadowPass = false;
+	bool blendedDepth = false;
+	bool blendedDepthOnly = false;
 };
 
 
@@ -695,6 +697,45 @@ auto Renderer3D::getSurfaceLight(const math::vec3& iNormal) -> math::vec3 {
 	return total * data.exposure;
 }
 
+auto Renderer3D::getMediumLight() -> MediumLight {
+	MediumLight result;
+	if (!mp_data)
+		return result;
+	const auto& data = *mp_data;
+	const auto& environment = data.environment;
+	if (environment.levelCount > 0) {
+		math::vec3 sum{0.f, 0.f, 0.f};
+		for (const auto& axis: {math::vec3{1.f, 0.f, 0.f}, math::vec3{-1.f, 0.f, 0.f}, math::vec3{0.f, 1.f, 0.f},
+								math::vec3{0.f, -1.f, 0.f}, math::vec3{0.f, 0.f, 1.f}, math::vec3{0.f, 0.f, -1.f}})
+			sum += environment.irradiance.evaluate(axis);
+		result.ambient = sum * (std::max(environment.intensity, 0.f) / 6.f);
+	} else {
+		result.ambient =
+				environment.ambient ? *environment.ambient * std::max(environment.intensity, 0.f) : data.layerAmbient;
+	}
+	result.ambient *= data.exposure;
+	const auto count = static_cast<int32_t>(data.lighting.counts[0]);
+	int32_t chosen = data.lighting.counts[2] >= 0 && data.lighting.counts[2] < count ? data.lighting.counts[2] : -1;
+	for (int32_t index = 0; chosen < 0 && index < count; ++index) {
+		if (static_cast<int>(data.sceneLights[static_cast<size_t>(index)].directionType.w()) == 0)
+			chosen = index;
+	}
+	if (chosen >= 0) {
+		const auto& light = data.sceneLights[static_cast<size_t>(chosen)];
+		result.sunTravel = math::vec3{light.directionType.x(), light.directionType.y(), light.directionType.z()};
+		result.sun = math::vec3{light.color.x(), light.color.y(), light.color.z()} * data.exposure;
+	} else if (data.layerSun) {
+		result.sunTravel =
+				math::vec3{data.scene.sunDirection.x(), data.scene.sunDirection.y(), data.scene.sunDirection.z()};
+		result.sun = math::vec3{1.f, 1.f, 1.f} * (data.layerSunIlluminance * data.exposure);
+	}
+	if (const float length = result.sunTravel.norm(); length > 0.f)
+		result.sunTravel /= length;
+	else
+		result.sunTravel = math::vec3{0.f, -1.f, 0.f};
+	return result;
+}
+
 auto Renderer3D::exposureOf(const float iEv100) -> float { return 1.f / (1.2f * std::exp2(iEv100)); }
 
 void Renderer3D::drawSky() {
@@ -801,6 +842,20 @@ void Renderer3D::setShadowPass(const bool iShadowPass) {
 }
 
 auto Renderer3D::isShadowPass() -> bool { return mp_data && mp_data->shadowPass; }
+
+void Renderer3D::setBlendedDepth(const bool iBlendedDepth) {
+	if (mp_data)
+		mp_data->blendedDepth = iBlendedDepth;
+}
+
+auto Renderer3D::isBlendedDepth() -> bool { return mp_data && mp_data->blendedDepth; }
+
+void Renderer3D::setBlendedDepthOnly(const bool iOnly) {
+	if (mp_data)
+		mp_data->blendedDepthOnly = iOnly;
+}
+
+auto Renderer3D::isBlendedDepthOnly() -> bool { return mp_data && mp_data->blendedDepthOnly; }
 
 auto Renderer3D::getEyePosition() -> math::vec3 {
 	if (!mp_data)

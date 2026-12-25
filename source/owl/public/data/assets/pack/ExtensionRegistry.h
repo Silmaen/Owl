@@ -274,7 +274,23 @@ public:
 
 	/**
 	 * @brief
-	 *  The permissions the scripts of a mounted pack hold: those its manifest asks for, but the refused ones.
+	 *  Allow the native plugins of the packs (`AllowNativePlugins` of the game): without it, no pack holds the
+	 *  `nativePlugins` permission. Off by default, kept across mounts.
+	 * @param[in] iAllowed Whether the game allows them.
+	 */
+	void setNativePluginsAllowed(const bool iAllowed) { m_nativePluginsAllowed = iAllowed; }
+
+	/**
+	 * @brief
+	 *  Whether the game allows the native plugins of the packs.
+	 * @return The value given to `setNativePluginsAllowed`, false by default.
+	 */
+	[[nodiscard]] auto areNativePluginsAllowed() const -> bool { return m_nativePluginsAllowed; }
+
+	/**
+	 * @brief
+	 *  The permissions the scripts of a mounted pack hold: those its manifest asks for, but the refused ones (and
+	 *  `nativePlugins` unless the game allows native plugins).
 	 * @param[in] iId Id of the pack.
 	 * @return The permissions; none when no mounted pack has this id.
 	 */
@@ -293,6 +309,8 @@ private:
 	std::unordered_map<std::string, int32_t> m_loadOrder;
 	/// Permissions refused to every pack.
 	PermissionSet m_refused;
+	/// Whether the game allows native plugins.
+	bool m_nativePluginsAllowed{false};
 };
 
 /**

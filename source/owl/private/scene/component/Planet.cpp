@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -379,6 +380,15 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		ioOut << core::yaml::Key << "rotation" << core::yaml::Value << shell.rotation;
 		ioOut << core::yaml::Key << "spin" << core::yaml::Value << shell.spin;
 		ioOut << core::yaml::Key << "height" << core::yaml::Value << shell.height;
+		if (shell.volumetric) {
+			ioOut << core::yaml::Key << "volumetric" << core::yaml::Value << true;
+			ioOut << core::yaml::Key << "thickness" << core::yaml::Value << shell.thickness;
+			ioOut << core::yaml::Key << "coverage" << core::yaml::Value << shell.coverage;
+			ioOut << core::yaml::Key << "cloudType" << core::yaml::Value << shell.cloudType;
+			ioOut << core::yaml::Key << "extinction" << core::yaml::Value << shell.extinction;
+			ioOut << core::yaml::Key << "noiseScale" << core::yaml::Value << shell.noiseScale;
+			ioOut << core::yaml::Key << "volumetricRange" << core::yaml::Value << shell.volumetricRange;
+		}
 		ioOut << core::yaml::Key << "innerRadius" << core::yaml::Value << shell.innerRadius;
 		ioOut << core::yaml::Key << "outerRadius" << core::yaml::Value << shell.outerRadius;
 		ioOut << core::yaml::EndMap;
@@ -435,6 +445,13 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["rotation"], shell.rotation);
 			readValue(node["spin"], shell.spin);
 			readValue(node["height"], shell.height);
+			readValue(node["volumetric"], shell.volumetric);
+			readValue(node["thickness"], shell.thickness);
+			readValue(node["coverage"], shell.coverage);
+			readValue(node["cloudType"], shell.cloudType);
+			readValue(node["extinction"], shell.extinction);
+			readValue(node["noiseScale"], shell.noiseScale);
+			readValue(node["volumetricRange"], shell.volumetricRange);
 			readValue(node["innerRadius"], shell.innerRadius);
 			readValue(node["outerRadius"], shell.outerRadius);
 			ioSettings.shells.push_back(std::move(shell));
@@ -669,6 +686,29 @@ auto Planet::getGround(const math::vec3d& iOffset) -> PlanetGround {
 	return {.point = direction * surface.getSurfaceRadius(direction),
 			.normal = surface.getGroundNormal(direction),
 			.height = surface.getHeightOf(surface.getValue(direction))};
+}
+
+auto cloudWindSpins(const Atmosphere& iAir, const renderer::PlanetSettings& iSettings, const math::vec3d& iAxis)
+		-> std::array<float, renderer::g_planetMaxShells> {
+	std::array<float, renderer::g_planetMaxShells> spins{};
+	if (!iAir.hasWind())
+		return spins;
+	Atmosphere steady = iAir;
+	steady.gustStrength = 0.f;
+	const double axisLength = iAxis.norm();
+	const math::vec3d axis = axisLength > 0.0 ? iAxis / axisLength : math::vec3d{0.0, 1.0, 0.0};
+	for (size_t index = 0; index < iSettings.shells.size() && index < spins.size(); ++index) {
+		const auto& shell = iSettings.shells[index];
+		if (shell.kind != renderer::PlanetShellKind::Clouds)
+			continue;
+		const double radius = iSettings.radius + static_cast<double>(shell.height);
+		if (radius <= 0.0)
+			continue;
+		const math::vec3d wind = steady.getWind(static_cast<double>(shell.height), {0.0, 0.0, 0.0}, 0.0);
+		const math::vec3d across = wind - axis * (wind * axis);
+		spins[index] = static_cast<float>(across.norm() / radius * 180.0 / std::numbers::pi);
+	}
+	return spins;
 }
 
 auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame {

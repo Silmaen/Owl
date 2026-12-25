@@ -1,8 +1,11 @@
 # The far orbit: N switches the multisampling of the graphics quality to 4 samples, kept in the game settings, and back
-# to 1 (the 3D layers are drawn multisampled, then resolved into the scene colour).
+# to 1 (the 3D layers are drawn multisampled, then resolved into the scene colour). The translucent halo of the debris
+# is on a layer of its own, drawn over the planet and the station at either setting.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
+  - expect: {render_layer: mesh_fx, after: planet_world}
+  - expect: {entity: DockHalo, translation.x: {greater: 10.0}}
   - expect: {gamestate: orbit_msaa, equals: 1}
   - input: {key: N, frames: 1}
   - frames: 10

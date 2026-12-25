@@ -536,6 +536,17 @@ auto luaPhysicsGetAtmosphere(lua_State* iState) -> int {
 	return 3;
 }
 
+auto luaPhysicsGetWind(lua_State* iState) -> int {
+	const math::vec3d point{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
+	const auto* boundScene = getBoundScene(iState);
+	const math::vec3d wind =
+			boundScene != nullptr ? physics::PhysicCommand::getWindAt(*boundScene, point) : math::vec3d{0.0, 0.0, 0.0};
+	lua_pushnumber(iState, static_cast<lua_Number>(wind.x()));
+	lua_pushnumber(iState, static_cast<lua_Number>(wind.y()));
+	lua_pushnumber(iState, static_cast<lua_Number>(wind.z()));
+	return 3;
+}
+
 auto luaPhysicsGetRegion(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	lua_pushnumber(iState, entity ? static_cast<lua_Number>(physics::PhysicCommand::getRegion(*entity)) : 0.);
@@ -1245,6 +1256,12 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}},
+		{.table = "physics", .name = "get_wind", .function = guarded<luaPhysicsGetWind>,
+		 .description = "Velocity of the air at a point in world coordinates, in m/s, of the `Atmosphere` of "
+						"`get_atmosphere`: its wind and gusts plus the motion of its entity; zero outside every "
+						"atmosphere.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
+		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "physics", .name = "get_region", .function = guarded<luaPhysicsGetRegion>,
 		 .description = "Physics region holding the body of the entity: 0 for the main world, the id of its region "
 						"otherwise (the scene's region radius, or a `PhysicsRegion`).",

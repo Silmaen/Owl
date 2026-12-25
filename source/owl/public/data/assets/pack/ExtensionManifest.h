@@ -17,6 +17,7 @@
 #include <array>
 #include <compare>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -192,6 +193,25 @@ struct OWL_API ExtensionRenderLayer {
 
 /**
  * @brief
+ *  A native plugin an extension pack carries (`plugins:` of the manifest): one binary per platform.
+ */
+struct OWL_API ExtensionPlugin {
+	/// Name of the plugin, what its binary says of itself (`OwlPluginInfo::name`).
+	std::string name;
+	/// Asset path in the pack of the binary of each platform (`linux-x64`, `windows-x64`, `android-arm64`...).
+	std::map<std::string, std::string> binaries;
+
+	/**
+	 * @brief
+	 *  Equality of two plugins.
+	 * @param[in] iOther The other plugin.
+	 * @return True when the name and the binaries are equal.
+	 */
+	auto operator==(const ExtensionPlugin& iOther) const -> bool = default;
+};
+
+/**
+ * @brief
  *  Why a manifest cannot be read.
  */
 enum struct ManifestError : uint8_t {
@@ -268,6 +288,16 @@ struct OWL_API ExtensionManifest {
 	/// What the scripts of the pack may reach beyond the game (`permissions:`); the game may refuse some.
 	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
 	PermissionSet permissions{};
+	/// Native plugins of the pack; a pack naming one asks for the `nativePlugins` permission.
+	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+	std::vector<ExtensionPlugin> plugins{};
+
+	/**
+	 * @brief
+	 *  The permissions the pack asks for: those of `permissions`, and `nativePlugins` when it names plugins.
+	 * @return The permissions.
+	 */
+	[[nodiscard]] auto getRequestedPermissions() const -> PermissionSet;
 
 	/**
 	 * @brief

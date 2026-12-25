@@ -11,6 +11,7 @@
 #include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
+#include "math/vectors.h"
 
 namespace owl::scene::component {
 
@@ -23,6 +24,11 @@ namespace owl::scene::component {
  * body with a drag area inside the atmosphere is pushed by `-0.5 density |v| v dragArea`, `v` its velocity relative
  * to the entity (its `Orbit` velocity when it moves). Lua `physics.get_atmosphere` reads the density, the pressure and
  * the altitude at a point. The air is not drawn: the `Planet` atmosphere is its picture.
+ *
+ * The air blows: a wind of `wind` at the surface turning to `windAloft` at `windAloftAltitude` and above, along the
+ * surface (its vertical part is taken off over a `GravitySource`), with gusts of `gustStrength` drawn from a noise of
+ * size `gustScale` carried by the wind. The drag works on the velocity relative to it, `physics.get_wind` reads it,
+ * `World` particles with a `windResponse` drift with it and the cloud shells of a `Planet` of the entity follow it.
  */
 struct OWL_API Atmosphere {
 	/// Whether the air slows the bodies.
@@ -33,6 +39,17 @@ struct OWL_API Atmosphere {
 	float scaleHeight = 5'000.f;
 	/// Altitude of the top of the air, in metres: above it the density is 0.
 	float height = 70'000.f;
+
+	/// Velocity of the wind at the surface, in metres per second, along the world axes.
+	math::vec3 wind{0.f, 0.f, 0.f};
+	/// Velocity of the wind at `windAloftAltitude` and above, in metres per second.
+	math::vec3 windAloft{0.f, 0.f, 0.f};
+	/// Altitude where the wind reaches `windAloft`, in metres; it changes linearly from the surface up to it.
+	float windAloftAltitude = 1'000.f;
+	/// Largest speed the gusts add to the wind, in metres per second; 0 blows steadily.
+	float gustStrength = 0.f;
+	/// Size of a gust, in metres: the scale of the noise the gusts are drawn from.
+	float gustScale = 50.f;
 
 	/// Lowest accepted `scaleHeight`.
 	static constexpr float minScaleHeight = 1.f;
@@ -53,6 +70,23 @@ struct OWL_API Atmosphere {
 	 * @return The pressure, in pascals: the density times the surface gravity times the scale height.
 	 */
 	[[nodiscard]] auto getPressure(double iAltitude, double iSurfaceGravity) const -> double;
+
+	/**
+	 * @brief
+	 *  Velocity of the authored wind at a point, before the motion of the entity is added.
+	 * @param[in] iAltitude Altitude over the surface, in metres.
+	 * @param[in] iOffset The point relative to the entity, in metres (where the gusts are drawn).
+	 * @param[in] iSeconds Time of the scene, in seconds (the gusts move with the wind and change over time).
+	 * @return The wind, in metres per second; zero when the air is disabled or above its top.
+	 */
+	[[nodiscard]] auto getWind(double iAltitude, const math::vec3d& iOffset, double iSeconds) const -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Whether the air blows: a wind or gusts are set.
+	 * @return True when `getWind` can be non-zero.
+	 */
+	[[nodiscard]] auto hasWind() const -> bool;
 
 	/**
 	 * @brief

@@ -133,6 +133,8 @@ private:
 		uint32_t source = 0;
 		/// The stream queueing the samples of a long sound, null for a sound played from its buffer.
 		uniq<SoundStream> stream;
+		/// Whether the source is placed in the world rather than relative to the listener.
+		bool spatial = false;
 	};
 
 	/**

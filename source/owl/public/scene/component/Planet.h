@@ -7,12 +7,14 @@
  */
 #pragma once
 
+#include "Atmosphere.h"
 #include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
 #include "renderer/PlanetTerrain.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -304,6 +306,18 @@ struct OWL_API Planet {
  * @return The frame, the world frame at the origin for an invalid entity.
  */
 [[nodiscard]] OWL_API auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame;
+
+/**
+ * @brief
+ *  Turn the wind of an `Atmosphere` gives the cloud shells of a planet: at the height of each shell, the steady wind
+ *  (gusts left out) across the planet axis, over the radius of the shell.
+ * @param[in] iAir The air of the planet entity.
+ * @param[in] iSettings The planet settings, its shells.
+ * @param[in] iAxis World direction of the planet axis.
+ * @return The turn of each shell, in degrees per second; 0 for a ring, a shell past the top of the air or no wind.
+ */
+[[nodiscard]] OWL_API auto cloudWindSpins(const Atmosphere& iAir, const renderer::PlanetSettings& iSettings,
+										  const math::vec3d& iAxis) -> std::array<float, renderer::g_planetMaxShells>;
 
 /**
  * @brief

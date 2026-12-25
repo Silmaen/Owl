@@ -201,7 +201,14 @@ TEST_F(PlanetTest, TheShellsRoundTripAndAreClamped) {
 									  .opacity = 0.6f,
 									  .rotation = 30.f,
 									  .spin = 1.5f,
-									  .height = 40.f});
+									  .height = 40.f,
+									  .volumetric = true,
+									  .thickness = 900.f,
+									  .coverage = 0.3f,
+									  .cloudType = 0.9f,
+									  .extinction = 0.02f,
+									  .noiseScale = 700.f,
+									  .volumetricRange = 5000.f});
 	planet.settings.shells.push_back(
 			{.kind = renderer::PlanetShellKind::Ring, .texture = {}, .innerRadius = 1.5f, .outerRadius = 3.f});
 	const auto text = SceneSerializer(scene).serializeToString();
@@ -212,16 +219,28 @@ TEST_F(PlanetTest, TheShellsRoundTripAndAreClamped) {
 	EXPECT_EQ(read.shells[0].texture, "nam:textures/clouds.png");
 	EXPECT_FLOAT_EQ(read.shells[0].spin, 1.5f);
 	EXPECT_FLOAT_EQ(read.shells[0].height, 40.f);
+	EXPECT_TRUE(read.shells[0].volumetric);
+	EXPECT_FLOAT_EQ(read.shells[0].thickness, 900.f);
+	EXPECT_FLOAT_EQ(read.shells[0].coverage, 0.3f);
+	EXPECT_FLOAT_EQ(read.shells[0].cloudType, 0.9f);
+	EXPECT_FLOAT_EQ(read.shells[0].extinction, 0.02f);
+	EXPECT_FLOAT_EQ(read.shells[0].noiseScale, 700.f);
+	EXPECT_FLOAT_EQ(read.shells[0].volumetricRange, 5000.f);
+	EXPECT_FALSE(read.shells[1].volumetric);
 	EXPECT_EQ(read.shells[1].kind, renderer::PlanetShellKind::Ring);
 	EXPECT_FLOAT_EQ(read.shells[1].outerRadius, 3.f);
 	renderer::PlanetSettings crowded;
 	crowded.shells.assign(9, {});
 	crowded.shells[0].opacity = 7.f;
+	crowded.shells[0].coverage = 3.f;
+	crowded.shells[0].thickness = -4.f;
 	crowded.shells[1].innerRadius = 5.f;
 	crowded.shells[1].outerRadius = 2.f;
 	const auto clamped = crowded.clamped();
 	EXPECT_EQ(clamped.shells.size(), renderer::g_planetMaxShells);
 	EXPECT_FLOAT_EQ(clamped.shells[0].opacity, 1.f);
+	EXPECT_FLOAT_EQ(clamped.shells[0].coverage, 1.f);
+	EXPECT_FLOAT_EQ(clamped.shells[0].thickness, 1.f);
 	EXPECT_GT(clamped.shells[1].outerRadius, clamped.shells[1].innerRadius);
 }
 

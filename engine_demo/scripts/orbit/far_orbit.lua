@@ -29,7 +29,8 @@
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
 -- physics.get_orbit_path, entity.set_hud_marker_enabled, entity.set_ship_enabled, polyline.set_points,
--- settings.get_quality, settings.set_quality, on_joint_break in a scene script.
+-- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
+-- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler).
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -82,6 +83,9 @@ local debris_id = 0
 local leaving = false
 local at_relay = false
 local docked_clock = -1
+local engine_sound = 0
+local beacon_sound = 0
+local peak_pitch = 0
 
 function on_create()
     readout_id = ui.find("WorldReadout")
@@ -111,6 +115,9 @@ function on_create()
             probes[#probes + 1] = id
         end
     end
+    engine_sound = sound.play("sounds/orbit/engine.owlsound")
+    beacon_sound = sound.play("sounds/orbit/beacon.owlsound")
+    gamestate.set("orbit_engine_pitch", 1)
     gamestate.set("orbit_docked", 0)
     gamestate.set("orbit_scene_joint_break", 0)
     gamestate.set("orbit_landing", 0)
@@ -120,7 +127,24 @@ end
 
 local function leave()
     leaving = true
+    sound.stop(engine_sound)
+    sound.stop(beacon_sound)
     scene.transition_to(hub_scene, "fade_out", 0.4)
+end
+
+-- The ship's engine rises in pitch with the throttle and is muffled on the map; the beacon of the debris is heard from
+-- where the debris is, with the Doppler of the ship's approach.
+local function update_sound(throttle)
+    local pitch = 0.6 + 1.4 * throttle
+    sound.set_pitch(engine_sound, pitch)
+    sound.set_filter(engine_sound, 1, 1, map_on and 0.15 or 1)
+    gamestate.set("orbit_engine_pitch", pitch)
+    peak_pitch = math.max(peak_pitch, pitch)
+    gamestate.set("orbit_engine_pitch_peak", peak_pitch)
+    if debris_id ~= 0 then
+        local dx, dy, dz = transform.get_position(debris_id)
+        sound.set_position(beacon_sound, dx, dy, dz)
+    end
 end
 
 -- Distance from the camera to the debris, in metres, from the double world positions.
@@ -135,7 +159,9 @@ end
 -- The dashboard: speed, throttle, flight assist and the distance to the debris.
 local function update_dashboard(distance)
     ui.set_text(speed_id, string.format("%.0f m/s", entity.get_ship_speed(camera_id) or 0))
-    ui.set_progress(throttle_id, math.abs(entity.get_ship_throttle(camera_id) or 0))
+    local throttle = math.abs(entity.get_ship_throttle(camera_id) or 0)
+    ui.set_progress(throttle_id, throttle)
+    update_sound(throttle)
     local assist = entity.is_ship_assist_on(camera_id) ~= false
     if assist ~= assist_shown then
         assist_shown = assist
@@ -372,6 +398,7 @@ function on_update(dt)
     end
     if map_on then
         update_map()
+        update_sound(0)
         ui.set_text(objective_id, "Map: M goes back to the cockpit")
         return
     end

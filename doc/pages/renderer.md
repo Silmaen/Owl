@@ -327,7 +327,8 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
   `ShadowSettings::relativeViewProjections` and `origins` give each cascade relative to its own light camera), its centre snapped to the
   texel grid (no shimmering) and pulled back so off-screen casters still cast.
 - **Passes.** One `shadow cascade` pass per cascade renders the opaque meshes and voxel worlds (transparent ones cast
-  no shadow) into a `Depth` target (`RedFloat`, `shadowResolution` squared). The 3D layer passes read the cascades
+  no shadow; the alpha particles of an emitter with `castShadows` and the volumes with `castShadows` are drawn with a
+  stochastic coverage) into a `Depth` target (`RedFloat`, `shadowResolution` squared). The 3D layer passes read the cascades
   (texture slots 16 to 19) with 3x3 PCF and a normal-offset bias of `shadowBias` texels.
 - **Soft sun shadows.** A light with an `angularRadius` above 0 switches the cascades to PCSS: 16 Poisson taps
   within the cone of the light from the receiver find the blockers, their mean depth sets the penumbra
@@ -1061,6 +1062,27 @@ discards what lies outside, fades by the depth inside the box and, with `angleFa
 test); the entity id of the decal is written for picking. Block `decal`: binding 0 the uniform block, 1 the image
 and the scene depth. With the render scale of the graphics quality the decal is drawn into the scaled layer target.
 
+## Volumes {#renderer-volumes}
+
+`renderer::VolumePass` (`engine_assets/shaders/volume/`) ray marches the `Volume` components ([Scene](scene.md#volume-component)).
+A mesh layer draws them after its opaque world and before the blended meshes and the particle layers:
+
+```mermaid
+flowchart LR
+    A[Opaque meshes and voxels] --> B[Volume pass]
+    B --> C[Blended meshes]
+    C --> D[Particle layers]
+```
+
+- The fragment shader marches the ray through the box or sphere of each volume in `volumeSteps` steps, reading a
+  noise, a 3D texture (slices of a 2D image) or the smoke grid, lit by the sun with a march towards it for the
+  self-shadowing and by the ambient, with a phase function of the `anisotropy`; the depth of the opaque world stops it.
+- A `Grid` volume uploads its smoke grid each frame, carried by the wind and dissipated.
+- `Volume::castShadows` draws the volume into the sun shadow cascades with a stochastic coverage from its optical
+  depth ([Lights and shadows](#renderer-lights)).
+- The volumetric clouds of a planet use the same march in a layer between two spheres
+  (`engine_assets/shaders/planet/planet_clouds.slang`, [Planets](planets.md#planets-shells)).
+
 ## Graphics quality {#renderer-quality}
 
 `renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
@@ -1077,19 +1099,24 @@ gives it to the renderer and every scene drawn follows it:
 | `renderScale`   | The 3D layers of the stack are drawn at that fraction of the frame (0.25 to 1) and filtered back up |
 | `msaaSamples`   | Above 1, the 3D layers are drawn multisampled and resolved into the scene colour (see below)        |
 | `textureScale`  | The images of meshes loaded afterwards skip their top mip levels (`round(-log2(scale))`)            |
+| `volumeSteps`   | Steps of the march through a volume and a volumetric planet cloud (8 to 256; presets 16, 32, 48, 96) |
 
 The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
 then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
 with the empty texels, depth written nearest so the layers after it test against it). 2D layers, the HUD, the editor and
-layers already drawn as pixel art keep their own size. The texture scale applies to the images embedded in the mesh
+layers already drawn as pixel art keep their own size. A planet layer starts from a reduced copy of the scene and its
+composite writes every pixel, so its sky and atmosphere, blended over what is behind them, are not lost. The texture scale applies to the images embedded in the mesh
 files (glTF, OBJ), raw or KTX2; sprites, HUD textures, atlases and `.owlmat` maps keep their size.
 
 With `msaaSamples` above 1 (the `ultra` preset has 4), a 3D layer is drawn into a multisampled target of the frame
 size: the scene drawn so far is copied into it first, so the edges of the layer blend with what lies behind them, then
 the layer, then the target is resolved (an off-screen framebuffer with `samples` above 1 resolves its first colour
 attachment at `unbind`, `glBlitNamedFramebuffer` on OpenGL, `vkCmdResolveImage` on Vulkan, and samples the resolve).
-A composite pass writes the resolved colour into the scene colour and the depth of the layer (drawn again at the frame
-size) so the layers after it test against it; the passes that sample the scene colour (bloom, depth effects, the encode)
+The depth of the multisampled layers before it is copied in with the colour, so the layer is hidden by what lies in
+front of it. A composite pass writes the resolved colour into the scene colour where the layer is in front, tested against a
+depth with its blended meshes (they are what it changed), then writes the depth of the layer without them (drawn again
+at the frame size, over the depth of the layers before), so the layers after it test against it and a translucent mesh
+hides nothing of them; the passes that sample the scene colour (bloom, depth effects, the encode)
 read single-sample targets as before. The sample count is lowered to what the device offers for every attachment
 format; WebGPU draws one sample. The editor viewport, the layers drawn as pixel art and a render scale below 1 keep
 the single-sample path; `msaaSamples` at 1 keeps it everywhere. The `OWL_QUALITY` environment variable (`low`, `medium`, `high`, `ultra`) names the preset a run starts from,

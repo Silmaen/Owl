@@ -1,0 +1,9 @@
+# The hearth of the tavern puffs its smoke into the haze volume around the chimney: after a few seconds of play the
+# volume holds smoke, and the emitter keeps feeding it.
+scene: ../../../engine_demo/scenes/tavern.owl
+project: ../../../engine_demo
+steps:
+  - frames: 5
+  - expect: {entity: HearthHaze, exists: true}
+  - frames: 400
+  - expect: {entity: HearthHaze, volume.smoke: {greater: 0.05}}

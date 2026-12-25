@@ -99,6 +99,8 @@ public:
 		uint32_t trails = 0;
 		/// Simulation steps dispatched.
 		uint32_t steps = 0;
+		/// Particle systems drawn into a shadow map.
+		uint32_t shadowSystems = 0;
 	};
 
 	/**
@@ -153,7 +155,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Draw the particles of a system (and their trails).
+	 *  Draw the particles of a system (and their trails). In a shadow pass (`Renderer3D::isShadowPass`), only the
+	 *  particles of an `Alpha` emitter casting shadows are drawn, as a depth whose coverage is their opacity.
 	 * @param[in] iSystem The system.
 	 * @param[in] iSettings Its emitter.
 	 * @param[in] iEntityId Entity id written for picking.

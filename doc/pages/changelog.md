@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `sound.set_pitch`, `sound.set_position` (spatial, with its Doppler) and `sound.set_filter` on the handle of a playback.
+- Lua `entity.sound_play` and `entity.sound_stop` start and stop the `SoundSource` of an entity.
+- `clickSound` on `UiButton` and `UiSlider`: a sound or cue played on click and on value change, edited in Owl Nest.
+- Engine Demo: the far orbit engine follows the throttle, is muffled on the map and a beacon sounds from the debris; the menu buttons click.
+- Weather and volumes: a `Volume` component (noise, 3D texture or run-time smoke grid) ray marched and lit by the sun, `Atmosphere` wind and gusts read by `physics.get_wind`, lit and shadow-casting alpha particles, emitters writing smoke into a volume, volumes casting sun shadows, volumetric planet clouds, `QualitySettings::volumeSteps`; all authored in Owl Nest and shown in the Engine Demo.
+- Native plugins: a pack names shared libraries (`plugins:` of its manifest) that add Lua functions, components, render layer families and physics steps over a versioned C interface, loaded by Owl Nest, the runner and a game executable when the game allows them ([Mods](mods.md#mods-native)).
+- Permission `nativePlugins` and project option `AllowNativePlugins` (off by default) gate native code; the Extensions panel of Owl Nest shows each plugin, its load state and what it registered.
+- `scene::PhysicsSteps`: steps a game or a plugin runs after the Jolt update at every fixed tick (`owl.physics_steps`).
+- Engine Demo pack `demo.native` (fireflies flown, lit and pulsed by a native plugin), SDK example `examples/native_plugin/`, and an SDK package test building a plugin against the SDK.
 - `PhysicCommand::detach` and Lua `physics.detach` release a list of parts in one call, each assembly left rebuilt once.
 - Built-in `vsync` and `frame_rate_limit` settings, applied by `settings.apply()` to the window of the game.
 - Lua `ui.set_color` sets the main colour of a widget (text, panel, bar fill, image tint) without a HUD theme.
@@ -305,6 +314,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI: a second nightly on the same commit no longer replaces its runners on the site, which broke the downloads of the Owl Nest packages already published (checksum mismatch).
 - `setPartMass` keeps the colliders of the assembly and updates its mass properties only, about ten times faster.
 - A planet layer drawn after another multisampled 3D layer keeps its planets and sky under MSAA.
+- Under MSAA a 3D layer of blended meshes is hidden by the ground of the layers before it and shows over their meshes, not over the sky only.
+- Below a render scale of 1 the sky and the atmosphere of a planet layer are drawn, not a black sky.
 - Planet terrain no longer flickers while the eye moves: shading geomorphed, stand-ins kept until their chunks are built, ancestors kept cached.
 - The quality `lodBias` lowers or raises the detail of planet terrain.
 - Keyboard and gamepad focus moves to the widgets of its row or column first, never to one almost straight below or above when moving sideways.

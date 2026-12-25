@@ -1,0 +1,36 @@
+// Helpers shared by the volume shaders: sRGB decoding, hash and fractal value noise.
+
+static const float PI = 3.14159265f;
+
+float3 srgbToLinear(float3 c) {
+	return select(c <= 0.04045f, c / 12.92f, pow((c + 0.055f) / 1.055f, 2.4f));
+}
+
+float hash(float3 p) {
+	p = frac(p * 0.3183099f + 0.1f);
+	p *= 17.0f;
+	return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float valueNoise(float3 p) {
+	float3 i = floor(p);
+	float3 f = frac(p);
+	f = f * f * (3.0f - 2.0f * f);
+	return lerp(lerp(lerp(hash(i), hash(i + float3(1, 0, 0)), f.x),
+					 lerp(hash(i + float3(0, 1, 0)), hash(i + float3(1, 1, 0)), f.x), f.y),
+				lerp(lerp(hash(i + float3(0, 0, 1)), hash(i + float3(1, 0, 1)), f.x),
+					 lerp(hash(i + float3(0, 1, 1)), hash(i + float3(1, 1, 1)), f.x), f.y),
+				f.z);
+}
+
+float fbm(float3 p) {
+	float sum = 0.0f;
+	float amplitude = 0.5f;
+	for (int octave = 0; octave < 4; ++octave) {
+		sum += valueNoise(p) * amplitude;
+		p = p * 2.03f + float3(1.7f, 9.2f, 3.4f);
+		amplitude *= 0.5f;
+	}
+	return sum / 0.9375f;
+}
+

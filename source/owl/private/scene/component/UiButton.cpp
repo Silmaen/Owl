@@ -22,6 +22,7 @@ void UiButton::serialize(const core::Serializer& iOut) const {
 	iOut.getImpl()->emitter << core::yaml::Key << "pressedColor" << core::yaml::Value << pressedColor;
 	iOut.getImpl()->emitter << core::yaml::Key << "disabledColor" << core::yaml::Value << disabledColor;
 	iOut.getImpl()->emitter << core::yaml::Key << "onClickCallback" << core::yaml::Value << onClickCallback;
+	iOut.getImpl()->emitter << core::yaml::Key << "clickSound" << core::yaml::Value << clickSound;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
 	iOut.getImpl()->emitter << core::yaml::EndMap;
@@ -38,6 +39,8 @@ void UiButton::deserialize(const core::Serializer& iNode) {
 		disabledColor = iNode.getImpl()->node["disabledColor"].as<math::vec4>();
 	if (iNode.getImpl()->node["onClickCallback"])
 		onClickCallback = iNode.getImpl()->node["onClickCallback"].as<std::string>();
+	if (iNode.getImpl()->node["clickSound"])
+		clickSound = iNode.getImpl()->node["clickSound"].as<std::string>();
 	state = State::Normal;
 	utils::readBox(iNode.getImpl()->node, box);
 	utils::readStyleRef(iNode.getImpl()->node, style);

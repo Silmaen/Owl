@@ -420,6 +420,7 @@ Application::~Application() {
 	OWL_PROFILE_FUNCTION()
 
 	m_hotReload.setEnabled(false);
+	m_plugins.unloadAll();
 	m_fontLibrary.destroy();
 	if (mp_engineContext && getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Error) {
 		// Ensure the GPU is idle before tearing anything down.
@@ -855,7 +856,7 @@ auto Application::setExtensionSources(const std::vector<std::filesystem::path>& 
 	auto changed = m_extensions.listEntries();
 	m_extensions.clear();
 	const size_t mounted = iSources.empty() ? 0 : m_extensions.mount(iSources, iLoadOrder);
-	std::ignore = scene::ScriptedComponents::sync(m_extensions);
+	std::ignore = syncPlugins();
 	const auto entries = m_extensions.listEntries();
 	changed.insert(changed.end(), entries.begin(), entries.end());
 	std::ranges::sort(changed);
@@ -863,6 +864,11 @@ auto Application::setExtensionSources(const std::vector<std::filesystem::path>& 
 	changed.erase(first, last);
 	std::ignore = m_hotReload.reloadAssets(changed);
 	return mounted;
+}
+
+auto Application::syncPlugins() -> size_t {
+	std::ignore = scene::ScriptedComponents::sync(m_extensions);
+	return m_plugins.sync(m_extensions);
 }
 
 auto Application::applyMods() -> size_t {

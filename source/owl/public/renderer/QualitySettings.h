@@ -36,7 +36,8 @@ enum struct QualityPreset : uint8_t {
  * Every field is applied: `shadowScale`, `maxCascades`, `lodBias`, `particleScale`, `renderScale` (the 3D layers of
  * the stack are drawn at that fraction of the frame, then filtered up), `msaaSamples` (above 1, the 3D layers are
  * drawn multisampled, then resolved into the scene colour; ignored when the render scale is below 1) and
- * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels).
+ * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels) and `volumeSteps` (the march
+ * of the volumes).
  */
 struct OWL_API QualitySettings {
 	/// Fraction of the frame size the 3D layers are drawn at, from 0.25 to 1; they are filtered up to the frame.
@@ -53,6 +54,8 @@ struct OWL_API QualitySettings {
 	float particleScale = 1.f;
 	/// Fraction of the size the images of meshes load at, from 0.25 to 1 (rounded to whole mip levels skipped).
 	float textureScale = 1.f;
+	/// Steps of the march of a pixel through a volume of participating medium, from 8 to 256.
+	uint32_t volumeSteps = 48;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")

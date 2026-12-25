@@ -16,11 +16,13 @@
 #include <scene/component/components.h>
 #include <script/EntityHandle.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <system_error>
 #include <variant>
 #include <vector>
@@ -165,4 +167,118 @@ end
 	scene.onEndRuntime();
 	std::error_code error;
 	std::filesystem::remove_all(dir, error);
+}
+
+TEST_F(AtmosphereTest, TheWindTurnsWithTheAltitudeAndGusts) {
+	component::Atmosphere air;
+	EXPECT_FALSE(air.hasWind());
+	EXPECT_EQ(air.getWind(0.0, {0.0, 0.0, 0.0}, 0.0).norm(), 0.0);
+	air.wind = {10.f, 0.f, 0.f};
+	air.windAloft = {0.f, 0.f, 30.f};
+	air.windAloftAltitude = 2000.f;
+	air.height = 5000.f;
+	EXPECT_TRUE(air.hasWind());
+	const auto low = air.getWind(0.0, {0.0, 0.0, 0.0}, 0.0);
+	EXPECT_NEAR(low.x(), 10.0, 1e-6);
+	const auto middle = air.getWind(1000.0, {0.0, 0.0, 0.0}, 0.0);
+	EXPECT_NEAR(middle.x(), 5.0, 1e-5);
+	EXPECT_NEAR(middle.z(), 15.0, 1e-5);
+	EXPECT_NEAR(air.getWind(3000.0, {0.0, 0.0, 0.0}, 0.0).z(), 30.0, 1e-5);
+	EXPECT_EQ(air.getWind(6000.0, {0.0, 0.0, 0.0}, 0.0).norm(), 0.0);
+	air.gustStrength = 4.f;
+	air.gustScale = 20.f;
+	double spread = 0.0;
+	for (int index = 0; index < 32; ++index) {
+		const math::vec3d point{index * 7.3, 0.0, index * 3.1};
+		const auto gusty = air.getWind(0.0, point, index * 0.5);
+		EXPECT_LE((gusty - low).norm(), 4.0 * std::sqrt(3.0) + 1e-6);
+		spread = std::max(spread, (gusty - low).norm());
+	}
+	EXPECT_GT(spread, 0.1);
+	air.enabled = false;
+	EXPECT_EQ(air.getWind(0.0, {0.0, 0.0, 0.0}, 0.0).norm(), 0.0);
+}
+
+TEST_F(AtmosphereTest, TheWindBlowsAlongTheSurfaceAndPushesTheBodies) {
+	Scene scene;
+	auto planet = addAirWorld(scene, 1.2f, 1.e7f);
+	planet.getComponent<component::Atmosphere>().wind = {20.f, 50.f, 0.f};
+	planet.getComponent<component::Atmosphere>().windAloft = {20.f, 50.f, 0.f};
+	const auto wind = physics::PhysicCommand::getWindAt(scene, {0.0, 1000.0, 0.0});
+	EXPECT_NEAR(wind.x(), 20.0, 1e-4);
+	EXPECT_NEAR(wind.y(), 0.0, 1e-4);
+	EXPECT_EQ(physics::PhysicCommand::getWindAt(scene, {0.0, 60'000.0, 0.0}).norm(), 0.0);
+	const auto ball = addBall(scene, {0.f, 3000.f, 0.f}, 0.5f);
+	const auto still = addBall(scene, {10.f, 3000.f, 0.f}, 0.f);
+	scene.onStartRuntime();
+	for (int frame = 0; frame < 60; ++frame) scene.onUpdateRuntime(makeFrame(), false);
+	EXPECT_GT(physics::PhysicCommand::getVelocity3D(ball).x(), 0.1f);
+	EXPECT_NEAR(physics::PhysicCommand::getVelocity3D(still).x(), 0.f, 1e-4f);
+	scene.onEndRuntime();
+}
+
+TEST_F(AtmosphereTest, TheWindGoesThroughTheFileAndLua) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_atmosphere_wind";
+	std::filesystem::create_directories(dir);
+	std::ofstream{dir / "probe.lua"} << R"(
+function on_tick(dt)
+	local x, y, z = physics.get_wind(0, 1000, 0)
+	gamestate.set('wind_x', x)
+	gamestate.set('wind_y', y)
+end
+)";
+	const auto scene = mkShared<Scene>();
+	auto planet = addAirWorld(*scene, 1.2f, 1000.f);
+	auto& air = planet.getComponent<component::Atmosphere>();
+	air.wind = {7.f, 0.f, 0.f};
+	air.windAloft = {1.f, 2.f, 3.f};
+	air.windAloftAltitude = 800.f;
+	air.gustStrength = 2.f;
+	air.gustScale = 40.f;
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(
+			SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>(text.begin(), text.end())).has_value());
+	const auto airs = loaded->view<component::Atmosphere>();
+	ASSERT_EQ(airs.size(), 1u);
+	const auto& read = airs.get<component::Atmosphere>(airs.front());
+	EXPECT_FLOAT_EQ(read.wind.x(), 7.f);
+	EXPECT_FLOAT_EQ(read.windAloft.z(), 3.f);
+	EXPECT_FLOAT_EQ(read.windAloftAltitude, 800.f);
+	EXPECT_FLOAT_EQ(read.gustStrength, 2.f);
+	EXPECT_FLOAT_EQ(read.gustScale, 40.f);
+	air.windAloft = air.wind;
+	air.gustStrength = 0.f;
+	scene->createEntity("probe").addComponent<component::LuaScript>().scriptPath = (dir / "probe.lua").generic_string();
+	scene->onStartRuntime();
+	for (int i = 0; i < 2; ++i) scene->onUpdateRuntime(makeFrame(), false);
+	const auto value = [&scene](const char* iKey) -> float {
+		const auto stored = scene->getGameState().get(iKey);
+		if (stored && std::holds_alternative<int64_t>(*stored))
+			return static_cast<float>(std::get<int64_t>(*stored));
+		return stored && std::holds_alternative<float>(*stored) ? std::get<float>(*stored) : -100.f;
+	};
+	EXPECT_NEAR(value("wind_x"), 7.f, 1e-3f);
+	EXPECT_NEAR(value("wind_y"), 0.f, 1e-3f);
+	scene->onEndRuntime();
+	std::error_code error;
+	std::filesystem::remove_all(dir, error);
+}
+
+TEST_F(AtmosphereTest, TheWindTurnsTheCloudShells) {
+	component::Atmosphere air;
+	renderer::PlanetSettings settings;
+	settings.radius = 1000.0;
+	renderer::PlanetShell clouds;
+	clouds.height = 100.f;
+	renderer::PlanetShell ring;
+	ring.kind = renderer::PlanetShellKind::Ring;
+	settings.shells.push_back(clouds);
+	settings.shells.push_back(ring);
+	EXPECT_EQ(component::cloudWindSpins(air, settings, {0.0, 1.0, 0.0})[0], 0.f);
+	air.wind = {11.f, 5.f, 0.f};
+	air.windAloft = air.wind;
+	const auto spins = component::cloudWindSpins(air, settings, {0.0, 1.0, 0.0});
+	EXPECT_NEAR(spins[0], 11.f / 1100.f * 180.f / std::numbers::pi_v<float>, 1e-4f);
+	EXPECT_EQ(spins[1], 0.f);
 }

@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <format>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -201,6 +202,23 @@ void ScriptEngine::registerHostFunction(const std::string_view iPath, HostFuncti
 		return;
 	}
 	entries.push_back(mkShared<HostEntry>(std::string{iPath}, std::move(iFunction)));
+}
+
+auto ScriptEngine::unregisterHostFunction(const std::string_view iPath) -> bool {
+	const std::scoped_lock<std::mutex> lock{registryMutex()};
+	auto& entries = registry();
+	const auto found = std::ranges::find_if(
+			entries, [iPath](const shared<HostEntry>& iEntry) -> bool { return iEntry->path == iPath; });
+	if (found == entries.end())
+		return false;
+	// Lua states created before keep calling their entry: it is retired with a function that raises.
+	static std::vector<shared<HostEntry>> s_unregistered;
+	(*found)->function = [path = std::string{iPath}](const std::map<std::string, HostValue>&) -> HostResult {
+		return {.ok = false, .error = std::format("{}: the function is no longer available.", path), .fields = {}};
+	};
+	s_unregistered.push_back(std::move(*found));
+	entries.erase(found);
+	return true;
 }
 
 void ScriptEngine::clearHostFunctions() {

@@ -1,0 +1,23 @@
+FormatVersion: 1
+OwlExtension:
+  id: demo.native
+  name: Native fireflies
+  version: 1.0.0
+  kind: Script
+  loadOrder: 0
+  author: Silmaen
+  description: Fireflies around the fountain of the hub, flown and lit by a native plugin.
+  script: scripts/mods/demo.native/main.lua
+  renderLayers:
+    - type: RendererGlow
+      name: native_glow
+      after: world
+      config: {Intensity: 1.2}
+  permissions: [hostFunctions]
+  plugins:
+    - name: demo_native
+      binaries:
+        android-arm64: plugins/android-arm64/demo_native.so
+        linux-arm64: plugins/linux-arm64/demo_native.so
+        linux-x64: plugins/linux-x64/demo_native.so
+        windows-x64: plugins/windows-x64/demo_native.dll

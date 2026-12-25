@@ -99,6 +99,7 @@
 #include "UiWindow.h"
 #include "UnknownComponents.h"
 #include "Visibility.h"
+#include "Volume.h"
 #include "VoxelPlayer.h"
 #include "VoxelWorld.h"
 #include "WalkArea.h"
@@ -130,7 +131,7 @@ using EngineComponents =
 				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage,
 				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
 				   UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
-				   PhysicsRegion, Frame, Decal, UiTable, Subspace, UiDragDrop, UiPlot, UnknownComponents>;
+				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, UnknownComponents>;
 
 namespace detail {
 /**

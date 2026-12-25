@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <utility>
 
 namespace owl::physics {
 
@@ -345,27 +346,71 @@ auto predictPath(const std::span<const FieldSource> iSources, const PathSettings
 	return path;
 }
 
+namespace {
+auto airSourceOf(scene::Scene& ioScene, const entt::entity iHandle, const scene::component::Atmosphere& iAir,
+				 const core::UUID iOwner) -> AirSource {
+	const scene::Entity entity{iHandle, &ioScene};
+	AirSource source{.owner = iOwner,
+					 .position = ioScene.getEntityWorldPosition(entity),
+					 .seconds = ioScene.getRuntimeSeconds(),
+					 .air = iAir};
+	if (entity.hasComponent<scene::component::GravitySource>()) {
+		const auto& field = entity.getComponent<scene::component::GravitySource>();
+		source.radius = static_cast<double>(field.radius);
+		source.surfaceGravity = static_cast<double>(field.strength);
+	}
+	if (entity.hasComponent<scene::component::Orbit>())
+		if (const auto& orbit = entity.getComponent<scene::component::Orbit>(); orbit.enabled && orbit.m_placed)
+			source.velocity = orbit.m_velocity;
+	if (entity.hasComponent<scene::component::Spin>())
+		source.angularVelocity = entity.getComponent<scene::component::Spin>().getAngularVelocity();
+	return source;
+}
+}// namespace
+
 void gatherAirSources(const scene::Scene& iScene, std::vector<AirSource>& oAir) {
 	oAir.clear();
 	auto& scene = const_cast<scene::Scene&>(iScene);
 	for (const auto [handle, air, id]: scene.view<scene::component::Atmosphere, scene::component::ID>().each()) {
-		if (!air.enabled)
-			continue;
-		const scene::Entity entity{handle, &scene};
-		AirSource source{.owner = id.id, .position = scene.getEntityWorldPosition(entity), .air = air};
-		if (entity.hasComponent<scene::component::GravitySource>()) {
-			const auto& field = entity.getComponent<scene::component::GravitySource>();
-			source.radius = static_cast<double>(field.radius);
-			source.surfaceGravity = static_cast<double>(field.strength);
-		}
-		if (entity.hasComponent<scene::component::Orbit>())
-			if (const auto& orbit = entity.getComponent<scene::component::Orbit>(); orbit.enabled && orbit.m_placed)
-				source.velocity = orbit.m_velocity;
-		if (entity.hasComponent<scene::component::Spin>())
-			source.angularVelocity = entity.getComponent<scene::component::Spin>().getAngularVelocity();
-		oAir.push_back(source);
+		if (air.enabled)
+			oAir.push_back(airSourceOf(scene, handle, air, id.id));
 	}
 	std::ranges::sort(oAir, {}, [](const AirSource& iAir) -> uint64_t { return static_cast<uint64_t>(iAir.owner); });
+}
+
+auto windAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> math::vec3d {
+	auto& scene = const_cast<scene::Scene&>(iScene);
+	std::optional<AirSource> best;
+	double bestAltitude = 0.0;
+	for (const auto [handle, air, id]: scene.view<scene::component::Atmosphere, scene::component::ID>().each()) {
+		if (!air.enabled)
+			continue;
+		auto source = airSourceOf(scene, handle, air, id.id);
+		const double altitude = (iPoint - source.position).norm() - source.radius;
+		if (altitude > static_cast<double>(air.height))
+			continue;
+		// The lowest air wins, the smallest owner breaking a tie.
+		if (!best || std::pair{altitude, static_cast<uint64_t>(source.owner)} <
+							 std::pair{bestAltitude, static_cast<uint64_t>(best->owner)}) {
+			bestAltitude = altitude;
+			best = source;
+		}
+	}
+	return best ? best->windAt(iPoint) : math::vec3d{0.0, 0.0, 0.0};
+}
+
+auto AirSource::windAt(const math::vec3d& iPoint) const -> math::vec3d {
+	const math::vec3d offset = iPoint - position;
+	math::vec3d result = velocity + (angularVelocity ^ offset);
+	if (!air.hasWind())
+		return result;
+	const double distance = offset.norm();
+	math::vec3d authored = air.getWind(distance - radius, offset, seconds);
+	if (radius > 0.0 && distance > 0.0) {
+		const math::vec3d up = offset / distance;
+		authored -= up * (authored * up);
+	}
+	return result + authored;
 }
 
 auto airAt(const std::span<const AirSource> iAir, const math::vec3d& iPoint)

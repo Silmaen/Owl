@@ -10,6 +10,7 @@ struct VertexInput {
 struct FragmentInput {
 	[[vk::location(0)]] float4 color : COLOR;
 	[[vk::location(1)]] float2 uv : TEXCOORD0;
+	[[vk::location(2)]] float2 clipDepth : TEXCOORD1;
 };
 
 struct VertexOutput {
@@ -31,6 +32,7 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 	float2 corner = kCorners[input.cornerIndex];
 	output.frag.uv = float2(corner.x, 1.0f - corner.y);
 	output.frag.color = float4(0.0f, 0.0f, 0.0f, 0.0f);
+	output.frag.clipDepth = float2(0.0f, 1.0f);
 	output.svPosition = OUTSIDE;
 	if (index >= gParams.config.x)
 		return output;
@@ -45,6 +47,7 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 	float2 r = float2(c.x * co - c.y * s, c.x * s + c.y * co) * (0.5f * size);
 	float3 world = worldOf(p.position.xyz) + gParams.right.xyz * r.x + gParams.up.xyz * r.y;
 	output.svPosition = mul(gParams.viewProjection, float4(world, 1.0f));
+	output.frag.clipDepth = output.svPosition.zw;
 	output.frag.color = colorAt(life);
 	return output;
 }
@@ -60,10 +63,17 @@ FragmentOutput fragmentMain(FragmentInput input, float4 svPosition : SV_Position
 		float falloff = saturate(1.0f - dot(d, d));
 		color.a *= falloff * falloff;
 	}
+	if (gParams.sun.w != 0.0f) {
+		if (color.a < max(coverageNoise(svPosition.xy), 0.02f))
+			discard;
+		output.color = float4(input.clipDepth.x / input.clipDepth.y, 0.0f, 0.0f, 1.0f);
+		output.entityID = -1;
+		return output;
+	}
 	color.a *= softFade(svPosition);
 	if (color.a < 0.02f)
 		discard;
-	output.color = shade(color);
+	output.color = shadeLit(color, input.uv * 2.0f - 1.0f);
 	output.entityID = int(gParams.trail.w);
 	return output;
 }

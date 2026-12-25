@@ -9,8 +9,8 @@ loads a pack as a **mod**, a project or Owl Nest as a **plugin**. The manifest o
 decides the role. A pack can run a script and add components ([entry script](#mods-script)), the player orders the mods of a game with
 the [mod manager](#mods-manager), a project shares nodes and templates as [plugins](#mods-plugins), and a pack extends
 the editor itself as an [Owl Nest plugin](#mods-nest-plugins). A pack inserts [render layers](#mods-render-layers) into
-the renderer stack of the game, and its scripts reach only [what the sandbox lets them](#mods-sandbox). Plan of what comes next (native plugins):
-[Modding and platforms](design/modding-platforms.md#modding-plugins).
+the renderer stack of the game, and its scripts reach only [what the sandbox lets them](#mods-sandbox). A pack also carries [native plugins](#mods-native), that
+the game must allow.
 
 ## A pack
 
@@ -293,6 +293,46 @@ serve. The `demo.nodes` pack holds one of each:
   `material.import_node` copies the definition into the graph, so the material stays self-contained.
 - **Templates**: `engine_demo/extensions/demo.nodes/prefabs/demo_nodes/spinning_coin.owlprefab`. The hierarchy right-click **Plugins** submenu
   instantiates the prefabs of folder packs (`prefab.instantiate`).
+
+## Native plugins {#mods-native}
+
+A pack names native plugins in its manifest, one binary per platform. A plugin is a shared library built by its author
+against `app/plugin/Plugin.h` (a thin C++ layer over the C interface of `app/plugin/PluginApi.h`, no engine library to
+link), so a MinGW, MSVC or Clang build talks to the engine alike.
+
+```yaml
+OwlExtension:
+  id: demo.native
+  plugins:
+    - name: demo_native
+      binaries:
+        linux-x64: plugins/linux-x64/demo_native.so
+        windows-x64: plugins/windows-x64/demo_native.dll
+```
+
+Keys are `linux-x64`, `linux-arm64`, `windows-x64` and `android-arm64`; a platform without a binary runs the game
+without the plugin. The plugin exports `owlPluginInfo` and `owlPluginLoad` (the `OWL_PLUGIN` macro writes both), and in
+`load` registers on the registries of the engine through the `OwlPluginHost` table:
+
+| Registration        | Registry                                                                          |
+|---------------------|-----------------------------------------------------------------------------------|
+| Lua function        | `script::ScriptEngine::registerHostFunction`, called `demo_native.wave{...}` from Lua |
+| Component           | `scene::ScriptedComponents`: saved, copied, shown by the inspector like a mod component |
+| Render layer family | `renderer::RenderLayerFactory`, then placed by `renderLayers:` or a stack entry     |
+| Physics step        | `scene::PhysicsSteps`, run in the `Physics` phase after the Jolt update            |
+
+The engine refuses a plugin built for another major version of the interface or for a later minor one, and one whose
+name differs from the manifest. A pack that names a plugin asks for the `nativePlugins` permission, and nothing
+loads unless the game allows native code: `AllowNativePlugins: true` in `owl_project.yml` (the **Mods** tab of
+[Project Settings](editor_projects.md)), forwarded to `runner.yml`, off by default; `RefusedModPermissions` can still
+refuse `nativePlugins`. A plugin is unloaded, with all it registered, when its pack is disabled or no longer allowed.
+The Web loads no binary at run time: a game links its plugins and gives their entry points to
+`PluginManager::registerStaticPlugin` before the packs mount.
+
+In Owl Nest, the **Extensions** panel lists the plugins of the selected pack with their binaries, whether each is
+loaded or why not, and what it registered. The `demo.native` pack of the Engine Demo flies fireflies with a physics
+step, draws their glow with a render layer and gives Lua `demo_native.wave`; its source is `examples/native_plugin/`,
+and `test/unit/scenarios/native_plugin.owltest` plays it. The SDK package test builds a plugin against the SDK.
 
 ## Owl Nest plugins {#mods-nest-plugins}
 

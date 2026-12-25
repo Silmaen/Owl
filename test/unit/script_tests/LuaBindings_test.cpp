@@ -23,8 +23,10 @@
 #include <script/ScriptEngine.h>
 #include <script/ScriptInstance.h>
 #include <sound/SoundSystem.h>
+#include <sound/null/SoundAPI.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -1553,5 +1555,97 @@ TEST(LuaBindings, skyAndExposureCanBeSetFromAScript) {
 	EXPECT_NEAR(inst.getPropertyFloat("clamped").value_or(0), 16.f, 1e-6f);
 	EXPECT_NEAR(entity.getComponent<scene::component::Environment>().intensity, 4000.f, 1e-3f);
 	EXPECT_NEAR(entity.getComponent<scene::component::Camera>().camera.getPostProcess().exposure, 16.f, 1e-6f);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, soundControlOfAPlayback) {
+	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
+	context.getSound().init();
+	const auto* backend = dynamic_cast<const sound::null::SoundAPI*>(context.getSound().getBackend());
+	ASSERT_NE(backend, nullptr);
+	const auto handle = context.getSound().play(context.getSound().createData(std::filesystem::path{}),
+												sound::PlayParams{.loop = true});
+	auto scn = mkShared<scene::Scene>();
+	scn->setEngineContext(&context);
+	const std::string script = "h = 0\n"
+							   "function on_create()\n"
+							   "  sound.set_pitch(h, 1.5)\n"
+							   "  sound.set_position(h, 4.0, 5.0, 6.0)\n"
+							   "  sound.set_filter(h, 0.5, 0.25, 2.0)\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "sound_control_test", 1));
+	inst.setProperty("h", static_cast<int64_t>(handle));
+	inst.onCreate();
+	const auto* source = backend->getSource(handle);
+	ASSERT_NE(source, nullptr);
+	EXPECT_FLOAT_EQ(source->params.pitch, 1.5f);
+	EXPECT_TRUE(source->params.spatial);
+	EXPECT_FLOAT_EQ(source->params.position.x(), 4.f);
+	EXPECT_FLOAT_EQ(source->params.position.z(), 6.f);
+	EXPECT_FLOAT_EQ(source->params.filter.gain, 0.5f);
+	EXPECT_FLOAT_EQ(source->params.filter.gainLow, 0.25f);
+	// The gains are held in [0, 1].
+	EXPECT_FLOAT_EQ(source->params.filter.gainHigh, 1.f);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, soundControlWithoutSoundSystem) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	const std::string script = "done = false\n"
+							   "function on_create()\n"
+							   "  sound.set_pitch(7, 2.0)\n"
+							   "  sound.set_position(7, 1, 2, 3)\n"
+							   "  sound.set_filter(7, 1, 1, 0.1)\n"
+							   "  done = true\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "sound_control_off_test", 1));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("done").value_or(false));
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, entitySoundPlayAndStop) {
+	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
+	auto& audio = context.getSound();
+	audio.init();
+	auto stub = audio.createData(std::filesystem::path{});
+	audio.getSoundLibrary().add("engine.wav", stub);
+	const auto* backend = dynamic_cast<const sound::null::SoundAPI*>(audio.getBackend());
+	ASSERT_NE(backend, nullptr);
+	auto scn = mkShared<scene::Scene>();
+	scn->setEngineContext(&context);
+	auto entity = scn->createEntity("Engine");
+	auto& source = entity.addComponent<scene::component::SoundSource>();
+	source.sound.soundAsset = "engine.wav";
+	source.sound.loop = true;
+	const auto uuid = static_cast<uint64_t>(entity.getUUID());
+	const std::string script = "played = 0\n"
+							   "function on_create()\n"
+							   "  played = entity.sound_play(entity_id)\n"
+							   "end\n"
+							   "function stop_it()\n"
+							   "  entity.sound_stop(entity_id)\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "entity_sound_test", uuid));
+	inst.onCreate();
+	const auto played = static_cast<sound::SoundHandle>(inst.getPropertyInt("played").value_or(0));
+	ASSERT_NE(played, sound::invalidSoundHandle);
+	EXPECT_EQ(source.sound.runtimeHandle, played);
+	EXPECT_NE(backend->getSource(played), nullptr);
+	EXPECT_TRUE(inst.callFunction("stop_it"));
+	EXPECT_EQ(source.sound.runtimeHandle, sound::invalidSoundHandle);
+	EXPECT_EQ(backend->getSource(played), nullptr);
 	core::Log::invalidate();
 }

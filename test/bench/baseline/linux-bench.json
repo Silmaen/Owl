@@ -1782,13 +1782,13 @@
     {
       "name": "sample/editor_update/tavern",
       "items": 1,
-      "batch": 250,
+      "batch": 169,
       "samples": 15,
-      "median_ns": 48453.2,
-      "p25_ns": 48437.2,
-      "p75_ns": 48468.2,
-      "min_ns": 48335.6,
-      "max_ns": 48644.6
+      "median_ns": 70865.5,
+      "p25_ns": 70837.2,
+      "p75_ns": 70931.3,
+      "min_ns": 70820.1,
+      "max_ns": 71453.6
     },
     {
       "name": "sample/editor_update/tavern_cellar",

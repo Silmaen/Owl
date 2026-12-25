@@ -867,6 +867,16 @@ public:
 
 	/**
 	 * @brief
+	 *  Velocity of the air at a point, in the `Atmosphere` of `getAtmosphereAt`: its authored wind and gusts, plus the
+	 *  motion and the turn of its entity.
+	 * @param[in] iScene The scene.
+	 * @param[in] iPoint The point, in world coordinates.
+	 * @return The world velocity of the air, in metres per second; zero outside every atmosphere.
+	 */
+	[[nodiscard]] static auto getWindAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> math::vec3d;
+
+	/**
+	 * @brief
 	 *  Whether the last step of a scene's world ran on rails: a time warp beyond `PhysicsSettings::railsTimeScale`.
 	 *
 	 * On rails the solver stops: every awake dynamic body follows its conic arc around the strongest field (or its

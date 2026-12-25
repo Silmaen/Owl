@@ -46,6 +46,8 @@ struct OWL_API UiButton {
 	UiStyleRef style;
 	/// Name of the Lua callback function (called on click).
 	std::string onClickCallback;
+	/// Sound or cue asset played when the button is clicked, empty for none.
+	std::string clickSound;
 
 	/**
 	 * @brief

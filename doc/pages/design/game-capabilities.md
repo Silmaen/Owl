@@ -108,6 +108,19 @@ windows, autopilot, life support.
   ([Engine extension](engine-extension.md#engine-extension-plugins)), loaded by the runner and by a game executable,
   adding render layers, components, Lua functions and physics steps; off unless the game allows them.
 
+## Sound control {#game-capabilities-sound}
+
+- **Pitch, position and filter from Lua**: `sound.set_pitch(handle, pitch)`, `sound.set_position(handle, x, y, z)` (the
+  sound becomes spatial, its Doppler from the motion between two calls) and `sound.set_filter(handle, gain, gain_low,
+  gain_high)` on the handles of `sound.play` and `entity.sound_play`.
+- **Entity sources from Lua**: `entity.sound_play(id)` starts the `SoundSource` of an entity and returns its handle,
+  `entity.sound_stop(id)` stops it.
+- **Click sounds**: a `clickSound` cue on `UiButton` and `UiSlider`, played on the click and on each change of the value,
+  edited in the inspector.
+
+Shown in the Engine Demo: the engine of the far orbit follows the throttle and is muffled on the map, its beacon is heard
+from the debris, and the menu buttons click.
+
 ## Planet worlds {#game-capabilities-worlds}
 
 - **Liquids**: named liquid profiles on a `Planet` (water, lava, methane, acid): colour, emission, roughness, density
@@ -146,21 +159,27 @@ windows, autopilot, life support.
 
 ## Weather and volumes {#game-capabilities-weather}
 
-- **Shadows and light of particles**: an optional `castShadows` on `ParticleEmitter`, the alpha particles drawn into
-  the shadow cascades with their opacity as a coverage, and an optional lighting of alpha particles by the sun and the
-  ambient; today the cascades draw opaque meshes and voxel worlds only, and particles are unlit.
-- **Wind**: a wind on the `Atmosphere` (a velocity profile by altitude, gusts as a noise of a strength and a scale)
-  read by `physics.get_wind(x, y, z)`; `World`-space particles carried by it through an optional `windResponse`, the
-  volumes and the cloud shells advected by it.
-- **Volumes**: a `Volume` component, a box or sphere of participating medium (density from a 3D texture or a noise,
-  extinction, albedo, phase function), ray marched after the opaque world, lit by the sun with self-shadowing and by
-  the sky ambient, depth tested and blended before the particles and the blended meshes.
-- **Smoke written at run time**: an emitter or a script injects puffs into a world-space volume or a froxel grid
-  around the camera, advected by the wind and dissipated over minutes.
-- **Shadows of volumes**: a transmittance map in the sun cascades, on the terrain and the meshes.
-- **Volumetric planet clouds**: a cloud layer of that medium on a `Planet`, coverage and type from a weather map,
-  base and top heights, aerial perspective and atmosphere applied, a shell beyond a distance and from orbit, march
-  steps and resolution in `QualitySettings`.
+- **Shadows and light of particles**: `ParticleEmitterSettings::lit` lights the alpha particles by the sun and the
+  ambient (`Renderer3D::getMediumLight`); `castShadows` draws them into the sun shadow cascades with their opacity as a
+  dithered coverage. Lua `entity.set_particle_lighting(id, lit, cast_shadows)`.
+- **Wind**: the `Atmosphere` carries `wind`, `windAloft` at `windAloftAltitude`, `gustStrength` and `gustScale`;
+  `physics.get_wind(x, y, z)` reads it and the drag works on the velocity relative to it. `World`-space particles drift
+  with it through `windResponse`, the volumes through `Volume::windDrift` and the cloud shells of a `Planet` turn with
+  it.
+- **Volumes**: a `Volume` component, a box or a sphere of participating medium (source `Noise`, `Texture` as a 3D
+  texture in slices, or `Grid`; extinction, albedo, anisotropy, coverage, edge fade), ray marched by `VolumePass` after
+  the opaque world of a mesh layer, lit by the sun with self-shadowing and by the ambient, depth tested and blended
+  before the particles and the blended meshes. `QualitySettings::volumeSteps` sets the march (16, 32, 48 and 96 in the
+  presets `low` to `ultra`).
+- **Smoke written at run time**: `ParticleEmitter` `smokeVolume`, `smokeAmount` and `smokeRadius` puff into a `Grid`
+  volume; Lua `entity.volume_inject`, `volume_clear`, `get_volume_smoke` and `set_volume_enabled`. The grid is carried
+  by the wind and halves every `dissipation` seconds.
+- **Shadows of volumes**: `Volume::castShadows` draws the volume into the sun cascades, a stochastic coverage drawn
+  from its optical depth, so the terrain and the meshes receive its shadow.
+- **Volumetric planet clouds**: a `Clouds` shell of a `Planet` with `volumetric` is a ray marched layer between two
+  spheres (`height`, `thickness`, `coverage`, `cloudType` from stratus 0 to cumulus 1, `extinction`, `noiseScale`), its
+  texture the weather map, lit by the sun and the ambient and faded into the haze; the steps come from `volumeSteps`.
+  Beyond `volumetricRange` over the top of the layer (from orbit) the textured sphere draws instead.
 
 Each of them is authored in Owl Nest like its neighbours and shown in the Engine Demo.
 

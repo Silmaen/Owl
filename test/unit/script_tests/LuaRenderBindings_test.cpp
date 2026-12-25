@@ -99,6 +99,19 @@ TEST_F(LuaRender, theDepthFadeOfAnEmitterIsSet) {
 	EXPECT_FLOAT_EQ(m_entity.getComponent<scene::component::ParticleEmitter>().settings.softDistance, 0.f);
 }
 
+TEST_F(LuaRender, theLightingOfAnEmitterIsSet) {
+	const auto instance = run("a = entity.set_particle_lighting(ent, true, true)");
+	EXPECT_FALSE(instance->getPropertyBool("a").value_or(true));
+	m_entity.addComponent<scene::component::ParticleEmitter>();
+	std::ignore = run("entity.set_particle_lighting(ent, true, false)");
+	const auto& settings = m_entity.getComponent<scene::component::ParticleEmitter>().settings;
+	EXPECT_TRUE(settings.lit);
+	EXPECT_FALSE(settings.castShadows);
+	std::ignore = run("entity.set_particle_lighting(ent, false, true)");
+	EXPECT_FALSE(settings.lit);
+	EXPECT_TRUE(settings.castShadows);
+}
+
 TEST_F(LuaRender, aDecalIsShownHiddenAndTinted) {
 	const auto instance = run("a = entity.set_decal_tint(ent, 1, 0, 0)");
 	EXPECT_FALSE(instance->getPropertyBool("a").value_or(true));

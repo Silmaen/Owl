@@ -81,6 +81,8 @@ struct OWL_API ExportSettings {
 	std::string modScreen;
 	/// Permissions refused to every mod (`RefusedModPermissions`), forwarded to `runner.yml`.
 	PermissionSet refusedModPermissions{};// NOLINT(readability-redundant-member-init) designated inits omit it
+	/// Whether the native plugins of the mods load (`AllowNativePlugins`), forwarded to `runner.yml`.
+	bool allowNativePlugins{false};
 	/// Gamepad mapping file, relative to the project directory, packed and named in `runner.yml`; empty for none.
 	std::string gamepadMappings;
 	/// Project root directory (holds `game_settings.yml`).

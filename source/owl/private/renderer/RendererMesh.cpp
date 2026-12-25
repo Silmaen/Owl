@@ -10,6 +10,7 @@
 #include "renderer/ClipSpace.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererMesh.h"
+#include "renderer/VolumePass.h"
 #include "renderer/gpu/RenderDevice.h"
 
 #include "math/Frustum.h"
@@ -299,6 +300,8 @@ void RendererMesh::endScene() {
 	if (skin)
 		flushSkinned(*mp_data);
 	data.polylines.flush(m_renderer.get3D().getExposure());
+	if (!m_renderer.get3D().isShadowPass())
+		m_renderer.getVolume().flush();
 	std::ranges::sort(data.transparent,
 					  [](const QueuedMesh& iA, const QueuedMesh& iB) -> bool { return iA.distanceSq > iB.distanceSq; });
 	for (const auto& queued: data.transparent) {
@@ -318,14 +321,17 @@ void RendererMesh::endScene() {
 void RendererMesh::drawMesh(MeshResource& ioMesh, const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
 							const MeshDrawParams& iParams, const bool iTransparent) {
 	MeshDrawParams params = iParams;
-	params.blended = iTransparent;
-	if (iTransparent && m_renderer.get3D().isShadowPass())
+	if (m_renderer.get3D().isShadowPass() &&
+		(iTransparent ? !m_renderer.get3D().isBlendedDepth() : m_renderer.get3D().isBlendedDepthOnly()))
 		return;
-	const auto& mesh = ioMesh.getMesh(iTransparent);
+	// A shadow pass of blended depth draws them as opaque meshes.
+	const bool blended = iTransparent && !m_renderer.get3D().isShadowPass();
+	params.blended = blended;
+	const auto& mesh = ioMesh.getMesh(blended);
 	if (!mesh)
 		return;
 	auto& data = *mp_data;
-	if (!iTransparent) {
+	if (!blended) {
 		queueOpaque(*mp_data, mesh, ioMesh, iModel, iTexture, params);
 		++data.stats.opaqueDrawCount;
 		return;
@@ -364,9 +370,12 @@ auto RendererMesh::pushSkin(const std::span<const math::mat4> iMatrices) -> uint
 void RendererMesh::drawSkinnedSubmesh(MeshResource& ioMesh, const size_t iSubmesh, const size_t iLod,
 									  const math::mat4& iModel, const uint32_t iFirstMatrix,
 									  const MeshDrawParams& iParams) {
-	const bool blended = iParams.material != nullptr && iParams.material->isBlended();
-	if (blended && m_renderer.get3D().isShadowPass())
+	const bool isBlendedMaterial = iParams.material != nullptr && iParams.material->isBlended();
+	if (m_renderer.get3D().isShadowPass() &&
+		(isBlendedMaterial ? !m_renderer.get3D().isBlendedDepth() : m_renderer.get3D().isBlendedDepthOnly()))
 		return;
+	// A shadow pass of blended depth draws them as opaque meshes.
+	const bool blended = isBlendedMaterial && !m_renderer.get3D().isShadowPass();
 	const auto& mesh = ioMesh.getSubmeshMesh(iSubmesh, blended, iLod, true);
 	if (!mesh)
 		return;
@@ -389,9 +398,12 @@ void RendererMesh::drawSkinnedSubmesh(MeshResource& ioMesh, const size_t iSubmes
 
 void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, const size_t iLod, const math::mat4& iModel,
 							   const MeshDrawParams& iParams) {
-	const bool blended = iParams.material != nullptr && iParams.material->isBlended();
-	if (blended && m_renderer.get3D().isShadowPass())
+	const bool isBlendedMaterial = iParams.material != nullptr && iParams.material->isBlended();
+	if (m_renderer.get3D().isShadowPass() &&
+		(isBlendedMaterial ? !m_renderer.get3D().isBlendedDepth() : m_renderer.get3D().isBlendedDepthOnly()))
 		return;
+	// A shadow pass of blended depth draws them as opaque meshes.
+	const bool blended = isBlendedMaterial && !m_renderer.get3D().isShadowPass();
 	const auto& mesh = ioMesh.getSubmeshMesh(iSubmesh, blended, iLod, false);
 	if (!mesh)
 		return;

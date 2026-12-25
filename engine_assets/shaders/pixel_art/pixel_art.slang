@@ -7,8 +7,8 @@ struct PixelArtParams {
 	float4 outline;// rgb: linear colour of the outline, a: 1 to draw it.
 	float4 frame;  // xy: frame size in pixels, zw: low-resolution size in texels.
 	float4 params; // x: brightness levels (below 2 keeps the colours), y: 1 to filter the colours (render scale),
-				   // z: 1 to cover every pixel (a multisampled layer, see `fragmentMain`), w: the rank of the
-				   // covering composite plus one.
+				   // z: 1 to cover every pixel (a layer over a copy of the scene, see `fragmentMain`), 2 for the
+				   // copy of the scene itself (its depth is ignored), w: the rank of the covering composite plus one.
 };
 
 [[vk::binding(0)]]
@@ -82,6 +82,21 @@ float3 smoothColorAt(float2 framePixel) {
 	return total > 0.0f ? sum / total : float3(0.0f, 0.0f, 0.0f);
 }
 
+// Colour of the frame position between the four texels around it, empty ones included.
+float3 filteredColorAt(float2 framePixel) {
+	float2 position = framePixel / gParams.frame.xy * gParams.frame.zw - 0.5f;
+	int2 base = int2(floor(position));
+	float2 fraction = position - floor(position);
+	float3 sum = float3(0.0f, 0.0f, 0.0f);
+	for (int corner = 0; corner < 4; ++corner) {
+		int2 texel = clamp(base + int2(corner & 1, corner >> 1), int2(0, 0), int2(gParams.frame.zw) - 1);
+		float weight = (((corner & 1) != 0) ? fraction.x : 1.0f - fraction.x) *
+					   (((corner >> 1) != 0) ? fraction.y : 1.0f - fraction.y);
+		sum += max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f)) * weight;
+	}
+	return sum;
+}
+
 [shader("fragment")]
 FragmentOutput fragmentMain(VertexOutput input) {
 	FragmentOutput output;
@@ -89,10 +104,14 @@ FragmentOutput fragmentMain(VertexOutput input) {
 	int2 texel = int2(floor(input.svPosition.xy / gParams.frame.xy * gParams.frame.zw));
 	float depth = depthAt(texel);
 	if (gParams.params.z > 0.5f) {
-		// Cover: the colour everywhere (a resolved layer drawn over a copy of the scene, its edges blended with it),
-		// its depth where it drew, elsewhere a depth nearer than the far plane only, so nearer layers stay.
-		output.color = float4(max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f)), 1.0f);
-		output.depth = depth > EMPTY_DEPTH ? depth : COVER_DEPTH * max(gParams.params.w, 1.0f);
+		// Cover: the colour everywhere (a layer drawn over a copy of the scene, its edges blended with it), its depth
+		// where it drew, elsewhere a depth nearer than the far plane only, so nearer layers stay. The copy of the scene
+		// itself has no depth.
+		float3 color = gParams.params.y > 0.5f ? filteredColorAt(input.svPosition.xy)
+											   : max(gTextures[0].SampleLevel(texelUv(texel), 0.0f).rgb, float3(0.0f, 0.0f, 0.0f));
+		output.color = float4(color, 1.0f);
+		bool drew = gParams.params.z < 1.5f && depth > EMPTY_DEPTH;
+		output.depth = drew ? depth : COVER_DEPTH * max(gParams.params.w, 1.0f);
 		return output;
 	}
 	if (depth > EMPTY_DEPTH) {

@@ -23,6 +23,9 @@ struct DrawParams {
 	float4 trailParams;// x width of a trail.
 	column_major float4x4 inverseViewProjection;
 	float4 soft;       // x fade distance of a soft particle (0: off), zw size of the scene depth in pixels.
+	float4 light;      // rgb ambient light factor, w 1 when lit by the sun and the ambient.
+	float4 sun;        // rgb pre-exposed sun, w 1 in a shadow pass.
+	float4 sunTravel;  // xyz direction the sun light travels.
 };
 
 [[vk::binding(0)]]
@@ -106,6 +109,23 @@ float4 shade(float4 color) {
 	if (gParams.right.w != 0.0f)
 		color.rgb = srgbToLinear(color.rgb) * (1.0f + gParams.up.w);
 	return color;
+}
+
+// Colour of a lit particle on a linear target: albedo under the ambient and the sun on a sphere of normal from `d`.
+float4 shadeLit(float4 color, float2 d) {
+	if (gParams.light.w == 0.0f || gParams.right.w == 0.0f)
+		return shade(color);
+	float3 n = normalize(gParams.right.xyz * d.x - gParams.up.xyz * d.y -
+						 gParams.forward.xyz * sqrt(saturate(1.0f - dot(d, d))));
+	float wrap = saturate((dot(n, -gParams.sunTravel.xyz) + 0.5f) / 1.5f);
+	float3 light = gParams.light.rgb + gParams.sun.rgb * (wrap / 3.14159265f);
+	color.rgb = srgbToLinear(color.rgb) * (light + gParams.up.w);
+	return color;
+}
+
+// Interleaved gradient noise of a pixel, the coverage threshold of a particle in a shadow map.
+float coverageNoise(float2 pixel) {
+	return frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
 }
 
 static const float4 OUTSIDE = float4(2.0f, 2.0f, 2.0f, 1.0f);

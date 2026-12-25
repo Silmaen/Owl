@@ -289,6 +289,10 @@ auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3
 							.pressure = source.air.getPressure(found->second, source.surfaceGravity)};
 }
 
+auto PhysicCommand::getWindAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> math::vec3d {
+	return windAt(iScene, iPoint);
+}
+
 auto PhysicCommand::predictTrajectory(const scene::Entity& iEntity, const uint32_t iSteps) -> std::vector<math::vec3f> {
 	if (!iEntity || !iEntity.hasComponent<scene::component::PhysicBody>())
 		return {};

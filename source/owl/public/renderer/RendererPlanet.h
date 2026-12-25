@@ -71,6 +71,12 @@ struct OWL_API PlanetDrawParams {
 	shared<gpu::Texture2D> layerAtlas;
 	/// Normal atlas of the layers, read when a layer has a normal map; null draws the normal of the ground.
 	shared<gpu::Texture2D> normalAtlas;
+	/// Turn the wind adds to each cloud shell about the planet axis, in degrees per second (`Atmosphere` wind).
+	std::array<float, g_planetMaxShells> shellWindSpin{};
+	/// March steps of the volumetric clouds (`QualitySettings::volumeSteps`).
+	uint32_t cloudSteps = 32;
+	/// Size of the frame the planet is drawn into, used when no framebuffer is bound.
+	math::vec2ui frameSize{1, 1};
 };
 
 /**
@@ -109,6 +115,8 @@ public:
 		uint32_t scaled = 0;
 		/// Shells (clouds, rings) drawn.
 		uint32_t shells = 0;
+		/// Of those, the volumetric cloud layers.
+		uint32_t volumetricClouds = 0;
 	};
 
 	/**

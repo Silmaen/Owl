@@ -11,6 +11,7 @@
 #include "script/ScriptEngine.h"
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@ class ExtensionRegistry;
 namespace owl::scene {
 
 class Entity;
+class Scene;
 
 namespace component {
 
@@ -62,6 +64,8 @@ struct OWL_API ScriptedComponentType {
 	std::string extensionId;
 	/// Fields with their default value.
 	std::vector<script::ScriptProperty> fields;
+	/// Declared by a native plugin of the pack, which unregisters it: `sync` leaves it alone.
+	bool native = false;
 };
 
 /**
@@ -138,6 +142,16 @@ public:
 	 * @return The values, or null when no type has that key.
 	 */
 	static auto add(const Entity& iEntity, const std::string& iKey) -> component::ScriptedComponent*;
+
+	/**
+	 * @brief
+	 *  Visit the entities of a scene that have a scripted component.
+	 * @param[in] iScene The scene.
+	 * @param[in] iKey Key of the component.
+	 * @param[in] iVisitor Called once per entity, with its values; it must not add or remove that component.
+	 */
+	static void forEach(Scene& iScene, const std::string& iKey,
+						const std::function<void(Entity& ioEntity, component::ScriptedComponent& ioValues)>& iVisitor);
 };
 
 }// namespace owl::scene

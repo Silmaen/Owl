@@ -1,0 +1,8 @@
+# The engine of the far orbit rises in pitch with the throttle: at rest it idles below the recorded pitch, with W held
+# it climbs above it (`sound.set_pitch`).
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: orbit_engine_pitch, less: 1}
+  - input: {key: W, frames: 150}
+  - expect: {gamestate: orbit_engine_pitch_peak, greater: 1}

@@ -8,6 +8,7 @@ OwlProject:
   icon: logo/logo_owl.png
   gamepadMappings: input/gamecontrollerdb.txt
   DefaultHudTheme: huds/engine_demo.owlhudtheme
+  AllowNativePlugins: true
   window:
     width: 1280
     height: 720
@@ -46,6 +47,16 @@ OwlProject:
       DefaultConfig:
         SunDirection: [-0.4, -1.0, -0.6]
         Ambient: [0.05, 0.06, 0.08]
+    - Type: RendererMesh
+      Name: mesh_fx
+      DefaultConfig:
+        SunDirection: [-0.4, -1.0, -0.6]
+        Ambient: [0.4, 0.4, 0.45]
+    - Type: RendererMesh
+      Name: mesh_after
+      DefaultConfig:
+        SunDirection: [-0.4, -1.0, -0.6]
+        Ambient: [0.4, 0.4, 0.45]
     - Type: RendererIsometric
       Name: iso_world
       DefaultConfig:

@@ -82,11 +82,38 @@ struct ShellUbo {
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };
 
+struct CloudUbo {
+	math::mat4 inverseViewProjection = math::identity<float, 4>();
+	// xyz centre of the planet from the eye, w radius of the sea surface (drawn scale).
+	math::vec4 center{0.f, 0.f, 0.f, 1.f};
+	// x radius of the base, y radius of the top, z extinction per drawn metre, w march steps.
+	math::vec4 layer{1.f, 2.f, 0.01f, 32.f};
+	// x coverage, y type, z size of the noise, w anisotropy.
+	math::vec4 shape{0.5f, 0.5f, 1.f, 0.3f};
+	// rgb tint (sRGB as authored), w 1 on a linear target.
+	math::vec4 albedo{1.f, 1.f, 1.f, 0.f};
+	// rgb pre-exposed sun, w 1 when a weather map is bound.
+	math::vec4 sun{1.f, 1.f, 1.f, 0.f};
+	// xyz direction the sun light travels.
+	math::vec4 sunTravel{0.f, -1.f, 0.f, 0.f};
+	// rgb ambient, w distance over which the haze takes the colour.
+	math::vec4 ambient{0.f, 0.f, 0.f, 1.f};
+	// xy frame size in pixels.
+	math::vec4 frame{1.f, 1.f, 0.f, 0.f};
+	// xyz planet axes turned by the rotation of the layer; the first w is the opacity.
+	math::vec4 axisX{1.f, 0.f, 0.f, 1.f};
+	math::vec4 axisY{0.f, 1.f, 0.f, 0.f};
+	math::vec4 axisZ{0.f, 0.f, 1.f, 0.f};
+	// x entity id.
+	std::array<int32_t, 4> ids{-1, 0, 0, 0};
+};
+
 struct QueuedShell {
 	ShellUbo ubo;
+	CloudUbo cloud;
 	shared<gpu::Texture2D> texture;
 	double distance = 0.0;
-	// Draw to use: 0 sphere seen from outside, 1 sphere seen from inside, 2 ring.
+	// Draw to use: 0 sphere seen from outside, 1 sphere seen from inside, 2 ring, 3 volumetric layer.
 	size_t draw = 0;
 };
 
@@ -108,6 +135,8 @@ struct InternalData {
 	// Clouds seen from outside, from inside, and the ring.
 	std::array<shared<gpu::DrawData>, 3> shellDraws;
 	std::array<uint32_t, 3> shellIndexCounts{};
+	// The frame-covering draw of the volumetric clouds.
+	shared<gpu::DrawData> cloudDraw;
 	// The terrain surface block compiled into the mesh shader, read on the first layered planet.
 	MaterialProgram terrainProgram;
 	bool terrainProgramRead = false;
@@ -191,6 +220,41 @@ static auto turnedParams(const PlanetDrawParams& iParams, const double iDegrees)
 	return turned;
 }
 
+// A volumetric cloud layer: the frame-covering ray march around the planet, at the drawn scale.
+static void queueClouds(const FrameData& iFrame, const float iExposure, const PlanetDrawParams& iParams,
+						const PlanetShell& iShell, const PlanetDrawParams& iTurned, QueuedShell& ioQueued) {
+	const auto& settings = *iParams.settings;
+	const double scale = iParams.placement.scale;
+	ioQueued.draw = 3;
+	auto& cloud = ioQueued.cloud;
+	const auto* const bound = gpu::Framebuffer::getBound();
+	const math::vec2ui size = bound != nullptr ? bound->getSpecification().size : iParams.frameSize;
+	cloud.inverseViewProjection = inverse(iFrame.relativeViewProjection);
+	const auto& centre = iParams.placement.center;
+	const double base = (settings.radius + static_cast<double>(iShell.height)) * scale;
+	cloud.center = {static_cast<float>(centre.x()), static_cast<float>(centre.y()), static_cast<float>(centre.z()),
+					static_cast<float>(settings.radius * scale)};
+	cloud.layer = {static_cast<float>(base), static_cast<float>(base + static_cast<double>(iShell.thickness) * scale),
+				   static_cast<float>(static_cast<double>(iShell.extinction) / scale),
+				   static_cast<float>(std::clamp(iParams.cloudSteps, 4u, 512u))};
+	cloud.shape = {iShell.coverage, iShell.cloudType,
+				   static_cast<float>(static_cast<double>(iShell.noiseScale) * scale), 0.3f};
+	cloud.albedo = {iShell.color.x(), iShell.color.y(), iShell.color.z(),
+					gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f};
+	const math::vec3 sunColor = iFrame.sun.illuminance * (iExposure * settings.scatteringIntensity);
+	cloud.sun = {sunColor.x(), sunColor.y(), sunColor.z(), ioQueued.texture ? 1.f : 0.f};
+	cloud.sunTravel = {-iFrame.sun.toSun.x(), -iFrame.sun.toSun.y(), -iFrame.sun.toSun.z(), 0.f};
+	cloud.ambient = {0.f, 0.f, 0.f, static_cast<float>(static_cast<double>(settings.atmosphereHeight) * scale * 4.0)};
+	cloud.frame = {static_cast<float>(size.x()), static_cast<float>(size.y()), 0.f, 0.f};
+	cloud.axisX = {static_cast<float>(iTurned.axisX.x()), static_cast<float>(iTurned.axisX.y()),
+				   static_cast<float>(iTurned.axisX.z()), iShell.opacity};
+	cloud.axisY = {static_cast<float>(iTurned.axisY.x()), static_cast<float>(iTurned.axisY.y()),
+				   static_cast<float>(iTurned.axisY.z()), 0.f};
+	cloud.axisZ = {static_cast<float>(iTurned.axisZ.x()), static_cast<float>(iTurned.axisZ.y()),
+				   static_cast<float>(iTurned.axisZ.z()), 0.f};
+	cloud.ids = {iParams.entityId, 0, 0, 0};
+}
+
 static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetDrawParams& iParams) {
 	const auto& settings = *iParams.settings;
 	const double scale = iParams.placement.scale;
@@ -202,10 +266,19 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 		const bool ring = shell.kind == PlanetShellKind::Ring;
 		const double radius = ring ? settings.radius * static_cast<double>(shell.outerRadius)
 								   : settings.radius + static_cast<double>(shell.height);
-		const auto turned = turnedParams(iParams, static_cast<double>(shell.rotation) +
-														  static_cast<double>(shell.spin) * iParams.time);
+		const double spin = static_cast<double>(shell.spin) + static_cast<double>(iParams.shellWindSpin[index]);
+		const auto turned = turnedParams(iParams, static_cast<double>(shell.rotation) + spin * iParams.time);
 		QueuedShell queued;
 		queued.distance = distance;
+		queued.texture = iParams.shellTextures[index];
+		if (!ring && shell.volumetric) {
+			const double top = settings.radius + static_cast<double>(shell.height + shell.thickness);
+			if (distance / scale - top < static_cast<double>(shell.volumetricRange)) {
+				queueClouds(ioFrame, iExposure, iParams, shell, turned, queued);
+				ioFrame.shells.push_back(std::move(queued));
+				continue;
+			}
+		}
 		if (ring)
 			queued.draw = 2;
 		else
@@ -466,7 +539,8 @@ void RendererPlanet::init() {
 	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	mp_data->uniforms = gpu::UniformBuffer::create(
-			m_renderer.getDevice(), static_cast<uint32_t>(std::max(sizeof(AtmosphereUbo), sizeof(ShellUbo))), 0,
+			m_renderer.getDevice(),
+			static_cast<uint32_t>(std::max({sizeof(AtmosphereUbo), sizeof(ShellUbo), sizeof(CloudUbo)})), 0,
 			g_rendererKey);
 	std::vector<uint32_t> indices;
 	const auto vertices = makeShell(indices);
@@ -498,6 +572,12 @@ void RendererPlanet::init() {
 		mp_data->shellDraws[slot] = draw;
 		mp_data->shellIndexCounts[slot] = static_cast<uint32_t>(geometries[slot].second->size());
 	}
+	mp_data->cloudDraw = gpu::DrawData::create(m_renderer.getDevice());
+	std::vector<uint32_t> quadIndices{0, 1, 2, 2, 3, 0};
+	mp_data->cloudDraw->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, quadIndices, "planet_clouds",
+							 {.blendMode = gpu::BlendMode::Alpha, .depthTest = false, .depthWrite = false});
+	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
+	mp_data->cloudDraw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
 }
 
 void RendererPlanet::shutdown() {
@@ -632,6 +712,20 @@ void RendererPlanet::endScene() {
 											   data.shells[shell].distance >= data.atmospheres[atmosphere].distance);
 		if (shellNext) {
 			const auto& queued = data.shells[shell++];
+			if (queued.draw == 3) {
+				auto cloud = queued.cloud;
+				const auto medium = m_renderer.get3D().getMediumLight();
+				cloud.ambient = {medium.ambient.x(), medium.ambient.y(), medium.ambient.z(), cloud.ambient.w()};
+				mp_data->uniforms->setData(&cloud, static_cast<uint32_t>(sizeof(CloudUbo)), 0);
+				mp_data->uniforms->bind();
+				const std::array textures{queued.texture ? queued.texture : white};
+				m_renderer.getDevice().bindTextures(textures);
+				gpu::beginRenderPass(m_renderer.getDevice());
+				m_renderer.getDevice().drawData(mp_data->cloudDraw, 6);
+				++data.stats.shells;
+				++data.stats.volumetricClouds;
+				continue;
+			}
 			mp_data->uniforms->setData(&queued.ubo, static_cast<uint32_t>(sizeof(ShellUbo)), 0);
 			mp_data->uniforms->bind();
 			const std::array textures{queued.texture ? queued.texture : white};

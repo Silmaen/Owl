@@ -375,8 +375,8 @@ TEST_F(ExtensionCommandsTest, EngineDemoPluginsShareNodesAndTemplates) {
 	ASSERT_TRUE(asset.has_value() && asset->graph.has_value());
 	EXPECT_NE(asset->graph->findCustomNode("pulse"), nullptr);
 	const auto prefabs = extensions.findEntries(".owlprefab");
-	ASSERT_EQ(prefabs.size(), 1u);
-	EXPECT_EQ(prefabs.front().id, "demo.nodes");
+	ASSERT_FALSE(prefabs.empty());
+	EXPECT_TRUE(std::ranges::any_of(prefabs, [](const auto& iEntry) -> bool { return iEntry.id == "demo.nodes"; }));
 	std::ignore = m_app->setExtensionSources({});
 }
 

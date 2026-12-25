@@ -15,7 +15,11 @@
 #include <scene/Scene.h>
 #include <scene/UiInputSystem.h>
 #include <scene/component/components.h>
+#include <sound/SoundSystem.h>
+#include <sound/null/SoundAPI.h>
 #include <window/Window.h>
+
+#include <filesystem>
 
 using namespace owl;
 
@@ -269,4 +273,82 @@ TEST_F(UiInputSystemTest, MouseStillHoversWithoutAFinger) {
 	context.getInput().beginFrame();
 	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, false);
 	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Hovered);
+}
+
+TEST_F(UiInputSystemTest, ButtonClickPlaysItsSound) {
+	app::EngineContext context;
+	auto& audio = context.getSound();
+	audio.init();
+	auto stub = audio.createData(std::filesystem::path{});
+	audio.getSoundLibrary().add("click.wav", stub);
+	const auto* backend = dynamic_cast<const sound::null::SoundAPI*>(audio.getBackend());
+	ASSERT_NE(backend, nullptr);
+	scene::Scene scn;
+	scn.setEngineContext(&context);
+	scn.status = scene::Scene::Status::Playing;
+	auto canvas = scn.createEntity("Canvas");
+	canvas.addComponent<scene::component::Canvas>().scaleMode = scene::component::Canvas::ScaleMode::ConstantPixels;
+	auto button = makeButton(scn, canvas, {100.f, 100.f}, {80.f, 40.f});
+	button.getComponent<scene::component::UiButton>().clickSound = "click.wav";
+
+	// Hovering alone is silent, the press plays the cue once.
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, false);
+	EXPECT_EQ(backend->getSourceCount(), 0u);
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 1u);
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 1u);
+}
+
+TEST_F(UiInputSystemTest, ButtonWithoutClickSoundIsSilent) {
+	app::EngineContext context;
+	context.getSound().init();
+	const auto* backend = dynamic_cast<const sound::null::SoundAPI*>(context.getSound().getBackend());
+	ASSERT_NE(backend, nullptr);
+	scene::Scene scn;
+	scn.setEngineContext(&context);
+	scn.status = scene::Scene::Status::Playing;
+	auto canvas = scn.createEntity("Canvas");
+	canvas.addComponent<scene::component::Canvas>().scaleMode = scene::component::Canvas::ScaleMode::ConstantPixels;
+	makeButton(scn, canvas, {100.f, 100.f}, {80.f, 40.f});
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, false);
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {100.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 0u);
+}
+
+TEST_F(UiInputSystemTest, SliderValueChangePlaysItsSound) {
+	app::EngineContext context;
+	auto& audio = context.getSound();
+	audio.init();
+	auto stub = audio.createData(std::filesystem::path{});
+	audio.getSoundLibrary().add("tick.wav", stub);
+	const auto* backend = dynamic_cast<const sound::null::SoundAPI*>(audio.getBackend());
+	ASSERT_NE(backend, nullptr);
+	scene::Scene scn;
+	scn.setEngineContext(&context);
+	scn.status = scene::Scene::Status::Playing;
+	auto canvas = scn.createEntity("Canvas");
+	canvas.addComponent<scene::component::Canvas>().scaleMode = scene::component::Canvas::ScaleMode::ConstantPixels;
+	auto sliderEnt = scn.createEntity("slider");
+	auto& rect = sliderEnt.addComponent<scene::component::UiRect>();
+	rect.setAnchor(scene::component::UiRect::Anchor::TopLeft);
+	rect.pivot = {0.5f, 0.5f};
+	rect.size = {200.f, 20.f};
+	rect.anchorOffset = {200.f, 100.f};
+	auto& slider = sliderEnt.addComponent<scene::component::UiSlider>();
+	slider.maxValue = 100.f;
+	slider.clickSound = "tick.wav";
+	scn.setParent(sliderEnt, canvas);
+
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {210.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 1u);
+	// The same value again changes nothing.
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {210.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 1u);
+	// A drag within a notch (a twentieth of the range) changes the value silently, crossing one clicks.
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {211.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 1u);
+	EXPECT_GT(slider.value, 55.f);
+	scene::UiInputSystem::update(&scn, {800u, 600u}, {221.f, 100.f}, true);
+	EXPECT_EQ(backend->getSourceCount(), 2u);
 }

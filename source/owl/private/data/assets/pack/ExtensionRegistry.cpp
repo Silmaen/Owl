@@ -324,8 +324,12 @@ auto ExtensionRegistry::buildRenderStack(const renderer::RendererStackConfig& iP
 
 auto ExtensionRegistry::getGrantedPermissions(const std::string_view iId) const -> PermissionSet {
 	for (const size_t index: m_order)
-		if (const auto& manifest = m_candidates[index].getManifest(); manifest.id == iId)
-			return manifest.permissions.without(m_refused);
+		if (const auto& manifest = m_candidates[index].getManifest(); manifest.id == iId) {
+			auto granted = manifest.getRequestedPermissions().without(m_refused);
+			if (!m_nativePluginsAllowed)
+				granted.remove(ExtensionPermission::NativePlugins);
+			return granted;
+		}
 	return {};
 }
 

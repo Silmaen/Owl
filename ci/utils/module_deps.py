@@ -79,6 +79,7 @@ PUBLIC_THIRD_PARTY: dict[str, tuple[str, ...]] = {
     "imgui": ("gui",),
     "intrin.h": (),
     "TargetConditionals.h": (),
+    "stdint.h": (),
 }
 """Third-party headers a public header may include (prefix → allowed modules, empty for all): EnTT is the only
 public dependency of `Owl::OwlEngine`, imgui comes with `Owl::Gui`, the others are system headers."""

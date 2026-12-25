@@ -26,6 +26,7 @@ void UiSlider::serialize(const core::Serializer& iOut) const {
 	iOut.getImpl()->emitter << core::yaml::Key << "step" << core::yaml::Value << step;
 	iOut.getImpl()->emitter << core::yaml::Key << "onValueChangedCallback" << core::yaml::Value
 							<< onValueChangedCallback;
+	iOut.getImpl()->emitter << core::yaml::Key << "clickSound" << core::yaml::Value << clickSound;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
 	iOut.getImpl()->emitter << core::yaml::EndMap;
@@ -48,6 +49,8 @@ void UiSlider::deserialize(const core::Serializer& iNode) {
 		step = iNode.getImpl()->node["step"].as<float>();
 	if (iNode.getImpl()->node["onValueChangedCallback"])
 		onValueChangedCallback = iNode.getImpl()->node["onValueChangedCallback"].as<std::string>();
+	if (iNode.getImpl()->node["clickSound"])
+		clickSound = iNode.getImpl()->node["clickSound"].as<std::string>();
 	utils::readBox(iNode.getImpl()->node, box);
 	utils::readStyleRef(iNode.getImpl()->node, style);
 }

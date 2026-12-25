@@ -71,6 +71,12 @@ struct DrawUbo {
 	math::vec4 trailParams{0.f, 0.f, 0.f, 0.f};
 	math::mat4 inverseViewProjection = math::identity<float, 4>();
 	math::vec4 soft{0.f, 0.f, 1.f, 1.f};
+	// rgb ambient light factor, w 1 when lit.
+	math::vec4 light{1.f, 1.f, 1.f, 0.f};
+	// rgb pre-exposed sun, w 1 in the shadow pass.
+	math::vec4 sun{0.f, 0.f, 0.f, 0.f};
+	// xyz direction the sun light travels.
+	math::vec4 sunTravel{0.f, -1.f, 0.f, 0.f};
 };
 
 struct SortParams {
@@ -93,6 +99,7 @@ struct InternalData {
 	shared<gpu::UniformBuffer> uniforms;
 	std::array<shared<gpu::DrawData>, 2> particleDraws;
 	std::array<shared<gpu::DrawData>, 2> trailDraws;
+	shared<gpu::DrawData> shadowDraw;
 	shared<gpu::ComputeShader> simulate;
 	shared<gpu::ComputeShader> sortKeys;
 	shared<gpu::ComputeShader> sort;
@@ -158,9 +165,9 @@ static auto ensureGpuState(InternalData& ioData, ParticleSystem& ioSystem) -> Pa
 }
 
 static auto makeDraw(InternalData& ioData, const char* iShader, const std::vector<int32_t>& iVertices,
-					 std::vector<uint32_t> iIndices, const ParticleBlend iBlend) -> shared<gpu::DrawData> {
+					 std::vector<uint32_t> iIndices, const gpu::PipelineState& iState) -> shared<gpu::DrawData> {
 	auto draw = gpu::DrawData::create(*ioData.device);
-	draw->init({{"i_Index", gpu::ShaderDataType::Int}}, g_rendererKey, iIndices, iShader, stateOf(iBlend));
+	draw->init({{"i_Index", gpu::ShaderDataType::Int}}, g_rendererKey, iIndices, iShader, iState);
 	draw->setVertexData(iVertices.data(), static_cast<uint32_t>(iVertices.size() * sizeof(int32_t)));
 	return draw;
 }
@@ -220,9 +227,13 @@ void RendererParticles::init() {
 		for (const uint32_t offset: {0u, 1u, 2u, 2u, 1u, 3u}) ribbonIndices.push_back(first + offset);
 	}
 	for (const auto blend: {ParticleBlend::Additive, ParticleBlend::Alpha}) {
-		mp_data->particleDraws[drawIndexOf(blend)] = makeDraw(*mp_data, "particle", corners, {0, 1, 2, 2, 3, 0}, blend);
-		mp_data->trailDraws[drawIndexOf(blend)] = makeDraw(*mp_data, "particle_trail", ribbon, ribbonIndices, blend);
+		mp_data->particleDraws[drawIndexOf(blend)] =
+				makeDraw(*mp_data, "particle", corners, {0, 1, 2, 2, 3, 0}, stateOf(blend));
+		mp_data->trailDraws[drawIndexOf(blend)] =
+				makeDraw(*mp_data, "particle_trail", ribbon, ribbonIndices, stateOf(blend));
 	}
+	mp_data->shadowDraw = makeDraw(*mp_data, "particle", corners, {0, 1, 2, 2, 3, 0},
+								   {.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true});
 	mp_data->dummyParticles = gpu::StorageBuffer::create(m_renderer.getDevice(),
 														 static_cast<uint32_t>(sizeof(GpuParticle)), 2, g_rendererKey);
 	mp_data->dummyOrder = gpu::StorageBuffer::create(m_renderer.getDevice(), static_cast<uint32_t>(sizeof(SortItem)), 3,
@@ -349,9 +360,20 @@ void RendererParticles::drawSystem(const ParticleSystem& iSystem, const Particle
 	const auto& state = iSystem.getGpuState();
 	if (!state || state->capacity == 0)
 		return;
+	const bool sorted = iSettings.blend == ParticleBlend::Alpha;
+	const bool shadowPass = m_renderer.get3D().isShadowPass();
+	if (shadowPass && (!sorted || !iSettings.castShadows))
+		return;
 	auto& ubo = mp_data->ubo;
 	fillTables(ubo, ParticleTables::bake(iSettings));
-	const bool sorted = iSettings.blend == ParticleBlend::Alpha;
+	ubo.sun.w() = shadowPass ? 1.f : 0.f;
+	ubo.light = math::vec4{1.f, 1.f, 1.f, 0.f};
+	if (sorted && iSettings.lit && !shadowPass) {
+		const auto medium = m_renderer.get3D().getMediumLight();
+		ubo.light = math::vec4{medium.ambient.x(), medium.ambient.y(), medium.ambient.z(), 1.f};
+		ubo.sun = math::vec4{medium.sun.x(), medium.sun.y(), medium.sun.z(), 0.f};
+		ubo.sunTravel = math::vec4{medium.sunTravel.x(), medium.sunTravel.y(), medium.sunTravel.z(), 0.f};
+	}
 	const bool local = iSettings.space == ParticleSpace::Local;
 	ubo.up.w() = std::max(iSettings.emissive, 0.f) * m_renderer.get3D().getExposure();
 	ubo.emitter = columnsOf(iSystem.getEmitterMatrix());
@@ -360,9 +382,15 @@ void RendererParticles::drawSystem(const ParticleSystem& iSystem, const Particle
 	ubo.config = {state->capacity, sorted ? 1u : 0u, particleTexture ? 1u : 0u, local ? 1u : 0u};
 	ubo.trail = {state->trailLength, 0, 0, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.trailWidth, 0.f), 0.f, 0.f, 0.f};
-	setSoftParams(*mp_data, iSettings.softDistance);
+	setSoftParams(*mp_data, shadowPass ? 0.f : iSettings.softDistance);
 	const auto& texture = particleTexture ? particleTexture : mp_data->white;
 	const auto& order = sorted ? state->order : mp_data->dummyOrder;
+	if (shadowPass) {
+		submit(*mp_data, mp_data->shadowDraw, 6, state->capacity, state->particles, order, state->trails, texture);
+		ubo.sun.w() = 0.f;
+		++mp_data->stats.shadowSystems;
+		return;
+	}
 	const size_t blend = drawIndexOf(iSettings.blend);
 	if (state->trailLength > 0)
 		submit(*mp_data, mp_data->trailDraws[blend], state->trailLength * 6, state->capacity, state->particles, order,
@@ -384,6 +412,8 @@ void RendererParticles::drawTrail(const std::span<const math::vec4> iPoints, con
 	fillTables(ubo, *iSettings.tables);
 	ubo.up.w() = std::max(iSettings.emissive, 0.f) * m_renderer.get3D().getExposure();
 	ubo.config = {0, 0, 0, 0};
+	ubo.light = math::vec4{1.f, 1.f, 1.f, 0.f};
+	ubo.sun.w() = 0.f;
 	setSoftParams(*mp_data, 0.f);
 	ubo.trail = {0, 1, count, static_cast<uint32_t>(iEntityId)};
 	ubo.trailParams = math::vec4{std::max(iSettings.width, 0.f), 0.f, 0.f, 0.f};

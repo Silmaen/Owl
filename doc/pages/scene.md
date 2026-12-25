@@ -129,7 +129,7 @@ flowchart LR
 |---------------|----------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------|
 | `Scripts`     | `owl.physics_poses` (simulated body poses), `owl.scripts` (native, Lua)                                                                            | May move, create or destroy entities      |
 | `PrePhysics`  | `owl.oscillators`, `owl.patrols`, `owl.spline_followers`, `owl.walk_agents`, `owl.fly_cameras`, `owl.voxel_players`, `owl.raycast_walls`, `owl.player_input` | Gameplay controllers before the step      |
-| `Physics`     | `owl.physics` (one Jolt update and `on_collision` per tick)                                                                                        | Owns the physics step                     |
+| `Physics`     | `owl.physics` (one Jolt update and `on_collision` per tick), `owl.physics_steps` (the `PhysicsSteps` of the game and of native plugins)              | Owns the physics step                     |
 | `PostPhysics` | `owl.drift`, `owl.animation`, `owl.sockets`, `owl.light_flicker`, `owl.entity_links`, `owl.triggers`, `owl.floating_origin`, `owl.world_streaming` | Last phase allowed to change the world    |
 | `Late`        | `owl.navigation`, `owl.sound`, `owl.sprite_animation`                                                                                              | Reads the settled world (caches armed)    |
 | `Ended`       | `owl.game_over` (message of the play outcome)                                                                                                      | Replaces every other phase once game over |
@@ -809,6 +809,33 @@ decal is one full-frame pass that discards the pixels outside its box: a few doz
 editor a click on a decal selects it. Lua: `entity.set_decal_enabled`, `entity.is_decal_enabled`,
 `entity.set_decal_tint`.
 
+#### Volume {#volume-component}
+
+| Field            | Type    | Default | Description                                                                                    |
+|------------------|---------|---------|------------------------------------------------------------------------------------------------|
+| `enabled`        | `bool`  | `true`  | Off hides the volume; Lua `entity.set_volume_enabled`                                          |
+| `shape`          | enum    | `Box`   | `Box` (the unit cube) or `Sphere` (diameter one) of the entity, scaled by its transform        |
+| `source`         | enum    | `Noise` | `Noise`, `Texture` (a 3D texture as slices side by side) or `Grid` (smoke written at run time) |
+| `density`        | `float` | `1`     | Density of the medium                                                                          |
+| `extinction`     | `float` | `1`     | Light absorbed and scattered per unit of density and of length                                 |
+| `albedo`         | `vec3`  | `0.9`   | Share of the light the medium scatters, per colour channel                                     |
+| `anisotropy`     | `float` | `0.2`   | Forward (positive) or backward (negative) scattering of the phase function                     |
+| `noiseScale`     | `float` | `4`     | Size of the features of the noise                                                              |
+| `coverage`       | `float` | `0.5`   | Share of the shape the noise fills                                                             |
+| `edgeFade`       | `float` | `0.2`   | Fraction of the shape the density fades over towards its boundary                              |
+| `textureSlices`  | `uint`  | `16`    | Slices of a `Texture` source                                                                   |
+| `windDrift`      | `float` | `1`     | Share of the wind the noise and the smoke drift with; 0 holds them still                       |
+| `gridResolution` | `uint`  | `32`    | Cells of a `Grid` source along each axis                                                       |
+| `dissipation`    | `float` | `60`    | Seconds for the smoke of a `Grid` source to fade by half; 0 keeps it                           |
+| `castShadows`    | `bool`  | `false` | The volume darkens the sun on the meshes and the terrain under it                              |
+
+YAML key: `Volume`. A box or a sphere of participating medium (fog, cloud, smoke, dust). A `RendererTag` places it on a
+mesh layer of the stack (the first one when untagged); the volume pass ray marches it after the opaque world of that
+layer, lit by the sun with its own shadow and by the ambient, depth tested, and blends it before the particles and the
+blended meshes ([Volumes](renderer.md#renderer-volumes)). The smoke of a `Grid` source comes from `ParticleEmitter`
+`smokeVolume` or from Lua `entity.volume_inject`, `entity.volume_clear` and `entity.get_volume_smoke`. In Owl Nest it is
+in **Add Component > Rendering**, with every field in its inspector.
+
 ### Gameplay Components
 
 #### Player
@@ -1051,6 +1078,10 @@ Trail:
   width: 0.4
   color: [1, 0.6, 0.2, 1]
 ```
+
+Besides, an `Alpha` emitter can be `lit` by the sun and the ambient and can `castShadows` into the sun cascades, a
+`World` emitter drifts with the `Atmosphere` wind through `windResponse`, and `smokeVolume`, `smokeAmount` and
+`smokeRadius` puff smoke into a `Grid` [Volume](#volume-component).
 
 #### Planet, PlanetRiver and StreamingSource {#planet-component}
 
@@ -1389,12 +1420,21 @@ YAML key: `Atmosphere`. The air around a gravity source: its density falls expon
 [Physics](physics.md#atmosphere-drag)). It turns with the `Spin` of its entity. It is not drawn: the `Planet` atmosphere
 is its picture.
 
-| Field            | Type    | Default | Description                                                          |
-|------------------|---------|---------|----------------------------------------------------------------------|
-| `enabled`        | `bool`  | `true`  | Off lets the bodies fly through without drag                         |
-| `surfaceDensity` | `float` | `1.225` | Density at the surface, in kg/m³                                     |
-| `scaleHeight`    | `float` | `5000`  | Altitude over which the density falls by a factor e, in metres       |
-| `height`         | `float` | `70000` | Altitude of the top of the air, in metres; above it the density is 0 |
+| Field               | Type    | Default | Description                                                          |
+|---------------------|---------|---------|----------------------------------------------------------------------|
+| `enabled`           | `bool`  | `true`  | Off lets the bodies fly through without drag                         |
+| `surfaceDensity`    | `float` | `1.225` | Density at the surface, in kg/m³                                     |
+| `scaleHeight`       | `float` | `5000`  | Altitude over which the density falls by a factor e, in metres       |
+| `height`            | `float` | `70000` | Altitude of the top of the air, in metres; above it the density is 0 |
+| `wind`              | `vec3`  | `0`     | Wind at the surface, in metres per second along the world axes       |
+| `windAloft`         | `vec3`  | `0`     | Wind at `windAloftAltitude` and above, in metres per second          |
+| `windAloftAltitude` | `float` | `1000`  | Altitude where the wind reaches `windAloft`, changing linearly below |
+| `gustStrength`      | `float` | `0`     | Largest speed the gusts add, in metres per second; 0 blows steadily  |
+| `gustScale`         | `float` | `50`    | Size of a gust, in metres                                            |
+
+The wind blows along the surface (over a `GravitySource` its vertical part is taken off). The drag works on the
+velocity relative to it, Lua `physics.get_wind(x, y, z)` reads it, `World` particles with a `windResponse`, the volumes
+and the cloud shells of a `Planet` follow it ([Physics](physics.md#atmosphere-drag)).
 
 #### SimulationLod {#simulation-lod-component}
 
@@ -1621,22 +1661,24 @@ or `ui.set_image_preview` from Lua; calling them again with the same source only
 
 #### UiButton
 
-| Field         | Type     | Description               |
-|---------------|----------|---------------------------|
-| `label`       | `string` | Button text               |
-| `normalColor` | `vec4`   | Default background colour |
-| `hoverColor`  | `vec4`   | Colour when hovered       |
-| `pressColor`  | `vec4`   | Colour when pressed       |
-| `action`      | `string` | Lua callback on click     |
+| Field         | Type     | Description                                |
+|---------------|----------|--------------------------------------------|
+| `label`       | `string` | Button text                                |
+| `normalColor` | `vec4`   | Default background colour                  |
+| `hoverColor`  | `vec4`   | Colour when hovered                        |
+| `pressColor`  | `vec4`   | Colour when pressed                        |
+| `action`      | `string` | Lua callback on click                      |
+| `clickSound`  | `string` | Sound or cue played on click (empty: none) |
 
 #### UiSlider
 
-| Field      | Type    | Description                                                                        |
-|------------|---------|------------------------------------------------------------------------------------|
-| `value`    | `float` | Current value                                                                      |
-| `minValue` | `float` | Minimum value                                                                      |
-| `maxValue` | `float` | Maximum value                                                                      |
-| `step`     | `float` | Change per `ui_left` / `ui_right` press when focused (0: a twentieth of the range) |
+| Field        | Type     | Description                                                                                 |
+|--------------|----------|---------------------------------------------------------------------------------------------|
+| `value`      | `float`  | Current value                                                                               |
+| `minValue`   | `float`  | Minimum value                                                                               |
+| `maxValue`   | `float`  | Maximum value                                                                               |
+| `step`       | `float`  | Change per `ui_left` / `ui_right` press when focused (0: a twentieth of the range)          |
+| `clickSound` | `string` | Sound or cue played at each step of the value (a drag: once per notch crossed; empty: none) |
 
 #### UiProgressBar
 

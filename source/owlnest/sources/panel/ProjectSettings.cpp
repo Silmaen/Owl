@@ -119,7 +119,7 @@ void drawSimulationSettings(scene::SimulationSettings& ioSimulation) {
 	ioSimulation = ioSimulation.clamped();
 }
 
-void drawModPermissions(data::assets::pack::PermissionSet& ioRefused) {
+void drawModPermissions(data::assets::pack::PermissionSet& ioRefused, bool& ioAllowNativePlugins) {
 	using data::assets::pack::ExtensionPermission;
 	constexpr std::array<std::pair<ExtensionPermission, const char*>, 4> rows{
 			{{ExtensionPermission::Network, "Mods may host, join and message a multiplayer session (`net`)."},
@@ -137,6 +137,10 @@ void drawModPermissions(data::assets::pack::PermissionSet& ioRefused) {
 				ioRefused.add(permission);
 		}
 	}
+	std::ignore = gui::widgets::propertyBool(
+			"Allow nativePlugins", ioAllowNativePlugins, false,
+			"Mods and plugins may load the native plugins they carry: compiled code running with the rights of the "
+			"game. Off by default.");
 }
 
 void drawAutosaveSettings(scene::AutosaveSettings& ioAutosave) {
@@ -445,7 +449,7 @@ void ProjectSettings::onImGuiRender() {
 			if (ImGui::BeginTabItem(std::format("{}  Mods###mods", gui::icon::puzzle).c_str())) {
 				ImGui::TextDisabled("A mod reaches what its manifest asks for in `permissions:`, unless refused here.");
 				if (gui::widgets::beginProperties("##mods")) {
-					drawModPermissions(m_localProject.refusedModPermissions);
+					drawModPermissions(m_localProject.refusedModPermissions, m_localProject.allowNativePlugins);
 					gui::widgets::endProperties();
 				}
 				ImGui::EndTabItem();

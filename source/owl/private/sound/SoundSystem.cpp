@@ -154,6 +154,12 @@ void SoundSystem::frame(const core::Timestep& iTs) {
 	if (!mp_api)
 		return;
 	mp_api->frame(iTs);
+	{
+		const auto now = std::chrono::steady_clock::now();
+		const std::scoped_lock<std::mutex> lock{m_placementMutex};
+		std::erase_if(m_placements,
+					  [now](const auto& iEntry) -> bool { return now - iEntry.second.time > std::chrono::seconds{1}; });
+	}
 	mp_mixer->update(iTs.getSeconds());
 }
 
@@ -199,6 +205,24 @@ void SoundSystem::setLoop(const SoundHandle iHandle, const bool iLoop) {
 void SoundSystem::setPosition(const SoundHandle iHandle, const math::vec3f& iPosition) {
 	if (mp_api)
 		mp_api->setPosition(iHandle, iPosition);
+}
+
+void SoundSystem::placeSound(const SoundHandle iHandle, const math::vec3f& iPosition) {
+	if (!mp_api)
+		return;
+	const auto now = std::chrono::steady_clock::now();
+	math::vec3f velocity{0.f, 0.f, 0.f};
+	{
+		const std::scoped_lock<std::mutex> lock{m_placementMutex};
+		if (const auto found = m_placements.find(iHandle); found != m_placements.end()) {
+			const auto elapsed = std::chrono::duration<float>(now - found->second.time).count();
+			if (elapsed > 1e-4f && elapsed < 1.f)
+				velocity = (iPosition - found->second.position) / elapsed;
+		}
+		m_placements.insert_or_assign(iHandle, Placement{.position = iPosition, .time = now});
+	}
+	mp_api->setPosition(iHandle, iPosition);
+	mp_api->setVelocity(iHandle, velocity);
 }
 
 void SoundSystem::setVelocity(const SoundHandle iHandle, const math::vec3f& iVelocity) {

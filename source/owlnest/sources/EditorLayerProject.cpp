@@ -1139,6 +1139,7 @@ void EditorLayer::openProject(const std::filesystem::path& iDir) {
 	app::Application::get().getEngineContext().setDefaultHudTheme(m_project.defaultHudTheme);
 	app::Application::get().getEngineContext().setModScreen(m_project.modScreen);
 	app::Application::get().getExtensions().setRefusedPermissions(m_project.refusedModPermissions);
+	app::Application::get().getExtensions().setNativePluginsAllowed(m_project.allowNativePlugins);
 	loadGameSettings(m_project.name, m_project.projectDirectory);
 	std::ignore = m_project.loadGamepadMappings();
 	m_contentBrowser.attach();
@@ -1232,6 +1233,8 @@ void EditorLayer::saveProjectAs() {
 
 void EditorLayer::mountProjectExtensions() {
 	const auto sources = m_project.isLoaded() ? m_project.getEnabledExtensions() : std::vector<std::filesystem::path>{};
+	app::Application::get().getExtensions().setNativePluginsAllowed(m_project.isLoaded() &&
+																	m_project.allowNativePlugins);
 	std::ignore = app::Application::get().setExtensionSources(sources);
 	std::ignore = m_plugins.load(app::Application::get().getExtensions());
 	installRenderStack();
@@ -1279,6 +1282,7 @@ void EditorLayer::closeProject() {
 	app.getEngineContext().setDefaultHudTheme(m_project.defaultHudTheme);
 	app.getEngineContext().setModScreen(m_project.modScreen);
 	app.getExtensions().setRefusedPermissions(m_project.refusedModPermissions);
+	app.getExtensions().setNativePluginsAllowed(m_project.allowNativePlugins);
 	loadGameSettings(m_project.name, m_project.projectDirectory);
 	newScene();
 	m_contentBrowser.attach();

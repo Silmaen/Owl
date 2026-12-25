@@ -12,6 +12,7 @@
 
 #include "app/Application.h"
 #include "app/EngineContext.h"
+#include "app/plugin/PluginManager.h"
 #include "core/YamlEmitter.h"
 #include "data/assets/AssetRegistry.h"
 #include "data/assets/cook/CookCache.h"
@@ -628,6 +629,8 @@ void writeRunnerConfig(const ExportSettings& iSettings, const std::filesystem::p
 	if (!iSettings.refusedModPermissions.isEmpty())
 		out << core::yaml::Key << "RefusedModPermissions" << core::yaml::Value << core::yaml::Flow
 			<< iSettings.refusedModPermissions.getNames();
+	if (iSettings.allowNativePlugins)
+		out << core::yaml::Key << "AllowNativePlugins" << core::yaml::Value << true;
 	out << core::yaml::Key << "TickRate" << core::yaml::Value << iSettings.tickRate;
 	out << core::yaml::Key << "MaxTicksPerFrame" << core::yaml::Value << iSettings.maxTicksPerFrame;
 	if (!iSettings.rendererStackYaml.empty())
@@ -752,6 +755,36 @@ auto writeMods(const ExportSettings& iSettings, const std::filesystem::path& iGa
 		mods.push_back(file);
 	}
 	return mods;
+}
+
+// Copies the plugin binaries a pack folder lacks from the runner's `plugins` folder to `plugins/<id>/` of the game.
+void writeNativePlugins(const ExportSettings& iSettings, const std::filesystem::path& iGameDir) {
+	if (!iSettings.allowNativePlugins || resolveExportTarget(iSettings.target) != getHostExportTarget())
+		return;
+	const std::string platform{app::plugin::getPluginPlatform()};
+	std::error_code error;
+	for (const auto& source: iSettings.extensionSources) {
+		const auto manifest = ExtensionPack::readManifest(source);
+		if (!manifest || !std::filesystem::is_directory(source, error))
+			continue;
+		for (const auto& plugin: manifest->plugins) {
+			const auto binary = plugin.binaries.find(platform);
+			if (binary == plugin.binaries.end())
+				continue;
+			const std::filesystem::path name = std::filesystem::path{binary->second}.filename();
+			if (std::filesystem::is_regular_file(source / binary->second, error))
+				continue;
+			const auto from = iSettings.runnerDirectory / "plugins" / manifest->id / name;
+			if (!std::filesystem::is_regular_file(from, error))
+				continue;
+			const auto to = iGameDir / "plugins" / manifest->id / name;
+			std::filesystem::create_directories(to.parent_path(), error);
+			std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, error);
+			if (error)
+				OWL_CORE_WARN("GameExporter: Plugin '{}' of '{}' not copied: {}.", plugin.name, manifest->id,
+							  error.message())
+		}
+	}
 }
 
 // Completes the report with what the written folder holds and the unused project assets, then writes it beside the game.
@@ -1037,6 +1070,7 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 	if (!mods)
 		return unexpected{mods.error()};
 	result.mods = std::move(*mods);
+	writeNativePlugins(iSettings, result.gameDirectory);
 
 	report(iProgress, 0.82f, "Writing configuration...");
 	std::string iconEntry;

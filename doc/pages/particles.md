@@ -54,6 +54,9 @@ simulation runs on the CPU. An emitter keeps at most `maxParticles` particles: p
 | Look     | `sizeMin`, `sizeMax`, `sizeOverLife` (curve), `color`, `colorOverLife` (gradient), `emissive` (nits), `blend`, `texture`  |
 | Trails   | `trailLength` (0 to 16 points), `trailInterval` in seconds, `trailWidth` relative to the particle                         |
 | Play     | `playOnStart`: the emission starts with the scene in Play; off waits for a script                                         |
+| Light    | `lit`, `castShadows` (alpha emitters)                                                                                     |
+| Wind     | `windResponse` (`World` space)                                                                                            |
+| Smoke    | `smokeVolume` (entity of a `Grid` volume), `smokeAmount`, `smokeRadius`                                                   |
 
 - `space: World` leaves the particles where they were spawned when the entity moves; `Local` carries them along.
 - `blend: Additive` adds the particles to the scene in any order (fire, sparks, magic); `Alpha` blends them over it,
@@ -63,6 +66,13 @@ simulation runs on the CPU. An emitter keeps at most `maxParticles` particles: p
   it (opaque meshes and voxels), so smoke has no hard edge where it cuts the ground. The frame then records one depth
   pass of the 3D scene for the particle layers; sprites and tilemaps are not part of that depth. Lua:
   `entity.set_particle_soft_distance`.
+- `lit` (alpha emitters) lights the particles by the sun and the ambient, their colour as an albedo; `castShadows`
+  draws them into the sun shadow cascades with their opacity as a dithered coverage. Lua
+  `entity.set_particle_lighting(id, lit, cast_shadows)`.
+- `windResponse` (`World` space) is how fast the particles take the wind of the [`Atmosphere`](scene.md#atmosphere-component),
+  per second: 0 ignores it, 1 reaches most of it within a second.
+- While it emits, an emitter with a `smokeVolume` puffs `smokeAmount` of smoke per second, in puffs of `smokeRadius`,
+  into the `Grid` [Volume](scene.md#volume-component) of that entity.
 - An emitter that does not emit, has no burst asked and whose particles all died is idle: neither simulated nor drawn.
   A burst (`entity.particles_emit`) wakes it, even one that never played, and spawns where the emitter is then.
 - Particles and trails follow a shift of the floating origin.

@@ -321,6 +321,8 @@ void simulateParticle(GpuParticle& ioParticle, const std::span<math::vec4> ioTra
 	}
 	math::vec3 velocity = xyz(ioParticle.velocity) + xyz(iParams.gravity) * seconds;
 	velocity = velocity * (1.f / (1.f + iParams.gravity.w() * seconds));
+	if (const float response = iParams.wind.w(); response > 0.f)
+		velocity = (velocity + xyz(iParams.wind) * (response * seconds)) * (1.f / (1.f + response * seconds));
 	position = position + velocity * seconds;
 	ioParticle.position = math::vec4{position.x(), position.y(), position.z(), age};
 	ioParticle.velocity = math::vec4{velocity.x(), velocity.y(), velocity.z(), ioParticle.velocity.w()};
@@ -449,6 +451,8 @@ void ParticleSystem::recordStep(const ParticleEmitterSettings& iSettings, const 
 							std::max(iSettings.trailInterval, 0.f)};
 	step.spawn[1] = std::min(step.spawn[1] + iSpawns, m_capacity);
 	step.config = {static_cast<uint32_t>(iSettings.shape), local ? 1u : 0u, iSettings.seed, m_trailLength};
+	const float response = local ? 0.f : std::max(iSettings.windResponse, 0.f);
+	step.wind = math::vec4{m_wind.x(), m_wind.y(), m_wind.z(), response};
 	m_head = (m_head + iSpawns) % m_capacity;
 	m_serial += iSpawns;
 	m_spawned += iSpawns;

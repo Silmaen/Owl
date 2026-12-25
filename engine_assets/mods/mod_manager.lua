@@ -29,6 +29,15 @@ local function describe(mod)
     if mod.description ~= "" then
         text = text .. "\n" .. mod.description
     end
+    if mod.permissions ~= "" then
+        text = text .. "\nPermissions: " .. mod.permissions
+        if mod.refused_permissions ~= "" then
+            text = text .. " (refused by the game: " .. mod.refused_permissions .. ")"
+        end
+    end
+    if mod.plugins ~= "" then
+        text = text .. "\nNative plugins: " .. mod.plugins
+    end
     if mod.mounted then
         text = text .. string.format("\nScript time: %.2f ms per frame", mod.time_ms)
     end

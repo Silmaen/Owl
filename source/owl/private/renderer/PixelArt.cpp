@@ -53,6 +53,8 @@ struct InternalData {
 	Renderer* renderer = nullptr;
 	gpu::RenderDevice* device = nullptr;
 	shared<gpu::DrawData> drawData;
+	// The same draw without depth writes.
+	shared<gpu::DrawData> colorDrawData;
 	shared<gpu::UniformBuffer> uniformBuffer;
 };
 
@@ -116,8 +118,12 @@ void PixelArtPass::init() {
 	mp_data->drawData = gpu::DrawData::create(m_renderer.getDevice());
 	mp_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, g_rendererKey,
 							{.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = true});
+	mp_data->colorDrawData = gpu::DrawData::create(m_renderer.getDevice());
+	mp_data->colorDrawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, g_rendererKey,
+								 {.blendMode = gpu::BlendMode::Opaque, .depthTest = true, .depthWrite = false});
 	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
 	mp_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	mp_data->colorDrawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
 	mp_data->uniformBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(PixelArtUbo), 0, g_rendererKey);
 	mp_data->uniformBuffer->bind();
 }
@@ -130,6 +136,7 @@ void PixelArtPass::shutdown() {
 		return;
 	}
 	mp_data->drawData.reset();
+	mp_data->colorDrawData.reset();
 	mp_data->uniformBuffer.reset();
 	mp_data.reset();
 	gpu::RendererDescriptors::release(g_rendererKey);
@@ -149,12 +156,16 @@ void PixelArtPass::draw(const Inputs& iInputs) {
 					static_cast<float>(std::max(iInputs.frameSize.y(), 1u)),
 					static_cast<float>(std::max(iInputs.size.x(), 1u)),
 					static_cast<float>(std::max(iInputs.size.y(), 1u))};
-	params.params = {static_cast<float>(iInputs.settings.colorLevels), iInputs.smooth ? 1.f : 0.f,
-					 iInputs.cover ? 1.f : 0.f, static_cast<float>(iInputs.coverRank + 1)};
+	// 0 composites the layer, 1 covers every pixel, 2 covers with a copy of the scene (see the shader).
+	float coverMode = iInputs.cover ? 1.f : 0.f;
+	if (iInputs.cover && iInputs.copyScene)
+		coverMode = 2.f;
+	params.params = {static_cast<float>(iInputs.settings.colorLevels), iInputs.smooth ? 1.f : 0.f, coverMode,
+					 static_cast<float>(iInputs.coverRank + 1)};
 	mp_data->uniformBuffer->setData(&params, sizeof(PixelArtUbo), 0);
 	const std::array textures{iInputs.color, iInputs.depth};
 	m_renderer.getDevice().bindTextures(textures);
-	m_renderer.getDevice().drawData(mp_data->drawData, 6);
+	m_renderer.getDevice().drawData(iInputs.depthWrite ? mp_data->drawData : mp_data->colorDrawData, 6);
 }
 
 }// namespace owl::renderer

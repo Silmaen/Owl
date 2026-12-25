@@ -1,0 +1,12 @@
+# The demo native plugin: `demo.native` carries `demo_native` (built in `bin/plugins/demo.native/`), which the Engine
+# Demo allows (`AllowNativePlugins`). Its entry script spawns fireflies around the fountain of the hub; the plugin flies
+# them (physics step), draws their glow (the `native_glow` layer of the pack) and gives `demo_native.wave` to Lua.
+scene: ../../../engine_demo/scenes/world_map.owl
+project: ../../../engine_demo
+mods: ../../../engine_demo/extensions/demo.native
+steps:
+  - frames: 60
+  - expect: {render_layer: native_glow, after: world}
+  - expect: {entity: Firefly, exists: true}
+  - expect: {gamestate: native_orbit, greater: 0.2}
+  - expect: {gamestate: native_wave, greater: -1}

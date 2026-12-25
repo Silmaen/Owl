@@ -359,6 +359,8 @@ _LEADING_SPECIFIERS_RE = re.compile(
     r"^\s*(?:\[\[[^\]]+\]\]\s*|explicit\s+|virtual\s+|inline\s+|constexpr\s+|"
     r"static\s+|friend\s+|extern\s+|noexcept\s+|OWL_API\s+|[A-Z][A-Z0-9_]+_API\s+)+"
 )
+# A function pointer type of a C interface: `typedef int (*Name)(args);` returns `int`.
+_FUNCTION_POINTER_TYPEDEF_RE = re.compile(r"^\s*typedef\s+(?P<ret>[\w:<>,&\*\s]+?)\s*\(\s*\*")
 _RETURN_LEADING_RE = re.compile(r"^\s*(?P<ret>[\w:<>,&\*\s]+?)\s+\w+\s*\(")
 # Strip export-macro tokens that happen to be captured inside the return type
 # (e.g. `void OWL_API foo(...)` → captured `ret = "void OWL_API"`).
@@ -777,7 +779,9 @@ def _check_function_doc_style(path: Path, lines: list[str], text: str) -> int:
             # like `explicit` / `virtual` / attributes that would otherwise
             # be captured as the "type").
             ret = ""
-            if mt := _RETURN_TRAILING_RE.search(stripped):
+            if mp := _FUNCTION_POINTER_TYPEDEF_RE.match(stripped):
+                ret = mp.group("ret").strip()
+            elif mt := _RETURN_TRAILING_RE.search(stripped):
                 ret = mt.group(1).strip()
             else:
                 # Strip leading specifiers / attributes before extracting
@@ -971,9 +975,9 @@ def _check_cpp_style() -> int:
         code = _strip_comments(text)
         code_lines = code.splitlines()
 
-        # --- banned std:: aliases (skip the header that defines the wrappers)
+        # --- banned std:: aliases (skip the header that defines the wrappers and the plugin header, built without them)
         rel_str = str(rel).replace("\\", "/")
-        if not rel_str.endswith("public/core/Core.h"):
+        if not rel_str.endswith(("public/core/Core.h", "public/app/plugin/Plugin.h")):
             for line_no, line in enumerate(code_lines, start=1):
                 for pat, banned, replacement in _BANNED_STD_PTR:
                     if pat.search(line):

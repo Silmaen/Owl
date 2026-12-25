@@ -523,7 +523,27 @@ void renderPlanetShells(renderer::PlanetSettings& ioSettings) {
 			fieldTooltip("Edges of the ring, in planet radii.");
 		} else {
 			resetFloat("Height", shell.height, defaults.height, 0.5f, 0.f, 1e8f, "%.1f m");
-			fieldTooltip("Height of the clouds above the sea surface, in metres.");
+			fieldTooltip(
+					"Height of the clouds above the sea surface, in metres (the base of the layer when volumetric).");
+			prop::Checkbox("Volumetric", &shell.volumetric);
+			fieldTooltip(
+					"Ray march the clouds as a layer of medium near them; the textured sphere draws from afar, and "
+					"its texture is the weather map.");
+			if (shell.volumetric) {
+				resetFloat("Thickness", shell.thickness, defaults.thickness, 10.f, 1.f, 1e7f, "%.0f m");
+				fieldTooltip("Thickness of the layer above its base.");
+				resetFloat("Coverage", shell.coverage, defaults.coverage, 0.005f, 0.f, 1.f);
+				fieldTooltip("Share of the layer the noise fills; the weather map doubles it where it is white.");
+				resetFloat("Cloud Type", shell.cloudType, defaults.cloudType, 0.005f, 0.f, 1.f);
+				fieldTooltip("From flat stratus (0) to towering cumulus (1).");
+				resetFloat("Extinction", shell.extinction, defaults.extinction, 0.0005f, 1e-6f, 10.f, "%.4f /m");
+				fieldTooltip("How fast the cloud hides what is behind it, at full density.");
+				resetFloat("Noise Scale", shell.noiseScale, defaults.noiseScale, 10.f, 1.f, 1e7f, "%.0f m");
+				fieldTooltip("Size of the features of the clouds.");
+				resetFloat("Volumetric Range", shell.volumetricRange, defaults.volumetricRange, 100.f, 0.f, 1e9f,
+						   "%.0f m");
+				fieldTooltip("Height of the eye over the top of the layer beyond which the textured sphere draws.");
+			}
 		}
 		if (ImGui::Button("Remove"))
 			removed = index;
@@ -1053,6 +1073,53 @@ void renderProps(Decal& ioComponent) {
 	resetFloat("Angle Fade", ioComponent.angleFade, defaults.angleFade, 0.01f, 0.f, 1.f);
 	fieldTooltip("Fades the decal on surfaces turned away from its axis: 0 paints them, 1 fades them out at a right "
 				 "angle.");
+}
+
+void renderProps(Volume& ioComponent) {
+	const Volume defaults;
+	auto& look = ioComponent.look;
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Draw the volume; its shape is the unit cube or sphere of the entity, scaled by its transform.");
+	resettable("Shape", look.shape, defaults.look.shape, drawEnum<renderer::VolumeShape>);
+	fieldTooltip("Box: the unit cube of the entity; Sphere: the sphere of diameter one.");
+	resettable("Source", look.source, defaults.look.source, drawEnum<renderer::VolumeSource>);
+	fieldTooltip("Noise: a fractal noise drifting with the wind; Texture: a 3D texture as slices side by side; Grid: "
+				 "smoke written at run time by emitters and scripts.");
+	resetFloat("Density", look.density, defaults.look.density, 0.01f, 0.f, 100.f);
+	fieldTooltip("Factor of the density.");
+	resetFloat("Extinction", look.extinction, defaults.look.extinction, 0.01f, 0.f, 1000.f, "%.3f /m");
+	fieldTooltip("How fast the medium hides what is behind it, per world unit, at density 1.");
+	resetColor("Albedo", look.albedo, defaults.look.albedo);
+	fieldTooltip("Share of the light scattered (the rest is absorbed): white for clouds, darker for smoke.");
+	resetFloat("Anisotropy", look.anisotropy, defaults.look.anisotropy, 0.01f, -0.9f, 0.9f);
+	fieldTooltip("Phase function: above 0 the light goes on forward (a bright rim towards the sun), below 0 back.");
+	resetFloat("Edge Fade", look.edgeFade, defaults.look.edgeFade, 0.01f, 0.f, 1.f);
+	fieldTooltip("Share of the size the density fades over towards the surface of the shape.");
+	switch (look.source) {
+		case renderer::VolumeSource::Noise:
+			resetFloat("Noise Scale", look.noiseScale, defaults.look.noiseScale, 0.05f, 0.001f, 1.e6f, "%.2f m");
+			fieldTooltip("Size of the features of the noise, in world units.");
+			resetFloat("Coverage", look.coverage, defaults.look.coverage, 0.01f, 0.f, 1.f);
+			fieldTooltip("Share of the volume the noise fills.");
+			break;
+		case renderer::VolumeSource::Texture:
+			widgets::textureField("Texture", ioComponent.texture);
+			fieldTooltip("3D texture of the density in its red channel, its slices side by side row by row.");
+			resetUint("Slices", look.textureSlices, defaults.look.textureSlices, 0.1f, 1, 4096);
+			fieldTooltip("Number of slices of the texture, along the Z axis of the shape.");
+			break;
+		case renderer::VolumeSource::Grid:
+			resetUint("Grid Resolution", ioComponent.gridResolution, defaults.gridResolution, 0.1f, 2,
+					  renderer::g_maxVolumeGridResolution);
+			fieldTooltip("Cells of the smoke grid along each axis.");
+			resetFloat("Dissipation", ioComponent.dissipation, defaults.dissipation, 0.5f, 0.f, 3600.f, "%.1f s");
+			fieldTooltip("Seconds for the smoke to fade by half; 0 keeps it.");
+			break;
+	}
+	resetFloat("Wind Drift", ioComponent.windDrift, defaults.windDrift, 0.01f, 0.f, 10.f);
+	fieldTooltip("Share of the wind of an Atmosphere the noise and the smoke drift with; 0 holds them still.");
+	prop::Checkbox("Cast Shadows", &ioComponent.castShadows);
+	fieldTooltip("Darken the sun on the meshes and the terrain under the volume.");
 }
 
 void renderProps(RenderTarget& ioComponent) {

@@ -479,6 +479,21 @@ void renderProps(Atmosphere& ioComponent) {
 	if (prop::DragFloat("Height", &ioComponent.height, 100.f, 0.f, 1.e8f, "%.0f m"))
 		ioComponent.height = std::max(ioComponent.height, 0.f);
 	fieldTooltip("Altitude of the top of the air: above it nothing slows the bodies.");
+	ImGui::SeparatorText("Wind");
+	prop::DragFloat3("Wind", &ioComponent.wind.x(), 0.1f, -1000.f, 1000.f, "%.1f m/s");
+	fieldTooltip("Velocity of the wind at the surface, along the world axes (kept along the ground of a Gravity "
+				 "Source): it pushes the bodies with a drag area and the particles with a wind response.");
+	prop::DragFloat3("Wind Aloft", &ioComponent.windAloft.x(), 0.1f, -1000.f, 1000.f, "%.1f m/s");
+	fieldTooltip("Velocity of the wind at the aloft altitude and above; it changes linearly from the surface.");
+	if (prop::DragFloat("Aloft Altitude", &ioComponent.windAloftAltitude, 10.f, 1.f, 1.e7f, "%.0f m"))
+		ioComponent.windAloftAltitude = std::max(ioComponent.windAloftAltitude, 1.f);
+	fieldTooltip("Altitude where the wind reaches the aloft velocity.");
+	if (prop::DragFloat("Gust Strength", &ioComponent.gustStrength, 0.1f, 0.f, 1000.f, "%.1f m/s"))
+		ioComponent.gustStrength = std::max(ioComponent.gustStrength, 0.f);
+	fieldTooltip("Largest speed the gusts add to the wind; 0 blows steadily.");
+	if (prop::DragFloat("Gust Scale", &ioComponent.gustScale, 1.f, 0.01f, 1.e6f, "%.0f m"))
+		ioComponent.gustScale = std::max(ioComponent.gustScale, 0.01f);
+	fieldTooltip("Size of a gust: the gusts are a noise of that size carried by the wind.");
 }
 
 void renderProps(Spin& ioComponent) {

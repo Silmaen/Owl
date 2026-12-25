@@ -38,6 +38,21 @@ add_custom_target(All_Tests)
 # googletest
 find_package(GTest REQUIRED)
 
+# Native plugins the plugin tests load from packs: every kind of extension (the SDK example `test/package/plugin.cpp`),
+# and a C plugin built for a later minor version. Built against the plugin headers alone, no engine library.
+function(owl_add_test_plugin iName iSource)
+    add_library(${iName} MODULE ${iSource})
+    set_target_properties(${iName} PROPERTIES PREFIX "" FOLDER "UnitTests"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test/plugins"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test/plugins"
+            CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden)
+    target_include_directories(${iName} PRIVATE ${CMAKE_SOURCE_DIR}/source/owl/public)
+endfunction()
+if (NOT ${PROJECT_PREFIX}_PLATFORM_WEB)
+    owl_add_test_plugin(owl_test_native ${CMAKE_SOURCE_DIR}/test/package/plugin.cpp)
+    owl_add_test_plugin(owl_test_newer ${CMAKE_CURRENT_SOURCE_DIR}/test_helper/plugins/newer_plugin.c)
+endif ()
+
 foreach (child ${children})
     if (${child} MATCHES "test_helper")
         continue()
@@ -115,6 +130,12 @@ foreach (child ${children})
             endif ()
             # runner_tests compiles the runner's frame bench sources and runs the OwlRunner executable
             # (headless, null backend) when the editor apps are built.
+            if (${child} STREQUAL "plugin_tests" AND TARGET owl_test_native)
+                add_dependencies(${PROJECT_PREFIX_LOWER}_${child}_unit_test owl_test_native owl_test_newer)
+                target_compile_definitions(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE
+                        OWL_TEST_PLUGIN="$<TARGET_FILE:owl_test_native>"
+                        OWL_TEST_PLUGIN_NEWER="$<TARGET_FILE:owl_test_newer>")
+            endif ()
             if (${child} STREQUAL "runner_tests")
                 target_include_directories(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE
                         ${CMAKE_SOURCE_DIR}/source/owlnest/runner)

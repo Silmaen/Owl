@@ -1,0 +1,9 @@
+# Cinder has a wind that grows with the altitude: once the probes rest on the ground, they feel the surface wind and its gusts, not the turn of the planet they share with the air.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 600
+  - expect: {gamestate: orbit_probes_resting, equals: 3}
+  - expect: {entity: Probe0, wind.speed: {greater: 1.5}}
+  - expect: {entity: Probe0, wind.speed: {less: 10}}

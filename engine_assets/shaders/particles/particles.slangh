@@ -28,6 +28,7 @@ struct ParticleStep {
 	uint4 spawn;        // x first slot, y count, z serial of the first spawn, w capacity.
 	uint4 config;       // x shape, y space (1 local), z seed, w trail length.
 	uint4 flags;        // x 1 kills every particle first.
+	float4 wind;        // xyz wind velocity in the simulation space, w how fast the particles take it per second.
 };
 
 static const float PARTICLE_TWO_PI = 6.28318530718f;

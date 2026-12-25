@@ -359,6 +359,21 @@ auto luaEntitySetField(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySoundPlay(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (entity)
+		sound::SoundHelper::stopEntitySound(*entity);
+	pushInteger(iState, static_cast<int64_t>(entity ? sound::SoundHelper::playEntitySound(*entity)
+													: sound::invalidSoundHandle));
+	return 1;
+}
+
+auto luaEntitySoundStop(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState))
+		sound::SoundHelper::stopEntitySound(*entity);
+	return 0;
+}
+
 auto luaEntityGetName(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState)) {
 		lua_pushstring(iState, entity->getName().c_str());
@@ -994,6 +1009,65 @@ auto luaEntitySetParticleSoftDistance(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntitySetParticleLighting(lua_State* iState) -> int {
+	const bool lit = lua_toboolean(iState, 2) != 0;
+	const bool castShadows = lua_toboolean(iState, 3) != 0;
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::ParticleEmitter>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& settings = entity->getComponent<scene::component::ParticleEmitter>().settings;
+	settings.lit = lit;
+	settings.castShadows = castShadows;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityVolumeInject(lua_State* iState) -> int {
+	const math::vec3 point{static_cast<float>(luaL_checknumber(iState, 2)),
+						   static_cast<float>(luaL_checknumber(iState, 3)),
+						   static_cast<float>(luaL_checknumber(iState, 4))};
+	const auto radius = static_cast<float>(luaL_checknumber(iState, 5));
+	const auto amount = static_cast<float>(luaL_optnumber(iState, 6, 1.0));
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Volume>() ||
+		entity->getComponent<scene::component::Volume>().look.source != renderer::VolumeSource::Grid) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::Volume>().injectAt(entity->getScene()->getWorldTransform(*entity)(), point,
+															  radius, amount);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityVolumeClear(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Volume>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (const auto& grid = entity->getComponent<scene::component::Volume>().m_runtime.grid; grid)
+		grid->clear();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaEntityGetVolumeSmoke(lua_State* iState) -> int {
+	const math::vec3 point{static_cast<float>(luaL_checknumber(iState, 2)),
+						   static_cast<float>(luaL_checknumber(iState, 3)),
+						   static_cast<float>(luaL_checknumber(iState, 4))};
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::Volume>()) {
+		lua_pushnumber(iState, 0.0);
+		return 1;
+	}
+	lua_pushnumber(iState, static_cast<lua_Number>(entity->getComponent<scene::component::Volume>().getSmokeAt(
+								   entity->getScene()->getWorldTransform(*entity)(), point)));
+	return 1;
+}
+
 auto luaEntitySetDecalTint(lua_State* iState) -> int {
 	const math::vec4 tint{
 			static_cast<float>(luaL_checknumber(iState, 2)), static_cast<float>(luaL_checknumber(iState, 3)),
@@ -1047,6 +1121,12 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"field, or the value is not of the type of the field.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},
+		{.table = "entity", .name = "sound_play", .function = guarded<luaEntitySoundPlay>,
+		 .description = "Start the `SoundSource` of the entity (restarting it when it plays); the handle of the sound, "
+						"for `sound.set_pitch` and the others, invalid when the entity has none or sound is off.",
+		 .params = {entityId}, .returns = {{"handle", Integer}}},
+		{.table = "entity", .name = "sound_stop", .function = guarded<luaEntitySoundStop>,
+		 .description = "Stop the `SoundSource` of the entity.", .params = {entityId}},
 		{.table = "entity", .name = "get_name", .function = guarded<luaEntityGetName>,
 		 .description = "Tag of the entity (empty when unknown).", .params = {entityId}, .returns = {{"name", String}}},
 		{.table = "entity", .name = "get_children", .function = guarded<luaEntityGetChildren>,
@@ -1382,6 +1462,30 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"within that distance of the 3D geometry behind them; 0 turns it off. False when it has no "
 						"emitter.",
 		 .params = {entityId, {"distance", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_particle_lighting", .function = guarded<luaEntitySetParticleLighting>,
+		 .description = "Light the particles of the entity's alpha-blended `ParticleEmitter` by the sun and the "
+						"ambient (`lit`), and draw them into the sun shadow with their opacity as a coverage "
+						"(`cast_shadows`). False when it has no emitter.",
+		 .params = {entityId, {"lit", Boolean}, {"cast_shadows", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "volume_inject", .function = guarded<luaEntityVolumeInject>,
+		 .description = "Puff smoke into the entity's `Volume` of the `Grid` source: a ball of density `amount` (1 by "
+						"default) at its centre falling to 0 at `radius`, at a point in world coordinates; it is "
+						"carried by the wind and fades over the dissipation of the volume. False when it has no grid "
+						"volume.",
+		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number},
+					{"amount", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "volume_clear", .function = guarded<luaEntityVolumeClear>,
+		 .description = "Empty the smoke grid of the entity's `Volume`; false when it has none.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "get_volume_smoke", .function = guarded<luaEntityGetVolumeSmoke>,
+		 .description = "Density of the smoke of the entity's `Volume` at a point in world coordinates; 0 outside it or "
+						"without smoke.",
+		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}}, .returns = {{"density", Number}}},
+		{.table = "entity", .name = "set_volume_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Volume>>,
+		 .description = "Show or hide the entity's `Volume`; false when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "set_decal_enabled",
 		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Decal>>,
 		 .description = "Show or hide the entity's `Decal`; false when it has none.",

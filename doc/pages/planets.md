@@ -235,6 +235,22 @@ a turn about the planet axis: `rotation` degrees at time 0 plus `spin` degrees p
 | `kind: Clouds` | A sphere `height` metres above the sea surface; the texture is equirectangular, its luminance (or alpha) the density                         |
 | `kind: Ring`   | A flat annulus in the equatorial plane from `innerRadius` to `outerRadius` (planet radii); the texture runs from the inner to the outer edge |
 
+A `Clouds` shell with `volumetric` is instead a ray marched layer of participating medium between two spheres, lit by
+the sun and the ambient and faded into the haze; its texture is the weather map (equirectangular, its density scales
+`coverage`):
+
+| Field             | Description                                                                                                     |
+|-------------------|-----------------------------------------------------------------------------------------------------------------|
+| `thickness`       | Thickness of the layer above `height`, in metres                                                                |
+| `coverage`        | Share of the layer the noise fills, 0 to 1                                                                      |
+| `cloudType`       | From 0 (flat stratus) to 1 (towering cumulus)                                                                   |
+| `extinction`      | Extinction at full density, per metre                                                                           |
+| `noiseScale`      | Size of the features of the noise, in metres                                                                    |
+| `volumetricRange` | Height of the eye over the top of the layer beyond which the textured sphere draws instead (from orbit)         |
+
+The march steps are the `volumeSteps` of the [graphics quality](renderer.md#renderer-quality); the wind of the
+`Atmosphere` of the planet turns the layer.
+
 Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
 the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
 Planet inspector adds, edits and removes them. The sea is the sea level of the terrain, drawn in the colour of its liquid

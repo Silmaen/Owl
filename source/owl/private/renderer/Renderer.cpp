@@ -36,6 +36,7 @@
 #include "renderer/RendererTilemap.h"
 #include "renderer/RendererVoxel.h"
 #include "renderer/RendererVoxelLayer.h"
+#include "renderer/VolumePass.h"
 
 #include <cstdint>
 
@@ -59,7 +60,7 @@ Renderer::Renderer(const gpu::RenderAPI::Type iType)
 	  mp_colorEncoder{mkUniq<ColorEncoder>(*this)}, mp_colorVision{mkUniq<ColorVision>(*this)},
 	  mp_antiAliasing{mkUniq<AntiAliasing>(*this)}, mp_outline{mkUniq<OutlinePass>(*this)},
 	  mp_pixelArt{mkUniq<PixelArtPass>(*this)}, mp_decal{mkUniq<DecalPass>(*this)},
-	  mp_voxel{mkUniq<RendererVoxel>(*this)} {}
+	  mp_volume{mkUniq<VolumePass>(*this)}, mp_voxel{mkUniq<RendererVoxel>(*this)} {}
 
 Renderer::~Renderer() {
 	if (m_internalState == State::Running)
@@ -104,6 +105,7 @@ void Renderer::initShaders(const ShaderProgressCallback& iProgress, const Render
 	mp_outline->init();
 	mp_pixelArt->init();
 	mp_decal->init();
+	mp_volume->init();
 	mp_postProcess->init();
 	mp_lensFlare->init();
 	mp_particles->init();
@@ -152,6 +154,7 @@ void Renderer::shutdown() {
 	mp_particles->shutdown();
 	mp_lensFlare->shutdown();
 	mp_postProcess->shutdown();
+	mp_volume->shutdown();
 	mp_decal->shutdown();
 	mp_pixelArt->shutdown();
 	mp_outline->shutdown();

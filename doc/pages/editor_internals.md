@@ -158,7 +158,8 @@ steps:
 |           | `{frames: 10, jump: true, move: [1, 0], zoom: 0.5}`: a button is `true`, an axis a number,       |
 |           | a vector `[x, y]`; the first binding that can produce the value is injected (gamepad axes        |
 |           | with the inverse of their dead zone and curve); `frames` defaults to 1                           |
-| `expect`  | `entity: <tag>` or `player: true` with fields `translation.*`, `rotation.z`, `scale.*`,          |
+| `expect`  | `entity: <tag>` or `player: true` with fields `translation.*`, `rotation.z`, `scale.*`, `wind.*` |
+|           | and `wind.speed` (the air relative to the entity), `volume.smoke` (the smoke in its volume),     |
 |           | `exists`; or `gamestate: <key>`, or `setting: <key>` (a game setting). Each check is a value     |
 |           | or `equals` / `greater` / `less`, `tolerance` for a numeric `equals`; or `replay: synced` /      |
 |           | `finished` (no divergence so far / every recorded frame played), or `world_hash: 0x...`, or      |

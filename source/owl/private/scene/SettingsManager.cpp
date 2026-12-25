@@ -236,6 +236,7 @@ auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	number(KeyQualityMsaaSamples, quality.msaaSamples);
 	number(KeyQualityParticleScale, quality.particleScale);
 	number(KeyQualityTextureScale, quality.textureScale);
+	number(KeyQualityVolumeSteps, quality.volumeSteps);
 	return quality.clamped();
 }
 
@@ -249,6 +250,7 @@ void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
 	set(KeyQualityMsaaSamples, static_cast<int64_t>(quality.msaaSamples));
 	set(KeyQualityParticleScale, quality.particleScale);
 	set(KeyQualityTextureScale, quality.textureScale);
+	set(KeyQualityVolumeSteps, static_cast<int64_t>(quality.volumeSteps));
 }
 
 void SettingsManager::applyQuality() const {

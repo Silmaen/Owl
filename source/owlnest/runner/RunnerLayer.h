@@ -59,6 +59,8 @@ struct RunnerConfig {
 	std::string modScreen;
 	/// Permissions the game refuses to every mod, whatever its manifest asks (`RefusedModPermissions`).
 	data::assets::pack::PermissionSet refusedModPermissions;
+	/// Whether the native plugins of the mods load (`AllowNativePlugins`).
+	bool allowNativePlugins{false};
 	/// Window width in pixels.
 	uint32_t windowWidth{1280};
 	/// Window height in pixels.

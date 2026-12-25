@@ -265,7 +265,7 @@ auto SoundAPI::play(const shared<sound::SoundData>& iData, const PlayParams& iPa
 		alSourcef(source, AL_ROLLOFF_FACTOR, 0.0f);
 	}
 	const SoundHandle handle = m_nextHandle++;
-	m_voices[handle] = Voice{.source = source, .stream = std::move(stream)};
+	m_voices[handle] = Voice{.source = source, .stream = std::move(stream), .spatial = iParams.spatial};
 	if (!iParams.filter.isNeutral())
 		setFilter(handle, iParams.filter);
 	alSourcePlay(source);
@@ -311,8 +311,17 @@ void SoundAPI::setLoop(const SoundHandle iHandle, const bool iLoop) {
 }
 
 void SoundAPI::setPosition(const SoundHandle iHandle, const math::vec3f& iPosition) {
-	if (const auto it = m_voices.find(iHandle); it != m_voices.end())
-		alSource3f(it->second.source, AL_POSITION, iPosition.x(), iPosition.y(), iPosition.z());
+	const auto it = m_voices.find(iHandle);
+	if (it == m_voices.end())
+		return;
+	if (!it->second.spatial) {
+		// A sound played without a position becomes a sound of the world at its first placement.
+		alSourcei(it->second.source, AL_SOURCE_RELATIVE, AL_FALSE);
+		alSourcef(it->second.source, AL_ROLLOFF_FACTOR, 1.0f);
+		alSourcef(it->second.source, AL_REFERENCE_DISTANCE, 1.0f);
+		it->second.spatial = true;
+	}
+	alSource3f(it->second.source, AL_POSITION, iPosition.x(), iPosition.y(), iPosition.z());
 }
 
 void SoundAPI::setVelocity(const SoundHandle iHandle, const math::vec3f& iVelocity) {

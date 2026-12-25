@@ -332,6 +332,12 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 		shell.rotation = clampFinite(shell.rotation, -1e6f, 1e6f, 0.f);
 		shell.spin = clampFinite(shell.spin, -1e4f, 1e4f, 0.f);
 		shell.height = clampFinite(shell.height, 0.f, 1e8f, shellDefaults.height);
+		shell.thickness = clampFinite(shell.thickness, 1.f, 1e7f, shellDefaults.thickness);
+		shell.coverage = clampFinite(shell.coverage, 0.f, 1.f, shellDefaults.coverage);
+		shell.cloudType = clampFinite(shell.cloudType, 0.f, 1.f, shellDefaults.cloudType);
+		shell.extinction = clampFinite(shell.extinction, 1e-6f, 10.f, shellDefaults.extinction);
+		shell.noiseScale = clampFinite(shell.noiseScale, 1.f, 1e7f, shellDefaults.noiseScale);
+		shell.volumetricRange = clampFinite(shell.volumetricRange, 0.f, 1e9f, shellDefaults.volumetricRange);
 		shell.innerRadius = clampFinite(shell.innerRadius, 1.f, 100.f, shellDefaults.innerRadius);
 		shell.outerRadius = std::max(clampFinite(shell.outerRadius, 1.f, 100.f, shellDefaults.outerRadius),
 									 shell.innerRadius + 0.01f);

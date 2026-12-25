@@ -73,7 +73,9 @@ enum struct PlanetShellKind : uint8_t {
  *  A layer of a planet drawn over its terrain and under its atmosphere haze: clouds or a ring.
  *
  * Lit by the sun (the night side of the clouds is dark), blended with the opacity, turned about the axis of the
- * planet by `rotation` plus `spin` times the time.
+ * planet by `rotation` plus `spin` times the time (and the wind of the `Atmosphere`). Clouds may be volumetric: a
+ * ray marched layer of medium with a base, a thickness, a coverage and a type, the cheap textured sphere standing in
+ * beyond `volumetricRange`.
  */
 struct OWL_API PlanetShell {
 	/// Clouds or ring.
@@ -88,8 +90,22 @@ struct OWL_API PlanetShell {
 	float rotation = 0.f;
 	/// Turn about the planet axis, in degrees per second.
 	float spin = 0.f;
-	/// Clouds: height above the sea surface, in metres.
+	/// Clouds: height above the sea surface, in metres (the base of the layer when volumetric).
 	float height = 20.f;
+	/// Clouds: ray marched as a layer of medium within `volumetricRange`; the texture is then the weather map.
+	bool volumetric = false;
+	/// Volumetric clouds: thickness of the layer above `height`, in metres.
+	float thickness = 2'500.f;
+	/// Volumetric clouds: share of the layer the noise fills, from 0 to 1 (doubled where the weather map is white).
+	float coverage = 0.5f;
+	/// Volumetric clouds: type, from 0 (flat stratus) to 1 (towering cumulus).
+	float cloudType = 0.5f;
+	/// Volumetric clouds: extinction at full density, per metre.
+	float extinction = 0.01f;
+	/// Volumetric clouds: size of the features of the noise, in metres.
+	float noiseScale = 4'000.f;
+	/// Volumetric clouds: eye height over the layer top beyond which the textured sphere draws, in metres.
+	float volumetricRange = 150'000.f;
 	/// Ring: inner radius, in planet radii.
 	float innerRadius = 1.3f;
 	/// Ring: outer radius, in planet radii.

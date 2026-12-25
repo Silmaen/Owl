@@ -23,6 +23,7 @@
 #include "renderer/Camera3DController.h"
 #include "renderer/Renderer2D.h"
 #include "scene/Entity.h"
+#include "scene/PhysicsSteps.h"
 #include "scene/Scene.h"
 #include "scene/SequencePlayback.h"
 #include "scene/component/components.h"
@@ -181,6 +182,9 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 	});
 	add("owl.player_input", SystemPhase::PrePhysics, nullptr, &updatePlayerInput);
 	add("owl.physics", SystemPhase::Physics, &updatePhysics, &tickPhysics, true);
+	add("owl.physics_steps", SystemPhase::Physics, nullptr, [](Scene& ioScene, const SystemContext& iContext) -> void {
+		PhysicsSteps::run(ioScene, static_cast<double>(iContext.timeStep.getSeconds()));
+	});
 	add("owl.orbit_blend", SystemPhase::PostPhysics, &blendOrbitPoses);
 	add("owl.drift", SystemPhase::PostPhysics, &updateDrifts);
 	add("owl.follow_target", SystemPhase::PostPhysics, &updateFollowTargets);

@@ -139,6 +139,16 @@ endif ()
 if (TARGET ${CMAKE_PROJECT_NAME}ShaderCompiler)
     target_link_libraries(${RUNNER_NAME} PRIVATE ${CMAKE_PROJECT_NAME}ShaderCompiler)
 endif ()
+# The native plugin of the Engine Demo pack `demo.native` (`examples/native_plugin`), in `bin/plugins/demo.native/`
+# where the runners and Owl Nest look for a binary a pack does not hold.
+set(OWL_DEMO_PLUGIN ${CMAKE_PROJECT_NAME}DemoNativePlugin)
+add_library(${OWL_DEMO_PLUGIN} MODULE ${CMAKE_SOURCE_DIR}/examples/native_plugin/demo_native.cpp)
+set_target_properties(${OWL_DEMO_PLUGIN} PROPERTIES OUTPUT_NAME demo_native PREFIX "" FOLDER "App"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/plugins/demo.native"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/plugins/demo.native"
+        CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_VISIBILITY_PRESET hidden)
+target_include_directories(${OWL_DEMO_PLUGIN} PRIVATE ${CMAKE_SOURCE_DIR}/source/owl/public)
+add_dependencies(${RUNNER_NAME} ${OWL_DEMO_PLUGIN})
 # ----==== app Runner ====----
 
 #

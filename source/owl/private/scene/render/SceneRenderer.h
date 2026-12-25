@@ -71,6 +71,13 @@ struct RenderTarget;
  */
 namespace owl::scene::render {
 
+/// The meshes a layer depth pass draws.
+enum struct DepthKind : uint8_t {
+	Opaque,///< The opaque meshes (and the planets).
+	Both,///< The opaque and the blended meshes.
+	Blended///< The blended meshes only.
+};
+
 /**
  * @brief
  *  Records and runs the render passes of one scene.
@@ -516,6 +523,30 @@ private:
 	void renderShadowCasters(const renderer::Camera& iCamera, bool iMeshesOnly = false);
 	/**
 	 * @brief
+	 *  Draw the particles casting shadows (`ParticleEmitterSettings::castShadows`) into a sun shadow cascade.
+	 * @param[in] iCamera The light camera of the cascade.
+	 */
+	void renderParticleShadows(const renderer::Camera& iCamera);
+	/**
+	 * @brief
+	 *  Draw the volumes that cast shadows into the bound sun cascade.
+	 * @param[in] iCamera The camera of the cascade.
+	 */
+	void renderVolumeShadows(const renderer::Camera& iCamera);
+	/**
+	 * @brief
+	 *  Whether a volume of participating medium is drawn.
+	 * @return True when an enabled, visible `Volume` exists.
+	 */
+	[[nodiscard]] auto hasVolumes() const -> bool;
+	/**
+	 * @brief
+	 *  Record the volumes of the current 3D layer in the volume pass, drawn by the mesh layer before its blended meshes.
+	 * @param[in] iDepth Depth of the opaque world.
+	 */
+	void queueVolumes(const shared<renderer::gpu::Texture2D>& iDepth);
+	/**
+	 * @brief
 	 *  Add a 3D layer drawn as pixel art to a frame graph: its colour and its depth at the low resolution of its
 	 *  `PixelArtSettings`, then their composite over the scene colour.
 	 * @param[in,out] ioGraph The graph of the frame.
@@ -552,16 +583,22 @@ private:
 	 *  Draw one layer of the stack into the multisampled target, sized to the frame and holding the scene drawn so far.
 	 * @param[in] iIndex Index of the layer in the stack.
 	 * @param[in] iSceneColor The linear scene colour, copied into the target first.
+	 * @param[in] iSceneDepth The depth of the layers before, copied into the target with the colour (invalid: none).
 	 * @param[in] iContext Context of the running pass.
 	 */
 	void renderMultisampledLayer(size_t iIndex, renderer::RenderGraph::Resource iSceneColor,
+								 renderer::RenderGraph::Resource iSceneDepth,
 								 const renderer::RenderGraph::PassContext& iContext);
 	/**
 	 * @brief
 	 *  Draw the opaque meshes of one layer of the stack as depth (a shadow pass with the current camera).
 	 * @param[in] iIndex Index of the layer in the stack.
+	 * @param[in] iKind The meshes drawn: the opaque ones, them and the blended ones, or the blended ones only.
+	 * @param[in] iBase Depth drawn first, the one of the layers before, null for an empty start.
+	 * @param[in] iSize Size of the target, in pixels.
 	 */
-	void renderLayerDepth(size_t iIndex);
+	void renderLayerDepth(size_t iIndex, DepthKind iKind = DepthKind::Opaque,
+						  const shared<renderer::gpu::Texture2D>& iBase = nullptr, const math::vec2ui& iSize = {1, 1});
 	/**
 	 * @brief
 	 *  Give `Renderer3D` the shadow maps the cascade passes drew, before a 3D layer runs.
@@ -672,6 +709,10 @@ private:
 	uint32_t m_msaaSamples = 0;
 	/// Depth of the multisampled layers of the frame being recorded, by index of the layer in the stack.
 	std::vector<renderer::RenderGraph::Resource> m_msaaDepths;
+	/// Depth of the same layers with their blended meshes, what decides where their colour lands.
+	std::vector<renderer::RenderGraph::Resource> m_msaaBlendedDepths;
+	/// Depth of the last multisampled layer recorded this frame, the base of the next one (invalid before the first).
+	renderer::RenderGraph::Resource m_msaaChain;
 	/// Depth of the 3D layers the depth of field and the motion blur read this frame, invalid without them.
 	renderer::RenderGraph::Resource m_postDepth{};
 	/// Depth of the 3D scene the soft particles and the decals of the frame read, invalid when none needs it.

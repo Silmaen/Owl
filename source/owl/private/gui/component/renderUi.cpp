@@ -286,6 +286,14 @@ void uiEntityPicker(const char* iLabel, core::UUID& ioTarget, const Entity& iOwn
 	}
 	ImGui::EndCombo();
 }
+
+// The sound or cue a widget plays, typed or dropped from the content browser.
+void clickSoundField(std::string& ioSound, const char* iTooltip) {
+	prop::InputText("Click Sound", &ioSound);
+	fieldTooltip(iTooltip);
+	if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Sound, dropped))
+		ioSound = dropped.string();
+}
 }// namespace
 
 void renderProps(UiRect& ioComponent, const Entity& iOwner) {
@@ -513,6 +521,8 @@ void renderProps(UiButton& ioComponent) {
 	});
 	handlerRow("On Click Callback", ioComponent.onClickCallback, nullptr,
 			   "Lua function name to call when the button is clicked (e.g. on_play_clicked).");
+	clickSoundField(ioComponent.clickSound,
+					"Sound or cue played when the button is clicked (e.g. sounds/click.owlsound).");
 	boxProps(widget, ioComponent.box);
 }
 
@@ -533,6 +543,7 @@ void renderProps(UiSlider& ioComponent) {
 			"Change of the value per ui_left / ui_right press on the focused slider. 0: a twentieth of the range.");
 	handlerRow("On Value Changed", ioComponent.onValueChangedCallback, nullptr,
 			   "Lua function called when the value changes. Receives the new value in _slider_value.");
+	clickSoundField(ioComponent.clickSound, "Sound or cue played when the value changes (e.g. sounds/tick.owlsound).");
 	boxProps(widget, ioComponent.box);
 }
 

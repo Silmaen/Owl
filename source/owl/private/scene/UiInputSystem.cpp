@@ -32,6 +32,7 @@
 #include "scene/ui/ScrollMath.h"
 #include "script/EntityHandle.h"
 #include "script/ScriptInstance.h"
+#include "sound/SoundSystem.h"
 
 #include <algorithm>
 #include <array>
@@ -109,6 +110,18 @@ void invokeCallback(const Scene* iSurface, const Scene* iActive, const Entity& i
 auto handleFor(const script::ScriptInstance& iInstance, const core::UUID iUuid) -> int64_t {
 	const auto* scene = iInstance.getScene();
 	return scene == nullptr ? 0 : static_cast<int64_t>(script::getEntityHandle(*scene, iUuid));
+}
+
+// Play the click sound of a widget on the sound of the scene that runs (or of the surface holding the widget).
+void playClickSound(const Scene* iSurface, const Scene* iActive, const std::string& iAsset) {
+	if (iAsset.empty())
+		return;
+	auto* audio = iActive != nullptr ? iActive->getSound() : nullptr;
+	if (audio == nullptr && iSurface != nullptr)
+		audio = iSurface->getSound();
+	if (audio == nullptr || audio->getState() != sound::SoundSystem::State::Running)
+		return;
+	std::ignore = audio->playAsset(iAsset, sound::PlayParams{});
 }
 
 void invokeLuaCallback(const Scene* iSurface, const Scene* iActive, const Entity& iEntity,
@@ -318,9 +331,11 @@ void updateButton(const Scene* iActive, const Entity& iWidget, const bool iHover
 		return;
 	}
 	button.state = iHovered && iPressed ? component::UiButton::State::Pressed : component::UiButton::State::Hovered;
-	if (iHovered && iClicked)
+	if (iHovered && iClicked) {
+		playClickSound(iWidget.getScene(), iActive, button.clickSound);
 		invokeLuaCallback(iWidget.getScene(), iActive, iWidget, button.onClickCallback,
 						  static_cast<uint64_t>(iWidget.getUUID()));
+	}
 }
 
 void updateSlider(const Scene* iActive, const Entity& iWidget, const ui::HudNode& iNode, const bool iHovered,
@@ -331,6 +346,13 @@ void updateSlider(const Scene* iActive, const Entity& iWidget, const ui::HudNode
 	const float normalized = std::clamp((iMousePos.x() - iNode.bounds.position.x()) / iNode.bounds.size.x(), 0.f, 1.f);
 	if (const float newValue = slider.minValue + normalized * (slider.maxValue - slider.minValue);
 		std::abs(newValue - slider.value) > 1e-6f) {
+		// A drag clicks once per notch crossed (the keyboard step), not once per value.
+		const float step = slider.step > 0.f ? slider.step : (slider.maxValue - slider.minValue) / 20.f;
+		const auto notch = [&slider, step](const float iValue) -> float {
+			return step > 0.f ? std::floor((iValue - slider.minValue) / step) : 0.f;
+		};
+		if (notch(newValue) < notch(slider.value) || notch(newValue) > notch(slider.value))
+			playClickSound(iWidget.getScene(), iActive, slider.clickSound);
 		slider.value = newValue;
 		invokeSliderCallback(iWidget.getScene(), iActive, iWidget, slider.onValueChangedCallback, slider.value);
 	}
@@ -906,6 +928,7 @@ void activateFocus(Scene& ioActive, const Candidate& iCurrent) {
 		return;
 	const Entity widget{iCurrent.node->entity, iCurrent.surface};
 	const std::string callback = button->onClickCallback;
+	playClickSound(iCurrent.surface, &ioActive, button->clickSound);
 	invokeLuaCallback(iCurrent.surface, &ioActive, widget, callback, static_cast<uint64_t>(widget.getUUID()));
 }
 
@@ -919,6 +942,7 @@ void adjustFocusedSlider(Scene& ioActive, const Candidate& iCurrent, const float
 	if (std::abs(newValue - slider.value) <= 1e-6f)
 		return;
 	slider.value = newValue;
+	playClickSound(iCurrent.surface, &ioActive, slider.clickSound);
 	const std::string callback = slider.onValueChangedCallback;
 	invokeSliderCallback(iCurrent.surface, &ioActive, widget, callback, newValue);
 }

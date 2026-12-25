@@ -67,27 +67,18 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 // Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
 constexpr uint32_t g_warmupFrames = 10;
 // The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
-constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},
-								  std::string_view{"lens_effects"},
-								  std::string_view{"mesh"},
-								  std::string_view{"mixed"},
-								  std::string_view{"particles"},
-								  std::string_view{"particles_2d"},
-								  std::string_view{"particles_soft"},
-								  std::string_view{"planet_surface"},
-								  std::string_view{"planet_shells"},
-								  std::string_view{"planet_layers"},
-								  std::string_view{"planet_geomorph"},
-								  std::string_view{"planet_aerial"},
-								  std::string_view{"planet_ocean"},
-								  std::string_view{"planet_scatter"},
-								  std::string_view{"planet_roughness"},
-								  std::string_view{"planet_normals"},
-								  std::string_view{"planet_continuous"},
-								  std::string_view{"planet_liquids"},
-								  std::string_view{"planet_underwater"},
-								  std::string_view{"planet_biomes"},
-								  std::string_view{"planet_freeshape"},
+constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},
+								  std::string_view{"mesh"},           std::string_view{"mixed"},
+								  std::string_view{"particles"},      std::string_view{"particles_2d"},
+								  std::string_view{"particles_soft"}, std::string_view{"particles_lit"},
+								  std::string_view{"volume"},         std::string_view{"planet_clouds"},
+								  std::string_view{"planet_surface"}, std::string_view{"planet_shells"},
+								  std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"},
+								  std::string_view{"planet_aerial"},  std::string_view{"planet_ocean"},
+								  std::string_view{"planet_scatter"}, std::string_view{"planet_roughness"},
+								  std::string_view{"planet_normals"}, std::string_view{"planet_continuous"},
+								  std::string_view{"planet_liquids"}, std::string_view{"planet_underwater"},
+								  std::string_view{"planet_biomes"},  std::string_view{"planet_freeshape"},
 								  std::string_view{"voxel"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
@@ -455,12 +446,15 @@ INSTANTIATE_TEST_SUITE_P(Occlusion, RenderImage,
 						 });
 
 // GPU particles over a mesh layer: additive fire, alpha-blended smoke sorted on the GPU, sparks with ribbon trails, the
-// emissive ones blooming; then 2D particles over a sprite with a trail behind a moving circle; then lens flares of the
-// sun and a lamp, a second lamp hidden behind a wall that does not flare.
+// emissive ones blooming; smoke lit by the sun casting its shadow on the ground, a volume of fog casting its own; then 2D particles over a sprite with a
+// trail behind a moving circle; then lens flares of the sun and a lamp, a second lamp hidden behind a wall that does
+// not flare.
 INSTANTIATE_TEST_SUITE_P(Particles, RenderImage,
 						 testing::Values(RenderCase{"particles", "vulkan"}, RenderCase{"particles", "opengl"},
 										 RenderCase{"particles_2d", "vulkan"}, RenderCase{"particles_2d", "opengl"},
 										 RenderCase{"particles_soft", "vulkan"}, RenderCase{"particles_soft", "opengl"},
+										 RenderCase{"particles_lit", "vulkan"}, RenderCase{"particles_lit", "opengl"},
+										 RenderCase{"volume", "vulkan"}, RenderCase{"volume", "opengl"},
 										 RenderCase{"lens_flare", "vulkan"}, RenderCase{"lens_flare", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
@@ -631,6 +625,7 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_surface", "vulkan"}, RenderCase{"planet_surface", "opengl"},
 						RenderCase{"planet_layers", "vulkan"}, RenderCase{"planet_layers", "opengl"},
 						RenderCase{"planet_shells", "vulkan"}, RenderCase{"planet_shells", "opengl"},
+						RenderCase{"planet_clouds", "vulkan"}, RenderCase{"planet_clouds", "opengl"},
 						RenderCase{"planet_geomorph", "vulkan"}, RenderCase{"planet_geomorph", "opengl"},
 						RenderCase{"planet_aerial", "vulkan"}, RenderCase{"planet_aerial", "opengl"},
 						RenderCase{"planet_night", "vulkan"}, RenderCase{"planet_night", "opengl"},
@@ -658,6 +653,25 @@ INSTANTIATE_TEST_SUITE_P(PlanetMsaa, RenderImage,
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + (iInfo.param.quality.empty() ? "" : "_" + iInfo.param.quality) +
 									"_" + iInfo.param.backend;
+						 });
+
+// The planet of the orbit view and its sky at a render scale of one half (low quality): the layers are drawn small and
+// composited, the sky above the horizon with them.
+INSTANTIATE_TEST_SUITE_P(PlanetScaled, RenderImage,
+						 testing::Values(RenderCase{"planet_msaa", "vulkan", g_captureSize, "low"},
+										 RenderCase{"planet_msaa", "opengl", g_captureSize, "low"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
+						 });
+
+// Translucent meshes of a layer of their own over a ground and a crate of the layer before, at four samples: they show
+// over the sky and the crate, and the ground hides what sinks into it; a cube of a layer after them stays seen through
+// a translucent box in front of it.
+INSTANTIATE_TEST_SUITE_P(BlendedLayer, RenderImage,
+						 testing::Values(RenderCase{"blended_layer", "vulkan", g_captureSize, "ultra"},
+										 RenderCase{"blended_layer", "opengl", g_captureSize, "ultra"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
 						 });
 
 // The planet, its sky and the crate drawn at four samples as at one: the two references differ on the edges only, and

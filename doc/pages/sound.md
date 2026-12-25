@@ -201,6 +201,15 @@ The `sound` table plays sounds by handle and drives the mixer: `set_bus_volume`,
 `is_bus_muted`, `play_music`, `stop_music`, `crossfade`, `set_music_state`, `get_music_state`
 ([Lua API: Sound](lua-api-sound.md)).
 
+A playback is driven by its handle, from `sound.play` or from `entity.sound_play(id)` (which starts the `SoundSource` of
+an entity): `sound.set_pitch(handle, pitch)` follows an engine's throttle, `sound.set_position(handle, x, y, z)` places
+the sound in the scene, heard from the primary `SoundListener`, with the Doppler of its motion between two calls (a
+sound played without a position becomes spatial), and `sound.set_filter(handle, gain, gain_low, gain_high)` sets its
+low-pass or high-pass filter. `entity.sound_stop(id)` stops the source of an entity.
+
+A `UiButton` and a `UiSlider` carry a `clickSound`, a sound or a cue played on the click of the button and on each step
+of the slider (a drag clicks once per notch it crosses); it is edited in the inspector next to the callback.
+
 ## Gameplay Triggers (SoundHelper)
 
 One-shot sounds from gameplay code (a `NativeScript`) go through `SoundHelper`:

@@ -255,6 +255,15 @@ public:
 
 	/**
 	 * @brief
+	 *  Forget one function given to `registerHostFunction`; a Lua state created before raises an error when it calls
+	 *  it.
+	 * @param[in] iPath Dotted path of the function.
+	 * @return False when no function has that path.
+	 */
+	static auto unregisterHostFunction(std::string_view iPath) -> bool;
+
+	/**
+	 * @brief
 	 *  Forget every function given to `registerHostFunction`.
 	 */
 	static void clearHostFunctions();

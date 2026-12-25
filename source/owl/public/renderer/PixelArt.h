@@ -107,6 +107,14 @@ public:
 		bool cover = false;
 		/**
 		 * @brief
+		 *  With `cover`, whether the colour is a copy of the scene drawn into a layer target: its depth is not read and
+		 *  every pixel gets the depth of the covers of the first rank.
+		 */
+		bool copyScene = false;
+		/// Whether the depth of the composite is written; off, it only decides where the colour lands.
+		bool depthWrite = true;
+		/**
+		 * @brief
 		 *  Rank of a covering composite in the frame, from 0: where the layer drew nothing, its depth passes over the
 		 *  one an earlier covering composite left there too, so consecutive multisampled layers all land.
 		 */

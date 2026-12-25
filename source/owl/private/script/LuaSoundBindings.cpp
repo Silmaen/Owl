@@ -132,6 +132,34 @@ auto luaSoundSetVolume(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaSoundSetPitch(lua_State* iState) -> int {
+	const auto handle = static_cast<sound::SoundHandle>(checkInteger(iState, 1));
+	const auto pitch = static_cast<float>(luaL_checknumber(iState, 2));
+	if (auto* audio = soundOf(iState); audio != nullptr && pitch > 0.f)
+		audio->setPitch(handle, pitch);
+	return 0;
+}
+
+auto luaSoundSetPosition(lua_State* iState) -> int {
+	const auto handle = static_cast<sound::SoundHandle>(checkInteger(iState, 1));
+	const math::vec3f position{static_cast<float>(luaL_checknumber(iState, 2)),
+							   static_cast<float>(luaL_checknumber(iState, 3)),
+							   static_cast<float>(luaL_checknumber(iState, 4))};
+	if (auto* audio = soundOf(iState); audio != nullptr)
+		audio->placeSound(handle, position);
+	return 0;
+}
+
+auto luaSoundSetFilter(lua_State* iState) -> int {
+	const auto handle = static_cast<sound::SoundHandle>(checkInteger(iState, 1));
+	const sound::Filter filter{.gain = static_cast<float>(luaL_checknumber(iState, 2)),
+							   .gainLow = static_cast<float>(luaL_checknumber(iState, 3)),
+							   .gainHigh = static_cast<float>(luaL_checknumber(iState, 4))};
+	if (auto* audio = soundOf(iState); audio != nullptr)
+		audio->setFilter(handle, filter.clamped());
+	return 0;
+}
+
 auto checkBus(lua_State* iState, const int iIndex) -> std::optional<sound::Bus> {
 	const char* name = luaL_checkstring(iState, iIndex);
 	const auto bus = sound::parseBus(name);
@@ -231,6 +259,17 @@ void appendSoundBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "sound", .name = "set_volume", .function = guarded<luaSoundSetVolume>,
 		 .description = "Set the volume of a sound (0.0 to 2.0).",
 		 .params = {{"handle", Integer}, {"volume", Number}}},
+		{.table = "sound", .name = "set_pitch", .function = guarded<luaSoundSetPitch>,
+		 .description = "Set the pitch of a sound (a multiplier above 0: 1 is the recorded pitch, 2 an octave up).",
+		 .params = {{"handle", Integer}, {"pitch", Number}}},
+		{.table = "sound", .name = "set_position", .function = guarded<luaSoundSetPosition>,
+		 .description = "Place a sound in the world (scene coordinates, heard from the listener, with the Doppler of its "
+						"motion between two calls); a sound played without a position becomes spatial.",
+		 .params = {{"handle", Integer}, {"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "sound", .name = "set_filter", .function = guarded<luaSoundSetFilter>,
+		 .description = "Set the direct filter of a sound: a gain for the whole sound, for its low and for its high "
+						"frequencies (each 0.0 to 1.0; a low `gain_high` is a low-pass, a low `gain_low` a high-pass).",
+		 .params = {{"handle", Integer}, {"gain", Number}, {"gain_low", Number}, {"gain_high", Number}}},
 		{.table = "sound", .name = "set_bus_volume", .function = guarded<luaSoundSetBusVolume>,
 		 .description = "Set the volume of a mixer bus (`Master`, `Music`, `SFX`, `Ambient`, `Voice`; 0.0 to 2.0).",
 		 .params = {{"bus", String}, {"volume", Number}}},

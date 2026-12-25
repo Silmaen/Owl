@@ -76,6 +76,8 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 	if (const auto refused = iConfig["RefusedModPermissions"]; refused && refused.isSequence())
 		oProject.refusedModPermissions =
 				data::assets::pack::PermissionSet::fromNames(refused.as<std::vector<std::string>>(), "owl_project.yml");
+	if (iConfig["AllowNativePlugins"])
+		oProject.allowNativePlugins = iConfig["AllowNativePlugins"].as<bool>();
 	if (iConfig["version"])
 		oProject.version = iConfig["version"].as<std::string>();
 	if (iConfig["engineVersion"])
@@ -176,6 +178,7 @@ auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const 
 			.defaultHudTheme = defaultHudTheme,
 			.modScreen = modScreen,
 			.refusedModPermissions = refusedModPermissions,
+			.allowNativePlugins = allowNativePlugins,
 			.gamepadMappings = gamepadMappings,
 			.projectDirectory = projectDirectory,
 			.outputDirectory = iOutputDir,
@@ -230,6 +233,8 @@ auto Project::toYaml() const -> std::string {
 	if (!refusedModPermissions.isEmpty())
 		out << core::yaml::Key << "RefusedModPermissions" << core::yaml::Value << core::yaml::Flow
 			<< refusedModPermissions.getNames();
+	if (allowNativePlugins)
+		out << core::yaml::Key << "AllowNativePlugins" << core::yaml::Value << true;
 	if (!version.empty())
 		out << core::yaml::Key << "version" << core::yaml::Value << version;
 	if (!author.empty())

@@ -620,7 +620,7 @@ auto luaModsGet(lua_State* iState) -> int {
 	if (mods == nullptr || index < 1 || static_cast<size_t>(index) > mods->getMods().size())
 		return 0;
 	const auto& mod = mods->getMods()[static_cast<size_t>(index - 1)];
-	lua_createtable(iState, 0, 8);
+	lua_createtable(iState, 0, 11);
 	const auto setString = [iState](const char* iKey, const std::string& iValue) -> void {
 		lua_pushlstring(iState, iValue.data(), iValue.size());
 		lua_setfield(iState, -2, iKey);
@@ -631,6 +631,17 @@ auto luaModsGet(lua_State* iState) -> int {
 	setString("author", mod.manifest.author);
 	setString("description", mod.manifest.description);
 	setString("issue", mod.issue);
+	const auto requested = mod.manifest.getRequestedPermissions();
+	const auto& extensions = app::Application::get().getExtensions();
+	auto granted = requested.without(extensions.getRefusedPermissions());
+	if (!extensions.areNativePluginsAllowed())
+		granted.remove(data::assets::pack::ExtensionPermission::NativePlugins);
+	setString("permissions", requested.toString());
+	setString("refused_permissions", requested.without(granted).toString());
+	std::string plugins;
+	for (const auto& plugin: mod.manifest.plugins)
+		plugins += std::format("{}{}", plugins.empty() ? "" : ", ", plugin.name);
+	setString("plugins", plugins);
 	lua_pushboolean(iState, mod.enabled ? 1 : 0);
 	lua_setfield(iState, -2, "enabled");
 	lua_pushboolean(iState, mod.mounted ? 1 : 0);
@@ -992,7 +1003,9 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "mods", .name = "get", .function = guarded<luaModsGet>,
 		 .description = "The mod at a place of the list (1 loads first): a table with `id`, `name`, `version`, "
 						"`author`, `description`, `enabled`, `mounted`, `issue` (why an enabled mod is not "
-						"mounted) and `time_ms` (time its scripts took in the last frame); nil past the end.",
+						"mounted), `permissions` (those it asks for, comma separated), `refused_permissions` "
+						"(those the game refuses it), `plugins` (its native plugins, comma separated) and "
+						"`time_ms` (time its scripts took in the last frame); nil past the end.",
 		 .params = {{"index", Integer}}, .returns = {{"mod", Table}}},
 		{.table = "mods", .name = "get_times", .function = guarded<luaModsGetTimes>,
 		 .description = "Script time of each mounted pack in the last frame: a list of tables with `id` and "

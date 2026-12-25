@@ -777,6 +777,12 @@ atmospheres feels the one of lowest altitude. The drag is not applied on rails: 
 isothermal air: `ρ g H`). Lua `physics.get_atmosphere(x, y, z)` returns the density, the pressure and the altitude, nil
 outside every atmosphere, and `physics.set_drag_area(id, area)` changes the drag area in Play (a parachute opening).
 
+The `Atmosphere` can blow: `wind` at the surface, `windAloft` from `windAloftAltitude` up, and gusts (`gustStrength`,
+`gustScale`) drawn from a noise carried by the wind. The drag acts on the velocity of the body relative to the air
+plus the wind. `PhysicCommand::getWindAt(scene, point)` and Lua `physics.get_wind(x, y, z)` read the wind at a world
+point (zero outside the air). Particles, volumes and planet clouds follow it ([Particles](particles.md),
+[Scene](scene.md#volume-component), [Planets](planets.md#planets-shells)).
+
 ## Simulation Level of Detail {#simulation-lod}
 
 An entity with a `SimulationLod` ([Scene](scene.md#simulation-lod-component)) leaves the full simulation when it is far

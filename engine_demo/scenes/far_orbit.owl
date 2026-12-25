@@ -10,6 +10,8 @@ EnabledRenderers:
     Enabled: true
   - Name: planet_world
     Enabled: true
+  - Name: mesh_fx
+    Enabled: true
   - Name: ui
     Enabled: false
 FloatingOrigin:
@@ -55,6 +57,8 @@ Entities:
       primary: true
       fixedAspectRatio: false
     ShipController: {enabled: true, thrust: 15, strafeThrust: 6, maxSpeed: 80, turnRate: 1.2, rollRate: 1.6, mouseSensitivity: 0.002, angularResponse: 6, assistDamping: 1.2, flightAssist: true, captureCursor: true}
+    SoundListener:
+      primary: true
     Visibility:
       gameVisible: true
   - Entity: 4100000000000000060
@@ -240,6 +244,21 @@ Entities:
       maxDistance: 0
       offscreenIndicator: true
       edgeMargin: 32
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000891
+    Tag:
+      tag: DockHalo
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    Hierarchy: {parentId: 4100000000000000050}
+    RendererTag: {Name: mesh_fx}
+    MeshRenderer:
+      mesh: gid:292cf317f81ff140:meshes/orbit/bead.glb
+      color: [1, 0.75, 0.3, 0.22]
+      transparent: true
     Visibility:
       gameVisible: true
   - Entity: 4100000000000000090
@@ -713,7 +732,8 @@ Entities:
       labelColor: [1, 1, 1, 1]
       fontSize: 18
       showDistance: true
-    Atmosphere: {enabled: true, surfaceDensity: 1.225, scaleHeight: 1200, height: 4000}
+    Atmosphere: {enabled: true, surfaceDensity: 1.225, scaleHeight: 1200, height: 4000, wind: [4, 0, 1], windAloft: [18, 0, 6],
+      windAloftAltitude: 3000, gustStrength: 2, gustScale: 60}
     Planet:
       graph: gid:3841b47d8b9a3652:pcg/planet_heights.owlpcg
       seed: 42
@@ -728,6 +748,9 @@ Entities:
       detailMask: 0.6
       microAmplitude: 1.5
       microWavelength: 6
+      shells:
+        - {kind: Clouds, texture: '', color: [1, 1, 1], opacity: 1, rotation: 0, spin: 0, height: 1400, volumetric: true,
+          thickness: 900, coverage: 0.55, cloudType: 0.6, extinction: 0.012, noiseScale: 900, volumetricRange: 40000}
       maxLevel: 12
       lodFactor: 2
       chunkResolution: 16

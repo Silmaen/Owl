@@ -48,6 +48,8 @@ struct Project {
 	std::string modScreen;
 	/// Permissions refused to every mod and plugin, whatever its manifest asks (`RefusedModPermissions`).
 	data::assets::pack::PermissionSet refusedModPermissions;
+	/// Whether the native plugins of the mods and plugins load (`AllowNativePlugins`, off by default).
+	bool allowNativePlugins{false};
 	/// Relative path to the project icon (PNG, relative to project directory).
 	std::string icon;
 	/// Optional gamepad mapping file (SDL_GameControllerDB format), relative to the project directory.

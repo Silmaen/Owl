@@ -18,6 +18,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 using namespace owl;
@@ -153,4 +154,55 @@ TEST_F(ParticleEmitterTest, ASoftEmitterKeepsItsDepthFadeThroughTheFile) {
 	EXPECT_EQ(SceneSerializer::serializeEntityToString(emitter).find("softDistance"), std::string::npos);
 	ASSERT_TRUE(SceneSerializer::applyEntityFromString(emitter, yaml));
 	EXPECT_FLOAT_EQ(emitter.getComponent<component::ParticleEmitter>().settings.softDistance, 0.75f);
+}
+
+TEST_F(ParticleEmitterTest, LightingAndShadowsOfAnEmitterGoThroughTheFile) {
+	auto scene = mkShared<Scene>();
+	auto emitter = makeEmitter(*scene, true);
+	EXPECT_EQ(SceneSerializer::serializeEntityToString(emitter).find("castShadows"), std::string::npos);
+	EXPECT_EQ(SceneSerializer::serializeEntityToString(emitter).find("lit:"), std::string::npos);
+	auto& settings = emitter.getComponent<component::ParticleEmitter>().settings;
+	settings.castShadows = true;
+	settings.lit = true;
+	const auto yaml = SceneSerializer::serializeEntityToString(emitter);
+	settings.castShadows = false;
+	settings.lit = false;
+	ASSERT_TRUE(SceneSerializer::applyEntityFromString(emitter, yaml));
+	EXPECT_TRUE(emitter.getComponent<component::ParticleEmitter>().settings.castShadows);
+	EXPECT_TRUE(emitter.getComponent<component::ParticleEmitter>().settings.lit);
+}
+
+TEST_F(ParticleEmitterTest, WorldParticlesDriftWithTheWind) {
+	auto scene = mkShared<Scene>();
+	auto air = scene->createEntity("Air");
+	auto& atmosphere = air.addComponent<component::Atmosphere>();
+	atmosphere.wind = {4.f, 0.f, 0.f};
+	atmosphere.windAloft = atmosphere.wind;
+	atmosphere.height = 1.e6f;
+	auto blown = makeEmitter(*scene, true);
+	blown.getComponent<component::ParticleEmitter>().settings.windResponse = 2.f;
+	blown.getComponent<component::ParticleEmitter>().settings.speedMin = 0.f;
+	blown.getComponent<component::ParticleEmitter>().settings.speedMax = 0.f;
+	auto calm = makeEmitter(*scene, true);
+	calm.getComponent<component::ParticleEmitter>().settings.speedMin = 0.f;
+	calm.getComponent<component::ParticleEmitter>().settings.speedMax = 0.f;
+	scene->onStartRuntime();
+	run(*scene, 60);
+	const auto meanX = [](const Entity& iEntity) -> float {
+		float sum = 0.f;
+		uint32_t count = 0;
+		for (const auto& particle: iEntity.getComponent<component::ParticleEmitter>().m_slot.system->getParticles()) {
+			if (!particle.isAlive())
+				continue;
+			sum += particle.velocity.x();
+			++count;
+		}
+		return count > 0 ? sum / static_cast<float>(count) : 0.f;
+	};
+	EXPECT_GT(meanX(blown), 1.f);
+	EXPECT_NEAR(meanX(calm), 0.f, 1e-5f);
+	const auto yaml = SceneSerializer::serializeEntityToString(blown);
+	EXPECT_NE(yaml.find("windResponse"), std::string::npos);
+	EXPECT_EQ(SceneSerializer::serializeEntityToString(calm).find("windResponse"), std::string::npos);
+	scene->onEndRuntime();
 }

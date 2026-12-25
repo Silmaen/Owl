@@ -273,13 +273,12 @@ struct PathSettings {
 struct AirSource {
 	/**
 	 * @brief
-	 *  Velocity of the air at a point: the entity's plus its turn.
+	 *  Velocity of the air at a point: the entity's plus its turn plus the authored wind (`Atmosphere::getWind`),
+	 *  kept along the surface over a `GravitySource`.
 	 * @param[in] iPoint The world point.
 	 * @return The world velocity of the air there.
 	 */
-	[[nodiscard]] auto windAt(const math::vec3d& iPoint) const -> math::vec3d {
-		return velocity + (angularVelocity ^ (iPoint - position));
-	}
+	[[nodiscard]] auto windAt(const math::vec3d& iPoint) const -> math::vec3d;
 
 	/// UUID of the entity of the atmosphere.
 	core::UUID owner;
@@ -293,6 +292,8 @@ struct AirSource {
 	double radius = 0.0;
 	/// Pull at the surface: the `strength` of the `GravitySource` of the entity, 0 without one.
 	double surfaceGravity = 0.0;
+	/// Time of the scene the gusts are drawn at, in seconds.
+	double seconds = 0.0;
 	/// The air.
 	scene::component::Atmosphere air;
 };
@@ -304,6 +305,15 @@ struct AirSource {
  * @param[out] oAir The atmospheres, cleared first.
  */
 void gatherAirSources(const scene::Scene& iScene, std::vector<AirSource>& oAir);
+
+/**
+ * @brief
+ *  Velocity of the air at a point (`AirSource::windAt` of the atmosphere `airAt` picks), without gathering a list.
+ * @param[in] iScene The scene.
+ * @param[in] iPoint The point, in world coordinates.
+ * @return The world velocity of the air; zero outside every atmosphere.
+ */
+[[nodiscard]] auto windAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> math::vec3d;
 
 /**
  * @brief

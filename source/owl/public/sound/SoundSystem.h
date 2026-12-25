@@ -19,6 +19,7 @@
 
 #include <data/assets/AssetLibrary.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -27,6 +28,7 @@
 #include <random>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 
 namespace owl::sound {
 
@@ -250,6 +252,17 @@ public:
 
 	/**
 	 * @brief
+	 *  Place a sound in the world and give it the Doppler velocity of its motion since the previous call.
+	 *
+	 * A sound played without a position becomes spatial. The velocity comes from the distance covered and the time
+	 * elapsed between two calls; a sound not moved for a second starts again from rest.
+	 * @param[in] iHandle The sound.
+	 * @param[in] iPosition The position.
+	 */
+	void placeSound(SoundHandle iHandle, const math::vec3f& iPosition);
+
+	/**
+	 * @brief
 	 *  Set the velocity of a spatial sound (Doppler).
 	 * @param[in] iHandle The sound.
 	 * @param[in] iVelocity The velocity.
@@ -323,6 +336,19 @@ private:
 	std::map<std::string, SoundCue, std::less<>> m_cues;
 	/// Draws the takes of the cues.
 	std::mt19937_64 m_random{std::random_device{}()};
+
+	/// Last position given to a sound by `placeSound`, with the instant of the call.
+	struct Placement {
+		/// Position.
+		math::vec3f position;
+		/// Instant of the call.
+		std::chrono::steady_clock::time_point time;
+	};
+
+	/// Guards the placements.
+	std::mutex m_placementMutex;
+	/// The last placement of each sound moved by `placeSound`.
+	std::unordered_map<SoundHandle, Placement> m_placements;
 
 	/**
 	 * @brief

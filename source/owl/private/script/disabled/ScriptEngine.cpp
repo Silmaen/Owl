@@ -135,6 +135,8 @@ auto ScriptEngine::getDefaultQuotas() -> ScriptQuotas { return defaultQuotas(); 
 void ScriptEngine::registerHostFunction([[maybe_unused]] const std::string_view iPath,
 										[[maybe_unused]] HostFunction iFunction) {}
 
+auto ScriptEngine::unregisterHostFunction([[maybe_unused]] const std::string_view iPath) -> bool { return false; }
+
 void ScriptEngine::clearHostFunctions() {}
 
 }// namespace owl::script

@@ -3057,6 +3057,10 @@ auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3
 							.pressure = source.air.getPressure(found->second, source.surfaceGravity)};
 }
 
+auto PhysicCommand::getWindAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> math::vec3d {
+	return windAt(iScene, iPoint);
+}
+
 auto PhysicCommand::isOnRails(const scene::Scene& iScene) -> bool {
 	const auto* const world = iScene.getPhysicsWorld();
 	return world != nullptr && world->onRails;

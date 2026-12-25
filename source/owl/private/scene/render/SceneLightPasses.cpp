@@ -26,8 +26,10 @@
 #include "renderer/Renderer.h"
 #include "renderer/RendererMesh.h"
 #include "renderer/RendererMeshLayer.h"
+#include "renderer/RendererParticles.h"
 #include "renderer/RendererVoxel.h"
 #include "renderer/SunOcclusion.h"
+#include "renderer/VolumePass.h"
 #include "renderer/gpu/Framebuffer.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
@@ -385,6 +387,8 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 				[target = m_shadowTargets[index]](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
 				[this, index](const Graph::PassContext&) -> void {
 					renderShadowCasters(m_shadowCascades.cascades[index].camera);
+					renderParticleShadows(m_shadowCascades.cascades[index].camera);
+					renderVolumeShadows(m_shadowCascades.cascades[index].camera);
 				});
 	}
 }
@@ -1166,6 +1170,60 @@ void SceneRenderer::renderShadowCasters(const renderer::Camera& iCamera, const b
 	m_currentLayerIsFirst = true;
 	mp_currentLayer = nullptr;
 	rendering().get3D().setShadowPass(false);
+}
+
+void SceneRenderer::renderParticleShadows(const renderer::Camera& iCamera) {
+	const auto view = m_scene.m_registry.view<component::ParticleEmitter>();
+	const auto casts = [&view](const entt::entity iHandle) -> bool {
+		const auto& emitter = view.get<component::ParticleEmitter>(iHandle);
+		return emitter.m_slot.system && emitter.settings.castShadows &&
+			   emitter.settings.blend == renderer::ParticleBlend::Alpha;
+	};
+	if (std::ranges::none_of(view, casts) || !rendering().getParticles().isReady())
+		return;
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	rendering().get3D().setShadowPass(true);
+	rendering().getParticles().beginScene(iCamera);
+	for (const auto handle: view) {
+		const Entity entity{handle, &m_scene};
+		if (!casts(handle) || !m_scene.isEffectivelyVisible(entity, editorMode))
+			continue;
+		const auto& emitter = view.get<component::ParticleEmitter>(handle);
+		rendering().getParticles().drawSystem(*emitter.m_slot.system, emitter.settings, -1);
+	}
+	rendering().getParticles().endScene();
+	rendering().get3D().setShadowPass(false);
+}
+
+void SceneRenderer::renderVolumeShadows(const renderer::Camera& iCamera) {
+	const auto view = m_scene.m_registry.view<component::Transform, component::Volume>();
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	const auto casts = [this, &view, editorMode](const entt::entity iHandle) -> bool {
+		const auto& volume = view.get<component::Volume>(iHandle);
+		return volume.enabled && volume.castShadows &&
+			   m_scene.isEffectivelyVisible(Entity{iHandle, &m_scene}, editorMode);
+	};
+	if (std::ranges::none_of(view, casts))
+		return;
+	auto& pass = rendering().getVolume();
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const math::mat4 inverseViewProjection =
+			inverse(renderer::toDeviceClipSpace(rendering().getDevice(), iCamera, iCamera.getViewProjection()));
+	pass.setSteps(rendering().getQuality().clamped().volumeSteps);
+	pass.begin(nullptr, inverseViewProjection, math::vec3{0.f, 0.f, 0.f}, frameSize);
+	for (const auto handle: view) {
+		if (!casts(handle))
+			continue;
+		const auto& volume = view.get<component::Volume>(handle);
+		pass.queue({.look = &volume.look,
+					.model = m_scene.getWorldTransform(Entity{handle, &m_scene})(),
+					.noiseOffset = volume.m_runtime.drift,
+					.texture = volume.texture,
+					.grid = volume.m_runtime.grid.get(),
+					.entityId = -1});
+	}
+	pass.flushShadows();
 }
 
 }// namespace owl::scene::render

@@ -54,8 +54,10 @@ void SoundAPI::setLoop(const SoundHandle iHandle, const bool iLoop) {
 }
 
 void SoundAPI::setPosition(const SoundHandle iHandle, const math::vec3f& iPosition) {
-	if (const auto it = m_sources.find(iHandle); it != m_sources.end())
+	if (const auto it = m_sources.find(iHandle); it != m_sources.end()) {
 		it->second.params.position = iPosition;
+		it->second.params.spatial = true;
+	}
 }
 
 void SoundAPI::setVelocity(const SoundHandle iHandle, const math::vec3f& iVelocity) {

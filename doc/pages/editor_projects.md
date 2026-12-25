@@ -74,7 +74,7 @@ the changes (they are not undo steps).
 The **Network** tab writes the `network:` block ([match rules](networking.md#networking-rules)).
 **Mod Screen** (`ModScreen`, forwarded to `runner.yml`) names the scene `mods.open_screen` opens; empty, the game uses the screen of the engine ([Mods](mods.md#mods-manager)).
 The **Mods** tab writes `RefusedModPermissions` (forwarded to `runner.yml`): a permission it refuses stays out of reach
-of every pack ([What a mod can reach](mods.md#mods-sandbox)).
+of every pack ([What a mod can reach](mods.md#mods-sandbox)). **Allow nativePlugins** (`AllowNativePlugins`, off by default) lets the packs load their [native plugins](mods.md#mods-native).
 A **Game Executable** field per desktop target names the game's own C++ program, shipped in place of the runner
 ([The game executable](game_executable.md)). An empty version follows the engine version and an empty icon gives the Owl logo. **ImGui Overlay** (off by default)
 makes the exported game create an ImGui layer and pack its fonts, for a game whose C++ code draws with ImGui; a game

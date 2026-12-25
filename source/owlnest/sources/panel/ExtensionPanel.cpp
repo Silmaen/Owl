@@ -14,6 +14,7 @@
 #include "core/Log.h"
 
 #include <app/Application.h>
+#include <app/plugin/PluginManager.h>
 #include <data/assets/pack/ExtensionPack.h>
 #include <data/assets/pack/ExtensionRegistry.h>
 #include <gui/IconFont.h>
@@ -35,6 +36,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <ranges>
 #include <string>
 #include <system_error>
 #include <tuple>
@@ -512,6 +514,48 @@ void ExtensionPanel::renderPermissions(const Entry& iEntry) {
 	gui::widgets::endSection();
 }
 
+void ExtensionPanel::renderNativePlugins(const Entry& iEntry) {
+	if (iEntry.manifest.plugins.empty())
+		return;
+	if (!gui::widgets::sectionHeader("Native plugins", gui::icon::plug, false).open)
+		return;
+	const auto& app = app::Application::get();
+	if (!app.getExtensions().areNativePluginsAllowed())
+		gui::widgets::notice("The project does not allow native plugins (Project Settings > Mods).",
+							 gui::widgets::BadgeKind::Warning);
+	const auto statuses = app.getPlugins().getPlugins(iEntry.manifest.id);
+	for (const auto& plugin: iEntry.manifest.plugins) {
+		ImGui::PushID(plugin.name.c_str());
+		const auto status = std::ranges::find(statuses, plugin.name, &app::plugin::PluginStatus::name);
+		const bool loaded = status != statuses.end() && status->loaded;
+		ImGui::TextUnformatted(plugin.name.c_str());
+		ImGui::SameLine();
+		if (loaded)
+			ImGui::TextDisabled("%s, loaded", status->info.version.c_str());
+		else if (status != statuses.end())
+			ImGui::TextDisabled("not loaded: %s", status->issue.c_str());
+		else
+			ImGui::TextDisabled("not loaded: the pack is disabled");
+		for (const auto& [platform, path]: plugin.binaries)
+			ImGui::TextDisabled("  %s: %s", platform.c_str(), path.c_str());
+		if (loaded) {
+			auto list = [](const char* iLabel, const std::vector<std::string>& iNames) -> void {
+				if (iNames.empty())
+					return;
+				std::string text;
+				for (const auto& name: iNames) text += std::format("{}{}", text.empty() ? "" : ", ", name);
+				ImGui::TextDisabled("  %s: %s", iLabel, text.c_str());
+			};
+			list("Lua functions", status->luaFunctions);
+			list("Components", status->components);
+			list("Render layers", status->renderLayers);
+			list("Physics steps", status->physicsSteps);
+		}
+		ImGui::PopID();
+	}
+	gui::widgets::endSection();
+}
+
 void ExtensionPanel::renderScript(const Entry& iEntry) {
 	if (iEntry.manifest.kind != data::assets::pack::ExtensionKind::Script)
 		return;
@@ -701,6 +745,7 @@ void ExtensionPanel::onImGuiRender() {
 		renderDependencies(*entry);
 		renderPatches(*entry);
 		renderRenderLayers(*entry);
+		renderNativePlugins(*entry);
 		renderPermissions(*entry);
 		if (gui::widgets::button("##exportPack",
 								 {.glyph = gui::icon::upload,

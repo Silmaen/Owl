@@ -175,6 +175,7 @@ TEST(ComponentRoundTrip, UiButton) {
 				b.pressedColor = {0.3f, 0.4f, 0.5f, 1.f};
 				b.disabledColor = {0.0f, 0.0f, 0.0f, 0.5f};
 				b.onClickCallback = "do_thing";
+				b.clickSound = "sounds/ui/click.owlsound";
 			},
 			[](const scene::Entity& iEnt) -> void {
 				const auto& b = iEnt.getComponent<scene::component::UiButton>();
@@ -183,6 +184,7 @@ TEST(ComponentRoundTrip, UiButton) {
 				EXPECT_NEAR(b.pressedColor.x(), 0.3f, 0.01f);
 				EXPECT_NEAR(b.disabledColor.w(), 0.5f, 0.01f);
 				EXPECT_EQ(b.onClickCallback, "do_thing");
+				EXPECT_EQ(b.clickSound, "sounds/ui/click.owlsound");
 				EXPECT_EQ(b.state, scene::component::UiButton::State::Normal);
 			});
 }
@@ -199,6 +201,7 @@ TEST(ComponentRoundTrip, UiSlider) {
 				s.fillColor = {0.2f, 0.2f, 0.2f, 1.f};
 				s.handleColor = {0.3f, 0.3f, 0.3f, 1.f};
 				s.onValueChangedCallback = "value_cb";
+				s.clickSound = "sounds/ui/tick.wav";
 			},
 			[](const scene::Entity& iEnt) -> void {
 				const auto& s = iEnt.getComponent<scene::component::UiSlider>();
@@ -207,6 +210,7 @@ TEST(ComponentRoundTrip, UiSlider) {
 				EXPECT_NEAR(s.maxValue, 2.f, 0.001f);
 				EXPECT_NEAR(s.trackColor.x(), 0.1f, 0.01f);
 				EXPECT_EQ(s.onValueChangedCallback, "value_cb");
+				EXPECT_EQ(s.clickSound, "sounds/ui/tick.wav");
 			});
 }
 

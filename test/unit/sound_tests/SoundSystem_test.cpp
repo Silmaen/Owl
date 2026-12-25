@@ -9,12 +9,15 @@
 #include "testHelper.h"
 
 #include <app/EngineContext.h>
+#include <chrono>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/SoundSource.h>
 #include <scene/component/Transform.h>
 #include <sound/SoundHelper.h>
 #include <sound/SoundSystem.h>
+#include <sound/null/SoundAPI.h>
+#include <thread>
 
 #include <filesystem>
 
@@ -199,5 +202,32 @@ TEST(SoundHelper, emptyAsset) {
 
 	EXPECT_EQ(SoundHelper::playEntitySound(entity), invalidSoundHandle);
 
+	owl::core::Log::invalidate();
+}
+
+TEST(SoundSystem, placeSoundMakesItSpatialAndGivesItsVelocity) {
+	owl::core::Log::init(owl::core::Log::Level::Off);
+	SoundSystem sound(SoundAPI::Type::Null);
+	sound.init();
+	const auto* backend = dynamic_cast<const owl::sound::null::SoundAPI*>(sound.getBackend());
+	ASSERT_NE(backend, nullptr);
+	const owl::shared<SoundData> data = sound.createData(std::filesystem::path{});
+	const SoundHandle handle = sound.play(data, PlayParams{.loop = true});
+	ASSERT_NE(backend->getSource(handle), nullptr);
+	EXPECT_FALSE(backend->getSource(handle)->params.spatial);
+
+	sound.placeSound(handle, {1.f, 2.f, 3.f});
+	EXPECT_TRUE(backend->getSource(handle)->params.spatial);
+	EXPECT_FLOAT_EQ(backend->getSource(handle)->params.position.y(), 2.f);
+	EXPECT_FLOAT_EQ(backend->getSource(handle)->params.velocity.x(), 0.f);
+
+	std::this_thread::sleep_for(std::chrono::milliseconds{20});
+	sound.placeSound(handle, {2.f, 2.f, 3.f});
+	EXPECT_GT(backend->getSource(handle)->params.velocity.x(), 1.f);
+	EXPECT_FLOAT_EQ(backend->getSource(handle)->params.velocity.y(), 0.f);
+
+	// An unknown handle is accepted, and the placements of the stopped sounds are forgotten.
+	sound.placeSound(invalidSoundHandle, {0.f, 0.f, 0.f});
+	sound.frame(owl::core::Timestep{});
 	owl::core::Log::invalidate();
 }

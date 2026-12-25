@@ -6,8 +6,10 @@
  * All modification must get authorization from the author.
  */
 #pragma once
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
+#include "core/UUID.h"
 #include "renderer/ParticleSystem.h"
 
 namespace owl::scene::component {
@@ -55,6 +57,12 @@ struct OWL_API ParticleEmitter {
 	renderer::ParticleEmitterSettings settings;
 	/// Whether the emission starts with the scene in Play; off waits for a script.
 	bool playOnStart = true;
+	/// Entity of a `Grid` `Volume` the emitter puffs smoke into while it emits; 0 for none.
+	core::UUID smokeVolume{0};
+	/// Density of smoke the emitter puffs per second.
+	float smokeAmount = 1.f;
+	/// Radius of a puff of smoke, in world units.
+	float smokeRadius = 0.5f;
 	/// Runtime: the particle system.
 	ParticleSystemSlot m_slot;
 	/**
@@ -69,6 +77,12 @@ struct OWL_API ParticleEmitter {
 	 * @return The YAML key.
 	 */
 	static auto key() -> const char* { return "ParticleEmitter"; }
+	/**
+	 * @brief
+	 *  The fields referencing other entities, pointed at the copies when a subtree is duplicated.
+	 * @return The pointers to those fields.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<ParticleEmitter, 1> { return {&ParticleEmitter::smokeVolume}; }
 	/**
 	 * @brief
 	 *  Write this component to a YAML context.

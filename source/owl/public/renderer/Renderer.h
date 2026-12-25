@@ -58,6 +58,7 @@ class AntiAliasing;
 class OutlinePass;
 class PixelArtPass;
 class DecalPass;
+class VolumePass;
 class RendererVoxel;
 /**
  * @brief
@@ -385,6 +386,13 @@ public:
 
 	/**
 	 * @brief
+	 *  The ray marcher of the volumes of participating medium.
+	 * @return The pass.
+	 */
+	[[nodiscard]] auto getVolume() -> VolumePass& { return *mp_volume; }
+
+	/**
+	 * @brief
 	 *  The voxel world renderer.
 	 * @return The renderer.
 	 */
@@ -456,6 +464,8 @@ private:
 	uniq<PixelArtPass> mp_pixelArt;
 	/// The decal projector.
 	uniq<DecalPass> mp_decal;
+	/// The volume ray marcher.
+	uniq<VolumePass> mp_volume;
 	/// The voxel world renderer.
 	uniq<RendererVoxel> mp_voxel;
 };
