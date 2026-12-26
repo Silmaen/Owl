@@ -133,7 +133,8 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   ([Game capabilities](design/game-capabilities.md#game-capabilities-sdk))
 - ![Done][done] Assemblies, terrain and settings for games on the SDK: part mass without a rebuild, several releases
   in one call, steady terrain under a moving eye, planets under MSAA, planet detail in the quality settings, frame
-  rate from the settings, widget colours from Lua, terrain detail finer than the height map
+  rate from the settings, widget colours from Lua, terrain detail finer than the height map, text typed from Lua,
+  lines at map distances, blended layers at a render scale, an `Orbit` placed from Lua, planets in order in scaled space
   ([Game capabilities](design/game-capabilities.md#game-capabilities-assemblies))
 - ![Done][done] Weather and volumes: shadows and light of particles, wind, ray-marched volumes, smoke written
   at run time, shadows of volumes, volumetric planet clouds

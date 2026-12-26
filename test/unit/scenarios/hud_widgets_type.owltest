@@ -1,0 +1,20 @@
+# The queue of the HUD widgets scene takes a job typed on the keyboard: the characters join its field, Backspace erases
+# the last one (a whole accented letter), Enter adds the job at the end of the queue and empties the field.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: queue_count, equals: 5}
+  - expect: {gamestate: job_draft, equals: ''}
+  - input: {text: "Name it Noé!", frames: 2}
+  - expect: {gamestate: job_draft, equals: "Name it Noé!"}
+  - input: {key: Backspace, frames: 1}
+  - frames: 1
+  - input: {key: Backspace, frames: 1}
+  - frames: 1
+  - expect: {gamestate: job_draft, equals: "Name it No"}
+  - input: {text: "é", frames: 2}
+  - input: {key: Enter, frames: 1}
+  - frames: 2
+  - expect: {gamestate: queue_count, equals: 6}
+  - expect: {gamestate: queue_last, equals: "Name it Noé"}
+  - expect: {gamestate: job_draft, equals: ''}

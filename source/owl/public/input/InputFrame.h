@@ -19,6 +19,7 @@
 #include <array>
 #include <bitset>
 #include <cstddef>
+#include <string>
 
 namespace owl::input {
 
@@ -40,6 +41,8 @@ struct OWL_API InputState {
 	math::vec2 cursor{0.f, 0.f};
 	/// Wheel offset scrolled during the sampled interval (x horizontal, y vertical).
 	math::vec2 wheel{0.f, 0.f};
+	/// Characters typed during the sampled interval, in UTF-8 (the keyboard layout, the dead keys and the IME applied).
+	std::string text;
 	/// Gamepads, indexed by slot (GLFW joystick id).
 	std::array<GamepadState, g_GamepadCount> gamepads{};
 	/// Raw joysticks, indexed by slot (GLFW joystick id).
@@ -154,12 +157,13 @@ struct OWL_API InputFrame {
 
 	/**
 	 * @brief
-	 *  Start from a state without any edge (both samples equal, no wheel).
+	 *  Start from a state without any edge (both samples equal, no wheel, no text).
 	 * @param[in] iState The state held at the start.
 	 */
 	void reset(const InputState& iState) {
 		current = iState;
 		current.wheel = {0.f, 0.f};
+		current.text.clear();
 		previous = current;
 	}
 
@@ -407,6 +411,13 @@ struct OWL_API InputFrame {
 	 * @return The offset (x horizontal, y vertical).
 	 */
 	[[nodiscard]] auto getWheel() const -> math::vec2 { return current.wheel; }
+
+	/**
+	 * @brief
+	 *  Characters typed since the previous sample.
+	 * @return The text, in UTF-8.
+	 */
+	[[nodiscard]] auto getText() const -> const std::string& { return current.text; }
 };
 
 /**
@@ -415,7 +426,7 @@ struct OWL_API InputFrame {
  *
  * `observe()` takes the state of every frame, `take()` gives the state of every tick. A key held in any frame since
  * the previous tick counts as held at the next tick, so a press shorter than a tick still gives a press edge then a
- * release edge; several ticks in one frame see the frame state once (the edges and the wheel go to the first one).
+ * release edge; several ticks in one frame see the frame state once (the edges, the wheel and the text go to the first one).
  * A key released then pressed again between two ticks is seen as held throughout. Gamepad buttons follow the keys;
  * gamepad axes and connections take the last observed frame.
  */
@@ -423,7 +434,7 @@ class OWL_API InputSampler final {
 public:
 	/**
 	 * @brief
-	 *  Start from a state: the next tick sees it without any wheel.
+	 *  Start from a state: the next tick sees it without any wheel nor text.
 	 * @param[in] iState The state held at the start.
 	 */
 	void reset(const InputState& iState);
@@ -431,21 +442,21 @@ public:
 	/**
 	 * @brief
 	 *  Record the state of a frame.
-	 * @param[in] iFrame The frame state (its wheel is the offset of that frame).
+	 * @param[in] iFrame The frame state (its wheel and its text are those of that frame).
 	 */
 	void observe(const InputState& iFrame);
 
 	/**
 	 * @brief
 	 *  Build the state of a tick and start the next tick interval from the last observed frame.
-	 * @return The tick state: last cursor and axes, keys and buttons held during the interval, wheel scrolled during it.
+	 * @return The tick state: last cursor and axes, keys and buttons held during the interval, wheel and text since then.
 	 */
 	auto take() -> InputState;
 
 private:
 	/// Last observed frame state.
 	InputState m_latest;
-	/// Keys and buttons held in any frame since the previous tick, wheel scrolled since then.
+	/// Keys and buttons held in any frame since the previous tick, wheel scrolled and text typed since then.
 	InputState m_pending;
 	/// Whether a frame was observed since the previous tick (else the next tick repeats the last frame).
 	bool m_observedSinceTick = false;

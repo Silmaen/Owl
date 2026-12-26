@@ -55,6 +55,11 @@ protected:
 				frame.input.wheel = {0.f, -1.f};
 			if (index == 13)
 				frame.input.wheel = {0.f, -1.f};
+			// The same text on two frames in a row is typed twice, then a text with signs a YAML parser reads.
+			if (index == 14 || index == 15)
+				frame.input.text = "\xc3\xa9\xf0\x9f\x98\x80";
+			if (index == 16)
+				frame.input.text = "-1.5: #x";
 			if (index >= 10)
 				frame.input.setMouseButton(input::mouse::ButtonRight, true);
 			frame.input.cursor = {std::nextafter(static_cast<float>(index) * 0.1f, 10.f), 7.25f};
@@ -83,6 +88,7 @@ protected:
 		EXPECT_EQ(std::bit_cast<uint32_t>(iLeft.cursor.x()), std::bit_cast<uint32_t>(iRight.cursor.x()));
 		EXPECT_EQ(std::bit_cast<uint32_t>(iLeft.cursor.y()), std::bit_cast<uint32_t>(iRight.cursor.y()));
 		EXPECT_EQ(iLeft.wheel, iRight.wheel);
+		EXPECT_EQ(iLeft.text, iRight.text);
 		EXPECT_EQ(iLeft.gamepads, iRight.gamepads);
 	}
 };

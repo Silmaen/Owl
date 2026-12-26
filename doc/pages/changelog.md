@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engine Demo: the far orbit engine follows the throttle, is muffled on the map and a beacon sounds from the debris; the menu buttons click.
 - Weather and volumes: a `Volume` component (noise, 3D texture or run-time smoke grid) ray marched and lit by the sun, `Atmosphere` wind and gusts read by `physics.get_wind`, lit and shadow-casting alpha particles, emitters writing smoke into a volume, volumes casting sun shadows, volumetric planet clouds, `QualitySettings::volumeSteps`; all authored in Owl Nest and shown in the Engine Demo.
 - Volumetric planet clouds are marched against the depth of the planet layer, so the relief hides the clouds behind it, at `QualitySettings::cloudScale` of the frame (Lua `cloud_scale`, setting `quality_cloud_scale`) and filtered up along the depth.
+- Lua `input.get_typed_text()`: the characters typed since the previous tick or frame, in UTF-8, with the keyboard layout, the dead keys and the input method applied; recorded in replays, typed by `text:` in scenarios (`InputState::text`, `Input::addText`, `core::utils::appendUtf8`, `KeyTypedEvent::getCodePoint`).
+- Engine Demo: the queue of the HUD widgets scene takes a job typed on the keyboard, Enter adds it (scenario `hud_widgets_type`).
+- `PhysicCommand::setOrbit` and Lua `physics.set_orbit`: an `Orbit` set from elements at an epoch of the rails clock, its entity placed at once.
+- Engine Demo: O swings the satellite of the far orbit to the far side of its orbit from Lua (scenario `far_orbit_swing`).
+- Design of the light of several stars and of the precision of every view, for binary stars and systems around a black hole ([Large worlds](design/large-worlds.md#large-worlds-star-systems)).
 - `gpu::BlendMode::Premultiplied` blends a colour premultiplied by its alpha, the same on OpenGL, Vulkan and WebGPU.
 - Native plugins: a pack names shared libraries (`plugins:` of its manifest) that add Lua functions, components, render layer families and physics steps over a versioned C interface, loaded by Owl Nest, the runner and a game executable when the game allows them ([Mods](mods.md#mods-native)).
 - Permission `nativePlugins` and project option `AllowNativePlugins` (off by default) gate native code; the Extensions panel of Owl Nest shows each plugin, its load state and what it registered.
@@ -331,6 +336,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `asset.copy_in` over an existing folder keeps the sidecars, hence the GUIDs, of the files it replaces.
 - A scene names a HUD or asset not registered yet by its path in the asset folder, never by an absolute path of the machine.
 - MCP: an empty file argument (`scene.set_hud` without HUD) is no longer refused as outside the project.
+- Polylines farther than about 1e10 m from the camera are drawn: the side of a corner no longer overflows a float.
+- Blended meshes of a 3D layer at a render scale below 1 land where they are in front, over the scene behind them.
+- Planets in scaled space share one scale per camera (`renderer::getScaledSpaceScale`): a far moon is no longer drawn over a nearer planet.
 - Renderer: a background no longer covers the meshes of a first mesh layer of the stack; it draws behind them.
 - Owl Nest: `asset.copy_in` registers what it copies, so the headless session writes their sidecars; its undo removes them.
 - Owl Nest: `material.assign` on every slot loads a mesh no frame drew yet instead of refusing it (headless session).

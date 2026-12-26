@@ -154,6 +154,7 @@ steps:
 |           | `left_trigger`, `right_trigger`): a connected pad in that slot                                   |
 |           | `joystick`: `{slot: 0, axes: {2: 1.0}, buttons: [0]}`: a raw joystick, axes and buttons by index |
 |           | `touches`: `[[x, y], [x, y]]` fingers on the touch screen, the index is the slot (up to 10)      |
+|           | `text`: characters typed on the first frame of the step, in UTF-8 (`input.get_typed_text`)       |
 | `actions` | Hold actions of the project map (`input_actions.yml`, built-in ones otherwise) by name:          |
 |           | `{frames: 10, jump: true, move: [1, 0], zoom: 0.5}`: a button is `true`, an axis a number,       |
 |           | a vector `[x, y]`; the first binding that can produce the value is injected (gamepad axes        |

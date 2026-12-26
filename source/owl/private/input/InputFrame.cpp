@@ -17,6 +17,7 @@ namespace owl::input {
 void InputSampler::reset(const InputState& iState) {
 	m_latest = iState;
 	m_latest.wheel = {0.f, 0.f};
+	m_latest.text.clear();
 	m_pending = m_latest;
 	m_observedSinceTick = false;
 }
@@ -27,6 +28,7 @@ void InputSampler::observe(const InputState& iFrame) {
 		m_pending.mouseButtons |= iFrame.mouseButtons;
 		m_pending.cursor = iFrame.cursor;
 		m_pending.wheel += iFrame.wheel;
+		m_pending.text += iFrame.text;
 		for (std::size_t pad = 0; pad < g_GamepadCount; ++pad) {
 			auto& pending = m_pending.gamepads[pad];
 			const auto& frame = iFrame.gamepads[pad];
@@ -55,9 +57,10 @@ void InputSampler::observe(const InputState& iFrame) {
 }
 
 auto InputSampler::take() -> InputState {
-	const InputState tick = m_pending;
+	InputState tick = m_pending;
 	m_pending = m_latest;
 	m_pending.wheel = {0.f, 0.f};
+	m_pending.text.clear();
 	m_observedSinceTick = false;
 	return tick;
 }

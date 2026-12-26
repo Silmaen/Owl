@@ -279,6 +279,8 @@ auto parseInputStep(const core::YamlNode& iInput, ScenarioStep& oStep) -> std::s
 	}
 	if (const auto pos = iInput["mouse_pos"]; pos && pos.isSequence() && pos.size() == 2)
 		oStep.mousePos = math::vec2{pos[0].as<float>(), pos[1].as<float>()};
+	if (const auto text = iInput["text"]; text)
+		oStep.text = text.as<std::string>();
 	if (const auto touches = iInput["touches"]; touches)
 		if (auto error = parseTouches(touches, oStep); !error.empty())
 			return error;
@@ -759,6 +761,8 @@ auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
 							  .touches = step.touches});
 	if (step.mousePos)
 		appInput().injectMousePos(*step.mousePos);
+	if (!step.text.empty())
+		appInput().addText(step.text);
 	m_framesLeft = step.frames;
 	return false;
 }

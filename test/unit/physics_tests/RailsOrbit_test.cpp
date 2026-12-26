@@ -231,3 +231,90 @@ end
 	std::error_code error;
 	std::filesystem::remove_all(dir, error);
 }
+
+TEST_F(RailsOrbitTest, AnOrbitIsSetAtItsEpochAndCarriedOn) {
+	const math::OrbitElements elements{.semiMajorAxis = 400.0, .eccentricity = 0.1, .meanAnomaly = 0.5};
+	auto moon = m_scene.createEntity("moon");
+	m_scene.setRailsTime(1'000.0);
+	ASSERT_TRUE(PhysicCommand::setOrbit(moon, {.reference = m_planet.getUUID(), .elements = elements, .epoch = 250.0}));
+	ASSERT_TRUE(moon.hasComponent<component::Orbit>());
+	const auto expected = math::toOrbitState(math::advanceOrbit(elements, m_mu, 750.0), m_mu);
+	const auto placed = m_scene.getEntityWorldPosition(moon);
+	EXPECT_NEAR(placed.x(), expected.position.x(), 1e-6);
+	EXPECT_NEAR(placed.z(), expected.position.z(), 1e-6);
+	EXPECT_NEAR(moon.getComponent<component::Orbit>().m_velocity.norm(), expected.velocity.norm(), 1e-9);
+	const auto orbit = PhysicCommand::getOrbit(moon);
+	ASSERT_TRUE(orbit.has_value());
+	EXPECT_EQ(orbit->source, m_planet.getUUID());
+	EXPECT_NEAR(orbit->elements.semiMajorAxis, 400.0, 1e-6);
+
+	PhysicCommand::init(m_scene);
+	m_scene.onStartRuntime();
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::microseconds(16'667));
+	m_scene.onUpdateRuntime(ts, false);
+	const double seconds = m_scene.getRailsTime() - 1'000.0;
+	ASSERT_GT(seconds, 0.0);
+	const auto next = math::toOrbitState(math::advanceOrbit(elements, m_mu, 750.0 + seconds), m_mu);
+	const auto& moved = moon.getComponent<component::Orbit>().m_position;
+	EXPECT_NEAR(moved.x(), next.position.x(), 1e-6);
+	EXPECT_NEAR(moved.z(), next.position.z(), 1e-6);
+	m_scene.onEndRuntime();
+}
+
+TEST_F(RailsOrbitTest, AnOrbitWithoutFieldOrOnAChildIsRefused) {
+	auto moon = m_scene.createEntity("moon");
+	const auto rock = m_scene.createEntity("rock");
+	EXPECT_FALSE(PhysicCommand::setOrbit(moon, {.reference = rock.getUUID(), .elements = {.semiMajorAxis = 400.0}}));
+	EXPECT_FALSE(PhysicCommand::setOrbit(
+			moon, {.reference = m_planet.getUUID(), .elements = {.semiMajorAxis = 400.0, .eccentricity = 1.0}}));
+	EXPECT_FALSE(PhysicCommand::setOrbit(m_planet, {.reference = m_planet.getUUID(), .elements = {}}));
+	auto child = m_scene.createEntity("child");
+	m_scene.setParent(child, moon);
+	EXPECT_FALSE(PhysicCommand::setOrbit(child, {.reference = m_planet.getUUID(), .elements = {}}));
+	EXPECT_FALSE(moon.hasComponent<component::Orbit>());
+	EXPECT_FALSE(child.hasComponent<component::Orbit>());
+}
+
+TEST_F(RailsOrbitTest, LuaSetsAnOrbitAtAnEpoch) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_orbit_lua";
+	std::filesystem::create_directories(dir);
+	std::ofstream{dir / "probe.lua"} << R"(
+function on_tick(dt)
+	if gamestate.get('set') ~= nil then return end
+	local planet = gamestate.get('planet')
+	local moon = gamestate.get('moon')
+	gamestate.set('set', physics.set_orbit(moon, planet, 300, 0, 0, 0, 0, 90, -100))
+	gamestate.set('refused', not physics.set_orbit(moon, moon, 300, 0))
+	local orbit = physics.get_orbit(moon)
+	gamestate.set('axis', orbit.semi_major_axis)
+	gamestate.set('anomaly', orbit.mean_anomaly)
+end
+)";
+	auto moon = m_scene.createEntity("moon");
+	m_scene.createEntity("probe").addComponent<component::LuaScript>().scriptPath =
+			(dir / "probe.lua").generic_string();
+	PhysicCommand::init(m_scene);
+	m_scene.onStartRuntime();
+	m_scene.getGameState().set("planet", static_cast<int64_t>(script::getEntityHandle(m_scene, m_planet)));
+	m_scene.getGameState().set("moon", static_cast<int64_t>(script::getEntityHandle(m_scene, moon)));
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::microseconds(16'667));
+	m_scene.onUpdateRuntime(ts, false);
+	const auto& state = m_scene.getGameState();
+	const auto number = [&state](const char* iKey) -> double {
+		const auto value = state.get(iKey);
+		if (value && std::holds_alternative<int64_t>(*value))
+			return static_cast<double>(std::get<int64_t>(*value));
+		return value && std::holds_alternative<float>(*value) ? static_cast<double>(std::get<float>(*value)) : -1.0;
+	};
+	EXPECT_TRUE(std::get<bool>(state.get("set").value_or(false)));
+	EXPECT_TRUE(std::get<bool>(state.get("refused").value_or(false)));
+	EXPECT_NEAR(number("axis"), 300.0, 1e-2);
+	// A quarter turn at the epoch -100 s, carried 100 s on: the script runs before the first tick moves the clock.
+	const double period = math::OrbitElements{.semiMajorAxis = 300.0}.getPeriod(m_mu);
+	EXPECT_NEAR(number("anomaly"), std::fmod(90.0 + 100.0 / period * 360.0, 360.0), 0.05);
+	m_scene.onEndRuntime();
+	std::error_code error;
+	std::filesystem::remove_all(dir, error);
+}

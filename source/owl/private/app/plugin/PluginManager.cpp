@@ -847,18 +847,8 @@ auto PluginManager::sync(const data::assets::pack::ExtensionRegistry& iExtension
 				return iPlugin->packId == want.packId && iPlugin->name == want.name;
 			}))
 			continue;
-		expected<void, PluginError> result;
-		if (want.linked) {
-			result = mp_impl->load(want.packId, want.name, {}, {}, *want.linked);
-		} else {
-			SharedLibrary library;
-			result = openLibrary(want.binary, library);
-			if (result) {
-				const auto entry = readEntryPoints(library);
-				result = entry ? mp_impl->load(want.packId, want.name, want.binary, std::move(library), *entry)
-							   : expected<void, PluginError>{unexpected{PluginError::NoEntryPoint}};
-			}
-		}
+		const auto result =
+				want.linked ? load(want.packId, want.name, *want.linked) : load(want.packId, want.name, want.binary);
 		if (!result)
 			mp_impl->leftOut.push_back(leftOutStatus(want.packId, want.name, want.binary, result.error()));
 	}

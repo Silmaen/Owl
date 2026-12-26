@@ -41,6 +41,8 @@ struct detail::Injection {
 	std::optional<math::vec2> cursor;
 	math::vec2 pendingWheel{0.f, 0.f};
 	math::vec2 frameWheel{0.f, 0.f};
+	std::string pendingText;
+	std::string frameText;
 	std::array<std::optional<GamepadState>, g_GamepadCount> gamepads;
 	std::array<std::optional<JoystickState>, g_JoystickCount> joysticks;
 	std::optional<RumbleRequest> lastRumble;
@@ -128,6 +130,7 @@ auto Input::readState() const -> InputState {
 	if (inj.cursor.has_value())
 		state.cursor = *inj.cursor;
 	state.wheel = inj.frameWheel;
+	state.text = inj.frameText;
 	for (std::size_t pad = 0; pad < g_GamepadCount; ++pad)
 		if (const auto& injected = inj.gamepads[pad]; injected.has_value())
 			state.gamepads[pad] = *injected;
@@ -186,6 +189,8 @@ void Input::beginFrame() {
 	auto& inj = (*mp_injection);
 	inj.frameWheel = inj.pendingWheel;
 	inj.pendingWheel = {0.f, 0.f};
+	inj.frameText = std::move(inj.pendingText);
+	inj.pendingText.clear();
 	const auto previous = inj.frameTouches;
 	const auto state = readState();
 	inj.frameTouches = state.touches;
@@ -198,6 +203,8 @@ auto Input::isTouchPointer() const -> bool { return (*mp_injection).touchPointer
 auto Input::getGesture() const -> GestureState { return (*mp_injection).gesture; }
 
 void Input::addWheel(const math::vec2& iOffset) { (*mp_injection).pendingWheel += iOffset; }
+
+void Input::addText(const std::string_view iText) { (*mp_injection).pendingText += iText; }
 
 void Input::injectKey(const KeyCode iKeycode) {
 	auto& held = (*mp_injection).held;

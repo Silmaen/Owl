@@ -10,6 +10,7 @@
 
 #include <input/Input.h>
 #include <input/InputFrame.h>
+#include <string>
 #include <window/Window.h>
 
 using namespace owl;
@@ -67,10 +68,12 @@ TEST(InputFrame, ResetStartsWithoutEdgeNorWheel) {
 	InputFrame frame;
 	InputState held = withKey(key::Escape);
 	held.wheel = {0.f, 3.f};
+	held.text = "a";
 	frame.reset(held);
 	EXPECT_TRUE(frame.isKeyPressed(key::Escape));
 	EXPECT_FALSE(frame.isKeyJustPressed(key::Escape));
 	EXPECT_EQ(frame.getWheel(), (math::vec2{0.f, 0.f}));
+	EXPECT_TRUE(frame.getText().empty());
 }
 
 TEST(InputSampler, OneTickPerFrameFollowsTheFrames) {
@@ -97,17 +100,21 @@ TEST(InputSampler, SeveralTicksInOneFrameSeeTheEdgeOnce) {
 	tick.reset({});
 	InputState frame = withKey(key::J);
 	frame.wheel = {0.f, 2.f};
+	frame.text = "j";
 	sampler.observe(frame);
 	int presses = 0;
 	float wheel = 0.f;
+	std::string text;
 	for (int i = 0; i < 3; ++i) {
 		tick.advance(sampler.take());
 		presses += tick.isKeyJustPressed(key::J) ? 1 : 0;
 		wheel += tick.getWheel().y();
+		text += tick.getText();
 		EXPECT_TRUE(tick.isKeyPressed(key::J));
 	}
 	EXPECT_EQ(presses, 1);
 	EXPECT_FLOAT_EQ(wheel, 2.f);
+	EXPECT_EQ(text, "j");
 }
 
 TEST(InputSampler, FramesWithoutTickKeepAShortPress) {
@@ -118,14 +125,19 @@ TEST(InputSampler, FramesWithoutTickKeepAShortPress) {
 	// Pressed then released by two frames that run no tick.
 	InputState pressed = withKey(key::E);
 	pressed.wheel = {1.f, 0.f};
+	pressed.text = "e";
 	sampler.observe(pressed);
-	sampler.observe({});
+	InputState typed;
+	typed.text = "\xc3\xa9";
+	sampler.observe(typed);
 	tick.advance(sampler.take());
 	EXPECT_TRUE(tick.isKeyJustPressed(key::E));
 	EXPECT_FLOAT_EQ(tick.getWheel().x(), 1.f);
+	EXPECT_EQ(tick.getText(), "e\xc3\xa9");
 	tick.advance(sampler.take());
 	EXPECT_TRUE(tick.isKeyJustReleased(key::E));
 	EXPECT_FLOAT_EQ(tick.getWheel().x(), 0.f);
+	EXPECT_TRUE(tick.getText().empty());
 	tick.advance(sampler.take());
 	EXPECT_FALSE(tick.isKeyJustPressed(key::E));
 	EXPECT_FALSE(tick.isKeyJustReleased(key::E));
@@ -182,4 +194,17 @@ TEST(InputLayer, WheelBelongsToTheFrameItWasScrolledBefore) {
 	EXPECT_EQ(input.readState().wheel, (math::vec2{0.5f, 2.f}));
 	input.beginFrame();
 	EXPECT_EQ(input.readState().wheel, (math::vec2{0.f, 0.f}));
+}
+
+TEST(InputLayer, TextBelongsToTheFrameItWasTypedBefore) {
+	Input input(window::Type::Null);
+	input.addText("1");
+	input.addText("\xe2\x82\xac");
+	EXPECT_TRUE(input.readState().text.empty());
+	input.beginFrame();
+	EXPECT_EQ(input.readState().text, "1\xe2\x82\xac");
+	input.resetInjection();
+	EXPECT_EQ(input.readState().text, "1\xe2\x82\xac");
+	input.beginFrame();
+	EXPECT_TRUE(input.readState().text.empty());
 }

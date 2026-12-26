@@ -132,6 +132,7 @@ void Scene::armRecording(const input::InputState& iStart) {
 	m_recording->maxTicksPerFrame = settings.maxTicksPerFrame;
 	m_recording->start = iStart;
 	m_recording->start.wheel = {0.f, 0.f};
+	m_recording->start.text.clear();
 	m_nextCheckpointTick = Replay::checkpointTicks;
 }
 

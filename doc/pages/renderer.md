@@ -850,7 +850,8 @@ The `RendererMesh` layer reads these keys (editable in the Owl Nest Scene Settin
   minus `PolylineDrawSettings::origin`, the world origin of the scene, minus the eye), and the shader projects them with
   the projection times the view rotation only: a line far from the world origin keeps its shape. Each segment is one
   instance of a quad facing the camera; the points of a line are padded with their neighbours, so two segments share
-  their corner vertices. A width in pixels (`screenWidth`) is scaled by the depth of each corner. Every point of the frame
+  their corner vertices. A width in pixels (`screenWidth`) is scaled by the depth of each corner. The side of a corner is
+the cross product of the unit tangent and the unit direction to the eye, so a line 1e12 m away keeps its width. Every point of the frame
   goes into one storage buffer uploaded once; the staging keeps its capacity from a frame to the next. Shadow passes skip
   the lines; `RendererMesh::Statistics::polylineCount` counts them. A 2D layer draws the same component one pixel wide
   through `Renderer2D::drawLine`.
@@ -1114,7 +1115,9 @@ The render scale reuses the pixel-art path: a 3D layer is drawn into a colour an
 then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
 with the empty texels, depth written nearest so the layers after it test against it). 2D layers, the HUD, the editor and
 layers already drawn as pixel art keep their own size. A planet layer starts from a reduced copy of the scene and its
-composite writes every pixel, so its sky and atmosphere, blended over what is behind them, are not lost. The texture scale applies to the images embedded in the mesh
+composite writes every pixel, so its sky and atmosphere, blended over what is behind them, are not lost. Another layer
+starts from that copy too, and its composite lands the colour first where its blended meshes are in front (a depth of
+the layer with them, not written), then where its opaque meshes are, with their depth. The texture scale applies to the images embedded in the mesh
 files (glTF, OBJ), raw or KTX2; sprites, HUD textures, atlases and `.owlmat` maps keep their size.
 
 With `msaaSamples` above 1 (the `ultra` preset has 4), a 3D layer is drawn into a multisampled target of the frame

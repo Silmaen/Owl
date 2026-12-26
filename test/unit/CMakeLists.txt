@@ -3,7 +3,7 @@ file(GLOB children CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAK
 
 option(${PROJECT_PREFIX}_TEST_SHUFFLE "Run every gtest binary with --gtest_shuffle (seed from GTEST_RANDOM_SEED, else random and logged)" OFF)
 option(${PROJECT_PREFIX}_RENDER_TESTS "Build the image tests (OwlRunner on lavapipe / llvmpipe, label render)" ON)
-set(${PROJECT_PREFIX}_RENDER_TEST_SHARDS 6 CACHE STRING "Parallel ctest entries the image tests are split into")
+set(${PROJECT_PREFIX}_RENDER_TEST_SHARDS 8 CACHE STRING "Parallel ctest entries the image tests are split into")
 set(${PROJECT_PREFIX}_TEST_TIMEOUT 600 CACHE STRING "Per test binary ctest timeout in seconds (a hung binary costs this much)")
 # Outside the build tree, which a CI job cleans first: the cache keys are content hashes, every preset shares it.
 set(${PROJECT_PREFIX}_TEST_COOK_CACHE "${CMAKE_SOURCE_DIR}/output/cook_cache" CACHE PATH "Cook cache the end-to-end export tests keep across runs")

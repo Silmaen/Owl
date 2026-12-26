@@ -466,6 +466,31 @@ auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsSetOrbit(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto reference = entityAt(iState, 2);
+	auto* const boundScene = getBoundScene(iState);
+	if (!entity || !reference || boundScene == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	constexpr double radians = std::numbers::pi / 180.0;
+	const auto optional = [iState](const int iIndex) -> double {
+		return lua_isnoneornil(iState, iIndex) ? 0.0 : luaL_checknumber(iState, iIndex);
+	};
+	const scene::RailsOrbit orbit{.reference = reference->getUUID(),
+								  .elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
+											   .eccentricity = luaL_checknumber(iState, 4),
+											   .inclination = optional(5) * radians,
+											   .ascendingNode = optional(6) * radians,
+											   .periapsisArgument = optional(7) * radians,
+											   .meanAnomaly = optional(8) * radians},
+								  .epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
+																	  : luaL_checknumber(iState, 9)};
+	lua_pushboolean(iState, physics::PhysicCommand::setOrbit(*entity, orbit) ? 1 : 0);
+	return 1;
+}
+
 auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
 	const auto* const boundScene = getBoundScene(iState);
 	const auto state =
@@ -1232,6 +1257,14 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"`GravitySource`): elements in degrees, `epoch` a time of the rails clock (now by default). "
 						"The orbit is carried along its arc by the clock of the scene and saved with it.",
 		 .params = {{"id", Integer}, {"reference", Entity}, {"semi_major_axis", Number}, {"eccentricity", Number},
+					{"inclination", Number, true}, {"ascending_node", Number, true},
+					{"periapsis_argument", Number, true}, {"mean_anomaly", Number, true}, {"epoch", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_orbit", .function = guarded<luaPhysicsSetOrbit>,
+		 .description = "Put a root entity on an `Orbit` around the reference entity (with a central `GravitySource`): "
+						"elements in degrees at `epoch`, a time of the rails clock (now by default), carried to the "
+						"present time; the entity is placed at once and its `Orbit` moves it from there.",
+		 .params = {entityId, {"reference", Entity}, {"semi_major_axis", Number}, {"eccentricity", Number},
 					{"inclination", Number, true}, {"ascending_node", Number, true},
 					{"periapsis_argument", Number, true}, {"mean_anomaly", Number, true}, {"epoch", Number, true}},
 		 .returns = {{"done", Boolean}}},

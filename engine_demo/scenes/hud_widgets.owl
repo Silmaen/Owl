@@ -206,6 +206,32 @@ Entities:
       dropTarget: true
       accepts: job
       onDropCallback: on_bin_drop
+  - Entity: 4500000000000000023
+    Tag: {tag: NewJob}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [180, 120]
+      sizeUnit: [Pixels, Pixels]
+      offset: [760, 180]
+      offsetUnit: [Pixels, Pixels]
+    UiPanel:
+      backgroundColor: [0.12, 0.16, 0.24, 0.9]
+    UiText:
+      text: 'Type a job, Enter adds it'
+      color: [1, 1, 1, 1]
+      fontSize: 18
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
   - Entity: 4500000000000000030
     Tag: {tag: Signal}
     Transform:

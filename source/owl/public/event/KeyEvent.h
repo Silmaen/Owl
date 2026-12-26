@@ -155,9 +155,17 @@ public:
 	/**
 	 * @brief
 	 *  Constructor.
-	 * @param[in] iKeyCode Code of the key typed.
+	 * @param[in] iCodePoint Unicode code point of the character typed (the layout and the dead keys applied).
 	 */
-	explicit KeyTypedEvent(const input::KeyCode iKeyCode) : KeyEvent(iKeyCode) {}
+	explicit KeyTypedEvent(const char32_t iCodePoint)
+		: KeyEvent(static_cast<input::KeyCode>(iCodePoint)), m_codePoint{iCodePoint} {}
+
+	/**
+	 * @brief
+	 *  The character typed.
+	 * @return Its Unicode code point, whole (the key code keeps its low 16 bits only).
+	 */
+	[[nodiscard]] auto getCodePoint() const -> char32_t { return m_codePoint; }
 
 	/**
 	 * @brief
@@ -186,6 +194,10 @@ public:
 	 * @return Event's type.
 	 */
 	[[nodiscard]] auto getType() const -> Type override { return getStaticType(); }
+
+private:
+	/// Unicode code point of the character typed.
+	char32_t m_codePoint;
 };
 
 }// namespace owl::event

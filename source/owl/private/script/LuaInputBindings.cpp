@@ -173,6 +173,15 @@ auto luaInputGetMouseWheel(lua_State* iState) -> int {
 	return 2;
 }
 
+auto luaInputGetTypedText(lua_State* iState) -> int {
+	const auto* frame = inputFrameOf(iState);
+	if (frame == nullptr)
+		lua_pushliteral(iState, "");
+	else
+		lua_pushlstring(iState, frame->getText().data(), frame->getText().size());
+	return 1;
+}
+
 auto luaInputSetCursorVisible(lua_State* iState) -> int {
 	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr)
 		activeScene->setCursorHidden(lua_toboolean(iState, 1) == 0);
@@ -455,6 +464,10 @@ void appendInputBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "input", .name = "get_mouse_wheel", .function = guarded<luaInputGetMouseWheel>,
 		 .description = "Wheel offset scrolled since the previous tick or frame (horizontal, vertical).",
 		 .returns = {{"dx", Number}, {"dy", Number}}},
+		{.table = "input", .name = "get_typed_text", .function = guarded<luaInputGetTypedText>,
+		 .description = "Characters typed since the previous tick or frame, in UTF-8, with the keyboard layout, the dead "
+						"keys and the input method of the system applied (empty when nothing was typed).",
+		 .returns = {{"text", String}}},
 		{.table = "input", .name = "set_cursor_visible", .function = guarded<luaInputSetCursorVisible>,
 		 .description = "Show or hide the system cursor over the game, for a game drawing its own (an action icon, the "
 						"object in hand); shown again when the play stops.",

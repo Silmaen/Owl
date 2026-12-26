@@ -14,10 +14,12 @@
 #include "core/Environment.h"
 #include "core/YamlEmitter.h"
 #include "core/utils/StringUtils.h"
+#include "core/utils/Utf8.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "data/assets/pack/PackReader.h"
 #include "debug/CrashReporter.h"
 #include "event/GamepadEvent.h"
+#include "event/KeyEvent.h"
 #include "event/MouseEvent.h"
 #include "input/Input.h"
 #include "platform/UserDirectory.h"
@@ -672,6 +674,12 @@ void Application::onEvent(event::Event& ioEvent) {
 			[this]<typename T0>(T0&& ioPh1) -> bool { return onWindowResized(std::forward<T0>(ioPh1)); });
 	dispatcher.dispatch<event::MouseScrolledEvent>([this](const event::MouseScrolledEvent& iEvent) -> bool {
 		mp_engineContext->getInput().addWheel({iEvent.getXOff(), iEvent.getYOff()});
+		return false;
+	});
+	dispatcher.dispatch<event::KeyTypedEvent>([this](const event::KeyTypedEvent& iEvent) -> bool {
+		std::string text;
+		core::utils::appendUtf8(text, iEvent.getCodePoint());
+		mp_engineContext->getInput().addText(text);
 		return false;
 	});
 	dispatcher.dispatch<event::GamepadConnectedEvent>([](const event::GamepadConnectedEvent& iEvent) -> bool {

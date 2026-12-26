@@ -1166,6 +1166,40 @@ struct OWL_API PlanetPlacement {
 
 /**
  * @brief
+ *  A planet as an eye sees it, for the shared scale of scaled space (`getScaledSpaceScale`).
+ */
+struct OWL_API PlanetInView {
+	/// The planet settings.
+	const PlanetSettings* settings = nullptr;
+	/// Centre of the planet relative to the eye, in metres.
+	math::vec3d centerFromEye{0.0, 0.0, 0.0};
+};
+
+/**
+ * @brief
+ *  The one scale every planet in scaled space is drawn at for an eye, so that they keep their order along each ray.
+ *
+ * It is the scale of the nearest planet past its `scaledSpaceDistance`, raised so that the near side of that planet
+ * stays behind the far side of every nearer planet drawn at full scale; never above 1.
+ * @param[in] iPlanets The planets the eye sees.
+ * @return The scale, 1 when no planet is in scaled space.
+ */
+[[nodiscard]] OWL_API auto getScaledSpaceScale(std::span<const PlanetInView> iPlanets) -> double;
+
+/**
+ * @brief
+ *  Place a planet for an eye, in scaled space at the scale shared by the planets of the frame
+ *  (`getScaledSpaceScale`) instead of its own: shrunk toward the eye, it keeps its angular size and its order.
+ * @param[in] iSettings The planet settings.
+ * @param[in] iCenterFromEye Centre of the planet relative to the eye, in metres.
+ * @param[in] iSharedScale The scale of the frame, from 0 (excluded) to 1.
+ * @return The placement.
+ */
+[[nodiscard]] OWL_API auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye,
+									   double iSharedScale) -> PlanetPlacement;
+
+/**
+ * @brief
  *  Runtime of one planet: the leaves selected for the eye, the chunk meshes built in the background, their GPU meshes.
  */
 class OWL_API PlanetTerrain final {

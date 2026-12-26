@@ -283,7 +283,7 @@ void Window::init(const Properties& iProps) {
 				});
 
 		glfwSetCharCallback(mp_glfwWindow, [](GLFWwindow* iWindow, const unsigned int iKeycode) -> void {
-			event::KeyTypedEvent event(static_cast<input::KeyCode>(iKeycode));
+			event::KeyTypedEvent event(static_cast<char32_t>(iKeycode));
 			static_cast<WindowData*>(glfwGetWindowUserPointer(iWindow))->eventCallback(event);
 		});
 

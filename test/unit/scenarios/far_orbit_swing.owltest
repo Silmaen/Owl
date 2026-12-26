@@ -1,0 +1,10 @@
+# The satellite of Cinder put half a turn on along its `Orbit` from Lua: O sets the same elements with the mean anomaly
+# 180 degrees on (physics.set_orbit), and the orbit read back holds it there, carried on by the scene clock after.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - expect: {gamestate: orbit_satellite_anomaly, less: 10}
+  - input: {key: O, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_satellite_anomaly, greater: 179}
+  - expect: {gamestate: orbit_satellite_anomaly, less: 190}

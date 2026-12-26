@@ -177,7 +177,9 @@ end
 `input.is_key_just_pressed(key)` / `is_key_just_released(key)` with their mouse equivalents) and `get_mouse_wheel()`
 read the scene's input frame: in `on_tick` the edge since the previous tick, in `on_update` the edge since the
 previous frame. Each press is seen once at either rate, even when a frame runs several ticks or none, and a key held
-when the scene starts gives no edge; no `was_down` latch is needed:
+when the scene starts gives no edge; no `was_down` latch is needed. `input.get_typed_text()` gives the characters typed
+over the same interval, in UTF-8, with the keyboard layout, the dead keys and the input method of the system applied: a
+field the player types into reads it rather than the keys, whatever the layout:
 
 ```lua
 function on_update(dt)

@@ -17,7 +17,8 @@
 -- them and rest on it as it turns, under the time warp too, and its `Atmosphere` holds air at the site. P drops them
 -- on the tip of Pebble instead, a small body shaped by three spheres joined smoothly (a `Planet` with a free-form
 -- base shape and airless ground layers): its point gravity, at its centre of mass, pulls them onto its far end.
--- A satellite circles Cinder on an `Orbit` (elements in the scene, no script moves it). M opens the map: the cockpit
+-- A satellite circles Cinder on an `Orbit` (elements in the scene); O swings it half a turn on, to the far side of the
+-- same orbit (physics.set_orbit, the elements read back by physics.get_orbit). M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show; M again puts the camera back where it was. N switches the multisampling of the graphics
 -- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station. When the mooring of
@@ -28,7 +29,8 @@
 -- entity.get_ship_throttle, entity.is_ship_assist_on, ui.set_progress, ui.set_visible, physics.get_gravity,
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
--- physics.get_orbit_path, entity.set_hud_marker_enabled, entity.set_ship_enabled, polyline.set_points,
+-- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
+-- entity.set_ship_enabled, polyline.set_points,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler).
 
@@ -339,6 +341,16 @@ local function update_map()
     gamestate.set("orbit_map_distance", math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2 + (z - cz) ^ 2))
 end
 
+-- The satellite put on the far side of its orbit, the same elements half a turn on.
+local function swing_satellite()
+    local orbit = physics.get_orbit(satellite_id)
+    if orbit == nil then
+        return
+    end
+    physics.set_orbit(satellite_id, planet_id, orbit.semi_major_axis, orbit.eccentricity, orbit.inclination,
+        orbit.ascending_node, orbit.periapsis_argument, (orbit.mean_anomaly + 180) % 360)
+end
+
 -- The time warp and the moonlets: warp level, rails, demoted count and how far the orbits drifted.
 local function update_warp()
     if input.is_action_just_pressed("orbit_warp_up") and warp_index < #warp_levels then
@@ -417,10 +429,15 @@ function on_update(dt)
         land_on_pebble()
         x, y, z = transform.get_world_position(camera_id)
     end
+    if input.is_action_just_pressed("orbit_swing") then
+        swing_satellite()
+    end
     if input.is_action_just_pressed("orbit_msaa") then
         settings.set_quality("msaa_samples", settings.get_quality("msaa_samples") > 1 and 1 or 4)
     end
     gamestate.set("orbit_msaa", settings.get_quality("msaa_samples"))
+    local satellite_orbit = physics.get_orbit(satellite_id)
+    gamestate.set("orbit_satellite_anomaly", satellite_orbit ~= nil and satellite_orbit.mean_anomaly or -1)
     if site ~= nil then
         update_landing()
     end

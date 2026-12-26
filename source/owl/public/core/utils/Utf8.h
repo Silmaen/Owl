@@ -40,4 +40,12 @@ inline constexpr char32_t g_ReplacementCharacter = U'�';
  */
 [[nodiscard]] OWL_API auto decodeUtf8(std::string_view iText) -> std::u32string;
 
+/**
+ * @brief
+ *  Append the UTF-8 encoding of a code point to a string.
+ * @param[in,out] ioText The string appended to.
+ * @param[in] iCodePoint The code point; a surrogate or a value above U+10FFFF appends `g_ReplacementCharacter`.
+ */
+OWL_API void appendUtf8(std::string& ioText, char32_t iCodePoint);
+
 }// namespace owl::core::utils

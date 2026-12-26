@@ -1369,6 +1369,46 @@ auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFrom
 	return {.center = iCenterFromEye * scale, .scale = scale, .scaledSpace = true};
 }
 
+auto getScaledSpaceScale(const std::span<const PlanetInView> iPlanets) -> double {
+	const PlanetInView* nearest = nullptr;
+	double nearestDistance = 0.0;
+	for (const auto& planet: iPlanets) {
+		if (planet.settings == nullptr)
+			continue;
+		const double distance = planet.centerFromEye.norm();
+		if (!placePlanet(*planet.settings, planet.centerFromEye).scaledSpace)
+			continue;
+		if (nearest == nullptr || distance < nearestDistance) {
+			nearest = &planet;
+			nearestDistance = distance;
+		}
+	}
+	if (nearest == nullptr)
+		return 1.0;
+	const auto settings = nearest->settings->clamped();
+	double scale = settings.scaledSpaceDistance / nearestDistance;
+	// The far side of the nearer planets drawn at full scale stays in front of its near side.
+	const double nearSide = nearestDistance - settings.radius;
+	for (const auto& planet: iPlanets) {
+		if (planet.settings == nullptr || placePlanet(*planet.settings, planet.centerFromEye).scaledSpace)
+			continue;
+		const double distance = planet.centerFromEye.norm();
+		if (distance < nearestDistance && nearSide > 0.0)
+			scale = std::max(scale, (distance + planet.settings->clamped().radius) / nearSide);
+	}
+	return std::min(scale, 1.0);
+}
+
+auto placePlanet(const PlanetSettings& iSettings, const math::vec3d& iCenterFromEye, const double iSharedScale)
+		-> PlanetPlacement {
+	auto placement = placePlanet(iSettings, iCenterFromEye);
+	if (!placement.scaledSpace || iSharedScale <= 0.0)
+		return placement;
+	placement.scale = std::min(iSharedScale, 1.0);
+	placement.center = iCenterFromEye * placement.scale;
+	return placement;
+}
+
 namespace {
 
 // Levels below a leaf not built yet searched for the built chunks of a merge.

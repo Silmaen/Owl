@@ -44,6 +44,12 @@ TEST(KeyEvent, Typed) {
 	EXPECT_FALSE(event.isInCategory(Category::None));
 }
 
+TEST(KeyEvent, TypedKeepsTheWholeCodePoint) {
+	const KeyTypedEvent event(U'\U0001F600');
+	EXPECT_EQ(event.getCodePoint(), U'\U0001F600');
+	EXPECT_EQ(event.getKeyCode(), 0xF600);
+}
+
 TEST(KeyEvent, Released) {
 	const KeyReleasedEvent event(12);
 	EXPECT_STREQ(event.getName().c_str(), "KeyReleasedEvent");

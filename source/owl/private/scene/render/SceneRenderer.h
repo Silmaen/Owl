@@ -546,6 +546,15 @@ private:
 	 * @return True when the layer needs its cloud passes.
 	 */
 	[[nodiscard]] auto hasMarchedClouds(const std::string& iLayerName, bool iEditorMode) const -> bool;
+
+	/**
+	 * @brief
+	 *  The scale the visible planets in scaled space share for an eye (`renderer::getScaledSpaceScale`).
+	 * @param[in] iEye The eye in world coordinates.
+	 * @param[in] iEditorMode Whether the editor visibility rules apply.
+	 * @return The scale, 1 when no planet is in scaled space.
+	 */
+	[[nodiscard]] auto getScaledSpaceScale(const math::vec3d& iEye, bool iEditorMode) const -> double;
 	/**
 	 * @brief
 	 *  Add the cloud passes of a planet layer to a frame graph: the depth of the layer, then its volumetric clouds
@@ -691,6 +700,8 @@ private:
 		renderer::RenderGraph::Resource color;
 		/// Depth of the layer.
 		renderer::RenderGraph::Resource depth;
+		/// Depth of the layer with its blended meshes, for a layer at a render scale (where its colour lands).
+		renderer::RenderGraph::Resource blendedDepth;
 	};
 	/// Pixel-art targets of the frame being recorded, by index of the layer in the stack.
 	std::vector<PixelArtTargets> m_pixelArtTargets;

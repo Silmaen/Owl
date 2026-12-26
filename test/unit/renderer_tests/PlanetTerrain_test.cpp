@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -271,6 +272,49 @@ TEST(PlanetTerrain, AFarPlanetGoesToScaledSpaceAndKeepsItsAngularSize) {
 	EXPECT_NEAR(settings.radius * placed.scale / placed.center.norm(), settings.radius / far.norm(), 1e-12);
 	settings.scaledSpaceDistance = 0.0;
 	EXPECT_FALSE(placePlanet(settings, far).scaledSpace);
+}
+
+TEST(PlanetTerrain, ThePlanetsInScaledSpaceShareOneScaleAndKeepTheirOrder) {
+	auto planet = flatSettings();
+	planet.radius = 1e6;
+	planet.scaledSpaceDistance = 1e7;
+	auto moon = flatSettings();
+	moon.radius = 2e5;
+	moon.scaledSpaceDistance = 2e6;
+	const math::vec3d planetCentre{0.0, 0.0, -2e7};
+	const math::vec3d moonCentre{0.0, 0.0, -4e7};
+	// Each at its own scale, the moon behind the planet would be drawn in front of it.
+	EXPECT_LT(placePlanet(moon, moonCentre).center.norm(), placePlanet(planet, planetCentre).center.norm());
+	const std::array views{PlanetInView{.settings = &planet, .centerFromEye = planetCentre},
+						   PlanetInView{.settings = &moon, .centerFromEye = moonCentre}};
+	const double scale = getScaledSpaceScale(views);
+	EXPECT_DOUBLE_EQ(scale, 0.5);
+	const auto drawnPlanet = placePlanet(planet, planetCentre, scale);
+	const auto drawnMoon = placePlanet(moon, moonCentre, scale);
+	ASSERT_TRUE(drawnMoon.scaledSpace);
+	EXPECT_GT(drawnMoon.center.norm() - moon.radius * drawnMoon.scale,
+			  drawnPlanet.center.norm() + planet.radius * drawnPlanet.scale);
+	EXPECT_NEAR(moon.radius * drawnMoon.scale / drawnMoon.center.norm(), moon.radius / moonCentre.norm(), 1e-12);
+	EXPECT_DOUBLE_EQ(getScaledSpaceScale({}), 1.0);
+	EXPECT_DOUBLE_EQ(getScaledSpaceScale(std::span{views}.first(0)), 1.0);
+}
+
+TEST(PlanetTerrain, AScaledPlanetStaysBehindANearerFullScalePlanet) {
+	auto home = flatSettings();
+	home.radius = 6e6;
+	home.scaledSpaceDistance = 1e8;
+	auto moon = flatSettings();
+	moon.radius = 1e6;
+	moon.scaledSpaceDistance = 2e6;
+	const math::vec3d homeCentre{0.0, 0.0, -1.5e7};
+	const math::vec3d moonCentre{0.0, 0.0, -4e8};
+	const std::array views{PlanetInView{.settings = &home, .centerFromEye = homeCentre},
+						   PlanetInView{.settings = &moon, .centerFromEye = moonCentre}};
+	const double scale = getScaledSpaceScale(views);
+	const auto drawnMoon = placePlanet(moon, moonCentre, scale);
+	EXPECT_FALSE(placePlanet(home, homeCentre, scale).scaledSpace);
+	EXPECT_GE(drawnMoon.center.norm() - moon.radius * drawnMoon.scale, homeCentre.norm() + home.radius - 1e-6);
+	EXPECT_LE(scale, 1.0);
 }
 
 TEST(PlanetTerrain, TheColorRampGoesFromTheSeaToThePeaks) {

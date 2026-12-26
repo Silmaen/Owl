@@ -2925,13 +2925,17 @@ auto railsParameterOf(const scene::Entity& iReference) -> double {
 	return source.getGravitationalParameter();
 }
 
+// An ellipse with a positive axis or a hyperbola with a negative one; a parabola is refused.
+auto isConic(const math::OrbitElements& iElements) -> bool {
+	return iElements.eccentricity >= 0.0 && iElements.eccentricity != 1.0 &&
+		   (iElements.eccentricity < 1.0 ? iElements.semiMajorAxis > 0.0 : iElements.semiMajorAxis < 0.0);
+}
+
 }// namespace
 
 auto PhysicCommand::setRailsOrbit(scene::Scene& ioScene, const uint64_t iId, const scene::RailsOrbit& iOrbit) -> bool {
 	const auto& elements = iOrbit.elements;
-	const bool valid = elements.eccentricity >= 0.0 && elements.eccentricity != 1.0 &&
-					   (elements.eccentricity < 1.0 ? elements.semiMajorAxis > 0.0 : elements.semiMajorAxis < 0.0);
-	if (!valid) {
+	if (!isConic(elements)) {
 		OWL_CORE_WARN("Physics: Rails orbit {} refused, eccentricity {} does not fit semi-major axis {}.", iId,
 					  elements.eccentricity, elements.semiMajorAxis)
 		return false;
@@ -3006,6 +3010,45 @@ auto PhysicCommand::spawnFromRails(const scene::Entity& iEntity, const uint64_t 
 		setVelocity3D(iEntity, PhysicsWorld::toFloat(state->velocity));
 	}
 	scene.getRailsOrbits().erase(iId);
+	return true;
+}
+
+auto PhysicCommand::setOrbit(const scene::Entity& iEntity, const scene::RailsOrbit& iOrbit) -> bool {
+	if (!iEntity)
+		return false;
+	auto& scene = *iEntity.getScene();
+	const scene::Entity reference = scene.findEntityByUUID(iOrbit.reference);
+	const double mu = railsParameterOf(reference);
+	if (mu <= 0.0 || !isConic(iOrbit.elements) || reference == iEntity) {
+		OWL_CORE_WARN("Physics: Orbit of '{}' refused: no central field to orbit, or the elements are no conic.",
+					  iEntity.getName())
+		return false;
+	}
+	if (iEntity.getComponent<scene::component::Hierarchy>().parentId != core::UUID{0}) {
+		OWL_CORE_WARN("Physics: '{}' is not a root entity, it cannot take an orbit.", iEntity.getName())
+		return false;
+	}
+	const auto elements = math::advanceOrbit(iOrbit.elements, mu, scene.getRailsTime() - iOrbit.epoch);
+	scene::Entity entity = iEntity;
+	auto& orbit = entity.hasComponent<scene::component::Orbit>() ? entity.getComponent<scene::component::Orbit>()
+																 : entity.addComponent<scene::component::Orbit>();
+	orbit.enabled = true;
+	orbit.parent = iOrbit.reference;
+	orbit.setElements(elements);
+	// Placed now, without a blend from where the entity was.
+	const auto state = math::toOrbitState(elements, mu);
+	const math::vec3d referenceVelocity = reference.hasComponent<scene::component::Orbit>()
+												  ? reference.getComponent<scene::component::Orbit>().m_velocity
+												  : math::vec3d{0.0, 0.0, 0.0};
+	orbit.m_position = scene.getEntityWorldPosition(reference) + state.position;
+	orbit.m_velocity = referenceVelocity + state.velocity;
+	orbit.m_previousPosition = orbit.m_position;
+	orbit.m_previousVelocity = orbit.m_velocity;
+	orbit.m_placed = true;
+	if (!entity.hasComponent<scene::component::WorldPosition>())
+		entity.addComponent<scene::component::WorldPosition>();
+	entity.getComponent<scene::component::WorldPosition>().position = orbit.m_position;
+	scene.syncWorldPositions();
 	return true;
 }
 

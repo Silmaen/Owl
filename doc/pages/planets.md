@@ -378,6 +378,11 @@ Beyond `scaledSpaceDistance` from its centre (at least twice the radius when set
 camera, so that it keeps its angular size and stays within the depth range, with the level-0 chunks only. Nearer, it is
 drawn at full scale and the detail takes over as the eye approaches.
 
+Every planet in scaled space is shrunk by the same factor for a camera (`renderer::getScaledSpaceScale`): that of the
+nearest one past its distance, raised so that it stays behind the nearer planets drawn at full scale. A moon behind a
+planet stays behind it whatever their distances. A planet at full scale between two planets in scaled space can still
+be drawn out of order.
+
 ## Planets drawn at once {#planets-count}
 
 Each planet is its own quadtree, chunk cache and draw list: the cost grows with the chunks drawn, not with a limit on

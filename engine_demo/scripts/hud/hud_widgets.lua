@@ -1,11 +1,12 @@
 -- The editor-like HUD widgets on one screen: a table whose header sorts it and whose rows are selected. Escape returns
 -- to the hub.
--- A reorderable list of jobs, whose rows are dragged onto each other to reorder and onto a bin to remove (UiDragDrop).
+-- A reorderable list of jobs, whose rows are dragged onto each other to reorder and onto a bin to remove (UiDragDrop);
+-- a new job is typed on the keyboard, in the layout of the system, and Enter adds it at the end of the queue.
 -- Demonstrates: UiTable, ui.table_set_rows, ui.table_get_row, ui.table_get_selected, onSortCallback, onSelectCallback,
 -- UiList reorderable and onReorderCallback, UiDragDrop (dragSource, dropTarget, accepts, onDropCallback),
--- ui.list_set_row, ui.list_set_count, ui.is_dragging, UiPlot (ui.plot_add_series, ui.plot_add_point,
--- ui.plot_set_points, ui.plot_get_count), UiImage previewSource and ui.set_image_preview (a mesh drawn as a thumbnail,
--- scene.has_preview), gamestate.
+-- ui.list_set_row, ui.list_set_count, ui.is_dragging, input.get_typed_text, UiPlot (ui.plot_add_series,
+-- ui.plot_add_point, ui.plot_set_points, ui.plot_get_count), UiImage previewSource and ui.set_image_preview (a mesh
+-- drawn as a thumbnail, scene.has_preview), gamestate.
 
 local leaving = false
 local frames = 0
@@ -14,6 +15,30 @@ local phase = 0
 local sine
 local cosine
 local queue = {"Mine iron", "Smelt copper", "Build a rail", "Hire a pilot", "Launch"}
+local draft = ""
+
+-- The job being typed, shown in its field.
+local function show_draft()
+    ui.set_text(ui.find("NewJob"), draft == "" and "Type a job, Enter adds it" or (draft .. "_"))
+    gamestate.set("job_draft", draft)
+end
+
+-- Typed characters join the draft, the erase action removes its last character (a whole UTF-8 sequence), Enter adds it.
+local function type_job()
+    draft = draft .. input.get_typed_text()
+    if input.is_action_just_pressed("text_erase") then
+        draft = draft:gsub("[\0-\x7F\xC2-\xF4][\x80-\xBF]*$", "")
+    end
+    if input.is_action_just_pressed("ui_accept") and draft ~= "" then
+        queue[#queue + 1] = draft
+        draft = ""
+        ui.list_set_count(ui.find("Queue"), #queue)
+        ui.list_invalidate(ui.find("Queue"))
+        gamestate.set("queue_count", #queue)
+        gamestate.set("queue_last", queue[#queue])
+    end
+    show_draft()
+end
 
 function on_create()
     gamestate.set("table_sorted_column", 0)
@@ -42,6 +67,8 @@ function on_create()
     gamestate.set("queue_moves", 0)
     gamestate.set("queue_to", 0)
     gamestate.set("bin_drops", 0)
+    gamestate.set("queue_last", queue[#queue])
+    show_draft()
 end
 
 -- The queue's onBindCallback: a row comes in view.
@@ -97,6 +124,7 @@ function on_update(dt)
     ui.plot_add_point(plot, sine, phase % 6.28, math.sin(phase))
     ui.plot_add_point(plot, cosine, phase % 6.28, math.cos(phase))
     gamestate.set("plot_points", ui.plot_get_count(plot, sine))
+    type_job()
     -- Escape (the pause action) goes back to the hub.
     if not leaving and input.is_action_just_pressed("pause") then
         leaving = true

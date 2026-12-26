@@ -55,6 +55,8 @@
   extends: .build-linux
   stage: analysis
   needs: []
+  # The image tests and the planet scenarios run many times slower under TSan on lavapipe.
+  timeout: 3h
   variables:
     PRESET: linux-sanitizer-thread
     OWL_CI_CONTENT_TESTS: "no-samples"

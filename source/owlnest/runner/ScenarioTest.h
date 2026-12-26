@@ -91,6 +91,8 @@ struct ScenarioStep {
 	std::optional<ScenarioJoystick> joystick;
 	/// Fingers held while the frames play (`touches:`, the slot is the index in the list).
 	std::vector<ScenarioTouch> touches;
+	/// Characters typed on the first frame of the step (`text:`), in UTF-8.
+	std::string text;
 	/// Entity checked, by tag; empty with `player`, `gameState` or `setting`.
 	std::string entity;
 	/// Check the primary player instead of a named entity.

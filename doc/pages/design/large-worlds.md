@@ -75,12 +75,72 @@ A renderer-stack layer, like the voxel and isometric ones, composing with the 3D
 - Horizon culling, skirts, ancestor chunks standing in while a chunk builds
 - Heights from a PCG graph (`output.height`) and a triplanar detail noise
 - Atmospheric scattering (single scattering, Rayleigh and Mie), seen from the ground and from orbit
-- Scaled space: far planets drawn shrunk toward the camera, level-0 chunks only
+- Scaled space: far planets drawn shrunk toward the camera by one factor per eye, level-0 chunks only
 - Owl Nest: inspector, creation, picking, collider patch outlines; Lua `scene.get_planet_altitude`,
   `scene.get_planet_ground`
 - Physics collision: static mesh patches streamed from the height function around the dynamic bodies, in the planet
   frame, deterministic; physics rays marched on the height function
 - No height map read from an image file, no starfield behind the planet
+
+## Star systems {#large-worlds-star-systems}
+
+Design of the lighting and of the precision a game needs once its bodies are spread over a star system or several.
+It is not built yet: what follows is the frame the work fits in.
+
+The configurations to carry, from the simplest:
+
+| Configuration        | Example                                                                                      |
+|----------------------|----------------------------------------------------------------------------------------------|
+| One star             | Planets and moons around a sun, every body lit from it                                       |
+| Bodies far apart     | A gas giant 30 million km from the home planet, both lit from the sun                        |
+| Binary star          | Two stars of different colours on orbits around their barycentre, planets around one or both |
+| Hierarchical systems | Several star systems, each in a `Frame`, on orbits around a central black hole               |
+| Several views        | A flight camera and a map camera with a render target, far apart in the same frame           |
+
+What exists: a `Frame` keeps a double origin per system and the active frame carries the physics; `Orbit` chains
+(a moon of a planet of a star) move in double; one directional `Light` lights the meshes and the terrain, the `sun` of
+a `Planet` lights its atmosphere, clouds and rings; eclipses dim a directional light by the planets in front of it.
+
+### Light of the stars
+
+A star becomes a light source at a place, not a direction: a `Star` component (colour from a temperature or an RGB,
+luminosity, radius for the disc and the penumbra) on an entity with a `WorldPosition`.
+
+- **Per receiver**: each planet, and each mesh cluster in the sphere of influence of a body, takes the direction and
+  the illuminance (luminosity over 4πd²) of the stars from its own double position, not from the camera's. The gas
+  giant is lit from where the sun stands for it.
+- **A short list**: a receiver keeps its two or three brightest stars (a binary lights with both colours); the far
+  stars of other systems drop out under a threshold and are only points of the sky.
+- **Atmospheres**: the scattering takes the list instead of the one `sun`: two suns of different colours give two
+  sunsets; a black hole is a `GravitySource` with no `Star`.
+- **Shadows**: the brightest star of the view casts the cascades; the others give the analytic eclipses
+  (`computeSunVisibility`) only.
+- **Compatibility**: a scene with one directional `Light` and no `Star` draws as now; `Planet.sun` stays the override.
+
+### Precision of every view
+
+The float positions of the scene are relative to one floating origin, that of the primary camera, where the physics
+needs it. Another camera far from it sees its bodies at the float steps of that distance.
+
+- **Eye-relative drawing**: each camera, render targets included, builds its model matrices in double from the
+  `WorldPosition` of each entity minus its own eye, then casts them to float, as the primary camera does for the
+  origin. The floating origin keeps serving the physics and the audio only.
+- **Frames**: an eye in a frame sees the bodies of its frame in double; the bodies of another frame are carried from
+  frame to frame in double, then drawn in scaled space with the shared factor of the eye.
+- **Cost**: the double transform is per drawn entity and per view, the same CPU work as today repeated per camera;
+  the chunks of a planet are meshed around their centre and need only the centre moved.
+
+```mermaid
+flowchart LR
+    W["WorldPosition<br/>(double, in its Frame)"] --> F["Frame to frame<br/>(double)"]
+    F --> E1["Flight eye<br/>(double minus eye)"]
+    F --> E2["Map eye<br/>(double minus eye)"]
+    E1 --> G1["Float matrices<br/>of the flight view"]
+    E2 --> G2["Float matrices<br/>of the map view"]
+    S["Stars<br/>(position, colour, luminosity)"] --> R["Light list<br/>per receiver"]
+    R --> G1
+    R --> G2
+```
 
 ## World partition {#world-partition}
 

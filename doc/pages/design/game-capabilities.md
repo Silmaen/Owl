@@ -156,6 +156,16 @@ from the debris, and the menu buttons click.
   theme.
 - **Terrain detail finer than the height map**: `detailOctaves`, `detailLacunarity`, `detailGain` and `detailMask` on
   the detail noise, and a draw-only micro relief (`microAmplitude`, `microWavelength`) leaving the collision alone.
+- **Text typed from Lua**: `input.get_typed_text()` gives the characters of the tick or frame in UTF-8, the layout, the
+  dead keys and the input method applied, recorded in replays.
+- **Lines at map distances**: polylines draw at any distance a reversed-Z depth holds, proven by a render test with
+  rings 1e11 and 1e12 m away.
+- **Blended layers at a render scale**: a layer of blended meshes drawn at a reduced scale lands over the scene behind
+  it, proven by a render test.
+- **An `Orbit` placed from Lua**: `physics.set_orbit` sets the elements at an epoch of the rails clock and places the
+  entity at once; `physics.get_orbit` reads them back, and the rails take the moving source.
+- **Planets in order in scaled space**: one scale per camera keeps a far moon behind a nearer planet.
+- **Several stars, several views**: designed, not built ([Large worlds](large-worlds.md#large-worlds-star-systems)).
 
 ## Weather and volumes {#game-capabilities-weather}
 

@@ -77,4 +77,25 @@ auto decodeUtf8(const std::string_view iText) -> std::u32string {
 	return result;
 }
 
+void appendUtf8(std::string& ioText, char32_t iCodePoint) {
+	if ((iCodePoint >= 0xD800 && iCodePoint <= 0xDFFF) || iCodePoint > 0x10FFFF)
+		iCodePoint = g_ReplacementCharacter;
+	const auto byte = [](const char32_t iValue) -> char { return static_cast<char>(static_cast<uint8_t>(iValue)); };
+	if (iCodePoint < 0x80) {
+		ioText.push_back(byte(iCodePoint));
+	} else if (iCodePoint < 0x800) {
+		ioText.push_back(byte(0xC0u | (iCodePoint >> 6u)));
+		ioText.push_back(byte(0x80u | (iCodePoint & 0x3Fu)));
+	} else if (iCodePoint < 0x10000) {
+		ioText.push_back(byte(0xE0u | (iCodePoint >> 12u)));
+		ioText.push_back(byte(0x80u | ((iCodePoint >> 6u) & 0x3Fu)));
+		ioText.push_back(byte(0x80u | (iCodePoint & 0x3Fu)));
+	} else {
+		ioText.push_back(byte(0xF0u | (iCodePoint >> 18u)));
+		ioText.push_back(byte(0x80u | ((iCodePoint >> 12u) & 0x3Fu)));
+		ioText.push_back(byte(0x80u | ((iCodePoint >> 6u) & 0x3Fu)));
+		ioText.push_back(byte(0x80u | (iCodePoint & 0x3Fu)));
+	}
+}
+
 }// namespace owl::core::utils

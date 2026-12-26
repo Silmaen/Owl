@@ -51,6 +51,10 @@ actions:
     type: button
     bindings:
       - {key: M}
+  - name: orbit_swing
+    type: button
+    bindings:
+      - {key: O}
   - name: inventory
     type: button
     bindings:
@@ -156,6 +160,11 @@ actions:
     type: button
     bindings:
       - {key: F3}
+  # Erases the last character of a text typed in a HUD (the job of the HUD widgets scene).
+  - name: text_erase
+    type: button
+    bindings:
+      - {key: Backspace}
   - name: cursor
     type: vector
     bindings:

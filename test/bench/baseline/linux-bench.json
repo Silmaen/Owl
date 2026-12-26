@@ -55,13 +55,13 @@
     {
       "name": "culling/octree/brute_force/1000",
       "items": 1000,
-      "batch": 864,
+      "batch": 637,
       "samples": 15,
-      "median_ns": 12372.6,
-      "p25_ns": 12314.1,
-      "p75_ns": 12538.7,
-      "min_ns": 12286.2,
-      "max_ns": 12906.5
+      "median_ns": 18087.2,
+      "p25_ns": 18039.5,
+      "p75_ns": 18158.6,
+      "min_ns": 17959.5,
+      "max_ns": 18425.1
     },
     {
       "name": "culling/octree/brute_force/10000",

@@ -174,15 +174,15 @@ public:
 
 	/**
 	 * @brief
-	 *  Snapshot of the devices merged with the injected input; the wheel is the offset of the current frame.
+	 *  Snapshot of the devices merged with the injected input; the wheel and the text are those of the current frame.
 	 * @return The current input state.
 	 */
 	[[nodiscard]] auto readState() const -> InputState;
 
 	/**
 	 * @brief
-	 *  Start a frame: the wheel offset added since the previous call becomes the one of this frame, and the touches
-	 *  of the previous frame give the two-finger gesture.
+	 *  Start a frame: the wheel offset and the text added since the previous call become those of this frame, and
+	 *  the touches of the previous frame give the two-finger gesture.
 	 *
 	 * Called once per frame by `app::Application::run`, before the layers update.
 	 */
@@ -208,6 +208,13 @@ public:
 	 * @param[in] iOffset The offset (x horizontal, y vertical).
 	 */
 	void addWheel(const math::vec2& iOffset);
+
+	/**
+	 * @brief
+	 *  Add typed characters to the current frame interval (character events of the window, injection).
+	 * @param[in] iText The characters, in UTF-8.
+	 */
+	void addText(std::string_view iText);
 
 	/**
 	 * @brief

@@ -303,8 +303,11 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 									  "frame_presses = 0\n"
 									  "clicks = 0\n"
 									  "wheel = 0\n"
+									  "tick_text = ''\n"
+									  "frame_text = ''\n"
 									  "function on_update(dt)\n"
 									  "  if input.is_key_just_pressed(32) then frame_presses = frame_presses + 1 end\n"
+									  "  frame_text = frame_text .. input.get_typed_text()\n"
 									  "end\n"
 									  "function on_tick(dt)\n"
 									  "  if input.is_key_just_pressed(32) then tick_presses = tick_presses + 1 end\n"
@@ -313,6 +316,7 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 									  "  if input.is_mouse_button_just_released(0) then clicks = clicks + 10 end\n"
 									  "  local _, dy = input.get_mouse_wheel()\n"
 									  "  wheel = wheel + dy\n"
+									  "  tick_text = tick_text .. input.get_typed_text()\n"
 									  "end\n");
 	auto scn = mkShared<Scene>();
 	scn->setEngineContext(&context);
@@ -327,6 +331,7 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 	context.getInput().injectKey(input::key::Space);
 	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
 	context.getInput().addWheel({0.f, 1.f});
+	context.getInput().addText("-1,5");
 	context.getInput().beginFrame();
 	ts.forceUpdate(std::chrono::milliseconds(70));// three ticks in one frame
 	scn->onUpdateRuntime(ts, false);
@@ -340,6 +345,8 @@ TEST(LuaScriptComponent, inputEdgesFollowTheTicksAndTheFrames) {
 	EXPECT_EQ(comp.instance->getPropertyInt("frame_presses").value_or(0), 1);
 	EXPECT_EQ(comp.instance->getPropertyInt("clicks").value_or(0), 11);
 	EXPECT_NEAR(comp.instance->getPropertyFloat("wheel").value_or(0.f), 1.f, 1e-5f);
+	EXPECT_EQ(comp.instance->getPropertyString("tick_text").value_or(""), "-1,5");
+	EXPECT_EQ(comp.instance->getPropertyString("frame_text").value_or(""), "-1,5");
 	scn->onEndRuntime();
 
 	std::filesystem::remove_all(dir);

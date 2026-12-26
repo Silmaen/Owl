@@ -81,3 +81,18 @@ TEST(Utf8, overlongSurrogateAndOutOfRange) {
 	// U+110000.
 	EXPECT_EQ(decodeUtf8("\xF4\x90\x80\x80"), std::u32string({g_fffd, g_fffd, g_fffd, g_fffd}));
 }
+
+TEST(Utf8, appendEncodesEveryLength) {
+	std::string text;
+	for (const char32_t codePoint: {U'A', U'\u00e9', U'\u20ac', U'\U0001F600', U'\U0010FFFF'})
+		appendUtf8(text, codePoint);
+	EXPECT_EQ(text, "A\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\xf4\x8f\xbf\xbf");
+	EXPECT_EQ(decodeUtf8(text), U"A\u00e9\u20ac\U0001F600\U0010FFFF");
+}
+
+TEST(Utf8, appendReplacesWhatIsNoCharacter) {
+	std::string text;
+	appendUtf8(text, char32_t{0xD800});
+	appendUtf8(text, char32_t{0x110000});
+	EXPECT_EQ(decodeUtf8(text), (std::u32string{g_ReplacementCharacter, g_ReplacementCharacter}));
+}

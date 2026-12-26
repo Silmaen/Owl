@@ -747,6 +747,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 		else
 			rendering().getPlanet().setCloudComposite(nullptr, nullptr);
 	}
+	const double sharedScale = getScaledSpaceScale(eye, iEditorMode);
 	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) ||
@@ -754,7 +755,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			!planet.m_runtime.terrain)
 			continue;
 		const auto frame = component::getPlanetFrame(m_scene, entity);
-		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
+		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye, sharedScale);
 		const auto& settings = planet.m_runtime.terrain->getSurface()->getSettings();
 		renderer::PlanetDrawParams params{.settings = &settings,
 										  .placement = placement,
@@ -1044,20 +1045,32 @@ auto SceneRenderer::hasMarchedClouds(const std::string& iLayerName, const bool i
 		return false;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const double sharedScale = getScaledSpaceScale(eye, iEditorMode);
 	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) || !isPlanetOfLayer(rendering(), entity, iLayerName) ||
 			!planet.m_runtime.terrain || !planet.m_runtime.terrain->getSurface())
 			continue;
 		const auto& settings = planet.m_runtime.terrain->getSurface()->getSettings();
-		const auto placement =
-				renderer::placePlanet(planet.settings, component::getPlanetFrame(m_scene, entity).centre - eye);
+		const auto placement = renderer::placePlanet(
+				planet.settings, component::getPlanetFrame(m_scene, entity).centre - eye, sharedScale);
 		if (std::ranges::any_of(settings.shells, [&settings, &placement](const renderer::PlanetShell& iShell) -> bool {
 				return renderer::isCloudLayerMarched(settings, iShell, placement);
 			}))
 			return true;
 	}
 	return false;
+}
+
+auto SceneRenderer::getScaledSpaceScale(const math::vec3d& iEye, const bool iEditorMode) const -> double {
+	std::vector<renderer::PlanetInView> planets;
+	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (m_scene.isEffectivelyVisible(entity, iEditorMode))
+			planets.push_back({.settings = &planet.settings,
+							   .centerFromEye = component::getPlanetFrame(m_scene, entity).centre - iEye});
+	}
+	return renderer::getScaledSpaceScale(planets);
 }
 
 void SceneRenderer::recordCloudPasses(renderer::RenderGraph& ioGraph, const size_t iIndex) {
@@ -1140,20 +1153,26 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 	targets.depth = ioGraph.createTarget("pixel art depth", Graph::TargetFormat::Depth, size);
 	// A reduced planet layer starts from the scene and its composite covers every pixel: its sky is blended, not drawn.
 	const bool overScene = iRenderScale > 0.f && std::string_view{layer->getTypeKey()} == "RendererPlanet";
+	// Another reduced layer starts from the scene too, so its blended meshes blend over it where they land.
+	const bool blendedOver = iRenderScale > 0.f && !overScene;
+	const bool copyScene = overScene || blendedOver;
+	targets.blendedDepth = blendedOver
+								   ? ioGraph.createTarget("pixel art blended depth", Graph::TargetFormat::Depth, size)
+								   : Graph::Resource{};
 	ioGraph.addPass(
 			layer->getName(),
-			[this, iIndex, iSceneColor, overScene](Graph::PassBuilder& ioBuilder) -> void {
+			[this, iIndex, iSceneColor, copyScene](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.write(m_pixelArtTargets[iIndex].color);
-				if (overScene)
+				if (copyScene)
 					ioBuilder.read(iSceneColor);
 				readWorldInputs(ioBuilder);
 				readCloudTargets(ioBuilder, iIndex);
 				if (m_softParticleDepth.isValid())
 					ioBuilder.read(m_softParticleDepth);
 			},
-			[this, iIndex, iSceneColor, overScene, size](const Graph::PassContext& iContext) -> void {
+			[this, iIndex, iSceneColor, copyScene, size](const Graph::PassContext& iContext) -> void {
 				const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
-				if (overScene) {
+				if (copyScene) {
 					const auto scene = iContext.getTexture(iSceneColor);
 					rendering().getPixelArt().draw(
 							{.color = scene,
@@ -1188,16 +1207,42 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 			"pixel art depth",
 			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(m_pixelArtTargets[iIndex].depth); },
 			[this, iIndex](const Graph::PassContext&) -> void { renderLayerDepth(iIndex); });
+	if (blendedOver)
+		ioGraph.addPass(
+				"pixel art blended depth",
+				[this, iIndex](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.read(m_pixelArtTargets[iIndex].depth);
+					ioBuilder.write(m_pixelArtTargets[iIndex].blendedDepth);
+					readWorldInputs(ioBuilder);
+				},
+				[this, iIndex](const Graph::PassContext& iContext) -> void {
+					renderLayerDepth(iIndex, DepthKind::Blended, iContext.getTexture(m_pixelArtTargets[iIndex].depth),
+									 iContext.getSize());
+				});
 	ioGraph.addPass(
 			"pixel art composite",
-			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+			[this, iIndex, iSceneColor, blendedOver](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.read(m_pixelArtTargets[iIndex].color);
 				ioBuilder.read(m_pixelArtTargets[iIndex].depth);
+				if (blendedOver)
+					ioBuilder.read(m_pixelArtTargets[iIndex].blendedDepth);
 				ioBuilder.write(iSceneColor);
 			},
-			[this, iIndex, iRenderScale, overScene](const Graph::PassContext& iContext) -> void {
+			[this, iIndex, iRenderScale, overScene, blendedOver](const Graph::PassContext& iContext) -> void {
 				const auto settings = rendering().getRenderStack().getLayers()[iIndex]->getPixelArt();
 				const auto& layerTargets = m_pixelArtTargets[iIndex];
+				// The colour lands where the blended meshes too are in front; the depth keeps the opaque ones only.
+				if (blendedOver)
+					rendering().getPixelArt().draw(
+							{.color = iContext.getTexture(layerTargets.color),
+							 .depth = iContext.getTexture(layerTargets.blendedDepth),
+							 .size = scaledTargetSize(settings, iContext.getSize(), iRenderScale),
+							 .frameSize = iContext.getSize(),
+							 .settings = settings,
+							 .smooth = true,
+							 .cover = false,
+							 .depthWrite = false,
+							 .coverRank = static_cast<uint32_t>(iIndex)});
 				rendering().getPixelArt().draw({.color = iContext.getTexture(layerTargets.color),
 												.depth = iContext.getTexture(layerTargets.depth),
 												.size = scaledTargetSize(settings, iContext.getSize(), iRenderScale),

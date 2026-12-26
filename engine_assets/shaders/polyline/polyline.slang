@@ -50,6 +50,12 @@ float3 srgbToLinear(float3 c) {
 	return select(c <= 0.04045f, c / 12.92f, pow((c + 0.055f) / 1.055f, 2.4f));
 }
 
+// A vector divided by its length, zero for a zero vector.
+float3 safeNormalize(float3 v) {
+	float vectorLength = length(v);
+	return vectorLength > 0.0f ? v / vectorLength : float3(0.0f, 0.0f, 0.0f);
+}
+
 [shader("vertex")]
 VertexOutput vertexMain(VertexInput input, uint segment : SV_InstanceID) {
 	VertexOutput output;
@@ -61,7 +67,8 @@ VertexOutput vertexMain(VertexInput input, uint segment : SV_InstanceID) {
 	float3 tangent = gPoints[index + 1u].position.xyz - gPoints[index - 1u].position.xyz;
 	bool perspective = gParams.forward.w != 0.0f;
 	float3 toEye = perspective ? -position : -gParams.forward.xyz;
-	float3 side = cross(tangent, toEye);
+	// Both are unit length before the cross: the product of two lengths past 1e19 m would overflow a float.
+	float3 side = cross(safeNormalize(tangent), safeNormalize(toEye));
 	float sideLength = length(side);
 	side = sideLength > 1e-12f ? side / sideLength : float3(0.0f, 1.0f, 0.0f);
 	// World size of a pixel at the point.

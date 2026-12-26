@@ -682,7 +682,10 @@ Lua `physics.get_orbit(id)` returns the elements as a table, angles in degrees, 
 the points `{x, y, z}` in world coordinates ([reference](lua-api-physics.md)).
 
 An entity with an `Orbit` moves on the fixed tick before the physics: a planet around its star, a moon around its
-planet. A body orbiting it, in the solver or on rails, follows the moving source; on rails its arc is taken relative to
+planet. `PhysicCommand::setOrbit(entity, record)` puts a root entity on an `Orbit` from a `scene::RailsOrbit` (the
+elements at an `epoch` of the rails clock, carried to the present time) and places it at once, so that a game keeping
+one clock across scenes finds its moons where that clock puts them; Lua `physics.set_orbit(id, reference_id,
+semi_major_axis, eccentricity, [inclination, ascending_node, periapsis_argument, mean_anomaly (degrees)], [epoch])`. A body orbiting it, in the solver or on rails, follows the moving source; on rails its arc is taken relative to
 where the source stood at the start of the tick.
 
 ### Orbits on rails without a body {#rails-orbits}

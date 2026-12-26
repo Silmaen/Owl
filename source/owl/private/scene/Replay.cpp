@@ -172,6 +172,8 @@ void emitChanges(core::YamlEmitter& ioOut, const DeltaState& iPrevious, const De
 		ioOut << core::yaml::Key << "wheel" << core::yaml::Value;
 		emitVec2(ioOut, current.wheel);
 	}
+	if (previous.text != current.text)
+		ioOut << core::yaml::Key << "text" << core::yaml::Value << current.text;
 	emitPads(ioOut, previous, current);
 	if (iPrevious.cursorCaptured != iCurrent.cursorCaptured)
 		ioOut << core::yaml::Key << "captured" << core::yaml::Value << iCurrent.cursorCaptured;
@@ -183,7 +185,7 @@ auto differs(const DeltaState& iPrevious, const DeltaState& iCurrent) -> bool {
 	const auto& previous = iPrevious.input;
 	const auto& current = iCurrent.input;
 	if (previous.keys != current.keys || previous.mouseButtons != current.mouseButtons ||
-		previous.cursor != current.cursor || previous.wheel != current.wheel ||
+		previous.cursor != current.cursor || previous.wheel != current.wheel || previous.text != current.text ||
 		iPrevious.cursorCaptured != iCurrent.cursorCaptured || iPrevious.pointer != iCurrent.pointer)
 		return true;
 	for (std::size_t slot = 0; slot < input::g_GamepadCount; ++slot)
@@ -226,6 +228,8 @@ void readChanges(const core::YamlNode& iNode, DeltaState& ioState) {
 		state.cursor = readVec2(cursor);
 	if (const auto wheel = iNode["wheel"]; wheel)
 		state.wheel = readVec2(wheel);
+	if (const auto text = iNode["text"]; text)
+		state.text = text.as<std::string>();
 	if (const auto pads = iNode["pads"]; pads)
 		readPads(pads, state);
 	if (const auto captured = iNode["captured"]; captured)
@@ -308,6 +312,7 @@ auto Replay::fromYaml(const std::string_view iText, const std::string_view iSour
 			readChanges(start, state);
 		replay.start = state.input;
 		state.input.wheel = {0.f, 0.f};
+		state.input.text.clear();
 		if (const auto durations = root["durations"]; durations)
 			readDurations(durations, replay.frames);
 		const auto events = root["events"];
@@ -319,8 +324,9 @@ auto Replay::fromYaml(const std::string_view iText, const std::string_view iSour
 			frame.input = state.input;
 			frame.cursorCaptured = state.cursorCaptured;
 			frame.pointer = state.pointer;
-			// The wheel is the offset of one frame: an event sets it, the next frame starts from zero again.
+			// The wheel and the text belong to one frame: an event sets them, the next frame starts empty again.
 			state.input.wheel = {0.f, 0.f};
+			state.input.text.clear();
 		}
 		if (events && next < events.size()) {
 			OWL_CORE_WARN("Replay: In '{}', an event is out of order or past the last frame.", iSourceName)
@@ -360,6 +366,7 @@ auto Replay::toYaml() const -> std::string {
 	out << core::yaml::EndMap;
 	state = startState;
 	state.input.wheel = {0.f, 0.f};
+	state.input.text.clear();
 	emitDurations(out, frames);
 	out << core::yaml::Key << "events" << core::yaml::Value << core::yaml::BeginSeq;
 	for (std::size_t index = 0; index < frames.size(); ++index) {
@@ -374,6 +381,7 @@ auto Replay::toYaml() const -> std::string {
 		}
 		state = current;
 		state.input.wheel = {0.f, 0.f};
+		state.input.text.clear();
 	}
 	out << core::yaml::EndSeq;
 	out << core::yaml::Key << "checkpoints" << core::yaml::Value << core::yaml::BeginSeq;

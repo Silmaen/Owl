@@ -791,6 +791,19 @@ public:
 
 	/**
 	 * @brief
+	 *  Put a root entity on an `Orbit` around the reference entity, at the place the elements give for the present
+	 *  time of the rails clock: the elements hold at `epoch` and are carried to `Scene::getRailsTime()`.
+	 *
+	 * The `Orbit` is added when missing, its parent and elements replaced, and the entity placed at once in double
+	 * (`WorldPosition`); the `owl.orbits` system carries it from there.
+	 * @param[in] iEntity The root entity, with no dynamic body.
+	 * @param[in] iOrbit The orbit: reference entity with a central `GravitySource`, elements at `epoch`.
+	 * @return False without a central field on the reference, for elements that make no conic or a child entity.
+	 */
+	static auto setOrbit(const scene::Entity& iEntity, const scene::RailsOrbit& iOrbit) -> bool;
+
+	/**
+	 * @brief
 	 *  The physics region holding the body of an entity (`PhysicsSettings::regionRadius`, `PhysicsRegion`).
 	 * @param[in] iEntity The entity.
 	 * @return 0 for the main world, the id of its region otherwise.

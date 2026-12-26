@@ -537,6 +537,14 @@ INSTANTIATE_TEST_SUITE_P(Polyline, RenderImage,
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });
 
+// A map camera with a near plane of 1 km: a ring 1e9 m away, cubes 8e10 and 6e11 m away and rings 1e11 and 1e12 m
+// away all draw, at the width they are given.
+INSTANTIATE_TEST_SUITE_P(FarDepth, RenderImage,
+						 testing::Values(RenderCase{"far_depth", "vulkan"}, RenderCase{"far_depth", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // PBR materials under an HDR environment: gold, plastic, rough steel, clearcoat paint, an emissive and a toon sphere,
 // the environment drawn as the sky, the PBR Neutral tone mapping.
 INSTANTIATE_TEST_SUITE_P(Pbr, RenderImage, testing::Values(RenderCase{"pbr", "vulkan"}, RenderCase{"pbr", "opengl"}),
@@ -675,12 +683,14 @@ INSTANTIATE_TEST_SUITE_P(PlanetCloudQuality, RenderImage,
 							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
 						 });
 
-// Translucent meshes of a layer of their own over a ground and a crate of the layer before, at four samples: they show
-// over the sky and the crate, and the ground hides what sinks into it; a cube of a layer after them stays seen through
-// a translucent box in front of it.
+// Translucent meshes of a layer of their own over a ground and a crate of the layer before, at four samples (ultra) and
+// at half the render scale (low): they show over the sky and the crate, and the ground hides what sinks into it; a cube
+// of a layer after them stays seen through a translucent box in front of it.
 INSTANTIATE_TEST_SUITE_P(BlendedLayer, RenderImage,
 						 testing::Values(RenderCase{"blended_layer", "vulkan", g_captureSize, "ultra"},
-										 RenderCase{"blended_layer", "opengl", g_captureSize, "ultra"}),
+										 RenderCase{"blended_layer", "opengl", g_captureSize, "ultra"},
+										 RenderCase{"blended_layer", "vulkan", g_captureSize, "low"},
+										 RenderCase{"blended_layer", "opengl", g_captureSize, "low"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
 						 });
