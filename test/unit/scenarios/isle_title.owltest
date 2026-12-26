@@ -1,0 +1,9 @@
+# Diamond Isle, the title: without a save the focus is on New game, which leads to the isle.
+scene: ../../../samples/diamond_isle/scenes/title.owl
+steps:
+  - frames: 30
+  - expect: {entity: MenuCamera, exists: true}
+  - actions: {ui_accept: true}
+  - frames: 90
+  - expect: {entity: Player, exists: true}
+  - expect: {entity: MenuCamera, exists: false}

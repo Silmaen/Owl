@@ -1083,11 +1083,7 @@ void EditorLayer::saveActiveDocument() {
 }
 
 void EditorLayer::newProject() {
-	std::filesystem::path templatesRoot;
-	for (const auto& [title, path]: app::Application::get().getAssetDirectories()) {
-		if (title == "Engine assets")
-			templatesRoot = path / "project_templates";
-	}
+	const auto templatesRoot = engineProjectTemplatesRoot();
 	const auto parent = m_settings.recentProjects.empty()
 								? app::Application::get().getWorkingDirectory()
 								: std::filesystem::path{m_settings.recentProjects.front()}.parent_path();

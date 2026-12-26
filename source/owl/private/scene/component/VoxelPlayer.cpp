@@ -31,6 +31,8 @@ void VoxelPlayer::serialize(const core::Serializer& iOut) const {
 	emitter << core::yaml::Key << "Reach" << core::yaml::Value << reach;
 	emitter << core::yaml::Key << "PlaceBlock" << core::yaml::Value << static_cast<uint32_t>(placeBlock);
 	emitter << core::yaml::Key << "CaptureCursor" << core::yaml::Value << captureCursor;
+	if (!canFly)
+		emitter << core::yaml::Key << "CanFly" << core::yaml::Value << false;
 	emitter << core::yaml::EndMap;// VoxelPlayer
 }
 
@@ -60,6 +62,7 @@ void VoxelPlayer::deserialize(const core::Serializer& iNode) {
 		placeBlock = static_cast<data::voxel::BlockId>(node["PlaceBlock"].as<uint32_t>());
 	if (node["CaptureCursor"])
 		captureCursor = node["CaptureCursor"].as<bool>();
+	canFly = node["CanFly"] ? node["CanFly"].as<bool>() : true;
 }
 
 }// namespace owl::scene::component

@@ -117,6 +117,23 @@ TEST_F(BlockFixture, SerializeRoundTrip) {
 	EXPECT_EQ(restored.get(2).faceTexture(BlockFace::ZPos), 9u);
 }
 
+TEST_F(BlockFixture, BreakableRoundTrip) {
+	BlockRegistry registry;
+	auto bedrock = makeStone();
+	bedrock.name = "bedrock";
+	bedrock.breakable = false;
+	const auto bedrockId = registry.registerBlock(bedrock);
+	const auto stoneId = registry.registerBlock(makeStone());
+	EXPECT_FALSE(registry.isBreakable(bedrockId));
+	EXPECT_TRUE(registry.isBreakable(stoneId));
+	EXPECT_FALSE(registry.isBreakable(g_AirBlock));
+	EXPECT_FALSE(registry.isBreakable(999));
+	BlockRegistry restored;
+	ASSERT_TRUE(restored.deserializeFromString(registry.serializeToString("test")));
+	EXPECT_FALSE(restored.isBreakable(bedrockId));
+	EXPECT_TRUE(restored.isBreakable(stoneId));
+}
+
 TEST_F(BlockFixture, DeserializeRejectsMalformed) {
 	BlockRegistry registry;
 	registry.registerBlock(makeStone());

@@ -13,9 +13,14 @@
 #include "core/Log.h"
 
 
+#include <app/Application.h>
+
 #include <algorithm>
 #include <core/YamlEmitter.h>
 #include <exception>
+#include <expected>
+#include <filesystem>
+#include <format>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -103,6 +108,7 @@ auto createProjectFromTemplate(const ProjectTemplate& iTemplate, const std::file
 	}
 	remove(iDestination / g_templateFile, ec);
 	remove(iDestination / g_previewFile, ec);
+	remove(iDestination / (std::string{g_previewFile} + ".owlmeta"), ec);
 	Project project;
 	if (!project.loadFromFile(iDestination / g_projectFile)) {
 		OWL_WARN("New Project: Cannot read the project file of template '{}'.", iTemplate.name)
@@ -116,6 +122,49 @@ auto createProjectFromTemplate(const ProjectTemplate& iTemplate, const std::file
 	}
 	OWL_INFO("New Project: '{}' created in '{}' from template '{}'.", iName, iDestination.string(), iTemplate.name)
 	return {};
+}
+
+auto engineProjectTemplatesRoot() -> std::filesystem::path {
+	if (!app::Application::instanced())
+		return {};
+	for (const auto& [title, path]: app::Application::get().getAssetDirectories()) {
+		if (title == "Engine assets")
+			return path / "project_templates";
+	}
+	return {};
+}
+
+auto createProject(const std::string& iTemplate, const std::filesystem::path& iDestination, const std::string& iName)
+		-> expected<std::filesystem::path, std::string> {
+	if (iTemplate.empty()) {
+		std::error_code ec;
+		if (exists(iDestination, ec) && !std::filesystem::is_empty(iDestination, ec)) {
+			OWL_WARN("New Project: '{}' is not empty.", iDestination.string())
+			return unexpected<std::string>{std::string{describe(ProjectTemplateError::DestinationNotEmpty)}};
+		}
+		create_directories(iDestination / "scenes", ec);
+		Project project;
+		project.name = iName;
+		project.projectDirectory = iDestination;
+		project.engineVersion = getVersionString();
+		if (ec || !project.saveToFile(iDestination / g_projectFile)) {
+			OWL_WARN("New Project: Cannot write the project file in '{}'.", iDestination.string())
+			return unexpected<std::string>{std::string{describe(ProjectTemplateError::InvalidProjectFile)}};
+		}
+		return std::filesystem::path{};
+	}
+	const auto templates = listProjectTemplates(engineProjectTemplatesRoot());
+	const auto found = std::ranges::find(templates, iTemplate, &ProjectTemplate::id);
+	if (found == templates.end()) {
+		OWL_WARN("New Project: No project template '{}'.", iTemplate)
+		return unexpected<std::string>{std::format("no project template `{}`", iTemplate)};
+	}
+	if (const auto created = createProjectFromTemplate(*found, iDestination, iName); !created)
+		return unexpected<std::string>{std::string{describe(created.error())}};
+	Project project;
+	if (!project.loadFromFile(iDestination / g_projectFile) || project.firstScene.empty())
+		return std::filesystem::path{};
+	return iDestination / project.firstScene;
 }
 
 }// namespace owl::nest

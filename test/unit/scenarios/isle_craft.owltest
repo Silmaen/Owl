@@ -1,0 +1,23 @@
+# Diamond Isle, crafting: a log in front of the player is chopped, the crafting window (C) turns it into four planks
+# (1), and an empty hand places nothing.
+scene: ../../../samples/diamond_isle/scenes/main.owl
+steps:
+  - {command: voxel.set_blocks, args: {entity: Terrain, blocks: "48 29 50 8;48 30 50 8"}}
+  - {command: entity.set_transform, args: {entity: Player, translation: [48.5, 30.0, 51.5], rotation: [0, 0, 0]}}
+  - frames: 30
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: inventory, equals: "log:1,-,-,-,-,-,-,-,-"}
+  - actions: {craft: true}
+  - frames: 2
+  - actions: {slot_1: true}
+  - frames: 2
+  - actions: {craft: true}
+  - frames: 2
+  - expect: {gamestate: inventory, equals: "planks:4,-,-,-,-,-,-,-,-"}
+  - expect: {gamestate: stat_crafted, equals: 4}
+  - actions: {slot_2: true}
+  - frames: 2
+  - input: {gamepad: {left_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: stat_placed, equals: 0}

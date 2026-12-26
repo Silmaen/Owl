@@ -276,6 +276,8 @@ auto McpDispatcher::confinePaths(const commands::CommandSpec& iSpec, commands::C
 		if (!arg.projectPath || !ioArgs.has(arg.name))
 			continue;
 		const std::filesystem::path given{ioArgs.getText(arg.name)};
+		if (given.empty())// An empty path names no file (`scene.set_hud` without HUD).
+			continue;
 		auto confined = confinePath(project, given);
 		if (!confined) {
 			OWL_CORE_WARN("Mcp: Argument '{}' of '{}' refused ({}).", arg.name, iSpec.name, confined.error())

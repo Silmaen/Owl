@@ -8,7 +8,9 @@
 
 #include "AppContext.h"
 #include "EditorLayer.h"
+#include "ProjectTemplate.h"
 #include "core/Log.h"
+#include "document/CodeEditorDocument.h"
 
 #include <renderer/gpu/RenderDevice.h>
 
@@ -122,6 +124,24 @@ auto EditorLayer::makeCommandContext() -> commands::CommandContext {
 				m_documents.setActive(opened);
 				opened->requestFocus();
 				syncActiveDocumentPanels();
+				return {};
+			},
+			.onProjectFileChanged = [this]() -> void {
+				if (m_project.isLoaded() && !m_project.loadFromFile(m_project.projectDirectory / "owl_project.yml"))
+					OWL_ERROR("Project: Cannot read the project file again.")
+			},
+			.onFileWritten = [this](const std::filesystem::path& iPath) -> void {
+				for (const auto& open: m_documents.list()) {
+					if (open && open->type() == DocumentType::Code && open->filePath() == iPath && !open->isDirty())
+						std::ignore = static_cast<CodeEditorDocument*>(open.get())->loadFromFile(iPath);
+				}
+			},
+			.createProject = [this](const std::string& iTemplate, const std::filesystem::path& iDirectory,
+									const std::string& iName) -> expected<void, std::string> {
+				const auto created = nest::createProject(iTemplate, iDirectory, iName);
+				if (!created)
+					return unexpected<std::string>{created.error()};
+				requestProjectSwitch(iDirectory);
 				return {};
 			}};
 }

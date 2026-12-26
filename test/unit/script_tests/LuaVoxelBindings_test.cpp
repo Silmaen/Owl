@@ -150,13 +150,17 @@ TEST_F(LuaVoxel, thePlacedBlockIsChosen) {
 							  "done = voxel.set_place_block(player, 2)\n"
 							  "after = voxel.get_place_block(player)\n"
 							  "air = voxel.set_place_block(player, 0)\n"
+							  "empty = voxel.get_place_block(player)\n"
+							  "negative = voxel.set_place_block(player, -1)\n"
 							  "no_player = voxel.set_place_block(world, 2)\n"
 							  "none = voxel.get_place_block(world) == nil");
 	EXPECT_EQ(instance->getPropertyInt("before").value_or(-1), m_stone);
 	EXPECT_TRUE(instance->getPropertyBool("done").value_or(false));
 	EXPECT_EQ(instance->getPropertyInt("after").value_or(-1), m_gold);
-	EXPECT_FALSE(instance->getPropertyBool("air").value_or(true));
+	EXPECT_TRUE(instance->getPropertyBool("air").value_or(false));
+	EXPECT_EQ(instance->getPropertyInt("empty").value_or(-1), 0);
+	EXPECT_FALSE(instance->getPropertyBool("negative").value_or(true));
 	EXPECT_FALSE(instance->getPropertyBool("no_player").value_or(true));
 	EXPECT_TRUE(instance->getPropertyBool("none").value_or(false));
-	EXPECT_EQ(m_player.getComponent<scene::component::VoxelPlayer>().placeBlock, m_gold);
+	EXPECT_EQ(m_player.getComponent<scene::component::VoxelPlayer>().placeBlock, data::voxel::g_AirBlock);
 }

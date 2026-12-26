@@ -149,3 +149,11 @@ TEST_F(LoadingScreenTest, TheLoadingScreenOfASceneRoundTrips) {
 	const auto plain = SceneSerializer(mkShared<Scene>()).serializeToString();
 	EXPECT_EQ(plain.find("LoadingScreen"), std::string::npos);
 }
+
+TEST_F(LoadingScreenTest, AnAbsoluteHudPathIsWrittenRelativeToItsAssetDirectory) {
+	const auto original = mkShared<Scene>();
+	original->setHudPath((m_dir / "huds" / "loading.owlhud").string());
+	const auto text = SceneSerializer(original).serializeToString();
+	EXPECT_NE(text.find("Hud: huds/loading.owlhud"), std::string::npos) << text;
+	EXPECT_EQ(text.find(m_dir.string()), std::string::npos) << text;
+}

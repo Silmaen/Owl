@@ -82,4 +82,22 @@ enum struct ProjectTemplateError : uint8_t {
 											 const std::filesystem::path& iDestination, const std::string& iName)
 		-> expected<void, ProjectTemplateError>;
 
+/**
+ * @brief
+ *  Folder of the project templates shipped with the engine assets.
+ * @return The folder, empty when the engine assets are not mounted.
+ */
+[[nodiscard]] auto engineProjectTemplatesRoot() -> std::filesystem::path;
+
+/**
+ * @brief
+ *  Create a project from a template of the engine assets, or a bare project with an empty `scenes` folder.
+ * @param[in] iTemplate Id of the template (its folder name), empty for a bare project.
+ * @param[in] iDestination Folder of the new project; created, must be absent or empty.
+ * @param[in] iName Name written in the new `owl_project.yml`.
+ * @return The first scene of the new project (empty for a bare one), why it was not created otherwise.
+ */
+[[nodiscard]] auto createProject(const std::string& iTemplate, const std::filesystem::path& iDestination,
+								 const std::string& iName) -> expected<std::filesystem::path, std::string>;
+
 }// namespace owl::nest

@@ -243,7 +243,7 @@ auto parseFaces(const std::string& iText) -> std::optional<std::array<uint16_t, 
 
 auto sameType(const data::voxel::BlockType& iA, const data::voxel::BlockType& iB) -> bool {
 	return iA.name == iB.name && iA.renderKind == iB.renderKind && iA.solid == iB.solid &&
-		   iA.faceTextures == iB.faceTextures && iA.surface == iB.surface;
+		   iA.breakable == iB.breakable && iA.faceTextures == iB.faceTextures && iA.surface == iB.surface;
 }
 
 auto setBlockType(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
@@ -271,6 +271,8 @@ auto setBlockType(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs)
 		type.renderKind = data::voxel::BlockRenderKind::Opaque;
 	if (iArgs.has("solid"))
 		type.solid = iArgs.getBool("solid");
+	if (iArgs.has("breakable"))
+		type.breakable = iArgs.getBool("breakable");
 	const auto unit = [&iArgs](const char* iName, float& ioValue) -> void {
 		if (const auto value = iArgs.get<double>(iName); value)
 			ioValue = std::clamp(static_cast<float>(*value), 0.f, 1.f);
@@ -333,6 +335,9 @@ void addVoxelCommands(CommandRegistry& ioRegistry) {
 					   .description = "How it is drawn (opaque when added).",
 					   .choices = {"opaque", "transparent", "water"}},
 					  {.name = "solid", .type = ArgType::Bool, .description = "Whether it collides (yes when added)."},
+					  {.name = "breakable",
+					   .type = ArgType::Bool,
+					   .description = "Whether a player breaks it (yes when added)."},
 					  {.name = "metallic", .type = ArgType::Number, .description = "Metalness, 0 to 1."},
 					  {.name = "roughness", .type = ArgType::Number, .description = "Roughness, 0 to 1."},
 					  {.name = "emissive", .type = ArgType::Number, .description = "Glow, cd/m²."}},

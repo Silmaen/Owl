@@ -257,6 +257,16 @@ levels in 3D with relief, the scene that mixes the most rendering styles.
 - An exit only leads on when the hero walks into it after a moment in the room: a creature pushing the hero does not
   send it out.
 
+### Voxel building game {#sample-games-voxel}
+
+[Diamond Isle](../sample_diamond_isle.md), `samples/diamond_isle/`, authored in Owl Nest from `project.create` on.
+
+- A finite isle of 96×96 blocks in a non-procedural `VoxelWorld`; the saves keep its edited chunks.
+- The inventory is nine slots in the game state (`item:count`), the placed block follows the chosen slot
+  (`voxel.set_place_block`, 0 for an empty one); breaking turns a block into its item, no tool is needed.
+- Three diamonds, each behind one skill: building up to the spire, lighting the cave, digging under the beach mark.
+- The pause, crafting and end windows are `UiWindow`s: they hold the player and free the cursor.
+
 ## Pool {#sample-games-pool}
 
 Ideas without commitment, planned in no release. A release picks its sample games from the pool once its features are
@@ -266,7 +276,6 @@ picked from the sample games and the pool.
 | Game                  | Inspired by                       | Exercises                                                                          |
 |-----------------------|-----------------------------------|------------------------------------------------------------------------------------|
 | Mini Transport Tycoon | Mini Motorways / TTD              | isometric, roads, pathfinding, management HUD                                      |
-| Mini Minecraft        | Minecraft                         | voxel, build and break, inventory                                                  |
 | Marble or mini kart   | Marble Madness / Kart             | 3D, Jolt physics, shadows                                                          |
 | Networked Bomberman   | Bomberman                         | tilemap, deterministic simulation, multiplayer                                     |
 | Asteroids             | Asteroids                         | 2D inertia, screen wrap, particles                                                 |
@@ -281,15 +290,12 @@ A plan is refined when its game is picked. First sketches:
 - **Mini Transport Tycoon**: a 64×64 isometric map, two towns, four industries; roads, stations and trucks with a route
   each (`path.find`, `path.poll`); win on company value before year 5, lose on debt. Reuses the iso town of the Engine
   Demo (`scripts/iso/`, `huds/iso_town.owlhud`, `tilesets/iso_ground.owltileset`, `tools/iso_atlas`).
-- **Mini Minecraft**: a finite island (about 96×96×48) authored in Owl Nest, a non-procedural `VoxelWorld` whose
-  chunks a save keeps; break, collect and build from a 9-slot hotbar (`voxel.set_place_block`, `on_block_broken`);
-  place 3 diamonds on the altar.
 - **Mini launcher**: assemble a rocket from parts snapped on sockets, launch it and reach a target orbit, then a moon.
 
 ## Open gaps {#sample-games-gaps}
 
 No engine gap is open: every game of the pool is reachable from scripts, the ones the audit of the pool against the
-engine looked at included. Voxel building and its saves (Mini Minecraft), the isometric zoom (Mini Transport Tycoon),
+engine looked at included. The isometric zoom (Mini Transport Tycoon),
 3D bodies, gravity sources, trajectory prediction, joints and assemblies (marble, orbital golf, launcher), lockstep
 multiplayer (Bomberman), data tables (station trader), the camera size and field of view (`entity.set_camera_size`,
 `entity.set_camera_fov`), the tilemap switch (`tilemap.set_asset`, Sokoban in one scene) and procedural generation from

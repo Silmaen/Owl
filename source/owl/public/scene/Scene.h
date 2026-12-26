@@ -845,7 +845,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Whether this scene wants the cursor captured for mouse-look (a `VoxelPlayer` with `captureCursor` is present).
+	 *  Whether this scene wants the cursor captured for mouse-look (a `VoxelPlayer` with `captureCursor` is present,
+	 *  the scene not paused and no window shown).
 	 * @return True if at least one voxel player opts into cursor capture; false otherwise (the default).
 	 */
 	[[nodiscard]] auto wantsCursorCapture() const -> bool;

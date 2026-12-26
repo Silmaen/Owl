@@ -15,6 +15,7 @@
 
 #include <data/sequence/Sequence.h>
 #include <scene/TilemapAsset.h>
+#include <scene/Tileset.h>
 #include <script/visual/VisualScript.h>
 
 #include <cstdint>
@@ -25,6 +26,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace owl::nest::session {
 
@@ -136,6 +138,14 @@ public:
 	 */
 	auto openTilemap(const std::filesystem::path& iPath) -> commands::TilemapEditor* override;
 
+	/**
+	 * @brief
+	 *  The tileset of a file, loaded at the first edit; its edits write the file (no atlas composition).
+	 * @param[in] iPath The `.owltileset` file.
+	 * @return Its editor, or null when the file cannot be read.
+	 */
+	auto openTileset(const std::filesystem::path& iPath) -> commands::TilesetEditor* override;
+
 private:
 	/// A sequence file and its content.
 	class SequenceFile final : public commands::SequenceEditor {
@@ -168,6 +178,24 @@ private:
 	};
 
 	/// A tilemap file and its content.
+	class TilesetFile final : public commands::TilesetEditor {
+	public:
+		TilesetFile(std::filesystem::path iPath, scene::Tileset iTileset);
+		[[nodiscard]] auto tileset() const -> const scene::Tileset& override { return m_tileset; }
+		auto edit(const std::string& iDescription, const std::function<void(scene::Tileset&)>& iMutate)
+				-> bool override;
+		auto insertTileImages(uint32_t iFrom, const std::vector<std::filesystem::path>& iImages) -> bool override;
+		auto clearTiles(const std::vector<uint32_t>& iTiles) -> bool override;
+		auto moveTiles(const std::vector<uint32_t>& iTiles, int32_t iOffset) -> bool override;
+		void resizeGrid(uint32_t iColumns, uint32_t iRows) override;
+
+	private:
+		/// The file.
+		std::filesystem::path m_path;
+		/// Its content.
+		scene::Tileset m_tileset;
+	};
+
 	class TilemapFile final : public commands::TilemapEditor {
 	public:
 		TilemapFile(std::filesystem::path iPath, scene::TilemapAsset iAsset);
@@ -209,6 +237,8 @@ private:
 	std::map<std::filesystem::path, ScriptFile> m_scripts;
 	/// The tilemaps opened, by file.
 	std::map<std::filesystem::path, TilemapFile> m_tilemaps;
+	/// Tilesets edited in the session, by absolute file.
+	std::map<std::filesystem::path, TilesetFile> m_tilesets;
 };
 
 }// namespace owl::nest::session

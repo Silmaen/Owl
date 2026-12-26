@@ -20,8 +20,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace owl::nest::session {
 
@@ -75,6 +77,17 @@ public:
 	 * @param[in] iKind The document started.
 	 */
 	void newScene(scene::DocumentKind iKind = scene::DocumentKind::Scene);
+
+	/// Creates a project (template id, folder, name) and gives its first scene (empty: none), or says why not.
+	using ProjectCreator = std::function<expected<std::filesystem::path, std::string>(
+			const std::string& iTemplate, const std::filesystem::path& iDirectory, const std::string& iName)>;
+
+	/**
+	 * @brief
+	 *  Let `project.create` create projects, then open their first scene (refused while none is set).
+	 * @param[in] iCreator The project creator of the editor.
+	 */
+	void setProjectCreator(ProjectCreator iCreator) { m_projectCreator = std::move(iCreator); }
 
 	/**
 	 * @brief
@@ -260,6 +273,8 @@ private:
 	std::filesystem::path m_scenePath;
 	/// Project of the scene (its asset directory is registered while the session lives).
 	std::filesystem::path m_project;
+	/// Creator of the projects of `project.create` (empty: refused).
+	ProjectCreator m_projectCreator;
 	/// Renderer stack configuration of the project (empty: the default stack).
 	renderer::RendererStackConfig m_rendererStack;
 	/// Undo history of the edited scene.

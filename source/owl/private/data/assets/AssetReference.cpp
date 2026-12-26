@@ -14,6 +14,7 @@
 
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <system_error>
 
@@ -60,9 +61,18 @@ auto toAssetPath(const std::string_view iReference) -> std::string {
 }
 
 auto toAssetReference(const std::string_view iPath) -> std::string {
-	if (app::Application::instanced())
-		return app::Application::get().getAssetRegistry().toAssetReference(iPath);
-	return std::string{iPath};
+	if (!app::Application::instanced())
+		return std::string{iPath};
+	const auto& application = app::Application::get();
+	auto reference = application.getAssetRegistry().toAssetReference(iPath);
+	if (const std::filesystem::path path{reference};
+		!reference.starts_with(g_GuidReferencePrefix) && path.is_absolute()) {
+		// A file not registered yet: written relative to its asset directory, never as a path of this machine.
+		for (const auto& [title, assetsPath]: application.getAssetDirectories())
+			if (const auto rel = path.lexically_relative(assetsPath); !rel.empty() && *rel.begin() != "..")
+				return rel.generic_string();
+	}
+	return reference;
 }
 
 auto toTextureReference(const std::string_view iSerialized) -> std::string {

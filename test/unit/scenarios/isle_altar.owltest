@@ -1,0 +1,28 @@
+# Diamond Isle, the altar: from a ledge over the altar the player mines a diamond set on each of the three sockets and
+# places it back on the socket; the third one wins the game.
+scene: ../../../samples/diamond_isle/scenes/main.owl
+steps:
+  - {command: voxel.set_blocks, args: {entity: Terrain, blocks: "45 29 49 1;46 29 49 1;47 29 49 1;48 29 49 1;49 29 49 1;50 29 49 1;51 29 49 1;45 30 49 1;46 30 49 1;47 30 49 1;48 30 49 1;49 30 49 1;50 30 49 1;51 30 49 1;46 30 48 15;48 30 48 15;50 30 48 15"}}
+  - {command: entity.set_transform, args: {entity: Player, translation: [46.5, 32.0, 49.5], rotation: [-1.086, 0, 0]}}
+  - frames: 30
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: inventory, equals: "diamond:1,-,-,-,-,-,-,-,-"}
+  - input: {gamepad: {left_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: inventory, equals: "-,-,-,-,-,-,-,-,-"}
+  - {command: entity.set_transform, args: {entity: Player, translation: [48.5, 32.0, 49.5], rotation: [-1.086, 0, 0]}}
+  - frames: 10
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - input: {gamepad: {left_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: stat_placed, equals: 2}
+  - {command: entity.set_transform, args: {entity: Player, translation: [50.5, 32.0, 49.5], rotation: [-1.086, 0, 0]}}
+  - frames: 10
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - input: {gamepad: {left_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: stat_placed, equals: 3}
+  - expect: {gamestate: isle_won, equals: true}

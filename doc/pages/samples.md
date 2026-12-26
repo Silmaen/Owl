@@ -4,7 +4,7 @@
 
 **Level:** Beginner. **Read first:** [Getting Started](getting_started.md).
 
-Ten small but complete games made with Owl Engine, one project folder each under `samples/`, beside the Engine
+Eleven small but complete games made with Owl Engine, one project folder each under `samples/`, beside the Engine
 Demo. Download one from **Online sample games** on the Owl Nest File screen (the Owl Nest packages ship none), or
 open its folder with **Open project** from the sources, and play its `scenes/title.owl`; every one can be packaged with **Package the game**.
 
@@ -24,33 +24,35 @@ sounds are CC0 or home-made, and each game has at least one scenario test.
 | Bridge Builder    | Poly Bridge            | 3D side view of 2D bodies, joints | [Bridge Builder](sample_bridge_builder.md)    |
 | Asteroid Field    | Star Fox, X-Wing       | 6DoF flight, steering, trees      | [Asteroid Field](sample_asteroid_field.md)    |
 | The Sunken Shrine | The Legend of Zelda    | 2D tilemap, 2D lights, trees      | [The Sunken Shrine](sample_sunken_shrine.md)  |
+| Diamond Isle      | Minecraft              | Voxel, day and night              | [Diamond Isle](sample_diamond_isle.md)        |
 
 | ![Breakout](../images/showcase/breakout.png)               | ![Sokoban](../images/showcase/sokoban.png)               | ![Wolfenstein mini](../images/showcase/wolfenstein.png)     |
 |------------------------------------------------------------|----------------------------------------------------------|-------------------------------------------------------------|
 | ![Tower defence](../images/showcase/tower_sunscorch.png)   | ![Ring Runner](../images/showcase/rail_shooter.png)      | ![The Moon Lantern](../images/showcase/point_and_click.png) |
 | ![Lunar Lander](../images/showcase/lunar_lander.png)       | ![Bridge Builder](../images/showcase/bridge_builder.png) | ![Asteroid Field](../images/showcase/asteroid_field.png)    |
-| ![The Sunken Shrine](../images/showcase/sunken_shrine.png) |                                                          |                                                             |
+| ![The Sunken Shrine](../images/showcase/sunken_shrine.png) | ![Diamond Isle](../images/showcase/diamond_isle.png)     |                                                             |
 
 ## What each game shows
 
-| Feature                                  | Breakout | Sokoban | Wolfenstein | Tower defence | Ring Runner | Moon Lantern | Lunar Lander | Bridge Builder | Asteroid Field | Sunken Shrine |
-|------------------------------------------|----------|---------|-------------|---------------|-------------|--------------|--------------|----------------|----------------|---------------|
-| 2D sprites and 2D lights                 | yes      |         |             | yes           |             |              |              |                |                | yes           |
-| Tilemaps                                 |          | yes     | yes         |               |             |              |              |                |                | yes           |
-| Raycast renderer                         |          |         | yes         |               |             |              |              |                |                |               |
-| 3D meshes                                |          |         |             | yes           | yes         | yes          | yes          | yes            | yes            |               |
-| Physics bodies                           | yes      |         | yes         |               |             |              | yes          | yes            |                | yes           |
-| Particles                                | yes      | yes     | yes         | yes           | yes         |              |              |                | yes            |               |
-| Splines                                  |          |         |             | yes           | yes         |              |              |                | yes            |               |
-| Data tables                              |          | yes     |             | yes           | yes         |              |              |                | yes            |               |
-| Dialogues                                |          |         |             | yes           |             | yes          |              |                |                | yes           |
-| Sequences                                |          |         | yes         |               | yes         | yes          |              |                |                |               |
-| Localisation                             |          |         |             |               |             | yes          |              |                |                |               |
-| Gravity fields and trajectories          |          |         |             |               |             |              | yes          |                |                |               |
-| Visual scripts                           |          |         |             |               |             |              | yes          | yes            | yes            | yes           |
-| Joints and assemblies                    |          |         |             |               |             |              | yes          | yes            |                |               |
-| AI: steering and behaviour trees         |          |         |             |               |             |              |              |                | yes            | yes           |
-| Menus, settings, volumes, saved progress | yes      | yes     | yes         | yes           | yes         | yes          | yes          | yes            | yes            | yes           |
+| Feature                                  | Breakout | Sokoban | Wolfenstein | Tower defence | Ring Runner | Moon Lantern | Lunar Lander | Bridge Builder | Asteroid Field | Sunken Shrine | Diamond Isle |
+|------------------------------------------|----------|---------|-------------|---------------|-------------|--------------|--------------|----------------|----------------|---------------|--------------|
+| 2D sprites and 2D lights                 | yes      |         |             | yes           |             |              |              |                |                | yes           |              |
+| Tilemaps                                 |          | yes     | yes         |               |             |              |              |                |                | yes           |              |
+| Raycast renderer                         |          |         | yes         |               |             |              |              |                |                |               |              |
+| 3D meshes                                |          |         |             | yes           | yes         | yes          | yes          | yes            | yes            |               |              |
+| Physics bodies                           | yes      |         | yes         |               |             |              | yes          | yes            |                | yes           |              |
+| Particles                                | yes      | yes     | yes         | yes           | yes         |              |              |                | yes            |               |              |
+| Splines                                  |          |         |             | yes           | yes         |              |              |                | yes            |               |              |
+| Data tables                              |          | yes     |             | yes           | yes         |              |              |                | yes            |               |              |
+| Dialogues                                |          |         |             | yes           |             | yes          |              |                |                | yes           |              |
+| Sequences                                |          |         | yes         |               | yes         | yes          |              |                |                |               |              |
+| Localisation                             |          |         |             |               |             | yes          |              |                |                |               |              |
+| Gravity fields and trajectories          |          |         |             |               |             |              | yes          |                |                |               |              |
+| Visual scripts                           |          |         |             |               |             |              | yes          | yes            | yes            | yes           |              |
+| Joints and assemblies                    |          |         |             |               |             |              | yes          | yes            |                |               |              |
+| AI: steering and behaviour trees         |          |         |             |               |             |              |              |                | yes            | yes           |              |
+| Menus, settings, volumes, saved progress | yes      | yes     | yes         | yes           | yes         | yes          | yes          | yes            | yes            | yes           | yes          |
+| Voxel worlds                             |          |         |             |               |             |              |              |                |                |               | yes          |
 
 Lunar Lander, Bridge Builder, Asteroid Field and The Sunken Shrine are written in [Visual Scripts](visual-scripts.md);
 no sample uses the pathfinding tile graph nor a navigation mesh, shown by the Engine Demo

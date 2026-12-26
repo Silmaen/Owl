@@ -1,0 +1,563 @@
+Hud: untitled
+FormatVersion: 1
+Entities:
+  - Entity: 1890679254131678205
+    Tag:
+      tag: HUD Canvas
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Canvas:
+      space: ScreenOverlay
+      sortOrder: 0
+      referenceResolution: [1280, 720]
+      scaleMode: ScaleWithHeight
+      wrapFocus: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+  - Entity: 16327818941667436223
+    Tag:
+      tag: TitleText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1890679254131678205
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [460, 70]
+      offset: [0, 16]
+    UiText:
+      text: Diamond Isle
+      color: [0.65, 0.95, 1, 1]
+      fontSize: 56
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 4
+  - Entity: 2652582113706918642
+    Tag:
+      tag: BestText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1890679254131678205
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [420, 24]
+      offset: [0, 88]
+    UiText:
+      text: ""
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 18
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 311775167545603454
+    Tag:
+      tag: Menu
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1890679254131678205
+    UiPanel:
+      backgroundColor: [0.03, 0.05, 0.07, 0.75]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0.5, 1]
+      anchorMax: [0.5, 1]
+      pivot: [0.5, 1]
+      size: [300, 224]
+      offset: [0, -10]
+  - Entity: 4201747852381604057
+    Tag:
+      tag: NewGameButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 311775167545603454
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_new_game_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [260, 40]
+      offset: [0, 12]
+    UiText:
+      text: New game
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 9709961949671217215
+    Tag:
+      tag: ContinueButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 311775167545603454
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_continue_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [260, 40]
+      offset: [0, 64]
+    UiText:
+      text: Continue
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 16099749749562198699
+    Tag:
+      tag: QuitButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 311775167545603454
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_quit_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [260, 40]
+      offset: [0, 168]
+    UiText:
+      text: Quit
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 13907430047767902502
+    Tag:
+      tag: SettingsButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 311775167545603454
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_settings_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [260, 40]
+      offset: [0, 116]
+    UiText:
+      text: Settings
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 6811494231207422564
+    Tag:
+      tag: SettingsWindow
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 1890679254131678205
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [470, 300]
+      offset: [0, 0]
+    UiWindow:
+      title: Settings
+      titleBarHeight: 44
+      titleFontSize: 26
+      bodyColor: [0.05, 0.06, 0.08, 0.93]
+      titleColor: [0.1, 0.24, 0.3, 1]
+      titleTextColor: [1, 0.85, 0.35, 1]
+      draggable: false
+      closable: false
+      modal: true
+      onCloseCallback: ""
+  - Entity: 15367763050612412517
+    Tag:
+      tag: MasterLabel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [140, 32]
+      offset: [20, 60]
+    UiText:
+      text: Volume
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 22
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 17570051272335533783
+    Tag:
+      tag: MasterSlider
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [270, 24]
+      offset: [170, 64]
+    UiSlider:
+      value: 1
+      minValue: 0
+      maxValue: 1
+      trackColor: [0.2, 0.2, 0.2, 1]
+      fillColor: [0.4, 0.6, 1, 1]
+      handleColor: [1, 1, 1, 1]
+      step: 0
+      onValueChangedCallback: on_master_changed
+      clickSound: ""
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.82, 0.2, 1]
+      highlightThickness: 2
+  - Entity: 8899313641384652805
+    Tag:
+      tag: MusicLabel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [140, 32]
+      offset: [20, 116]
+    UiText:
+      text: Music
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 22
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 11389313862581480794
+    Tag:
+      tag: MusicSlider
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [270, 24]
+      offset: [170, 120]
+    UiSlider:
+      value: 1
+      minValue: 0
+      maxValue: 1
+      trackColor: [0.2, 0.2, 0.2, 1]
+      fillColor: [0.4, 0.6, 1, 1]
+      handleColor: [1, 1, 1, 1]
+      step: 0
+      onValueChangedCallback: on_music_changed
+      clickSound: ""
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.82, 0.2, 1]
+      highlightThickness: 2
+  - Entity: 4346909128430663154
+    Tag:
+      tag: SfxLabel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [140, 32]
+      offset: [20, 172]
+    UiText:
+      text: Effects
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 22
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 4603702812563974396
+    Tag:
+      tag: SfxSlider
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [270, 24]
+      offset: [170, 176]
+    UiSlider:
+      value: 1
+      minValue: 0
+      maxValue: 1
+      trackColor: [0.2, 0.2, 0.2, 1]
+      fillColor: [0.4, 0.6, 1, 1]
+      handleColor: [1, 1, 1, 1]
+      step: 0
+      onValueChangedCallback: on_sfx_changed
+      clickSound: ""
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.82, 0.2, 1]
+      highlightThickness: 2
+  - Entity: 11339601628332279299
+    Tag:
+      tag: BackButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6811494231207422564
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_back_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [240, 40]
+      offset: [0, 238]
+    UiText:
+      text: Back
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3

@@ -78,6 +78,7 @@ TEST_F(ProjectTemplateTest, EveryTemplateCreatesAProjectWhoseFirstSceneLoads) {
 		ASSERT_TRUE(createProjectFromTemplate(tpl, dest, "Game " + tpl.id)) << tpl.id;
 		EXPECT_FALSE(exists(dest / "template.yml")) << tpl.id;
 		EXPECT_FALSE(exists(dest / "preview.png")) << tpl.id;
+		EXPECT_FALSE(exists(dest / "preview.png.owlmeta")) << tpl.id;
 		Project project;
 		ASSERT_TRUE(project.loadFromFile(dest / "owl_project.yml")) << tpl.id;
 		EXPECT_EQ(project.name, "Game " + tpl.id);
@@ -143,6 +144,19 @@ TEST_F(ProjectTemplateTest, RefusesANonEmptyFolderAndAMissingTemplate) {
 	ASSERT_FALSE(absent);
 	EXPECT_EQ(absent.error(), ProjectTemplateError::MissingTemplate);
 	EXPECT_FALSE(describe(absent.error()).empty());
+}
+
+TEST_F(ProjectTemplateTest, CreateProjectMakesABareProjectAndRefusesAnUnknownTemplate) {
+	const auto dest = m_dir / "bare";
+	const auto created = createProject("", dest, "Bare");
+	ASSERT_TRUE(created.has_value()) << created.error();
+	EXPECT_TRUE(created->empty());
+	EXPECT_TRUE(is_directory(dest / "scenes"));
+	Project project;
+	ASSERT_TRUE(project.loadFromFile(dest / "owl_project.yml"));
+	EXPECT_EQ(project.name, "Bare");
+	EXPECT_FALSE(createProject("", dest, "Again").has_value());
+	EXPECT_FALSE(createProject("no_such_template", m_dir / "other", "Other").has_value());
 }
 
 TEST_F(ProjectTemplateTest, DialogBuildsTheRequestFromItsFields) {

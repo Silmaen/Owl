@@ -11,6 +11,7 @@
 #include "EditorSettings.h"
 #include "GamePackager.h"
 #include "Project.h"
+#include "ProjectTemplate.h"
 #include "ProjectUpgrade.h"
 #include "RunnerStore.h"
 #include "SettingsImport.h"
@@ -323,6 +324,7 @@ public:
 		if (getState() != State::Running)
 			return;
 		const auto layer = mkShared<nest::mcp::McpHeadlessLayer>(iOptions);
+		layer->getSession().setProjectCreator(&nest::createProject);
 		pushLayer(layer);
 		if (!layer->getError().empty()) {
 			OWL_ERROR("Mcp: {}.", layer->getError())

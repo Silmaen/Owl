@@ -1,0 +1,57 @@
+Tileset: isle_blocks
+FormatVersion: 1
+texture: gid:934fe3abea269591:textures/atlases/isle_blocks.png
+normalTexture: gid:30eeef2008f75d26:textures/atlases/isle_blocks_normal.png
+roughnessTexture: gid:6d63394683a917cf:textures/atlases/isle_blocks_roughness.png
+tileWidth: 128
+tileHeight: 128
+columns: 5
+rows: 5
+filterMode: PixelArt
+tiles:
+  - index: 0
+    name: grass_top
+  - index: 1
+    name: grass_side
+  - index: 2
+    name: dirt
+  - index: 3
+    name: stone
+  - index: 4
+    name: cobblestone
+  - index: 5
+    name: sand
+  - index: 6
+    name: log_top
+  - index: 7
+    name: log_side
+  - index: 8
+    name: planks
+  - index: 9
+    name: leaves
+  - index: 10
+    name: snow
+  - index: 11
+    name: gravel
+  - index: 12
+    name: brick
+  - index: 13
+    name: water
+  - index: 14
+    name: ice
+  - index: 15
+    name: glass
+  - index: 16
+    name: coal_ore
+  - index: 17
+    name: diamond_ore
+  - index: 18
+    name: bedrock
+  - index: 19
+    name: altar_top
+  - index: 20
+    name: altar_side
+  - index: 21
+    name: lantern
+  - index: 22
+    name: diamond

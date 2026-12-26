@@ -121,6 +121,69 @@ TEST_F(VoxelPlayerEditTest, ARightClickPlacesABlockAgainstTheAimedFace) {
 	EXPECT_EQ(world().getBlock({0, 1, 0}), stoneId);
 }
 
+TEST_F(VoxelPlayerEditTest, AnUnbreakableBlockResistsTheClick) {
+	auto& voxel =
+			scene.view<component::VoxelWorld>().get<component::VoxelWorld>(scene.view<component::VoxelWorld>().front());
+	auto stone = voxel.registry.get(stoneId);
+	stone.breakable = false;
+	voxel.registry.setBlock(stoneId, stone);
+	addRecorder(playerEntity, "unbreakable");
+	scene.onStartRuntime();
+	frame();
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
+	frame();
+	EXPECT_EQ(world().getBlock({0, 0, 0}), stoneId);
+	EXPECT_TRUE(recorded("unbreakable_broken").empty());
+}
+
+TEST_F(VoxelPlayerEditTest, AnEmptySlotPlacesNothing) {
+	player().placeBlock = data::voxel::g_AirBlock;
+	addRecorder(playerEntity, "empty_slot");
+	scene.onStartRuntime();
+	frame();
+	context.getInput().injectMouseButton(input::mouse::ButtonRight);
+	frame();
+	EXPECT_EQ(world().getBlock({0, 1, 0}), data::voxel::g_AirBlock);
+	EXPECT_TRUE(recorded("empty_slot_placed").empty());
+}
+
+TEST_F(VoxelPlayerEditTest, ADoubleJumpFliesOnlyAPlayerThatCanFly) {
+	scene.onStartRuntime();
+	const auto doubleJump = [this]() -> void {
+		for (int tap = 0; tap < 2; ++tap) {
+			context.getInput().injectKey(input::key::Space);
+			frame();
+			context.getInput().resetInjection();
+			frame();
+		}
+	};
+	player().canFly = false;
+	doubleJump();
+	EXPECT_FALSE(player().flyMode);
+	player().canFly = true;
+	doubleJump();
+	EXPECT_TRUE(player().flyMode);
+}
+
+TEST_F(VoxelPlayerEditTest, APausedSceneHoldsThePlayerAndFreesTheCursor) {
+	player().captureCursor = true;
+	scene.onStartRuntime();
+	frame();
+	EXPECT_TRUE(scene.wantsCursorCapture());
+	scene.setPaused(true);
+	EXPECT_FALSE(scene.wantsCursorCapture());
+	player().captureCursor = false;
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
+	frame();
+	EXPECT_EQ(world().getBlock({0, 0, 0}), stoneId);
+	scene.setPaused(false);
+	context.getInput().resetInjection();
+	frame();
+	context.getInput().injectMouseButton(input::mouse::ButtonLeft);
+	frame();
+	EXPECT_EQ(world().getBlock({0, 0, 0}), data::voxel::g_AirBlock);
+}
+
 TEST_F(VoxelPlayerEditTest, TheClickThatCapturesTheCursorIsNotAnEdit) {
 	player().captureCursor = true;
 	scene.onStartRuntime();

@@ -49,6 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Sunken Shrine: the quest starts on an isometric map, from the village up the path to the gate of the shrine.
 - The Sunken Shrine: every room floats over drowned 3D ruins seen in perspective, the dark crypt over tombs lit by braziers.
 - The Sunken Shrine: the guardian is a 3D stone golem above the 2D floor of its den, between braziers with point lights.
+- Sample game Diamond Isle: a voxel isle explored on foot, a hotbar, crafting, lanterns, days and nights, three diamonds for the altar.
+- Voxel blocks can resist the player (`breakable`), and an empty hotbar slot places nothing (`placeBlock` 0).
+- `VoxelPlayer::canFly` keeps a voxel game on foot, edited in Owl Nest.
+- Owl Nest: `project.create` makes a project from an engine template and opens it, `project.set_first_scene` picks the scene it starts on.
+- Owl Nest: `script.create`, `script.set_text` and `script.edit` write Lua scripts from a command, an open code tab reloading.
+- Owl Nest: `actions.set` and `actions.remove` edit the action map of the project from a command.
+- Owl Nest: `OwlNest --mcp` edits tilesets too (names, filters, textures), each change written to its file.
 - CI: a release tag `X.Y.Z` runs the quick nightly jobs on its commit and publishes the release.
 - CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.
@@ -319,6 +326,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A voxel player stands still and gives the cursor back while the scene is paused or a window shows.
+- A project made from a template no longer keeps the sidecar of the template preview.
+- `asset.copy_in` over an existing folder keeps the sidecars, hence the GUIDs, of the files it replaces.
+- A scene names a HUD or asset not registered yet by its path in the asset folder, never by an absolute path of the machine.
+- MCP: an empty file argument (`scene.set_hud` without HUD) is no longer refused as outside the project.
 - Renderer: a background no longer covers the meshes of a first mesh layer of the stack; it draws behind them.
 - Owl Nest: `asset.copy_in` registers what it copies, so the headless session writes their sidecars; its undo removes them.
 - Owl Nest: `material.assign` on every slot loads a mesh no frame drew yet instead of refusing it (headless session).

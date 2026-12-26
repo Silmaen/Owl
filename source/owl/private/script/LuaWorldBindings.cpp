@@ -514,7 +514,7 @@ auto luaVoxelGetPlaceBlock(lua_State* iState) -> int {
 auto luaVoxelSetPlaceBlock(lua_State* iState) -> int {
 	const auto id = checkInteger(iState, 2);
 	auto* player = findVoxelPlayer(iState);
-	const bool valid = player != nullptr && id > 0 && id <= 0xFFFF;
+	const bool valid = player != nullptr && id >= 0 && id <= 0xFFFF;
 	if (valid)
 		player->placeBlock = static_cast<data::voxel::BlockId>(id);
 	lua_pushboolean(iState, valid ? 1 : 0);
@@ -630,7 +630,7 @@ void appendWorldBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Block id a `VoxelPlayer` places; nothing when the entity has no voxel player.",
 		 .params = {entityId}, .returns = {{"block", Integer}}},
 		{.table = "voxel", .name = "set_place_block", .function = guarded<luaVoxelSetPlaceBlock>,
-		 .description = "Choose the block id a `VoxelPlayer` places (a hotbar slot); false when the entity has no voxel player or the id is not a block.",
+		 .description = "Choose the block id a `VoxelPlayer` places (a hotbar slot), 0 for none (an empty slot); false when the entity has no voxel player or the id is not a block.",
 		 .params = {entityId, {"block", Integer}}, .returns = {{"done", Boolean}}},
 	};
 	// clang-format on

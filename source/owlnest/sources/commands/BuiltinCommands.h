@@ -62,4 +62,19 @@ void registerSceneCommands(CommandRegistry& ioRegistry);
  */
 void registerProjectCommands(CommandRegistry& ioRegistry);
 
+/**
+ * @brief
+ *  Register the Lua script commands (`script.create`, `script.set_text`, `script.edit`): the gestures of the code
+ *  editor.
+ * @param[in,out] ioRegistry The registry that receives them.
+ */
+void registerLuaScriptCommands(CommandRegistry& ioRegistry);
+
+/**
+ * @brief
+ *  Register the action map commands (`actions.set`, `actions.remove`): the gestures of the action map editor.
+ * @param[in,out] ioRegistry The registry that receives them.
+ */
+void registerActionMapCommands(CommandRegistry& ioRegistry);
+
 }// namespace owl::nest::commands

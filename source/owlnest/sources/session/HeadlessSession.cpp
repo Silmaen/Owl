@@ -206,6 +206,19 @@ auto HeadlessSession::makeCommandContext() -> commands::CommandContext {
 				if (const auto loaded = loadScene(iPath); !loaded)
 					return unexpected<std::string>{loaded.error().message};
 				return {};
+			},
+			.createProject = [this](const std::string& iTemplate, const std::filesystem::path& iDirectory,
+									const std::string& iName) -> expected<void, std::string> {
+				if (!m_projectCreator)
+					return unexpected<std::string>{"this session creates no project"};
+				const auto created = m_projectCreator(iTemplate, iDirectory, iName);
+				if (!created)
+					return unexpected<std::string>{created.error()};
+				if (created->empty())
+					return {};
+				if (const auto loaded = loadScene(*created); !loaded)
+					return unexpected<std::string>{loaded.error().message};
+				return {};
 			}};
 }
 

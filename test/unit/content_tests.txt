@@ -4,6 +4,7 @@
 owl_export_tests_asteroid_field
 owl_export_tests_breakout
 owl_export_tests_bridge_builder
+owl_export_tests_diamond_isle
 owl_export_tests_lunar_lander
 owl_export_tests_point_and_click
 owl_export_tests_rail_shooter
@@ -71,6 +72,12 @@ owl_scenario_hub_talk
 owl_scenario_hub_villager
 owl_scenario_hub_wading
 owl_scenario_hub_wizard
+owl_scenario_isle_altar
+owl_scenario_isle_craft
+owl_scenario_isle_gather
+owl_scenario_isle_lantern
+owl_scenario_isle_pause
+owl_scenario_isle_title
 owl_scenario_iso_town
 owl_scenario_iso_town_actions
 owl_scenario_iso_town_trees

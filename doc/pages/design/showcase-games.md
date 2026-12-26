@@ -80,13 +80,12 @@ first the styles no sample shows yet:
 
 | Order | Game                  | Shows                                 |
 |-------|-----------------------|---------------------------------------|
-| 1     | Mini Minecraft        | Voxel: build, break, a hotbar         |
-| 2     | Mini Transport Tycoon | Isometric management, roads, routes   |
-| 3     | Marble                | 3D Jolt physics, shadows              |
-| 4     | Orbital golf          | 2D gravity fields, trajectory preview |
-| 5     | Mini roguelike        | Levels from PCG graphs, saves         |
-| 6     | Visual-script puzzle  | Rules in visual scripts only          |
-| 7     | Networked Bomberman   | Lockstep multiplayer on a tilemap     |
+| 1     | Mini Transport Tycoon | Isometric management, roads, routes   |
+| 2     | Marble                | 3D Jolt physics, shadows              |
+| 3     | Orbital golf          | 2D gravity fields, trajectory preview |
+| 4     | Mini roguelike        | Levels from PCG graphs, saves         |
+| 5     | Visual-script puzzle  | Rules in visual scripts only          |
+| 6     | Networked Bomberman   | Lockstep multiplayer on a tilemap     |
 
 The other games of the pool follow when picked.
 

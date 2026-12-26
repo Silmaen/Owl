@@ -1,0 +1,1283 @@
+Hud: untitled
+FormatVersion: 1
+Entities:
+  - Entity: 7300000000000001100
+    Tag:
+      tag: HUDCanvas
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Canvas:
+      space: ScreenOverlay
+      sortOrder: 0
+      referenceResolution: [1280, 720]
+      scaleMode: ScaleWithHeight
+      wrapFocus: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+  - Entity: 1029209211959106098
+    Tag:
+      tag: Hotbar
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiPanel:
+      backgroundColor: [0.04, 0.05, 0.06, 0.72]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0.5, 1]
+      anchorMax: [0.5, 1]
+      pivot: [0.5, 1]
+      size: [472, 56]
+      offset: [0, -8]
+  - Entity: 18242738008129478060
+    Tag:
+      tag: Slot1
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [4, 0]
+  - Entity: 3933053164523208408
+    Tag:
+      tag: SlotIcon1
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 18242738008129478060
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 7560973581665623605
+    Tag:
+      tag: SlotCount1
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 18242738008129478060
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 10398725658592035645
+    Tag:
+      tag: Slot2
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [56, 0]
+  - Entity: 5556233303342398432
+    Tag:
+      tag: SlotIcon2
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 10398725658592035645
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 13564466351507775500
+    Tag:
+      tag: SlotCount2
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 10398725658592035645
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 7607725793607996499
+    Tag:
+      tag: Slot3
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [108, 0]
+  - Entity: 16872770749126541068
+    Tag:
+      tag: SlotIcon3
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 7607725793607996499
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 13818034859991569257
+    Tag:
+      tag: SlotCount3
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7607725793607996499
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 12990046019190692549
+    Tag:
+      tag: Slot4
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [160, 0]
+  - Entity: 1307482700812157382
+    Tag:
+      tag: SlotIcon4
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 12990046019190692549
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 16077560181545738116
+    Tag:
+      tag: SlotCount4
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 12990046019190692549
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 17217495062023401188
+    Tag:
+      tag: Slot5
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [212, 0]
+  - Entity: 11102546996773190074
+    Tag:
+      tag: SlotIcon5
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 17217495062023401188
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 12108817511597777289
+    Tag:
+      tag: SlotCount5
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 17217495062023401188
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 9521357230423190258
+    Tag:
+      tag: Slot6
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [264, 0]
+  - Entity: 5016715356311352983
+    Tag:
+      tag: SlotIcon6
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 9521357230423190258
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 13209076110543556823
+    Tag:
+      tag: SlotCount6
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 9521357230423190258
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 14405719329160509487
+    Tag:
+      tag: Slot7
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [316, 0]
+  - Entity: 16433534248604345403
+    Tag:
+      tag: SlotIcon7
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 14405719329160509487
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 7865942707987546290
+    Tag:
+      tag: SlotCount7
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 14405719329160509487
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 15512010473825982261
+    Tag:
+      tag: Slot8
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [368, 0]
+  - Entity: 15229150816887656416
+    Tag:
+      tag: SlotIcon8
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 15512010473825982261
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 3357821593814566716
+    Tag:
+      tag: SlotCount8
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15512010473825982261
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 14709729539448055048
+    Tag:
+      tag: Slot9
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1029209211959106098
+    UiPanel:
+      backgroundColor: [0.2, 0.22, 0.24, 0.9]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0.5]
+      anchorMax: [0, 0.5]
+      pivot: [0, 0.5]
+      size: [48, 48]
+      offset: [420, 0]
+  - Entity: 257732407622626955
+    Tag:
+      tag: SlotIcon9
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 14709729539448055048
+    UiImage:
+      tint: [1, 1, 1, 1]
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [36, 36]
+      offset: [0, 0]
+  - Entity: 2844069295210673720
+    Tag:
+      tag: SlotCount9
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 14709729539448055048
+    UiRect:
+      anchorMin: [1, 1]
+      anchorMax: [1, 1]
+      pivot: [1, 1]
+      size: [36, 18]
+      offset: [-2, 0]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 14
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 5531227007537712208
+    Tag:
+      tag: ItemName
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [0.5, 1]
+      anchorMax: [0.5, 1]
+      pivot: [0.5, 1]
+      size: [300, 24]
+      offset: [0, -68]
+    UiText:
+      text: ""
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 18
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 7310971105389452897
+    Tag:
+      tag: Message
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [470, 36]
+      offset: [0, 44]
+    UiText:
+      text: ""
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 12717632601545563108
+    Tag:
+      tag: Gems
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [1, 0]
+      anchorMax: [1, 0]
+      pivot: [1, 0]
+      size: [180, 28]
+      offset: [-10, 8]
+    UiText:
+      text: Diamonds 0 / 3
+      color: [0.6, 0.95, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 9447588349137201393
+    Tag:
+      tag: Clock
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [180, 28]
+      offset: [10, 8]
+    UiText:
+      text: Day 1  08:00
+      color: [1, 1, 1, 1]
+      fontSize: 18
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 8122628764518131986
+    Tag:
+      tag: CraftPanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [470, 290]
+      offset: [0, 0]
+    UiWindow:
+      title: Crafting
+      titleBarHeight: 44
+      titleFontSize: 26
+      bodyColor: [0.05, 0.06, 0.08, 0.93]
+      titleColor: [0.1, 0.24, 0.3, 1]
+      titleTextColor: [1, 0.85, 0.35, 1]
+      draggable: false
+      closable: false
+      modal: false
+      onCloseCallback: ""
+  - Entity: 11013297519763990460
+    Tag:
+      tag: Recipe1
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8122628764518131986
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_recipe_1_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [440, 44]
+      offset: [0, 54]
+    UiText:
+      text: Recipe 1
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 18
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 5763311054572580986
+    Tag:
+      tag: Recipe2
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8122628764518131986
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_recipe_2_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [440, 44]
+      offset: [0, 110]
+    UiText:
+      text: Recipe 2
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 18
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 5090828292679957072
+    Tag:
+      tag: Recipe3
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8122628764518131986
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_recipe_3_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [440, 44]
+      offset: [0, 166]
+    UiText:
+      text: Recipe 3
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 18
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 9505123977604040511
+    Tag:
+      tag: CraftKeys
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8122628764518131986
+    UiRect:
+      anchorMin: [0.5, 1]
+      anchorMax: [0.5, 1]
+      pivot: [0.5, 1]
+      size: [440, 24]
+      offset: [0, -8]
+    UiText:
+      text: 1 - 3 craft    C close
+      color: [0.8, 0.8, 0.8, 1]
+      fontSize: 15
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 8293587599807264267
+    Tag:
+      tag: PausePanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [470, 350]
+      offset: [0, 0]
+    UiWindow:
+      title: Paused
+      titleBarHeight: 44
+      titleFontSize: 26
+      bodyColor: [0.05, 0.06, 0.08, 0.93]
+      titleColor: [0.1, 0.24, 0.3, 1]
+      titleTextColor: [1, 0.85, 0.35, 1]
+      draggable: false
+      closable: false
+      modal: true
+      onCloseCallback: ""
+  - Entity: 10086081736914196346
+    Tag:
+      tag: ResumeButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8293587599807264267
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_resume_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [280, 40]
+      offset: [0, 54]
+    UiText:
+      text: Resume
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 7523616550515847022
+    Tag:
+      tag: SaveButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8293587599807264267
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_save_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [280, 40]
+      offset: [0, 102]
+    UiText:
+      text: Save
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 9997659874001013276
+    Tag:
+      tag: TitleButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8293587599807264267
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_title_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [280, 40]
+      offset: [0, 150]
+    UiText:
+      text: Save and quit
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 15252756340517071719
+    Tag:
+      tag: VictoryPanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 7300000000000001100
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [470, 350]
+      offset: [0, 0]
+    UiWindow:
+      title: The altar shines again
+      titleBarHeight: 44
+      titleFontSize: 26
+      bodyColor: [0.05, 0.06, 0.08, 0.93]
+      titleColor: [0.1, 0.24, 0.3, 1]
+      titleTextColor: [1, 0.85, 0.35, 1]
+      draggable: false
+      closable: false
+      modal: true
+      onCloseCallback: ""
+  - Entity: 18258583846298167977
+    Tag:
+      tag: VictoryStats
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15252756340517071719
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [420, 200]
+      offset: [0, 56]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 18
+      horizontalAlignment: Left
+      verticalAlignment: Top
+      wrap: true
+      fit: Shrink
+      minFontSize: 8
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1
+  - Entity: 2315200609521627734
+    Tag:
+      tag: VictoryButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 15252756340517071719
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_title_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [300, 40]
+      offset: [0, 294]
+    UiText:
+      text: Back to the title
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 3829930549045927729
+    Tag:
+      tag: ControlsText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 8293587599807264267
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [440, 128]
+      offset: [0, 206]
+    UiText:
+      text: "Move  WASD or left stick\nLook  mouse or right stick\nJump  Space or A\nBreak  left click or RT    Place  right click or LT\nHotbar  1 - 9, wheel, Q / E or RB\nCraft  C or Y    Pause  Escape or Start"
+      color: [0.85, 0.85, 0.85, 1]
+      fontSize: 14
+      horizontalAlignment: Left
+      verticalAlignment: Top
+      wrap: false
+      fit: Shrink
+      minFontSize: 8
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1

@@ -420,6 +420,32 @@ TEST_F(HeadlessSessionTest, EditsSequencesAndScriptsInTheirFiles) {
 	std::filesystem::remove_all(root);
 }
 
+TEST_F(HeadlessSessionTest, EditsTilesetsInTheirFiles) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_tilesets";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Tilesets\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	const auto path = (root / "blocks.owltileset").string();
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		ASSERT_TRUE(session.execute("tileset.create", {{"path", path}, {"columns", int64_t{2}}, {"rows", int64_t{2}}})
+							.has_value());
+		const auto named = session.execute("tileset.set_tile_meta",
+										   {{"path", path}, {"tile", int64_t{1}}, {"name", std::string{"stone"}}});
+		ASSERT_TRUE(named.has_value()) << named.error().message;
+		const auto filtered =
+				session.execute("tileset.set_filter", {{"path", path}, {"filter", std::string{"PixelArt"}}});
+		ASSERT_TRUE(filtered.has_value()) << filtered.error().message;
+		EXPECT_FALSE(session.execute("tileset.clear_tiles", {{"path", path}, {"tiles", std::string{"1"}}}).has_value());
+	}
+	const auto text = platform::fileToString(path);
+	EXPECT_NE(text.find("stone"), std::string::npos);
+	EXPECT_NE(text.find("PixelArt"), std::string::npos);
+	std::filesystem::remove_all(root);
+}
+
 TEST_F(HeadlessSessionTest, PaintsTilemapsInTheirFiles) {
 	const auto root = std::filesystem::temp_directory_path() / "owl_session_tilemaps";
 	std::filesystem::remove_all(root);

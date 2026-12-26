@@ -1,0 +1,135 @@
+FormatVersion: 1
+actions:
+  - name: move
+    type: vector
+    bindings:
+      - {key: W, component: y, scale: -1}
+      - {key: S, component: y}
+      - {key: A, component: x, scale: -1}
+      - {key: D, component: x}
+      - {gamepad_stick: left}
+  - name: look
+    type: vector
+    bindings:
+      - {key: Up, component: y, scale: -1}
+      - {key: Down, component: y}
+      - {key: Left, component: x, scale: -1}
+      - {key: Right, component: x}
+      - {gamepad_stick: right}
+  - name: jump
+    type: button
+    bindings:
+      - {key: Space}
+      - {gamepad_button: A}
+  - name: descend
+    type: button
+    bindings:
+      - {key: LeftShift}
+      - {gamepad_button: LeftBumper}
+  - name: sprint
+    type: button
+    bindings:
+      - {key: LeftShift}
+      - {gamepad_button: LeftThumb}
+  - name: primary
+    type: button
+    bindings:
+      - {mouse_button: Left}
+      - {gamepad_axis: right_trigger}
+  - name: secondary
+    type: button
+    bindings:
+      - {mouse_button: Right}
+      - {gamepad_axis: left_trigger}
+  - name: ui_up
+    type: button
+    bindings:
+      - {key: Up}
+      - {gamepad_button: DpadUp}
+  - name: ui_down
+    type: button
+    bindings:
+      - {key: Down}
+      - {gamepad_button: DpadDown}
+  - name: ui_left
+    type: button
+    bindings:
+      - {key: Left}
+      - {gamepad_button: DpadLeft}
+  - name: ui_right
+    type: button
+    bindings:
+      - {key: Right}
+      - {gamepad_button: DpadRight}
+  - name: ui_accept
+    type: button
+    bindings:
+      - {key: Enter}
+      - {gamepad_button: A}
+  - name: ui_cancel
+    type: button
+    bindings:
+      - {key: Escape}
+      - {gamepad_button: B}
+  - name: ui_scroll
+    type: vector
+    bindings:
+      - {key: PageUp, component: y, scale: -1}
+      - {key: PageDown, component: y}
+      - {gamepad_stick: right}
+  - name: slot_1
+    type: button
+    bindings:
+      - {key: D1}
+  - name: slot_2
+    type: button
+    bindings:
+      - {key: D2}
+  - name: slot_3
+    type: button
+    bindings:
+      - {key: D3}
+  - name: slot_4
+    type: button
+    bindings:
+      - {key: D4}
+  - name: slot_5
+    type: button
+    bindings:
+      - {key: D5}
+  - name: slot_6
+    type: button
+    bindings:
+      - {key: D6}
+  - name: slot_7
+    type: button
+    bindings:
+      - {key: D7}
+  - name: slot_8
+    type: button
+    bindings:
+      - {key: D8}
+  - name: slot_9
+    type: button
+    bindings:
+      - {key: D9}
+  - name: slot_next
+    type: button
+    bindings:
+      - {key: E}
+      - {gamepad_button: RightBumper}
+  - name: slot_previous
+    type: button
+    bindings:
+      - {key: Q}
+      - {gamepad_button: DpadLeft}
+  - name: craft
+    type: button
+    bindings:
+      - {key: C}
+      - {gamepad_button: Y}
+  - name: pause
+    type: button
+    bindings:
+      - {key: Escape}
+      - {gamepad_button: Start}

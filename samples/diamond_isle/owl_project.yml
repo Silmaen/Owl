@@ -1,0 +1,19 @@
+FormatVersion: 1
+OwlProject:
+  name: Diamond Isle
+  firstScene: scenes/title.owl
+  engineVersion: 1.0.0
+  version: 0.1.0
+  window:
+    width: 1280
+    height: 720
+    fullscreen: false
+    resizable: true
+  RendererStack:
+    - Type: RendererVoxel
+      Name: voxel_world
+      DefaultConfig:
+        SunDirection: [-0.4,-1.0,-0.6]
+        Ambient: [0.4,0.4,0.45]
+    - Type: Renderer2D
+      Name: ui

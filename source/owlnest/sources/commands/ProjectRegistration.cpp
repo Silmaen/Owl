@@ -16,7 +16,9 @@
 #include "core/Log.h"
 
 #include <app/EngineContext.h>
+#include <core/YamlEmitter.h>
 #include <core/YamlNode.h>
+#include <platform/AtomicFile.h>
 #include <platform/FileUtils.h>
 #include <renderer/Material.h>
 #include <renderer/RenderLayerFactory.h>
@@ -295,6 +297,54 @@ auto openScene(const CommandContext& iContext, const CommandArgs& iArgs) -> expe
 						 .data = {{"path", path.generic_string()}}};
 }
 
+auto createProject(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	if (const auto refused = switchRefused(iContext); refused)
+		return unexpected<CommandFailure>{*refused};
+	if (!iContext.createProject)
+		return fail(CommandError::NotApplicable, "no session to create a project in");
+	const std::filesystem::path directory{iArgs.getText("path")};
+	if (!directory.is_absolute())
+		return fail(CommandError::InvalidArgument, "`path` must be an absolute folder");
+	const auto name = iArgs.getText("name", directory.filename().string());
+	if (const auto created = iContext.createProject(iArgs.getText("template"), directory, name); !created)
+		return fail(CommandError::NotApplicable, created.error());
+	return CommandResult{.entity = core::UUID{0},
+						 .description = std::format("Create project {}", name),
+						 .data = {{"path", directory.generic_string()}, {"name", name}}};
+}
+
+auto setFirstScene(const CommandContext& iContext, const CommandArgs& iArgs)
+		-> expected<CommandResult, CommandFailure> {
+	if (iContext.projectDirectory.empty())
+		return fail(CommandError::NotApplicable, "no project is open");
+	const std::filesystem::path scenePath{iArgs.getText("path")};
+	if (scenePath.extension() != ".owl" || !exists(scenePath))
+		return fail(CommandError::InvalidArgument, "`path` must be a scene (`.owl`) of the project");
+	const auto relative = scenePath.lexically_relative(iContext.projectDirectory).generic_string();
+	if (relative.empty() || relative.starts_with(".."))
+		return fail(CommandError::InvalidArgument, "the scene is not inside the project");
+	const auto file = iContext.projectDirectory / "owl_project.yml";
+	try {
+		core::YamlDocument document{platform::fileToString(file), file.string()};
+		const auto project = document.getEditableRoot()["OwlProject"];
+		if (!project.isMap())
+			return fail(CommandError::NotApplicable, "the project file has no `OwlProject` map");
+		if (const auto current = project["firstScene"]; current && current.as<std::string>() == relative)
+			return fail(CommandError::NotApplicable, "nothing changes");
+		project.getOrAdd("firstScene").set(relative);
+		if (const auto written = platform::writeFileAtomic(file, document.emit()); !written)
+			return fail(CommandError::NotApplicable, std::format("cannot write {}", file.string()));
+	} catch (const std::exception& iEx) {
+		return fail(CommandError::NotApplicable, std::format("cannot read {} ({})", file.string(), iEx.what()));
+	}
+	if (iContext.onProjectFileChanged)
+		iContext.onProjectFileChanged();
+	return CommandResult{.entity = core::UUID{0},
+						 .description = std::format("First scene {}", relative),
+						 .data = {{"path", relative}}};
+}
+
 auto historyResult(const SceneUndoManager& iUndo, std::string iDescription) -> CommandResult {
 	CommandResult result{.entity = iUndo.lastSelectionHint(), .description = std::move(iDescription), .data = {}};
 	result.data = {{"can_undo", iUndo.canUndo()}, {"can_redo", iUndo.canRedo()}};
@@ -399,6 +449,34 @@ void registerProjectCommands(CommandRegistry& ioRegistry) {
 							  .projectPath = true}},
 					.factory = {},
 					.run = openScene,
+					.allowedInPlay = false,
+					.needsScene = false});
+	ioRegistry.add(
+			{.name = "project.create",
+			 .description = "Create a project from a template, or a bare one, and open it at the next frame "
+							"(not an undo entry; not inside a macro).",
+			 .args = {{.name = "path",
+					   .type = ArgType::Text,
+					   .required = true,
+					   .description = "Absolute folder of the new project, absent or empty."},
+					  {.name = "template",
+					   .type = ArgType::Text,
+					   .description = "Id of an engine template (`voxel`, `platformer_2d`...); a bare project "
+									  "when absent."},
+					  {.name = "name", .type = ArgType::Text, .description = "Name (the folder name when absent)."}},
+			 .factory = {},
+			 .run = createProject,
+			 .allowedInPlay = false,
+			 .needsScene = false});
+	ioRegistry.add({.name = "project.set_first_scene",
+					.description = "Set the scene a game starts on and save the project file (not an undo entry).",
+					.args = {{.name = "path",
+							  .type = ArgType::Text,
+							  .required = true,
+							  .description = "Scene of the project (`.owl`).",
+							  .projectPath = true}},
+					.factory = {},
+					.run = setFirstScene,
 					.allowedInPlay = false,
 					.needsScene = false});
 	ioRegistry.add(

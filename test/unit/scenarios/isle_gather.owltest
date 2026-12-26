@@ -1,0 +1,15 @@
+# Diamond Isle, gathering: the player looks at the brick floor of the altar, breaks a brick into the hotbar with the
+# right trigger (no cursor is captured in a headless run) and lays it back with the left one.
+scene: ../../../samples/diamond_isle/scenes/main.owl
+steps:
+  - frames: 30
+  - actions: {frames: 16, look: [0, 1]}
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: inventory, equals: "brick:1,-,-,-,-,-,-,-,-"}
+  - expect: {gamestate: stat_broken, equals: 1}
+  - frames: 20
+  - input: {gamepad: {left_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: stat_placed, equals: 1}
+  - expect: {gamestate: inventory, equals: "-,-,-,-,-,-,-,-,-"}

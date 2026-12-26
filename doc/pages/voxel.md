@@ -93,7 +93,8 @@ Blocks:
     surface: {metallic: 0, roughness: 0.05, emissive: 0, clearcoat: 1}
 ```
 
-`surface` (`BlockSurface`, written only when it differs from the default) is the physically based surface of the
+`breakable` (written only when false) keeps a block from a player: bedrock, an altar, water; `BlockRegistry::isBreakable`
+reads it. `surface` (`BlockSurface`, written only when it differs from the default) is the physically based surface of the
 block's six faces, the colour coming from the atlas tile: `metallic` and `roughness` (default 0.5) in `[0, 1]`,
 `emissive` a luminance in nits in `[0, 100000]` (`g_MaxBlockLuminance`; the tile colour glows that bright, unlit, and feeds the bloom) and `clearcoat` in `[0, 1]`
 (a smooth layer for wet, icy or varnished blocks). The mesher packs it into each vertex (`packSurface`, 8 bits per
@@ -234,11 +235,14 @@ Two camera components drive a voxel world in Play (both saved and editable in th
   `Scene::wantsCursorCapture()`), `mouseSensitivity` scales it. Escape (`window::nextCursorMode`), a level change, Stop
   or a lost viewport focus give it back.
 - **Fly mode**: double-tap Space; WASD keeps the altitude, Space rises, Left-Shift descends, still with collision; **J**
-  toggles super speed. A toast of about three seconds confirms each toggle.
+  toggles super speed. A toast of about three seconds confirms each toggle. **Can Fly** off (`canFly`) keeps a game on
+  foot.
+- **Held still**: while the scene is paused (`time.set_paused`) or a `UiWindow` shows (a pause menu, an inventory),
+  the player neither moves, looks nor edits, and `Scene::wantsCursorCapture()` gives the cursor back for the window.
 - **World edits**: a crosshair marks the aim, a ray (`data::voxel::raycastVoxel`, Amanatides & Woo) goes up to `reach`
   blocks and outlines the camera-facing edges of the target. The `primary` action (**left click**, right trigger)
-  **breaks** it, `secondary` (**right click**, left trigger) **places** `placeBlock` against the hit face unless it
-  would intersect the player. They fire with or without a captured cursor, so a gamepad player and a headless
+  **breaks** it unless its block is not `breakable`, `secondary` (**right click**, left trigger) **places** `placeBlock`
+  against the hit face unless it would intersect the player; a `placeBlock` of 0 (an empty hotbar slot) places nothing. They fire with or without a captured cursor, so a gamepad player and a headless
   scenario edit too; only the mouse click that captures the cursor of a **Capture Cursor** player is not an edit.
   Each edit calls `on_block_broken(x, y, z, block)` or `on_block_placed(x, y, z, block)` in the script of the player
   entity and in the one of the world entity. Edits go through `component::VoxelWorld::editBlock`, which calls

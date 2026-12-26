@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -245,6 +246,16 @@ TEST_F(McpDispatcherTest, ThePluginCommandsOfTheMountedPacksAreTools) {
 		EXPECT_EQ(listed["structuredContent"]["commands"], "demo.notes.pin");
 	}
 	std::ignore = m_app->setExtensionSources({});
+}
+
+TEST_F(McpDispatcherTest, AnEmptyFileArgumentNamesNoFile) {
+	session::HeadlessSession session;
+	session.newScene();
+	McpDispatcher dispatcher{session};
+	const auto result = callTool(dispatcher, "scene.set_hud", {{"path", ""}});
+	EXPECT_FALSE(result["isError"].get<bool>()) << result.dump();
+	EXPECT_EQ(session.getSessionScene()->getHudPath(), std::optional<std::string>{""});
+	EXPECT_TRUE(callTool(dispatcher, "scene.set_hud", {{"path", "../outside.owlhud"}})["isError"].get<bool>());
 }
 
 TEST_F(McpDispatcherTest, AnswersProtocolErrorsWithTheirCodes) {

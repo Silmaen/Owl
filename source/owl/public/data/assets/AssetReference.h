@@ -81,7 +81,8 @@ struct OWL_API ParsedReference {
  * @brief
  *  Turn an asset path into the reference to serialize, through the application asset registry.
  *
- * A file the registry knows gives `gid:<guid>:<relative path>`; any other path is returned unchanged.
+ * A file the registry knows gives `gid:<guid>:<relative path>`; an absolute path inside an asset directory gives its
+ * relative path; any other path is returned unchanged.
  * @param[in] iPath The asset path, relative to an asset directory or absolute.
  * @return The reference to write.
  */

@@ -65,6 +65,7 @@ Groups:
       - doc/pages/sample_bridge_builder.md
       - doc/pages/sample_asteroid_field.md
       - doc/pages/sample_sunken_shrine.md
+      - doc/pages/sample_diamond_isle.md
   - title: Scripting
     pages:
       - doc/pages/scripting.md

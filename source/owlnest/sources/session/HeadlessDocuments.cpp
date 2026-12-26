@@ -7,6 +7,7 @@
  */
 
 #include "HeadlessDocuments.h"
+#include "AppContext.h"
 
 #include "core/Log.h"
 
@@ -14,6 +15,9 @@
 #include <platform/FileUtils.h>
 #include <scene/pcg/PcgTilemap.h>
 
+#include <filesystem>
+#include <functional>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -38,6 +42,7 @@ void HeadlessDocuments::setProjectDirectory(const std::filesystem::path& iProjec
 	m_sequences.clear();
 	m_scripts.clear();
 	m_tilemaps.clear();
+	m_tilesets.clear();
 }
 
 auto HeadlessDocuments::resolve(const std::filesystem::path& iPath) const -> std::filesystem::path {
@@ -104,6 +109,51 @@ auto HeadlessDocuments::openTilemap(const std::filesystem::path& iPath) -> comma
 		return nullptr;
 	return &m_tilemaps.try_emplace(path, path, std::move(asset)).first->second;
 }
+
+auto HeadlessDocuments::openTileset(const std::filesystem::path& iPath) -> commands::TilesetEditor* {
+	const auto path = resolve(iPath);
+	if (const auto found = m_tilesets.find(path); found != m_tilesets.end())
+		return &found->second;
+	scene::Tileset tileset;
+	if (!std::filesystem::exists(path) || !tileset.loadFromFile(appRenderer(), path))
+		return nullptr;
+	return &m_tilesets.try_emplace(path, path, std::move(tileset)).first->second;
+}
+
+HeadlessDocuments::TilesetFile::TilesetFile(std::filesystem::path iPath, scene::Tileset iTileset)
+	: m_path{std::move(iPath)}, m_tileset{std::move(iTileset)} {}
+
+auto HeadlessDocuments::TilesetFile::edit(const std::string& /*iDescription*/,
+										  const std::function<void(scene::Tileset&)>& iMutate) -> bool {
+	const auto before = m_tileset.serializeToString();
+	iMutate(m_tileset);
+	if (m_tileset.serializeToString() == before)
+		return false;
+	if (m_tileset.saveToFile(m_path, m_path.stem().string()))
+		return true;
+	OWL_WARN("HeadlessDocuments: Cannot write '{}'.", m_path.string())
+	return false;
+}
+
+auto HeadlessDocuments::TilesetFile::insertTileImages(const uint32_t /*iFrom*/,
+													  const std::vector<std::filesystem::path>& /*iImages*/) -> bool {
+	OWL_WARN("HeadlessDocuments: The atlas of '{}' is composed in the editor only.", m_path.string())
+	return false;
+}
+
+auto HeadlessDocuments::TilesetFile::clearTiles(const std::vector<uint32_t>& /*iTiles*/) -> bool {
+	OWL_WARN("HeadlessDocuments: The atlas of '{}' is composed in the editor only.", m_path.string())
+	return false;
+}
+
+auto HeadlessDocuments::TilesetFile::moveTiles(const std::vector<uint32_t>& /*iTiles*/, const int32_t /*iOffset*/)
+		-> bool {
+	OWL_WARN("HeadlessDocuments: The atlas of '{}' is composed in the editor only.", m_path.string())
+	return false;
+}
+
+void HeadlessDocuments::TilesetFile::resizeGrid(const uint32_t /*iColumns*/, const uint32_t /*iRows*/){
+		OWL_WARN("HeadlessDocuments: The atlas of '{}' is composed in the editor only.", m_path.string())}
 
 HeadlessDocuments::SequenceFile::SequenceFile(std::filesystem::path iPath, data::sequence::Sequence iSequence)
 	: m_path{std::move(iPath)}, m_sequence{std::move(iSequence)} {}

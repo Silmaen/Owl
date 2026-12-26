@@ -52,10 +52,12 @@ struct OWL_API VoxelPlayer {
 	math::vec3 halfExtents{0.4f, 0.9f, 0.4f};
 	/// Maximum reach in blocks for breaking / placing (the targeting ray length).
 	float reach = 5.f;
-	/// Block id placed on right-click (resolved against the targeted world's registry).
+	/// Block id placed on right-click (resolved against the targeted world's registry); 0 places nothing.
 	data::voxel::BlockId placeBlock = 1;
 	/// When true, clicking the viewport captures (hides / locks) the cursor for mouse-look, and that click edits nothing; off keeps a normal cursor.
 	bool captureCursor = false;
+	/// Whether a double tap on jump toggles the free-fly mode (off for a game without flight).
+	bool canFly = true;
 
 	/// Vertical velocity (runtime; not serialized).
 	float velocityY = 0.f;

@@ -16,6 +16,7 @@
 #include "input/ActionFrame.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
+#include "scene/UiInputSystem.h"
 #include "scene/component/components.h"
 #include "script/CallValue.h"
 #include "script/ScriptInstance.h"
@@ -59,7 +60,7 @@ auto updatePlayerModes(component::VoxelPlayer& ioPlayer, const input::ActionFram
 		-> std::string {
 	std::string toast;
 	ioPlayer.doubleTapTimer = std::max(0.f, ioPlayer.doubleTapTimer - iDt);
-	if (iActions.isJustPressed("jump")) {
+	if (iActions.isJustPressed("jump") && ioPlayer.canFly) {
 		if (ioPlayer.doubleTapTimer > 0.f) {
 			ioPlayer.flyMode = !ioPlayer.flyMode;
 			ioPlayer.velocityY = 0.f;
@@ -199,9 +200,10 @@ void updatePlayerInteraction(Scene& ioScene, const Entity& iPlayerEntity, compon
 			if (worldEntity != iPlayerEntity)
 				notifyBlockEdit(ioScene, worldEntity, iFunction, iBlock, iId);
 		};
-		if (breakEdge && vw.editBlock(hit->block, data::voxel::g_AirBlock))
+		if (breakEdge && vw.registry.isBreakable(aimed) && vw.editBlock(hit->block, data::voxel::g_AirBlock))
 			notify("on_block_broken", hit->block, aimed);
-		else if (placeEdge && placeable && vw.editBlock(target, ioPlayer.placeBlock))
+		else if (placeEdge && placeable && ioPlayer.placeBlock != data::voxel::g_AirBlock &&
+				 vw.editBlock(target, ioPlayer.placeBlock))
 			notify("on_block_placed", target, ioPlayer.placeBlock);
 		break;
 	}
@@ -251,6 +253,12 @@ void updateVoxelPlayers(Scene& ioScene, const SystemContext& iContext) {
 			player.yaw = tr.rotation().y();
 			player.pitch = tr.rotation().x();
 			player.initialized = true;
+		}
+		// A paused scene or a shown window (pause menu, inventory) holds the player still.
+		if (ioScene.isPaused() || UiInputSystem::isWorldInteractionBlocked(ioScene)) {
+			player.mouseValid = false;
+			player.hasTarget = false;
+			continue;
 		}
 		const bool editsAllowed = !isCapturingClick(ioScene, player, player.mouseValid);
 		applyPlayerLook(player, tr, ioScene.getActions(), dt, capturedCursor);

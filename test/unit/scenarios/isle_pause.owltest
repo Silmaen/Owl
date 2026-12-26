@@ -1,0 +1,14 @@
+# Diamond Isle, the pause menu: while it shows (Start) the world is held, a trigger breaks nothing; resumed, it does.
+scene: ../../../samples/diamond_isle/scenes/main.owl
+steps:
+  - frames: 30
+  - actions: {frames: 16, look: [0, 1]}
+  - actions: {pause: true}
+  - frames: 3
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - actions: {pause: true}
+  - frames: 3
+  - input: {gamepad: {right_trigger: 1.0}, frames: 2}
+  - frames: 3
+  - expect: {gamestate: stat_broken, equals: 1}

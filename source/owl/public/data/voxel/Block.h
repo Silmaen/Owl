@@ -197,6 +197,8 @@ struct OWL_API BlockType {
 	BlockRenderKind renderKind = BlockRenderKind::Opaque;
 	/// Whether the block produces a collider (independent of its visual kind).
 	bool solid = true;
+	/// Whether a `VoxelPlayer` can break the block (bedrock, an altar: no).
+	bool breakable = true;
 	/// Per-face atlas tile indices, indexed by `BlockFace` (XNeg, XPos, YNeg, YPos, ZNeg, ZPos).
 	std::array<uint16_t, g_FaceCount> faceTextures{};
 	/// Physically based surface of the six faces.
@@ -330,6 +332,14 @@ public:
 	 * @return True if the block exists and is flagged solid.
 	 */
 	[[nodiscard]] auto isSolid(BlockId iId) const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether a player can break a block.
+	 * @param[in] iId The block id.
+	 * @return True for a breakable block type; false for air and unknown ids.
+	 */
+	[[nodiscard]] auto isBreakable(BlockId iId) const -> bool;
 
 	/**
 	 * @brief

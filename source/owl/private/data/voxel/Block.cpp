@@ -152,6 +152,10 @@ auto BlockRegistry::isSolid(const BlockId iId) const -> bool {
 	return iId != g_AirBlock && iId < m_types.size() && m_types[iId].solid;
 }
 
+auto BlockRegistry::isBreakable(const BlockId iId) const -> bool {
+	return iId != g_AirBlock && iId < m_types.size() && m_types[iId].breakable;
+}
+
 auto BlockRegistry::serializeToString(const std::string_view iName) const -> std::string {
 	core::YamlEmitter emitter;
 	emitter << core::yaml::BeginMap;
@@ -165,6 +169,8 @@ auto BlockRegistry::serializeToString(const std::string_view iName) const -> std
 		emitter << core::yaml::Key << "name" << core::yaml::Value << type.name;
 		emitter << core::yaml::Key << "render" << core::yaml::Value << renderKindToString(type.renderKind);
 		emitter << core::yaml::Key << "solid" << core::yaml::Value << type.solid;
+		if (!type.breakable)
+			emitter << core::yaml::Key << "breakable" << core::yaml::Value << false;
 		emitter << core::yaml::Key << "faces" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto face: type.faceTextures) emitter << face;
 		emitter << core::yaml::EndSeq;
@@ -200,6 +206,7 @@ auto BlockRegistry::deserializeFromString(const std::string_view iYaml) -> bool 
 			type.renderKind =
 					node["render"] ? renderKindFromString(node["render"].as<std::string>()) : BlockRenderKind::Opaque;
 			type.solid = node["solid"] ? node["solid"].as<bool>() : true;
+			type.breakable = node["breakable"] ? node["breakable"].as<bool>() : true;
 			if (const auto faces = node["faces"]; faces && faces.isSequence()) {
 				for (size_t f = 0; f < g_FaceCount && f < faces.size(); ++f)
 					type.faceTextures[f] = faces[f].as<uint16_t>();

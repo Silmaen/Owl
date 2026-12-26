@@ -102,7 +102,7 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `prefab.revert_component`         | `entity`, `component`, `path`                                                                           |
 | `voxel.set_blocks`                | `entity`, `blocks` (`x y z id [meta]` separated by `;`), `description`                                 |
 | `voxel.fill`                      | `entity`, `from`, `to` (corner blocks), `block` (name, id or `air`), `meta`, `hollow`, `description`    |
-| `voxel.set_block_type`            | `entity`, `name` (added when new), `faces` (one tile or six), `render`, `solid`, `metallic`, `roughness`, `emissive` |
+| `voxel.set_block_type`            | `entity`, `name` (added when new), `faces` (one tile or six), `render`, `solid`, `breakable`, `metallic`, `roughness`, `emissive` |
 | `asset.copy_in`                   | `sources` (separated by `;`), `folder` (created when missing), `overwrite`; undoable                    |
 | `font.add_range`, `font.set_range` | `path`, `first`, `last` (code points), `index` for `set_range`                                          |
 | `font.remove_ranges`              | `path`, `indices` (`0, 2`)                                                                              |
@@ -213,6 +213,8 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `walk.delete_vertices`            | `entity`, `vertices`; a ring left with fewer than three goes                                            |
 | `material.assign`                 | `entity`, `slot` (from 0, -1 for every slot), `material` (empty for the file's own)                     |
 | `scene.save`                      | `path` (the scene file when absent)                                                                     |
+| `project.create`                  | `path` (absolute, absent or empty), `template` (engine template id, a bare project when absent), `name` |
+| `project.set_first_scene`         | `path` (a scene of the project); saved in the project file                                              |
 | `project.add_render_layer`        | `type`, `name`, `position`, `config` (its `DefaultConfig`, a YAML map); saved in the project file       |
 | `project.move_render_layer`       | `name`, `position` (from 0, clamped to the stack); saved in the project file                            |
 | `project.remove_render_layer`     | `name`; saved in the project file                                                                       |
@@ -246,6 +248,11 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `asset.import`                    | `path` (a source file), `importer` (a plugin importer, the first fitting one when absent); undoable     |
 | `edit.undo`, `edit.redo`          | none                                                                                                    |
 | `macro.run`                       | `path` (`.owlmacro`)                                                                                    |
+| `script.create`                   | `path` (new `.lua`), `text` (`on_create` and `on_update` when absent); not an undo step                 |
+| `script.set_text`                 | `path` (a `.lua`), `text`: the whole script, as the code editor saves it; an open tab reloads           |
+| `script.edit`                     | `path`, `find` (exactly once in the script), `replace`; an open tab reloads                             |
+| `actions.set`                     | `path` (`input_actions.yml`), `name`, `type` (`button`), `bindings` (a YAML list as in the file)        |
+| `actions.remove`                  | `path`, `name`; the action map file is written, not an undo step                                        |
 | `hud.create`                      | `path` (new `.owlhud`), `resolution` (1280 x 720); a root canvas, opened by `scene.open`               |
 | `hud.add_widget`                  | `kind` (`panel`, `label`...), `name`, `parent`, `size`, `anchor`, `offset`, `size_unit`, `offset_unit`  |
 | `hud.set_rect`                    | `entity`, `anchor_min`, `anchor_max`, `pivot`, `size`, `offset`, `size_unit`, `offset_unit`             |

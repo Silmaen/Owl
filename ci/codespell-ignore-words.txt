@@ -35,3 +35,4 @@ unexpect
 unexpected
 lod
 LOD
+ore

@@ -97,6 +97,7 @@ TEST_F(EditorGestureCommandsTest, FillWritesABoxAndUndoesIt) {
 	const auto brick = static_cast<data::voxel::BlockId>(std::get<int64_t>(added->data.at("id")));
 	EXPECT_EQ(voxel.registry.get(brick).faceTextures[3], 4u);
 	EXPECT_TRUE(voxel.registry.get(brick).solid);
+	EXPECT_TRUE(voxel.registry.get(brick).breakable);
 
 	const CommandArgs box{{"entity", argOf(world)},
 						  {"from", math::vec3{0.f, 0.f, 0.f}},
@@ -122,11 +123,13 @@ TEST_F(EditorGestureCommandsTest, FillWritesABoxAndUndoesIt) {
 	ASSERT_TRUE(run("voxel.set_block_type", {{"entity", argOf(world)},
 											 {"name", std::string{"brick"}},
 											 {"render", std::string{"transparent"}},
-											 {"solid", false}})
+											 {"solid", false},
+											 {"breakable", false}})
 						.has_value());
 	const auto& edited = world.getComponent<scene::component::VoxelWorld>().registry.get(brick);
 	EXPECT_EQ(edited.renderKind, data::voxel::BlockRenderKind::Transparent);
 	EXPECT_FALSE(edited.solid);
+	EXPECT_FALSE(edited.breakable);
 	EXPECT_EQ(edited.faceTextures[0], 4u);
 	EXPECT_FALSE(run("voxel.set_block_type", {{"entity", argOf(world)}, {"name", std::string{"brick"}}}).has_value());
 	EXPECT_FALSE(run("voxel.set_block_type",

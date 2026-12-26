@@ -288,6 +288,15 @@ struct CommandContext {
 	/// Opens the scene, HUD or prefab file that the next commands edit (`scene.open`), or says why it cannot.
 	std::function<expected<void, std::string>(const std::filesystem::path& iPath)>
 			openScene{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Called after `project.set_first_scene` rewrote the project file (the editor reads it again).
+	std::function<void()> onProjectFileChanged{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Called after a command wrote a text asset (`script.*`): the editor reloads its open tab.
+	std::function<void(const std::filesystem::path& iPath)>
+			onFileWritten{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Creates a project from a template (empty id: a bare project) and opens it (`project.create`), or says why not.
+	std::function<expected<void, std::string>(const std::string& iTemplate, const std::filesystem::path& iDirectory,
+											  const std::string& iName)>
+			createProject{};// NOLINT(readability-redundant-member-init) callers may omit it
 };
 
 /**

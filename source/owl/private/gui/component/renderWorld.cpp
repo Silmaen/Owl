@@ -245,7 +245,11 @@ void renderBlockTypes(VoxelWorld& ioComponent) {
 		ImGui::PushID(static_cast<int>(id));
 		if (ImGui::TreeNodeEx("block", ImGuiTreeNodeFlags_SpanAvailWidth, "%u  %s", static_cast<uint32_t>(id),
 							  block.name.c_str())) {
-			if (drawBlockSurface(block.surface))
+			bool edited = prop::Checkbox("Solid", &block.solid);
+			fieldTooltip("Whether the block collides with the players.");
+			edited |= prop::Checkbox("Breakable", &block.breakable);
+			fieldTooltip("Whether a player breaks the block (off for bedrock or an altar).");
+			if (drawBlockSurface(block.surface) || edited)
 				changed |= ioComponent.registry.setBlock(id, block);
 			ImGui::TreePop();
 		}
@@ -549,12 +553,15 @@ void renderProps(VoxelPlayer& ioComponent) {
 	fieldTooltip("Targeting-ray length in blocks. The primary action (left click, right trigger) breaks the "
 				 "targeted block, the secondary one (right click, left trigger) places one.");
 	int placeBlock = static_cast<int>(ioComponent.placeBlock);
-	if (prop::DragInt("Place Block", &placeBlock, 0.1f, 1, 65535))
-		ioComponent.placeBlock = static_cast<data::voxel::BlockId>(std::max(1, placeBlock));
-	fieldTooltip("Block id the secondary action places (an index into the targeted world's block registry).");
+	if (prop::DragInt("Place Block", &placeBlock, 0.1f, 0, 65535))
+		ioComponent.placeBlock = static_cast<data::voxel::BlockId>(std::max(0, placeBlock));
+	fieldTooltip("Block id the secondary action places (an index into the targeted world's block registry); 0 "
+				 "places nothing (an empty hotbar slot).");
 	prop::Checkbox("Capture Cursor", &ioComponent.captureCursor);
 	fieldTooltip("Let clicking the viewport hide/lock the cursor for mouse-look (Esc frees it); the click that "
 				 "captures edits nothing. Off keeps a normal cursor.");
+	prop::Checkbox("Can Fly", &ioComponent.canFly);
+	fieldTooltip("Let a double tap on jump toggle the free-fly mode; off for a game played on foot.");
 }
 
 }// namespace owl::gui::component

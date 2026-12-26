@@ -156,6 +156,8 @@ void VoxelWorld::serialize(const core::Serializer& iOut) const {
 		emitter << core::yaml::Key << "name" << core::yaml::Value << block.name;
 		emitter << core::yaml::Key << "render" << core::yaml::Value << renderKindName(block.renderKind);
 		emitter << core::yaml::Key << "solid" << core::yaml::Value << block.solid;
+		if (!block.breakable)
+			emitter << core::yaml::Key << "breakable" << core::yaml::Value << false;
 		emitter << core::yaml::Key << "faces" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto face: block.faceTextures) emitter << face;
 		emitter << core::yaml::EndSeq;
@@ -194,6 +196,7 @@ void readBlocks(const core::YamlNode& iBlocks, data::voxel::BlockRegistry& ioReg
 		block.renderKind = blockNode["render"] ? renderKindFrom(blockNode["render"].as<std::string>())
 											   : data::voxel::BlockRenderKind::Opaque;
 		block.solid = blockNode["solid"] ? blockNode["solid"].as<bool>() : true;
+		block.breakable = blockNode["breakable"] ? blockNode["breakable"].as<bool>() : true;
 		if (const auto faces = blockNode["faces"]; faces && faces.isSequence()) {
 			for (size_t f = 0; f < data::voxel::g_FaceCount && f < faces.size(); ++f)
 				block.faceTextures[f] = faces[f].as<uint16_t>();

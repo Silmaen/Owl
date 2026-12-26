@@ -50,6 +50,8 @@
 #include <sound/SoundSystem.h>
 
 #include <gtest/gtest.h>
+#include <input/ActionMap.h>
+#include <platform/FileUtils.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -144,7 +146,7 @@ TEST_F(CommandRegistryTest, DeclaresTheBuiltinCommands) {
 		EXPECT_FALSE(spec->allowedInPlay) << name;
 	}
 	EXPECT_EQ(m_registry.find("entity.explode"), nullptr);
-	EXPECT_EQ(m_registry.getCommands().size(), 261u);
+	EXPECT_EQ(m_registry.getCommands().size(), 268u);
 }
 
 TEST_F(CommandRegistryTest, CreateUnderAParentThenUndoRedo) {
@@ -338,7 +340,7 @@ TEST_F(CommandRegistryTest, IncompleteTargetRefusesCommands) {
 TEST_F(CommandRegistryTest, AddReplacesACommandOfTheSameName) {
 	m_registry.add({.name = "entity.create", .description = "Replaced.", .args = {}, .factory = {}});
 	EXPECT_EQ(m_registry.find("entity.create")->description, "Replaced.");
-	EXPECT_EQ(m_registry.getCommands().size(), 261u);
+	EXPECT_EQ(m_registry.getCommands().size(), 268u);
 }
 
 TEST_F(CommandRegistryTest, ParsesVectorColourAndEnumArguments) {
@@ -1416,6 +1418,144 @@ TEST_F(CommandRegistryTest, HudCreateWritesACanvasThatSceneOpenEdits) {
 	std::filesystem::remove_all(dir);
 }
 
+TEST_F(CommandRegistryTest, ProjectCreateHandsTheTemplateFolderAndNameToTheSession) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_project_create_test" / "isle";
+	CommandContext context{.scene = m_scene, .undo = &m_undo};
+	EXPECT_EQ(m_registry.execute("project.create", {{"path", dir.string()}}, context).error().error,
+			  CommandError::NotApplicable);
+	std::string asked;
+	std::filesystem::path folder;
+	std::string named;
+	context.createProject = [&](const std::string& iTemplate, const std::filesystem::path& iDirectory,
+								const std::string& iName) -> expected<void, std::string> {
+		if (iTemplate == "missing")
+			return unexpected<std::string>{"no project template `missing`"};
+		asked = iTemplate;
+		folder = iDirectory;
+		named = iName;
+		return {};
+	};
+	const auto made =
+			m_registry.execute("project.create", {{"path", dir.string()}, {"template", std::string{"voxel"}}}, context);
+	ASSERT_TRUE(made.has_value()) << made.error().message;
+	EXPECT_EQ(asked, "voxel");
+	EXPECT_EQ(folder, dir);
+	EXPECT_EQ(named, "isle");
+	ASSERT_TRUE(
+			m_registry
+					.execute("project.create", {{"path", dir.string()}, {"name", std::string{"Diamond Isle"}}}, context)
+					.has_value());
+	EXPECT_TRUE(asked.empty());
+	EXPECT_EQ(named, "Diamond Isle");
+	EXPECT_FALSE(m_registry.execute("project.create", {{"path", std::string{"relative/isle"}}}, context).has_value());
+	EXPECT_FALSE(
+			m_registry
+					.execute("project.create", {{"path", dir.string()}, {"template", std::string{"missing"}}}, context)
+					.has_value());
+	context.source = CommandSource::Replay;
+	EXPECT_FALSE(m_registry.execute("project.create", {{"path", dir.string()}}, context).has_value());
+}
+
+TEST_F(CommandRegistryTest, ScriptCommandsWriteAndEditALuaScript) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_script_commands_test";
+	std::filesystem::remove_all(dir);
+	const auto file = dir / "scripts" / "game.lua";
+	std::vector<std::filesystem::path> written;
+	CommandContext context{.scene = m_scene, .undo = &m_undo};
+	context.onFileWritten = [&written](const std::filesystem::path& iPath) -> void { written.push_back(iPath); };
+	ASSERT_TRUE(m_registry.execute("script.create", {{"path", file.string()}}, context).has_value());
+	EXPECT_NE(platform::fileToString(file).find("function on_create()"), std::string::npos);
+	EXPECT_FALSE(m_registry.execute("script.create", {{"path", file.string()}}, context).has_value());
+	EXPECT_FALSE(m_registry.execute("script.create", {{"path", (dir / "game.txt").string()}}, context).has_value());
+
+	const CommandArgs text{{"path", file.string()}, {"text", std::string{"local a = 1\nlocal b = 1\n"}}};
+	ASSERT_TRUE(m_registry.execute("script.set_text", text, context).has_value());
+	EXPECT_FALSE(m_registry.execute("script.set_text", text, context).has_value());
+	EXPECT_FALSE(
+			m_registry
+					.execute("script.edit",
+							 {{"path", file.string()}, {"find", std::string{"= 1"}}, {"replace", std::string{"= 2"}}},
+							 context)
+					.has_value());
+	ASSERT_TRUE(m_registry
+						.execute("script.edit",
+								 {{"path", file.string()},
+								  {"find", std::string{"b = 1"}},
+								  {"replace", std::string{"b = 2"}}},
+								 context)
+						.has_value());
+	EXPECT_EQ(platform::fileToString(file), "local a = 1\nlocal b = 2\n");
+	EXPECT_FALSE(m_registry.execute("script.edit", {{"path", file.string()}, {"find", std::string{"c"}}}, context)
+						 .has_value());
+	EXPECT_FALSE(m_registry
+						 .execute("script.set_text",
+								  {{"path", (dir / "none.lua").string()}, {"text", std::string{"x"}}}, context)
+						 .has_value());
+	EXPECT_EQ(written.size(), 3u);
+	std::filesystem::remove_all(dir);
+}
+
+TEST_F(CommandRegistryTest, ActionCommandsEditTheActionMapFile) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_action_commands_test";
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir);
+	const auto file = dir / "input_actions.yml";
+	const CommandContext context{.scene = m_scene, .undo = &m_undo};
+	const CommandArgs slot{{"path", file.string()},
+						   {"name", std::string{"slot_1"}},
+						   {"bindings", std::string{"[{key: D1}, {gamepad_button: DpadLeft}]"}}};
+	ASSERT_TRUE(m_registry.execute("actions.set", slot, context).has_value());
+	EXPECT_FALSE(m_registry.execute("actions.set", slot, context).has_value());
+	const CommandArgs wheel{{"path", file.string()},
+							{"name", std::string{"slot_next"}},
+							{"type", std::string{"axis"}},
+							{"bindings", std::string{"[{key: E}]"}}};
+	ASSERT_TRUE(m_registry.execute("actions.set", wheel, context).has_value());
+	auto map = input::ActionMap::loadFile(file);
+	ASSERT_TRUE(map.has_value()) << map.error();
+	ASSERT_NE(map->find("slot_1"), nullptr);
+	EXPECT_EQ(map->find("slot_1")->bindings.size(), 2u);
+	EXPECT_EQ(map->find("slot_next")->kind, input::ActionKind::Axis);
+	EXPECT_FALSE(
+			m_registry
+					.execute("actions.set",
+							 {{"path", file.string()}, {"name", std::string{"bad"}}, {"type", std::string{"lever"}}},
+							 context)
+					.has_value());
+	ASSERT_TRUE(
+			m_registry.execute("actions.remove", {{"path", file.string()}, {"name", std::string{"slot_1"}}}, context)
+					.has_value());
+	EXPECT_FALSE(
+			m_registry.execute("actions.remove", {{"path", file.string()}, {"name", std::string{"slot_1"}}}, context)
+					.has_value());
+	map = input::ActionMap::loadFile(file);
+	ASSERT_TRUE(map.has_value());
+	EXPECT_EQ(map->find("slot_1"), nullptr);
+	std::filesystem::remove_all(dir);
+}
+
+TEST_F(CommandRegistryTest, ProjectSetFirstSceneRewritesTheProjectFile) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_first_scene_test";
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir / "scenes");
+	std::ofstream{dir / "owl_project.yml"} << "OwlProject:\n  name: Game\n  firstScene: scenes/main.owl\n";
+	std::ofstream{dir / "scenes" / "title.owl"} << "Scene: title\nEntities: []\n";
+	int reloads = 0;
+	CommandContext context{.scene = m_scene, .undo = &m_undo};
+	const CommandArgs title{{"path", (dir / "scenes" / "title.owl").string()}};
+	EXPECT_FALSE(m_registry.execute("project.set_first_scene", title, context).has_value());
+	context.projectDirectory = dir;
+	context.onProjectFileChanged = [&reloads]() -> void { ++reloads; };
+	ASSERT_TRUE(m_registry.execute("project.set_first_scene", title, context).has_value());
+	EXPECT_NE(platform::fileToString(dir / "owl_project.yml").find("firstScene: scenes/title.owl"), std::string::npos);
+	EXPECT_FALSE(m_registry.execute("project.set_first_scene", title, context).has_value());
+	EXPECT_FALSE(
+			m_registry.execute("project.set_first_scene", {{"path", (dir / "scenes" / "none.owl").string()}}, context)
+					.has_value());
+	EXPECT_EQ(reloads, 1);
+	std::filesystem::remove_all(dir);
+}
+
 TEST_F(CommandRegistryTest, SceneNewStartsASceneOrAHud) {
 	std::vector<scene::DocumentKind> started;
 	CommandContext context{.scene = m_scene, .undo = &m_undo};
@@ -1521,6 +1661,28 @@ TEST_F(CommandRegistryTest, CopyInGivesTheNewAssetsASidecarAndUndoTakesItBack) {
 	EXPECT_FALSE(std::filesystem::exists(copy));
 	EXPECT_FALSE(std::filesystem::exists(sidecar));
 	EXPECT_FALSE(app.mp_app->getAssetRegistry().findGuid("rock.png").has_value());
+	app.mp_app->getAssetRegistry().removeDirectory(root / "assets");
+	std::filesystem::remove_all(root);
+}
+
+TEST_F(CommandRegistryTest, CopyInOverAFolderKeepsTheSidecarsOfItsFiles) {
+	const DummyApp app;
+	const auto root = std::filesystem::temp_directory_path() / "owl_copy_in_folder_test";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "assets");
+	std::filesystem::create_directories(root / "src" / "sfx");
+	std::ignore = app.mp_app->getAssetRegistry().addDirectory(root / "assets", true);
+	{ std::ofstream{root / "src" / "sfx" / "hit.wav"} << "wav"; }
+	const CommandArgs copy{{"sources", (root / "src" / "sfx").string()}, {"folder", (root / "assets").string()}};
+	ASSERT_TRUE(run("asset.copy_in", copy).has_value());
+	const auto sidecar = data::assets::metaPathOf(root / "assets" / "sfx" / "hit.wav");
+	ASSERT_TRUE(std::filesystem::exists(sidecar));
+	const auto guid = app.mp_app->getAssetRegistry().findGuid("sfx/hit.wav");
+	CommandArgs again = copy;
+	again.set("overwrite", true);
+	ASSERT_TRUE(run("asset.copy_in", again).has_value());
+	EXPECT_TRUE(std::filesystem::exists(sidecar));
+	EXPECT_EQ(app.mp_app->getAssetRegistry().findGuid("sfx/hit.wav"), guid);
 	app.mp_app->getAssetRegistry().removeDirectory(root / "assets");
 	std::filesystem::remove_all(root);
 }

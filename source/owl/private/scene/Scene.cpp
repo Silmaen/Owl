@@ -1333,9 +1333,10 @@ auto Scene::wantsCursorCapture() const -> bool {
 	const auto view = m_registry.view<component::VoxelPlayer>();
 	const auto walkers = m_registry.view<component::FirstPersonController>();
 	const auto ships = m_registry.view<component::ShipController>();
+	const bool held = m_paused || m_uiInputState.windowShown;
 	return std::ranges::any_of(view,
 							   [&](const auto iEntity) -> bool {
-								   return view.get<component::VoxelPlayer>(iEntity).captureCursor;
+								   return !held && view.get<component::VoxelPlayer>(iEntity).captureCursor;
 							   }) ||
 		   std::ranges::any_of(walkers,
 							   [&](const auto iEntity) -> bool {

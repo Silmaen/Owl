@@ -185,6 +185,8 @@ CommandRegistry::CommandRegistry() {
 	registerCreationCommands(*this);
 	registerSceneCommands(*this);
 	registerProjectCommands(*this);
+	registerLuaScriptCommands(*this);
+	registerActionMapCommands(*this);
 	addHudCommands(*this);
 	addSplineCommands(*this);
 	addWalkAreaCommands(*this);

@@ -1,0 +1,40 @@
+Prefab: LanternLight
+FormatVersion: 6
+Version: 1
+Entities:
+  - Entity: 14551919601595245654
+    Tag:
+      tag: LanternLight
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Light:
+      type: Point
+      enabled: true
+      color: [1, 0.74, 0.42]
+      intensity: 9e+05
+      range: 11
+      size: [1, 1]
+      radius: 0.1
+      innerAngle: 0.34906587
+      outerAngle: 0.5235988
+      castShadows: true
+      shadowDistance: 60
+      cascadeCount: 4
+      shadowResolution: 1024
+      shadowBias: 1.5
+      angularRadius: 0
+    Visibility:
+      gameVisible: true
+    LightFlicker:
+      style: Fire
+      enabled: true
+      amplitude: 0.28
+      speed: 1
+      seed: 0
+      colorShift: [0, 0, 0]
+      positionJitter: [0, 0, 0]
+      dipRate: 0
+      dipDepth: 0.5
+      scaleResponse: [0, 0, 0]

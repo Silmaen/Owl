@@ -83,6 +83,20 @@ TEST_F(VoxelEditedChunksTest, AnEditOutsideTheStreamedChunksIsRefused) {
 	EXPECT_TRUE(world.editedChunks.empty());
 }
 
+TEST_F(VoxelEditedChunksTest, AnUnbreakableBlockStaysUnbreakableInTheScene) {
+	component::VoxelWorld world;
+	data::voxel::BlockType bedrock;
+	bedrock.name = "bedrock";
+	bedrock.breakable = false;
+	const auto bedrockId = world.registry.registerBlock(bedrock);
+	data::voxel::BlockType stone;
+	stone.name = "stone";
+	const auto stoneId = world.registry.registerBlock(stone);
+	const auto restored = roundTrip(world);
+	EXPECT_FALSE(restored.registry.isBreakable(bedrockId));
+	EXPECT_TRUE(restored.registry.isBreakable(stoneId));
+}
+
 TEST_F(VoxelEditedChunksTest, AnAuthoredWorldIsEditedAnywhere) {
 	component::VoxelWorld world;
 	const data::voxel::BlockType stone;

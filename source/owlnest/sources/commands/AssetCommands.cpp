@@ -384,9 +384,13 @@ void ImportAssetsCommand::registerCopy(const std::filesystem::path& iPath) {
 		std::error_code error;
 		const auto sidecar = data::assets::metaPathOf(iFile);
 		const bool hadSidecar = std::filesystem::exists(sidecar, error);
-		if (!getRegistry().registerFile(iFile))
+		const auto guid = getRegistry().registerFile(iFile);
+		if (!guid)
 			return;
 		m_registered.push_back(iFile);
+		// A file the registry knew (an overwritten folder) keeps its GUID: its sidecar is written again.
+		if (const auto entry = getRegistry().find(*guid); entry && !std::filesystem::exists(sidecar, error))
+			std::ignore = data::assets::writeMeta(sidecar, entry->meta);
 		if (!hadSidecar && std::filesystem::exists(sidecar, error))
 			m_createdSidecars.push_back(sidecar);
 	};
