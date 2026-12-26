@@ -21,7 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engine Demo: the queue of the HUD widgets scene takes a job typed on the keyboard, Enter adds it (scenario `hud_widgets_type`).
 - `PhysicCommand::setOrbit` and Lua `physics.set_orbit`: an `Orbit` set from elements at an epoch of the rails clock, its entity placed at once.
 - Engine Demo: O swings the satellite of the far orbit to the far side of its orbit from Lua (scenario `far_orbit_swing`).
-- Design of the light of several stars and of the precision of every view, for binary stars and systems around a black hole ([Large worlds](design/large-worlds.md#large-worlds-star-systems)).
+- `Star` component: a directional `Light` standing at a place, each mesh and each planet (terrain in scaled space included) lit from where the star is for it, its illuminance falling with the square of the distance, its colour from a temperature; edited in Owl Nest ([Star](scene.md#star-component)).
+- A planet without `sun` takes the two brightest stars at its centre for its atmosphere, clouds and rings: a binary star of two colours gives two-coloured skies (`RendererPlanet::setSecondSun`).
+- A render target camera more than 10 km from the floating origin draws relative to its own eye in double: the bodies near a far map camera keep their precision ([World positions](scene.md#world-positions)).
+- Engine Demo: the far orbit sun is a `Star` with a red dwarf companion, and V shows the relay camera, 400 000 km from the floating origin, on the HUD.
 - `gpu::BlendMode::Premultiplied` blends a colour premultiplied by its alpha, the same on OpenGL, Vulkan and WebGPU.
 - Native plugins: a pack names shared libraries (`plugins:` of its manifest) that add Lua functions, components, render layer families and physics steps over a versioned C interface, loaded by Owl Nest, the runner and a game executable when the game allows them ([Mods](mods.md#mods-native)).
 - Permission `nativePlugins` and project option `AllowNativePlugins` (off by default) gate native code; the Extensions panel of Owl Nest shows each plugin, its load state and what it registered.

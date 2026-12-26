@@ -192,11 +192,21 @@ sky (Earth: 0.046, 0.108, 0.265), and a Mie term for the haze. The shell draws i
 its back faces seen from inside. `scatteringIntensity` scales the scattered sunlight; above 1 it stands in for the
 multiple scattering.
 
+### The sun of a planet {#planets-sun}
+
 The sun of a planet lights its atmosphere, its clouds and rings, the glint of its sea, its aerial perspective and its
 night side: the `sun` entity of the component when it is an enabled, visible directional light, else the brightest
-enabled and visible directional light of the scene (its intensity times the luminance of its colour), so a fill light
-for the shaded side of a craft does not darken the sky (`scene::component::getPlanetSun`). Without any, the
-`SunDirection` and `SunIlluminance` of the layer stand in. The terrain and the meshes are lit by every light as usual.
+enabled and visible directional light at the centre of the planet (its illuminance there times the luminance of its
+colour), so a fill light for the shaded side of a craft does not darken the sky (`scene::component::getPlanetSun`).
+Without any, the `SunDirection` and `SunIlluminance` of the layer stand in. The terrain and the meshes are lit by every
+light as usual.
+
+A directional light with a [`Star`](scene.md#star-component) stands at a place: each planet takes its direction and its
+illuminance from its own centre, so two planets far apart are both lit from where the star is for them, and the
+terrain of a planet in scaled space is lit from where it truly stands. Without a `sun`, a planet takes the second
+brightest light at its centre too, when it gives more than a thousandth of the first: it adds its light to the
+atmosphere, the flat cloud shells and the rings, so a binary star of two colours gives two-coloured sunsets. The
+volumetric clouds, the haze and the glint of the sea take the first one only.
 
 With `atmosphereContinuous` on (off by default) the atmosphere is one from both sides: the surface block of the terrain
 integrates the single scattering of the sun and the transmittance of the air along the view ray from the eye to the
@@ -364,7 +374,8 @@ the dropped image and the intensity.
 ## Eclipses {#planets-eclipses}
 
 With `eclipses` on, a planet hides the sun from the camera: every directional light of the scene, and the sunlight of
-the atmospheres, is multiplied by the share of the sun disc the camera still sees past such planets
+the atmospheres, is multiplied by the share of the sun disc the camera still sees past such planets; a `Star` is
+dimmed as each receiver sees it instead, a planet far from the camera from its centre
 (`renderer::computeSunVisibility`). Each planet covers a circle of the sky of its angular size; the overlap with the sun
 disc of `angularRadius` (the light's, a point at 0) is the area of two intersecting circles, the planets added up. A
 moon passing in front of the sun gives a partial eclipse, then the umbra; on the night side of a planet with
@@ -421,7 +432,8 @@ entity, or use the world gravity on a small planet.
 ## Precision {#planets-precision}
 
 Model matrices are in the float space of the scene: keep a floating origin ([World positions](scene.md#world-positions))
-when the planet is large or far from zero, so that the camera and the chunks stay near the origin.
+when the planet is large or far from zero, so that the camera and the chunks stay near the origin. A render target
+camera far from that origin draws relative to its own eye in double, so the planets near it keep their precision too.
 
 A chunk side is `π / 2 × radius / 2^level`, its quads that divided by `chunkResolution`: on a planet of 600 km, 230 m
 quads at the default `maxLevel` 8, 1.8 m at level 15, 6 cm at the deepest level 20. The chunks are meshed in double

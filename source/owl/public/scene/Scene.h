@@ -155,6 +155,7 @@ struct GravitySource;
 struct Orbit;
 struct Atmosphere;
 struct Spin;
+struct Star;
 struct SimulationLod;
 struct WorldPosition;
 struct FollowTarget;
@@ -2942,6 +2943,9 @@ OWL_API void Scene::onComponentAdded<component::Trail>(const Entity& iEntity, co
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Decal>(const Entity& iEntity, component::Decal& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::Star>(const Entity& iEntity, component::Star& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Volume>(const Entity& iEntity, component::Volume& ioComponent);

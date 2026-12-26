@@ -84,60 +84,57 @@ A renderer-stack layer, like the voxel and isometric ones, composing with the 3D
 
 ## Star systems {#large-worlds-star-systems}
 
-Design of the lighting and of the precision a game needs once its bodies are spread over a star system or several.
-It is not built yet: what follows is the frame the work fits in.
+The lighting and the precision of a game whose bodies are spread over a star system or several. User reference:
+[Star](../scene.md#star-component), [the sun of a planet](../planets.md#planets-sun),
+[World positions](../scene.md#world-positions).
 
-The configurations to carry, from the simplest:
-
-| Configuration        | Example                                                                                      |
-|----------------------|----------------------------------------------------------------------------------------------|
-| One star             | Planets and moons around a sun, every body lit from it                                       |
-| Bodies far apart     | A gas giant 30 million km from the home planet, both lit from the sun                        |
-| Binary star          | Two stars of different colours on orbits around their barycentre, planets around one or both |
-| Hierarchical systems | Several star systems, each in a `Frame`, on orbits around a central black hole               |
-| Several views        | A flight camera and a map camera with a render target, far apart in the same frame           |
-
-What exists: a `Frame` keeps a double origin per system and the active frame carries the physics; `Orbit` chains
-(a moon of a planet of a star) move in double; one directional `Light` lights the meshes and the terrain, the `sun` of
-a `Planet` lights its atmosphere, clouds and rings; eclipses dim a directional light by the planets in front of it.
+| Configuration        | Example                                                                                      | How it draws                                                                            |
+|----------------------|----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| One star             | Planets and moons around a sun, every body lit from it                                       | A directional `Light` with a `Star` at the sun                                          |
+| Bodies far apart     | A gas giant 30 million km from the home planet, both lit from the sun                        | Each planet takes the star from its centre, in scaled space too                         |
+| Binary star          | Two stars of different colours on orbits around their barycentre, planets around one or both | Two `Star` lights; each planet takes the two brightest at its centre for its sky        |
+| Hierarchical systems | Several star systems, each in a `Frame`, on orbits around a central black hole               | The stars are placed through their frames in double; a black hole is a `GravitySource` |
+| Several views        | A flight camera and a map camera with a render target, far apart in the same frame           | A far render target draws relative to its own eye                                       |
 
 ### Light of the stars
 
-A star becomes a light source at a place, not a direction: a `Star` component (colour from a temperature or an RGB,
-luminosity, radius for the disc and the penumbra) on an entity with a `WorldPosition`.
+| Decision                                                                                                         | Why                                                                                     |
+|------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| A `Star` is added next to a directional `Light`, not a light of its own                                          | The colour, shadows, flare and editor of the light serve as they are; no second sun type |
+| `intensity` is the illuminance at `referenceDistance`, falling with the square of the distance                   | The designer sets the lux at the home planet; a far giant gets its share                |
+| Light type 6 on the GPU: a position and the illuminance at the eye; the shader takes the direction per fragment | A mesh is lit from its own place in one light buffer for the frame                       |
+| A planet in scaled space passes 1 over its drawn scale (`MeshDrawParams::starReceiver`)                          | Scaled space shrinks toward the eye: the drawn position over the scale is the true one   |
+| The eclipses of the first three stars are passed per draw, those of a planet far from the eye from its centre    | A far planet is not dimmed because the eye stands on the night side of another           |
+| A planet without `sun` takes the two brightest lights at its centre for its atmosphere, flat clouds and rings   | Two suns of two colours give two sunsets at the cost of a second scattering loop         |
+| The first star casting shadows draws the cascades from its direction at the eye, the others shadow nothing       | The cascades follow the view; the far stars only light and eclipse                       |
+| A scene without a `Star` draws as before                                                                         | The plain directional light keeps its meaning                                            |
 
-- **Per receiver**: each planet, and each mesh cluster in the sphere of influence of a body, takes the direction and
-  the illuminance (luminosity over 4πd²) of the stars from its own double position, not from the camera's. The gas
-  giant is lit from where the sun stands for it.
-- **A short list**: a receiver keeps its two or three brightest stars (a binary lights with both colours); the far
-  stars of other systems drop out under a threshold and are only points of the sky.
-- **Atmospheres**: the scattering takes the list instead of the one `sun`: two suns of different colours give two
-  sunsets; a black hole is a `GravitySource` with no `Star`.
-- **Shadows**: the brightest star of the view casts the cascades; the others give the analytic eclipses
-  (`computeSunVisibility`) only.
-- **Compatibility**: a scene with one directional `Light` and no `Star` draws as now; `Planet.sun` stays the override.
+Open: the volumetric clouds, the haze and the glint of the sea take the first sun only; a star past the threshold of
+a receiver is not drawn as a point of the sky (the `Environment` image holds the far stars).
 
 ### Precision of every view
 
 The float positions of the scene are relative to one floating origin, that of the primary camera, where the physics
-needs it. Another camera far from it sees its bodies at the float steps of that distance.
+needs it.
 
-- **Eye-relative drawing**: each camera, render targets included, builds its model matrices in double from the
-  `WorldPosition` of each entity minus its own eye, then casts them to float, as the primary camera does for the
-  origin. The floating origin keeps serving the physics and the audio only.
-- **Frames**: an eye in a frame sees the bodies of its frame in double; the bodies of another frame are carried from
-  frame to frame in double, then drawn in scaled space with the shared factor of the eye.
-- **Cost**: the double transform is per drawn entity and per view, the same CPU work as today repeated per camera;
-  the chunks of a planet are meshed around their centre and need only the centre moved.
+| Decision                                                                                                         | Why                                                                                   |
+|------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
+| A render target camera more than 10 km from the origin draws relative to its own eye                             | Below, a float keeps the millimetre; the primary view keeps its path unchanged         |
+| Its draws take the transform rebuilt from the double position of their root minus the eye (`drawnWorld`)         | The hierarchy below a root is small in float, only the root needs the double           |
+| The lights, planets, surface objects and world-space polylines take the same origin                              | Every position of the view is relative to one point                                    |
+| The GPU world matrices of the scene are left out of a far view, each primitive gives its own transform           | The matrices of the scene are uploaded once per frame, in the space of the scene       |
+| The spatial indices are culled with the view-projection moved back to the space of the scene                     | The boxes stay where they are; one float offset suffices for culling                  |
+| Particles and trails are drawn from the eye moved to the space of the scene                                      | They are simulated there; they keep the precision of that space                        |
+
+The cost is a walk up the hierarchy per drawn entity of a far view; the primary view does not pay it.
 
 ```mermaid
 flowchart LR
-    W["WorldPosition<br/>(double, in its Frame)"] --> F["Frame to frame<br/>(double)"]
-    F --> E1["Flight eye<br/>(double minus eye)"]
-    F --> E2["Map eye<br/>(double minus eye)"]
+    W["WorldPosition<br/>(double, in its Frame)"] --> E1["Primary eye<br/>(floating origin)"]
+    W --> E2["Far render target<br/>(double minus its eye)"]
     E1 --> G1["Float matrices<br/>of the flight view"]
     E2 --> G2["Float matrices<br/>of the map view"]
-    S["Stars<br/>(position, colour, luminosity)"] --> R["Light list<br/>per receiver"]
+    S["Star lights<br/>(position, illuminance at the eye)"] --> R["Direction per fragment,<br/>suns per planet centre"]
     R --> G1
     R --> G2
 ```

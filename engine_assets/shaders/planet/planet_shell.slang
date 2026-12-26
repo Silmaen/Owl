@@ -1,6 +1,7 @@
 // Shell of a planet: clouds (a sphere above the sea, the texture wrapped equirectangularly) or a ring (a flat annulus in
 // the equatorial plane, the texture running from the inner to the outer edge), lit by the sun and blended with an
-// opacity. Everything is relative to the eye, at the drawn scale; the model turns the shell about the axis of the planet.
+// opacity, a second sun (a binary star) adding its light. Everything is relative to the eye, at the drawn scale; the
+// model turns the shell about the axis of the planet.
 //
 // Layout contract (must match `renderer::RendererPlanet`):
 //   binding 0 : UBO - ShellParams
@@ -14,6 +15,8 @@ struct ShellParams {
 	float4 sunColor;                      // xyz pre-exposed illuminance of the sun.
 	float4 shape;                         // x 1 for a ring, y inner / outer radius of a ring, z 1 on a linear target, w 1 when textured.
 	int4 ids;                             // x entity id.
+	float4 toSun2;                        // xyz unit direction toward the second sun.
+	float4 sunColor2;                     // xyz pre-exposed illuminance of the second sun, 0 without one.
 };
 
 [[vk::binding(0)]]
@@ -96,9 +99,12 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	}
 	if (gParams.shape.z > 0.5f)
 		albedo = srgbToLinear(albedo);
-	float lit = dot(normalize(input.normal), gParams.toSun.xyz);
+	float3 normal = normalize(input.normal);
+	float lit = dot(normal, gParams.toSun.xyz);
+	float lit2 = dot(normal, gParams.toSun2.xyz);
 	lit = ring ? abs(lit) : saturate(lit);
-	float3 radiance = albedo * gParams.sunColor.xyz * (lit + 0.02f) / kPi;
+	lit2 = ring ? abs(lit2) : saturate(lit2);
+	float3 radiance = albedo * (gParams.sunColor.xyz * (lit + 0.02f) + gParams.sunColor2.xyz * lit2) / kPi;
 	if (alpha < 0.004f)
 		discard;
 	output.color = float4(radiance, alpha);

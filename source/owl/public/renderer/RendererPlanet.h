@@ -89,6 +89,12 @@ struct OWL_API PlanetDrawParams {
 	uint32_t cloudSteps = 32;
 	/// Size of the frame the planet is drawn into, used when no framebuffer is bound.
 	math::vec2ui frameSize{1, 1};
+	/**
+	 * @brief
+	 *  Share of the stars 0, 1 and 2 (lights of type 6) the planet sees past the eclipses, below 0 for the share the
+	 *  eye sees; the drawn scale of the placement gives the rest of `MeshDrawParams::starReceiver`.
+	 */
+	math::vec3 starsSeen{-1.f, -1.f, -1.f};
 };
 
 /**
@@ -174,6 +180,14 @@ public:
 	 * @return The sun.
 	 */
 	[[nodiscard]] auto getSun() -> const PlanetSun&;
+
+	/**
+	 * @brief
+	 *  Set the second sun of the planets drawn next (a binary star): it lights their atmospheres, clouds and rings
+	 *  besides the sun; a black illuminance for none.
+	 * @param[in] iSun The second sun.
+	 */
+	void setSecondSun(const PlanetSun& iSun);
 
 	/**
 	 * @brief

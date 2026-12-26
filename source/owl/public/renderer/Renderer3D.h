@@ -102,7 +102,9 @@ struct GpuLight {
 	/**
 	 * @brief
 	 *  xyz: direction the light travels, normalized (directional, spot, rectangle, disc); w: type (0 directional,
-	 *  1 point, 2 spot, 3 rectangle, 4 disc, 5 sphere).
+	 *  1 point, 2 spot, 3 rectangle, 4 disc, 5 sphere, 6 star: a directional light at `positionRange`, `color` its
+	 *  illuminance at the distance in `positionRange.w` (0: everywhere), `area.x` its index among the stars and
+	 *  `area.y` the share of it the eye sees).
 	 */
 	math::vec4 directionType{0.f, -1.f, 0.f, 0.f};
 	/**
@@ -298,6 +300,12 @@ struct MeshDrawParams {
 	const MaterialProgram* program = nullptr;
 	/// Number parameters (four vectors at most) the surface block of `program` reads from the material block.
 	std::span<const math::vec4> programValues{};// NOLINT(readability-redundant-member-init): designated inits omit it
+	/**
+	 * @brief
+	 *  Stars (lights of type 6) of the draw: x the drawn-to-true position factor (1 / scaled-space scale), y to w the
+	 *  share of stars 0, 1 and 2 the receiver sees past the eclipses (below 0: the eye's share).
+	 */
+	math::vec4 starReceiver{1.f, -1.f, -1.f, -1.f};
 };
 
 /**

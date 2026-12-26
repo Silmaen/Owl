@@ -1,0 +1,12 @@
+# The relay camera of the far orbit shown on the HUD: V switches its render target on, 400 000 km from the floating
+# origin (the cockpit at the station), where its view is drawn relative to its own eye; V again hides it.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: V, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_relay_view, equals: 1}
+  - expect: {gamestate: orbit_relay_view_reach, greater: 300000000}
+  - input: {key: V, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_relay_view, equals: 0}

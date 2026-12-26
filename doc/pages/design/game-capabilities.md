@@ -165,7 +165,11 @@ from the debris, and the menu buttons click.
 - **An `Orbit` placed from Lua**: `physics.set_orbit` sets the elements at an epoch of the rails clock and places the
   entity at once; `physics.get_orbit` reads them back, and the rails take the moving source.
 - **Planets in order in scaled space**: one scale per camera keeps a far moon behind a nearer planet.
-- **Several stars, several views**: designed, not built ([Large worlds](large-worlds.md#large-worlds-star-systems)).
+- **Sunlight on planets far apart**: a `Star` next to a directional light lights each mesh and each planet from where
+  it stands, scaled space included; a planet takes the two brightest stars for its sky, so binary stars of two colours
+  draw ([Large worlds](large-worlds.md#large-worlds-star-systems)).
+- **A camera far from the floating origin**: a render target camera far from the origin draws relative to its own eye
+  in double, proven by a render test 45 million km away.
 
 ## Weather and volumes {#game-capabilities-weather}
 

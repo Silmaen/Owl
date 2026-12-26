@@ -1,12 +1,12 @@
-# The far orbit: the atmosphere of Cinder takes its light from the Sun it references, not from the PlanetShine fill
-# light, while L flies the ship down to the landing site. The reference is cleared through the editor command (the
-# brightest directional light, the Sun again) and the edit undone; the probes land as they do without it.
+# The far orbit: the atmosphere of Cinder takes its light from the two brightest stars at its centre, the Sun and its
+# red companion, not from the PlanetShine fill light, while L flies the ship down to the landing site. The Sun is set
+# as its only sun through the editor command and the edit undone; the probes land as they do without it.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - input: {key: L, frames: 1}
   - frames: 200
-  - {command: component.set, args: {entity: Cinder, component: Planet, values: {sun: 0}}}
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {sun: 4100000000000000002}}}
   - frames: 20
   - undo: 1
   - frames: 400

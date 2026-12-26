@@ -427,6 +427,25 @@ the sun of the layer config lights only a scene without any `Light` component (n
 `entity.set_light_intensity` / `get_light_intensity`, `entity.set_light_enabled` / `is_light_enabled`,
 `entity.set_light_range`.
 
+#### Star {#star-component}
+
+| Field               | Type     | Default            | Description                                                                              |
+|---------------------|----------|--------------------|------------------------------------------------------------------------------------------|
+| `referenceDistance` | `double` | `1.495978707e11`   | Distance where a receiver gets the `intensity` of the light, in metres; 0: everywhere    |
+| `radius`            | `double` | `6.957e8`          | Radius of the star in metres: its apparent size from each receiver                       |
+| `temperature`       | `float`  | `0`                | Surface temperature in kelvins giving the colour of the light (black body); 0: its color |
+
+YAML key: `Star`. Added next to a directional `Light`, it makes that light a star standing at the world position of
+the entity (its `WorldPosition` in double): every receiver takes the direction of the star from where it is, a mesh
+from its own position, a planet from its centre, terrain included in scaled space, and the illuminance falls with the
+square of the distance beyond `referenceDistance`. The apparent radius (`asin(radius / d)`) replaces `angularRadius`
+for soft shadows, highlights and eclipses; the light keeps its colour (unless `temperature` sets it), shadows and
+flare, the first one casting shadows draws the cascades from the direction it has at the eye. A planet without a
+`sun` takes the two brightest directional lights at its centre for its atmosphere, clouds and rings: two stars of
+different colours give it two-coloured skies ([Planets > The sun of a planet](planets.md#planets-sun)). A scene
+without a `Star` draws as before. Owl Nest: **Add Component > Lights and Sky > Star**, the inspector shows the colour
+of the temperature. Design: [Large worlds > Star systems](design/large-worlds.md#large-worlds-star-systems).
+
 #### ReflectionProbe {#reflectionprobe-component}
 
 | Field           | Type    | Default     | Description                                                                                  |
@@ -2056,6 +2075,13 @@ that system moves the origin onto the primary camera once the camera is farther 
 from it; the origin itself is saved with the scene. A child keeps its local transform and follows its parent. A scene
 without a camera keeps its origin: a body far from it loses the precision of its float position (a metre at
 10 000 km), so a headless run gives the scene a camera that follows the body (`test/unit/scenarios/vehicle_*.owltest`).
+
+The floating origin serves the primary camera. A camera with a `RenderTarget` more than 10 km from the origin (a map
+camera by a far planet) draws relative to its own eye instead: the transforms of the entities it draws are rebuilt
+from the double position of their root (`WorldPosition`, else the origin plus the translation) minus that eye, the
+lights, planets, planet surface objects and world-space polylines are placed the same way, so a body a few metres
+from that camera stays where it is, not on the float step of its distance. Particles and trails, simulated in the float space of the scene, are
+drawn from the eye moved there.
 
 A shift keeps the running simulation going where it was:
 

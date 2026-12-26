@@ -71,6 +71,7 @@
 #include "Spin.h"
 #include "Spline.h"
 #include "SpriteRenderer.h"
+#include "Star.h"
 #include "SteeringAgent.h"
 #include "StreamingSource.h"
 #include "Subspace.h"
@@ -131,7 +132,7 @@ using EngineComponents =
 				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage,
 				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
 				   UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
-				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, UnknownComponents>;
+				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, Star, UnknownComponents>;
 
 namespace detail {
 /**

@@ -304,6 +304,15 @@ INSTANTIATE_TEST_SUITE_P(HudWindows, RenderImage,
 												iInfo.param.size.x(), iInfo.param.size.y());
 						 });
 
+// A render target camera 45 million kilometres from the floating origin, its two blocks a few metres from it: drawn
+// relative to its own eye, they stand where they do in the near view above, not on the float step of that distance.
+INSTANTIATE_TEST_SUITE_P(FarRenderTarget, RenderImage,
+						 testing::Values(RenderCase{"far_render_target", "vulkan"},
+										 RenderCase{"far_render_target", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // A camera render target shown by a `UiImage`, the right way up (the red block top left, the blue one at the bottom,
 // as in the main view), and a needle turned by 45 degrees about its left end, its tip turning with it.
 INSTANTIATE_TEST_SUITE_P(HudRenderTarget, RenderImage,
@@ -626,7 +635,9 @@ INSTANTIATE_TEST_SUITE_P(
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
 // the top of the shell; the sea of the ground view with waves and foamy shores, a lava river glowing across the land;
 // the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above; a small body
-// of three joined spheres with airless ground layers; volumetric clouds over a hill that hides those behind it.
+// of three joined spheres with airless ground layers; volumetric clouds over a hill that hides those behind it; two
+// planets in scaled space each lit from where a white star stands for it, a red star above adding its light to the
+// air.
 INSTANTIATE_TEST_SUITE_P(
 		Planets, RenderImage,
 		testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
@@ -647,7 +658,8 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_liquids", "vulkan"}, RenderCase{"planet_liquids", "opengl"},
 						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"},
 						RenderCase{"planet_biomes", "vulkan"}, RenderCase{"planet_biomes", "opengl"},
-						RenderCase{"planet_freeshape", "vulkan"}, RenderCase{"planet_freeshape", "opengl"}),
+						RenderCase{"planet_freeshape", "vulkan"}, RenderCase{"planet_freeshape", "opengl"},
+						RenderCase{"planet_stars", "vulkan"}, RenderCase{"planet_stars", "opengl"}),
 		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});

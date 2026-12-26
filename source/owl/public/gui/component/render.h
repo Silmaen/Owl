@@ -230,6 +230,13 @@ OWL_API void renderProps(scene::component::Decal& ioComponent);
 
 /**
  * @brief
+ *  Render a Gui for editing a star: its reference distance, radius and temperature.
+ * @param ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::Star& ioComponent);
+
+/**
+ * @brief
  *  Draw the properties of a volume of participating medium.
  * @param[in,out] ioComponent The component.
  */
@@ -1007,12 +1014,12 @@ using DrawableComponents = std::tuple<
 		scene::component::Transform, scene::component::WorldPosition, scene::component::Camera,
 		scene::component::SpriteRenderer, scene::component::AnimatedSpriteRenderer, scene::component::CircleRenderer,
 		scene::component::MeshRenderer, scene::component::Animator, scene::component::MeshSockets,
-		scene::component::SocketAttachment, scene::component::Light, scene::component::Environment,
-		scene::component::Text, scene::component::Tilemap, scene::component::IsometricObject,
-		scene::component::PhysicBody, scene::component::PhysicJoint, scene::component::WheeledVehicle,
-		scene::component::CharacterController, scene::component::Fluid, scene::component::PhysicsRegion,
-		scene::component::Subspace, scene::component::Frame, scene::component::Decal, scene::component::Volume,
-		scene::component::Player, scene::component::Trigger, scene::component::RaycastDoor,
+		scene::component::SocketAttachment, scene::component::Light, scene::component::Star,
+		scene::component::Environment, scene::component::Text, scene::component::Tilemap,
+		scene::component::IsometricObject, scene::component::PhysicBody, scene::component::PhysicJoint,
+		scene::component::WheeledVehicle, scene::component::CharacterController, scene::component::Fluid,
+		scene::component::PhysicsRegion, scene::component::Subspace, scene::component::Frame, scene::component::Decal,
+		scene::component::Volume, scene::component::Player, scene::component::Trigger, scene::component::RaycastDoor,
 		scene::component::RaycastPushWall, scene::component::EntityLink, scene::component::BackgroundTexture,
 		scene::component::Visibility, scene::component::SoundSource, scene::component::SoundListener,
 		scene::component::ReverbZone, scene::component::AdaptiveMusic, scene::component::LuaScript,

@@ -301,6 +301,30 @@ auto toDoubleVector(const math::vec3& iVector) -> math::vec3d {
 	return {static_cast<double>(iVector.x()), static_cast<double>(iVector.y()), static_cast<double>(iVector.z())};
 }
 
+auto toFloat(const math::vec3d& iVector) -> math::vec3 {
+	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
+}
+
+// Distance from the floating origin past which a render target draws relative to its own eye (float step: 1 mm).
+constexpr double g_farViewDistance = 1.e4;
+
+// The local transforms of an entity's ancestors below its root, and that root.
+auto chainBelowRoot(const Scene& iScene, const Entity& iEntity) -> std::pair<Entity, math::mat4> {
+	math::mat4 below = math::identity<float, 4>();
+	Entity current = iEntity;
+	for (int depth = 0; depth < 64; ++depth) {
+		const core::UUID parent = current.getComponent<component::Hierarchy>().parentId;
+		if (parent == core::UUID{0})
+			break;
+		below = current.getComponent<component::Transform>().transform() * below;
+		const Entity next = iScene.findEntityByUUID(parent);
+		if (!next)
+			break;
+		current = next;
+	}
+	return {current, below};
+}
+
 }// namespace
 
 SceneRenderer::SceneRenderer(Scene& ioScene) : m_scene{ioScene} {}
@@ -372,7 +396,7 @@ auto SceneRenderer::projectToViewport(const Entity& iEntity, const math::vec3& i
 
 auto SceneRenderer::getViewerPosition() const -> std::optional<math::vec3> {
 	if (const auto player = m_scene.getPrimaryPlayer())
-		return m_scene.getWorldTransform(player).translation();
+		return drawnWorld(player).translation();
 	if (mp_renderCamera == nullptr)
 		return std::nullopt;
 	const math::vec4 eye = math::inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
@@ -625,7 +649,12 @@ void SceneRenderer::renderTargets() {
 		}
 		auto& camera = view.get<component::Camera>(handle).camera;
 		camera.setViewportSize(target.size);
-		camera.setTransform(m_scene.getWorldTransform(Entity{handle, &m_scene})());
+		// A camera far from the floating origin draws relative to its own eye, in double.
+		const Entity cameraEntity{handle, &m_scene};
+		const math::vec3d eye = getPreciseWorldPosition(cameraEntity);
+		m_farView = (eye - m_scene.m_worldOrigin).norm() > g_farViewDistance;
+		m_viewOrigin = eye;
+		camera.setTransform(drawnWorld(cameraEntity)());
 		target.m_framebuffer->bind();
 		rendering().getDevice().setClearColor(target.clearColor);
 		rendering().getDevice().clear();
@@ -641,6 +670,7 @@ void SceneRenderer::renderTargets() {
 		renderWithStack(camera);
 		mp_drawnTarget = nullptr;
 		m_drawingRenderTarget = false;
+		m_farView = false;
 		target.m_framebuffer->unbind();
 		drawn = true;
 	}
@@ -663,6 +693,14 @@ void SceneRenderer::prepareParticleRenderData() {
 void SceneRenderer::renderParticles(const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
+	// The particles and the trails live in the space of the scene: a far view sees them from its eye moved there.
+	if (m_farView && mp_renderCamera != nullptr) {
+		renderer::Camera sceneSpace = *mp_renderCamera;
+		sceneSpace.setTransform(
+				math::translate(math::identity<float, 4>(), toFloat(m_viewOrigin - m_scene.m_worldOrigin)) *
+				inverse(mp_renderCamera->getView()));
+		rendering().getParticles().beginScene(sceneSpace);
+	}
 	const auto acceptsEffect = [this](const Entity& iEntity) -> bool {
 		return m_currentLayerName.empty() || isEffectOfLayer(rendering(), iEntity, m_currentLayerName);
 	};
@@ -696,7 +734,7 @@ void SceneRenderer::preparePlanetRenderData() {
 		return;
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, editorMode))
@@ -707,6 +745,77 @@ void SceneRenderer::preparePlanetRenderData() {
 		// The terrain is chosen in the planet frame: it turns with the planet.
 		planet.getTerrain().update(rendering(), frame.toLocal(eye), placement.scaledSpace, m_scene.mp_taskScheduler);
 	}
+}
+
+auto SceneRenderer::getPlanetSuns(const Entity& iPlanet, const math::vec3d& iCentre, const bool iEditorMode) const
+		-> std::array<std::optional<renderer::PlanetSun>, 2> {
+	const auto toSun = [this, &iPlanet, &iCentre](const Entity& iLight) -> renderer::PlanetSun {
+		const auto seen = component::getStarLight(iLight, iCentre);
+		const math::vec3 direction = toFloat(seen.toLight);
+		// A star is eclipsed as the planet sees it, a plain directional light as the eye does.
+		const float visibility = seen.star ? getSunVisibilityFrom(iCentre, direction, seen.angularRadius,
+																  static_cast<entt::entity>(iPlanet))
+										   : getSunVisibility(direction, seen.angularRadius);
+		return {.toSun = direction, .illuminance = seen.illuminance * visibility};
+	};
+	std::array<std::optional<renderer::PlanetSun>, 2> suns;
+	const Entity chosen = component::getPlanetSun(iPlanet, iEditorMode);
+	if (!chosen)
+		return suns;
+	if (iPlanet.getComponent<component::Planet>().sun == chosen.getUUID()) {
+		suns[0] = toSun(chosen);
+		return suns;
+	}
+	std::array<std::pair<Entity, float>, 2> brightest{std::pair{Entity{}, -1.f}, std::pair{Entity{}, -1.f}};
+	for (const auto [handle, light]: m_scene.m_registry.view<component::Light>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (!light.enabled || light.type != component::Light::Type::Directional ||
+			!m_scene.isEffectivelyVisible(entity, iEditorMode))
+			continue;
+		const float brightness = component::getBrightness(component::getStarLight(entity, iCentre));
+		if (brightness > brightest[0].second) {
+			brightest[1] = brightest[0];
+			brightest[0] = {entity, brightness};
+		} else if (brightness > brightest[1].second) {
+			brightest[1] = {entity, brightness};
+		}
+	}
+	suns[0] = toSun(brightest[0].first);
+	if (brightest[1].first && brightest[1].second > component::g_starLightThreshold * brightest[0].second)
+		suns[1] = toSun(brightest[1].first);
+	return suns;
+}
+
+auto SceneRenderer::getViewOrigin() const -> const math::vec3d& {
+	return m_farView ? m_viewOrigin : m_scene.m_worldOrigin;
+}
+
+auto SceneRenderer::getPreciseWorldPosition(const Entity& iEntity) const -> math::vec3d {
+	const auto [root, below] = chainBelowRoot(m_scene, iEntity);
+	math::mat4 turn = root.getComponent<component::Transform>().transform();
+	turn(0, 3) = 0.f;
+	turn(1, 3) = 0.f;
+	turn(2, 3) = 0.f;
+	const math::mat4 offset = turn * below;
+	return m_scene.getEntityWorldPosition(root) + toDoubleVector(math::vec3{offset(0, 3), offset(1, 3), offset(2, 3)});
+}
+
+auto SceneRenderer::drawnWorld(const Entity& iEntity) const -> math::Transform {
+	if (!m_farView)
+		return m_scene.getWorldTransform(iEntity);
+	const auto [root, below] = chainBelowRoot(m_scene, iEntity);
+	math::mat4 world = root.getComponent<component::Transform>().transform();
+	const math::vec3 place = toFloat(m_scene.getEntityWorldPosition(root) - m_viewOrigin);
+	world(0, 3) = place.x();
+	world(1, 3) = place.y();
+	world(2, 3) = place.z();
+	return math::Transform{world * below};
+}
+
+auto SceneRenderer::getCullingViewProjection(const math::mat4& iViewProjection) const -> math::mat4 {
+	if (!m_farView)
+		return iViewProjection;
+	return iViewProjection * math::translate(math::identity<float, 4>(), toFloat(m_scene.m_worldOrigin - m_viewOrigin));
 }
 
 void SceneRenderer::renderPlanets(const bool iEditorMode) {
@@ -720,22 +829,9 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 		fallback.toSun = config.sunDirection * -1.f;
 		fallback.illuminance = math::vec3{1.f, 1.f, 1.f} * config.sunIlluminance;
 	}
-	const auto sunOf = [this, &fallback](const Entity& iLight) -> renderer::PlanetSun {
-		if (!iLight)
-			return fallback;
-		const auto& light = iLight.getComponent<component::Light>();
-		const math::vec4 forward = m_scene.getWorldTransform(iLight)() * math::vec4{0.f, 0.f, -1.f, 0.f};
-		renderer::PlanetSun sun;
-		sun.toSun = math::vec3{-forward.x(), -forward.y(), -forward.z()};
-		sun.illuminance = math::vec3{renderer::ColorEncoder::srgbToLinear(light.color.x()),
-									 renderer::ColorEncoder::srgbToLinear(light.color.y()),
-									 renderer::ColorEncoder::srgbToLinear(light.color.z())} *
-						  (light.intensity * getSunVisibility(sun.toSun, light.angularRadius));
-		return sun;
-	};
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eyeLocal = toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
-	const math::vec3d eye = m_scene.m_worldOrigin + eyeLocal;
+	const math::vec3d eye = getViewOrigin() + eyeLocal;
 	if (!rendering().get3D().isShadowPass()) {
 		const auto& layers = rendering().getRenderStack().getLayers();
 		const auto found = std::ranges::find_if(
@@ -775,7 +871,19 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			params.shellWindSpin = component::cloudWindSpins(*air, settings, frame.axisY);
 		loadPlanetTextures(rendering(), settings, params);
 		preparePlanetAtlases(rendering(), planet, settings, params);
-		rendering().getPlanet().setSun(sunOf(component::getPlanetSun(entity, iEditorMode)));
+		const auto suns = getPlanetSuns(entity, frame.centre, iEditorMode);
+		rendering().getPlanet().setSun(suns[0].value_or(fallback));
+		rendering().getPlanet().setSecondSun(
+				suns[1].value_or(renderer::PlanetSun{.toSun = {0.f, 1.f, 0.f}, .illuminance = {0.f, 0.f, 0.f}}));
+		// The eye on or near the planet sees the eclipses of its own ground; farther away, the planet sees its own.
+		if ((frame.centre - eye).norm() > 2. * planet.settings.radius) {
+			for (size_t index = 0; index < std::min<size_t>(m_starLights.size(), 3); ++index) {
+				const Entity star{m_starLights[index], &m_scene};
+				const auto seen = component::getStarLight(star, frame.centre);
+				params.starsSeen[index] =
+						getSunVisibilityFrom(frame.centre, toFloat(seen.toLight), seen.angularRadius, handle);
+			}
+		}
 		rendering().getPlanet().drawPlanet(*planet.m_runtime.terrain, params);
 	}
 }
@@ -992,7 +1100,7 @@ void SceneRenderer::renderDecals(const shared<renderer::gpu::Texture2D>& iDepth)
 		rendering().getDecal().draw({.sceneDepth = iDepth,
 									 .image = decal.texture,
 									 .inverseViewProjection = inverseViewProjection,
-									 .model = m_scene.getWorldTransform(entity)(),
+									 .model = drawnWorld(entity)(),
 									 .tint = decal.tint,
 									 .depthFade = decal.depthFade,
 									 .angleFade = decal.angleFade,
@@ -1032,7 +1140,7 @@ void SceneRenderer::queueVolumes(const shared<renderer::gpu::Texture2D>& iDepth)
 			!isRoutedToLayer(rendering(), entity, m_currentLayerName, "RendererMesh"))
 			continue;
 		pass.queue({.look = &volume.look,
-					.model = m_scene.getWorldTransform(entity)(),
+					.model = drawnWorld(entity)(),
 					.noiseOffset = volume.m_runtime.drift,
 					.texture = volume.texture,
 					.grid = volume.m_runtime.grid.get(),
@@ -1044,7 +1152,7 @@ auto SceneRenderer::hasMarchedClouds(const std::string& iLayerName, const bool i
 	if (mp_renderCamera == nullptr)
 		return false;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	const double sharedScale = getScaledSpaceScale(eye, iEditorMode);
 	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
@@ -1458,7 +1566,7 @@ void SceneRenderer::applyLighting2D(const bool iEditorMode, const Layer2DLightin
 		}
 		if (lighting.lights.size() >= renderer::g_maxLights2D)
 			continue;
-		const math::mat4 world = m_scene.getWorldTransform(ent)();
+		const math::mat4 world = drawnWorld(ent)();
 		math::vec2 direction{world(0, 0), world(planeRow, 0)};
 		direction = direction.normSq() > 1e-12f ? direction.normalized() : math::vec2{1.f, 0.f};
 		const bool spot = light.type == component::Light2D::Type::Spot;
@@ -1491,7 +1599,7 @@ void SceneRenderer::applyLighting2D(const bool iEditorMode, const Layer2DLightin
 			if (!view.get<component::SpriteRenderer>(entity).castShadows ||
 				!m_scene.isEffectivelyVisible(ent, iEditorMode) || !layerAccepts(ent))
 				continue;
-			const math::mat4 world = m_scene.getWorldTransform(ent)();
+			const math::mat4 world = drawnWorld(ent)();
 			std::array<math::vec2, 4> corners{};
 			constexpr std::array<math::vec2, 4> g_unitCorners{math::vec2{-0.5f, -0.5f}, math::vec2{0.5f, -0.5f},
 															  math::vec2{0.5f, 0.5f}, math::vec2{-0.5f, 0.5f}};
@@ -1580,13 +1688,13 @@ struct SceneRenderer::Render2DContext {
 											? math::vec3{scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](0, 3),
 														 scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](1, 3),
 														 scene.m_worldMatrices[static_cast<size_t>(iWorldIndex)](2, 3)}
-											: scene.getWorldTransform(iEntity).translation();
+											: self.drawnWorld(iEntity).translation();
 		return viewSorted ? renderer::utils::viewSortKey(facing, position) : position.z();
 	}
 
 	// The world transform of a primitive of a turned layer faces the camera, keeping its size and its own z rotation.
 	[[nodiscard]] auto turnedTransform(const Entity& iEntity) const -> math::Transform {
-		const math::Transform world = scene.getWorldTransform(iEntity);
+		const math::Transform world = self.drawnWorld(iEntity);
 		return math::Transform{renderer::utils::billboardMatrix(
 				facing, world.translation(), world.scale(),
 				iEntity.getComponent<component::Transform>().transform.rotation().z())};
@@ -1596,11 +1704,12 @@ struct SceneRenderer::Render2DContext {
 	[[nodiscard]] auto drawTransform(const Entity& iEntity, const int32_t iWorldIndex) const -> math::Transform {
 		if (turned)
 			return turnedTransform(iEntity);
-		return iWorldIndex < 0 ? scene.getWorldTransform(iEntity) : math::Transform{};
+		return iWorldIndex < 0 ? self.drawnWorld(iEntity) : math::Transform{};
 	}
 
 	[[nodiscard]] auto worldIndexOf(const Entity& iEntity) const -> int32_t {
-		return turned ? -1 : static_cast<int32_t>(scene.getWorldIndex(iEntity));
+		// The GPU world matrices are those of the scene: a far view gives each primitive its own transform.
+		return turned || self.m_farView ? -1 : static_cast<int32_t>(scene.getWorldIndex(iEntity));
 	}
 
 	[[nodiscard]] auto accepts(const Entity& iEntity) const -> bool {
@@ -1689,7 +1798,7 @@ struct SceneRenderer::Render2DContext {
 			if (!accepts(ent))
 				continue;
 			auto [transform, text] = view.get<component::Transform, component::Text>(entity);
-			const math::Transform worldTransform = turned ? turnedTransform(ent) : scene.getWorldTransform(ent);
+			const math::Transform worldTransform = turned ? turnedTransform(ent) : self.drawnWorld(ent);
 
 			self.rendering().get2D().drawString(
 					{.transform = uniformTextTransform(worldTransform),
@@ -1719,7 +1828,7 @@ struct SceneRenderer::Render2DContext {
 			if (!accepts(ent))
 				continue;
 			const bool local = line.space == component::Polyline::Space::Local;
-			const math::mat4 model = local ? scene.getWorldTransform(ent)() : math::identity<float, 4>();
+			const math::mat4 model = local ? self.drawnWorld(ent)() : math::identity<float, 4>();
 			const auto place = [&](const math::vec3d& iPoint) -> math::vec3 {
 				if (local) {
 					const math::vec4 world =
@@ -1727,7 +1836,7 @@ struct SceneRenderer::Render2DContext {
 											   static_cast<float>(iPoint.z()), 1.f};
 					return {world.x(), world.y(), world.z()};
 				}
-				const math::vec3d delta = iPoint - scene.m_worldOrigin;
+				const math::vec3d delta = iPoint - self.getViewOrigin();
 				return {static_cast<float>(delta.x()), static_cast<float>(delta.y()), static_cast<float>(delta.z())};
 			};
 			const float depth = sortDepthOf(ent, -1);
@@ -1761,7 +1870,7 @@ struct SceneRenderer::Render2DContext {
 			const auto& push = view.get<component::RaycastPushWall>(entity);
 			if (!push.tileset || !push.tileset->texture)
 				continue;
-			math::Transform worldTransform = scene.getWorldTransform(ent);
+			math::Transform worldTransform = self.drawnWorld(ent);
 			worldTransform.scale().x() = 1.f;
 			worldTransform.scale().y() = 1.f;
 			const auto corners = push.tileset->getTileUv(push.tileIndex);
@@ -1783,7 +1892,7 @@ struct SceneRenderer::Render2DContext {
 			const auto& door = view.get<component::RaycastDoor>(entity);
 			if (!door.tileset || !door.tileset->texture)
 				continue;
-			const auto worldTransform = scene.getWorldTransform(ent);
+			const auto worldTransform = self.drawnWorld(ent);
 			const float cx = worldTransform.translation().x();
 			const float cy = worldTransform.translation().y();
 			const float cz = worldTransform.translation().z();
@@ -1820,7 +1929,8 @@ void SceneRenderer::render2D(const bool iEditorMode) {
 	applyLighting2D(iEditorMode, {.groundPlane = turned, .inScene3D = viewSorted});
 	const Render2DContext context{m_scene, *this, iEditorMode, turned, viewSorted, facing};
 	m_scene.m_cullingStats.spritesInFrustum =
-			Scene::markVisible(m_scene.m_spriteIndex, rendering().get2D().getViewProjection(), m_scene.m_spriteVisible);
+			Scene::markVisible(m_scene.m_spriteIndex, getCullingViewProjection(rendering().get2D().getViewProjection()),
+							   m_scene.m_spriteVisible);
 	// Draw sprites; the first owning group sorts the `Transform` pool, which the world slots follow.
 	m_scene.m_worldLayoutDirty = m_scene.m_worldLayoutDirty || !m_scene.m_registry.owned<component::Transform>();
 	context.drawSprites();
@@ -1944,7 +2054,8 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 	if (!rendering().get3D().isShadowPass())
 		m_lodViewProjection = rendering().get3D().getViewProjection();
 	m_scene.m_cullingStats.meshesInFrustum =
-			Scene::markVisible(m_scene.m_meshIndex, rendering().get3D().getViewProjection(), m_scene.m_meshVisible);
+			Scene::markVisible(m_scene.m_meshIndex, getCullingViewProjection(rendering().get3D().getViewProjection()),
+							   m_scene.m_meshVisible);
 	// An agent of a depth-sorted area (or its child) is drawn flat at the depth of its feet: hidden whole or not at all.
 	const auto flatInDepth = [this](const entt::entity iEntity) -> bool {
 		const auto* agent = m_scene.m_registry.try_get<component::WalkAgent>(iEntity);
@@ -1973,7 +2084,7 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
 		if (!meshRenderer.mesh)
 			continue;
-		const math::mat4 model = m_scene.getWorldTransform(ent)();
+		const math::mat4 model = drawnWorld(ent)();
 		auto& mesh = *meshRenderer.mesh;
 		const size_t lod =
 				mesh.getLodCount() > 0
@@ -2073,7 +2184,7 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 		return;
 	++m_scatterFrame;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	const math::vec3d eye = m_scene.m_worldOrigin + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	for (auto& [handle, state]: m_planetScatter) {
 		const Entity entity{handle, &m_scene};
 		if (state.surface == nullptr || !m_scene.isEffectivelyVisible(entity, iEditorMode))
@@ -2096,7 +2207,7 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 				for (const auto& point: cell.points) {
 					if ((point.position - localEye).norm() > reach)
 						continue;
-					const math::vec3d place = frame.toWorld(point.position) - m_scene.m_worldOrigin;
+					const math::vec3d place = frame.toWorld(point.position) - getViewOrigin();
 					const math::vec3d up = frame.toWorldDirection(point.up);
 					const math::mat4 model = scatterModel(
 							{static_cast<float>(place.x()), static_cast<float>(place.y()),
@@ -2139,10 +2250,10 @@ void SceneRenderer::renderPolylines(const bool iEditorMode) {
 												.emissive = line.emissive,
 												.closed = line.closed,
 												.model = std::nullopt,
-												.origin = m_scene.m_worldOrigin,
+												.origin = getViewOrigin(),
 												.entityId = static_cast<int32_t>(entity)};
 		if (line.space == component::Polyline::Space::Local)
-			settings.model = m_scene.getWorldTransform(ent)();
+			settings.model = drawnWorld(ent)();
 		rendering().getMesh().drawPolyline(line.points, settings);
 	}
 }
@@ -2160,7 +2271,7 @@ void SceneRenderer::renderVoxelWorlds(const bool iEditorMode) {
 		if (!layerAccepts(ent))
 			continue;
 		auto& voxelWorld = view.get<component::VoxelWorld>(entity);
-		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		const math::Transform worldTransform = drawnWorld(ent);
 		rendering().getVoxel().drawVoxelWorld(m_scene.mp_engineContext->getVoxelMeshCache(), voxelWorld, worldTransform,
 											  static_cast<int>(entity));
 	}
@@ -2308,7 +2419,7 @@ void SceneRenderer::renderRaycastSprites(const bool iEditorMode) {
 		const auto& sprite = view.get<component::SpriteRenderer>(entity);
 		if (!sprite.texture)
 			continue;
-		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		const math::Transform worldTransform = drawnWorld(ent);
 		raycastSprites.push_back({.worldPosition = {worldTransform.translation().x(), worldTransform.translation().y()},
 								  .worldZOffset = worldTransform.translation().z() + sprite.raycastZOffset,
 								  .worldSize = resolveSize(sprite.raycastSize, worldTransform.scale()),
@@ -2326,7 +2437,7 @@ void SceneRenderer::renderRaycastSprites(const bool iEditorMode) {
 		const auto& anim = view.get<component::AnimatedSpriteRenderer>(entity);
 		if (!anim.texture)
 			continue;
-		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		const math::Transform worldTransform = drawnWorld(ent);
 		const uint32_t safeCols = std::max(anim.columns, 1u);
 		const uint32_t safeRows = std::max(anim.rows, 1u);
 		const uint32_t frame = std::clamp(anim.m_currentFrame, anim.firstFrame, anim.lastFrame);
@@ -2372,7 +2483,7 @@ void SceneRenderer::renderRaycastDynamicWalls(const bool iEditorMode) {
 		const auto& push = view.get<component::RaycastPushWall>(entity);
 		if (!push.tileset || !push.tileset->texture)
 			continue;
-		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		const math::Transform worldTransform = drawnWorld(ent);
 		walls.push_back({.worldCenter = {worldTransform.translation().x(), worldTransform.translation().y()},
 						 .halfExtent = {std::max(1e-3f, worldTransform.scale().x() * 0.5f),
 										std::max(1e-3f, worldTransform.scale().y() * 0.5f)},
@@ -2398,7 +2509,7 @@ void SceneRenderer::renderRaycastDynamicWalls(const bool iEditorMode) {
 		const auto& door = view.get<component::RaycastDoor>(entity);
 		if (!door.tileset || !door.tileset->texture)
 			continue;
-		const math::Transform worldTransform = m_scene.getWorldTransform(ent);
+		const math::Transform worldTransform = drawnWorld(ent);
 		doors.push_back({.openingDirection = static_cast<uint8_t>(door.openingDirection),
 						 .cellCenter = {worldTransform.translation().x(), worldTransform.translation().y()},
 						 .plateOffset = door.currentOffset,

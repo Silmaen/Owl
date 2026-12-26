@@ -71,6 +71,10 @@ struct AtmosphereUbo {
 	math::vec4 heights{0.f, 0.f, 0.f, 0.f};
 	// x entity id, y 1 when the eye is inside the shell, z 1 when the ground draws its own air (continuous atmosphere).
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
+	// xyz unit direction toward the second sun.
+	math::vec4 toSun2{0.f, 1.f, 0.f, 0.f};
+	// xyz pre-exposed illuminance of the second sun times the intensity of the planet, 0 without one.
+	math::vec4 sunColor2{0.f, 0.f, 0.f, 0.f};
 };
 
 struct ShellUbo {
@@ -87,6 +91,10 @@ struct ShellUbo {
 	math::vec4 shape{0.f, 0.f, 0.f, 0.f};
 	// x entity id.
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
+	// xyz unit direction toward the second sun.
+	math::vec4 toSun2{0.f, 1.f, 0.f, 0.f};
+	// xyz pre-exposed illuminance of the second sun times the intensity of the planet, 0 without one.
+	math::vec4 sunColor2{0.f, 0.f, 0.f, 0.f};
 };
 
 struct CloudUbo {
@@ -166,6 +174,8 @@ struct InternalData {
 struct FrameData {
 	math::mat4 relativeViewProjection = math::identity<float, 4>();
 	PlanetSun sun;
+	// The second sun of the planet drawn (a binary star), black without one.
+	PlanetSun secondSun{.toSun = {0.f, 1.f, 0.f}, .illuminance = {0.f, 0.f, 0.f}};
 	std::vector<QueuedAtmosphere> atmospheres;
 	std::vector<QueuedShell> shells;
 	RendererPlanet::Stats stats;
@@ -316,6 +326,9 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 		ubo.toSun = {ioFrame.sun.toSun.x(), ioFrame.sun.toSun.y(), ioFrame.sun.toSun.z(), 0.f};
 		const math::vec3 sunColor = ioFrame.sun.illuminance * (iExposure * settings.scatteringIntensity);
 		ubo.sunColor = {sunColor.x(), sunColor.y(), sunColor.z(), 0.f};
+		ubo.toSun2 = {ioFrame.secondSun.toSun.x(), ioFrame.secondSun.toSun.y(), ioFrame.secondSun.toSun.z(), 0.f};
+		const math::vec3 secondColor = ioFrame.secondSun.illuminance * (iExposure * settings.scatteringIntensity);
+		ubo.sunColor2 = {secondColor.x(), secondColor.y(), secondColor.z(), 0.f};
 		ubo.shape = {ring ? 1.f : 0.f, shell.innerRadius / std::max(shell.outerRadius, 1e-3f),
 					 gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f, queued.texture ? 1.f : 0.f};
 		ubo.ids = {iParams.entityId, 0, 0, 0};
@@ -376,6 +389,9 @@ static void queueAtmosphere(FrameData& ioFrame, const float iExposure, const Pla
 	ubo.toSun = {data.sun.toSun.x(), data.sun.toSun.y(), data.sun.toSun.z(), 0.f};
 	const math::vec3 color = data.sun.illuminance * exposure;
 	ubo.sunColor = {color.x(), color.y(), color.z(), 0.f};
+	ubo.toSun2 = {data.secondSun.toSun.x(), data.secondSun.toSun.y(), data.secondSun.toSun.z(), 0.f};
+	const math::vec3 secondColor = data.secondSun.illuminance * exposure;
+	ubo.sunColor2 = {secondColor.x(), secondColor.y(), secondColor.z(), 0.f};
 	ubo.heights = {static_cast<float>(distance - shell), static_cast<float>(distance - radius), 0.f, 0.f};
 	ubo.ids = {iParams.entityId, queued.inside ? 1 : 0, settings.atmosphereContinuous ? 1 : 0, 0};
 	data.atmospheres.push_back(queued);
@@ -715,6 +731,15 @@ void RendererPlanet::setSun(const PlanetSun& iSun) {
 
 auto RendererPlanet::getSun() -> const PlanetSun& { return (*mp_frame).sun; }
 
+void RendererPlanet::setSecondSun(const PlanetSun& iSun) {
+	auto& sun = (*mp_frame).secondSun;
+	sun = iSun;
+	if (const float length = sun.toSun.norm(); length > 0.f)
+		sun.toSun = sun.toSun * (1.f / length);
+	else
+		sun = {.toSun = {0.f, 1.f, 0.f}, .illuminance = {0.f, 0.f, 0.f}};
+}
+
 void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawParams& iParams) {
 	OWL_PROFILE_FUNCTION()
 
@@ -763,6 +788,8 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
 		const math::vec3d position = origin + turned * scale;
 		MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
+		params.starReceiver = {static_cast<float>(1. / scale), iParams.starsSeen.x(), iParams.starsSeen.y(),
+							   iParams.starsSeen.z()};
 		if (program != nullptr) {
 			setChunkValues(values, iParams, lodFactor, chunk, iParams.placement.center + turned * scale);
 			params.program = program;

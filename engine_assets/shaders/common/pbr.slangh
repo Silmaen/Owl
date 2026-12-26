@@ -11,6 +11,7 @@ struct Scene3D {
 	int4 ids;           // x: entity id (-1 none); y: 1 when the target stores linear colour; z: 1 in a shadow pass; w: first visible instance (-1 for a single draw).
 	float4 origin;      // xyz: world position of the eye, origin of the camera-relative space of the shading; w: -1 when the projection winds the faces backwards.
 	int4 flags;         // x: 1 when the draw is flat in depth (flattenDepth); yzw unused.
+	float4 receiver;    // x: drawn to true position factor for the stars; yzw: share of stars 0-2 seen (< 0: the eye's).
 };
 
 struct MaterialData {
@@ -28,10 +29,11 @@ struct MaterialData {
 
 struct LightData {
 	float4 positionRange;// xyz: camera-relative position (point, spot, centre of an area light); w: range.
-	float4 directionType;// xyz: direction the light travels; w: 0 directional, 1 point, 2 spot, 3 rectangle, 4 disc, 5 sphere.
+	float4 directionType;// xyz: direction the light travels; w: 0 directional, 1 point, 2 spot, 3 rectangle, 4 disc, 5 sphere, 6 star.
 	float4 color;        // rgb: linear colour times illuminance, intensity or luminance (rectangle, disc).
 	float4 spotCosines;  // x: cosine of the inner angle, y: of the outer angle, z: local shadow entry (-1 none), w: angular radius.
 	float4 area;         // xyz: half width axis (rectangle) or half axis (disc); w: half height (rectangle) or radius.
+	                     // A star: x its index among the stars, y the share of it the eye sees.
 };
 
 // A matrix array ignores `column_major`: each cascade matrix sits in a struct of its own.
@@ -764,7 +766,8 @@ float3 standardAmbient(Surface s, float3 f0, float3 dfg) {
 // Shadow of a light on a surface point, 1 when it casts none: a single call site keeps the sampling inlined once.
 float lightShadow(int index, float3 position, float3 normal) {
 	LightData light = gLights[index];
-	if (int(light.directionType.w) == 0)
+	int type = int(light.directionType.w);
+	if (type == 0 || type == 6)
 		return index == gLighting.counts.z ? shadowFactor(position, normal) : 1.0f;
 	int entry = int(light.spotCosines.z);
 	if (entry < 0 || entry >= MAX_LOCAL_SHADOWS || length(light.positionRange.xyz - position) >= light.positionRange.w)
@@ -779,6 +782,15 @@ void lightIncidence(int index, float3 position, out float3 toLight, out float3 i
 	float attenuation = 1.0f;
 	if (type == 0) {
 		toLight = -light.directionType.xyz;
+	} else if (type == 6) {
+		// A star lights the receiver from where it truly stands: a planet in scaled space is drawn shrunk toward the eye.
+		float3 delta = light.positionRange.xyz - position * gScene.receiver.x;
+		float dist = max(length(delta), 1.0f);
+		toLight = delta / dist;
+		float ratio = light.positionRange.w > 0.0f ? light.positionRange.w / dist : 1.0f;
+		int star = int(light.area.x);
+		float seen = star == 0 ? gScene.receiver.y : (star == 1 ? gScene.receiver.z : (star == 2 ? gScene.receiver.w : -1.f));
+		attenuation = ratio * ratio * (seen < 0.0f ? light.area.y : seen);
 	} else {
 		float3 delta = light.positionRange.xyz - position;
 		float dist = length(delta);
@@ -933,7 +945,7 @@ float3 shadeSurface(Surface s) {
 			continue;
 		}
 		float3 specularLight = l;
-		float sourceRadius = type == 0 ? gLights[index].spotCosines.w : 0.0f;
+		float sourceRadius = type == 0 || type == 6 ? gLights[index].spotCosines.w : 0.0f;
 		if (type == 5) {
 			float3 toCentre = gLights[index].positionRange.xyz - s.position;
 			float radius = gLights[index].area.w;

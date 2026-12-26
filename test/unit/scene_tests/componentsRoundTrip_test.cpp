@@ -1239,6 +1239,23 @@ TEST(ComponentRoundTrip, Decal) {
 			});
 }
 
+TEST(ComponentRoundTrip, Star) {
+	roundTrip(
+			"Star",
+			[](scene::Entity& iEnt) -> void {
+				auto& star = iEnt.addComponent<scene::component::Star>();
+				star.referenceDistance = 2.5e10;
+				star.radius = 3.e8;
+				star.temperature = 3500.f;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& star = iEnt.getComponent<scene::component::Star>();
+				EXPECT_DOUBLE_EQ(star.referenceDistance, 2.5e10);
+				EXPECT_DOUBLE_EQ(star.radius, 3.e8);
+				EXPECT_NEAR(star.temperature, 3500.f, 1e-3f);
+			});
+}
+
 TEST(ComponentRoundTrip, RenderTarget) {
 	roundTrip(
 			"RenderTarget",

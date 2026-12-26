@@ -258,35 +258,70 @@ auto lightEmission(const component::Light& iLight, const math::Transform& iWorld
 	return {power, {}};
 }
 
+auto toDoubleVector(const math::vec3& iVector) -> math::vec3d {
+	return {static_cast<double>(iVector.x()), static_cast<double>(iVector.y()), static_cast<double>(iVector.z())};
+}
+
+auto toFloatVector(const math::vec3d& iVector) -> math::vec3 {
+	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
+}
+
+// Share of the intensity of a directional light a receiver gets: the inverse square of a star, 1 otherwise.
+auto starFalloff(const Entity& iLight, const component::StarLight& iSeen) -> float {
+	const math::vec3 linear =
+			component::getLightLinearColor(iLight) * iLight.getComponent<component::Light>().intensity;
+	const float full = 0.2126f * linear.x() + 0.7152f * linear.y() + 0.0722f * linear.z();
+	return iSeen.star && full > 0.f ? component::getBrightness(iSeen) / full : 1.f;
+}
+
 }// namespace
 
 auto SceneRenderer::getSunVisibility(const math::vec3& iToSun, const float iAngularRadius) const -> float {
 	if (mp_renderCamera == nullptr)
 		return 1.f;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	return getSunVisibilityFrom(getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()}), iToSun,
+								iAngularRadius, entt::null);
+}
+
+auto SceneRenderer::getSunVisibilityFrom(const math::vec3d& iFrom, const math::vec3& iToSun, const float iAngularRadius,
+										 const entt::entity iReceiver) const -> float {
 	std::array<renderer::SunOccluder, 16> occluders{};
 	size_t count = 0;
 	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
-		if (!planet.eclipses || count >= occluders.size())
+		if (!planet.eclipses || handle == iReceiver || count >= occluders.size())
 			continue;
 		occluders[count++] = {.centre = component::getPlanetFrame(m_scene, Entity{handle, &m_scene}).centre,
 							  .radius = planet.settings.clamped().radius};
 	}
 	if (count == 0)
 		return 1.f;
-	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
-	const math::vec3d eye =
-			m_scene.m_worldOrigin +
-			math::vec3d{static_cast<double>(eye4.x()), static_cast<double>(eye4.y()), static_cast<double>(eye4.z())};
-	const math::vec3d toSun{static_cast<double>(iToSun.x()), static_cast<double>(iToSun.y()),
-							static_cast<double>(iToSun.z())};
-	return renderer::computeSunVisibility(eye, toSun, static_cast<double>(iAngularRadius),
+	return renderer::computeSunVisibility(iFrom, toDoubleVector(iToSun), static_cast<double>(iAngularRadius),
 										  std::span{occluders}.first(count));
+}
+
+auto SceneRenderer::pushStarLight(const Entity& iLight, const math::vec3d& iEye, const float iIndex) -> math::vec3 {
+	const auto& star = iLight.getComponent<component::Star>();
+	const auto seen = component::getStarLight(iLight, iEye);
+	const math::vec3 toStar = toFloatVector(seen.toLight);
+	const math::vec3d world = m_scene.getEntityWorldPosition(iLight);
+	const math::vec3 position = toFloatVector(world - getViewOrigin());
+	// The light holds the illuminance at the eye: the shaders scale it by the square of the eye distance over theirs.
+	const math::vec3 color = seen.illuminance;
+	const double eyeDistance = star.referenceDistance > 0. ? (world - iEye).norm() : 0.;
+	m_gpuLights.push_back({.positionRange = {position.x(), position.y(), position.z(), static_cast<float>(eyeDistance)},
+						   .directionType = {-toStar.x(), -toStar.y(), -toStar.z(), 6.f},
+						   .color = {color.x(), color.y(), color.z(), 0.f},
+						   .spotCosines = {1.f, 1.f, -1.f, seen.angularRadius},
+						   .area = {iIndex, getSunVisibility(toStar, seen.angularRadius), 0.f, 0.f}});
+	return toStar * -1.f;
 }
 
 void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	using Graph = renderer::RenderGraph;
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
 	m_gpuLights.clear();
+	m_starLights.clear();
 	m_shadowSettings = {};
 	m_shadowCandidates.clear();
 	m_localCasters.clear();
@@ -296,13 +331,28 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	m_shadowCascades.count = 0;
 	const component::Light* shadowLight = nullptr;
 	math::vec3 shadowDirection{0.f, -1.f, 0.f};
+	float shadowAngularRadius = 0.f;
+	const math::vec3d eyeWorld = getViewOrigin() + toDoubleVector(eye);
+	float starCount = 0.f;
 	for (const auto [handle, light]: m_scene.m_registry.view<component::Light>().each()) {
 		if (m_gpuLights.size() >= renderer::Renderer3D::g_maxLights)
 			break;
 		const Entity entity{handle, &m_scene};
 		if (!light.enabled || !m_scene.isEffectivelyVisible(entity, editorMode))
 			continue;
-		const math::Transform world = m_scene.getWorldTransform(entity);
+		const math::Transform world = drawnWorld(entity);
+		if (light.type == component::Light::Type::Directional && entity.hasComponent<component::Star>()) {
+			const auto star = pushStarLight(entity, eyeWorld, starCount);
+			m_starLights.push_back(handle);
+			starCount += 1.f;
+			if (shadowLight == nullptr && light.castShadows) {
+				shadowLight = &light;
+				shadowDirection = star;
+				shadowAngularRadius = m_gpuLights.back().spotCosines.w();
+				m_shadowSettings.lightIndex = static_cast<int32_t>(m_gpuLights.size() - 1);
+			}
+			continue;
+		}
 		const math::vec4 forward = world() * math::vec4{0.f, 0.f, -1.f, 0.f};
 		const math::vec3 direction = math::vec3{forward.x(), forward.y(), forward.z()}.normalized();
 		const math::vec3& position = world.translation();
@@ -345,6 +395,7 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 		if (shadowLight == nullptr && light.type == component::Light::Type::Directional && light.castShadows) {
 			shadowLight = &light;
 			shadowDirection = direction;
+			shadowAngularRadius = std::clamp(light.angularRadius, 0.f, component::g_maxAngularRadius);
 			m_shadowSettings.lightIndex = static_cast<int32_t>(m_gpuLights.size() - 1);
 		}
 	}
@@ -366,8 +417,7 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 			 .splits = shadowLight->cascadeSplits});
 	m_shadowSettings.cascadeCount = m_shadowCascades.count;
 	m_shadowSettings.bias = shadowLight->shadowBias;
-	m_shadowSettings.tanAngularRadius =
-			math::tan(std::clamp(shadowLight->angularRadius, 0.f, component::g_maxAngularRadius));
+	m_shadowSettings.tanAngularRadius = math::tan(shadowAngularRadius);
 	m_shadowSettings.resolution = shadowResolution;
 	m_shadowSettings.viewDepthRow = mp_renderCamera->getView().row(2);
 	const math::vec2ui mapSize{shadowResolution, shadowResolution};
@@ -550,15 +600,16 @@ auto SceneRenderer::collectFlareSources() -> size_t {
 		const Entity entity{handle, &m_scene};
 		if (!light.enabled || light.flare <= 0.f || !m_scene.isEffectivelyVisible(entity, editorMode))
 			continue;
-		const math::Transform world = m_scene.getWorldTransform(entity);
+		const math::Transform world = drawnWorld(entity);
 		const bool directional = light.type == component::Light::Type::Directional;
 		renderer::LensFlareSource source{.position = world.translation(), .directional = directional, .color = {}};
 		float candela = light.intensity / (4.f * std::numbers::pi_v<float>);
 		float distance = (world.translation() - eye).norm();
 		if (directional) {
-			const math::vec4 forward = world() * math::vec4{0.f, 0.f, -1.f, 0.f};
-			source.position = math::vec3{-forward.x(), -forward.y(), -forward.z()}.normalized();
-			candela = light.intensity;
+			// A star shines from where it stands for the eye, its illuminance there.
+			const auto seen = component::getStarLight(entity, getViewOrigin() + toDoubleVector(eye));
+			source.position = toFloatVector(seen.toLight);
+			candela = light.intensity * starFalloff(entity, seen);
 			distance = 0.f;
 		} else if (light.type == component::Light::Type::Spot) {
 			candela = light.intensity / std::numbers::pi_v<float>;
@@ -630,7 +681,7 @@ struct SceneRenderer::ProbePassRecorder {
 			const Entity entity{handle, &scene};
 			if (!scene.isEffectivelyVisible(entity, editorMode))
 				continue;
-			const math::vec3 position = scene.getWorldTransform(entity).translation();
+			const math::vec3 position = self.drawnWorld(entity).translation();
 			candidates.push_back(
 					{.handle = handle, .position = position, .distance = distanceToProbe(eye, position, probe)});
 		}
@@ -908,14 +959,17 @@ auto SceneRenderer::getEnvironmentBodies(const component::Environment& iEnvironm
 		return bodies;
 	}
 	const auto& light = sun.getComponent<component::Light>();
-	const math::vec4 forward = m_scene.getWorldTransform(sun)() * math::vec4{0.f, 0.f, -1.f, 0.f};
-	const math::vec3 toSun{-forward.x(), -forward.y(), -forward.z()};
-	bodies.sunDirection = toSun.normSq() > 0.f ? toSun.normalized() : math::vec3{0.f, 1.f, 0.f};
+	const math::vec4 eye4 = mp_renderCamera != nullptr
+									? inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f}
+									: math::vec4{0.f, 0.f, 0.f, 1.f};
+	const auto seen =
+			component::getStarLight(sun, getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()}));
+	bodies.sunDirection = toFloatVector(seen.toLight);
 	bodies.discRadius = iEnvironment.sunDisc * 0.5f * std::numbers::pi_v<float> / 180.f;
 	// The disc radiance gives the illuminance of the light over its solid angle, against the luminance of the sky.
 	const float solidAngle = std::numbers::pi_v<float> * bodies.discRadius * bodies.discRadius;
-	bodies.sunRadiance =
-			light.intensity * getSunVisibility(bodies.sunDirection, light.angularRadius) / (solidAngle * iIntensity);
+	bodies.sunRadiance = light.intensity * starFalloff(sun, seen) *
+						 getSunVisibility(bodies.sunDirection, seen.angularRadius) / (solidAngle * iIntensity);
 	return bodies;
 }
 
@@ -1216,7 +1270,7 @@ void SceneRenderer::renderVolumeShadows(const renderer::Camera& iCamera) {
 			continue;
 		const auto& volume = view.get<component::Volume>(handle);
 		pass.queue({.look = &volume.look,
-					.model = m_scene.getWorldTransform(Entity{handle, &m_scene})(),
+					.model = drawnWorld(Entity{handle, &m_scene})(),
 					.noiseOffset = volume.m_runtime.drift,
 					.texture = volume.texture,
 					.grid = volume.m_runtime.grid.get(),

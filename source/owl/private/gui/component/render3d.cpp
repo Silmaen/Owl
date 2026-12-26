@@ -1060,6 +1060,23 @@ void renderProps(Light& ioComponent) {
 	fieldTooltip("Depth bias against self-shadowing, in shadow-map texels along the surface normal.");
 }
 
+void renderProps(Star& ioComponent) {
+	const Star defaults;
+	resetDouble("Reference Distance", ioComponent.referenceDistance, defaults.referenceDistance, 0.0, 1e18, "%.4g m");
+	fieldTooltip("Distance where a receiver gets the intensity of the light of the entity; it falls with the square of "
+				 "the distance beyond. 0 lights every receiver alike.");
+	resetDouble("Radius", ioComponent.radius, defaults.radius, 0.0, 1e14, "%.4g m");
+	fieldTooltip("Radius of the star: its apparent size seen from each receiver softens shadows and eclipses.");
+	resetFloat("Temperature", ioComponent.temperature, defaults.temperature, 10.f, 0.f, 40000.f, "%.0f K");
+	fieldTooltip("Surface temperature giving the colour of the light (a black body: red below 4000 K, blue above "
+				 "10000 K); 0 keeps the colour of the light.");
+	if (ioComponent.temperature > 0.f) {
+		math::vec3 color = Star::colorOfTemperature(ioComponent.temperature);
+		prop::ColorEdit3("Colour", color.data(), ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoPicker);
+		fieldTooltip("Colour of the black body at this temperature.");
+	}
+}
+
 void renderProps(Decal& ioComponent) {
 	const Decal defaults;
 	prop::Checkbox("Enabled", &ioComponent.enabled);

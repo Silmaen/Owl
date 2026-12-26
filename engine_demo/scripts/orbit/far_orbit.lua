@@ -22,7 +22,10 @@
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show; M again puts the camera back where it was. N switches the multisampling of the graphics
 -- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station. When the mooring of
--- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint).
+-- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint). The sun
+-- is a `Star` one astronomical unit away, lighting each body from where it stands for it, and a red dwarf companion
+-- adds a second colour to the sky of Cinder. V shows the relay camera on the HUD: 400 000 km from the floating origin,
+-- its view is drawn relative to its own eye, so the relay and its moon keep their shapes.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
@@ -30,7 +33,7 @@
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
--- entity.set_ship_enabled, polyline.set_points,
+-- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler).
 
@@ -67,6 +70,9 @@ local site = nil
 local satellite_id = 0
 local satellite_path_id = 0
 local map_on = false
+local relay_camera_id = 0
+local relay_view_id = 0
+local relay_view_on = false
 local cockpit_view = nil
 local map_coords = {}
 
@@ -102,6 +108,8 @@ function on_create()
     pebble_id = scene.find_entity(pebble)
     satellite_id = scene.find_entity(satellite)
     satellite_path_id = scene.find_entity("SatellitePath")
+    relay_camera_id = scene.find_entity("RelayCamera")
+    relay_view_id = ui.find("RelayView")
     debris_id = scene.find_entity(debris)
     warp_id = ui.find("WarpText")
     moon_id = scene.find_entity(moon)
@@ -298,6 +306,17 @@ local function update_landing()
     gamestate.set("orbit_river_dip", math.floor(dip))
 end
 
+-- The relay camera on the HUD: 400 000 km from the floating origin, it draws relative to its own eye.
+local function set_relay_view(on)
+    relay_view_on = on
+    entity.set_render_target_enabled(relay_camera_id, on)
+    ui.set_visible(relay_view_id, on)
+    gamestate.set("orbit_relay_view", on and 1 or 0)
+    local x = transform.get_world_position(relay_camera_id)
+    local ox = scene.get_world_origin()
+    gamestate.set("orbit_relay_view_reach", math.abs(x - ox))
+end
+
 -- The map: the camera high over Cinder, the markers and the satellite's orbit shown; back to the cockpit after.
 local function set_map(on)
     map_on = on
@@ -431,6 +450,9 @@ function on_update(dt)
     end
     if input.is_action_just_pressed("orbit_swing") then
         swing_satellite()
+    end
+    if input.is_action_just_pressed("orbit_relay_view") then
+        set_relay_view(not relay_view_on)
     end
     if input.is_action_just_pressed("orbit_msaa") then
         settings.set_quality("msaa_samples", settings.get_quality("msaa_samples") > 1 and 1 or 4)

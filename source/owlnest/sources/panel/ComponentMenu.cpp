@@ -66,6 +66,7 @@ const std::array g_entries{
 		ComponentMenuEntry{"Light", "Lights and Sky", icon::lightbulb},
 		ComponentMenuEntry{"Light 2D", "Lights and Sky", icon::flashlight},
 		ComponentMenuEntry{"Light Flicker", "Lights and Sky", icon::zap},
+		ComponentMenuEntry{"Star", "Lights and Sky", icon::sun},
 		ComponentMenuEntry{"Environment", "Lights and Sky", icon::globe},
 		ComponentMenuEntry{"Procedural Sky", "Lights and Sky", icon::sun},
 		ComponentMenuEntry{"Day Night Cycle", "Lights and Sky", icon::timer},

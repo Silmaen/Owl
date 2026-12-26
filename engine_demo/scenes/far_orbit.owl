@@ -99,7 +99,21 @@ Entities:
       translation: [0, 0, 0]
       rotation: [-0.349, 2.181, 0]
       scale: [1, 1, 1]
+    WorldPosition: {position: [264810848517, 51156956212, -80557968042]}
     Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 100000, castShadows: false, angularRadius: 0.0047, flare: 1}
+    Star: {referenceDistance: 149600000000, radius: 695700000, temperature: 0}
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000007
+    Tag:
+      tag: Companion
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [82161879844, 92914743326, 95911993111]}
+    Light: {type: Directional, enabled: true, color: [1, 1, 1], intensity: 30000, castShadows: false, flare: 0.4}
+    Star: {referenceDistance: 149600000000, radius: 300000000, temperature: 3100}
     Visibility:
       gameVisible: true
   - Entity: 4100000000000000006
@@ -739,7 +753,6 @@ Entities:
       seed: 42
       heightResolution: 256
       eclipses: true
-      sun: 4100000000000000002
       radius: 30000
       heightScale: 1800
       seaLevel: 0.42
@@ -1047,5 +1060,29 @@ Entities:
       screenWidth: true
       emissive: 0
       points: []
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000032
+    Tag:
+      tag: RelayCamera
+    Transform:
+      translation: [400000060, 40, 260]
+      rotation: [-0.145, -0.0725, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [150000000060, 40, 260]}
+    Camera:
+      camera:
+        projectionType: Perspective
+        perspectiveFOV: 0.9
+        perspectiveNear: 0.05
+        perspectiveFar: 10000000000
+        orthographicSize: 8
+        orthographicNear: -1
+        orthographicFar: 10
+        toneMapping: Aces
+        postProcess: {ev100: 14.5, exposure: 0, autoExposure: false, bloom: false, bloomThreshold: 1, bloomKnee: 0.5, bloomIntensity: 0.06, bloomScatter: 0.7, vignette: false, vignetteIntensity: 0.2, vignetteSmoothness: 0.5, vignetteColor: [0, 0, 0], chromaticAberration: false, chromaticAberrationIntensity: 0, filmGrain: false, filmGrainIntensity: 0, lensFlare: false, lensFlareIntensity: 0.35, lensFlareGhosts: 4, lensFlareSpacing: 0.45, lensFlareHalo: 0.15, lensFlareSize: 0.08}
+      primary: false
+      fixedAspectRatio: true
+    RenderTarget: {enabled: false, targetName: relay_view, size: [384, 216], clearColor: [0, 0, 0, 1]}
     Visibility:
       gameVisible: true

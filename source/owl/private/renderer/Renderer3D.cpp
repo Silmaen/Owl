@@ -71,6 +71,8 @@ struct SceneUbo {
 	math::vec4 origin{0.f, 0.f, 0.f, 1.f};
 	// x: 1 when the draw is flat in depth (`MeshDrawParams::flatDepth`).
 	std::array<int32_t, 4> flags{0, 0, 0, 0};
+	// Where the stars light the draw from (`MeshDrawParams::starReceiver`).
+	math::vec4 receiver{1.f, -1.f, -1.f, -1.f};
 };
 
 // One local shadow as the shaders read it (LocalShadow in pbr.slangh).
@@ -92,7 +94,7 @@ struct ProbeUbo {
 	math::vec4 params{0.f, 0.f, 0.f, 0.f};
 };
 
-static_assert(sizeof(SceneUbo) == 224, "SceneUbo must match the std140 layout of Scene3D in the renderer3D shaders.");
+static_assert(sizeof(SceneUbo) == 240, "SceneUbo must match the std140 layout of Scene3D in the renderer3D shaders.");
 
 struct LightingUbo {
 	// x: light count (0 lights with the sun of the layer), y: cascade count, z: index of the shadowed light.
@@ -424,6 +426,7 @@ static void setDrawParams(InternalData& ioData, const math::mat4& iModel, const 
 	ioData.scene.ids[0] = iParams.entityId;
 	ioData.scene.ids[2] = ioData.shadowPass ? 1 : 0;
 	ioData.scene.flags[0] = iParams.flatDepth ? 1 : 0;
+	ioData.scene.receiver = iParams.starReceiver;
 	ioData.lightBuffer->bind();
 	ioData.scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
 	ioData.sceneUniformBuffer->setData(&ioData.scene, sizeof(SceneUbo), 0);
@@ -717,13 +720,16 @@ auto Renderer3D::getMediumLight() -> MediumLight {
 	const auto count = static_cast<int32_t>(data.lighting.counts[0]);
 	int32_t chosen = data.lighting.counts[2] >= 0 && data.lighting.counts[2] < count ? data.lighting.counts[2] : -1;
 	for (int32_t index = 0; chosen < 0 && index < count; ++index) {
-		if (static_cast<int>(data.sceneLights[static_cast<size_t>(index)].directionType.w()) == 0)
+		if (const int type = static_cast<int>(data.sceneLights[static_cast<size_t>(index)].directionType.w());
+			type == 0 || type == 6)
 			chosen = index;
 	}
 	if (chosen >= 0) {
 		const auto& light = data.sceneLights[static_cast<size_t>(chosen)];
+		// A star holds its illuminance at the eye, the share of it the eye sees past the eclipses apart.
+		const float seen = static_cast<int>(light.directionType.w()) == 6 ? light.area.y() : 1.f;
 		result.sunTravel = math::vec3{light.directionType.x(), light.directionType.y(), light.directionType.z()};
-		result.sun = math::vec3{light.color.x(), light.color.y(), light.color.z()} * data.exposure;
+		result.sun = math::vec3{light.color.x(), light.color.y(), light.color.z()} * (data.exposure * seen);
 	} else if (data.layerSun) {
 		result.sunTravel =
 				math::vec3{data.scene.sunDirection.x(), data.scene.sunDirection.y(), data.scene.sunDirection.z()};

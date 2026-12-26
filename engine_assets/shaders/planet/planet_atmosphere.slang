@@ -1,5 +1,5 @@
-// Atmosphere shell of a planet: single scattering of the sun (Rayleigh and Mie) along the view ray through the shell,
-// stopped by the sea sphere. Seen from outside the front faces are drawn, over the planet disc and its limb; from
+// Atmosphere shell of a planet: single scattering of its suns (Rayleigh and Mie, a second sun for a binary star)
+// along the view ray through the shell, stopped by the sea sphere. Seen from outside the front faces are drawn, over the planet disc and its limb; from
 // inside the back faces, the sky dome. Everything is relative to the eye, at the drawn scale.
 //
 // Layout contract (must match `renderer::RendererPlanet`):
@@ -14,6 +14,8 @@ struct AtmosphereParams {
 	float4 sunColor;   // xyz pre-exposed illuminance of the sun.
 	float4 heights;    // x eye height above the shell, y eye height above the sea surface (from the CPU in double).
 	int4 ids;          // x entity id, y 1 when the eye is inside the shell, z 1 when the ground draws its own air.
+	float4 toSun2;     // xyz unit direction toward the second sun.
+	float4 sunColor2;  // xyz pre-exposed illuminance of the second sun, 0 without one.
 };
 
 [[vk::binding(0)]]
@@ -68,8 +70,7 @@ float sphereC(float3 origin, float radius) {
 }
 
 // Optical depths (Rayleigh, Mie) from a point toward the sun, to the edge of the shell; -1 when the planet shadows it.
-float2 sunDepths(float3 point) {
-	float3 toSun = gParams.toSun.xyz;
+float2 sunDepths(float3 point, float3 toSun) {
 	float2 planet = sphereHits(point, toSun, sphereC(point, gParams.center.w));
 	if (planet.x <= planet.y && planet.x > 0.0f)
 		return float2(-1.0f, -1.0f);
@@ -83,6 +84,34 @@ float2 sunDepths(float3 point) {
 		depths += float2(exp(-height / gParams.shell.y), exp(-height / gParams.shell.z)) * stride;
 	}
 	return depths;
+}
+
+// Light of one sun scattered toward the eye along the view ray, and the optical depths of the ray.
+float3 scatterSun(float3 direction, float start, float stride, float3 toSun, float3 sunColor, out float2 viewDepths) {
+	float3 betaR = gParams.scattering.xyz;
+	float betaM = gParams.scattering.w;
+	viewDepths = float2(0.0f, 0.0f);
+	float3 sumR = float3(0.0f, 0.0f, 0.0f);
+	float3 sumM = float3(0.0f, 0.0f, 0.0f);
+	for (int i = 0; i < kViewSamples; ++i) {
+		float3 at = direction * (start + stride * (float(i) + 0.5f));
+		float height = max(distance(at, gParams.center.xyz) - gParams.center.w, 0.0f);
+		float2 densities = float2(exp(-height / gParams.shell.y), exp(-height / gParams.shell.z)) * stride;
+		viewDepths += densities;
+		float2 light = sunDepths(at, toSun);
+		if (light.x < 0.0f)
+			continue;
+		float3 tau = betaR * (viewDepths.x + light.x) + betaM * 1.1f * (viewDepths.y + light.y);
+		float3 attenuation = exp(-tau);
+		sumR += attenuation * densities.x;
+		sumM += attenuation * densities.y;
+	}
+	float mu = dot(direction, toSun);
+	float phaseR = 3.0f / (16.0f * kPi) * (1.0f + mu * mu);
+	float g2 = kMieG * kMieG;
+	float phaseM = 3.0f / (8.0f * kPi) * ((1.0f - g2) * (1.0f + mu * mu)) /
+				   ((2.0f + g2) * pow(max(1.0f + g2 - 2.0f * kMieG * mu, 1e-4f), 1.5f));
+	return sunColor * (sumR * betaR * phaseR + sumM * betaM * phaseM);
 }
 
 [shader("fragment")]
@@ -111,28 +140,10 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	float stride = (end - start) / float(kViewSamples);
 	float3 betaR = gParams.scattering.xyz;
 	float betaM = gParams.scattering.w;
-	float2 viewDepths = float2(0.0f, 0.0f);
-	float3 sumR = float3(0.0f, 0.0f, 0.0f);
-	float3 sumM = float3(0.0f, 0.0f, 0.0f);
-	for (int i = 0; i < kViewSamples; ++i) {
-		float3 at = direction * (start + stride * (float(i) + 0.5f));
-		float height = max(distance(at, gParams.center.xyz) - gParams.center.w, 0.0f);
-		float2 densities = float2(exp(-height / gParams.shell.y), exp(-height / gParams.shell.z)) * stride;
-		viewDepths += densities;
-		float2 light = sunDepths(at);
-		if (light.x < 0.0f)
-			continue;
-		float3 tau = betaR * (viewDepths.x + light.x) + betaM * 1.1f * (viewDepths.y + light.y);
-		float3 attenuation = exp(-tau);
-		sumR += attenuation * densities.x;
-		sumM += attenuation * densities.y;
-	}
-	float mu = dot(direction, gParams.toSun.xyz);
-	float phaseR = 3.0f / (16.0f * kPi) * (1.0f + mu * mu);
-	float g2 = kMieG * kMieG;
-	float phaseM = 3.0f / (8.0f * kPi) * ((1.0f - g2) * (1.0f + mu * mu)) /
-				   ((2.0f + g2) * pow(max(1.0f + g2 - 2.0f * kMieG * mu, 1e-4f), 1.5f));
-	float3 inscatter = gParams.sunColor.xyz * (sumR * betaR * phaseR + sumM * betaM * phaseM);
+	float2 viewDepths;
+	float3 inscatter = scatterSun(direction, start, stride, gParams.toSun.xyz, gParams.sunColor.xyz, viewDepths);
+	if (any(gParams.sunColor2.xyz > 0.0f))
+		inscatter += scatterSun(direction, start, stride, gParams.toSun2.xyz, gParams.sunColor2.xyz, viewDepths);
 	float3 transmittance = exp(-(betaR * viewDepths.x + betaM * 1.1f * viewDepths.y));
 	float alpha = clamp(1.0f - (transmittance.x + transmittance.y + transmittance.z) / 3.0f, 0.0f, 1.0f);
 	// Over blending keeps `src * a + dst * (1 - a)`: the in-scattered light is added whole, the background dimmed.

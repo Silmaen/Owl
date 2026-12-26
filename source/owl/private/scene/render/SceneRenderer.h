@@ -23,6 +23,7 @@
 #include "renderer/RenderGraph.h"
 #include "renderer/RenderLayer.h"
 #include "renderer/Renderer3D.h"
+#include "renderer/RendererPlanet.h"
 #include "renderer/ShadowCascades.h"
 #include "scene/Accessibility.h"
 
@@ -418,6 +419,65 @@ private:
 	 * @return 1 in full light, 0 in the umbra of a planet; 1 without such a planet.
 	 */
 	[[nodiscard]] auto getSunVisibility(const math::vec3& iToSun, float iAngularRadius) const -> float;
+	/**
+	 * @brief
+	 *  Share of the sun disc a point sees past the planets casting eclipses, a receiver planet left out.
+	 * @param[in] iFrom World position of the point.
+	 * @param[in] iToSun World direction toward the sun.
+	 * @param[in] iAngularRadius Angular radius of the sun disc, in radians.
+	 * @param[in] iReceiver The planet the point is the centre of, which hides nothing from it; null for none.
+	 * @return 1 in full light, 0 in the umbra of a planet; 1 without such a planet.
+	 */
+	[[nodiscard]] auto getSunVisibilityFrom(const math::vec3d& iFrom, const math::vec3& iToSun, float iAngularRadius,
+											entt::entity iReceiver) const -> float;
+	/**
+	 * @brief
+	 *  Add a directional light with a `Star` to the lights of the frame: a light of type 6 at the star.
+	 * @param[in] iLight The entity holding the `Light` and the `Star`.
+	 * @param[in] iEye World position of the eye.
+	 * @param[in] iIndex Index of the star among the stars of the frame.
+	 * @return The direction the light travels at the eye.
+	 */
+	auto pushStarLight(const Entity& iLight, const math::vec3d& iEye, float iIndex) -> math::vec3;
+	/**
+	 * @brief
+	 *  World position the draws of the view are relative to: the scene origin, or the eye of a far view.
+	 * @return The origin of the drawn space.
+	 */
+	[[nodiscard]] auto getViewOrigin() const -> const math::vec3d&;
+	/**
+	 * @brief
+	 *  World transform of an entity in the drawn space: the one of the scene, or in a far view the one rebuilt from
+	 *  the double position of its root relative to the eye, so the bodies near a far camera keep their precision.
+	 * @param[in] iEntity The entity.
+	 * @return The transform.
+	 */
+	[[nodiscard]] auto drawnWorld(const Entity& iEntity) const -> math::Transform;
+	/**
+	 * @brief
+	 *  World position of an entity in double: its root's `WorldPosition` plus the float offset of its hierarchy.
+	 * @param[in] iEntity The entity.
+	 * @return The position.
+	 */
+	[[nodiscard]] auto getPreciseWorldPosition(const Entity& iEntity) const -> math::vec3d;
+	/**
+	 * @brief
+	 *  A view-projection of the drawn space taken to the space of the scene, for the spatial indices.
+	 * @param[in] iViewProjection The view-projection of the drawn space.
+	 * @return The view-projection in the space of the scene.
+	 */
+	[[nodiscard]] auto getCullingViewProjection(const math::mat4& iViewProjection) const -> math::mat4;
+	/**
+	 * @brief
+	 *  The suns of a planet as it sees them from its centre: its `sun` alone when set, else the two brightest
+	 *  directional lights there, the second one left out under `g_starLightThreshold` of the first.
+	 * @param[in] iPlanet The planet entity.
+	 * @param[in] iCentre World position of its centre.
+	 * @param[in] iEditorMode Visibility as the editor sees it.
+	 * @return The suns, eclipses applied; nothing for a scene without a directional light.
+	 */
+	[[nodiscard]] auto getPlanetSuns(const Entity& iPlanet, const math::vec3d& iCentre, bool iEditorMode) const
+			-> std::array<std::optional<renderer::PlanetSun>, 2>;
 
 	/**
 	 * @brief
@@ -670,12 +730,18 @@ private:
 	const renderer::RenderLayer* mp_currentLayer = nullptr;
 	/// Whether `renderWithStack` draws a render target: no overlay, no HUD.
 	bool m_drawingRenderTarget = false;
+	/// The view drawn sees from far from the floating origin: its draws are placed relative to `m_viewOrigin`.
+	bool m_farView = false;
+	/// World position the far view draws relative to: the eye of its camera.
+	math::vec3d m_viewOrigin{0.0, 0.0, 0.0};
 	/// The render target being drawn, whose hidden layers are skipped; null for the main view.
 	const component::RenderTarget* mp_drawnTarget = nullptr;
 	/// Camera of the frame-graph run in progress (`renderWithStack`).
 	const renderer::Camera* mp_renderCamera = nullptr;
 	/// Lights of the frame, as `Renderer3D` reads them.
 	std::vector<renderer::GpuLight> m_gpuLights;
+	/// The lights with a `Star` of the frame, in the order of their index among the stars (`GpuLight::area`).
+	std::vector<entt::entity> m_starLights;
 	/// 2D lights and occluders of the layer being drawn, reused every frame.
 	renderer::Lighting2D m_lighting2D;
 	/// Accessibility settings of the frame being recorded.
