@@ -3,7 +3,7 @@ file(GLOB children CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAK
 
 option(${PROJECT_PREFIX}_TEST_SHUFFLE "Run every gtest binary with --gtest_shuffle (seed from GTEST_RANDOM_SEED, else random and logged)" OFF)
 option(${PROJECT_PREFIX}_RENDER_TESTS "Build the image tests (OwlRunner on lavapipe / llvmpipe, label render)" ON)
-set(${PROJECT_PREFIX}_RENDER_TEST_SHARDS 8 CACHE STRING "Parallel ctest entries the image tests are split into")
+set(${PROJECT_PREFIX}_RENDER_TEST_SHARDS 12 CACHE STRING "Parallel ctest entries the image tests are split into")
 set(${PROJECT_PREFIX}_TEST_TIMEOUT 600 CACHE STRING "Per test binary ctest timeout in seconds (a hung binary costs this much)")
 # Outside the build tree, which a CI job cleans first: the cache keys are content hashes, every preset shares it.
 set(${PROJECT_PREFIX}_TEST_COOK_CACHE "${CMAKE_SOURCE_DIR}/output/cook_cache" CACHE PATH "Cook cache the end-to-end export tests keep across runs")
@@ -235,7 +235,7 @@ foreach (child ${children})
                     find_program(XVFB_RUN_PROGRAM xvfb-run)
                 endif ()
                 if (${child} STREQUAL "render_tests" AND XVFB_RUN_PROGRAM)
-                    math(EXPR serverNumber "90 + ${shard}")
+                    math(EXPR serverNumber "70 + ${shard}")
                     set(TEST_LAUNCHER ${XVFB_RUN_PROGRAM} -n ${serverNumber} -s "-screen 0 1280x1024x24")
                 elseif (${child} STREQUAL "export_tests" AND XVFB_RUN_PROGRAM)
                     math(EXPR serverNumber "100 + ${shard}")
@@ -248,7 +248,12 @@ foreach (child ${children})
                     set(testProgram $<TARGET_FILE:${PROJECT_PREFIX_LOWER}_${child}_unit_test>)
                 endif ()
                 add_test(NAME ${testName} COMMAND ${TEST_LAUNCHER} ${testProgram} --gtest_output=xml:test/${reportName}_UTest_Report.xml ${shardArguments} ${${PROJECT_PREFIX}_TEST_EXTRA_ARGS})
-                set_tests_properties(${testName} PROPERTIES TIMEOUT ${${PROJECT_PREFIX}_TEST_TIMEOUT}
+                set(testTimeout ${${PROJECT_PREFIX}_TEST_TIMEOUT})
+                # An image test on llvmpipe takes up to minutes (ultra clouds) and gtest shards in round robin: twice as long.
+                if (${child} STREQUAL "render_tests")
+                    math(EXPR testTimeout "2 * ${testTimeout}")
+                endif ()
+                set_tests_properties(${testName} PROPERTIES TIMEOUT ${testTimeout}
                         ENVIRONMENT "${testEnvironment};${shardEnvironment}")
                 if (testLabels)
                     set_tests_properties(${testName} PROPERTIES LABELS "${testLabels}")

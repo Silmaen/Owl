@@ -340,6 +340,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A texture `siz:` reference whose size is not a number is refused instead of aborting the tileset or scene load (fuzz).
+- The image tests run in 12 CTest entries with twice the test timeout, and the cloud test planet has a coarser terrain (ultra case twice as fast on llvmpipe): the nightly no longer times out.
 - Sunken Shrine: the approach is a 2D village of the Kenney Tiny Town sheet seen from above, in the style of the rooms, closed by forests, where the hero slides along the houses and the trees.
 - Sunken Shrine: the rooms are 2D only, without the 3D ruins under them, and the guardian is a sprite again, in the style of the dungeon.
 - Wolfenstein mini: the treasures, food, keys and weapons to pick up are raycast sprites standing upright instead of 3D models on their side.

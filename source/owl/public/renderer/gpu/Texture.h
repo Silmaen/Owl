@@ -168,9 +168,10 @@ public:
 		/**
 		 * @brief
 		 *  Decode a string to set specifications.
-		 * @param iString String to decode.
+		 * @param iString String to decode, as written by toString().
+		 * @return False, the specifications left unchanged, when the width or the height is not a number.
 		 */
-		void fromString(const std::string& iString);
+		[[nodiscard]] auto fromString(const std::string& iString) -> bool;
 
 		/**
 		 * @brief

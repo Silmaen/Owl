@@ -437,7 +437,7 @@ math, mesh, owlnest, physics, render, renderer, runner, scene, script, sound, vo
 out), and the scenarios with a `# network` line share a `RESOURCE_LOCK`: they open a session on the same port, so they
 never run in parallel; each scenario has a user directory of its own but they share one cache directory (`OWL_CACHE_DIR`), so a font
 atlas is generated once per run. The image tests are split into `OWL_RENDER_TEST_SHARDS` CTest entries (gtest shards,
-one X server each) that run in parallel; `export_tests` has one CTest entry per shipped project
+one X server each, twice the `OWL_TEST_TIMEOUT`) that run in parallel; `export_tests` has one CTest entry per shipped project
 (`owl_export_tests_<project>`, the templates as `template_<name>`) and `owl_export_tests_UTests` for its other cases,
 so CTest balances them over its jobs. `owlnest_tests` links the editor sources through the `OwlNestCore` static library and is skipped when
 `OWL_BUILD_NEST` is off.
@@ -595,7 +595,7 @@ it nothing.
 | `OWL_INCLUDE_CHECK`                        | OFF     | `owl_include_check`: every header and source compiled alone (Clang only)                            |
 | `OWL_TEST_SHUFFLE`                         | OFF     | Run every test binary with `--gtest_shuffle`                                                        |
 | `OWL_RENDER_TESTS`                         | ON      | Image tests (`test/unit/render_tests`, label `render`)                                              |
-| `OWL_RENDER_TEST_SHARDS`                   | 8       | Parallel CTest entries the image tests are split into                                               |
+| `OWL_RENDER_TEST_SHARDS`                   | 12      | Parallel CTest entries the image tests are split into                                               |
 | `OWL_TEST_TIMEOUT`                         | 600     | Per test binary CTest timeout, s (coverage 1200, sanitizers 1800, `export_tests` ≥ 1200, ×2 QEMU)   |
 | `OWL_TEST_COOK_CACHE`                      | (auto)  | Cook cache of the end-to-end export tests, default `output/cook_cache` (kept by the CI jobs)        |
 | `OWL_SCRIPT_TIME_SCALE`                    | 1       | Lua quota multiplier, scenario and export tests (8 arm64 on QEMU, 4 sanitizers and coverage builds) |

@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cstdint>
 #include <format>
 #include <fstream>
@@ -116,17 +117,24 @@ auto Texture::Specification::toString() const -> std::string {
 	return std::format("{}:{}:{}:{}", size.x(), size.y(), magic_enum::enum_name(format), generateMips);
 }
 
-void Texture::Specification::fromString(const std::string& iString) {
+auto Texture::Specification::fromString(const std::string& iString) -> bool {
 	std::stringstream ss(iString);
 	std::string token;
-	std::getline(ss, token, ':');
-	size.x() = static_cast<uint32_t>(std::stoul(token));
-	std::getline(ss, token, ':');
-	size.y() = static_cast<uint32_t>(std::stoul(token));
+	math::vec2ui decodedSize;
+	for (uint8_t axis = 0; axis < 2; ++axis) {
+		if (!std::getline(ss, token, ':'))
+			return false;
+		const char* last = token.data() + token.size();
+		if (const auto [end, error] = std::from_chars(token.data(), last, decodedSize[axis]);
+			error != std::errc{} || end != last)
+			return false;
+	}
+	size = decodedSize;
 	std::getline(ss, token, ':');
 	format = magic_enum::enum_cast<ImageFormat>(token).value_or(ImageFormat::Rgb8);
 	std::getline(ss, token, ':');
 	generateMips = token == "true";
+	return true;
 }
 
 auto Texture::Specification::getMipLevelCount() const -> uint32_t {
@@ -378,7 +386,8 @@ auto Texture2D::createFromSerialized(const RenderDevice& iDevice, const std::str
 		return create(iDevice, std::filesystem::path(val));
 	if (key == "siz:") {
 		Specification specs;
-		specs.fromString(val);
+		if (!specs.fromString(val))
+			return nullptr;
 		return create(iDevice, specs);
 	}
 	return nullptr;

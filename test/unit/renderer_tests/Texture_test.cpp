@@ -51,15 +51,21 @@ TEST(TextureSpecifications, FromStringRoundTrip) {
 	const Texture::Specification spec{.size = {640, 480}, .format = ImageFormat::Rgba8, .generateMips = false};
 	const std::string serialized = spec.toString();
 	Texture::Specification parsed;
-	parsed.fromString(serialized);
+	EXPECT_TRUE(parsed.fromString(serialized));
 	EXPECT_EQ(parsed.size.x(), 640u);
 	EXPECT_EQ(parsed.size.y(), 480u);
 	EXPECT_EQ(parsed.format, ImageFormat::Rgba8);
 	EXPECT_FALSE(parsed.generateMips);
 
 	// Unknown enum name → falls back to Rgb8.
-	parsed.fromString("32:32:NoSuchFormat:true");
+	EXPECT_TRUE(parsed.fromString("32:32:NoSuchFormat:true"));
 	EXPECT_EQ(parsed.format, ImageFormat::Rgb8);
+	EXPECT_TRUE(parsed.generateMips);
+
+	// A size that is not a number is refused and leaves the specification as it was.
+	EXPECT_FALSE(parsed.fromString("32:-1:Rgba8:false"));
+	EXPECT_FALSE(parsed.fromString("4x:32"));
+	EXPECT_EQ(parsed.size.x(), 32u);
 	EXPECT_TRUE(parsed.generateMips);
 }
 
@@ -69,7 +75,7 @@ TEST(TextureSpecifications, MipmapsAreOffByDefault) {
 	EXPECT_EQ(spec.getMipLevelCount(), 1u);
 	Texture::Specification parsed;
 	parsed.generateMips = true;
-	parsed.fromString("32:32:Rgba8");
+	EXPECT_TRUE(parsed.fromString("32:32:Rgba8"));
 	EXPECT_FALSE(parsed.generateMips);
 }
 
@@ -125,6 +131,11 @@ TEST(Texture, CreateFromString) {
 	{
 		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), "siz:15:156:R8:true");
 		EXPECT_EQ(tex->getSpecification().format, ImageFormat::R8);
+	}
+	// A size that is not a number (an untrusted asset) is refused, never thrown.
+	for (const std::string bad: {"siz:", "siz:;ilterMo", "siz:12", "siz:12:x:R8:true", "siz:99999999999:1:R8:true"}) {
+		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), bad);
+		EXPECT_EQ(tex, nullptr) << bad;
 	}
 	{
 		const auto tex = Texture2D::createFromSerialized(renderer.getDevice(), "nam:bob");
