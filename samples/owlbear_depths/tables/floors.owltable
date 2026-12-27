@@ -1,0 +1,45 @@
+DataTable: ""
+FormatVersion: 1
+columns:
+  - {name: name, type: Text}
+  - {name: graph, type: Asset}
+  - {name: floor_tile, type: Integer}
+  - {name: monsters, type: Integer}
+  - {name: boss, type: Bool}
+  - {name: music, type: Asset}
+rows:
+  - key: floor_1
+    name: The Upper Halls
+    graph: gid:be2e1ab4f56f5f1d:pcg/halls.owlpcg
+    floor_tile: 0
+    monsters: 6
+    boss: false
+    music: gid:74fd90388ff44a1d:sounds/music/depths.wav
+  - key: floor_2
+    name: The Lower Halls
+    graph: gid:be2e1ab4f56f5f1d:pcg/halls.owlpcg
+    floor_tile: 0
+    monsters: 9
+    boss: false
+    music: gid:74fd90388ff44a1d:sounds/music/depths.wav
+  - key: floor_3
+    name: The Dripping Caves
+    graph: gid:1120687511180065:pcg/caves.owlpcg
+    floor_tile: 6
+    monsters: 10
+    boss: false
+    music: gid:74fd90388ff44a1d:sounds/music/depths.wav
+  - key: floor_4
+    name: The Bone Halls
+    graph: gid:be2e1ab4f56f5f1d:pcg/halls.owlpcg
+    floor_tile: 0
+    monsters: 12
+    boss: false
+    music: gid:74fd90388ff44a1d:sounds/music/depths.wav
+  - key: floor_5
+    name: The Owlbear's Lair
+    graph: gid:972736d9ffce6428:pcg/lair.owlpcg
+    floor_tile: 8
+    monsters: 8
+    boss: true
+    music: gid:b899bef7694726ac:sounds/music/lair.wav

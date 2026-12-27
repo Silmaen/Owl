@@ -1,0 +1,75 @@
+FormatVersion: 1
+PcgGraph:
+  nodes:
+    - id: 2084505937056739445
+      type: source.constant
+      position: [0, 0]
+      values:
+        value: 1
+    - id: 9253352918301181363
+      type: output.tiles
+      position: [700, 0]
+      values:
+        tile: 7
+    - id: 1532587353587772756
+      type: source.random
+      position: [0, 120]
+    - id: 8361882981001514646
+      type: field.threshold
+      position: [160, 120]
+      values:
+        max: 1
+        min: 0.45
+    - id: 11570419369690994559
+      type: field.cellular
+      position: [320, 120]
+      values:
+        birth: 5
+        iterations: 5
+        survival: 4
+    - id: 2000204839897100900
+      type: field.invert
+      position: [480, 120]
+    - id: 4147077176351926592
+      type: field.largest_region
+      position: [560, 120]
+    - id: 13891288119688209590
+      type: output.tiles
+      position: [700, 120]
+      values:
+        tile: 6
+    - id: 3151652748357989984
+      type: points.scatter
+      position: [220, 260]
+      values:
+        density: 0.024
+        seed: 4
+        spacing: 5
+    - id: 11108466460397061490
+      type: output.points
+      position: [460, 260]
+      values:
+        tile: 4
+    - id: 9911762841760711541
+      type: points.scatter
+      position: [220, 360]
+      values:
+        density: 0.014
+        seed: 5
+        spacing: 6
+    - id: 337416186897606194
+      type: output.points
+      position: [460, 360]
+      values:
+        tile: 5
+  links:
+    - {from: 2084505937056739445, fromPin: Field, to: 9253352918301181363, toPin: Mask}
+    - {from: 1532587353587772756, fromPin: Field, to: 8361882981001514646, toPin: Field}
+    - {from: 8361882981001514646, fromPin: Mask, to: 11570419369690994559, toPin: Mask}
+    - {from: 11570419369690994559, fromPin: Mask, to: 2000204839897100900, toPin: Field}
+    - {from: 2000204839897100900, fromPin: Field, to: 4147077176351926592, toPin: Mask}
+    - {from: 4147077176351926592, fromPin: Mask, to: 13891288119688209590, toPin: Mask}
+    - {from: 4147077176351926592, fromPin: Mask, to: 3151652748357989984, toPin: Mask}
+    - {from: 3151652748357989984, fromPin: Points, to: 11108466460397061490, toPin: Points}
+    - {from: 4147077176351926592, fromPin: Mask, to: 9911762841760711541, toPin: Mask}
+    - {from: 9911762841760711541, fromPin: Points, to: 337416186897606194, toPin: Points}

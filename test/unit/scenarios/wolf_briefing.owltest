@@ -1,0 +1,14 @@
+# Wolfenstein mini: New game opens the briefing of floor 1, its map with the insertion point and the exit lift, its
+# secrets walled over; E deploys on floor 1.
+scene: ../../../samples/wolfenstein/scenes/briefing_1.owl
+project: ../../../samples/wolfenstein
+steps:
+  - frames: 30
+  - expect: {entity: BriefingTitle, exists: true}
+  - expect: {entity: InsertionMarker, translation.x: {equals: -13.5, tolerance: 0.01}}
+  - expect: {entity: ExitMarker, exists: true}
+  - expect: {entity: SecretMask, exists: true}
+  - input: {key: E, frames: 3}
+  - frames: 90
+  - expect: {entity: Player, exists: true}
+  - expect: {entity: Chalice, exists: true}

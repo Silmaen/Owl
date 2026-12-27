@@ -9,7 +9,9 @@
 #pragma once
 
 #include "../commands/AssetEditCommands.h"
+#include "../commands/DataTableCommands.h"
 #include "../commands/DocumentCommands.h"
+#include "../commands/PcgGraphCommands.h"
 #include "../commands/SequenceCommands.h"
 #include "../commands/VisualScriptCommands.h"
 
@@ -18,6 +20,7 @@
 #include <scene/Tileset.h>
 #include <script/visual/VisualScript.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -81,8 +84,9 @@ public:
 
 	/**
 	 * @brief
-	 *  Not available without a window.
-	 * @return Nothing.
+	 *  A data table, read from its file at the first call and written back at each change.
+	 * @param[in] iPath The `.owltable` file, relative to the project or absolute.
+	 * @return Its editor; null when the file cannot be read.
 	 */
 	auto openDataTable(const std::filesystem::path& iPath) -> commands::DataTableEditor* override;
 
@@ -146,6 +150,14 @@ public:
 	 */
 	auto openTileset(const std::filesystem::path& iPath) -> commands::TilesetEditor* override;
 
+	/**
+	 * @brief
+	 *  A PCG graph, read from its file at the first call and written back at each change.
+	 * @param[in] iPath The `.owlpcg` file, relative to the project or absolute.
+	 * @return Its editor; null when the file cannot be read.
+	 */
+	auto openPcgGraph(const std::filesystem::path& iPath) -> commands::PcgGraphEditor* override;
+
 private:
 	/// A sequence file and its content.
 	class SequenceFile final : public commands::SequenceEditor {
@@ -175,6 +187,50 @@ private:
 		std::filesystem::path m_path;
 		/// Its graph.
 		script::visual::VisualScript m_script;
+	};
+
+	/// A data table file and its content.
+	class TableFile final : public commands::DataTableEditor {
+	public:
+		TableFile(std::filesystem::path iPath, data::table::DataTable iTable);
+		[[nodiscard]] auto table() const -> const data::table::DataTable& override { return m_table; }
+		auto addRow(const std::string& iKey, size_t iIndex) -> bool override;
+		auto removeRows(std::span<const size_t> iIndices) -> bool override;
+		auto duplicateRows(std::span<const size_t> iIndices) -> bool override;
+		auto moveRows(std::span<const size_t> iIndices, bool iDown) -> bool override;
+		auto setRowKey(size_t iIndex, const std::string& iKey) -> bool override;
+		auto setCell(size_t iRow, size_t iColumn, const data::table::CellValue& iValue, bool iMerge) -> bool override;
+		auto addColumn(const data::table::Column& iColumn, size_t iIndex) -> bool override;
+		auto removeColumn(size_t iIndex) -> bool override;
+		auto moveColumn(size_t iFrom, size_t iTo) -> bool override;
+		auto setColumn(size_t iIndex, const data::table::Column& iColumn) -> bool override;
+
+	private:
+		/**
+		 * @brief
+		 *  Write the table when it changed.
+		 * @param[in] iNext The table after the edit.
+		 * @return True when the table changed and was written.
+		 */
+		auto write(data::table::DataTable iNext) -> bool;
+		/// The file.
+		std::filesystem::path m_path;
+		/// Its content.
+		data::table::DataTable m_table;
+	};
+
+	/// A PCG graph file and its graph.
+	class PcgFile final : public commands::PcgGraphEditor {
+	public:
+		PcgFile(std::filesystem::path iPath, scene::pcg::Graph iGraph);
+		[[nodiscard]] auto pcgGraph() const -> const scene::pcg::Graph& override { return m_graph; }
+		auto applyPcgGraph(scene::pcg::Graph iNext, const std::string& iDescription, bool iMerge) -> bool override;
+
+	private:
+		/// The file.
+		std::filesystem::path m_path;
+		/// Its graph.
+		scene::pcg::Graph m_graph;
 	};
 
 	/// A tilemap file and its content.
@@ -239,6 +295,10 @@ private:
 	std::map<std::filesystem::path, TilemapFile> m_tilemaps;
 	/// Tilesets edited in the session, by absolute file.
 	std::map<std::filesystem::path, TilesetFile> m_tilesets;
+	/// The data tables opened, by file.
+	std::map<std::filesystem::path, TableFile> m_tables;
+	/// The PCG graphs opened, by file.
+	std::map<std::filesystem::path, PcgFile> m_pcgGraphs;
 };
 
 }// namespace owl::nest::session

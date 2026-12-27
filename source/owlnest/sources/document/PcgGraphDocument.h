@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "../commands/PcgGraphCommands.h"
 #include "HistoryDocument.h"
 #include "NodeGraphDocument.h"
 #include "UndoManager.h"
@@ -75,7 +76,8 @@ enum struct PcgViewMode : uint8_t {
  * panel holds the preview settings and the node library (click to add); the Graph panel edits the parameters of the
  * selected node and previews its output (a field in grey, the points in white).
  */
-class PcgGraphDocument final : public HistoryDocument<scene::pcg::Graph, NodeGraphDocument> {
+class PcgGraphDocument final : public HistoryDocument<scene::pcg::Graph, NodeGraphDocument>,
+							   public commands::PcgGraphEditor {
 public:
 	PcgGraphDocument(const PcgGraphDocument&) = delete;
 
@@ -192,6 +194,25 @@ public:
 	 * @return False when nothing changed.
 	 */
 	auto commit(scene::pcg::Graph iNext, const std::string& iDescription, bool iMerge = false) -> bool;
+
+	/**
+	 * @brief
+	 *  The graph the `pcg.*` commands edit.
+	 * @return The graph.
+	 */
+	[[nodiscard]] auto pcgGraph() const -> const scene::pcg::Graph& override { return m_graph; }
+
+	/**
+	 * @brief
+	 *  Replace the graph as one undo entry, for the `pcg.*` commands.
+	 * @param[in] iNext The graph after the edit.
+	 * @param[in] iDescription The undo entry.
+	 * @param[in] iMerge Whether it merges with the previous entry of the same text.
+	 * @return False when nothing changed.
+	 */
+	auto applyPcgGraph(scene::pcg::Graph iNext, const std::string& iDescription, bool iMerge) -> bool override {
+		return commit(std::move(iNext), iDescription, iMerge);
+	}
 
 	/**
 	 * @brief
@@ -322,6 +343,21 @@ private:
 	 *  Rebuild the canvas from the graph, keeping the selection.
 	 */
 	void rebuildCanvas();
+
+	/**
+	 * @brief
+	 *  Run a `pcg.*` command on this graph: through the editor, or on this document alone before its first save.
+	 * @param[in] iName The command.
+	 * @param[in] iArgs Its arguments, `path` added.
+	 * @return Its result, or nothing when it fails.
+	 */
+	auto sendCommand(std::string_view iName, commands::CommandArgs iArgs) -> std::optional<commands::CommandResult>;
+
+	/**
+	 * @brief
+	 *  Send the node moves and the link bends the canvas made as `pcg.move_nodes` and `pcg.set_link_waypoints`.
+	 */
+	void sendLayout();
 
 	/**
 	 * @brief

@@ -34,8 +34,8 @@ The reference for the raycast style, see [Raycaster Method](raycaster_method.md)
   on a hit, grinning at a new gun) and of three red sheets over the view: the flash of a hit, the glow on the side it
   came from and the vignette of low health (below 25 %); a hit also shakes the view, unless reduced motion is on.
 - **Particles in the raycast view:** the sparks of a pick-up are drawn by the `raycast_fx` particle layer.
-- **3D meshes in the raycast view:** the treasures, the food, the keys and the weapons to pick up are spinning glTF
-  models (`Spin`) of the `raycast_props` mesh layer (`Projection: Raycast`), hidden behind the walls like the sprites.
+- **Sprites in the raycast view:** the treasures, the food, the keys and the weapons to pick up stand as
+  `SpriteRenderer` billboards of the `raycast_world` layer, like the barrels and the lamps, hidden behind the walls.
 - **HUD markers:** a key and the elevator switch get a `HudMarker` (name, distance, an arrow on the screen edge)
   once seen; the minimap is a tilemap that fills as the player looks around.
 - **Menus:** the DOS menus of 1992 over a turning raycast view: blood red windows with a hard shadow, grey entries in
@@ -43,12 +43,10 @@ The reference for the raycast style, see [Raycaster Method](raycaster_method.md)
   shown only in the hover colour of the button, its focus frame transparent.
 - **Visual scripts:** every script is a graph (`.owlvs`); the fog of war of `explore.owlvs` stays in Custom Lua
   nodes.
-- **3D courtyard:** between floors 2 and 3, `scenes/courtyard.owl` is walked in full 3D (`FirstPersonController`,
-  `ProceduralSky`, a sun with shadows, flickering torches); the crates and barrels piled up fall with Jolt, and the gate,
-  aimed at and used, leads to floor 3.
-- **2D briefing:** before floors 2 and 3, `scenes/briefing_2.owl` and `scenes/briefing_3.owl` show the walls of the
-  next floor as a 2D tilemap seen from above, with the insertion point and the exit lift marked; E deploys
-  (`briefing.owlvs`, its `next_scene` property).
+- **2D briefing:** before each floor, `scenes/briefing_1.owl` to `scenes/briefing_3.owl` show the walls of the
+  floor as a 2D tilemap seen from above, with the insertion point and the exit lift marked and the secrets hidden
+  under a mask of walls (`tilemaps/briefing_<n>_mask.owltilemap`); E deploys
+  (`briefing.owlvs`, its `next_scene` property). New game opens the briefing of floor 1.
 - **Sequences:** the elevator ride is `sequences/elevator.owlseq`, then `scenes/elevator_ride.owl` shows the cabin
   climbing its shaft in full 3D (`sequences/elevator_climb.owlseq`, the cabin on an `Oscillator`), skipped with E like
   the ride; see [Sequences](sequences.md).
@@ -61,10 +59,10 @@ The reference for the raycast style, see [Raycaster Method](raycaster_method.md)
 
 | Path         | Content                                                                       |
 |--------------|-------------------------------------------------------------------------------|
-| `scenes/`    | `title`, `level_1` to `level_3`, `briefing_2`, `briefing_3`, `elevator_ride`, `courtyard`, `tally`, `settings`, `victory` |
+| `scenes/`    | `title`, `level_1` to `level_3`, `briefing_1` to `briefing_3`, `elevator_ride`, `tally`, `settings`, `victory` |
 | `scripts/`   | `game/` (player, guards, arsenal, pick-ups, doors, secrets, fog, exit), `ui/` |
 | `prefabs/`   | `clip`, `guard_corpse`                                                        |
-| `models/`    | `pickups/`: treasures, food, keys, weapons; `ride/`: shaft, cabin; `courtyard/`: the courtyard |
+| `models/`    | `ride/`: the shaft and the cabin of the elevator climb                        |
 | `tilemaps/`  | The walls of each floor and its minimap                                       |
 | `sequences/` | `elevator.owlseq`, `elevator_climb.owlseq`                                    |
 | `huds/`      | `play.owlhud`: status bar, red of the hits and of low health, pause window    |

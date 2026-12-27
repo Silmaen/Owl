@@ -24,6 +24,7 @@
 #include "Macro.h"
 #include "MaterialCommands.h"
 #include "NavCommands.h"
+#include "PcgGraphCommands.h"
 #include "SequenceCommands.h"
 #include "SplineCommands.h"
 #include "VisualScriptCommands.h"
@@ -200,6 +201,7 @@ CommandRegistry::CommandRegistry() {
 	addAssetEditCommands(*this);
 	addBehaviourTreeCommands(*this);
 	addVisualScriptCommands(*this);
+	addPcgGraphCommands(*this);
 	addAssetCommands(*this);
 	addExtensionCommands(*this);
 	addDocumentCommands(*this);

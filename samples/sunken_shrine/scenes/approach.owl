@@ -3,29 +3,47 @@ FormatVersion: 7
 EnabledRenderers:
   - Name: world
     Enabled: true
-  - Name: iso_world
-    Enabled: true
   - Name: ui
     Enabled: true
   - Name: overlay
     Enabled: true
 Entities:
-  - Entity: 7547884336720617807
+  - Entity: 12905328594278146209
     Tag:
-      tag: Sky
+      tag: Ground
     Transform:
-      translation: [10, 10, -5]
+      translation: [0, 0, 0]
       rotation: [0, 0, 0]
-      scale: [160, 160, 1]
-    BackgroundTexture:
-      mode: 0
-      type: 1
-      color: [0.16, 0.2, 0.26, 1]
-      topColor: [0.55, 0.66, 0.8, 1]
+      scale: [1, 1, 1]
     Visibility:
       gameVisible: true
-    RendererTag:
-      Name: world
+    WalkArea:
+      polygons:
+        - outline: [[-9.6, -4.65], [9.6, -4.65], [9.6, 4.55], [0.6, 4.55], [0.6, 5.7], [-0.6, 5.7], [-0.6, 4.55], [-9.6, 4.55]]
+          holes:
+            - [[-8.4, 0.65], [-4.6, 0.65], [-4.6, 4.45], [-8.4, 4.45]]
+            - [[-5.4, -3.35], [-1.6, -3.35], [-1.6, 0.45], [-5.4, 0.45]]
+            - [[2.6, 0.65], [6.4, 0.65], [6.4, 4.45], [2.6, 4.45]]
+            - [[4.6, -4.35], [8.4, -4.35], [8.4, -0.55], [4.6, -0.55]]
+            - [[-10.3, 2.7], [-8.7, 2.7], [-8.7, 4.2], [-10.3, 4.2]]
+            - [[-3.3, 1.7], [-1.7, 1.7], [-1.7, 3.2], [-3.3, 3.2]]
+            - [[1.7, -2.3], [3.3, -2.3], [3.3, -0.8], [1.7, -0.8]]
+            - [[7.7, 1.7], [9.3, 1.7], [9.3, 3.2], [7.7, 3.2]]
+            - [[7.7, -1.3], [9.3, -1.3], [9.3, 0.2], [7.7, 0.2]]
+            - [[-9.3, -4.3], [-7.7, -4.3], [-7.7, -2.8], [-9.3, -2.8]]
+            - [[-4.3, -5.3], [-2.7, -5.3], [-2.7, -3.8], [-4.3, -3.8]]
+            - [[1.7, -5.3], [3.3, -5.3], [3.3, -3.8], [1.7, -3.8]]
+            - [[8.7, -4.3], [10.3, -4.3], [10.3, -2.8], [8.7, -2.8]]
+            - [[1.7, -1.3], [3.3, -1.3], [3.3, 0.2], [1.7, 0.2]]
+            - [[-2.3, -3.3], [-0.7, -3.3], [-0.7, -1.8], [-2.3, -1.8]]
+            - [[2.7, -5.3], [8.3, -5.3], [8.3, -3.8], [2.7, -3.8]]
+      depthScale: false
+      nearY: 0
+      nearScale: 1
+      farY: 10
+      farScale: 0.5
+      depthSort: false
+      depthPerUnit: 0.1
   - Entity: 13724671977285814019
     Tag:
       tag: Approach
@@ -34,319 +52,9 @@ Entities:
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
     Tilemap:
-      tilemapPath: gid:40d46352b431c7a3:tilemaps/approach.owltilemap
+      tilemapPath: gid:5a256d8925a17e45:tilemaps/approach.owltilemap
     Visibility:
       gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 2557580182457403833
-    Tag:
-      tag: Cottage
-    Transform:
-      translation: [14, 10, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
-    IsometricObject:
-      atlasPath: textures/iso/buildings.json
-      building: cottage
-      color: [1, 1, 1, 1]
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 7980323269188299284
-    Tag:
-      tag: Cottage
-    Transform:
-      translation: [10, 14, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
-    IsometricObject:
-      atlasPath: textures/iso/buildings.json
-      building: cottage
-      color: [1, 1, 1, 1]
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 4408564662366808889
-    Tag:
-      tag: Townhouse
-    Transform:
-      translation: [15, 13, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
-    IsometricObject:
-      atlasPath: textures/iso/buildings.json
-      building: townhouse
-      color: [1, 1, 1, 1]
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 16315758231430435755
-    Tag:
-      tag: Cottage
-    Transform:
-      translation: [8, 11, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
-    IsometricObject:
-      atlasPath: textures/iso/buildings.json
-      building: cottage
-      color: [1, 1, 1, 1]
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 1609440724861292588
-    Tag:
-      tag: Cottage
-    Transform:
-      translation: [17, 8, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
-    IsometricObject:
-      atlasPath: textures/iso/buildings.json
-      building: cottage
-      color: [1, 1, 1, 1]
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 1947188636041231422
-    Tag:
-      tag: ShrineGate
-    Transform:
-      translation: [2, 2, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1, 1]
-    IsometricObject:
-      atlasPath: textures/iso/buildings.json
-      building: tower
-      color: [1, 1, 1, 1]
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 4371177811609678679
-    Tag:
-      tag: Oak
-    Transform:
-      translation: [6.5, 9.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:af6e38a20a92c739:textures/iso/oak.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 5900490447254351
-    Tag:
-      tag: Pine
-    Transform:
-      translation: [4.5, 12.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4df136a156d08f1a:textures/iso/pine.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 13649271128987294931
-    Tag:
-      tag: Oak
-    Transform:
-      translation: [9.5, 5.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:af6e38a20a92c739:textures/iso/oak.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 13546386008711157023
-    Tag:
-      tag: Pine
-    Transform:
-      translation: [7.5, 2.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4df136a156d08f1a:textures/iso/pine.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 1067955759692175792
-    Tag:
-      tag: Oak
-    Transform:
-      translation: [18.5, 15.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:af6e38a20a92c739:textures/iso/oak.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 2943598563742455773
-    Tag:
-      tag: Pine
-    Transform:
-      translation: [12.5, 18.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4df136a156d08f1a:textures/iso/pine.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 10919848373943686531
-    Tag:
-      tag: Oak
-    Transform:
-      translation: [2.5, 15.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:af6e38a20a92c739:textures/iso/oak.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 7260457449597844890
-    Tag:
-      tag: Pine
-    Transform:
-      translation: [16.5, 2.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4df136a156d08f1a:textures/iso/pine.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 9520982133524731114
-    Tag:
-      tag: Oak
-    Transform:
-      translation: [11.5, 8.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:af6e38a20a92c739:textures/iso/oak.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 14274752040335710404
-    Tag:
-      tag: Pine
-    Transform:
-      translation: [18.5, 11.5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4df136a156d08f1a:textures/iso/pine.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 5655282789200821132
-    Tag:
-      tag: Lamp
-    Transform:
-      translation: [12.5, 11, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4e676f19f1da52e6:textures/iso/lamp.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 11144867626466482282
-    Tag:
-      tag: Lamp
-    Transform:
-      translation: [9.5, 8, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4e676f19f1da52e6:textures/iso/lamp.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 3292557170860454661
-    Tag:
-      tag: Lamp
-    Transform:
-      translation: [6.5, 5, 0]
-      rotation: [0, 0, 0]
-      scale: [1, 1.5, 1]
-    SpriteRenderer:
-      color: [1, 1, 1, 1]
-      tilingFactor: 1
-      texture: gid:4e676f19f1da52e6:textures/iso/lamp.png
-    Visibility:
-      gameVisible: true
-    RendererTag:
-      Name: iso_world
-  - Entity: 13786087284451931898
-    Tag:
-      tag: Player
-    Transform:
-      translation: [16.5, 16.5, 0]
-      rotation: [0, 0, 0]
-      scale: [0.8, 0.8, 1]
-    AnimatedSpriteRenderer:
-      color: [1, 1, 1, 1]
-      texture: gid:a4944d5973cab170:textures/fx/hero.png
-      columns: 4
-      rows: 1
-      firstFrame: 0
-      lastFrame: 0
-      frameDuration: 0.1
-      loop: true
-    Visibility:
-      gameVisible: true
-    Hierarchy: {}
-    LuaScript:
-      scriptPath: gid:afba68a2378ffd87:scripts/game/approach_hero.owlvs
-    RendererTag:
-      Name: iso_world
   - Entity: 4992175705665201927
     Tag:
       tag: MainCamera
@@ -361,7 +69,7 @@ Entities:
         perspectiveFOV: 0.7853982
         perspectiveNear: 0.01
         perspectiveFar: 1000
-        orthographicSize: 9
+        orthographicSize: 13.5
         orthographicNear: -1
         orthographicFar: 10
         postProcess:
@@ -406,38 +114,23 @@ Entities:
       fixedAspectRatio: false
     Visibility:
       gameVisible: true
-    Hierarchy:
-      parentId: 13786087284451931898
-  - Entity: 12905328594278146209
+  - Entity: 13786087284451931898
     Tag:
-      tag: Ground
+      tag: Player
     Transform:
-      translation: [0, 0, 0]
+      translation: [0, -4.5, 0.1]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
+    AnimatedSpriteRenderer:
+      color: [1, 1, 1, 1]
+      texture: gid:a4944d5973cab170:textures/fx/hero.png
+      columns: 4
+      rows: 1
+      firstFrame: 0
+      lastFrame: 0
+      frameDuration: 0.1
+      loop: true
     Visibility:
       gameVisible: true
-    WalkArea:
-      polygons:
-        - outline: [[1.5, 1.5], [18.5, 1.5], [18.5, 18.5], [1.5, 18.5]]
-          holes:
-            - [[13.85, 9.85], [15.15, 9.85], [15.15, 11.15], [13.85, 11.15]]
-            - [[9.85, 13.85], [11.15, 13.85], [11.15, 15.15], [9.85, 15.15]]
-            - [[15.2, 12.7], [16.8, 12.7], [16.8, 14.3], [15.2, 14.3]]
-            - [[7.85, 10.85], [9.15, 10.85], [9.15, 12.15], [7.85, 12.15]]
-            - [[16.85, 7.85], [18.15, 7.85], [18.15, 9.15], [16.85, 9.15]]
-            - [[11.8, 3.1000001], [15.2, 3.1000001], [15.2, 6.5], [11.8, 6.5]]
-            - [[6.2, 9.2], [6.8, 9.2], [6.8, 9.8], [6.2, 9.8]]
-            - [[4.2, 12.2], [4.8, 12.2], [4.8, 12.8], [4.2, 12.8]]
-            - [[9.2, 5.2], [9.8, 5.2], [9.8, 5.8], [9.2, 5.8]]
-            - [[7.2, 2.2], [7.8, 2.2], [7.8, 2.8], [7.2, 2.8]]
-            - [[2.2, 15.2], [2.8, 15.2], [2.8, 15.8], [2.2, 15.8]]
-            - [[16.2, 2.2], [16.8, 2.2], [16.8, 2.8], [16.2, 2.8]]
-            - [[11.2, 8.2], [11.8, 8.2], [11.8, 8.8], [11.2, 8.8]]
-      depthScale: false
-      nearY: 0
-      nearScale: 1
-      farY: 10
-      farScale: 0.5
-      depthSort: false
-      depthPerUnit: 0.1
+    LuaScript:
+      scriptPath: gid:afba68a2378ffd87:scripts/game/approach_hero.owlvs

@@ -1,0 +1,69 @@
+FormatVersion: 1
+actions:
+  - name: move
+    type: vector
+    bindings:
+      - {key: W, component: y, scale: -1}
+      - {key: S, component: y}
+      - {key: A, component: x, scale: -1}
+      - {key: D, component: x}
+      - {key: Up, component: y, scale: -1}
+      - {key: Down, component: y}
+      - {key: Left, component: x, scale: -1}
+      - {key: Right, component: x}
+      - {gamepad_stick: left}
+      - {gamepad_button: DpadUp, component: y, scale: -1}
+      - {gamepad_button: DpadDown, component: y}
+      - {gamepad_button: DpadLeft, component: x, scale: -1}
+      - {gamepad_button: DpadRight, component: x}
+  - name: ui_up
+    type: button
+    bindings:
+      - {key: Up}
+      - {gamepad_button: DpadUp}
+  - name: ui_down
+    type: button
+    bindings:
+      - {key: Down}
+      - {gamepad_button: DpadDown}
+  - name: ui_left
+    type: button
+    bindings:
+      - {key: Left}
+      - {gamepad_button: DpadLeft}
+  - name: ui_right
+    type: button
+    bindings:
+      - {key: Right}
+      - {gamepad_button: DpadRight}
+  - name: ui_accept
+    type: button
+    bindings:
+      - {key: Enter}
+      - {gamepad_button: A}
+  - name: ui_cancel
+    type: button
+    bindings:
+      - {key: Escape}
+      - {gamepad_button: B}
+  - name: ui_scroll
+    type: vector
+    bindings:
+      - {key: PageUp, component: y, scale: -1}
+      - {key: PageDown, component: y}
+      - {gamepad_stick: right}
+  - name: wait
+    type: button
+    bindings:
+      - {key: Space}
+      - {gamepad_button: X}
+  - name: drink
+    type: button
+    bindings:
+      - {key: Q}
+      - {gamepad_button: Y}
+  - name: pause
+    type: button
+    bindings:
+      - {key: Escape}
+      - {gamepad_button: Start}

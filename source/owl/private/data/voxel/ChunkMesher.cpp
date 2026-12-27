@@ -30,9 +30,9 @@ enum struct BlockClass : uint8_t { All, Opaque, NonOpaque };
 auto matchesClass(const BlockRegistry& iRegistry, const BlockId iBlock, const BlockClass iClass) -> bool {
 	switch (iClass) {
 		case BlockClass::Opaque:
-			return iRegistry.isOpaque(iBlock);
+			return iRegistry.isSolidPass(iBlock);
 		case BlockClass::NonOpaque:
-			return !iRegistry.isOpaque(iBlock);
+			return !iRegistry.isSolidPass(iBlock);
 		case BlockClass::All:
 			return true;
 	}
@@ -153,7 +153,8 @@ void buildSliceMask(const Chunk& iChunk, const Grid& iGrid, const BlockRegistry&
 			const int32_t outer = iLayer + iStep;
 			coord[static_cast<size_t>(iAxis)] = outer;
 			const BlockId neighbor = iGrid.at(coord[0], coord[1], coord[2]);
-			if (!iRegistry.isOpaque(neighbor) && neighbor != own)
+			// Two cutout blocks keep their shared faces: each is seen through the holes of the other.
+			if (!iRegistry.isOpaque(neighbor) && (neighbor != own || iRegistry.isCutout(own)))
 				oMask[maskIndex(uu, vv)] =
 						MaskCell{.block = own,
 								 .orientation = orientation,

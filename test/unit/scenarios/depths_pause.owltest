@@ -1,0 +1,13 @@
+# Owlbear Depths, the pause menu: while it shows (Escape or Start) no turn passes; resumed, a wait spends one.
+scene: ../../../samples/owlbear_depths/scenes/main.owl
+steps:
+  - frames: 30
+  - actions: {pause: true}
+  - frames: 3
+  - actions: {wait: true}
+  - frames: 3
+  - actions: {pause: true}
+  - frames: 3
+  - actions: {wait: true}
+  - frames: 3
+  - expect: {gamestate: depths_turns, equals: 1}

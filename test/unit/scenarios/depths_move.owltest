@@ -1,0 +1,14 @@
+# Owlbear Depths, the moves: a press steps one cell and spends a turn; the run starts in the middle of a room.
+scene: ../../../samples/owlbear_depths/scenes/main.owl
+steps:
+  - frames: 30
+  - actions: {frames: 2, move: [1, 0]}
+  - frames: 12
+  - actions: {frames: 2, move: [-1, 0]}
+  - frames: 12
+  - actions: {frames: 2, move: [0, 1]}
+  - frames: 12
+  - actions: {frames: 2, move: [0, -1]}
+  - frames: 12
+  - expect: {gamestate: depths_turns, equals: 4}
+  - expect: {gamestate: depths_hp, equals: 24}

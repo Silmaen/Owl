@@ -267,6 +267,8 @@ auto setBlockType(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs)
 		type.renderKind = data::voxel::BlockRenderKind::Transparent;
 	else if (render == "water")
 		type.renderKind = data::voxel::BlockRenderKind::Water;
+	else if (render == "cutout")
+		type.renderKind = data::voxel::BlockRenderKind::Cutout;
 	else if (render == "opaque")
 		type.renderKind = data::voxel::BlockRenderKind::Opaque;
 	if (iArgs.has("solid"))
@@ -333,7 +335,7 @@ void addVoxelCommands(CommandRegistry& ioRegistry) {
 					  {.name = "render",
 					   .type = ArgType::Enum,
 					   .description = "How it is drawn (opaque when added).",
-					   .choices = {"opaque", "transparent", "water"}},
+					   .choices = {"opaque", "transparent", "water", "cutout"}},
 					  {.name = "solid", .type = ArgType::Bool, .description = "Whether it collides (yes when added)."},
 					  {.name = "breakable",
 					   .type = ArgType::Bool,

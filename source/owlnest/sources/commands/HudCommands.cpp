@@ -13,6 +13,7 @@
 #include "CommandRegistry.h"
 #include "EntityCommands.h"
 
+#include <app/Application.h>
 #include <cmath>
 #include <core/utils/LookupTable.h>
 #include <renderer/gpu/Texture.h>
@@ -31,6 +32,8 @@
 #include <format>
 #include <functional>
 #include <ranges>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -422,6 +425,22 @@ constexpr std::array<KindDefaults, 13> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"table", {320.f, 220.f}},
 													 {"plot", {360.f, 220.f}}}};
 
+// The serialized name of a texture given as a path of an asset folder (absolute or not) or already serialized.
+auto textureName(const std::string& iTexture) -> std::string {
+	for (const std::string_view prefix: {"gid:", "nam:", "pat:", "emp:"})
+		if (iTexture.starts_with(prefix))
+			return iTexture;
+	const std::filesystem::path path{iTexture};
+	if (!path.is_absolute())
+		return std::format("nam:{}", path.generic_string());
+	if (app::Application::instanced())
+		for (const auto& [title, assetsPath]: app::Application::get().getAssetDirectories())
+			if (const auto relative = path.lexically_relative(assetsPath);
+				!relative.empty() && *relative.begin() != "..")
+				return std::format("nam:{}", relative.generic_string());
+	return std::format("pat:{}", path.generic_string());
+}
+
 void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const std::string& iTexture) {
 	namespace comp = scene::component;
 	if (iKind == "panel") {
@@ -431,7 +450,8 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 	} else if (iKind == "image") {
 		auto& image = ioEntity.addComponent<comp::UiImage>();
 		if (!iTexture.empty())
-			image.texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(appRenderer(), iTexture);
+			image.texture =
+					renderer::gpu::Texture2D::createFromSerializedForDeserialize(appRenderer(), textureName(iTexture));
 	} else if (iKind == "button") {
 		ioEntity.addComponent<comp::UiButton>();
 		auto& text = ioEntity.addComponent<comp::UiText>();

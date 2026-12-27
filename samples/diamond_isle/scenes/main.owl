@@ -130,7 +130,7 @@ Entities:
     Visibility:
       gameVisible: true
     LuaScript:
-      scriptPath: scripts/isle.lua
+      scriptPath: gid:fbcaf984db65d18b:scripts/isle.lua
       properties:
         - name: world
           type: entity
@@ -232,7 +232,7 @@ Entities:
           faces: [7, 7, 6, 6, 7, 7]
         - id: 9
           name: leaves
-          render: Transparent
+          render: Cutout
           solid: true
           faces: [9, 9, 9, 9, 9, 9]
         - id: 10

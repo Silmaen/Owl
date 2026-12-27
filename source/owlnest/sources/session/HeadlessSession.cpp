@@ -13,6 +13,8 @@
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
+#include <data/assets/AssetMeta.h>
+#include <data/assets/AssetRegistry.h>
 #include <input/ActionMap.h>
 #include <input/Input.h>
 #include <platform/AtomicFile.h>
@@ -29,11 +31,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace owl::nest::session {
@@ -187,6 +192,21 @@ void HeadlessSession::saveProjectStack() const {
 }
 
 auto HeadlessSession::getSessionUndo() -> SceneUndoManager* { return m_editScene ? &m_undo : nullptr; }
+
+void HeadlessSession::onCommandDone(const commands::CommandResult& iResult) {
+	const auto found = iResult.data.find("path");
+	const auto* text = found != iResult.data.end() ? std::get_if<std::string>(&found->second) : nullptr;
+	if (text == nullptr || text->empty() || !app::Application::instanced())
+		return;
+	std::filesystem::path file{*text};
+	if (file.is_relative())
+		file = getSessionProjectDirectory() / file;
+	std::error_code error;
+	if (file.extension() == data::assets::g_MetaExtension || !std::filesystem::is_regular_file(file, error) ||
+		std::filesystem::exists(data::assets::metaPathOf(file), error))
+		return;
+	std::ignore = app::Application::get().getAssetRegistry().registerFile(file);
+}
 
 auto HeadlessSession::makeCommandContext() -> commands::CommandContext {
 	return {.scene = m_activeScene,

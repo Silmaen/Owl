@@ -9,6 +9,7 @@
 #include "DataTableDocument.h"
 
 #include "../SnapshotCommand.h"
+#include "../commands/DataTableEdits.h"
 
 #include "AssetKind.h"
 #include "EditorLayer.h"
@@ -59,17 +60,6 @@ using data::table::Column;
 using data::table::ColumnType;
 using data::table::DataTable;
 using data::table::Row;
-
-auto sortedUnique(std::span<const size_t> iIndices, const size_t iCount) -> std::vector<size_t> {
-	std::vector<size_t> sorted;
-	for (const auto index: iIndices)
-		if (index < iCount)
-			sorted.push_back(index);
-	std::ranges::sort(sorted);
-	const auto [first, last] = std::ranges::unique(sorted);
-	sorted.erase(first, last);
-	return sorted;
-}
 
 auto containsText(const std::string_view iText, const std::string_view iSearch) -> bool {
 	return std::ranges::search(iText, iSearch, [](const char iA, const char iB) -> bool {
@@ -194,64 +184,28 @@ auto DataTableDocument::addRow(const std::string& iKey, const size_t iIndex) -> 
 }
 
 auto DataTableDocument::removeRows(const std::span<const size_t> iIndices) -> bool {
-	const auto indices = sortedUnique(iIndices, m_table.rows.size());
-	if (indices.empty())
-		return false;
-	auto next = m_table;
-	for (const auto index: indices | std::views::reverse)
-		next.rows.erase(next.rows.begin() + static_cast<std::ptrdiff_t>(index));
-	if (!commit(std::move(next), indices.size() > 1 ? "Remove rows" : "Remove row", false))
+	auto next = commands::removeTableRows(m_table, iIndices);
+	if (!next ||
+		!commit(std::move(*next),
+				commands::sortedRows(iIndices, m_table.rows.size()).size() > 1 ? "Remove rows" : "Remove row", false))
 		return false;
 	m_selection.clear();
 	return true;
 }
 
 auto DataTableDocument::duplicateRows(const std::span<const size_t> iIndices) -> bool {
-	const auto indices = sortedUnique(iIndices, m_table.rows.size());
-	if (indices.empty())
+	auto edit = commands::duplicateTableRows(m_table, iIndices);
+	if (!edit || !commit(std::move(edit->table), "Duplicate rows", false))
 		return false;
-	auto next = m_table;
-	const auto insertAt = indices.back() + 1;
-	std::vector<Row> copies;
-	for (const auto index: indices) {
-		auto copy = m_table.rows[index];
-		for (uint32_t counter = 2;; ++counter) {
-			copy.key = std::format("{}_{}", m_table.rows[index].key, counter);
-			if (!next.findRow(copy.key) &&
-				std::ranges::none_of(copies, [&](const Row& iOther) -> bool { return iOther.key == copy.key; }))
-				break;
-		}
-		copies.push_back(std::move(copy));
-	}
-	next.rows.insert(next.rows.begin() + static_cast<std::ptrdiff_t>(insertAt), copies.begin(), copies.end());
-	if (!commit(std::move(next), "Duplicate rows", false))
-		return false;
-	std::vector<size_t> selection(copies.size());
-	for (size_t i = 0; i < copies.size(); ++i) selection[i] = insertAt + i;
-	setSelection(std::move(selection));
+	setSelection(std::move(edit->selection));
 	return true;
 }
 
 auto DataTableDocument::moveRows(const std::span<const size_t> iIndices, const bool iDown) -> bool {
-	const auto indices = sortedUnique(iIndices, m_table.rows.size());
-	if (indices.empty() || (iDown && indices.back() + 1 >= m_table.rows.size()) || (!iDown && indices.front() == 0))
+	auto edit = commands::moveTableRows(m_table, iIndices, iDown);
+	if (!edit || !commit(std::move(edit->table), "Move rows", false))
 		return false;
-	auto next = m_table;
-	std::vector<size_t> selection;
-	if (iDown) {
-		for (const auto index: indices | std::views::reverse) {
-			std::swap(next.rows[index], next.rows[index + 1]);
-			selection.push_back(index + 1);
-		}
-	} else {
-		for (const auto index: indices) {
-			std::swap(next.rows[index], next.rows[index - 1]);
-			selection.push_back(index - 1);
-		}
-	}
-	if (!commit(std::move(next), "Move rows", false))
-		return false;
-	setSelection(std::move(selection));
+	setSelection(std::move(edit->selection));
 	return true;
 }
 
@@ -322,7 +276,7 @@ auto DataTableDocument::getReferenceKeys(const Column& iColumn) const -> std::ve
 }
 
 void DataTableDocument::setSelection(std::vector<size_t> iIndices) {
-	m_selection = sortedUnique(iIndices, m_table.rows.size());
+	m_selection = commands::sortedRows(iIndices, m_table.rows.size());
 }
 
 auto DataTableDocument::runCommand(const std::string_view iName, commands::CommandArgs iArgs) -> bool {

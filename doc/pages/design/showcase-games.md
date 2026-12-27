@@ -31,30 +31,28 @@ style of Owl Engine: **The Sunken Shrine** for 2D, **Wolfenstein mini** for 3D. 
 The gestures of the visual-script editor become these commands in the same change, so the editor and the console
 share one path ([every edit gesture is an editor command](ongoing-quality.md)).
 
-## The Sunken Shrine: 2D with every style {#showcase-games-shrine}
+## The Sunken Shrine: one 2D style {#showcase-games-shrine}
 
 The dungeon of six tilemap rooms stays the heart of the game; around it:
 
 | Part           | Rendering                                                                      |
 |----------------|--------------------------------------------------------------------------------|
-| Approach       | An isometric map outside: the village, the path and the entrance of the shrine |
-| Rooms          | The 2D tilemap rooms, each over 3D depths in perspective (water, pillars)      |
-| Dark crypt     | 2D braziers lit one by one over 3D tombs and braziers with point lights        |
-| Guardian's den | A 3D stone guardian above the 2D floor, 3D braziers with point lights          |
+| Approach       | A 2D village of the twin sheet: the houses, the path, the gate of the shrine   |
+| Rooms          | The 2D tilemap rooms of the dungeon sheet                                      |
+| Dark crypt     | 2D braziers lit one by one, 2D lights only                                     |
+| Guardian's den | A large 2D guardian of the dungeon sheet, tinted by its rage                   |
 
-## Wolfenstein mini: 3D with every style {#showcase-games-wolfenstein}
+## Wolfenstein mini: raycast floors, 3D transitions {#showcase-games-wolfenstein}
 
 The three raycast floors stay the heart of the game; around them:
 
 | Part                | Rendering                                                                                 |
 |---------------------|-------------------------------------------------------------------------------------------|
-| Floors              | Raycast, with 3D meshes in the same view: the elevator, the pick-ups, the weapons in hand |
-| Courtyard           | A level in full 3D between two floors: sky, meshes, Jolt physics                          |
+| Floors              | Raycast, the pick-ups and the decor as sprites                                            |
 | Elevator and ending | 3D cutscenes (sequences): the climb of the elevator, the escape                           |
-| Briefing            | A 2D tilemap map of the next floor between two floors                                     |
+| Briefing            | A 2D tilemap map of the floor before each floor                                           |
 
-The meshes in the raycast view need the raycast layer and the mesh layer to share the depth of one frame; checked
-first, before any level is built on it.
+The 3D stays in the transitions: a floor played in full 3D or 3D props in the raycast view clash with the style.
 
 ## Every sample enriched {#showcase-games-enrich}
 
@@ -83,9 +81,8 @@ first the styles no sample shows yet:
 | 1     | Mini Transport Tycoon | Isometric management, roads, routes   |
 | 2     | Marble                | 3D Jolt physics, shadows              |
 | 3     | Orbital golf          | 2D gravity fields, trajectory preview |
-| 4     | Mini roguelike        | Levels from PCG graphs, saves         |
-| 5     | Visual-script puzzle  | Rules in visual scripts only          |
-| 6     | Networked Bomberman   | Lockstep multiplayer on a tilemap     |
+| 4     | Visual-script puzzle  | Rules in visual scripts only          |
+| 5     | Networked Bomberman   | Lockstep multiplayer on a tilemap     |
 
 The other games of the pool follow when picked.
 

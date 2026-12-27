@@ -1126,7 +1126,7 @@ void ContentBrowser::createPcgGraph() {
 	auto graphPath = m_currentPath / "New PCG Graph.owlpcg";
 	for (uint32_t counter = 1; exists(graphPath); ++counter)
 		graphPath = m_currentPath / std::format("New PCG Graph {}.owlpcg", counter);
-	if (!scene::pcg::saveToFile(PcgGraphDocument::starterGraph(), graphPath)) {
+	if (!runCommand("pcg.create", {{"path", graphPath.generic_string()}})) {
 		OWL_ERROR("ContentBrowser: Cannot create the PCG graph '{}'.", graphPath.string())
 		return;
 	}

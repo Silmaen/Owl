@@ -174,6 +174,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Register the file a command wrote (its `path` result) with the asset registry, as the file watcher of the
+	 *  editor does, so that the references to it are written by GUID.
+	 * @param[in] iResult The result of the command.
+	 */
+	void onCommandDone(const commands::CommandResult& iResult) override;
+
+	/**
+	 * @brief
 	 *  Check whether the scene plays.
 	 * @return True outside Edit.
 	 */

@@ -267,6 +267,14 @@ levels in 3D with relief, the scene that mixes the most rendering styles.
 - Three diamonds, each behind one skill: building up to the spire, lighting the cave, digging under the beach mark.
 - The pause, crafting and end windows are `UiWindow`s: they hold the player and free the cursor.
 
+### Mini roguelike {#sample-games-roguelike}
+
+[Owlbear Depths](../sample_owlbear_depths.md), `samples/owlbear_depths/`, authored in Owl Nest through its commands.
+
+- Five floors drawn at play time by `tilemap.generate` from a PCG graph and a seed: rooms and corridors, caves, a lair.
+- Turns on a tilemap: monsters and items from a data table, a fog of war on the second layer, a saved run.
+- The title plays a run alone, the same script with its `autoplay` property on.
+
 ## Pool {#sample-games-pool}
 
 Ideas without commitment, planned in no release. A release picks its sample games from the pool once its features are
@@ -282,7 +290,6 @@ picked from the sample games and the pool.
 | Station trader        | Taipan! / Elite                   | data tables, economy on the fixed tick, trade HUD                                  |
 | Orbital golf          | Angry Birds Space / Gravitee Wars | 2D gravity fields, trajectory preview                                              |
 | Visual-script puzzle  | Lemmings / pipe puzzles           | rules written only in visual scripts, tilemap, HUD                                 |
-| Mini roguelike        | Rogue / Spelunky                  | levels from PCG graphs, tilemap, saves                                             |
 | Mini launcher         | Model rocketry                    | parts on sockets, articulated bodies, gravity, orbit prediction, time warp, planet |
 
 A plan is refined when its game is picked. First sketches:
@@ -299,4 +306,4 @@ engine looked at included. The isometric zoom (Mini Transport Tycoon),
 3D bodies, gravity sources, trajectory prediction, joints and assemblies (marble, orbital golf, launcher), lockstep
 multiplayer (Bomberman), data tables (station trader), the camera size and field of view (`entity.set_camera_size`,
 `entity.set_camera_fov`), the tilemap switch (`tilemap.set_asset`, Sokoban in one scene) and procedural generation from
-a seed (`tilemap.generate`, Mini roguelike) are all there.
+a seed (`tilemap.generate`, Owlbear Depths) are all there.

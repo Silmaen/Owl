@@ -15,6 +15,7 @@
 #include <app/Application.h>
 #include <core/YamlNode.h>
 #include <data/sequence/Sequence.h>
+#include <data/table/DataTable.h>
 #include <input/KeyCodes.h>
 #include <renderer/RenderStack.h>
 #include <renderer/Renderer.h>
@@ -26,6 +27,7 @@
 #include <scene/component/SpriteRenderer.h>
 #include <scene/component/Tag.h>
 #include <scene/component/Transform.h>
+#include <scene/pcg/PcgGraph.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -35,7 +37,9 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <tuple>
+#include <variant>
 #include <vector>
 
 using namespace owl;
@@ -443,6 +447,158 @@ TEST_F(HeadlessSessionTest, EditsTilesetsInTheirFiles) {
 	const auto text = platform::fileToString(path);
 	EXPECT_NE(text.find("stone"), std::string::npos);
 	EXPECT_NE(text.find("PixelArt"), std::string::npos);
+	std::filesystem::remove_all(root);
+}
+
+TEST_F(HeadlessSessionTest, EditsPcgGraphsInTheirFiles) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_pcg";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Pcg\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	const auto path = (root / "pcg" / "caves.owlpcg").string();
+	const auto text = [](const commands::CommandResult& iResult, const std::string& iKey) -> std::string {
+		return std::get<std::string>(iResult.data.at(iKey));
+	};
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		ASSERT_TRUE(session.execute("pcg.create", {{"path", path}, {"empty", true}}).has_value());
+		EXPECT_FALSE(session.execute("pcg.create", {{"path", path}}).has_value());
+		// The graph is an asset at once: its sidecar gives it a GUID.
+		EXPECT_TRUE(std::filesystem::exists(path + ".owlmeta"));
+		const auto random = session.execute("pcg.add_node", {{"path", path}, {"type", std::string{"source.random"}}});
+		ASSERT_TRUE(random.has_value()) << random.error().message;
+		const auto cave = session.execute(
+				"pcg.add_node",
+				{{"path", path}, {"type", std::string{"field.cellular"}}, {"position", math::vec2{220.f, 0.f}}});
+		ASSERT_TRUE(cave.has_value());
+		const auto out = session.execute("pcg.add_node", {{"path", path}, {"type", std::string{"output.tiles"}}});
+		ASSERT_TRUE(out.has_value());
+		EXPECT_FALSE(
+				session.execute("pcg.add_node", {{"path", path}, {"type", std::string{"source.none"}}}).has_value());
+		const auto randomId = text(*random, "node");
+		const auto caveId = text(*cave, "node");
+		const auto outId = text(*out, "node");
+		const auto link = [&](const std::string& iFrom, const std::string& iFromPin, const std::string& iTo,
+							  const std::string& iToPin) -> bool {
+			return session
+					.execute("pcg.link", {{"path", path},
+										  {"from_node", iFrom},
+										  {"from_pin", iFromPin},
+										  {"to_node", iTo},
+										  {"to_pin", iToPin}})
+					.has_value();
+		};
+		EXPECT_TRUE(link(randomId, "Field", caveId, "Mask"));
+		EXPECT_TRUE(link(caveId, "Mask", outId, "Mask"));
+		EXPECT_FALSE(link(caveId, "Mask", caveId, "Mask"));
+		EXPECT_FALSE(link(randomId, "Points", outId, "Mask"));
+		EXPECT_TRUE(session.execute("pcg.set_value", {{"path", path},
+													  {"node", caveId},
+													  {"key", std::string{"iterations"}},
+													  {"value", std::string{"6"}}})
+							.has_value());
+		EXPECT_FALSE(session.execute("pcg.set_value", {{"path", path},
+													   {"node", caveId},
+													   {"key", std::string{"iterations"}},
+													   {"value", std::string{"99"}}})
+							 .has_value());
+		EXPECT_FALSE(session.execute("pcg.set_value", {{"path", path},
+													   {"node", caveId},
+													   {"key", std::string{"edges"}},
+													   {"value", std::string{"wavy"}}})
+							 .has_value());
+		EXPECT_TRUE(session.execute("pcg.move_nodes",
+									{{"path", path}, {"nodes", outId}, {"offset", math::vec2{440.f, 20.f}}})
+							.has_value());
+		EXPECT_TRUE(session.execute("pcg.set_link_waypoints", {{"path", path},
+															   {"to_node", outId},
+															   {"to_pin", std::string{"Mask"}},
+															   {"points", std::string{"300,10; 400,20"}}})
+							.has_value());
+		const auto graph = scene::pcg::loadFromFile(path);
+		ASSERT_TRUE(graph.has_value());
+		ASSERT_EQ(graph->nodes.size(), 3u);
+		EXPECT_EQ(graph->links.size(), 2u);
+		const auto* moved = graph->findNode(core::UUID{std::stoull(outId)});
+		ASSERT_NE(moved, nullptr);
+		EXPECT_FLOAT_EQ(moved->position[0], 440.f);
+		EXPECT_EQ(graph->findNode(core::UUID{std::stoull(caveId)})->values.at("iterations"), "6");
+		EXPECT_EQ(std::ranges::count_if(graph->links,
+										[](const auto& iLink) -> bool { return iLink.waypoints.size() == 2; }),
+				  1);
+		EXPECT_TRUE(session.execute("pcg.unlink", {{"path", path}, {"to_node", outId}}).has_value());
+		EXPECT_TRUE(session.execute("pcg.remove_nodes", {{"path", path}, {"nodes", randomId}}).has_value());
+	}
+	const auto graph = scene::pcg::loadFromFile(path);
+	ASSERT_TRUE(graph.has_value());
+	EXPECT_EQ(graph->nodes.size(), 2u);
+	EXPECT_TRUE(graph->links.empty());
+	std::filesystem::remove_all(root);
+}
+
+TEST_F(HeadlessSessionTest, EditsDataTablesInTheirFiles) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_tables";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Tables\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	const auto path = (root / "tables" / "monsters.owltable").string();
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		ASSERT_TRUE(session.execute("table.create", {{"path", path}}).has_value());
+		const auto column = session.execute(
+				"table.add_column", {{"path", path}, {"name", std::string{"hp"}}, {"type", std::string{"Integer"}}});
+		ASSERT_TRUE(column.has_value()) << column.error().message;
+		for (const auto* key: {"rat", "bat", "goblin"})
+			ASSERT_TRUE(session.execute("table.add_row", {{"path", path}, {"key", std::string{key}}}).has_value());
+		const auto cell = session.execute("table.set_cell", {{"path", path},
+															 {"key", std::string{"goblin"}},
+															 {"column", std::string{"hp"}},
+															 {"value", std::string{"7"}}});
+		ASSERT_TRUE(cell.has_value()) << cell.error().message;
+		EXPECT_TRUE(
+				session.execute("table.duplicate_rows", {{"path", path}, {"keys", std::string{"rat"}}}).has_value());
+		EXPECT_TRUE(session.execute("table.move_rows", {{"path", path}, {"keys", std::string{"goblin"}}}).has_value());
+		EXPECT_TRUE(session.execute("table.remove_rows", {{"path", path}, {"keys", std::string{"bat"}}}).has_value());
+	}
+	const auto table = data::table::DataTable::loadFile(path);
+	ASSERT_TRUE(table.has_value());
+	ASSERT_EQ(table->rows.size(), 4u);
+	EXPECT_EQ(table->rows[1].key, "rat");
+	EXPECT_EQ(table->rows[2].key, "rat_2");
+	EXPECT_EQ(table->rows[3].key, "goblin");
+	std::filesystem::remove_all(root);
+}
+
+TEST_F(HeadlessSessionTest, AHudImageTakesTheTextureOfItsPath) {
+	const auto root = std::filesystem::temp_directory_path() / "owl_session_hud_image";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "scenes");
+	std::filesystem::create_directories(root / "textures");
+	std::ofstream{root / "owl_project.yml"} << "OwlProject:\n  name: Images\n";
+	std::ofstream{root / "scenes" / "main.owl"} << "Scene: main\nEntities: []\n";
+	std::filesystem::copy_file(owl::test::getRootPath() / "engine_assets" / "logo" / "logo_owl_low.png",
+							   root / "textures" / "logo.png");
+	const auto file = root / "status.owlhud";
+	{
+		HeadlessSession session;
+		ASSERT_TRUE(session.loadScene(root / "scenes" / "main.owl").has_value());
+		ASSERT_TRUE(session.execute("scene.new", {{"kind", std::string{"hud"}}}).has_value());
+		for (const auto& path: {(root / "textures" / "logo.png").string(), std::string{"textures/logo.png"}}) {
+			const auto image = session.execute("hud.add_widget", {{"kind", std::string{"image"}}, {"texture", path}});
+			ASSERT_TRUE(image.has_value()) << image.error().message;
+		}
+		ASSERT_TRUE(session.execute("scene.save", {{"path", file.string()}}).has_value());
+	}
+	const auto text = platform::fileToString(file);
+	size_t found = 0;
+	for (auto at = text.find("textures/logo.png"); at != std::string::npos; at = text.find("textures/logo.png", at + 1))
+		++found;
+	EXPECT_EQ(found, 2u) << text;
+	EXPECT_EQ(text.find(root.string()), std::string::npos) << text;
 	std::filesystem::remove_all(root);
 }
 

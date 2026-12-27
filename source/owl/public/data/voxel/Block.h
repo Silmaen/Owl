@@ -135,15 +135,16 @@ constexpr PackedMeta g_DefaultMeta = 0;
  *  How a block participates in meshing, lighting and sorting.
  *
  * Drives face culling (an opaque neighbour hides the shared face) and which
- * mesh pass a block lands in (opaque blocks are batched in the depth-tested
- * solid pass; transparent / water blocks are emitted into a separate
- * back-to-front pass).
+ * mesh pass a block lands in (opaque and cutout blocks are batched in the
+ * depth-tested solid pass; transparent / water blocks are emitted into a
+ * separate back-to-front pass).
  */
 enum struct BlockRenderKind : uint8_t {
 	Air = 0,///< Empty space: never meshed, never culls a neighbour face.
 	Opaque = 1,///< Fully opaque: culls the shared face of an adjacent block.
-	Transparent = 2,///< Alpha-blended (leaves, glass): does not cull opaque neighbours.
+	Transparent = 2,///< Alpha-blended (glass): does not cull opaque neighbours.
 	Water = 3,///< Translucent volume rendered in the transparent pass with its own rules.
+	Cutout = 4,///< Holed (leaves): drawn in the solid pass, its clear texels discarded; culls no neighbour face.
 };
 
 /// Emissive luminance, in cd/m², reached by a packed emissive of 255 (`packSurface`).
@@ -210,6 +211,15 @@ struct OWL_API BlockType {
 	 * @return True for the `Opaque` render kind only.
 	 */
 	[[nodiscard]] auto isOpaque() const noexcept -> bool { return renderKind == BlockRenderKind::Opaque; }
+
+	/**
+	 * @brief
+	 *  Whether the block is drawn in the depth-tested solid pass.
+	 * @return True for the `Opaque` and `Cutout` render kinds.
+	 */
+	[[nodiscard]] auto isSolidPass() const noexcept -> bool {
+		return renderKind == BlockRenderKind::Opaque || renderKind == BlockRenderKind::Cutout;
+	}
 
 	/**
 	 * @brief
@@ -324,6 +334,22 @@ public:
 	 * @return True if the block exists and is of the opaque render kind.
 	 */
 	[[nodiscard]] auto isOpaque(BlockId iId) const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether the block at an id is drawn in the depth-tested solid pass.
+	 * @param[in] iId The block id to test.
+	 * @return True if the block exists and is of the opaque or cutout render kind.
+	 */
+	[[nodiscard]] auto isSolidPass(BlockId iId) const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether the block at an id is of the cutout render kind.
+	 * @param[in] iId The block id to test.
+	 * @return True if the block exists and is a cutout one.
+	 */
+	[[nodiscard]] auto isCutout(BlockId iId) const -> bool;
 
 	/**
 	 * @brief

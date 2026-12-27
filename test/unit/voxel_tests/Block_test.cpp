@@ -117,6 +117,21 @@ TEST_F(BlockFixture, SerializeRoundTrip) {
 	EXPECT_EQ(restored.get(2).faceTexture(BlockFace::ZPos), 9u);
 }
 
+TEST_F(BlockFixture, ACutoutBlockIsDrawnSolidAndRoundTrips) {
+	BlockRegistry registry;
+	BlockType leaves;
+	leaves.name = "leaves";
+	leaves.renderKind = BlockRenderKind::Cutout;
+	const BlockId id = registry.registerBlock(leaves);
+	EXPECT_FALSE(registry.isOpaque(id));
+	EXPECT_TRUE(registry.isSolidPass(id));
+	EXPECT_TRUE(registry.isCutout(id));
+	EXPECT_FALSE(registry.isCutout(g_AirBlock));
+	BlockRegistry restored;
+	ASSERT_TRUE(restored.deserializeFromString(registry.serializeToString("test")));
+	EXPECT_EQ(restored.get(id).renderKind, BlockRenderKind::Cutout);
+}
+
 TEST_F(BlockFixture, BreakableRoundTrip) {
 	BlockRegistry registry;
 	auto bedrock = makeStone();

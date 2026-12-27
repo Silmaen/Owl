@@ -9,6 +9,8 @@
 #include "PcgGraphDocument.h"
 
 #include "../SnapshotCommand.h"
+#include "../commands/CommandRegistry.h"
+#include "../commands/DocumentCommands.h"
 
 #include "AppContext.h"
 #include "EditorLayer.h"
@@ -38,11 +40,14 @@ OWL_DIAG_POP
 #include <cctype>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <map>
 #include <ranges>
 #include <set>
+#include <string>
 #include <string_view>
+#include <system_error>
 #include <typeinfo>
 #include <utility>
 #include <variant>
@@ -51,6 +56,38 @@ OWL_DIAG_POP
 namespace owl::nest {
 
 namespace {
+
+OWL_DIAG_PUSH
+OWL_DIAG_DISABLE_CLANG("-Wweak-vtables")
+// The documents a command of a graph without an editor reaches: that graph alone.
+class LoneGraphHost final : public commands::DocumentHost {
+public:
+	explicit LoneGraphHost(commands::PcgGraphEditor& iGraph) : m_graph{iGraph} {}
+	auto openSoundCue(const std::filesystem::path& /*iPath*/) -> commands::SoundCueEditor* override { return nullptr; }
+	auto openLocalisation(const std::filesystem::path& /*iPath*/) -> commands::LocalisationEditor* override {
+		return nullptr;
+	}
+	auto openDataTable(const std::filesystem::path& /*iPath*/) -> commands::DataTableEditor* override {
+		return nullptr;
+	}
+	auto openDialogue(const std::filesystem::path& /*iPath*/) -> commands::DialogueEditor* override { return nullptr; }
+	auto openSequence(const std::filesystem::path& /*iPath*/) -> commands::SequenceEditor* override { return nullptr; }
+	auto openBehaviourTree(const std::filesystem::path& /*iPath*/) -> commands::BehaviourTreeEditor* override {
+		return nullptr;
+	}
+	auto openVisualScript(const std::filesystem::path& /*iPath*/) -> commands::VisualScriptEditor* override {
+		return nullptr;
+	}
+	auto openPcgGraph(const std::filesystem::path& /*iPath*/) -> commands::PcgGraphEditor* override { return &m_graph; }
+	auto openHudTheme(const std::filesystem::path& /*iPath*/) -> commands::HudThemeEditor* override { return nullptr; }
+	auto openMaterial(const std::filesystem::path& /*iPath*/) -> commands::MaterialEditor* override { return nullptr; }
+
+private:
+	commands::PcgGraphEditor& m_graph;
+};
+OWL_DIAG_POP
+
+auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
 
 constexpr uint32_t g_fitFrames = 3;
 // Drag-and-drop payload of a node type dragged from the library onto the canvas.
@@ -119,12 +156,14 @@ auto getPcgNodeGlyph(const std::string_view iType) -> const char* {
 																{"source.random", gui::icon::binary},
 																{"source.constant", gui::icon::hash},
 																{"source.gradient", gui::icon::sun},
+																{"source.rooms", gui::icon::layoutDashboard},
 																{"field.threshold", gui::icon::slidersVertical},
 																{"field.combine", gui::icon::merge},
 																{"field.invert", gui::icon::split},
 																{"field.blur", gui::icon::focus},
 																{"field.cellular", gui::icon::grid3x3},
 																{"field.edge", gui::icon::squareDashed},
+																{"field.largest_region", gui::icon::maximize2},
 																{"points.scatter", gui::icon::sparkles},
 																{"points.filter", gui::icon::listFilter},
 																{"points.to_mask", gui::icon::scan},
@@ -179,20 +218,7 @@ PcgGraphDocument::PcgGraphDocument() = default;
 
 PcgGraphDocument::~PcgGraphDocument() = default;
 
-auto PcgGraphDocument::starterGraph() -> scene::pcg::Graph {
-	scene::pcg::Graph graph;
-	const core::UUID noise;
-	const core::UUID threshold;
-	const core::UUID output;
-	graph.nodes.push_back({.id = noise, .type = "source.noise", .position = {0.f, 0.f}, .values = {}});
-	graph.nodes.push_back({.id = threshold, .type = "field.threshold", .position = {220.f, 0.f}, .values = {}});
-	graph.nodes.push_back({.id = output, .type = "output.tiles", .position = {440.f, 0.f}, .values = {}});
-	graph.links.push_back(
-			{.fromNode = noise, .fromPin = "Field", .toNode = threshold, .toPin = "Field", .waypoints = {}});
-	graph.links.push_back(
-			{.fromNode = threshold, .fromPin = "Mask", .toNode = output, .toPin = "Mask", .waypoints = {}});
-	return graph;
-}
+auto PcgGraphDocument::starterGraph() -> scene::pcg::Graph { return commands::pcgStarterGraph(); }
 
 auto PcgGraphDocument::isDirty() const -> bool { return scene::pcg::serialize(m_graph) != m_savedText; }
 
@@ -218,22 +244,27 @@ void PcgGraphDocument::onCanvasReady() {
 	});
 	m_canvas.setOnLinkDeleted([this](core::UUID) -> void {
 		m_linkDeleted = true;
-		auto next = m_graph;
-		std::erase_if(next.links, [this](const scene::pcg::GraphLink& iLink) -> bool {
-			const auto from = m_pinIds.find({iLink.fromNode, true, iLink.fromPin});
-			const auto to = m_pinIds.find({iLink.toNode, false, iLink.toPin});
-			return from == m_pinIds.end() || to == m_pinIds.end() ||
-				   std::ranges::none_of(m_canvas.links(), [&](const gui::widgets::Link& iCanvasLink) -> bool {
-					   return iCanvasLink.fromPin == from->second && iCanvasLink.toPin == to->second;
-				   });
-		});
-		std::ignore = commit(std::move(next), "Delete link");
+		std::vector<scene::pcg::GraphLink> gone;
+		for (const auto& link: m_graph.links) {
+			const auto from = m_pinIds.find({link.fromNode, true, link.fromPin});
+			const auto to = m_pinIds.find({link.toNode, false, link.toPin});
+			if (from == m_pinIds.end() || to == m_pinIds.end() ||
+				std::ranges::none_of(m_canvas.links(), [&](const gui::widgets::Link& iCanvasLink) -> bool {
+					return iCanvasLink.fromPin == from->second && iCanvasLink.toPin == to->second;
+				}))
+				gone.push_back(link);
+		}
+		for (const auto& link: gone)
+			std::ignore = sendCommand("pcg.unlink", {{"from_node", idText(link.fromNode)},
+													 {"from_pin", link.fromPin},
+													 {"to_node", idText(link.toNode)},
+													 {"to_pin", link.toPin}});
 	});
 	m_canvas.setOnNodeMoved([this](core::UUID, math::vec2f) -> void { m_moving = true; });
 	m_canvas.setOnLinkWaypointsChanged([this](core::UUID, const std::vector<math::vec2f>&) -> void {
 		m_linkDeleted = true;
 		if (!m_moving)
-			std::ignore = commit(getCanvasLayout(), "Edit link waypoints");
+			sendLayout();
 	});
 	m_canvas.setOnNodeSelected([this](const core::UUID iNode) -> void { m_selectedNode = iNode; });
 	m_canvas.setOnContextMenu([this](const std::optional<core::UUID> iNode) -> void {
@@ -327,65 +358,91 @@ auto PcgGraphDocument::commit(scene::pcg::Graph iNext, const std::string& iDescr
 	return true;
 }
 
+auto PcgGraphDocument::sendCommand(const std::string_view iName, commands::CommandArgs iArgs)
+		-> std::optional<commands::CommandResult> {
+	if (mp_editorLayer != nullptr && !m_path.empty()) {
+		iArgs.set("path", m_path.generic_string());
+		auto result = mp_editorLayer->execute(iName, iArgs, commands::CommandSource::Gesture);
+		if (!result)
+			return std::nullopt;
+		return std::move(*result);
+	}
+	// Without an editor, or before its first save, the same command edits this document alone.
+	static const commands::CommandRegistry registry;
+	LoneGraphHost host{*this};
+	commands::CommandContext context;
+	context.documents = &host;
+	iArgs.set("path", m_path.empty() ? std::string{"untitled.owlpcg"} : m_path.generic_string());
+	auto result = registry.execute(iName, iArgs, context);
+	if (!result)
+		return std::nullopt;
+	return std::move(*result);
+}
+
+void PcgGraphDocument::sendLayout() {
+	const auto layout = getCanvasLayout();
+	// Nodes dragged together share one offset: one move per offset.
+	std::map<std::pair<float, float>, std::string> moves;
+	for (const auto& node: layout.nodes) {
+		const auto* before = m_graph.findNode(node.id);
+		if (before == nullptr || before->position == node.position)
+			continue;
+		auto& ids = moves[{node.position[0] - before->position[0], node.position[1] - before->position[1]}];
+		ids += std::format("{}{}", ids.empty() ? "" : ",", idText(node.id));
+	}
+	for (const auto& [offset, ids]: moves)
+		std::ignore =
+				sendCommand("pcg.move_nodes", {{"nodes", ids}, {"offset", math::vec2{offset.first, offset.second}}});
+	const auto after = getCanvasLayout();
+	for (const auto& link: after.links) {
+		const auto found = std::ranges::find_if(m_graph.links, [&](const scene::pcg::GraphLink& iLink) -> bool {
+			return iLink.toNode == link.toNode && iLink.toPin == link.toPin;
+		});
+		if (found == m_graph.links.end() || found->waypoints == link.waypoints)
+			continue;
+		std::string points;
+		for (const auto& [x, y]: link.waypoints) points += std::format("{}{},{}", points.empty() ? "" : "; ", x, y);
+		std::ignore = sendCommand("pcg.set_link_waypoints",
+								  {{"to_node", idText(link.toNode)}, {"to_pin", link.toPin}, {"points", points}});
+	}
+}
+
 auto PcgGraphDocument::addNode(const std::string& iType, const std::array<float, 2> iPosition)
 		-> std::optional<core::UUID> {
-	const auto* type = scene::pcg::findNodeType(iType);
-	if (type == nullptr) {
-		OWL_WARN("PcgGraphDocument: Unknown node type '{}'.", iType)
+	const auto result =
+			sendCommand("pcg.add_node", {{"type", iType}, {"position", math::vec2{iPosition[0], iPosition[1]}}});
+	if (!result) {
+		OWL_WARN("PcgGraphDocument: Cannot add a node '{}'.", iType)
 		return std::nullopt;
 	}
-	auto next = m_graph;
-	const core::UUID id;
-	next.nodes.push_back({.id = id, .type = iType, .position = iPosition, .values = {}});
-	std::ignore = commit(std::move(next), std::format("Add {}", type->title));
-	m_selectedNode = id;
-	return id;
+	const auto found = result->data.find("node");
+	const auto* text = found != result->data.end() ? std::get_if<std::string>(&found->second) : nullptr;
+	uint64_t value = 0;
+	if (text == nullptr || std::from_chars(text->data(), text->data() + text->size(), value).ec != std::errc{})
+		return std::nullopt;
+	m_selectedNode = core::UUID{value};
+	return m_selectedNode;
 }
 
 auto PcgGraphDocument::connect(const core::UUID iFromNode, const std::string& iFromPin, const core::UUID iToNode,
 							   const std::string& iToPin) -> bool {
-	const auto* from = m_graph.findNode(iFromNode);
-	const auto* to = m_graph.findNode(iToNode);
-	if (from == nullptr || to == nullptr || iFromNode == iToNode)
-		return false;
-	const auto* fromType = scene::pcg::findNodeType(from->type);
-	const auto* toType = scene::pcg::findNodeType(to->type);
-	if (fromType == nullptr || toType == nullptr)
-		return false;
-	const auto output = std::ranges::find(fromType->outputs, iFromPin, &scene::pcg::PinSpec::name);
-	const auto input = std::ranges::find(toType->inputs, iToPin, &scene::pcg::PinSpec::name);
-	if (output == fromType->outputs.end() || input == toType->inputs.end() ||
-		!scene::pcg::canConnect(output->type, input->type))
-		return false;
-	auto next = m_graph;
-	std::erase_if(next.links, [&](const scene::pcg::GraphLink& iLink) -> bool {
-		return iLink.toNode == iToNode && iLink.toPin == iToPin;
-	});
-	next.links.push_back(
-			{.fromNode = iFromNode, .fromPin = iFromPin, .toNode = iToNode, .toPin = iToPin, .waypoints = {}});
-	if (scene::pcg::evaluate(next, {.size = {1, 1}, .seed = 0}).error_or(scene::pcg::PcgError::EmptyRegion) ==
-		scene::pcg::PcgError::Cycle) {
-		OWL_WARN("PcgGraphDocument: The link would make a node depend on itself.")
-		return false;
-	}
-	return commit(std::move(next), "Link pins");
+	return sendCommand("pcg.link", {{"from_node", idText(iFromNode)},
+									{"from_pin", iFromPin},
+									{"to_node", idText(iToNode)},
+									{"to_pin", iToPin}})
+			.has_value();
 }
 
 void PcgGraphDocument::setNodeValue(const core::UUID iNode, const std::string& iKey, const std::string& iValue,
 									const bool iMerge) {
-	auto next = m_graph;
-	auto* node = next.findNode(iNode);
-	if (node == nullptr)
-		return;
-	node->values[iKey] = iValue;
-	std::ignore = commit(std::move(next), std::format("Set {}", iKey), iMerge);
+	std::ignore = sendCommand("pcg.set_value",
+							  {{"node", idText(iNode)}, {"key", iKey}, {"value", iValue}, {"merge", iMerge}});
 }
 
 void PcgGraphDocument::deleteNodes(const std::span<const core::UUID> iNodes) {
-	auto next = m_graph;
-	for (const auto id: iNodes) next.removeNode(id);
-	std::ignore =
-			commit(std::move(next), iNodes.size() == 1 ? "Delete node" : std::format("Delete {} nodes", iNodes.size()));
+	std::string nodes;
+	for (const auto id: iNodes) nodes += std::format("{}{}", nodes.empty() ? "" : ",", idText(id));
+	std::ignore = sendCommand("pcg.remove_nodes", {{"nodes", nodes}});
 }
 
 void PcgGraphDocument::selectNode(const std::optional<core::UUID> iNode) {
@@ -508,7 +565,7 @@ void PcgGraphDocument::onImGuiRender() {
 		}
 		if (m_moving && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
 			m_moving = false;
-			std::ignore = commit(getCanvasLayout(), "Move nodes");
+			sendLayout();
 		}
 		if (const auto selection = m_canvas.selection(); focused && !m_linkDeleted && !selection.empty() &&
 														 !ImGui::GetIO().WantTextInput &&

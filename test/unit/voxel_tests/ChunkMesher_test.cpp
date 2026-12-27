@@ -29,6 +29,7 @@ struct Registry {
 	BlockId stone = 0;
 	BlockId glass = 0;
 	BlockId marker = 0;
+	BlockId leaves = 0;
 
 	Registry() {
 		BlockType s;
@@ -49,6 +50,11 @@ struct Registry {
 		m.solid = true;
 		for (uint16_t f = 0; f < g_FaceCount; ++f) m.faceTextures[f] = static_cast<uint16_t>(100 + f);
 		marker = reg.registerBlock(m);
+		BlockType l;
+		l.name = "leaves";
+		l.renderKind = BlockRenderKind::Cutout;
+		l.setAllFaces(7);
+		leaves = reg.registerBlock(l);
 	}
 };
 
@@ -277,6 +283,31 @@ TEST_F(ChunkMesherFixture, MeshByKindSeparatesOpaqueAndTransparent) {
 	EXPECT_EQ(set.transparent.quadCount(), 6u);
 	for (const auto& v: set.opaque.vertices) EXPECT_EQ(v.textureIndex, 1u);// stone face texture
 	for (const auto& v: set.transparent.vertices) EXPECT_EQ(v.textureIndex, 5u);// glass face texture
+}
+
+TEST_F(ChunkMesherFixture, CutoutBlocksAreSolidAndKeepTheirSharedFaces) {
+	const Registry r;
+	Chunk chunk;
+	chunk.setBlock(0, 0, 0, r.leaves);
+	chunk.setBlock(1, 0, 0, r.leaves);
+	chunk.setBlock(2, 0, 0, r.stone);
+	const ChunkMeshSet set =
+			ChunkMesher::meshByKind(chunk, r.reg, [](int32_t, int32_t, int32_t) -> BlockId { return g_AirBlock; });
+	EXPECT_TRUE(set.transparent.isEmpty());
+	size_t leafQuads = 0;
+	for (size_t q = 0; q * 4 < set.opaque.vertices.size(); ++q) {
+		if (set.opaque.vertices[q * 4].textureIndex == 7u)
+			++leafQuads;
+	}
+	// Four merged sides, the -X end and the shared face both ways; the stone hides the +X end.
+	EXPECT_EQ(leafQuads, 7u);
+	bool stoneFacesLeaves = false;
+	for (size_t q = 0; q * 4 < set.opaque.vertices.size(); ++q) {
+		const auto& v = set.opaque.vertices[q * 4];
+		if (v.textureIndex == 1u && normalIs(v, -1, 0, 0))
+			stoneFacesLeaves = true;
+	}
+	EXPECT_TRUE(stoneFacesLeaves);
 }
 
 TEST_F(ChunkMesherFixture, NeighborProviderCullsBoundaryFace) {

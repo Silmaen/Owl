@@ -34,6 +34,7 @@ class TilemapEditor;
 class NodeGraphEditor;
 class BehaviourTreeEditor;
 class VisualScriptEditor;
+class PcgGraphEditor;
 
 /**
  * @brief
@@ -358,6 +359,14 @@ public:
 	 * @return Its editor; null when it cannot be opened or in a host without node graph documents.
 	 */
 	virtual auto openNodeGraph(const std::filesystem::path& iPath) -> NodeGraphEditor*;
+
+	/**
+	 * @brief
+	 *  The tab of a PCG graph, opened when it is not.
+	 * @param[in] iPath The `.owlpcg` file.
+	 * @return Its editor; null when it cannot be opened or in a host without PCG graph documents.
+	 */
+	virtual auto openPcgGraph(const std::filesystem::path& iPath) -> PcgGraphEditor*;
 };
 
 /**

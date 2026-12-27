@@ -82,6 +82,7 @@ TEST(AssetMeta, ImporterFromExtension) {
 	EXPECT_EQ(importerOf("a.glb"), Importer::Mesh);
 	EXPECT_EQ(importerOf("a.owlmat"), Importer::Document);
 	EXPECT_EQ(importerOf("a.lua"), Importer::Script);
+	EXPECT_EQ(importerOf("pcg/caves.owlpcg"), Importer::Document);
 	EXPECT_FALSE(importerOf("a.owlmeta"));
 	EXPECT_FALSE(importerOf("a.bin"));
 	EXPECT_EQ(metaPathOf("a/b.png"), std::filesystem::path("a/b.png.owlmeta"));

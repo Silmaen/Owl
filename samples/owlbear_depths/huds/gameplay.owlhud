@@ -1,0 +1,718 @@
+Hud: untitled
+FormatVersion: 1
+Entities:
+  - Entity: 7100000000000000010
+    Tag:
+      tag: HUDCanvas
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Canvas:
+      space: ScreenOverlay
+      sortOrder: 0
+      referenceResolution: [1280, 720]
+      scaleMode: ScaleWithHeight
+      wrapFocus: false
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+  - Entity: 7505290496507931912
+    Tag:
+      tag: StatusPanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiPanel:
+      backgroundColor: [0.04, 0.03, 0.05, 0.75]
+      clipChildren: false
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [222, 54]
+      offset: [6, 6]
+  - Entity: 17158385366264989603
+    Tag:
+      tag: HeartIcon
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:93690b4d54a1d78b:textures/icons/heart.png
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 18]
+      offset: [6, 6]
+  - Entity: 14597895618726943917
+    Tag:
+      tag: HpBar
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiProgressBar:
+      value: 1
+      backgroundColor: [0.35, 0.08, 0.1, 0.9]
+      fillColor: [0.85, 0.2, 0.22, 1]
+      style: bar
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [112, 14]
+      offset: [28, 8]
+  - Entity: 13869552006778300694
+    Tag:
+      tag: HpText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [70, 20]
+      offset: [146, 5]
+    UiText:
+      text: 20 / 20
+      color: [1, 1, 1, 1]
+      fontSize: 15
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 2576409395316628991
+    Tag:
+      tag: PotionIcon
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:efbd7a841cf8e583:textures/icons/potion.png
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 18]
+      offset: [6, 31]
+  - Entity: 16101105237649367940
+    Tag:
+      tag: PotionText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [32, 20]
+      offset: [27, 30]
+    UiText:
+      text: 1
+      color: [1, 1, 1, 1]
+      fontSize: 15
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 8863006242761703067
+    Tag:
+      tag: GoldIcon
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:6eb02b409f4e7d45:textures/icons/gold.png
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 18]
+      offset: [60, 31]
+  - Entity: 15019416417492911609
+    Tag:
+      tag: GoldText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [32, 20]
+      offset: [81, 30]
+    UiText:
+      text: 0
+      color: [1, 1, 1, 1]
+      fontSize: 15
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 10660232914659298654
+    Tag:
+      tag: AttackIcon
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:b834dad9a21c551a:textures/icons/sword.png
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 18]
+      offset: [114, 31]
+  - Entity: 9320412928418348139
+    Tag:
+      tag: AttackText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [32, 20]
+      offset: [135, 30]
+    UiText:
+      text: 3
+      color: [1, 1, 1, 1]
+      fontSize: 15
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 15502351244392559010
+    Tag:
+      tag: DefenceIcon
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiImage:
+      tint: [1, 1, 1, 1]
+      texture: gid:78d21347c6abcf06:textures/icons/shield.png
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 18]
+      offset: [168, 31]
+  - Entity: 12963332662936635684
+    Tag:
+      tag: DefenceText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7505290496507931912
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [32, 20]
+      offset: [189, 30]
+    UiText:
+      text: 1
+      color: [1, 1, 1, 1]
+      fontSize: 15
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 5273699570731939087
+    Tag:
+      tag: FloorText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiRect:
+      anchorMin: [1, 0]
+      anchorMax: [1, 0]
+      pivot: [1, 0]
+      size: [240, 22]
+      offset: [-6, 8]
+    UiText:
+      text: ""
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 15
+      horizontalAlignment: Right
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 3365218486911708639
+    Tag:
+      tag: Log1
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiRect:
+      anchorMin: [0, 1]
+      anchorMax: [0, 1]
+      pivot: [0, 1]
+      size: [468, 20]
+      offset: [8, -6]
+    UiText:
+      text: ""
+      color: [1, 1, 0.92, 1]
+      fontSize: 16
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 12657262423876769097
+    Tag:
+      tag: Log2
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiRect:
+      anchorMin: [0, 1]
+      anchorMax: [0, 1]
+      pivot: [0, 1]
+      size: [468, 20]
+      offset: [8, -26]
+    UiText:
+      text: ""
+      color: [0.75, 0.75, 0.69, 1]
+      fontSize: 15
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 9395191119447194655
+    Tag:
+      tag: Log3
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiRect:
+      anchorMin: [0, 1]
+      anchorMax: [0, 1]
+      pivot: [0, 1]
+      size: [468, 20]
+      offset: [8, -46]
+    UiText:
+      text: ""
+      color: [0.5, 0.5, 0.46, 1]
+      fontSize: 14
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1.5
+  - Entity: 6911907696380141986
+    Tag:
+      tag: PausePanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [380, 270]
+      offset: [0, 0]
+    UiWindow:
+      title: Paused
+      titleBarHeight: 44
+      titleFontSize: 26
+      bodyColor: [0.05, 0.06, 0.08, 0.93]
+      titleColor: [0.1, 0.24, 0.3, 1]
+      titleTextColor: [1, 0.85, 0.35, 1]
+      draggable: false
+      closable: false
+      modal: true
+      onCloseCallback: ""
+  - Entity: 17097682976214757147
+    Tag:
+      tag: ResumeButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6911907696380141986
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_resume_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [280, 48]
+      offset: [0, 12]
+    UiText:
+      text: Resume
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 17505448511511548199
+    Tag:
+      tag: SaveQuitButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6911907696380141986
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_save_quit_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [280, 48]
+      offset: [0, 66]
+    UiText:
+      text: Save and quit
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3
+  - Entity: 15427772994096380964
+    Tag:
+      tag: ControlsText
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 6911907696380141986
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [350, 84]
+      offset: [0, 126]
+    UiText:
+      text: "Move or attack  WASD, arrows or left stick\nWait  Space or X    Drink a potion  Q or Y\nPause  Escape or Start"
+      color: [0.85, 0.85, 0.85, 1]
+      fontSize: 13
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: true
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1
+  - Entity: 1516811456843949356
+    Tag:
+      tag: EndPanel
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: false
+    Hierarchy:
+      parentId: 7100000000000000010
+    UiRect:
+      anchorMin: [0.5, 0.5]
+      anchorMax: [0.5, 0.5]
+      pivot: [0.5, 0.5]
+      size: [440, 330]
+      offset: [0, 0]
+    UiWindow:
+      title: The depths
+      titleBarHeight: 44
+      titleFontSize: 26
+      bodyColor: [0.05, 0.06, 0.08, 0.93]
+      titleColor: [0.1, 0.24, 0.3, 1]
+      titleTextColor: [1, 0.85, 0.35, 1]
+      draggable: false
+      closable: false
+      modal: true
+      onCloseCallback: ""
+  - Entity: 498172834465318846
+    Tag:
+      tag: EndTitle
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1516811456843949356
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [400, 34]
+      offset: [0, 10]
+    UiText:
+      text: ""
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+  - Entity: 14176489358830441211
+    Tag:
+      tag: EndStats
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1516811456843949356
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [360, 170]
+      offset: [0, 50]
+    UiText:
+      text: ""
+      color: [1, 1, 1, 1]
+      fontSize: 17
+      horizontalAlignment: Left
+      verticalAlignment: Top
+      wrap: true
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 1
+  - Entity: 15964600845173450058
+    Tag:
+      tag: EndButton
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, -0, 0]
+      scale: [1, 1, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy:
+      parentId: 1516811456843949356
+    UiButton:
+      normalColor: [0.16, 0.2, 0.24, 1]
+      hoverColor: [0.24, 0.32, 0.38, 1]
+      pressedColor: [0.3, 0.42, 0.5, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_end_clicked
+      clickSound: ""
+    UiRect:
+      anchorMin: [0.5, 0]
+      anchorMax: [0.5, 0]
+      pivot: [0.5, 0]
+      size: [300, 48]
+      offset: [0, 228]
+    UiText:
+      text: Back to the title
+      color: [1, 0.85, 0.35, 1]
+      fontSize: 24
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      wrap: false
+      fit: Shrink
+      minFontSize: 10
+      kerning: 0
+      lineSpacing: 0
+      outlineColor: [0.06, 0.05, 0.04, 1]
+      outlineWidth: 2
+    UiFocus:
+      focusable: true
+      initial: false
+      up: 0
+      down: 0
+      left: 0
+      right: 0
+      onFocusCallback: ""
+      highlightColor: [1, 0.85, 0.35, 1]
+      highlightThickness: 3

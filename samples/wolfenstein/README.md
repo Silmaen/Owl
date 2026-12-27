@@ -78,7 +78,7 @@ two. The menus work with the mouse, the arrows and Enter, or the D-pad and A / B
 
 | Folder       | Content                                                                                                |
 |--------------|--------------------------------------------------------------------------------------------------------|
-| `scenes/`    | `title`, `level_1` to `level_3`, `tally`, `settings`, `victory`                                        |
+| `scenes/`    | `title`, `briefing_1` to `briefing_3`, `level_1` to `level_3`, `elevator_ride`, `tally`, `settings`, `victory` |
 | `scripts/`   | `game/`: the rules (player, pick-ups, locked doors, secrets, fog, markers and map explored, exit, the  |
 |              | elevator ride), the guards (`guard.owlvs`, `guard.owlbt`), the weapons and the health (`arsenal`),     |
 |              | the face and the red of the hits and of low health (`status`), `tactics.lua` (line of sight, chase     |

@@ -846,6 +846,22 @@ auto EditorLayer::openVisualScript(const std::filesystem::path& iPath) -> comman
 	return find();
 }
 
+auto EditorLayer::openPcgGraph(const std::filesystem::path& iPath) -> commands::PcgGraphEditor* {
+	if (iPath.extension() != ".owlpcg")
+		return nullptr;
+	const auto path = normalised(iPath);
+	const auto find = [this, &path]() -> commands::PcgGraphEditor* {
+		for (const auto& docPtr: m_documents.list())
+			if (docPtr && docPtr->type() == DocumentType::NodeGraph && docPtr->filePath() == path)
+				return dynamic_cast<PcgGraphDocument*>(docPtr.get());
+		return nullptr;
+	};
+	if (auto* editor = find(); editor != nullptr)
+		return editor;
+	openNodeGraphFile(path);
+	return find();
+}
+
 void EditorLayer::openLocalisationEditor() {
 	if (!m_project.isLoaded())
 		return;

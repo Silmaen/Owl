@@ -1,25 +1,25 @@
 FormatVersion: 1
 VisualScript:
   variables:
-    - {name: fade_color, type: color, default: "0.22, 0.02, 0.02, 1"}
-    - {name: FLOORS, type: float, default: "3", exposed: false}
-    - {name: pending_slot, type: float, default: "0", exposed: false}
-    - {name: leaving, type: bool, default: "false", exposed: false}
-    - {name: window_id, type: float, default: "0", exposed: false}
-    - {name: back_id, type: float, default: "0", exposed: false}
-    - {name: how_to_id, type: float, default: "0", exposed: false}
-    - {name: slot, type: float, default: "0", exposed: false}
+    - {name: fade_color, type: color, default: '0.22, 0.02, 0.02, 1'}
+    - {name: FLOORS, type: float, default: 3, exposed: false}
+    - {name: pending_slot, type: float, default: 0, exposed: false}
+    - {name: leaving, type: bool, default: false, exposed: false}
+    - {name: window_id, type: float, default: 0, exposed: false}
+    - {name: back_id, type: float, default: 0, exposed: false}
+    - {name: how_to_id, type: float, default: 0, exposed: false}
+    - {name: slot, type: float, default: 0, exposed: false}
     - {name: stamp, type: string, default: "", exposed: false}
-    - {name: tmp_1, type: float, default: "0", exposed: false}
-    - {name: tmp_2, type: float, default: "0", exposed: false}
-    - {name: on_continue_clicked_slot, type: float, default: "0", exposed: false}
+    - {name: tmp_1, type: float, default: 0, exposed: false}
+    - {name: tmp_2, type: float, default: 0, exposed: false}
+    - {name: on_continue_clicked_slot, type: float, default: 0, exposed: false}
   functions:
     - name: newest_slot
       inputs: []
-      outputs: [{name: result, type: any}]
+      outputs: [{name: result,type: any}]
       exported: true
     - name: leave
-      inputs: [{name: path, type: any}, {name: jingle, type: any}]
+      inputs: [{name: path,type: any}, {name: jingle,type: any}]
       outputs: []
     - name: on_how_to_closed
       inputs: []
@@ -30,7 +30,7 @@ VisualScript:
       title: On create
       inputs: []
       outputs: []
-      code: |
+      code: |-
         if not ui.is_transition_active() then
             ui.transition_play("fade_in", 0.6, fade_color.r, fade_color.g, fade_color.b)
         end
@@ -61,8 +61,8 @@ VisualScript:
       type: var.set
       position: [680, 0]
       values:
+        Value: 0
         variable: slot
-        Value: "0"
     - id: 9442300003
       type: var.set
       position: [1020, 0]
@@ -88,7 +88,7 @@ VisualScript:
       type: compare.equal
       position: [1530, 280]
       values:
-        B: "1"
+        B: 1
     - id: 9442300009
       type: table.get
       position: [1530, 400]
@@ -98,7 +98,7 @@ VisualScript:
       type: compare.equal
       position: [1530, 520]
       values:
-        B: "2"
+        B: 2
     - id: 9442300011
       type: logic.or
       position: [1530, 640]
@@ -183,7 +183,7 @@ VisualScript:
       type: compare.not_equal
       position: [170, 2080]
       values:
-        B: "0"
+        B: 0
     - id: 9442300030
       type: call.ui.is_transition_active
       position: [170, 2200]
@@ -208,14 +208,14 @@ VisualScript:
       type: var.set
       position: [1360, 1800]
       values:
+        Value: 0
         variable: pending_slot
-        Value: "0"
     - id: 9442300037
       type: call.gamestate.get
       position: [1700, 1800]
       values:
+        default: false
         key: wolf_how_to
-        default: "false"
     - id: 9442300038
       type: call.input.is_action_just_pressed
       position: [1530, 1960]
@@ -254,8 +254,8 @@ VisualScript:
       type: var.set
       position: [1360, 2700]
       values:
+        Value: true
         variable: leaving
-        Value: "true"
     - id: 9442300047
       type: flow.branch
       position: [1700, 2700]
@@ -268,9 +268,9 @@ VisualScript:
       type: call.scene.transition_to
       position: [2380, 2700]
       values:
-        split.rgba: "true"
+        duration: 0.5
         kind: fade_out
-        duration: "0.5"
+        split.rgba: true
     - id: 9442300050
       type: var.get
       position: [2210, 2860]
@@ -316,14 +316,14 @@ VisualScript:
       position: [1360, 3720]
       values:
         key: wolf_score
-        value: "0"
+        value: 0
     - id: 9442300061
       type: func.call
       position: [1700, 3720]
       values:
         function: leave
-        path: scenes/level_1.owl
-        jingle: "true"
+        jingle: true
+        path: scenes/briefing_1.owl
     - id: 9442300062
       type: event.custom
       position: [340, 4140]
@@ -353,7 +353,7 @@ VisualScript:
       type: compare.equal
       position: [850, 4540]
       values:
-        B: "0"
+        B: 0
     - id: 9442300068
       type: logic.or
       position: [850, 4660]
@@ -364,8 +364,8 @@ VisualScript:
       type: var.set
       position: [1700, 4140]
       values:
+        Value: true
         variable: leaving
-        Value: "true"
     - id: 9442300071
       type: call.sound.play
       position: [2040, 4140]
@@ -385,9 +385,9 @@ VisualScript:
       type: call.ui.transition_play
       position: [2720, 4140]
       values:
-        split.rgba: "true"
+        duration: 0.4
         kind: fade_out
-        duration: "0.4"
+        split.rgba: true
     - id: 9442300075
       type: var.get
       position: [2550, 4300]
@@ -431,7 +431,7 @@ VisualScript:
       type: compare.equal
       position: [170, 5560]
       values:
-        B: "0"
+        B: 0
     - id: 9442300085
       type: logic.or
       position: [170, 5680]
@@ -442,7 +442,7 @@ VisualScript:
       type: call.ui.set_visible
       position: [1020, 5160]
       values:
-        visible: "true"
+        visible: true
     - id: 9442300088
       type: var.get
       position: [850, 5320]
@@ -478,7 +478,7 @@ VisualScript:
       position: [2040, 5160]
       values:
         key: wolf_how_to
-        value: "true"
+        value: true
     - id: 9442300097
       type: func.entry
       position: [340, 5940]
@@ -493,7 +493,7 @@ VisualScript:
       type: compare.equal
       position: [170, 6220]
       values:
-        B: "0"
+        B: 0
     - id: 9442300100
       type: flow.branch
       position: [680, 5940]
@@ -506,7 +506,7 @@ VisualScript:
       type: call.ui.set_visible
       position: [1360, 5940]
       values:
-        visible: "false"
+        visible: false
     - id: 9442300103
       type: var.get
       position: [1190, 6100]
@@ -531,7 +531,7 @@ VisualScript:
       position: [2040, 5940]
       values:
         key: wolf_how_to
-        value: "false"
+        value: false
     - id: 9442300109
       type: event.custom
       position: [340, 6480]
@@ -542,8 +542,8 @@ VisualScript:
       position: [680, 6480]
       values:
         function: leave
+        jingle: false
         path: scenes/settings.owl
-        jingle: "false"
     - id: 9442300111
       type: event.custom
       position: [340, 6780]
@@ -564,12 +564,12 @@ VisualScript:
       type: logic.select
       position: [1530, 1240]
       values:
-        Condition: "true"
+        Condition: true
     - id: 9442300116
       type: logic.select
       position: [3230, 280]
       values:
-        Condition: "true"
+        Condition: true
     - id: 9442300117
       type: math.floor
       position: [850, 2080]
@@ -588,7 +588,7 @@ VisualScript:
     - {from: 9442300010, fromPin: Result, to: 9442300011, toPin: B}
     - {from: 9442300006, fromPin: Item, to: 9442300012, toPin: Table}
     - {from: 9442300012, fromPin: Result, to: 9442300014, toPin: A}
-    - {from: 9442300013, fromPin: Value, to: 9442300115, toPin: "True"}
+    - {from: 9442300013, fromPin: Value, to: 9442300115, toPin: True}
     - {from: 9442300115, fromPin: Result, to: 9442300014, toPin: B}
     - {from: 9442300011, fromPin: Result, to: 9442300015, toPin: A}
     - {from: 9442300014, fromPin: Result, to: 9442300015, toPin: B}
@@ -597,12 +597,12 @@ VisualScript:
     - {from: 9442300006, fromPin: Item, to: 9442300017, toPin: Table}
     - {from: 9442300006, fromPin: Item, to: 9442300018, toPin: Table}
     - {from: 9442300017, fromPin: Result, to: 9442300019, toPin: Value}
-    - {from: 9442300016, fromPin: "True", to: 9442300019, toPin: Exec}
+    - {from: 9442300016, fromPin: True, to: 9442300019, toPin: Exec}
     - {from: 9442300018, fromPin: Result, to: 9442300020, toPin: Value}
     - {from: 9442300019, fromPin: Then, to: 9442300020, toPin: Exec}
     - {from: 9442300021, fromPin: Value, to: 9442300022, toPin: Value}
     - {from: 9442300020, fromPin: Then, to: 9442300022, toPin: Exec}
-    - {from: 9442300023, fromPin: Value, to: 9442300116, toPin: "True"}
+    - {from: 9442300023, fromPin: Value, to: 9442300116, toPin: True}
     - {from: 9442300116, fromPin: Result, to: 9442300024, toPin: Value}
     - {from: 9442300022, fromPin: Then, to: 9442300024, toPin: Exec}
     - {from: 9442300025, fromPin: Value, to: 9442300026, toPin: result}
@@ -615,22 +615,22 @@ VisualScript:
     - {from: 9442300027, fromPin: Then, to: 9442300033, toPin: Exec}
     - {from: 9442300035, fromPin: Value, to: 9442300117, toPin: A}
     - {from: 9442300117, fromPin: Result, to: 9442300034, toPin: slot}
-    - {from: 9442300033, fromPin: "True", to: 9442300034, toPin: Exec}
+    - {from: 9442300033, fromPin: True, to: 9442300034, toPin: Exec}
     - {from: 9442300034, fromPin: Then, to: 9442300036, toPin: Exec}
     - {from: 9442300036, fromPin: Then, to: 9442300037, toPin: Exec}
-    - {from: 9442300033, fromPin: "False", to: 9442300037, toPin: Exec}
+    - {from: 9442300033, fromPin: False, to: 9442300037, toPin: Exec}
     - {from: 9442300037, fromPin: value, to: 9442300039, toPin: A}
     - {from: 9442300038, fromPin: pressed, to: 9442300039, toPin: B}
     - {from: 9442300039, fromPin: Result, to: 9442300040, toPin: Condition}
     - {from: 9442300037, fromPin: Then, to: 9442300040, toPin: Exec}
-    - {from: 9442300040, fromPin: "True", to: 9442300041, toPin: Exec}
+    - {from: 9442300040, fromPin: True, to: 9442300041, toPin: Exec}
     - {from: 9442300043, fromPin: Value, to: 9442300044, toPin: Condition}
     - {from: 9442300042, fromPin: Then, to: 9442300044, toPin: Exec}
-    - {from: 9442300044, fromPin: "True", to: 9442300045, toPin: Exec}
-    - {from: 9442300044, fromPin: "False", to: 9442300046, toPin: Exec}
+    - {from: 9442300044, fromPin: True, to: 9442300045, toPin: Exec}
+    - {from: 9442300044, fromPin: False, to: 9442300046, toPin: Exec}
     - {from: 9442300042, fromPin: jingle, to: 9442300047, toPin: Condition}
     - {from: 9442300046, fromPin: Then, to: 9442300047, toPin: Exec}
-    - {from: 9442300047, fromPin: "True", to: 9442300048, toPin: Exec}
+    - {from: 9442300047, fromPin: True, to: 9442300048, toPin: Exec}
     - {from: 9442300042, fromPin: path, to: 9442300049, toPin: scene_path}
     - {from: 9442300050, fromPin: Value, to: 9442300051, toPin: Value}
     - {from: 9442300051, fromPin: R, to: 9442300049, toPin: r}
@@ -639,10 +639,10 @@ VisualScript:
     - {from: 9442300054, fromPin: Value, to: 9442300055, toPin: Value}
     - {from: 9442300055, fromPin: B, to: 9442300049, toPin: b}
     - {from: 9442300048, fromPin: Then, to: 9442300049, toPin: Exec}
-    - {from: 9442300047, fromPin: "False", to: 9442300049, toPin: Exec}
+    - {from: 9442300047, fromPin: False, to: 9442300049, toPin: Exec}
     - {from: 9442300057, fromPin: Value, to: 9442300058, toPin: Condition}
     - {from: 9442300056, fromPin: Then, to: 9442300058, toPin: Exec}
-    - {from: 9442300058, fromPin: "False", to: 9442300059, toPin: Exec}
+    - {from: 9442300058, fromPin: False, to: 9442300059, toPin: Exec}
     - {from: 9442300059, fromPin: Then, to: 9442300060, toPin: Exec}
     - {from: 9442300060, fromPin: Then, to: 9442300061, toPin: Exec}
     - {from: 9442300062, fromPin: Then, to: 9442300063, toPin: Exec}
@@ -653,7 +653,7 @@ VisualScript:
     - {from: 9442300067, fromPin: Result, to: 9442300068, toPin: B}
     - {from: 9442300068, fromPin: Result, to: 9442300069, toPin: Condition}
     - {from: 9442300064, fromPin: Then, to: 9442300069, toPin: Exec}
-    - {from: 9442300069, fromPin: "False", to: 9442300070, toPin: Exec}
+    - {from: 9442300069, fromPin: False, to: 9442300070, toPin: Exec}
     - {from: 9442300070, fromPin: Then, to: 9442300071, toPin: Exec}
     - {from: 9442300072, fromPin: Value, to: 9442300073, toPin: Value}
     - {from: 9442300071, fromPin: Then, to: 9442300073, toPin: Exec}
@@ -671,7 +671,7 @@ VisualScript:
     - {from: 9442300081, fromPin: Then, to: 9442300086, toPin: Exec}
     - {from: 9442300088, fromPin: Value, to: 9442300089, toPin: A}
     - {from: 9442300089, fromPin: Result, to: 9442300087, toPin: entity_id}
-    - {from: 9442300086, fromPin: "False", to: 9442300087, toPin: Exec}
+    - {from: 9442300086, fromPin: False, to: 9442300087, toPin: Exec}
     - {from: 9442300091, fromPin: Value, to: 9442300092, toPin: A}
     - {from: 9442300092, fromPin: Result, to: 9442300090, toPin: entity_id}
     - {from: 9442300087, fromPin: Then, to: 9442300090, toPin: Exec}
@@ -682,10 +682,10 @@ VisualScript:
     - {from: 9442300098, fromPin: Value, to: 9442300099, toPin: A}
     - {from: 9442300099, fromPin: Result, to: 9442300100, toPin: Condition}
     - {from: 9442300097, fromPin: Then, to: 9442300100, toPin: Exec}
-    - {from: 9442300100, fromPin: "True", to: 9442300101, toPin: Exec}
+    - {from: 9442300100, fromPin: True, to: 9442300101, toPin: Exec}
     - {from: 9442300103, fromPin: Value, to: 9442300104, toPin: A}
     - {from: 9442300104, fromPin: Result, to: 9442300102, toPin: entity_id}
-    - {from: 9442300100, fromPin: "False", to: 9442300102, toPin: Exec}
+    - {from: 9442300100, fromPin: False, to: 9442300102, toPin: Exec}
     - {from: 9442300106, fromPin: Value, to: 9442300107, toPin: A}
     - {from: 9442300107, fromPin: Result, to: 9442300105, toPin: entity_id}
     - {from: 9442300102, fromPin: Then, to: 9442300105, toPin: Exec}

@@ -27,6 +27,8 @@ auto renderKindName(const data::voxel::BlockRenderKind iKind) -> const char* {
 			return "Transparent";
 		case data::voxel::BlockRenderKind::Water:
 			return "Water";
+		case data::voxel::BlockRenderKind::Cutout:
+			return "Cutout";
 		case data::voxel::BlockRenderKind::Opaque:
 			return "Opaque";
 	}
@@ -40,6 +42,8 @@ auto renderKindFrom(const std::string& iName) -> data::voxel::BlockRenderKind {
 		return data::voxel::BlockRenderKind::Transparent;
 	if (iName == "Water")
 		return data::voxel::BlockRenderKind::Water;
+	if (iName == "Cutout")
+		return data::voxel::BlockRenderKind::Cutout;
 	return data::voxel::BlockRenderKind::Opaque;
 }
 

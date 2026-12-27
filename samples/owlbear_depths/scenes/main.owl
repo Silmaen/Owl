@@ -1,0 +1,118 @@
+Scene: untitled
+FormatVersion: 7
+Hud: gid:809945ed0918c168:huds/gameplay.owlhud
+EnabledRenderers:
+  - Name: world
+    Enabled: true
+Entities:
+  - Entity: 7100000000000000001
+    Tag:
+      tag: MainCamera
+    Transform:
+      translation: [0, 0, 5]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Camera:
+      camera:
+        projectionType: Orthographic
+        toneMapping: None
+        perspectiveFOV: 0.7853982
+        perspectiveNear: 0.01
+        perspectiveFar: 1000
+        orthographicSize: 13
+        orthographicNear: -1
+        orthographicFar: 10
+        postProcess:
+          ev100: 15
+          autoExposure: false
+          autoExposureMin: -2
+          autoExposureMax: 16
+          autoExposureSpeed: 2
+          exposure: 0
+          bloom: false
+          bloomThreshold: 1
+          bloomKnee: 0.5
+          bloomIntensity: 0.1
+          bloomScatter: 0.7
+          vignette: false
+          vignetteIntensity: 0.3
+          vignetteSmoothness: 0.4
+          vignetteColor: [0, 0, 0]
+          lut: ""
+          lutContribution: 1
+          chromaticAberration: false
+          chromaticAberrationIntensity: 0.3
+          filmGrain: false
+          filmGrainIntensity: 0.15
+          filmGrainSize: 1.5
+          depthOfField: false
+          focusDistance: 5
+          focusRange: 5
+          bokehRadius: 8
+          motionBlur: false
+          motionBlurIntensity: 0.5
+          lensFlare: false
+          lensFlareIntensity: 1
+          lensFlareGhosts: 4
+          lensFlareSpacing: 0.45
+          lensFlareHalo: 0.6
+          lensFlareSize: 0.12
+          antiAliasing: false
+          antiAliasingThreshold: 0.125
+          antiAliasingSubpixel: 0.75
+      primary: true
+      fixedAspectRatio: false
+    Visibility:
+      gameVisible: true
+  - Entity: 7100000000000000002
+    Tag:
+      tag: Dungeon
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Tilemap:
+      tilemapPath: gid:44b44f294350bddb:tilemaps/depths.owltilemap
+    Visibility:
+      gameVisible: true
+  - Entity: 7100000000000000003
+    Tag:
+      tag: Hero
+    Transform:
+      translation: [0, 0, 0.2]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    AnimatedSpriteRenderer:
+      color: [1, 1, 1, 1]
+      texture: gid:cafd235035d18995:textures/depths_sprites.png
+      columns: 8
+      rows: 2
+      firstFrame: 0
+      lastFrame: 0
+      frameDuration: 0.1
+      loop: false
+    Visibility:
+      gameVisible: true
+    LuaScript:
+      scriptPath: gid:924824078fc7c4a0:scripts/depths.lua
+      properties:
+        - name: dungeon
+          type: entity
+          value: 7100000000000000002
+        - name: camera
+          type: entity
+          value: 7100000000000000001
+  - Entity: 976470093271446231
+    Tag:
+      tag: Background
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    BackgroundTexture:
+      mode: 0
+      type: 0
+      color: [0.03, 0.02, 0.04, 1]
+      topColor: [0.8, 0.9, 1, 1]
+    Visibility:
+      gameVisible: true

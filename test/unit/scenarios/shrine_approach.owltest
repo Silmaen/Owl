@@ -1,19 +1,22 @@
-# The Sunken Shrine, the approach: the hero walks up the village path on the isometric map (W, up the screen), turns
-# its back to the camera, cannot walk into a cottage, and the gate of the shrine leads into the hall.
+# The Sunken Shrine, the approach: the hero walks up the village path (W), cannot walk into a house, and the gate of
+# the shrine in the rampart leads into the hall.
 scene: ../../../samples/sunken_shrine/scenes/approach.owl
 project: ../../../samples/sunken_shrine
 steps:
   - frames: 10
-  - expect: {entity: Player, translation.x: {equals: 16.5, tolerance: 0.01}}
+  - expect: {entity: Player, translation.y: {equals: -4.5, tolerance: 0.01}}
   - input: {key: W, frames: 60}
-  - expect: {entity: Player, translation.x: {less: 14.5}}
-  - expect: {entity: Player, translation.y: {less: 14.5}}
-  # A cottage stands at (14, 10): walking into it from the south-west keeps the hero outside.
-  - {command: entity.set_transform, args: {entity: Player, translation: [13.4, 10.5, 0]}}
-  - input: {key: D, frames: 40}
-  - expect: {entity: Player, translation.x: {less: 14.0}}
-  # Close to the gate, the next steps take the hero into the hall.
-  - {command: entity.set_transform, args: {entity: Player, translation: [5.5, 5.5, 0]}}
+  - expect: {entity: Player, translation.y: {greater: -3.0}}
+  - expect: {entity: Player, translation.x: {equals: 0, tolerance: 0.01}}
+  # A house stands west of the path, from x -8 to -5: walking into it from the east stops the hero at its side, and
+  # walking along it slides.
+  - {command: entity.set_transform, args: {entity: Player, translation: [-4.3, 2.0, 0.1]}}
+  - input: {key: A, frames: 40}
+  - expect: {entity: Player, translation.x: {equals: -4.6, tolerance: 0.05}}
+  - input: {keys: [A, S], frames: 20}
+  - expect: {entity: Player, translation.y: {less: 1.8}}
+  # Below the gate, the next steps take the hero into the hall.
+  - {command: entity.set_transform, args: {entity: Player, translation: [0, 3.8, 0.1]}}
   - input: {key: W, frames: 30}
   - frames: 90
   - expect: {entity: OldMan, exists: true}

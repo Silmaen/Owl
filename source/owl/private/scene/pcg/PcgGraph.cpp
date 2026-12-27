@@ -108,6 +108,18 @@ auto buildNodeTypes() -> std::vector<NodeType> {
 					 .outputs = {field("Field")},
 					 .params = {choiceParam("direction", {"horizontal", "vertical", "radial"},
 											"Direction the value grows along.")}});
+	types.push_back(
+			{.id = "source.rooms",
+			 .title = "Rooms",
+			 .category = "Sources",
+			 .description = "Rectangular rooms joined by corridors, all reachable from each other (dungeons); the "
+							"centres of the rooms, in the order the corridors join them.",
+			 .inputs = {},
+			 .outputs = {field("Mask"), points("Rooms")},
+			 .params = {intParam("count", "8", 1.f, 64.f, "Rooms tried; fewer when they do not fit."),
+						intParam("min_size", "4", 2.f, 32.f, "Smallest side of a room, in cells."),
+						intParam("max_size", "9", 2.f, 64.f, "Largest side of a room, in cells."),
+						intParam("corridor", "1", 1.f, 4.f, "Width of the corridors, in cells."), seedParam()}});
 	types.push_back({.id = "field.threshold",
 					 .title = "Threshold",
 					 .category = "Fields",
@@ -150,6 +162,14 @@ auto buildNodeTypes() -> std::vector<NodeType> {
 						intParam("birth", "5", 0.f, 8.f, "Solid neighbours that fill an empty cell."),
 						intParam("survival", "4", 0.f, 8.f, "Solid neighbours that keep a solid cell."),
 						choiceParam("edges", {"solid", "open"}, "Whether the cells past the region count as solid.")}});
+	types.push_back({.id = "field.largest_region",
+					 .title = "Largest Region",
+					 .category = "Fields",
+					 .description = "The largest part of a mask whose cells touch side by side; the smaller parts go "
+									"(caves all reachable).",
+					 .inputs = {field("Mask")},
+					 .outputs = {field("Mask")},
+					 .params = {}});
 	types.push_back({.id = "field.edge",
 					 .title = "Edge",
 					 .category = "Fields",

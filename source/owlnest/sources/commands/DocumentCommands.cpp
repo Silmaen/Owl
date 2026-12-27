@@ -47,6 +47,10 @@ auto DocumentHost::openNodeGraph([[maybe_unused]] const std::filesystem::path& i
 	return nullptr;
 }
 
+auto DocumentHost::openPcgGraph([[maybe_unused]] const std::filesystem::path& iPath) -> PcgGraphEditor* {
+	return nullptr;
+}
+
 namespace {
 
 auto trimmed(std::string_view iText) -> std::string_view {

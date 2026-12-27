@@ -1,0 +1,12 @@
+# Owlbear Depths, the turns: each wait (Space or X) is one turn, the monsters act after it.
+scene: ../../../samples/owlbear_depths/scenes/main.owl
+steps:
+  - frames: 30
+  - actions: {wait: true}
+  - frames: 3
+  - actions: {wait: true}
+  - frames: 3
+  - actions: {wait: true}
+  - frames: 3
+  - expect: {gamestate: depths_turns, equals: 3}
+  - expect: {gamestate: depths_floor, equals: 1}

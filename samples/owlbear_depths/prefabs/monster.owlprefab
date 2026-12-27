@@ -1,0 +1,22 @@
+Prefab: Monster
+FormatVersion: 6
+Version: 1
+Entities:
+  - Entity: 306415224005547066
+    Tag:
+      tag: Monster
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    AnimatedSpriteRenderer:
+      color: [1, 1, 1, 1]
+      texture: gid:cafd235035d18995:textures/depths_sprites.png
+      columns: 8
+      rows: 2
+      firstFrame: 1
+      lastFrame: 1
+      frameDuration: 0.1
+      loop: false
+    Visibility:
+      gameVisible: true

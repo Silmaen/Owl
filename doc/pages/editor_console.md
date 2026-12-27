@@ -7,7 +7,7 @@
 Every change Owl Nest makes to a scene is a named **command**: a gizmo drag, an inspector edit, a hierarchy drop as
 well as a line typed in the Console, a macro or a request of an [MCP](mcp.md) client. They all go to the same undo
 history and to the session journal, which the Console shows.
-The edits of a sound cue (`sound.*`), of the localisation (`locale.*`) of a data table (`table.*`) and of a dialogue (`dialogue.*`) are commands too: they open the file in its
+The edits of a sound cue (`sound.*`), of the localisation (`locale.*`) of a data table (`table.*`), of a PCG graph (`pcg.*`) and of a dialogue (`dialogue.*`) are commands too: they open the file in its
 tab when it is not, and go to the undo history of that tab. A drag or a typed text runs one command when it ends.
 
 ## Log
@@ -187,6 +187,14 @@ A refused command changes nothing and logs why (a bad argument, an edit during P
 | `table.remove_column`             | `path`, `column`                                                                                        |
 | `table.move_column`               | `path`, `column`, `right`                                                                               |
 | `table.set_column`                | `path`, `column`, `name`, `type` (the cells are converted), `choices`, `table`                          |
+| `pcg.create`                      | `path` (new `.owlpcg` file, its folders created), `empty`: a graph without node                         |
+| `pcg.add_node`                    | `path`, `type` (`source.rooms`), `position`; gives `node`                                               |
+| `pcg.remove_nodes`                | `path`, `nodes` (`12,34`)                                                                               |
+| `pcg.move_nodes`                  | `path`, `nodes`, `offset`, `merge` (a drag is one undo step)                                            |
+| `pcg.link`                        | `path`, `from_node`, `from_pin`, `to_node`, `to_pin`                                                    |
+| `pcg.unlink`                      | `path`, `from_node`, `from_pin`, `to_node`, `to_pin` (every link matching the ends given)               |
+| `pcg.set_value`                   | `path`, `node`, `key`, `value` (empty: the default), `merge`                                            |
+| `pcg.set_link_waypoints`          | `path`, `to_node`, `to_pin`, `points` (`x,y; x,y`)                                                      |
 | `dialogue.create`                 | `path` (new `.owldlg` file): a Start node linked to an End node                                         |
 | `dialogue.add_node`               | `path`, `kind`, `position`, `from` and `output` (the node and output that lead to the new one)          |
 | `dialogue.remove_nodes`           | `path`, `nodes` (`a,b`)                                                                                 |

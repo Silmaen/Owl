@@ -19,6 +19,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -246,6 +247,8 @@ auto createTable(const CommandContext& /*iContext*/, const CommandArgs& iArgs)
 		return fail(CommandError::InvalidArgument, "`path` must end with `.owltable`");
 	if (exists(path))
 		return fail(CommandError::InvalidArgument, std::format("{} exists already", path.string()));
+	if (std::error_code error; path.has_parent_path())
+		std::filesystem::create_directories(path.parent_path(), error);
 	DataTable table;
 	std::ignore = table.addColumn({.name = "name", .type = ColumnType::Text, .choices = {}, .table = {}}, 0);
 	std::ignore = table.addRow("row", 0);
@@ -290,17 +293,18 @@ void addDataTableCommands(CommandRegistry& ioRegistry) {
 						.allowedInPlay = true,
 						.needsScene = false});
 	};
-	ioRegistry.add({.name = "table.create",
-					.description = "Create a `.owltable` data table with a text column and a row.",
-					.args = {{.name = "path",
-							  .type = ArgType::Text,
-							  .required = true,
-							  .description = "Data table file to write (`.owltable`, must not exist).",
-							  .projectPath = true}},
-					.factory = {},
-					.run = createTable,
-					.allowedInPlay = true,
-					.needsScene = false});
+	ioRegistry.add(
+			{.name = "table.create",
+			 .description = "Create a `.owltable` data table with a text column and a row.",
+			 .args = {{.name = "path",
+					   .type = ArgType::Text,
+					   .required = true,
+					   .description = "Data table file to write (`.owltable`, must not exist), its folders created.",
+					   .projectPath = true}},
+			 .factory = {},
+			 .run = createTable,
+			 .allowedInPlay = true,
+			 .needsScene = false});
 	add("table.add_row", "Insert a row of default cells into a data table.",
 		{text("key", "Its key; a number is added when it is taken.", true),
 		 text("after", "Key of the row it follows (appended when absent).")},

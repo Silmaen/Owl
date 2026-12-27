@@ -331,6 +331,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Called after each command that succeeded, with its result.
+	 * @param[in] iResult The result of the command.
+	 */
+	virtual void onCommandDone([[maybe_unused]] const commands::CommandResult& iResult) {}
+
+	/**
+	 * @brief
 	 *  Check whether the scene plays (or is paused in Play).
 	 * @return True outside Edit.
 	 */

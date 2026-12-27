@@ -1,0 +1,41 @@
+Tileset: depths
+FormatVersion: 1
+texture: gid:91ea5a9b7611b524:textures/depths_tiles.png
+tileWidth: 32
+tileHeight: 32
+columns: 8
+rows: 2
+filterMode: PixelArt
+tiles:
+  - index: 0
+    name: floor
+  - index: 1
+    name: floor_worn
+  - index: 2
+    name: wall
+  - index: 3
+    name: stairs
+  - index: 4
+    name: marker_monster
+  - index: 5
+    name: marker_item
+  - index: 6
+    name: cave_floor
+  - index: 7
+    name: cave_wall
+  - index: 8
+    name: lair_floor
+  - index: 9
+    name: lair_wall
+  - index: 10
+    name: fog
+  - index: 11
+    name: shade
+  - index: 12
+    name: bones
+  - index: 13
+    name: moss
+  - index: 14
+    name: torch
+  - index: 15
+    name: marker_room

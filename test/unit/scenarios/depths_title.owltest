@@ -1,0 +1,10 @@
+# Owlbear Depths, the title: a run plays alone behind the menu; New run, focused without a save, starts the game.
+scene: ../../../samples/owlbear_depths/scenes/title.owl
+steps:
+  - frames: 30
+  - expect: {entity: DemoHero, exists: true}
+  - actions: {ui_accept: true}
+  - frames: 90
+  - expect: {entity: Hero, exists: true}
+  - expect: {entity: DemoHero, exists: false}
+  - expect: {gamestate: depths_turns, equals: 0}

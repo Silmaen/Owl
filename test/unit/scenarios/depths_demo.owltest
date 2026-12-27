@@ -1,0 +1,8 @@
+# Owlbear Depths, the demo of the title: the hero plays a whole run alone, five floors down to the Owlbear, and wins.
+scene: ../../../samples/owlbear_depths/scenes/title.owl
+steps:
+  - frames: 1500
+  - expect: {gamestate: depths_floor, greater: 1}
+  - expect: {gamestate: depths_kills, greater: 0}
+  - frames: 4000
+  - expect: {gamestate: depths_result, equals: won}

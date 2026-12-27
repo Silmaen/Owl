@@ -1,0 +1,8 @@
+Tileset: town
+FormatVersion: 1
+texture: gid:15b02897dd45980a:textures/tiles/town.png
+tileWidth: 16
+tileHeight: 16
+columns: 12
+rows: 11
+filterMode: PixelArt

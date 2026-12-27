@@ -32,7 +32,9 @@ Evaluation starts from the output nodes and pulls the nodes they depend on:
 Every node, its pins, its parameters and their defaults: [PCG graph nodes](nodes-pcg.md).
 
 Sources and `Combine` (`Field`) give fields; `Threshold` turns a field into a mask between `min` and `max`;
-`Cellular Automaton` smooths a random mask into caves; `Scatter` picks cells of a mask apart from each other by
+`Cellular Automaton` smooths a random mask into caves; `Largest Region` keeps the largest part of a mask whose cells
+touch side by side; `Rooms` (`Mask` and `Rooms`) digs rectangular rooms joined by corridors, all reachable, and gives the
+centres of the rooms as points, in the order the corridors join them; `Scatter` picks cells of a mask apart from each other by
 `spacing`; `Points to Mask` and the two point outputs bring points back onto tiles. `Write Heights` writes no tiles: its
 field (clamped to 0..1, the lowest such node on the canvas wins) is the height map of a [Planet](planets.md).
 
@@ -55,7 +57,10 @@ open it.
 - **Alt**+click a link cuts it.
 - The **Graph** panel edits the parameters of the selected node and previews its output: a field in grey, points in
   white.
-- Every edit is one undo step.
+- Every edit is one undo step, and every gesture goes through an editor command: `pcg.create` (also behind **New PCG
+  Graph** of the Content Browser), `pcg.add_node`, `pcg.remove_nodes`, `pcg.move_nodes`, `pcg.link`, `pcg.unlink`,
+  `pcg.set_value` and `pcg.set_link_waypoints` ([Editor Console](editor_console.md)). A graph is an asset with a sidecar
+  and a GUID: a tilemap generator names it by GUID and follows a rename.
 
 ## Generating a tilemap
 

@@ -219,6 +219,12 @@ private:
 			return {{"Field", blur(fieldInput(iNode, "Field"), integer(iNode, "radius"))}};
 		if (type == "field.cellular")
 			return {{"Mask", cellular(iNode)}};
+		if (type == "source.rooms") {
+			auto [mask, rooms] = roomsAndCorridors(iNode);
+			return {{"Mask", std::move(mask)}, {"Rooms", std::move(rooms)}};
+		}
+		if (type == "field.largest_region")
+			return {{"Mask", largestRegion(fieldInput(iNode, "Mask"))}};
 		if (type == "field.edge")
 			return {{"Mask", edge(iNode)}};
 		if (type == "points.scatter")
@@ -363,6 +369,112 @@ private:
 			current = std::move(next);
 		}
 		return current;
+	}
+
+	// Rooms placed at random without overlap, each joined to the nearest room placed before it by an L corridor.
+	[[nodiscard]] auto roomsAndCorridors(const GraphNode& iNode) const -> std::pair<Field, Points> {
+		struct Room {
+			int64_t x, y, width, height;
+		};
+		auto mask = emptyField();
+		Points centres;
+		const auto width = static_cast<int64_t>(m_region.size.x());
+		const auto height = static_cast<int64_t>(m_region.size.y());
+		const auto count = std::clamp<int64_t>(integer(iNode, "count"), 1, 64);
+		const auto minSize = std::clamp<int64_t>(integer(iNode, "min_size"), 2, 32);
+		const auto maxSize = std::max(minSize, std::clamp<int64_t>(integer(iNode, "max_size"), 2, 64));
+		const auto corridor = std::clamp<int64_t>(integer(iNode, "corridor"), 1, 4);
+		uint64_t state = nodeSeed(iNode);
+		const auto roll = [&state](const int64_t iLow, const int64_t iHigh) -> int64_t {
+			state = mix(state);
+			return iLow + static_cast<int64_t>(state % static_cast<uint64_t>(iHigh - iLow + 1));
+		};
+		const auto carve = [&](const int64_t iX, const int64_t iY) -> void {
+			if (iX >= 1 && iY >= 1 && iX < width - 1 && iY < height - 1)
+				mask.values[static_cast<size_t>(iY * width + iX)] = 1.f;
+		};
+		std::vector<Room> rooms;
+		// A room keeps one cell of wall to the edge of the region and to the other rooms.
+		for (int64_t attempt = 0; attempt < count * 16 && std::cmp_less(rooms.size(), count); ++attempt) {
+			const auto roomWidth = roll(minSize, maxSize);
+			const auto roomHeight = roll(minSize, maxSize);
+			if (roomWidth > width - 2 || roomHeight > height - 2)
+				continue;
+			const Room room{.x = roll(1, width - 1 - roomWidth),
+							.y = roll(1, height - 1 - roomHeight),
+							.width = roomWidth,
+							.height = roomHeight};
+			if (std::ranges::any_of(rooms, [&room](const Room& iOther) -> bool {
+					return room.x <= iOther.x + iOther.width && iOther.x <= room.x + room.width &&
+						   room.y <= iOther.y + iOther.height && iOther.y <= room.y + room.height;
+				}))
+				continue;
+			for (int64_t y = room.y; y < room.y + room.height; ++y)
+				for (int64_t x = room.x; x < room.x + room.width; ++x) carve(x, y);
+			const int64_t centreX = room.x + room.width / 2;
+			const int64_t centreY = room.y + room.height / 2;
+			if (!rooms.empty()) {
+				const auto nearest = std::ranges::min_element(rooms, {}, [&](const Room& iOther) -> int64_t {
+					const int64_t dx = iOther.x + iOther.width / 2 - centreX;
+					const int64_t dy = iOther.y + iOther.height / 2 - centreY;
+					return dx * dx + dy * dy;
+				});
+				const int64_t toX = nearest->x + nearest->width / 2;
+				const int64_t toY = nearest->y + nearest->height / 2;
+				const bool horizontalFirst = roll(0, 1) == 0;
+				const int64_t bendX = horizontalFirst ? toX : centreX;
+				const int64_t bendY = horizontalFirst ? centreY : toY;
+				for (int64_t side = 0; side < corridor; ++side) {
+					for (int64_t x = std::min(centreX, toX); x <= std::max(centreX, toX); ++x) carve(x, bendY + side);
+					for (int64_t y = std::min(centreY, toY); y <= std::max(centreY, toY); ++y) carve(bendX + side, y);
+				}
+			}
+			rooms.push_back(room);
+			centres.cells.emplace_back(static_cast<uint32_t>(centreX), static_cast<uint32_t>(centreY));
+		}
+		return {std::move(mask), std::move(centres)};
+	}
+
+	// Flood fill over the four side neighbours; the first largest part found is kept.
+	[[nodiscard]] auto largestRegion(const Field& iMask) const -> Field {
+		const auto width = m_region.size.x();
+		const auto cells = static_cast<size_t>(m_region.size.surface());
+		std::vector<int32_t> part(cells, -1);
+		std::vector<size_t> sizes;
+		std::vector<size_t> stack;
+		for (size_t start = 0; start < cells; ++start) {
+			if (part[start] >= 0 || start >= iMask.values.size() || iMask.values[start] < g_maskThreshold)
+				continue;
+			const auto id = static_cast<int32_t>(sizes.size());
+			sizes.push_back(0);
+			stack.push_back(start);
+			part[start] = id;
+			while (!stack.empty()) {
+				const auto cell = stack.back();
+				stack.pop_back();
+				++sizes.back();
+				const auto x = cell % width;
+				const auto y = cell / width;
+				for (const auto& [dx, dy]: {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}}) {
+					const auto nx = static_cast<int64_t>(x) + dx;
+					const auto ny = static_cast<int64_t>(y) + dy;
+					if (nx < 0 || ny < 0 || nx >= static_cast<int64_t>(width) ||
+						ny >= static_cast<int64_t>(m_region.size.y()))
+						continue;
+					const auto next = static_cast<size_t>(ny) * width + static_cast<size_t>(nx);
+					if (part[next] >= 0 || iMask.values[next] < g_maskThreshold)
+						continue;
+					part[next] = id;
+					stack.push_back(next);
+				}
+			}
+		}
+		auto result = emptyField();
+		if (sizes.empty())
+			return result;
+		const auto kept = static_cast<int32_t>(std::ranges::max_element(sizes) - sizes.begin());
+		for (size_t i = 0; i < cells; ++i) result.values[i] = part[i] == kept ? 1.f : 0.f;
+		return result;
 	}
 
 	auto edge(const GraphNode& iNode) -> Field {

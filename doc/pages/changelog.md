@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Voxel `Cutout` block render kind: a holed block (leaves) drawn in the depth-tested pass with its clear texels discarded, `render: cutout` of `voxel.set_block_type`.
 - Lua `sound.set_pitch`, `sound.set_position` (spatial, with its Doppler) and `sound.set_filter` on the handle of a playback.
 - Lua `entity.sound_play` and `entity.sound_stop` start and stop the `SoundSource` of an entity.
 - `clickSound` on `UiButton` and `UiSlider`: a sound or cue played on click and on value change, edited in Owl Nest.
@@ -60,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sample game Diamond Isle: a voxel isle explored on foot, a hotbar, crafting, lanterns, days and nights, three diamonds for the altar.
 - Voxel blocks can resist the player (`breakable`), and an empty hotbar slot places nothing (`placeBlock` 0).
 - `VoxelPlayer::canFly` keeps a voxel game on foot, edited in Owl Nest.
+- Sample game Owlbear Depths: a turn-based roguelike over five floors drawn from PCG graphs and a seed, a fog of war, items, a boss and a saved run ([Owlbear Depths](sample_owlbear_depths.md)).
+- PCG nodes `Rooms` (rooms joined by corridors, their centres as points) and `Largest Region` (the largest connected part of a mask).
+- Owl Nest: `pcg.create`, `pcg.add_node`, `pcg.remove_nodes`, `pcg.move_nodes`, `pcg.link`, `pcg.unlink`, `pcg.set_value` and `pcg.set_link_waypoints` carry every gesture of the PCG graph editor and **New PCG Graph**.
+- PCG graphs are assets with a sidecar and a GUID: the tilemap generator and the Asset cells of a data table reference them by GUID and follow a rename.
+- Owl Nest: `OwlNest --mcp` edits data tables (`table.*`) and PCG graphs (`pcg.*`) in their files and registers each file a command writes, sidecar and GUID included.
 - Owl Nest: `project.create` makes a project from an engine template and opens it, `project.set_first_scene` picks the scene it starts on.
 - Owl Nest: `script.create`, `script.set_text` and `script.edit` write Lua scripts from a command, an open code tab reloading.
 - Owl Nest: `actions.set` and `actions.remove` edit the action map of the project from a command.
@@ -334,11 +340,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Sunken Shrine: the approach is a 2D village of the Kenney Tiny Town sheet seen from above, in the style of the rooms, closed by forests, where the hero slides along the houses and the trees.
+- Sunken Shrine: the rooms are 2D only, without the 3D ruins under them, and the guardian is a sprite again, in the style of the dungeon.
+- Wolfenstein mini: the treasures, food, keys and weapons to pick up are raycast sprites standing upright instead of 3D models on their side.
+- Wolfenstein mini: every floor opens with its briefing, floor 1 included, whose map hides the secrets; floor 2 leads to the briefing of floor 3 without the 3D courtyard.
+- Diamond Isle: the leaves are cutout blocks, so a tree no longer shows its far side over its near one.
+- Diamond Isle: the mouse wheel moves the hotbar one slot per `wheel_delay`, and the window contents sit below their title bars.
 - A voxel player stands still and gives the cursor back while the scene is paused or a window shows.
 - A project made from a template no longer keeps the sidecar of the template preview.
 - `asset.copy_in` over an existing folder keeps the sidecars, hence the GUIDs, of the files it replaces.
 - A scene names a HUD or asset not registered yet by its path in the asset folder, never by an absolute path of the machine.
 - MCP: an empty file argument (`scene.set_hud` without HUD) is no longer refused as outside the project.
+- Owl Nest: `hud.add_widget` with `texture` gives the image its texture.
+- Owl Nest: `table.create` creates the folders of its path.
 - Polylines farther than about 1e10 m from the camera are drawn: the side of a corner no longer overflows a float.
 - Blended meshes of a 3D layer at a render scale below 1 land where they are in front, over the scene behind them.
 - Planets in scaled space share one scale per camera (`renderer::getScaledSpaceScale`): a far moon is no longer drawn over a nearer planet.

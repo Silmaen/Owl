@@ -9,6 +9,7 @@ properties = {
     { name = "lantern_prefab", type = "string", default = "prefabs/lantern_light.owlprefab" },
     { name = "title_scene", type = "string", default = "scenes/title.owl" },
     { name = "message_time", type = "float", default = 3.0, min = 0.5, max = 10.0 },
+    { name = "wheel_delay", type = "float", default = 0.18, min = 0.0, max = 1.0 },
 }
 
 local SLOTS = 9
@@ -45,6 +46,7 @@ local crafting = false
 local paused = false
 local finished = false
 local last_hour = 0
+local wheel_wait = 0
 local stats = { broken = 0, placed = 0, crafted = 0, lanterns = 0, play_time = 0, day = 1 }
 local track = ""
 
@@ -369,9 +371,12 @@ function on_update(dt)
     elseif input.is_action_just_pressed("slot_previous") then
         choose(selected - 1)
     end
+    -- One slot per wheel_delay: a free-spinning or smooth wheel sends many steps per notch.
+    wheel_wait = math.max(0, wheel_wait - dt)
     local _, wheel = input.get_mouse_wheel()
-    if wheel ~= 0 and not crafting then
+    if wheel ~= 0 and not crafting and wheel_wait == 0 then
         choose(selected + (wheel < 0 and 1 or -1))
+        wheel_wait = wheel_delay
     end
 
     local hours = entity.get_time_of_day(sky) or last_hour

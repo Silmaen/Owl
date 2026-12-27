@@ -2,9 +2,9 @@ FormatVersion: 1
 VisualScript:
   variables:
     - {name: speed, type: float, default: 3.5}
-    - {name: entrance_x, type: float, default: 3.5}
-    - {name: entrance_y, type: float, default: 3.5}
-    - {name: entrance_radius, type: float, default: 1.2}
+    - {name: entrance_x, type: float, default: 0}
+    - {name: entrance_y, type: float, default: 5.2}
+    - {name: entrance_radius, type: float, default: 0.7}
     - {name: next_scene, type: string, default: scenes/room_1.owl}
     - {name: ground, type: string, default: Ground}
     - {name: leaving, type: bool, default: false, exposed: false}
@@ -86,13 +86,18 @@ VisualScript:
       type: math.multiply
       position: [420, 700]
       values:
-        B: 0.70710678
+        B: 1
     - id: 9239736100210720260
       type: math.add
       position: [220, 820]
+      values:
+        B: 0
     - id: 3066929256301611447
       type: math.subtract
       position: [220, 920]
+      values:
+        A: 0
+        B: 0
     - id: 4886028537506055955
       type: math.multiply
       position: [620, 820]
@@ -118,14 +123,6 @@ VisualScript:
     - id: 1624727518887298519
       type: call.scene.find_entity
       position: [1060, 1100]
-    - id: 7735280454667167455
-      type: call.walk.is_inside
-      position: [1260, 1000]
-      values:
-        split.xy: true
-    - id: 7142346422295284516
-      type: flow.branch
-      position: [1440, 0]
     - id: 15710223721104834726
       type: call.transform.set_position
       position: [1680, 0]
@@ -199,6 +196,11 @@ VisualScript:
         duration: 0.8
         kind: fade_out
         rgba: 0.02, 0.02, 0.05, 1
+    - id: 4644498764469792357
+      type: call.walk.get_closest_point
+      position: [1260, 1000]
+      values:
+        split.xy: true
   links:
     - {from: 577339754867175823, fromPin: x, to: 947648740315247417, toPin: A}
     - {from: 577339754867175823, fromPin: y, to: 6706849300732767288, toPin: A}
@@ -224,9 +226,6 @@ VisualScript:
     - {from: 17494383111165517509, fromPin: dt, to: 7163913766809738143, toPin: B}
     - {from: 7163913766809738143, fromPin: Result, to: 6901715158786290828, toPin: A}
     - {from: 577339754867175823, fromPin: x, to: 9239736100210720260, toPin: A}
-    - {from: 577339754867175823, fromPin: y, to: 9239736100210720260, toPin: B}
-    - {from: 577339754867175823, fromPin: y, to: 3066929256301611447, toPin: A}
-    - {from: 577339754867175823, fromPin: x, to: 3066929256301611447, toPin: B}
     - {from: 9239736100210720260, fromPin: Result, to: 4886028537506055955, toPin: A}
     - {from: 6901715158786290828, fromPin: Result, to: 4886028537506055955, toPin: B}
     - {from: 3066929256301611447, fromPin: Result, to: 2861013286978336854, toPin: A}
@@ -237,15 +236,7 @@ VisualScript:
     - {from: 5127210555982408027, fromPin: y, to: 17984444307226143465, toPin: A}
     - {from: 2861013286978336854, fromPin: Result, to: 17984444307226143465, toPin: B}
     - {from: 251400629964087171, fromPin: Value, to: 1624727518887298519, toPin: name}
-    - {from: 1624727518887298519, fromPin: entity_id, to: 7735280454667167455, toPin: entity_id}
-    - {from: 1153975047699474005, fromPin: Result, to: 7735280454667167455, toPin: x}
-    - {from: 17984444307226143465, fromPin: Result, to: 7735280454667167455, toPin: y}
-    - {from: 5598192317292362371, fromPin: Then, to: 7142346422295284516, toPin: Exec}
-    - {from: 7735280454667167455, fromPin: inside, to: 7142346422295284516, toPin: Condition}
-    - {from: 7142346422295284516, fromPin: True, to: 15710223721104834726, toPin: Exec}
     - {from: 9225406310620079177, fromPin: Result, to: 15710223721104834726, toPin: entity_id}
-    - {from: 1153975047699474005, fromPin: Result, to: 15710223721104834726, toPin: x}
-    - {from: 17984444307226143465, fromPin: Result, to: 15710223721104834726, toPin: y}
     - {from: 5127210555982408027, fromPin: z, to: 15710223721104834726, toPin: z}
     - {from: 1153975047699474005, fromPin: Result, to: 18349112501770786105, toPin: A}
     - {from: 10250782097155437571, fromPin: Value, to: 18349112501770786105, toPin: B}
@@ -269,3 +260,10 @@ VisualScript:
     - {from: 4317840362315912538, fromPin: True, to: 18347954501967366138, toPin: Exec}
     - {from: 18347954501967366138, fromPin: Then, to: 4014940476565220499, toPin: Exec}
     - {from: 13205719333107234754, fromPin: Value, to: 4014940476565220499, toPin: scene_path}
+    - {from: 577339754867175823, fromPin: y, to: 3066929256301611447, toPin: B}
+    - {from: 1624727518887298519, fromPin: entity_id, to: 4644498764469792357, toPin: entity_id}
+    - {from: 1153975047699474005, fromPin: Result, to: 4644498764469792357, toPin: x}
+    - {from: 17984444307226143465, fromPin: Result, to: 4644498764469792357, toPin: y}
+    - {from: 4644498764469792357, fromPin: x, to: 15710223721104834726, toPin: x}
+    - {from: 4644498764469792357, fromPin: y, to: 15710223721104834726, toPin: y}
+    - {from: 5598192317292362371, fromPin: Then, to: 15710223721104834726, toPin: Exec}

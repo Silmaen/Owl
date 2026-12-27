@@ -675,13 +675,13 @@ Entities:
     Tag:
       tag: Crown
     Transform:
-      translation: [-6.5, 12.5, -0.5]
+      translation: [-6.5, 12.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:3fda693424722f8f:models/pickups/crown.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:06e6f1c078950afa:textures/wolf3d/sprites/treasure_crown.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -696,23 +696,18 @@ Entities:
           type: string
           value: Crown
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 5739602281161961924
     Tag:
       tag: Chalice
     Transform:
-      translation: [-4.5, 11.5, -0.5]
+      translation: [-4.5, 11.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:36ef481f1a0012dd:models/pickups/chalice.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:2436643b7fe9530f:textures/wolf3d/sprites/treasure_calice.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -727,23 +722,18 @@ Entities:
           type: string
           value: Chalice
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 6458083226040908250
     Tag:
       tag: Chest
     Transform:
-      translation: [-3.5, 9.5, -0.5]
+      translation: [-3.5, 9.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:1faa11919caa5b6f:models/pickups/chest.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:e2466cb23728903b:textures/wolf3d/sprites/treasure.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -758,23 +748,18 @@ Entities:
           type: string
           value: Chest
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 661798788077262008
     Tag:
       tag: BlueKey
     Transform:
-      translation: [3.5, 8.5, -0.5]
+      translation: [3.5, 8.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:d1299d1c56a1c4a9:models/pickups/blue_key.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:757ea777d122d3af:textures/wolf3d/sprites/key_blue.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -789,12 +774,7 @@ Entities:
           type: string
           value: BlueKey
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
     HudMarker:
       enabled: false
       color: [0.4, 0.65, 1, 1]
@@ -811,13 +791,13 @@ Entities:
     Tag:
       tag: Cross
     Transform:
-      translation: [1.5, 4.5, -0.5]
+      translation: [1.5, 4.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -832,23 +812,18 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 822290488546459456
     Tag:
       tag: Chalice
     Transform:
-      translation: [-4.5, -2.5, -0.5]
+      translation: [-4.5, -2.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:36ef481f1a0012dd:models/pickups/chalice.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:2436643b7fe9530f:textures/wolf3d/sprites/treasure_calice.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -863,23 +838,18 @@ Entities:
           type: string
           value: Chalice
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 635992704057859054
     Tag:
       tag: Chest
     Transform:
-      translation: [13.5, -2.5, -0.5]
+      translation: [13.5, -2.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:1faa11919caa5b6f:models/pickups/chest.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:e2466cb23728903b:textures/wolf3d/sprites/treasure.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -894,23 +864,18 @@ Entities:
           type: string
           value: Chest
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 2889045062261022035
     Tag:
       tag: Crown
     Transform:
-      translation: [11.5, -3.5, -0.5]
+      translation: [11.5, -3.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:3fda693424722f8f:models/pickups/crown.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:06e6f1c078950afa:textures/wolf3d/sprites/treasure_crown.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -925,23 +890,18 @@ Entities:
           type: string
           value: Crown
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 7458732951496674712
     Tag:
       tag: Chest
     Transform:
-      translation: [-7.5, -4.5, -0.5]
+      translation: [-7.5, -4.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:1faa11919caa5b6f:models/pickups/chest.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:e2466cb23728903b:textures/wolf3d/sprites/treasure.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -956,23 +916,18 @@ Entities:
           type: string
           value: Chest
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 8864035606401321103
     Tag:
       tag: GoldKey
     Transform:
-      translation: [4.5, -5.5, -0.5]
+      translation: [4.5, -5.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:0ed93b604db15761:models/pickups/gold_key.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:58087b3156b9845f:textures/wolf3d/sprites/key_yellow.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -987,12 +942,7 @@ Entities:
           type: string
           value: GoldKey
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
     HudMarker:
       enabled: false
       color: [1, 0.82, 0.25, 1]
@@ -1009,13 +959,13 @@ Entities:
     Tag:
       tag: DogFood
     Transform:
-      translation: [-5.5, -6.5, -0.5]
+      translation: [-5.5, -6.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:16449bfe5db8c926:models/pickups/dog_food.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:c72da1797396b132:textures/wolf3d/sprites/sausages.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1030,23 +980,18 @@ Entities:
           type: string
           value: DogFood
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 631867601738505198
     Tag:
       tag: Food
     Transform:
-      translation: [-2.5, -10.5, -0.5]
+      translation: [-2.5, -10.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:08fd43310c03e40f:models/pickups/food.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:a6c0b90e1ba7ab3f:textures/wolf3d/sprites/food.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1061,23 +1006,18 @@ Entities:
           type: string
           value: Food
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 4570335078127371275
     Tag:
       tag: Cross
     Transform:
-      translation: [2.5, -11.5, -0.5]
+      translation: [2.5, -11.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1092,23 +1032,18 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 4858543447428717662
     Tag:
       tag: Food
     Transform:
-      translation: [12.5, -12.5, -0.5]
+      translation: [12.5, -12.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:08fd43310c03e40f:models/pickups/food.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:a6c0b90e1ba7ab3f:textures/wolf3d/sprites/food.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1123,23 +1058,18 @@ Entities:
           type: string
           value: Food
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 7397146311078301262
     Tag:
       tag: Chalice
     Transform:
-      translation: [-7.5, -13.5, -0.5]
+      translation: [-7.5, -13.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:36ef481f1a0012dd:models/pickups/chalice.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:2436643b7fe9530f:textures/wolf3d/sprites/treasure_calice.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1154,23 +1084,18 @@ Entities:
           type: string
           value: Chalice
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 1652800703163166371
     Tag:
       tag: Cross
     Transform:
-      translation: [6.5, -13.5, -0.5]
+      translation: [6.5, -13.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:26df08516e0313ae:models/pickups/cross.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:3ebd2aad9ea3b474:textures/wolf3d/sprites/treasure_cross.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1185,23 +1110,18 @@ Entities:
           type: string
           value: Cross
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 391835358807225676
     Tag:
       tag: DogFood
     Transform:
-      translation: [-12.5, -14.5, -0.5]
+      translation: [-12.5, -14.5, 0]
       rotation: [0, -0, 0]
       scale: [1, 1, 1]
-    MeshRenderer:
-      mesh: gid:16449bfe5db8c926:models/pickups/dog_food.glb
+    SpriteRenderer:
       color: [1, 1, 1, 1]
-      transparent: false
+      tilingFactor: 1
+      texture: gid:c72da1797396b132:textures/wolf3d/sprites/sausages.png
     Trigger:
       Type: LuaCallback
       CallbackName: on_pickup
@@ -1216,12 +1136,7 @@ Entities:
           type: string
           value: DogFood
     RendererTag:
-      Name: raycast_props
-    Spin:
-      enabled: true
-      axis: [0, 0, 1]
-      period: 3
-      angle: 0
+      Name: raycast_world
   - Entity: 884816425742980908
     Tag:
       tag: Props
@@ -1811,7 +1726,7 @@ Entities:
       properties:
         - name: next_scene
           type: string
-          value: scenes/courtyard.owl
+          value: scenes/briefing_3.owl
     RendererTag:
       Name: raycast_world
     HudMarker:

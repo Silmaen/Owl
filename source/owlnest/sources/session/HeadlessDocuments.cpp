@@ -7,14 +7,21 @@
  */
 
 #include "HeadlessDocuments.h"
+
+#include "../commands/DataTableEdits.h"
 #include "AppContext.h"
 
 #include "core/Log.h"
 
+#include <app/Application.h>
+#include <app/EngineContext.h>
+#include <data/table/DataTableLibrary.h>
 #include <platform/AtomicFile.h>
 #include <platform/FileUtils.h>
 #include <scene/pcg/PcgTilemap.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -58,8 +65,14 @@ auto HeadlessDocuments::openLocalisation(const std::filesystem::path& /*iPath*/)
 	return nullptr;
 }
 
-auto HeadlessDocuments::openDataTable(const std::filesystem::path& /*iPath*/) -> commands::DataTableEditor* {
-	return nullptr;
+auto HeadlessDocuments::openDataTable(const std::filesystem::path& iPath) -> commands::DataTableEditor* {
+	const auto path = resolve(iPath);
+	if (const auto found = m_tables.find(path); found != m_tables.end())
+		return &found->second;
+	auto loaded = data::table::DataTable::loadFile(path);
+	if (!loaded)
+		return nullptr;
+	return &m_tables.try_emplace(path, path, std::move(*loaded)).first->second;
 }
 
 auto HeadlessDocuments::openDialogue(const std::filesystem::path& /*iPath*/) -> commands::DialogueEditor* {
@@ -188,6 +201,99 @@ auto HeadlessDocuments::ScriptFile::applyGraph(script::visual::VisualScript iNex
 
 auto HeadlessDocuments::ScriptFile::measureText(const std::string_view iText) const -> float {
 	return g_glyphWidth * static_cast<float>(iText.size());
+}
+
+HeadlessDocuments::TableFile::TableFile(std::filesystem::path iPath, data::table::DataTable iTable)
+	: m_path{std::move(iPath)}, m_table{std::move(iTable)} {}
+
+auto HeadlessDocuments::TableFile::write(data::table::DataTable iNext) -> bool {
+	if (iNext == m_table)
+		return false;
+	if (!iNext.saveToFile(m_path)) {
+		OWL_WARN("HeadlessDocuments: Cannot write '{}'.", m_path.string())
+		return false;
+	}
+	m_table = std::move(iNext);
+	// The scripts read the written table again.
+	if (app::Application::instanced())
+		app::Application::get().getEngineContext().getDataTables().clear();
+	return true;
+}
+
+auto HeadlessDocuments::TableFile::addRow(const std::string& iKey, const size_t iIndex) -> bool {
+	auto next = m_table;
+	return next.addRow(next.getUniqueKey(iKey), std::min(iIndex, next.rows.size())) && write(std::move(next));
+}
+
+auto HeadlessDocuments::TableFile::removeRows(const std::span<const size_t> iIndices) -> bool {
+	auto next = commands::removeTableRows(m_table, iIndices);
+	return next && write(std::move(*next));
+}
+
+auto HeadlessDocuments::TableFile::duplicateRows(const std::span<const size_t> iIndices) -> bool {
+	auto edit = commands::duplicateTableRows(m_table, iIndices);
+	return edit && write(std::move(edit->table));
+}
+
+auto HeadlessDocuments::TableFile::moveRows(const std::span<const size_t> iIndices, const bool iDown) -> bool {
+	auto edit = commands::moveTableRows(m_table, iIndices, iDown);
+	return edit && write(std::move(edit->table));
+}
+
+auto HeadlessDocuments::TableFile::setRowKey(const size_t iIndex, const std::string& iKey) -> bool {
+	auto next = m_table;
+	return next.setRowKey(iIndex, iKey) && write(std::move(next));
+}
+
+auto HeadlessDocuments::TableFile::setCell(const size_t iRow, const size_t iColumn,
+										   const data::table::CellValue& iValue, const bool /*iMerge*/) -> bool {
+	auto next = m_table;
+	return next.setCell(iRow, iColumn, iValue) && write(std::move(next));
+}
+
+auto HeadlessDocuments::TableFile::addColumn(const data::table::Column& iColumn, const size_t iIndex) -> bool {
+	auto next = m_table;
+	return next.addColumn(iColumn, iIndex) && write(std::move(next));
+}
+
+auto HeadlessDocuments::TableFile::removeColumn(const size_t iIndex) -> bool {
+	auto next = m_table;
+	return next.removeColumn(iIndex) && write(std::move(next));
+}
+
+auto HeadlessDocuments::TableFile::moveColumn(const size_t iFrom, const size_t iTo) -> bool {
+	auto next = m_table;
+	return next.moveColumn(iFrom, iTo) && write(std::move(next));
+}
+
+auto HeadlessDocuments::TableFile::setColumn(const size_t iIndex, const data::table::Column& iColumn) -> bool {
+	auto next = m_table;
+	return next.setColumn(iIndex, iColumn) && write(std::move(next));
+}
+
+HeadlessDocuments::PcgFile::PcgFile(std::filesystem::path iPath, scene::pcg::Graph iGraph)
+	: m_path{std::move(iPath)}, m_graph{std::move(iGraph)} {}
+
+auto HeadlessDocuments::PcgFile::applyPcgGraph(scene::pcg::Graph iNext, const std::string& /*iDescription*/,
+											   const bool /*iMerge*/) -> bool {
+	if (iNext == m_graph)
+		return false;
+	if (!scene::pcg::saveToFile(iNext, m_path)) {
+		OWL_WARN("HeadlessDocuments: Cannot write '{}'.", m_path.string())
+		return false;
+	}
+	m_graph = std::move(iNext);
+	return true;
+}
+
+auto HeadlessDocuments::openPcgGraph(const std::filesystem::path& iPath) -> commands::PcgGraphEditor* {
+	const auto path = resolve(iPath);
+	if (const auto found = m_pcgGraphs.find(path); found != m_pcgGraphs.end())
+		return &found->second;
+	auto loaded = scene::pcg::loadFromFile(path);
+	if (!loaded)
+		return nullptr;
+	return &m_pcgGraphs.try_emplace(path, path, std::move(*loaded)).first->second;
 }
 
 HeadlessDocuments::TilemapFile::TilemapFile(std::filesystem::path iPath, scene::TilemapAsset iAsset)

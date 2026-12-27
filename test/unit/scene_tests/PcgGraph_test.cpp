@@ -22,6 +22,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 using namespace owl;
 using namespace owl::scene;
@@ -250,6 +251,86 @@ TEST_F(PcgGraphTest, ScatterKeepsPointsApart) {
 	const auto mask = fieldOf(*result, 5, "Mask");
 	EXPECT_FLOAT_EQ(mask.get(kept.front().x(), kept.front().y()), 1.f);
 	EXPECT_EQ(std::ranges::count(result->tiles, 9), static_cast<std::ptrdiff_t>(kept.size()));
+}
+
+namespace {
+// Cells of a mask reached from a cell through side neighbours.
+auto reached(const Field& iMask, const math::vec2ui iStart) -> size_t {
+	std::vector<bool> seen(iMask.values.size(), false);
+	std::vector<math::vec2ui> stack{iStart};
+	size_t count = 0;
+	while (!stack.empty()) {
+		const auto cell = stack.back();
+		stack.pop_back();
+		const auto index = static_cast<size_t>(cell.y()) * iMask.size.x() + cell.x();
+		if (seen[index] || iMask.values[index] < 0.5f)
+			continue;
+		seen[index] = true;
+		++count;
+		if (cell.x() > 0)
+			stack.emplace_back(cell.x() - 1, cell.y());
+		if (cell.y() > 0)
+			stack.emplace_back(cell.x(), cell.y() - 1);
+		if (cell.x() + 1 < iMask.size.x())
+			stack.emplace_back(cell.x() + 1, cell.y());
+		if (cell.y() + 1 < iMask.size.y())
+			stack.emplace_back(cell.x(), cell.y() + 1);
+	}
+	return count;
+}
+}// namespace
+
+TEST_F(PcgGraphTest, RoomsAreAllJoinedByCorridors) {
+	Graph graph;
+	addNode(graph, 1, "source.rooms", 0.f, {{"count", "10"}, {"min_size", "3"}, {"max_size", "7"}});
+	addNode(graph, 2, "output.tiles", 0.f, {{"tile", "1"}});
+	addNode(graph, 3, "output.points", 10.f, {{"tile", "2"}});
+	link(graph, 1, "Mask", 2, "Mask");
+	link(graph, 1, "Rooms", 3, "Points");
+	for (const uint64_t seed: {1u, 2u, 3u, 99u}) {
+		const auto result = evaluate(graph, {.size = {48, 32}, .seed = seed});
+		ASSERT_TRUE(result.has_value());
+		const auto mask = fieldOf(*result, 1, "Mask");
+		const auto& rooms = std::get<Points>(result->values.at(core::UUID{1}).at("Rooms")).cells;
+		ASSERT_GE(rooms.size(), 4u);
+		const auto floor = static_cast<size_t>(std::ranges::count(mask.values, 1.f));
+		EXPECT_EQ(reached(mask, rooms.front()), floor) << "seed " << seed;
+		for (uint32_t x = 0; x < 48; ++x) {
+			EXPECT_FLOAT_EQ(mask.get(x, 0), 0.f);
+			EXPECT_FLOAT_EQ(mask.get(x, 31), 0.f);
+		}
+		EXPECT_EQ(std::ranges::count(result->tiles, 2), static_cast<std::ptrdiff_t>(rooms.size()));
+	}
+	const auto again = evaluate(graph, {.size = {48, 32}, .seed = 2});
+	EXPECT_EQ(again->tiles, evaluate(graph, {.size = {48, 32}, .seed = 2})->tiles);
+	EXPECT_NE(again->tiles, evaluate(graph, {.size = {48, 32}, .seed = 3})->tiles);
+}
+
+TEST_F(PcgGraphTest, TheLargestRegionAloneIsKept) {
+	Graph graph;
+	addNode(graph, 1, "source.random");
+	addNode(graph, 2, "field.threshold", 0.f, {{"min", "0.5"}});
+	addNode(graph, 3, "field.largest_region");
+	addNode(graph, 4, "source.constant", 0.f, {{"value", "0"}});
+	addNode(graph, 5, "field.largest_region");
+	link(graph, 1, "Field", 2, "Field");
+	link(graph, 2, "Mask", 3, "Mask");
+	link(graph, 4, "Field", 5, "Mask");
+	const auto result = evaluate(graph, {.size = {30, 20}, .seed = 5});
+	ASSERT_TRUE(result.has_value());
+	const auto before = fieldOf(*result, 2, "Mask");
+	const auto kept = fieldOf(*result, 3, "Mask");
+	const auto keptCount = static_cast<size_t>(std::ranges::count(kept.values, 1.f));
+	ASSERT_GT(keptCount, 0u);
+	EXPECT_LT(keptCount, static_cast<size_t>(std::ranges::count(before.values, 1.f)));
+	for (size_t i = 0; i < kept.values.size(); ++i) {
+		if (kept.values[i] == 1.f) {
+			EXPECT_FLOAT_EQ(before.values[i], 1.f);
+		}
+	}
+	const auto first = std::ranges::find(kept.values, 1.f) - kept.values.begin();
+	EXPECT_EQ(reached(kept, {static_cast<uint32_t>(first % 30), static_cast<uint32_t>(first / 30)}), keptCount);
+	EXPECT_EQ(std::ranges::count(fieldOf(*result, 5, "Mask").values, 1.f), 0);
 }
 
 TEST_F(PcgGraphTest, GenerationWritesTheRegionOfATilemapLayer) {

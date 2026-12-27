@@ -1,0 +1,73 @@
+DataTable: ""
+FormatVersion: 1
+columns:
+  - {name: name, type: Text}
+  - {name: frame, type: Integer}
+  - {name: hp, type: Integer}
+  - {name: attack, type: Integer}
+  - {name: defence, type: Integer}
+  - {name: first_floor, type: Integer}
+  - {name: last_floor, type: Integer}
+  - {name: sight, type: Integer}
+  - {name: erratic, type: Bool}
+rows:
+  - key: rat
+    name: Rat
+    frame: 1
+    hp: 4
+    attack: 2
+    defence: 0
+    first_floor: 1
+    last_floor: 2
+    sight: 6
+    erratic: false
+  - key: bat
+    name: Bat
+    frame: 2
+    hp: 3
+    attack: 2
+    defence: 0
+    first_floor: 1
+    last_floor: 3
+    sight: 8
+    erratic: true
+  - key: goblin
+    name: Goblin
+    frame: 3
+    hp: 7
+    attack: 3
+    defence: 1
+    first_floor: 2
+    last_floor: 4
+    sight: 7
+    erratic: false
+  - key: slime
+    name: Slime
+    frame: 5
+    hp: 9
+    attack: 2
+    defence: 2
+    first_floor: 3
+    last_floor: 4
+    sight: 5
+    erratic: false
+  - key: skeleton
+    name: Skeleton
+    frame: 4
+    hp: 10
+    attack: 4
+    defence: 2
+    first_floor: 4
+    last_floor: 5
+    sight: 8
+    erratic: false
+  - key: owlbear
+    name: Owlbear
+    frame: 6
+    hp: 36
+    attack: 7
+    defence: 2
+    first_floor: 0
+    last_floor: 0
+    sight: 12
+    erratic: false

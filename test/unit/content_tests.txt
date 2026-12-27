@@ -6,6 +6,7 @@ owl_export_tests_breakout
 owl_export_tests_bridge_builder
 owl_export_tests_diamond_isle
 owl_export_tests_lunar_lander
+owl_export_tests_owlbear_depths
 owl_export_tests_point_and_click
 owl_export_tests_rail_shooter
 owl_export_tests_sokoban
@@ -41,6 +42,11 @@ owl_scenario_bridge_title
 owl_scenario_bridge_victory
 owl_scenario_bridge_view
 owl_scenario_controls_hint
+owl_scenario_depths_demo
+owl_scenario_depths_move
+owl_scenario_depths_pause
+owl_scenario_depths_title
+owl_scenario_depths_wait
 owl_scenario_editor_commands
 owl_scenario_editor_macro
 owl_scenario_far_orbit_dock

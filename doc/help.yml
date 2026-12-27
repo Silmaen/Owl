@@ -66,6 +66,7 @@ Groups:
       - doc/pages/sample_asteroid_field.md
       - doc/pages/sample_sunken_shrine.md
       - doc/pages/sample_diamond_isle.md
+      - doc/pages/sample_owlbear_depths.md
   - title: Scripting
     pages:
       - doc/pages/scripting.md

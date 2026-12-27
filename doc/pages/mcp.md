@@ -32,8 +32,8 @@ Token** in the settings draws a new one and refuses the old one at once.
 `OwlNest --mcp <project dir> [--scene <file>] [--port <n>] [--token-file <file>]` serves a project with no window and no
 GPU: the first scene of the project (or `--scene`, relative to the project) on the port (47800 by default), the token in
 `--token-file` (the file of the editor when absent: give another one while the editor serves too). The
-tools are the same; `scene.new` and `scene.open` move to another scene or HUD, `play.run` plays on the Null renderer. The `sequence.*`, `vs.*`, `tilemap.*`, `tileset.*` (but the atlas images), `script.*` and
-`actions.*` commands write their file at each change; the other document commands (sounds, tables, dialogues,
+tools are the same; `scene.new` and `scene.open` move to another scene or HUD, `play.run` plays on the Null renderer. The `sequence.*`, `vs.*`, `tilemap.*`, `tileset.*` (but the atlas images), `script.*`, `actions.*`, `table.*` and `pcg.*`
+commands write their file at each change; the other document commands (sounds, dialogues,
 behaviour trees, HUD themes, materials) need the editor window; `project.create` opens the first scene of the project.
 It runs until the process is stopped.
 

@@ -1,0 +1,104 @@
+FormatVersion: 1
+PcgGraph:
+  nodes:
+    - id: 13156575187128575338
+      type: source.constant
+      position: [0, 0]
+      values:
+        value: 1
+    - id: 4724134143913348631
+      type: output.tiles
+      position: [460, 0]
+      values:
+        tile: 2
+    - id: 10838465650366470844
+      type: source.rooms
+      position: [0, 120]
+      values:
+        count: 11
+        max_size: 9
+        min_size: 4
+    - id: 4593169482219963839
+      type: output.tiles
+      position: [460, 120]
+      values:
+        tile: 0
+    - id: 2798075260427309280
+      type: points.scatter
+      position: [220, 220]
+      values:
+        density: 0.06
+        seed: 1
+        spacing: 2
+    - id: 12431172101721775241
+      type: output.points
+      position: [460, 220]
+      values:
+        tile: 1
+    - id: 9646209084108593500
+      type: points.scatter
+      position: [220, 320]
+      values:
+        density: 0.04
+        seed: 2
+        spacing: 2
+    - id: 8197889114094144045
+      type: output.points
+      position: [460, 320]
+      values:
+        tile: 13
+    - id: 11813397205076655210
+      type: points.scatter
+      position: [220, 420]
+      values:
+        density: 0.012
+        seed: 3
+        spacing: 4
+    - id: 13827199990960788778
+      type: output.points
+      position: [460, 420]
+      values:
+        tile: 12
+    - id: 2664596060974197443
+      type: points.scatter
+      position: [220, 520]
+      values:
+        density: 0.022
+        seed: 4
+        spacing: 5
+    - id: 9889571894357310368
+      type: output.points
+      position: [460, 520]
+      values:
+        tile: 4
+    - id: 11920820759315139133
+      type: points.scatter
+      position: [220, 620]
+      values:
+        density: 0.014
+        seed: 5
+        spacing: 6
+    - id: 1792485167338992210
+      type: output.points
+      position: [460, 620]
+      values:
+        tile: 5
+    - id: 17822532372864281604
+      type: output.points
+      position: [460, 720]
+      values:
+        tile: 15
+  links:
+    - {from: 13156575187128575338, fromPin: Field, to: 4724134143913348631, toPin: Mask}
+    - {from: 10838465650366470844, fromPin: Mask, to: 4593169482219963839, toPin: Mask}
+    - {from: 10838465650366470844, fromPin: Mask, to: 2798075260427309280, toPin: Mask}
+    - {from: 2798075260427309280, fromPin: Points, to: 12431172101721775241, toPin: Points}
+    - {from: 10838465650366470844, fromPin: Mask, to: 9646209084108593500, toPin: Mask}
+    - {from: 9646209084108593500, fromPin: Points, to: 8197889114094144045, toPin: Points}
+    - {from: 10838465650366470844, fromPin: Mask, to: 11813397205076655210, toPin: Mask}
+    - {from: 11813397205076655210, fromPin: Points, to: 13827199990960788778, toPin: Points}
+    - {from: 10838465650366470844, fromPin: Mask, to: 2664596060974197443, toPin: Mask}
+    - {from: 2664596060974197443, fromPin: Points, to: 9889571894357310368, toPin: Points}
+    - {from: 10838465650366470844, fromPin: Mask, to: 11920820759315139133, toPin: Mask}
+    - {from: 11920820759315139133, fromPin: Points, to: 1792485167338992210, toPin: Points}
+    - {from: 10838465650366470844, fromPin: Rooms, to: 17822532372864281604, toPin: Points}

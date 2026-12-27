@@ -38,6 +38,8 @@ auto renderKindToString(const BlockRenderKind iKind) -> const char* {
 			return "Transparent";
 		case BlockRenderKind::Water:
 			return "Water";
+		case BlockRenderKind::Cutout:
+			return "Cutout";
 	}
 	return "Opaque";
 }
@@ -49,6 +51,8 @@ auto renderKindFromString(const std::string& iName) -> BlockRenderKind {
 		return BlockRenderKind::Transparent;
 	if (iName == "Water")
 		return BlockRenderKind::Water;
+	if (iName == "Cutout")
+		return BlockRenderKind::Cutout;
 	return BlockRenderKind::Opaque;
 }
 
@@ -146,6 +150,14 @@ auto BlockRegistry::findByName(const std::string_view iName) const -> std::optio
 
 auto BlockRegistry::isOpaque(const BlockId iId) const -> bool {
 	return iId < m_types.size() && m_types[iId].isOpaque();
+}
+
+auto BlockRegistry::isSolidPass(const BlockId iId) const -> bool {
+	return iId < m_types.size() && m_types[iId].isSolidPass();
+}
+
+auto BlockRegistry::isCutout(const BlockId iId) const -> bool {
+	return iId < m_types.size() && m_types[iId].renderKind == BlockRenderKind::Cutout;
 }
 
 auto BlockRegistry::isSolid(const BlockId iId) const -> bool {

@@ -61,14 +61,15 @@ The six faces follow a fixed order, used by per-face texture arrays and (later) 
 | `ZNeg`      | -Z             | north     |
 | `ZPos`      | +Z             | south     |
 
-The render kind drives face culling and (later) which mesh pass a block lands in:
+The render kind drives face culling and which mesh pass a block lands in:
 
-| `BlockRenderKind` | Meaning                                                         |
-|-------------------|-----------------------------------------------------------------|
-| `Air`             | Empty space (id `0`): never meshed, never culls a neighbour.    |
-| `Opaque`          | Fully opaque: culls the shared face of an adjacent block.       |
-| `Transparent`     | Alpha-blended (leaves, glass): does not cull opaque neighbours. |
-| `Water`           | Translucent volume rendered with its own sorting rules.         |
+| `BlockRenderKind` | Meaning                                                                                                    |
+|-------------------|------------------------------------------------------------------------------------------------------------|
+| `Air`             | Empty space (id `0`): never meshed, never culls a neighbour.                                               |
+| `Opaque`          | Fully opaque: culls the shared face of an adjacent block.                                                  |
+| `Cutout`          | Holed texture (leaves): drawn with the opaque blocks, its clear texels discarded; culls no neighbour face. |
+| `Transparent`     | Alpha-blended (glass): sorted back to front by chunk, does not cull opaque neighbours.                     |
+| `Water`           | Translucent volume rendered with its own sorting rules.                                                    |
 
 Block id `0` is always the built-in air block (`data::voxel::g_AirBlock`); it is implicit and never written to disk.
 

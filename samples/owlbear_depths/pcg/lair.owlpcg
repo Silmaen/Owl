@@ -1,0 +1,63 @@
+FormatVersion: 1
+PcgGraph:
+  nodes:
+    - id: 13016047201107595442
+      type: source.constant
+      position: [0, 0]
+      values:
+        value: 1
+    - id: 4609397614845787062
+      type: output.tiles
+      position: [460, 0]
+      values:
+        tile: 9
+    - id: 16156485314354761269
+      type: source.rooms
+      position: [0, 120]
+      values:
+        corridor: 2
+        count: 6
+        max_size: 12
+        min_size: 6
+    - id: 15033874764278103362
+      type: output.tiles
+      position: [460, 120]
+      values:
+        tile: 8
+    - id: 12011238789486622012
+      type: points.scatter
+      position: [220, 220]
+      values:
+        density: 0.016
+        seed: 4
+        spacing: 6
+    - id: 18291522336901960080
+      type: output.points
+      position: [460, 220]
+      values:
+        tile: 4
+    - id: 9519490172982062288
+      type: points.scatter
+      position: [220, 320]
+      values:
+        density: 0.01
+        seed: 5
+        spacing: 6
+    - id: 13551734402817252735
+      type: output.points
+      position: [460, 320]
+      values:
+        tile: 5
+    - id: 18384674079144137323
+      type: output.points
+      position: [460, 420]
+      values:
+        tile: 15
+  links:
+    - {from: 13016047201107595442, fromPin: Field, to: 4609397614845787062, toPin: Mask}
+    - {from: 16156485314354761269, fromPin: Mask, to: 15033874764278103362, toPin: Mask}
+    - {from: 16156485314354761269, fromPin: Mask, to: 12011238789486622012, toPin: Mask}
+    - {from: 12011238789486622012, fromPin: Points, to: 18291522336901960080, toPin: Points}
+    - {from: 16156485314354761269, fromPin: Mask, to: 9519490172982062288, toPin: Mask}
+    - {from: 9519490172982062288, fromPin: Points, to: 13551734402817252735, toPin: Points}
+    - {from: 16156485314354761269, fromPin: Rooms, to: 18384674079144137323, toPin: Points}

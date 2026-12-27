@@ -95,7 +95,10 @@ auto EditorSession::execute(const std::string_view iName, const commands::Comman
 		-> expected<commands::CommandResult, commands::CommandFailure> {
 	auto context = makeCommandContext();
 	context.source = iSource;
-	return getRegistry().execute(iName, iArgs, context);
+	auto result = getRegistry().execute(iName, iArgs, context);
+	if (result)
+		onCommandDone(*result);
+	return result;
 }
 
 auto EditorSession::replay(const commands::Macro& iMacro, const std::string& iDescription)

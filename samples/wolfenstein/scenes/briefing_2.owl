@@ -352,3 +352,16 @@ Entities:
       outlineColor: [0, 0, 0, 1]
       outlineWidth: 1
       font: Jersey10-Regular
+  - Entity: 2306310283686882395
+    Tag:
+      tag: SecretMask
+    Transform:
+      translation: [0, 0, 0.1]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Tilemap:
+      tilemapPath: gid:e4ccbaadce22da19:tilemaps/briefing_2_mask.owltilemap
+    Visibility:
+      gameVisible: true
+    RendererTag:
+      Name: world

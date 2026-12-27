@@ -829,7 +829,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [440, 44]
-      offset: [0, 54]
+      offset: [0, 10]
     UiText:
       text: Recipe 1
       color: [1, 0.85, 0.35, 1]
@@ -876,7 +876,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [440, 44]
-      offset: [0, 110]
+      offset: [0, 66]
     UiText:
       text: Recipe 2
       color: [1, 0.85, 0.35, 1]
@@ -923,7 +923,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [440, 44]
-      offset: [0, 166]
+      offset: [0, 122]
     UiText:
       text: Recipe 3
       color: [1, 0.85, 0.35, 1]
@@ -963,7 +963,7 @@ Entities:
       anchorMax: [0.5, 1]
       pivot: [0.5, 1]
       size: [440, 24]
-      offset: [0, -8]
+      offset: [0, -52]
     UiText:
       text: 1 - 3 craft    C close
       color: [0.8, 0.8, 0.8, 1]
@@ -1028,7 +1028,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [280, 40]
-      offset: [0, 54]
+      offset: [0, 10]
     UiText:
       text: Resume
       color: [1, 0.85, 0.35, 1]
@@ -1075,7 +1075,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [280, 40]
-      offset: [0, 102]
+      offset: [0, 58]
     UiText:
       text: Save
       color: [1, 0.85, 0.35, 1]
@@ -1122,7 +1122,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [280, 40]
-      offset: [0, 150]
+      offset: [0, 106]
     UiText:
       text: Save and quit
       color: [1, 0.85, 0.35, 1]
@@ -1190,7 +1190,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [420, 200]
-      offset: [0, 56]
+      offset: [0, 12]
     UiText:
       text: ""
       color: [1, 1, 1, 1]
@@ -1227,7 +1227,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [300, 40]
-      offset: [0, 294]
+      offset: [0, 250]
     UiText:
       text: Back to the title
       color: [1, 0.85, 0.35, 1]
@@ -1267,7 +1267,7 @@ Entities:
       anchorMax: [0.5, 0]
       pivot: [0.5, 0]
       size: [440, 128]
-      offset: [0, 206]
+      offset: [0, 162]
     UiText:
       text: "Move  WASD or left stick\nLook  mouse or right stick\nJump  Space or A\nBreak  left click or RT    Place  right click or LT\nHotbar  1 - 9, wheel, Q / E or RB\nCraft  C or Y    Pause  Escape or Start"
       color: [0.85, 0.85, 0.85, 1]
