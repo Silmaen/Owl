@@ -14,6 +14,7 @@
 #include "renderer/PlanetTerrain.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
+#include "scene/component/Environment.h"
 #include "scene/component/GravitySource.h"
 #include "scene/component/Planet.h"
 
@@ -35,6 +36,7 @@ namespace {
 
 using Type = ScriptPropertyType;
 using renderer::PlanetSettings;
+using scene::component::Environment;
 using scene::component::GravitySource;
 using scene::component::Planet;
 using scene::component::PlanetCollision;
@@ -171,6 +173,11 @@ constexpr auto gravity(const std::string_view iName) -> Field<GravitySource> {
 	return makeField<GravitySource, false, Member>(iName);
 }
 
+template<auto Member>
+constexpr auto environment(const std::string_view iName) -> Field<Environment> {
+	return makeField<Environment, false, Member>(iName);
+}
+
 // The fields by the keys the scene file gives them.
 constexpr auto g_planetFields = std::to_array<Field<Planet>>({
 		planet<&Planet::graph>("graph"),
@@ -234,6 +241,16 @@ constexpr auto g_gravityFields = std::to_array<Field<GravitySource>>({
 		gravity<&GravitySource::direction>("direction"),
 });
 
+constexpr auto g_environmentFields = std::to_array<Field<Environment>>({
+		environment<&Environment::intensity>("intensity"),
+		makeField<Environment, true, &Environment::ambient>("ambient"),
+		environment<&Environment::rotation>("rotation"),
+		environment<&Environment::showSky>("showSky"),
+		environment<&Environment::filterSky>("filterSky"),
+		environment<&Environment::sunDisc>("sunDisc"),
+		environment<&Environment::stars>("stars"),
+});
+
 template<typename Component, size_t Count>
 auto findField(const std::array<Field<Component>, Count>& iFields, const std::string_view iName)
 		-> const Field<Component>* {
@@ -273,6 +290,8 @@ auto getEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		return readField(iEntity, g_planetFields, iField);
 	if (iComponent == GravitySource::key())
 		return readField(iEntity, g_gravityFields, iField);
+	if (iComponent == Environment::key())
+		return readField(iEntity, g_environmentFields, iField);
 	return std::nullopt;
 }
 
@@ -296,6 +315,15 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		auto& changed = iEntity.getComponent<GravitySource>();
 		changed.radius = std::max(changed.radius, GravitySource::minRadius);
 		changed.range = std::max(changed.range, 0.f);
+		return true;
+	}
+	if (iComponent == Environment::key()) {
+		if (!writeField(iEntity, g_environmentFields, iField))
+			return false;
+		auto& changed = iEntity.getComponent<Environment>();
+		changed.intensity = std::max(changed.intensity, 0.f);
+		changed.sunDisc = std::max(changed.sunDisc, 0.f);
+		changed.stars = std::max(changed.stars, 0.f);
 		return true;
 	}
 	return false;

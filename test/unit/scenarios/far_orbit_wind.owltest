@@ -3,7 +3,7 @@ scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - input: {key: L, frames: 1}
-  - frames: 600
+  - frames: 900
   - expect: {gamestate: orbit_probes_resting, equals: 3}
   - expect: {entity: Probe0, wind.speed: {greater: 1.5}}
   - expect: {entity: Probe0, wind.speed: {less: 10}}

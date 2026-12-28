@@ -506,6 +506,8 @@ The sun of `sunDisc` is the sun of the first visible `Planet` with an atmosphere
 else the brightest directional light; the disc takes the illuminance of that light over its solid angle, so its
 radiance is physical whatever the `intensity`. `sunDisc` and `stars` draw nothing under a `ProceduralSky`, which draws
 its own sun, moon and stars. A scene of space can thus ship a small image (or none of the stars) and keep sharp stars.
+A script reads and writes these fields but `hdri` by their key with `entity.get_field(id, "Environment", key)` and
+`entity.set_field` (the sun disc of a far planet, the stars as the exposure opens).
 
 The image is prefiltered on a worker. The scenes of a process share it: a scene asking for the image (or procedural sky)
 another one built or is building takes that one, so a level change does not filter the sky again (the file is told

@@ -114,6 +114,32 @@ read_missing = entity.get_field({1}, "GravitySource", "strength") == nil
 	EXPECT_NEAR(source.range, 0.f, 1e-6f);
 }
 
+TEST_F(SceneLuaEngineFields, environmentSunDiscAndStarsAreReadAndWritten) {
+	auto sky = m_scene->createEntity("Sky");
+	sky.addComponent<component::Environment>();
+	const auto instance = run(std::format(R"(
+disc = entity.set_field({0}, "Environment", "sunDisc", 0.25)
+stars = entity.set_field({0}, "Environment", "stars", 0.5)
+ambient = entity.set_field({0}, "Environment", "ambient", {{r = 0, g = 0, b = 1, a = 1}})
+negative = entity.set_field({0}, "Environment", "intensity", -3)
+wrong_type = entity.set_field({0}, "Environment", "stars", true)
+hdri = entity.set_field({0}, "Environment", "hdri", "sky.hdr")
+read_disc = entity.get_field({0}, "Environment", "sunDisc")
+read_blue = entity.get_field({0}, "Environment", "ambient").b
+)",
+										  luaId(sky)));
+	for (const auto* name: {"disc", "stars", "ambient", "negative"})
+		EXPECT_TRUE(instance->getPropertyBool(name).value_or(false)) << name;
+	for (const auto* name: {"wrong_type", "hdri"}) EXPECT_FALSE(instance->getPropertyBool(name).value_or(true)) << name;
+	EXPECT_NEAR(instance->getPropertyFloat("read_disc").value_or(0.f), 0.25f, 1e-6f);
+	EXPECT_NEAR(instance->getPropertyFloat("read_blue").value_or(0.f), 1.f, 1e-6f);
+	const auto& environment = sky.getComponent<component::Environment>();
+	EXPECT_NEAR(environment.sunDisc, 0.25f, 1e-6f);
+	EXPECT_NEAR(environment.stars, 0.5f, 1e-6f);
+	EXPECT_NEAR(environment.ambient.z(), 1.f, 1e-6f);
+	EXPECT_NEAR(environment.intensity, 0.f, 1e-6f);
+}
+
 TEST_F(SceneLuaEngineFields, planetSizeAndColoursChangeWithoutANewHeightMap) {
 	auto body = m_scene->createEntity("Planet");
 	auto& planet = body.addComponent<component::Planet>();

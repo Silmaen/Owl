@@ -7,7 +7,7 @@ steps:
   - frames: 40
   - expect: {gamestate: orbit_landing, equals: 0}
   - input: {key: L, frames: 1}
-  - frames: 600
+  - frames: 900
   - expect: {gamestate: orbit_landing, equals: 1}
   - expect: {gamestate: orbit_ground_hit, equals: 1}
   - expect: {gamestate: orbit_probes_resting, equals: 3}

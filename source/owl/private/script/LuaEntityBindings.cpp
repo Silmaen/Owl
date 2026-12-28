@@ -1125,13 +1125,13 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId, {"component", String}}, .returns = {{"added", Boolean}}},
 		{.table = "entity", .name = "get_field", .function = guarded<luaEntityGetField>,
 		 .description = "Value of a field of a component declared by a mod (`components` table of its entry script), "
-						"or of a `Planet` or `GravitySource` field by its scene key (`radius`, `strength`, "
-						"`lowColor`...): a number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list; "
+						"or of a `Planet`, `GravitySource` or `Environment` field by its scene key (`radius`, "
+						"`strength`, `lowColor`, `sunDisc`...): a number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list; "
 						"nil when the entity has no such component or field.",
 		 .params = {entityId, {"component", String}, {"field", String}}, .returns = {{"value", Any}}},
 		{.table = "entity", .name = "set_field", .function = guarded<luaEntitySetField>,
-		 .description = "Set a field of a component declared by a mod, or of a `Planet` or `GravitySource` by its "
-						"scene key; a `Planet` given a new `graph`, `seed` or `heightResolution` builds its height map "
+		 .description = "Set a field of a component declared by a mod, or of a `Planet`, `GravitySource` or "
+						"`Environment` by its scene key; a `Planet` given a new `graph`, `seed` or `heightResolution` builds its height map "
 						"on the workers and keeps its previous ground until then. False when the entity has no such "
 						"component or field, or the value is not of the type of the field.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},

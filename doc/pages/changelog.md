@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Lua `entity.get_field` / `set_field` read and write the `Planet` and `GravitySource` fields by their scene key; a new planet graph, seed or resolution, and a planet spawned by `scene.spawn_prefab`, build the height map on the workers (`Planet::requestSurface`).
+- Lua `entity.get_field` and `entity.set_field` reach the fields of an `Environment`, its `sunDisc` and `stars` among them.
 - PCG `Craters` node (`points.craters`): a bowl, a raised rim and ejecta at each point, radii from a power law, costing only the cells each crater covers; Pebble of the far orbit is cratered.
 - The export bakes the height map of every planet into the pack (`baked/planet_heights/`, kept in the cook cache); a planet loads the map of its graph, seed and resolution, and evaluates its graph when none matches.
 - Lua `physics.remove_joint` removes the joint of an entity in Play; `physics.set_joint_axis` takes its mode in any case and keeps the bounds left out.
@@ -240,6 +241,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The height map of a planet is sampled bicubic (Catmull-Rom) instead of bilinear: the relief and its normals show no facet at the size of a cell, from the ground or from orbit.
 - The ground of a planet moved from a script at every step moves with the speed of the move: a craft lands on a moon the game moves itself.
 - Renderer: the raycast walls and sprites hide the particles of a raycast projection behind them.
 - CI: a push the delivery site refuses because the version is a release is skipped, not failed.
@@ -345,6 +347,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Lua reference of `scene.spawn_prefab` says its position is in scene coordinates, relative to `scene.get_world_origin`.
 - Polylines show at a render scale below 1 and with multisampling: they are drawn after the composite of their layer, at the frame size, over a planet layer before them.
 - A directional light hidden by a planet with `eclipses` no longer flares: its flare takes the share of the sun disc the eye sees, as its light does.
 - Every planet with `eclipses` hides the sun, beyond the sixteen first ones of the scene: a craft on the night side of any body is unlit.

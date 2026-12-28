@@ -1234,33 +1234,33 @@
       "items": 1,
       "batch": 100,
       "samples": 15,
-      "median_ns": 102318.8,
-      "p25_ns": 102291.9,
-      "p75_ns": 102329.6,
-      "min_ns": 102283.1,
-      "max_ns": 102355.8
+      "median_ns": 125959.4,
+      "p25_ns": 125926.3,
+      "p75_ns": 125972.7,
+      "min_ns": 125915.4,
+      "max_ns": 126004.9
     },
     {
       "name": "planet/collision/build_patch/16",
       "items": 1,
       "batch": 148,
       "samples": 15,
-      "median_ns": 80563.6,
-      "p25_ns": 80556.2,
-      "p75_ns": 80592.1,
-      "min_ns": 80529.1,
-      "max_ns": 80640.0
+      "median_ns": 99422.6,
+      "p25_ns": 99413.5,
+      "p75_ns": 99457.8,
+      "min_ns": 99380.0,
+      "max_ns": 99516.9
     },
     {
       "name": "planet/collision/raycast/100m",
       "items": 1,
       "batch": 513,
       "samples": 15,
-      "median_ns": 23374.8,
-      "p25_ns": 23369.4,
-      "p75_ns": 23379.3,
-      "min_ns": 23356.1,
-      "max_ns": 23392.7
+      "median_ns": 28701.1,
+      "p25_ns": 28694.5,
+      "p75_ns": 28706.6,
+      "min_ns": 28678.1,
+      "max_ns": 28723.1
     },
     {
       "name": "planet/collision/select_patches",

@@ -910,9 +910,10 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Destroy an entity and its children at the end of the frame.", .params = {entityId}},
 		{.table = "scene", .name = "spawn_prefab", .function = blocking<luaSceneSpawnPrefab>,
 		 .description = "Instantiate a prefab asset (`.owlprefab`), or one the game wrote (`user://prefabs/<name>`, "
-						"`save.write_prefab`), at runtime, its root placed at a position when one is given; its scripts get "
-						"`on_create` before or after the scripts of the frame; a `Planet` in it builds its height map on the "
-						"workers and is drawn and collides once it is built. 0 on failure.",
+						"`save.write_prefab`), at runtime, its root placed at a position when one is given, in scene "
+						"coordinates (relative to `scene.get_world_origin`); its scripts get `on_create` before or after "
+						"the scripts of the frame; a `Planet` in it builds its height map on the workers and is drawn and "
+						"collides once it is built. 0 on failure.",
 		 .params = {{"prefab_path", String}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
 		 .returns = {{"entity_id", Entity}}},
 		{.table = "scene", .name = "render_preview", .function = guarded<luaSceneRenderPreview>,

@@ -746,7 +746,8 @@ struct OWL_API PlanetHeightMap {
 
 	/**
 	 * @brief
-	 *  Bilinear value at a point of the grid.
+	 *  Bicubic (Catmull-Rom) value at a point of the grid, clamped to [0, 1]: it passes through the values of the cells
+	 *  and its slope is continuous across them.
 	 * @param[in] iU Column coordinate in [0, 1].
 	 * @param[in] iV Row coordinate in [0, 1].
 	 * @return The value.

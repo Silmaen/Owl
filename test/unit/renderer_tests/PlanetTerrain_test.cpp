@@ -228,6 +228,27 @@ TEST(PlanetTerrain, TheMapIsSampledWithoutSeams) {
 	}
 }
 
+TEST(PlanetTerrain, TheMapIsSampledThroughItsCellsWithAContinuousSlope) {
+	PlanetHeightMap map{.size = {8, 8}, .values = {}};
+	for (uint32_t y = 0; y < 8; ++y)
+		for (uint32_t x = 0; x < 8; ++x) map.values.push_back(static_cast<float>(x * x % 5 + y) / 12.f);
+	const float step = 1.f / 7.f;
+	// The sample passes through the value of each cell.
+	EXPECT_NEAR(map.sampleGrid(3.f * step, 2.f * step), map.values[2 * 8 + 3], 1e-5f);
+	// The slope is the same on both sides of a cell edge, where a bilinear sample turns sharply.
+	const float edge = 3.f * step;
+	const float delta = step * 1e-2f;
+	const float left = (map.sampleGrid(edge, 0.5f) - map.sampleGrid(edge - delta, 0.5f)) / delta;
+	const float right = (map.sampleGrid(edge + delta, 0.5f) - map.sampleGrid(edge, 0.5f)) / delta;
+	EXPECT_NEAR(left, right, 0.05f * (std::abs(left) + std::abs(right)) + 1e-2f);
+	// A steep step does not overshoot past the range of the map.
+	const PlanetHeightMap cliff{.size = {4, 1}, .values = {0.f, 0.f, 1.f, 1.f}};
+	for (float u = 0.f; u <= 1.f; u += 0.05f) {
+		EXPECT_GE(cliff.sampleGrid(u, 0.f), 0.f);
+		EXPECT_LE(cliff.sampleGrid(u, 0.f), 1.f);
+	}
+}
+
 TEST(PlanetTerrain, SettingsAreClamped) {
 	PlanetSettings settings;
 	settings.radius = -5.0;

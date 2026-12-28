@@ -181,6 +181,14 @@ auto seaLiquidIndex(const PlanetSettings& iSettings) -> int32_t {
 	return std::max(iSettings.findLiquid(iSettings.seaLiquid), 0);
 }
 
+// Weights of the four samples around a point at a fraction of its cell: a cubic through the samples, its slope continuous.
+auto catmullRomWeights(const float iT) -> std::array<float, 4> {
+	const float t2 = iT * iT;
+	const float t3 = t2 * iT;
+	return {0.5f * (-t3 + 2.f * t2 - iT), 0.5f * (3.f * t3 - 5.f * t2 + 2.f), 0.5f * (-3.f * t3 + 4.f * t2 + iT),
+			0.5f * (t3 - t2)};
+}
+
 }// namespace
 
 auto PlanetLiquid::preset(const PlanetLiquidPreset iPreset) -> PlanetLiquid {
@@ -493,18 +501,22 @@ auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float 
 		return 0.5f;
 	const float fx = std::clamp(iU, 0.f, 1.f) * static_cast<float>(size.x() - 1);
 	const float fy = std::clamp(iV, 0.f, 1.f) * static_cast<float>(size.y() - 1);
-	const auto x0 = static_cast<uint32_t>(fx);
-	const auto y0 = static_cast<uint32_t>(fy);
-	const uint32_t x1 = std::min(x0 + 1, size.x() - 1);
-	const uint32_t y1 = std::min(y0 + 1, size.y() - 1);
-	const float tx = fx - static_cast<float>(x0);
-	const float ty = fy - static_cast<float>(y0);
-	const auto at = [this](const uint32_t iX, const uint32_t iY) -> float {
-		return values[static_cast<size_t>(iY) * size.x() + iX];
-	};
-	const float top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * tx;
-	const float bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * tx;
-	return top + (bottom - top) * ty;
+	const auto x1 = static_cast<int32_t>(fx);
+	const auto y1 = static_cast<int32_t>(fy);
+	const auto columns = catmullRomWeights(fx - static_cast<float>(x1));
+	const auto rows = catmullRomWeights(fy - static_cast<float>(y1));
+	const auto lastX = static_cast<int32_t>(size.x()) - 1;
+	const auto lastY = static_cast<int32_t>(size.y()) - 1;
+	std::array<size_t, 4> xs{};
+	for (int32_t i = 0; i < 4; ++i) xs[static_cast<size_t>(i)] = static_cast<size_t>(std::clamp(x1 + i - 1, 0, lastX));
+	float value = 0.f;
+	for (int32_t j = 0; j < 4; ++j) {
+		const size_t row = static_cast<size_t>(std::clamp(y1 + j - 1, 0, lastY)) * size.x();
+		value += rows[static_cast<size_t>(j)] * (columns[0] * values[row + xs[0]] + columns[1] * values[row + xs[1]] +
+												 columns[2] * values[row + xs[2]] + columns[3] * values[row + xs[3]]);
+	}
+	// The cubic may overshoot past a steep step of the map.
+	return std::clamp(value, 0.f, 1.f);
 }
 
 auto PlanetHeightMap::sample(const math::vec3d& iDirection) const -> float {

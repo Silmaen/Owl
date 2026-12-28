@@ -78,7 +78,9 @@ their own level. The shading follows: each vertex also carries the normal and th
 of `planet_effects.slangh`), so the light, the slope rules and the altitude rules of the layers do not change at once
 when a chunk splits. A chunk standing in for children not built yet morphs like a leaf at its distance.
 
-The heights come from a height map sampled on the sphere by a triplanar blend, plus a detail noise (`detailAmplitude`,
+The heights come from a height map sampled on the sphere by a triplanar blend, each projection bicubic (Catmull-Rom:
+through the values of the cells, the slope continuous, so the relief shows no facet at the size of a cell, for about a
+quarter more time per chunk than a bilinear sample), plus a detail noise (`detailAmplitude`,
 `detailFrequency`) that adds relief finer than the map. Without a `graph` the planet is made of the noise alone. The
 detail is a sum of `detailOctaves` octaves (1 to 8, 4 by default), each `detailLacunarity` times finer (2) and
 `detailGain` times weaker (0.5) than the one before. `detailMask` (0 to 1, 0 off) masks it by the height map: the
