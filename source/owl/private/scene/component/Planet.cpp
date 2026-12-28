@@ -787,6 +787,16 @@ auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame {
 			.axisZ = {cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx}};
 }
 
+void collectSunOccluders(Scene& iScene, const entt::entity iReceiver, std::vector<renderer::SunOccluder>& oOccluders) {
+	oOccluders.clear();
+	for (const auto [handle, planet]: iScene.view<const Planet>().each()) {
+		if (!planet.eclipses || handle == iReceiver)
+			continue;
+		oOccluders.push_back({.centre = iScene.getEntityWorldPosition(Entity{handle, &iScene}),
+							  .radius = planet.settings.clamped().radius});
+	}
+}
+
 auto getPlanetSun(const Entity& iPlanet, const bool iEditorMode) -> Entity {
 	Scene* scene = iPlanet ? iPlanet.getScene() : nullptr;
 	if (scene == nullptr)

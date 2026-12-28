@@ -25,6 +25,7 @@
 #include "renderer/Renderer3D.h"
 #include "renderer/RendererPlanet.h"
 #include "renderer/ShadowCascades.h"
+#include "renderer/SunOcclusion.h"
 #include "scene/Accessibility.h"
 
 #include <entt/entt.hpp>
@@ -244,6 +245,8 @@ private:
 	 *  update tick, so a stable scene does not scan its views again at every frame.
 	 */
 	mutable std::unordered_map<std::string, bool> m_layerContentCache;
+	/// Spheres of the planets casting eclipses, gathered again at each `getSunVisibilityFrom` in a kept buffer.
+	mutable std::vector<renderer::SunOccluder> m_sunOccluders;
 	/**
 	 * @brief
 	 *  Draw the elements.

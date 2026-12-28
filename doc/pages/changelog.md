@@ -347,6 +347,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Polylines show at a render scale below 1 and with multisampling: they are drawn after the composite of their layer, at the frame size, over a planet layer before them.
 - A directional light hidden by a planet with `eclipses` no longer flares: its flare takes the share of the sun disc the eye sees, as its light does.
+- Every planet with `eclipses` hides the sun, beyond the sixteen first ones of the scene: a craft on the night side of any body is unlit.
 - A texture `siz:` reference whose size is not a number is refused instead of aborting the tileset or scene load (fuzz).
 - The image tests run in 12 CTest entries with twice the test timeout, and the cloud test planet has a coarser terrain (ultra case twice as fast on llvmpipe): the nightly no longer times out.
 - Sunken Shrine: the approach is a 2D village of the Kenney Tiny Town sheet seen from above, in the style of the rooms, closed by forests, where the hero slides along the houses and the trees.

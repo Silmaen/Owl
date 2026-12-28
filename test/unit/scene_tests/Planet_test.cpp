@@ -9,6 +9,7 @@
 #include "testHelper.h"
 
 #include <core/Log.h>
+#include <renderer/SunOcclusion.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
@@ -384,6 +385,32 @@ TEST_F(PlanetTest, ThePlanetCentreIsItsWorldPosition) {
 	planet.addComponent<component::WorldPosition>().position = {2e9, 5.0, 0.0};
 	EXPECT_DOUBLE_EQ(scene->getEntityWorldPosition(planet).x(), 2e9);
 	EXPECT_DOUBLE_EQ(scene->getEntityWorldPosition(planet).y(), 5.0);
+}
+
+TEST_F(PlanetTest, EveryPlanetCastingEclipsesHidesTheSun) {
+	auto scene = mkShared<Scene>();
+	const auto addPlanet = [&scene](const math::vec3d& iCentre, const bool iEclipses) -> Entity {
+		auto planet = scene->createEntity("Planet");
+		auto& component = planet.addComponent<component::Planet>();
+		component.settings.radius = 500.0;
+		component.eclipses = iEclipses;
+		planet.addComponent<component::WorldPosition>().position = iCentre;
+		return planet;
+	};
+	for (int index = 0; index < 24; ++index) static_cast<void>(addPlanet({0.0, 1e6 + 1e4 * index, 0.0}, true));
+	static_cast<void>(addPlanet({0.0, -1e6, 0.0}, false));
+	const Entity last = addPlanet({2000.0, 0.0, 0.0}, true);
+	scene->syncWorldPositions();
+
+	std::vector<renderer::SunOccluder> occluders;
+	component::collectSunOccluders(*scene, entt::null, occluders);
+	EXPECT_EQ(occluders.size(), 25u);
+	// The last planet of the registry stands between the eye and the sun.
+	EXPECT_FLOAT_EQ(renderer::computeSunVisibility({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 0.00465, occluders), 0.f);
+
+	component::collectSunOccluders(*scene, static_cast<entt::entity>(last), occluders);
+	EXPECT_EQ(occluders.size(), 24u);
+	EXPECT_FLOAT_EQ(renderer::computeSunVisibility({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 0.00465, occluders), 1.f);
 }
 
 TEST_F(PlanetTest, ALayerlessPlanetFileReadsWithTheDefaultLayers) {

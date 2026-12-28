@@ -397,7 +397,9 @@ dimmed as each receiver sees it instead, a planet far from the camera from its c
 disc of `angularRadius` (the light's, a point at 0) is the area of two intersecting circles, the planets added up. A
 moon passing in front of the sun gives a partial eclipse, then the umbra; on the night side of a planet with
 `eclipses` on, its own sphere stands between the camera and the sun, so the sunlight is gone there too (a craft in the
-shadow of the planet is unlit). The sphere is the sea surface (`radius`), not the relief. Off (the default), the
+shadow of the planet is unlit). The sphere is the sea surface (`radius`), not the relief. Every planet with
+`eclipses` on counts, whatever their number (`component::collectSunOccluders`): the cost is one overlap test per such
+planet for each sun seen. Off (the default), the
 planets let the sun through as they always drew.
 
 ## Scaled space {#planets-scaled-space}

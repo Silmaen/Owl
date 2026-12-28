@@ -286,18 +286,11 @@ auto SceneRenderer::getSunVisibility(const math::vec3& iToSun, const float iAngu
 
 auto SceneRenderer::getSunVisibilityFrom(const math::vec3d& iFrom, const math::vec3& iToSun, const float iAngularRadius,
 										 const entt::entity iReceiver) const -> float {
-	std::array<renderer::SunOccluder, 16> occluders{};
-	size_t count = 0;
-	for (const auto [handle, planet]: m_scene.m_registry.view<const component::Planet>().each()) {
-		if (!planet.eclipses || handle == iReceiver || count >= occluders.size())
-			continue;
-		occluders[count++] = {.centre = component::getPlanetFrame(m_scene, Entity{handle, &m_scene}).centre,
-							  .radius = planet.settings.clamped().radius};
-	}
-	if (count == 0)
+	component::collectSunOccluders(m_scene, iReceiver, m_sunOccluders);
+	if (m_sunOccluders.empty())
 		return 1.f;
 	return renderer::computeSunVisibility(iFrom, toDoubleVector(iToSun), static_cast<double>(iAngularRadius),
-										  std::span{occluders}.first(count));
+										  m_sunOccluders);
 }
 
 auto SceneRenderer::pushStarLight(const Entity& iLight, const math::vec3d& iEye, const float iIndex) -> math::vec3 {

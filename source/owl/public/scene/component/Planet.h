@@ -13,6 +13,9 @@
 #include "core/Serializer.h"
 #include "core/UUID.h"
 #include "renderer/PlanetTerrain.h"
+#include "renderer/SunOcclusion.h"
+
+#include <entt/entity/entity.hpp>
 
 #include <array>
 #include <cstdint>
@@ -342,6 +345,15 @@ struct OWL_API Planet {
  * @return The frame, the world frame at the origin for an invalid entity.
  */
 [[nodiscard]] OWL_API auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame;
+
+/**
+ * @brief
+ *  The spheres of every planet with `eclipses` on, for `renderer::computeSunVisibility`: no limit on their count.
+ * @param[in] iScene The scene.
+ * @param[in] iReceiver A planet left out (a point at its centre), null for none.
+ * @param[out] oOccluders The spheres, cleared first; its capacity is kept, so a reused vector allocates nothing.
+ */
+OWL_API void collectSunOccluders(Scene& iScene, entt::entity iReceiver, std::vector<renderer::SunOccluder>& oOccluders);
 
 /**
  * @brief
