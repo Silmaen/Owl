@@ -212,8 +212,10 @@ private:
 		scene::component::PlanetFrame previousFrame;
 		/// The frame was read once: the previous one is meaningful.
 		bool placed = false;
-		/// The planet moves on its own (`Orbit`, `Spin`): its patches move over the steps; else they are placed.
+		/// The planet moves this step (`Orbit`, `Spin`, or a pose changed two steps in a row): its patches move.
 		bool moving = false;
+		/// The pose changed at the previous step.
+		bool movedBefore = false;
 		/// Live patches, by key.
 		std::map<PlanetPatchKey, Patch> patches;
 	};

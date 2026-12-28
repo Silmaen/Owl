@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` read and write the `Planet` and `GravitySource` fields by their scene key; a new planet graph, seed or resolution, and a planet spawned by `scene.spawn_prefab`, build the height map on the workers (`Planet::requestSurface`).
+- PCG `Craters` node (`points.craters`): a bowl, a raised rim and ejecta at each point, radii from a power law, costing only the cells each crater covers; Pebble of the far orbit is cratered.
+- The export bakes the height map of every planet into the pack (`baked/planet_heights/`, kept in the cook cache); a planet loads the map of its graph, seed and resolution, and evaluates its graph when none matches.
+- Lua `physics.remove_joint` removes the joint of an entity in Play; `physics.set_joint_axis` takes its mode in any case and keeps the bounds left out.
 - Voxel `Cutout` block render kind: a holed block (leaves) drawn in the depth-tested pass with its clear texels discarded, `render: cutout` of `voxel.set_block_type`.
 - Lua `sound.set_pitch`, `sound.set_position` (spatial, with its Doppler) and `sound.set_filter` on the handle of a playback.
 - Lua `entity.sound_play` and `entity.sound_stop` start and stop the `SoundSource` of an entity.
@@ -236,6 +240,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The ground of a planet moved from a script at every step moves with the speed of the move: a craft lands on a moon the game moves itself.
 - Renderer: the raycast walls and sprites hide the particles of a raycast projection behind them.
 - CI: a push the delivery site refuses because the version is a release is skipped, not failed.
 - CI: on a released version the Owl Nest assembly and the sample catalog take the runners from the package jobs, not from the site.
@@ -340,6 +345,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Polylines show at a render scale below 1 and with multisampling: they are drawn after the composite of their layer, at the frame size, over a planet layer before them.
+- A directional light hidden by a planet with `eclipses` no longer flares: its flare takes the share of the sun disc the eye sees, as its light does.
 - A texture `siz:` reference whose size is not a number is refused instead of aborting the tileset or scene load (fuzz).
 - The image tests run in 12 CTest entries with twice the test timeout, and the cloud test planet has a coarser terrain (ultra case twice as fast on llvmpipe): the nightly no longer times out.
 - Sunken Shrine: the approach is a 2D village of the Kenney Tiny Town sheet seen from above, in the style of the rooms, closed by forests, where the hero slides along the houses and the trees.

@@ -900,6 +900,8 @@ script costs about 64 KiB (`owl_bench`, `script/memory/bytes_per_instance`).
 The entities of `scene.spawn_prefab` exist as soon as the call returns (their transform and components can be set),
 and start at the next safe point of `onUpdateRuntime()`: just before the scripts of the frame, or just after them.
 Each script of the prefab is then created bound to the scene, gets its properties, then `on_create()`.
+A `Planet` of the prefab builds its height map on the workers: it is drawn and collides once it is built
+([Planets](planets.md#planets-planet-component)).
 
 ### Entity destruction {#entity-destruction}
 

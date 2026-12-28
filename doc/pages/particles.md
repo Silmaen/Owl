@@ -98,7 +98,8 @@ A camera with **Lens flares** (post process) shows the flares of the lights whos
 above 0, the sun included: a glow with streaks at the light, a halo around the centre of the image and ghosts along the
 line from the light through the centre. A light flares with the pre-exposed illuminance it gives at the camera, times
 its strength, the brightest 8 at once. Each light is tested against the depth of the meshes and voxel worlds: hidden it
-does not flare, half hidden it flares half.
+does not flare, half hidden it flares half. A directional light also flares with the share of its disc the planets
+with `eclipses` leave to the eye, as it lights the scene: behind a moon, the sun does not flare.
 
 | Camera field         | Default | Meaning                                                                 |
 |----------------------|---------|-------------------------------------------------------------------------|

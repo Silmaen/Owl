@@ -1,0 +1,40 @@
+FormatVersion: 1
+PcgGraph:
+  nodes:
+    - id: 1
+      type: source.constant
+      position: [0, 0]
+      values:
+        value: 0.5
+    - id: 2
+      type: source.constant
+      position: [0, 160]
+      values:
+        value: 1
+    - id: 3
+      type: points.scatter
+      position: [220, 160]
+      values:
+        density: 0.02
+        spacing: 5
+        seed: 0
+    - id: 4
+      type: points.craters
+      position: [460, 0]
+      values:
+        min_radius: 2
+        max_radius: 16
+        slope: 1.6
+        depth: 0.35
+        rim: 0.35
+        ejecta: 0.8
+        seed: 0
+    - id: 5
+      type: output.height
+      position: [700, 0]
+      values: {}
+  links:
+    - {from: 2, fromPin: Field, to: 3, toPin: Mask}
+    - {from: 3, fromPin: Points, to: 4, toPin: Points}
+    - {from: 1, fromPin: Field, to: 4, toPin: Field}
+    - {from: 4, fromPin: Field, to: 5, toPin: Height}

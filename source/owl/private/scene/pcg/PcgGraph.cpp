@@ -201,6 +201,25 @@ auto buildNodeTypes() -> std::vector<NodeType> {
 					 .inputs = {points("Points")},
 					 .outputs = {field("Mask")},
 					 .params = {intParam("radius", "0", 0.f, 16.f, "Half side of the square in cells.")}});
+	types.push_back(
+			{.id = "points.craters",
+			 .title = "Craters",
+			 .category = "Points",
+			 .description = "A crater at each point added to the heights: a bowl, a raised rim and ejecta falling off "
+							"around it; each crater costs only the cells it covers (moons, asteroids).",
+			 .inputs = {points("Points"), field("Field")},
+			 .outputs = {field("Field")},
+			 .params = {floatParam("min_radius", "2", 0.5f, 256.f, "Radius of the smallest crater, in cells."),
+						floatParam("max_radius", "12", 0.5f, 256.f, "Radius of the largest crater, in cells."),
+						floatParam("slope", "2", 0.f, 4.f,
+								   "Exponent of the radius distribution: 0 for every radius as likely, higher for "
+								   "more small craters."),
+						floatParam("depth", "0.1", 0.f, 1.f,
+								   "Depth of the bowl of the largest crater, in height units; smaller craters are "
+								   "shallower in proportion."),
+						floatParam("rim", "0.3", 0.f, 1.f, "Height of the rim, as a share of the depth."),
+						floatParam("ejecta", "1", 0.f, 4.f, "Reach of the ejecta past the rim, in crater radii."),
+						seedParam()}});
 	types.push_back({.id = "output.tiles",
 					 .title = "Write Tiles",
 					 .category = "Outputs",

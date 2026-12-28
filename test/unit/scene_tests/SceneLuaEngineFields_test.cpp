@@ -1,0 +1,198 @@
+/**
+ * @file SceneLuaEngineFields_test.cpp
+ * @author Silmaen
+ * @date 27/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+
+#include "testHelper.h"
+
+#include <core/Log.h>
+#include <core/task/Scheduler.h>
+#include <scene/Entity.h>
+#include <scene/PrefabSerializer.h>
+#include <scene/Scene.h>
+#include <scene/component/components.h>
+#include <script/EntityHandle.h>
+#include <script/ScriptInstance.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <string>
+#include <system_error>
+#include <tuple>
+#include <vector>
+
+using namespace owl;
+using namespace owl::scene;
+
+namespace {
+
+class SceneLuaEngineFields : public testing::Test {
+protected:
+	void SetUp() override {
+		core::Log::init(core::Log::Level::Off);
+		OWL_REQUIRE_MODULE(SCRIPT);
+		m_dir = std::filesystem::temp_directory_path() / "owl_scene_lua_engine_fields_test";
+		std::filesystem::remove_all(m_dir);
+		std::filesystem::create_directories(m_dir);
+		m_scene = mkShared<Scene>();
+	}
+
+	void TearDown() override {
+		if (m_scene)
+			m_scene->onEndRuntime();
+		m_scene.reset();
+		std::error_code error;
+		std::filesystem::remove_all(m_dir, error);
+		core::Log::invalidate();
+	}
+
+	[[nodiscard]] auto write(const std::string& iName, const std::string& iText) const -> std::string {
+		const auto path = m_dir / iName;
+		std::ofstream{path} << iText;
+		return path.generic_string();
+	}
+
+	[[nodiscard]] auto run(const std::string& iBody) const -> shared<script::ScriptInstance> {
+		const std::string text = std::format("function on_create()\n{}\nend\n", iBody);
+		const std::vector<uint8_t> data(text.begin(), text.end());
+		auto instance = mkShared<script::ScriptInstance>();
+		instance->setScene(m_scene.get());
+		EXPECT_TRUE(instance->createFromBuffer(data, "engine_fields_test", 0));
+		instance->onCreate();
+		return instance;
+	}
+
+	[[nodiscard]] auto luaId(const Entity& iEntity) const -> int64_t {
+		return static_cast<int64_t>(script::getEntityHandle(*m_scene, iEntity));
+	}
+
+	core::task::Scheduler m_scheduler;
+	std::filesystem::path m_dir;
+	shared<Scene> m_scene;
+};
+
+}// namespace
+
+TEST_F(SceneLuaEngineFields, gravitySourceFieldsAreReadAndWritten) {
+	auto body = m_scene->createEntity("Body");
+	body.addComponent<component::GravitySource>();
+	const auto bare = m_scene->createEntity("Bare");
+	const auto instance = run(std::format(R"(
+strength = entity.set_field({0}, "GravitySource", "strength", 3.5)
+radius = entity.set_field({0}, "GravitySource", "radius", 120)
+kind = entity.set_field({0}, "GravitySource", "type", "point")
+direction = entity.set_field({0}, "GravitySource", "direction", {{x = 1, y = 0, z = 0}})
+range = entity.set_field({0}, "GravitySource", "range", -4)
+wrong_type = entity.set_field({0}, "GravitySource", "strength", "strong")
+wrong_kind = entity.set_field({0}, "GravitySource", "type", "Square")
+unknown = entity.set_field({0}, "GravitySource", "mass", 1)
+missing = entity.set_field({1}, "GravitySource", "strength", 1)
+read_strength = entity.get_field({0}, "GravitySource", "strength")
+read_kind = entity.get_field({0}, "GravitySource", "type")
+read_dir_x = entity.get_field({0}, "GravitySource", "direction").x
+read_missing = entity.get_field({1}, "GravitySource", "strength") == nil
+)",
+										  luaId(body), luaId(bare)));
+	for (const auto* name: {"strength", "radius", "kind", "direction", "range"})
+		EXPECT_TRUE(instance->getPropertyBool(name).value_or(false)) << name;
+	for (const auto* name: {"wrong_type", "wrong_kind", "unknown", "missing"})
+		EXPECT_FALSE(instance->getPropertyBool(name).value_or(true)) << name;
+	EXPECT_NEAR(instance->getPropertyFloat("read_strength").value_or(0.f), 3.5f, 1e-6f);
+	EXPECT_EQ(instance->getPropertyString("read_kind").value_or(""), "Point");
+	EXPECT_NEAR(instance->getPropertyFloat("read_dir_x").value_or(0.f), 1.f, 1e-6f);
+	EXPECT_TRUE(instance->getPropertyBool("read_missing").value_or(false));
+	const auto& source = body.getComponent<component::GravitySource>();
+	EXPECT_NEAR(source.strength, 3.5f, 1e-6f);
+	EXPECT_NEAR(source.radius, 120.f, 1e-6f);
+	EXPECT_EQ(source.type, component::GravitySource::Type::Point);
+	EXPECT_NEAR(source.direction.x(), 1.f, 1e-6f);
+	EXPECT_NEAR(source.range, 0.f, 1e-6f);
+}
+
+TEST_F(SceneLuaEngineFields, planetSizeAndColoursChangeWithoutANewHeightMap) {
+	auto body = m_scene->createEntity("Planet");
+	auto& planet = body.addComponent<component::Planet>();
+	const auto before = planet.getSurface();
+	ASSERT_TRUE(before);
+	const auto instance = run(std::format(R"(
+radius = entity.set_field({0}, "Planet", "radius", 2500)
+color = entity.set_field({0}, "Planet", "lowColor", {{r = 1, g = 0, b = 0, a = 1}})
+atmosphere = entity.set_field({0}, "Planet", "atmosphere", false)
+read_radius = entity.get_field({0}, "Planet", "radius")
+read_red = entity.get_field({0}, "Planet", "lowColor").r
+read_graph = entity.get_field({0}, "Planet", "graph")
+)",
+										  luaId(body)));
+	EXPECT_TRUE(instance->getPropertyBool("radius").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("color").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("atmosphere").value_or(false));
+	EXPECT_NEAR(instance->getPropertyFloat("read_radius").value_or(0.f), 2500.f, 1e-3f);
+	EXPECT_NEAR(instance->getPropertyFloat("read_red").value_or(0.f), 1.f, 1e-6f);
+	EXPECT_EQ(instance->getPropertyString("read_graph").value_or("x"), "");
+	EXPECT_FALSE(planet.isSurfaceBuilding());
+	EXPECT_NEAR(planet.settings.radius, 2500.0, 1e-3);
+	EXPECT_FALSE(planet.settings.atmosphere);
+	const auto& after = planet.getSurface();
+	ASSERT_TRUE(after);
+	EXPECT_NEAR(after->getSettings().radius, 2500.0, 1e-3);
+	EXPECT_EQ(after->getHeights(), before->getHeights());
+}
+
+TEST_F(SceneLuaEngineFields, newPlanetSeedBuildsOnTheWorkersKeepingTheOldGround) {
+	m_scene->setTaskScheduler(&m_scheduler);
+	auto body = m_scene->createEntity("Planet");
+	auto& planet = body.addComponent<component::Planet>();
+	const auto before = planet.getSurface();
+	ASSERT_TRUE(before);
+	const auto instance = run(std::format(R"(seeded = entity.set_field({0}, "Planet", "seed", 7)
+resolution = entity.set_field({0}, "Planet", "heightResolution", 4)
+read_seed = entity.get_field({0}, "Planet", "seed"))",
+										  luaId(body)));
+	EXPECT_TRUE(instance->getPropertyBool("seeded").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("resolution").value_or(false));
+	EXPECT_EQ(instance->getPropertyInt("read_seed").value_or(0), 7);
+	EXPECT_EQ(planet.heightResolution, component::Planet::minHeightResolution);
+	// The tasks start at the next frame of the scheduler: the planet keeps its ground until then.
+	EXPECT_TRUE(planet.isSurfaceBuilding());
+	EXPECT_EQ(planet.getSurface(), before);
+	EXPECT_TRUE(planet.hasSurface());
+	m_scheduler.waitEmptyQueue();
+	EXPECT_FALSE(planet.isSurfaceBuilding());
+	const auto& after = planet.getSurface();
+	ASSERT_TRUE(after);
+	EXPECT_NE(after, before);
+	EXPECT_EQ(after->getSeed(), 7u);
+	EXPECT_EQ(planet.m_runtime.surfaceKey, planet.getSurfaceKey());
+}
+
+TEST_F(SceneLuaEngineFields, spawnedPlanetIsDrawnOnceItsHeightMapIsBuilt) {
+	m_scene->setTaskScheduler(&m_scheduler);
+	const auto source = mkShared<Scene>();
+	const auto system = source->createEntity("System");
+	auto world = source->createEntity("World");
+	world.addComponent<component::Planet>().settings.radius = 800.0;
+	source->setParent(world, system);
+	const auto prefab = write("system.owlprefab", PrefabSerializer::serializeToString(system, *source, "System"));
+	m_scene->onStartRuntime();
+	std::ignore = run(std::format("scene.spawn_prefab('{}')", prefab));
+	Entity spawned;
+	for (const auto [handle, planet]: m_scene->view<component::Planet>().each())
+		spawned = Entity{handle, m_scene.get()};
+	ASSERT_TRUE(spawned);
+	auto& planet = spawned.getComponent<component::Planet>();
+	EXPECT_TRUE(planet.isSurfaceBuilding());
+	EXPECT_FALSE(planet.hasSurface());
+	// The ground of a planet still building is its sea sphere.
+	const auto ground = component::getPlanetGround(spawned, {0.0, 2000.0, 0.0});
+	ASSERT_TRUE(ground.has_value());
+	EXPECT_NEAR(ground->point.y(), 800.0, 1e-6);
+	m_scheduler.waitEmptyQueue();
+	EXPECT_FALSE(planet.isSurfaceBuilding());
+	EXPECT_TRUE(planet.hasSurface());
+	EXPECT_NEAR(planet.getSurface()->getSettings().radius, 800.0, 1e-6);
+}

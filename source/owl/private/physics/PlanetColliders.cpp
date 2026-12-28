@@ -124,13 +124,18 @@ void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost, con
 		tracked.previousFrame = tracked.placed ? tracked.frame : frame;
 		tracked.frame = frame;
 		tracked.placed = true;
-		tracked.moving = (entity.hasComponent<scene::component::Orbit>() &&
-						  entity.getComponent<scene::component::Orbit>().enabled) ||
-						 (entity.hasComponent<scene::component::Spin>() &&
-						  entity.getComponent<scene::component::Spin>().enabled);
+		const bool driven = (entity.hasComponent<scene::component::Orbit>() &&
+							 entity.getComponent<scene::component::Orbit>().enabled) ||
+							(entity.hasComponent<scene::component::Spin>() &&
+							 entity.getComponent<scene::component::Spin>().enabled);
+		// A planet moved at two steps in a row by anything else (a script) moves its ground at the speed of the move.
+		const bool movedNow = tracked.previousFrame != frame;
+		const bool wasMoving = tracked.moving;
+		tracked.moving = driven || (movedNow && tracked.movedBefore);
+		tracked.movedBefore = movedNow;
 		for (const auto& patch: tracked.patches | std::views::values) {
-			// A moving planet moves every step, still or not: a patch keeps the velocity of its last move.
-			if (tracked.moving && !m_warped)
+			// A patch keeps the velocity of its last move: one still move stops the ground of a planet that stops.
+			if ((tracked.moving || wasMoving) && !m_warped)
 				ioHost.movePatch(patch.bodyId, poseOf(ioScene, tracked.frame, patch.centre), m_seconds);
 			else if (moved)
 				ioHost.placePatch(patch.bodyId, poseOf(ioScene, tracked.frame, patch.centre));

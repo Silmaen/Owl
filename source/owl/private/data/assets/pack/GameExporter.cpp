@@ -14,7 +14,10 @@
 #include "app/EngineContext.h"
 #include "app/plugin/PluginManager.h"
 #include "core/YamlEmitter.h"
+#include "core/YamlNode.h"
+#include "data/assets/AssetReference.h"
 #include "data/assets/AssetRegistry.h"
+#include "data/assets/AssetSearchPaths.h"
 #include "data/assets/cook/CookCache.h"
 #include "data/assets/pack/ExecutableIcon.h"
 #include "data/assets/pack/ExtensionManifest.h"
@@ -26,12 +29,15 @@
 #include "data/fonts/FontSettings.h"
 #include "data/localisation/Localisation.h"
 #include "input/ActionMap.h"
+#include "platform/AtomicFile.h"
 #include "renderer/Material.h"
 #include "renderer/MaterialGraph.h"
 #include "renderer/RenderStack.h"
 #include "renderer/RendererPlanet.h"
 #include "renderer/RendererSet.h"
 #include "renderer/gpu/Shader.h"
+#include "scene/component/Planet.h"
+#include "scene/pcg/PcgGraph.h"
 #if OWL_WITH_RENDER
 #include "renderer/gpu/RenderDevice.h"
 #include "renderer/utils/shaderFileUtils.h"
@@ -44,6 +50,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <sstream>
@@ -517,6 +525,87 @@ auto bakeFontAtlases(const std::vector<AssetReference>& iTextFonts, PackWriter& 
 	return baked;
 }
 
+// The inputs of the height map of a planet of a scene or a prefab.
+struct PlanetHeightInputs {
+	std::string graph;
+	uint64_t seed{0};
+	uint32_t resolution{0};
+	auto operator==(const PlanetHeightInputs& iOther) const -> bool = default;
+};
+
+// Every `Planet` with a graph, at any depth of a scene or prefab tree.
+void collectPlanets(const core::YamlNode& iNode,// NOLINT(misc-no-recursion)
+					std::vector<PlanetHeightInputs>& ioPlanets) {
+	if (!iNode.isMap() && !iNode.isSequence())
+		return;
+	for (const auto child: iNode) {
+		if (!iNode.isMap() || child.getKey() != "Planet" || !child.isMap()) {
+			collectPlanets(child, ioPlanets);
+			continue;
+		}
+		const auto graph = child["graph"].as<std::string>(std::string{});
+		if (graph.empty())
+			continue;
+		const PlanetHeightInputs planet{
+				.graph = graph,
+				.seed = child["seed"].as<uint64_t>(0),
+				.resolution = child["heightResolution"].as<uint32_t>(scene::component::Planet{}.heightResolution)};
+		if (!std::ranges::contains(ioPlanets, planet))
+			ioPlanets.push_back(planet);
+	}
+}
+
+void collectPlanets(const std::string& iText, const std::string& iName, std::vector<PlanetHeightInputs>& ioPlanets) {
+	if (iText.find("Planet:") == std::string::npos)
+		return;
+	try {
+		const core::YamlDocument document{iText, iName};
+		collectPlanets(document.getRoot(), ioPlanets);
+	} catch (const core::YamlError& error) {
+		OWL_CORE_WARN("GameExporter: The planets of '{}' are not baked: {}.", iName, error.what())
+	}
+}
+
+// Bakes the height map of each planet into the pack, kept in the cook cache, so that the game does not evaluate it.
+auto bakePlanetHeights(const std::vector<PlanetHeightInputs>& iPlanets,
+					   const std::map<std::string, std::string>& iPackedGraphs, const std::filesystem::path& iCache,
+					   PackWriter& ioWriter) -> size_t {
+	size_t baked = 0;
+	std::set<std::string> keys;
+	for (const auto& planet: iPlanets) {
+		const auto path = std::filesystem::path{data::assets::toAssetPath(planet.graph)}.lexically_normal();
+		std::optional<std::string> text;
+		if (const auto packed = iPackedGraphs.find(path.generic_string()); packed != iPackedGraphs.end())
+			text = packed->second;
+		else
+			text = data::assets::readAssetText(planet.graph);
+		if (!text)
+			continue;
+		const auto key = scene::component::getPlanetHeightsKey(*text, planet.resolution, planet.seed);
+		if (!keys.insert(key).second)
+			continue;
+		const auto cached = iCache / (key + ".owlheights");
+		std::vector<uint8_t> bytes;
+		if (const auto stored = readText(cached);
+			stored && scene::component::decodePlanetHeights(
+							  std::span{reinterpret_cast<const uint8_t*>(stored->data()), stored->size()}, key)) {
+			bytes.assign(stored->begin(), stored->end());
+		} else {
+			const auto map =
+					scene::component::evaluatePlanetHeights(*text, planet.graph, planet.resolution, planet.seed);
+			if (map.values.empty())
+				continue;
+			bytes = scene::component::encodePlanetHeights(map, key);
+			if (std::error_code ec; std::filesystem::create_directories(iCache, ec) || !ec)
+				std::ignore = platform::writeFileAtomic(
+						cached, std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+		}
+		ioWriter.addData(bytes, scene::component::getBakedPlanetHeightsPath(key), AssetType::Other);
+		++baked;
+	}
+	return baked;
+}
+
 auto resolveFirstScene(const std::string& iFirstScene, const std::vector<AssetReference>& iAssets) -> std::string {
 	std::string resolved = iFirstScene;
 	if (std::filesystem::path(resolved).extension() != ".owl")
@@ -974,6 +1063,8 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 	cook::CookCache cache(cookDirectory);
 	std::vector<std::string> packPaths;
 	packPaths.reserve(assets.size());
+	std::vector<PlanetHeightInputs> planets;
+	std::map<std::string, std::string> packedGraphs;
 	for (size_t index = 0; index < assets.size(); ++index) {
 		const auto& ref = assets[index];
 		if (isCancelled(iCancel)) {
@@ -988,6 +1079,7 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 				// Only the YAML header is text: what follows a document-end line (tilemap chunks) is copied as is.
 				const auto headerEnd = std::min(text->size(), text->find("\n...\n"));
 				auto relocated = relocateAbsolutePaths(text->substr(0, headerEnd), assets);
+				collectPlanets(relocated, ref.packPath, planets);
 				relocated.append(*text, headerEnd);
 				// Scenes, HUDs and prefabs are cooked after the relocation, which depends on the other assets.
 				auto cooked = cook::cookAsset(metaOf(ref), std::vector<uint8_t>(relocated.begin(), relocated.end()),
@@ -1005,9 +1097,14 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 			OWL_CORE_ERROR("GameExporter: Cannot cook '{}': {}.", ref.packPath, cook::describe(cooked.error()))
 			return unexpected{ExportError::CookFailed};
 		}
+		if (std::filesystem::path{ref.packPath}.extension() == scene::pcg::g_PcgGraphExtension)
+			packedGraphs[std::filesystem::path{ref.packPath}.lexically_normal().generic_string()] =
+					std::string(cooked->begin(), cooked->end());
 		writer.addData(*cooked, ref.packPath, ref.assetType);
 	}
 	std::ignore = cache.saveManifest();
+	const auto bakedHeights = bakePlanetHeights(planets, packedGraphs, cookDirectory / "planet_heights", writer);
+	OWL_CORE_DEBUG("GameExporter: {} planet height map(s) baked.", bakedHeights)
 	const auto bakedFonts = bakeFontAtlases(textFonts, writer);
 	if (!bakedFonts)
 		return unexpected{ExportError::FileRead};

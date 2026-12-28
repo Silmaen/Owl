@@ -11,6 +11,8 @@
 
 #include "core/Macros.h"
 #include "core/SerializerImpl.h"
+#include "core/task/Scheduler.h"
+#include "core/task/Task.h"
 #include "data/assets/AssetReference.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "data/geometry/MeshLoader.h"
@@ -24,9 +26,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <numbers>
@@ -37,6 +41,13 @@
 #include <vector>
 
 namespace owl::scene::component {
+
+// Written by one worker, read on the main thread once `done` is set.
+struct PlanetSurfaceBuild {
+	std::string key;
+	shared<const renderer::PlanetSurface> surface;
+	std::atomic<bool> done = false;
+};
 
 namespace {
 
@@ -632,7 +643,7 @@ auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const u
 	renderer::PlanetHeightMap heights;
 	if (!iGraph.empty()) {
 		if (const auto text = data::assets::readAssetText(iGraph); text)
-			heights = evaluatePlanetHeights(*text, iGraph, iResolution, iSeed);
+			heights = loadPlanetHeights(*text, iGraph, iResolution, iSeed);
 		else
 			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", iGraph)
 	}
@@ -660,6 +671,16 @@ auto Planet::adoptSurface(const shared<const renderer::PlanetSurface>& iSurface,
 auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 	const auto clamped = settings.clamped();
 	const auto key = getSurfaceKey();
+	if (m_runtime.build) {
+		// A build of other fields is dropped: the surface of the current ones is made below.
+		if (m_runtime.build->key == key && !m_runtime.build->done.load(std::memory_order_acquire))
+			return m_runtime.surface;
+		if (m_runtime.build->key == key && m_runtime.build->surface) {
+			m_runtime.surface = m_runtime.build->surface;
+			m_runtime.surfaceKey = key;
+		}
+		m_runtime.build.reset();
+	}
 	if (m_runtime.surface && m_runtime.surfaceKey == key && m_runtime.surface->getSettings() == clamped &&
 		m_runtime.surface->getRivers() == m_runtime.rivers)
 		return m_runtime.surface;
@@ -672,17 +693,49 @@ auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 	return m_runtime.surface;
 }
 
+void Planet::requestSurface(core::task::Scheduler* iScheduler) {
+	const auto key = getSurfaceKey();
+	if (m_runtime.build ? m_runtime.build->key == key : m_runtime.surface && m_runtime.surfaceKey == key)
+		return;
+	auto build = mkShared<PlanetSurfaceBuild>();
+	build->key = key;
+	m_runtime.build = build;
+	auto work = [build, graphPath = graph, buildSeed = seed, resolution = heightResolution, buildSettings = settings,
+				 rivers = m_runtime.rivers]() -> void {
+		build->surface = buildPlanetSurface(graphPath, buildSeed, resolution, buildSettings, rivers);
+		build->done.store(true, std::memory_order_release);
+	};
+	if (iScheduler == nullptr) {
+		work();
+		return;
+	}
+	iScheduler->pushTask(core::task::Task(
+			std::move(work), []() -> void {},
+			[build](const std::exception_ptr&) -> void { build->done.store(true, std::memory_order_release); }));
+}
+
+auto Planet::isSurfaceBuilding() const -> bool {
+	return m_runtime.build && m_runtime.build->key == getSurfaceKey() &&
+		   !m_runtime.build->done.load(std::memory_order_acquire);
+}
+
+auto Planet::hasSurface() -> bool { return getSurface() != nullptr; }
+
 auto Planet::getTerrain() -> renderer::PlanetTerrain& {
 	if (!m_runtime.terrain)
 		m_runtime.terrain = mkShared<renderer::PlanetTerrain>();
-	m_runtime.terrain->setSurface(getSurface());
+	if (const auto& surface = getSurface(); surface)
+		m_runtime.terrain->setSurface(surface);
 	return *m_runtime.terrain;
 }
 
 auto Planet::getGround(const math::vec3d& iOffset) -> PlanetGround {
-	const auto& surface = *getSurface();
 	const double distance = iOffset.norm();
 	const math::vec3d direction = distance > 0.0 ? iOffset * (1.0 / distance) : math::vec3d{0.0, 1.0, 0.0};
+	const auto& built = getSurface();
+	if (!built)
+		return {.point = direction * settings.radius, .normal = direction, .height = 0.0};
+	const auto& surface = *built;
 	return {.point = direction * surface.getSurfaceRadius(direction),
 			.normal = surface.getGroundNormal(direction),
 			.height = surface.getHeightOf(surface.getValue(direction))};

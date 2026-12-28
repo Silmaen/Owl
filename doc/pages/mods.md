@@ -231,7 +231,9 @@ A key must start with `<pack id>.`. While the pack is mounted, `scene::ScriptedC
 `ComponentRegistry`: the component is saved with scenes as `key: {field: value}`, copied by prefabs, duplication and
 Play, listed in the Add Component menu and drawn by the inspector of Owl Nest (every edit undoable). Lua reads and writes
 it with `entity.get_field(id, key, field)` and `entity.set_field(id, key, field, value)`; `entity.has_component`
-accepts any registry key and `entity.add_component` works with them.
+accepts any registry key and `entity.add_component` works with them. The same two functions reach the fields of the
+`Planet` and `GravitySource` engine components by their scene key, so a planet pack resizes a body or changes its
+gravity in the scenes it does not replace ([Planets](planets.md#planets-planet-component)).
 
 A scene, a prefab or a save read without the pack keeps its components: a key no registered component has is kept as
 it was read (`component::UnknownComponents` on the entity), copied with the entity (duplication, prefabs, Play) and

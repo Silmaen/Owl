@@ -293,6 +293,19 @@ auto luaSceneDestroyEntity(lua_State* iState) -> int {
 	return 0;
 }
 
+// The planets of a spawned subtree build their height maps on the workers, drawn once built.
+void requestPlanetSurfaces(const scene::Scene& iScene, const scene::Entity& iRoot) {
+	std::vector<scene::Entity> pending{iRoot};
+	while (!pending.empty()) {
+		const scene::Entity entity = pending.back();
+		pending.pop_back();
+		if (entity.hasComponent<scene::component::Planet>())
+			entity.getComponent<scene::component::Planet>().requestSurface(iScene.getTaskScheduler());
+		const auto children = iScene.getChildren(entity);
+		pending.insert(pending.end(), children.begin(), children.end());
+	}
+}
+
 auto luaSceneSpawnPrefab(lua_State* iState) -> int {
 	const char* path = luaL_checkstring(iState, 1);
 	const bool placed = !lua_isnoneornil(iState, 2);
@@ -321,6 +334,7 @@ auto luaSceneSpawnPrefab(lua_State* iState) -> int {
 	}
 	if (placed)
 		root.getComponent<scene::component::Transform>().transform.translation() = {x, y, z};
+	requestPlanetSurfaces(*activeScene, root);
 	activeScene->startSpawnedSubtree(root);
 	pushEntity(iState, root);
 	return 1;
@@ -385,9 +399,12 @@ auto luaSceneGetPlanetAltitude(lua_State* iState) -> int {
 	const math::vec3d offset =
 			scene::component::getPlanetFrame(*activeScene, planet).toLocal(activeScene->getEntityWorldPosition(entity));
 	const double distance = offset.norm();
-	const auto& surface = planet.getComponent<scene::component::Planet>().getSurface();
-	const double ground =
-			distance > 0.0 ? surface->getSurfaceRadius(offset * (1.0 / distance)) : surface->getSettings().radius;
+	auto& planetComponent = planet.getComponent<scene::component::Planet>();
+	const auto& surface = planetComponent.getSurface();
+	// A planet still building its surface on the workers stands for its sea sphere.
+	double ground = planetComponent.settings.radius;
+	if (surface)
+		ground = distance > 0.0 ? surface->getSurfaceRadius(offset * (1.0 / distance)) : surface->getSettings().radius;
 	lua_pushnumber(iState, static_cast<lua_Number>(distance - ground));
 	return 1;
 }
@@ -894,7 +911,8 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "scene", .name = "spawn_prefab", .function = blocking<luaSceneSpawnPrefab>,
 		 .description = "Instantiate a prefab asset (`.owlprefab`), or one the game wrote (`user://prefabs/<name>`, "
 						"`save.write_prefab`), at runtime, its root placed at a position when one is given; its scripts get "
-						"`on_create` before or after the scripts of the frame. 0 on failure.",
+						"`on_create` before or after the scripts of the frame; a `Planet` in it builds its height map on the "
+						"workers and is drawn and collides once it is built. 0 on failure.",
 		 .params = {{"prefab_path", String}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
 		 .returns = {{"entity_id", Entity}}},
 		{.table = "scene", .name = "render_preview", .function = guarded<luaSceneRenderPreview>,

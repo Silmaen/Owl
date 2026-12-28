@@ -1390,6 +1390,9 @@ the world gravity and scaled by each body's `gravityScale`; the fields and the t
 | `range`     | `float` | `0`          | Distance beyond which nothing is pulled; 0 reaches the whole scene                      |
 | `direction` | `vec3`  | `[0, -1, 0]` | Direction of a `Uniform` pull, world space                                              |
 
+A script reads and writes every field by its key with `entity.get_field(id, "GravitySource", key)` and
+`entity.set_field(id, "GravitySource", key, value)` (`type` by its name, in any case).
+
 #### Orbit {#orbit-component}
 
 YAML key: `Orbit`, system `owl.orbits` (`PrePhysics` phase, on the fixed tick, before the physics). The entity moves

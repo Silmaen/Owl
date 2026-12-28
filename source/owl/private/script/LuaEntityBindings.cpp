@@ -10,6 +10,7 @@
 
 #include "LuaBindingGroups.h"
 
+#include "EngineFields.h"
 #include "EntityHandle.h"
 #include "LuaBindingHelpers.h"
 #include "LuaNetBindings.h"
@@ -340,11 +341,15 @@ auto luaEntityGetField(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	const auto* values = entity ? scene::ScriptedComponents::get(*entity, key) : nullptr;
 	const auto* field = values != nullptr ? values->find(name) : nullptr;
-	if (field == nullptr) {
-		lua_pushnil(iState);
+	if (field != nullptr) {
+		pushFieldValue(iState, *field);
 		return 1;
 	}
-	pushFieldValue(iState, *field);
+	if (const auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt; engineField) {
+		pushFieldValue(iState, *engineField);
+		return 1;
+	}
+	lua_pushnil(iState);
 	return 1;
 }
 
@@ -354,8 +359,15 @@ auto luaEntitySetField(lua_State* iState) -> int {
 	luaL_checkany(iState, 4);
 	const auto entity = findEntity(iState);
 	auto* values = entity ? scene::ScriptedComponents::get(*entity, key) : nullptr;
-	auto* field = values != nullptr ? values->find(name) : nullptr;
-	lua_pushboolean(iState, field != nullptr && readFieldValue(iState, 4, *field) ? 1 : 0);
+	if (auto* field = values != nullptr ? values->find(name) : nullptr; field != nullptr) {
+		lua_pushboolean(iState, readFieldValue(iState, 4, *field) ? 1 : 0);
+		return 1;
+	}
+	auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt;
+	lua_pushboolean(iState,
+					engineField && readFieldValue(iState, 4, *engineField) && setEngineField(*entity, key, *engineField)
+							? 1
+							: 0);
 	return 1;
 }
 
@@ -1112,13 +1124,16 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"kept when the entity has it already; false for an unknown or mandatory component.",
 		 .params = {entityId, {"component", String}}, .returns = {{"added", Boolean}}},
 		{.table = "entity", .name = "get_field", .function = guarded<luaEntityGetField>,
-		 .description = "Value of a field of a component declared by a mod (`components` table of its entry script): a "
-						"number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list; nil when the entity "
-						"has no such component or field.",
+		 .description = "Value of a field of a component declared by a mod (`components` table of its entry script), "
+						"or of a `Planet` or `GravitySource` field by its scene key (`radius`, `strength`, "
+						"`lowColor`...): a number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list; "
+						"nil when the entity has no such component or field.",
 		 .params = {entityId, {"component", String}, {"field", String}}, .returns = {{"value", Any}}},
 		{.table = "entity", .name = "set_field", .function = guarded<luaEntitySetField>,
-		 .description = "Set a field of a component declared by a mod; false when the entity has no such component or "
-						"field, or the value is not of the type of the field.",
+		 .description = "Set a field of a component declared by a mod, or of a `Planet` or `GravitySource` by its "
+						"scene key; a `Planet` given a new `graph`, `seed` or `heightResolution` builds its height map "
+						"on the workers and keeps its previous ground until then. False when the entity has no such "
+						"component or field, or the value is not of the type of the field.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},
 		{.table = "entity", .name = "sound_play", .function = guarded<luaEntitySoundPlay>,

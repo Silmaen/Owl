@@ -167,6 +167,7 @@ auto getPcgNodeGlyph(const std::string_view iType) -> const char* {
 																{"points.scatter", gui::icon::sparkles},
 																{"points.filter", gui::icon::listFilter},
 																{"points.to_mask", gui::icon::scan},
+																{"points.craters", gui::icon::circleDot},
 																{"output.tiles", gui::icon::paintbrush},
 																{"output.points", gui::icon::flag},
 																{"output.erase", gui::icon::eraser},

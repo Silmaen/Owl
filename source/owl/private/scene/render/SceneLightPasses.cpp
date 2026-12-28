@@ -609,7 +609,9 @@ auto SceneRenderer::collectFlareSources() -> size_t {
 			// A star shines from where it stands for the eye, its illuminance there.
 			const auto seen = component::getStarLight(entity, getViewOrigin() + toDoubleVector(eye));
 			source.position = toFloatVector(seen.toLight);
-			candela = light.intensity * starFalloff(entity, seen);
+			// Dimmed by the planets that hide the disc from the eye, as its light is.
+			candela =
+					light.intensity * starFalloff(entity, seen) * getSunVisibility(source.position, seen.angularRadius);
 			distance = 0.f;
 		} else if (light.type == component::Light::Type::Spot) {
 			candela = light.intensity / std::numbers::pi_v<float>;

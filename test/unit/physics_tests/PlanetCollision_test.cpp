@@ -262,6 +262,31 @@ TEST_F(PlanetCollisionTest, ThePatchesFollowTheirPlanetAndTheWorldOrigin) {
 	PhysicCommand::destroy(scene);
 }
 
+TEST_F(PlanetCollisionTest, AGroundMovedFromOutsideMeetsABodyAtTheSpeedOfTheMove) {
+	Scene scene;
+	auto planet = addPlanet(scene);
+	const double ground = groundUnder(planet, {0.0, 2000.0, 0.0});
+	auto box = addBox(scene, {0.f, static_cast<float>(ground) + 3.f, 0.f});
+	PhysicCommand::init(scene);
+	// The planet slides at 200 m/s by its transform, the box flies along it and sinks at 1.5 m/s.
+	constexpr float speed = 200.f;
+	PhysicCommand::setVelocity3D(box, {speed, -1.5f, 0.f});
+	float travelled = 0.f;
+	for (int frame = 0; frame < 180; ++frame) {
+		travelled += speed * 0.016667f;
+		planet.getComponent<component::Transform>().transform.translation().x() = travelled;
+		PhysicCommand::frame(scene, makeFrame());
+	}
+	// Set down without a knock: it rides with its ground, a box resting on top of it.
+	const auto velocity = PhysicCommand::getVelocity3D(box);
+	EXPECT_NEAR(velocity.x(), speed, 1.f);
+	EXPECT_LT(std::abs(velocity.y()), 0.5f);
+	// The first move places the ground: the box stays within a step of the planet.
+	EXPECT_NEAR(translationOf(box).x() - travelled, 0.f, speed * 0.016667f + 0.5f);
+	EXPECT_NEAR(static_cast<double>(translationOf(box).y()), ground + 0.5, 0.3);
+	PhysicCommand::destroy(scene);
+}
+
 TEST_F(PlanetCollisionTest, TwoRunsBuildTheSamePatchesAndTheSameMotion) {
 	const auto run = [](std::vector<PlanetPatchKey>& oPatches) -> math::vec3f {
 		Scene scene;

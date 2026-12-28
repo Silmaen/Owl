@@ -135,7 +135,9 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   in one call, steady terrain under a moving eye, planets under MSAA, planet detail in the quality settings, frame
   rate from the settings, widget colours from Lua, terrain detail finer than the height map, text typed from Lua,
   lines at map distances, blended layers at a render scale, an `Orbit` placed from Lua, planets in order in scaled space,
-  sunlight of stars on planets far apart, binary stars, render targets far from the floating origin
+  sunlight of stars on planets far apart, binary stars, render targets far from the floating origin, landing on a
+  body the game moves, undocking from Lua, planets from data, craters and baked heights, no flare from an eclipsed
+  star, lines at every quality
   ([Game capabilities](design/game-capabilities.md#game-capabilities-assemblies))
 - ![Done][done] Weather and volumes: shadows and light of particles, wind, ray-marched volumes, smoke written
   at run time, shadows of volumes, volumetric planet clouds

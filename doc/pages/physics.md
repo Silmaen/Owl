@@ -411,8 +411,10 @@ built in the order of the planet UUIDs and of the patch keys, so every run gets 
 - They stand in the frame of the planet entity (its world position and rotation, in double through its
   [`Spin`](scene.md#spin-component)). A planet moved by its `Orbit` or its `Spin` moves them over each step, so the
   ground has the velocity of the planet surface and carries what rests on it by friction; a new patch starts where the
-  ground was at the previous step. A planet moved otherwise (a script, the editor), and every planet during a time warp,
-  places them at once. A move of the world origin shifts them with the other bodies.
+  ground was at the previous step. A planet whose pose changes at two steps in a row by anything else (a script that
+  moves a moon on its own clock) moves them the same way, at the speed of its move: a craft sets down on it as on a
+  still ground; when it stops, its ground stops at the next step. A single change of pose (a teleport, the editor), and
+  every planet during a time warp, places them at once. A move of the world origin shifts them with the other bodies.
 - On rails a body lands on the relief, not on the sphere of the `GravitySource`: the step looks along the arc for the
   first time the body meets the ground of the turning planet (coarse samples down to the top of the relief, then a
   march finer than the relief), so a fall that would cross the planet in one warped step stops on its ground. An arc
@@ -458,7 +460,8 @@ Lua `physics.set_joint_motor(id, speed, [enabled])` drives the motor and `physic
 hinge angle from the start pose or the slider position, measured on the joint's own entity relative to the connected
 body. `physics.add_joint(id, other_id, kind, x, y, z, [break_force], [break_torque])` joins two bodies in Play (kind
 `fixed`, `distance`, `hinge` or `slider`, anchored at a point of the entity's frame, `other_id` nil for the world): it
-replaces the entity's joint and is built at the next step. `physics.get_joint_load(id)` reads the force and the torque
+replaces the entity's joint and is built at the next step; `physics.remove_joint(id)` takes it away, the bodies move
+apart at the next step (undocking). `physics.get_joint_load(id)` reads the force and the torque
 the joint held in the last step, the values its break thresholds are compared with (`PhysicCommand::getJointLoad`). Joints are part of `saveState` / `restoreState`. Owl Nest draws the selected joint in the viewport: anchor
 cross, line to the connected body, axis.
 
@@ -477,7 +480,8 @@ entity be `Free`, `Limited` between a lower and an upper value (radians for a ro
 built in) or `Locked`. With a spring frequency above 0 the limited axes are sprung back to that pose with the damping
 ratio given: a suspension arm, a swaying antenna, a landing leg. It breaks like the other joints (the spring included in
 its load). Lua `physics.add_joint(..., "sixdof", ...)` makes one with every axis locked, `physics.set_joint_axis(id,
-axis, mode, [lower], [upper])` (`x`, `y`, `z`, `rx`, `ry`, `rz`) and `physics.set_joint_spring(id, frequency, damping)`
+axis, mode, [lower], [upper])` (`x`, `y`, `z`, `rx`, `ry`, `rz`; `free`, `limited` or `locked` in any case, a bound
+left out keeping the axis's own) and `physics.set_joint_spring(id, frequency, damping)`
 shape it (the joint is built again at the next step), and `physics.get_joint_pose(id)` reads its three translations and
 three angles. A scene saved before this type reads as it did: the new keys (`linearMode`, `angularMode`, the limits) are
 optional and written for a `SixDof` only.
@@ -637,7 +641,8 @@ const auto path = physics::PhysicCommand::predictTrajectory(entity, 600);      /
 integrates the position and velocity of a dynamic body step by step as the solver does, collisions ignored, and returns
 at most `PhysicCommand::maxPredictionSteps` positions; the sources are taken where they stand. Lua `physics.get_gravity(x, y[, z])` and
 `physics.predict_trajectory(id, steps)` ([reference](lua-api-physics.md)) read the same values, and
-`entity.set_gravity_source_enabled` / `entity.is_gravity_source_enabled` switch a field.
+`entity.set_gravity_source_enabled` / `entity.is_gravity_source_enabled` switch a field; `entity.set_field(id,
+"GravitySource", "strength", value)` changes its strength, its radius or any other field.
 
 Owl Nest draws the fields and the predicted path of the selection ([Viewport](editor_viewport.md#viewport-gravity)).
 

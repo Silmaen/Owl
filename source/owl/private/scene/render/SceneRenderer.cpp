@@ -740,6 +740,9 @@ void SceneRenderer::preparePlanetRenderData() {
 		if (!m_scene.isEffectivelyVisible(entity, editorMode))
 			continue;
 		component::syncPlanetRivers(m_scene, entity);
+		// A planet whose first surface builds on the workers is drawn once it is built.
+		if (!planet.hasSurface())
+			continue;
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
 		// The terrain is chosen in the planet frame: it turns with the planet.
@@ -848,7 +851,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) ||
 			(!m_currentLayerName.empty() && !isPlanetOfLayer(rendering(), entity, m_currentLayerName)) ||
-			!planet.m_runtime.terrain)
+			!planet.m_runtime.terrain || !planet.m_runtime.terrain->getSurface())
 			continue;
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye, sharedScale);
@@ -1278,8 +1281,9 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				if (m_softParticleDepth.isValid())
 					ioBuilder.read(m_softParticleDepth);
 			},
-			[this, iIndex, iSceneColor, copyScene, size](const Graph::PassContext& iContext) -> void {
+			[this, iIndex, iSceneColor, copyScene, size, iRenderScale](const Graph::PassContext& iContext) -> void {
 				const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
+				m_polylinesAfterComposite = iRenderScale > 0.f;
 				if (copyScene) {
 					const auto scene = iContext.getTexture(iSceneColor);
 					rendering().getPixelArt().draw(
@@ -1310,6 +1314,7 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				m_currentLayerName.clear();
 				m_currentLayerIsFirst = true;
 				mp_currentLayer = nullptr;
+				m_polylinesAfterComposite = false;
 			});
 	ioGraph.addPass(
 			"pixel art depth",
@@ -1360,6 +1365,8 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 												.cover = overScene,
 												.coverRank = static_cast<uint32_t>(iIndex)});
 			});
+	if (iRenderScale > 0.f)
+		recordCompositePolylines(ioGraph, iIndex, iSceneColor);
 }
 
 void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
@@ -1430,6 +1437,7 @@ void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_
 												.cover = true,
 												.coverRank = static_cast<uint32_t>(iIndex)});
 			});
+	recordCompositePolylines(ioGraph, iIndex, iSceneColor);
 }
 
 void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer::RenderGraph::Resource iSceneColor,
@@ -1479,6 +1487,7 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 	const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
 	useShadowMaps(iContext);
 	stackLayer->setViewport(m_scene.m_viewportSize);
+	m_polylinesAfterComposite = true;
 	stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
 	m_currentLayerName = stackLayer->getName();
 	m_currentLayerIsFirst = iIndex == 0;
@@ -1494,6 +1503,7 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 	m_currentLayerName.clear();
 	m_currentLayerIsFirst = true;
 	mp_currentLayer = nullptr;
+	m_polylinesAfterComposite = false;
 	m_msaaTarget->unbind();
 	if (graphTarget != nullptr)
 		graphTarget->bind();
@@ -1528,6 +1538,37 @@ void SceneRenderer::renderLayerDepth(const size_t iIndex, const DepthKind iKind,
 	rendering().get3D().setBlendedDepth(false);
 	rendering().get3D().setBlendedDepthOnly(false);
 	rendering().get3D().setShadowPass(false);
+}
+
+void SceneRenderer::recordCompositePolylines(renderer::RenderGraph& ioGraph, const size_t iIndex,
+											 const renderer::RenderGraph::Resource iSceneColor) {
+	using Graph = renderer::RenderGraph;
+	const auto lines = m_scene.m_registry.view<component::Polyline>();
+	if (lines.begin() == lines.end())
+		return;
+	ioGraph.addPass(
+			"composite polylines",
+			[iSceneColor](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(iSceneColor); },
+			[this, iIndex](const Graph::PassContext&) -> void {
+				const auto& layer = rendering().getRenderStack().getLayers()[iIndex];
+				// A mesh layer opens its own camera; another (a planet layer) would draw its planets again.
+				const bool meshLayer = std::string_view{layer->getTypeKey()} == "RendererMesh";
+				if (meshLayer)
+					layer->onBeginFrame(rendering(), *mp_renderCamera);
+				else
+					rendering().getMesh().beginScene(*mp_renderCamera, {});
+				m_currentLayerName = layer->getName();
+				m_currentLayerIsFirst = iIndex == 0;
+				mp_currentLayer = layer.get();
+				renderPolylines(m_scene.status == Scene::Status::Editing);
+				if (meshLayer)
+					layer->onEndFrame(rendering());
+				else
+					rendering().getMesh().endScene();
+				m_currentLayerName.clear();
+				m_currentLayerIsFirst = true;
+				mp_currentLayer = nullptr;
+			});
 }
 
 void SceneRenderer::applyLighting2D(const bool iEditorMode, const Layer2DLighting& iLayer) {
@@ -2228,7 +2269,7 @@ void SceneRenderer::renderPolylines(const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
 	const auto view = m_scene.m_registry.view<component::Transform, component::Polyline>();
-	if (view.begin() == view.end() || rendering().get3D().isShadowPass())
+	if (view.begin() == view.end() || rendering().get3D().isShadowPass() || m_polylinesAfterComposite)
 		return;
 	const float viewportHeight =
 			mp_drawnTarget != nullptr && mp_drawnTarget->m_framebuffer

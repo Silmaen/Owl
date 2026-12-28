@@ -242,6 +242,8 @@ private:
 		}
 		if (type == "points.to_mask")
 			return {{"Mask", pointsToMask(pointsInput(iNode, "Points"), integer(iNode, "radius"))}};
+		if (type == "points.craters")
+			return {{"Field", craters(iNode)}};
 		if (type == "output.tiles" || type == "output.erase")
 			return {{"Mask", fieldInput(iNode, "Mask")}};
 		if (type == "output.points")
@@ -549,6 +551,65 @@ private:
 						y >= static_cast<int64_t>(m_region.size.y()))
 						continue;
 					result.values[static_cast<size_t>(y) * m_region.size.x() + static_cast<size_t>(x)] = 1.f;
+				}
+			}
+		}
+		return result;
+	}
+
+	// Radius of a crater drawn from a power law of the exponent on [min, max] (uniform for 0), by inverse sampling.
+	[[nodiscard]] static auto craterRadius(const float iUnit, const float iMin, const float iMax, const float iSlope)
+			-> float {
+		if (iSlope <= 0.f || iMax <= iMin)
+			return std::lerp(iMin, iMax, iUnit);
+		const float low = std::pow(iMin, -iSlope);
+		const float high = std::pow(iMax, -iSlope);
+		return std::clamp(std::pow(std::lerp(low, high, iUnit), -1.f / iSlope), iMin, iMax);
+	}
+
+	// Each crater adds its relief over its footprint only: -depth at the centre up to the rim crest, then ejecta.
+	auto craters(const GraphNode& iNode) -> Field {
+		const auto centres = pointsInput(iNode, "Points");
+		auto result = fieldInput(iNode, "Field");
+		const float minRadius = std::clamp(number(iNode, "min_radius"), 0.5f, 256.f);
+		const float maxRadius = std::max(minRadius, std::clamp(number(iNode, "max_radius"), 0.5f, 256.f));
+		const float slope = std::clamp(number(iNode, "slope"), 0.f, 4.f);
+		const float depth = std::clamp(number(iNode, "depth"), 0.f, 1.f);
+		const float rim = std::clamp(number(iNode, "rim"), 0.f, 1.f);
+		const float ejecta = std::clamp(number(iNode, "ejecta"), 0.f, 4.f);
+		const auto width = static_cast<int64_t>(m_region.size.x());
+		const auto height = static_cast<int64_t>(m_region.size.y());
+		const auto seed = nodeSeed(iNode);
+		for (size_t index = 0; index < centres.cells.size(); ++index) {
+			const auto& cell = centres.cells[index];
+			const float radius =
+					craterRadius(toUnit(mix(seed ^ mix(static_cast<uint64_t>(index)))), minRadius, maxRadius, slope);
+			const float bowl = depth * radius / maxRadius;
+			const float crest = rim * bowl;
+			const float reach = radius * (1.f + ejecta);
+			const float centreX = static_cast<float>(cell.x()) + 0.5f;
+			const float centreY = static_cast<float>(cell.y()) + 0.5f;
+			const auto fromX = std::max<int64_t>(0, static_cast<int64_t>(std::floor(centreX - reach)));
+			const auto toX = std::min<int64_t>(width - 1, static_cast<int64_t>(std::ceil(centreX + reach)));
+			const auto fromY = std::max<int64_t>(0, static_cast<int64_t>(std::floor(centreY - reach)));
+			const auto toY = std::min<int64_t>(height - 1, static_cast<int64_t>(std::ceil(centreY + reach)));
+			for (int64_t y = fromY; y <= toY; ++y) {
+				for (int64_t x = fromX; x <= toX; ++x) {
+					const float dx = static_cast<float>(x) + 0.5f - centreX;
+					const float dy = static_cast<float>(y) + 0.5f - centreY;
+					const float distance = std::sqrt(dx * dx + dy * dy);
+					if (distance >= reach)
+						continue;
+					const float t = distance / radius;
+					float relief = 0.f;
+					if (t < 1.f) {
+						relief = -bowl + (bowl + crest) * t * t;
+					} else {
+						// Ejecta thin out as the cube of the distance and vanish at their reach.
+						const float fade = 1.f - (t - 1.f) / ejecta;
+						relief = crest * fade * fade / (t * t * t);
+					}
+					result.values[static_cast<size_t>(y * width + x)] += relief;
 				}
 			}
 		}

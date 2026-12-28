@@ -1,0 +1,304 @@
+/**
+ * @file EngineFields.cpp
+ * @author Silmaen
+ * @date 27/12/2026
+ * Copyright (c) 2026 All rights reserved.
+ * All modification must get authorization from the author.
+ */
+#include "owlpch.h"
+
+#include "script/EngineFields.h"
+
+#include "core/UUID.h"
+#include "math/vectors.h"
+#include "renderer/PlanetTerrain.h"
+#include "scene/Entity.h"
+#include "scene/Scene.h"
+#include "scene/component/GravitySource.h"
+#include "scene/component/Planet.h"
+
+#include <magic_enum/magic_enum.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+namespace owl::script {
+
+namespace {
+
+using Type = ScriptPropertyType;
+using renderer::PlanetSettings;
+using scene::component::GravitySource;
+using scene::component::Planet;
+using scene::component::PlanetCollision;
+
+// A field of a component: its scene key, its script type and its accessors.
+template<typename Component>
+struct Field {
+	std::string_view name;
+	Type type;
+	auto (*get)(const Component&) -> ScriptValue;
+	auto (*set)(Component&, const ScriptValue&) -> bool;
+};
+
+// The member at the end of a path of members.
+template<auto First, auto... Rest, typename Object>
+auto reach(Object& ioObject) -> auto& {
+	if constexpr (sizeof...(Rest) == 0)
+		return ioObject.*First;
+	else
+		return reach<Rest...>(ioObject.*First);
+}
+
+template<typename T>
+constexpr auto typeOf(const bool iColor) -> Type {
+	if constexpr (std::is_same_v<T, bool>)
+		return Type::Bool;
+	else if constexpr (std::is_floating_point_v<T>)
+		return Type::Float;
+	else if constexpr (std::is_integral_v<T>)
+		return Type::Int;
+	else if constexpr (std::is_same_v<T, std::string> || std::is_enum_v<T>)
+		return Type::String;
+	else if constexpr (std::is_same_v<T, core::UUID>)
+		return Type::Entity;
+	else
+		return iColor ? Type::Color : Type::Vec3;
+}
+
+template<typename T>
+auto toValue(const T& iValue) -> ScriptValue {
+	if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::string>)
+		return iValue;
+	else if constexpr (std::is_floating_point_v<T>)
+		return static_cast<float>(iValue);
+	else if constexpr (std::is_integral_v<T>)
+		return static_cast<int64_t>(iValue);
+	else if constexpr (std::is_enum_v<T>)
+		return std::string{magic_enum::enum_name(iValue)};
+	else if constexpr (std::is_same_v<T, core::UUID>)
+		return static_cast<uint64_t>(iValue);
+	else
+		return std::array{iValue.x(), iValue.y(), iValue.z()};
+}
+
+template<typename T>
+auto fromValue(const ScriptValue& iValue, T& oValue) -> bool {
+	if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::string>) {
+		const auto* value = std::get_if<T>(&iValue);
+		if (value != nullptr)
+			oValue = *value;
+		return value != nullptr;
+	} else if constexpr (std::is_floating_point_v<T>) {
+		const auto* value = std::get_if<float>(&iValue);
+		if (value != nullptr)
+			oValue = static_cast<T>(*value);
+		return value != nullptr;
+	} else if constexpr (std::is_integral_v<T>) {
+		const auto* value = std::get_if<int64_t>(&iValue);
+		if (value != nullptr)
+			oValue = std::is_unsigned_v<T> ? static_cast<T>(std::max<int64_t>(*value, 0)) : static_cast<T>(*value);
+		return value != nullptr;
+	} else if constexpr (std::is_enum_v<T>) {
+		const auto* name = std::get_if<std::string>(&iValue);
+		const auto value =
+				name != nullptr ? magic_enum::enum_cast<T>(*name, magic_enum::case_insensitive) : std::nullopt;
+		if (value.has_value())
+			oValue = *value;
+		return value.has_value();
+	} else if constexpr (std::is_same_v<T, core::UUID>) {
+		const auto* value = std::get_if<uint64_t>(&iValue);
+		if (value != nullptr)
+			oValue = core::UUID{*value};
+		return value != nullptr;
+	} else {
+		if (const auto* vector = std::get_if<std::array<float, 3>>(&iValue); vector != nullptr) {
+			oValue = {(*vector)[0], (*vector)[1], (*vector)[2]};
+			return true;
+		}
+		// A colour field keeps no alpha.
+		if (const auto* color = std::get_if<std::array<float, 4>>(&iValue); color != nullptr) {
+			oValue = {(*color)[0], (*color)[1], (*color)[2]};
+			return true;
+		}
+		return false;
+	}
+}
+
+template<typename Component, bool Color, auto... Path>
+constexpr auto makeField(const std::string_view iName) -> Field<Component> {
+	using Member = std::remove_cvref_t<decltype(reach<Path...>(std::declval<Component&>()))>;
+	return {.name = iName,
+			.type = typeOf<Member>(Color),
+			.get = [](const Component& iComponent) -> ScriptValue {
+				auto value = toValue(reach<Path...>(iComponent));
+				// A colour is read with an opaque alpha.
+				if constexpr (Color) {
+					const auto& rgb = std::get<std::array<float, 3>>(value);
+					return std::array{rgb[0], rgb[1], rgb[2], 1.f};
+				} else
+					return value;
+			},
+			.set = [](Component& ioComponent, const ScriptValue& iValue) -> bool {
+				return fromValue(iValue, reach<Path...>(ioComponent));
+			}};
+}
+
+template<auto... Path>
+constexpr auto planet(const std::string_view iName) -> Field<Planet> {
+	return makeField<Planet, false, Path...>(iName);
+}
+
+template<auto Member>
+constexpr auto setting(const std::string_view iName) -> Field<Planet> {
+	return makeField<Planet, false, &Planet::settings, Member>(iName);
+}
+
+template<auto Member>
+constexpr auto settingColor(const std::string_view iName) -> Field<Planet> {
+	return makeField<Planet, true, &Planet::settings, Member>(iName);
+}
+
+template<auto Member>
+constexpr auto gravity(const std::string_view iName) -> Field<GravitySource> {
+	return makeField<GravitySource, false, Member>(iName);
+}
+
+// The fields by the keys the scene file gives them.
+constexpr auto g_planetFields = std::to_array<Field<Planet>>({
+		planet<&Planet::graph>("graph"),
+		planet<&Planet::seed>("seed"),
+		planet<&Planet::heightResolution>("heightResolution"),
+		planet<&Planet::eclipses>("eclipses"),
+		planet<&Planet::sun>("sun"),
+		planet<&Planet::collision, &PlanetCollision::enabled>("collision"),
+		planet<&Planet::collision, &PlanetCollision::patchSize>("collisionPatchSize"),
+		planet<&Planet::collision, &PlanetCollision::patchResolution>("collisionPatchResolution"),
+		setting<&PlanetSettings::radius>("radius"),
+		setting<&PlanetSettings::heightScale>("heightScale"),
+		setting<&PlanetSettings::seaLevel>("seaLevel"),
+		setting<&PlanetSettings::detailAmplitude>("detailAmplitude"),
+		setting<&PlanetSettings::detailFrequency>("detailFrequency"),
+		setting<&PlanetSettings::detailOctaves>("detailOctaves"),
+		setting<&PlanetSettings::detailLacunarity>("detailLacunarity"),
+		setting<&PlanetSettings::detailGain>("detailGain"),
+		setting<&PlanetSettings::detailMask>("detailMask"),
+		setting<&PlanetSettings::microAmplitude>("microAmplitude"),
+		setting<&PlanetSettings::microWavelength>("microWavelength"),
+		setting<&PlanetSettings::maxLevel>("maxLevel"),
+		setting<&PlanetSettings::lodFactor>("lodFactor"),
+		setting<&PlanetSettings::chunkResolution>("chunkResolution"),
+		setting<&PlanetSettings::geomorphRange>("geomorphRange"),
+		setting<&PlanetSettings::seaLiquid>("seaLiquid"),
+		setting<&PlanetSettings::ocean>("ocean"),
+		setting<&PlanetSettings::waves>("waves"),
+		setting<&PlanetSettings::waveHeight>("waveHeight"),
+		setting<&PlanetSettings::waveLength>("waveLength"),
+		setting<&PlanetSettings::foamDepth>("foamDepth"),
+		setting<&PlanetSettings::seabed>("seabed"),
+		settingColor<&PlanetSettings::lowColor>("lowColor"),
+		settingColor<&PlanetSettings::highColor>("highColor"),
+		settingColor<&PlanetSettings::peakColor>("peakColor"),
+		setting<&PlanetSettings::layered>("layered"),
+		setting<&PlanetSettings::biomeStrength>("biomeStrength"),
+		setting<&PlanetSettings::biomeFrequency>("biomeFrequency"),
+		setting<&PlanetSettings::textureFadeStart>("textureFadeStart"),
+		setting<&PlanetSettings::textureFadeEnd>("textureFadeEnd"),
+		setting<&PlanetSettings::atmosphere>("atmosphere"),
+		setting<&PlanetSettings::atmosphereHeight>("atmosphereHeight"),
+		setting<&PlanetSettings::rayleighDepth>("rayleighDepth"),
+		setting<&PlanetSettings::mieDepth>("mieDepth"),
+		setting<&PlanetSettings::scatteringIntensity>("scatteringIntensity"),
+		setting<&PlanetSettings::atmosphereContinuous>("atmosphereContinuous"),
+		setting<&PlanetSettings::skyFadeStart>("skyFadeStart"),
+		setting<&PlanetSettings::skyFadeEnd>("skyFadeEnd"),
+		setting<&PlanetSettings::aerialDistance>("aerialDistance"),
+		setting<&PlanetSettings::nightLights>("nightLights"),
+		setting<&PlanetSettings::nightIntensity>("nightIntensity"),
+		setting<&PlanetSettings::scaledSpaceDistance>("scaledSpaceDistance"),
+});
+
+constexpr auto g_gravityFields = std::to_array<Field<GravitySource>>({
+		gravity<&GravitySource::type>("type"),
+		gravity<&GravitySource::enabled>("enabled"),
+		gravity<&GravitySource::strength>("strength"),
+		gravity<&GravitySource::radius>("radius"),
+		gravity<&GravitySource::range>("range"),
+		gravity<&GravitySource::direction>("direction"),
+});
+
+template<typename Component, size_t Count>
+auto findField(const std::array<Field<Component>, Count>& iFields, const std::string_view iName)
+		-> const Field<Component>* {
+	const auto found = std::ranges::find(iFields, iName, &Field<Component>::name);
+	return found != iFields.end() ? &*found : nullptr;
+}
+
+template<typename Component, size_t Count>
+auto readField(const scene::Entity& iEntity, const std::array<Field<Component>, Count>& iFields,
+			   const std::string_view iName) -> std::optional<ScriptProperty> {
+	const auto* field = iEntity.hasComponent<Component>() ? findField(iFields, iName) : nullptr;
+	if (field == nullptr)
+		return std::nullopt;
+	ScriptProperty property;
+	property.name = std::string{field->name};
+	property.type = field->type;
+	property.value = field->get(iEntity.getComponent<Component>());
+	property.defaultValue = property.value;
+	return property;
+}
+
+template<typename Component, size_t Count>
+auto writeField(const scene::Entity& iEntity, const std::array<Field<Component>, Count>& iFields,
+				const ScriptProperty& iField) -> bool {
+	const auto* field = iEntity.hasComponent<Component>() ? findField(iFields, iField.name) : nullptr;
+	return field != nullptr && field->type == iField.type &&
+		   field->set(iEntity.getComponent<Component>(), iField.value);
+}
+
+}// namespace
+
+auto getEngineField(const scene::Entity& iEntity, const std::string_view iComponent, const std::string_view iField)
+		-> std::optional<ScriptProperty> {
+	if (!iEntity)
+		return std::nullopt;
+	if (iComponent == Planet::key())
+		return readField(iEntity, g_planetFields, iField);
+	if (iComponent == GravitySource::key())
+		return readField(iEntity, g_gravityFields, iField);
+	return std::nullopt;
+}
+
+auto setEngineField(const scene::Entity& iEntity, const std::string_view iComponent, const ScriptProperty& iField)
+		-> bool {
+	if (!iEntity)
+		return false;
+	if (iComponent == Planet::key()) {
+		if (!writeField(iEntity, g_planetFields, iField))
+			return false;
+		auto& changed = iEntity.getComponent<Planet>();
+		changed.heightResolution =
+				std::clamp(changed.heightResolution, Planet::minHeightResolution, Planet::maxHeightResolution);
+		// A new graph, seed, resolution or shape builds its height map off the frame, as an editor edit would at once.
+		changed.requestSurface(iEntity.getScene() != nullptr ? iEntity.getScene()->getTaskScheduler() : nullptr);
+		return true;
+	}
+	if (iComponent == GravitySource::key()) {
+		if (!writeField(iEntity, g_gravityFields, iField))
+			return false;
+		auto& changed = iEntity.getComponent<GravitySource>();
+		changed.radius = std::max(changed.radius, GravitySource::minRadius);
+		changed.range = std::max(changed.range, 0.f);
+		return true;
+	}
+	return false;
+}
+
+}// namespace owl::script

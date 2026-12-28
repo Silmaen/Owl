@@ -22,7 +22,9 @@
 #include <fstream>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace owl;
@@ -92,6 +94,68 @@ TEST_F(PlanetTest, AGraphWritesTheHeightsOfThePlanet) {
 	ASSERT_TRUE(result);
 	EXPECT_EQ(result->height.size, (math::vec2ui{8, 8}));
 	EXPECT_TRUE(result->warnings.empty());
+}
+
+TEST_F(PlanetTest, TheKeyOfAHeightMapFollowsItsGraphSeedAndResolution) {
+	const auto key = component::getPlanetHeightsKey(g_heightGraph, 16, 5);
+	EXPECT_EQ(key.size(), 32u);
+	EXPECT_EQ(component::getPlanetHeightsKey(g_heightGraph, 16, 5), key);
+	EXPECT_NE(component::getPlanetHeightsKey(g_heightGraph, 32, 5), key);
+	EXPECT_NE(component::getPlanetHeightsKey(g_heightGraph, 16, 6), key);
+	EXPECT_NE(component::getPlanetHeightsKey(g_tileGraph, 16, 5), key);
+	// The resolution is clamped as the planet clamps it.
+	EXPECT_EQ(component::getPlanetHeightsKey(g_heightGraph, 1, 5),
+			  component::getPlanetHeightsKey(g_heightGraph, component::Planet::minHeightResolution, 5));
+	EXPECT_EQ(component::getBakedPlanetHeightsPath(key), "baked/planet_heights/" + key + ".owlheights");
+}
+
+TEST_F(PlanetTest, ABakedHeightMapRoundTripsAndRefusesAnotherKey) {
+	const auto map = component::evaluatePlanetHeights(g_heightGraph, "heights", 16, 5);
+	const auto key = component::getPlanetHeightsKey(g_heightGraph, 16, 5);
+	const auto bytes = component::encodePlanetHeights(map, key);
+	const auto decoded = component::decodePlanetHeights(bytes, key);
+	ASSERT_TRUE(decoded.has_value());
+	EXPECT_EQ(*decoded, map);
+	EXPECT_FALSE(component::decodePlanetHeights(bytes, component::getPlanetHeightsKey(g_heightGraph, 16, 6)));
+	EXPECT_FALSE(component::decodePlanetHeights(std::span{bytes}.first(bytes.size() - 1), key));
+	EXPECT_FALSE(component::decodePlanetHeights(std::span{bytes}.first(10), key));
+	auto badMagic = bytes;
+	badMagic[0] = 'X';
+	EXPECT_FALSE(component::decodePlanetHeights(badMagic, key));
+	auto badVersion = bytes;
+	badVersion[4] = 0xff;
+	EXPECT_FALSE(component::decodePlanetHeights(badVersion, key));
+}
+
+TEST_F(PlanetTest, APlanetLoadsItsBakedHeightsAndIgnoresAStaleOne) {
+	// Read relative to the working directory, as an asset directory or the pack would serve it.
+	const std::string graph = std::string{g_heightGraph} + "# baked heights test\n";
+	const auto key = component::getPlanetHeightsKey(graph, 16, 5);
+	const std::filesystem::path baked{component::getBakedPlanetHeightsPath(key)};
+	std::filesystem::create_directories(baked.parent_path());
+	const auto evaluated = component::evaluatePlanetHeights(graph, "heights", 16, 5);
+	ASSERT_FALSE(evaluated.values.empty());
+	EXPECT_EQ(component::loadPlanetHeights(graph, "heights", 16, 5), evaluated);
+
+	const renderer::PlanetHeightMap flat{.size = {16, 16}, .values = std::vector<float>(256, 0.25f)};
+	const auto write = [&baked](const std::vector<uint8_t>& iBytes) -> void {
+		std::ofstream file{baked, std::ios::binary};
+		file.write(reinterpret_cast<const char*>(iBytes.data()), static_cast<std::streamsize>(iBytes.size()));
+	};
+	write(component::encodePlanetHeights(flat, key));
+	EXPECT_EQ(component::loadPlanetHeights(graph, "heights", 16, 5), flat);
+	// Another seed or an edited graph has another key: the map baked for this one is not theirs.
+	EXPECT_EQ(component::loadPlanetHeights(graph, "heights", 16, 6),
+			  component::evaluatePlanetHeights(graph, "heights", 16, 6));
+	EXPECT_EQ(component::loadPlanetHeights(g_heightGraph, "heights", 16, 5),
+			  component::evaluatePlanetHeights(g_heightGraph, "heights", 16, 5));
+	// A map baked for another key, found at the path of this one, is stale.
+	write(component::encodePlanetHeights(flat, component::getPlanetHeightsKey(g_tileGraph, 16, 5)));
+	EXPECT_EQ(component::loadPlanetHeights(graph, "heights", 16, 5), evaluated);
+	std::filesystem::remove(baked);
+	std::error_code error;
+	std::filesystem::remove(baked.parent_path(), error);
+	std::filesystem::remove(baked.parent_path().parent_path(), error);
 }
 
 TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {

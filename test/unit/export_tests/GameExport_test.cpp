@@ -24,6 +24,7 @@
 #include <renderer/TextureDecoder.h>
 #include <renderer/gpu/Texture.h>
 #include <renderer/utils/shaderFileUtils.h>
+#include <scene/component/Planet.h>
 
 #include <algorithm>
 #include <chrono>
@@ -305,6 +306,43 @@ TEST_F(GameExporterFixture, ExportCooksTexturesAndPacksTheIndex) {
 	ASSERT_TRUE(second.has_value());
 	EXPECT_EQ(second->cookedAssets, 0u);
 	EXPECT_EQ(second->cacheHits, first->cookedAssets + first->cacheHits);
+}
+
+TEST_F(GameExporterFixture, ExportBakesTheHeightMapsOfThePlanets) {
+	const std::string graph = "FormatVersion: 1\nPcgGraph:\n  nodes:\n"
+							  "    - {id: 1, type: source.gradient, position: [0, 0], values: {direction: radial}}\n"
+							  "    - {id: 2, type: output.height, position: [200, 0]}\n"
+							  "  links:\n    - {from: 1, fromPin: Field, to: 2, toPin: Height}\n";
+	writeFile(m_project / "pcg" / "heights.owlpcg", graph);
+	writeFile(m_project / "scenes" / "level.owl",
+			  "Scene: level\nEntities:\n"
+			  "  - Entity: 1\n"
+			  "    Planet: {graph: pcg/heights.owlpcg, seed: 4, heightResolution: 32}\n"
+			  "  - Entity: 2\n"
+			  "    Planet: {graph: '', seed: 4}\n");
+	auto settings = makeSettings();
+	settings.cookCacheDirectory = m_root / "cook";
+	const auto key = scene::component::getPlanetHeightsKey(graph, 32, 4);
+	const auto entry = scene::component::getBakedPlanetHeightsPath(key);
+	const auto first = GameExporter::exportGame(settings, {});
+	ASSERT_TRUE(first.has_value());
+	const auto packed = readPackEntry(first->packFile, entry);
+	const auto decoded = scene::component::decodePlanetHeights(
+			std::span{reinterpret_cast<const uint8_t*>(packed.data()), packed.size()}, key);
+	ASSERT_TRUE(decoded.has_value());
+	EXPECT_EQ(*decoded, scene::component::evaluatePlanetHeights(graph, "heights", 32, 4));
+	EXPECT_EQ(readPackEntry(first->packFile, "pcg/heights.owlpcg"), graph);
+	EXPECT_TRUE(exists(m_root / "cook" / "planet_heights" / (key + ".owlheights")));
+
+	// An edited graph bakes its own map; the map of the old graph leaves the pack.
+	const std::string edited = graph + "# edited\n";
+	writeFile(m_project / "pcg" / "heights.owlpcg", edited);
+	const auto second = GameExporter::exportGame(settings, {});
+	ASSERT_TRUE(second.has_value());
+	EXPECT_TRUE(readPackEntry(second->packFile, entry).empty());
+	EXPECT_FALSE(readPackEntry(second->packFile, scene::component::getBakedPlanetHeightsPath(
+														 scene::component::getPlanetHeightsKey(edited, 32, 4)))
+						 .empty());
 }
 
 TEST_F(GameExporterFixture, ExportShipsTheGameExecutableInPlaceOfTheRunner) {

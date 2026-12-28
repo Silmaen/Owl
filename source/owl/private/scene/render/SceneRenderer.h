@@ -654,6 +654,16 @@ private:
 	void recordMsaaPasses(renderer::RenderGraph& ioGraph, size_t iIndex, renderer::RenderGraph::Resource iSceneColor);
 	/**
 	 * @brief
+	 *  Add the pass drawing the polylines of a composited 3D layer into the scene colour, at the frame size, tested
+	 *  against the depth the composite wrote: a reduced or multisampled layer leaves its lines to it.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 * @param[in] iSceneColor The linear scene colour.
+	 */
+	void recordCompositePolylines(renderer::RenderGraph& ioGraph, size_t iIndex,
+								  renderer::RenderGraph::Resource iSceneColor);
+	/**
+	 * @brief
 	 *  Take the meshes of the scatter rules of the planets from the mesh cache and upload them (before the layers draw).
 	 */
 	void preparePlanetScatter();
@@ -719,6 +729,8 @@ private:
 	std::string m_currentLayerName;
 	/// Whether the layer being processed is the first one in the stack (untagged entities default to it).
 	bool m_currentLayerIsFirst = true;
+	/// The layer being drawn is composited (render scale, multisampling): its polylines are drawn after the composite.
+	bool m_polylinesAfterComposite = false;
 	/**
 	 * @brief
 	 *  Active layer driving the current `render()` pass.

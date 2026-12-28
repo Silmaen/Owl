@@ -874,9 +874,9 @@ Entities:
     WorldPosition: {position: [149600002600, 300, -1800]}
     GravitySource: {type: Point, enabled: true, strength: 2, radius: 200, range: 1500, direction: [0, -1, 0]}
     Planet:
-      graph: ''
+      graph: gid:97fde425e54243ff:pcg/moon_craters.owlpcg
       seed: 5
-      heightResolution: 64
+      heightResolution: 128
       radius: 240
       shape:
         kind: Spheres

@@ -66,6 +66,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -838,6 +839,18 @@ auto luaPhysicsAddJoint(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsRemoveJoint(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::PhysicJoint>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const scene::Entity target = *entity;
+	target.removeComponent<scene::component::PhysicJoint>();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaPhysicsGetJointPose(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	const auto pose = entity ? physics::PhysicCommand::getJointPose(*entity) : std::array<float, 6>{};
@@ -866,13 +879,17 @@ auto changeSixDof(lua_State* iState, Change&& iChange) -> int {
 	return 1;
 }
 
+// Reads `free`, `limited` or `locked` in any case (`Free` as the reference writes it).
 auto parseAxisMode(const std::string_view iMode) -> std::optional<scene::SceneJoint::AxisMode> {
+	std::string lower{iMode};
+	std::ranges::transform(lower, lower.begin(),
+						   [](const char iChar) -> char { return static_cast<char>(std::tolower(iChar)); });
 	using Mode = scene::SceneJoint::AxisMode;
-	if (iMode == "free")
+	if (lower == "free")
 		return Mode::Free;
-	if (iMode == "limited")
+	if (lower == "limited")
 		return Mode::Limited;
-	if (iMode == "locked")
+	if (lower == "locked")
 		return Mode::Locked;
 	return std::nullopt;
 }
@@ -880,8 +897,8 @@ auto parseAxisMode(const std::string_view iMode) -> std::optional<scene::SceneJo
 auto luaPhysicsSetJointAxis(lua_State* iState) -> int {
 	const std::string_view axisName = luaL_checkstring(iState, 2);
 	const auto mode = parseAxisMode(luaL_checkstring(iState, 3));
-	const float lower = luaArg(iState, 4);
-	const float upper = luaArg(iState, 5);
+	const std::optional<float> lower = lua_isnoneornil(iState, 4) ? std::nullopt : std::optional{luaArg(iState, 4)};
+	const std::optional<float> upper = lua_isnoneornil(iState, 5) ? std::nullopt : std::optional{luaArg(iState, 5)};
 	return changeSixDof(iState, [&](scene::SceneJoint& ioJoint) -> bool {
 		static constexpr std::array<std::string_view, 6> names{"x", "y", "z", "rx", "ry", "rz"};
 		const auto index =
@@ -891,8 +908,11 @@ auto luaPhysicsSetJointAxis(lua_State* iState) -> int {
 		const bool angular = index >= 3;
 		const std::size_t axis = index % 3;
 		(angular ? ioJoint.angularMode : ioJoint.linearMode)[axis] = *mode;
-		(angular ? ioJoint.angularLower : ioJoint.linearLower)[axis] = lower;
-		(angular ? ioJoint.angularUpper : ioJoint.linearUpper)[axis] = upper;
+		// A bound left out keeps the one the axis has.
+		if (lower)
+			(angular ? ioJoint.angularLower : ioJoint.linearLower)[axis] = *lower;
+		if (upper)
+			(angular ? ioJoint.angularUpper : ioJoint.linearUpper)[axis] = *upper;
 		return true;
 	});
 }
@@ -1387,8 +1407,8 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"rx", Number}, {"ry", Number}, {"rz", Number}}},
 		{.table = "physics", .name = "set_joint_axis", .function = guarded<luaPhysicsSetJointAxis>,
 		 .description = "Set one axis (`x`, `y`, `z`, `rx`, `ry`, `rz`) of the entity's `sixdof` joint to `free`, "
-						"`limited` (between lower and upper, radians for a rotation) or `locked`; the joint is built "
-						"again at the next step.",
+						"`limited` (between lower and upper, radians for a rotation) or `locked`, in any case; a bound "
+						"left out keeps the axis's own; the joint is built again at the next step.",
 		 .params = {entityId, {"axis", String}, {"mode", String}, {"lower", Number, true}, {"upper", Number, true}},
 		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "set_joint_spring", .function = guarded<luaPhysicsSetJointSpring>,
@@ -1427,6 +1447,10 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"speed about the axle (radians per second).",
 		 .params = {entityId, {"index", Integer}},
 		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}},
+		{.table = "physics", .name = "remove_joint", .function = guarded<luaPhysicsRemoveJoint>,
+		 .description = "Remove the entity's joint in Play: its bodies move apart at the next step; false without a "
+						"joint.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "add_joint", .function = guarded<luaPhysicsAddJoint>,
 		 .description = "Join the entity's body to another body (nil: the world) in Play: kind `fixed`, `distance`, "
 						"`hinge`, `slider` or `sixdof` (every axis locked until `set_joint_axis`), anchored at (x, y, z) in the entity's frame, breaking beyond the force "

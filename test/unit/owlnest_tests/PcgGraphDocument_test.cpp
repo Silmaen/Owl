@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -112,6 +113,29 @@ TEST_F(PcgGraphDocumentTest, ParameterDragsMergeIntoOneEntry) {
 	EXPECT_FALSE(m_document.getSelectedNode().has_value());
 	m_document.selectNode(noise);
 	EXPECT_EQ(m_document.getSelectedNode(), noise);
+}
+
+TEST_F(PcgGraphDocumentTest, CratersAuthorAndUndoFromTheCanvas) {
+	const auto ground = m_document.addNode("source.constant", {0.f, 0.f});
+	const auto mask = m_document.addNode("source.constant", {0.f, 100.f});
+	const auto scatter = m_document.addNode("points.scatter", {200.f, 100.f});
+	const auto craters = m_document.addNode("points.craters", {400.f, 0.f});
+	const auto output = m_document.addNode("output.height", {600.f, 0.f});
+	ASSERT_TRUE(ground && mask && scatter && craters && output);
+	EXPECT_TRUE(m_document.connect(*mask, "Field", *scatter, "Mask"));
+	EXPECT_TRUE(m_document.connect(*scatter, "Points", *craters, "Points"));
+	EXPECT_FALSE(m_document.connect(*scatter, "Points", *craters, "Field"));
+	EXPECT_TRUE(m_document.connect(*ground, "Field", *craters, "Field"));
+	EXPECT_TRUE(m_document.connect(*craters, "Field", *output, "Height"));
+	const auto* type = scene::pcg::findNodeType("points.craters");
+	ASSERT_NE(type, nullptr);
+	for (const auto& param: type->params) {
+		m_document.setNodeValue(*craters, param.name, "1", false);
+		EXPECT_EQ(m_document.getGraph().findNode(*craters)->values.at(param.name), "1") << param.name;
+	}
+	for (size_t undo = 0; undo < type->params.size(); ++undo) m_document.performUndo();
+	EXPECT_TRUE(m_document.getGraph().findNode(*craters)->values.empty());
+	EXPECT_EQ(m_document.getGraph().links.size(), 4u);
 }
 
 TEST_F(PcgGraphDocumentTest, FilesAndRecoveryRoundTrip) {

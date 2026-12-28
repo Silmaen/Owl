@@ -17,8 +17,14 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
+
+namespace owl::core::task {
+class Scheduler;
+}// namespace owl::core::task
 
 namespace owl::scene {
 class Entity;
@@ -26,6 +32,8 @@ class Scene;
 }// namespace owl::scene
 
 namespace owl::scene::component {
+
+struct PlanetSurfaceBuild;
 
 /**
  * @brief
@@ -153,6 +161,8 @@ struct OWL_API PlanetRuntime {
 	std::string atlasKey;
 	/// The rivers of the planet, read from its `PlanetRiver` children (`syncPlanetRivers`).
 	std::vector<renderer::PlanetRiverPath> rivers;
+	/// The surface building on the workers (`Planet::requestSurface`), taken by `Planet::getSurface` once built.
+	shared<PlanetSurfaceBuild> build;
 
 	/**
 	 * @brief
@@ -185,6 +195,7 @@ struct OWL_API PlanetRuntime {
 			normalAtlas.reset();
 			atlasKey.clear();
 			rivers.clear();
+			build.reset();
 		}
 		return *this;
 	}
@@ -262,6 +273,7 @@ struct OWL_API Planet {
 	 * @brief
 	 *  The surface of the planet, made again when the graph, the seed, the resolution, the settings or the rivers
 	 *  changed: the graph is read through the asset search paths and evaluated on a `heightResolution`² region.
+	 *  While `requestSurface` builds it on the workers, the previous surface, null when there was none.
 	 * @return The surface.
 	 */
 	auto getSurface() -> const shared<const renderer::PlanetSurface>&;
@@ -281,6 +293,30 @@ struct OWL_API Planet {
 	 * @return False, the surface left out, when the key or the settings of the planet changed since.
 	 */
 	auto adoptSurface(const shared<const renderer::PlanetSurface>& iSurface, const std::string& iKey) -> bool;
+
+	/**
+	 * @brief
+	 *  Build the surface of the current graph, seed, height resolution and shape on the workers.
+	 *
+	 * Until it is built, `getSurface` keeps the previous surface, none for a planet never built: the planet is drawn and
+	 * collides once it is. Nothing is built when the surface of those fields exists or is building already.
+	 * @param[in] iScheduler The workers; null builds the surface at once.
+	 */
+	void requestSurface(core::task::Scheduler* iScheduler);
+
+	/**
+	 * @brief
+	 *  Whether a surface asked by `requestSurface` is still building.
+	 * @return True until the workers built the surface of the current fields.
+	 */
+	[[nodiscard]] auto isSurfaceBuilding() const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether `getSurface` gives a surface: false while the first surface of the planet builds on the workers.
+	 * @return True when the planet can be drawn.
+	 */
+	auto hasSurface() -> bool;
 
 	/**
 	 * @brief
@@ -376,5 +412,61 @@ struct OWL_API Planet {
  */
 [[nodiscard]] OWL_API auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
 												 uint32_t iResolution, uint64_t iSeed) -> renderer::PlanetHeightMap;
+
+/// Folder of a game pack holding the height maps of its planets, baked at export.
+inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_heights";
+
+/**
+ * @brief
+ *  Key of the height map a graph gives: a hash of its text, the resolution (clamped as a planet clamps it), the seed
+ *  and the version of the baked map.
+ * @param[in] iGraphText The text of the `.owlpcg` file.
+ * @param[in] iResolution Side of the region, in cells.
+ * @param[in] iSeed Seed of the evaluation.
+ * @return 32 hexadecimal digits.
+ */
+[[nodiscard]] OWL_API auto getPlanetHeightsKey(std::string_view iGraphText, uint32_t iResolution, uint64_t iSeed)
+		-> std::string;
+
+/**
+ * @brief
+ *  Path, in a game pack, of the baked height map of a key.
+ * @param[in] iKey The key (`getPlanetHeightsKey`).
+ * @return `baked/planet_heights/<key>.owlheights`.
+ */
+[[nodiscard]] OWL_API auto getBakedPlanetHeightsPath(std::string_view iKey) -> std::string;
+
+/**
+ * @brief
+ *  Bytes of a baked height map: a versioned header holding its key and size, then the values.
+ * @param[in] iMap The map.
+ * @param[in] iKey Its key (`getPlanetHeightsKey`).
+ * @return The bytes.
+ */
+[[nodiscard]] OWL_API auto encodePlanetHeights(const renderer::PlanetHeightMap& iMap, std::string_view iKey)
+		-> std::vector<uint8_t>;
+
+/**
+ * @brief
+ *  Read a baked height map.
+ * @param[in] iBytes The bytes of `encodePlanetHeights`.
+ * @param[in] iKey The key the map must have been baked for.
+ * @return The map, none when the bytes are not a map of this version, or were baked for another key.
+ */
+[[nodiscard]] OWL_API auto decodePlanetHeights(std::span<const uint8_t> iBytes, std::string_view iKey)
+		-> std::optional<renderer::PlanetHeightMap>;
+
+/**
+ * @brief
+ *  Height map of a planet: the map baked at export when the open pack (or an asset directory) holds the one of this
+ *  graph text, resolution and seed, else the graph evaluated now (`evaluatePlanetHeights`).
+ * @param[in] iGraphText The text of the `.owlpcg` file.
+ * @param[in] iSourceName Name of the graph in the messages.
+ * @param[in] iResolution Side of the region, in cells.
+ * @param[in] iSeed Seed of the evaluation.
+ * @return The map, empty when the graph cannot be read, has no `output.height` node or fails.
+ */
+[[nodiscard]] OWL_API auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
+											 uint32_t iResolution, uint64_t iSeed) -> renderer::PlanetHeightMap;
 
 }// namespace owl::scene::component

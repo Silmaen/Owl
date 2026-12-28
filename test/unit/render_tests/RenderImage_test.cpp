@@ -539,11 +539,24 @@ INSTANTIATE_TEST_SUITE_P(FarOrigin, RenderImage,
 						 });
 
 // World and local polylines 2^20 m from the origin: a square drawn two pixels wide over the left crate and an arch of
-// world width on the right; a projection given in the wrong clip space would mirror them.
+// world width on the right; a projection given in the wrong clip space would mirror them. A square of a mesh layer in
+// front of a planet layer, over the planet and the sky. Both at half the render scale (low) and at four samples
+// (ultra): the lines are drawn after the composite, whole.
 INSTANTIATE_TEST_SUITE_P(Polyline, RenderImage,
-						 testing::Values(RenderCase{"polyline", "vulkan"}, RenderCase{"polyline", "opengl"}),
+						 testing::Values(RenderCase{"polyline", "vulkan"}, RenderCase{"polyline", "opengl"},
+										 RenderCase{"polyline", "vulkan", g_captureSize, "low"},
+										 RenderCase{"polyline", "opengl", g_captureSize, "low"},
+										 RenderCase{"polyline", "vulkan", g_captureSize, "ultra"},
+										 RenderCase{"polyline", "opengl", g_captureSize, "ultra"},
+										 RenderCase{"polyline_planet", "vulkan"},
+										 RenderCase{"polyline_planet", "opengl"},
+										 RenderCase{"polyline_planet", "vulkan", g_captureSize, "low"},
+										 RenderCase{"polyline_planet", "opengl", g_captureSize, "low"},
+										 RenderCase{"polyline_planet", "vulkan", g_captureSize, "ultra"},
+										 RenderCase{"polyline_planet", "opengl", g_captureSize, "ultra"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
-							 return iInfo.param.scene + "_" + iInfo.param.backend;
+							 return iInfo.param.scene + (iInfo.param.quality.empty() ? "" : "_" + iInfo.param.quality) +
+									"_" + iInfo.param.backend;
 						 });
 
 // A map camera with a near plane of 1 km: a ring 1e9 m away, cubes 8e10 and 6e11 m away and rings 1e11 and 1e12 m
@@ -682,6 +695,13 @@ INSTANTIATE_TEST_SUITE_P(PlanetScaled, RenderImage,
 										 RenderCase{"planet_msaa", "opengl", g_captureSize, "low"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
+						 });
+
+// From the shadow of a planet that casts eclipses, the star behind it gives no flare; a second star beside it does.
+INSTANTIATE_TEST_SUITE_P(PlanetFlare, RenderImage,
+						 testing::Values(RenderCase{"planet_flare", "vulkan"}, RenderCase{"planet_flare", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });
 
 // The volumetric clouds of the cloud view marched at the frame size into a multisampled planet layer (ultra), and at a

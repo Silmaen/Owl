@@ -14,6 +14,7 @@
 #include <scene/pcg/PcgTilemap.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -251,6 +252,88 @@ TEST_F(PcgGraphTest, ScatterKeepsPointsApart) {
 	const auto mask = fieldOf(*result, 5, "Mask");
 	EXPECT_FLOAT_EQ(mask.get(kept.front().x(), kept.front().y()), 1.f);
 	EXPECT_EQ(std::ranges::count(result->tiles, 9), static_cast<std::ptrdiff_t>(kept.size()));
+}
+
+namespace {
+// Craters at the points scattered on a full mask, over flat ground at 0.5, written as heights.
+auto makeCraterGraph(std::map<std::string, std::string> iCraters, const std::string& iSpacing) -> Graph {
+	Graph graph;
+	addNode(graph, 1, "source.constant", 0.f, {{"value", "0.5"}});
+	addNode(graph, 2, "source.constant", 0.f, {{"value", "1"}});
+	addNode(graph, 3, "points.scatter", 0.f, {{"density", "1"}, {"spacing", iSpacing}});
+	addNode(graph, 4, "points.craters", 0.f, std::move(iCraters));
+	addNode(graph, 5, "output.height");
+	link(graph, 2, "Field", 3, "Mask");
+	link(graph, 3, "Points", 4, "Points");
+	link(graph, 1, "Field", 4, "Field");
+	link(graph, 4, "Field", 5, "Height");
+	return graph;
+}
+}// namespace
+
+TEST_F(PcgGraphTest, ACraterIsABowlARimAndEjectaOverItsFootprintOnly) {
+	// A spacing past the diagonal of the region keeps a single point.
+	const auto graph = makeCraterGraph(
+			{{"min_radius", "6"}, {"max_radius", "6"}, {"depth", "0.2"}, {"rim", "0.5"}, {"ejecta", "1"}}, "64");
+	const auto result = evaluate(graph, {.size = {40, 40}, .seed = 3});
+	ASSERT_TRUE(result.has_value());
+	EXPECT_TRUE(result->warnings.empty());
+	const auto& centres = std::get<Points>(result->values.at(core::UUID{3}).at("Points")).cells;
+	ASSERT_EQ(centres.size(), 1u);
+	const auto centre = centres.front();
+	const auto& heights = result->height;
+	ASSERT_EQ(heights.size, (math::vec2ui{40, 40}));
+	EXPECT_NEAR(heights.get(centre.x(), centre.y()), 0.3f, 1e-5f);
+	float highest = 0.f;
+	for (uint32_t y = 0; y < 40; ++y) {
+		for (uint32_t x = 0; x < 40; ++x) {
+			const float dx = static_cast<float>(x) - static_cast<float>(centre.x());
+			const float dy = static_cast<float>(y) - static_cast<float>(centre.y());
+			const float distance = std::sqrt(dx * dx + dy * dy);
+			const float value = heights.get(x, y);
+			if (distance >= 12.f) {
+				EXPECT_FLOAT_EQ(value, 0.5f) << x << "," << y;
+			} else if (distance < 4.f) {
+				EXPECT_LT(value, 0.5f) << x << "," << y;
+			} else if (distance > 6.f) {
+				EXPECT_GE(value, 0.5f) << x << "," << y;
+			}
+			highest = std::max(highest, value);
+		}
+	}
+	// The rim crest stands at half the depth above the ground.
+	EXPECT_NEAR(highest, 0.6f, 0.02f);
+	EXPECT_LE(highest, 0.6f + 1e-5f);
+	EXPECT_EQ(evaluate(graph, {.size = {40, 40}, .seed = 3})->height, heights);
+}
+
+TEST_F(PcgGraphTest, TheRadiusDistributionFavoursSmallCratersWithItsSlope) {
+	const auto carved = [](const std::string& iSlope) -> size_t {
+		const auto graph = makeCraterGraph({{"min_radius", "1"},
+											{"max_radius", "12"},
+											{"slope", iSlope},
+											{"depth", "0.2"},
+											{"rim", "0"},
+											{"ejecta", "0"}},
+										   "26");
+		const auto result = evaluate(graph, {.size = {160, 160}, .seed = 9});
+		EXPECT_TRUE(result.has_value());
+		return static_cast<size_t>(
+				std::ranges::count_if(result->height.values, [](const float iValue) -> bool { return iValue < 0.5f; }));
+	};
+	const auto uniform = carved("0");
+	const auto steep = carved("4");
+	EXPECT_GT(steep, 0u);
+	EXPECT_GT(uniform, steep * 2);
+}
+
+TEST_F(PcgGraphTest, CratersClipAtTheEdgesAndSwapNoBounds) {
+	const auto graph = makeCraterGraph({{"min_radius", "40"}, {"max_radius", "2"}, {"ejecta", "4"}}, "0");
+	const auto result = evaluate(graph, {.size = {8, 8}, .seed = 1});
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->height.values.size(), 64u);
+	EXPECT_TRUE(std::ranges::all_of(result->height.values,
+									[](const float iValue) -> bool { return std::isfinite(iValue); }));
 }
 
 namespace {

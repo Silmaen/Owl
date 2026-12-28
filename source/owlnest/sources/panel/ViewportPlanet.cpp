@@ -61,6 +61,8 @@ void Viewport::renderPlanetCollisionOverlay(const shared<scene::Scene>& iScene) 
 	auto& planet = selected.getComponent<scene::component::Planet>();
 	if (!planet.collision.enabled)
 		return;
+	if (!planet.hasSurface())
+		return;
 	const auto& surface = *planet.getSurface();
 	const auto frame = scene::component::getPlanetFrame(*iScene, selected);
 	auto keys = physics::PhysicCommand::isInitialized(*iScene)

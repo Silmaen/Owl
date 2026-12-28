@@ -49,6 +49,13 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 Heights below `seaLevel` are drawn as sea: flattened to it, or kept as a sea floor under a sea drawn on its own with
 `seabed` ([Below the surface](#planets-below)).
 
+A script reads and writes these fields by their key with `entity.get_field(id, "Planet", key)` and
+`entity.set_field(id, "Planet", key, value)`, but for `shape`, `liquids`, the layers, `scatter` and `shells`: a planet
+pack changes the size, the colours or the relief of a body of an authored scene. A new `graph`, `seed`,
+`heightResolution` builds the height map on the workers: the planet keeps its previous ground until it is built. A
+planet spawned by `scene.spawn_prefab` builds its height map the same way, drawn and colliding once it is built (its
+ground reads as its sea sphere until then).
+
 ## Terrain {#planets-terrain}
 
 The sphere is a cube projected onto a sphere: six faces, each the root of a quadtree. A chunk splits while the eye is
@@ -181,8 +188,18 @@ default surface, without the options.
 The `Write Heights` node (`output.height`) of a [PCG graph](pcg_graphs.md) writes the height map: its field, clamped to
 0..1, evaluated on a `heightResolution` square from the `seed` of the component. A graph without that node, or one
 that fails, gives no height map (the detail noise alone). The graph is read through the asset search paths and the surface
-is made again when the graph, the seed, the resolution or a shape setting changes. The export packs the graph with the
-scene.
+is made again when the graph, the seed, the resolution or a shape setting changes.
+
+The `Craters` node (`points.craters`) cuts a crater at each of its points into a height field: a bowl, a raised rim and
+ejecta thinning out around it, the radii drawn between `min_radius` and `max_radius` from a power law of exponent
+`slope` (more small craters for a higher one), the depth in proportion to the radius. Each crater costs only the cells
+it covers, never the whole map. The graph `pcg/moon_craters.owlpcg` of the Engine Demo craters the small body Pebble of the far orbit.
+
+The export packs the graph with the scene and bakes the height map of every planet of the packed scenes and prefabs
+into `baked/planet_heights/<key>.owlheights`, the key a hash of the graph text, the resolution and the seed. A planet
+reads the baked map of its key when the pack holds one, and evaluates its graph otherwise: an edited graph, another
+seed or resolution, a planet made at run time or a map baked by another version of the engine
+([Game export](design/game-export.md#game-export-baked-planet-heights)).
 
 ## Atmosphere {#planets-atmosphere}
 

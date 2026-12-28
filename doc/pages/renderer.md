@@ -1117,7 +1117,8 @@ with the empty texels, depth written nearest so the layers after it test against
 layers already drawn as pixel art keep their own size. A planet layer starts from a reduced copy of the scene and its
 composite writes every pixel, so its sky and atmosphere, blended over what is behind them, are not lost. Another layer
 starts from that copy too, and its composite lands the colour first where its blended meshes are in front (a depth of
-the layer with them, not written), then where its opaque meshes are, with their depth. The texture scale applies to the images embedded in the mesh
+the layer with them, not written), then where its opaque meshes are, with their depth. The polylines of a reduced
+layer are drawn after its composite, at the frame size, tested against the depth it wrote. The texture scale applies to the images embedded in the mesh
 files (glTF, OBJ), raw or KTX2; sprites, HUD textures, atlases and `.owlmat` maps keep their size.
 
 With `msaaSamples` above 1 (the `ultra` preset has 4), a 3D layer is drawn into a multisampled target of the frame
@@ -1128,7 +1129,7 @@ The depth of the multisampled layers before it is copied in with the colour, so 
 front of it. A composite pass writes the resolved colour into the scene colour where the layer is in front, tested against a
 depth with its blended meshes (they are what it changed), then writes the depth of the layer without them (drawn again
 at the frame size, over the depth of the layers before), so the layers after it test against it and a translucent mesh
-hides nothing of them; the passes that sample the scene colour (bloom, depth effects, the encode)
+hides nothing of them; its polylines are drawn after that composite, at the frame size, against that depth; the passes that sample the scene colour (bloom, depth effects, the encode)
 read single-sample targets as before. The sample count is lowered to what the device offers for every attachment
 format; WebGPU draws one sample. The editor viewport, the layers drawn as pixel art and a render scale below 1 keep
 the single-sample path; `msaaSamples` at 1 keeps it everywhere. The `OWL_QUALITY` environment variable (`low`, `medium`, `high`, `ultra`) names the preset a run starts from,

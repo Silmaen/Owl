@@ -190,6 +190,42 @@ end
 	scn.onEndRuntime();
 }
 
+TEST_F(SceneLuaBodiesTest, ScriptRemovesAJointAndTheBodiesPartWays) {
+	const auto path = writeScript("undock.lua", R"(
+local ticks = 0
+
+function on_tick(dt)
+    ticks = ticks + 1
+    local weight = scene.find_entity("Weight")
+    if ticks == 1 then
+        physics.add_joint(weight, scene.find_entity("Anchor"), "sixdof", 0, 0, 0)
+        gamestate.set("free_axis", physics.set_joint_axis(weight, "rx", "Free") and 1 or 0)
+        gamestate.set("bad_mode", physics.set_joint_axis(weight, "x", "Loose") and 1 or 0)
+    elseif ticks == 20 then
+        local _, y = transform.get_world_position(weight)
+        gamestate.set("held_y", y)
+        gamestate.set("removed", physics.remove_joint(weight) and 1 or 0)
+        gamestate.set("removed_again", physics.remove_joint(weight) and 1 or 0)
+    end
+end
+)");
+	Scene scn;
+	scn.getSceneScript().scriptPath = path;
+	auto anchor = addBody(scn, "Anchor", {0.f, 5.f, 0.f}, "");
+	anchor.getComponent<component::PhysicBody>().body.type = SceneBody::BodyType::Static;
+	auto weight = addBody(scn, "Weight", {0.f, 3.f, 0.f}, "");
+	scn.onStartRuntime();
+	for (int i = 0; i < 60; ++i) scn.onUpdateRuntime(makeStep(16), false);
+	EXPECT_EQ(getInt(scn, "free_axis"), 1);
+	EXPECT_EQ(getInt(scn, "bad_mode"), 0);
+	EXPECT_EQ(getInt(scn, "removed"), 1);
+	EXPECT_EQ(getInt(scn, "removed_again"), 0);
+	EXPECT_FALSE(weight.hasComponent<component::PhysicJoint>());
+	EXPECT_GT(getInt(scn, "held_y"), 2);
+	EXPECT_LT(scn.getWorldTransform(weight).translation().y(), 2.f);
+	scn.onEndRuntime();
+}
+
 TEST_F(SceneLuaBodiesTest, ScriptHidesAndShowsAnEntity) {
 	const auto path = writeScript("hide.lua", R"(
 function on_create()

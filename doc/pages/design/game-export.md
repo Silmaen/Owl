@@ -145,6 +145,19 @@ same name) is compiled by the export for Vulkan and OpenGL; the game compiles no
 | Failure | A shader that does not compile stops the export (`ExportError::CookFailed`)                               |
 | Report  | `ExportReport::shadersBaked`                                                                              |
 
+## Baked planet heights {#game-export-baked-planet-heights}
+
+The height map of a [Planet](../planets.md#planets-heights-from-a-pcg-graph) is evaluated once by the export, not at
+every load of a scene.
+
+| Item     | Choice                                                                                                       |
+|----------|--------------------------------------------------------------------------------------------------------------|
+| Trigger  | Each `Planet` with a `graph` in a packed scene or prefab, once per graph text, resolution and seed            |
+| Key      | XXH3-128 of the packed graph text, the clamped resolution, the seed and the version of the baked map          |
+| Output   | `baked/planet_heights/<key>.owlheights`: magic `OWLH`, version, key, size, then the values; kept in the cook cache under `planet_heights/` |
+| Load     | `loadPlanetHeights`: the baked map of the key when it decodes for this key and version, else the graph evaluated |
+| Fallback | An edited graph, another seed or resolution, a planet made at run time: no map of its key, the graph is evaluated |
+
 ## Export to every target
 
 Design of the export for the five targets; the platforms themselves are in

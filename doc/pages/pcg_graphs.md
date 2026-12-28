@@ -35,7 +35,8 @@ Sources and `Combine` (`Field`) give fields; `Threshold` turns a field into a ma
 `Cellular Automaton` smooths a random mask into caves; `Largest Region` keeps the largest part of a mask whose cells
 touch side by side; `Rooms` (`Mask` and `Rooms`) digs rectangular rooms joined by corridors, all reachable, and gives the
 centres of the rooms as points, in the order the corridors join them; `Scatter` picks cells of a mask apart from each other by
-`spacing`; `Points to Mask` and the two point outputs bring points back onto tiles. `Write Heights` writes no tiles: its
+`spacing`; `Points to Mask` and the two point outputs bring points back onto tiles; `Craters` cuts a bowl, a rim and
+ejecta at each point into a height field, at the cost of the cells each crater covers. `Write Heights` writes no tiles: its
 field (clamped to 0..1, the lowest such node on the canvas wins) is the height map of a [Planet](planets.md).
 
 ## Editing a graph

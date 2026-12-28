@@ -170,6 +170,18 @@ from the debris, and the menu buttons click.
   draw ([Large worlds](large-worlds.md#large-worlds-star-systems)).
 - **A camera far from the floating origin**: a render target camera far from the origin draws relative to its own eye
   in double, proven by a render test 45 million km away.
+- **Landing on a body the game moves**: a planet moved from a script at every step moves its ground at the speed of
+  the move, so a craft sets down on a moon that carries no `Orbit` ([Physics](../physics.md)).
+- **Undocking from Lua**: `physics.remove_joint` takes the joint of an entity away; `physics.set_joint_axis` takes its
+  mode in any case and keeps the bounds left out.
+- **Planets from data**: `entity.set_field` and `get_field` reach the fields of `Planet` and `GravitySource`, and a
+  planet spawned from a prefab or given a new graph builds its height map on the workers.
+- **Craters and baked heights**: a `points.craters` PCG node (bowl, rim, ejecta, power-law radii), and the height maps
+  of the planets evaluated at export into the pack and the cook cache, loaded when they match.
+- **No flare from an eclipsed star**: the flare of a directional light takes the share of its disc the planets with
+  `eclipses` leave to the eye.
+- **Lines at every quality**: the polylines of a reduced or multisampled layer are drawn after its composite, at the
+  frame size, proven by render tests over a planet layer.
 
 ## Weather and volumes {#game-capabilities-weather}
 
