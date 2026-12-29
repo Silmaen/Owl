@@ -80,6 +80,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -507,6 +508,27 @@ auto luaSceneGetPlanetGround(lua_State* iState) -> int {
 							  ground->normal.y(), ground->normal.z(), ground->height})
 		lua_pushnumber(iState, static_cast<lua_Number>(value));
 	return 7;
+}
+
+auto luaScenePlanetStamp(lua_State* iState) -> int {
+	const auto planet = entityAt(iState, 1).value_or(scene::Entity{});
+	const double latitude = luaL_checknumber(iState, 2) * std::numbers::pi / 180.0;
+	const double longitude = luaL_checknumber(iState, 3) * std::numbers::pi / 180.0;
+	const std::string kindName = luaL_optstring(iState, 5, "flatten");
+	renderer::PlanetStamp stamp;
+	stamp.kind = magic_enum::enum_cast<renderer::PlanetStampKind>(kindName, magic_enum::case_insensitive)
+						 .value_or(renderer::PlanetStampKind::Flatten);
+	stamp.direction = {static_cast<float>(std::cos(latitude) * std::sin(longitude)),
+					   static_cast<float>(std::sin(latitude)),
+					   static_cast<float>(std::cos(latitude) * std::cos(longitude))};
+	stamp.radius = static_cast<float>(luaL_checknumber(iState, 4));
+	const bool level = lua_isnoneornil(iState, 6);
+	stamp.height = level ? 0.f : static_cast<float>(luaL_checknumber(iState, 6));
+	stamp.falloff = static_cast<float>(luaL_optnumber(iState, 7, static_cast<double>(stamp.radius) * 0.5));
+	pushInteger(iState, getBoundScene(iState) != nullptr
+								? static_cast<int64_t>(scene::component::addPlanetStamp(planet, stamp, level))
+								: 0);
+	return 1;
 }
 
 auto luaSceneGetPlanetObjects(lua_State* iState) -> int {
@@ -1097,6 +1119,22 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"it, 0 when either entity is missing.",
 		 .params = {{"planet_id", Entity}, {"entity_id", Entity}},
 		 .returns = {{"altitude", Number}}},
+		{.table = "scene", .name = "planet_stamp", .function = guarded<luaScenePlanetStamp>,
+		 .description = "Edit the ground of the entity's `Planet` at a place (latitude and longitude in degrees, in "
+						"the planet frame, the +Z meridian at 0): `kind` `flatten` (the default) brings it to `height` "
+						"metres over the sea level (the ground at the centre without one), `raise` and `dig` add or "
+						"take `height` metres, within `radius` metres fading over `falloff` (half the radius by "
+						"default). Kept on the planet and applied in order; the ground is built again on the workers "
+						"and the drawing, the collision and the ground queries follow. Returns the number of stamps, "
+						"0 when the entity has no `Planet`.",
+		 .params = {{"planet", Entity},
+					{"latitude", Number},
+					{"longitude", Number},
+					{"radius", Number},
+					{"kind", String, true},
+					{"height", Number, true},
+					{"falloff", Number, true}},
+		 .returns = {{"count", Integer}}},
 		{.table = "scene", .name = "get_planet_ground", .function = guarded<luaSceneGetPlanetGround>,
 		 .description = "Ground of a planet under a world position, along the line to its centre, in double "
 						"precision: the ground point (the sea surface over the sea), its unit normal and its height above "

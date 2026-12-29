@@ -158,7 +158,7 @@ auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 		   iA.microWavelength == iB.microWavelength && iA.chunkResolution == iB.chunkResolution &&
 		   iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) && iA.seaLiquid == iB.seaLiquid &&
 		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name) &&
-		   iA.shape == iB.shape && iA.landforms == iB.landforms;
+		   iA.shape == iB.shape && iA.landforms == iB.landforms && iA.stamps == iB.stamps;
 }
 OWL_DIAG_POP
 
@@ -343,6 +343,9 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	if (out.landforms.size() > g_planetMaxLandforms)
 		out.landforms.resize(g_planetMaxLandforms);
 	for (auto& landform: out.landforms) landform = landform.clamped();
+	if (out.stamps.size() > g_planetMaxStamps)
+		out.stamps.resize(g_planetMaxStamps);
+	for (auto& stamp: out.stamps) stamp = stamp.clamped();
 	if (out.shells.size() > g_planetMaxShells)
 		out.shells.resize(g_planetMaxShells);
 	const PlanetShell shellDefaults;
@@ -371,6 +374,31 @@ auto PlanetSettings::operator==(const PlanetSettings& iOther) const -> bool = de
 
 auto PlanetLayer::operator==(const PlanetLayer& iOther) const -> bool = default;
 OWL_DIAG_POP
+
+auto PlanetStamp::clamped() const -> PlanetStamp {
+	PlanetStamp out = *this;
+	const PlanetStamp defaults;
+	out.kind = kind == PlanetStampKind::Raise || kind == PlanetStampKind::Dig ? kind : PlanetStampKind::Flatten;
+	const bool finite = std::isfinite(direction.x()) && std::isfinite(direction.y()) && std::isfinite(direction.z());
+	out.direction = finite && direction.norm() > 1e-6f ? direction.normalized() : defaults.direction;
+	out.radius = clampFinite(radius, 0.f, 1e8f, defaults.radius);
+	out.falloff = clampFinite(falloff, 0.f, 1e8f, defaults.falloff);
+	out.height = clampFinite(height, -1e7f, 1e7f, 0.f);
+	return out;
+}
+
+auto PlanetStamp::getPresence(const math::vec3d& iDirection, const double iRadius) const -> float {
+	const math::vec3d centre{static_cast<double>(direction.x()), static_cast<double>(direction.y()),
+							 static_cast<double>(direction.z())};
+	const double distance = std::acos(std::clamp(iDirection * centre, -1.0, 1.0)) * iRadius;
+	const auto inner = static_cast<double>(radius);
+	if (distance <= inner)
+		return 1.f;
+	if (falloff <= 0.f)
+		return 0.f;
+	const double share = std::clamp((distance - inner) / static_cast<double>(falloff), 0.0, 1.0);
+	return static_cast<float>(1.0 - share * share * (3.0 - 2.0 * share));
+}
 
 auto PlanetLandform::clamped() const -> PlanetLandform {
 	PlanetLandform out = *this;
@@ -665,12 +693,31 @@ auto PlanetSurface::getBaseRadius(const math::vec3d& iDirection) const -> double
 
 namespace {
 
-// The lowest and highest height values the landforms add together.
+// The lowest and highest height values the landforms and the stamps add together, a flattened level counting whole.
 auto landformRange(const PlanetSettings& iSettings) -> std::pair<float, float> {
 	std::pair<float, float> range{0.f, 0.f};
 	for (const auto& landform: iSettings.landforms) {
 		range.first += std::min(landform.height, 0.f);
 		range.second += std::max(landform.height, 0.f);
+	}
+	if (iSettings.heightScale <= 0.f)
+		return range;
+	for (const auto& stamp: iSettings.stamps) {
+		const float shift = stamp.height / iSettings.heightScale;
+		switch (stamp.kind) {
+			case PlanetStampKind::Flatten:
+				range.first = std::min(range.first, iSettings.seaLevel + shift - 1.f);
+				range.second = std::max(range.second, iSettings.seaLevel + shift);
+				break;
+			case PlanetStampKind::Raise:
+				range.second += std::max(shift, 0.f);
+				range.first += std::min(shift, 0.f);
+				break;
+			case PlanetStampKind::Dig:
+				range.first -= std::max(shift, 0.f);
+				range.second -= std::min(shift, 0.f);
+				break;
+		}
 	}
 	return range;
 }
@@ -730,6 +777,26 @@ auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
 	}
 	if (!m_riverCaps.empty())
 		value -= sampleRivers(iDirection).carve;
+	if (!m_settings.stamps.empty() && m_settings.heightScale > 0.f) {
+		const double radius = m_settings.radius;
+		for (const auto& stamp: m_settings.stamps) {
+			const float presence = stamp.getPresence(iDirection, radius);
+			if (presence <= 0.f)
+				continue;
+			const float shift = stamp.height / m_settings.heightScale;
+			switch (stamp.kind) {
+				case PlanetStampKind::Flatten:
+					value += (m_settings.seaLevel + shift - value) * presence;
+					break;
+				case PlanetStampKind::Raise:
+					value += shift * presence;
+					break;
+				case PlanetStampKind::Dig:
+					value -= shift * presence;
+					break;
+			}
+		}
+	}
 	return value;
 }
 

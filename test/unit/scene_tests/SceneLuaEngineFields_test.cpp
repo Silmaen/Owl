@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <numbers>
 #include <string>
 #include <system_error>
 #include <tuple>
@@ -296,4 +297,24 @@ read_period = entity.get_field({0}, "Spin", "period")
 	EXPECT_NEAR(rotation.x(), expected.x(), 1e-6f);
 	EXPECT_NEAR(rotation.y(), expected.y(), 1e-6f);
 	EXPECT_NEAR(rotation.z(), expected.z(), 1e-6f);
+}
+
+TEST_F(SceneLuaEngineFields, aStampIsAddedToAPlanetFromLua) {
+	auto body = m_scene->createEntity("Body");
+	auto& planet = body.addComponent<component::Planet>();
+	planet.settings.detailAmplitude = 0.f;
+	planet.requestSurface(nullptr);
+	const auto instance = run(std::format(R"(
+pad = scene.planet_stamp({0}, 10, 20, 30)
+pit = scene.planet_stamp({0}, 10, 20, 4, "dig", 3, 1)
+)",
+										  luaId(body)));
+	EXPECT_EQ(instance->getPropertyInt("pad").value_or(0), 1);
+	EXPECT_EQ(instance->getPropertyInt("pit").value_or(0), 2);
+	const auto& stamps = body.getComponent<component::Planet>().settings.stamps;
+	ASSERT_EQ(stamps.size(), 2u);
+	EXPECT_EQ(stamps[1].kind, renderer::PlanetStampKind::Dig);
+	EXPECT_FLOAT_EQ(stamps[1].height, 3.f);
+	EXPECT_NEAR(stamps[0].direction.y(), std::sin(10.0 * std::numbers::pi / 180.0), 1e-5);
+	EXPECT_FLOAT_EQ(stamps[0].falloff, 15.f);
 }

@@ -722,6 +722,38 @@ void renderPlanetLandforms(renderer::PlanetSettings& ioSettings) {
 				 "a basin; at most sixteen.");
 }
 
+void renderPlanetStamps(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetStamp defaults;
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioSettings.stamps.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& stamp = ioSettings.stamps[index];
+		ImGui::SeparatorText(std::format("Stamp {}", index + 1).c_str());
+		enumCombo("Kind", stamp.kind);
+		fieldTooltip("Flatten: the ground brought to the height over the sea level (a pad). Raise: lifted by the "
+					 "height (a mound). Dig: lowered by it (a pit).");
+		drawVec3Control("Direction", stamp.direction, defaults.direction.y());
+		fieldTooltip("Direction of its centre from the centre of the planet, in the planet frame.");
+		resetFloat("Radius", stamp.radius, defaults.radius, 0.5f, 0.f, 1e8f, "%.1f m");
+		fieldTooltip("Radius over which it acts fully, along the ground.");
+		resetFloat("Falloff", stamp.falloff, defaults.falloff, 0.5f, 0.f, 1e8f, "%.1f m");
+		fieldTooltip("Metres beyond the radius over which it fades out, 0 for a step.");
+		resetFloat("Height", stamp.height, defaults.height, 0.1f, -1e7f, 1e7f, "%.1f m");
+		fieldTooltip("Flatten: height over the sea level. Raise, Dig: metres added or taken.");
+		if (ImGui::Button("Remove"))
+			removed = index;
+		ImGui::PopID();
+	}
+	if (removed.has_value())
+		ioSettings.stamps.erase(ioSettings.stamps.begin() + static_cast<std::ptrdiff_t>(*removed));
+	ImGui::BeginDisabled(ioSettings.stamps.size() >= renderer::g_planetMaxStamps);
+	if (ImGui::Button("Add Stamp"))
+		ioSettings.stamps.push_back({});
+	ImGui::EndDisabled();
+	fieldTooltip("Edits of the ground at places, applied last in order: a flat pad, a mound, a pit (Lua "
+				 "scene.planet_stamp adds them while the game runs).");
+}
+
 // A choice among the liquids of a planet; with `iDry`, an empty name for none.
 auto drawLiquidChoice(const char* iLabel, std::string& ioName, const renderer::PlanetSettings& iSettings,
 					  const bool iDry) -> bool {
@@ -1413,6 +1445,10 @@ void renderProps(Planet& ioComponent) {
 	}
 	if (ImGui::TreeNodeEx("Landforms", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetLandforms(settings);
+		ImGui::TreePop();
+	}
+	if (ImGui::TreeNodeEx("Stamps", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetStamps(settings);
 		ImGui::TreePop();
 	}
 	if (ImGui::TreeNodeEx("Surface Objects", ImGuiTreeNodeFlags_SpanAvailWidth)) {

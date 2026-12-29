@@ -395,6 +395,8 @@ struct OWL_API PlanetRiverPath {
 
 /// Most landforms of a planet.
 constexpr size_t g_planetMaxLandforms = 16;
+/// Most stamps of a planet.
+constexpr size_t g_planetMaxStamps = 256;
 
 /**
  * @brief
@@ -403,6 +405,60 @@ constexpr size_t g_planetMaxLandforms = 16;
 enum struct PlanetLandformKind : uint8_t {
 	Cap,///< Every direction within `angle` of the axis, fading out over `width` beyond: a basin, a plateau, a hemisphere.
 	Band,///< The directions `angle` from the axis, fading out over `width` on both sides: a ridge, a trench, a belt.
+};
+
+/**
+ * @brief
+ *  What a stamp does to the ground under it.
+ */
+enum struct PlanetStampKind : uint8_t {
+	Flatten,///< Brings the ground to `height` metres over the sea level: a landing pad, a building site.
+	Raise,///< Raises the ground by `height` metres: a mound, a berm.
+	Dig,///< Lowers the ground by `height` metres: a pit, a trench of a drill.
+};
+
+/**
+ * @brief
+ *  An edit of the ground of a planet at a place, applied after everything else in the order of the stamps.
+ */
+struct OWL_API PlanetStamp {
+	/// What it does.
+	PlanetStampKind kind = PlanetStampKind::Flatten;
+	/// Direction of its centre from the centre of the planet, in the planet frame (normalised when read).
+	math::vec3 direction{0.f, 1.f, 0.f};
+	/// Radius over which it acts fully, in metres along the ground.
+	float radius = 20.f;
+	/// Metres beyond the radius over which it fades out, 0 for a step.
+	float falloff = 10.f;
+	/// Flatten: height over the sea level in metres; Raise and Dig: metres added or taken.
+	float height = 0.f;
+
+	/**
+	 * @brief
+	 *  Copy with every field in its accepted range.
+	 * @return The clamped stamp.
+	 */
+	[[nodiscard]] auto clamped() const -> PlanetStamp;
+
+	/**
+	 * @brief
+	 *  How much the stamp acts in a direction.
+	 * @param[in] iDirection The unit direction, in the planet frame.
+	 * @param[in] iRadius Radius of the planet, in metres.
+	 * @return 1 within the radius, down to 0 at the end of the falloff.
+	 */
+	[[nodiscard]] auto getPresence(const math::vec3d& iDirection, double iRadius) const -> float;
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The stamp to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetStamp& iOther) const -> bool = default;
+	OWL_DIAG_POP
 };
 
 /**
@@ -623,6 +679,8 @@ struct OWL_API PlanetSettings {
 	std::vector<PlanetScatterRule> scatter;
 	/// Relief features at places of the planet, at most `g_planetMaxLandforms`.
 	std::vector<PlanetLandform> landforms;
+	/// Edits of the ground at places (flattened pads, mounds, pits), applied last in order, at most `g_planetMaxStamps`.
+	std::vector<PlanetStamp> stamps;
 
 	/**
 	 * @brief

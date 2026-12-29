@@ -218,6 +218,11 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.nightLights = "nam:textures/city_lights.png";
 	planet.settings.nightIntensity = 120.f;
 	planet.settings.overlay = "runtime://scan";
+	planet.settings.stamps = {renderer::PlanetStamp{.kind = renderer::PlanetStampKind::Dig,
+													.direction = {1.f, 0.f, 0.f},
+													.radius = 12.f,
+													.falloff = 3.f,
+													.height = 4.f}};
 	planet.settings.overlayBlend = renderer::PlanetOverlayBlend::Emit;
 	planet.settings.overlayOpacity = 0.5f;
 	planet.settings.overlayEmission = 300.f;
@@ -266,6 +271,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.settings.nightLights, "nam:textures/city_lights.png");
 	EXPECT_FLOAT_EQ(read.settings.nightIntensity, 120.f);
 	EXPECT_EQ(read.settings.overlay, "runtime://scan");
+	EXPECT_EQ(read.settings.stamps, planet.settings.stamps);
 	EXPECT_EQ(read.settings.overlayBlend, renderer::PlanetOverlayBlend::Emit);
 	EXPECT_FLOAT_EQ(read.settings.overlayOpacity, 0.5f);
 	EXPECT_FLOAT_EQ(read.settings.overlayEmission, 300.f);
@@ -585,4 +591,22 @@ TEST_F(PlanetTest, AMeshShapeReadsItsRadiusMap) {
 		return settings;
 	}());
 	EXPECT_EQ(surface->getShapeMap(), map);
+}
+
+TEST(Planet, AStampLevelsTheGroundWhereItIsAdded) {
+	Scene scene;
+	auto entity = scene.createEntity("pad site");
+	auto& planet = entity.addComponent<component::Planet>();
+	planet.settings.radius = 1000.0;
+	planet.settings.heightScale = 100.f;
+	planet.settings.seaLevel = 0.f;
+	planet.settings.detailAmplitude = 0.f;
+	planet.requestSurface(nullptr);
+	const renderer::PlanetStamp pad{.direction = {0.f, 0.f, 1.f}, .radius = 20.f};
+	EXPECT_EQ(component::addPlanetStamp(entity, pad, true), 1u);
+	const auto& stamps = entity.getComponent<component::Planet>().settings.stamps;
+	ASSERT_EQ(stamps.size(), 1u);
+	EXPECT_GT(stamps.front().height, 0.f) << "the height of the ground at the centre";
+	Entity bare = scene.createEntity("bare");
+	EXPECT_EQ(component::addPlanetStamp(bare, pad, true), 0u);
 }

@@ -233,6 +233,18 @@ chunks, the collision, the surface objects, the maps and the relief map all foll
 A cap of 90 degrees lowers or raises one hemisphere, a band of 90 degrees about the pole makes a ridge or a trench round
 the equator, a narrow cap a basin. Pebble of the far orbit has a shallow basin on its leading face.
 
+### Stamps {#planets-stamps}
+
+`stamps` (at most 256) edit the ground at places, applied last, in order, over the height map, the landforms, the
+detail noise and the river beds: `Flatten` brings the ground to `height` metres over the sea level (a landing pad, a
+building site), `Raise` lifts it by `height` metres (a mound, a berm), `Dig` lowers it (a pit, the trench of a drill).
+A stamp acts fully within `radius` metres of its `direction` (the planet frame) along the ground and fades out over
+`falloff` metres. The drawn chunks, the colliders, the scattered objects and the ground queries see the same ground.
+Lua `scene.planet_stamp(planet, latitude, longitude, radius, [kind], [height], [falloff])` adds one while the game runs
+(a `flatten` without a height levels the ground at the height of its centre) and the planet builds its ground again on
+the workers (`component::addPlanetStamp`). Owl Nest edits them in the **Stamps** node of the Planet inspector; Pebble of
+the far orbit has a flat pad at its pole with a pit in it.
+
 ## Heights from a PCG graph {#planets-heights-from-a-pcg-graph}
 
 The `Write Heights` node (`output.height`) of a [PCG graph](pcg_graphs.md) writes the height map: its field, clamped to

@@ -412,6 +412,19 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		}
 		ioOut << core::yaml::EndSeq;
 	}
+	if (!iSettings.stamps.empty()) {
+		ioOut << core::yaml::Key << "stamps" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& stamp: iSettings.stamps) {
+			ioOut << core::yaml::Flow << core::yaml::BeginMap;
+			ioOut << core::yaml::Key << "kind" << core::yaml::Value << std::string{magic_enum::enum_name(stamp.kind)};
+			ioOut << core::yaml::Key << "direction" << core::yaml::Value << stamp.direction;
+			ioOut << core::yaml::Key << "radius" << core::yaml::Value << stamp.radius;
+			ioOut << core::yaml::Key << "falloff" << core::yaml::Value << stamp.falloff;
+			ioOut << core::yaml::Key << "height" << core::yaml::Value << stamp.height;
+			ioOut << core::yaml::EndMap;
+		}
+		ioOut << core::yaml::EndSeq;
+	}
 	if (iSettings.shells.empty())
 		return;
 	ioOut << core::yaml::Key << "shells" << core::yaml::Value << core::yaml::BeginSeq;
@@ -530,6 +543,21 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["width"], landform.width);
 			readValue(node["height"], landform.height);
 			ioSettings.landforms.push_back(landform);
+		}
+	}
+	ioSettings.stamps.clear();
+	if (const auto stamps = iNode["stamps"]; stamps.isSequence()) {
+		for (const auto node: stamps) {
+			renderer::PlanetStamp stamp;
+			if (const auto kind = node["kind"]; kind)
+				stamp.kind = magic_enum::enum_cast<renderer::PlanetStampKind>(kind.as<std::string>(),
+																			  magic_enum::case_insensitive)
+									 .value_or(stamp.kind);
+			readValue(node["direction"], stamp.direction);
+			readValue(node["radius"], stamp.radius);
+			readValue(node["falloff"], stamp.falloff);
+			readValue(node["height"], stamp.height);
+			ioSettings.stamps.push_back(stamp);
 		}
 	}
 	ioSettings.scatter.clear();
@@ -906,6 +934,27 @@ auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition) -> std
 	return PlanetGround{.point = frame.toWorld(ground.point),
 						.normal = frame.toWorldDirection(ground.normal),
 						.height = ground.height};
+}
+
+auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp, const bool iLevelHere) -> size_t {
+	if (!iPlanet || !iPlanet.hasComponent<Planet>())
+		return 0;
+	auto& planet = iPlanet.getComponent<Planet>();
+	if (planet.settings.stamps.size() >= renderer::g_planetMaxStamps) {
+		OWL_CORE_WARN("Planet: '{}' holds {} stamps already, no more added.", iPlanet.getName(),
+					  renderer::g_planetMaxStamps)
+		return 0;
+	}
+	iStamp = iStamp.clamped();
+	if (const auto& surface = planet.getSurface();
+		iLevelHere && iStamp.kind == renderer::PlanetStampKind::Flatten && surface) {
+		const math::vec3d centre{static_cast<double>(iStamp.direction.x()), static_cast<double>(iStamp.direction.y()),
+								 static_cast<double>(iStamp.direction.z())};
+		iStamp.height = static_cast<float>(surface->getHeightOf(surface->getValue(centre)));
+	}
+	planet.settings.stamps.push_back(iStamp);
+	planet.requestSurface(iPlanet.getScene() != nullptr ? iPlanet.getScene()->getTaskScheduler() : nullptr);
+	return planet.settings.stamps.size();
 }
 
 auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, const double iRadius)

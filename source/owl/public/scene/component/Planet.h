@@ -410,6 +410,17 @@ struct OWL_API PlanetObject {
 
 /**
  * @brief
+ *  Add a stamp to the ground of a planet (a flat pad, a mound, a pit) and build its ground again on the workers; the
+ *  drawing, the collision, the scattered objects and the ground queries take it once built.
+ * @param[in] iPlanet The entity holding the `Planet`.
+ * @param[in] iStamp The stamp.
+ * @param[in] iLevelHere For a `Flatten` stamp: take the height of the ground at its centre as its height.
+ * @return The number of stamps of the planet, 0 when the entity has no `Planet` or it holds `g_planetMaxStamps`.
+ */
+OWL_API auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp, bool iLevelHere) -> size_t;
+
+/**
+ * @brief
  *  The ground of a planet under a world position, along the line to its centre.
  * @param[in] iPlanet The entity holding the `Planet`.
  * @param[in] iPosition The world position, in metres.
