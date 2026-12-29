@@ -1,0 +1,55 @@
+Scene: RenderTestDebrisRing
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3850000000000000001
+  Tag: {tag: Camera}
+  Transform:
+    translation: [1150, 40, 120]
+    rotation: [-0.12, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.9, perspectiveNear: 0.5, perspectiveFar: 100000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 3850000000000000002
+  Tag: {tag: Sun}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [-0.8, 2.2, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Light:
+    type: Directional
+    intensity: 100000
+    castShadows: false
+- Entity: 3850000000000000003
+  Tag: {tag: Ring}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  DebrisField:
+    mesh: meshes/textured_cube.glb
+    shape: Ring
+    innerRadius: 1000
+    outerRadius: 1300
+    thickness: 60
+    profile: [0.3, 1, 0.6]
+    density: 0.0002
+    cellSize: 40
+    distance: 300
+    minScale: 0.5
+    maxScale: 4
+    sizeExponent: 2
+    seed: 5
+    orbit: false

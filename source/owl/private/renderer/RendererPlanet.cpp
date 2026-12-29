@@ -12,6 +12,7 @@
 #include "renderer/ClipSpace.h"
 #include "renderer/MaterialGraph.h"
 #include "renderer/PlanetMap.h"
+#include "renderer/PlanetRelief.h"
 #include "renderer/QualitySettings.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer3D.h"
@@ -431,7 +432,8 @@ static auto hasLiquids(const PlanetTerrain& iTerrain) -> bool {
 	return iTerrain.getSurface() && iTerrain.getSurface()->hasLiquidMeshes();
 }
 
-// Slots (shader slot minus one): albedo atlas, normal atlas, layer rules, free, sea and atmosphere table, night lights.
+// Slots (shader slot minus one): albedo atlas, normal atlas, layer rules, relief map, sea and air table, night lights.
+constexpr size_t g_reliefSlot = 3;
 constexpr size_t g_tableSlot = 4;
 constexpr size_t g_nightSlot = 5;
 
@@ -459,7 +461,7 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 		textures[2] = iTerrain.getLayerRules();
 		textures[g_tableSlot] = iTerrain.getLayerTable();
 	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
-			   settings.atmosphereContinuous || hasLiquids(iTerrain)) {
+			   settings.atmosphereContinuous || hasLiquids(iTerrain) || iTerrain.getReliefMap()) {
 		program = readRampProgram(ioData);
 		// The liquids and the continuous atmosphere read their values from the layer table.
 		if ((settings.ocean || settings.atmosphereContinuous || hasLiquids(iTerrain)) && iTerrain.getLayerTable()) {
@@ -469,6 +471,10 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 	}
 	if (program == nullptr)
 		return nullptr;
+	if (const auto& relief = iTerrain.getReliefMap(); relief) {
+		textures[g_reliefSlot] = relief;
+		oTextures.count = std::max(oTextures.count, g_reliefSlot + 1);
+	}
 	if (iNightLights) {
 		textures[g_nightSlot] = iParams.nightTexture;
 		oTextures.count = textures.size();
@@ -771,14 +777,17 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	values[6] = hazeOf(settings, (*mp_frame).sun, exposure, hasLiquids(iTerrain));
 	values[7] = {(*mp_frame).sun.toSun.x(), (*mp_frame).sun.toSun.y(), (*mp_frame).sun.toSun.z(),
 				 nightLights ? iParams.settings->nightIntensity * m_renderer.get3D().getExposure() : 0.f};
-	for (size_t axis = 0; axis < 3; ++axis) {
-		const std::array<const math::vec3d*, 3> axes{&iParams.axisX, &iParams.axisY, &iParams.axisZ};
-		const math::vec3d& direction = *axes[axis];
+	// The shader rebuilds the Z axis as X cross Y: graph[3] carries the relief map instead.
+	for (size_t axis = 0; axis < 2; ++axis) {
+		const math::vec3d& direction = axis == 0 ? iParams.axisX : iParams.axisY;
 		values[1 + axis] = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
 							static_cast<float>(direction.z()), ocean[axis]};
 	}
+	const PlanetSettings biased = biasPlanetDetail(settings, m_renderer.getQuality().clamped().lodBias);
+	const uint32_t reliefSide = iTerrain.getReliefSide();
+	values[3] = {getPlanetReliefDistance(biased, reliefSide), static_cast<float>(reliefSide), 0.f, ocean[2]};
 	// The merge distance of the quadtree under the level-of-detail bias, which the morph reaches first.
-	const float lodFactor = biasPlanetDetail(settings, m_renderer.getQuality().clamped().lodBias).lodFactor;
+	const float lodFactor = biased.lodFactor;
 	for (const auto& chunk: iTerrain.getDrawList()) {
 		if (!depthOnly)
 			++data.stats.chunks;

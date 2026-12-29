@@ -21,7 +21,7 @@ namespace owl::script {
 /**
  * @brief
  *  Field of an engine component a script reads and writes by its scene key (`entity.get_field` / `set_field`): the
- *  `Planet` and `GravitySource` fields.
+ *  `Planet`, `GravitySource`, `Environment`, `Light` and `Spin` fields, and the post process of a `Camera`.
  * @param[in] iEntity The entity.
  * @param[in] iComponent The YAML key of the component.
  * @param[in] iField The YAML key of the field.

@@ -281,6 +281,10 @@ OWL_API void Scene::onComponentAdded<component::PlanetRiver>([[maybe_unused]] co
 															 [[maybe_unused]] component::PlanetRiver& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::DebrisField>([[maybe_unused]] const Entity& iEntity,
+															 [[maybe_unused]] component::DebrisField& ioComponent) {}
+
+template<>
 OWL_API void
 Scene::onComponentAdded<component::CharacterController>([[maybe_unused]] const Entity& iEntity,
 														[[maybe_unused]] component::CharacterController& ioComponent) {}

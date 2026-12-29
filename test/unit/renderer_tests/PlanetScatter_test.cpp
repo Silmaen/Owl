@@ -133,3 +133,38 @@ TEST(PlanetScatter, TheRulesAreClamped) {
 	settings.scatter.assign(20, rule);
 	EXPECT_EQ(settings.clamped().scatter.size(), g_planetMaxScatterRules);
 }
+
+TEST(PlanetScatter, ObjectAxesAreOrthogonalAndScaled) {
+	const PlanetScatterPoint point{.position = {0.0, 10.0, 0.0},
+								   .up = math::vec3d{0.2, 1.0, 0.1}.normalized(),
+								   .yaw = 0.7f,
+								   .scale = 2.5f};
+	math::vec3d axisX;
+	math::vec3d axisY;
+	math::vec3d axisZ;
+	getScatterAxes(point, axisX, axisY, axisZ);
+	EXPECT_NEAR(axisX.norm(), 2.5, 1e-9);
+	EXPECT_NEAR(axisZ.norm(), 2.5, 1e-9);
+	EXPECT_NEAR((axisY * (1.0 / 2.5) - point.up).norm(), 0.0, 1e-9);
+	EXPECT_NEAR(axisX * axisY, 0.0, 1e-9);
+	EXPECT_NEAR(axisX * axisZ, 0.0, 1e-9);
+	EXPECT_NEAR(((axisX ^ axisY) * (1.0 / 2.5) - axisZ).norm(), 0.0, 1e-9);
+}
+
+TEST(PlanetScatter, TheObjectsNearAPointAreThoseOfTheCellsAroundIt) {
+	const PlanetSurface surface{hillySettings(), {}, 3};
+	const auto rule = rockRule();
+	const math::vec3d site{0.0, surface.getSurfaceRadius({0.0, 1.0, 0.0}), 0.0};
+	const auto near = findScatterObjects(surface, rule, site, 150.0);
+	ASSERT_FALSE(near.empty());
+	for (const auto& object: near) EXPECT_LE((object.position - site).norm(), 150.0);
+	std::vector<PlanetChunkKey> cells;
+	selectScatterCells(surface.getSettings(), rule, site, cells);
+	size_t within = 0;
+	for (const auto& cell: cells)
+		for (const auto& object: scatterPlanetCell(surface, rule, cell))
+			if ((object.position - site).norm() <= 150.0)
+				++within;
+	EXPECT_EQ(near.size(), within);
+	EXPECT_TRUE(findScatterObjects(surface, rule, site, -1.0).empty());
+}

@@ -406,6 +406,8 @@ step. A patch is a cell of a fixed grid on each cube face, about `collisionPatch
 after 30 steps. The patches depend on the bodies only, never on the camera nor on the drawn level of detail, and are
 built in the order of the planet UUIDs and of the patch keys, so every run gets the same bodies.
 
+- A patch also holds the convex hulls of the surface objects of the colliding `scatter` rules standing in it
+  ([Surface objects](planets.md#planets-scatter)), static parts of its body.
 - The patches are owned by the planet entity: a body landing gets `on_collision(planet_id)` once, whichever patches it
   touches, and `PhysicCommand::isTouching` sees the pair; a patch going away ends only its own contacts.
 - They stand in the frame of the planet entity (its world position and rotation, in double through its

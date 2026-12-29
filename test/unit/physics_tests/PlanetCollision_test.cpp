@@ -8,9 +8,11 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <physics/PhysicCommand.h>
 #include <physics/PlanetCollision.h>
+#include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -21,6 +23,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
 #include <vector>
 
 using namespace owl;
@@ -332,4 +337,85 @@ TEST(PlanetCollisionShape, ARayMeetsTheGroundOfAFreeShape) {
 			findPlanetPatch({0.0, 1.0, 0.0}, getPlanetPatchCount(settings.radius, collision.patchSize)));
 	ASSERT_FALSE(patch.vertices.empty());
 	EXPECT_NEAR(patch.centre.norm(), surface.getBaseRadius(patch.centre.normalized()), 0.5);
+}
+
+namespace {
+
+// A unit cube mesh in the temporary folder, for the surface objects.
+auto writeCube() -> std::filesystem::path {
+	const auto path = std::filesystem::temp_directory_path() / "owl_planet_boulder.obj";
+	std::ofstream out{path};
+	out << "v -0.5 -0.5 -0.5\nv 0.5 -0.5 -0.5\nv 0.5 0.5 -0.5\nv -0.5 0.5 -0.5\n"
+		<< "v -0.5 -0.5 0.5\nv 0.5 -0.5 0.5\nv 0.5 0.5 0.5\nv -0.5 0.5 0.5\n"
+		<< "f 1 3 2\nf 1 4 3\nf 5 6 7\nf 5 7 8\nf 1 2 6\nf 1 6 5\nf 2 3 7\nf 2 7 6\nf 3 4 8\nf 3 8 7\nf 4 1 5\nf 4 5 "
+		   "8\n";
+	return path;
+}
+
+auto boulderRule(const std::filesystem::path& iMesh) -> renderer::PlanetScatterRule {
+	renderer::PlanetScatterRule rule;
+	rule.mesh = iMesh.generic_string();
+	rule.density = 0.004f;
+	rule.maxSlope = 2.f;
+	rule.minScale = 4.f;
+	rule.maxScale = 4.f;
+	rule.distance = 200.f;
+	rule.seed = 11;
+	rule.collide = true;
+	return rule;
+}
+
+}// namespace
+
+TEST_F(PlanetCollisionTest, EachCollidingObjectBelongsToOnePatch) {
+	auto settings = makeSurface().getSettings();
+	settings.scatter = {boulderRule("boulder.obj")};
+	const renderer::PlanetSurface surface{settings, {}, 7};
+	const component::PlanetCollision collision;
+	const math::vec3d site{0.0, surface.getSurfaceRadius({0.0, 1.0, 0.0}), 0.0};
+	const auto objects = renderer::findScatterObjects(surface, settings.scatter.front(), site, 60.0);
+	ASSERT_FALSE(objects.empty());
+	const uint32_t count = getPlanetPatchCount(settings.radius, collision.clamped().patchSize);
+	for (const auto& object: objects) {
+		const auto inPatch = findPlanetPatchObjects(surface, collision, findPlanetPatch(object.position, count));
+		const auto matches = std::ranges::count_if(inPatch, [&](const PlanetPatchObject& iFound) -> bool {
+			return (iFound.point.position - object.position).norm() < 1e-9;
+		});
+		EXPECT_EQ(matches, 1);
+	}
+	settings.scatter.front().collideScale = 5.f;
+	const renderer::PlanetSurface pebbles{settings, {}, 7};
+	EXPECT_TRUE(findPlanetPatchObjects(pebbles, collision, findPlanetPatch(objects.front().position, count)).empty());
+	settings.scatter.front().collide = false;
+	const renderer::PlanetSurface drawnOnly{settings, {}, 7};
+	EXPECT_TRUE(findPlanetPatchObjects(drawnOnly, collision, findPlanetPatch(objects.front().position, count)).empty());
+}
+
+TEST_F(PlanetCollisionTest, ABodyRestsOnACollidingSurfaceObject) {
+	const auto cube = writeCube();
+	app::EngineContext context;
+	Scene scene;
+	scene.setEngineContext(&context);
+	auto planet = addPlanet(scene);
+	auto& body = planet.getComponent<component::Planet>();
+	body.settings.scatter = {boulderRule(cube)};
+	body.requestSurface(nullptr);
+	const math::vec3d site{0.0, groundUnder(planet, {0.0, 1100.0, 0.0}), 0.0};
+	const auto objects = component::getPlanetObjects(planet, site, 80.0);
+	ASSERT_FALSE(objects.empty());
+	const auto& boulder = objects.front();
+	EXPECT_NEAR(boulder.radius, 4.0 * std::sqrt(0.75), 1e-3);
+	const math::vec3d up = boulder.position.normalized();
+	const math::vec3d drop = boulder.position + up * 6.0;
+	auto box =
+			addBox(scene, {static_cast<float>(drop.x()), static_cast<float>(drop.y()), static_cast<float>(drop.z())});
+	PhysicCommand::init(scene);
+	runFrames(scene, 240);
+	const auto rest = toDouble(translationOf(box));
+	// The box stands on the boulder, well above the ground it would rest on without it.
+	EXPECT_GT(rest.norm() - groundUnder(planet, rest), 1.8);
+	EXPECT_TRUE(PhysicCommand::isTouching(scene, box, planet));
+	PhysicCommand::destroy(scene);
+	std::error_code error;
+	std::filesystem::remove(cube, error);
 }

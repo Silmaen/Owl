@@ -154,6 +154,10 @@ struct OWL_API PlanetScatterRule {
 	float maxScale = 1.2f;
 	/// Seed of the placement.
 	uint64_t seed = 0;
+	/// Whether the objects collide: static convex hulls of the mesh in the collision patches of the planet.
+	bool collide = false;
+	/// Smallest scale of an object that collides, when `collide` is on (0 for all).
+	float collideScale = 0.f;
 
 	/**
 	 * @brief
@@ -177,12 +181,12 @@ struct OWL_API PlanetScatterRule {
 /**
  * @brief
  *  One ground layer of a layered planet: its look (a colour, optional tiling albedo and normal textures) and the rules
- *  saying where it lies (altitude, slope, latitude and regional noise bands).
+ *  saying where it lies (altitude, slope, latitude, facing and regional noise bands).
  *
  * The colour tints the texture and is what the layer looks like from afar, where the texture fades out. Each band
  * gives a presence from 0 to 1: 1 from its minimum to its maximum, fading to 0 over its blend below the minimum and
  * above the maximum (a step with no blend). The presence of a layer is the product of its
- * four bands; the layers stack in order, each one covering those before it by its presence, the first one taking what
+ * five bands; the layers stack in order, each one covering those before it by its presence, the first one taking what
  * the others leave (its rules are not read).
  */
 struct OWL_API PlanetLayer {
@@ -230,6 +234,14 @@ struct OWL_API PlanetLayer {
 	float maxNoise = 1.f;
 	/// Noise range over which the noise band fades out below its minimum and above its maximum.
 	float noiseBlend = 0.f;
+	/// Axis of the planet frame the facing band measures against (normalised when read): a leading face, a day side.
+	math::vec3 facingAxis{0.f, 0.f, 1.f};
+	/// Facing (the cosine between the planet up and `facingAxis`, from -1 to 1) where the facing band starts.
+	float minFacing = -1.f;
+	/// Facing where the facing band ends.
+	float maxFacing = 1.f;
+	/// Facing range over which the facing band fades out below its minimum and above its maximum.
+	float facingBlend = 0.f;
 	/// Altitude the altitude band drops by at the poles (times the square of the latitude): a lower snow line there.
 	float polarDrop = 0.f;
 	/**
@@ -361,6 +373,62 @@ struct OWL_API PlanetRiverPath {
 	 * @return True when all fields are equal.
 	 */
 	auto operator==(const PlanetRiverPath& iOther) const -> bool = default;
+	OWL_DIAG_POP
+};
+
+/// Most landforms of a planet.
+constexpr size_t g_planetMaxLandforms = 16;
+
+/**
+ * @brief
+ *  Shape of a landform.
+ */
+enum struct PlanetLandformKind : uint8_t {
+	Cap,///< Every direction within `angle` of the axis, fading out over `width` beyond: a basin, a plateau, a hemisphere.
+	Band,///< The directions `angle` from the axis, fading out over `width` on both sides: a ridge, a trench, a belt.
+};
+
+/**
+ * @brief
+ *  A relief feature at a place of a planet: the height value it adds (negative lowers) over directions measured
+ *  against an axis of the planet frame, on top of the height map and under the detail noise.
+ */
+struct OWL_API PlanetLandform {
+	/// Shape of the landform.
+	PlanetLandformKind kind = PlanetLandformKind::Cap;
+	/// Axis of the planet frame the angles are measured from (normalised when read).
+	math::vec3 axis{0.f, 1.f, 0.f};
+	/// Cap: angular radius of its whole part; band: angle of its middle from the axis (90 for the equator), degrees.
+	float angle = 30.f;
+	/// Angle over which the landform fades out, in degrees (0 for a step).
+	float width = 10.f;
+	/// Height value added at its whole part, negative to lower the ground (the height map spans 0 to 1).
+	float height = 0.1f;
+
+	/**
+	 * @brief
+	 *  Copy of this landform with every field brought into its accepted range.
+	 * @return The clamped landform.
+	 */
+	[[nodiscard]] auto clamped() const -> PlanetLandform;
+
+	/**
+	 * @brief
+	 *  Presence of the landform in a direction, from 0 to 1.
+	 * @param[in] iDirection Unit direction from the centre, in the planet frame.
+	 * @return The presence.
+	 */
+	[[nodiscard]] auto getPresence(const math::vec3d& iDirection) const -> float;
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The landform to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const PlanetLandform& iOther) const -> bool = default;
 	OWL_DIAG_POP
 };
 
@@ -523,6 +591,8 @@ struct OWL_API PlanetSettings {
 	std::vector<PlanetShell> shells;
 	/// Objects scattered on the ground around the camera, at most `g_planetMaxScatterRules` rules.
 	std::vector<PlanetScatterRule> scatter;
+	/// Relief features at places of the planet, at most `g_planetMaxLandforms`.
+	std::vector<PlanetLandform> landforms;
 
 	/**
 	 * @brief
@@ -578,6 +648,8 @@ struct OWL_API PlanetLayerInput {
 	float latitude = 0.f;
 	/// Regional noise in [0, 1] (`getPlanetRegionalNoise`), 0.5 for none.
 	float biome = 0.5f;
+	/// Unit direction of the point from the centre, in the planet frame, for the facing band.
+	math::vec3 up{0.f, 1.f, 0.f};
 };
 
 /**
@@ -703,7 +775,7 @@ constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planet
 		-> std::array<float, size_t{4} * g_planetLiquidTableWidth>;
 
 /// Texels the ground layers take in the rules table: colour, altitude, slope, latitude and noise.
-constexpr uint32_t g_planetLayerRuleTexels = 5;
+constexpr uint32_t g_planetLayerRuleTexels = 7;
 /// Texels of the rules table the terrain shader reads: two header texels, then those of each layer.
 constexpr uint32_t g_planetLayerRulesWidth = 2 + g_planetLayerRuleTexels * g_planetMaxLayers;
 
@@ -1343,6 +1415,21 @@ public:
 	 */
 	[[nodiscard]] auto getLayerRules() const -> const shared<gpu::Texture2D>& { return m_layerRules; }
 
+	/**
+	 * @brief
+	 *  The relief map of the planet: the ground normals of the six faces (`assemblePlanetReliefAtlas`), with mipmaps
+	 *  built face by face, baked on the workers once the surface is set.
+	 * @return The texture, null until it is baked or for a smooth sphere.
+	 */
+	[[nodiscard]] auto getReliefMap() const -> const shared<gpu::Texture2D>& { return m_relief; }
+
+	/**
+	 * @brief
+	 *  Texels along a face of the relief map (`getPlanetReliefSide`).
+	 * @return The side, 0 without a relief map.
+	 */
+	[[nodiscard]] auto getReliefSide() const -> uint32_t { return m_relief ? m_reliefSide : 0; }
+
 	/// Chunks built on the calling thread per update without a scheduler.
 	static constexpr uint32_t g_syncBuildBudget = 24;
 	/// Chunk builds handed to the scheduler per update.
@@ -1370,7 +1457,25 @@ private:
 		std::mutex mutex;
 		/// Finished chunk meshes.
 		std::vector<PlanetChunkMesh> done;
+		/// Baked faces of the relief map, by face.
+		std::array<std::vector<uint8_t>, g_planetFaces> reliefFaces;
+		/// Number of relief faces baked.
+		uint32_t reliefDone = 0;
 	};
+
+	/**
+	 * @brief
+	 *  Bake the relief map once per surface: on the workers with a scheduler, here without.
+	 * @param[in,out] ioScheduler The workers, or null.
+	 */
+	void requestRelief(core::task::Scheduler* ioScheduler);
+
+	/**
+	 * @brief
+	 *  Make the relief texture from its six baked faces.
+	 * @param[in] iFaces The faces.
+	 */
+	void uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces);
 
 	/**
 	 * @brief
@@ -1447,6 +1552,12 @@ private:
 	shared<gpu::Texture2D> m_layerTable;
 	/// Rules table of the ground layers of a layered planet.
 	shared<gpu::Texture2D> m_layerRules;
+	/// Relief map of the ground normals.
+	shared<gpu::Texture2D> m_relief;
+	/// Texels along a face of the relief map.
+	uint32_t m_reliefSide = 0;
+	/// Whether the relief map of the surface was asked for.
+	bool m_reliefRequested = false;
 	/// Number of updates.
 	uint64_t m_frame = 0;
 	/// Counters.

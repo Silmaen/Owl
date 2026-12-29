@@ -222,3 +222,78 @@ TEST_F(SceneLuaEngineFields, spawnedPlanetIsDrawnOnceItsHeightMapIsBuilt) {
 	EXPECT_TRUE(planet.hasSurface());
 	EXPECT_NEAR(planet.getSurface()->getSettings().radius, 800.0, 1e-6);
 }
+
+TEST_F(SceneLuaEngineFields, lightFlareAndCameraPostProcessAreReadAndWritten) {
+	auto sun = m_scene->createEntity("Sun");
+	sun.addComponent<component::Light>();
+	auto eye = m_scene->createEntity("Eye");
+	eye.addComponent<component::Camera>();
+	const auto instance = run(std::format(R"(
+flare = entity.set_field({0}, "Light", "flare", 0.25)
+negative = entity.set_field({0}, "Light", "intensity", -5)
+size = entity.set_field({0}, "Light", "size", {{x = 2, y = 0}})
+color = entity.set_field({0}, "Light", "color", {{r = 1, g = 0.5, b = 0, a = 1}})
+cascades = entity.set_field({0}, "Light", "cascadeCount", 9)
+lens = entity.set_field({1}, "Camera", "lensFlare", true)
+lens_intensity = entity.set_field({1}, "Camera", "lensFlareIntensity", 0.1)
+vignette = entity.set_field({1}, "Camera", "vignetteColor", {{r = 0, g = 1, b = 0, a = 1}})
+wrong_type = entity.set_field({1}, "Camera", "lensFlareIntensity", "bright")
+unknown = entity.set_field({1}, "Camera", "lut", "grade.png")
+no_camera = entity.set_field({0}, "Camera", "bloom", true)
+read_flare = entity.get_field({0}, "Light", "flare")
+read_size_y = entity.get_field({0}, "Light", "size").y
+read_lens = entity.get_field({1}, "Camera", "lensFlareIntensity")
+read_green = entity.get_field({1}, "Camera", "vignetteColor").g
+)",
+										  luaId(sun), luaId(eye)));
+	for (const auto* name: {"flare", "negative", "size", "color", "cascades", "lens", "lens_intensity", "vignette"})
+		EXPECT_TRUE(instance->getPropertyBool(name).value_or(false)) << name;
+	for (const auto* name: {"wrong_type", "unknown", "no_camera"})
+		EXPECT_FALSE(instance->getPropertyBool(name).value_or(true)) << name;
+	EXPECT_NEAR(instance->getPropertyFloat("read_flare").value_or(0.f), 0.25f, 1e-6f);
+	EXPECT_NEAR(instance->getPropertyFloat("read_size_y").value_or(0.f), component::g_minAreaSize, 1e-6f);
+	EXPECT_NEAR(instance->getPropertyFloat("read_lens").value_or(0.f), 0.1f, 1e-6f);
+	EXPECT_NEAR(instance->getPropertyFloat("read_green").value_or(0.f), 1.f, 1e-6f);
+	const auto& light = sun.getComponent<component::Light>();
+	EXPECT_NEAR(light.flare, 0.25f, 1e-6f);
+	EXPECT_NEAR(light.intensity, 0.f, 1e-6f);
+	EXPECT_NEAR(light.size.x(), 2.f, 1e-6f);
+	EXPECT_NEAR(light.color.y(), 0.5f, 1e-6f);
+	EXPECT_EQ(light.cascadeCount, 4u);
+	const auto& post = eye.getComponent<component::Camera>().camera.getPostProcess();
+	EXPECT_TRUE(post.lensFlare);
+	EXPECT_NEAR(post.lensFlareIntensity, 0.1f, 1e-6f);
+	EXPECT_NEAR(post.vignetteColor.y(), 1.f, 1e-6f);
+}
+
+TEST_F(SceneLuaEngineFields, spinAngleAndPeriodAreReadAndWritten) {
+	auto body = m_scene->createEntity("Body");
+	auto& spin = body.addComponent<component::Spin>();
+	spin.m_ticked = true;
+	spin.m_angle = 30.0;
+	spin.angle = 29.5;
+	const auto instance = run(std::format(R"(
+read_angle = entity.get_field({0}, "Spin", "angle")
+period = entity.set_field({0}, "Spin", "period", 0.25)
+angle = entity.set_field({0}, "Spin", "angle", 450)
+axis = entity.set_field({0}, "Spin", "axis", {{x = 1, y = 0, z = 0}})
+wrong_type = entity.set_field({0}, "Spin", "enabled", 3)
+read_period = entity.get_field({0}, "Spin", "period")
+)",
+										  luaId(body)));
+	for (const auto* name: {"period", "angle", "axis"})
+		EXPECT_TRUE(instance->getPropertyBool(name).value_or(false)) << name;
+	EXPECT_FALSE(instance->getPropertyBool("wrong_type").value_or(true));
+	EXPECT_NEAR(instance->getPropertyFloat("read_angle").value_or(0.f), 30.f, 1e-4f);
+	EXPECT_NEAR(instance->getPropertyFloat("read_period").value_or(0.f), 1.f, 1e-6f);
+	EXPECT_NEAR(spin.period, component::Spin::minPeriod, 1e-9);
+	EXPECT_NEAR(spin.angle, 90.0, 1e-9);
+	EXPECT_NEAR(spin.m_angle, 90.0, 1e-9);
+	EXPECT_NEAR(spin.m_previousAngle, 90.0, 1e-9);
+	EXPECT_NEAR(spin.axis.x(), 1.f, 1e-6f);
+	const auto rotation = body.getComponent<component::Transform>().transform.rotation();
+	const auto expected = spin.getEulerAngles();
+	EXPECT_NEAR(rotation.x(), expected.x(), 1e-6f);
+	EXPECT_NEAR(rotation.y(), expected.y(), 1e-6f);
+	EXPECT_NEAR(rotation.z(), expected.z(), 1e-6f);
+}

@@ -11,6 +11,7 @@
 
 #include "renderer/AtlasMips.h"
 #include "renderer/ColorEncoder.h"
+#include "renderer/PlanetRelief.h"
 #include "renderer/QualitySettings.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/RenderDevice.h"
@@ -157,7 +158,7 @@ auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 		   iA.microWavelength == iB.microWavelength && iA.chunkResolution == iB.chunkResolution &&
 		   iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) && iA.seaLiquid == iB.seaLiquid &&
 		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name) &&
-		   iA.shape == iB.shape;
+		   iA.shape == iB.shape && iA.landforms == iB.landforms;
 }
 OWL_DIAG_POP
 
@@ -276,6 +277,7 @@ auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	out.distance = clampFinite(distance, 1.f, 1e6f, defaults.distance);
 	out.minScale = clampFinite(minScale, 0.001f, 1000.f, defaults.minScale);
 	out.maxScale = std::max(clampFinite(maxScale, 0.001f, 1000.f, defaults.maxScale), out.minScale);
+	out.collideScale = clampFinite(collideScale, 0.f, 1000.f, defaults.collideScale);
 	return out;
 }
 
@@ -332,6 +334,9 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 	if (out.scatter.size() > g_planetMaxScatterRules)
 		out.scatter.resize(g_planetMaxScatterRules);
 	for (auto& rule: out.scatter) rule = rule.clamped();
+	if (out.landforms.size() > g_planetMaxLandforms)
+		out.landforms.resize(g_planetMaxLandforms);
+	for (auto& landform: out.landforms) landform = landform.clamped();
 	if (out.shells.size() > g_planetMaxShells)
 		out.shells.resize(g_planetMaxShells);
 	const PlanetShell shellDefaults;
@@ -360,6 +365,35 @@ auto PlanetSettings::operator==(const PlanetSettings& iOther) const -> bool = de
 auto PlanetLayer::operator==(const PlanetLayer& iOther) const -> bool = default;
 OWL_DIAG_POP
 
+auto PlanetLandform::clamped() const -> PlanetLandform {
+	PlanetLandform out = *this;
+	const PlanetLandform defaults;
+	out.kind = kind == PlanetLandformKind::Band ? kind : PlanetLandformKind::Cap;
+	const bool finiteAxis = std::isfinite(axis.x()) && std::isfinite(axis.y()) && std::isfinite(axis.z());
+	out.axis = finiteAxis && axis.norm() > 1e-6f ? axis.normalized() : defaults.axis;
+	out.angle = clampFinite(angle, 0.f, 180.f, defaults.angle);
+	out.width = clampFinite(width, 0.f, 180.f, defaults.width);
+	out.height = clampFinite(height, -2.f, 2.f, defaults.height);
+	return out;
+}
+
+auto PlanetLandform::getPresence(const math::vec3d& iDirection) const -> float {
+	const auto length = static_cast<double>(axis.norm());
+	if (!(length > 1e-9))
+		return 0.f;
+	const math::vec3d unit{static_cast<double>(axis.x()) / length, static_cast<double>(axis.y()) / length,
+						   static_cast<double>(axis.z()) / length};
+	const auto from =
+			static_cast<float>(std::acos(std::clamp(unit * iDirection, -1.0, 1.0)) * 180.0 / std::numbers::pi);
+	const float beyond = kind == PlanetLandformKind::Cap ? from - angle : std::abs(from - angle);
+	if (beyond <= 0.f)
+		return 1.f;
+	if (!(width > 0.f) || beyond >= width)
+		return 0.f;
+	const float t = 1.f - beyond / width;
+	return t * t * (3.f - 2.f * t);
+}
+
 auto PlanetLayer::clamped() const -> PlanetLayer {
 	PlanetLayer out = *this;
 	const PlanetLayer defaults;
@@ -376,6 +410,10 @@ auto PlanetLayer::clamped() const -> PlanetLayer {
 	band(out.minSlope, out.maxSlope, out.slopeBlend, 0.f, 2.f);
 	band(out.minLatitude, out.maxLatitude, out.latitudeBlend, 0.f, 1.f);
 	band(out.minNoise, out.maxNoise, out.noiseBlend, 0.f, 1.f);
+	band(out.minFacing, out.maxFacing, out.facingBlend, -1.f, 1.f);
+	const bool finiteAxis =
+			std::isfinite(facingAxis.x()) && std::isfinite(facingAxis.y()) && std::isfinite(facingAxis.z());
+	out.facingAxis = finiteAxis && facingAxis.norm() > 1e-6f ? facingAxis.normalized() : defaults.facingAxis;
 	out.polarDrop = clampFinite(polarDrop, -2.f, 2.f, 0.f);
 	out.noiseShift = clampFinite(noiseShift, -2.f, 2.f, 0.f);
 	return out;
@@ -618,11 +656,26 @@ auto PlanetSurface::getBaseRadius(const math::vec3d& iDirection) const -> double
 	return m_settings.radius * std::max(factor, 0.01);
 }
 
+namespace {
+
+// The lowest and highest height values the landforms add together.
+auto landformRange(const PlanetSettings& iSettings) -> std::pair<float, float> {
+	std::pair<float, float> range{0.f, 0.f};
+	for (const auto& landform: iSettings.landforms) {
+		range.first += std::min(landform.height, 0.f);
+		range.second += std::max(landform.height, 0.f);
+	}
+	return range;
+}
+
+}// namespace
+
 auto PlanetSurface::getMinSurfaceRadius() const -> double {
 	// A seabed and the river beds put the ground below the sea surface.
 	float carve = 0.f;
 	for (const auto& river: m_riverCaps) carve = std::max(carve, river.depth);
-	return m_minBase + std::min(0.0, getHeightOf(-m_settings.detailAmplitude - carve));
+	return m_minBase +
+		   std::min(0.0, getHeightOf(-m_settings.detailAmplitude - carve + landformRange(m_settings).first));
 }
 
 auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSample {
@@ -656,6 +709,7 @@ auto PlanetSurface::hasLiquidMeshes() const -> bool {
 
 auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
 	float value = m_heights.sample(iDirection);
+	for (const auto& landform: m_settings.landforms) value += landform.height * landform.getPresence(iDirection);
 	if (m_settings.detailAmplitude > 0.f && m_settings.detailFrequency > 0.f) {
 		const float frequency = m_settings.detailFrequency / std::numbers::pi_v<float>;
 		float detail = m_settings.detailAmplitude * m_noise.fbm(static_cast<float>(iDirection.x()) * frequency,
@@ -718,7 +772,7 @@ auto PlanetSurface::getGroundNormal(const math::vec3d& iDirection) const -> math
 
 auto PlanetSurface::getMaxSurfaceRadius() const -> double {
 	// The detail noise stays within its amplitude around the map value, which stays within [0, 1].
-	return m_maxBase + getHeightOf(1.f + m_settings.detailAmplitude);
+	return m_maxBase + getHeightOf(1.f + m_settings.detailAmplitude + landformRange(m_settings).second);
 }
 
 auto PlanetChunkKey::packed() const -> uint64_t {
@@ -1153,6 +1207,18 @@ auto getPlanetBandPresence(const float iValue, const float iMin, const float iMa
 	return rise * (1.f - fall);
 }
 
+namespace {
+
+// The facing of a point for a layer: the cosine between its up and the facing axis of the layer.
+auto facingOf(const PlanetLayer& iLayer, const math::vec3& iUp) -> float {
+	const float length = iLayer.facingAxis.norm();
+	if (!(length > 1e-6f))
+		return 1.f;
+	return std::clamp((iLayer.facingAxis * iUp) / length, -1.f, 1.f);
+}
+
+}// namespace
+
 auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput) -> PlanetLayerWeights {
 	PlanetLayerWeights weights;
 	if (iInput.altitude <= 0.f) {
@@ -1175,7 +1241,8 @@ auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLaye
 									  layer.altitudeBlend) *
 				getPlanetBandPresence(iInput.steepness, layer.minSlope, layer.maxSlope, layer.slopeBlend) *
 				getPlanetBandPresence(latitude, layer.minLatitude, layer.maxLatitude, layer.latitudeBlend) *
-				getPlanetBandPresence(noise, layer.minNoise, layer.maxNoise, layer.noiseBlend);
+				getPlanetBandPresence(noise, layer.minNoise, layer.maxNoise, layer.noiseBlend) *
+				getPlanetBandPresence(facingOf(layer, iInput.up), layer.minFacing, layer.maxFacing, layer.facingBlend);
 		weights.layers[index] = remaining * presence;
 		remaining *= 1.f - presence;
 	}
@@ -1272,6 +1339,8 @@ auto buildPlanetLayerRules(const PlanetSettings& iSettings, const uint64_t iSeed
 		set(first + 2, layer.minSlope, layer.maxSlope, layer.slopeBlend, layer.noiseShift);
 		set(first + 3, layer.minLatitude, layer.maxLatitude, layer.latitudeBlend, layer.roughness);
 		set(first + 4, layer.minNoise, layer.maxNoise, layer.noiseBlend, flags);
+		set(first + 5, layer.facingAxis.x(), layer.facingAxis.y(), layer.facingAxis.z(), layer.facingBlend);
+		set(first + 6, layer.minFacing, layer.maxFacing, 0.f, 0.f);
 	}
 	return table;
 }
@@ -1502,14 +1571,26 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	m_colorRamp.reset();
 	m_layerTable.reset();
 	m_layerRules.reset();
+	m_relief.reset();
+	m_reliefSide = 0;
+	m_reliefRequested = false;
 }
 
 void PlanetTerrain::collectBuilds() {
 	std::vector<PlanetChunkMesh> done;
+	std::array<std::vector<uint8_t>, g_planetFaces> relief;
+	bool reliefReady = false;
 	{
 		const std::lock_guard<std::mutex> lock{m_inbox->mutex};
 		done.swap(m_inbox->done);
+		if (m_inbox->reliefDone == g_planetFaces) {
+			relief.swap(m_inbox->reliefFaces);
+			m_inbox->reliefDone = 0;
+			reliefReady = true;
+		}
 	}
+	if (reliefReady)
+		uploadRelief(relief);
 	for (auto& mesh: done) {
 		const uint64_t packed = mesh.key.packed();
 		m_pending.erase(packed);
@@ -1573,6 +1654,7 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	}
 	const auto& settings = m_surface->getSettings();
 	makeShadingTables();
+	requestRelief(ioScheduler);
 	if (iScaledSpace) {
 		m_selection.clear();
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
@@ -1702,6 +1784,47 @@ void PlanetTerrain::makeShadingTables() {
 		m_layerRules = makeLayerRules(mp_renderer->getDevice(), settings, m_surface->getSeed());
 	if (!settings.layered && !m_colorRamp)
 		m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
+}
+
+void PlanetTerrain::requestRelief(core::task::Scheduler* ioScheduler) {
+	if (m_reliefRequested || !isGpuBackend(mp_renderer))
+		return;
+	m_reliefRequested = true;
+	m_reliefSide = getPlanetReliefSide(*m_surface);
+	if (m_reliefSide == 0)
+		return;
+	if (ioScheduler == nullptr) {
+		std::array<std::vector<uint8_t>, g_planetFaces> faces;
+		for (uint8_t face = 0; face < g_planetFaces; ++face)
+			faces[face] = buildPlanetReliefFace(*m_surface, face, m_reliefSide);
+		uploadRelief(faces);
+		return;
+	}
+	for (uint8_t face = 0; face < g_planetFaces; ++face) {
+		ioScheduler->pushTask(
+				core::task::Task{[surface = m_surface, inbox = m_inbox, face, side = m_reliefSide]() -> void {
+					auto texels = buildPlanetReliefFace(*surface, face, side);
+					const std::lock_guard<std::mutex> lock{inbox->mutex};
+					inbox->reliefFaces[face] = std::move(texels);
+					++inbox->reliefDone;
+				}});
+	}
+}
+
+void PlanetTerrain::uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces) {
+	OWL_PROFILE_FUNCTION()
+
+	if (!isGpuBackend(mp_renderer) || m_reliefSide == 0)
+		return;
+	const auto atlas = assemblePlanetReliefAtlas(iFaces, m_reliefSide);
+	const math::vec2ui size{3 * m_reliefSide, 2 * m_reliefSide};
+	auto texture = gpu::Texture2D::create(
+			mp_renderer->getDevice(), gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
+	if (!texture || !texture->setLevels(buildCellMips(atlas, size, {m_reliefSide, m_reliefSide}))) {
+		OWL_CORE_WARN("PlanetTerrain: Cannot upload the relief map ({} texels a face).", m_reliefSide)
+		return;
+	}
+	m_relief = texture;
 }
 
 void PlanetTerrain::waitForBuilds(core::task::Scheduler* ioScheduler) {

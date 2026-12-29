@@ -425,6 +425,12 @@ void renderPlanetLayer(renderer::PlanetLayer& ioLayer, const bool iBase) {
 					 "Latitudes the layer covers, 0 on the equator and 1 at the poles.");
 	renderPlanetBand("Noise", ioLayer.minNoise, ioLayer.maxNoise, ioLayer.noiseBlend, 0.f, 1.f,
 					 "Values of the regional noise the layer covers: a narrow band paints it over some regions only.");
+	drawVec3Control("Facing Axis", ioLayer.facingAxis, defaults.facingAxis.z());
+	fieldTooltip("Axis of the planet the facing band measures against: the layer can cover one hemisphere, a leading "
+				 "face or a day side.");
+	renderPlanetBand("Facing", ioLayer.minFacing, ioLayer.maxFacing, ioLayer.facingBlend, -1.f, 1.f,
+					 "Facings the layer covers: the cosine between the planet up and the facing axis, 1 on the side "
+					 "the axis points to, -1 on the other.");
 	resetFloat("Polar Drop", ioLayer.polarDrop, defaults.polarDrop, 0.005f, -2.f, 2.f);
 	fieldTooltip("Altitude the altitude band drops by at the poles: a lower snow line there.");
 	resetFloat("Noise Shift", ioLayer.noiseShift, defaults.noiseShift, 0.005f, -2.f, 2.f);
@@ -616,6 +622,13 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 			});
 		});
 		fieldTooltip("Seed of the placement: the same seed puts the objects at the same places.");
+		resetCheckbox("Collide", rule.collide, defaults.collide);
+		fieldTooltip("The objects collide: the convex hull of the mesh stands in the collision patches of the planet, "
+					 "so a craft sets down on them, tips over or hits them.");
+		ImGui::BeginDisabled(!rule.collide);
+		resetFloat("Collide Scale", rule.collideScale, defaults.collideScale, 0.01f, 0.f, 1000.f);
+		fieldTooltip("Smallest scale of an object that collides, 0 for all: the pebbles stay drawn only.");
+		ImGui::EndDisabled();
 		if (ImGui::Button("Remove"))
 			removed = index;
 		ImGui::PopID();
@@ -627,6 +640,39 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 		ioSettings.scatter.push_back({});
 	ImGui::EndDisabled();
 	fieldTooltip("Rules placing copies of a mesh on the ground around the camera, at most eight.");
+}
+
+void renderPlanetLandforms(renderer::PlanetSettings& ioSettings) {
+	const renderer::PlanetLandform defaults;
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioSettings.landforms.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& landform = ioSettings.landforms[index];
+		ImGui::SeparatorText(std::format("Landform {}", index + 1).c_str());
+		enumCombo("Kind", landform.kind);
+		fieldTooltip("Cap: the directions within the angle of the axis (a basin, a plateau, a hemisphere). Band: the "
+					 "directions at the angle from the axis (a ridge or a trench, round the equator at 90).");
+		drawVec3Control("Axis", landform.axis, defaults.axis.y());
+		fieldTooltip("Axis of the planet frame the angle is measured from.");
+		resetFloat("Angle", landform.angle, defaults.angle, 0.1f, 0.f, 180.f, "%.1f deg");
+		fieldTooltip("Cap: angular radius of its whole part. Band: angle of its middle from the axis.");
+		resetFloat("Width", landform.width, defaults.width, 0.1f, 0.f, 180.f, "%.1f deg");
+		fieldTooltip("Angle over which the landform fades out, 0 for a step.");
+		resetFloat("Height", landform.height, defaults.height, 0.005f, -2.f, 2.f);
+		fieldTooltip(
+				"Height value added at its whole part (the height map spans 0 to 1), negative to lower the ground.");
+		if (ImGui::Button("Remove"))
+			removed = index;
+		ImGui::PopID();
+	}
+	if (removed.has_value())
+		ioSettings.landforms.erase(ioSettings.landforms.begin() + static_cast<std::ptrdiff_t>(*removed));
+	ImGui::BeginDisabled(ioSettings.landforms.size() >= renderer::g_planetMaxLandforms);
+	if (ImGui::Button("Add Landform"))
+		ioSettings.landforms.push_back({});
+	ImGui::EndDisabled();
+	fieldTooltip("Relief at places of the planet over the height map: a lower hemisphere, a ridge round the equator, "
+				 "a basin; at most sixteen.");
 }
 
 // A choice among the liquids of a planet; with `iDry`, an empty name for none.
@@ -1304,6 +1350,10 @@ void renderProps(Planet& ioComponent) {
 		renderPlanetShells(settings);
 		ImGui::TreePop();
 	}
+	if (ImGui::TreeNodeEx("Landforms", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+		renderPlanetLandforms(settings);
+		ImGui::TreePop();
+	}
 	if (ImGui::TreeNodeEx("Surface Objects", ImGuiTreeNodeFlags_SpanAvailWidth)) {
 		renderPlanetScatter(settings);
 		ImGui::TreePop();
@@ -1339,6 +1389,73 @@ void renderProps(PlanetRiver& ioComponent) {
 			   [](const char* iId, std::string& ioField) -> bool { return prop::InputText(iId, &ioField); });
 	fieldTooltip("Name of a liquid of the planet filling the bed (water, lava...); empty for a dry canyon.");
 	ImGui::TextDisabled("Carves the planet this entity is a child of, along its Spline.");
+}
+
+void renderProps(DebrisField& ioComponent) {
+	const DebrisField defaults;
+	if (assetPathRow("Mesh", ioComponent.mesh, "drop a mesh", "The mesh laid in the volume."))
+		ioComponent.mesh.clear();
+	if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Any, dropped)) {
+		if (const auto extension = dropped.extension();
+			extension == ".glb" || extension == ".gltf" || extension == ".obj")
+			ioComponent.mesh = dropped.generic_string();
+	}
+	enumCombo("Shape", ioComponent.shape);
+	fieldTooltip("Ring: between two radii from the Y axis of the entity, across its XZ plane. Box: a box centred on "
+				 "the entity. Sphere: a ball, hollow inside the inner radius.");
+	if (ioComponent.shape == DebrisField::Shape::Box) {
+		drawVec3Control("Size", ioComponent.size, defaults.size.x());
+		fieldTooltip("Size of the box, in metres.");
+	} else {
+		resetDouble("Inner Radius", ioComponent.innerRadius, defaults.innerRadius, 0.0, 1e13, "%.0f m");
+		resetDouble("Outer Radius", ioComponent.outerRadius, defaults.outerRadius, 1.0, 1e13, "%.0f m");
+		fieldTooltip("Radii of the ring from its axis, or of the ball and its hollow.");
+	}
+	if (ioComponent.shape == DebrisField::Shape::Ring) {
+		resetFloat("Thickness", ioComponent.thickness, defaults.thickness, 1.f, 0.01f, 1e9f, "%.0f m");
+		fieldTooltip("Thickness of the ring across its plane.");
+		std::optional<size_t> removed;
+		for (size_t index = 0; index < ioComponent.profile.size(); ++index) {
+			ImGui::PushID(static_cast<int>(index));
+			resetFloat(std::format("Profile {}", index + 1).c_str(), ioComponent.profile[index], 1.f, 0.01f, 0.f,
+					   100.f);
+			ImGui::SameLine();
+			if (ImGui::SmallButton("x"))
+				removed = index;
+			ImGui::PopID();
+		}
+		if (removed.has_value())
+			ioComponent.profile.erase(ioComponent.profile.begin() + static_cast<std::ptrdiff_t>(*removed));
+		ImGui::BeginDisabled(ioComponent.profile.size() >= g_debrisMaxProfile);
+		if (ImGui::Button("Add Profile Point"))
+			ioComponent.profile.push_back(1.f);
+		ImGui::EndDisabled();
+		fieldTooltip("Density of the ring from its inner to its outer edge, the points evenly spaced and multiplying "
+					 "the density; none for an even ring.");
+		resetCheckbox("Orbit", ioComponent.orbit, defaults.orbit);
+		fieldTooltip("The objects circle the axis at the Kepler speed of their radius, on the rails clock.");
+		ImGui::BeginDisabled(!ioComponent.orbit);
+		resetDouble("Gravitational Parameter", ioComponent.gravitationalParameter, defaults.gravitationalParameter, 0.0,
+					1e25, "%.3g m3/s2");
+		fieldTooltip("Of the body the ring circles; 0 takes the one of a Gravity Source of this entity or its parent.");
+		ImGui::EndDisabled();
+	}
+	resetFloat("Density", ioComponent.density, defaults.density, 1e-7f, 0.f, 10.f, "%.7f /m3");
+	fieldTooltip("Objects per cubic metre.");
+	resetFloat("Cell Size", ioComponent.cellSize, defaults.cellSize, 1.f, 1.f, 1e7f, "%.0f m");
+	fieldTooltip("Side of the cells the objects are placed in: each cell is filled from the seed alone.");
+	resetFloat("Distance", ioComponent.distance, defaults.distance, 1.f, 1.f, 1e8f, "%.0f m");
+	fieldTooltip("Distance from the eye within which the objects are placed and drawn.");
+	resetFloat("Min Scale", ioComponent.minScale, defaults.minScale, 0.01f, 0.001f, 1e6f);
+	resetFloat("Max Scale", ioComponent.maxScale, defaults.maxScale, 0.01f, 0.001f, 1e6f);
+	resetFloat("Size Exponent", ioComponent.sizeExponent, defaults.sizeExponent, 0.01f, -10.f, 10.f);
+	fieldTooltip("The scales follow a power law between the two: 0 even, higher for more small objects.");
+	resettable("Seed", ioComponent.seed, defaults.seed, [](const char* iId, uint64_t& ioField) -> bool {
+		return prop::row(iId, [&](const char* iRowId) -> bool {
+			return ImGui::InputScalar(iRowId, ImGuiDataType_U64, &ioField);
+		});
+	});
+	fieldTooltip("Seed of the placement: the same seed lays the objects at the same places.");
 }
 
 void renderProps(StreamingSource& ioComponent) {

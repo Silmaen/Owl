@@ -7,7 +7,9 @@
 //   liquid surface (its vertices carry the depth in metres in uv.x and the index of the liquid in uv.y), 4 a seabed
 //   under a sea drawn on its own, 8 the eye under that sea.
 //   graph[2].w: exposure of the frame, for the emission of the liquids.
-//   graph[3].w: height value of the sea surface.
+//   graph[3]: x the distance in metres from which the relief map (slot 4) fades in over the vertex normals, 0 for
+//   everywhere; y the texels along a face of that map, 0 without one; w the height value of the sea surface. The Z axis
+//   of the planet is X cross Y (`planetAxisZ`).
 //   graph[4].w: distance, in metres, where a vertex reaches the surface of its parent level; 0 without geomorphing.
 //   graph[5].w: distance where it starts to move toward it.
 //   graph[6]: rgb the pre-exposed linear colour of the sky the ground fades into and the sea reflects, w: fade per
@@ -33,12 +35,78 @@ float4 planetTable(int index) {
 	return gTextures[PLANET_TABLE_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_TABLE_WIDTH, 0.5f), 0.0f);
 }
 
+// World direction of the planet Z axis.
+float3 planetAxisZ() {
+	return cross(gMaterial.graph[1].xyz, gMaterial.graph[2].xyz);
+}
+
+static const int PLANET_RELIEF_SLOT = 4;
+
+// Mip level of the relief map for the screen footprint of a planet-frame direction; called before any branch.
+float planetReliefLod(float3 direction) {
+	float side = gMaterial.graph[3].y;
+	float footprint = max(length(ddx(direction)), length(ddy(direction)));
+	return side > 0.0f ? max(log2(max(footprint * side * 0.5f, 1e-6f)), 0.0f) : 0.0f;
+}
+
+// Planet-frame ground normal of the relief map in a planet-frame direction: the face of its major axis (+X, -X, +Y,
+// -Y, +Z, -Z, three across and two down), the two other axes divided by it, kept half a texel inside the face.
+float3 planetReliefNormal(float3 direction, float side, float lod) {
+	float3 a = abs(direction);
+	float major;
+	float2 minor;
+	int axis;
+	if (a.x >= a.y && a.x >= a.z) {
+		axis = 0;
+		major = direction.x;
+		minor = direction.yz;
+	} else if (a.y >= a.z) {
+		axis = 1;
+		major = direction.y;
+		minor = direction.xz;
+	} else {
+		axis = 2;
+		major = direction.z;
+		minor = direction.xy;
+	}
+	int face = axis * 2 + (major < 0.0f ? 1 : 0);
+	float inset = 0.5f * exp2(lod) / side;
+	float2 uv = clamp(minor / abs(major) * 0.5f + 0.5f, inset, 1.0f - inset);
+	float2 atlas = (float2(float(face % 3), float(face / 3)) + uv) / float2(3.0f, 2.0f);
+	return normalize(gTextures[PLANET_RELIEF_SLOT].SampleLevel(atlas, lod).xyz * 2.0f - 1.0f);
+}
+
+// Shading normal of the ground: the vertex normal near the eye, the relief map where the chunks may be coarser than
+// its texels (from graph[3].x to twice it).
+float3 planetGroundNormal(float3 vertexNormal, float3 direction, float distance, float lod) {
+	float side = gMaterial.graph[3].y;
+	if (side <= 0.0f)
+		return vertexNormal;
+	float start = gMaterial.graph[3].x;
+	float blend = start > 0.0f ? saturate(distance / start - 1.0f) : 1.0f;
+	if (blend <= 0.0f)
+		return vertexNormal;
+	float3 local = planetReliefNormal(direction, side, lod);
+	float3 world = gMaterial.graph[1].xyz * local.x + gMaterial.graph[2].xyz * local.y + planetAxisZ() * local.z;
+	return normalize(lerp(vertexNormal, normalize(world), blend));
+}
+
+// Planet-frame direction from the centre of a camera-relative position of the drawn chunk.
+float3 planetLocalDirection(float3 position) {
+	float4 centre = gMaterial.graph[0];
+	float3 offsetWorld = position - centre.xyz;
+	float3 offset = float3(dot(offsetWorld, gMaterial.graph[1].xyz), dot(offsetWorld, gMaterial.graph[2].xyz),
+						   dot(offsetWorld, planetAxisZ())) *
+					centre.w;
+	return normalize(gMaterial.graph[4].xyz + offset);
+}
+
 // Centre of the planet relative to the eye, at the drawn scale.
 float3 planetCentreFromEye() {
 	float4 centre = gMaterial.graph[0];
 	float3 chunk = gMaterial.graph[4].xyz;
 	float3 chunkWorld = gMaterial.graph[1].xyz * chunk.x + gMaterial.graph[2].xyz * chunk.y +
-						gMaterial.graph[3].xyz * chunk.z;
+						planetAxisZ() * chunk.z;
 	return centre.xyz - chunkWorld / centre.w;
 }
 
@@ -123,7 +191,7 @@ float3 planetReduced(float3 position) {
 	float4 centre = gMaterial.graph[0];
 	float3 offsetWorld = position - centre.xyz;
 	float3 offset = float3(dot(offsetWorld, gMaterial.graph[1].xyz), dot(offsetWorld, gMaterial.graph[2].xyz),
-						   dot(offsetWorld, gMaterial.graph[3].xyz)) *
+						   dot(offsetWorld, planetAxisZ())) *
 					centre.w;
 	return gMaterial.graph[5].xyz + offset;
 }
@@ -137,7 +205,7 @@ float4 planetWaveNormal(float3 up, float3 reduced, float distance, float flow, f
 	static const float lengths[4] = {1.0f, 0.61f, 0.37f, 0.23f};
 	static const float heights[4] = {0.5f, 0.27f, 0.15f, 0.08f};
 	float3 localUp = float3(dot(up, gMaterial.graph[1].xyz), dot(up, gMaterial.graph[2].xyz),
-							dot(up, gMaterial.graph[3].xyz));
+							dot(up, planetAxisZ()));
 	float fade = saturate(1.0f - distance / max(length * 25.0f, 1.0f));
 	float time = gMaterial.graphTime.x;
 	float3 slope = float3(0.0f, 0.0f, 0.0f);
@@ -155,7 +223,7 @@ float4 planetWaveNormal(float3 up, float3 reduced, float distance, float flow, f
 	}
 	float3 tangential = slope - localUp * dot(slope, localUp);
 	float3 local = normalize(localUp - tangential);
-	float3 world = gMaterial.graph[1].xyz * local.x + gMaterial.graph[2].xyz * local.y + gMaterial.graph[3].xyz * local.z;
+	float3 world = gMaterial.graph[1].xyz * local.x + gMaterial.graph[2].xyz * local.y + planetAxisZ() * local.z;
 	return float4(normalize(world), crest * fade);
 }
 
@@ -235,7 +303,7 @@ void planetNightLights(inout MaterialSurface ioSurface, float3 position) {
 	if (dusk <= 0.0f)
 		return;
 	float3 local = float3(dot(up, gMaterial.graph[1].xyz), dot(up, gMaterial.graph[2].xyz),
-						  dot(up, gMaterial.graph[3].xyz));
+						  dot(up, planetAxisZ()));
 	float2 uv = float2(atan2(local.x, local.z) / 6.2831853f + 0.5f, 0.5f - asin(clamp(local.y, -1.0f, 1.0f)) / 3.1415927f);
 	float3 lights = authoredColor(gTextures[PLANET_NIGHT_SLOT].SampleLevel(uv, 0.0f).rgb);
 	ioSurface.emissive += lights * (night.w * dusk);

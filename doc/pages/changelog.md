@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Lua `entity.get_field` / `set_field` read and write the `Planet` and `GravitySource` fields by their scene key; a new planet graph, seed or resolution, and a planet spawned by `scene.spawn_prefab`, build the height map on the workers (`Planet::requestSurface`).
 - Lua `entity.get_field` and `entity.set_field` reach the fields of an `Environment`, its `sunDisc` and `stars` among them.
+- Lua `entity.get_field` and `entity.set_field` reach the fields of a `Light` (its `flare` among them) and the post process of a `Camera` (`lensFlareIntensity`, `bloom`...).
+- Lua `entity.get_field` and `entity.set_field` reach the fields of a `Spin`: its exact `angle`, its `period`, its `axis`, its `enabled` ([Spin](scene.md#spin-component)).
+- `DebrisField` component: instanced copies of a mesh laid in cells around the eye inside a ring (with a density profile and Kepler orbits per row), a box or a sphere, the same on every run, with a power law of sizes; edited in Owl Nest, a field of rocks in the far orbit ([DebrisField](scene.md#debris-field-component)).
+- Planet surface objects collide: `collide` and `collideScale` of a `scatter` rule put the convex hull of each object in the collision patch that holds it, and Lua `scene.get_planet_objects` lists the objects near a point; the rocks of Pebble collide ([Surface objects](planets.md#planets-scatter)).
+- Surface objects take their turn in the planet frame, so they keep it as the planet moves.
+- Planet `landforms`: caps and bands of relief at a place of the planet (a lower hemisphere, an equatorial ridge, a basin) over the triplanar height map, edited in Owl Nest; Pebble of the far orbit has a basin ([Landforms](planets.md#planets-landforms)).
+- Planet terrain layers take a facing band (`facingAxis`, `minFacing`, `maxFacing`, `facingBlend`): a layer covers one hemisphere or a leading face, edited in Owl Nest; Pebble of the far orbit has a dark leading face.
+- Planets shade their relief far from the eye from a relief map of ground normals baked on the workers, so slopes seen from high up keep smooth edges (`renderer/PlanetRelief.h`).
 - PCG `Craters` node (`points.craters`): a bowl, a raised rim and ejecta at each point, radii from a power law, costing only the cells each crater covers; Pebble of the far orbit is cratered.
 - The export bakes the height map of every planet into the pack (`baked/planet_heights/`, kept in the cook cache); a planet loads the map of its graph, seed and resolution, and evaluates its graph when none matches.
 - Lua `physics.remove_joint` removes the joint of an entity in Play; `physics.set_joint_axis` takes its mode in any case and keeps the bounds left out.

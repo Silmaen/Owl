@@ -18,6 +18,7 @@
 #include <entt/entity/entity.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -377,6 +378,35 @@ OWL_API void collectSunOccluders(Scene& iScene, entt::entity iReceiver, std::vec
  * @return The light entity, invalid when the scene has none.
  */
 [[nodiscard]] OWL_API auto getPlanetSun(const Entity& iPlanet, bool iEditorMode = false) -> Entity;
+
+/**
+ * @brief
+ *  A surface object of a planet, in the world.
+ */
+struct OWL_API PlanetObject {
+	/// Where it stands, in the world, in metres.
+	math::vec3d position{0.0, 0.0, 0.0};
+	/// Its up, in the world.
+	math::vec3d up{0.0, 1.0, 0.0};
+	/// Radius of the sphere around its mesh at its scale, in metres (its scale when the mesh cannot be read).
+	double radius = 0.0;
+	/// Its uniform scale.
+	float scale = 1.f;
+	/// Index of its scatter rule.
+	size_t rule = 0;
+};
+
+/**
+ * @brief
+ *  The surface objects of a planet standing within a distance of a world position, from the cells and seeds the
+ *  drawing uses, whatever is drawn.
+ * @param[in] iPlanet The entity holding the `Planet`.
+ * @param[in] iPosition The world position, in metres.
+ * @param[in] iRadius The distance, in metres.
+ * @return The objects; none when the entity has no `Planet` or no surface yet.
+ */
+[[nodiscard]] OWL_API auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, double iRadius)
+		-> std::vector<PlanetObject>;
 
 /**
  * @brief

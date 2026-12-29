@@ -9,6 +9,7 @@
 
 #include "scene/component/Planet.h"
 
+#include "app/EngineContext.h"
 #include "core/Macros.h"
 #include "core/SerializerImpl.h"
 #include "core/task/Scheduler.h"
@@ -18,6 +19,8 @@
 #include "data/geometry/MeshLoader.h"
 #include "math/YamlSerializers.h"
 #include "renderer/ColorEncoder.h"
+#include "renderer/MeshCache.h"
+#include "renderer/PlanetScatter.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
 #include "scene/component/Light.h"
@@ -60,7 +63,7 @@ void readValue(const core::YamlNode& iNode, T& oValue) {
 auto differs(const float iValue, const float iDefault) -> bool { return iValue < iDefault || iValue > iDefault; }
 
 // The float fields of a layer rule with their YAML keys, written when they differ from the default layer.
-constexpr std::array<std::pair<const char*, float renderer::PlanetLayer::*>, 14> g_layerRuleFields{
+constexpr std::array<std::pair<const char*, float renderer::PlanetLayer::*>, 17> g_layerRuleFields{
 		std::pair{"minAltitude", &renderer::PlanetLayer::minAltitude},
 		std::pair{"maxAltitude", &renderer::PlanetLayer::maxAltitude},
 		std::pair{"altitudeBlend", &renderer::PlanetLayer::altitudeBlend},
@@ -74,7 +77,10 @@ constexpr std::array<std::pair<const char*, float renderer::PlanetLayer::*>, 14>
 		std::pair{"maxNoise", &renderer::PlanetLayer::maxNoise},
 		std::pair{"noiseBlend", &renderer::PlanetLayer::noiseBlend},
 		std::pair{"polarDrop", &renderer::PlanetLayer::polarDrop},
-		std::pair{"noiseShift", &renderer::PlanetLayer::noiseShift}};
+		std::pair{"noiseShift", &renderer::PlanetLayer::noiseShift},
+		std::pair{"minFacing", &renderer::PlanetLayer::minFacing},
+		std::pair{"maxFacing", &renderer::PlanetLayer::maxFacing},
+		std::pair{"facingBlend", &renderer::PlanetLayer::facingBlend}};
 
 void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	const renderer::PlanetLayer defaults;
@@ -93,6 +99,8 @@ void emitLayers(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSetti
 		for (const auto& [key, field]: g_layerRuleFields)
 			if (differs(layer.*field, defaults.*field))
 				ioOut << core::yaml::Key << key << core::yaml::Value << layer.*field;
+		if (layer.facingAxis != defaults.facingAxis)
+			ioOut << core::yaml::Key << "facingAxis" << core::yaml::Value << layer.facingAxis;
 		ioOut << core::yaml::EndMap;
 	}
 	ioOut << core::yaml::EndSeq;
@@ -139,6 +147,7 @@ void readLayers(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetting
 			readValue(node["tiling"], layer.tiling);
 			readValue(node["roughness"], layer.roughness);
 			for (const auto& [key, field]: g_layerRuleFields) readValue(node[key], layer.*field);
+			readValue(node["facingAxis"], layer.facingAxis);
 			ioSettings.layers.push_back(std::move(layer));
 		}
 	} else {
@@ -374,6 +383,24 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 			ioOut << core::yaml::Key << "minScale" << core::yaml::Value << rule.minScale;
 			ioOut << core::yaml::Key << "maxScale" << core::yaml::Value << rule.maxScale;
 			ioOut << core::yaml::Key << "seed" << core::yaml::Value << rule.seed;
+			if (rule.collide) {
+				ioOut << core::yaml::Key << "collide" << core::yaml::Value << rule.collide;
+				ioOut << core::yaml::Key << "collideScale" << core::yaml::Value << rule.collideScale;
+			}
+			ioOut << core::yaml::EndMap;
+		}
+		ioOut << core::yaml::EndSeq;
+	}
+	if (!iSettings.landforms.empty()) {
+		ioOut << core::yaml::Key << "landforms" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& landform: iSettings.landforms) {
+			ioOut << core::yaml::BeginMap;
+			ioOut << core::yaml::Key << "kind" << core::yaml::Value
+				  << std::string{magic_enum::enum_name(landform.kind)};
+			ioOut << core::yaml::Key << "axis" << core::yaml::Value << landform.axis;
+			ioOut << core::yaml::Key << "angle" << core::yaml::Value << landform.angle;
+			ioOut << core::yaml::Key << "width" << core::yaml::Value << landform.width;
+			ioOut << core::yaml::Key << "height" << core::yaml::Value << landform.height;
 			ioOut << core::yaml::EndMap;
 		}
 		ioOut << core::yaml::EndSeq;
@@ -468,6 +495,21 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			ioSettings.shells.push_back(std::move(shell));
 		}
 	}
+	ioSettings.landforms.clear();
+	if (const auto landforms = iNode["landforms"]; landforms.isSequence()) {
+		for (const auto node: landforms) {
+			renderer::PlanetLandform landform;
+			if (const auto kind = node["kind"]; kind)
+				landform.kind = magic_enum::enum_cast<renderer::PlanetLandformKind>(kind.as<std::string>(),
+																					magic_enum::case_insensitive)
+										.value_or(landform.kind);
+			readValue(node["axis"], landform.axis);
+			readValue(node["angle"], landform.angle);
+			readValue(node["width"], landform.width);
+			readValue(node["height"], landform.height);
+			ioSettings.landforms.push_back(landform);
+		}
+	}
 	ioSettings.scatter.clear();
 	if (const auto rules = iNode["scatter"]; rules.isSequence()) {
 		for (const auto node: rules) {
@@ -483,6 +525,8 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["minScale"], rule.minScale);
 			readValue(node["maxScale"], rule.maxScale);
 			readValue(node["seed"], rule.seed);
+			readValue(node["collide"], rule.collide);
+			readValue(node["collideScale"], rule.collideScale);
 			ioSettings.scatter.push_back(std::move(rule));
 		}
 	}
@@ -840,6 +884,39 @@ auto getPlanetGround(const Entity& iPlanet, const math::vec3d& iPosition) -> std
 	return PlanetGround{.point = frame.toWorld(ground.point),
 						.normal = frame.toWorldDirection(ground.normal),
 						.height = ground.height};
+}
+
+auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, const double iRadius)
+		-> std::vector<PlanetObject> {
+	std::vector<PlanetObject> objects;
+	if (!iPlanet || iPlanet.getScene() == nullptr || !iPlanet.hasComponent<Planet>())
+		return objects;
+	const auto& surface = iPlanet.getComponent<Planet>().getSurface();
+	if (!surface)
+		return objects;
+	const PlanetFrame frame = getPlanetFrame(*iPlanet.getScene(), iPlanet);
+	const math::vec3d local = frame.toLocal(iPosition);
+	auto* context = iPlanet.getScene()->getEngineContext();
+	const auto& rules = surface->getSettings().scatter;
+	for (size_t index = 0; index < rules.size(); ++index) {
+		const auto& rule = rules[index];
+		if (rule.mesh.empty())
+			continue;
+		const auto mesh = context != nullptr ? context->getMeshCache().get(rule.mesh) : nullptr;
+		double bound = 1.0;
+		if (mesh != nullptr && !mesh->getGeometry().isEmpty()) {
+			bound = 0.0;
+			for (const auto& vertex: mesh->getGeometry().vertices)
+				bound = std::max(bound, static_cast<double>(vertex.position.norm()));
+		}
+		for (const auto& point: renderer::findScatterObjects(*surface, rule, local, iRadius))
+			objects.push_back({.position = frame.toWorld(point.position),
+							   .up = frame.toWorldDirection(point.up),
+							   .radius = bound * static_cast<double>(point.scale),
+							   .scale = point.scale,
+							   .rule = index});
+	}
+	return objects;
 }
 
 }// namespace owl::scene::component

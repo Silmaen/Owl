@@ -524,3 +524,39 @@ TEST(PlanetLayers, ALayeredPlanetBuildsItsTerrainOnTheNullBackend) {
 	EXPECT_GT(terrain.getStats().drawn, 0u);
 	EXPECT_FALSE(terrain.getLayerTable());
 }
+
+TEST(PlanetTerrain, LandformsRaiseAndLowerTheGroundAtTheirPlace) {
+	auto settings = flatSettings();
+	settings.heightScale = 100.f;
+	settings.seaLevel = 0.f;
+	PlanetLandform basin;
+	basin.axis = {0.f, 0.f, 2.f};
+	basin.angle = 20.f;
+	basin.width = 10.f;
+	basin.height = -0.2f;
+	PlanetLandform ridge;
+	ridge.kind = PlanetLandformKind::Band;
+	ridge.axis = {0.f, 1.f, 0.f};
+	ridge.angle = 90.f;
+	ridge.width = 5.f;
+	ridge.height = 0.3f;
+	settings.landforms = {basin, ridge};
+	const PlanetSurface surface{settings, {}, 1};
+	const math::vec3d inBasin{0.0, 0.0, 1.0};
+	const math::vec3d onRidge{1.0, 0.0, 0.0};
+	const math::vec3d elsewhere = math::vec3d{1.0, 1.0, 0.0}.normalized();
+	EXPECT_NEAR(surface.getValue(inBasin), 0.5f - 0.2f + 0.3f, 1e-5f);
+	EXPECT_NEAR(surface.getValue(onRidge), 0.8f, 1e-5f);
+	EXPECT_NEAR(surface.getValue(elsewhere), 0.5f, 1e-5f);
+	EXPECT_NEAR(basin.getPresence(math::vec3d{0.0, std::sin(0.4363), std::cos(0.4363)}), 0.5f, 1e-3f);
+	EXPECT_GE(surface.getMaxSurfaceRadius(), surface.getSurfaceRadius(onRidge));
+	EXPECT_LE(surface.getMinSurfaceRadius(), surface.getSurfaceRadius(inBasin));
+	PlanetLandform wild;
+	wild.axis = {0.f, 0.f, 0.f};
+	wild.angle = 400.f;
+	wild.height = 9.f;
+	const auto clamped = wild.clamped();
+	EXPECT_EQ(clamped.axis, PlanetLandform{}.axis);
+	EXPECT_FLOAT_EQ(clamped.angle, 180.f);
+	EXPECT_FLOAT_EQ(clamped.height, 2.f);
+}

@@ -423,6 +423,35 @@ auto luaSceneGetPlanetGround(lua_State* iState) -> int {
 	return 7;
 }
 
+auto luaSceneGetPlanetObjects(lua_State* iState) -> int {
+	const auto planet = entityAt(iState, 1).value_or(scene::Entity{});
+	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
+	const double radius = std::max(luaL_checknumber(iState, 5), 0.0);
+	lua_newtable(iState);
+	if (getBoundScene(iState) == nullptr)
+		return 1;
+	int index = 0;
+	for (const auto& object: scene::component::getPlanetObjects(planet, position, radius)) {
+		lua_createtable(iState, 0, 9);
+		const std::array<std::pair<const char*, double>, 9> fields{
+				std::pair{"x", object.position.x()},
+				std::pair{"y", object.position.y()},
+				std::pair{"z", object.position.z()},
+				std::pair{"ux", object.up.x()},
+				std::pair{"uy", object.up.y()},
+				std::pair{"uz", object.up.z()},
+				std::pair{"radius", object.radius},
+				std::pair{"scale", static_cast<double>(object.scale)},
+				std::pair{"rule", static_cast<double>(object.rule + 1)}};
+		for (const auto& [key, value]: fields) {
+			lua_pushnumber(iState, static_cast<lua_Number>(value));
+			lua_setfield(iState, -2, key);
+		}
+		lua_rawseti(iState, -2, ++index);
+	}
+	return 1;
+}
+
 auto luaSceneGetCarriedVelocity(lua_State* iState) -> int {
 	const auto entity = entityAt(iState, 1).value_or(scene::Entity{});
 	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
@@ -959,6 +988,13 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"nx", Number}, {"ny", Number}, {"nz", Number},
 					 {"height", Number}}},
+		{.table = "scene", .name = "get_planet_objects", .function = guarded<luaSceneGetPlanetObjects>,
+		 .description = "Surface objects of a planet (its `scatter` rules) standing within a distance of a world "
+						"position, drawn or not: a list of `{x, y, z, ux, uy, uz, radius, scale, rule}`, the place and the "
+						"up in the world, the radius of the sphere around the mesh at its scale, the rule from 1; empty "
+						"when the entity is not a planet.",
+		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number}},
+		 .returns = {{"objects", Table}}},
 		{.table = "scene", .name = "get_carried_velocity", .function = guarded<luaSceneGetCarriedVelocity>,
 		 .description = "Velocity of a world point carried by an entity: its `Orbit` velocity plus the turn of its "
 						"`Spin`; the ground of a turning planet moves at it. Zeros for an entity that does not move.",

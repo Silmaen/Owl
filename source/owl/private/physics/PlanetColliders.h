@@ -20,6 +20,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace owl::scene {
@@ -239,10 +240,32 @@ private:
 	 */
 	static void releaseAll(Tracked& ioPlanet, PatchHost& ioHost);
 
+	/**
+	 * @brief
+	 *  Hull points of a mesh at unit scale, read once from the mesh cache of the scene.
+	 * @param[in] iScene The scene (its engine context).
+	 * @param[in] iMesh Asset path of the mesh.
+	 * @return The points, empty when the mesh cannot be read.
+	 */
+	auto hullOf(const scene::Scene& iScene, const std::string& iMesh) -> const std::vector<math::vec3f>&;
+
+	/**
+	 * @brief
+	 *  Add the colliding surface objects of a patch to its body as convex parts.
+	 * @param[in] iScene The scene.
+	 * @param[in] iPlanet The planet.
+	 * @param[in] iMesh The patch.
+	 * @param[in,out] ioDescription The body of the patch.
+	 */
+	void addObjects(const scene::Scene& iScene, const Tracked& iPlanet, const PlanetPatchMesh& iMesh,
+					BodyDescription& ioDescription);
+
 	/// The planets with collision, by entity UUID.
 	std::map<uint64_t, Tracked> m_planets;
 	/// Patches asked for in the current step, reused.
 	std::vector<PlanetPatchKey> m_wanted;
+	/// Hull points of the meshes of the colliding surface objects, at unit scale, by asset path.
+	std::map<std::string, std::vector<math::vec3f>> m_hulls;
 	/// Duration of the current solver step.
 	double m_seconds = 0.0;
 	/// The current step is on rails.

@@ -9,6 +9,8 @@
 
 #include "PlanetColliders.h"
 
+#include "app/EngineContext.h"
+#include "renderer/MeshCache.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
@@ -19,6 +21,8 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <string>
+#include <tuple>
 #include <vector>
 
 namespace owl::physics {
@@ -189,12 +193,55 @@ void PlanetColliders::stream(const scene::Scene& iScene, const std::span<const B
 			description.shape = scene::SceneBody::Shape::Mesh;
 			description.meshVertices = mesh.vertices;
 			description.meshIndices = mesh.indices;
+			addObjects(iScene, tracked, mesh, description);
 			if (const uint64_t bodyId = ioHost.createPatch(description, core::UUID{uuid}); bodyId != 0) {
 				if (moves)
 					ioHost.movePatch(bodyId, poseOf(iScene, tracked.frame, mesh.centre), m_seconds);
 				tracked.patches.emplace(key, Patch{.bodyId = bodyId, .centre = mesh.centre, .idleSteps = 0});
 			}
 		}
+	}
+}
+
+auto PlanetColliders::hullOf(const scene::Scene& iScene, const std::string& iMesh) -> const std::vector<math::vec3f>& {
+	if (const auto found = m_hulls.find(iMesh); found != m_hulls.end())
+		return found->second;
+	auto& points = m_hulls[iMesh];
+	const auto mesh =
+			iScene.getEngineContext() != nullptr ? iScene.getEngineContext()->getMeshCache().get(iMesh) : nullptr;
+	if (mesh == nullptr || mesh->getGeometry().isEmpty()) {
+		OWL_CORE_WARN("Physics: The surface object mesh '{}' cannot be read, its objects do not collide.", iMesh)
+		return points;
+	}
+	for (const auto& vertex: mesh->getGeometry().vertices) points.push_back(vertex.position);
+	std::ranges::sort(points, [](const math::vec3f& iA, const math::vec3f& iB) -> bool {
+		return std::tie(iA.x(), iA.y(), iA.z()) < std::tie(iB.x(), iB.y(), iB.z());
+	});
+	const auto [first, last] = std::ranges::unique(points);
+	points.erase(first, last);
+	return points;
+}
+
+void PlanetColliders::addObjects(const scene::Scene& iScene, const Tracked& iPlanet, const PlanetPatchMesh& iMesh,
+								 BodyDescription& ioDescription) {
+	const auto& rules = iPlanet.surface->getSettings().scatter;
+	for (const auto& [rule, point]: findPlanetPatchObjects(*iPlanet.surface, iPlanet.collision, iMesh.key)) {
+		const auto& hull = hullOf(iScene, rules[rule].mesh);
+		if (hull.empty())
+			continue;
+		scene::component::PlanetFrame axes;
+		renderer::getScatterAxes(point, axes.axisX, axes.axisY, axes.axisZ);
+		axes.axisX = axes.axisX.normalized();
+		axes.axisY = axes.axisY.normalized();
+		axes.axisZ = axes.axisZ.normalized();
+		BodyDescription part;
+		part.type = ioDescription.type;
+		part.dimension = scene::SceneBody::Dimension::Space;
+		part.shape = scene::SceneBody::Shape::ConvexHull;
+		part.spacePose = {.position = toFloat(point.position - iMesh.centre), .rotation = frameRotation(axes)};
+		part.meshVertices.reserve(hull.size());
+		for (const auto& vertex: hull) part.meshVertices.push_back(vertex * point.scale);
+		ioDescription.parts.push_back(std::move(part));
 	}
 }
 

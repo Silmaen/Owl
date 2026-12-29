@@ -78,6 +78,17 @@ their own level. The shading follows: each vertex also carries the normal and th
 of `planet_effects.slangh`), so the light, the slope rules and the altitude rules of the layers do not change at once
 when a chunk splits. A chunk standing in for children not built yet morphs like a leaf at its distance.
 
+Far from the eye the shading normal comes from a relief map instead of the vertices, so a slope seen from high up keeps
+a smooth edge in place of the grid of coarse chunks (a crater rim on an airless body, the terminator seen from orbit).
+Once the surface is set the workers bake the ground normals of the six faces of a cube, each face
+`renderer::getPlanetReliefSide` texels across (about three quarters of the height map cells, or four per cycle of the
+finest detail octave, 32 to 512), from the same ground as the chunks without the micro relief; the faces sit three
+across and two down in one RGBA8 texture with mipmaps built face by face (`renderer/PlanetRelief.h`, 6 MB at most). The
+shader fades from the vertex normals to the map from the distance where a chunk may be coarser than a texel
+(`getPlanetReliefDistance`: `lodFactor × chunkResolution × texel`) to twice it, everywhere when even the deepest chunks
+are coarser; the slope rules of the layers read the same normal. A planet with neither a height map nor detail noise
+has no relief map.
+
 The heights come from a height map sampled on the sphere by a triplanar blend, each projection bicubic (Catmull-Rom:
 through the values of the cells, the slope continuous, so the relief shows no facet at the size of a cell, for about a
 quarter more time per chunk than a bilinear sample), plus a detail noise (`detailAmplitude`,
@@ -137,12 +148,13 @@ the list of the layers, each a map:
 | `minSlope`, `maxSlope`, `slopeBlend`                  | Steepness it covers: 1 minus the cosine of the angle between the ground and the planet up (0 to 2).                                        |
 | `minLatitude`, `maxLatitude`, `latitudeBlend`         | Latitudes it covers, 0 on the equator and 1 at the poles.                                                                                  |
 | `minNoise`, `maxNoise`, `noiseBlend`                  | Values of the regional noise it covers (0 to 1): a narrow band paints the layer over some regions only.                                    |
+| `facingAxis`, `minFacing`, `maxFacing`, `facingBlend` | Facings it covers: the cosine between the planet up and `facingAxis` (planet frame, `[0, 0, 1]`), 1 where the axis points, -1 opposite; one hemisphere, a leading face. |
 | `polarDrop`                                           | Altitude the altitude band drops by at the poles (times the square of the latitude): a lower snow line there.                              |
 | `noiseShift`                                          | Altitude the altitude band moves by per unit of the regional bias (the noise from -1 to 1 times `biomeStrength`): a wandering snow line.  |
 
 Each band is whole from its minimum to its maximum and fades out over its blend below the minimum and above the
 maximum (a step without a blend; `getPlanetBandPresence`). The presence of a layer is the product of its
-four bands. The layers stack in order: from the last one down, each takes its presence of what the layers after it
+five bands. The layers stack in order: from the last one down, each takes its presence of what the layers after it
 leave, and the first layer takes the rest, whatever its rules. Below `seaLevel` the ground is the sea, in the deep colour
 of the liquid of the sea, darker with depth; over a `seabed` the shader gives the sea floor its layers, by the same
 rules at negative altitudes. The weights are `computePlanetLayerWeights` (`renderer/PlanetTerrain.h`) and sum to 1; the shader
@@ -184,6 +196,25 @@ block), so the sun, the shadows and the environment light it like any mesh; a se
 lighting. A planet coloured by its ramp with geomorphing or aerial perspective on draws through `engine_assets/shaders/planet/planet_ramp.slangh`, the same colours
 through such a block; both read their options from `engine_assets/shaders/planet/planet_effects.slangh`. A Web export keeps the colour ramp of the
 default surface, without the options.
+
+## Landforms {#planets-landforms}
+
+The height map is read by a triplanar blend, so a feature of the map shows on every side of the planet. `landforms`
+places relief at one place instead: each landform adds its `height` (a height value, negative to lower the ground) over
+the directions measured against its `axis` (planet frame), on top of the height map and under the detail noise, so the
+chunks, the collision, the surface objects, the maps and the relief map all follow (`renderer::PlanetLandform`, at most
+16).
+
+| Key      | Default     | What                                                                                                   |
+|----------|-------------|--------------------------------------------------------------------------------------------------------|
+| `kind`   | `Cap`       | `Cap`: the directions within `angle` of the axis; `Band`: the directions `angle` from it                |
+| `axis`   | `[0, 1, 0]` | Axis of the planet frame the angles are measured from                                                  |
+| `angle`  | `30`        | Cap: angular radius of its whole part; band: angle of its middle from the axis (90 for the equator), degrees |
+| `width`  | `10`        | Angle over which it fades out (smoothstep), degrees; 0 for a step                                      |
+| `height` | `0.1`       | Height value added at its whole part, from -2 to 2                                                     |
+
+A cap of 90 degrees lowers or raises one hemisphere, a band of 90 degrees about the pole makes a ridge or a trench round
+the equator, a narrow cap a basin. Pebble of the far orbit has a shallow basin on its leading face.
 
 ## Heights from a PCG graph {#planets-heights-from-a-pcg-graph}
 
@@ -373,13 +404,24 @@ The objects are placed in fixed cells: the quadtree nodes of the level whose sid
 `scatterPlanetCell` from the seed of the rule and the key of the cell, so they stand at the same places whatever the
 level of detail drawn, on every run and on every machine. A candidate under the sea, outside the altitudes, too steep
 or on another layer is dropped; the others stand on the height function, up along the ground normal, turned and scaled
-at random. The cells are kept while drawn and dropped 120 frames after. The objects are drawn by the first mesh layer of
+at random, their axes taken in the planet frame (`renderer::getScatterAxes`), so an object keeps its turn as the planet
+moves. The cells are kept while drawn and dropped 120 frames after. The objects are drawn by the first mesh layer of
 the stack (`RendererMesh`, `mesh_world` in the templates), so a scene with scattered objects enables one: they are queued
 as opaque submeshes with the materials of their file, grouped into instanced draws, culled, and cast shadows like any
 mesh. They stand on the exact height function: on a coarse level of detail of the terrain they may seem to float or
 sink a little, as the collision patches do. In scaled space a planet places none. In Owl Nest the **Surface Objects**
 group of the Planet inspector adds, edits and removes the rules (a dropped `.glb`, `.gltf` or `.obj`); the export packs
 their meshes.
+
+With `collide: true` the objects of a rule collide, from `collideScale` up (0 for all; smaller ones stay drawn only):
+each collision patch of the planet holds, as static convex parts of its body, the hull of the mesh of every object whose
+direction falls in it (`physics::findPlanetPatchObjects`), scaled and turned as drawn and taken from the same cells and
+seed, so a body meets them where they are seen whatever the level of detail. They come and go with their patch, move
+with the planet and report `on_collision(planet_id)` like its ground. `scene.get_planet_objects(planet_id, x, y, z,
+radius)` ([reference](lua-api-scene.md)) lists the objects within a distance of a world position, drawn or not, with
+their place, up, radius and rule (`component::getPlanetObjects`), so a script steers a lander around them. The ground
+queries (`scene.get_planet_ground`, the ray casts) read the height function and do not see them. On Pebble of the far
+orbit the rocks from scale 0.8 collide.
 
 ## Night lights {#planets-night-lights}
 
@@ -468,8 +510,9 @@ precision, which steps the relief by a few centimetres at that radius.
 - The Planet inspector groups **Shape** (with the **Base Shape**: its kind, the ellipsoid axes, the spheres with
   **Add Sphere** and **Remove**, the smoothness, a dropped shape mesh, the bumps), **Detail and Distance**, **Colours and Atmosphere**, **Terrain Layers** (the
   switch, a **Biome Preset** menu replacing the layers, then each layer in its own node: name, colour, dropped texture
-  and normal map, tiling, roughness, the four bands, the polar drop and the noise shift, **Move Up**, **Move Down**,
-  **Remove**; **Add Layer** below, the regional noise and the fade distances), **Surface Objects** (a checkbox per
+  and normal map, tiling, roughness, the five bands with the facing axis, the polar drop and the noise shift, **Move Up**, **Move Down**,
+  **Remove**; **Add Layer** below, the regional noise and the fade distances), **Landforms** (kind, axis, angle, width
+  and height of each, **Remove**, **Add Landform**), **Surface Objects** (a checkbox per
   named layer for the layers a rule targets), then the **Height Graph**
   (a dropped `.owlpcg`), the **Seed**, the **Height Resolution**, **Eclipses** and the **Sun** picker (any directional
   light of the scene, none for the brightest); every edit is an undo step.

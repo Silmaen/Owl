@@ -27,6 +27,7 @@
 #include "renderer/ColorEncoder.h"
 #include "renderer/DecalPass.h"
 #include "renderer/MaterialLibrary.h"
+#include "renderer/PlanetScatter.h"
 #include "renderer/PostProcess.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
@@ -462,8 +463,12 @@ auto SceneRenderer::layerHasContent(const std::string& iLayerName) const -> bool
 			return !m_scene.m_registry.get<component::Planet>(e).settings.scatter.empty() &&
 				   m_scene.isEffectivelyVisible(Entity{e, self}, /*iEditorMode=*/false);
 		};
+		const auto debris = [&](const entt::entity e) -> bool {
+			return m_scene.isEffectivelyVisible(Entity{e, self}, /*iEditorMode=*/false);
+		};
 		if (isFirstMeshLayer(rendering().getRenderStack().getLayers(), iLayerName) &&
-			anyInView<component::Planet>(m_scene.m_registry, scatters))
+			(anyInView<component::Planet>(m_scene.m_registry, scatters) ||
+			 anyInView<component::DebrisField>(m_scene.m_registry, debris)))
 			return true;
 		// Backgrounds always sit behind every layer — they only contribute to the first one.
 		return isFirst &&
@@ -2025,6 +2030,7 @@ void SceneRenderer::prepareMeshRenderData() {
 	auto& cache = m_scene.mp_engineContext->getMeshCache();
 	auto& library = m_scene.mp_engineContext->getMaterialLibrary();
 	preparePlanetScatter();
+	prepareDebrisFields();
 	for (const auto view = m_scene.m_registry.view<component::MeshRenderer>(); const auto entity: view) {
 		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
 		if (meshRenderer.mesh && meshRenderer.mesh->isStale()) {
@@ -2152,6 +2158,7 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		}
 	}
 	renderPlanetScatter(iEditorMode);
+	renderDebrisFields(iEditorMode);
 	renderPolylines(iEditorMode);
 }
 
@@ -2195,22 +2202,19 @@ void SceneRenderer::preparePlanetScatter() {
 }
 
 namespace {
-// Model matrix of a scattered object: its up along the ground normal, turned by its yaw, scaled, at its place.
-auto scatterModel(const math::vec3& iPosition, const math::vec3& iUp, const float iYaw, const float iScale)
-		-> math::mat4 {
-	const math::vec3 reference = std::abs(iUp.y()) < 0.9f ? math::vec3{0.f, 1.f, 0.f} : math::vec3{1.f, 0.f, 0.f};
-	const math::vec3 east = (reference ^ iUp).normalized();
-	const math::vec3 north = iUp ^ east;
-	const float cosine = std::cos(iYaw);
-	const float sine = std::sin(iYaw);
-	const math::vec3 xAxis = east * cosine + north * sine;
-	const math::vec3 zAxis = xAxis ^ iUp;
+// The model of an object: its axes in the planet frame (`getScatterAxes`) turned to the world, at a drawn place.
+auto scatterModel(const component::PlanetFrame& iFrame, const renderer::PlanetScatterPoint& iPoint,
+				  const math::vec3d& iPlace) -> math::mat4 {
+	math::vec3d axisX;
+	math::vec3d axisY;
+	math::vec3d axisZ;
+	renderer::getScatterAxes(iPoint, axisX, axisY, axisZ);
+	const std::array axes{iFrame.toWorldDirection(axisX), iFrame.toWorldDirection(axisY),
+						  iFrame.toWorldDirection(axisZ)};
 	math::mat4 model = math::identity<float, 4>();
 	for (size_t row = 0; row < 3; ++row) {
-		model(row, 0) = xAxis[row] * iScale;
-		model(row, 1) = iUp[row] * iScale;
-		model(row, 2) = zAxis[row] * iScale;
-		model(row, 3) = iPosition[row];
+		for (size_t column = 0; column < 3; ++column) model(row, column) = static_cast<float>(axes[column][row]);
+		model(row, 3) = static_cast<float>(iPlace[row]);
 	}
 	return model;
 }
@@ -2248,13 +2252,8 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 				for (const auto& point: cell.points) {
 					if ((point.position - localEye).norm() > reach)
 						continue;
-					const math::vec3d place = frame.toWorld(point.position) - getViewOrigin();
-					const math::vec3d up = frame.toWorldDirection(point.up);
-					const math::mat4 model = scatterModel(
-							{static_cast<float>(place.x()), static_cast<float>(place.y()),
-							 static_cast<float>(place.z())},
-							{static_cast<float>(up.x()), static_cast<float>(up.y()), static_cast<float>(up.z())},
-							point.yaw, point.scale);
+					const math::mat4 model =
+							scatterModel(frame, point, frame.toWorld(point.position) - getViewOrigin());
 					drawScatterMesh(rendering(), *rule.mesh, model, static_cast<int>(handle));
 				}
 			}
@@ -2262,6 +2261,116 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 				return iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
 			});
 		}
+	}
+}
+
+void SceneRenderer::prepareDebrisFields() {
+	auto& cache = m_scene.mp_engineContext->getMeshCache();
+	std::erase_if(m_debris, [this](const auto& iEntry) -> bool {
+		return !m_scene.m_registry.valid(iEntry.first) ||
+			   !m_scene.m_registry.all_of<component::DebrisField>(iEntry.first);
+	});
+	for (const auto [handle, field]: m_scene.m_registry.view<component::DebrisField>().each()) {
+		auto& state = m_debris[handle];
+		if (const auto authored = field.clamped(); state.field != authored) {
+			state.cells.clear();
+			if (state.field.mesh != authored.mesh)
+				state.mesh.reset();
+			state.field = authored;
+		}
+		if (state.mesh && state.mesh->isStale())
+			state.mesh.reset();
+		if (!state.mesh && !state.field.mesh.empty())
+			state.mesh = cache.get(state.field.mesh);
+		if (!state.mesh)
+			continue;
+		for (size_t submesh = 0; submesh < state.mesh->getSubmeshes().size(); ++submesh) {
+			const auto& material = state.mesh->getFileMaterial(submesh);
+			std::ignore = state.mesh->getSubmeshMesh(submesh, material && material->isBlended());
+		}
+	}
+}
+
+namespace {
+
+// The gravitational parameter a ring circles: its own, else the one of a gravity source of the entity or its parent.
+auto debrisParameter(const Scene& iScene, const Entity& iEntity, const component::DebrisField& iField) -> double {
+	if (iField.gravitationalParameter > 0.0)
+		return iField.gravitationalParameter;
+	const auto parentId = iEntity.getComponent<component::Hierarchy>().parentId;
+	const Entity parent = parentId != core::UUID{0} ? iScene.findEntityByUUID(parentId) : Entity{};
+	for (const Entity& holder: {iEntity, parent})
+		if (holder && holder.hasComponent<component::GravitySource>())
+			return holder.getComponent<component::GravitySource>().getGravitationalParameter();
+	return 0.0;
+}
+
+// A world direction of the field turned by the orbit of its cell about its Y axis.
+auto turnedAxis(const component::PlanetFrame& iFrame, const math::vec3d& iLocal, const double iCosine,
+				const double iSine) -> math::vec3d {
+	return iFrame.toWorldDirection(
+			{iLocal.x() * iCosine - iLocal.z() * iSine, iLocal.y(), iLocal.x() * iSine + iLocal.z() * iCosine});
+}
+
+}// namespace
+
+void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
+	OWL_PROFILE_FUNCTION()
+
+	if (m_debris.empty() || mp_renderCamera == nullptr ||
+		(!m_currentLayerName.empty() &&
+		 !isFirstMeshLayer(rendering().getRenderStack().getLayers(), m_currentLayerName)))
+		return;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const double seconds = m_scene.getRailsTime();
+	++m_debrisFrame;
+	for (auto& [handle, state]: m_debris) {
+		const Entity entity{handle, &m_scene};
+		if (!state.mesh || !m_scene.isEffectivelyVisible(entity, iEditorMode))
+			continue;
+		const auto frame = component::getPlanetFrame(m_scene, entity);
+		const double parameter = debrisParameter(m_scene, entity, state.field);
+		const math::vec3d localEye = frame.toLocal(eye);
+		component::selectDebrisCells(state.field, localEye, parameter, seconds, m_debrisCells);
+		const auto reach = static_cast<double>(state.field.distance);
+		for (const auto& key: m_debrisCells) {
+			auto& cell = state.cells[key.packed()];
+			if (cell.lastUsed == 0)
+				cell.objects = component::fillDebrisCell(state.field, key);
+			cell.lastUsed = m_debrisFrame;
+			const double turn = component::getDebrisTurn(state.field, key, parameter, seconds);
+			const double cosine = std::cos(turn);
+			const double sine = std::sin(turn);
+			for (const auto& object: cell.objects) {
+				const math::vec3d& at = object.position;
+				const math::vec3d local{at.x() * cosine - at.z() * sine, at.y(), at.x() * sine + at.z() * cosine};
+				if ((local - localEye).norm() > reach)
+					continue;
+				const auto x = static_cast<double>(object.rotation.x());
+				const auto y = static_cast<double>(object.rotation.y());
+				const auto z = static_cast<double>(object.rotation.z());
+				const auto w = static_cast<double>(object.rotation.w());
+				const std::array axes{
+						turnedAxis(frame, {1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)},
+								   cosine, sine),
+						turnedAxis(frame, {2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)},
+								   cosine, sine),
+						turnedAxis(frame, {2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)},
+								   cosine, sine)};
+				const math::vec3d place = frame.toWorld(local) - getViewOrigin();
+				math::mat4 model = math::identity<float, 4>();
+				for (size_t row = 0; row < 3; ++row) {
+					for (size_t column = 0; column < 3; ++column)
+						model(row, column) = static_cast<float>(axes[column][row]) * object.scale;
+					model(row, 3) = static_cast<float>(place[row]);
+				}
+				drawScatterMesh(rendering(), *state.mesh, model, static_cast<int>(handle));
+			}
+		}
+		std::erase_if(state.cells, [this](const auto& iCell) -> bool {
+			return iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_debrisFrame;
+		});
 	}
 }
 

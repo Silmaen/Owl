@@ -27,6 +27,7 @@
 #include "renderer/ShadowCascades.h"
 #include "renderer/SunOcclusion.h"
 #include "scene/Accessibility.h"
+#include "scene/component/DebrisField.h"
 
 #include <entt/entt.hpp>
 
@@ -678,6 +679,17 @@ private:
 	void renderPlanetScatter(bool iEditorMode);
 	/**
 	 * @brief
+	 *  Take the meshes of the debris fields from the mesh cache and upload them (before the layers draw).
+	 */
+	void prepareDebrisFields();
+	/**
+	 * @brief
+	 *  Queue the objects of the debris fields near the camera in the mesh layer (instanced by `RendererMesh`).
+	 * @param[in] iEditorMode Whether the scene is edited.
+	 */
+	void renderDebrisFields(bool iEditorMode);
+	/**
+	 * @brief
 	 *  Draw one layer of the stack into the multisampled target, sized to the frame and holding the scene drawn so far.
 	 * @param[in] iIndex Index of the layer in the stack.
 	 * @param[in] iSceneColor The linear scene colour, copied into the target first.
@@ -827,10 +839,32 @@ private:
 	};
 	/// Scatter state of the planets, by entity.
 	std::unordered_map<entt::entity, PlanetScatterState> m_planetScatter;
+	/// Objects a debris field lays around the camera: its mesh and its placed cells.
+	struct DebrisState {
+		/// The objects of one cell and when they were last drawn.
+		struct Cell {
+			/// The objects.
+			std::vector<component::DebrisObject> objects;
+			/// Frame of the last draw.
+			uint64_t lastUsed = 0;
+		};
+		/// The field the cells were placed with (a change places them again).
+		component::DebrisField field;
+		/// Its mesh, from the mesh cache.
+		shared<renderer::MeshResource> mesh;
+		/// Placed cells, by packed key.
+		std::unordered_map<uint64_t, Cell> cells;
+	};
+	/// Debris state of the fields, by entity.
+	std::unordered_map<entt::entity, DebrisState> m_debris;
+	/// Cells of the field being drawn (kept for its capacity).
+	std::vector<component::DebrisCellKey> m_debrisCells;
 	/// Cells of the rule being drawn (kept for its capacity).
 	std::vector<renderer::PlanetChunkKey> m_scatterCells;
 	/// Frames the scatter of the planets was drawn in.
 	uint64_t m_scatterFrame = 0;
+	/// Frames the debris fields were drawn in, for the age of their cells.
+	uint64_t m_debrisFrame = 0;
 	/// Multisampled target the 3D layers are drawn into when the graphics quality asks for MSAA (created on demand).
 	shared<renderer::gpu::Framebuffer> m_msaaTarget;
 	/// Samples per pixel `m_msaaTarget` was asked for (a backend may draw fewer).

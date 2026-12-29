@@ -42,6 +42,12 @@ auto weightAt(const PlanetSettings& iSettings, const std::string_view iName, con
 	return weightOf(iSettings, computePlanetLayerWeights(iSettings, iInput), iName);
 }
 
+auto namedLayer(const std::string_view iName) -> PlanetLayer {
+	PlanetLayer layer;
+	layer.name = iName;
+	return layer;
+}
+
 auto rule(const std::array<float, size_t{4} * g_planetLayerRulesWidth>& iRules, const size_t iLayer,
 		  const size_t iTexel, const size_t iChannel) -> float {
 	return iRules[(2 + iLayer * g_planetLayerRuleTexels + iTexel) * 4 + iChannel];
@@ -315,4 +321,51 @@ TEST(PlanetLayers, TheLayerSettingsAreClamped) {
 	EXPECT_FLOAT_EQ(clamped.layers[3].slopeBlend, 2.f);
 	EXPECT_GE(clamped.textureFadeEnd, clamped.textureFadeStart);
 	EXPECT_EQ(clamped.scatter.front().layers, std::vector<std::string>{"rock"});
+}
+
+TEST(PlanetLayers, TheFacingBandCoversOneHemisphere) {
+	PlanetSettings settings;
+	settings.layers = {namedLayer("base"), namedLayer("dark")};
+	auto& dark = settings.layers[1];
+	dark.facingAxis = {2.f, 0.f, 0.f};
+	dark.minFacing = 0.f;
+	dark.maxFacing = 1.f;
+	dark.facingBlend = 0.2f;
+	PlanetLayerInput leading;
+	leading.altitude = 0.5f;
+	leading.up = {1.f, 0.f, 0.f};
+	PlanetLayerInput trailing = leading;
+	trailing.up = {-1.f, 0.f, 0.f};
+	PlanetLayerInput edge = leading;
+	edge.up = math::vec3{-0.1f, 1.f, 0.f}.normalized();
+	EXPECT_NEAR(weightAt(settings, "dark", leading), 1.f, 1e-6f);
+	EXPECT_NEAR(weightAt(settings, "dark", trailing), 0.f, 1e-6f);
+	const float faded = weightAt(settings, "dark", edge);
+	EXPECT_GT(faded, 0.f);
+	EXPECT_LT(faded, 1.f);
+	// The default band covers every direction.
+	settings.layers[1] = namedLayer("all");
+	EXPECT_NEAR(weightAt(settings, "all", trailing), 1.f, 1e-6f);
+}
+
+TEST(PlanetLayers, TheFacingBandIsClampedAndWrittenInTheRules) {
+	PlanetLayer layer;
+	layer.facingAxis = {0.f, 0.f, 0.f};
+	layer.minFacing = 3.f;
+	layer.maxFacing = -4.f;
+	const auto clamped = layer.clamped();
+	EXPECT_EQ(clamped.facingAxis, PlanetLayer{}.facingAxis);
+	EXPECT_FLOAT_EQ(clamped.minFacing, 1.f);
+	EXPECT_FLOAT_EQ(clamped.maxFacing, 1.f);
+	PlanetSettings settings;
+	settings.layers = {namedLayer("base"), namedLayer("side")};
+	settings.layers[1].facingAxis = {0.f, 3.f, 4.f};
+	settings.layers[1].minFacing = 0.25f;
+	settings.layers[1].facingBlend = 0.1f;
+	const auto rules = buildPlanetLayerRules(settings, 0);
+	EXPECT_NEAR(rule(rules, 1, 5, 1), 0.6f, 1e-6f);
+	EXPECT_NEAR(rule(rules, 1, 5, 2), 0.8f, 1e-6f);
+	EXPECT_NEAR(rule(rules, 1, 5, 3), 0.1f, 1e-6f);
+	EXPECT_NEAR(rule(rules, 1, 6, 0), 0.25f, 1e-6f);
+	EXPECT_NEAR(rule(rules, 1, 6, 1), 1.f, 1e-6f);
 }

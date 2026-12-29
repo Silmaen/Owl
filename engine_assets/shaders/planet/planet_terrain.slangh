@@ -1,18 +1,19 @@
 // Surface block of the planet terrain, compiled into a variant of mesh3d (see RendererPlanet): the ground is coloured
 // per pixel by the sea and up to eight ground layers stacked in order, each covering the ones before it by its
-// presence (the product of its altitude, slope, latitude and regional noise bands), the layer textures sampled
+// presence (the product of its altitude, slope, latitude, facing and regional noise bands), the layer textures sampled
 // triplanar in planet-local coordinates. The weights are those of computePlanetLayerWeights
 // (renderer/PlanetTerrain.h): change both together.
 //
 // Inputs: the vertices carry the height value in uv.x. The material block carries the planet of the draw:
 //   graph[0]: xyz centre of the chunk relative to the eye (drawn scale), w: 1 / drawn scale.
-//   graph[1..3]: xyz world direction of the planet X, Y and Z axes.
+//   graph[1..2]: xyz world direction of the planet X and Y axes (Z is `planetAxisZ`, graph[3] the relief map).
 //   graph[4]: xyz centre of the chunk in the planet frame, in metres.
 //   graph[5]: xyz the same, modulo the texture period.
 // The rules of the layers are the texture of slot 3 (buildPlanetLayerRules, RGBA32F, nearest): the layer count, the
 // biome strength and frequency and the seed offset; the fade distances, the rows of the atlases and 1 with normal
-// maps; then five texels per layer: colour and repeats per period, altitude band and polar drop, slope band and noise
-// shift, latitude band and roughness, noise band and flags (1 albedo texture, 2 normal map). The albedos are read from
+// maps; then seven texels per layer: colour and repeats per period, altitude band and polar drop, slope band and noise
+// shift, latitude band and roughness, noise band and flags (1 albedo texture, 2 normal map), facing axis and blend,
+// facing band. The albedos are read from
 // the atlas of slot 1 and the normal maps from the atlas of slot 2 (buildPlanetLayerAtlas). The sea comes from texel 0
 // of the table of slot 5. The options (geomorphing, ocean, aerial perspective, night lights) are those of
 // planet_effects.slangh; a liquid surface draw is shaded there whole.
@@ -54,8 +55,8 @@ float planetRamp(float from, float to, float x) {
 static const int PLANET_ALBEDO_ATLAS_SLOT = 1;
 static const int PLANET_NORMAL_ATLAS_SLOT = 2;
 static const int PLANET_RULES_SLOT = 3;
-static const float PLANET_RULES_WIDTH = 42.0f;
-static const int PLANET_RULE_TEXELS = 5;
+static const float PLANET_RULES_WIDTH = 58.0f;
+static const int PLANET_RULE_TEXELS = 7;
 static const int PLANET_MAX_LAYERS = 8;
 static const float PLANET_ATLAS_CELL = 512.0f;
 
@@ -132,12 +133,13 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float4 centre = gMaterial.graph[0];
 	float3 axisX = gMaterial.graph[1].xyz;
 	float3 axisY = gMaterial.graph[2].xyz;
-	float3 axisZ = gMaterial.graph[3].xyz;
+	float3 axisZ = planetAxisZ();
 	float3 offsetWorld = input.position - centre.xyz;
 	float3 offset = float3(dot(offsetWorld, axisX), dot(offsetWorld, axisY), dot(offsetWorld, axisZ)) * centre.w;
 	float3 direction = normalize(gMaterial.graph[4].xyz + offset);
 	float3 up = axisX * direction.x + axisY * direction.y + axisZ * direction.z;
-	float3 normal = normalize(input.normal);
+	float reliefLod = planetReliefLod(direction);
+	float3 normal = planetGroundNormal(normalize(input.normal), direction, length(input.position) * centre.w, reliefLod);
 	float steepness = 1.0f - saturate(dot(normal, up));
 
 	float4 sea = planetTable(0);
@@ -153,7 +155,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float3 dy = ddy(reduced);
 	float3 color;
 	float roughness = gMaterial.factors.y;
-	float3 shadingNormal = input.normal;
+	float3 shadingNormal = normal;
 	int count = min(int(header.x + 0.5f), PLANET_MAX_LAYERS);
 	// Over a seabed the ground below the sea keeps its layers: the sea is drawn on its own.
 	if ((altitude <= 0.0f && (planetLiquidModes() & 4) == 0) || count <= 0) {
@@ -174,11 +176,14 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 			float4 slopes = planetRule(first + 2);
 			float4 latitudes = planetRule(first + 3);
 			float4 noises = planetRule(first + 4);
+			float4 facingAxis = planetRule(first + 5);
+			float4 facings = planetRule(first + 6);
 			float shift = bias * slopes.w - heights.w * latitude * latitude;
 			float presence = planetBand(altitude, heights.x + shift, heights.y + shift, heights.z) *
 							 planetBand(steepness, slopes.x, slopes.y, slopes.z) *
 							 planetBand(latitude, latitudes.x, latitudes.y, latitudes.z) *
-							 planetBand(noise, noises.x, noises.y, noises.z);
+							 planetBand(noise, noises.x, noises.y, noises.z) *
+							 planetBand(dot(direction, facingAxis.xyz), facings.x, facings.y, facingAxis.w);
 			weights[layer] = remaining * presence;
 			remaining *= 1.0f - presence;
 		}

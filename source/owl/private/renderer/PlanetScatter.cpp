@@ -119,7 +119,9 @@ auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& i
 					settings, {.altitude = altitude,
 							   .steepness = steepness,
 							   .latitude = static_cast<float>(std::abs(direction.y())),
-							   .biome = getPlanetRegionalNoise(settings, iSurface.getSeed(), direction)});
+							   .biome = getPlanetRegionalNoise(settings, iSurface.getSeed(), direction),
+							   .up = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
+									  static_cast<float>(direction.z())}});
 			const auto dominant = weights.dominant();
 			if (!dominant.has_value() ||
 				std::ranges::find(rule.layers, settings.layers[*dominant].name) == rule.layers.end())
@@ -131,6 +133,60 @@ auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& i
 						  .scale = rule.minScale + (rule.maxScale - rule.minScale) * scaleMix});
 	}
 	return points;
+}
+
+void getScatterAxes(const PlanetScatterPoint& iPoint, math::vec3d& oX, math::vec3d& oY, math::vec3d& oZ) {
+	const double length = iPoint.up.norm();
+	const math::vec3d up = length > 0.0 ? iPoint.up * (1.0 / length) : math::vec3d{0.0, 1.0, 0.0};
+	const math::vec3d reference = std::abs(up.y()) < 0.9 ? math::vec3d{0.0, 1.0, 0.0} : math::vec3d{1.0, 0.0, 0.0};
+	const math::vec3d east = (reference ^ up).normalized();
+	const math::vec3d north = up ^ east;
+	const auto yaw = static_cast<double>(iPoint.yaw);
+	const math::vec3d xAxis = east * std::cos(yaw) + north * std::sin(yaw);
+	const auto scale = static_cast<double>(iPoint.scale);
+	oX = xAxis * scale;
+	oY = up * scale;
+	oZ = (xAxis ^ up) * scale;
+}
+
+auto findScatterObjects(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const math::vec3d& iPoint,
+						const double iRadius) -> std::vector<PlanetScatterPoint> {
+	OWL_PROFILE_FUNCTION()
+
+	std::vector<PlanetScatterPoint> found;
+	const double length = iPoint.norm();
+	if (!(length > 0.0) || !(iRadius >= 0.0))
+		return found;
+	const auto& settings = iSurface.getSettings();
+	const uint8_t level = getScatterCellLevel(settings, iRule);
+	const double cellSize = getChunkSize({.face = 0, .level = level, .x = 0, .y = 0}, settings.radius);
+	// Directions over the disc, closer than half a cell, give every cell that holds part of it.
+	const math::vec3d up = iPoint * (1.0 / length);
+	const math::vec3d reference = std::abs(up.y()) < 0.9 ? math::vec3d{0.0, 1.0, 0.0} : math::vec3d{1.0, 0.0, 0.0};
+	const math::vec3d east = (reference ^ up).normalized();
+	const math::vec3d north = up ^ east;
+	constexpr int maxSteps = 32;
+	const int steps = std::clamp(static_cast<int>(std::ceil(2.0 * iRadius / cellSize)), 1, maxSteps);
+	const double spacing = iRadius / static_cast<double>(steps);
+	const double cells = std::ldexp(1.0, level);
+	std::vector<PlanetChunkKey> keys;
+	for (int j = -steps; j <= steps; ++j) {
+		for (int i = -steps; i <= steps; ++i) {
+			const math::vec3d sample = (iPoint + east * (spacing * i) + north * (spacing * j)).normalized();
+			const auto point = sphereToCube(sample);
+			const auto column = static_cast<uint32_t>(std::clamp((point.u + 1.0) * 0.5 * cells, 0.0, cells - 1.0));
+			const auto row = static_cast<uint32_t>(std::clamp((point.v + 1.0) * 0.5 * cells, 0.0, cells - 1.0));
+			keys.push_back({.face = point.face, .level = level, .x = column, .y = row});
+		}
+	}
+	std::ranges::sort(keys, {}, &PlanetChunkKey::packed);
+	const auto [first, last] = std::ranges::unique(keys, {}, &PlanetChunkKey::packed);
+	keys.erase(first, last);
+	for (const auto& key: keys)
+		for (const auto& object: scatterPlanetCell(iSurface, iRule, key))
+			if ((object.position - iPoint).norm() <= iRadius)
+				found.push_back(object);
+	return found;
 }
 
 }// namespace owl::renderer

@@ -99,7 +99,10 @@ above 0, the sun included: a glow with streaks at the light, a halo around the c
 line from the light through the centre. A light flares with the pre-exposed illuminance it gives at the camera, times
 its strength, the brightest 8 at once. Each light is tested against the depth of the meshes and voxel worlds: hidden it
 does not flare, half hidden it flares half. A directional light also flares with the share of its disc the planets
-with `eclipses` leave to the eye, as it lights the scene: behind a moon, the sun does not flare.
+with `eclipses` leave to the eye, as it lights the scene: behind a moon, the sun does not flare. Lua sets the `flare`
+of a light and these camera fields with `entity.set_field(id, "Light", "flare", value)` and
+`entity.set_field(id, "Camera", "lensFlareIntensity", value)` ([reference](lua-api-entities.md)), so a game shrinks the
+flare of a sun seen from far away.
 
 | Camera field         | Default | Meaning                                                                 |
 |----------------------|---------|-------------------------------------------------------------------------|

@@ -903,8 +903,12 @@ Entities:
         - {name: mare, color: [0.27, 0.27, 0.28], tiling: 8, roughness: 0.9, maxAltitude: 0.48, altitudeBlend: 0.06, maxNoise: 0.45,
           noiseBlend: 0.1}
         - {name: highland, color: [0.72, 0.71, 0.68], tiling: 8, roughness: 0.9, minAltitude: 0.56, altitudeBlend: 0.04}
+        - {name: leading, color: [0.3, 0.27, 0.25], tiling: 8, roughness: 0.92, facingAxis: [0, 0, 1], minFacing: 0.35,
+          facingBlend: 0.25}
         - {name: rock, color: [0.38, 0.37, 0.36], texture: gid:b0835bf3583e82b1:textures/pbr/stacked_stone_wall/stacked_stone_wall_diff.jpg,
           tiling: 12, roughness: 0.8, minSlope: 0.25, slopeBlend: 0.1}
+      landforms:
+        - {kind: Cap, axis: [0, 0, 1], angle: 25, width: 15, height: -0.08}
       biomeStrength: 0.4
       biomeFrequency: 4
       textureFadeStart: 400
@@ -912,7 +916,7 @@ Entities:
       atmosphere: false
       scatter:
         - {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, density: 0.004, minAltitude: 0, maxAltitude: 1, maxSlope: 0.4,
-          layers: [regolith, highland], distance: 300, minScale: 0.4, maxScale: 1.2, seed: 3}
+          layers: [regolith, highland], distance: 300, minScale: 0.4, maxScale: 1.2, seed: 3, collide: true, collideScale: 0.8}
       scaledSpaceDistance: 0
       collision: true
       collisionPatchSize: 16
@@ -1042,6 +1046,19 @@ Entities:
       labelColor: [1, 1, 1, 1]
       fontSize: 16
       showDistance: false
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000310
+    Tag:
+      tag: RockField
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [149600000400, 50, -600]}
+    DebrisField: {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, shape: Sphere, innerRadius: 0, outerRadius: 500,
+      density: 0.000002, cellSize: 100, distance: 1200, minScale: 0.5, maxScale: 6, sizeExponent: 2.2, seed: 21,
+      orbit: false}
     Visibility:
       gameVisible: true
   - Entity: 4100000000000000301

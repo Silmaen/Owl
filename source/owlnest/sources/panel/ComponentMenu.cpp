@@ -131,6 +131,7 @@ const std::array g_entries{
 		ComponentMenuEntry{"Raycast PushWall", "World", icon::brickWall},
 		ComponentMenuEntry{"Planet", "World", icon::globe},
 		ComponentMenuEntry{"Planet River", "World", icon::globe},
+		ComponentMenuEntry{"Debris Field", "World", icon::globe},
 		ComponentMenuEntry{"Streaming Source", "World", icon::download},
 		ComponentMenuEntry{"World Position", "World", icon::locate},
 		ComponentMenuEntry{"Frame", "World", icon::orbit},

@@ -69,4 +69,29 @@ OWL_API void selectScatterCells(const PlanetSettings& iSettings, const PlanetSca
 [[nodiscard]] OWL_API auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule,
 											 const PlanetChunkKey& iCell) -> std::vector<PlanetScatterPoint>;
 
+/**
+ * @brief
+ *  Axes of a placed object in the planet frame, each of the length of its scale: X turned by its yaw about its up from
+ *  a reference of the planet frame, Y its up, Z the cross product of X and Y. The drawing and the collision both use
+ *  them, so an object keeps its turn as the planet moves.
+ * @param[in] iPoint The object.
+ * @param[out] oX The X axis.
+ * @param[out] oY The Y axis.
+ * @param[out] oZ The Z axis.
+ */
+OWL_API void getScatterAxes(const PlanetScatterPoint& iPoint, math::vec3d& oX, math::vec3d& oY, math::vec3d& oZ);
+
+/**
+ * @brief
+ *  The objects of a rule standing within a distance of a point of the planet frame, from the cells the drawing uses.
+ * @param[in] iSurface The surface of the planet.
+ * @param[in] iRule The rule.
+ * @param[in] iPoint The point, in the planet frame, in metres.
+ * @param[in] iRadius The distance, in metres.
+ * @return The objects, in the order of their cells.
+ */
+[[nodiscard]] OWL_API auto findScatterObjects(const PlanetSurface& iSurface, const PlanetScatterRule& iRule,
+											  const math::vec3d& iPoint, double iRadius)
+		-> std::vector<PlanetScatterPoint>;
+
 }// namespace owl::renderer

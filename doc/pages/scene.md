@@ -1125,6 +1125,37 @@ StreamingSource:
   radiusScale: 1
 ```
 
+#### DebrisField {#debris-field-component}
+
+YAML key: `DebrisField`. Copies of a mesh laid in a volume around the eye: the blocks of a planet ring, the rocks of
+an asteroid field, drawn by the first mesh layer (instanced, culled, shadowed like the surface objects of a planet). The
+volume stands in the frame of the entity (its world position in double and its rotation): a `Ring` lies between
+`innerRadius` and `outerRadius` from its Y axis, `thickness` across its XZ plane; a `Box` of `size` and a `Sphere` of
+`outerRadius` (hollow inside `innerRadius`) are centred on it. The volume is cut into cells of `cellSize` metres, each
+filled from the `seed` and its key alone (`component::fillDebrisCell`), so the objects stand at the same places on every
+run; only the cells within `distance` of the eye are filled and drawn (`selectDebrisCells`), kept 120 frames after
+their last draw. Each object has a random rotation and a scale drawn from a power law between `minScale` and
+`maxScale` (`sizeExponent`: 0 even, higher for more small objects). The `density` (objects per cubic metre) of a ring
+is multiplied across its width by `profile` (evenly spaced points, linear between them). With `orbit`, each row of
+cells of a ring circles the axis at the Kepler speed of its radius (`getDebrisTurn`, the angle of `sqrt(μ / r³)` times
+the rails clock), its objects turned with it; `gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of
+the entity or of its parent. In Owl Nest the component is in the World category of **Add Component**, every field in
+its inspector. The Engine Demo far orbit has a field of rocks by the station.
+
+```yaml
+DebrisField:
+  mesh: meshes/rock.glb
+  shape: Ring
+  innerRadius: 7.4e7
+  outerRadius: 1.4e8
+  thickness: 30
+  profile: [0.2, 1, 0.4, 1]
+  density: 1e-6
+  cellSize: 200
+  distance: 1500
+  orbit: true
+```
+
 #### Oscillator
 
 YAML key: `Oscillator`, system `owl.oscillators` (`PrePhysics`, `update` and `tick`). Moves the entity from its rest
@@ -1428,7 +1459,9 @@ a time warp too, and its `Atmosphere` turns with it ([Physics](physics.md#planet
 with a `Spin` or an `Orbit` is drawn blended between its last two ticks when the physics interpolates, and its exact
 pose comes back before the next ticks. `getCarriedVelocity(scene, entity, point)` (Lua `scene.get_carried_velocity`)
 gives the velocity of a point carried by an entity: its `Orbit` velocity plus the turn of its `Spin`. The entity is a
-root.
+root. Lua reads and writes the fields with `entity.get_field(id, "Spin", key)` / `entity.set_field`: `angle` reads the
+exact angle of the last tick, and a new `angle` turns the entity at once, the next tick going on from it; a game whose
+clock runs apart from the scene sets the `period` each tick (the turn in seconds of the scene), or the `angle` itself.
 
 | Field     | Type     | Default     | Description                                                             |
 |-----------|----------|-------------|-------------------------------------------------------------------------|

@@ -11,17 +11,23 @@
 
 #include "core/UUID.h"
 #include "math/vectors.h"
+#include "renderer/Camera.h"
 #include "renderer/PlanetTerrain.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
+#include "scene/component/Camera.h"
 #include "scene/component/Environment.h"
 #include "scene/component/GravitySource.h"
+#include "scene/component/Light.h"
 #include "scene/component/Planet.h"
+#include "scene/component/Spin.h"
+#include "scene/component/Transform.h"
 
 #include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -36,10 +42,14 @@ namespace {
 
 using Type = ScriptPropertyType;
 using renderer::PlanetSettings;
+using renderer::PostProcessSettings;
+using scene::component::Camera;
 using scene::component::Environment;
 using scene::component::GravitySource;
+using scene::component::Light;
 using scene::component::Planet;
 using scene::component::PlanetCollision;
+using scene::component::Spin;
 
 // A field of a component: its scene key, its script type and its accessors.
 template<typename Component>
@@ -71,6 +81,8 @@ constexpr auto typeOf(const bool iColor) -> Type {
 		return Type::String;
 	else if constexpr (std::is_same_v<T, core::UUID>)
 		return Type::Entity;
+	else if constexpr (std::is_same_v<T, math::vec2>)
+		return Type::Vec2;
 	else
 		return iColor ? Type::Color : Type::Vec3;
 }
@@ -87,6 +99,8 @@ auto toValue(const T& iValue) -> ScriptValue {
 		return std::string{magic_enum::enum_name(iValue)};
 	else if constexpr (std::is_same_v<T, core::UUID>)
 		return static_cast<uint64_t>(iValue);
+	else if constexpr (std::is_same_v<T, math::vec2>)
+		return std::array{iValue.x(), iValue.y()};
 	else
 		return std::array{iValue.x(), iValue.y(), iValue.z()};
 }
@@ -119,6 +133,11 @@ auto fromValue(const ScriptValue& iValue, T& oValue) -> bool {
 		const auto* value = std::get_if<uint64_t>(&iValue);
 		if (value != nullptr)
 			oValue = core::UUID{*value};
+		return value != nullptr;
+	} else if constexpr (std::is_same_v<T, math::vec2>) {
+		const auto* value = std::get_if<std::array<float, 2>>(&iValue);
+		if (value != nullptr)
+			oValue = {(*value)[0], (*value)[1]};
 		return value != nullptr;
 	} else {
 		if (const auto* vector = std::get_if<std::array<float, 3>>(&iValue); vector != nullptr) {
@@ -176,6 +195,34 @@ constexpr auto gravity(const std::string_view iName) -> Field<GravitySource> {
 template<auto Member>
 constexpr auto environment(const std::string_view iName) -> Field<Environment> {
 	return makeField<Environment, false, Member>(iName);
+}
+
+template<auto Member>
+constexpr auto light(const std::string_view iName) -> Field<Light> {
+	return makeField<Light, false, Member>(iName);
+}
+
+// A post-process setting of a camera, held behind accessors.
+template<auto Member, bool Color = false>
+constexpr auto post(const std::string_view iName) -> Field<Camera> {
+	using Setting = std::remove_cvref_t<decltype(std::declval<PostProcessSettings&>().*Member)>;
+	return {.name = iName,
+			.type = typeOf<Setting>(Color),
+			.get = [](const Camera& iCamera) -> ScriptValue {
+				auto value = toValue(iCamera.camera.getPostProcess().*Member);
+				if constexpr (Color) {
+					const auto& rgb = std::get<std::array<float, 3>>(value);
+					return std::array{rgb[0], rgb[1], rgb[2], 1.f};
+				} else
+					return value;
+			},
+			.set = [](Camera& ioCamera, const ScriptValue& iValue) -> bool {
+				auto settings = ioCamera.camera.getPostProcess();
+				if (!fromValue(iValue, settings.*Member))
+					return false;
+				ioCamera.camera.setPostProcess(settings);
+				return true;
+			}};
 }
 
 // The fields by the keys the scene file gives them.
@@ -251,6 +298,72 @@ constexpr auto g_environmentFields = std::to_array<Field<Environment>>({
 		environment<&Environment::stars>("stars"),
 });
 
+constexpr auto g_spinFields = std::to_array<Field<Spin>>({
+		makeField<Spin, false, &Spin::enabled>("enabled"),
+		makeField<Spin, false, &Spin::axis>("axis"),
+		makeField<Spin, false, &Spin::period>("period"),
+		makeField<Spin, false, &Spin::angle>("angle"),
+});
+
+constexpr auto g_lightFields = std::to_array<Field<Light>>({
+		light<&Light::type>("type"),
+		light<&Light::enabled>("enabled"),
+		makeField<Light, true, &Light::color>("color"),
+		light<&Light::intensity>("intensity"),
+		light<&Light::range>("range"),
+		light<&Light::size>("size"),
+		light<&Light::radius>("radius"),
+		light<&Light::innerAngle>("innerAngle"),
+		light<&Light::outerAngle>("outerAngle"),
+		light<&Light::castShadows>("castShadows"),
+		light<&Light::shadowDistance>("shadowDistance"),
+		light<&Light::cascadeCount>("cascadeCount"),
+		light<&Light::cascadeSplitBlend>("cascadeSplitBlend"),
+		light<&Light::shadowResolution>("shadowResolution"),
+		light<&Light::shadowBias>("shadowBias"),
+		light<&Light::angularRadius>("angularRadius"),
+		light<&Light::flare>("flare"),
+});
+
+constexpr auto g_postFields = std::to_array<Field<Camera>>({
+		post<&PostProcessSettings::ev100>("ev100"),
+		post<&PostProcessSettings::autoExposure>("autoExposure"),
+		post<&PostProcessSettings::autoExposureMin>("autoExposureMin"),
+		post<&PostProcessSettings::autoExposureMax>("autoExposureMax"),
+		post<&PostProcessSettings::autoExposureSpeed>("autoExposureSpeed"),
+		post<&PostProcessSettings::exposure>("exposure"),
+		post<&PostProcessSettings::bloom>("bloom"),
+		post<&PostProcessSettings::bloomThreshold>("bloomThreshold"),
+		post<&PostProcessSettings::bloomKnee>("bloomKnee"),
+		post<&PostProcessSettings::bloomIntensity>("bloomIntensity"),
+		post<&PostProcessSettings::bloomScatter>("bloomScatter"),
+		post<&PostProcessSettings::vignette>("vignette"),
+		post<&PostProcessSettings::vignetteIntensity>("vignetteIntensity"),
+		post<&PostProcessSettings::vignetteSmoothness>("vignetteSmoothness"),
+		post<&PostProcessSettings::vignetteColor, true>("vignetteColor"),
+		post<&PostProcessSettings::lutContribution>("lutContribution"),
+		post<&PostProcessSettings::chromaticAberration>("chromaticAberration"),
+		post<&PostProcessSettings::chromaticAberrationIntensity>("chromaticAberrationIntensity"),
+		post<&PostProcessSettings::filmGrain>("filmGrain"),
+		post<&PostProcessSettings::filmGrainIntensity>("filmGrainIntensity"),
+		post<&PostProcessSettings::filmGrainSize>("filmGrainSize"),
+		post<&PostProcessSettings::depthOfField>("depthOfField"),
+		post<&PostProcessSettings::focusDistance>("focusDistance"),
+		post<&PostProcessSettings::focusRange>("focusRange"),
+		post<&PostProcessSettings::bokehRadius>("bokehRadius"),
+		post<&PostProcessSettings::motionBlur>("motionBlur"),
+		post<&PostProcessSettings::motionBlurIntensity>("motionBlurIntensity"),
+		post<&PostProcessSettings::lensFlare>("lensFlare"),
+		post<&PostProcessSettings::lensFlareIntensity>("lensFlareIntensity"),
+		post<&PostProcessSettings::lensFlareGhosts>("lensFlareGhosts"),
+		post<&PostProcessSettings::lensFlareSpacing>("lensFlareSpacing"),
+		post<&PostProcessSettings::lensFlareHalo>("lensFlareHalo"),
+		post<&PostProcessSettings::lensFlareSize>("lensFlareSize"),
+		post<&PostProcessSettings::antiAliasing>("antiAliasing"),
+		post<&PostProcessSettings::antiAliasingThreshold>("antiAliasingThreshold"),
+		post<&PostProcessSettings::antiAliasingSubpixel>("antiAliasingSubpixel"),
+});
+
 template<typename Component, size_t Count>
 auto findField(const std::array<Field<Component>, Count>& iFields, const std::string_view iName)
 		-> const Field<Component>* {
@@ -280,6 +393,25 @@ auto writeField(const scene::Entity& iEntity, const std::array<Field<Component>,
 		   field->set(iEntity.getComponent<Component>(), iField.value);
 }
 
+// A new angle is the exact angle of the turn, the next tick goes on from it; a new angle or axis turns the entity now.
+auto writeSpin(const scene::Entity& iEntity, const ScriptProperty& iField) -> bool {
+	if (!writeField(iEntity, g_spinFields, iField))
+		return false;
+	auto& spin = iEntity.getComponent<Spin>();
+	if (!std::isfinite(spin.period) || std::abs(spin.period) < Spin::minPeriod)
+		spin.period = spin.period < 0.0 ? -Spin::minPeriod : Spin::minPeriod;
+	if (iField.name != "angle" && iField.name != "axis")
+		return true;
+	if (iField.name == "angle") {
+		spin.angle = std::isfinite(spin.angle) ? std::fmod(spin.angle, 360.0) : 0.0;
+		spin.m_angle = spin.angle;
+		spin.m_previousAngle = spin.angle;
+	}
+	if (iEntity.hasComponent<scene::component::Transform>())
+		iEntity.getComponent<scene::component::Transform>().transform.rotation() = spin.getEulerAngles();
+	return true;
+}
+
 }// namespace
 
 auto getEngineField(const scene::Entity& iEntity, const std::string_view iComponent, const std::string_view iField)
@@ -292,6 +424,17 @@ auto getEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		return readField(iEntity, g_gravityFields, iField);
 	if (iComponent == Environment::key())
 		return readField(iEntity, g_environmentFields, iField);
+	if (iComponent == Light::key())
+		return readField(iEntity, g_lightFields, iField);
+	if (iComponent == Spin::key()) {
+		auto field = readField(iEntity, g_spinFields, iField);
+		// The exact angle of the last tick, not the one blended for drawing.
+		if (const auto& spin = iEntity.getComponent<Spin>(); field && field->name == "angle" && spin.m_ticked)
+			field->value = static_cast<float>(spin.m_angle);
+		return field;
+	}
+	if (iComponent == Camera::key())
+		return readField(iEntity, g_postFields, iField);
 	return std::nullopt;
 }
 
@@ -326,6 +469,26 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		changed.stars = std::max(changed.stars, 0.f);
 		return true;
 	}
+	if (iComponent == Light::key()) {
+		if (!writeField(iEntity, g_lightFields, iField))
+			return false;
+		// The bounds the scene file reads a light with.
+		auto& changed = iEntity.getComponent<Light>();
+		changed.intensity = std::max(changed.intensity, 0.f);
+		changed.size = {std::max(changed.size.x(), scene::component::g_minAreaSize),
+						std::max(changed.size.y(), scene::component::g_minAreaSize)};
+		changed.radius = std::max(changed.radius, scene::component::g_minAreaSize);
+		changed.cascadeCount = std::clamp(changed.cascadeCount, 1u, 4u);
+		changed.cascadeSplitBlend = std::clamp(changed.cascadeSplitBlend, 0.f, 1.f);
+		changed.shadowResolution = std::clamp(changed.shadowResolution, 256u, 4096u);
+		changed.angularRadius = std::clamp(changed.angularRadius, 0.f, scene::component::g_maxAngularRadius);
+		changed.flare = std::max(changed.flare, 0.f);
+		return true;
+	}
+	if (iComponent == Camera::key())
+		return writeField(iEntity, g_postFields, iField);
+	if (iComponent == Spin::key())
+		return writeSpin(iEntity, iField);
 	return false;
 }
 

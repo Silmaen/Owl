@@ -72,7 +72,9 @@ auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapType iType, con
 										 .steepness =
 												 static_cast<float>(1.0 - std::clamp(normal * direction, 0.0, 1.0)),
 										 .latitude = static_cast<float>(std::abs(direction.y())),
-										 .biome = getPlanetRegionalNoise(settings, iSurface.getSeed(), direction)};
+										 .biome = getPlanetRegionalNoise(settings, iSurface.getSeed(), direction),
+										 .up = {static_cast<float>(direction.x()), static_cast<float>(direction.y()),
+												static_cast<float>(direction.z())}};
 			const auto weights = computePlanetLayerWeights(settings, input);
 			if (iType == PlanetMapType::Layers) {
 				const auto dominant = weights.dominant();

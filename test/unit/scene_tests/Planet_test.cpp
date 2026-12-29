@@ -177,6 +177,14 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.layers[3].color = {0.5f, 0.6f, 0.7f};
 	planet.settings.layers[3].minSlope = 0.3f;
 	planet.settings.layers[2].minAltitude = 0.55f;
+	planet.settings.layers[3].facingAxis = {1.f, 0.f, 0.f};
+	planet.settings.layers[3].minFacing = 0.2f;
+	planet.settings.layers[3].facingBlend = 0.1f;
+	planet.settings.landforms.push_back({.kind = renderer::PlanetLandformKind::Band,
+										 .axis = {0.f, 0.f, 1.f},
+										 .angle = 80.f,
+										 .width = 6.f,
+										 .height = -0.15f});
 	planet.settings.layers.push_back(renderer::makePlanetBiomeLayers(renderer::PlanetBiome::Desert)[1]);
 	planet.settings.biomeFrequency = 7.f;
 	planet.settings.textureFadeEnd = 9000.f;

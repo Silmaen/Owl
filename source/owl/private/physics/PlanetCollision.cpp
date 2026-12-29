@@ -160,6 +160,33 @@ auto getPlanetPatchCorners(const renderer::PlanetSurface& iSurface, const scene:
 			groundPoint(iSurface, patchDirection(iKey, count, res, 0, res))};
 }
 
+auto findPlanetPatchObjects(const renderer::PlanetSurface& iSurface,
+							const scene::component::PlanetCollision& iCollision, const PlanetPatchKey& iKey)
+		-> std::vector<PlanetPatchObject> {
+	std::vector<PlanetPatchObject> objects;
+	const auto& rules = iSurface.getSettings().scatter;
+	if (std::ranges::none_of(rules, [](const renderer::PlanetScatterRule& iRule) -> bool { return iRule.collide; }))
+		return objects;
+	const auto collision = iCollision.clamped();
+	const uint32_t count = getPlanetPatchCount(iSurface.getSettings().radius, collision.patchSize);
+	const uint64_t lines = uint64_t{count} * 2;
+	const math::vec3d centre =
+			groundPoint(iSurface, renderer::cubeToSphere(iKey.face, faceCoordinate(uint64_t{iKey.x} * 2 + 1, lines),
+														 faceCoordinate(uint64_t{iKey.y} * 2 + 1, lines)));
+	double reach = 0.0;
+	for (const auto& corner: getPlanetPatchCorners(iSurface, iCollision, iKey))
+		reach = std::max(reach, (corner - centre).norm());
+	for (size_t index = 0; index < rules.size(); ++index) {
+		const auto& rule = rules[index];
+		if (!rule.collide)
+			continue;
+		for (const auto& point: renderer::findScatterObjects(iSurface, rule, centre, reach))
+			if (point.scale >= rule.collideScale && findPlanetPatch(point.position, count) == iKey)
+				objects.push_back({.rule = index, .point = point});
+	}
+	return objects;
+}
+
 auto castRayOnPlanet(const renderer::PlanetSurface& iSurface, const scene::component::PlanetCollision& iCollision,
 					 const math::vec3d& iOrigin, const math::vec3d& iDirection, const double iDistance)
 		-> std::optional<PlanetRayHit> {

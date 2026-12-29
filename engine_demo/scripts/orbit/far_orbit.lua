@@ -20,7 +20,7 @@
 -- A satellite circles Cinder on an `Orbit` (elements in the scene); O swings it half a turn on, to the far side of the
 -- same orbit (physics.set_orbit, the elements read back by physics.get_orbit). M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
--- drawn as a `Polyline` show; M again puts the camera back where it was. N switches the multisampling of the graphics
+-- drawn as a `Polyline` show, the lens flare of the sun dimmed; M again puts the camera back where it was. N switches the multisampling of the graphics
 -- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station. When the mooring of
 -- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint). The sun
 -- is a `Star` one astronomical unit away, lighting each body from where it stands for it, and a red dwarf companion
@@ -35,7 +35,8 @@
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
 -- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
--- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler).
+-- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
+-- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map).
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -70,6 +71,7 @@ local site = nil
 local satellite_id = 0
 local satellite_path_id = 0
 local map_on = false
+local cockpit_flare = nil
 local relay_camera_id = 0
 local relay_view_id = 0
 local relay_view_on = false
@@ -324,6 +326,11 @@ local function set_map(on)
     entity.set_hud_marker_enabled(planet_id, on)
     entity.set_hud_marker_enabled(satellite_id, on)
     gamestate.set("orbit_map", on and 1 or 0)
+    cockpit_flare = cockpit_flare or entity.get_field(camera_id, "Camera", "lensFlareIntensity")
+    if cockpit_flare ~= nil then
+        entity.set_field(camera_id, "Camera", "lensFlareIntensity", on and cockpit_flare * 0.25 or cockpit_flare)
+        gamestate.set("orbit_flare", entity.get_field(camera_id, "Camera", "lensFlareIntensity"))
+    end
     if on then
         local x, y, z = transform.get_world_position(camera_id)
         local rx, ry, rz = transform.get_rotation(camera_id)

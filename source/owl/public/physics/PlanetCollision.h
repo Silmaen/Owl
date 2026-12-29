@@ -9,11 +9,13 @@
 
 #include "core/Core.h"
 #include "math/vectors.h"
+#include "renderer/PlanetScatter.h"
 #include "renderer/PlanetTerrain.h"
 #include "scene/component/Planet.h"
 
 #include <array>
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -150,5 +152,29 @@ struct OWL_API PlanetRayHit {
 										   const scene::component::PlanetCollision& iCollision,
 										   const math::vec3d& iOrigin, const math::vec3d& iDirection, double iDistance)
 		-> std::optional<PlanetRayHit>;
+
+/**
+ * @brief
+ *  A surface object that collides, in the patch that holds it.
+ */
+struct OWL_API PlanetPatchObject {
+	/// Index of its scatter rule in the settings of the planet.
+	size_t rule = 0;
+	/// The object, in the planet frame.
+	renderer::PlanetScatterPoint point;
+};
+
+/**
+ * @brief
+ *  The objects of the colliding scatter rules (`collide`, from `collideScale`) standing in a patch: each object
+ *  belongs to the one patch its direction falls in, from the same cells and seed as the drawing.
+ * @param[in] iSurface The surface of the planet.
+ * @param[in] iCollision The collision settings of the planet.
+ * @param[in] iKey The patch.
+ * @return The objects.
+ */
+[[nodiscard]] OWL_API auto findPlanetPatchObjects(const renderer::PlanetSurface& iSurface,
+												  const scene::component::PlanetCollision& iCollision,
+												  const PlanetPatchKey& iKey) -> std::vector<PlanetPatchObject>;
 
 }// namespace owl::physics
