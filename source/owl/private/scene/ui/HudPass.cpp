@@ -235,12 +235,17 @@ void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWind
 // A text with markup: each glyph styled by its run, the icons drawn in the place of theirs, the links kept for the clicks.
 void drawRichText(renderer::Renderer& ioRenderer, component::UiText& ioText, const HudNode& iNode,
 				  renderer::StringData ioData) {
-	const auto rich = data::fonts::parseRichText(ioData.text);
+	if (ioText.m_richSource != ioData.text) {
+		ioText.m_rich = data::fonts::parseRichText(ioData.text);
+		ioText.m_richSource = ioData.text;
+	}
+	const auto& rich = ioText.m_rich;
 	ioData.text = rich.plain;
 	const float scale = ioData.transform.scale().x();
 	const float em = ioText.fontSize * iNode.scale / std::max(scale, 1e-6f);
 	const float bold = em * 0.04f;
 	std::vector<renderer::GlyphStyle> styles;
+	styles.reserve(rich.plain.size());
 	struct Icon {
 		std::string reference;
 		math::box2f box;

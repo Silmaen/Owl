@@ -10,6 +10,7 @@
 
 #include "core/Serializer.h"
 #include "data/fonts/Font.h"
+#include "data/fonts/RichText.h"
 #include "data/fonts/TextLayout.h"
 #include "scene/component/UiStyle.h"
 
@@ -78,6 +79,10 @@ struct OWL_API UiText {
 
 	/// Runtime: the links of the last draw of a rich text, for the clicks.
 	std::vector<Link> m_links;
+	/// Runtime: the markup last read, so a rich text is read again only when it changes.
+	std::string m_richSource;
+	/// Runtime: the plain text and runs of `m_richSource`.
+	data::fonts::RichText m_rich;
 
 	/**
 	 * @brief

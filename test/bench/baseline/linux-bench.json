@@ -1694,13 +1694,13 @@
     {
       "name": "sample/editor_update/far_orbit",
       "items": 1,
-      "batch": 232,
+      "batch": 197,
       "samples": 15,
-      "median_ns": 53537.4,
-      "p25_ns": 53498.9,
-      "p75_ns": 53586.1,
-      "min_ns": 53453.4,
-      "max_ns": 53665.1
+      "median_ns": 62397.2,
+      "p25_ns": 62311.4,
+      "p75_ns": 62442.9,
+      "min_ns": 62214.9,
+      "max_ns": 62546.1
     },
     {
       "name": "sample/editor_update/game_over",
@@ -1771,13 +1771,13 @@
     {
       "name": "sample/editor_update/settings_menu",
       "items": 1,
-      "batch": 359,
+      "batch": 300,
       "samples": 15,
-      "median_ns": 33163.0,
-      "p25_ns": 33134.4,
-      "p75_ns": 33189.8,
-      "min_ns": 33124.7,
-      "max_ns": 33283.6
+      "median_ns": 39250.2,
+      "p25_ns": 39202.5,
+      "p75_ns": 39278.0,
+      "min_ns": 39119.6,
+      "max_ns": 39308.9
     },
     {
       "name": "sample/editor_update/tavern",
@@ -1916,11 +1916,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 499378.0,
-      "p25_ns": 490647.5,
-      "p75_ns": 500739.5,
-      "min_ns": 488832.0,
-      "max_ns": 503429.0
+      "median_ns": 605191.0,
+      "p25_ns": 599079.0,
+      "p75_ns": 608193.5,
+      "min_ns": 596111.0,
+      "max_ns": 610568.0
     },
     {
       "name": "sample/load/tavern",
@@ -3036,13 +3036,13 @@
     {
       "name": "sample/editor_update/hud_widgets",
       "items": 1,
-      "batch": 319,
+      "batch": 226,
       "samples": 15,
-      "median_ns": 37071.4,
-      "p25_ns": 37001.3,
-      "p75_ns": 37106.7,
-      "min_ns": 36893.1,
-      "max_ns": 37129.2
+      "median_ns": 52763.1,
+      "p25_ns": 52733.7,
+      "p75_ns": 52776.0,
+      "min_ns": 52722.3,
+      "max_ns": 52837.2
     },
     {
       "name": "sample/load/persistent_world",
@@ -3071,11 +3071,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 148346.0,
-      "p25_ns": 147998.0,
-      "p75_ns": 148556.0,
-      "min_ns": 147858.0,
-      "max_ns": 157147.0
+      "median_ns": 218190.0,
+      "p25_ns": 217805.0,
+      "p75_ns": 222380.5,
+      "min_ns": 217072.0,
+      "max_ns": 237676.0
     },
     {
       "name": "sample/editor_update/planet_walk",

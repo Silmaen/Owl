@@ -14,6 +14,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -82,9 +83,12 @@ void closeSpan(RichText& ioText, const Style& iStyle, const size_t iStart) {
 }// namespace
 
 auto RichText::getSpanAt(const size_t iOffset) const -> const RichSpan* {
-	const auto found = std::ranges::find_if(
-			spans, [iOffset](const RichSpan& iSpan) -> bool { return iOffset >= iSpan.begin && iOffset < iSpan.end; });
-	return found != spans.end() ? &*found : nullptr;
+	// The runs follow each other in order: the last one starting at or before the byte holds it, if any does.
+	const auto after = std::ranges::upper_bound(spans, iOffset, {}, &RichSpan::begin);
+	if (after == spans.begin())
+		return nullptr;
+	const auto& span = *std::prev(after);
+	return iOffset < span.end ? &span : nullptr;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) One pass over the tags, each a short branch.
