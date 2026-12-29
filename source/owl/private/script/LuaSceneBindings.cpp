@@ -261,6 +261,62 @@ auto luaMeshUpdate(lua_State* iState) -> int {
 	return 1;
 }
 
+// The RGBA bytes of a texture of a Lua array, top row first, bottom row first as the textures take it.
+auto readTexturePixels(lua_State* iState, const int iIndex, const uint32_t iWidth, const uint32_t iHeight)
+		-> std::vector<uint8_t> {
+	const size_t rowBytes = size_t{iWidth} * 4;
+	std::vector<uint8_t> pixels(rowBytes * iHeight, 0);
+	if (lua_istable(iState, iIndex) == 0)
+		return pixels;
+	const auto count = std::min(static_cast<size_t>(lua_objlen(iState, iIndex)), pixels.size());
+	for (size_t index = 0; index < count; ++index) {
+		lua_rawgeti(iState, iIndex, static_cast<int>(index + 1));
+		const auto value = static_cast<uint8_t>(std::clamp(lua_tonumber(iState, -1), 0.0, 255.0));
+		lua_pop(iState, 1);
+		const size_t row = index / rowBytes;
+		pixels[(iHeight - 1 - row) * rowBytes + index % rowBytes] = value;
+	}
+	return pixels;
+}
+
+auto luaTextureCreate(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	const auto width = static_cast<uint32_t>(std::clamp<int64_t>(checkInteger(iState, 2), 1, 8192));
+	const auto height = static_cast<uint32_t>(std::clamp<int64_t>(checkInteger(iState, 3), 1, 8192));
+	auto* renderer = rendererOf(iState);
+	if (renderer == nullptr || name.empty())
+		return 0;
+	auto texture = renderer::gpu::Texture2D::create(
+			renderer->getDevice(),
+			renderer::gpu::Texture2D::Specification{.size = {width, height},
+													.format = renderer::gpu::ImageFormat::Rgba8});
+	if (!texture)
+		return 0;
+	auto pixels = readTexturePixels(iState, 4, width, height);
+	texture->setData(pixels.data(), static_cast<uint32_t>(pixels.size()));
+	renderer->setRuntimeTexture(name, texture);
+	lua_pushstring(iState, renderer::Renderer::getRuntimeTextureReference(name).c_str());
+	return 1;
+}
+
+auto luaTextureUpdate(lua_State* iState) -> int {
+	const std::string name = luaL_checkstring(iState, 1);
+	auto* renderer = rendererOf(iState);
+	const auto reference = renderer::Renderer::getRuntimeTextureReference(name);
+	auto texture = renderer != nullptr && renderer->getTextureLibrary().exists(reference)
+						   ? renderer->getTextureLibrary().get(reference)
+						   : nullptr;
+	if (!texture) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	const auto size = texture->getSize();
+	auto pixels = readTexturePixels(iState, 2, size.x(), size.y());
+	texture->setData(pixels.data(), static_cast<uint32_t>(pixels.size()));
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaPlanetBakeMap(lua_State* iState) -> int {
 	const std::string typeName = luaL_checkstring(iState, 3);
 	const auto width = static_cast<uint32_t>(std::max(luaL_optnumber(iState, 4, 1024.0), 2.0));
@@ -974,6 +1030,17 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 					{"uvs", Table, true},
 					{"options", Table, true}},
 		 .returns = {{"done", Boolean}}},
+		{.table = "texture", .name = "create", .function = guarded<luaTextureCreate>,
+		 .description = "Build a runtime texture (or replace the one of that name) of `width` by `height` texels from "
+						"a flat array of bytes, red, green, blue, alpha (0 to 255) per texel, top row first; missing "
+						"bytes are 0. Returns its reference (`runtime://<name>`) for a planet `overlay`, a material "
+						"map or a `UiImage`.",
+		 .params = {{"name", String}, {"width", Integer}, {"height", Integer}, {"pixels", Table, true}},
+		 .returns = {{"reference", String}}},
+		{.table = "texture", .name = "update", .function = guarded<luaTextureUpdate>,
+		 .description = "Rewrite the texels of a runtime texture made by `texture.create`, same layout and size; what "
+						"shows it follows from the next frame. False when no runtime texture has that name.",
+		 .params = {{"name", String}, {"pixels", Table}}, .returns = {{"done", Boolean}}},
 		{.table = "planetmap", .name = "bake", .function = blocking<luaPlanetBakeMap>,
 		 .description = "Bake the ground of the entity's `Planet` into an equirectangular texture (longitude across, "
 						"north up, the +Z meridian in the middle) and give it to the `UiImage` of another entity. "

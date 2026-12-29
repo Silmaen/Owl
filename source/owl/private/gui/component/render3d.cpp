@@ -851,6 +851,20 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("Equirectangular image of the lights of the night side (cities), drop an image; empty for none.");
 	resetFloat("Night Intensity", ioSettings.nightIntensity, defaults.nightIntensity, 1.f, 0.f, 1e6f, "%.0f nits");
 	fieldTooltip("Luminance of a white texel of the night lights; they fade out where the sun rises. 0 draws none.");
+	std::ignore = drawMapField("Overlay", ioSettings.overlay);
+	fieldTooltip("Equirectangular image laid over the ground (a resource map, a scan, lit colonies), drop an image or "
+				 "name a runtime texture of Lua texture.create; empty for none.");
+	if (!ioSettings.overlay.empty()) {
+		enumCombo("Overlay Blend", ioSettings.overlayBlend);
+		fieldTooltip("Mix: over the ground by the opacity and the alpha of the image. Multiply: darkening the ground. "
+					 "Emit: glowing at the emission, by day and night. EmitNight: glowing on the night side only (lit "
+					 "colonies). The overlay takes the place of the night lights.");
+		resetFloat("Overlay Opacity", ioSettings.overlayOpacity, defaults.overlayOpacity, 0.01f, 0.f, 1.f);
+		fieldTooltip("Opacity of a Mix or Multiply overlay.");
+		resetFloat("Overlay Emission", ioSettings.overlayEmission, defaults.overlayEmission, 1.f, 0.f, 1e6f,
+				   "%.0f nits");
+		fieldTooltip("Luminance of a white texel of an Emit or EmitNight overlay.");
+	}
 }
 }// namespace
 

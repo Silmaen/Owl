@@ -217,6 +217,10 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 									   .seed = 9});
 	planet.settings.nightLights = "nam:textures/city_lights.png";
 	planet.settings.nightIntensity = 120.f;
+	planet.settings.overlay = "runtime://scan";
+	planet.settings.overlayBlend = renderer::PlanetOverlayBlend::Emit;
+	planet.settings.overlayOpacity = 0.5f;
+	planet.settings.overlayEmission = 300.f;
 	planet.collision.enabled = false;
 	planet.collision.patchSize = 12.5f;
 	planet.collision.patchResolution = 6;
@@ -261,6 +265,10 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.settings.scatter[0], planet.settings.scatter[0].clamped());
 	EXPECT_EQ(read.settings.nightLights, "nam:textures/city_lights.png");
 	EXPECT_FLOAT_EQ(read.settings.nightIntensity, 120.f);
+	EXPECT_EQ(read.settings.overlay, "runtime://scan");
+	EXPECT_EQ(read.settings.overlayBlend, renderer::PlanetOverlayBlend::Emit);
+	EXPECT_FLOAT_EQ(read.settings.overlayOpacity, 0.5f);
+	EXPECT_FLOAT_EQ(read.settings.overlayEmission, 300.f);
 	EXPECT_EQ(read.collision, planet.collision);
 }
 

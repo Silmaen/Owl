@@ -39,6 +39,9 @@
 #include "renderer/VolumePass.h"
 
 #include <cstdint>
+#include <format>
+#include <string>
+#include <tuple>
 
 namespace owl::renderer {
 
@@ -206,6 +209,18 @@ auto Renderer::getTexture(const std::string& iReference) -> shared<gpu::Texture2
 		mp_textureLibrary->add(serialized, texture);
 	m_textureReferences.emplace(iReference, texture);
 	return texture;
+}
+
+auto Renderer::getRuntimeTextureReference(const std::string& iName) -> std::string {
+	return std::format("runtime://{}", iName);
+}
+
+void Renderer::setRuntimeTexture(const std::string& iName, shared<gpu::Texture2D> iTexture) {
+	const auto reference = getRuntimeTextureReference(iName);
+	std::ignore = mp_textureLibrary->remove(reference);
+	if (iTexture)
+		mp_textureLibrary->add(reference, iTexture);
+	m_textureReferences.erase(reference);
 }
 
 }// namespace owl::renderer

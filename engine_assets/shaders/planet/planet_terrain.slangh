@@ -234,6 +234,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	m.anisotropyRotation = 0.0f;
 	planetOcean(m, value, input.position);
 	planetAerialPerspective(m, input.position);
+	planetOverlay(m, input.position);
 	planetNightLights(m, input.position);
 	planetAtmosphereAlongView(m, input.position);
 	planetUnderwater(m, input.position);

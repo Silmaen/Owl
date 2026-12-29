@@ -61,6 +61,17 @@ constexpr size_t g_planetMaxShells = 4;
 
 /**
  * @brief
+ *  How the overlay of a planet lays over its ground.
+ */
+enum struct PlanetOverlayBlend : uint8_t {
+	Mix,///< Over the colour of the ground by its opacity times the alpha of the texture: a resource map, a scan.
+	Multiply,///< Multiplying the colour of the ground by its opacity: shadows, stains, a darkened coverage.
+	Emit,///< Emitted at `overlayEmission` nits times the colour and alpha of the texture, day and night: lava, a beacon.
+	EmitNight,///< Emitted as `Emit` on the night side only, faded in over the dusk as the night lights: lit colonies.
+};
+
+/**
+ * @brief
  *  What a planet shell is.
  */
 enum struct PlanetShellKind : uint8_t {
@@ -585,6 +596,19 @@ struct OWL_API PlanetSettings {
 	std::string nightLights;
 	/// Luminance of a white texel of the night lights, in nits; 0 draws none.
 	float nightIntensity = 0.f;
+	/**
+	 * @brief
+	 *  Overlay: serialized texture reference (`nam:`, `pat:` or a `runtime://` texture of Lua `texture.create`),
+	 *  equirectangular like the night lights, laid over the ground by `overlayBlend`; empty draws none. It takes the
+	 *  texture slot of the night lights: a planet with an overlay draws no `nightLights` (`EmitNight` stands for them).
+	 */
+	std::string overlay;
+	/// How the overlay lays over the ground.
+	PlanetOverlayBlend overlayBlend = PlanetOverlayBlend::Mix;
+	/// Opacity of a `Mix` or `Multiply` overlay, 0 to 1.
+	float overlayOpacity = 1.f;
+	/// Luminance of a white texel of an `Emit` or `EmitNight` overlay, in nits.
+	float overlayEmission = 100.f;
 	/// Beyond this distance from its centre, in metres, the planet is drawn in scaled space; 0 never.
 	double scaledSpaceDistance = 0.0;
 	/// Clouds and rings drawn over the terrain, at most `g_planetMaxShells`.

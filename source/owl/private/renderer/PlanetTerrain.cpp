@@ -328,6 +328,12 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 		out.skyFadeEnd = std::max(out.skyFadeEnd, out.skyFadeStart + 1.f);
 	out.aerialDistance = clampFinite(aerialDistance, 0.f, 1e9f, 0.f);
 	out.nightIntensity = clampFinite(nightIntensity, 0.f, 1e6f, 0.f);
+	out.overlayBlend = overlayBlend == PlanetOverlayBlend::Multiply || overlayBlend == PlanetOverlayBlend::Emit ||
+									   overlayBlend == PlanetOverlayBlend::EmitNight
+							   ? overlayBlend
+							   : PlanetOverlayBlend::Mix;
+	out.overlayOpacity = clampFinite(overlayOpacity, 0.f, 1.f, defaults.overlayOpacity);
+	out.overlayEmission = clampFinite(overlayEmission, 0.f, 1e6f, defaults.overlayEmission);
 	out.scaledSpaceDistance = clampFinite(scaledSpaceDistance, 0.0, 1e15, 0.0);
 	if (out.scaledSpaceDistance > 0.0)
 		out.scaledSpaceDistance = std::max(out.scaledSpaceDistance, out.radius * 2.0);

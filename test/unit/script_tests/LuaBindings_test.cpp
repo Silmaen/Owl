@@ -1516,6 +1516,9 @@ TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
 			"  grown = entity.set_field(entity_id, 'Planet', 'shells.2', {kind = 'Ring', opacity = 0.5})\n"
 			"  far = entity.set_field(entity_id, 'Planet', 'shells.5.opacity', 1) == false\n"
 			"  shells = #entity.get_field(entity_id, 'Planet', 'shells')\n"
+			"  laid = entity.set_field(entity_id, 'Planet', 'overlay', 'runtime://scan')\n"
+			"  cleared = entity.set_field(entity_id, 'Planet', 'overlay', '') and "
+			"entity.get_field(entity_id, 'Planet', 'overlay') == nil\n"
 			"end\n";
 	const std::vector<uint8_t> data(script.begin(), script.end());
 	const ScriptInstance inst;
@@ -1532,6 +1535,8 @@ TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
 	EXPECT_TRUE(inst.getPropertyBool("grown").value_or(false));
 	EXPECT_TRUE(inst.getPropertyBool("far").value_or(false));
 	EXPECT_FLOAT_EQ(inst.getPropertyFloat("shells").value_or(0.f), 2.f);
+	EXPECT_TRUE(inst.getPropertyBool("laid").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("cleared").value_or(false));
 	const auto& emitter = plume.getComponent<scene::component::ParticleEmitter>().settings;
 	EXPECT_FLOAT_EQ(emitter.rate, 120.f);
 	EXPECT_EQ(emitter.shape, renderer::ParticleShape::Sphere);

@@ -250,6 +250,9 @@ auto getLuaTables() -> const std::vector<LuaTable>& {
 			{.name = "mesh",
 			 .description = "Runtime meshes built from arrays of positions and indices, rewritten while the game "
 							"runs, shown by the entities that name them."},
+			{.name = "texture",
+			 .description = "Runtime textures built from arrays of texels, rewritten while the game runs: a map "
+							"drawn on a planet, a scan, a HUD picture."},
 			{.name = "polyline",
 			 .description = "Points, colour and width of the `Polyline` lines drawn in the world, rewritten each frame "
 							"without allocating."},
@@ -308,8 +311,8 @@ auto getLuaReferencePages() -> const std::vector<LuaReferencePage>& {
 			{.file = "lua-api-ai.md", .title = "Steering and behaviour trees", .tables = {"steer", "bt"}},
 			{.file = "lua-api-animation.md", .title = "Animation and sockets", .tables = {"animator", "socket"}},
 			{.file = "lua-api-data.md",
-			 .title = "Splines, polylines, runtime meshes, planet maps and data tables",
-			 .tables = {"spline", "polyline", "mesh", "planetmap", "datatable"}},
+			 .title = "Splines, polylines, runtime meshes and textures, planet maps and data tables",
+			 .tables = {"spline", "polyline", "mesh", "texture", "planetmap", "datatable"}},
 			{.file = "lua-api-dialogue.md", .title = "Dialogues", .tables = {"dialogue"}},
 			{.file = "lua-api-sequence.md", .title = "Cutscene sequences", .tables = {"sequence"}},
 			{.file = "lua-api-network.md", .title = "Multiplayer", .tables = {"net"}},

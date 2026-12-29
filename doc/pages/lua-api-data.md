@@ -1,4 +1,4 @@
-# Lua API: Splines, polylines, runtime meshes, planet maps and data tables {#page-lua-api-data}
+# Lua API: Splines, polylines, runtime meshes and textures, planet maps and data tables {#page-lua-api-data}
 
 [TOC]
 
@@ -47,6 +47,15 @@ Runtime meshes built from arrays of positions and indices, rewritten while the g
 |-----------------------------------------------------------------------------------------------|-----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `mesh.create(name: string, positions: table, indices: table, [uvs: table], [options: table])` | `path: string`  | Build a runtime mesh (or replace the one of that name) from flat arrays: `positions` as x, y, z per vertex, `indices` as three 1-based vertex numbers per triangle, optional `uvs` as u, v per vertex; the normals are smooth, computed from the triangles, unless the `options` table gives `normals` (x, y, z per vertex: a crease is a vertex per normal); its `submeshes` (index counts in order) cut the mesh into parts of a material slot each. Returns the asset path to give `entity.set_mesh` (or a `MeshRenderer`) to show it; a `PhysicBody` with a `ConvexHull` or `Mesh` shape collides with it. |
 | `mesh.update(name: string, positions: table, indices: table, [uvs: table], [options: table])` | `done: boolean` | Replace the geometry of a runtime mesh made by `mesh.create`, same arguments; the entities showing it follow from the next frame, and the hull or mesh colliders of their bodies are built again (velocities kept). False when no runtime mesh has that name.                                                                                                                                                                                                                                                                                                                                                  |
+
+## `texture`
+
+Runtime textures built from arrays of texels, rewritten while the game runs: a map drawn on a planet, a scan, a HUD picture.
+
+| Function                                                                         | Returns             | Description                                                                                                                                                                                                                                                                                             |
+|----------------------------------------------------------------------------------|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `texture.create(name: string, width: integer, height: integer, [pixels: table])` | `reference: string` | Build a runtime texture (or replace the one of that name) of `width` by `height` texels from a flat array of bytes, red, green, blue, alpha (0 to 255) per texel, top row first; missing bytes are 0. Returns its reference (`runtime://<name>`) for a planet `overlay`, a material map or a `UiImage`. |
+| `texture.update(name: string, pixels: table)`                                    | `done: boolean`     | Rewrite the texels of a runtime texture made by `texture.create`, same layout and size; what shows it follows from the next frame. False when no runtime texture has that name.                                                                                                                         |
 
 ## `planetmap`
 

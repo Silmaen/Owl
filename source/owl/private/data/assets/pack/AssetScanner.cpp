@@ -888,6 +888,7 @@ void scanPlanetPaths(const core::YamlNode& iPlanet, const std::string& iSceneNam
 			scanTexture(iTexture.as<std::string>(), iSceneName, ioAssets, ioWarnings);
 	};
 	scanNamedTexture(iPlanet["nightLights"]);
+	scanNamedTexture(iPlanet["overlay"]);
 	if (const auto shells = iPlanet["shells"]; shells && shells.isSequence())
 		for (const auto shell: shells) scanNamedTexture(shell["texture"]);
 	if (const auto rules = iPlanet["scatter"]; rules && rules.isSequence())

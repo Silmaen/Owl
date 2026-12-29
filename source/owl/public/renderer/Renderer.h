@@ -206,6 +206,22 @@ public:
 
 	/**
 	 * @brief
+	 *  Reference of a runtime texture: `runtime://<name>`, what a material, a planet overlay or a UI image names.
+	 * @param[in] iName Name of the runtime texture.
+	 * @return The reference.
+	 */
+	[[nodiscard]] static auto getRuntimeTextureReference(const std::string& iName) -> std::string;
+
+	/**
+	 * @brief
+	 *  Create or replace a runtime texture (Lua `texture.create`): what its reference names from now on.
+	 * @param[in] iName Name of the runtime texture.
+	 * @param[in] iTexture The texture.
+	 */
+	void setRuntimeTexture(const std::string& iName, shared<gpu::Texture2D> iTexture);
+
+	/**
+	 * @brief
 	 *  Install the active renderer stack (called when scenes activate).
 	 *
 	 * The stack drives the per-layer dispatch. Passing an empty

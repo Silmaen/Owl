@@ -432,7 +432,8 @@ static auto hasLiquids(const PlanetTerrain& iTerrain) -> bool {
 	return iTerrain.getSurface() && iTerrain.getSurface()->hasLiquidMeshes();
 }
 
-// Slots (shader slot minus one): albedo atlas, normal atlas, layer rules, relief map, sea and air table, night lights.
+// Slots (shader slot minus one): albedo atlas, normal atlas, layer rules, relief map, sea and air table, night lights or
+// overlay (slot 7 on is the environment).
 constexpr size_t g_reliefSlot = 3;
 constexpr size_t g_tableSlot = 4;
 constexpr size_t g_nightSlot = 5;
@@ -442,6 +443,24 @@ struct PlanetTextures {
 	std::array<shared<gpu::Texture2D>, g_nightSlot + 1> slots{};
 	size_t count = 1;
 };
+
+// The overlay as the shader reads it: 0 for none, the opacity (0 to 1) for Mix, 2 plus it for Multiply, minus the
+// exposed luminance for Emit, 4 plus it for EmitNight.
+static auto overlayValue(const PlanetSettings& iSettings, const bool iOverlay, const float iExposure) -> float {
+	if (!iOverlay)
+		return 0.f;
+	switch (iSettings.overlayBlend) {
+		case PlanetOverlayBlend::Mix:
+			return std::clamp(iSettings.overlayOpacity, 0.f, 1.f);
+		case PlanetOverlayBlend::Multiply:
+			return 2.f + std::clamp(iSettings.overlayOpacity, 0.f, 1.f);
+		case PlanetOverlayBlend::Emit:
+			return -std::max(iSettings.overlayEmission * iExposure, 1e-6f);
+		case PlanetOverlayBlend::EmitNight:
+			return 4.f + std::max(iSettings.overlayEmission * iExposure, 1e-6f);
+	}
+	return 0.f;
+}
 
 // Picks the terrain program of a planet draw and fills its textures (atlases, layer rules, table, night lights).
 static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData, const PlanetTerrain& iTerrain,
@@ -461,7 +480,8 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 		textures[2] = iTerrain.getLayerRules();
 		textures[g_tableSlot] = iTerrain.getLayerTable();
 	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
-			   settings.atmosphereContinuous || hasLiquids(iTerrain) || iTerrain.getReliefMap()) {
+			   settings.atmosphereContinuous || hasLiquids(iTerrain) || iTerrain.getReliefMap() ||
+			   iParams.overlayTexture) {
 		program = readRampProgram(ioData);
 		// The liquids and the continuous atmosphere read their values from the layer table.
 		if ((settings.ocean || settings.atmosphereContinuous || hasLiquids(iTerrain)) && iTerrain.getLayerTable()) {
@@ -477,9 +497,13 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 	}
 	if (iNightLights) {
 		textures[g_nightSlot] = iParams.nightTexture;
-		oTextures.count = textures.size();
+		oTextures.count = g_nightSlot + 1;
 	} else if (settings.layered || rampTable) {
-		oTextures.count = textures.size() - 1;
+		oTextures.count = g_tableSlot + 1;
+	}
+	if (iParams.overlayTexture) {
+		textures[g_nightSlot] = iParams.overlayTexture;
+		oTextures.count = textures.size();
 	}
 	return program;
 }
@@ -762,7 +786,9 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const double scale = iParams.placement.scale;
 	const math::vec3d origin = iParams.eye + iParams.placement.center;
 	PlanetTextures textures;
-	const bool nightLights = iParams.nightTexture != nullptr && iParams.settings->nightIntensity > 0.f;
+	// An overlay takes the slot of the night lights.
+	const bool nightLights = iParams.nightTexture != nullptr && iParams.settings->nightIntensity > 0.f &&
+							 iParams.overlayTexture == nullptr;
 	const MaterialProgram* program = mp_data ? selectPlanetTextures(textures, *mp_data, iTerrain, iParams,
 																	m_renderer.get3D().getWhiteTexture(), nightLights)
 											 : nullptr;
@@ -785,7 +811,8 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	}
 	const PlanetSettings biased = biasPlanetDetail(settings, m_renderer.getQuality().clamped().lodBias);
 	const uint32_t reliefSide = iTerrain.getReliefSide();
-	values[3] = {getPlanetReliefDistance(biased, reliefSide), static_cast<float>(reliefSide), 0.f, ocean[2]};
+	values[3] = {getPlanetReliefDistance(biased, reliefSide), static_cast<float>(reliefSide),
+				 overlayValue(settings, iParams.overlayTexture != nullptr && program != nullptr, exposure), ocean[2]};
 	// The merge distance of the quadtree under the level-of-detail bias, which the morph reaches first.
 	const float lodFactor = biased.lodFactor;
 	for (const auto& chunk: iTerrain.getDrawList()) {

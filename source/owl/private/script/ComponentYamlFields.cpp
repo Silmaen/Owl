@@ -241,9 +241,12 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		const auto target = reachNode(fields, keys);
 		if (!target || !writeValue(iState, iValueIndex, *target, 0))
 			return false;
+		const bool known = findNode(core::YamlDocument{before}.getRoot()[desc->key], keys).isDefined();
 		readComponent(*desc, iEntity, document.getRoot()[desc->key]);
-		const core::YamlDocument after{scene::SceneSerializer::serializeComponentToString(iEntity, desc->key)};
-		if (findNode(after.getRoot()[desc->key], keys).isDefined())
+		const auto written = scene::SceneSerializer::serializeComponentToString(iEntity, desc->key);
+		// A field the file leaves out at its default reads back absent: kept when it was there or the component changed.
+		if (const core::YamlDocument after{written};
+			known || written != before || findNode(after.getRoot()[desc->key], keys).isDefined())
 			return true;
 		const core::YamlDocument original{before};
 		readComponent(*desc, iEntity, original.getRoot()[desc->key]);

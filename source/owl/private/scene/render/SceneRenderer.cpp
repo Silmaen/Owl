@@ -163,6 +163,7 @@ void loadPlanetTextures(renderer::Renderer& ioRenderer, const renderer::PlanetSe
 			ioParams.shellTextures[shell] = std::move(texture);
 	if (iSettings.nightIntensity > 0.f)
 		ioParams.nightTexture = loaded(iSettings.nightLights);
+	ioParams.overlayTexture = loaded(iSettings.overlay);
 }
 
 // The decoded RGBA image of a texture reference, invalid when it cannot be read.
@@ -871,6 +872,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .shellTextures = {},
 										  .time = m_scene.m_materialSeconds,
 										  .nightTexture = nullptr,
+										  .overlayTexture = nullptr,
 										  .layerAtlas = nullptr,
 										  .normalAtlas = nullptr};
 		params.cloudSteps = rendering().getQuality().clamped().volumeSteps;

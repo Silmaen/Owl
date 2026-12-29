@@ -8,6 +8,10 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
+#include <renderer/Renderer.h>
+#include <renderer/gpu/Texture.h>
+
 #include <core/Log.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -140,4 +144,21 @@ TEST_F(LuaRender, aRuntimeMeshNeedsAnEngineContext) {
 	const auto instance = run("path = mesh.create('x', {0,0,0, 1,0,0, 0,1,0}, {1,2,3})\n"
 							  "ok = mesh.update('x', {0,0,0}, {})");
 	EXPECT_FALSE(instance->getPropertyBool("ok").value_or(true));
+}
+
+TEST_F(LuaRender, aRuntimeTextureIsCreatedAndRewritten) {
+	app::EngineContext context;
+	m_scene->setEngineContext(&context);
+	const auto instance = run("ref = texture.create('scan', 2, 2, {255,0,0,255, 0,255,0,255, 0,0,255,255})\n"
+							  "ok = texture.update('scan', {0,0,0,0})\n"
+							  "missing = texture.update('nothing', {}) == false");
+	EXPECT_EQ(instance->getPropertyString("ref").value_or(""), "runtime://scan");
+	EXPECT_TRUE(instance->getPropertyBool("ok").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("missing").value_or(false));
+	const auto texture = context.getRenderer().getTexture("runtime://scan");
+	ASSERT_NE(texture, nullptr);
+	EXPECT_EQ(texture->getSize().x(), 2u);
+	std::ignore = run("texture.create('scan', 4, 1)");
+	EXPECT_EQ(context.getRenderer().getTexture("runtime://scan")->getSize().x(), 4u) << "a new size replaces it";
+	m_scene->setEngineContext(nullptr);
 }

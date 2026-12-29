@@ -367,6 +367,13 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		ioOut << core::yaml::Key << "nightLights" << core::yaml::Value << iSettings.nightLights;
 		ioOut << core::yaml::Key << "nightIntensity" << core::yaml::Value << iSettings.nightIntensity;
 	}
+	if (!iSettings.overlay.empty()) {
+		ioOut << core::yaml::Key << "overlay" << core::yaml::Value << iSettings.overlay;
+		ioOut << core::yaml::Key << "overlayBlend" << core::yaml::Value
+			  << std::string{magic_enum::enum_name(iSettings.overlayBlend)};
+		ioOut << core::yaml::Key << "overlayOpacity" << core::yaml::Value << iSettings.overlayOpacity;
+		ioOut << core::yaml::Key << "overlayEmission" << core::yaml::Value << iSettings.overlayEmission;
+	}
 	ioOut << core::yaml::Key << "scaledSpaceDistance" << core::yaml::Value << iSettings.scaledSpaceDistance;
 	if (!iSettings.scatter.empty()) {
 		ioOut << core::yaml::Key << "scatter" << core::yaml::Value << core::yaml::BeginSeq;
@@ -467,6 +474,12 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 	readValue(iNode["atmosphereContinuous"], ioSettings.atmosphereContinuous);
 	readValue(iNode["nightLights"], ioSettings.nightLights);
 	readValue(iNode["nightIntensity"], ioSettings.nightIntensity);
+	readValue(iNode["overlay"], ioSettings.overlay);
+	if (const auto blend = iNode["overlayBlend"]; blend && blend.isScalar())
+		ioSettings.overlayBlend = magic_enum::enum_cast<renderer::PlanetOverlayBlend>(blend.as<std::string>())
+										  .value_or(ioSettings.overlayBlend);
+	readValue(iNode["overlayOpacity"], ioSettings.overlayOpacity);
+	readValue(iNode["overlayEmission"], ioSettings.overlayEmission);
 	readValue(iNode["scaledSpaceDistance"], ioSettings.scaledSpaceDistance);
 	ioSettings.shells.clear();
 	if (const auto shells = iNode["shells"]; shells.isSequence()) {

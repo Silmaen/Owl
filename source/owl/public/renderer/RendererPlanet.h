@@ -79,6 +79,8 @@ struct OWL_API PlanetDrawParams {
 	double time = 0.0;
 	/// Texture of the night lights of the settings (null without one).
 	shared<gpu::Texture2D> nightTexture;
+	/// Texture of the overlay of the settings (null without one).
+	shared<gpu::Texture2D> overlayTexture;
 	/// Albedo atlas of the layers (`buildPlanetLayerAtlas`), read when a layer has an albedo texture.
 	shared<gpu::Texture2D> layerAtlas;
 	/// Normal atlas of the layers, read when a layer has a normal map; null draws the normal of the ground.

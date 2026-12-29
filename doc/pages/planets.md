@@ -57,7 +57,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
 | Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`; see [Liquids](#planets-liquids)                                                                                                                                    |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
-| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `nightLights` (image) and `nightIntensity` (nits) |
+| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `nightLights` (image) and `nightIntensity` (nits), `overlay`, `overlayBlend`, `overlayOpacity`, `overlayEmission` ([Overlay](#planets-overlay)) |
 | Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
@@ -448,6 +448,18 @@ white texel. The surface block of the terrain emits it where the sun is below th
 lit side shows none. Either empty or at 0 draws nothing, and a planet coloured by its ramp draws through
 `engine_assets/shaders/planet/planet_ramp.slangh` with it on. In Owl Nest the **Colours and Atmosphere** group takes
 the dropped image and the intensity.
+
+## Overlay {#planets-overlay}
+
+`overlay` is an image laid over the ground, equirectangular in the frame of the planet as the night lights: a resource
+map, the coverage a probe scanned, the lights of the colonies. `overlayBlend` says how: `Mix` lays its colour over the
+ground by `overlayOpacity` times the alpha of the image, `Multiply` darkens the ground with it, `Emit` makes it glow at
+`overlayEmission` nits by day and night, `EmitNight` on the night side only, faded in over the dusk. The image may be a
+runtime texture: Lua `texture.create(name, width, height, pixels)` builds one from bytes (red, green, blue, alpha per
+texel, top row first) and returns its reference (`runtime://<name>`), `texture.update(name, pixels)` rewrites it, and
+`entity.set_field(id, "Planet", "overlay", reference)` lays it on the planet. The overlay takes the texture slot of
+the night lights: a planet with an overlay draws no `nightLights`, `EmitNight` stands for them. Owl Nest edits it in the
+**Colours and Atmosphere** group; the map of the far orbit lays a scan grid over Cinder.
 
 ## Eclipses {#planets-eclipses}
 
