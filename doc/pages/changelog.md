@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -478,6 +479,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -659,6 +661,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -884,6 +887,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1204,6 +1208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1314,6 +1319,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1415,6 +1421,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1524,6 +1531,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1572,6 +1580,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1623,6 +1632,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1787,6 +1797,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1836,6 +1847,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1866,6 +1878,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1892,6 +1905,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
 - EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).

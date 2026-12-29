@@ -85,8 +85,21 @@ void GameSession::setLocalInputType(const InputType iType) {
 		m_helloTimer = protocol::g_HelloPeriod;
 }
 
+void GameSession::setTransportFactory(std::function<expected<uniq<Transport>, NetworkError>()> iFactory) {
+	m_transportFactory = std::move(iFactory);
+	if (m_transportFactory)
+		m_transportType = Transport::Type::Custom;
+	else if (m_transportType == Transport::Type::Custom)
+#ifdef OWL_PLATFORM_WEB
+		m_transportType = Transport::Type::WebSocket;
+#else
+		m_transportType = Transport::Type::Mixed;
+#endif
+}
+
 auto GameSession::makeTransport() -> expected<uniq<Transport>, NetworkError> {
-	auto inner = Transport::create(m_transportType);
+	auto inner = m_transportType == Transport::Type::Custom && m_transportFactory ? m_transportFactory()
+																				  : Transport::create(m_transportType);
 	if (!inner.has_value()) {
 		OWL_CORE_WARN("GameSession: Transport {} unavailable.", magic_enum::enum_name(m_transportType))
 		return unexpected{inner.error()};

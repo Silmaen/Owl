@@ -74,6 +74,9 @@ auto Transport::create(const Type iType) -> expected<uniq<Transport>, NetworkErr
 				return unexpected{NetworkError::BackendUnavailable};
 #endif
 			}
+		case Type::Custom:
+			OWL_CORE_WARN("Transport: A custom transport comes from the factory of its game session.")
+			return unexpected{NetworkError::BackendUnavailable};
 	}
 	OWL_CORE_ERROR("Transport: unknown transport type.")
 	return unexpected{NetworkError::BackendUnavailable};

@@ -24,6 +24,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -180,6 +181,16 @@ public:
 	 * @param[in] iType The transport type.
 	 */
 	void setTransportType(const Transport::Type iType) { m_transportType = iType; }
+
+	/**
+	 * @brief
+	 *  Make the transport of the next `host()` or `join()`, instead of a built-in one (Steam lobbies and relayed
+	 *  connections without open ports, a console network): the type becomes `Custom`, and `join` gives its host
+	 *  string to the transport as an opaque address (a lobby, a Steam id), with the port. An empty factory goes back
+	 *  to the built-in transports.
+	 * @param[in] iFactory Makes a transport, or tells why it cannot.
+	 */
+	void setTransportFactory(std::function<expected<uniq<Transport>, NetworkError>()> iFactory);
 
 	/**
 	 * @brief
@@ -763,6 +774,8 @@ private:
 #endif
 	/// Simulated conditions of the outgoing messages.
 	LinkConditions m_conditions;
+	/// Maker of a custom transport, empty for the built-in ones.
+	std::function<expected<uniq<Transport>, NetworkError>()> m_transportFactory;
 	/// The conditioned transport of the server or client, owned by it.
 	ConditionedTransport* mp_conditioned = nullptr;
 	/// The server while hosting.

@@ -40,6 +40,7 @@ flowchart LR
 | `LoopbackTransport`  | `Loopback`        | Links between transports of one process, no socket; every message arrives, in order   | always built                                                                      |
 | `WebSocketTransport` | `WebSocket`       | Binary WebSocket messages on `ws://<host>:<port>/owl`, a channel byte first, over TCP | `OWL_MODULE_NETWORK` (cpp-httplib on desktop, the browser's WebSocket on the Web) |
 | `MixedTransport`     | `Mixed`           | Several backends as one: ENet and WebSocket listening on the same port number         | `OWL_MODULE_NETWORK`, desktop                                                     |
+| the game's own       | `Custom`          | A transport the game brings (Steam lobbies and relays): `setTransportFactory`         | the game                                                                          |
 
 `WebSocketTransport` is the transport of a page, which has no UDP: a desktop server listens with cpp-httplib (a thread
 per peer, the events queued until `poll`) and a page connects through Emscripten's WebSocket API; a page cannot listen.
@@ -55,6 +56,12 @@ number.
 `Transport::create(type)` returns the backend, or `NetworkError::BackendUnavailable` when ENet is not built in. A
 loopback listener is named by its port within the process: tests, local play and a host playing on its own server use
 it. `LoopbackTransport::severLink()` cuts a link the way a lost connection does, to exercise reconnection.
+
+A game brings its own transport (Steam lobbies, invitations and relayed connections without open ports, a console
+network) with `GameSession::setTransportFactory(factory)`: the session makes the transport of its next `host` or
+`join` with it, the type becomes `Custom`, and `join(address, port)` passes its host string to the transport as an
+opaque address (a lobby or a Steam id). The transport implements `network::Transport` (listen, connect, send, poll);
+the session wraps it in the simulated conditions like any other. An empty factory goes back to the built-in ones.
 
 Every transport has `g_ChannelCount` (4) channels: the messages of one channel keep their order, channels do not wait
 for each other. Each message is `Delivery::Reliable` (resent until acknowledged) or `Delivery::Unreliable` (sent once,

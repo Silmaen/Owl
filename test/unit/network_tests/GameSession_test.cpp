@@ -607,3 +607,26 @@ TEST_F(GameSessionTest, SimulatedConditionsDelayTheMessages) {
 	pump(12);
 	EXPECT_EQ(client.session().getRole(), NetRole::Offline);
 }
+
+TEST_F(GameSessionTest, ACustomTransportCarriesTheSession) {
+	auto& host = addPeer();
+	auto& client = addPeer();
+	uint32_t made = 0;
+	const auto factory = [&made]() -> expected<uniq<Transport>, NetworkError> {
+		++made;
+		return Transport::create(Transport::Type::Loopback);
+	};
+	host.session().setTransportFactory(factory);
+	client.session().setTransportFactory(factory);
+	ASSERT_TRUE(host.session().host(0).has_value());
+	ASSERT_TRUE(client.session().join("localhost", host.session().getPort()).has_value());
+	pump();
+	EXPECT_EQ(made, 2u);
+	EXPECT_EQ(host.session().getPlayers().size(), 2u);
+	client.session().leave();
+	client.session().setTransportFactory(
+			[]() -> expected<uniq<Transport>, NetworkError> { return unexpected{NetworkError::BackendUnavailable}; });
+	EXPECT_FALSE(client.session().join("steam:76561190000000000", 0).has_value());
+	client.session().setTransportFactory({});
+	EXPECT_FALSE(Transport::create(Transport::Type::Custom).has_value());
+}

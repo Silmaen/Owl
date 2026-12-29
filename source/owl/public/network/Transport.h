@@ -99,6 +99,7 @@ public:
 		Enet,///< Reliable UDP through ENet.
 		WebSocket,///< WebSocket over TCP, the transport of a page; a desktop server accepts it too.
 		Mixed,///< ENet and WebSocket at once (`MixedTransport`): a desktop server for desktop and Web clients.
+		Custom,///< One the game brings (Steam lobbies, a relay): made by `GameSession::setTransportFactory`.
 	};
 
 	/**
@@ -149,7 +150,8 @@ public:
 	/**
 	 * @brief
 	 *  Start connecting to a listener; a `Connected` event follows when the link is up.
-	 * @param[in] iHost The host name or address of the listener.
+	 * @param[in] iHost The host name or address of the listener; a `Custom` transport reads it as its own address (a
+	 *  lobby, a Steam id).
 	 * @param[in] iPort The port of the listener.
 	 * @return The peer standing for the listener, or why the connection could not start.
 	 */
