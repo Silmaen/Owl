@@ -378,6 +378,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The rows of a `DebrisField` with `orbit` turn at the blended time between two ticks, as `Orbit` and `Spin` poses do: the blocks stay steady around a craft drawn between ticks.
 - The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
 - A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - The UI and renderer references give `kerning` and `lineSpacing` in ems, the unit the text layout uses.

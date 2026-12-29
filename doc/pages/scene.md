@@ -1136,12 +1136,13 @@ volume stands in the frame of the entity (its world position in double and its r
 filled from the `seed` and its key alone (`component::fillDebrisCell`), so the objects stand at the same places on every
 run; only the cells within `distance` of the eye are filled and drawn (`selectDebrisCells`), kept 120 frames after
 their last draw. Each object has a random rotation and a scale drawn from a power law between `minScale` and
-`maxScale` (`sizeExponent`: 0 even, higher for more small objects). The `density` (objects per cubic metre) of a ring
-is multiplied across its width by `profile` (evenly spaced points, linear between them). With `orbit`, each row of
-cells of a ring circles the axis at the Kepler speed of its radius (`getDebrisTurn`, the angle of `sqrt(μ / r³)` times
-the rails clock), its objects turned with it; `gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of
-the entity or of its parent. In Owl Nest the component is in the World category of **Add Component**, every field in
-its inspector. The Engine Demo far orbit has a field of rocks by the station.
+`maxScale` (`sizeExponent`: 0 even, higher for more small objects). The `density` (objects per cubic metre) of a ring is
+multiplied across its width by `profile` (evenly spaced points, linear between them). With `orbit`, each row of cells of
+a ring circles the axis at the Kepler speed of its radius (`getDebrisTurn`, the angle of `sqrt(μ / r³)` times the rails
+clock, taken at the drawn instant between two ticks as the `Orbit` and `Spin` poses are), its objects turned with it;
+`gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of the entity or of its parent. In Owl Nest the
+component is in the World category of **Add Component**, every field in its inspector. The Engine Demo far orbit has a
+field of rocks by the station.
 
 ```yaml
 DebrisField:

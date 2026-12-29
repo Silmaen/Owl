@@ -2369,6 +2369,14 @@ auto turnedAxis(const component::PlanetFrame& iFrame, const math::vec3d& iLocal,
 
 }// namespace
 
+auto getDrawnRailsTime(const Scene& iScene) -> double {
+	const auto alpha = static_cast<double>(physics::PhysicCommand::getInterpolationAlpha(iScene));
+	if (alpha >= 1.0 || iScene.status != Scene::Status::Playing)
+		return iScene.getRailsTime();
+	const double tick = iScene.getSimulationClock().getStepSeconds() * iScene.getRailsFactor();
+	return iScene.getRailsTime() - tick * (1.0 - std::max(alpha, 0.0));
+}
+
 void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
@@ -2378,7 +2386,7 @@ void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 		return;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
-	const double seconds = m_scene.getRailsTime();
+	const double seconds = getDrawnRailsTime(m_scene);
 	++m_debrisFrame;
 	for (auto& [handle, state]: m_debris) {
 		const Entity entity{handle, &m_scene};

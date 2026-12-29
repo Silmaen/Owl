@@ -83,6 +83,15 @@ enum struct DepthKind : uint8_t {
 
 /**
  * @brief
+ *  The rails clock at the drawn instant: the last tick's time, less the part of that tick the physics blend has not
+ *  reached yet, as the `Orbit` and `Spin` poses are drawn.
+ * @param[in] iScene The scene.
+ * @return The time, in seconds.
+ */
+[[nodiscard]] OWL_API auto getDrawnRailsTime(const Scene& iScene) -> double;
+
+/**
+ * @brief
  *  Records and runs the render passes of one scene.
  */
 class SceneRenderer final {
