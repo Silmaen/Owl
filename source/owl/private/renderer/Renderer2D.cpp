@@ -858,7 +858,9 @@ void Renderer2D::drawQuad(const Quad2DData& iQuadData) {
 	mp_data->stats.quadCount++;
 }
 
-void Renderer2D::drawString(const StringData& iStringData) {
+void Renderer2D::drawString(const StringData& iStringData) { drawStyledString(iStringData, {}); }
+
+void Renderer2D::drawStyledString(const StringData& iStringData, const std::span<const GlyphStyle> iStyles) {
 	if (iStringData.font == nullptr) {
 		OWL_CORE_ERROR_ONCE("Renderer2D: drawString called without a font.")
 		return;
@@ -869,9 +871,11 @@ void Renderer2D::drawString(const StringData& iStringData) {
 	const math::mat4 stringMat = iStringData.transform();
 	if (iStringData.backgroundColor.a() > 0.f && !iStringData.text.empty())
 		drawTextBackground(*mp_data, iStringData, stringMat);
-	const float outline = std::max(iStringData.outlineWidth, 0.f);
-	const auto emitGlyph = [&](const data::fonts::Font::GlyphMetrics& iGlyph) -> void {
+	const auto emitGlyph = [&](const data::fonts::Font::GlyphMetrics& iGlyph, const GlyphStyle* iStyle) -> void {
 		const auto& [quad, uv] = iGlyph;
+		const float outline =
+				iStyle != nullptr && iStyle->bold > 0.f ? iStyle->bold : std::max(iStringData.outlineWidth, 0.f);
+		const float slant = iStyle != nullptr ? iStyle->slant : 0.f;
 		if (mp_data->text.instances.size() >= utils::g_maxTextGlyphsPerBatch ||
 			mp_data->runs.size() >= utils::g_maxRunsPerBatch)
 			nextBatch();
@@ -880,11 +884,12 @@ void Renderer2D::drawString(const StringData& iStringData) {
 		const math::vec2 glyphSize = quad.max() - quad.min() + math::vec2{2.f * outline, 2.f * outline};
 		// stringMat * translate(center) * scale(size, 1), expanded: the glyph is an axis-aligned quad of its frame.
 		math::mat4 glyphMat = stringMat;
+		// A slant shears the glyph about its centre: its top leans right.
 		for (size_t row = 0; row < 4; ++row) {
 			glyphMat(row, 3) =
 					stringMat(row, 0) * glyphCenter.x() + stringMat(row, 1) * glyphCenter.y() + stringMat(row, 3);
 			glyphMat(row, 0) = stringMat(row, 0) * glyphSize.x();
-			glyphMat(row, 1) = stringMat(row, 1) * glyphSize.y();
+			glyphMat(row, 1) = stringMat(row, 1) * glyphSize.y() + stringMat(row, 0) * slant * glyphSize.y();
 		}
 
 		// The outline grows the quad and its coordinates by the same fraction: the shader dilates inside that margin.
@@ -897,18 +902,25 @@ void Renderer2D::drawString(const StringData& iStringData) {
 		const std::array<math::vec2, 4> glyphUv{math::vec2{uvLow.x(), uvLow.y()}, math::vec2{uvHigh.x(), uvLow.y()},
 												math::vec2{uvHigh.x(), uvHigh.y()}, math::vec2{uvLow.x(), uvHigh.y()}};
 		const int32_t glyphWorldIndex = allocateTransientWorld(*mp_data, glyphMat);
+		const math::vec4 color = iStyle != nullptr ? iStyle->color : iStringData.color;
+		const math::vec4 outlineColor =
+				iStyle != nullptr && iStyle->bold > 0.f ? iStyle->color : iStringData.outlineColor;
 		mp_data->text.instances.push_back(utils::TextInstance{.worldIndex = glyphWorldIndex,
 															  ._pad0 = {0u, 0u, 0u},
-															  .color = iStringData.color,
+															  .color = color,
 															  .uv = glyphUv,
 															  .texIndex = textureIndex,
 															  .entityId = iStringData.entityId,
 															  .outlineUv = uvGrow,
-															  .outlineColor = iStringData.outlineColor});
+															  .outlineColor = outlineColor});
 		mp_data->runs.note(utils::RunKind::Text, iStringData.depth);
 		mp_data->stats.quadCount++;
 	};
-	for (const auto& glyph: shapedGlyphs(*mp_data, iStringData)) emitGlyph(glyph);
+	size_t index = 0;
+	for (const auto& glyph: shapedGlyphs(*mp_data, iStringData)) {
+		emitGlyph(glyph, index < iStyles.size() ? &iStyles[index] : nullptr);
+		++index;
+	}
 }
 
 void Renderer2D::drawBox(const BoxData& iBoxData) {

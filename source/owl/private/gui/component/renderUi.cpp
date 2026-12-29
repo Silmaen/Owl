@@ -365,6 +365,10 @@ void renderProps(UiText& ioComponent) {
 	fieldTooltip("Placement of the block of lines in the rectangle; Baseline puts the first baseline on its centre.");
 	prop::Checkbox("Wrap", &ioComponent.wrap);
 	fieldTooltip("Break the lines on spaces to stay within the rectangle width.");
+	prop::Checkbox("Markup", &ioComponent.markup);
+	fieldTooltip(
+			"Read tags in the text: <b>bold</b>, <i>italic</i>, <color=#ffcc00>a colour</color>, <icon=nam:icon.png> "
+			"an inline image, <link=key>a link</link> that calls on_text_link(id, key) when clicked; << writes <.");
 	enumCombo("Fit", ioComponent.fit);
 	fieldTooltip(
 			"Text larger than the rectangle: Overflow draws it whole, Clip cuts it, Shrink reduces the font size.");

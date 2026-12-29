@@ -298,3 +298,28 @@ Entities:
       offsetUnit: [Pixels, Pixels]
     UiImage:
       tint: [1, 1, 1, 1]
+  - Entity: 4500000000000000050
+    Tag: {tag: RichNote}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [460, 64]
+      sizeUnit: [Pixels, Pixels]
+      offset: [480, 520]
+      offsetUnit: [Pixels, Pixels]
+    UiText:
+      text: "<b>Rich</b> <i>text</i>: <color=#ffcc33>gold</color> <icon=gid:96e1b88da443c4e3:textures/items/treasure_crown.png> and colours\n<link=clear_draft><color=#66ccff>Click here to clear the typed job</color></link>"
+      markup: true
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Left
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0

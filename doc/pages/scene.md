@@ -1699,6 +1699,12 @@ migrate without moving a widget ([Format versions](#format-versions-and-migratio
 | `outlineColor`        | `vec4`   | Outline colour (black by default), written with the width           |
 | `backgroundColor`     | `vec4`   | Box behind the text block; absent or alpha `0`: none                |
 | `backgroundPadding`   | `float`  | Margin of the box around the text block, in pixels (4 by default)   |
+| `markup`              | `bool`   | Read the markup of the text: styles, icons, links (below)           |
+
+With `markup`, tags in angle brackets style the text: `<b>…</b>` bold, `<i>…</i>` italic, `<color=#rrggbb>…</color>`
+(also `#rrggbbaa` or `r,g,b[,a]` from 0 to 1, nested), `<icon=textures/coin.png>` an inline image about one em wide, and
+`<link=key>…</link>` a link: a click on it calls `on_text_link(id, key)` in the text's script, the HUD script, the scene
+script or a mod script. `<<` writes one `<`; an unknown tag stays as text.
 
 Glyphs keep the font aspect; the rectangle drives wrap, alignment and fit. `fontSize` is the ascender-to-descender
 height of the font (before format 3 it filled the ink height of the string, so older texts draw smaller).

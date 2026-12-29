@@ -59,6 +59,8 @@ void UiText::serialize(const core::Serializer& iOut) const {
 	emitter << core::yaml::Key << "verticalAlignment" << core::yaml::Value
 			<< std::string(magic_enum::enum_name(verticalAlignment));
 	emitter << core::yaml::Key << "wrap" << core::yaml::Value << wrap;
+	if (markup)
+		emitter << core::yaml::Key << "markup" << core::yaml::Value << markup;
 	emitter << core::yaml::Key << "fit" << core::yaml::Value << std::string(magic_enum::enum_name(fit));
 	emitter << core::yaml::Key << "minFontSize" << core::yaml::Value << minFontSize;
 	emitter << core::yaml::Key << "kerning" << core::yaml::Value << kerning;
@@ -91,6 +93,7 @@ void UiText::deserialize(const core::Serializer& iNode) {
 	readEnum(node, "horizontalAlignment", horizontalAlignment);
 	readEnum(node, "verticalAlignment", verticalAlignment);
 	readValue(node, "wrap", wrap);
+	readValue(node, "markup", markup);
 	readEnum(node, "fit", fit);
 	readValue(node, "minFontSize", minFontSize);
 	readValue(node, "kerning", kerning);

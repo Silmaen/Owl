@@ -25,6 +25,7 @@
 #include "scene/component/UiScrollView.h"
 #include "scene/component/UiSlider.h"
 #include "scene/component/UiTable.h"
+#include "scene/component/UiText.h"
 #include "scene/component/UiTooltip.h"
 #include "scene/component/UiWindow.h"
 #include "scene/component/Visibility.h"
@@ -1430,6 +1431,53 @@ void updateDragDrop(const PointerFrame& iFrame, Scene::UiInputState& ioState, co
 
 }// namespace
 
+namespace {
+
+// The scripts that hear a link of a rich text: its owner, then the HUD, scene and mod scripts.
+void callTextLink(const Scene* iSurface, const Scene* iActive, const Entity& iText, const std::string& iKey) {
+	const auto call = [&iText, &iKey](const script::ScriptInstance& iInstance) -> bool {
+		if (!iInstance.isValid() || !iInstance.hasFunction("on_text_link"))
+			return false;
+		const std::array<script::CallValue, 2> args{handleFor(iInstance, iText.getUUID()), iKey};
+		std::ignore = iInstance.callFunction("on_text_link", args);
+		return true;
+	};
+	if (const Entity owner = findScriptOwner(iSurface, iText); owner)
+		if (const auto& luaScript = owner.getComponent<component::LuaScript>();
+			luaScript.instance && call(*luaScript.instance))
+			return;
+	if (iActive == nullptr)
+		return;
+	for (const auto* script: {&iActive->getHudScript(), &iActive->getSceneScript()})
+		if (script->instance && call(*script->instance))
+			return;
+	for (const auto& script: iActive->getModScripts())
+		if (script.instance && call(*script.instance))
+			return;
+}
+
+// A press on a link of a rich text of a surface; true when one was hit.
+auto clickTextLinks(Scene& ioSurface, Scene& ioActive, const ui::HudLayout& iLayout, const math::vec2& iPoint) -> bool {
+	for (const auto& node: iLayout.getNodes()) {
+		const auto* text = scene::RegistryAccess::get(ioSurface).try_get<component::UiText>(node.entity);
+		if (text == nullptr || !text->markup || text->m_links.empty() || !node.bounds.contains(iPoint) ||
+			node.bounds.size.x() <= 0.f || node.bounds.size.y() <= 0.f)
+			continue;
+		const math::vec2 local{(iPoint.x() - node.bounds.position.x()) / node.bounds.size.x(),
+							   (iPoint.y() - node.bounds.position.y()) / node.bounds.size.y()};
+		for (const auto& link: text->m_links) {
+			if (local.x() < link.min.x() || local.x() > link.max.x() || local.y() < link.min.y() ||
+				local.y() > link.max.y())
+				continue;
+			callTextLink(&ioSurface, &ioActive, Entity{node.entity, &ioSurface}, link.key);
+			return true;
+		}
+	}
+	return false;
+}
+
+}// namespace
+
 void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer) {
 	Scene* const scene = &ioScene;
 	auto& state = scene->getUiInputState();
@@ -1477,6 +1525,9 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 							 .clicked = clicked,
 							 .mouseMoved = mouseMoved};
 	clickSurfaces(frame);
+	if (clicked && !dragging && !blockedByModal &&
+		!(hud != nullptr && clickTextLinks(*hud, *scene, *hudLayout, iPointer.position)))
+		std::ignore = clickTextLinks(*scene, *scene, layout, iPointer.position);
 	updateDragDrop(frame, state, released);
 	wheelAndFocus(frame);
 	navigateFrame(*scene, iPointer.viewport, scene->getActions(), iPointer.deltaTime);

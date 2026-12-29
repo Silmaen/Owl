@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace owl::scene::component {
 /**
@@ -59,6 +60,24 @@ struct OWL_API UiText {
 	float backgroundPadding = 4.f;
 	/// Style of the HUD theme the text follows (colour, font, size, outline).
 	UiStyleRef style;
+	/// Read the markup of the text (`data::fonts::parseRichText`): bold, italic, colours, inline icons and links.
+	bool markup = false;
+
+	/**
+	 * @brief
+	 *  A link of a rich text, where it was last drawn.
+	 */
+	struct OWL_API Link {
+		/// Key given to `on_text_link`.
+		std::string key;
+		/// Top-left corner, in fractions of the rectangle of the text.
+		math::vec2 min{0.f, 0.f};
+		/// Bottom-right corner, in fractions of the rectangle of the text.
+		math::vec2 max{0.f, 0.f};
+	};
+
+	/// Runtime: the links of the last draw of a rich text, for the clicks.
+	std::vector<Link> m_links;
 
 	/**
 	 * @brief

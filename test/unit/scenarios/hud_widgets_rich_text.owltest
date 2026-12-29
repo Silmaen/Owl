@@ -1,0 +1,17 @@
+# The rich note of the HUD widgets scene (1280 x 960 viewport, the HUD scaled by 4/3): a click on its link calls
+# on_text_link, which clears the typed job; a click beside the link calls nothing.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 5
+  - expect: {gamestate: text_links, equals: 0}
+  - input: {text: "Haul", frames: 2}
+  - expect: {gamestate: job_draft, equals: "Haul"}
+  - input: {mouse_pos: [1200, 749], frames: 2}
+  - input: {mouse: Left, mouse_pos: [1200, 749], frames: 2}
+  - input: {mouse_pos: [1200, 749], frames: 2}
+  - expect: {gamestate: text_links, equals: 0}
+  - input: {mouse_pos: [693, 749], frames: 2}
+  - input: {mouse: Left, mouse_pos: [693, 749], frames: 2}
+  - input: {mouse_pos: [693, 749], frames: 2}
+  - expect: {gamestate: text_links, equals: 1}
+  - expect: {gamestate: job_draft, equals: ''}

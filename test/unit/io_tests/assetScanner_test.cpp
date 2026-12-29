@@ -283,6 +283,24 @@ TEST_F(AssetScannerTest, ScanSceneWithUIImage) {
 	EXPECT_TRUE(foundTexture);
 }
 
+TEST_F(AssetScannerTest, ScanSceneFollowsTheIconsOfARichText) {
+	const auto texPath = m_tempDir / "textures" / "coin.png";
+	writeDummyBinary(texPath);
+
+	const auto scenePath = m_tempDir / "test.owl";
+	writeFile(scenePath, "Scene: test\nEntities:\n"
+						 "  - Entity: 1\n"
+						 "    UiText:\n"
+						 "      markup: true\n"
+						 "      text: \"pay <icon=pat:" +
+								 texPath.generic_string() + "> now\"\n");
+
+	const auto assets = AssetScanner::scanScene(scenePath);
+	EXPECT_TRUE(std::ranges::any_of(assets, [&texPath](const AssetReference& iRef) -> bool {
+		return iRef.assetType == AssetType::Texture && iRef.diskPath == texPath;
+	}));
+}
+
 TEST_F(AssetScannerTest, ScanSceneWithUIToolCursor) {
 	const auto texPath = m_tempDir / "textures" / "cursor.png";
 	writeDummyBinary(texPath);

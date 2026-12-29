@@ -268,3 +268,11 @@ TEST_F(TextLayoutTest, clipGlyphScalesTheTextureCoordinates) {
 	EXPECT_NEAR(glyph.uv.max().y(), 0.2f, g_eps);
 	EXPECT_FALSE(clipGlyph(glyph, {{3.f, 3.f}, {4.f, 4.f}}));
 }
+
+TEST_F(TextLayoutTest, glyphsKnowTheirByteInTheText) {
+	std::vector<size_t> offsets;
+	forEachLaidOutGlyph(font(), "a é b", {}, [&offsets](const Font::GlyphMetrics&, const size_t iOffset) -> void {
+		offsets.push_back(iOffset);
+	});
+	EXPECT_EQ(offsets, (std::vector<size_t>{0u, 2u, 5u}));
+}

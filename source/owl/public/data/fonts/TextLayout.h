@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace owl::data::fonts {
@@ -210,11 +211,12 @@ OWL_API auto clipGlyph(Font::GlyphMetrics& ioGlyph, const math::box2f& iClip) no
 /**
  * @brief
  *  Lay out a UTF-8 string and call a function for each visible glyph, in the layout frame. Allocates nothing.
- * @tparam Fn Callable taking `const Font::GlyphMetrics&` (quad in frame units).
+ * @tparam Fn Callable taking `const Font::GlyphMetrics&` (quad in frame units), and optionally the `size_t` byte offset.
  * @param[in] iFont The font.
  * @param[in] iText The UTF-8 text, invalid sequences drawn as U+FFFD (or its fallback).
  * @param[in] iLayout The layout options.
- * @param[in] iOnGlyph The function called per glyph.
+ * @param[in] iOnGlyph The function called per glyph, with the byte of the text it starts at when it takes a second
+ *  argument.
  */
 template<typename Fn>
 void forEachLaidOutGlyph(const Font& iFont, const std::string_view iText, const TextLayout& iLayout, Fn&& iOnGlyph) {
@@ -237,6 +239,7 @@ void forEachLaidOutGlyph(const Font& iFont, const std::string_view iText, const 
 		float penX = lineStart(iLayout, line->width * scale) / scale;
 		size_t offset = line->begin;
 		while (offset < line->end) {
+			const size_t start = offset;
 			const char32_t current = drawnCodePoint(core::utils::decodeNextCodePoint(iText, offset));
 			if (current == U'\r')
 				continue;
@@ -254,7 +257,10 @@ void forEachLaidOutGlyph(const Font& iFont, const std::string_view iText, const 
 				continue;
 			if (clip && !clipGlyph(glyph, clipBox))
 				continue;
-			iOnGlyph(std::as_const(glyph));
+			if constexpr (std::is_invocable_v<Fn&, const Font::GlyphMetrics&, size_t>)
+				iOnGlyph(std::as_const(glyph), start);
+			else
+				iOnGlyph(std::as_const(glyph));
 		}
 		baseline -= lineStep;
 	}

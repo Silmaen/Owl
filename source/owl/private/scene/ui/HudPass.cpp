@@ -12,6 +12,7 @@
 
 #include "app/Application.h"
 #include "app/EngineContext.h"
+#include "data/fonts/RichText.h"
 #include "data/fonts/TextLayout.h"
 #include "renderer/CameraOrtho.h"
 #include "renderer/Renderer.h"
@@ -231,6 +232,83 @@ void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWind
 				  iWindow.titleFontSize * 1.3f, data::fonts::HorizontalAlignment::Center, iEntityId, iRank);
 }
 
+// A text with markup: each glyph styled by its run, the icons drawn in the place of theirs, the links kept for the clicks.
+void drawRichText(renderer::Renderer& ioRenderer, component::UiText& ioText, const HudNode& iNode,
+				  renderer::StringData ioData) {
+	const auto rich = data::fonts::parseRichText(ioData.text);
+	ioData.text = rich.plain;
+	const float scale = ioData.transform.scale().x();
+	const float em = ioText.fontSize * iNode.scale / std::max(scale, 1e-6f);
+	const float bold = em * 0.04f;
+	std::vector<renderer::GlyphStyle> styles;
+	struct Icon {
+		std::string reference;
+		math::box2f box;
+	};
+	std::vector<Icon> icons;
+	std::vector<std::pair<std::string, math::box2f>> links;
+	data::fonts::forEachLaidOutGlyph(*ioData.font, rich.plain, ioData.layout,
+									 [&](const data::fonts::Font::GlyphMetrics& iGlyph, const size_t iOffset) -> void {
+										 const auto* span = rich.getSpanAt(iOffset);
+										 renderer::GlyphStyle style{.color = ioData.color, .slant = 0.f, .bold = 0.f};
+										 if (span != nullptr) {
+											 if (span->color)
+												 style.color = *span->color;
+											 style.slant = span->italic ? 0.2f : 0.f;
+											 style.bold = span->bold ? bold : 0.f;
+											 if (!span->icon.empty()) {
+												 style.color = {0.f, 0.f, 0.f, 0.f};
+												 icons.push_back({.reference = span->icon, .box = iGlyph.quad});
+											 }
+											 if (!span->link.empty()) {
+												 if (links.empty() || links.back().first != span->link)
+													 links.emplace_back(span->link, iGlyph.quad);
+												 else {
+													 auto& box = links.back().second;
+													 box = {{std::min(box.min().x(), iGlyph.quad.min().x()),
+															 std::min(box.min().y(), iGlyph.quad.min().y())},
+															{std::max(box.max().x(), iGlyph.quad.max().x()),
+															 std::max(box.max().y(), iGlyph.quad.max().y())}};
+												 }
+											 }
+										 }
+										 styles.push_back(style);
+									 });
+	ioRenderer.get2D().drawStyledString(ioData, styles);
+	const auto& frame = ioData.transform;
+	const float angle = frame.rotation().z();
+	const auto place = [&frame, scale, angle](const math::vec2& iPoint) -> math::vec3 {
+		const float cosine = std::cos(angle);
+		const float sine = std::sin(angle);
+		return {frame.translation().x() + (iPoint.x() * cosine - iPoint.y() * sine) * scale,
+				frame.translation().y() + (iPoint.x() * sine + iPoint.y() * cosine) * scale, frame.translation().z()};
+	};
+	for (const auto& [reference, box]: icons) {
+		const auto texture = ioRenderer.getTexture(reference);
+		if (!texture)
+			continue;
+		// A square of most of an em, the advance of the placeholder, centred on its ink.
+		const float side = std::max({box.max().y() - box.min().y(), box.max().x() - box.min().x(), em * 0.9f});
+		math::Transform quad;
+		quad.translation() = place((box.min() + box.max()) * 0.5f);
+		quad.rotation() = frame.rotation();
+		quad.scale() = {side * scale, side * scale, 1.f};
+		ioRenderer.get2D().drawQuad(
+				{.transform = quad, .texture = texture, .entityId = ioData.entityId, .depth = ioData.depth});
+	}
+	// The layout frame has its origin at the centre of the rectangle and Y up; the HUD rectangle has Y down.
+	ioText.m_links.clear();
+	const math::vec2 size = iNode.bounds.size;
+	for (const auto& [key, box]: links) {
+		if (size.x() <= 0.f || size.y() <= 0.f)
+			break;
+		ioText.m_links.push_back(
+				{.key = key,
+				 .min = {box.min().x() * scale / size.x() + 0.5f, 0.5f - box.max().y() * scale / size.y()},
+				 .max = {box.max().x() * scale / size.x() + 0.5f, 0.5f - box.min().y() * scale / size.y()}});
+	}
+}
+
 void drawText(renderer::Renderer& ioRenderer, const Entity& iEntity, const HudNode& iNode,
 			  const math::Transform& iTransform, const int iEntityId, const float iRank) {
 	const auto& uiText = iEntity.getComponent<component::UiText>();
@@ -251,17 +329,22 @@ void drawText(renderer::Renderer& ioRenderer, const Entity& iEntity, const HudNo
 	const float scale = legibleTextScale(iNode.scale, uiText.fontSize);
 	textTransform.scale() = {scale, scale, 1.f};
 
-	ioRenderer.get2D().drawString({.transform = textTransform,
-								   .text = std::string{shown},
-								   .font = font,
-								   .color = uiText.color,
-								   .layout = uiText.getLayout(iNode.bounds.size / scale),
-								   .entityId = iEntityId,
-								   .depth = hudDepth(iRank, HudLayer::Text),
-								   .outlineColor = uiText.outlineColor,
-								   .outlineWidth = uiText.outlineWidth * iNode.scale / scale,
-								   .backgroundColor = uiText.backgroundColor,
-								   .backgroundPadding = uiText.backgroundPadding * iNode.scale / scale});
+	renderer::StringData data{.transform = textTransform,
+							  .text = std::string{shown},
+							  .font = font,
+							  .color = uiText.color,
+							  .layout = uiText.getLayout(iNode.bounds.size / scale),
+							  .entityId = iEntityId,
+							  .depth = hudDepth(iRank, HudLayer::Text),
+							  .outlineColor = uiText.outlineColor,
+							  .outlineWidth = uiText.outlineWidth * iNode.scale / scale,
+							  .backgroundColor = uiText.backgroundColor,
+							  .backgroundPadding = uiText.backgroundPadding * iNode.scale / scale};
+	if (!uiText.markup || !font) {
+		ioRenderer.get2D().drawString(data);
+		return;
+	}
+	drawRichText(ioRenderer, iEntity.getComponent<component::UiText>(), iNode, std::move(data));
 }
 
 void drawSlider(renderer::Renderer& ioRenderer, const component::UiSlider& iSlider, const math::Transform& iTransform,

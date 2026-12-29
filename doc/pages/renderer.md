@@ -1552,6 +1552,8 @@ each glyph quad and its UVs grow by the width (`outlineUv`, 0 = none), and the f
 signed distance (an antialiased band, completed by a ring dilation beyond the field's half range), clipped to the glyph
 cell so atlas neighbours never bleed in; the fill is composited over it. `backgroundColor` (zero alpha: none) and
 `backgroundPadding` add a quad behind the measured text block, at the text depth.
+`Renderer2D::drawStyledString` takes a `GlyphStyle` (colour, slant, bold) per byte of the text, for the rich texts of
+the HUD (`data::fonts::parseRichText`); `drawString` is the one-style case.
 
 **Small text.** The atlas em is 40 px with a 6 px distance range (`g_pixelRange`, atlas cache version 2), matched by
 `kPxRange` in `text.slang` (keep both in step). Under about 40 px on screen the atlas (no mipmaps) is minified, so the

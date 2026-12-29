@@ -215,6 +215,19 @@ struct OWL_API PolyLineData {
 
 /**
  * @brief
+ *  How one glyph of a styled string is drawn, overriding the string (`Renderer2D::drawStyledString`).
+ */
+struct OWL_API GlyphStyle {
+	/// Colour of the glyph.
+	math::vec4 color{1.f, 1.f, 1.f, 1.f};
+	/// Shear of the glyph: its top moves right by this share of its height (italic); 0 upright.
+	float slant = 0.f;
+	/// Dilation of the glyph in the units of the layout frame (bold), in its own colour; 0 for none.
+	float bold = 0.f;
+};
+
+/**
+ * @brief
  *  Data for drawing a string.
  *
  * The glyphs are laid out by `layout` in its frame (origin on the box centre, one unit per `fontSize` unit, the
@@ -469,6 +482,15 @@ public:
 	 * @param[in] iStringData String's properties.
 	 */
 	void drawString(const StringData& iStringData);
+
+	/**
+	 * @brief
+	 *  Draws a string as `drawString`, each laid-out glyph with its own style (rich text).
+	 * @param[in] iStringData String's properties.
+	 * @param[in] iStyles The style of each glyph in the order `data::fonts::forEachLaidOutGlyph` lays them out; a
+	 *  glyph past the end takes the string's.
+	 */
+	void drawStyledString(const StringData& iStringData, std::span<const GlyphStyle> iStyles);
 
 	/**
 	 * @brief

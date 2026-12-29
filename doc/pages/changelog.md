@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `UiText` `markup`: bold, italic, colours, inline icons and links in a HUD text, a click on a link calling `on_text_link(id, key)`, edited in Owl Nest; the HUD widgets scene has a rich note ([UiText](scene.md)).
 - Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
 - Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
 - Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).

@@ -6,7 +6,7 @@
 -- UiList reorderable and onReorderCallback, UiDragDrop (dragSource, dropTarget, accepts, onDropCallback),
 -- ui.list_set_row, ui.list_set_count, ui.is_dragging, input.get_typed_text, UiPlot (ui.plot_add_series,
 -- ui.plot_add_point, ui.plot_set_points, ui.plot_get_count), UiImage previewSource and ui.set_image_preview (a mesh
--- drawn as a thumbnail, scene.has_preview), gamestate.
+-- drawn as a thumbnail, scene.has_preview), a UiText with markup and its link (on_text_link), gamestate.
 
 local leaving = false
 local frames = 0
@@ -16,6 +16,7 @@ local sine
 local cosine
 local queue = {"Mine iron", "Smelt copper", "Build a rail", "Hire a pilot", "Launch"}
 local draft = ""
+local textLinks = 0
 
 -- The job being typed, shown in its field.
 local function show_draft()
@@ -68,7 +69,18 @@ function on_create()
     gamestate.set("queue_to", 0)
     gamestate.set("bin_drops", 0)
     gamestate.set("queue_last", queue[#queue])
+    gamestate.set("text_links", 0)
     show_draft()
+end
+
+-- A link of the rich note is clicked: the typed job is cleared.
+function on_text_link(_, key)
+    if key == "clear_draft" then
+        draft = ""
+        show_draft()
+    end
+    textLinks = textLinks + 1
+    gamestate.set("text_links", textLinks)
 end
 
 -- The queue's onBindCallback: a row comes in view.

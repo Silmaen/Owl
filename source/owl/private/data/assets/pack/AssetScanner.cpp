@@ -15,6 +15,7 @@
 #include "data/dialogue/Dialogue.h"
 #include "data/fonts/FontLibrary.h"
 #include "data/fonts/FontSettings.h"
+#include "data/fonts/RichText.h"
 #include "data/geometry/MeshLoader.h"
 #include "data/localisation/Localisation.h"
 #include "data/table/DataTable.h"
@@ -878,6 +879,10 @@ void scanEntityTextures(const core::YamlNode& iEntity, const std::string& iScene
 										  std::pair{"HudMarker", "icon"}, std::pair{"HudMarker", "arrow"}})
 		if (auto node = iEntity[component]; node)
 			addTextureField(node, field);
+	if (const auto text = iEntity["UiText"]; text && text["markup"] && text["markup"].as<bool>() && text["text"])
+		for (const auto& span: data::fonts::parseRichText(text["text"].as<std::string>()).spans)
+			if (!span.icon.empty())
+				scanTexture(span.icon, iSceneName, ioAssets, ioWarnings);
 }
 
 // Textures, scatter meshes and graph of a `Planet` component.
