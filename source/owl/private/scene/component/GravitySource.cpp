@@ -29,6 +29,14 @@ auto GravitySource::getAcceleration(const math::vec3f& iOffset) const -> math::v
 		const float length = direction.norm();
 		return length > 0.f ? direction * (strength / length) : math::vec3f{0.f, 0.f, 0.f};
 	}
+	if (type == Type::Axial) {
+		const float length = direction.norm();
+		if (length <= 0.f)
+			return {0.f, 0.f, 0.f};
+		const math::vec3f axis = direction * (1.f / length);
+		const math::vec3f outward = iOffset - axis * (iOffset * axis);
+		return outward * (strength / std::max(radius, minRadius));
+	}
 	const float distance = std::sqrt(distanceSq);
 	if (distance <= 0.f)
 		return {0.f, 0.f, 0.f};

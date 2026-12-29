@@ -30,19 +30,20 @@ struct OWL_API GravitySource {
 	enum struct Type : uint8_t {
 		Uniform,///< The same pull along `direction` everywhere in reach: a gravity zone, a wind tunnel.
 		Point,///< Toward the entity, `strength` at `radius` falling with the square of the distance, capped inside.
-		Spherical///< As `Point` outside `radius`; inside, a solid ball pulling less toward its centre.
+		Spherical,///< As `Point` outside `radius`; inside, a solid ball pulling less toward its centre.
+		Axial,///< Away from the axis along `direction` through the entity, `strength` at `radius`, linear in the distance.
 	};
 	/// How the pull varies around the entity.
 	Type type = Type::Spherical;
 	/// Whether the field pulls; off leaves the bodies to the other fields.
 	bool enabled = true;
-	/// Pull in world units per second squared: everywhere for `Uniform`, at `radius` otherwise.
+	/// Pull in world units per second squared: everywhere for `Uniform`, at `radius` otherwise (from the axis for `Axial`).
 	float strength = 9.81f;
 	/// Distance from the entity where the pull is `strength` (the surface of a planet), in world units.
 	float radius = 10.f;
 	/// Distance beyond which the field pulls nothing, in world units; 0 reaches the whole scene.
 	float range = 0.f;
-	/// Direction of a `Uniform` pull, in world space (normalised when read).
+	/// Direction of a `Uniform` pull, or the axis of an `Axial` one, in world space (normalised when read).
 	math::vec3f direction{0.f, -1.f, 0.f};
 
 	/// Lowest accepted `radius`.

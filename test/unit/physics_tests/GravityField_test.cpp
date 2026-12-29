@@ -102,6 +102,20 @@ TEST_F(GravityFieldTest, TheFieldOfASourceFollowsItsType) {
 	EXPECT_FLOAT_EQ(source.getAcceleration({1.f, 1.f, 1.f}).norm(), 0.f);
 }
 
+TEST_F(GravityFieldTest, AnAxialFieldPullsAwayFromItsAxisInProportion) {
+	component::GravitySource ring;
+	ring.type = component::GravitySource::Type::Axial;
+	ring.direction = {0.f, 0.f, 3.f};
+	ring.strength = 9.81f;
+	ring.radius = 100.f;
+	const auto floor = ring.getAcceleration({0.f, 100.f, 40.f});
+	EXPECT_NEAR(floor.y(), 9.81f, 1e-4f);
+	EXPECT_NEAR(floor.z(), 0.f, 1e-6f);
+	const auto half = ring.getAcceleration({-50.f, 0.f, -7.f});
+	EXPECT_NEAR(half.x(), -4.905f, 1e-4f);
+	EXPECT_FLOAT_EQ(ring.getAcceleration({0.f, 0.f, 12.f}).norm(), 0.f);
+}
+
 TEST_F(GravityFieldTest, GravityAtAPointSumsTheWorldAndTheFields) {
 	Scene scene;
 	addSource(scene, component::GravitySource::Type::Point, {10.f, 0.f, 0.f}, 4.f, 1.f);

@@ -142,3 +142,57 @@ Entities:
       part: true
     Visibility:
       gameVisible: true
+  - Entity: 4300000000000000020
+    Tag:
+      tag: HabitatRing
+    Transform:
+      translation: [-200, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    GravitySource: {type: Axial, enabled: true, strength: 9.81, radius: 12, range: 14, direction: [0, 0, 1]}
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000021
+    Tag:
+      tag: HabitatFloor
+    Transform:
+      translation: [-200, 12.5, 0]
+      rotation: [0, 0, 0]
+      scale: [10, 1, 10]
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.6, 0.6, 0.65, 1]
+      transparent: false
+    PhysicBody:
+      type: Static
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.8
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000022
+    Tag:
+      tag: HabitatCrate
+    Transform:
+      translation: [-200, 6, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.9, 0.5, 0.3, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.8
+    Visibility:
+      gameVisible: true

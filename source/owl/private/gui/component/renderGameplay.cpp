@@ -363,6 +363,9 @@ void renderProps(GravitySource& ioComponent) {
 					   "inside Radius.";
 			case GravitySource::Type::Spherical:
 				return "Spherical: a planet; as Point outside Radius, less and less toward its centre inside.";
+			case GravitySource::Type::Axial:
+				return "Axial: a turning habitat; away from the axis along Direction through the entity, Strength at "
+					   "Radius from it, growing with the distance.";
 		}
 		return "";
 	};
@@ -385,11 +388,17 @@ void renderProps(GravitySource& ioComponent) {
 	if (ioComponent.type != GravitySource::Type::Uniform) {
 		if (prop::DragFloat("Radius", &ioComponent.radius, 0.05f, GravitySource::minRadius, 1.e9f, "%.2f"))
 			ioComponent.radius = std::max(ioComponent.radius, GravitySource::minRadius);
-		fieldTooltip("Distance from the entity where the pull is Strength: the surface of the planet. Bodies on rails "
-					 "stop on it.");
-	} else {
-		prop::DragFloat3("Direction", &ioComponent.direction.x(), 0.01f, -1.f, 1.f, "%.2f");
-		fieldTooltip("Direction of the pull, in world space; normalised when read.");
+		fieldTooltip(ioComponent.type == GravitySource::Type::Axial
+							 ? "Distance from the axis where the pull is Strength: the floor of the ring."
+							 : "Distance from the entity where the pull is Strength: the surface of the planet. Bodies "
+							   "on rails stop on it.");
+	}
+	if (ioComponent.type == GravitySource::Type::Uniform || ioComponent.type == GravitySource::Type::Axial) {
+		prop::DragFloat3(ioComponent.type == GravitySource::Type::Axial ? "Axis" : "Direction",
+						 &ioComponent.direction.x(), 0.01f, -1.f, 1.f, "%.2f");
+		fieldTooltip(ioComponent.type == GravitySource::Type::Axial
+							 ? "Axis the habitat turns about, in world space; normalised when read."
+							 : "Direction of the pull, in world space; normalised when read.");
 	}
 	if (prop::DragFloat("Range", &ioComponent.range, 0.1f, 0.f, 1.e9f, ioComponent.range > 0.f ? "%.1f" : "infinite"))
 		ioComponent.range = std::max(ioComponent.range, 0.f);

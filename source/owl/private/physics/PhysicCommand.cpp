@@ -2920,7 +2920,8 @@ auto railsParameterOf(const scene::Entity& iReference) -> double {
 	if (!iReference || !iReference.hasComponent<scene::component::GravitySource>())
 		return 0.0;
 	const auto& source = iReference.getComponent<scene::component::GravitySource>();
-	if (!source.enabled || source.type == scene::component::GravitySource::Type::Uniform)
+	if (!source.enabled || source.type == scene::component::GravitySource::Type::Uniform ||
+		source.type == scene::component::GravitySource::Type::Axial)
 		return 0.0;
 	return source.getGravitationalParameter();
 }

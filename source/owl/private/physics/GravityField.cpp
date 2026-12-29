@@ -38,7 +38,8 @@ auto toFloat(const math::vec3d& iVector) -> math::vec3f {
 }
 
 auto isCentral(const FieldSource& iSource) -> bool {
-	return iSource.field.type != scene::component::GravitySource::Type::Uniform;
+	return iSource.field.type != scene::component::GravitySource::Type::Uniform &&
+		   iSource.field.type != scene::component::GravitySource::Type::Axial;
 }
 
 auto pullOf(const FieldSource& iSource, const math::vec3d& iPoint) -> math::vec3f {

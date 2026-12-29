@@ -1416,12 +1416,17 @@ the world gravity and scaled by each body's `gravityScale`; the fields and the t
 
 | Field       | Type    | Default      | Description                                                                             |
 |-------------|---------|--------------|-----------------------------------------------------------------------------------------|
-| `type`      | enum    | `Spherical`  | `Uniform`, `Point` or `Spherical`                                                       |
+| `type`      | enum    | `Spherical`  | `Uniform`, `Point`, `Spherical` or `Axial`                                              |
 | `enabled`   | `bool`  | `true`       | Off leaves the bodies to the other fields; Lua `entity.set_gravity_source_enabled`      |
 | `strength`  | `float` | `9.81`       | Pull in world units per second squared: everywhere for `Uniform`, at `radius` otherwise |
-| `radius`    | `float` | `10`         | Distance where the pull is `strength` (the surface of a planet); at least 0.001         |
+| `radius`    | `float` | `10`         | Distance where the pull is `strength` (a planet surface, a ring floor); at least 0.001  |
 | `range`     | `float` | `0`          | Distance beyond which nothing is pulled; 0 reaches the whole scene                      |
-| `direction` | `vec3`  | `[0, -1, 0]` | Direction of a `Uniform` pull, world space                                              |
+| `direction` | `vec3`  | `[0, -1, 0]` | Direction of a `Uniform` pull, axis of an `Axial` one, world space                      |
+
+An `Axial` source is the spin gravity of a turning habitat (the ring of a station, a world ship): it pulls away from the
+axis along `direction` through the entity, `strength` at `radius` from it and in proportion to the distance, nothing on
+the axis. Bodies, vehicles and characters follow it like any field (a `CharacterController` stands with its up toward
+the axis); it is no central body, so nothing orbits it on rails.
 
 A script reads and writes every field by its key with `entity.get_field(id, "GravitySource", key)` and
 `entity.set_field(id, "GravitySource", key, value)` (`type` by its name, in any case).

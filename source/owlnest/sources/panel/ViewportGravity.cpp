@@ -107,6 +107,14 @@ void Viewport::renderGravityOverlay(const shared<scene::Scene>& iScene) const {
 												.point2 = centre + source.direction * (2.f / length),
 												.color = surfaceColor,
 												.entityId = id});
+		} else if (source.type == scene::component::GravitySource::Type::Axial) {
+			const float length = source.direction.norm();
+			if (length > 0.f) {
+				const math::vec3 axis = source.direction * (source.radius / length);
+				appRenderer().get2D().drawLine(
+						{.point1 = centre - axis, .point2 = centre + axis, .color = surfaceColor, .entityId = id});
+			}
+			drawRing(centre, source.radius, surfaceColor, id);
 		} else
 			drawRing(centre, source.radius, surfaceColor, id);
 		drawRing(centre, source.range, reachColor, id);

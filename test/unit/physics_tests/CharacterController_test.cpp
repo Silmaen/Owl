@@ -143,6 +143,23 @@ TEST_F(CharacterControllerTest, ItsUpFollowsARadialGravityField) {
 	EXPECT_LT(walker.getComponent<component::Transform>().transform.translation().z(), 20.f);
 }
 
+TEST_F(CharacterControllerTest, ItsUpPointsToTheAxisOfATurningHabitat) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	auto ring = m_scene.createEntity("ring");
+	auto& source = ring.addComponent<component::GravitySource>();
+	source.type = component::GravitySource::Type::Axial;
+	source.direction = {0.f, 0.f, 1.f};
+	source.strength = 9.81f;
+	source.radius = 50.f;
+	const auto walker = addWalker(m_scene, {0.f, -45.f, 3.f});
+	PhysicCommand::init(m_scene);
+	run(m_scene, 5);
+	const auto& character = walker.getComponent<component::CharacterController>();
+	EXPECT_NEAR(character.m_up.y(), 1.f, 1e-3f);
+	EXPECT_NEAR(character.m_up.z(), 0.f, 1e-3f);
+	EXPECT_LT(walker.getComponent<component::Transform>().transform.translation().y(), -45.f);
+}
+
 TEST_F(CharacterControllerTest, TheComponentRoundTrips) {
 	const auto scene = mkShared<Scene>();
 	auto walker = scene->createEntity("walker");
