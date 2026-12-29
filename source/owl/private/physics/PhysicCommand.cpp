@@ -3256,7 +3256,9 @@ auto PhysicCommand::getAtmosphereAt(const scene::Scene& iScene, const math::vec3
 	return AtmosphereSample{.source = source.owner,
 							.altitude = found->second,
 							.density = source.air.getDensity(found->second),
-							.pressure = source.air.getPressure(found->second, source.surfaceGravity)};
+							.pressure = source.air.getPressure(found->second, source.surfaceGravity),
+							.temperature = source.air.getTemperature(found->second),
+							.speedOfSound = source.air.getSpeedOfSound(found->second)};
 }
 
 auto PhysicCommand::getWindAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> math::vec3d {

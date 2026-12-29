@@ -282,3 +282,22 @@ TEST_F(AtmosphereTest, TheWindTurnsTheCloudShells) {
 	EXPECT_NEAR(spins[0], 11.f / 1100.f * 180.f / std::numbers::pi_v<float>, 1e-4f);
 	EXPECT_EQ(spins[1], 0.f);
 }
+
+TEST(AtmosphereProfile, TheProfileGivesTheDensityTemperatureAndSpeedOfSound) {
+	component::Atmosphere air;
+	EXPECT_NEAR(air.getSpeedOfSound(0.0), 340.3, 0.5);
+	EXPECT_NEAR(air.getTemperature(5000.0), 288.15, 1e-3);
+	air.profile = {{.altitude = 10'000.f, .density = 0.4135f, .temperature = 223.f, .molarMass = 0.02897f},
+				   {.altitude = 0.f, .density = 1.225f, .temperature = 288.15f, .molarMass = 0.02897f}};
+	air = air.clamped();
+	ASSERT_EQ(air.profile.front().altitude, 0.f);
+	EXPECT_NEAR(air.getDensity(0.0), 1.225, 1e-5);
+	EXPECT_NEAR(air.getDensity(10'000.0), 0.4135, 1e-5);
+	EXPECT_NEAR(air.getDensity(5'000.0), std::sqrt(1.225 * 0.4135), 1e-4) << "log interpolation";
+	EXPECT_NEAR(air.getTemperature(5'000.0), (288.15 + 223.0) / 2.0, 1e-3);
+	EXPECT_NEAR(air.getPressure(0.0, 9.81), 101'325.0, 150.0) << "ideal gas law";
+	EXPECT_NEAR(air.getSpeedOfSound(10'000.0), 299.4, 0.5);
+	EXPECT_LT(air.getDensity(15'000.0), 0.4135 * 0.5);
+	air.height = 12'000.f;
+	EXPECT_DOUBLE_EQ(air.getDensity(13'000.0), 0.0);
+}

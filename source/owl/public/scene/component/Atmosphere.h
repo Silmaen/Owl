@@ -10,10 +10,43 @@
 
 #include "ComponentTraits.h"
 #include "core/Core.h"
+#include "core/Macros.h"
 #include "core/Serializer.h"
 #include "math/vectors.h"
 
+#include <cstddef>
+#include <vector>
+
 namespace owl::scene::component {
+
+/// Most levels of the profile of an `Atmosphere`.
+constexpr size_t g_atmosphereMaxLevels = 64;
+
+/**
+ * @brief
+ *  The air at one altitude of the profile of an `Atmosphere`.
+ */
+struct OWL_API AirLevel {
+	/// Altitude over the surface, in metres.
+	float altitude = 0.f;
+	/// Density, in kilograms per cubic metre.
+	float density = 1.225f;
+	/// Temperature, in kelvins.
+	float temperature = 288.15f;
+	/// Mean molar mass of the gas, in kilograms per mole (0.029 for air, 0.044 for carbon dioxide).
+	float molarMass = 0.02897f;
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	/**
+	 * @brief
+	 *  Field-wise comparison.
+	 * @param[in] iOther The level to compare with.
+	 * @return True when all fields are equal.
+	 */
+	auto operator==(const AirLevel& iOther) const -> bool = default;
+	OWL_DIAG_POP
+};
 
 /**
  * @brief
@@ -51,8 +84,23 @@ struct OWL_API Atmosphere {
 	/// Size of a gust, in metres: the scale of the noise the gusts are drawn from.
 	float gustScale = 50.f;
 
+	/// Temperature of the air, in kelvins, when it has no profile.
+	float temperature = 288.15f;
+	/// Mean molar mass of the gas, in kilograms per mole, when it has no profile.
+	float molarMass = 0.02897f;
+	/// Ratio of the specific heats of the gas (1.4 for air, 1.3 for carbon dioxide), for its speed of sound.
+	float heatRatio = 1.4f;
+	/**
+	 * Measured air by altitude, sorted, empty for the exponential of `surfaceDensity` and `scaleHeight`: the density is
+	 * interpolated on a log scale, the temperature and the molar mass linearly; above the last level the density falls
+	 * with `scaleHeight`, at its temperature and molar mass.
+	 */
+	std::vector<AirLevel> profile;
+
 	/// Lowest accepted `scaleHeight`.
 	static constexpr float minScaleHeight = 1.f;
+	/// Universal gas constant, in joules per mole and kelvin.
+	static constexpr double gasConstant = 8.314462618;
 
 	/**
 	 * @brief
@@ -64,12 +112,45 @@ struct OWL_API Atmosphere {
 
 	/**
 	 * @brief
-	 *  Pressure of the air at an altitude, for an air at the same temperature everywhere.
+	 *  Pressure of the air at an altitude.
 	 * @param[in] iAltitude Altitude over the surface, in metres.
 	 * @param[in] iSurfaceGravity Pull at the surface, in metres per second squared.
-	 * @return The pressure, in pascals: the density times the surface gravity times the scale height.
+	 * @return The pressure, in pascals: with a profile the ideal gas law of the density, the temperature and the molar
+	 *  mass; without one, an air at the same temperature everywhere (the density times the surface gravity times the
+	 *  scale height).
 	 */
 	[[nodiscard]] auto getPressure(double iAltitude, double iSurfaceGravity) const -> double;
+
+	/**
+	 * @brief
+	 *  Temperature of the air at an altitude.
+	 * @param[in] iAltitude Altitude over the surface, in metres.
+	 * @return The temperature, in kelvins.
+	 */
+	[[nodiscard]] auto getTemperature(double iAltitude) const -> double;
+
+	/**
+	 * @brief
+	 *  Mean molar mass of the gas at an altitude.
+	 * @param[in] iAltitude Altitude over the surface, in metres.
+	 * @return The molar mass, in kilograms per mole.
+	 */
+	[[nodiscard]] auto getMolarMass(double iAltitude) const -> double;
+
+	/**
+	 * @brief
+	 *  Speed of sound in the air at an altitude: `sqrt(heatRatio R T / M)`.
+	 * @param[in] iAltitude Altitude over the surface, in metres.
+	 * @return The speed, in metres per second.
+	 */
+	[[nodiscard]] auto getSpeedOfSound(double iAltitude) const -> double;
+
+	/**
+	 * @brief
+	 *  Copy with every field in its accepted range and the profile sorted by altitude.
+	 * @return The clamped atmosphere.
+	 */
+	[[nodiscard]] auto clamped() const -> Atmosphere;
 
 	/**
 	 * @brief

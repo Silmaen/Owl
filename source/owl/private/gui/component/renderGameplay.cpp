@@ -503,6 +503,54 @@ void renderProps(Atmosphere& ioComponent) {
 	if (prop::DragFloat("Gust Scale", &ioComponent.gustScale, 1.f, 0.01f, 1.e6f, "%.0f m"))
 		ioComponent.gustScale = std::max(ioComponent.gustScale, 0.01f);
 	fieldTooltip("Size of a gust: the gusts are a noise of that size carried by the wind.");
+	if (prop::DragFloat("Temperature", &ioComponent.temperature, 0.5f, 0.f, 5000.f, "%.1f K"))
+		ioComponent.temperature = std::max(ioComponent.temperature, 0.f);
+	fieldTooltip("Temperature of the air without a profile (288 K on Earth), for its pressure and speed of sound.");
+	if (prop::DragFloat("Molar Mass", &ioComponent.molarMass, 0.0001f, 0.0001f, 1.f, "%.4f kg/mol"))
+		ioComponent.molarMass = std::max(ioComponent.molarMass, 0.0001f);
+	fieldTooltip("Mean molar mass of the gas without a profile: 0.029 for air, 0.044 for carbon dioxide, 0.0023 for a "
+				 "hydrogen giant.");
+	if (prop::DragFloat("Heat Ratio", &ioComponent.heatRatio, 0.005f, 1.f, 2.f, "%.3f"))
+		ioComponent.heatRatio = std::clamp(ioComponent.heatRatio, 1.f, 2.f);
+	fieldTooltip("Ratio of the specific heats of the gas (1.4 for air, 1.3 for carbon dioxide): the speed of sound.");
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioComponent.profile.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		auto& level = ioComponent.profile[index];
+		ImGui::SeparatorText(std::format("Level {}", index + 1).c_str());
+		if (prop::DragFloat("Altitude", &level.altitude, 10.f, 0.f, 1.e7f, "%.0f m"))
+			level.altitude = std::max(level.altitude, 0.f);
+		fieldTooltip("Altitude of the level over the surface; the levels are read in the order of their altitudes.");
+		if (prop::DragFloat("Density", &level.density, 0.001f, 0.f, 1000.f, "%.4f kg/m3"))
+			level.density = std::max(level.density, 0.f);
+		fieldTooltip("Density of the air there; between two levels it is interpolated on a log scale.");
+		if (prop::DragFloat("Level Temperature", &level.temperature, 0.5f, 0.f, 5000.f, "%.1f K"))
+			level.temperature = std::max(level.temperature, 0.f);
+		fieldTooltip("Temperature of the air there, interpolated linearly.");
+		if (prop::DragFloat("Level Molar Mass", &level.molarMass, 0.0001f, 0.0001f, 1.f, "%.4f kg/mol"))
+			level.molarMass = std::max(level.molarMass, 0.0001f);
+		fieldTooltip("Mean molar mass of the gas there, interpolated linearly.");
+		if (ImGui::Button("Remove Level"))
+			removed = index;
+		ImGui::PopID();
+	}
+	if (removed.has_value())
+		ioComponent.profile.erase(ioComponent.profile.begin() + static_cast<std::ptrdiff_t>(*removed));
+	if (!std::ranges::is_sorted(ioComponent.profile, {}, &AirLevel::altitude))
+		std::ranges::stable_sort(ioComponent.profile, {}, &AirLevel::altitude);
+	ImGui::BeginDisabled(ioComponent.profile.size() >= g_atmosphereMaxLevels);
+	if (ImGui::Button("Add Profile Level")) {
+		AirLevel level;
+		if (!ioComponent.profile.empty()) {
+			level = ioComponent.profile.back();
+			level.altitude += std::max(ioComponent.scaleHeight, 1.f);
+			level.density *= 0.37f;
+		}
+		ioComponent.profile.push_back(level);
+	}
+	ImGui::EndDisabled();
+	fieldTooltip("Measured air by altitude (density, temperature, gas) in place of the exponential: a hot or a cold "
+				 "atmosphere, a Mach-dependent drag, air-breathing engines; empty keeps the exponential.");
 }
 
 void renderProps(Spin& ioComponent) {

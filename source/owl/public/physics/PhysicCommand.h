@@ -895,6 +895,10 @@ public:
 		double density = 0.0;
 		/// Pressure, in pascals.
 		double pressure = 0.0;
+		/// Temperature, in kelvins.
+		double temperature = 0.0;
+		/// Speed of sound, in metres per second.
+		double speedOfSound = 0.0;
 	};
 
 	/**

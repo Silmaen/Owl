@@ -31,7 +31,7 @@
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
 -- entity.get_ship_throttle, entity.is_ship_assist_on, ui.set_progress, ui.set_visible, physics.get_gravity,
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
--- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere,
+-- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere (and its air profile),
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
 -- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
@@ -284,8 +284,11 @@ local function update_landing()
     gamestate.set("orbit_probes_resting", resting)
     -- The site turns with Cinder: the first probe rests on it, the air and the ray are read there.
     local px, py, pz = transform.get_world_position(probes[1])
-    local density = physics.get_atmosphere(px, py, pz)
+    local density, _, _, temperature, sound = physics.get_atmosphere(px, py, pz)
     gamestate.set("orbit_site_air", density ~= nil and density > 0.5 and 1 or 0)
+    -- The profile of Cinder's air: a cold, carbon dioxide air, its speed of sound below the one of the Earth.
+    gamestate.set("orbit_site_temperature", temperature or 0)
+    gamestate.set("orbit_site_sound", sound or 0)
     local cx, cy, cz = transform.get_world_position(body_id)
     local ux, uy, uz = px - cx, py - cy, pz - cz
     local length = math.sqrt(ux * ux + uy * uy + uz * uz)

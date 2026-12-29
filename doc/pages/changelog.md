@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -472,6 +473,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -647,6 +649,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -866,6 +869,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1180,6 +1184,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1284,6 +1289,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1379,6 +1385,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1482,6 +1489,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1524,6 +1532,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1569,6 +1578,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1727,6 +1737,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1770,6 +1781,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1794,6 +1806,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
@@ -1814,6 +1827,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).

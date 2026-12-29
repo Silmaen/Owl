@@ -1482,17 +1482,29 @@ YAML key: `Atmosphere`. The air around a gravity source: its density falls expon
 [Physics](physics.md#atmosphere-drag)). It turns with the `Spin` of its entity. It is not drawn: the `Planet` atmosphere
 is its picture.
 
-| Field               | Type    | Default | Description                                                          |
-|---------------------|---------|---------|----------------------------------------------------------------------|
-| `enabled`           | `bool`  | `true`  | Off lets the bodies fly through without drag                         |
-| `surfaceDensity`    | `float` | `1.225` | Density at the surface, in kg/m³                                     |
-| `scaleHeight`       | `float` | `5000`  | Altitude over which the density falls by a factor e, in metres       |
-| `height`            | `float` | `70000` | Altitude of the top of the air, in metres; above it the density is 0 |
-| `wind`              | `vec3`  | `0`     | Wind at the surface, in metres per second along the world axes       |
-| `windAloft`         | `vec3`  | `0`     | Wind at `windAloftAltitude` and above, in metres per second          |
-| `windAloftAltitude` | `float` | `1000`  | Altitude where the wind reaches `windAloft`, changing linearly below |
-| `gustStrength`      | `float` | `0`     | Largest speed the gusts add, in metres per second; 0 blows steadily  |
-| `gustScale`         | `float` | `50`    | Size of a gust, in metres                                            |
+The air is the exponential of `surfaceDensity` and `scaleHeight`, at `temperature` and of `molarMass` everywhere, or a
+measured `profile` by altitude (a hot or a cold atmosphere, a gas giant): the density is interpolated on a log scale
+between its levels, the temperature and the molar mass linearly, and above the last level the density falls with
+`scaleHeight`. With a profile the pressure is the ideal gas law of the three; `getSpeedOfSound` is
+`sqrt(heatRatio R T / M)`. Lua `physics.get_atmosphere(x, y, z)` gives the density, the pressure, the altitude, the
+temperature and the speed of sound (a Mach number for the drag and the heating of a game). Owl Nest edits the levels in
+the inspector; Cinder of the far orbit has a cold carbon dioxide air.
+
+| Field               | Type    | Default   | Description                                                          |
+|---------------------|---------|-----------|----------------------------------------------------------------------|
+| `enabled`           | `bool`  | `true`    | Off lets the bodies fly through without drag                         |
+| `surfaceDensity`    | `float` | `1.225`   | Density at the surface, in kg/m³                                     |
+| `scaleHeight`       | `float` | `5000`    | Altitude over which the density falls by a factor e, in metres       |
+| `height`            | `float` | `70000`   | Altitude of the top of the air, in metres; above it the density is 0 |
+| `wind`              | `vec3`  | `0`       | Wind at the surface, in metres per second along the world axes       |
+| `windAloft`         | `vec3`  | `0`       | Wind at `windAloftAltitude` and above, in metres per second          |
+| `windAloftAltitude` | `float` | `1000`    | Altitude where the wind reaches `windAloft`, changing linearly below |
+| `gustStrength`      | `float` | `0`       | Largest speed the gusts add, in metres per second; 0 blows steadily  |
+| `gustScale`         | `float` | `50`      | Size of a gust, in metres                                            |
+| `temperature`       | `float` | `288.15`  | Temperature in kelvins without a profile                             |
+| `molarMass`         | `float` | `0.02897` | Mean molar mass of the gas without a profile, in kg/mol              |
+| `heatRatio`         | `float` | `1.4`     | Ratio of the specific heats, for the speed of sound                  |
+| `profile`           | list    | empty     | Levels `altitude`, `density`, `temperature`, `molarMass`             |
 
 The wind blows along the surface (over a `GravitySource` its vertical part is taken off). The drag works on the
 velocity relative to it, Lua `physics.get_wind(x, y, z)` reads it, `World` particles with a `windResponse`, the volumes

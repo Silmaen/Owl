@@ -12,6 +12,10 @@ steps:
   - expect: {gamestate: orbit_ground_hit, equals: 1}
   - expect: {gamestate: orbit_probes_resting, equals: 3}
   - expect: {gamestate: orbit_site_air, equals: 1}
+  - expect: {gamestate: orbit_site_temperature, greater: 220}
+  - expect: {gamestate: orbit_site_temperature, less: 251}
+  - expect: {gamestate: orbit_site_sound, greater: 220}
+  - expect: {gamestate: orbit_site_sound, less: 260}
   - input: {key: Period, frames: 1}
   - frames: 2
   - input: {key: Period, frames: 1}

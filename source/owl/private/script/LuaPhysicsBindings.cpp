@@ -559,7 +559,9 @@ auto luaPhysicsGetAtmosphere(lua_State* iState) -> int {
 	lua_pushnumber(iState, static_cast<lua_Number>(air->density));
 	lua_pushnumber(iState, static_cast<lua_Number>(air->pressure));
 	lua_pushnumber(iState, static_cast<lua_Number>(air->altitude));
-	return 3;
+	lua_pushnumber(iState, static_cast<lua_Number>(air->temperature));
+	lua_pushnumber(iState, static_cast<lua_Number>(air->speedOfSound));
+	return 5;
 }
 
 auto luaPhysicsGetWind(lua_State* iState) -> int {
@@ -1457,9 +1459,14 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId, {"id", Integer}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_atmosphere", .function = guarded<luaPhysicsGetAtmosphere>,
 		 .description = "Air at a point in world coordinates (as `transform.get_world_position`), of the `Atmosphere` of lowest altitude reaching it: density in kg/m3, "
-						"pressure in Pa, altitude over its surface in m; nil outside every atmosphere.",
+						"pressure in Pa, altitude over its surface in m, temperature in K and speed of sound in m/s "
+						"(for a Mach number); nil outside every atmosphere.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}},
-		 .returns = {{"density", Number, true}, {"pressure", Number, true}, {"altitude", Number, true}}},
+		 .returns = {{"density", Number, true},
+					 {"pressure", Number, true},
+					 {"altitude", Number, true},
+					 {"temperature", Number, true},
+					 {"speed_of_sound", Number, true}}},
 		{.table = "physics", .name = "get_wind", .function = guarded<luaPhysicsGetWind>,
 		 .description = "Velocity of the air at a point in world coordinates, in m/s, of the `Atmosphere` of "
 						"`get_atmosphere`: its wind and gusts plus the motion of its entity; zero outside every "
