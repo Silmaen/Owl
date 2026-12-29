@@ -188,3 +188,51 @@ TEST_F(CharacterControllerTest, TheComponentRoundTrips) {
 	EXPECT_EQ(read.mass, 55.f);
 	EXPECT_EQ(read.gravityScale, 0.5f);
 }
+
+TEST_F(CharacterControllerTest, AFloatingCharacterKeepsItsVelocityAndThrusts) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto astronaut = addWalker(m_scene, {0.f, 0.f, 0.f});
+	auto& character = astronaut.getComponent<component::CharacterController>();
+	character.freeFloat = true;
+	PhysicCommand::init(m_scene);
+	character.m_newVelocity = {1.f, 0.f, 0.f};
+	character.m_setVelocity = true;
+	run(m_scene, 60);
+	const auto& place = astronaut.getComponent<component::Transform>().transform.translation();
+	EXPECT_NEAR(place.x(), 1.f, 0.05f);
+	EXPECT_NEAR(character.m_velocity.x(), 1.f, 1e-3f);
+	character.m_thrust = {0.f, 2.f, 0.f};
+	run(m_scene, 60);
+	EXPECT_NEAR(astronaut.getComponent<component::Transform>().transform.translation().y(), 1.f, 0.1f);
+	character.m_thrust = {0.f, 0.f, 0.f};
+	character.m_impulse = {-1.f, 0.f, 0.f};
+	run(m_scene, 2);
+	EXPECT_NEAR(character.m_velocity.x(), 0.f, 1e-3f);
+	EXPECT_FALSE(character.m_grounded);
+}
+
+TEST_F(CharacterControllerTest, AGrabbingCharacterMovesWithWhatItHolds) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	auto station = m_scene.createEntity("station");
+	station.getComponent<component::Transform>().transform.translation() = {10.f, 0.f, 0.f};
+	auto& [body] = station.addComponent<component::PhysicBody>();
+	body.type = SceneBody::BodyType::Dynamic;
+	body.dimension = SceneBody::Dimension::Space;
+	const auto astronaut = addWalker(m_scene, {0.f, 0.f, 0.f});
+	auto& character = astronaut.getComponent<component::CharacterController>();
+	character.freeFloat = true;
+	PhysicCommand::init(m_scene);
+	PhysicCommand::setVelocity3D(station, {0.f, 0.f, 2.f});
+	character.m_grab = station.getUUID();
+	character.m_grabPoint = {0.f, 2.f, 0.f};
+	run(m_scene, 30);
+	const auto& place = astronaut.getComponent<component::Transform>().transform.translation();
+	const auto& held = station.getComponent<component::Transform>().transform.translation();
+	EXPECT_NEAR(place.x(), held.x(), 0.05f);
+	EXPECT_NEAR(place.y(), held.y() + 2.f, 0.1f);
+	EXPECT_NEAR(place.z(), held.z(), 0.1f);
+	EXPECT_NEAR(character.m_velocity.z(), 2.f, 0.05f);
+	character.m_grab = core::UUID{0};
+	run(m_scene, 30);
+	EXPECT_NEAR(character.m_velocity.z(), 2.f, 0.05f) << "the velocity of the hold is kept";
+}

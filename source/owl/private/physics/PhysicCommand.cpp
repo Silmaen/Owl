@@ -1452,12 +1452,24 @@ public:
 			if (!character.enabled)
 				continue;
 			const scene::Entity owner{entity, &ioScene};
+			if (character.m_grab != core::UUID{0}) {
+				if (const scene::Entity held = ioScene.findEntityByUUID(character.m_grab); held) {
+					holdCharacter(ioScene, id, owner, character, held);
+					continue;
+				}
+				character.m_grab = core::UUID{0};
+			}
 			const math::vec3f position = ioScene.getWorldTransform(owner).translation();
 			CharacterInput input{
 					.walk = walkVelocity(ioScene, owner, character.m_moveInput, character.m_up, character.walkSpeed),
 					.jumpSpeed = character.m_jump ? character.jumpSpeed : 0.f,
 					.gravity = gravityAt(ioScene, position, true) * character.gravityScale,
-					.stepHeight = character.stepHeight};
+					.stepHeight = character.stepHeight,
+					.freeFloat = character.freeFloat,
+					.thrust = character.m_thrust,
+					.impulse = std::exchange(character.m_impulse, {0.f, 0.f, 0.f}),
+					.velocity = character.m_setVelocity ? std::optional{character.m_newVelocity} : std::nullopt};
+			character.m_setVelocity = false;
 			if (input.gravity.norm() < 1e-6f)
 				input.gravity = {0.f, 0.f, 0.f};
 			const auto state = jolt->updateCharacter(id, iSeconds, input);
@@ -1467,6 +1479,27 @@ public:
 			character.m_grounded = state.grounded;
 			placeEntity(ioScene, owner, state.position);
 		}
+	}
+
+	// A character holding on to an entity stays at the held point and moves at its velocity, kept when it lets go.
+	void holdCharacter(scene::Scene& ioScene, const uint32_t iId, const scene::Entity& iOwner,
+					   scene::component::CharacterController& ioCharacter, const scene::Entity& iHeld) {
+		const math::Transform frame = ioScene.getWorldTransform(iHeld);
+		const math::vec4 point = frame() * math::vec4{ioCharacter.m_grabPoint.x(), ioCharacter.m_grabPoint.y(),
+													  ioCharacter.m_grabPoint.z(), 1.f};
+		const math::vec3f world{point.x(), point.y(), point.z()};
+		math::vec3f velocity = toFloat(scene::component::getCarriedVelocity(ioScene, iHeld, toWorld(ioScene, world)));
+		if (const auto body = bodyOf(ioScene, static_cast<entt::entity>(iHeld)); body) {
+			const auto centre = jolt->getSpacePose(*body).position;
+			velocity = jolt->getSpaceVelocity(*body) + (jolt->getSpaceAngularVelocity(*body) ^ (world - centre));
+		}
+		jolt->setCharacterPosition(iId, world);
+		jolt->setCharacterVelocity(iId, velocity);
+		ioCharacter.m_velocity = velocity;
+		ioCharacter.m_grounded = false;
+		ioCharacter.m_impulse = {0.f, 0.f, 0.f};
+		ioCharacter.m_setVelocity = false;
+		placeEntity(ioScene, iOwner, world);
 	}
 
 	// Sets the local translation of an entity so that its world position is the given one.

@@ -352,6 +352,14 @@ struct CharacterInput {
 	math::vec3f gravity{0.f, -9.81f, 0.f};
 	/// Highest step climbed, in world units; 0 for none.
 	float stepHeight = 0.4f;
+	/// Floats: the velocity carries on, changed by the gravity, the thrust and the impulse; no walk, no jump.
+	bool freeFloat = false;
+	/// Acceleration of a jetpack while it floats, in world space.
+	math::vec3f thrust{0.f, 0.f, 0.f};
+	/// Change of velocity applied before the step.
+	math::vec3f impulse{0.f, 0.f, 0.f};
+	/// Velocity replacing the current one before the step, when set.
+	std::optional<math::vec3f> velocity;
 };
 
 /**
@@ -904,6 +912,14 @@ public:
 	 * @param[in] iPosition The position of the centre of the capsule, relative to the scene origin.
 	 */
 	void setCharacterPosition(uint32_t iCharacter, const math::vec3f& iPosition);
+
+	/**
+	 * @brief
+	 *  Give a character a velocity, kept by its next step.
+	 * @param[in] iCharacter The character.
+	 * @param[in] iVelocity The velocity, in world units per second.
+	 */
+	void setCharacterVelocity(uint32_t iCharacter, const math::vec3f& iVelocity);
 
 	/**
 	 * @brief

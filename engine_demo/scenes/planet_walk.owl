@@ -254,3 +254,19 @@ Entities:
       friction: 1
     Visibility:
       gameVisible: true
+  - Entity: 4300000000000000033
+    Tag:
+      tag: Astronaut
+    Transform:
+      translation: [310, 1.5, 0]
+      rotation: [0, 0, 0]
+      scale: [0.6, 1.6, 0.6]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.95, 0.95, 1, 1]
+      transparent: false
+    CharacterController: {enabled: true, radius: 0.3, height: 1.6, maxSlope: 50, stepHeight: 0.2, walkSpeed: 2, jumpSpeed: 0, mass: 90, gravityScale: 0, freeFloat: true}
+    LuaScript:
+      scriptPath: gid:5e2b9c47d1a06f83:scripts/orbit/astronaut.lua
+    Visibility:
+      gameVisible: true

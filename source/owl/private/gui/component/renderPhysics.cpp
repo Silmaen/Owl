@@ -344,6 +344,10 @@ void renderProps(CharacterController& ioComponent) {
 	fieldTooltip("What the character pushes on the dynamic bodies it stands on.");
 	prop::DragFloat("Gravity Scale", &ioComponent.gravityScale, 0.01f, 0.f, 100.f, "%.2f");
 	fieldTooltip("Share of the gravity (the world one plus the fields) the character feels; its up is opposite to it.");
+	prop::Checkbox("Free Float", &ioComponent.freeFloat);
+	fieldTooltip("Float instead of walking (an EVA): the velocity carries on, changed by the gravity, the jetpack "
+				 "thrust and the impulses of Lua physics.set_character_thrust and add_character_impulse; the up stays "
+				 "as it is.");
 }
 
 void renderProps(WheeledVehicle& ioComponent) {

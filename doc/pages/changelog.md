@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -477,6 +478,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -657,6 +659,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -881,6 +884,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1200,6 +1204,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1309,6 +1314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1409,6 +1415,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1517,6 +1524,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1564,6 +1572,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1614,6 +1623,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1777,6 +1787,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1825,6 +1836,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1854,6 +1866,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
@@ -1879,6 +1892,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
 - `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).

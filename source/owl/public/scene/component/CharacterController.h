@@ -10,6 +10,7 @@
 
 #include "core/Core.h"
 #include "core/Serializer.h"
+#include "core/UUID.h"
 #include "math/vectors.h"
 
 #include <cstdint>
@@ -47,6 +48,9 @@ struct OWL_API CharacterController {
 	float mass = 70.f;
 	/// Share of the gravity the character feels: 0 for none.
 	float gravityScale = 1.f;
+	/// Floats instead of walking (an EVA): its velocity carries on, changed by the gravity, `m_thrust` and impulses;
+	/// its up stays as it is, it still collides.
+	bool freeFloat = false;
 
 	/// Runtime: walk command for the next steps, right and forward, from -1 to 1 each.
 	math::vec2f m_moveInput{0.f, 0.f};
@@ -58,6 +62,18 @@ struct OWL_API CharacterController {
 	math::vec3f m_up{0.f, 1.f, 0.f};
 	/// Runtime: whether the character stands on the ground.
 	bool m_grounded = false;
+	/// Runtime: acceleration a jetpack gives the character in world space while it floats, in units per second squared.
+	math::vec3f m_thrust{0.f, 0.f, 0.f};
+	/// Runtime: change of velocity applied at the next step, in world units per second.
+	math::vec3f m_impulse{0.f, 0.f, 0.f};
+	/// Runtime: velocity set at the next step in place of the current one, when `m_setVelocity`.
+	math::vec3f m_newVelocity{0.f, 0.f, 0.f};
+	/// Runtime: whether `m_newVelocity` replaces the velocity at the next step.
+	bool m_setVelocity = false;
+	/// Runtime: entity the character holds on to (a ladder, a hull), 0 for none.
+	core::UUID m_grab{0};
+	/// Runtime: point held, in the frame of `m_grab`.
+	math::vec3f m_grabPoint{0.f, 0.f, 0.f};
 	/// Runtime: id of the character in the physics world, 0 when there is none.
 	uint64_t m_characterId = 0;
 

@@ -1617,12 +1617,39 @@ auto JoltWorld::updateCharacter(const uint32_t iCharacter, const float iSeconds,
 		return {};
 	JPH::CharacterVirtual& character = *it->second;
 	const JPH::Vec3 gravity(iInput.gravity.x(), iInput.gravity.y(), iInput.gravity.z());
+	if (iInput.freeFloat) {
+		JPH::Vec3 velocity = iInput.velocity
+									 ? JPH::Vec3(iInput.velocity->x(), iInput.velocity->y(), iInput.velocity->z())
+									 : character.GetLinearVelocity();
+		velocity += JPH::Vec3(iInput.impulse.x(), iInput.impulse.y(), iInput.impulse.z()) +
+					(gravity + JPH::Vec3(iInput.thrust.x(), iInput.thrust.y(), iInput.thrust.z())) * iSeconds;
+		character.SetLinearVelocity(velocity);
+		JPH::CharacterVirtual::ExtendedUpdateSettings update;
+		update.mStickToFloorStepDown = JPH::Vec3::sZero();
+		update.mWalkStairsStepUp = JPH::Vec3::sZero();
+		const auto& system = *mp_impl->system;
+		const SolidBodyFilter solid;
+		character.ExtendedUpdate(iSeconds, JPH::Vec3::sZero(), update,
+								 system.GetDefaultBroadPhaseLayerFilter(g_CharacterLayer),
+								 system.GetDefaultLayerFilter(g_CharacterLayer), solid, {}, mp_impl->temp);
+		const auto position = character.GetPosition();
+		const auto moved = character.GetLinearVelocity();
+		const auto up = character.GetUp();
+		return {.position = {static_cast<float>(position.GetX()), static_cast<float>(position.GetY()),
+							 static_cast<float>(position.GetZ())},
+				.velocity = {moved.GetX(), moved.GetY(), moved.GetZ()},
+				.up = {up.GetX(), up.GetY(), up.GetZ()},
+				.grounded = false};
+	}
 	const JPH::Vec3 up = gravity.LengthSq() > 1e-8f ? (-gravity).Normalized() : character.GetUp();
 	character.SetUp(up);
 	character.SetRotation(upRotation(up));
 	character.UpdateGroundVelocity();
 	const JPH::Vec3 groundVelocity = character.GetGroundVelocity();
-	const JPH::Vec3 current = character.GetLinearVelocity();
+	const JPH::Vec3 current =
+			(iInput.velocity ? JPH::Vec3(iInput.velocity->x(), iInput.velocity->y(), iInput.velocity->z())
+							 : character.GetLinearVelocity()) +
+			JPH::Vec3(iInput.impulse.x(), iInput.impulse.y(), iInput.impulse.z());
 	const float currentVertical = current.Dot(up);
 	const float groundVertical = groundVelocity.Dot(up);
 	const bool onGround = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
@@ -1656,6 +1683,11 @@ void JoltWorld::setCharacterPosition(const uint32_t iCharacter, const math::vec3
 		it->second->SetPosition(JPH::RVec3(iPosition.x(), iPosition.y(), iPosition.z()));
 		it->second->SetLinearVelocity(JPH::Vec3::sZero());
 	}
+}
+
+void JoltWorld::setCharacterVelocity(const uint32_t iCharacter, const math::vec3f& iVelocity) {
+	if (const auto it = mp_impl->characters.find(iCharacter); it != mp_impl->characters.end())
+		it->second->SetLinearVelocity(JPH::Vec3(iVelocity.x(), iVelocity.y(), iVelocity.z()));
 }
 
 void JoltWorld::shiftCharacters(const math::vec3f& iShift) {

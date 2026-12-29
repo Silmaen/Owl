@@ -573,6 +573,15 @@ character runs after the solver step, on the fixed tick; the entity is placed th
 transform), and a shift of the floating origin carries the character along. The walk does not turn the entity, a game
 turns it with its `Transform`.
 
+A character with `freeFloat` (*Free Float*, Lua `physics.set_character_free_float(id, on)`) floats instead of walking,
+for an EVA: its velocity carries on, changed by the gravity, by the acceleration of a jetpack
+(`physics.set_character_thrust(id, ax, ay, az)`) and by impulses (`physics.add_character_impulse(id, dvx, dvy, dvz)`);
+its up stays as it is and it still collides. `physics.set_character_velocity(id, vx, vy, vz)` sets the velocity of any
+character at the next step. `physics.character_grab(id, target, [x, y, z])` holds it on to a point of an entity (a
+ladder, a hull, a moving station: the point in the frame of the target): it stays there and moves at the velocity of
+that point (the body of the target, or its `Orbit` and `Spin`), which it keeps when `physics.character_release(id)`
+lets go. In the planet walk an astronaut holds on to the turning carousel.
+
 ## Forces and Torques {#forces}
 
 `PhysicCommand::addForce(entity, force)` pushes a body over the next step at its centre of mass,

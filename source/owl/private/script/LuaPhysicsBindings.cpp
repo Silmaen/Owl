@@ -994,6 +994,77 @@ auto luaPhysicsIsCharacterGrounded(lua_State* iState) -> int {
 	return 1;
 }
 
+// The character of an entity for a change in Play, or nothing.
+auto characterOf(lua_State* iState) -> scene::component::CharacterController* {
+	const auto entity = findEntity(iState);
+	return entity && entity->hasComponent<scene::component::CharacterController>()
+				   ? &entity->getComponent<scene::component::CharacterController>()
+				   : nullptr;
+}
+
+auto luaPhysicsSetCharacterVelocity(lua_State* iState) -> int {
+	auto* character = characterOf(iState);
+	if (character != nullptr) {
+		character->m_newVelocity = {static_cast<float>(luaL_checknumber(iState, 2)),
+									static_cast<float>(luaL_checknumber(iState, 3)),
+									static_cast<float>(luaL_checknumber(iState, 4))};
+		character->m_setVelocity = true;
+	}
+	lua_pushboolean(iState, character != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsAddCharacterImpulse(lua_State* iState) -> int {
+	auto* character = characterOf(iState);
+	if (character != nullptr)
+		character->m_impulse += math::vec3f{static_cast<float>(luaL_checknumber(iState, 2)),
+											static_cast<float>(luaL_checknumber(iState, 3)),
+											static_cast<float>(luaL_checknumber(iState, 4))};
+	lua_pushboolean(iState, character != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsSetCharacterThrust(lua_State* iState) -> int {
+	auto* character = characterOf(iState);
+	if (character != nullptr)
+		character->m_thrust = {static_cast<float>(luaL_checknumber(iState, 2)),
+							   static_cast<float>(luaL_checknumber(iState, 3)),
+							   static_cast<float>(luaL_checknumber(iState, 4))};
+	lua_pushboolean(iState, character != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsSetCharacterFreeFloat(lua_State* iState) -> int {
+	auto* character = characterOf(iState);
+	if (character != nullptr)
+		character->freeFloat = lua_toboolean(iState, 2) != 0;
+	lua_pushboolean(iState, character != nullptr ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsCharacterGrab(lua_State* iState) -> int {
+	auto* character = characterOf(iState);
+	const auto held = entityAt(iState, 2);
+	if (character == nullptr || !held) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	character->m_grab = held->getUUID();
+	character->m_grabPoint = {static_cast<float>(luaL_optnumber(iState, 3, 0.0)),
+							  static_cast<float>(luaL_optnumber(iState, 4, 0.0)),
+							  static_cast<float>(luaL_optnumber(iState, 5, 0.0))};
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaPhysicsCharacterRelease(lua_State* iState) -> int {
+	auto* character = characterOf(iState);
+	if (character != nullptr)
+		character->m_grab = core::UUID{0};
+	lua_pushboolean(iState, character != nullptr ? 1 : 0);
+	return 1;
+}
+
 auto luaPhysicsGetCharacterVelocity(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	math::vec3f velocity{0.f, 0.f, 0.f};
@@ -1646,6 +1717,31 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "is_character_grounded", .function = guarded<luaPhysicsIsCharacterGrounded>,
 		 .description = "Whether the entity's `CharacterController` stands on the ground after the last step.",
 		 .params = {entityId}, .returns = {{"grounded", Boolean}}},
+		{.table = "physics", .name = "set_character_velocity", .function = guarded<luaPhysicsSetCharacterVelocity>,
+		 .description = "Give the entity's `CharacterController` a velocity in world space at the next step (a push "
+						"off a hull, a knock back); false without a character.",
+		 .params = {entityId, {"vx", Number}, {"vy", Number}, {"vz", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "add_character_impulse", .function = guarded<luaPhysicsAddCharacterImpulse>,
+		 .description = "Add a change of velocity to the entity's `CharacterController` at the next step, in world "
+						"units per second; false without a character.",
+		 .params = {entityId, {"dvx", Number}, {"dvy", Number}, {"dvz", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_character_thrust", .function = guarded<luaPhysicsSetCharacterThrust>,
+		 .description = "Set the acceleration a jetpack gives the entity's floating `CharacterController`, in world "
+						"space (0, 0, 0 to stop); false without a character.",
+		 .params = {entityId, {"ax", Number}, {"ay", Number}, {"az", Number}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_character_free_float", .function = guarded<luaPhysicsSetCharacterFreeFloat>,
+		 .description = "Let the entity's `CharacterController` float (an EVA: its velocity carries on, changed by the "
+						"gravity, the thrust and the impulses) or walk again; false without a character.",
+		 .params = {entityId, {"float", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "character_grab", .function = guarded<luaPhysicsCharacterGrab>,
+		 .description = "Hold the entity's `CharacterController` on to a point (x, y, z in the frame of `target`) of "
+						"an entity: a ladder, a hull, a moving station; it stays there and moves at the velocity of "
+						"that point, which it keeps when released. False without a character or target.",
+		 .params = {entityId, {"target", Entity}, {"x", Number, true}, {"y", Number, true}, {"z", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "character_release", .function = guarded<luaPhysicsCharacterRelease>,
+		 .description = "Let go of what the entity's `CharacterController` holds; false without a character.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_character_velocity", .function = guarded<luaPhysicsGetCharacterVelocity>,
 		 .description = "Velocity of the entity's `CharacterController` along the world axes, units per second.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
