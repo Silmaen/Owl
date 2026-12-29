@@ -291,6 +291,27 @@ void planetAerialPerspective(inout MaterialSurface ioSurface, float3 position) {
 	ioSurface.emissive += haze.rgb * (amount * daylight);
 }
 
+// The shadow of a ring of the planet (graph[8]: inner and outer radius in metres, opacity, 1 when on): a ray from the
+// ground toward the sun crosses the plane of the equator between the radii, the sun dimmed by the opacity.
+void planetRingShadow(float3 position) {
+	float4 ring = gMaterial.graph[8];
+	if (ring.w < 0.5f)
+		return;
+	float3 point = (position - planetCentreFromEye()) * gMaterial.graph[0].w;
+	float3 axis = normalize(gMaterial.graph[2].xyz);
+	float3 toSun = gMaterial.graph[7].xyz;
+	float facing = dot(toSun, axis);
+	if (abs(facing) < 1e-4f)
+		return;
+	float along = -dot(point, axis) / facing;
+	if (along <= 0.0f)
+		return;
+	float radius = length(point + toSun * along);
+	float edge = (ring.y - ring.x) * 0.02f;
+	float inside = smoothstep(ring.x - edge, ring.x + edge, radius) * (1.0f - smoothstep(ring.y - edge, ring.y + edge, radius));
+	gSunVisibility *= 1.0f - ring.z * inside;
+}
+
 static const int PLANET_NIGHT_SLOT = 6;
 static const int PLANET_OVERLAY_SLOT = 6;
 

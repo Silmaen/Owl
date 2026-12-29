@@ -650,7 +650,8 @@ INSTANTIATE_TEST_SUITE_P(
 // the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above; a small body
 // of three joined spheres with airless ground layers; volumetric clouds over a hill that hides those behind it; two
 // planets in scaled space each lit from where a white star stands for it, a red star above adding its light to the
-// air; a planet seen from orbit with an image laid over its ground (an overlay).
+// air; a planet seen from orbit with an image laid over its ground (an overlay); a ringed planet whose ring shadows its
+// ground and lies in its shadow.
 INSTANTIATE_TEST_SUITE_P(
 		Planets, RenderImage,
 		testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
@@ -662,6 +663,7 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_aerial", "vulkan"}, RenderCase{"planet_aerial", "opengl"},
 						RenderCase{"planet_night", "vulkan"}, RenderCase{"planet_night", "opengl"},
 						RenderCase{"planet_overlay", "vulkan"}, RenderCase{"planet_overlay", "opengl"},
+						RenderCase{"planet_rings", "vulkan"}, RenderCase{"planet_rings", "opengl"},
 						RenderCase{"planet_ocean", "vulkan"}, RenderCase{"planet_ocean", "opengl"},
 						RenderCase{"planet_scatter", "vulkan"}, RenderCase{"planet_scatter", "opengl"},
 						RenderCase{"debris_ring", "vulkan"}, RenderCase{"debris_ring", "opengl"},

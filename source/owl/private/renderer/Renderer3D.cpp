@@ -143,10 +143,10 @@ struct MaterialUbo {
 	// x: seconds of the scene.
 	math::vec4 graphTime{0.f, 0.f, 0.f, 0.f};
 	// Number parameters of a material graph.
-	std::array<math::vec4, g_materialGraphValueCount> graph{};
+	std::array<math::vec4, g_materialBlockValueCount> graph{};
 };
 
-static_assert(sizeof(MaterialUbo) == 272,
+static_assert(sizeof(MaterialUbo) == 304,
 			  "MaterialUbo must match the std140 layout of MaterialData in the renderer3D shaders.");
 
 constexpr uint32_t g_materialSlotEnd = 1 + g_materialMapCount;
@@ -338,7 +338,8 @@ static void setMaterial(InternalData& ioData, const Material* iMaterial, const b
 						  std::max(p.clearcoatIor, 1.f)};
 	ubo.channels = {static_cast<int32_t>(p.metallicChannel), static_cast<int32_t>(p.roughnessChannel),
 					static_cast<int32_t>(p.occlusionChannel), static_cast<int32_t>(p.normalConvention)};
-	ubo.graph = material.getGraphUniforms();
+	ubo.graph = {};
+	std::ranges::copy(material.getGraphUniforms(), ubo.graph.begin());
 	std::copy_n(iProgramValues.begin(), std::min(iProgramValues.size(), ubo.graph.size()), ubo.graph.begin());
 	ioData.materialUniformBuffer->setData(&ubo, sizeof(MaterialUbo), 0);
 }

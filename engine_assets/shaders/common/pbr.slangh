@@ -24,7 +24,7 @@ struct MaterialData {
 	float4 toon;       // x toon rim strength, y emissive luminance (nits), z IOR, w clearcoat IOR.
 	int4 channels;     // channel (0 R, 1 G, 2 B, 3 A) read by the x metallic, y roughness, z occlusion maps; w normal map convention (0 OpenGL, 1 DirectX).
 	float4 graphTime;  // x: seconds of the scene, read by the material graphs.
-	float4 graph[8];   // number parameters of a material graph, one per slot.
+	float4 graph[10];  // number parameters of a material graph, one per slot, then those of an engine program.
 };
 
 struct LightData {
@@ -775,6 +775,10 @@ float lightShadow(int index, float3 position, float3 normal) {
 	return localShadowFactor(entry, position, normal, light.positionRange.xyz);
 }
 
+// Share of the sun and the stars that reaches the fragment past what the surface block knows to shade it (the shadow of
+// the rings of a planet); 1 unless a surface block lowers it.
+static float gSunVisibility = 1.0f;
+
 // Pre-exposed illuminance a light gives a surface (lux for a directional light, intensity / d² otherwise).
 void lightIncidence(int index, float3 position, out float3 toLight, out float3 illuminance) {
 	LightData light = gLights[index];
@@ -782,6 +786,7 @@ void lightIncidence(int index, float3 position, out float3 toLight, out float3 i
 	float attenuation = 1.0f;
 	if (type == 0) {
 		toLight = -light.directionType.xyz;
+		attenuation = gSunVisibility;
 	} else if (type == 6) {
 		// A star lights the receiver from where it truly stands: a planet in scaled space is drawn shrunk toward the eye.
 		float3 delta = light.positionRange.xyz - position * gScene.receiver.x;
@@ -790,7 +795,7 @@ void lightIncidence(int index, float3 position, out float3 toLight, out float3 i
 		float ratio = light.positionRange.w > 0.0f ? light.positionRange.w / dist : 1.0f;
 		int star = int(light.area.x);
 		float seen = star == 0 ? gScene.receiver.y : (star == 1 ? gScene.receiver.z : (star == 2 ? gScene.receiver.w : -1.f));
-		attenuation = ratio * ratio * (seen < 0.0f ? light.area.y : seen);
+		attenuation = ratio * ratio * (seen < 0.0f ? light.area.y : seen) * gSunVisibility;
 	} else {
 		float3 delta = light.positionRange.xyz - position;
 		float dist = length(delta);

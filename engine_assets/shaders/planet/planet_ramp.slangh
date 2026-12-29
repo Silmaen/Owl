@@ -28,6 +28,7 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	planetOcean(m, input.uv.x, input.position);
 	planetAerialPerspective(m, input.position);
 	planetOverlay(m, input.position);
+	planetRingShadow(input.position);
 	planetNightLights(m, input.position);
 	planetAtmosphereAlongView(m, input.position);
 	planetUnderwater(m, input.position);

@@ -766,6 +766,8 @@ Entities:
       shells:
         - {kind: Clouds, texture: '', color: [1, 1, 1], opacity: 1, rotation: 0, spin: 0, height: 1400, volumetric: true,
           thickness: 900, coverage: 0.55, cloudType: 0.6, extinction: 0.012, noiseScale: 900, volumetricRange: 40000}
+        - {kind: Ring, texture: '', color: [0.82, 0.76, 0.66], opacity: 0.55, rotation: 0, spin: 0, innerRadius: 1.7,
+          outerRadius: 2.5, castShadow: true, receivePlanetShadow: true, ringThickness: 300}
       maxLevel: 12
       lodFactor: 2
       chunkResolution: 16

@@ -568,6 +568,12 @@ void renderPlanetShells(renderer::PlanetSettings& ioSettings) {
 			resetFloat("Inner Radius", shell.innerRadius, defaults.innerRadius, 0.01f, 1.f, 100.f, "%.2f radii");
 			resetFloat("Outer Radius", shell.outerRadius, defaults.outerRadius, 0.01f, 1.f, 100.f, "%.2f radii");
 			fieldTooltip("Edges of the ring, in planet radii.");
+			prop::Checkbox("Casts Shadow", &shell.castShadow);
+			fieldTooltip("The ring casts its shadow on the planet by its opacity (the first ring that casts).");
+			prop::Checkbox("Receives Planet Shadow", &shell.receivePlanetShadow);
+			fieldTooltip("The ring lies in the shadow of the planet where the planet hides the sun from it.");
+			resetFloat("Ring Thickness", shell.ringThickness, defaults.ringThickness, 10.f, 0.f, 1e9f, "%.0f m");
+			fieldTooltip("Thickness of the ring: its opacity deepens as the view grazes it; 0 for a flat sheet.");
 		} else {
 			resetFloat("Height", shell.height, defaults.height, 0.5f, 0.f, 1e8f, "%.1f m");
 			fieldTooltip(

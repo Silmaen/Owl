@@ -121,6 +121,12 @@ struct OWL_API PlanetShell {
 	float innerRadius = 1.3f;
 	/// Ring: outer radius, in planet radii.
 	float outerRadius = 2.2f;
+	/// Ring: casts its shadow on the planet, by its opacity, between its radii (the first ring that casts).
+	bool castShadow = false;
+	/// Ring: lies in the shadow of the planet where the planet hides the sun from it.
+	bool receivePlanetShadow = false;
+	/// Ring: thickness of the ring, in metres, deepening its opacity as the view grazes it; 0 for a flat sheet.
+	float ringThickness = 0.f;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")

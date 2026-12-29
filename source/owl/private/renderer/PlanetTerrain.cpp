@@ -360,6 +360,7 @@ auto PlanetSettings::clamped() const -> PlanetSettings {
 		shell.innerRadius = clampFinite(shell.innerRadius, 1.f, 100.f, shellDefaults.innerRadius);
 		shell.outerRadius = std::max(clampFinite(shell.outerRadius, 1.f, 100.f, shellDefaults.outerRadius),
 									 shell.innerRadius + 0.01f);
+		shell.ringThickness = clampFinite(shell.ringThickness, 0.f, 1e9f, 0.f);
 	}
 	return out;
 }

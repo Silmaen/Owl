@@ -332,8 +332,12 @@ by default): a mountain hides the clouds behind it. The layer filters that targe
 each texel weighted by how close the depth it was marched against is to the depth of the pixel, so the clouds keep
 the edge of the relief; the atmosphere haze then draws over them as over the shells.
 
-Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces and casts no shadow, nor does
-the planet shadow it), blended and depth tested against the terrain. In Owl Nest the **Clouds and Rings** section of the
+Both are lit by the sun (the clouds go dark on the night side; a ring is lit on both faces), blended and depth tested
+against the terrain. A ring with `castShadow` shadows the ground of its planet: a ray from the ground toward the sun
+that crosses the equatorial plane between its radii dims the sun by its opacity (the first ring that casts; the
+surface block lowers the share of the sun the lighting gives, `gSunVisibility`). With `receivePlanetShadow` the
+planet shadows the ring where it hides the sun from it. `ringThickness` (metres, 0 for a flat sheet) deepens its
+opacity as the view grazes it, so a ring seen nearly edge on reads as a dense band. In Owl Nest the **Clouds and Rings** section of the
 Planet inspector adds, edits and removes them. The sea is the sea level of the terrain, drawn in the colour of its liquid
 or as that liquid ([Liquids](#planets-liquids)); surface objects, night lights and eclipses are below.
 

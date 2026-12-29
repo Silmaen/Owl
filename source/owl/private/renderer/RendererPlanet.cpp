@@ -96,6 +96,9 @@ struct ShellUbo {
 	math::vec4 toSun2{0.f, 1.f, 0.f, 0.f};
 	// xyz pre-exposed illuminance of the second sun times the intensity of the planet, 0 without one.
 	math::vec4 sunColor2{0.f, 0.f, 0.f, 0.f};
+	// A ring: x 1 when the planet shadows it, y the planet radius over the outer radius, z the thickness over the
+	// outer radius.
+	math::vec4 ring{0.f, 0.f, 0.f, 0.f};
 };
 
 struct CloudUbo {
@@ -333,6 +336,9 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 		ubo.shape = {ring ? 1.f : 0.f, shell.innerRadius / std::max(shell.outerRadius, 1e-3f),
 					 gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f, queued.texture ? 1.f : 0.f};
 		ubo.ids = {iParams.entityId, 0, 0, 0};
+		if (ring)
+			ubo.ring = {shell.receivePlanetShadow ? 1.f : 0.f, 1.f / std::max(shell.outerRadius, 1.f),
+						shell.ringThickness / static_cast<float>(radius), 0.f};
 		ioShells.push_back(std::move(queued));
 	}
 }
@@ -481,7 +487,9 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 		textures[g_tableSlot] = iTerrain.getLayerTable();
 	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
 			   settings.atmosphereContinuous || hasLiquids(iTerrain) || iTerrain.getReliefMap() ||
-			   iParams.overlayTexture) {
+			   iParams.overlayTexture || std::ranges::any_of(settings.shells, [](const PlanetShell& iShell) -> bool {
+				   return iShell.kind == PlanetShellKind::Ring && iShell.castShadow;
+			   })) {
 		program = readRampProgram(ioData);
 		// The liquids and the continuous atmosphere read their values from the layer table.
 		if ((settings.ocean || settings.atmosphereContinuous || hasLiquids(iTerrain)) && iTerrain.getLayerTable()) {
@@ -509,8 +517,9 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 }
 
 // The per-chunk values of the terrain programs: the chunk from the eye, its centre and the morph distances.
-static void setChunkValues(std::array<math::vec4, 8>& ioValues, const PlanetDrawParams& iParams, const float iLodFactor,
-						   const PlanetTerrain::DrawChunk& iChunk, const math::vec3d& iFromEye) {
+static void setChunkValues(std::array<math::vec4, g_materialBlockValueCount>& ioValues, const PlanetDrawParams& iParams,
+						   const float iLodFactor, const PlanetTerrain::DrawChunk& iChunk,
+						   const math::vec3d& iFromEye) {
 	const double scale = iParams.placement.scale;
 	ioValues[0] = {static_cast<float>(iFromEye.x()), static_cast<float>(iFromEye.y()), static_cast<float>(iFromEye.z()),
 				   static_cast<float>(1.0 / scale)};
@@ -795,7 +804,7 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	if (!mp_data)
 		textures.slots[0] = iTerrain.getColorRamp() ? iTerrain.getColorRamp() : m_renderer.get3D().getWhiteTexture();
 	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures.slots}.first(textures.count);
-	std::array<math::vec4, 8> values{};
+	std::array<math::vec4, g_materialBlockValueCount> values{};
 	const auto& settings = *iParams.settings;
 	const uint32_t groundModes = groundLiquidModes(settings, iParams.placement);
 	const float exposure = m_renderer.get3D().getExposure();
@@ -813,6 +822,16 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const uint32_t reliefSide = iTerrain.getReliefSide();
 	values[3] = {getPlanetReliefDistance(biased, reliefSide), static_cast<float>(reliefSide),
 				 overlayValue(settings, iParams.overlayTexture != nullptr && program != nullptr, exposure), ocean[2]};
+	// The shadow of the first ring that casts one: its radii in metres and its opacity.
+	if (const auto caster = std::ranges::find_if(settings.shells,
+												 [](const PlanetShell& iShell) -> bool {
+													 return iShell.kind == PlanetShellKind::Ring && iShell.castShadow &&
+															iShell.opacity > 0.f;
+												 });
+		caster != settings.shells.end())
+		values[8] = {static_cast<float>(settings.radius * static_cast<double>(caster->innerRadius)),
+					 static_cast<float>(settings.radius * static_cast<double>(caster->outerRadius)), caster->opacity,
+					 1.f};
 	// The merge distance of the quadtree under the level-of-detail bias, which the morph reaches first.
 	const float lodFactor = biased.lodFactor;
 	for (const auto& chunk: iTerrain.getDrawList()) {

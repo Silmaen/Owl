@@ -17,6 +17,7 @@ struct ShellParams {
 	int4 ids;                             // x entity id.
 	float4 toSun2;                        // xyz unit direction toward the second sun.
 	float4 sunColor2;                     // xyz pre-exposed illuminance of the second sun, 0 without one.
+	float4 ring;                          // a ring: x 1 when the planet shadows it, y planet / outer radius, z thickness / outer radius.
 };
 
 [[vk::binding(0)]]
@@ -41,6 +42,7 @@ struct VertexInput {
 struct FragmentInput {
 	[[vk::location(0)]] float3 local : TEXCOORD0;
 	[[vk::location(1)]] float3 normal : TEXCOORD1;
+	[[vk::location(2)]] float3 relative : TEXCOORD2;
 };
 
 struct VertexOutput {
@@ -69,6 +71,7 @@ VertexOutput vertexMain(VertexInput input) {
 	float3 relative = mul(gParams.model, float4(local, 1.0f)).xyz;
 	output.frag.local = input.position;
 	output.frag.normal = normalize(mul(gParams.model, float4(up, 0.0f)).xyz);
+	output.frag.relative = relative;
 	output.svPosition = mul(gParams.viewProjection, float4(relative, 1.0f));
 	return output;
 }
@@ -100,7 +103,25 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	if (gParams.shape.z > 0.5f)
 		albedo = srgbToLinear(albedo);
 	float3 normal = normalize(input.normal);
-	float lit = dot(normal, gParams.toSun.xyz);
+	float shadow = 1.0f;
+	if (ring) {
+		// A thick ring is denser where the view grazes it: its optical depth over the cosine of the view.
+		if (gParams.ring.z > 0.0f) {
+			float grazing = max(abs(dot(normal, normalize(input.relative))), gParams.ring.z);
+			alpha = 1.0f - pow(saturate(1.0f - alpha), 1.0f / grazing);
+		}
+		// The planet hides the sun from the point of the ring: a ray toward the sun meets its sphere.
+		if (gParams.ring.x > 0.5f) {
+			float radius = lerp(gParams.shape.y, 1.0f, input.local.y);
+			float3 point = float3(input.local.x * radius, 0.0f, input.local.z * radius);
+			float3 toSun = normalize(mul(transpose((float3x3)gParams.model), gParams.toSun.xyz));
+			float b = dot(point, toSun);
+			float c = dot(point, point) - gParams.ring.y * gParams.ring.y;
+			if (b < 0.0f && b * b - c > 0.0f)
+				shadow = 1.0f - smoothstep(0.0f, 0.02f, (b * b - c) / (gParams.ring.y * gParams.ring.y));
+		}
+	}
+	float lit = dot(normal, gParams.toSun.xyz) * shadow;
 	float lit2 = dot(normal, gParams.toSun2.xyz);
 	lit = ring ? abs(lit) : saturate(lit);
 	lit2 = ring ? abs(lit2) : saturate(lit2);

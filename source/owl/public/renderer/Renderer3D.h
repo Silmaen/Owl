@@ -29,6 +29,10 @@ class Renderer;
 struct MaterialProgram;
 
 
+/// Number vectors of the material block a surface block reads: the parameters of a material graph, then those of an
+/// engine program (the planet terrain).
+constexpr size_t g_materialBlockValueCount = 10;
+
 /**
  * @brief
  *  One vertex of a generic 3D mesh uploaded to `Renderer3D`.
@@ -298,7 +302,8 @@ struct MeshDrawParams {
 	bool flatDepth = false;
 	/// Without a material: the surface block of the draw, compiled into a variant of the mesh shader (planet terrain).
 	const MaterialProgram* program = nullptr;
-	/// Number parameters (four vectors at most) the surface block of `program` reads from the material block.
+	/// Number parameters (`g_materialBlockValueCount` vectors at most) the surface block of `program` reads from the
+	/// material block.
 	std::span<const math::vec4> programValues{};// NOLINT(readability-redundant-member-init): designated inits omit it
 	/**
 	 * @brief

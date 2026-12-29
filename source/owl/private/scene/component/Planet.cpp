@@ -436,6 +436,12 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		}
 		ioOut << core::yaml::Key << "innerRadius" << core::yaml::Value << shell.innerRadius;
 		ioOut << core::yaml::Key << "outerRadius" << core::yaml::Value << shell.outerRadius;
+		if (shell.castShadow)
+			ioOut << core::yaml::Key << "castShadow" << core::yaml::Value << true;
+		if (shell.receivePlanetShadow)
+			ioOut << core::yaml::Key << "receivePlanetShadow" << core::yaml::Value << true;
+		if (shell.ringThickness > 0.f)
+			ioOut << core::yaml::Key << "ringThickness" << core::yaml::Value << shell.ringThickness;
 		ioOut << core::yaml::EndMap;
 	}
 	ioOut << core::yaml::EndSeq;
@@ -505,6 +511,9 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["volumetricRange"], shell.volumetricRange);
 			readValue(node["innerRadius"], shell.innerRadius);
 			readValue(node["outerRadius"], shell.outerRadius);
+			readValue(node["castShadow"], shell.castShadow);
+			readValue(node["receivePlanetShadow"], shell.receivePlanetShadow);
+			readValue(node["ringThickness"], shell.ringThickness);
 			ioSettings.shells.push_back(std::move(shell));
 		}
 	}
