@@ -194,5 +194,7 @@ Entities:
       density: 1
       restitution: 0
       friction: 0.8
+    LuaScript:
+      scriptPath: gid:7c41d2e9a83b5f06:scripts/orbit/habitat_crate.lua
     Visibility:
       gameVisible: true

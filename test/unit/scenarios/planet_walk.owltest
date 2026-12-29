@@ -22,3 +22,5 @@ steps:
   - expect: {gamestate: fuel_speed, equals: 5, tolerance: 0.1}
   - expect: {entity: HabitatCrate, translation.y: {greater: 10.5}}
   - expect: {entity: HabitatCrate, translation.y: {less: 12.1}}
+  - expect: {gamestate: habitat_landing_impulse, greater: 0.5}
+  - expect: {gamestate: habitat_landing_normal_y, greater: 0.9}

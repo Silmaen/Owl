@@ -351,6 +351,14 @@ reports nothing, a destroyed body ends its pairs, and a body falling asleep does
 tracked per sub-shape pair and stay dormant until the body wakes elsewhere). Lua receives `on_collision(other)` at the
 begin, `on_collision_exit(other)` at the end, and `on_trigger_enter` / `on_trigger_exit` when one side is a sensor.
 
+The contacts themselves, per collider, come from `PhysicCommand::getContacts(scene, entity)` (Lua
+`physics.get_contacts(id)`): every contact the entity began during the steps of the last frame, sensors aside, with
+the `part` that touched (the entity, or the part of its assembly whose collider it was: a landing leg, a wing tip),
+the `other` (a part of another assembly included), the first point of the contact, the normal from the part toward the
+other, the closing `speed` along the normal and the `impulse` that stops it for the two masses (rotation aside): damage
+per part, a leg that touched down, how hard. A resting contact begins once; `isTouching` tells it still lasts. The
+root of an assembly lists the contacts of all its parts.
+
 `step()` turns Jolt contact events into entity-level collisions. Each contact-added event, sorted by body, is resolved to the two
 owning entities; Owl Engine counts the touching shape pairs of every entity pair and records a `CollisionEvent`
 (`entityA`, `entityB` UUIDs) only when the count goes from 0 to 1. The events gathered since the last

@@ -57,6 +57,11 @@ void PhysicCommand::syncSimulatedTransforms([[maybe_unused]] scene::Scene& ioSce
 
 void PhysicCommand::shiftOrigin([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const math::vec3f& iShift) {}
 
+auto PhysicCommand::getContacts([[maybe_unused]] const scene::Scene& iScene,
+								[[maybe_unused]] const scene::Entity& iEntity) -> std::vector<Contact> {
+	return {};
+}
+
 auto PhysicCommand::takeCollisionEvents([[maybe_unused]] scene::Scene& ioScene) -> std::vector<CollisionEvent> {
 	return {};
 }

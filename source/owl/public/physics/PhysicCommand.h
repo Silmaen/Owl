@@ -207,6 +207,35 @@ public:
 
 	/**
 	 * @brief
+	 *  A contact that began between two colliders: which part touched what, where and how hard.
+	 */
+	struct Contact {
+		/// The part of the entity asked for that touched: the entity itself, or a part of its assembly.
+		scene::Entity part;
+		/// What it touched: an entity, or the part of another assembly.
+		scene::Entity other;
+		/// First point of the contact, in the world.
+		math::vec3f point{0.f, 0.f, 0.f};
+		/// Normal of the contact, from `part` toward `other`.
+		math::vec3f normal{0.f, 0.f, 0.f};
+		/// Speed at which the two closed along the normal, in metres per second.
+		float speed = 0.f;
+		/// Impulse that stops that approach for the two masses, rotation aside, in newton seconds.
+		float impulse = 0.f;
+	};
+
+	/**
+	 * @brief
+	 *  The contacts an entity or a part of its assembly began during the steps of the last frame, sensors aside.
+	 * @param[in] iScene The scene.
+	 * @param[in] iEntity The entity: the root of an assembly lists the contacts of all its parts.
+	 * @return The contacts, in the order of the steps; empty without a world or a frame with no step.
+	 */
+	[[nodiscard]] static auto getContacts(const scene::Scene& iScene, const scene::Entity& iEntity)
+			-> std::vector<Contact>;
+
+	/**
+	 * @brief
 	 *  Hand over the collisions that began or ended during the steps since the last call on a scene, and clear them.
 	 *
 	 * Built from the contacts Jolt adds and removes. A pair begins once when its first contact begins and ends when

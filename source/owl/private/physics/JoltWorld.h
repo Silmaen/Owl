@@ -131,11 +131,30 @@ struct BodyContact {
 
 /**
  * @brief
+ *  Where and how hard a contact began.
+ */
+struct BodyHit {
+	/// The contact.
+	BodyContact contact;
+	/// First point of the contact, in the world.
+	math::vec3f point{0.f, 0.f, 0.f};
+	/// Normal of the contact, from the first body to the second.
+	math::vec3f normal{0.f, 0.f, 0.f};
+	/// Speed at which the bodies closed along the normal, positive when they approached.
+	float speed = 0.f;
+	/// Impulse that stops that approach for the two masses (rotation aside), in newton seconds.
+	float impulse = 0.f;
+};
+
+/**
+ * @brief
  *  The contacts that began and ended during a step.
  */
 struct BodyContacts {
 	/// Begun contacts, one per pair of touching boxes.
 	std::vector<BodyContact> begins;
+	/// Where and how hard each begun contact began, in the order of `begins`.
+	std::vector<BodyHit> hits;
 	/// Ended contacts, one per pair of boxes that stopped touching.
 	std::vector<BodyContact> ends;
 };
@@ -551,6 +570,15 @@ public:
 	 * @return True if awake.
 	 */
 	[[nodiscard]] auto isAwake(uint32_t iBody) const -> bool;
+
+	/**
+	 * @brief
+	 *  Collider of an assembly a sub shape of a contact belongs to.
+	 * @param[in] iBody The body.
+	 * @param[in] iSubShape The sub shape of the contact.
+	 * @return 0 for the body's own collider, `i` for its part `i - 1`; none for a body without parts.
+	 */
+	[[nodiscard]] auto getColliderOf(uint32_t iBody, uint32_t iSubShape) const -> std::optional<uint32_t>;
 
 	/**
 	 * @brief

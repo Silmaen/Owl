@@ -1104,6 +1104,36 @@ auto luaPhysicsSetVehicleWheels(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsGetContacts(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto* scene = getBoundScene(iState);
+	const auto contacts = entity && scene != nullptr ? physics::PhysicCommand::getContacts(*scene, *entity)
+													 : std::vector<physics::PhysicCommand::Contact>{};
+	lua_createtable(iState, static_cast<int>(contacts.size()), 0);
+	int index = 0;
+	for (const auto& contact: contacts) {
+		lua_createtable(iState, 0, 10);
+		const auto field = [iState](const char* iKey, const double iValue) -> void {
+			lua_pushnumber(iState, iValue);
+			lua_setfield(iState, -2, iKey);
+		};
+		pushEntity(iState, contact.part);
+		lua_setfield(iState, -2, "part");
+		pushEntity(iState, contact.other);
+		lua_setfield(iState, -2, "other");
+		field("x", static_cast<double>(contact.point.x()));
+		field("y", static_cast<double>(contact.point.y()));
+		field("z", static_cast<double>(contact.point.z()));
+		field("nx", static_cast<double>(contact.normal.x()));
+		field("ny", static_cast<double>(contact.normal.y()));
+		field("nz", static_cast<double>(contact.normal.z()));
+		field("speed", static_cast<double>(contact.speed));
+		field("impulse", static_cast<double>(contact.impulse));
+		lua_rawseti(iState, -2, ++index);
+	}
+	return 1;
+}
+
 auto luaPhysicsGetInterpolationAlpha(lua_State* iState) -> int {
 	const auto* scene = getBoundScene(iState);
 	lua_pushnumber(iState, scene != nullptr ? static_cast<lua_Number>(physics::PhysicCommand::getInterpolationAlpha(*scene))
@@ -1531,6 +1561,13 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_vehicle_speed", .function = guarded<luaPhysicsGetVehicleSpeed>,
 		 .description = "Speed of the entity's `WheeledVehicle` along its forward direction, units per second.",
 		 .params = {entityId}, .returns = {{"speed", Number}}},
+		{.table = "physics", .name = "get_contacts", .function = guarded<luaPhysicsGetContacts>,
+		 .description = "The contacts the entity, or a part of its assembly, began during the steps of the last frame "
+						"(sensors aside): a list of tables with `part` (the part that touched), `other` (what it "
+						"touched, a part of another assembly included), the point `x`, `y`, `z`, the normal `nx`, "
+						"`ny`, `nz` from the part toward the other, `speed` (closing speed along the normal) and "
+						"`impulse` (what stops it for the two masses, rotation aside).",
+		 .params = {entityId}, .returns = {{"contacts", Table}}},
 		{.table = "physics", .name = "get_interpolation_alpha", .function = guarded<luaPhysicsGetInterpolationAlpha>,
 		 .description = "Blend between the last two physics steps of the poses the frame draws, 0 to 1 (1 when the "
 						"physics does not interpolate); in `on_late_update` the transforms hold those drawn poses.",

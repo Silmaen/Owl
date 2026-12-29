@@ -120,7 +120,20 @@ public:
 
 	// Jolt drops the contacts of a body that falls asleep: they stay, dormant, until it wakes up elsewhere.
 	void collectContactEvents() {
-		const auto [begins, ends] = jolt->takeContacts();
+		const auto [begins, hits, ends] = jolt->takeContacts();
+		for (const auto& hit: hits) {
+			const auto pair = pairKey(hit.contact);
+			if (!pair || isSensorContact(hit.contact))
+				continue;
+			pendingHits.push_back({.ownerA = pair->first,
+								   .ownerB = pair->second,
+								   .colliderA = jolt->getColliderOf(hit.contact.bodyA, hit.contact.shapeA),
+								   .colliderB = jolt->getColliderOf(hit.contact.bodyB, hit.contact.shapeB),
+								   .point = hit.point,
+								   .normal = hit.normal,
+								   .speed = hit.speed,
+								   .impulse = hit.impulse});
+		}
 		for (const auto& contact: begins) {
 			if (const auto it = contacts.find(contact); it != contacts.end()) {
 				it->second.dormant = false;
@@ -2155,6 +2168,21 @@ public:
 	// Bodies in space (`SceneBody::Dimension::Space`), shifted in z too by a move of the world origin.
 	std::unordered_set<uint32_t> spaceBodies;
 	std::vector<PhysicCommand::CollisionEvent> collisionEvents;
+	/// A contact that began: its bodies by owner and collider of their assembly, where and how hard.
+	struct FrameHit {
+		core::UUID ownerA;
+		core::UUID ownerB;
+		std::optional<uint32_t> colliderA;
+		std::optional<uint32_t> colliderB;
+		math::vec3f point;
+		math::vec3f normal;
+		float speed;
+		float impulse;
+	};
+	/// Contacts begun by the steps since the last transform write.
+	std::vector<FrameHit> pendingHits;
+	/// Contacts begun by the steps of the last frame.
+	std::vector<FrameHit> frameHits;
 	std::vector<entt::entity> pendingJoints;
 	// Vehicles waiting for their body.
 	std::vector<entt::entity> pendingVehicles;
@@ -2471,6 +2499,7 @@ void PhysicCommand::writeFrameTransforms(scene::Scene& ioScene) {
 	}
 	auto& impl = *world;
 	impl.lastStepCount = std::exchange(impl.stepsSinceWrite, 0);
+	impl.frameHits = std::exchange(impl.pendingHits, {});
 	// On rails a tick spans seconds of warped time: a blended pose would lag far behind the moved sources.
 	impl.alpha = impl.settings.interpolate && !impl.onRails ? ioScene.getSimulationClock().getAlpha() : 1.f;
 	if (impl.lastStepCount > 0 || impl.settings.interpolate)
@@ -2481,6 +2510,7 @@ void PhysicCommand::writeFrameTransforms(scene::Scene& ioScene) {
 		if (id >= PhysicsWorld::g_firstSubspaceRegion)
 			continue;
 		region->lastStepCount = std::exchange(region->stepsSinceWrite, 0);
+		region->frameHits = std::exchange(region->pendingHits, {});
 		region->alpha = impl.alpha;
 		if (region->lastStepCount > 0 || region->settings.interpolate)
 			region->writeRegionTransforms(ioScene, region->alpha);
@@ -2543,6 +2573,49 @@ void PhysicCommand::shiftOrigin(scene::Scene& ioScene, const math::vec3f& iShift
 
 	if (auto* const world = ioScene.getPhysicsWorld(); world != nullptr)
 		world->shiftOrigin(iShift);
+}
+
+namespace {
+
+// The entity a collider of an assembly stands for: the root for its own collider, else the part.
+auto colliderEntity(const scene::Scene& iScene, const PhysicsWorld& iWorld, const core::UUID iOwner,
+					const std::optional<uint32_t> iCollider) -> scene::Entity {
+	const scene::Entity owner = iScene.findEntityByUUID(iOwner);
+	if (!owner || !iCollider || *iCollider == 0)
+		return owner;
+	const auto parts = iWorld.partsOf.find(static_cast<entt::entity>(owner));
+	if (parts == iWorld.partsOf.end() || *iCollider > parts->second.size())
+		return owner;
+	return {parts->second[*iCollider - 1], const_cast<scene::Scene*>(&iScene)};// NOLINT(cppcoreguidelines-pro-type-const-cast) Entity holds a mutable scene pointer.
+}
+
+}// namespace
+
+auto PhysicCommand::getContacts(const scene::Scene& iScene, const scene::Entity& iEntity) -> std::vector<Contact> {
+	const auto* world = iScene.getPhysicsWorld();
+	if (world == nullptr || !iEntity)
+		return {};
+	std::vector<Contact> contacts;
+	const auto collect = [&](const PhysicsWorld& iWorld) -> void {
+		for (const auto& hit: iWorld.frameHits) {
+			const auto partA = colliderEntity(iScene, iWorld, hit.ownerA, hit.colliderA);
+			const auto partB = colliderEntity(iScene, iWorld, hit.ownerB, hit.colliderB);
+			const bool first = iEntity.getUUID() == hit.ownerA || (partA && partA.getUUID() == iEntity.getUUID());
+			const bool second = iEntity.getUUID() == hit.ownerB || (partB && partB.getUUID() == iEntity.getUUID());
+			if (!first && !second)
+				continue;
+			const bool flip = !first;
+			contacts.push_back({.part = flip ? partB : partA,
+								.other = flip ? partA : partB,
+								.point = hit.point,
+								.normal = flip ? hit.normal * -1.f : hit.normal,
+								.speed = hit.speed,
+								.impulse = hit.impulse});
+		}
+	};
+	collect(*world);
+	for (const auto& region: world->regions | std::views::values) collect(*region);
+	return contacts;
 }
 
 auto PhysicCommand::takeCollisionEvents(scene::Scene& ioScene) -> std::vector<CollisionEvent> {

@@ -290,11 +290,28 @@ public:
 
 	void OnContactAdded(const JPH::Body& iBodyA, const JPH::Body& iBodyB, const JPH::ContactManifold& iManifold,
 						JPH::ContactSettings& /*ioSettings*/) override {
+		const Entry entry{.bodyA = iBodyA.GetID().GetIndexAndSequenceNumber(),
+						  .shapeA = iManifold.mSubShapeID1.GetValue(),
+						  .bodyB = iBodyB.GetID().GetIndexAndSequenceNumber(),
+						  .shapeB = iManifold.mSubShapeID2.GetValue()};
+		const JPH::RVec3 point = iManifold.mRelativeContactPointsOn1.empty()
+										 ? iManifold.mBaseOffset
+										 : iManifold.GetWorldSpaceContactPointOn1(0);
+		const JPH::Vec3 normal = iManifold.mWorldSpaceNormal;
+		const float speed = (iBodyA.GetPointVelocity(point) - iBodyB.GetPointVelocity(point)).Dot(normal);
+		const auto inverseMass = [](const JPH::Body& iBody) -> float {
+			return iBody.IsDynamic() ? iBody.GetMotionPropertiesUnchecked()->GetInverseMass() : 0.f;
+		};
+		const float inverse = inverseMass(iBodyA) + inverseMass(iBodyB);
+		const Hit hit{.entry = entry,
+					  .point = {static_cast<float>(point.GetX()), static_cast<float>(point.GetY()),
+								static_cast<float>(point.GetZ())},
+					  .normal = {normal.GetX(), normal.GetY(), normal.GetZ()},
+					  .speed = speed,
+					  .impulse = speed > 0.f && inverse > 0.f ? speed / inverse : 0.f};
 		const std::scoped_lock<std::mutex> lock(m_mutex);
-		m_begins.push_back({.bodyA = iBodyA.GetID().GetIndexAndSequenceNumber(),
-							.shapeA = iManifold.mSubShapeID1.GetValue(),
-							.bodyB = iBodyB.GetID().GetIndexAndSequenceNumber(),
-							.shapeB = iManifold.mSubShapeID2.GetValue()});
+		m_begins.push_back(entry);
+		m_hits.push_back(hit);
 	}
 
 	void OnContactRemoved(const JPH::SubShapeIDPair& iPair) override {
@@ -316,14 +333,37 @@ public:
 			ioEntries.clear();
 			return contacts;
 		};
-		return {.begins = convert(m_begins), .ends = convert(m_ends)};
+		std::ranges::sort(m_hits, {}, &Hit::entry);
+		std::vector<BodyHit> hits;
+		hits.reserve(m_hits.size());
+		for (const auto& [entry, point, normal, speed, impulse]: m_hits)
+			hits.push_back(
+					{.contact = {.bodyA = entry.bodyA, .shapeA = entry.shapeA, .bodyB = entry.bodyB, .shapeB = entry.shapeB},
+					 .point = point,
+					 .normal = normal,
+					 .speed = speed,
+					 .impulse = impulse});
+		m_hits.clear();
+		auto contacts = BodyContacts{.begins = convert(m_begins), .hits = std::move(hits), .ends = convert(m_ends)};
+		return contacts;
 	}
 
 private:
 	// Guards the lists against concurrent jobs.
 	std::mutex m_mutex;
+	// Where and how hard a contact began.
+	struct Hit {
+		Entry entry;
+		math::vec3f point;
+		math::vec3f normal;
+		float speed;
+		float impulse;
+	};
+
 	// Begun contacts.
 	std::vector<Entry> m_begins;
+	// Where and how hard each begun contact began.
+	std::vector<Hit> m_hits;
 	// Ended contacts.
 	std::vector<Entry> m_ends;
 };
@@ -976,6 +1016,21 @@ void JoltWorld::setSpaceMotion(const uint32_t iBody, const math::vec3f& iPositio
 }
 
 auto JoltWorld::isAwake(const uint32_t iBody) const -> bool { return mp_impl->bodies().IsActive(toBodyId(iBody)); }
+
+auto JoltWorld::getColliderOf(const uint32_t iBody, const uint32_t iSubShape) const -> std::optional<uint32_t> {
+	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
+	if (!lock.Succeeded())
+		return std::nullopt;
+	const JPH::Shape* shape = lock.GetBody().GetShape();
+	if (shape->GetSubType() == JPH::EShapeSubType::OffsetCenterOfMass)
+		shape = static_cast<const JPH::OffsetCenterOfMassShape&>(*shape).GetInnerShape();
+	if (shape->GetSubType() != JPH::EShapeSubType::StaticCompound)
+		return std::nullopt;
+	JPH::SubShapeID id;
+	id.SetValue(iSubShape);
+	JPH::SubShapeID remainder;
+	return static_cast<const JPH::CompoundShape&>(*shape).GetSubShapeIndexFromID(id, remainder);
+}
 
 void JoltWorld::wake(const uint32_t iBody) { mp_impl->bodies().ActivateBody(toBodyId(iBody)); }
 
