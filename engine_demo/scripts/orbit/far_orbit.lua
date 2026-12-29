@@ -88,6 +88,7 @@ local assist_off_id = 0
 local assist_shown = nil
 local camera_id = 0
 local planet_id = 0
+local cockpit_clouds = nil
 local pebble_id = 0
 local debris_id = 0
 local leaving = false
@@ -330,6 +331,12 @@ local function set_map(on)
     if cockpit_flare ~= nil then
         entity.set_field(camera_id, "Camera", "lensFlareIntensity", on and cockpit_flare * 0.25 or cockpit_flare)
         gamestate.set("orbit_flare", entity.get_field(camera_id, "Camera", "lensFlareIntensity"))
+    end
+    -- The clouds of Cinder thinned on the map, by the path of a field of a list.
+    cockpit_clouds = cockpit_clouds or entity.get_field(planet_id, "Planet", "shells.1.opacity")
+    if cockpit_clouds ~= nil then
+        entity.set_field(planet_id, "Planet", "shells.1.opacity", on and cockpit_clouds * 0.3 or cockpit_clouds)
+        gamestate.set("orbit_clouds", entity.get_field(planet_id, "Planet", "shells.1.opacity"))
     end
     if on then
         local x, y, z = transform.get_world_position(camera_id)

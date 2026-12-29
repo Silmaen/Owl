@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -467,6 +468,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -637,6 +639,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -851,6 +854,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1160,6 +1164,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1259,6 +1264,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1349,6 +1355,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1447,6 +1454,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1484,6 +1492,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1524,6 +1533,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1677,6 +1687,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1715,6 +1726,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1734,6 +1746,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
@@ -1749,6 +1762,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
 - Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
 - OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).

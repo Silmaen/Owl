@@ -588,6 +588,13 @@ body, its scripts and its sounds go on; `entity.is_visible(id)` reads its own fl
 `entity.set_camera_size(id, size)` sets the orthographic size of a `Camera` (the height it shows, in world units) and
 `entity.set_camera_fov(id, fov)` its vertical field of view in radians; `entity.get_camera_size(id)` and
 `entity.get_camera_fov(id)` read them. The Sokoban sample frames each level with the first.
+`entity.get_field(id, component, path)` and `entity.set_field(id, component, path, value)` reach any field a component
+writes in a scene file, by the YAML key of the component and a path dotted through its maps and lists
+(`entity.set_field(id, "ParticleEmitter", "rate", throttle * 400)`, `"shells.1.opacity"`, lists counted from 1): a map
+reads as a table and a list as an array; a list grows by one when the path names the place after its end. A write is
+read back by the component as an edit in Owl Nest during Play, so a field the scene file does not hold (a runtime state)
+is refused. The fields of `Planet`, `GravitySource`, `Environment`, `Light`, `Spin` and the post process of a `Camera`
+also go by their typed keys, a planet rebuilding its ground off the frame after a change.
 
 ### `tilemap`
 

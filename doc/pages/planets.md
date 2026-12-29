@@ -66,8 +66,9 @@ Heights below `seaLevel` are drawn as sea: flattened to it, or kept as a sea flo
 `seabed` ([Below the surface](#planets-below)).
 
 A script reads and writes these fields by their key with `entity.get_field(id, "Planet", key)` and
-`entity.set_field(id, "Planet", key, value)`, but for `shape`, `liquids`, the layers, `scatter` and `shells`: a planet
-pack changes the size, the colours or the relief of a body of an authored scene. A new `graph`, `seed`,
+`entity.set_field(id, "Planet", key, value)`, and the lists (`shape`, `liquids`, the layers, `scatter`, `shells`) by
+a dotted path (`"shells.1.opacity"`, `"scatter.2"` with a table): a planet pack changes the size, the colours or the
+relief of a body of an authored scene, and a `PlanetRiver` child the same way. A new `graph`, `seed`,
 `heightResolution` builds the height map on the workers: the planet keeps its previous ground until it is built. A
 planet spawned by `scene.spawn_prefab` builds its height map the same way, drawn and colliding once it is built (its
 ground reads as its sea sphere until then).

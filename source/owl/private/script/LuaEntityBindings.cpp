@@ -11,6 +11,7 @@
 #include "LuaBindingGroups.h"
 
 #include "EngineFields.h"
+#include "ComponentYamlFields.h"
 #include "EntityHandle.h"
 #include "LuaBindingHelpers.h"
 #include "LuaNetBindings.h"
@@ -349,6 +350,8 @@ auto luaEntityGetField(lua_State* iState) -> int {
 		pushFieldValue(iState, *engineField);
 		return 1;
 	}
+	if (entity && pushComponentYamlField(iState, *entity, key, name))
+		return 1;
 	lua_pushnil(iState);
 	return 1;
 }
@@ -363,11 +366,13 @@ auto luaEntitySetField(lua_State* iState) -> int {
 		lua_pushboolean(iState, readFieldValue(iState, 4, *field) ? 1 : 0);
 		return 1;
 	}
-	auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt;
-	lua_pushboolean(iState,
-					engineField && readFieldValue(iState, 4, *engineField) && setEngineField(*entity, key, *engineField)
-							? 1
-							: 0);
+	if (auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt; engineField) {
+		lua_pushboolean(iState, readFieldValue(iState, 4, *engineField) && setEngineField(*entity, key, *engineField)
+										? 1
+										: 0);
+		return 1;
+	}
+	lua_pushboolean(iState, entity && setComponentYamlField(iState, 4, *entity, key, name) ? 1 : 0);
 	return 1;
 }
 
@@ -1127,15 +1132,19 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Value of a field of a component declared by a mod (`components` table of its entry script), "
 						"or of a `Planet`, `GravitySource`, `Environment`, `Light` or `Spin` field by its scene key (`radius`, "
 						"`strength`, `lowColor`, `sunDisc`, `flare`...) or of the post process of a `Camera` "
-						"(`lensFlareIntensity`, `bloom`...): a number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list; "
-						"nil when the entity has no such component or field.",
+						"(`lensFlareIntensity`, `bloom`...): a number, string, boolean, entity, `{x, y[, z]}`, `{r, g, b, a}` or a list. "
+						"Any other component is read as its scene file writes it, the path dotted through maps and "
+						"lists (`\"rate\"`, `\"shells.1.opacity\"`, lists from 1): a map is a table, a list an array. "
+						"Nil when the entity has no such component or field.",
 		 .params = {entityId, {"component", String}, {"field", String}}, .returns = {{"value", Any}}},
 		{.table = "entity", .name = "set_field", .function = guarded<luaEntitySetField>,
 		 .description = "Set a field of a component declared by a mod, or of a `Planet`, `GravitySource`, "
 						"`Environment`, `Light`, `Spin` or a `Camera` post process by its scene key; a `Spin` given an "
 						"`angle` turns at once and its next tick goes on from it; a `Planet` given a new `graph`, `seed` or `heightResolution` builds its height map "
-						"on the workers and keeps its previous ground until then. False when the entity has no such "
-						"component or field, or the value is not of the type of the field.",
+						"on the workers and keeps its previous ground until then. Any other component, or a dotted path, "
+						"is written in its scene file form and read back from it, as an edit in Owl Nest during Play "
+						"(a list may grow by one at its end). False when the entity has no such component or field, "
+						"or the value is not of the type of the field.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},
 		{.table = "entity", .name = "sound_play", .function = guarded<luaEntitySoundPlay>,

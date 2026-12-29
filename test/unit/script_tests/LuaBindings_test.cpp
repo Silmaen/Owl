@@ -1495,6 +1495,53 @@ TEST(LuaBindings, hudMarkerSwitchAndLabel) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	auto plume = scn->createEntity("Plume");
+	plume.addComponent<scene::component::ParticleEmitter>().settings.rate = 40.f;
+	auto& planet = plume.addComponent<scene::component::Planet>();
+	planet.settings.shells.push_back({});
+	const std::string script =
+			"function on_create()\n"
+			"  rate = entity.get_field(entity_id, 'ParticleEmitter', 'rate')\n"
+			"  set_rate = entity.set_field(entity_id, 'ParticleEmitter', 'rate', 120)\n"
+			"  set_shape = entity.set_field(entity_id, 'ParticleEmitter', 'shape', 'Sphere')\n"
+			"  bad_key = entity.set_field(entity_id, 'ParticleEmitter', 'noSuchField', 3) == false\n"
+			"  bad_component = entity.get_field(entity_id, 'Decal', 'size') == nil\n"
+			"  local shell = entity.get_field(entity_id, 'Planet', 'shells.1')\n"
+			"  shell_opacity = shell.opacity\n"
+			"  set_opacity = entity.set_field(entity_id, 'Planet', 'shells.1.opacity', 0.25)\n"
+			"  grown = entity.set_field(entity_id, 'Planet', 'shells.2', {kind = 'Ring', opacity = 0.5})\n"
+			"  far = entity.set_field(entity_id, 'Planet', 'shells.5.opacity', 1) == false\n"
+			"  shells = #entity.get_field(entity_id, 'Planet', 'shells')\n"
+			"end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "yaml_fields_test", static_cast<uint64_t>(plume.getUUID())));
+	inst.onCreate();
+	EXPECT_FLOAT_EQ(inst.getPropertyFloat("rate").value_or(0.f), 40.f);
+	EXPECT_TRUE(inst.getPropertyBool("set_rate").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("set_shape").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("bad_key").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("bad_component").value_or(false));
+	EXPECT_FLOAT_EQ(inst.getPropertyFloat("shell_opacity").value_or(0.f), 0.8f);
+	EXPECT_TRUE(inst.getPropertyBool("set_opacity").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("grown").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("far").value_or(false));
+	EXPECT_FLOAT_EQ(inst.getPropertyFloat("shells").value_or(0.f), 2.f);
+	const auto& emitter = plume.getComponent<scene::component::ParticleEmitter>().settings;
+	EXPECT_FLOAT_EQ(emitter.rate, 120.f);
+	EXPECT_EQ(emitter.shape, renderer::ParticleShape::Sphere);
+	const auto& shells = plume.getComponent<scene::component::Planet>().settings.shells;
+	ASSERT_EQ(shells.size(), 2u);
+	EXPECT_FLOAT_EQ(shells[0].opacity, 0.25f);
+	EXPECT_EQ(shells[1].kind, renderer::PlanetShellKind::Ring);
+	EXPECT_FLOAT_EQ(shells[1].opacity, 0.5f);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, physicsSetVehicleWheelsBuildsAVehicle) {
 	core::Log::init(core::Log::Level::Off);
 	OWL_REQUIRE_MODULE(PHYSICS);

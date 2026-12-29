@@ -1,5 +1,5 @@
 # The far orbit map: M stands the camera high over Cinder, more than 200 km from it, and draws the orbit of the
-# satellite that circles Cinder on its `Orbit` (45 km, eccentricity 0.05), the lens flare dimmed from Lua; M again
+# satellite that circles Cinder on its `Orbit` (45 km, eccentricity 0.05), the lens flare and the clouds dimmed from Lua; M again
 # brings the cockpit back and its flare.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
@@ -10,6 +10,7 @@ steps:
   - expect: {gamestate: orbit_map_distance, greater: 200000}
   - expect: {gamestate: orbit_map_points, equals: 128}
   - expect: {gamestate: orbit_flare, less: 0.1}
+  - expect: {gamestate: orbit_clouds, less: 0.4}
   - expect: {gamestate: orbit_satellite_distance, greater: 42700}
   - expect: {gamestate: orbit_satellite_distance, less: 47300}
   - input: {key: M, frames: 1}
@@ -17,3 +18,4 @@ steps:
   - expect: {gamestate: orbit_map, equals: 0}
   - expect: {gamestate: orbit_cockpit_error, less: 0.01}
   - expect: {gamestate: orbit_flare, greater: 0.3}
+  - expect: {gamestate: orbit_clouds, greater: 0.9}
