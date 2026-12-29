@@ -8,6 +8,7 @@
 
 #include "owlpch.h"
 
+#include "renderer/Material.h"
 #include "renderer/MaterialGraph.h"
 
 #include <algorithm>
@@ -182,6 +183,9 @@ auto builtin(const std::string_view iName, const Stage iStage) -> std::optional<
 		return Value{.expr = "gMaterial.graphTime.x", .type = Float};
 	if (iName == "@ao")
 		return Value{.expr = iStage == Stage::Fragment ? "input.ao" : "1.0f", .type = Float};
+	if (iName == "@screen")
+		return Value{.expr = iStage == Stage::Fragment ? "owlSceneUv(input.pixel.xy)" : "float2(0.5f, 0.5f)",
+					 .type = Float2};
 	return std::nullopt;
 }
 
@@ -459,6 +463,8 @@ private:
 		auto result = [&](std::string iExpr) -> Outputs { return one("Result", std::move(iExpr), iResolved); };
 		if (type == "input.uv")
 			return one("UV", "input.uv", Float2);
+		if (type == "input.screen")
+			return fragmentOnly(ioScope, iNode) ? one("UV", "owlSceneUv(input.pixel.xy)", Float2) : Outputs{};
 		if (type == "input.position")
 			return one("Position", builtin("@position", ioScope.stage)->expr, Float3);
 		if (type == "input.normal")
@@ -558,6 +564,23 @@ private:
 									  ? std::format("gTextures[{}].Sample({})", *slot, in("UV"))
 									  : std::format("gTextures[{}].SampleLevel({}, 0.0f)", *slot, in("UV"));
 			return sampled(temporary(ioScope, Float4, decode(read, getMaterialNodeValue(iNode, "space"))));
+		}
+		if (type == "scene.color" || type == "scene.depth") {
+			if (!fragmentOnly(ioScope, iNode))
+				return {};
+			// The scene behind takes the last two map slots: the graph keeps four for its own textures.
+			if (m_program.textures.size() > g_materialMapCount - 2) {
+				error(iNode.id, "A graph reading the scene behind has four texture parameters at most.");
+				return {};
+			}
+			m_program.readsScene = true;
+			if (type == "scene.color")
+				return one("RGB", std::format("gTextures[SCENE_COLOR_SLOT].SampleLevel({}, 0.0f).rgb", in("UV")),
+						   Float3);
+			const auto depth = temporary(ioScope, Float,
+										 std::format("gTextures[SCENE_DEPTH_SLOT].SampleLevel({}, 0.0f).r", in("UV")));
+			return {{"Depth", {.expr = depth, .type = Float}},
+					{"Behind", {.expr = std::format("(input.pixel.z - {})", depth), .type = Float}}};
 		}
 		if (type == "texture.triplanar") {
 			const auto slot = textureSlot(iNode);

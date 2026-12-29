@@ -129,6 +129,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether a visible mesh draws a material of a graph reading the scene behind (`MaterialProgram::readsScene`).
+	 * @return True when the frame copies the scene before each mesh layer and records the effect depth.
+	 */
+	[[nodiscard]] auto hasSceneReaders() const -> bool;
+
+	/**
+	 * @brief
 	 *  Draw the decals routed to the current mesh layer over what it drew, projected onto the scene depth.
 	 * @param[in] iDepth The depth of the 3D scene of the frame.
 	 */
@@ -879,6 +886,8 @@ private:
 	renderer::RenderGraph::Resource m_postDepth{};
 	/// Depth of the 3D scene the soft particles and the decals of the frame read, invalid when none needs it.
 	renderer::RenderGraph::Resource m_softParticleDepth{};
+	/// The copy of the scene before each mesh layer, by layer, when a material reads it.
+	std::vector<renderer::RenderGraph::Resource> m_sceneBehind;
 	/// Lights flaring in the frame being recorded, the brightest first.
 	std::array<renderer::LensFlareSource, renderer::LensFlare::g_maxSources> m_flareSources{};
 	/// Projection and view of the render camera in the previous frame of Play, for the motion blur.

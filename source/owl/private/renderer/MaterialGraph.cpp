@@ -83,6 +83,10 @@ auto noiseInputs() -> std::vector<MaterialPinSpec> {
 
 auto buildInputs(std::vector<MaterialNodeType>& ioTypes) {
 	ioTypes.push_back(node("input.uv", "UV", "Inputs", "Texture coordinates of the mesh.", {}, {pin("UV", Float2)}));
+	ioTypes.push_back(
+			node("input.screen", "Screen UV", "Inputs",
+				 "Where the fragment stands on the screen, 0 to 1: the uv of the scene behind (fragment stage).", {},
+				 {pin("UV", Float2)}));
 	ioTypes.push_back(node("input.position", "World Position", "Inputs", "World position of the fragment or vertex.",
 						   {}, {pin("Position", Float3)}));
 	ioTypes.push_back(node("input.normal", "World Normal", "Inputs", "Normal of the mesh, towards the eye.", {},
@@ -170,6 +174,15 @@ auto buildTextures(std::vector<MaterialNodeType>& ioTypes) {
 						   {pin("Position", Float3, "@position"), pin("Normal", Float3, "@normal"),
 							pin("Scale", Float, "1"), pin("Sharpness", Float, "4")},
 						   {pin("RGBA", Float4), pin("RGB", Float3)}, {textureSetting(), spaceSetting()}));
+	ioTypes.push_back(node("scene.color", "Scene Colour", "Textures",
+						   "The colour of the scene behind a blended material at a screen uv, default the fragment's "
+						   "(fragment stage): heat haze, refraction, a plasma sheath. The graph keeps four textures.",
+						   {pin("UV", Float2, "@screen")}, {pin("RGB", Float3)}));
+	ioTypes.push_back(
+			node("scene.depth", "Scene Depth", "Textures",
+				 "The depth of the scene behind a blended material at a screen uv (reversed, 0 far): Depth, and "
+				 "Behind how far the fragment stands in front of it in the same units (fragment stage).",
+				 {pin("UV", Float2, "@screen")}, {pin("Depth", Float), pin("Behind", Float)}));
 	ioTypes.push_back(node("texture.parallax", "Parallax", "Textures",
 						   "The uv shifted by a height texture towards the eye (fragment stage).",
 						   {pin("UV", Float2, "@uv"), pin("Height", Float, "0.05")}, {pin("UV", Float2)},

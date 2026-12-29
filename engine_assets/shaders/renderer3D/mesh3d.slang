@@ -70,6 +70,6 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 }
 
 [shader("fragment")]
-FragmentOutput fragmentMain(FragmentInput input, bool frontFace : SV_IsFrontFace) {
-	return shadeMeshSurface(input, frontFace);
+FragmentOutput fragmentMain(FragmentInput input, bool frontFace : SV_IsFrontFace, float4 pixel : SV_Position) {
+	return shadeMeshSurface(input, frontFace, pixel);
 }

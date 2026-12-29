@@ -12,6 +12,8 @@ EnabledRenderers:
       OcclusionCulling: true
   - Name: mesh_pixel
     Enabled: true
+  - Name: mesh_fx
+    Enabled: true
   - Name: ui
     Enabled: false
 Entities:
@@ -265,6 +267,24 @@ Entities:
       amplitude: 0
       follow: 3900000000000000013
       scaleResponse: [0, 0.571, 0]
+    Visibility:
+      gameVisible: true
+  - Entity: 3900000000000000930
+    Tag:
+      tag: HearthHaze
+    Transform:
+      translation: [0, 0.62, 0.32]
+      rotation: [0, 0, 0]
+      scale: [0.9, 0.7, 0.9]
+    Hierarchy: {parentId: 3900000000000000007}
+    MeshRenderer:
+      mesh: gid:0fed644054241ec6:meshes/tavern/flames.glb
+      color: [1, 1, 1, 1]
+      transparent: true
+      materials:
+        - material: gid:4b7e2d91c60a8f35:materials/heat_haze.owlmat
+    RendererTag:
+      Name: mesh_fx
     Visibility:
       gameVisible: true
   - Entity: 3900000000000000901

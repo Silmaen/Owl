@@ -547,6 +547,15 @@ public:
 
 	/**
 	 * @brief
+	 *  The scene behind the next draws: what the materials of a graph reading it (`MaterialProgram::readsScene`)
+	 *  sample in map slots 6 (colour) and 5 (depth); null for none.
+	 * @param[in] iColor A copy of the colour drawn so far.
+	 * @param[in] iDepth The depth of the scene.
+	 */
+	void setSceneTextures(const shared<gpu::Texture2D>& iColor, const shared<gpu::Texture2D>& iDepth);
+
+	/**
+	 * @brief
 	 *  Draw the environment as the sky over the whole target (no depth), for the camera of the last `beginScene`.
 	 *  Nothing without an environment.
 	 */

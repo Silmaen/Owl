@@ -1,0 +1,46 @@
+Material:
+  FormatVersion: 1
+  alphaMode: Blend
+  doubleSided: true
+  roughness: 1
+  graph:
+    nodes:
+      - id: 7710000000000000001
+        type: output.surface
+        position: [1300, 0]
+      - id: 7710000000000000002
+        type: input.screen
+        position: [0, 0]
+      - id: 7710000000000000003
+        type: noise.value
+        position: [0, 200]
+        values:
+          Scale: "12"
+      - id: 7710000000000000004
+        type: math.multiply
+        position: [220, 200]
+        values:
+          B: "0.012"
+      - id: 7710000000000000005
+        type: vector.combine
+        position: [440, 200]
+      - id: 7710000000000000006
+        type: math.add
+        position: [660, 0]
+      - id: 7710000000000000007
+        type: scene.color
+        position: [880, 0]
+      - id: 7710000000000000008
+        type: math.multiply
+        position: [1100, 0]
+        values:
+          B: "1.05"
+    links:
+      - {from: 7710000000000000003, fromPin: Value, to: 7710000000000000004, toPin: A}
+      - {from: 7710000000000000004, fromPin: Result, to: 7710000000000000005, toPin: X}
+      - {from: 7710000000000000004, fromPin: Result, to: 7710000000000000005, toPin: Y}
+      - {from: 7710000000000000002, fromPin: UV, to: 7710000000000000006, toPin: A}
+      - {from: 7710000000000000005, fromPin: XY, to: 7710000000000000006, toPin: B}
+      - {from: 7710000000000000006, fromPin: Result, to: 7710000000000000007, toPin: UV}
+      - {from: 7710000000000000007, fromPin: RGB, to: 7710000000000000008, toPin: A}
+      - {from: 7710000000000000008, fromPin: Result, to: 7710000000000000001, toPin: Emissive}

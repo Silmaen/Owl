@@ -123,11 +123,11 @@ turns it into the graph of its parameter surface (*Parameter Surface* linked to 
 
 | Category | Nodes                                                                                                                                    |
 |----------|------------------------------------------------------------------------------------------------------------------------------------------|
-| Inputs   | UV, World Position, World Normal, View Direction, Time, Vertex Occlusion, Number, Vector, Color, Parameter                               |
+| Inputs   | UV, Screen UV, World Position, World Normal, View Direction, Time, Vertex Occlusion, Number, Vector, Color, Parameter                    |
 | Maths    | Add, Subtract, Multiply, Divide, Min, Max, Power, Step, Lerp, Clamp, Smoothstep, Remap, Saturate, One Minus, Negate, Abs, Square Root,   |
 |          | Floor, Ceil, Fraction, Sine, Cosine, Normalize, Length, Distance, Dot, Cross                                                             |
 | Vectors  | Split, Combine, Tiling and Offset, Panner, Rotate UV                                                                                     |
-| Textures | Sample Texture, Triplanar, Parallax                                                                                                      |
+| Textures | Sample Texture, Triplanar, Parallax, Scene Colour, Scene Depth                                                                           |
 | Effects  | Value Noise, Gradient Noise, Fractal Noise, Voronoi, Fresnel, Height Blend, Detail Blend, Blend Normals, Normal Strength                 |
 | Surface  | Parameter Surface, Surface (the result: base colour, alpha, normal, metallic, roughness, occlusion, emissive, layers, offset)            |
 | Graph    | Custom, Function, Function Inputs, Function Outputs                                                                                      |
@@ -142,8 +142,14 @@ turns it into the graph of its parameter surface (*Parameter Surface* linked to 
   *Function Inputs* and *Function Outputs* nodes; a *Function* node of the graph calls it.
 - **Instances**: a material whose parent is a graph lists the parameters of that graph under **Graph Parameters**; a
   checked one is set by the instance (`graphValues`), the others follow the parent, without a recompile.
-- **Limits**: the 8 numbers and 6 textures above; *Triplanar*, *Parallax* and *Parameter Surface* run in the fragment
-  stage only, so the nodes feeding the *World Position Offset* input of the surface (the vertex stage) cannot use
+- **Scene behind**: *Scene Colour* and *Scene Depth* read what the frame drew before the layer of a blended material,
+  at a screen uv (*Screen UV*, the fragment's by default): heat haze and refraction with a shifted uv, a soft edge
+  from *Behind*. The frame copies the scene before each mesh layer when a visible material reads it, so the effect
+  goes in a mesh layer after what it distorts (`mesh_fx`); such a graph keeps four textures (the scene takes map slots
+  5 and 6). Under a reduced render scale or multisampling the layer reads white. The hearth of the tavern hazes the
+  air above its fire.
+- **Limits**: the 8 numbers and 6 textures above; *Triplanar*, *Parallax*, *Parameter Surface*, *Screen UV* and the scene nodes run in the
+  fragment stage only, so the nodes feeding the *World Position Offset* input of the surface (the vertex stage) cannot use
   them (*Sample Texture* reads the first mip there).
 
 Every gesture runs a `material.*` command (see the [Console](editor_console.md)): it is undoable, journaled and

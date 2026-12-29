@@ -32,7 +32,20 @@ struct SurfaceInput {
 	float2 uv;
 	int texIndex;   // slot of the base-colour texture the vertices name.
 	float ao;       // baked occlusion of the vertex.
+	float4 pixel;   // window position of the fragment (x, y in pixels, z its depth).
 };
+
+// The scene behind a blended material of a graph reading it: its colour in map slot 6, its depth in map slot 5.
+static const int SCENE_COLOR_SLOT = 6;
+static const int SCENE_DEPTH_SLOT = 5;
+
+// Where a fragment of a window position reads the scene behind.
+float2 owlSceneUv(float2 pixel) {
+	uint width = 1;
+	uint height = 1;
+	gTextures[SCENE_COLOR_SLOT].GetDimensions(width, height);
+	return pixel / float2(max(width, 1u), max(height, 1u));
+}
 
 // The surface of a material at a fragment, before the tint of the entity.
 struct MaterialSurface {
@@ -116,7 +129,7 @@ FragmentOutput shadowDepth(FragmentInput input) {
 	return output;
 }
 
-FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace) {
+FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace, float4 pixel) {
 	// An opaque surface casts its shadow without evaluating its material, whose samples cannot be skipped later.
 	if (gScene.ids.z != 0 && gMaterial.model.y == 0)
 		return shadowDepth(input);
@@ -131,6 +144,7 @@ FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace) {
 	surface.uv = input.uv;
 	surface.texIndex = input.texIndex;
 	surface.ao = input.ao;
+	surface.pixel = pixel;
 	MaterialSurface m = evaluateSurface(surface);
 	float4 base = m.base * float4(authoredColor(input.tint.rgb), input.tint.a);
 	int alphaMode = gMaterial.model.y;

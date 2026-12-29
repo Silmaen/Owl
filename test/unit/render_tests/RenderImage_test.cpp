@@ -731,6 +731,11 @@ INSTANTIATE_TEST_SUITE_P(BlendedLayer, RenderImage,
 							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
 						 });
 
+// A blended box whose graph reads the scene behind it (`scene.color` at a shifted screen uv): the ground and the crate
+// show through it displaced, as a heat haze.
+INSTANTIATE_TEST_SUITE_P(SceneHaze, RenderImage,
+						 testing::Values(RenderCase{"scene_haze", "vulkan"}, RenderCase{"scene_haze", "opengl"}));
+
 // The planet, its sky and the crate drawn at four samples as at one: the two references differ on the edges only, and
 // the planet covers a good part of both.
 TEST(RenderImageCompare, aPlanetDrawsTheSameAtOneAndFourSamples) {

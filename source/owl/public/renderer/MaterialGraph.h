@@ -352,6 +352,8 @@ struct OWL_API MaterialProgram {
 	std::vector<std::string> textures;
 	/// Whether the vertex stage moves the vertices.
 	bool vertexOffset = false;
+	/// Whether the graph reads the scene behind (`scene.color`, `scene.depth`): its draws bind it in map slots 5 and 6.
+	bool readsScene = false;
 	/// Problems found; the code is empty when there is one.
 	std::vector<MaterialGraphDiagnostic> diagnostics;
 

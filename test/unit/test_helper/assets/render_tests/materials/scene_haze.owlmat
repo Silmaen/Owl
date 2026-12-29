@@ -1,0 +1,31 @@
+Material:
+  FormatVersion: 1
+  alphaMode: Blend
+  doubleSided: true
+  roughness: 1
+  graph:
+    nodes:
+      - id: 7700000000000000001
+        type: output.surface
+        position: [900, 0]
+      - id: 7700000000000000002
+        type: input.screen
+        position: [0, 0]
+      - id: 7700000000000000003
+        type: uv.tiling
+        position: [220, 0]
+        values:
+          Offset: "0.06 0.03"
+      - id: 7700000000000000004
+        type: scene.color
+        position: [440, 0]
+      - id: 7700000000000000005
+        type: math.multiply
+        position: [660, 0]
+        values:
+          B: "1.6"
+    links:
+      - {from: 7700000000000000002, fromPin: UV, to: 7700000000000000003, toPin: UV}
+      - {from: 7700000000000000003, fromPin: UV, to: 7700000000000000004, toPin: UV}
+      - {from: 7700000000000000004, fromPin: RGB, to: 7700000000000000005, toPin: A}
+      - {from: 7700000000000000005, fromPin: Result, to: 7700000000000000001, toPin: Emissive}

@@ -15,6 +15,7 @@
 #include "renderer/ClipSpace.h"
 #include "renderer/LocalShadows.h"
 #include "renderer/Material.h"
+#include "renderer/MaterialGraph.h"
 
 #include "renderer/Renderer.h"
 #include "renderer/gpu/Framebuffer.h"
@@ -168,6 +169,9 @@ struct InternalData {
 	shared<gpu::UniformBuffer> sceneUniformBuffer;
 	shared<gpu::UniformBuffer> materialUniformBuffer;
 	shared<gpu::Texture2D> dfgTexture;
+	// The scene behind the draws of a graph reading it: a copy of its colour, its depth.
+	shared<gpu::Texture2D> sceneColor;
+	shared<gpu::Texture2D> sceneDepth;
 	shared<gpu::Texture2D> ltcTexture;
 	shared<gpu::Texture2D> clippedSphereTexture;
 	Renderer3D::MeshHandle skyMesh;
@@ -273,6 +277,10 @@ static void bindMeshTextures(InternalData& ioData, const std::span<const shared<
 		for (size_t index = 0; index < g_materialMapCount; ++index) {
 			if (const auto& texture = iMaterial->getTexture(static_cast<MaterialMap>(index)); texture)
 				slots[1 + index] = texture;
+		}
+		if (const auto& program = iMaterial->getProgram(); program && program->readsScene) {
+			slots[g_materialMapCount] = ioData.sceneColor ? ioData.sceneColor : ioData.whiteTexture;
+			slots[g_materialMapCount - 1] = ioData.sceneDepth ? ioData.sceneDepth : ioData.whiteTexture;
 		}
 	} else {
 		size_t count = 1;
@@ -751,6 +759,13 @@ void Renderer3D::drawSky() {
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	mp_data->lightingUniformBuffer->setData(&mp_data->lighting, sizeof(LightingUbo), 0);
 	drawMesh(mp_data->skyMesh, inverse(mp_data->scene.viewProjection), {}, {});
+}
+
+void Renderer3D::setSceneTextures(const shared<gpu::Texture2D>& iColor, const shared<gpu::Texture2D>& iDepth) {
+	if (!mp_data)
+		return;
+	mp_data->sceneColor = iColor;
+	mp_data->sceneDepth = iDepth;
 }
 
 void Renderer3D::setEnvironment(const EnvironmentLighting& iEnvironment) {

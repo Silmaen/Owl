@@ -987,7 +987,9 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	m_softParticleDepth = {};
 	m_msaaChain = {};
 	m_msaaBlendedDepths.clear();
-	if ((!editorMode && hasSoftParticles()) || hasDecals() || hasVolumes()) {
+	const bool sceneReaders = hasSceneReaders();
+	m_sceneBehind.assign(layers.size(), {});
+	if ((!editorMode && hasSoftParticles()) || hasDecals() || hasVolumes() || sceneReaders) {
 		m_softParticleDepth = ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth);
 		ioGraph.addPass(
 				"effect depth",
@@ -1007,6 +1009,29 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			continue;
 		const std::string_view type{layer->getTypeKey()};
 		const bool threeD = isThreeDLayerType(type);
+		// A material of the layer reads the scene behind: a copy of what is drawn before the layer.
+		if (sceneReaders && type == "RendererMesh") {
+			m_sceneBehind[index] = ioGraph.createTarget("scene behind", Graph::TargetFormat::Linear);
+			ioGraph.addPass(
+					"scene behind",
+					[this, index, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+						ioBuilder.write(m_sceneBehind[index]);
+						ioBuilder.read(iSceneColor);
+					},
+					[this, iSceneColor](const Graph::PassContext& iContext) -> void {
+						const auto scene = iContext.getTexture(iSceneColor);
+						const auto size = iContext.getFramebuffer(iSceneColor)->getSpecification().size;
+						rendering().getPixelArt().draw({.color = scene,
+														.depth = scene,
+														.size = size,
+														.frameSize = size,
+														.settings = {},
+														.smooth = false,
+														.cover = true,
+														.copyScene = true,
+														.coverRank = 0});
+					});
+		}
 		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
 		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
 			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
@@ -1014,6 +1039,9 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				useShadowMaps(iContext);
 			else if (layerType == "RendererParticles" && m_softParticleDepth.isValid())
 				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
+			if (m_sceneBehind[index].isValid())
+				rendering().get3D().setSceneTextures(iContext.getTexture(m_sceneBehind[index]),
+													 iContext.getTexture(m_softParticleDepth));
 			stackLayer->setViewport(m_scene.m_viewportSize);
 			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
 			m_currentLayerName = stackLayer->getName();
@@ -1028,6 +1056,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
 				renderDecals(iContext.getTexture(m_softParticleDepth));
 			rendering().getParticles().setSceneDepth(nullptr);
+			rendering().get3D().setSceneTextures(nullptr, nullptr);
 			m_currentLayerName.clear();
 			m_currentLayerIsFirst = true;
 			mp_currentLayer = nullptr;
@@ -1047,6 +1076,8 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			return [this, index, &iSetup](Graph::PassBuilder& ioBuilder) -> void {
 				iSetup(ioBuilder);
 				readCloudTargets(ioBuilder, index);
+				if (m_sceneBehind[index].isValid())
+					ioBuilder.read(m_sceneBehind[index]);
 			};
 		};
 		const auto& quality = rendering().getQuality();
@@ -1080,6 +1111,20 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				break;
 		}
 	}
+}
+
+auto SceneRenderer::hasSceneReaders() const -> bool {
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	const auto view = m_scene.m_registry.view<const component::MeshRenderer>();
+	return std::ranges::any_of(view, [this, &view, editorMode](const entt::entity iHandle) -> bool {
+		const auto& meshRenderer = view.get<const component::MeshRenderer>(iHandle);
+		return std::ranges::any_of(meshRenderer.materials,
+								   [](const component::MeshRenderer::MaterialSlot& iSlot) -> bool {
+									   return iSlot.resolved && iSlot.resolved->getProgram() &&
+											  iSlot.resolved->getProgram()->readsScene;
+								   }) &&
+			   m_scene.isEffectivelyVisible(Entity{iHandle, &m_scene}, editorMode);
+	});
 }
 
 auto SceneRenderer::hasDecals() const -> bool {

@@ -346,3 +346,54 @@ TEST(MaterialGraph, MaterialPacksTheParameterValues) {
 	EXPECT_EQ(material.getParameters().maps[1], "textures/h.png");
 	core::Log::invalidate();
 }
+
+namespace {
+
+// A haze: the scene behind, its uv shifted by a noise, emitted over a black base.
+auto hazeGraph(const size_t iTextures) -> MaterialGraph {
+	MaterialGraph graph;
+	for (size_t index = 0; index < iTextures; ++index)
+		graph.parameters.push_back({.name = std::format("t{}", index),
+									.type = MaterialParameterType::Texture,
+									.defaultValue = "textures/a.png"});
+	const auto surface = addNode(graph, 200, "output.surface", {{"Base Color", "0 0 0"}});
+	const auto behind = addNode(graph, 201, "scene.color");
+	const auto depth = addNode(graph, 202, "scene.depth");
+	link(graph, behind, "RGB", surface, "Emissive");
+	link(graph, depth, "Behind", surface, "Alpha");
+	for (size_t index = 0; index < iTextures; ++index) {
+		const auto sample = addNode(graph, 210 + index, "texture.sample", {{"texture", std::format("t{}", index)}});
+		link(graph, sample, "R", surface, index == 0 ? "Metallic" : "Roughness");
+	}
+	return graph;
+}
+
+}// namespace
+
+TEST(MaterialGraph, SceneNodesReadTheSceneBehindInTheLastMapSlots) {
+	const auto program = compileMaterialGraph(hazeGraph(2));
+	ASSERT_TRUE(program.isValid());
+	EXPECT_TRUE(program.readsScene);
+	EXPECT_NE(program.code.find("SCENE_COLOR_SLOT"), std::string::npos);
+	EXPECT_NE(program.code.find("SCENE_DEPTH_SLOT"), std::string::npos);
+	EXPECT_FALSE(compileMaterialGraph(richGraph()).readsScene);
+	const auto crowded = compileMaterialGraph(hazeGraph(5));
+	EXPECT_FALSE(crowded.isValid());
+	EXPECT_FALSE(crowded.diagnostics.empty());
+}
+
+TEST(MaterialGraph, SceneNodesCompileWithSlang) {
+	OWL_REQUIRE_SHADER_COMPILER;
+	core::Log::init(core::Log::Level::Off);
+	const auto program = compileMaterialGraph(hazeGraph(1));
+	ASSERT_TRUE(program.isValid());
+	for (const auto& shader: {std::string{"mesh3d"}, std::string{"skinned3d"}}) {
+		const auto inserted = insertMaterialProgram(meshShader(shader), program);
+		ASSERT_TRUE(inserted.has_value());
+		for (const auto target: {renderer::utils::ShaderTarget::Vulkan, renderer::utils::ShaderTarget::OpenGl}) {
+			const auto result = utils::compileShader(*inserted, shader + "_scene_test", target);
+			EXPECT_TRUE(result.success) << shader;
+		}
+	}
+	core::Log::invalidate();
+}
