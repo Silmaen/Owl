@@ -1536,6 +1536,33 @@ void renderProps(DebrisField& ioComponent) {
 					1e25, "%.3g m3/s2");
 		fieldTooltip("Of the body the ring circles; 0 takes the one of a Gravity Source of this entity or its parent.");
 		ImGui::EndDisabled();
+		resetDouble("Wake Length", ioComponent.wakeLength, defaults.wakeLength, 0.0, 1e12, "%.0f m");
+		fieldTooltip(
+				"Distance between two wakes, across them: the objects clump in tilted stripes; 0 for an even ring.");
+		ImGui::BeginDisabled(ioComponent.wakeLength <= 0.0);
+		resetFloat("Wake Tilt", ioComponent.wakeTilt, defaults.wakeTilt, 0.1f, -89.f, 89.f, "%.1f deg");
+		fieldTooltip("Angle of the wakes to the direction of the orbit.");
+		resetFloat("Wake Contrast", ioComponent.wakeContrast, defaults.wakeContrast, 0.01f, 0.f, 1.f);
+		fieldTooltip("Share of the density the wakes gather: 0 even, 1 empty between them.");
+		ImGui::EndDisabled();
+		auto lifter = static_cast<uint64_t>(ioComponent.liftEntity);
+		prop::row("Lift Entity", [&](const char*) -> bool {
+			if (scriptEntityPicker(lifter, ImGui::GetContentRegionAvail().x)) {
+				ioComponent.liftEntity = core::UUID{lifter};
+				return true;
+			}
+			return false;
+		});
+		fieldTooltip("A moon about which the ring is lifted out of its plane, the lift following it; none for a flat "
+					 "ring.");
+		ImGui::BeginDisabled(ioComponent.liftEntity == core::UUID{0});
+		resetFloat("Lift Height", ioComponent.liftHeight, defaults.liftHeight, 1.f, -1e9f, 1e9f, "%.0f m");
+		fieldTooltip("Height of the lift by the moon (negative lowers).");
+		resetFloat("Lift Width", ioComponent.liftWidth, defaults.liftWidth, 1.f, 1.f, 1e12f, "%.0f m");
+		fieldTooltip("Distance across the ring from the radius of the moon at which the lift falls to about a third.");
+		resetFloat("Lift Length", ioComponent.liftLength, defaults.liftLength, 1.f, 1.f, 1e12f, "%.0f m");
+		fieldTooltip("Distance along the orbit from the moon at which the lift falls to about a third.");
+		ImGui::EndDisabled();
 	}
 	resetFloat("Density", ioComponent.density, defaults.density, 1e-7f, 0.f, 10.f, "%.7f /m3");
 	fieldTooltip("Objects per cubic metre.");

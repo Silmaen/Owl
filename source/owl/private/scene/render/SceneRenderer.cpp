@@ -2395,6 +2395,10 @@ void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const double parameter = debrisParameter(m_scene, entity, state.field);
 		const math::vec3d localEye = frame.toLocal(eye);
+		std::optional<math::vec3d> moon;
+		if (state.field.liftEntity != core::UUID{0})
+			if (const Entity lifter = m_scene.findEntityByUUID(state.field.liftEntity); lifter)
+				moon = frame.toLocal(m_scene.getEntityWorldPosition(lifter));
 		component::selectDebrisCells(state.field, localEye, parameter, seconds, m_debrisCells);
 		const auto reach = static_cast<double>(state.field.distance);
 		for (const auto& key: m_debrisCells) {
@@ -2407,7 +2411,9 @@ void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 			const double sine = std::sin(turn);
 			for (const auto& object: cell.objects) {
 				const math::vec3d& at = object.position;
-				const math::vec3d local{at.x() * cosine - at.z() * sine, at.y(), at.x() * sine + at.z() * cosine};
+				math::vec3d local{at.x() * cosine - at.z() * sine, at.y(), at.x() * sine + at.z() * cosine};
+				if (moon)
+					local.y() += component::getDebrisLift(state.field, local, *moon);
 				if ((local - localEye).norm() > reach)
 					continue;
 				const auto x = static_cast<double>(object.rotation.x());

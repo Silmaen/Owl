@@ -119,6 +119,13 @@ auto scaleOf(const DebrisField& iField, const double iUniform) -> float {
 }
 
 // A uniform random rotation (Shoemake).
+// The wave of the wakes at a place of a ring, from -1 between two wakes to 1 on one.
+auto wakeWave(const DebrisField& iField, const double iRadius, const double iAngle) -> double {
+	const double tilt = static_cast<double>(iField.wakeTilt) * g_twoPi / 360.0;
+	const double across = (iRadius - iField.innerRadius) * std::cos(tilt) - iRadius * iAngle * std::sin(tilt);
+	return std::cos(g_twoPi * across / iField.wakeLength);
+}
+
 auto rotationOf(CellRandom& ioRandom) -> math::vec4f {
 	const double u1 = ioRandom.uniform();
 	const double u2 = ioRandom.uniform() * g_twoPi;
@@ -213,6 +220,12 @@ auto DebrisField::clamped() const -> DebrisField {
 	out.maxScale = std::clamp(finiteOr(maxScale, defaults.maxScale), out.minScale, 1e6f);
 	out.sizeExponent = std::clamp(finiteOr(sizeExponent, defaults.sizeExponent), -10.f, 10.f);
 	out.gravitationalParameter = std::max(finiteOr(gravitationalParameter, 0.0), 0.0);
+	out.wakeLength = std::clamp(finiteOr(wakeLength, 0.0), 0.0, 1e12);
+	out.wakeTilt = std::clamp(finiteOr(wakeTilt, defaults.wakeTilt), -89.f, 89.f);
+	out.wakeContrast = std::clamp(finiteOr(wakeContrast, 0.f), 0.f, 1.f);
+	out.liftHeight = std::clamp(finiteOr(liftHeight, 0.f), -1e9f, 1e9f);
+	out.liftWidth = std::clamp(finiteOr(liftWidth, defaults.liftWidth), 1.f, 1e12f);
+	out.liftLength = std::clamp(finiteOr(liftLength, defaults.liftLength), 1.f, 1e12f);
 	return out;
 }
 
@@ -240,6 +253,17 @@ void DebrisField::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
 	out << core::yaml::Key << "orbit" << core::yaml::Value << orbit;
 	out << core::yaml::Key << "gravitationalParameter" << core::yaml::Value << gravitationalParameter;
+	if (wakeLength > 0.0) {
+		out << core::yaml::Key << "wakeLength" << core::yaml::Value << wakeLength;
+		out << core::yaml::Key << "wakeTilt" << core::yaml::Value << wakeTilt;
+		out << core::yaml::Key << "wakeContrast" << core::yaml::Value << wakeContrast;
+	}
+	if (liftEntity != core::UUID{0}) {
+		out << core::yaml::Key << "liftEntity" << core::yaml::Value << static_cast<uint64_t>(liftEntity);
+		out << core::yaml::Key << "liftHeight" << core::yaml::Value << liftHeight;
+		out << core::yaml::Key << "liftWidth" << core::yaml::Value << liftWidth;
+		out << core::yaml::Key << "liftLength" << core::yaml::Value << liftLength;
+	}
 	out << core::yaml::EndMap;// DebrisField
 }
 
@@ -268,6 +292,13 @@ void DebrisField::deserialize(const core::Serializer& iNode) {
 	seed = node["seed"].as<uint64_t>(seed);
 	orbit = node["orbit"].as<bool>(orbit);
 	gravitationalParameter = node["gravitationalParameter"].as<double>(gravitationalParameter);
+	wakeLength = node["wakeLength"].as<double>(wakeLength);
+	wakeTilt = node["wakeTilt"].as<float>(wakeTilt);
+	wakeContrast = node["wakeContrast"].as<float>(wakeContrast);
+	liftEntity = core::UUID{node["liftEntity"].as<uint64_t>(static_cast<uint64_t>(liftEntity))};
+	liftHeight = node["liftHeight"].as<float>(liftHeight);
+	liftWidth = node["liftWidth"].as<float>(liftWidth);
+	liftLength = node["liftLength"].as<float>(liftLength);
 	*this = clamped();
 }
 
@@ -309,7 +340,10 @@ auto fillDebrisCell(const DebrisField& iField, const DebrisCellKey& iCell) -> st
 		volume = cell * (radius * step) * cell;
 		profile = profileAt(field, radius);
 	}
-	const double expected = static_cast<double>(field.density) * volume * profile;
+	const bool wakes = ring && field.wakeLength > 0.0 && field.wakeContrast > 0.f;
+	const double contrast = wakes ? static_cast<double>(field.wakeContrast) : 0.0;
+	// With wakes, candidates are drawn at the densest and kept by the wake they fall in: the mean stays the same.
+	const double expected = static_cast<double>(field.density) * volume * profile * (1.0 + contrast);
 	auto count = static_cast<uint32_t>(std::min(expected, static_cast<double>(g_debrisMaxPerCell)));
 	if (count < g_debrisMaxPerCell && random.uniform() < expected - static_cast<double>(count))
 		++count;
@@ -322,12 +356,15 @@ auto fillDebrisCell(const DebrisField& iField, const DebrisCellKey& iCell) -> st
 		const double w = random.uniform();
 		const auto rotation = rotationOf(random);
 		const float scale = scaleOf(field, random.uniform());
+		const double keep = wakes ? random.uniform() : 0.0;
 		math::vec3d position;
 		if (ring) {
 			const double radius = field.innerRadius + (static_cast<double>(iCell.a) + u) * cell;
 			const double angle = (static_cast<double>(iCell.b) + v) * step;
 			position = {radius * std::cos(angle), bottom + (static_cast<double>(iCell.c) + w) * cell,
 						radius * std::sin(angle)};
+			if (wakes && keep * (1.0 + contrast) > 1.0 + contrast * wakeWave(field, radius, angle))
+				continue;
 		} else {
 			position = {(static_cast<double>(iCell.a) + u) * cell, (static_cast<double>(iCell.b) + v) * cell,
 						(static_cast<double>(iCell.c) + w) * cell};
@@ -344,6 +381,19 @@ auto getDebrisTurn(const DebrisField& iField, const DebrisCellKey& iCell, const 
 		return 0.0;
 	const double radius = std::max(rowRadius(iField.clamped(), iCell.a), 1.0);
 	return std::fmod(std::sqrt(iParameter / (radius * radius * radius)) * iSeconds, g_twoPi);
+}
+
+auto getDebrisLift(const DebrisField& iField, const math::vec3d& iPoint, const math::vec3d& iMoon) -> double {
+	if (iField.liftEntity == core::UUID{0} || !(std::abs(iField.liftHeight) > 0.f) ||
+		iField.shape != DebrisField::Shape::Ring)
+		return 0.0;
+	const double radius = std::hypot(iPoint.x(), iPoint.z());
+	const double moonRadius = std::hypot(iMoon.x(), iMoon.z());
+	double angle = std::atan2(iPoint.z(), iPoint.x()) - std::atan2(iMoon.z(), iMoon.x());
+	angle = std::remainder(angle, g_twoPi);
+	const double across = (radius - moonRadius) / static_cast<double>(iField.liftWidth);
+	const double along = radius * angle / static_cast<double>(iField.liftLength);
+	return static_cast<double>(iField.liftHeight) * std::exp(-across * across - along * along);
 }
 
 }// namespace owl::scene::component

@@ -188,3 +188,68 @@ TEST_F(DebrisFieldTest, ABallAndABoxKeepTheirObjectsInside) {
 	EXPECT_LE(clamped.innerRadius, clamped.outerRadius);
 	EXPECT_GE(clamped.cellSize, 1.f);
 }
+
+TEST_F(DebrisFieldTest, WakesGatherTheObjectsAndKeepTheirNumber) {
+	auto field = ringField();
+	field.density = 2e-5f;
+	std::vector<DebrisCellKey> cells;
+	component::selectDebrisCells(field, {11000.0, 0.0, 0.0}, 0.0, 0.0, cells);
+	const size_t even = countObjects(field, cells);
+	field.wakeLength = 150.0;
+	field.wakeTilt = 25.f;
+	field.wakeContrast = 1.f;
+	size_t onWake = 0;
+	size_t total = 0;
+	const double tilt = 25.0 * std::numbers::pi / 180.0;
+	for (const auto& cell: cells)
+		for (const auto& object: component::fillDebrisCell(field, cell)) {
+			const double radius = std::hypot(object.position.x(), object.position.z());
+			double angle = std::atan2(object.position.z(), object.position.x());
+			if (angle < 0.0)
+				angle += 2.0 * std::numbers::pi;
+			const double across = (radius - field.innerRadius) * std::cos(tilt) - radius * angle * std::sin(tilt);
+			if (std::cos(2.0 * std::numbers::pi * across / field.wakeLength) > 0.0)
+				++onWake;
+			++total;
+		}
+	ASSERT_GT(even, 100u);
+	EXPECT_NEAR(static_cast<double>(total), static_cast<double>(even), static_cast<double>(even) * 0.2);
+	EXPECT_GT(static_cast<double>(onWake), static_cast<double>(total) * 0.75);
+}
+
+TEST_F(DebrisFieldTest, TheLiftPeaksByTheMoonAndFadesAway) {
+	auto field = ringField();
+	const math::vec3d moon{11000.0, 0.0, 0.0};
+	EXPECT_DOUBLE_EQ(component::getDebrisLift(field, moon, moon), 0.0);
+	field.liftEntity = core::UUID{77};
+	field.liftHeight = 80.f;
+	field.liftWidth = 200.f;
+	field.liftLength = 1000.f;
+	EXPECT_NEAR(component::getDebrisLift(field, moon, moon), 80.0, 1e-9);
+	EXPECT_NEAR(component::getDebrisLift(field, {11200.0, 0.0, 0.0}, moon), 80.0 * std::exp(-1.0), 1e-6);
+	const double ahead = 1000.0 / 11000.0;
+	EXPECT_NEAR(component::getDebrisLift(field, {11000.0 * std::cos(ahead), 0.0, 11000.0 * std::sin(ahead)}, moon),
+				80.0 * std::exp(-1.0), 1e-6);
+	EXPECT_LT(component::getDebrisLift(field, {-11000.0, 0.0, 0.0}, moon), 1e-6);
+	field.shape = DebrisField::Shape::Box;
+	EXPECT_DOUBLE_EQ(component::getDebrisLift(field, moon, moon), 0.0);
+}
+
+TEST_F(DebrisFieldTest, WakesAndLiftRoundTripThroughTheSceneFile) {
+	const auto scene = mkShared<Scene>();
+	auto moon = scene->createEntityWithUUID(50, "Moon");
+	auto ring = scene->createEntityWithUUID(51, "Ring");
+	auto& field = ring.addComponent<DebrisField>();
+	field = ringField();
+	field.wakeLength = 120.0;
+	field.wakeTilt = -15.f;
+	field.wakeContrast = 0.6f;
+	field.liftEntity = moon.getUUID();
+	field.liftHeight = -30.f;
+	field.liftWidth = 250.f;
+	field.liftLength = 4000.f;
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	EXPECT_EQ(loaded->findEntityByUUID(51).getComponent<DebrisField>(), field);
+}

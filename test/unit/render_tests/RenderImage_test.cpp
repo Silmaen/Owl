@@ -667,6 +667,7 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_ocean", "vulkan"}, RenderCase{"planet_ocean", "opengl"},
 						RenderCase{"planet_scatter", "vulkan"}, RenderCase{"planet_scatter", "opengl"},
 						RenderCase{"debris_ring", "vulkan"}, RenderCase{"debris_ring", "opengl"},
+						RenderCase{"debris_wakes", "vulkan"}, RenderCase{"debris_wakes", "opengl"},
 						RenderCase{"planet_sun", "vulkan"}, RenderCase{"planet_sun", "opengl"},
 						RenderCase{"planet_roughness", "vulkan"}, RenderCase{"planet_roughness", "opengl"},
 						RenderCase{"planet_normals", "vulkan"}, RenderCase{"planet_normals", "opengl"},

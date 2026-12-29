@@ -8,9 +8,11 @@
 
 #pragma once
 
+#include "ComponentTraits.h"
 #include "core/Core.h"
 #include "core/Macros.h"
 #include "core/Serializer.h"
+#include "core/UUID.h"
 #include "math/vectors.h"
 
 #include <cstddef>
@@ -81,6 +83,20 @@ struct OWL_API DebrisField {
 	 *  entity or of its parent.
 	 */
 	double gravitationalParameter = 0.0;
+	/// Distance between two wakes of a ring, across them, in metres; 0 for an even ring.
+	double wakeLength = 0.0;
+	/// Angle of the wakes to the direction of the orbit, in degrees (positive leans outwards ahead).
+	float wakeTilt = 20.f;
+	/// Share of the density the wakes gather, from 0 (even) to 1 (empty between them).
+	float wakeContrast = 0.f;
+	/// Entity (a moon) about which a ring is lifted out of its plane; 0 for none.
+	core::UUID liftEntity{0};
+	/// Height of the lift at the place of the moon, in metres (negative lowers).
+	float liftHeight = 0.f;
+	/// Distance across the ring from the radius of the moon at which the lift falls to about a third, in metres.
+	float liftWidth = 500.f;
+	/// Distance along the orbit from the moon at which the lift falls to about a third, in metres.
+	float liftLength = 5000.f;
 
 	/**
 	 * @brief
@@ -113,6 +129,13 @@ struct OWL_API DebrisField {
 	 * @return The key.
 	 */
 	static auto key() -> const char* { return "DebrisField"; }
+
+	/**
+	 * @brief
+	 *  Entity references of the component.
+	 * @return The moon of the lift.
+	 */
+	static constexpr auto entityRefs() -> EntityRefs<DebrisField, 1> { return {&DebrisField::liftEntity}; }
 
 	/**
 	 * @brief
@@ -204,5 +227,16 @@ OWL_API void selectDebrisCells(const DebrisField& iField, const math::vec3d& iEy
  */
 [[nodiscard]] OWL_API auto getDebrisTurn(const DebrisField& iField, const DebrisCellKey& iCell, double iParameter,
 										 double iSeconds) -> double;
+
+/**
+ * @brief
+ *  The lift of a ring at a place of its plane, given where its moon stands.
+ * @param[in] iField The field.
+ * @param[in] iPoint The place, in the frame of the field (Y the axis of the ring).
+ * @param[in] iMoon The moon, in the same frame.
+ * @return The height added to the place, in metres.
+ */
+[[nodiscard]] OWL_API auto getDebrisLift(const DebrisField& iField, const math::vec3d& iPoint, const math::vec3d& iMoon)
+		-> double;
 
 }// namespace owl::scene::component

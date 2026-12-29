@@ -1140,9 +1140,18 @@ their last draw. Each object has a random rotation and a scale drawn from a powe
 multiplied across its width by `profile` (evenly spaced points, linear between them). With `orbit`, each row of cells of
 a ring circles the axis at the Kepler speed of its radius (`getDebrisTurn`, the angle of `sqrt(μ / r³)` times the rails
 clock, taken at the drawn instant between two ticks as the `Orbit` and `Spin` poses are), its objects turned with it;
-`gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of the entity or of its parent. In Owl Nest the
-component is in the World category of **Add Component**, every field in its inspector. The Engine Demo far orbit has a
-field of rocks by the station.
+`gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of the entity or of its parent.
+
+A ring with `wakeLength` (metres between two wakes, across them) clumps its objects in stripes leaning `wakeTilt`
+degrees from the orbit, `wakeContrast` the share of the density they gather (0 even, 1 empty between them): the mean
+density stays the same, and the shear of the rows bends the stripes as they turn. A ring with `liftEntity` (a moon) is
+lifted out of its plane where the moon stands, by `liftHeight` metres at its place, falling to about a third at
+`liftWidth` metres across the ring from the radius of the moon and `liftLength` metres along the orbit (`getDebrisLift`,
+applied as the objects are drawn, so the lifted edges of its gap follow it).
+
+In Owl Nest the component is in the World category of **Add Component**, every field in its inspector. The Engine Demo
+far orbit has a field of rocks by the station and, round Cinder, a ring of rubble with wakes and a gap its shepherd moon
+lifts.
 
 ```yaml
 DebrisField:
@@ -1156,6 +1165,13 @@ DebrisField:
   cellSize: 200
   distance: 1500
   orbit: true
+  wakeLength: 40
+  wakeTilt: 22
+  wakeContrast: 0.7
+  liftEntity: 4100000000000000320
+  liftHeight: 120
+  liftWidth: 900
+  liftLength: 6000
 ```
 
 #### Oscillator

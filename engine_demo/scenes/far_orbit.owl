@@ -1068,6 +1068,44 @@ Entities:
       orbit: false}
     Visibility:
       gameVisible: true
+  - Entity: 4100000000000000320
+    Tag:
+      tag: Shepherd
+    Transform:
+      translation: [83000, -36000, -75000]
+      rotation: [0, 0, 0]
+      scale: [150, 150, 150]
+    WorldPosition: {position: [149600083000, -36000, -75000]}
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.7, 0.66, 0.6, 1]
+      transparent: false
+    Orbit:
+      enabled: true
+      parent: 4100000000000000040
+      semiMajorAxis: 83000
+      eccentricity: 0
+      inclination: 0
+      ascendingNode: 0
+      periapsisArgument: 0
+      meanAnomaly: 0
+    Visibility:
+      gameVisible: true
+  - Entity: 4100000000000000321
+    Tag:
+      tag: RubbleRing
+    Transform:
+      translation: [0, -36000, -75000]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [149600000000, -36000, -75000]}
+    DebrisField: {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, shape: Ring, innerRadius: 80000, outerRadius: 86000,
+      thickness: 200, profile: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      density: 0.0000005, cellSize: 250, distance: 3000, minScale: 1, maxScale: 12, sizeExponent: 2.2, seed: 33,
+      orbit: true, gravitationalParameter: 8829000000, wakeLength: 400, wakeTilt: 22, wakeContrast: 0.8,
+      liftEntity: 4100000000000000320, liftHeight: 120, liftWidth: 900, liftLength: 6000}
+    Visibility:
+      gameVisible: true
   - Entity: 4100000000000000301
     Tag:
       tag: SatellitePath
