@@ -684,6 +684,23 @@ public:
 
 	/**
 	 * @brief
+	 *  Move the body of an entity and every body joined to it, through its joints and theirs, as one: the group keeps
+	 *  the poses of its bodies relative to one another (joints, servos and their states stay as they are) and takes
+	 *  one velocity.
+	 *
+	 * The group follows the `PhysicJoint`s of the entities and of their joint holders; the parts of an assembly move
+	 * with their root. Interpolation snaps to the new poses.
+	 * @param[in] iEntity An entity of the group: its body is placed at the given pose.
+	 * @param[in] iPosition Its new world position, in scene coordinates.
+	 * @param[in] iRotation Its new world rotation, Euler angles in radians (as `math::Transform`).
+	 * @param[in] iVelocity Linear velocity given to every body of the group; their spins turn with the group.
+	 * @return The number of bodies moved, 0 without a world or a 3D body.
+	 */
+	static auto setIslandTransform(const scene::Entity& iEntity, const math::vec3f& iPosition,
+								   const math::vec3f& iRotation, const math::vec3f& iVelocity) -> size_t;
+
+	/**
+	 * @brief
 	 *  Set the gravity scale of the given dynamic body. A value of 0
 	 * cancels gravity for that body without changing its mass; useful for
 	 * top-down characters that share a 2D world with platformer scenes.

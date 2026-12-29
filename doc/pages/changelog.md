@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -476,6 +477,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -655,6 +657,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -878,6 +881,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1196,6 +1200,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1304,6 +1309,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1403,6 +1409,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1510,6 +1517,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1556,6 +1564,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1605,6 +1614,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1767,6 +1777,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1814,6 +1825,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1842,6 +1854,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
@@ -1866,6 +1879,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
 - Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).

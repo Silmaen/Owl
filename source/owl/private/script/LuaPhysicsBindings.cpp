@@ -338,6 +338,23 @@ auto luaPhysicsSetTransform(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaPhysicsSetIslandTransform(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto number = [iState](const int iIndex) -> float {
+		return static_cast<float>(luaL_checknumber(iState, iIndex));
+	};
+	const math::vec3f position{number(2), number(3), number(4)};
+	const math::vec3f rotation{number(5), number(6), number(7)};
+	const auto optional = [iState](const int iIndex) -> float {
+		return lua_isnoneornil(iState, iIndex) ? 0.f : static_cast<float>(luaL_checknumber(iState, iIndex));
+	};
+	const math::vec3f velocity{optional(8), optional(9), optional(10)};
+	pushInteger(iState, entity ? static_cast<int64_t>(physics::PhysicCommand::setIslandTransform(*entity, position,
+																								 rotation, velocity))
+							   : 0);
+	return 1;
+}
+
 auto luaPhysicsSetGravityScale(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState)) {
 		const auto scale = static_cast<float>(luaL_checknumber(iState, 2));
@@ -1423,6 +1440,22 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "set_velocity", .function = guarded<luaPhysicsSetVelocity>,
 		 .description = "Set the linear velocity of the body; vz for a 3D body.",
 		 .params = {entityId, {"vx", Number}, {"vy", Number}, {"vz", Number, true}}},
+		{.table = "physics", .name = "set_island_transform", .function = guarded<luaPhysicsSetIslandTransform>,
+		 .description = "Move the entity's 3D body and every body joined to it (through its joints and theirs) as one, "
+						"in scene coordinates: the entity's body to (x, y, z) with Euler angles (rx, ry, rz), the others "
+						"keeping their poses relative to it, joints and servos as they are; every body takes the "
+						"velocity (vx, vy, vz), their spins turned with the group. Returns the number of bodies moved.",
+		 .params = {entityId,
+					{"x", Number},
+					{"y", Number},
+					{"z", Number},
+					{"rx", Number},
+					{"ry", Number},
+					{"rz", Number},
+					{"vx", Number, true},
+					{"vy", Number, true},
+					{"vz", Number, true}},
+		 .returns = {{"count", Integer}}},
 		{.table = "physics", .name = "set_transform", .function = guarded<luaPhysicsSetTransform>,
 		 .description = "Move the body, in scene coordinates (relative to `scene.get_world_origin`): x, y and its rotation (radians) in 2D; x, y, z "
 						"and Euler angles rx, ry, rz in 3D.",

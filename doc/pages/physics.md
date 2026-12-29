@@ -476,7 +476,12 @@ Lua `physics.create_joint(id, other_id, kind, x, y, z, [break_force], [break_tor
 of the entity holds it, and its id is the handle of the joint for `remove_joint` (which takes the holder away too),
 `set_joint_motor`, `get_joint_load` and the other joint calls.
 
-A joint is built once both bodies exist; one whose connected entity has no body is not built and a warning is logged.
+A joint is built once both bodies exist; one whose connected entity has no body is not built and a warning is logged. A jointed group moves
+as one with `PhysicCommand::setIslandTransform(entity, position, rotation, velocity)` (Lua
+`physics.set_island_transform(id, x, y, z, rx, ry, rz, [vx, vy, vz])`): the bodies joined to the entity through its
+joints and theirs (joint holders and assembly parts included) keep their poses relative to it, the joints and servos
+their states, and they all take the velocity: a robotic craft placed back from the rails, a station after a rebase of
+the frame.
 Lua `physics.set_joint_motor(id, speed, [enabled])` drives the motor and `physics.get_joint_position(id)` reads the
 hinge angle from the start pose or the slider position, measured on the joint's own entity relative to the connected
 body. `physics.add_joint(id, other_id, kind, x, y, z, [break_force], [break_torque])` joins two bodies in Play (kind

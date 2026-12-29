@@ -68,6 +68,13 @@ auto PhysicCommand::takeCollisionEvents([[maybe_unused]] scene::Scene& ioScene) 
 
 void PhysicCommand::destroyBody([[maybe_unused]] const scene::Entity& iEntity) {}
 
+auto PhysicCommand::setIslandTransform([[maybe_unused]] const scene::Entity& iEntity,
+									   [[maybe_unused]] const math::vec3f& iPosition,
+									   [[maybe_unused]] const math::vec3f& iRotation,
+									   [[maybe_unused]] const math::vec3f& iVelocity) -> size_t {
+	return 0;
+}
+
 void PhysicCommand::rebuildCollider([[maybe_unused]] const scene::Entity& iEntity) {}
 
 void PhysicCommand::rebuildTilemapBody([[maybe_unused]] const scene::Entity& iEntity) {}

@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -263,4 +264,31 @@ TEST_F(PhysicJointTest, JointChildrenGiveABodySeveralJoints) {
 	second.removeComponent<component::PhysicJoint>();
 	runFrames(m_scene, 30);
 	EXPECT_LT(placeOf(bar).y(), 4.f);
+}
+
+TEST_F(PhysicJointTest, AJointedGroupMovesAsOne) {
+	m_scene.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	m_scene.getPhysicsSettings().interpolate = false;
+	auto core = addBox("core", {0.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto arm = addBox("arm", {2.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	addJoint(arm, SceneJoint::Type::Fixed).connected = core.getUUID();
+	auto tip = addBox("tip", {4.f, 0.f, 0.f}, SceneBody::Dimension::Space);
+	auto holder = m_scene.createEntity("tip joint");
+	m_scene.setParent(holder, tip);
+	addJoint(holder, SceneJoint::Type::Hinge).connected = arm.getUUID();
+	const auto loose = addBox("loose", {0.f, 10.f, 0.f}, SceneBody::Dimension::Space);
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 2);
+	const auto moved = PhysicCommand::setIslandTransform(core, {100.f, 0.f, 0.f},
+														 {0.f, std::numbers::pi_v<float> / 2.f, 0.f}, {0.f, 0.f, 3.f});
+	EXPECT_EQ(moved, 3u);
+	runFrames(m_scene, 1);
+	EXPECT_NEAR(placeOf(core).x(), 100.f, 0.1f);
+	// A quarter turn about Y takes +X to -Z.
+	EXPECT_NEAR(placeOf(arm).x(), 100.f, 0.1f);
+	EXPECT_NEAR(placeOf(arm).z(), -2.f + 3.f / 60.f, 0.1f);
+	EXPECT_NEAR(placeOf(tip).z(), -4.f + 3.f / 60.f, 0.1f);
+	EXPECT_NEAR(PhysicCommand::getVelocity3D(tip).z(), 3.f, 0.05f);
+	EXPECT_NEAR(placeOf(loose).y(), 10.f, 1e-4f);
+	EXPECT_NEAR(placeOf(loose).x(), 0.f, 1e-4f);
 }

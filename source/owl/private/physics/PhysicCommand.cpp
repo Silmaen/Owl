@@ -2985,6 +2985,82 @@ void PhysicCommand::setTransform3D(const scene::Entity& iEntity, const math::vec
 	}
 }
 
+namespace {
+
+auto conjugate(const math::vec4f& iRotation) -> math::vec4f {
+	return {-iRotation.x(), -iRotation.y(), -iRotation.z(), iRotation.w()};
+}
+
+// A vector turned by a unit quaternion (x, y, z, w).
+auto rotate(const math::vec4f& iRotation, const math::vec3f& iVector) -> math::vec3f {
+	const math::vec3f axis{iRotation.x(), iRotation.y(), iRotation.z()};
+	const math::vec3f twice = (axis ^ iVector) * 2.f;
+	return iVector + twice * iRotation.w() + (axis ^ twice);
+}
+
+}// namespace
+
+auto PhysicCommand::setIslandTransform(const scene::Entity& iEntity, const math::vec3f& iPosition,
+									   const math::vec3f& iRotation, const math::vec3f& iVelocity) -> size_t {
+	auto* const world = runningWorld(iEntity, "setIslandTransform");
+	if (world == nullptr || !isInSpace(iEntity))
+		return 0;
+	auto& scene = *iEntity.getScene();
+	const auto& registry = scene::RegistryAccess::get(scene);
+	// The entity owning the body an entity moves: its assembly root, its joint owner, itself.
+	const auto ownerOf = [&](const entt::entity iMember) -> std::optional<entt::entity> {
+		const auto owner = PhysicsWorld::jointOwnerOf(scene, iMember);
+		if (!owner)
+			return std::nullopt;
+		if (const auto root = world->partRoot.find(*owner); root != world->partRoot.end())
+			return root->second;
+		return owner;
+	};
+	const auto start = ownerOf(static_cast<entt::entity>(iEntity));
+	if (!start)
+		return 0;
+	std::multimap<entt::entity, entt::entity> links;
+	for (const auto [handle, joint]: registry.view<scene::component::PhysicJoint>().each()) {
+		if (joint.joint.connected == core::UUID{0})
+			continue;
+		const scene::Entity other = scene.findEntityByUUID(joint.joint.connected);
+		const auto first = ownerOf(handle);
+		const auto second = other ? ownerOf(static_cast<entt::entity>(other)) : std::nullopt;
+		if (!first || !second || *first == *second)
+			continue;
+		links.emplace(*first, *second);
+		links.emplace(*second, *first);
+	}
+	std::vector<entt::entity> group{*start};
+	for (size_t next = 0; next < group.size(); ++next) {
+		const auto [first, last] = links.equal_range(group[next]);
+		for (auto it = first; it != last; ++it)
+			if (!std::ranges::contains(group, it->second))
+				group.push_back(it->second);
+	}
+	const auto startBody = world->bodyOf(scene, *start);
+	if (!startBody)
+		return 0;
+	const SpacePose from = world->jolt->getSpacePose(*startBody);
+	const math::vec3f to = iPosition + world->sceneOffset(scene);
+	const math::vec4f target = JoltWorld::toRotation(iRotation);
+	const math::vec4f turn = PhysicsWorld::multiply(target, conjugate(from.rotation));
+	size_t moved = 0;
+	for (const auto member: group) {
+		const auto body = world->bodyOf(scene, member);
+		if (!body)
+			continue;
+		const SpacePose pose = world->jolt->getSpacePose(*body);
+		world->jolt->setSpacePose(*body, {.position = to + rotate(turn, pose.position - from.position),
+										  .rotation = PhysicsWorld::multiply(turn, pose.rotation)});
+		world->jolt->setSpaceVelocity(*body, iVelocity);
+		world->jolt->setSpaceAngularVelocity(*body, rotate(turn, world->jolt->getSpaceAngularVelocity(*body)));
+		world->snapBody(registry.get<scene::component::PhysicBody>(member).body.bodyId);
+		++moved;
+	}
+	return moved;
+}
+
 void PhysicCommand::setGravityScale(const scene::Entity& iEntity, const float iScale) {
 	const auto* const world = runningWorld(iEntity, "setGravityScale");
 	if (world == nullptr || !iEntity.hasComponent<scene::component::PhysicBody>())
