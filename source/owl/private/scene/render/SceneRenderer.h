@@ -657,6 +657,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Give the 3D renderer the scene drawn before a layer and the effect depth, when a material of the layer reads them.
+	 * @param[in] iContext The context of the pass.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 */
+	void bindSceneBehind(const renderer::RenderGraph::PassContext& iContext, size_t iIndex);
+
+	/**
+	 * @brief
 	 *  Whether a layer of the stack draws nothing in this frame: the editor skips the raycaster, an empty layer, one a
 	 *  render target leaves out or one isolated for the render targets.
 	 * @param[in] iLayer The layer.

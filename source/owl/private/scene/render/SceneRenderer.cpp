@@ -968,6 +968,12 @@ void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
 	}
 }
 
+void SceneRenderer::bindSceneBehind(const renderer::RenderGraph::PassContext& iContext, const size_t iIndex) {
+	if (m_sceneBehind[iIndex].isValid())
+		rendering().get3D().setSceneTextures(iContext.getTexture(m_sceneBehind[iIndex]),
+											 iContext.getTexture(m_softParticleDepth));
+}
+
 auto SceneRenderer::isLayerSkipped(const renderer::RenderLayer& iLayer, const bool iEditorMode) const -> bool {
 	// The raycaster casts from the scene camera: the editor never draws it.
 	if (iEditorMode && std::string_view{iLayer.getTypeKey()} == "RendererRaycast")
@@ -1047,9 +1053,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				useShadowMaps(iContext);
 			else if (layerType == "RendererParticles" && m_softParticleDepth.isValid())
 				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
-			if (m_sceneBehind[index].isValid())
-				rendering().get3D().setSceneTextures(iContext.getTexture(m_sceneBehind[index]),
-													 iContext.getTexture(m_softParticleDepth));
+			bindSceneBehind(iContext, index);
 			stackLayer->setViewport(m_scene.m_viewportSize);
 			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
 			m_currentLayerName = stackLayer->getName();

@@ -84,6 +84,25 @@ using namespace detail;
 
 namespace {
 
+// The layers a body collides with, one box per layer.
+void renderCollisionMask(SceneBody& ioBody) {
+	prop::row("Collides With", [&](const char* iId) -> bool {
+		bool changed = false;
+		for (uint8_t bit = 0; bit < SceneBody::layerCount; ++bit) {
+			if (bit > 0)
+				ImGui::SameLine(0.f, 2.f);
+			bool on = ((ioBody.mask >> bit) & 1u) != 0;
+			if (ImGui::Checkbox(std::format("##{}{}", iId, bit).c_str(), &on)) {
+				ioBody.mask = static_cast<uint8_t>(on ? ioBody.mask | (1u << bit) : ioBody.mask & ~(1u << bit));
+				changed = true;
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Layer %u", static_cast<uint32_t>(bit));
+		}
+		return changed;
+	});
+}
+
 // The entity a kinematic or static body rides on.
 void renderBodyAnchor(SceneBody& ioBody) {
 	auto anchor = static_cast<uint64_t>(ioBody.anchor);
@@ -163,22 +182,7 @@ void renderProps(PhysicBody& ioComponent) {
 	if (prop::DragInt("Layer", &layer, 0.05f, 0, SceneBody::layerCount - 1))
 		ioComponent.body.layer = static_cast<uint8_t>(std::clamp(layer, 0, SceneBody::layerCount - 1));
 	fieldTooltip("Collision layer of the body, 0 to 7.");
-	prop::row("Collides With", [&](const char* iId) -> bool {
-		bool changed = false;
-		for (uint8_t bit = 0; bit < SceneBody::layerCount; ++bit) {
-			if (bit > 0)
-				ImGui::SameLine(0.f, 2.f);
-			bool on = ((ioComponent.body.mask >> bit) & 1u) != 0;
-			if (ImGui::Checkbox(std::format("##{}{}", iId, bit).c_str(), &on)) {
-				ioComponent.body.mask = static_cast<uint8_t>(on ? ioComponent.body.mask | (1u << bit)
-																: ioComponent.body.mask & ~(1u << bit));
-				changed = true;
-			}
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Layer %u", static_cast<uint32_t>(bit));
-		}
-		return changed;
-	});
+	renderCollisionMask(ioComponent.body);
 	fieldTooltip("Layers this body collides with, 0 to 7 from the left: two bodies collide when each one ticks the "
 				 "other's layer.");
 	prop::DragFloat("Gravity Scale", &ioComponent.body.gravityScale, 0.01f, -10.f, 10.f, "%.2f");
