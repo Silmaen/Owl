@@ -569,16 +569,16 @@ TEST(PlanetTerrain, StampsFlattenRaiseAndDigTheGroundInOrder) {
 	const auto at = [radius](const double iMetres) -> math::vec3d {
 		return math::vec3d{std::sin(iMetres / radius), 0.0, std::cos(iMetres / radius)};
 	};
-	PlanetStamp pad{.kind = PlanetStampKind::Flatten,
-					.direction = {0.f, 0.f, 1.f},
-					.radius = 20.f,
-					.falloff = 10.f,
-					.height = 80.f};
-	PlanetStamp pit{.kind = PlanetStampKind::Dig,
-					.direction = {0.f, 0.f, 1.f},
-					.radius = 5.f,
-					.falloff = 0.f,
-					.height = 30.f};
+	const PlanetStamp pad{.kind = PlanetStampKind::Flatten,
+						  .direction = {0.f, 0.f, 1.f},
+						  .radius = 20.f,
+						  .falloff = 10.f,
+						  .height = 80.f};
+	const PlanetStamp pit{.kind = PlanetStampKind::Dig,
+						  .direction = {0.f, 0.f, 1.f},
+						  .radius = 5.f,
+						  .falloff = 0.f,
+						  .height = 30.f};
 	settings.stamps = {pad, pit};
 	const PlanetSurface surface{settings, {}, 1};
 	EXPECT_NEAR(surface.getValue(at(10.0)), 0.8f, 1e-4f) << "flattened to 80 m";

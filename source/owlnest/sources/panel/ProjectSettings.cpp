@@ -400,7 +400,7 @@ void ProjectSettings::renderFooter() {
 		m_localProject.gamepadMappings = m_gamepadMappingsBuffer;
 		m_localProject.extraAssets.clear();
 		for (const auto part: std::views::split(m_extraAssetsBuffer, ',')) {
-			std::string pattern{part.begin(), part.end()};
+			const std::string pattern{part.begin(), part.end()};
 			const auto first = pattern.find_first_not_of(' ');
 			const auto last = pattern.find_last_not_of(' ');
 			if (first != std::string::npos)

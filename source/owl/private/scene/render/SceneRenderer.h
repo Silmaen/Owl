@@ -643,6 +643,27 @@ private:
 	 * @param[in] iIndex Index of the layer in the stack.
 	 */
 	void recordCloudPasses(renderer::RenderGraph& ioGraph, size_t iIndex);
+
+	/**
+	 * @brief
+	 *  Add the copy of the scene drawn so far to a frame graph, read by the materials of a mesh layer that read the
+	 *  scene behind them.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 * @param[in] iSceneColor The scene colour target.
+	 */
+	void recordSceneBehindPass(renderer::RenderGraph& ioGraph, size_t iIndex,
+							   renderer::RenderGraph::Resource iSceneColor);
+
+	/**
+	 * @brief
+	 *  Whether a layer of the stack draws nothing in this frame: the editor skips the raycaster, an empty layer, one a
+	 *  render target leaves out or one isolated for the render targets.
+	 * @param[in] iLayer The layer.
+	 * @param[in] iEditorMode Whether the editor draws.
+	 * @return True when the layer is skipped.
+	 */
+	[[nodiscard]] auto isLayerSkipped(const renderer::RenderLayer& iLayer, bool iEditorMode) const -> bool;
 	/**
 	 * @brief
 	 *  Declare the cloud targets of a layer as read by the pass drawing it (nothing when it has none).

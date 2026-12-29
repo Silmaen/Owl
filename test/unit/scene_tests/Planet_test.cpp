@@ -607,6 +607,6 @@ TEST(Planet, AStampLevelsTheGroundWhereItIsAdded) {
 	const auto& stamps = entity.getComponent<component::Planet>().settings.stamps;
 	ASSERT_EQ(stamps.size(), 1u);
 	EXPECT_GT(stamps.front().height, 0.f) << "the height of the ground at the centre";
-	Entity bare = scene.createEntity("bare");
+	const Entity bare = scene.createEntity("bare");
 	EXPECT_EQ(component::addPlanetStamp(bare, pad, true), 0u);
 }

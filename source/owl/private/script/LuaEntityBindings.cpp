@@ -617,7 +617,7 @@ auto materialValueOf(lua_State* iState, const int iIndex) -> std::optional<std::
 			}
 		case LUA_TBOOLEAN:
 			{
-				std::string text = lua_toboolean(iState, iIndex) != 0 ? "true" : "false";
+				const std::string text = lua_toboolean(iState, iIndex) != 0 ? "true" : "false";
 				return std::pair{text, text};
 			}
 		case LUA_TSTRING:

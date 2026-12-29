@@ -1526,7 +1526,7 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 							 .mouseMoved = mouseMoved};
 	clickSurfaces(frame);
 	if (clicked && !dragging && !blockedByModal &&
-		!(hud != nullptr && clickTextLinks(*hud, *scene, *hudLayout, iPointer.position)))
+		(hud == nullptr || !clickTextLinks(*hud, *scene, *hudLayout, iPointer.position)))
 		std::ignore = clickTextLinks(*scene, *scene, layout, iPointer.position);
 	updateDragDrop(frame, state, released);
 	wheelAndFocus(frame);

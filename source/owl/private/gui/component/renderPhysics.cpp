@@ -82,6 +82,25 @@ namespace owl::gui::component {
 
 using namespace detail;
 
+namespace {
+
+// The entity a kinematic or static body rides on.
+void renderBodyAnchor(SceneBody& ioBody) {
+	auto anchor = static_cast<uint64_t>(ioBody.anchor);
+	prop::row("Anchor", [&](const char*) -> bool {
+		if (scriptEntityPicker(anchor, ImGui::GetContentRegionAvail().x)) {
+			ioBody.anchor = core::UUID{anchor};
+			return true;
+		}
+		return false;
+	});
+	fieldTooltip("Entity this body rides on (a turning planet, a station): each step it moves with that entity, a "
+				 "kinematic body at the speed of its point, so what rests on it is carried along; none keeps it "
+				 "where it is.");
+}
+
+}// namespace
+
 void renderProps(PhysicBody& ioComponent) {
 	constexpr auto bodyTypeDesc = [](const SceneBody::BodyType iType) -> const char* {
 		switch (iType) {
@@ -180,19 +199,8 @@ void renderProps(PhysicBody& ioComponent) {
 	fieldTooltip("Merge this collider into the body of the nearest ancestor with a Physical body: one rigid assembly "
 				 "whose mass and centre of mass add the parts up. The type, sensor, layers and surface of the part "
 				 "are the ones of the assembly; Lua physics.detach breaks it off.");
-	if (ioComponent.body.type != SceneBody::BodyType::Dynamic) {
-		auto anchor = static_cast<uint64_t>(ioComponent.body.anchor);
-		prop::row("Anchor", [&](const char*) -> bool {
-			if (scriptEntityPicker(anchor, ImGui::GetContentRegionAvail().x)) {
-				ioComponent.body.anchor = core::UUID{anchor};
-				return true;
-			}
-			return false;
-		});
-		fieldTooltip("Entity this body rides on (a turning planet, a station): each step it moves with that entity, a "
-					 "kinematic body at the speed of its point, so what rests on it is carried along; none keeps it "
-					 "where it is.");
-	}
+	if (ioComponent.body.type != SceneBody::BodyType::Dynamic)
+		renderBodyAnchor(ioComponent.body);
 }
 
 namespace {

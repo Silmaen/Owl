@@ -37,7 +37,7 @@ auto bracketOf(const std::vector<AirLevel>& iProfile, const double iAltitude) ->
 		const auto& high = iProfile[index];
 		if (iAltitude > static_cast<double>(high.altitude))
 			continue;
-		const double span = static_cast<double>(high.altitude - low.altitude);
+		const auto span = static_cast<double>(high.altitude - low.altitude);
 		return {.low = &low,
 				.high = &high,
 				.share = span > 0.0 ? (iAltitude - static_cast<double>(low.altitude)) / span : 0.0};

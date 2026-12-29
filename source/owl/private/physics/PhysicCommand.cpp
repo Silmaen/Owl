@@ -1496,7 +1496,7 @@ public:
 
 	// A character holding on to an entity stays at the held point and moves at its velocity, kept when it lets go.
 	void holdCharacter(scene::Scene& ioScene, const uint32_t iId, const scene::Entity& iOwner,
-					   scene::component::CharacterController& ioCharacter, const scene::Entity& iHeld) {
+					   scene::component::CharacterController& ioCharacter, const scene::Entity& iHeld) const {
 		const math::Transform frame = ioScene.getWorldTransform(iHeld);
 		const math::vec4 point = frame() * math::vec4{ioCharacter.m_grabPoint.x(), ioCharacter.m_grabPoint.y(),
 													  ioCharacter.m_grabPoint.z(), 1.f};

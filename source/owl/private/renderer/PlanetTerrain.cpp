@@ -1004,26 +1004,15 @@ auto sampleLiquidGrid(const PlanetSurface& iSurface, const std::span<const math:
 	return grid;
 }
 
-// Liquid surfaces of a chunk grid; a dry vertex by the liquid has a negative depth, so the shore is cut at zero.
-void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
-						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
-						 const uint32_t iPadded) {
-	auto grid = sampleLiquidGrid(iSurface, iPoints, iValues, iPadded);
-	if (grid.empty())
-		return;
-	const uint32_t res = iSurface.getSettings().chunkResolution;
-	const uint32_t side = res + 1;
-	if (side == 0)// The largest resolution wraps around: no grid to cut.
-		return;
-	const auto at = [&grid, side](const uint32_t iI, const uint32_t iJ) -> LiquidPoint& {
-		return grid[static_cast<size_t>(iJ) * side + iI];
-	};
-	// A dry vertex takes the liquid of a wet neighbour, at the sea radius next to the sea.
-	std::vector<LiquidPoint> dry(grid.size());
-	for (uint32_t j = 0; j < side; ++j) {
-		for (uint32_t i = 0; i < side; ++i) {
-			const auto& point = at(i, j);
-			auto& out = dry[static_cast<size_t>(j) * side + i];
+// A dry vertex takes the liquid of a wet neighbour, at the sea radius next to the sea.
+auto extendLiquidToShore(const PlanetSurface& iSurface, const std::vector<LiquidPoint>& iGrid,
+						 const std::span<const math::vec3d> iPoints, const uint32_t iPadded, const uint32_t iSide)
+		-> std::vector<LiquidPoint> {
+	std::vector<LiquidPoint> dry(iGrid.size());
+	for (uint32_t j = 0; j < iSide; ++j) {
+		for (uint32_t i = 0; i < iSide; ++i) {
+			const auto& point = iGrid[static_cast<size_t>(j) * iSide + i];
+			auto& out = dry[static_cast<size_t>(j) * iSide + i];
 			out = point;
 			if (point.liquid >= 0)
 				continue;
@@ -1031,9 +1020,9 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 										std::pair{-1, -1}, std::pair{1, 1}, std::pair{1, -1}, std::pair{-1, 1}}) {
 				const int64_t ni = static_cast<int64_t>(i) + di;
 				const int64_t nj = static_cast<int64_t>(j) + dj;
-				if (ni < 0 || nj < 0 || ni >= side || nj >= side)
+				if (ni < 0 || nj < 0 || ni >= iSide || nj >= iSide)
 					continue;
-				const auto& neighbour = at(static_cast<uint32_t>(ni), static_cast<uint32_t>(nj));
+				const auto& neighbour = iGrid[static_cast<size_t>(nj) * iSide + static_cast<size_t>(ni)];
 				if (neighbour.liquid < 0)
 					continue;
 				// At the level of the liquid, its depth negative under the ground: the shader cuts the shore there.
@@ -1051,6 +1040,24 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 			}
 		}
 	}
+	return dry;
+}
+
+// Liquid surfaces of a chunk grid; a dry vertex by the liquid has a negative depth, so the shore is cut at zero.
+void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
+						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
+						 const uint32_t iPadded) {
+	auto grid = sampleLiquidGrid(iSurface, iPoints, iValues, iPadded);
+	if (grid.empty())
+		return;
+	const uint32_t res = iSurface.getSettings().chunkResolution;
+	const uint32_t side = res + 1;
+	if (side == 0)// The largest resolution wraps around: no grid to cut.
+		return;
+	const auto at = [&grid, side](const uint32_t iI, const uint32_t iJ) -> LiquidPoint& {
+		return grid[static_cast<size_t>(iJ) * side + iI];
+	};
+	const auto dry = extendLiquidToShore(iSurface, grid, iPoints, iPadded, side);
 	const auto wet = [&at](const uint32_t iI, const uint32_t iJ) -> bool { return at(iI, iJ).liquid >= 0; };
 	// Only the vertices of the wet cells are kept, in the order the triangles meet them.
 	std::vector<uint32_t> remap(dry.size(), std::numeric_limits<uint32_t>::max());

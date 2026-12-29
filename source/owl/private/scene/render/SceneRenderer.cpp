@@ -968,6 +968,42 @@ void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
 	}
 }
 
+auto SceneRenderer::isLayerSkipped(const renderer::RenderLayer& iLayer, const bool iEditorMode) const -> bool {
+	// The raycaster casts from the scene camera: the editor never draws it.
+	if (iEditorMode && std::string_view{iLayer.getTypeKey()} == "RendererRaycast")
+		return true;
+	if (!layerHasContent(iLayer.getName()))
+		return true;
+	if (mp_drawnTarget != nullptr)
+		return !mp_drawnTarget->drawsLayer(iLayer.getName());
+	return isLayerIsolated(iLayer.getName());
+}
+
+void SceneRenderer::recordSceneBehindPass(renderer::RenderGraph& ioGraph, const size_t iIndex,
+										  const renderer::RenderGraph::Resource iSceneColor) {
+	using Graph = renderer::RenderGraph;
+	m_sceneBehind[iIndex] = ioGraph.createTarget("scene behind", Graph::TargetFormat::Linear);
+	ioGraph.addPass(
+			"scene behind",
+			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.write(m_sceneBehind[iIndex]);
+				ioBuilder.read(iSceneColor);
+			},
+			[this, iSceneColor](const Graph::PassContext& iContext) -> void {
+				const auto scene = iContext.getTexture(iSceneColor);
+				const auto size = iContext.getFramebuffer(iSceneColor)->getSpecification().size;
+				rendering().getPixelArt().draw({.color = scene,
+												.depth = scene,
+												.size = size,
+												.frameSize = size,
+												.settings = {},
+												.smooth = false,
+												.cover = true,
+												.copyScene = true,
+												.coverRank = 0});
+			});
+}
+
 void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 									  const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
@@ -998,40 +1034,12 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	}
 	for (size_t index = 0; index < layers.size(); ++index) {
 		const auto& layer = layers[index];
-		// The raycaster casts from the scene camera: the editor never draws it.
-		if (editorMode && std::string_view{layer->getTypeKey()} == "RendererRaycast")
-			continue;
-		if (!layerHasContent(layer->getName()))
-			continue;
-		if (mp_drawnTarget != nullptr && !mp_drawnTarget->drawsLayer(layer->getName()))
-			continue;
-		if (mp_drawnTarget == nullptr && isLayerIsolated(layer->getName()))
+		if (isLayerSkipped(*layer, editorMode))
 			continue;
 		const std::string_view type{layer->getTypeKey()};
 		const bool threeD = isThreeDLayerType(type);
-		// A material of the layer reads the scene behind: a copy of what is drawn before the layer.
-		if (sceneReaders && type == "RendererMesh") {
-			m_sceneBehind[index] = ioGraph.createTarget("scene behind", Graph::TargetFormat::Linear);
-			ioGraph.addPass(
-					"scene behind",
-					[this, index, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
-						ioBuilder.write(m_sceneBehind[index]);
-						ioBuilder.read(iSceneColor);
-					},
-					[this, iSceneColor](const Graph::PassContext& iContext) -> void {
-						const auto scene = iContext.getTexture(iSceneColor);
-						const auto size = iContext.getFramebuffer(iSceneColor)->getSpecification().size;
-						rendering().getPixelArt().draw({.color = scene,
-														.depth = scene,
-														.size = size,
-														.frameSize = size,
-														.settings = {},
-														.smooth = false,
-														.cover = true,
-														.copyScene = true,
-														.coverRank = 0});
-					});
-		}
+		if (sceneReaders && type == "RendererMesh")
+			recordSceneBehindPass(ioGraph, index, iSceneColor);
 		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
 		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
 			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
