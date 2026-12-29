@@ -120,6 +120,24 @@ TEST_F(SpinTest, TheTickTurnsTheEntityAndItsFrame) {
 	scene.onEndRuntime();
 }
 
+TEST_F(SpinTest, AnOffSpinLeavesThePlanetFrameToTheTransform) {
+	Scene scene;
+	auto planet = scene.createEntity("planet");
+	planet.getComponent<component::Transform>().transform.rotation() = {0.f, 0.f, std::numbers::pi_v<float> / 2.f};
+	auto& spin = planet.addComponent<component::Spin>();
+	spin.enabled = false;
+	spin.axis = {1.f, 0.f, 0.f};
+	const auto frame = component::getPlanetFrame(scene, planet);
+	EXPECT_LT((frame.axisX - math::vec3d{0.0, 1.0, 0.0}).norm(), 1e-6);
+	EXPECT_LT((frame.axisY - math::vec3d{-1.0, 0.0, 0.0}).norm(), 1e-6);
+	planet.getComponent<component::Spin>().enabled = true;
+	math::vec3d x;
+	math::vec3d y;
+	math::vec3d z;
+	planet.getComponent<component::Spin>().getAxes(x, y, z);
+	EXPECT_EQ(component::getPlanetFrame(scene, planet).axisY, y);
+}
+
 TEST_F(SpinTest, TheAngleStaysWithinOneTurn) {
 	Scene scene;
 	auto planet = scene.createEntity("planet");

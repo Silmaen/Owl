@@ -811,7 +811,7 @@ auto cloudWindSpins(const Atmosphere& iAir, const renderer::PlanetSettings& iSet
 auto getPlanetFrame(const Scene& iScene, const Entity& iPlanet) -> PlanetFrame {
 	if (!iPlanet)
 		return {};
-	if (iPlanet.hasComponent<Spin>()) {
+	if (iPlanet.hasComponent<Spin>() && iPlanet.getComponent<Spin>().enabled) {
 		// The spin keeps the rotation in double: its float Euler angles would shake the ground by centimetres.
 		PlanetFrame frame{.centre = iScene.getEntityWorldPosition(iPlanet)};
 		iPlanet.getComponent<Spin>().getAxes(frame.axisX, frame.axisY, frame.axisZ);

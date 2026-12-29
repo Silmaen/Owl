@@ -1465,7 +1465,7 @@ clock runs apart from the scene sets the `period` each tick (the turn in seconds
 
 | Field     | Type     | Default     | Description                                                             |
 |-----------|----------|-------------|-------------------------------------------------------------------------|
-| `enabled` | `bool`   | `true`      | Off leaves the rotation as it is                                        |
+| `enabled` | `bool`   | `true`      | Off leaves the rotation to the `Transform`, planet frame included       |
 | `axis`    | `vec3`   | `[0, 1, 0]` | World direction of the pole, the axis the entity turns about            |
 | `period`  | `double` | `21600`     | Time of one turn, in seconds (a sidereal day); negative turns backwards |
 | `angle`   | `double` | `0`         | Angle turned about the axis, in degrees                                 |

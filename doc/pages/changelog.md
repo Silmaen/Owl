@@ -355,6 +355,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - The UI and renderer references give `kerning` and `lineSpacing` in ems, the unit the text layout uses.
 - The Lua reference of `scene.spawn_prefab` says its position is in scene coordinates, relative to `scene.get_world_origin`.
 - Polylines show at a render scale below 1 and with multisampling: they are drawn after the composite of their layer, at the frame size, over a planet layer before them.
@@ -597,6 +598,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - An ENet client joins a host on two interfaces of one network, which answers from another address than the one called.
 - The pigeon loft says when no loft answers its address, instead of staying on "Flying to the loft".
 - A game hosted in Owl Nest announces the version its export carries (the engine's when the project sets none), so its exported clients are no longer refused as another game.
@@ -805,6 +807,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - The game export packs what the prefabs named in a data table use (the meshes and textures of the Ring Runner enemies), not only the prefab files.
 - A shift of the floating origin moves the 3D physics bodies in z and the points the AI keeps (navigation meshes, agent goals and paths, steering targets, behaviour tree points).
 - Luau raises its errors as C++ exceptions instead of `longjmp`: a Lua error inside an engine binding runs the destructors of its objects.
@@ -1094,6 +1097,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Documentation side menu: the expand arrows of the chapters show at all times (the theme hid them until hovered), and the image tables of the sample game pages render.
 - Owl Nest Localisation document: the toolbar buttons are no longer hidden behind the full-width search field.
 - Owl Nest: Slang headers (`.slangh`), `.hlsl` and `.glsl` shaders open in the code editor from the Content Browser.
@@ -1203,6 +1207,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - OpenGL on the SPIR-V path no longer draws the scene upside down under an upright HUD: the fragment origin is the OpenGL lower left, as on the GLSL path.
 - F1 opens the help, and F5 to F10 drive Play, while a panel of Owl Nest holds the keyboard focus, not only over the viewport.
 - **Pack Game** and **Pack Scene** no longer do nothing after a progress popup that ImGui closed by itself: the popup lets go once its operation ends, and a refused pack is logged.
@@ -1290,6 +1295,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Vulkan: a driver older than 1.3 no longer crashes (the OpenGL fallback opens its window first),
   `GraphContext::getVersion` reports the minor version and `drawIndexedIndirect` enables its feature.
 - Owl Nest no longer crashes in the Stats panel after Stop, nor when Play is stopped from the viewport or F7, and
@@ -1377,6 +1383,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Wayland: GLFW from a local recipe, no freeze after the first frame, framebuffer at window size, no multi-viewports.
 - OpenGL: SPIR-V draws on NVIDIA, picking without stalls, `generateMips`, `R8` and `Rgba32F` uploads.
 - Vulkan: samplers, background quad, descriptor sets and Owl Nest text with ImGui 1.92.9.
@@ -1419,6 +1426,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - `math::Matrix` initializer-list constructor read out of bounds.
 - Vulkan: pipeline storm, device-destruction leak, descriptor update cascade, validation errors, batch-fence deadlock
   and render-pass incompatibility.
@@ -1450,6 +1458,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Tilemaps and raycast tilesets were missing from packaged games; packaged games ship the engine assets they need.
 - Vulkan `ComputeShader::dispatch` recorded into the wrong command buffer.
 - Raycaster: player rotation, wall drawing and HUD rotating with the camera.
@@ -1583,6 +1592,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - The sample project main menu no longer floods the log with `string.format` errors on float mouse coordinates.
 - ARM64 Linux CI works again: `ci.utils.venv` detects a Poetry venv built for another architecture and recreates it.
 - Windows Debug test binaries load again: the Release third-party mapping is applied at directory scope, and tests
@@ -1625,6 +1635,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Mouse Y inversion in packed runner UI
 - Assets not found in packed game (AssetScanner now scans UIImage, AnimatedSpriteRenderer,
   Death/Victory triggers, sound.play in Lua)
