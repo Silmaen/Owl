@@ -27,6 +27,22 @@ chunks are drawn through `Renderer3D` as meshes lit by the `Light` components of
 over them. The **Planet** entry of the Effects menu of the Scene Hierarchy (`entity.create_planet`) appends such a layer
 to the project stack when it has none.
 
+A blended mesh (a plume, a shock cone, a glow) writes no depth and draws with its layer: in a mesh layer before the
+planet layer, the ground and the sky of the planet cover it. Give the see-through effects a `RendererMesh` layer after
+the planet layer and tag them with it (`RendererTag`): they blend over the ground, the sea and the atmosphere, and the
+ground still hides the part of them below it, since the layers share the depth. The Engine Demo stack has one,
+`mesh_fx`, used by the far orbit.
+
+```yaml
+RendererStack:
+  - Type: RendererMesh
+    Name: mesh_world
+  - Type: RendererPlanet
+    Name: planet_world
+  - Type: RendererMesh
+    Name: mesh_fx
+```
+
 ## Planet component {#planets-planet-component}
 
 YAML key `Planet`. The centre of the planet is the world position of the entity: its `WorldPosition` for a root entity
