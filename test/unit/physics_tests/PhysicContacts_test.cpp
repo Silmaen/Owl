@@ -41,8 +41,7 @@ TEST(PhysicContacts, ThePartThatTouchesIsReportedWithItsPointAndImpulse) {
 	core::Log::init(core::Log::Level::Off);
 	Scene scene;
 	scene.getPhysicsSettings().interpolate = false;
-	const auto ground =
-			addBox(scene, "ground", {0.f, -0.5f, 0.f}, {40.f, 1.f, 40.f}, SceneBody::BodyType::Static);
+	const auto ground = addBox(scene, "ground", {0.f, -0.5f, 0.f}, {40.f, 1.f, 40.f}, SceneBody::BodyType::Static);
 	auto lander = addBox(scene, "lander", {0.f, 3.f, 0.f}, {1.f, 1.f, 1.f}, SceneBody::BodyType::Dynamic);
 	auto leg = addBox(scene, "leg", {2.f, 2.f, 0.f}, {0.4f, 1.f, 0.4f}, SceneBody::BodyType::Dynamic);
 	leg.getComponent<component::PhysicBody>().body.part = true;

@@ -303,8 +303,7 @@ auto loadChunk(lua_State* iState, const std::string_view iSource, const std::str
 		size_t folded = 0;
 		char* retried = luau_compile(iSource.data(), iSource.size(), &options, &folded);
 		if (folded > 0 && retried[0] != 0) {
-			OWL_CORE_WARN("Script: '{}' needs its constant locals folded to compile ({}); the debugger does not show "
-						  "them.",
+			OWL_CORE_WARN("Script: '{}' compiles with its constant locals folded ({}), hidden from the debugger.",
 						  iChunkName, std::string_view{bytecode + 1, size - 1})
 			std::free(bytecode);// NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory) luau contract.
 			bytecode = retried;

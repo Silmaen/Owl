@@ -54,9 +54,7 @@ constexpr auto g_flushLevel = spdlog::level::warn;
 #endif
 std::atomic_bool g_flushEveryLine{false};
 
-auto flushLevel() -> spdlog::level::level_enum {
-	return g_flushEveryLine.load() ? spdlog::level::trace : g_flushLevel;
-}
+auto flushLevel() -> spdlog::level::level_enum { return g_flushEveryLine.load() ? spdlog::level::trace : g_flushLevel; }
 
 auto fromLevel(const Log::Level& iLevel) -> spdlog::level::level_enum {
 	switch (iLevel) {

@@ -337,12 +337,14 @@ public:
 		std::vector<BodyHit> hits;
 		hits.reserve(m_hits.size());
 		for (const auto& [entry, point, normal, speed, impulse]: m_hits)
-			hits.push_back(
-					{.contact = {.bodyA = entry.bodyA, .shapeA = entry.shapeA, .bodyB = entry.bodyB, .shapeB = entry.shapeB},
-					 .point = point,
-					 .normal = normal,
-					 .speed = speed,
-					 .impulse = impulse});
+			hits.push_back({.contact = {.bodyA = entry.bodyA,
+										.shapeA = entry.shapeA,
+										.bodyB = entry.bodyB,
+										.shapeB = entry.shapeB},
+							.point = point,
+							.normal = normal,
+							.speed = speed,
+							.impulse = impulse});
 		m_hits.clear();
 		auto contacts = BodyContacts{.begins = convert(m_begins), .hits = std::move(hits), .ends = convert(m_ends)};
 		return contacts;

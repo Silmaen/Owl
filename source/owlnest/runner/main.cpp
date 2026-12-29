@@ -267,11 +267,12 @@ auto app::createApplication(int iArgc, char** iArgv) -> shared<Application> {
 		if (std::string_view{args[i]} == "--user-dir")
 			platform::setUserDirectory(callerDir / args[i + 1]);
 
-	const bool headlessRun = nest::runner::hasFrameBenchFlag(iArgc, iArgv) || findScenarioFlag(iArgc, iArgv).has_value() ||
-							 std::ranges::any_of(args, [](const char* iArg) -> bool {
-								 return iArg != nullptr && (std::string_view{iArg} == "--headless" ||
-															std::string_view{iArg} == "--smoke-test");
-							 });
+	const bool headlessRun =
+			nest::runner::hasFrameBenchFlag(iArgc, iArgv) || findScenarioFlag(iArgc, iArgv).has_value() ||
+			std::ranges::any_of(args, [](const char* iArg) -> bool {
+				return iArg != nullptr &&
+					   (std::string_view{iArg} == "--headless" || std::string_view{iArg} == "--smoke-test");
+			});
 	if (headlessRun) {
 		// Lua `print` writes to stdout: line buffered, a run killed by a timeout keeps every line.
 		std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);

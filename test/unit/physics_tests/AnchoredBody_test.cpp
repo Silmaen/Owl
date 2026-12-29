@@ -16,8 +16,8 @@
 #include <scene/component/components.h>
 
 #include <chrono>
-#include <cstdint>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <vector>
 

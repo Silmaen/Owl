@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -192,8 +193,7 @@ auto reachNode(core::YamlRef iNode, const std::vector<std::string_view>& iKeys) 
 	return iNode;
 }
 
-void readComponent(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity,
-				   const core::YamlNode& iNode) {
+void readComponent(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity, const core::YamlNode& iNode) {
 	const core::Serializer scratch;
 	scratch.getImpl()->node = iNode;
 	scene::Entity entity = iEntity;
@@ -221,9 +221,7 @@ auto pushComponentYamlField(lua_State* iState, const scene::Entity& iEntity, con
 			return false;
 		pushNode(iState, node);
 		return true;
-	} catch (const core::YamlError&) {
-		return false;
-	}
+	} catch (const core::YamlError&) { return false; }
 }
 
 auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene::Entity& iEntity,
@@ -250,9 +248,7 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		const core::YamlDocument original{before};
 		readComponent(*desc, iEntity, original.getRoot()[desc->key]);
 		return false;
-	} catch (const core::YamlError&) {
-		return false;
-	}
+	} catch (const core::YamlError&) { return false; }
 }
 
 }// namespace owl::script

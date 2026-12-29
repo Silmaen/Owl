@@ -1173,7 +1173,7 @@ public:
 	// The entity whose body a joint moves: its own, or for a joint holder the nearest ancestor with a body.
 	[[nodiscard]] static auto jointOwnerOf(const scene::Scene& iScene, const entt::entity iEntity)
 			-> std::optional<entt::entity> {
-		scene::Entity current{iEntity, const_cast<scene::Scene*>(&iScene)};// NOLINT(cppcoreguidelines-pro-type-const-cast) Entity holds a mutable scene pointer.
+		scene::Entity current{iEntity, const_cast<scene::Scene*>(&iScene)};
 		while (current) {
 			if (current.hasComponent<scene::component::PhysicBody>())
 				return static_cast<entt::entity>(current);
@@ -2241,7 +2241,7 @@ public:
 	// Bodies in space (`SceneBody::Dimension::Space`), shifted in z too by a move of the world origin.
 	std::unordered_set<uint32_t> spaceBodies;
 	std::vector<PhysicCommand::CollisionEvent> collisionEvents;
-	/// A contact that began: its bodies by owner and collider of their assembly, where and how hard.
+	// A contact that began: its bodies by owner and collider of their assembly, where and how hard.
 	struct FrameHit {
 		core::UUID ownerA;
 		core::UUID ownerB;
@@ -2252,11 +2252,11 @@ public:
 		float speed;
 		float impulse;
 	};
-	/// Contacts begun by the steps since the last transform write.
+	// Contacts begun by the steps since the last transform write.
 	std::vector<FrameHit> pendingHits;
-	/// Contacts begun by the steps of the last frame.
+	// Contacts begun by the steps of the last frame.
 	std::vector<FrameHit> frameHits;
-	/// Where an anchored body stands in the frame of its anchor.
+	// Where an anchored body stands in the frame of its anchor.
 	struct AnchorHold {
 		core::UUID anchor{0};
 		math::vec3d local{0.0, 0.0, 0.0};
@@ -2264,7 +2264,7 @@ public:
 		scene::component::PlanetFrame frame;
 		bool moving = false;
 	};
-	/// The anchored bodies, by entity.
+	// The anchored bodies, by entity.
 	std::unordered_map<entt::entity, AnchorHold> anchored;
 	std::vector<entt::entity> pendingJoints;
 	// Vehicles waiting for their body.
@@ -2671,7 +2671,7 @@ auto colliderEntity(const scene::Scene& iScene, const PhysicsWorld& iWorld, cons
 	const auto parts = iWorld.partsOf.find(static_cast<entt::entity>(owner));
 	if (parts == iWorld.partsOf.end() || *iCollider > parts->second.size())
 		return owner;
-	return {parts->second[*iCollider - 1], const_cast<scene::Scene*>(&iScene)};// NOLINT(cppcoreguidelines-pro-type-const-cast) Entity holds a mutable scene pointer.
+	return {parts->second[*iCollider - 1], const_cast<scene::Scene*>(&iScene)};
 }
 
 }// namespace

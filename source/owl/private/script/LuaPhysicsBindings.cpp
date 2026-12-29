@@ -871,8 +871,8 @@ auto luaPhysicsRemoveJoint(lua_State* iState) -> int {
 	const scene::Entity target = *entity;
 	target.removeComponent<scene::component::PhysicJoint>();
 	// A joint holder of `physics.create_joint` goes with its joint.
-	if (auto* scene = getBoundScene(iState); scene != nullptr && !target.hasComponent<scene::component::PhysicBody>() &&
-											 scene->getChildren(target).empty())
+	if (auto* scene = getBoundScene(iState);
+		scene != nullptr && !target.hasComponent<scene::component::PhysicBody>() && scene->getChildren(target).empty())
 		scene->destroyEntityDeferred(target);
 	lua_pushboolean(iState, 1);
 	return 1;
@@ -1163,8 +1163,9 @@ auto luaPhysicsGetContacts(lua_State* iState) -> int {
 
 auto luaPhysicsGetInterpolationAlpha(lua_State* iState) -> int {
 	const auto* scene = getBoundScene(iState);
-	lua_pushnumber(iState, scene != nullptr ? static_cast<lua_Number>(physics::PhysicCommand::getInterpolationAlpha(*scene))
-											: 1.);
+	lua_pushnumber(iState, scene != nullptr
+								   ? static_cast<lua_Number>(physics::PhysicCommand::getInterpolationAlpha(*scene))
+								   : 1.);
 	return 1;
 }
 

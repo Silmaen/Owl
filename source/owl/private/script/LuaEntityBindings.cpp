@@ -10,8 +10,8 @@
 
 #include "LuaBindingGroups.h"
 
-#include "EngineFields.h"
 #include "ComponentYamlFields.h"
+#include "EngineFields.h"
 #include "EntityHandle.h"
 #include "LuaBindingHelpers.h"
 #include "LuaNetBindings.h"
@@ -367,9 +367,8 @@ auto luaEntitySetField(lua_State* iState) -> int {
 		return 1;
 	}
 	if (auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt; engineField) {
-		lua_pushboolean(iState, readFieldValue(iState, 4, *engineField) && setEngineField(*entity, key, *engineField)
-										? 1
-										: 0);
+		lua_pushboolean(iState,
+						readFieldValue(iState, 4, *engineField) && setEngineField(*entity, key, *engineField) ? 1 : 0);
 		return 1;
 	}
 	lua_pushboolean(iState, entity && setComponentYamlField(iState, 4, *entity, key, name) ? 1 : 0);
