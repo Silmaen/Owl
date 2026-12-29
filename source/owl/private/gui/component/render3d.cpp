@@ -28,6 +28,7 @@
 #include "gui/widgets/SectionHeader.h"
 #include "gui/widgets/Toggle.h"
 #include "input/ActionMap.h"
+#include "renderer/MaterialGraph.h"
 #include "renderer/MaterialLibrary.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
@@ -63,6 +64,7 @@
 #include <format>
 #include <functional>
 #include <initializer_list>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <ranges>
@@ -74,6 +76,7 @@
 #include <unordered_map>
 #include <utility>
 #include <variant>
+#include <vector>
 
 using namespace owl::scene;
 using namespace owl::scene::component;
@@ -161,6 +164,36 @@ auto inheritedValuesOf(const MeshRenderer& iComponent, const MeshRenderer::Mater
 	return std::nullopt;
 }
 
+// The graph parameters a slot overrides for this entity: one text per parameter, empty for the material's own value.
+auto renderGraphValues(MeshRenderer::MaterialSlot& ioSlot, const renderer::MaterialGraph* iGraph) -> bool {
+	bool changed = false;
+	std::vector<std::string> names;
+	if (iGraph != nullptr)
+		for (const auto& parameter: iGraph->parameters) names.push_back(parameter.name);
+	for (const auto& name: ioSlot.graphValues | std::views::keys)
+		if (!std::ranges::contains(names, name))
+			names.push_back(name);
+	for (const auto& name: names) {
+		const auto found = ioSlot.graphValues.find(name);
+		std::string text = found != ioSlot.graphValues.end() ? found->second : std::string{};
+		const auto inherited = ioSlot.resolved ? ioSlot.resolved->getGraphValues().find(name)
+											   : std::map<std::string, std::string>::const_iterator{};
+		const bool hasInherited = ioSlot.resolved && inherited != ioSlot.resolved->getGraphValues().end();
+		if (prop::row(name.c_str(), [&](const char* iId) -> bool {
+				return ImGui::InputTextWithHint(iId, hasInherited ? inherited->second.c_str() : "", &text);
+			})) {
+			if (text.empty())
+				ioSlot.graphValues.erase(name);
+			else
+				ioSlot.graphValues[name] = text;
+			changed = true;
+		}
+		fieldTooltip("Value of the graph parameter for this entity only: numbers separated by spaces, or a texture "
+					 "path; empty keeps the value of the material (Lua entity.set_material_param).");
+	}
+	return changed;
+}
+
 // One material slot: the material asset, then the fields it overrides for this entity.
 auto renderMaterialSlot(const MeshRenderer& iComponent, MeshRenderer::MaterialSlot& ioSlot, const size_t iIndex)
 		-> bool {
@@ -187,6 +220,14 @@ auto renderMaterialSlot(const MeshRenderer& iComponent, MeshRenderer::MaterialSl
 								 inherited ? &*inherited : nullptr))
 			changed = true;
 		ImGui::TreePop();
+	}
+	if (const auto graph = ioSlot.resolved ? ioSlot.resolved->getGraph() : nullptr;
+		(graph && !graph->parameters.empty()) || !ioSlot.graphValues.empty()) {
+		if (ImGui::TreeNodeEx("Graph Values", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+			if (renderGraphValues(ioSlot, graph.get()))
+				changed = true;
+			ImGui::TreePop();
+		}
 	}
 	ImGui::PopID();
 	if (changed)

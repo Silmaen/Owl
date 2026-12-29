@@ -2069,12 +2069,20 @@ void SceneRenderer::resolveMaterialSlot(component::MeshRenderer& ioMeshRenderer,
 	}
 	const bool ownTexture = ioMeshRenderer.texture && !slot.overrides.has(renderer::MaterialField::BaseColorMap);
 	slot.generation = ioLibrary.getGeneration();
+	const bool ownValues = !slot.graphValues.empty() && base->getGraph() != nullptr;
 	// A slot that changes nothing shares its material: the mesh pass instances the entities drawing the same one.
-	if (overrides.isEmpty() && !ownTexture) {
+	if (overrides.isEmpty() && !ownTexture && !ownValues) {
 		slot.resolved = base;
 		return;
 	}
-	auto material = overrides.isEmpty() ? *base : base->withOverrides(overrides);
+	auto material = *base;
+	if (ownValues) {
+		auto values = base->getGraphValues();
+		for (const auto& [name, value]: slot.graphValues) values[name] = value;
+		material = material.withGraph(base->getGraph(), base->getProgram(), values);
+	}
+	if (!overrides.isEmpty())
+		material = material.withOverrides(overrides);
 	if (ownTexture)
 		material = material.withTexture(renderer::MaterialMap::BaseColor, ioMeshRenderer.texture);
 	slot.resolved = mkShared<const renderer::Material>(std::move(material));

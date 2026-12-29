@@ -15,6 +15,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace owl::renderer {
@@ -54,6 +56,8 @@ struct OWL_API MeshRenderer {
 		std::filesystem::path material;
 		/// Fields overridden for this entity.
 		renderer::MaterialOverrides overrides;
+		/// Values of graph parameters of a graph material overridden for this entity, by name (as in a `.owlmat`).
+		std::map<std::string, std::string> graphValues;
 		/// The material resolved before the next draw (runtime only, not serialized).
 		shared<const renderer::Material> resolved;
 		/// Generation of the material library the resolved material comes from (runtime only).

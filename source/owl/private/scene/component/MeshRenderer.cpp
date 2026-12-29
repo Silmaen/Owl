@@ -29,7 +29,7 @@ void MeshRenderer::serialize(const core::Serializer& iOut) const {
 		out << core::yaml::Key << "texture" << core::yaml::Value << texture->getSerializeString();
 	out << core::yaml::Key << "transparent" << core::yaml::Value << transparent;
 	const bool anySlot = std::ranges::any_of(materials, [](const MaterialSlot& iSlot) -> bool {
-		return !iSlot.material.empty() || !iSlot.overrides.isEmpty();
+		return !iSlot.material.empty() || !iSlot.overrides.isEmpty() || !iSlot.graphValues.empty();
 	});
 	if (anySlot) {
 		out << core::yaml::Key << "materials" << core::yaml::Value << core::yaml::BeginSeq;
@@ -41,6 +41,12 @@ void MeshRenderer::serialize(const core::Serializer& iOut) const {
 			if (!slot.overrides.isEmpty())
 				out << core::yaml::Key << "overrides" << core::yaml::Value
 					<< core::YamlDocument{slot.overrides.toYaml()}.getRoot();
+			if (!slot.graphValues.empty()) {
+				out << core::yaml::Key << "graphValues" << core::yaml::Value << core::yaml::BeginMap;
+				for (const auto& [name, value]: slot.graphValues)
+					out << core::yaml::Key << name << core::yaml::Value << value;
+				out << core::yaml::EndMap;
+			}
 			out << core::yaml::EndMap;
 		}
 		out << core::yaml::EndSeq;
@@ -67,6 +73,8 @@ void MeshRenderer::deserialize(const core::Serializer& iNode) {
 				slot.material = data::assets::toAssetPath(path.as<std::string>());
 			if (const auto overrides = item["overrides"]; overrides && overrides.isMap())
 				slot.overrides = renderer::MaterialOverrides::fromYaml(overrides.emit());
+			if (const auto values = item["graphValues"]; values && values.isMap())
+				for (const auto value: values) slot.graphValues[std::string{value.getKey()}] = value.as<std::string>();
 			materials.push_back(std::move(slot));
 		}
 	}

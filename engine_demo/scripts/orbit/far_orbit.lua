@@ -33,7 +33,7 @@
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere (and its air profile),
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
--- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, a `Star`,
+-- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, entity.set_material_param, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
 -- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map).
@@ -69,6 +69,7 @@ local launched = false
 local probes = {}
 local site = nil
 local satellite_id = 0
+local beacon_phase = 0
 local satellite_path_id = 0
 local map_on = false
 local cockpit_flare = nil
@@ -157,6 +158,14 @@ local function update_sound(throttle)
     if debris_id ~= 0 then
         local dx, dy, dz = transform.get_position(debris_id)
         sound.set_position(beacon_sound, dx, dy, dz)
+    end
+    -- The satellite's beacon light pulses: its emission set for this entity only, not in its material.
+    if satellite_id ~= 0 then
+        beacon_phase = (beacon_phase + time.delta()) % 2
+        local glow = beacon_phase < 0.3 and 20000 or 0
+        entity.set_material_param(satellite_id, -1, "emissive", { 1, 0.25, 0.1 })
+        entity.set_material_param(satellite_id, -1, "emissiveLuminance", glow)
+        gamestate.set("orbit_beacon_glow", math.max(gamestate.get("orbit_beacon_glow") or 0, glow))
     end
 end
 

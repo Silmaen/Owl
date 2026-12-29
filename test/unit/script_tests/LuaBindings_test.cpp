@@ -15,6 +15,7 @@
 #include <scene/Entity.h>
 #include <scene/GameState.h>
 #include <scene/Scene.h>
+#include <scene/SceneSerializer.h>
 #include <scene/ScreenTransition.h>
 #include <scene/SettingsManager.h>
 #include <scene/component/Transform.h>
@@ -1577,6 +1578,38 @@ TEST(LuaBindings, physicsCreateJointAddsJointsHeldByChildren) {
 	EXPECT_EQ(children.front().getComponent<scene::component::PhysicJoint>().joint.connected, portB.getUUID());
 	EXPECT_NE(children.front().getComponent<scene::component::PhysicJoint>().joint.jointId, 0u);
 	physics::PhysicCommand::destroy(*scn);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, entitySetMaterialParamOverridesFieldsAndGraphValues) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	auto part = scn->createEntity("Part");
+	part.addComponent<scene::component::MeshRenderer>().materials.resize(2);
+	const std::string script = "function on_create()\n"
+							   "  glow = entity.set_material_param(entity_id, 0, 'emissive', {1, 0.4, 0})\n"
+							   "  bright = entity.set_material_param(entity_id, 0, 'emissiveLuminance', 5000)\n"
+							   "  heat = entity.set_material_param(entity_id, -1, 'heat', 0.75)\n"
+							   "  bad = entity.set_material_param(entity_id, -2, 'heat', 1) == false\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "material_param_test", static_cast<uint64_t>(part.getUUID())));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("glow").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("bright").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("heat").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("bad").value_or(false));
+	const auto& slots = part.getComponent<scene::component::MeshRenderer>().materials;
+	EXPECT_TRUE(slots[0].overrides.has(renderer::MaterialField::Emissive));
+	EXPECT_TRUE(slots[0].overrides.has(renderer::MaterialField::EmissiveLuminance));
+	EXPECT_FLOAT_EQ(slots[0].overrides.values.emissive.y(), 0.4f);
+	EXPECT_FLOAT_EQ(slots[0].overrides.values.emissiveLuminance, 5000.f);
+	EXPECT_FALSE(slots[1].overrides.has(renderer::MaterialField::Emissive));
+	EXPECT_EQ(slots[1].graphValues.at("heat"), "0.75");
+	const auto text = scene::SceneSerializer::serializeComponentToString(part, "MeshRenderer");
+	EXPECT_NE(text.find("graphValues"), std::string::npos);
 	core::Log::invalidate();
 }
 

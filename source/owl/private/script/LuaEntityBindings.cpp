@@ -606,6 +606,79 @@ auto luaEntitySetMaterial(lua_State* iState) -> int {
 	return 1;
 }
 
+// A value given to a material parameter: its YAML for a field of the material, its text for a graph parameter.
+auto materialValueOf(lua_State* iState, const int iIndex) -> std::optional<std::pair<std::string, std::string>> {
+	const auto number = [](const double iValue) -> std::string { return std::format("{}", iValue); };
+	switch (lua_type(iState, iIndex)) {
+		case LUA_TNUMBER:
+			{
+				auto text = number(lua_tonumber(iState, iIndex));
+				return std::pair{text, text};
+			}
+		case LUA_TBOOLEAN:
+			{
+				std::string text = lua_toboolean(iState, iIndex) != 0 ? "true" : "false";
+				return std::pair{text, text};
+			}
+		case LUA_TSTRING:
+			{
+				std::string text = lua_tostring(iState, iIndex);
+				return std::pair{std::format("\"{}\"", text), text};
+			}
+		case LUA_TTABLE:
+			{
+				std::string yaml = "[";
+				std::string spaced;
+				const auto count = static_cast<int>(lua_objlen(iState, iIndex));
+				for (int item = 1; item <= count; ++item) {
+					lua_rawgeti(iState, iIndex, item);
+					const double value = lua_tonumber(iState, -1);
+					lua_pop(iState, 1);
+					yaml += (item > 1 ? ", " : "") + number(value);
+					spaced += (item > 1 ? " " : "") + number(value);
+				}
+				return std::pair{yaml + "]", spaced};
+			}
+		default:
+			return std::nullopt;
+	}
+}
+
+auto luaEntitySetMaterialParam(lua_State* iState) -> int {
+	const auto slot = static_cast<int64_t>(checkInteger(iState, 2));
+	const std::string name = luaL_checkstring(iState, 3);
+	luaL_checkany(iState, 4);
+	const auto entity = findEntity(iState);
+	const auto value = materialValueOf(iState, 4);
+	if (!entity || !entity->hasComponent<scene::component::MeshRenderer>() || slot < -1 || !value || name.empty()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& meshRenderer = entity->getComponent<scene::component::MeshRenderer>();
+	const size_t known = std::max(meshRenderer.materials.size(),
+								  meshRenderer.mesh ? meshRenderer.mesh->getSubmeshes().size() : size_t{0});
+	const size_t count = slot < 0 ? known : static_cast<size_t>(slot) + 1;
+	if (count == 0) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	if (meshRenderer.materials.size() < count)
+		meshRenderer.materials.resize(count);
+	const auto field = renderer::MaterialOverrides::fromYaml(std::format("{}: {}", name, value->first));
+	for (size_t index = slot < 0 ? 0 : static_cast<size_t>(slot); index < count; ++index) {
+		auto& target = meshRenderer.materials[index];
+		if (field.isEmpty())
+			target.graphValues[name] = value->second;
+		else {
+			target.overrides.values.copyFields(field.values, field.fields);
+			target.overrides.fields |= field.fields;
+		}
+		target.invalidate();
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaEntityGetMaterial(lua_State* iState) -> int {
 	const auto slot = static_cast<int64_t>(checkInteger(iState, 2));
 	const auto entity = findEntity(iState);
@@ -1211,6 +1284,15 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"material (asset path, empty for the file's own material); false when the entity has no "
 						"`MeshRenderer` or the slot is invalid.",
 		 .params = {entityId, {"slot", Number}, {"path", String}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_material_param", .function = guarded<luaEntitySetMaterialParam>,
+		 .description = "Override a parameter of the material of a submesh slot (0-based, -1 for every slot) of the "
+						"entity's `MeshRenderer`, for this entity only: a field of the material by its `.owlmat` name "
+						"(`emissive = {r, g, b}`, `emissiveLuminance`, `baseColor`, `roughness`...) or a parameter of "
+						"its graph by name (a number or a list of numbers): a part glowing with its heat or charred, "
+						"without a material per part. False when the entity has no `MeshRenderer` or the slot is "
+						"invalid.",
+		 .params = {entityId, {"slot", Number}, {"name", String}, {"value", Any}},
+		 .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "get_material", .function = guarded<luaEntityGetMaterial>,
 		 .description = "Asset path of the `.owlmat` of a submesh slot (0-based) of the entity's `MeshRenderer`, empty "
 						"for the file's own material; nothing when it has no `MeshRenderer`.",

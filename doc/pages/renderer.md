@@ -909,7 +909,10 @@ Material:
   the fields it lists. The chain is followed up to `MaterialLibrary::g_maxParentDepth` (16) parents, a longer or
   cyclic chain is refused.
 - **Slot override.** Each `MeshRenderer` slot holds a `.owlmat` and a `MaterialOverrides` (the fields of the same
-  names, as a YAML map), applied to the resolved material for that entity only. A prefab keeps them as overrides.
+  names, as a YAML map), applied to the resolved material for that entity only, and `graphValues`, the values of the
+  parameters of a graph material for that entity (*Graph Values* in the inspector). A prefab keeps them as overrides.
+  Lua `entity.set_material_param(id, slot, name, value)` sets either by name (`emissive`, `emissiveLuminance`, a graph
+  parameter): a part glowing with its heat, charred or tinted by damage without a material per part.
 - **Fields.** `MaterialField` gives one bit per overridable field (`g_allMaterialFields`).
 
 ### Shading models

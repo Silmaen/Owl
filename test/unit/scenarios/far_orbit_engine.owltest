@@ -1,8 +1,9 @@
 # The engine of the far orbit rises in pitch with the throttle: at rest it idles below the recorded pitch, with W held
-# it climbs above it (`sound.set_pitch`).
+# it climbs above it (`sound.set_pitch`). The satellite's beacon pulses (`entity.set_material_param`).
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 30
   - expect: {gamestate: orbit_engine_pitch, less: 1}
   - input: {key: W, frames: 150}
   - expect: {gamestate: orbit_engine_pitch_peak, greater: 1}
+  - expect: {gamestate: orbit_beacon_glow, greater: 1000}
