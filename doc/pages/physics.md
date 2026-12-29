@@ -517,6 +517,11 @@ wheels of the selected vehicle in the viewport (attachment point, suspension, wh
 3D body: without one it is not built and a warning is logged. The positions and sizes of the wheels are in world units
 (the scale of the entity does not apply to them), and the vehicle is not simulated during a time warp on rails.
 
+A script gives an entity its wheels with `physics.set_vehicle_wheels(id, wheels, [vehicle])`: a list of wheel tables
+with the YAML keys (`attachment = {x, y, z}`, `radius`, `driven`...) and an optional table of the vehicle keys. It adds
+or replaces the `WheeledVehicle`, and the vehicle is built again on the next step; a prefab instance keeps the
+`WheeledVehicle` of its file, built when its subtree starts.
+
 ## Character Controller {#character-controller}
 
 The `CharacterController` component (YAML key `CharacterController`, inspector *Character Controller*) walks its

@@ -11,6 +11,7 @@
 #include <core/Log.h>
 #include <physics/PhysicCommand.h>
 #include <scene/Entity.h>
+#include <scene/PrefabSerializer.h>
 #include <scene/Scene.h>
 #include <scene/component/components.h>
 
@@ -18,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <numbers>
+#include <string>
 
 using namespace owl;
 using namespace owl::physics;
@@ -246,4 +248,22 @@ TEST_F(VehicleTest, ARemovedVehicleLeavesItsBodyFallingUnderTheGravity) {
 	target.removeComponent<component::WheeledVehicle>();
 	runFrames(m_scene, 240);
 	EXPECT_LT(placeOf(car).y(), 0.4f);
+}
+
+TEST_F(VehicleTest, ACarSpawnedFromAPrefabIsBuilt) {
+	addFlatGround();
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 1);
+	const auto model = addCar({0.f, 0.9f, 0.f});
+	const std::string text = PrefabSerializer::serializeToString(model, m_scene, "car");
+	Entity doomed = model;
+	m_scene.destroyEntity(doomed);
+	runFrames(m_scene, 1);
+	const auto car = PrefabSerializer::instantiateFromString(text, m_scene, "car.owlprefab");
+	ASSERT_TRUE(car);
+	ASSERT_TRUE(car.hasComponent<component::WheeledVehicle>());
+	EXPECT_EQ(vehicleOf(car).wheels.size(), 4u);
+	m_scene.startSpawnedSubtree(car);
+	runFrames(m_scene, 2);
+	EXPECT_NE(vehicleOf(car).vehicleId, 0u);
 }

@@ -1018,6 +1018,92 @@ auto luaPhysicsGetWheel(lua_State* iState) -> int {
 	return 4;
 }
 
+// A number field of the table at a stack index, kept as is when absent.
+void readNumberField(lua_State* iState, const int iIndex, const char* iKey, float& ioValue) {
+	lua_getfield(iState, iIndex, iKey);
+	if (lua_isnumber(iState, -1) != 0)
+		ioValue = static_cast<float>(lua_tonumber(iState, -1));
+	lua_pop(iState, 1);
+}
+
+// A boolean field of the table at a stack index, kept as is when absent.
+void readBoolField(lua_State* iState, const int iIndex, const char* iKey, bool& ioValue) {
+	lua_getfield(iState, iIndex, iKey);
+	if (!lua_isnil(iState, -1))
+		ioValue = lua_toboolean(iState, -1) != 0;
+	lua_pop(iState, 1);
+}
+
+// A `{x, y, z}` field of the table at a stack index, kept as is when absent.
+void readVectorField(lua_State* iState, const int iIndex, const char* iKey, math::vec3f& ioValue) {
+	lua_getfield(iState, iIndex, iKey);
+	if (lua_istable(iState, -1) != 0) {
+		for (int axis = 0; axis < 3; ++axis) {
+			lua_rawgeti(iState, -1, axis + 1);
+			if (lua_isnumber(iState, -1) != 0)
+				ioValue[static_cast<size_t>(axis)] = static_cast<float>(lua_tonumber(iState, -1));
+			lua_pop(iState, 1);
+		}
+	}
+	lua_pop(iState, 1);
+}
+
+auto luaPhysicsSetVehicleWheels(lua_State* iState) -> int {
+	auto entity = findEntity(iState);
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	if (!entity) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	scene::component::WheeledVehicle vehicle;
+	if (entity->hasComponent<scene::component::WheeledVehicle>())
+		vehicle = entity->getComponent<scene::component::WheeledVehicle>();
+	if (lua_istable(iState, 3) != 0) {
+		readVectorField(iState, 3, "up", vehicle.up);
+		readVectorField(iState, 3, "forward", vehicle.forward);
+		readNumberField(iState, 3, "engineTorque", vehicle.engineTorque);
+		readNumberField(iState, 3, "brakeTorque", vehicle.brakeTorque);
+		readNumberField(iState, 3, "maxSteerAngle", vehicle.maxSteerAngle);
+		vehicle.engineTorque = std::max(vehicle.engineTorque, 0.f);
+		vehicle.brakeTorque = std::max(vehicle.brakeTorque, 0.f);
+		vehicle.maxSteerAngle = std::clamp(vehicle.maxSteerAngle, 0.f, 89.f);
+	}
+	vehicle.wheels.clear();
+	const auto count = static_cast<int>(lua_objlen(iState, 2));
+	for (int index = 1; index <= count; ++index) {
+		lua_rawgeti(iState, 2, index);
+		if (lua_istable(iState, -1) != 0) {
+			const int item = lua_gettop(iState);
+			scene::component::WheeledVehicle::Wheel wheel;
+			readVectorField(iState, item, "attachment", wheel.attachment);
+			readNumberField(iState, item, "radius", wheel.radius);
+			readNumberField(iState, item, "width", wheel.width);
+			readNumberField(iState, item, "suspensionLength", wheel.suspensionLength);
+			readNumberField(iState, item, "suspensionTravel", wheel.suspensionTravel);
+			readNumberField(iState, item, "suspensionFrequency", wheel.suspensionFrequency);
+			readNumberField(iState, item, "suspensionDamping", wheel.suspensionDamping);
+			readBoolField(iState, item, "steerable", wheel.steerable);
+			readBoolField(iState, item, "driven", wheel.driven);
+			readBoolField(iState, item, "braked", wheel.braked);
+			wheel.radius = std::max(wheel.radius, 0.01f);
+			wheel.width = std::max(wheel.width, 0.01f);
+			wheel.suspensionLength = std::max(wheel.suspensionLength, 0.02f);
+			wheel.suspensionTravel = std::max(wheel.suspensionTravel, 0.01f);
+			wheel.suspensionFrequency = std::max(wheel.suspensionFrequency, 0.1f);
+			wheel.suspensionDamping = std::max(wheel.suspensionDamping, 0.f);
+			vehicle.wheels.push_back(wheel);
+		}
+		lua_pop(iState, 1);
+	}
+	// A new component rebuilds the vehicle on the next step: the physics builds it when the component is added.
+	if (entity->hasComponent<scene::component::WheeledVehicle>())
+		entity->removeComponent<scene::component::WheeledVehicle>();
+	vehicle.vehicleId = 0;
+	entity->addComponent<scene::component::WheeledVehicle>() = vehicle;
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaPhysicsGetAngularVelocity(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	const auto velocity = entity ? physics::PhysicCommand::getAngularVelocity3D(*entity) : math::vec3f{0.f, 0.f, 0.f};
@@ -1441,6 +1527,13 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_wheel_count", .function = guarded<luaPhysicsGetWheelCount>,
 		 .description = "Number of wheels of the entity's `WheeledVehicle`.",
 		 .params = {entityId}, .returns = {{"count", Number}}},
+		{.table = "physics", .name = "set_vehicle_wheels", .function = guarded<luaPhysicsSetVehicleWheels>,
+		 .description = "Give the entity a `WheeledVehicle` with these wheels, each a table of the YAML keys of a wheel "
+						"(`attachment = {x, y, z}`, `radius`, `steerable`...), and the vehicle keys of the optional "
+						"third table (`up`, `forward`, `engineTorque`, `brakeTorque`, `maxSteerAngle`); the vehicle is "
+						"built again on the next step. Returns false without an entity.",
+		 .params = {entityId, {"wheels", Table}, {"vehicle", Table, true}},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_wheel", .function = guarded<luaPhysicsGetWheel>,
 		 .description = "State of a wheel (1 is the first) of the entity's `WheeledVehicle` after the last step: "
 						"whether it touches the ground, its suspension length, its steering angle (radians) and its "

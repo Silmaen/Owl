@@ -1495,6 +1495,44 @@ TEST(LuaBindings, hudMarkerSwitchAndLabel) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, physicsSetVehicleWheelsBuildsAVehicle) {
+	core::Log::init(core::Log::Level::Off);
+	OWL_REQUIRE_MODULE(PHYSICS);
+	const auto scn = mkShared<scene::Scene>();
+	auto rover = scn->createEntity("Rover");
+	auto& [body] = rover.addComponent<scene::component::PhysicBody>();
+	body.type = scene::SceneBody::BodyType::Dynamic;
+	body.dimension = scene::SceneBody::Dimension::Space;
+	body.colliderSize = {2.f, 0.5f, 3.f};
+	physics::PhysicCommand::init(*scn);
+	const std::string script =
+			"function on_create()\n"
+			"  local wheels = {}\n"
+			"  for i, x in ipairs({-1, 1, -1, 1}) do\n"
+			"    wheels[i] = {attachment = {x, -0.25, i < 3 and -1 or 1}, radius = 0.4, driven = i > 2, steerable = i < 3}\n"
+			"  end\n"
+			"  done = physics.set_vehicle_wheels(entity_id, wheels, {engineTorque = 800, maxSteerAngle = 120})\n"
+			"  count = physics.get_wheel_count(entity_id)\n"
+			"end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "vehicle_wheels_test", static_cast<uint64_t>(rover.getUUID())));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("done").value_or(false));
+	EXPECT_FLOAT_EQ(inst.getPropertyFloat("count").value_or(0.f), 4.f);
+	const auto& vehicle = rover.getComponent<scene::component::WheeledVehicle>();
+	EXPECT_FLOAT_EQ(vehicle.engineTorque, 800.f);
+	EXPECT_FLOAT_EQ(vehicle.maxSteerAngle, 89.f);
+	EXPECT_FLOAT_EQ(vehicle.wheels[3].attachment.z(), 1.f);
+	EXPECT_TRUE(vehicle.wheels[3].driven);
+	EXPECT_FALSE(vehicle.wheels[3].steerable);
+	physics::PhysicCommand::step(*scn);
+	EXPECT_NE(rover.getComponent<scene::component::WheeledVehicle>().vehicleId, 0u);
+	physics::PhysicCommand::destroy(*scn);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, transformWorldPositionTeleportsADynamicBody) {
 	core::Log::init(core::Log::Level::Off);
 	OWL_REQUIRE_MODULE(PHYSICS);
