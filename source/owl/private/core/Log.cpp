@@ -27,6 +27,7 @@ OWL_DIAG_DISABLE_CLANG("-Wundefined-func-template")
 OWL_DIAG_POP
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -51,6 +52,11 @@ constexpr auto g_flushLevel = spdlog::level::trace;
 #else
 constexpr auto g_flushLevel = spdlog::level::warn;
 #endif
+std::atomic_bool g_flushEveryLine{false};
+
+auto flushLevel() -> spdlog::level::level_enum {
+	return g_flushEveryLine.load() ? spdlog::level::trace : g_flushLevel;
+}
 
 auto fromLevel(const Log::Level& iLevel) -> spdlog::level::level_enum {
 	switch (iLevel) {
@@ -202,12 +208,17 @@ void Log::setVerbosityLevel(const Level& iLevel) {
 	s_verbosity = iLevel;
 	if (g_CoreLogger) {
 		g_CoreLogger->set_level(fromLevel(s_verbosity));
-		g_CoreLogger->flush_on(g_flushLevel);
+		g_CoreLogger->flush_on(flushLevel());
 	}
 	if (g_ClientLogger) {
 		g_ClientLogger->set_level(fromLevel(s_verbosity));
-		g_ClientLogger->flush_on(g_flushLevel);
+		g_ClientLogger->flush_on(flushLevel());
 	}
+}
+
+void Log::setFlushEveryLine(const bool iEveryLine) {
+	g_flushEveryLine.store(iEveryLine);
+	setVerbosityLevel(s_verbosity);
 }
 
 void Log::invalidate() {

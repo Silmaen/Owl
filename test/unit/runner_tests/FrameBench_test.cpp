@@ -70,6 +70,11 @@ TEST(FrameBenchOptions, ParseAndReject) {
 	storage[8] = "null";
 	storage[2] = "missing_scene.owl";
 	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
+	std::array<std::string, 5> withUser{"OwlRunner", "--frame-bench", sceneArg, "--user-dir", "bench_user"};
+	std::vector<char*> userArgv;
+	for (auto& arg: withUser) userArgv.push_back(arg.data());
+	EXPECT_TRUE(parseFrameBenchOptions(static_cast<int>(userArgv.size()), userArgv.data(), scene.parent_path())
+						.has_value());
 	std::array<std::string, 5> capture{"OwlRunner", "--frame-bench", sceneArg, "--capture", "shots/frame.png"};
 	std::vector<char*> captureArgv;
 	for (auto& arg: capture) captureArgv.push_back(arg.data());

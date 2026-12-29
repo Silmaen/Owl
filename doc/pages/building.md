@@ -455,6 +455,10 @@ with a fixed time step and no user input, and reports the CPU time per phase and
 
 Options, output format, device selection and the measurement protocol: `test/bench/README.md`.
 
+A headless run (`--frame-bench`, `--scenario`, `--headless`, `--smoke-test`) writes each log line and each Lua `print`
+at once, so a run killed by a timeout keeps its last lines. `--user-dir <dir>` puts its saves and settings in a folder
+of its own instead of the user folder beside the runner.
+
 ## Downloading Owl from a build tool {#building-download}
 
 A game built against a release of Owl (its CI, a fetch script) downloads the Engine SDK, Owl Nest or a runner archive

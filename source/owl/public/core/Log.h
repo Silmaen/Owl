@@ -84,6 +84,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Write every line to the log file at once, not only the warnings and above: a headless run killed by a timeout
+	 *  keeps its last lines. Kept across `init`.
+	 * @param[in] iEveryLine True to flush each line.
+	 */
+	static void setFlushEveryLine(bool iEveryLine);
+
+	/**
+	 * @brief
 	 *  Destroy the logger.
 	 */
 	static void invalidate();

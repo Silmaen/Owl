@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -464,6 +465,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -631,6 +633,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -842,6 +845,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1148,6 +1152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1244,6 +1249,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1331,6 +1337,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1426,6 +1433,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1460,6 +1468,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1497,6 +1506,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1647,6 +1657,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1682,6 +1693,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1699,6 +1711,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
@@ -1712,6 +1725,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
 - `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).

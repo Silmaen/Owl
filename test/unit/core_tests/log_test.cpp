@@ -10,8 +10,12 @@
 
 #include <core/Log.h>
 #include <debug/LogSink.h>
+#include <platform/UserDirectory.h>
 
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
 
 using namespace owl::core;
 
@@ -159,4 +163,19 @@ TEST(Log, onceMacrosLogTheFirstTimeOnly) {
 	EXPECT_EQ(entries.front().message, "Once 0.");
 	EXPECT_EQ(entries.front().level, Log::Level::Warning);
 	Log::invalidate();
+}
+
+TEST(Log, everyLineReachesTheFileWhenAsked) {
+	const auto file = owl::platform::getUserDirectory() / "logs" / "Owl.log";
+	const auto contains = [&file](const std::string& iText) -> bool {
+		std::ifstream in(file);
+		const std::string text{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+		return text.contains(iText);
+	};
+	Log::setFlushEveryLine(true);
+	Log::init(Log::Level::Info);
+	OWL_CORE_INFO("Flushed line {}.", 7)
+	EXPECT_TRUE(contains("Flushed line 7."));
+	Log::invalidate();
+	Log::setFlushEveryLine(false);
 }

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -155,4 +156,17 @@ TEST_F(ScriptDebuggerTest, VisualScriptsProbeTheirWiresAndMapTheirNodes) {
 	const auto hit = ScriptDebugger::takeHit();
 	ASSERT_TRUE(hit.has_value());
 	EXPECT_EQ(hit->line, build->nodeLines.at(set).front());
+}
+
+TEST_F(ScriptDebuggerTest, AScriptOfManyConstantLocalsLoadsUnderTheDebuggerToo) {
+	std::string script;
+	for (int index = 0; index < 230; ++index) script += std::format("local K{} = {}\n", index, index);
+	script += "total = K0 + K229\n";
+	const ScriptInstance plain;
+	ASSERT_TRUE(plain.createFromBuffer(toBytes(script), "many_locals.lua", 8));
+	EXPECT_EQ(plain.getPropertyInt("total").value_or(-1), 229);
+	ScriptDebugger::setEnabled(true);
+	const ScriptInstance debugged;
+	ASSERT_TRUE(debugged.createFromBuffer(toBytes(script), "many_locals.lua", 9));
+	EXPECT_EQ(debugged.getPropertyInt("total").value_or(-1), 229);
 }

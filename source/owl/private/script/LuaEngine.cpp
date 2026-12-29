@@ -297,6 +297,21 @@ auto loadChunk(lua_State* iState, const std::string_view iSource, const std::str
 	options.debugLevel = ScriptDebugger::isEnabled() ? 2 : 1;
 	size_t size = 0;
 	char* bytecode = luau_compile(iSource.data(), iSource.size(), &options, &size);
+	// A failed compile is a zero byte then the message; level 1 folds the constant locals out of the register limit.
+	if (options.optimizationLevel == 0 && size > 0 && bytecode[0] == 0) {
+		options.optimizationLevel = 1;
+		size_t folded = 0;
+		char* retried = luau_compile(iSource.data(), iSource.size(), &options, &folded);
+		if (folded > 0 && retried[0] != 0) {
+			OWL_CORE_WARN("Script: '{}' needs its constant locals folded to compile ({}); the debugger does not show "
+						  "them.",
+						  iChunkName, std::string_view{bytecode + 1, size - 1})
+			std::free(bytecode);// NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory) luau contract.
+			bytecode = retried;
+			size = folded;
+		} else
+			std::free(retried);// NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory) luau contract.
+	}
 	const int result = luau_load(iState, iChunkName.c_str(), bytecode, size, 0);
 	std::free(bytecode);// NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory) luau_compile contract.
 	if (result != 0)

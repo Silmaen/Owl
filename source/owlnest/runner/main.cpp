@@ -11,7 +11,9 @@
 #include "SmokeTest.h"
 #include <app/EntryPoint.h>
 #include <core/YamlEmitter.h>
+#include <platform/UserDirectory.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -125,7 +127,7 @@ auto parseOptions(const int iArgc, char** iArgv, const std::filesystem::path& iC
 		std::fputs("OwlRunner: ", stderr);
 		std::fputs(smokeTest.error().c_str(), stderr);
 		std::fputs(".\nUsage: OwlRunner [--headless] [--no-hot-reload] [--smoke-test [N] [--timestep-ms T]] "
-				   "[--record <file> | --replay <file>]\n",
+				   "[--record <file> | --replay <file>] [--user-dir <dir>]\n",
 				   stderr);
 		std::exit(2);
 	}
@@ -185,7 +187,8 @@ auto createFrameBenchApplication(const int iArgc, char** iArgv, const std::files
 				".\nUsage: OwlRunner --frame-bench <scene.owl> [--frames N] [--warmup M] "
 				"[--backend vulkan|opengl|null] [--out results.json] [--project <dir>] [--assets <dir>] [--mods <dir>] "
 				"[--size WxH] "
-				"[--timestep-ms T] [--vsync] [--validation] [--hot-reload] [--capture frame.png [--pick X,Y]...]\n",
+				"[--timestep-ms T] [--vsync] [--validation] [--hot-reload] [--capture frame.png [--pick X,Y]...] "
+				"[--user-dir <dir>]\n",
 				stderr);
 		std::exit(2);
 	}
@@ -256,6 +259,23 @@ auto app::createApplication(int iArgc, char** iArgv) -> shared<Application> {
 			std::filesystem::exists(exeDir)) {
 			std::filesystem::current_path(exeDir);
 		}
+	}
+
+	// Saves, settings and logs of a headless run in a folder of its own, not beside the runner.
+	const std::span args(iArgv, static_cast<size_t>(std::max(iArgc, 0)));
+	for (size_t i = 1; i + 1 < args.size(); ++i)
+		if (std::string_view{args[i]} == "--user-dir")
+			platform::setUserDirectory(callerDir / args[i + 1]);
+
+	const bool headlessRun = nest::runner::hasFrameBenchFlag(iArgc, iArgv) || findScenarioFlag(iArgc, iArgv).has_value() ||
+							 std::ranges::any_of(args, [](const char* iArg) -> bool {
+								 return iArg != nullptr && (std::string_view{iArg} == "--headless" ||
+															std::string_view{iArg} == "--smoke-test");
+							 });
+	if (headlessRun) {
+		// Lua `print` writes to stdout: line buffered, a run killed by a timeout keeps every line.
+		std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
+		core::Log::setFlushEveryLine(true);
 	}
 
 	if (nest::runner::hasFrameBenchFlag(iArgc, iArgv))

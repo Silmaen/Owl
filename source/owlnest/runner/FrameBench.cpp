@@ -227,6 +227,8 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 			options.mods.push_back(resolve(value));
 			if (!exists(options.mods.back()))
 				return unexpected<std::string>{std::format("mods {} not found", options.mods.back().string())};
+		} else if (arg == "--user-dir") {
+			// Applied by the runner before the application starts.
 		} else if (arg == "--out") {
 			options.out = resolve(value);
 		} else if (arg == "--capture") {
