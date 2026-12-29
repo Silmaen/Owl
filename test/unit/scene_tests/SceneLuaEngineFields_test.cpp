@@ -128,9 +128,9 @@ read_disc = entity.get_field({0}, "Environment", "sunDisc")
 read_blue = entity.get_field({0}, "Environment", "ambient").b
 )",
 										  luaId(sky)));
-	for (const auto* name: {"disc", "stars", "ambient", "negative"})
+	for (const auto* name: {"disc", "stars", "ambient", "negative", "hdri"})
 		EXPECT_TRUE(instance->getPropertyBool(name).value_or(false)) << name;
-	for (const auto* name: {"wrong_type", "hdri"}) EXPECT_FALSE(instance->getPropertyBool(name).value_or(true)) << name;
+	EXPECT_FALSE(instance->getPropertyBool("wrong_type").value_or(true));
 	EXPECT_NEAR(instance->getPropertyFloat("read_disc").value_or(0.f), 0.25f, 1e-6f);
 	EXPECT_NEAR(instance->getPropertyFloat("read_blue").value_or(0.f), 1.f, 1e-6f);
 	const auto& environment = sky.getComponent<component::Environment>();
