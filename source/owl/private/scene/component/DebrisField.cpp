@@ -118,7 +118,6 @@ auto scaleOf(const DebrisField& iField, const double iUniform) -> float {
 	return static_cast<float>(std::pow(a + (b - a) * iUniform, 1.0 / exponent));
 }
 
-// A uniform random rotation (Shoemake).
 // The wave of the wakes at a place of a ring, from -1 between two wakes to 1 on one.
 auto wakeWave(const DebrisField& iField, const double iRadius, const double iAngle) -> double {
 	const double tilt = static_cast<double>(iField.wakeTilt) * g_twoPi / 360.0;
@@ -126,6 +125,7 @@ auto wakeWave(const DebrisField& iField, const double iRadius, const double iAng
 	return std::cos(g_twoPi * across / iField.wakeLength);
 }
 
+// A uniform random rotation (Shoemake).
 auto rotationOf(CellRandom& ioRandom) -> math::vec4f {
 	const double u1 = ioRandom.uniform();
 	const double u2 = ioRandom.uniform() * g_twoPi;

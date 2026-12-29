@@ -61,8 +61,7 @@ struct OWL_API WheeledVehicle {
 		float friction = 1.f;
 		/// Share of the brake torque the wheel takes now, 0 to 1: differential braking.
 		float brakeShare = 1.f;
-		/// Share of the steering angle the wheel takes now, -1 to 1: a nose wheel steered alone, a rear wheel turned
-		/// the other way.
+		/// Share of the steering angle the wheel takes now, -1 to 1 (negative turns a rear wheel the other way).
 		float steerShare = 1.f;
 
 		/// Runtime: the wheel touches the ground.

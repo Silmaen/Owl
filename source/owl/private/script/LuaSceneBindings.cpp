@@ -195,7 +195,6 @@ auto readNumberArray(lua_State* iState, const int iIndex) -> std::vector<T> {
 	return values;
 }
 
-// Geometry of the arguments `positions, indices, uvs?` of `mesh.create` and `mesh.update` (indices are 1-based).
 // The numbers of a field of the options table at a stack index, empty without the table or the field.
 template<typename T>
 auto readOptionArray(lua_State* iState, const int iIndex, const char* iKey) -> std::vector<T> {

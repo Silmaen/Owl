@@ -17,6 +17,7 @@
 #include <script/EntityHandle.h>
 #include <script/ScriptInstance.h>
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <format>

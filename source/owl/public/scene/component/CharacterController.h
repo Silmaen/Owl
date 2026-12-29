@@ -48,8 +48,7 @@ struct OWL_API CharacterController {
 	float mass = 70.f;
 	/// Share of the gravity the character feels: 0 for none.
 	float gravityScale = 1.f;
-	/// Floats instead of walking (an EVA): its velocity carries on, changed by the gravity, `m_thrust` and impulses;
-	/// its up stays as it is, it still collides.
+	/// Floats instead of walking (EVA): its velocity carries on, changed by gravity, thrust and impulses; it collides.
 	bool freeFloat = false;
 
 	/// Runtime: walk command for the next steps, right and forward, from -1 to 1 each.

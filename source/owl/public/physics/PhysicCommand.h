@@ -18,6 +18,7 @@
 #include "scene/SceneBody.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>

@@ -10,6 +10,8 @@
 
 #include <data/fonts/RichText.h>
 
+#include <string>
+
 using namespace owl;
 using namespace owl::data::fonts;
 

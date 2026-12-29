@@ -1549,7 +1549,7 @@ void JoltWorld::setWheelLimits(const uint32_t iVehicle, const uint32_t iWheel, c
 	if (it == mp_impl->vehicles.end() || iWheel >= it->second.constraint->GetWheels().size())
 		return;
 	// The settings of a wheel belong to its vehicle alone, read at every step: changed in place.
-	auto* settings = const_cast<JPH::WheelSettingsWV*>(// NOLINT(cppcoreguidelines-pro-type-const-cast)
+	auto* settings = const_cast<JPH::WheelSettingsWV*>(
 			static_cast<const JPH::WheelSettingsWV*>(it->second.constraint->GetWheels()[iWheel]->GetSettings()));
 	settings->mMaxSteerAngle = iMaxSteerAngle;
 	settings->mMaxBrakeTorque = std::max(iMaxBrakeTorque, 0.f);

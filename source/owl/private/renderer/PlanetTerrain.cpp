@@ -1004,8 +1004,7 @@ auto sampleLiquidGrid(const PlanetSurface& iSurface, const std::span<const math:
 	return grid;
 }
 
-// The liquid surfaces of a chunk grid; a dry vertex next to the liquid sits at its level, its depth below the ground
-// negative, so the shore is cut where the depth interpolated between the vertices crosses zero.
+// Liquid surfaces of a chunk grid; a dry vertex by the liquid has a negative depth, so the shore is cut at zero.
 void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
 						 const uint32_t iPadded) {

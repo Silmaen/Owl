@@ -96,8 +96,7 @@ struct ShellUbo {
 	math::vec4 toSun2{0.f, 1.f, 0.f, 0.f};
 	// xyz pre-exposed illuminance of the second sun times the intensity of the planet, 0 without one.
 	math::vec4 sunColor2{0.f, 0.f, 0.f, 0.f};
-	// A ring: x 1 when the planet shadows it, y the planet radius over the outer radius, z the thickness over the
-	// outer radius.
+	// A ring: x 1 when shadowed by the planet, y planet radius / outer radius, z thickness / outer radius.
 	math::vec4 ring{0.f, 0.f, 0.f, 0.f};
 };
 
@@ -438,8 +437,7 @@ static auto hasLiquids(const PlanetTerrain& iTerrain) -> bool {
 	return iTerrain.getSurface() && iTerrain.getSurface()->hasLiquidMeshes();
 }
 
-// Slots (shader slot minus one): albedo atlas, normal atlas, layer rules, relief map, sea and air table, night lights or
-// overlay (slot 7 on is the environment).
+// Slots (shader slot - 1): albedo, normal, layer rules, relief, sea and air, night lights or overlay; 7 on: environment.
 constexpr size_t g_reliefSlot = 3;
 constexpr size_t g_tableSlot = 4;
 constexpr size_t g_nightSlot = 5;
@@ -450,8 +448,7 @@ struct PlanetTextures {
 	size_t count = 1;
 };
 
-// The overlay as the shader reads it: 0 for none, the opacity (0 to 1) for Mix, 2 plus it for Multiply, minus the
-// exposed luminance for Emit, 4 plus it for EmitNight.
+// Overlay for the shader: 0 none, opacity for Mix, 2 + it Multiply, minus exposed luminance Emit, 4 + it EmitNight.
 static auto overlayValue(const PlanetSettings& iSettings, const bool iOverlay, const float iExposure) -> float {
 	if (!iOverlay)
 		return 0.f;
