@@ -31,6 +31,7 @@ constexpr std::string_view g_OnCreate = "on_create";
 constexpr std::string_view g_OnUpdate = "on_update";
 constexpr std::string_view g_OnTick = "on_tick";
 constexpr std::string_view g_OnCoarseTick = "on_coarse_tick";
+constexpr std::string_view g_OnLateUpdate = "on_late_update";
 constexpr std::string_view g_OnDestroy = "on_destroy";
 constexpr std::string_view g_OnCollision = "on_collision";
 constexpr std::array<std::string_view, 9> g_hiddenGlobals{"_G",    "_VERSION", "coroutine",  "math",        "string",
@@ -221,6 +222,13 @@ void ScriptInstance::onTick(const float iTickTime) const {
 		return;
 	mp_impl->engine.setDeltaTime(static_cast<double>(iTickTime));
 	mp_impl->checkQuota(g_OnTick, mp_impl->engine.callFunction(g_OnTick, iTickTime));
+}
+
+void ScriptInstance::onLateUpdate(const float iDeltaTime) const {
+	if (!isValid() || mp_impl->disabled)
+		return;
+	mp_impl->engine.setDeltaTime(static_cast<double>(iDeltaTime));
+	mp_impl->checkQuota(g_OnLateUpdate, mp_impl->engine.callFunction(g_OnLateUpdate, iDeltaTime));
 }
 
 void ScriptInstance::onCoarseTick(const float iSeconds) const {

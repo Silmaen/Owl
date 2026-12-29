@@ -1104,6 +1104,13 @@ auto luaPhysicsSetVehicleWheels(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsGetInterpolationAlpha(lua_State* iState) -> int {
+	const auto* scene = getBoundScene(iState);
+	lua_pushnumber(iState, scene != nullptr ? static_cast<lua_Number>(physics::PhysicCommand::getInterpolationAlpha(*scene))
+											: 1.);
+	return 1;
+}
+
 auto luaPhysicsGetAngularVelocity(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	const auto velocity = entity ? physics::PhysicCommand::getAngularVelocity3D(*entity) : math::vec3f{0.f, 0.f, 0.f};
@@ -1524,6 +1531,10 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_vehicle_speed", .function = guarded<luaPhysicsGetVehicleSpeed>,
 		 .description = "Speed of the entity's `WheeledVehicle` along its forward direction, units per second.",
 		 .params = {entityId}, .returns = {{"speed", Number}}},
+		{.table = "physics", .name = "get_interpolation_alpha", .function = guarded<luaPhysicsGetInterpolationAlpha>,
+		 .description = "Blend between the last two physics steps of the poses the frame draws, 0 to 1 (1 when the "
+						"physics does not interpolate); in `on_late_update` the transforms hold those drawn poses.",
+		 .returns = {{"alpha", Number}}},
 		{.table = "physics", .name = "get_wheel_count", .function = guarded<luaPhysicsGetWheelCount>,
 		 .description = "Number of wheels of the entity's `WheeledVehicle`.",
 		 .params = {entityId}, .returns = {{"count", Number}}},

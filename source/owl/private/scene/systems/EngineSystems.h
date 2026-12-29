@@ -57,6 +57,14 @@ void tickScripts(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
+ *  Call `on_late_update` on the scene, HUD, mod and entity scripts, once per frame after the drawn poses are written.
+ * @param[in,out] ioScene The scene.
+ * @param[in] iContext The frame context.
+ */
+void lateUpdateScripts(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
  *  Move the entities with an `Oscillator` that are not simulated bodies (`owl.oscillators`).
  * @param[in,out] ioScene The scene.
  * @param[in] iContext The frame context.

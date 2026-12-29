@@ -203,6 +203,9 @@ Settings* panel (undoable, through the `scene.set_physics_settings` command; `so
   velocities, impulses and `getVelocity` act on the simulated state. `setTransform` (teleport) moves both poses by the
   same offset, so a teleport is never blended across. Before the scripts, the `owl.physics_poses` system writes the
   simulated poses back into the transforms: gameplay code reads the simulation and only the drawing sees the blend.
+  A script places what follows a moving body (a camera, a plume, a rig) in `on_late_update(dt)`, run after the
+  physics with the transforms holding the drawn poses (`owl.scripts_late`), so it does not shake against the blend;
+  Lua `physics.get_interpolation_alpha()` gives the blend.
   `SaveManager::save` calls `PhysicCommand::syncSimulatedTransforms(scene)` first, so a save stores the simulated
   positions that match its velocity snapshots.
 - **Input.** `on_update` and `Player::parseInputs` run once per frame, before the frame's ticks: an impulse applied

@@ -9,6 +9,7 @@ steps:
   - input: {key: I, frames: 90}
   - expect: {entity: ToyCar, translation.z: {less: 1.5}}
   - expect: {gamestate: toy_car_speed, greater: 0.5}
+  - expect: {gamestate: toy_car_alpha, greater: -0.01}
   - input: {key: B, frames: 150}
   - expect: {gamestate: toy_car_speed, equals: 0, tolerance: 0.1}
   - expect: {entity: ToyCar, translation.z: {greater: -3}}

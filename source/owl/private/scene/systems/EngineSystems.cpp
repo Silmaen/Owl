@@ -204,6 +204,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 	add("owl.triggers", SystemPhase::PostPhysics, &updateTriggers);
 	add("owl.floating_origin", SystemPhase::PostPhysics, &updateFloatingOrigin);
 	add("owl.world_streaming", SystemPhase::PostPhysics, &updateWorldStreaming);
+	add("owl.scripts_late", SystemPhase::PostPhysics, &lateUpdateScripts);
 	add("owl.sky_blend", SystemPhase::Late, &updateSkyBlend);
 	add("owl.particles", SystemPhase::Late, &updateParticles);
 	add("owl.navigation", SystemPhase::Late, &updateNavigation);
@@ -262,6 +263,26 @@ void updateScripts(Scene& ioScene, const SystemContext& iContext) {
 		if (const auto& luaScript = view.get<component::LuaScript>(entity);
 			luaScript.instance && luaScript.instance->isValid())
 			luaScript.instance->onUpdate(iContext.timeStep.getSeconds());
+	}
+}
+
+void lateUpdateScripts(Scene& ioScene, const SystemContext& iContext) {
+	OWL_PROFILE_FUNCTION()
+
+	const float seconds = iContext.timeStep.getSeconds();
+	for (const auto* script: {&std::as_const(ioScene).getSceneScript(), &ioScene.getHudScript()})
+		if (script->instance && script->instance->isValid())
+			script->instance->onLateUpdate(seconds);
+	for (const auto& script: ioScene.getModScripts())
+		if (script.instance && script.instance->isValid())
+			script.instance->onLateUpdate(seconds);
+	for (const auto view = ioScene.view<component::LuaScript>(); const auto entity: view) {
+		if (isSimulationDemoted(ioScene, entity) ||
+			!ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
+			continue;
+		if (const auto& luaScript = view.get<component::LuaScript>(entity);
+			luaScript.instance && luaScript.instance->isValid())
+			luaScript.instance->onLateUpdate(seconds);
 	}
 }
 

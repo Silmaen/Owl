@@ -194,6 +194,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Call the script's `on_late_update` callback, once per frame after the physics wrote the drawn poses (no-op when
+	 *  the script has none): a camera or a rig placed there follows the pose the frame draws.
+	 * @param[in] iDeltaTime Frame delta time in seconds.
+	 */
+	void onLateUpdate(float iDeltaTime) const;
+
+	/**
+	 * @brief
 	 *  Call the script's `on_coarse_tick` callback, the slow tick of an entity demoted by its `SimulationLod`.
 	 * @param[in] iSeconds Duration since the previous coarse tick, in seconds (also what `time.delta()` returns).
 	 */

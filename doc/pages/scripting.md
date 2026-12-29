@@ -136,6 +136,7 @@ end
 | `on_create()`                 | Scene enters Play mode                                                               | None                          |
 | `on_update(dt)`               | Every frame during Play mode                                                         | `dt`: delta time (seconds)    |
 | `on_tick(dt)`                 | Every fixed simulation tick (60 Hz)                                                  | `dt`: tick duration (seconds) |
+| `on_late_update(dt)`          | Every frame after the physics, the transforms holding the poses the frame draws      | `dt`: frame time (seconds)    |
 | `on_destroy()`                | Entity destroyed, or Play mode ends                                                  | None                          |
 | `on_collision(other_id)`      | Body starts touching another entity's body                                           | `other_id`: handle            |
 | `on_collision_exit(other_id)` | Last contact with another entity's body ends                                         | `other_id`: handle            |
