@@ -564,8 +564,8 @@ the eye adapts to the dark. Lua: `entity.get_time_of_day(id)`, `entity.set_time_
 | `text`              | `string` | `""`           | Text content                                                                 |
 | `font`              | `Font`   | default font   | MSDF font                                                                    |
 | `color`             | `vec4`   | `{1, 1, 1, 1}` | Text colour                                                                  |
-| `kerning`           | `float`  | `0.0`          | Extra letter spacing                                                         |
-| `lineSpacing`       | `float`  | `0.0`          | Extra line spacing                                                           |
+| `kerning`           | `float`  | `0.0`          | Extra letter spacing, in ems                                                 |
+| `lineSpacing`       | `float`  | `0.0`          | Extra line spacing, in ems                                                   |
 | `outlineWidth`      | `float`  | `0.0`          | Outline reach, in text heights (`0.05` is about a pixel at 20 px); `0`: none |
 | `outlineColor`      | `vec4`   | `{0, 0, 0, 1}` | Outline colour                                                               |
 | `backgroundColor`   | `vec4`   | `{0, 0, 0, 0}` | Box behind the text, alpha `0`: none                                         |
@@ -1675,8 +1675,8 @@ migrate without moving a widget ([Format versions](#format-versions-and-migratio
 | `wrap`                | `bool`   | Break the lines on spaces within the rectangle width                |
 | `fit`                 | `enum`   | `Overflow` (default), `Clip` at the rectangle, `Shrink` the font    |
 | `minFontSize`         | `float`  | Smallest size `Shrink` reaches (8 by default)                       |
-| `kerning`             | `float`  | Extra advance between glyphs, in font units                         |
-| `lineSpacing`         | `float`  | Extra space between lines, in font units                            |
+| `kerning`             | `float`  | Extra advance between glyphs, in ems (0.08: 8 % of the size)        |
+| `lineSpacing`         | `float`  | Extra space between lines, in ems (fractions of the size)           |
 | `outlineWidth`        | `float`  | Outline reach in reference pixels; absent or `0`: none              |
 | `outlineColor`        | `vec4`   | Outline colour (black by default), written with the width           |
 | `backgroundColor`     | `vec4`   | Box behind the text block; absent or alpha `0`: none                |

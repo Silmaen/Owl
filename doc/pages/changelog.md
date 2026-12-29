@@ -355,6 +355,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The UI and renderer references give `kerning` and `lineSpacing` in ems, the unit the text layout uses.
 - The Lua reference of `scene.spawn_prefab` says its position is in scene coordinates, relative to `scene.get_world_origin`.
 - Polylines show at a render scale below 1 and with multisampling: they are drawn after the composite of their layer, at the frame size, over a planet layer before them.
 - A directional light hidden by a planet with `eclipses` no longer flares: its flare takes the share of the sun disc the eye sees, as its light does.

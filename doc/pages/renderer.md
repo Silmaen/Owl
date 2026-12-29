@@ -1516,8 +1516,8 @@ flowchart LR
 | `wrap`             | `false`    | Break on spaces within the box width; a longer word breaks between code points |
 | `fit`              | `Overflow` | `Overflow` draws all, `Clip` cuts glyphs and UVs at the box, `Shrink` resizes  |
 | `minFontSize`      | `0`        | Lower bound of `Shrink`                                                        |
-| `kerning`          | `0`        | Extra advance between glyphs, in font units                                    |
-| `lineSpacing`      | `0`        | Extra space between lines, in font units                                       |
+| `kerning`          | `0`        | Extra advance between glyphs, in ems (fractions of the size)                   |
+| `lineSpacing`      | `0`        | Extra space between lines, in ems (fractions of the size)                      |
 
 `computeTextLayout` resolves the shrunk size, line count and placement, `measureTextLayout` the box of the lines,
 `LineBreaker` the lines (byte ranges). A world-space `Text` takes its em height from the entity's Y scale; a `UiText`

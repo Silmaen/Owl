@@ -74,9 +74,9 @@ struct OWL_API TextLayout {
 	TextFit fit = TextFit::Overflow;
 	/// Smallest font size `TextFit::Shrink` may reach, in frame units.
 	float minFontSize = 0.f;
-	/// Extra advance added between two glyphs, in font units (scaled with the font size).
+	/// Extra advance added between two glyphs, in ems (fractions of the font size).
 	float kerning = 0.f;
-	/// Extra space added between two lines, in font units (scaled with the font size).
+	/// Extra space added between two lines, in ems (fractions of the font size).
 	float lineSpacing = 0.f;
 };
 
@@ -105,7 +105,7 @@ public:
 	 *  Start breaking a string.
 	 * @param[in] iFont The font giving the advances.
 	 * @param[in] iText The UTF-8 text; it must outlive the breaker.
-	 * @param[in] iKerning Extra advance between two glyphs, in font units.
+	 * @param[in] iKerning Extra advance between two glyphs, in ems.
 	 * @param[in] iWrapWidth Maximal line width in font units; 0 or less breaks on line feeds only.
 	 * @param[in] iMeasure False to skip the measure of the lines when nothing wraps: their width is then 0.
 	 */

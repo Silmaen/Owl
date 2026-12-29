@@ -45,9 +45,9 @@ struct OWL_API UiText {
 	data::fonts::TextFit fit = data::fonts::TextFit::Overflow;
 	/// Smallest font size, in pixels, reached by `TextFit::Shrink`.
 	float minFontSize = 8.f;
-	/// Kerning adjustment, in font units.
+	/// Extra advance between glyphs, in ems (0.08 adds 8 % of the font size).
 	float kerning = 0.f;
-	/// Line spacing adjustment, in font units.
+	/// Extra space between lines, in ems.
 	float lineSpacing = 0.f;
 	/// Colour of the outline around the glyphs.
 	math::vec4 outlineColor{0.f, 0.f, 0.f, 1.f};
