@@ -284,6 +284,20 @@ auto PhysicCommand::getRegionOrigin([[maybe_unused]] const scene::Scene& iScene,
 	return std::nullopt;
 }
 
+auto PhysicCommand::getRegionAt([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const math::vec3d& iPoint)
+		-> uint32_t {
+	return 0;
+}
+
+auto PhysicCommand::raycastInRegion([[maybe_unused]] const scene::Scene& iScene,
+									[[maybe_unused]] const uint32_t iRegion,
+									[[maybe_unused]] const math::vec3d& iOrigin,
+									[[maybe_unused]] const math::vec3f& iDirection,
+									[[maybe_unused]] const float iDistance, [[maybe_unused]] const uint8_t iMask)
+		-> std::optional<RegionHit> {
+	return std::nullopt;
+}
+
 auto PhysicCommand::getFluidAt([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const math::vec3d& iPoint)
 		-> std::optional<FluidSample> {
 	return std::nullopt;

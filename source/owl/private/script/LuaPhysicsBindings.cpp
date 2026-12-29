@@ -690,6 +690,43 @@ auto pushEntities(lua_State* iState, const std::vector<core::UUID>& iEntities) -
 	return 1;
 }
 
+auto luaPhysicsRaycastWorld(lua_State* iState) -> int {
+	const math::vec3d origin{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
+	const math::vec3f direction{luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
+	const float distance = luaArg(iState, 7);
+	const auto* boundScene = getBoundScene(iState);
+	if (boundScene == nullptr) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	const auto region = lua_isnoneornil(iState, 9)
+								? physics::PhysicCommand::getRegionAt(*boundScene, origin)
+								: static_cast<uint32_t>(std::max<int64_t>(checkInteger(iState, 9), 0));
+	const auto hit = physics::PhysicCommand::raycastInRegion(*boundScene, region, origin, direction, distance,
+															 luaMask(iState, 8));
+	if (!hit) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_createtable(iState, 0, 9);
+	pushEntity(iState, hit->entity);
+	lua_setfield(iState, -2, "entity");
+	const std::array<std::pair<const char*, double>, 7> fields{{{"x", hit->point.x()},
+																{"y", hit->point.y()},
+																{"z", hit->point.z()},
+																{"nx", static_cast<double>(hit->normal.x())},
+																{"ny", static_cast<double>(hit->normal.y())},
+																{"nz", static_cast<double>(hit->normal.z())},
+																{"distance", static_cast<double>(hit->distance)}}};
+	for (const auto& [name, value]: fields) {
+		lua_pushnumber(iState, value);
+		lua_setfield(iState, -2, name);
+	}
+	pushInteger(iState, region);
+	lua_setfield(iState, -2, "region");
+	return 1;
+}
+
 auto luaPhysicsRaycast(lua_State* iState) -> int {
 	const math::vec3f origin{luaArg(iState, 1), luaArg(iState, 2), 0.f};
 	const math::vec3f direction{luaArg(iState, 3), luaArg(iState, 4), 0.f};
@@ -1638,6 +1675,13 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"the ray and the hit in scene coordinates (relative to `scene.get_world_origin`).",
 		 .params = {{"x", Number}, {"y", Number}, {"dx", Number}, {"dy", Number}, {"distance", Number},
 					{"mask", Integer, true}},
+		 .returns = {{"hit", Table, true}}},
+		{.table = "physics", .name = "raycast_world", .function = guarded<luaPhysicsRaycastWorld>,
+		 .description = "First body or planet ground a 3D ray from a world point meets, in the physics region of that "
+						"point (or the one given): `{entity, x, y, z, nx, ny, nz, distance, region}` in world "
+						"coordinates, exact far from the scene origin; nil for none.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"dx", Number}, {"dy", Number}, {"dz", Number},
+					{"distance", Number}, {"mask", Integer, true}, {"region", Integer, true}},
 		 .returns = {{"hit", Table, true}}},
 		{.table = "physics", .name = "raycast_3d", .function = guarded<luaPhysicsRaycast3D>,
 		 .description = "First body a 3D ray meets: `{entity, x, y, z, nx, ny, nz, distance}`, nil for none; the ray and "

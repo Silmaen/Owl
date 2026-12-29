@@ -1106,6 +1106,36 @@ Entities:
       liftEntity: 4100000000000000320, liftHeight: 120, liftWidth: 900, liftLength: 6000}
     Visibility:
       gameVisible: true
+  - Entity: 4100000000000000330
+    Tag:
+      tag: PadRover
+    Transform:
+      translation: [2600, 449.5, -1800]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    WorldPosition: {position: [149600002600, 449.5, -1800]}
+    MeshRenderer:
+      mesh: gid:859dcf1faf1ced76:meshes/tavern/chest.glb
+      color: [0.9, 0.55, 0.2, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1.8, 0.6, 3]
+      density: 300
+      restitution: 0
+      friction: 0.8
+    PhysicsRegion: {region: 5}
+    WheeledVehicle:
+      wheels:
+        - {attachment: [-0.9, -0.3, -1.2], radius: 0.35, steerable: true, driven: false}
+        - {attachment: [-0.9, -0.3, 1.2], radius: 0.35, steerable: false, driven: true}
+        - {attachment: [0.9, -0.3, -1.2], radius: 0.35, steerable: true, driven: false}
+        - {attachment: [0.9, -0.3, 1.2], radius: 0.35, steerable: false, driven: true}
+    Visibility:
+      gameVisible: true
   - Entity: 4100000000000000301
     Tag:
       tag: SatellitePath

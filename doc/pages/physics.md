@@ -811,13 +811,22 @@ scene origin.
 - `PhysicCommand::getRegion(entity)` (Lua `physics.get_region(id)`) names the region of a body, 0 for the main world,
   `getRegionCount(scene)` counts the others and `getRegionOrigin(scene, region)` gives an origin; Lua
   `physics.set_region(id, region)` adds or sets the `PhysicsRegion` of a body.
+- Vehicles and characters go to the region of their place (or of their `PhysicsRegion`, or of their subspace) like any
+  body, and stay in it: a rover and its walking crew far from the vessel keep their precision. A character in a region
+  writes the exact `WorldPosition` of its entity. Planet terrain patches are streamed in every world around its own
+  dynamic bodies, and the anchored bodies (`SceneBody::anchor`) follow their entity in every world.
+- `PhysicCommand::raycastInRegion(scene, region, origin, direction, distance, mask)` casts a ray from a world point in
+  double in one world, its bodies and the ground of the planets it follows, and returns the hit in world coordinates;
+  `getRegionAt(scene, point)` names the world whose origin is nearest a point. Lua `physics.raycast_world(x, y, z, dx,
+  dy, dz, distance, mask, region)` does both.
 - A body with a `Subspace` component of id above 0 lives in the region of that subspace, whatever its distance: the
   region steps with the clock of the subspace (`PhysicCommand::stepSubspace`, [Time-rate subspaces](networking.md#networking-subspaces)),
   and the base `step` leaves it alone.
 - Limits: bodies of different regions do not collide and cannot be joined; a part follows the region of its root and its
-  placement comes from the float transforms of the hierarchy; vehicles, characters, tilemaps, planet terrain, doors and
-  the trigger sensors stay in the main world; the queries (rays, overlaps), `saveState` and the orbit calls read the main
-  world only; positions given to `setTransform3D` are relative to the scene origin.
+  placement comes from the float transforms of the hierarchy; a vehicle or a character does not move to another region
+  when it leaves the radius of its own; tilemaps, doors and the trigger sensors stay in the main world; the queries other
+  than `raycastInRegion` (2D rays, shape casts, overlaps), `saveState` and the orbit calls read the main world only;
+  positions given to `setTransform3D` are relative to the scene origin.
 
 ## Atmosphere and drag {#atmosphere-drag}
 

@@ -577,9 +577,6 @@ public:
 		if (settings.regionRadius <= 0.0 && !registry.any_of<scene::component::PhysicsRegion>(iEntity) &&
 			ioScene.getSubspaceOf(scene::Entity{iEntity, &ioScene}) == 0)
 			return *this;
-		if (registry.all_of<scene::component::WheeledVehicle>(iEntity) ||
-			registry.all_of<scene::component::CharacterController>(iEntity))
-			return *this;
 		const auto* body = registry.try_get<scene::component::PhysicBody>(iEntity);
 		if (body != nullptr && body->body.part) {
 			if (const auto root = assemblyRootOf(ioScene, scene::Entity{iEntity, &ioScene}); root)
@@ -727,6 +724,10 @@ public:
 	void placePatch(const uint64_t iBodyId, const SpacePose& iPose) override {
 		if (const auto body = find(iBodyId); body)
 			jolt->setSpacePose(*body, iPose);
+	}
+
+	[[nodiscard]] auto getPatchOrigin(const scene::Scene& iScene) const -> math::vec3d override {
+		return originOf(iScene);
 	}
 
 	void movePatch(const uint64_t iBodyId, const SpacePose& iPose, const double iSeconds) override {
@@ -1306,7 +1307,7 @@ public:
 				waiting.push_back(entity);
 				continue;
 			}
-			buildVehicle(ioScene, entity, *vehicle);
+			regionWorldOf(entity)->buildVehicle(ioScene, entity, *vehicle);
 		}
 		pendingVehicles = std::move(waiting);
 	}
@@ -1401,16 +1402,29 @@ public:
 					scene::RegistryAccess::get(ioScene).try_get<scene::component::CharacterController>(entity);
 			if (character == nullptr || character->m_characterId != 0)
 				continue;
-			const math::vec3f position = ioScene.getWorldTransform(scene::Entity{entity, &ioScene}).translation();
-			const auto id = jolt->createCharacter({.position = position,
-												   .up = character->m_up,
-												   .radius = character->radius,
-												   .height = character->height,
-												   .maxSlope = math::radians(character->maxSlope),
-												   .mass = character->mass});
+			auto& holder = characterWorld(ioScene, entity);
+			const math::vec3f position = holder.regionTransform(ioScene, scene::Entity{entity, &ioScene}).translation();
+			const auto id = holder.jolt->createCharacter({.position = position,
+														  .up = character->m_up,
+														  .radius = character->radius,
+														  .height = character->height,
+														  .maxSlope = math::radians(character->maxSlope),
+														  .mass = character->mass});
 			character->m_characterId = id;
-			characters[id] = entity;
+			holder.characters[id] = entity;
 		}
+	}
+
+	// The world a new character walks in: the region of its place when the scene has regions, this one otherwise.
+	auto characterWorld(scene::Scene& ioScene, const entt::entity iEntity) -> PhysicsWorld& {
+		const auto& registry = scene::RegistryAccess::get(ioScene);
+		if (settings.regionRadius <= 0.0 && !registry.any_of<scene::component::PhysicsRegion>(iEntity) &&
+			ioScene.getSubspaceOf(scene::Entity{iEntity, &ioScene}) == 0)
+			return *this;
+		auto& target = chooseRegion(ioScene, iEntity, std::nullopt);
+		if (&target != this)
+			regionOf[iEntity] = target.regionId;
+		return target;
 	}
 
 	// Gravity felt at a point: the world one plus the fields.
@@ -1458,7 +1472,7 @@ public:
 				}
 				character.m_grab = core::UUID{0};
 			}
-			const math::vec3f position = ioScene.getWorldTransform(owner).translation();
+			const math::vec3f position = regionTransform(ioScene, owner).translation();
 			CharacterInput input{
 					.walk = walkVelocity(ioScene, owner, character.m_moveInput, character.m_up, character.walkSpeed),
 					.jumpSpeed = character.m_jump ? character.jumpSpeed : 0.f,
@@ -1476,7 +1490,7 @@ public:
 			character.m_velocity = state.velocity;
 			character.m_up = state.up;
 			character.m_grounded = state.grounded;
-			placeEntity(ioScene, owner, state.position);
+			placeCharacter(ioScene, owner, state.position);
 		}
 	}
 
@@ -1486,7 +1500,7 @@ public:
 		const math::Transform frame = ioScene.getWorldTransform(iHeld);
 		const math::vec4 point = frame() * math::vec4{ioCharacter.m_grabPoint.x(), ioCharacter.m_grabPoint.y(),
 													  ioCharacter.m_grabPoint.z(), 1.f};
-		const math::vec3f world{point.x(), point.y(), point.z()};
+		const math::vec3f world = math::vec3f{point.x(), point.y(), point.z()} + sceneOffset(ioScene);
 		math::vec3f velocity = toFloat(scene::component::getCarriedVelocity(ioScene, iHeld, toWorld(ioScene, world)));
 		if (const auto body = bodyOf(ioScene, static_cast<entt::entity>(iHeld)); body) {
 			const auto centre = jolt->getSpacePose(*body).position;
@@ -1498,7 +1512,25 @@ public:
 		ioCharacter.m_grounded = false;
 		ioCharacter.m_impulse = {0.f, 0.f, 0.f};
 		ioCharacter.m_setVelocity = false;
-		placeEntity(ioScene, iOwner, world);
+		placeCharacter(ioScene, iOwner, world);
+	}
+
+	// Puts the entity of a character where it stands in this world: a root of a region gets its exact world position.
+	void placeCharacter(scene::Scene& ioScene, const scene::Entity& iEntity, const math::vec3f& iLocal) const {
+		if (regionId == 0) {
+			placeEntity(ioScene, iEntity, iLocal);
+			return;
+		}
+		if (iEntity.getComponent<scene::component::Hierarchy>().parentId != core::UUID{0}) {
+			placeEntity(ioScene, iEntity, iLocal - sceneOffset(ioScene));
+			return;
+		}
+		auto& registry = scene::RegistryAccess::get(ioScene);
+		const auto handle = static_cast<entt::entity>(iEntity);
+		if (!registry.all_of<scene::component::WorldPosition>(handle))
+			registry.emplace<scene::component::WorldPosition>(handle);
+		registry.get<scene::component::WorldPosition>(handle).position = regionOrigin + toDouble(iLocal);
+		ioScene.syncWorldPositions();
 	}
 
 	// Sets the local translation of an entity so that its world position is the given one.
@@ -1527,8 +1559,11 @@ public:
 				ioRegistry.get<scene::component::CharacterController>(iEntity).m_characterId, uint64_t{0}));
 		if (id == 0)
 			return;
-		characters.erase(id);
-		jolt->destroyCharacter(id);
+		auto& holder = *regionWorldOf(iEntity);
+		holder.characters.erase(id);
+		holder.jolt->destroyCharacter(id);
+		if (&holder != this)
+			regionOf.erase(iEntity);
 	}
 
 	void onWheeledVehicleAdded(entt::registry& ioRegistry, const entt::entity iEntity) {
@@ -1542,11 +1577,12 @@ public:
 				std::exchange(ioRegistry.get<scene::component::WheeledVehicle>(iEntity).vehicleId, uint64_t{0}));
 		if (id == 0)
 			return;
-		vehicles.erase(id);
-		jolt->destroyVehicle(id);
+		auto& holder = *regionWorldOf(iEntity);
+		holder.vehicles.erase(id);
+		holder.jolt->destroyVehicle(id);
 		const auto* body = ioRegistry.try_get<scene::component::PhysicBody>(iEntity);
-		if (const auto bodyId = body != nullptr ? find(body->body.bodyId) : std::nullopt; bodyId)
-			jolt->setGravityFactor(*bodyId, body->body.gravityScale);
+		if (const auto bodyId = body != nullptr ? holder.find(body->body.bodyId) : std::nullopt; bodyId)
+			holder.jolt->setGravityFactor(*bodyId, body->body.gravityScale);
 	}
 
 	void createTilemapBody(scene::Scene& ioScene, const entt::entity iEntity) {
@@ -2562,10 +2598,8 @@ void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl, const double iRailsFac
 		impl.capturePrevious();
 	const double stepSeconds = ioScene.getSimulationClock().getStepSeconds();
 	impl.onRails = iRailsFactor > 1.0;
-	if (impl.regionId == 0) {
-		impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
-		impl.followAnchors(ioScene, stepSeconds, impl.onRails);
-	}
+	impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
+	impl.followAnchors(ioScene, stepSeconds, impl.onRails);
 	if (impl.onRails)
 		impl.railsStep(ioScene, stepSeconds * iRailsFactor);
 	else {
@@ -3536,6 +3570,56 @@ auto PhysicCommand::getPlanetPatches(const scene::Scene& iScene, const scene::En
 	if (world == nullptr || !iPlanet)
 		return {};
 	return world->planetColliders.getPatches(iPlanet.getUUID());
+}
+
+auto PhysicCommand::getRegionAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> uint32_t {
+	const auto* const world = iScene.getPhysicsWorld();
+	if (world == nullptr)
+		return 0;
+	uint32_t best = 0;
+	double bestDistance = (iPoint - iScene.getWorldOrigin()).norm();
+	for (const auto& [id, region]: world->regions)
+		if (const double distance = (iPoint - region->regionOrigin).norm(); distance < bestDistance) {
+			best = id;
+			bestDistance = distance;
+		}
+	return best;
+}
+
+auto PhysicCommand::raycastInRegion(const scene::Scene& iScene, const uint32_t iRegion, const math::vec3d& iOrigin,
+									const math::vec3f& iDirection, const float iDistance, const uint8_t iMask)
+		-> std::optional<RegionHit> {
+	const auto* const primary = iScene.getPhysicsWorld();
+	const auto direction = normalized(iDirection);
+	if (primary == nullptr || !direction || !(iDistance > 0.f))
+		return std::nullopt;
+	const PhysicsWorld* world = primary;
+	if (iRegion != 0) {
+		const auto found = primary->regions.find(iRegion);
+		if (found == primary->regions.end()) {
+			OWL_CORE_WARN("Physics: No region {} to cast a ray in.", iRegion)
+			return std::nullopt;
+		}
+		world = found->second.get();
+	}
+	const math::vec3d start = world->originOf(iScene);
+	std::optional<RegionHit> result;
+	if (const auto hit = toHit(
+				*world, world->jolt->castRay(PhysicsWorld::toFloat(iOrigin - start), *direction, iDistance, iMask));
+		hit)
+		result = RegionHit{.entity = hit->entity,
+						   .point = iOrigin + PhysicsWorld::toDouble(*direction) * static_cast<double>(hit->distance),
+						   .normal = hit->normal,
+						   .distance = hit->distance};
+	if ((iMask & 1u) == 0 || !world->planetColliders.hasPlanets())
+		return result;
+	if (const auto ground = world->planetColliders.castWorldRay(iOrigin, *direction, iDistance);
+		ground && (!result || static_cast<double>(result->distance) > ground->distance))
+		result = RegionHit{.entity = ground->planet,
+						   .point = iOrigin + PhysicsWorld::toDouble(ground->point),
+						   .normal = ground->normal,
+						   .distance = static_cast<float>(ground->distance)};
+	return result;
 }
 
 auto PhysicCommand::shapeCast(const scene::Scene& iScene, const QueryShape& iShape, const math::vec3f& iOrigin,

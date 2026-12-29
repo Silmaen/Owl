@@ -886,6 +886,46 @@ public:
 
 	/**
 	 * @brief
+	 *  The world a query at a point runs in: the main world or the region whose origin is nearest the point.
+	 * @param[in] iScene The scene.
+	 * @param[in] iPoint The point, in the world.
+	 * @return 0 for the main world, the id of the region otherwise.
+	 */
+	[[nodiscard]] static auto getRegionAt(const scene::Scene& iScene, const math::vec3d& iPoint) -> uint32_t;
+
+	/**
+	 * @brief
+	 *  A hit of a query in a region, in world coordinates.
+	 */
+	struct RegionHit {
+		/// UUID of the entity met (a body, or a planet for its ground).
+		core::UUID entity;
+		/// Contact point, in the world.
+		math::vec3d point{0.0, 0.0, 0.0};
+		/// Surface normal at the point.
+		math::vec3f normal{0.f, 0.f, 0.f};
+		/// Distance travelled to the hit.
+		float distance = 0.f;
+	};
+
+	/**
+	 * @brief
+	 *  First body or ground of a planet a 3D ray meets in one world: the bodies, vehicles, characters and terrain
+	 *  patches of a physics region far from the scene origin, without the precision loss of scene coordinates.
+	 * @param[in] iScene The scene.
+	 * @param[in] iRegion The region (0 for the main world; `getRegionAt` picks the one of a point).
+	 * @param[in] iOrigin Start of the ray, in the world.
+	 * @param[in] iDirection Direction of the ray (normalized here).
+	 * @param[in] iDistance Length of the ray.
+	 * @param[in] iMask Collision layers looked at, one bit per layer.
+	 * @return The hit, none when the ray meets nothing or the region is unknown.
+	 */
+	[[nodiscard]] static auto raycastInRegion(const scene::Scene& iScene, uint32_t iRegion, const math::vec3d& iOrigin,
+											  const math::vec3f& iDirection, float iDistance, uint8_t iMask = 0xFF)
+			-> std::optional<RegionHit>;
+
+	/**
+	 * @brief
 	 *  The liquid at a point.
 	 */
 	struct FluidSample {

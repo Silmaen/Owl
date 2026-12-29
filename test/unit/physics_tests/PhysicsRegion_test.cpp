@@ -190,3 +190,92 @@ TEST_F(PhysicsRegionTest, ABodyOfASubspaceMovesOnlyWhenItsSubspaceSteps) {
 	EXPECT_NEAR(locationOf(m_scene, sub).x(), seconds, 1e-3);
 	EXPECT_LT(locationOf(m_scene, base).x(), 0.6);
 }
+
+namespace {
+
+// A static floor, a car and a walker of an authored region far from the scene origin, on a pull towards -Y.
+struct FarSite {
+	Entity floor;
+	Entity car;
+	Entity walker;
+};
+
+auto addFarSite(Scene& ioScene, const math::vec3d& iAt, const uint32_t iRegion) -> FarSite {
+	FarSite site;
+	site.floor = ioScene.createEntity("floor");
+	auto& [floor] = site.floor.addComponent<component::PhysicBody>();
+	floor.type = SceneBody::BodyType::Static;
+	floor.dimension = SceneBody::Dimension::Space;
+	floor.colliderSize = {400.f, 1.f, 400.f};
+	floor.friction = 1.f;
+	site.floor.addComponent<component::WorldPosition>().position = iAt + math::vec3d{0.0, -0.5, 0.0};
+	site.floor.addComponent<component::PhysicsRegion>().region = iRegion;
+	site.car = ioScene.createEntity("car");
+	auto& [body] = site.car.addComponent<component::PhysicBody>();
+	body.type = SceneBody::BodyType::Dynamic;
+	body.dimension = SceneBody::Dimension::Space;
+	body.colliderSize = {2.f, 0.5f, 4.f};
+	body.density = 250.f;
+	site.car.addComponent<component::WorldPosition>().position = iAt + math::vec3d{0.0, 0.9, 0.0};
+	site.car.addComponent<component::PhysicsRegion>().region = iRegion;
+	auto& vehicle = site.car.addComponent<component::WheeledVehicle>();
+	for (const float x: {-1.f, 1.f})
+		for (const float z: {-1.5f, 1.5f}) {
+			component::WheeledVehicle::Wheel wheel;
+			wheel.attachment = {x, -0.25f, z};
+			wheel.steerable = z < 0.f;
+			wheel.driven = z > 0.f;
+			vehicle.wheels.push_back(wheel);
+		}
+	site.walker = ioScene.createEntity("walker");
+	site.walker.addComponent<component::WorldPosition>().position = iAt + math::vec3d{20.0, 1.5, 0.0};
+	site.walker.addComponent<component::PhysicsRegion>().region = iRegion;
+	site.walker.addComponent<component::CharacterController>();
+	ioScene.syncWorldPositions();
+	return site;
+}
+
+}// namespace
+
+TEST_F(PhysicsRegionTest, AVehicleAndACharacterRollAndWalkInTheirRegion) {
+	m_scene.getPhysicsSettings().gravity = {0.f, -9.81f, 0.f};
+	const math::vec3d at{g_far, 0.0, 3.0e5};
+	auto site = addFarSite(m_scene, at, 7);
+	PhysicCommand::init(m_scene);
+	run(240);
+	EXPECT_EQ(PhysicCommand::getRegion(site.car), 7u);
+	ASSERT_NE(site.car.getComponent<component::WheeledVehicle>().vehicleId, 0u);
+	for (const auto& wheel: site.car.getComponent<component::WheeledVehicle>().wheels) EXPECT_TRUE(wheel.m_contact);
+	const auto& character = site.walker.getComponent<component::CharacterController>();
+	EXPECT_NE(character.m_characterId, 0u);
+	EXPECT_TRUE(character.m_grounded);
+	const math::vec3d stood = locationOf(m_scene, site.walker);
+	EXPECT_NEAR(stood.y(), 0.9, 0.1);
+	EXPECT_NEAR(stood.x(), at.x() + 20.0, 1e-3);
+	EXPECT_NEAR(stood.z(), at.z(), 1e-3);
+	// The walker walks a second at its speed, exactly, two thousand kilometres away.
+	site.walker.getComponent<component::CharacterController>().m_moveInput = {0.f, 1.f};
+	run(60);
+	EXPECT_NEAR(locationOf(m_scene, site.walker).z(), at.z() - static_cast<double>(character.walkSpeed), 0.5);
+	m_scene.destroyEntity(site.walker);
+	m_scene.destroyEntity(site.car);
+	run(2);
+}
+
+TEST_F(PhysicsRegionTest, ARayFromAFarPointHitsTheBodiesOfItsRegion) {
+	const math::vec3d at{g_far, 0.0, 3.0e5};
+	const auto site = addFarSite(m_scene, at, 7);
+	PhysicCommand::init(m_scene);
+	run(1);
+	const math::vec3d above = at + math::vec3d{100.0, 10.0, 50.0};
+	EXPECT_EQ(PhysicCommand::getRegionAt(m_scene, above), 7u);
+	EXPECT_EQ(PhysicCommand::getRegionAt(m_scene, {0.0, 0.0, 0.0}), 0u);
+	const auto hit = PhysicCommand::raycastInRegion(m_scene, 7, above, {0.f, -1.f, 0.f}, 50.f);
+	ASSERT_TRUE(hit.has_value());
+	EXPECT_EQ(hit->entity, site.floor.getUUID());
+	EXPECT_NEAR(hit->point.x(), above.x(), 1e-6);
+	EXPECT_NEAR(hit->point.y(), 0.0, 1e-3);
+	EXPECT_NEAR(hit->normal.y(), 1.f, 1e-4f);
+	EXPECT_FALSE(PhysicCommand::raycastInRegion(m_scene, 0, above, {0.f, -1.f, 0.f}, 50.f).has_value());
+	EXPECT_FALSE(PhysicCommand::raycastInRegion(m_scene, 99, above, {0.f, -1.f, 0.f}, 50.f).has_value());
+}

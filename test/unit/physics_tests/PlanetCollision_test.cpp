@@ -419,3 +419,25 @@ TEST_F(PlanetCollisionTest, ABodyRestsOnACollidingSurfaceObject) {
 	std::error_code error;
 	std::filesystem::remove(cube, error);
 }
+
+TEST_F(PlanetCollisionTest, ABoxOfAFarRegionRestsOnTheGroundOfItsPlanet) {
+	Scene scene;
+	const math::vec3d far{3.0e6, 0.0, -1.0e6};
+	auto planet = addPlanet(scene);
+	planet.addComponent<component::WorldPosition>().position = far;
+	scene.syncWorldPositions();
+	const auto under = component::getPlanetGround(planet, far + math::vec3d{0.0, 2000.0, 0.0});
+	ASSERT_TRUE(under.has_value());
+	const double ground = (under->point - far).norm();
+	auto box = addBox(scene, {0.f, 0.f, 0.f});
+	box.addComponent<component::WorldPosition>().position = far + math::vec3d{0.0, ground + 1.0, 0.0};
+	box.addComponent<component::PhysicsRegion>().region = 3;
+	scene.syncWorldPositions();
+	PhysicCommand::init(scene);
+	runFrames(scene, 120);
+	EXPECT_EQ(PhysicCommand::getRegion(box), 3u);
+	const double rest = (scene.getEntityWorldPosition(box) - far).norm();
+	EXPECT_GT(rest, ground);
+	EXPECT_LT(rest, ground + 1.0);
+	PhysicCommand::destroy(scene);
+}

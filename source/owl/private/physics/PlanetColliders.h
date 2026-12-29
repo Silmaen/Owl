@@ -80,6 +80,14 @@ public:
 	 */
 	virtual void movePatch(uint64_t iBodyId, const SpacePose& iPose, double iSeconds) = 0;
 
+	/**
+	 * @brief
+	 *  Where the origin of the bodies of this host stands in the world.
+	 * @param[in] iScene The scene.
+	 * @return The scene's floating origin, or the fixed origin of a physics region.
+	 */
+	[[nodiscard]] virtual auto getPatchOrigin(const scene::Scene& iScene) const -> math::vec3d;
+
 protected:
 	PatchHost() = default;
 };
@@ -183,6 +191,17 @@ public:
 
 	/**
 	 * @brief
+	 *  The closest ground of the followed planets a ray from a world point meets.
+	 * @param[in] iOrigin Start of the ray, in the world.
+	 * @param[in] iDirection Unit direction.
+	 * @param[in] iDistance Length of the ray.
+	 * @return The hit, its point relative to the start of the ray; none when the ray meets no ground.
+	 */
+	[[nodiscard]] auto castWorldRay(const math::vec3d& iOrigin, const math::vec3f& iDirection, float iDistance) const
+			-> std::optional<PlanetWorldHit>;
+
+	/**
+	 * @brief
 	 *  The live patches of a planet.
 	 * @param[in] iPlanet The planet entity UUID.
 	 * @return The patch keys, in order.
@@ -224,12 +243,12 @@ private:
 	/**
 	 * @brief
 	 *  Pose of a patch body.
-	 * @param[in] iScene The scene (its world origin).
+	 * @param[in] iOrigin Origin of the bodies of the host, in the world.
 	 * @param[in] iFrame Where the planet stands.
 	 * @param[in] iCentre Middle of the patch, in the planet frame.
 	 * @return The pose, in scene space.
 	 */
-	[[nodiscard]] static auto poseOf(const scene::Scene& iScene, const scene::component::PlanetFrame& iFrame,
+	[[nodiscard]] static auto poseOf(const math::vec3d& iOrigin, const scene::component::PlanetFrame& iFrame,
 									 const math::vec3d& iCentre) -> SpacePose;
 
 	/**

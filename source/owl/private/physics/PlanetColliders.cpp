@@ -41,6 +41,8 @@ auto toFloat(const math::vec3d& iVector) -> math::vec3f {
 
 PatchHost::~PatchHost() = default;
 
+auto PatchHost::getPatchOrigin(const scene::Scene& iScene) const -> math::vec3d { return iScene.getWorldOrigin(); }
+
 auto frameRotation(const scene::component::PlanetFrame& iFrame) -> math::vec4f {
 	const auto& x = iFrame.axisX;
 	const auto& y = iFrame.axisY;
@@ -90,9 +92,9 @@ auto rotationFrame(const math::vec4f& iRotation) -> scene::component::PlanetFram
 			.axisZ = {2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)}};
 }
 
-auto PlanetColliders::poseOf(const scene::Scene& iScene, const scene::component::PlanetFrame& iFrame,
+auto PlanetColliders::poseOf(const math::vec3d& iOrigin, const scene::component::PlanetFrame& iFrame,
 							 const math::vec3d& iCentre) -> SpacePose {
-	return {.position = toFloat(iFrame.toWorld(iCentre) - iScene.getWorldOrigin()), .rotation = frameRotation(iFrame)};
+	return {.position = toFloat(iFrame.toWorld(iCentre) - iOrigin), .rotation = frameRotation(iFrame)};
 }
 
 void PlanetColliders::releaseAll(Tracked& ioPlanet, PatchHost& ioHost) {
@@ -140,9 +142,10 @@ void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost, con
 		for (const auto& patch: tracked.patches | std::views::values) {
 			// A patch keeps the velocity of its last move: one still move stops the ground of a planet that stops.
 			if ((tracked.moving || wasMoving) && !m_warped)
-				ioHost.movePatch(patch.bodyId, poseOf(ioScene, tracked.frame, patch.centre), m_seconds);
+				ioHost.movePatch(patch.bodyId, poseOf(ioHost.getPatchOrigin(ioScene), tracked.frame, patch.centre),
+								 m_seconds);
 			else if (moved)
-				ioHost.placePatch(patch.bodyId, poseOf(ioScene, tracked.frame, patch.centre));
+				ioHost.placePatch(patch.bodyId, poseOf(ioHost.getPatchOrigin(ioScene), tracked.frame, patch.centre));
 		}
 	}
 	std::ranges::sort(seen);
@@ -159,7 +162,7 @@ void PlanetColliders::trackPlanets(scene::Scene& ioScene, PatchHost& ioHost, con
 void PlanetColliders::stream(const scene::Scene& iScene, const std::span<const BodyProbe> iProbes, PatchHost& ioHost) {
 	OWL_PROFILE_FUNCTION()
 
-	const math::vec3d& origin = iScene.getWorldOrigin();
+	const math::vec3d origin = ioHost.getPatchOrigin(iScene);
 	for (auto& [uuid, tracked]: m_planets) {
 		if (!tracked.surface)
 			continue;
@@ -189,14 +192,14 @@ void PlanetColliders::stream(const scene::Scene& iScene, const std::span<const B
 			description.dimension = scene::SceneBody::Dimension::Space;
 			// A new patch starts where the ground was at the previous step and moves with it over this one.
 			const bool moves = tracked.moving && !m_warped;
-			description.spacePose = poseOf(iScene, moves ? tracked.previousFrame : tracked.frame, mesh.centre);
+			description.spacePose = poseOf(origin, moves ? tracked.previousFrame : tracked.frame, mesh.centre);
 			description.shape = scene::SceneBody::Shape::Mesh;
 			description.meshVertices = mesh.vertices;
 			description.meshIndices = mesh.indices;
 			addObjects(iScene, tracked, mesh, description);
 			if (const uint64_t bodyId = ioHost.createPatch(description, core::UUID{uuid}); bodyId != 0) {
 				if (moves)
-					ioHost.movePatch(bodyId, poseOf(iScene, tracked.frame, mesh.centre), m_seconds);
+					ioHost.movePatch(bodyId, poseOf(origin, tracked.frame, mesh.centre), m_seconds);
 				tracked.patches.emplace(key, Patch{.bodyId = bodyId, .centre = mesh.centre, .idleSteps = 0});
 			}
 		}
@@ -247,19 +250,26 @@ void PlanetColliders::addObjects(const scene::Scene& iScene, const Tracked& iPla
 
 auto PlanetColliders::castRay(const scene::Scene& iScene, const math::vec3f& iOrigin, const math::vec3f& iDirection,
 							  const float iDistance) const -> std::optional<PlanetWorldHit> {
+	auto hit = castWorldRay(iScene.getWorldOrigin() + toDouble(iOrigin), iDirection, iDistance);
+	if (hit)
+		hit->point = iOrigin + hit->point;
+	return hit;
+}
+
+auto PlanetColliders::castWorldRay(const math::vec3d& iOrigin, const math::vec3f& iDirection,
+								   const float iDistance) const -> std::optional<PlanetWorldHit> {
 	std::optional<PlanetWorldHit> closest;
-	const math::vec3d origin = iScene.getWorldOrigin() + toDouble(iOrigin);
 	for (const auto& [uuid, tracked]: m_planets) {
 		if (!tracked.surface)
 			continue;
 		const auto hit =
-				castRayOnPlanet(*tracked.surface, tracked.collision, tracked.frame.toLocal(origin),
+				castRayOnPlanet(*tracked.surface, tracked.collision, tracked.frame.toLocal(iOrigin),
 								tracked.frame.toLocalDirection(toDouble(iDirection)), static_cast<double>(iDistance));
 		if (!hit || (closest && closest->distance <= hit->distance))
 			continue;
 		closest = PlanetWorldHit{.planet = core::UUID{uuid},
 								 .distance = hit->distance,
-								 .point = toFloat(tracked.frame.toWorld(hit->point) - iScene.getWorldOrigin()),
+								 .point = toFloat(tracked.frame.toWorld(hit->point) - iOrigin),
 								 .normal = toFloat(tracked.frame.toWorldDirection(hit->normal))};
 	}
 	return closest;
