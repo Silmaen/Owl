@@ -58,6 +58,24 @@ public:
 
 	/**
 	 * @brief
+	 *  Add another folder of mods (a Steam Workshop item, a folder of the user) beside the mods folder, then scan again.
+	 *
+	 * The packs of every folder join one list; a pack whose id an earlier folder already holds is left out. `configure`
+	 * forgets the added folders.
+	 * @param[in] iFolder Folder of `.owlmod` files and pack folders, or one pack folder.
+	 * @return False when the folder does not exist or is already a source.
+	 */
+	auto addSource(const std::filesystem::path& iFolder) -> bool;
+
+	/**
+	 * @brief
+	 *  The folders added by `addSource`, in order.
+	 * @return The folders.
+	 */
+	[[nodiscard]] auto getSources() const -> const std::vector<std::filesystem::path>& { return m_sources; }
+
+	/**
+	 * @brief
 	 *  Whether a mods folder is set.
 	 * @return True after `configure`.
 	 */
@@ -152,6 +170,8 @@ private:
 	void load();
 	/// Mods folder.
 	std::filesystem::path m_folder;
+	/// Folders of mods added beside the mods folder.
+	std::vector<std::filesystem::path> m_sources;
 	/// File of the choices.
 	std::filesystem::path m_settingsFile;
 	/// The mods, in the order of the player.

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `entity.get_field` / `set_field` read and write the `Planet` and `GravitySource` fields by their scene key; a new planet graph, seed or resolution, and a planet spawned by `scene.spawn_prefab`, build the height map on the workers (`Planet::requestSurface`).
@@ -463,6 +464,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Engine Demo: the players of the pigeon loft play the hub as one match and see each other walk (`net_avatars.lua`, a replicated avatar per player); played between a phone and a desktop.
@@ -629,6 +631,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Benchmarks and budgets of the 0.7 hot paths in `owl_bench`: behaviour trees, a steering flock, replay record, playback and rewind, rollback snapshots, gravity fields and prediction, time warp, hinged chains and compound bodies.
@@ -839,6 +842,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Owl Nest and engine documentation: screenshots of the localisation, visual script, dialogue, material, sequence, data table and sound cue editors in the pages of their editors.
@@ -1144,6 +1148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Frame rate cap: `Application::setFrameRateLimit` and `frameRateLimit` in `config.yml`; Owl Nest settings *Frame Rate Limit* and *Background Frame Rate* (15 fps by default while another window has the focus).
@@ -1239,6 +1244,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Sample games in `samples/` (Breakout, Wolfenstein mini, Sokoban), installed with Owl Nest and listed under **Sample
@@ -1325,6 +1331,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Owl Nest default layout with Default and Hierarchy Left presets, a status bar, a command palette (`Shift` twice) and
@@ -1419,6 +1426,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Voxel data model `owl::data::voxel` (`BlockRegistry`, 16³ `Chunk` with RLE, sparse `VoxelWorld`) and `ChunkMesher`
@@ -1452,6 +1460,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Renderer stack architecture: composable per-scene `RenderLayer` / `RenderStack` pipeline.
@@ -1488,6 +1497,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Markdown rendering in the in-editor help and live preview: `codeEditor::MarkdownDocument` (md4c, CommonMark + GFM)
@@ -1637,6 +1647,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua 5.5 scripting with full engine API (13 tables, 58 functions)
@@ -1671,6 +1682,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Sound effects, music, and spatial audio (OpenAL backend)
@@ -1687,6 +1699,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Backgrounds / skyboxes
@@ -1699,6 +1712,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
 - `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Initial release: minimal viable engine with scene-based games

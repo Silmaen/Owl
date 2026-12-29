@@ -716,6 +716,13 @@ auto luaModsGetTimes(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaModsAddSource(lua_State* iState) -> int {
+	const char* folder = luaL_checkstring(iState, 1);
+	auto* mods = modManager();
+	lua_pushboolean(iState, mods != nullptr && mods->isConfigured() && mods->addSource(folder) ? 1 : 0);
+	return 1;
+}
+
 auto luaModsSetEnabled(lua_State* iState) -> int {
 	const char* id = luaL_checkstring(iState, 1);
 	const bool enabled = lua_toboolean(iState, 2) != 0;
@@ -1067,6 +1074,12 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"`time_ms`, the time of its entry script and of every script of the scene it serves; "
 						"empty outside Play.",
 		 .returns = {{"times", Table}}},
+		{.table = "mods", .name = "add_source", .function = guarded<luaModsAddSource>,
+		 .description = "Add a folder of mods beside the mods folder (a Steam Workshop item, a folder of the user): "
+						"its packs join the list, applied by `mods.apply`; a pack whose id is already listed is left "
+						"out. False when the player does not choose the mods of this game, or the folder is missing "
+						"or already scanned.",
+		 .params = {{"folder", String}}, .returns = {{"added", Boolean}}},
 		{.table = "mods", .name = "set_enabled", .function = guarded<luaModsSetEnabled>,
 		 .description = "Enable or disable a mod, applied by `mods.apply`; false for an unknown id.",
 		 .params = {{"id", String}, {"enabled", Boolean}}, .returns = {{"known", Boolean}}},

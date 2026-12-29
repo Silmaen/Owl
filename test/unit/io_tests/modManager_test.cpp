@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -168,4 +169,29 @@ TEST_F(ModManagerFixture, applicationMountsTheChoices) {
 	std::ignore = app->setExtensionSources({});
 	app->getModManager().reset();
 	app::Application::invalidate();
+}
+
+TEST_F(ModManagerFixture, addedSourcesJoinTheListAndAnIdOnceOnly) {
+	writeText(m_dir / "workshop" / "1001" / "extension.yml", "OwlExtension:\n  id: delta\n");
+	writeText(m_dir / "workshop" / "1002" / "extension.yml", "OwlExtension:\n  id: alpha\n");
+	writeText(m_dir / "user" / "epsilon" / "extension.yml", "OwlExtension:\n  id: epsilon\n");
+	ModManager manager;
+	manager.configure(m_dir / "mods", {});
+	EXPECT_EQ(manager.getMods().size(), 3u);
+	EXPECT_TRUE(manager.addSource(m_dir / "workshop" / "1001"));
+	EXPECT_TRUE(manager.addSource(m_dir / "workshop" / "1002"));
+	EXPECT_TRUE(manager.addSource(m_dir / "user"));
+	EXPECT_FALSE(manager.addSource(m_dir / "user"));
+	EXPECT_FALSE(manager.addSource(m_dir / "mods"));
+	EXPECT_FALSE(manager.addSource(m_dir / "nowhere"));
+	EXPECT_EQ(manager.getSources().size(), 3u);
+	const auto ids = idsOf(manager);
+	EXPECT_EQ(ids.size(), 5u);
+	EXPECT_TRUE(std::ranges::contains(ids, "delta"));
+	EXPECT_TRUE(std::ranges::contains(ids, "epsilon"));
+	EXPECT_EQ(manager.find("alpha")->source.parent_path(), m_dir / "mods");
+	EXPECT_EQ(manager.getEnabledSources().size(), 5u);
+	manager.configure(m_dir / "mods", {});
+	EXPECT_TRUE(manager.getSources().empty());
+	EXPECT_EQ(manager.getMods().size(), 3u);
 }

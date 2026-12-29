@@ -250,7 +250,9 @@ the enabled state the player chose. The runner configures it with `ModsDirectory
 disabled ids) in `mods.yml` of the user folder of the game; a game without a name saves nothing. A lower mod in the
 list loads later and wins the assets it shares; dependencies still load first. `Application::applyMods` mounts the
 choices. `ExtensionRegistry::getConflicts()` lists the assets held by several mounted packs, the last one serving
-each. A scenario `mods:` entry that is a folder of packs configures the mod manager with it.
+each. A scenario `mods:` entry that is a folder of packs configures the mod manager with it. `ModManager::addSource`
+(Lua `mods.add_source`) adds another folder beside the mods folder, a Steam Workshop item or a folder of the user: its
+packs join the list, and a pack whose id an earlier folder holds is left out.
 
 The Lua `mods` table drives it:
 
@@ -260,6 +262,7 @@ The Lua `mods` table drives it:
 | `mods.count()`             | Number of mods                                                                                    |
 | `mods.get(index)`          | Table `id`, `name`, `version`, `author`, `description`, `enabled`, `mounted`, `issue`, `time_ms`  |
 | `mods.get_times()`         | Script time of each mounted pack in the last frame: tables with `id` and `time_ms`                |
+| `mods.add_source(folder)`  | Add a folder of mods beside the mods folder; false when missing or already scanned                |
 | `mods.set_enabled(id, on)` | Enable or disable a mod                                                                           |
 | `mods.move(id, offset)`    | Move a mod in the list                                                                            |
 | `mods.is_dirty()`          | The choices differ from what is mounted                                                           |

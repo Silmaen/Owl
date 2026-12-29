@@ -52,6 +52,7 @@ auto declareRules() -> std::vector<LuaAccessRule> {
 	set("settings", "get_quality", std::nullopt, "reads a setting");
 	set("locale", "set_language", UserFiles, "keeps the language in the user settings");
 	set("mods", "apply", UserFiles, "writes the mod choices (`mods.yml`) of the user folder");
+	set("mods", "add_source", UserFiles, "mounts the mods of a folder of the disk");
 	set("store", "*", Store, "reaches the game store and the account of the player");
 	set("store", "get_name", std::nullopt, "reads the name of the store");
 	set("store", "is_available", std::nullopt, "reads whether a store runs");

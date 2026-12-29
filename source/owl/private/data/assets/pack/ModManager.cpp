@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <ranges>
 #include <string>
 #include <system_error>
@@ -56,6 +57,22 @@ void ModManager::configure(const std::filesystem::path& iModsFolder, const std::
 	rescan();
 }
 
+auto ModManager::addSource(const std::filesystem::path& iFolder) -> bool {
+	std::error_code error;
+	if (!std::filesystem::is_directory(iFolder, error)) {
+		OWL_CORE_WARN("Mods: Source '{}' is no folder, not added.", iFolder.string())
+		return false;
+	}
+	const auto folder = std::filesystem::weakly_canonical(iFolder, error);
+	if (folder == std::filesystem::weakly_canonical(m_folder, error) || std::ranges::contains(m_sources, folder)) {
+		OWL_CORE_WARN("Mods: Source '{}' is already scanned.", iFolder.string())
+		return false;
+	}
+	m_sources.push_back(folder);
+	rescan();
+	return true;
+}
+
 void ModManager::load() {
 	m_savedOrder.clear();
 	m_disabled.clear();
@@ -80,10 +97,19 @@ void ModManager::load() {
 }
 
 void ModManager::rescan() {
-	if (m_folder.empty())
+	if (m_folder.empty() && m_sources.empty())
 		return;
 	std::vector<ModEntry> found;
-	const auto sources = ExtensionRegistry::listSources(m_folder);
+	std::vector<std::filesystem::path> sources;
+	if (!m_folder.empty())
+		sources = ExtensionRegistry::listSources(m_folder);
+	for (const auto& folder: m_sources) {
+		// A folder holding a manifest is one pack; any other folder holds packs.
+		if (std::filesystem::exists(folder / g_extensionManifestEntry))
+			sources.push_back(folder);
+		else
+			std::ranges::copy(ExtensionRegistry::listSources(folder), std::back_inserter(sources));
+	}
 	found.reserve(sources.size());
 	for (const auto& source: sources) {
 		auto manifest = ExtensionPack::readManifest(source);
@@ -212,6 +238,7 @@ auto ModManager::save() const -> bool {
 
 void ModManager::reset() {
 	m_folder.clear();
+	m_sources.clear();
 	m_settingsFile.clear();
 	m_mods.clear();
 	m_savedOrder.clear();
