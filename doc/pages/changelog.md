@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Subspaces warp on rails (`net.set_subspace_rails`, up to 100000, one closed-form tick per tick), count their own time (`net.get_subspace_time`), merge into another (`net.merge_subspace`) and hold the children of their entities; the subspaces scene warps its fast rock ([Time-rate subspaces](networking.md#networking-subspaces)).
 - `DebrisField` wakes (`wakeLength`, `wakeTilt`, `wakeContrast`) clump a ring in tilted stripes and a lift (`liftEntity`, `liftHeight`, `liftWidth`, `liftLength`) raises it about a moon, edited in Owl Nest; Cinder of the far orbit has a ring with wakes and a shepherd moon ([DebrisField](scene.md#debris-field-component)).
 - `UiText` `markup`: bold, italic, colours, inline icons and links in a HUD text, a click on a link calling `on_text_link(id, key)`, edited in Owl Nest; the HUD widgets scene has a rich note ([UiText](scene.md)).
 - Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).

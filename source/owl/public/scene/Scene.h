@@ -1555,11 +1555,47 @@ public:
 
 	/**
 	 * @brief
-	 *  Subspace of an entity.
+	 *  Subspace of an entity: the one of its `Subspace` component, else of its nearest ancestor that has one.
 	 * @param[in] iEntity The entity.
-	 * @return Its `Subspace` id, 0 without the component.
+	 * @return The subspace id, 0 when neither it nor an ancestor has the component.
 	 */
 	[[nodiscard]] auto getSubspaceOf(const Entity& iEntity) const -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Time warp on rails of a subspace: each of its ticks lasts that many times its duration, its orbits and spins
+	 *  advance in closed form and its physics bodies go on rails. Deterministic when set from a tick of that subspace
+	 *  (a script reading an input), applied from its next tick. `onStartRuntime()` sets every factor back to 1.
+	 * @param[in] iSubspace The subspace, above 0 (the base subspace warps with the scene's time scale).
+	 * @param[in] iFactor The factor, clamped to [1, `maxTimeScale`] (a non-finite one is ignored).
+	 */
+	void setSubspaceRailsFactor(uint32_t iSubspace, double iFactor);
+
+	/**
+	 * @brief
+	 *  Time warp on rails of a subspace.
+	 * @param[in] iSubspace The subspace.
+	 * @return The factor, `getRailsFactor()` for the base subspace, 1 when none was set.
+	 */
+	[[nodiscard]] auto getSubspaceRailsFactor(uint32_t iSubspace) const -> double;
+
+	/**
+	 * @brief
+	 *  Time a subspace has simulated since Play started: the sum of its ticks, each its duration times its rails factor.
+	 * @param[in] iSubspace The subspace (0 for the base one).
+	 * @return The time, in seconds.
+	 */
+	[[nodiscard]] auto getSubspaceTime(uint32_t iSubspace) const -> double;
+
+	/**
+	 * @brief
+	 *  Move every entity of a subspace into another at once, their orbits advanced by the time between the two
+	 *  subspaces (`getSubspaceTime`). A lockstep match merges through `network::GameSession::mergeSubspace`.
+	 * @param[in] iFrom The subspace emptied.
+	 * @param[in] iInto The subspace the entities enter.
+	 * @return The number of entities moved.
+	 */
+	auto mergeSubspace(uint32_t iFrom, uint32_t iInto) -> size_t;
 
 	/**
 	 * @brief
@@ -2287,6 +2323,10 @@ private:
 	std::map<uint32_t, double> m_subspaceRates;
 	/// Clocks of the subspaces other than the base one.
 	std::map<uint32_t, SimulationClock> m_subspaceClocks;
+	/// Rails factors of the subspaces other than the base one, above 1.
+	std::map<uint32_t, double> m_subspaceRails;
+	/// Time simulated by each subspace since Play started, in seconds.
+	std::map<uint32_t, double> m_subspaceTimes;
 	/// Seed of the random streams.
 	uint64_t m_randomSeed = 0;
 	/// Random streams of the simulation, by name, ordered so that the world hash reads them in a fixed order.

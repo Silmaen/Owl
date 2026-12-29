@@ -247,3 +247,22 @@ TEST_F(SubspaceSessionTest, ASessionWithoutSubspacesIsUnchanged) {
 }
 
 }// namespace
+
+TEST_F(SubspaceSessionTest, AMergeOfASubspaceWithoutPlayerReachesEveryPeer) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	auto [host, client] = lobby(lockstepRules());
+	startMatch(host, client);
+	pump(20);
+	EXPECT_FALSE(client.session().mergeSubspace(*client.scene, 1, 0));
+	EXPECT_FALSE(host.session().mergeSubspace(*host.scene, 0, 1));
+	ASSERT_TRUE(host.session().mergeSubspace(*host.scene, 1, 0));
+	EXPECT_FALSE(host.session().mergeSubspace(*host.scene, 1, 0));
+	pump(40);
+	for (auto* peer: {&host, &client}) {
+		const auto marker = peer->scene->findEntityByUUID(core::UUID{g_Marker});
+		EXPECT_EQ(peer->scene->getSubspaceOf(marker), 0U);
+	}
+	pump(30);
+	EXPECT_FALSE(host.session().getStats().desyncTick.has_value());
+	EXPECT_FALSE(client.session().getStats().desyncTick.has_value());
+}

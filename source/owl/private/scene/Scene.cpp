@@ -428,6 +428,8 @@ void Scene::onStartRuntime() {
 		m_simulationClock.setSettings(mp_engineContext->getSimulationSettings());
 	m_simulationClock.reset();
 	m_subspaceClocks.clear();
+	m_subspaceRails.clear();
+	m_subspaceTimes.clear();
 	m_randomStreams.clear();
 	m_runtimeSeconds = 0.0;
 	m_timeScale = 1.f;
@@ -803,6 +805,7 @@ void Scene::runSimulationTicks(const SystemContext& iFrame) {
 		for (const auto phase:
 			 {SystemPhase::Scripts, SystemPhase::PrePhysics, SystemPhase::Physics, SystemPhase::PostPhysics})
 			m_systems.runTick(phase, *this, m_tickContext);
+		m_subspaceTimes[0] += m_simulationClock.getStepSeconds() * m_railsFactor;
 	}
 	m_inTick = false;
 	runSubspaceTicks(iFrame, false);

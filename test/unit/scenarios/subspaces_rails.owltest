@@ -1,0 +1,15 @@
+# The fast subspace of the subspaces scene warped on rails: Enter makes each of its ticks last fifty times its duration,
+# so its time runs far ahead of the base one; Enter again ends the warp.
+scene: ../../../engine_demo/scenes/subspaces.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: subspace_fast_rails, equals: 1}
+  - expect: {gamestate: subspace_fast_time, less: 10}
+  - input: {key: Enter, frames: 1}
+  - frames: 60
+  - expect: {gamestate: subspace_fast_rails, equals: 50}
+  - expect: {gamestate: subspace_fast_time, greater: 200}
+  - expect: {gamestate: subspace_base_time, less: 3}
+  - input: {key: Enter, frames: 1}
+  - frames: 2
+  - expect: {gamestate: subspace_fast_rails, equals: 1}

@@ -242,10 +242,18 @@ void GameSession::applyMove(scene::Scene& ioScene, const PlayerId iPlayer, const
 	m_subspaceMoved = true;
 	std::ignore = ioScene.getSubspaceClock(iFrom);
 	std::ignore = ioScene.getSubspaceClock(iTo);
-	bufferOf(iFrom).leaveAt(iPlayer, iFromTick);
-	bufferOf(iTo).joinAt(iPlayer, iToTick, m_rules.inputDelay);
-	m_moves.push_back(
-			{.player = iPlayer, .from = iFrom, .to = iTo, .fromTick = iFromTick, .toTick = iToTick, .left = false});
+	// A merge moves the entities that follow no player: no input window moves with them.
+	if (iPlayer != scene::component::Subspace::noPlayer) {
+		bufferOf(iFrom).leaveAt(iPlayer, iFromTick);
+		bufferOf(iTo).joinAt(iPlayer, iToTick, m_rules.inputDelay);
+	}
+	m_moves.push_back({.player = iPlayer,
+					   .from = iFrom,
+					   .to = iTo,
+					   .fromTick = iFromTick,
+					   .toTick = iToTick,
+					   .left = false,
+					   .departure = 0.0});
 	if (iPlayer == m_localPlayer)
 		m_localRequest.reset();
 }
@@ -255,11 +263,15 @@ void GameSession::processMoves(scene::Scene& ioScene, const uint32_t iSubspace, 
 		if (!move->left && move->from == iSubspace && move->fromTick == iTick) {
 			std::ignore = ioScene.beginSubspaceTransit(iSubspace, move->player);
 			move->left = true;
+			move->departure = ioScene.getSubspaceTime(iSubspace);
 		}
 		if (move->left && move->to == iSubspace && move->toTick == iTick) {
-			const double seconds = (static_cast<double>(move->toTick) - static_cast<double>(move->fromTick)) *
-								   ioScene.getSimulationClock().getStepSeconds();
+			const double seconds = ioScene.getSubspaceTime(iSubspace) - move->departure;
 			std::ignore = ioScene.endSubspaceTransit(move->player, iSubspace, seconds);
+			if (move->player == scene::component::Subspace::noPlayer) {
+				move = m_moves.erase(move);
+				continue;
+			}
 			m_playerSubspace[move->player] = iSubspace;
 			m_lastMove = SubspaceMoveInfo{.player = move->player,
 										  .from = move->from,
@@ -306,6 +318,41 @@ auto GameSession::setSubspaceRate(scene::Scene& ioScene, const uint32_t iSubspac
 	if (m_role == NetRole::Client || iSubspace == 0 || iSubspace > scene::component::Subspace::maxId)
 		return false;
 	ioScene.setSubspaceRate(iSubspace, iRate);
+	return true;
+}
+
+auto GameSession::mergeSubspace(scene::Scene& ioScene, const uint32_t iFrom, const uint32_t iInto) -> bool {
+	if (m_role == NetRole::Client || iFrom == iInto || iFrom > scene::component::Subspace::maxId ||
+		iInto > scene::component::Subspace::maxId)
+		return false;
+	if (m_role == NetRole::Offline || m_state != MatchState::Playing || m_rules.model != NetModel::Lockstep) {
+		std::ignore = ioScene.mergeSubspace(iFrom, iInto);
+		return true;
+	}
+	const bool occupied =
+			std::ranges::any_of(m_players,
+								[this, iFrom](const PlayerInfo& iPlayer) -> bool {
+									return getPlayerSubspace(iPlayer.id) == iFrom;
+								}) ||
+			std::ranges::any_of(m_moves, [iFrom](const SubspaceMove& iMove) -> bool { return iMove.to == iFrom; });
+	if (occupied) {
+		OWL_CORE_WARN("GameSession: Subspace {} still has a player, it cannot merge.", iFrom)
+		return false;
+	}
+	constexpr uint32_t everyone = scene::component::Subspace::noPlayer;
+	if (std::ranges::any_of(m_moves, [](const SubspaceMove& iMove) -> bool { return iMove.player == everyone; }))
+		return false;
+	// Nobody plays in `from`: the clients never run it past the host, whose next tick is the first one without them.
+	const uint64_t fromTick = ioScene.getSubspaceClock(iFrom).getTotalTickCount();
+	const uint64_t toTick = ioScene.getSubspaceClock(iInto).getTotalTickCount();
+	protocol::writeKind(m_writer, Message::Move);
+	m_writer.writeU32(everyone);
+	m_writer.writeU32(iFrom);
+	m_writer.writeU32(iInto);
+	m_writer.writeU64(fromTick);
+	m_writer.writeU64(toTick);
+	mp_server->broadcast(protocol::g_LockstepChannel, Delivery::Reliable, m_writer.getBytes());
+	applyMove(ioScene, everyone, iFrom, iInto, fromTick, toTick);
 	return true;
 }
 

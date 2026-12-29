@@ -977,8 +977,8 @@ Jolt world and one origin per group of bodies far apart. YAML key: `PhysicsRegio
 
 Puts the entity in a subspace, a part of the world with a simulation clock of its own (`id`, 0 for the base one; its
 rate is set in *Scene Settings*), and names the player it travels with when that player moves to another subspace of a
-network session (`player`, none by default). YAML key: `Subspace`; see
-[Time-rate subspaces](networking.md#networking-subspaces).
+network session (`player`, none by default). Its children without the component are in its subspace too. YAML key:
+`Subspace`; see [Time-rate subspaces](networking.md#networking-subspaces).
 
 #### Fluid
 

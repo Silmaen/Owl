@@ -11,6 +11,7 @@
 #include "scene/Entity.h"
 #include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
+#include "scene/component/Hierarchy.h"
 #include "scene/component/Subspace.h"
 #include "systems/EngineSystems.h"
 
@@ -29,6 +30,8 @@ namespace {
 
 // Highest rate of a subspace: its ticks of a frame stay within the bound of the clock.
 constexpr double g_MaxSubspaceRate = 64.0;
+// Deepest chain of parents searched for the subspace of an entity.
+constexpr size_t g_MaxSubspaceDepth = 256;
 
 }// namespace
 
@@ -74,7 +77,55 @@ auto Scene::usesSubspaces() const -> bool {
 }
 
 auto Scene::getSubspaceOf(const Entity& iEntity) const -> uint32_t {
-	return iEntity.hasComponent<component::Subspace>() ? iEntity.getComponent<component::Subspace>().id : 0;
+	Entity current = iEntity;
+	for (size_t depth = 0; current && depth < g_MaxSubspaceDepth; ++depth) {
+		if (current.hasComponent<component::Subspace>())
+			return current.getComponent<component::Subspace>().id;
+		if (!current.hasComponent<component::Hierarchy>())
+			return 0;
+		const auto parent = current.getComponent<component::Hierarchy>().parentId;
+		if (parent == core::UUID{0})
+			return 0;
+		current = findEntityByUUID(parent);
+	}
+	return 0;
+}
+
+void Scene::setSubspaceRailsFactor(const uint32_t iSubspace, const double iFactor) {
+	if (iSubspace == 0 || iSubspace > component::Subspace::maxId || !std::isfinite(iFactor))
+		return;
+	const double factor = std::clamp(iFactor, 1.0, static_cast<double>(maxTimeScale));
+	if (factor > 1.0)
+		m_subspaceRails[iSubspace] = factor;
+	else
+		m_subspaceRails.erase(iSubspace);
+}
+
+auto Scene::getSubspaceRailsFactor(const uint32_t iSubspace) const -> double {
+	if (iSubspace == 0)
+		return m_railsFactor;
+	const auto found = m_subspaceRails.find(iSubspace);
+	return found != m_subspaceRails.end() ? found->second : 1.0;
+}
+
+auto Scene::getSubspaceTime(const uint32_t iSubspace) const -> double {
+	const auto found = m_subspaceTimes.find(iSubspace);
+	return found != m_subspaceTimes.end() ? found->second : 0.0;
+}
+
+auto Scene::mergeSubspace(const uint32_t iFrom, const uint32_t iInto) -> size_t {
+	if (iFrom == iInto || iFrom > component::Subspace::maxId || iInto > component::Subspace::maxId)
+		return 0;
+	std::vector<Entity> moving;
+	for (auto&& [handle, subspace]: m_registry.view<component::Subspace>().each())
+		if (subspace.id == iFrom)
+			moving.emplace_back(handle, this);
+	const double seconds = getSubspaceTime(iInto) - getSubspaceTime(iFrom);
+	for (const auto& entity: moving) {
+		systems::advanceEntityOrbit(*this, entity, seconds);
+		entity.getComponent<component::Subspace>().id = iInto;
+	}
+	return moving.size();
 }
 
 auto Scene::beginSubspaceTransit(const uint32_t iSubspace, const uint32_t iPlayer) -> size_t {
@@ -131,7 +182,11 @@ void Scene::runSubspaceTicks(const SystemContext& iFrame, const bool iFreshInput
 		const uint32_t count = clock.getFrameTickCount();
 		if (count == 0)
 			continue;
+		const double rails = getSubspaceRailsFactor(id);
 		m_tickContext.timeStep = clock.getStepTimestep();
+		if (rails > 1.0)
+			m_tickContext.timeStep.forceUpdate(std::chrono::duration_cast<core::Timestep::duration>(
+					std::chrono::duration<double>(clock.getStepSeconds() * rails)));
 		m_tickContext.render = iFrame.render;
 		m_tickContext.tickCount = count;
 		m_tickContext.alpha = clock.getAlpha();
@@ -145,6 +200,7 @@ void Scene::runSubspaceTicks(const SystemContext& iFrame, const bool iFreshInput
 			for (const auto phase:
 				 {SystemPhase::Scripts, SystemPhase::PrePhysics, SystemPhase::Physics, SystemPhase::PostPhysics})
 				m_systems.runTick(phase, *this, m_tickContext);
+			m_subspaceTimes[id] += clock.getStepSeconds() * rails;
 		}
 	}
 	m_tickContext.subspace = 0;

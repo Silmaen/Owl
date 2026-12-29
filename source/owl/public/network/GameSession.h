@@ -408,6 +408,18 @@ public:
 
 	/**
 	 * @brief
+	 *  Merge a subspace into another: its entities that follow no player (`Subspace::player` none) enter the other at a
+	 *  tick the host picks, their orbits advanced by the time between the two. On the host of a lockstep match the
+	 *  clients follow; offline, the scene merges at once (`Scene::mergeSubspace`).
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iFrom The subspace emptied; no player may be in it (move them first).
+	 * @param[in] iInto The subspace the entities enter.
+	 * @return False on a client, for a subspace with a player, the same subspace twice or an unknown one.
+	 */
+	auto mergeSubspace(scene::Scene& ioScene, uint32_t iFrom, uint32_t iInto) -> bool;
+
+	/**
+	 * @brief
 	 *  Lockstep: the tick of a subspace clock the script is running.
 	 * @param[in] iSubspace The subspace.
 	 * @return The tick, none outside a tick of that subspace.
@@ -853,6 +865,8 @@ private:
 		uint64_t toTick = 0;
 		/// Whether the entities left `from`.
 		bool left = false;
+		/// Time of `from` when they left it (`Scene::getSubspaceTime`), in seconds.
+		double departure = 0.0;
 	};
 	/// The subspaces other than the base one.
 	std::map<uint32_t, SubspaceLink> m_subspaceLinks;

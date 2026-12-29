@@ -18,6 +18,7 @@
 #include "scene/Entity.h"
 #include "scene/Scene.h"
 #include "scene/component/Replicated.h"
+#include "scene/component/Subspace.h"
 #include "script/LuaEngine.h"
 #include "script/LuaValues.h"
 
@@ -438,6 +439,52 @@ auto luaNetGetSubspaceRate(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaNetSetSubspaceRails(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	const auto factor = luaL_checknumber(iState, 2);
+	auto* boundScene = getBoundScene(iState);
+	const bool done = boundScene != nullptr && subspace > 0 && subspace <= scene::component::Subspace::maxId;
+	if (done)
+		boundScene->setSubspaceRailsFactor(static_cast<uint32_t>(subspace), factor);
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaNetGetSubspaceRails(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	const auto* boundScene = getBoundScene(iState);
+	lua_pushnumber(iState, boundScene != nullptr && subspace >= 0
+								   ? boundScene->getSubspaceRailsFactor(static_cast<uint32_t>(subspace))
+								   : 1.0);
+	return 1;
+}
+
+auto luaNetGetSubspaceTime(lua_State* iState) -> int {
+	const auto subspace = checkInteger(iState, 1);
+	const auto* boundScene = getBoundScene(iState);
+	lua_pushnumber(iState, boundScene != nullptr && subspace >= 0
+								   ? boundScene->getSubspaceTime(static_cast<uint32_t>(subspace))
+								   : 0.0);
+	return 1;
+}
+
+auto luaNetMergeSubspace(lua_State* iState) -> int {
+	const auto from = checkInteger(iState, 1);
+	const auto into = checkInteger(iState, 2);
+	auto* boundScene = getBoundScene(iState);
+	bool done = false;
+	if (boundScene != nullptr && from >= 0 && into >= 0) {
+		const auto fromId = static_cast<uint32_t>(from);
+		const auto intoId = static_cast<uint32_t>(into);
+		if (auto* session = existingSessionOf(iState); session != nullptr)
+			done = session->mergeSubspace(*boundScene, fromId, intoId);
+		else
+			done = fromId != intoId && boundScene->mergeSubspace(fromId, intoId) > 0;
+	}
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
 auto luaNetGetSubspaceTick(lua_State* iState) -> int {
 	const auto subspace = checkInteger(iState, 1);
 	const auto* boundScene = getBoundScene(iState);
@@ -636,6 +683,21 @@ void appendNetworkBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "net", .name = "get_subspace_rate", .function = guarded<luaNetGetSubspaceRate>,
 		 .description = "The rate of a subspace, 1 when none was set.", .params = {{"subspace", Integer}},
 		 .returns = {{"rate", Number}}},
+		{.table = "net", .name = "set_subspace_rails", .function = guarded<luaNetSetSubspaceRails>,
+		 .description = "Time warp on rails of a subspace (1 to 100000): each of its ticks lasts that many times its "
+						"duration, its orbits advance in closed form, its bodies go on rails. Call it from a tick of "
+						"that subspace (on an input) so every machine changes it at the same tick.",
+		 .params = {{"subspace", Integer}, {"factor", Number}}, .returns = {{"ok", Boolean}}},
+		{.table = "net", .name = "get_subspace_rails", .function = guarded<luaNetGetSubspaceRails>,
+		 .description = "The time warp on rails of a subspace, the scene's warp for the base one.",
+		 .params = {{"subspace", Integer}}, .returns = {{"factor", Number}}},
+		{.table = "net", .name = "get_subspace_time", .function = guarded<luaNetGetSubspaceTime>,
+		 .description = "Seconds a subspace simulated since Play started, each tick its duration times its warp.",
+		 .params = {{"subspace", Integer}}, .returns = {{"seconds", Number}}},
+		{.table = "net", .name = "merge_subspace", .function = guarded<luaNetMergeSubspace>,
+		 .description = "Host (or offline): the entities of a subspace without player enter another, their orbits "
+						"advanced by the time between the two; the clients follow.",
+		 .params = {{"from", Integer}, {"into", Integer}}, .returns = {{"ok", Boolean}}},
 		{.table = "net", .name = "get_subspace_tick", .function = guarded<luaNetGetSubspaceTick>,
 		 .description = "Ticks the clock of a subspace played since the scene started.", .params = {{"subspace", Integer}},
 		 .returns = {{"tick", Integer}}},

@@ -101,9 +101,8 @@ void advanceEntityOrbit(Scene& ioScene, const Entity& iTarget, const double iSec
 void tickOrbits(Scene& ioScene, const SystemContext& iContext) {
 	const uint32_t subspace = iContext.subspace;
 	const bool split = ioScene.usesSubspaces();
-	// The duration of the tick, warped or not, in double; a subspace has its own rate and no warp.
-	const double seconds =
-			ioScene.getSimulationClock().getStepSeconds() * (subspace == 0 ? ioScene.getRailsFactor() : 1.0);
+	// The duration of the tick, warped or not, in double: each subspace has its own rails factor.
+	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getSubspaceRailsFactor(subspace);
 	if (subspace == 0)
 		ioScene.setRailsTime(ioScene.getRailsTime() + seconds);
 	tickSpins(ioScene, seconds, subspace);

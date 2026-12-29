@@ -256,7 +256,8 @@ the subspace (`Scene::setSubspaceRate`, **Subspaces** of *Scene Settings* > *Sim
 `scene.set_subspace_rate`): a rate of 8 plays up to 8 ticks of the usual duration per frame. The subspace systems
 (Lua and native scripts, orbits and spins, and the physics, whose bodies live in a [physics region](physics.md#regions)
 of the subspace) only visit the entities of the subspace whose tick it is; the other systems run with the base subspace.
-The scene script, the HUD script and the time warp on rails belong to the base subspace.
+An entity without the component is in the subspace of its nearest ancestor that has one. The scene script and the HUD
+script belong to the base subspace.
 
 - **Inputs per subspace.** Each subspace has its own input buffer and its own tick limit. A player's input is
   sampled in the tick of the subspace the player is in, `inputDelay` ticks ahead, and the ticks of that subspace wait for
@@ -273,14 +274,24 @@ The scene script, the HUD script and the time warp on rails belong to the base s
   that to be done, then at the target tick the entities enter it, their orbits (`Orbit`, Kepler rails) advanced by the
   time between the two ticks. The player's input-delay window restarts in the new subspace with empty inputs.
   `on_subspace_change(player, from, to)` runs on every machine when it is done.
-- `net.get_subspace(player)`, `net.set_subspace_rate(subspace, rate)` (host), `net.get_subspace_rate(subspace)` and
-  `net.get_subspace_tick(subspace)` read and set the rest.
+- **Time warp on rails.** `net.set_subspace_rails(subspace, factor)` (`Scene::setSubspaceRailsFactor`, 1 to 100000)
+  makes each tick of a subspace last that many times its duration: its orbits and spins advance in closed form and its
+  physics bodies go on rails, as the time warp of the base subspace does, so a warp of 100000 costs one tick per tick
+  and its hashes are taken at the end of each jump. A script sets it from a tick of that subspace, on an input of a
+  player in it, so every machine changes it at the same tick. Each subspace counts its own time
+  (`net.get_subspace_time`, `Scene::getSubspaceTime`), and a move advances the orbits it carries by the time between the
+  two subspaces.
+- **Merging.** `net.merge_subspace(from, into)` (host, `GameSession::mergeSubspace`; offline `Scene::mergeSubspace`
+  at once) sends the entities of a subspace that follow no player into another, at a tick the host picks, their orbits
+  advanced by the time between the two; a subspace with a player merges once its players have moved.
+- `net.get_subspace(player)`, `net.set_subspace_rate(subspace, rate)` (host), `net.get_subspace_rate(subspace)`,
+  `net.get_subspace_rails(subspace)` and `net.get_subspace_tick(subspace)` read and set the rest.
 - A scene without `Subspace` component and without subspace rate sends the same messages as before: nothing changes
   for it.
 
-Limits: the physics bodies of a subspace do not collide with those of another; the children of an entity do not follow
-its subspace (give each its own component); the game state is shared, so only base subspace scripts should write it;
-a bit-exact move assumes the moved entities do not interact with the rest of the world while they travel.
+Limits: the physics bodies of a subspace do not collide with those of another; the game state is shared, so only base
+subspace scripts should write it; a bit-exact move assumes the moved entities do not interact with the rest of the world
+while they travel.
 
 ## Replication {#networking-replication}
 

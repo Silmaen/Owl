@@ -534,9 +534,8 @@ public:
 		const auto& registry = scene::RegistryAccess::get(ioScene);
 		const math::vec3d position =
 				iPosition.value_or(ioScene.getEntityWorldPosition(scene::Entity{iEntity, &ioScene}));
-		if (const auto* subspace = registry.try_get<scene::component::Subspace>(iEntity);
-			subspace != nullptr && subspace->id > 0)
-			return makeRegion(g_firstSubspaceRegion + subspace->id, position);
+		if (const uint32_t subspace = ioScene.getSubspaceOf(scene::Entity{iEntity, &ioScene}); subspace > 0)
+			return makeRegion(g_firstSubspaceRegion + subspace, position);
 		if (const auto* authored = registry.try_get<scene::component::PhysicsRegion>(iEntity);
 			authored != nullptr && authored->region > 0)
 			return makeRegion(authored->region, position);
@@ -575,8 +574,8 @@ public:
 	// The world a new body goes to; remembered when it is not this one.
 	auto routeFor(scene::Scene& ioScene, const entt::entity iEntity) -> PhysicsWorld& {
 		const auto& registry = scene::RegistryAccess::get(ioScene);
-		if (settings.regionRadius <= 0.0 &&
-			!registry.any_of<scene::component::PhysicsRegion, scene::component::Subspace>(iEntity))
+		if (settings.regionRadius <= 0.0 && !registry.any_of<scene::component::PhysicsRegion>(iEntity) &&
+			ioScene.getSubspaceOf(scene::Entity{iEntity, &ioScene}) == 0)
 			return *this;
 		if (registry.all_of<scene::component::WheeledVehicle>(iEntity) ||
 			registry.all_of<scene::component::CharacterController>(iEntity))
@@ -2618,7 +2617,7 @@ void PhysicCommand::stepSubspace(scene::Scene& ioScene, const uint32_t iSubspace
 	world->migrateBodies(ioScene);
 	if (const auto region = world->regions.find(PhysicsWorld::g_firstSubspaceRegion + iSubspace);
 		region != world->regions.end()) {
-		stepWorld(ioScene, *region->second, 1.0);
+		stepWorld(ioScene, *region->second, ioScene.getSubspaceRailsFactor(iSubspace));
 		region->second->lastStepCount = std::exchange(region->second->stepsSinceWrite, 0);
 		region->second->writeRegionTransforms(ioScene, 1.f);
 		ioScene.syncWorldPositions();
