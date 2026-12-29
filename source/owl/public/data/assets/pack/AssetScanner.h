@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 /**
@@ -63,6 +64,26 @@ public:
 										  std::vector<std::string>* oWarnings = nullptr,
 										  const std::string& iDefaultHud = {}, const std::string& iDefaultHudTheme = {},
 										  const std::string& iModScreen = {}) -> std::vector<AssetReference>;
+
+	/**
+	 * @brief
+	 *  Add the files of the project asset folders that match patterns, with what they reference: the assets a game
+	 *  loads by a computed name (`extraAssets` of the project export settings).
+	 * @param[in] iPatterns Patterns of paths relative to an asset folder (`matchesGlob`).
+	 * @param[in,out] ioAssets The assets, the files found and their references appended once.
+	 * @param[out] oWarnings Optional output filled with patterns that match nothing and unresolvable references.
+	 */
+	static void scanExtraAssets(const std::vector<std::string>& iPatterns, std::vector<AssetReference>& ioAssets,
+								std::vector<std::string>* oWarnings = nullptr);
+
+	/**
+	 * @brief
+	 *  Whether a path matches a pattern: `*` any run of characters but `/`, `**` any run of folders, `?` one character.
+	 * @param[in] iPattern The pattern, such as `prefabs/` then `**` for every prefab.
+	 * @param[in] iPath The path, with `/` separators.
+	 * @return True when the path matches.
+	 */
+	[[nodiscard]] static auto matchesGlob(std::string_view iPattern, std::string_view iPath) -> bool;
 };
 
 }// namespace owl::data::assets::pack

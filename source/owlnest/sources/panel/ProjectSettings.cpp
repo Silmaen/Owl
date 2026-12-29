@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -250,6 +251,9 @@ void ProjectSettings::open(const Project& iProject) {
 	m_descriptionBuffer = iProject.description;
 	m_iconBuffer = iProject.icon;
 	m_gamepadMappingsBuffer = iProject.gamepadMappings;
+	m_extraAssetsBuffer.clear();
+	for (const auto& pattern: iProject.extraAssets)
+		m_extraAssetsBuffer += (m_extraAssetsBuffer.empty() ? "" : ", ") + pattern;
 	m_hasResult = false;
 	m_availableHuds = listAssets(iProject.projectDirectory, ".owlhud");
 	m_availableHudThemes = listAssets(iProject.projectDirectory, ".owlhudtheme");
@@ -329,6 +333,10 @@ void ProjectSettings::renderGeneralTab() {
 					m_gameExecutableBuffers.at(i), "(the runner)",
 					"The game's own C++ program, relative to the project: exported in place of the runner for this "
 					"target, with the libraries beside it.");
+		std::ignore = gui::widgets::propertyText(
+				"Extra Assets", m_extraAssetsBuffer, "scenes/levels/*.owl, prefabs/**",
+				"Patterns of assets packed with what they reference, separated by commas: what scripts load by a "
+				"computed name. `*` matches within a folder, `**` across folders.");
 		gui::widgets::endProperties();
 	}
 }
@@ -390,6 +398,14 @@ void ProjectSettings::renderFooter() {
 		m_localProject.description = m_descriptionBuffer;
 		m_localProject.icon = m_iconBuffer;
 		m_localProject.gamepadMappings = m_gamepadMappingsBuffer;
+		m_localProject.extraAssets.clear();
+		for (const auto part: std::views::split(m_extraAssetsBuffer, ',')) {
+			std::string pattern{part.begin(), part.end()};
+			const auto first = pattern.find_first_not_of(' ');
+			const auto last = pattern.find_last_not_of(' ');
+			if (first != std::string::npos)
+				m_localProject.extraAssets.push_back(pattern.substr(first, last - first + 1));
+		}
 		m_hasResult = true;
 		ImGui::CloseCurrentPopup();
 	}

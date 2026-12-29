@@ -109,6 +109,8 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 		oProject.rendererStack = renderer::RendererStackConfig::fromYaml(stack.emit());
 	if (const auto disabled = iConfig["disabledExtensions"]; disabled && disabled.isSequence())
 		for (const auto id: disabled) oProject.disabledExtensions.push_back(id.as<std::string>());
+	if (const auto extra = iConfig["extraAssets"]; extra && extra.isSequence())
+		oProject.extraAssets = extra.as<std::vector<std::string>>();
 }
 
 }// namespace
@@ -196,7 +198,8 @@ auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const 
 			.autosaveSlot = autosave.slot,
 			.packFlags = data::assets::pack::PackFlags::Default,
 			.cookCacheDirectory = {},
-			.extensionSources = getEnabledExtensions()};
+			.extensionSources = getEnabledExtensions(),
+			.extraAssets = extraAssets};
 }
 
 auto Project::getGameExecutable(const data::assets::pack::ExportTarget iTarget) const -> std::filesystem::path {
@@ -280,6 +283,8 @@ auto Project::toYaml() const -> std::string {
 			<< core::YamlDocument{rendererStack.toYaml()}.getRoot();
 	if (!disabledExtensions.empty())
 		out << core::yaml::Key << "disabledExtensions" << core::yaml::Value << core::yaml::Flow << disabledExtensions;
+	if (!extraAssets.empty())
+		out << core::yaml::Key << "extraAssets" << core::yaml::Value << core::yaml::Flow << extraAssets;
 	out << core::yaml::EndMap;// OwlProject
 	out << core::yaml::EndMap;
 	return out.str();

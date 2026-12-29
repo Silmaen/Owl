@@ -16,6 +16,7 @@
 #include <data/assets/AssetMeta.h>
 #include <data/assets/AssetRegistry.h>
 #include <data/assets/AssetSearchPaths.h>
+#include <data/assets/pack/AssetScanner.h>
 #include <data/assets/pack/ExtensionPack.h>
 #include <data/assets/pack/GameExporter.h>
 #include <data/assets/pack/PackReader.h>
@@ -39,6 +40,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -271,6 +273,37 @@ TEST_F(GameExporterFixture, ValidateReportsMissingPieces) {
 	settings.firstScene = "scenes/missing";
 	EXPECT_GE(GameExporter::validate(settings, assets).size(), 4u);
 	EXPECT_TRUE(assets.empty());
+}
+
+TEST(AssetScanner, GlobsMatchWithinAndAcrossFolders) {
+	EXPECT_TRUE(AssetScanner::matchesGlob("scenes/*.owl", "scenes/level.owl"));
+	EXPECT_FALSE(AssetScanner::matchesGlob("scenes/*.owl", "scenes/sub/level.owl"));
+	EXPECT_TRUE(AssetScanner::matchesGlob("scenes/**/*.owl", "scenes/level.owl"));
+	EXPECT_TRUE(AssetScanner::matchesGlob("scenes/**/*.owl", "scenes/a/b/level.owl"));
+	EXPECT_TRUE(AssetScanner::matchesGlob("prefabs/**", "prefabs/rockets/a.owlprefab"));
+	EXPECT_TRUE(AssetScanner::matchesGlob("level?.owl", "level1.owl"));
+	EXPECT_FALSE(AssetScanner::matchesGlob("level?.owl", "level12.owl"));
+	EXPECT_FALSE(AssetScanner::matchesGlob("*.owl", "level.owlprefab"));
+}
+
+TEST_F(GameExporterFixture, ExtraAssetsPackTheFilesTheyMatchWithTheirReferences) {
+	writeFile(m_project / "textures" / "c.png", "PNG-C");
+	writeFile(m_project / "levels" / "built_1.owl",
+			  "Scene: built\nEntities:\n  - Entity: 3\n    SpriteRenderer:\n      texture: nam:textures/c.png\n");
+	auto settings = makeSettings();
+	std::vector<AssetReference> plain;
+	std::ignore = GameExporter::validate(settings, plain);
+	const auto packs = [](const std::vector<AssetReference>& iAssets, const std::string& iPath) -> bool {
+		return std::ranges::any_of(iAssets, [&](const AssetReference& iRef) -> bool { return iRef.packPath == iPath; });
+	};
+	EXPECT_FALSE(packs(plain, "levels/built_1.owl"));
+	settings.extraAssets = {"levels/built_*.owl", "missing/**"};
+	std::vector<AssetReference> extra;
+	const auto warnings = GameExporter::validate(settings, extra);
+	EXPECT_TRUE(packs(extra, "levels/built_1.owl"));
+	EXPECT_TRUE(packs(extra, "textures/c.png"));
+	EXPECT_TRUE(std::ranges::any_of(
+			warnings, [](const std::string& iWarning) -> bool { return iWarning.contains("missing/**"); }));
 }
 
 TEST_F(GameExporterFixture, ExportCooksTexturesAndPacksTheIndex) {

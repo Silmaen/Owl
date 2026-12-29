@@ -989,6 +989,8 @@ auto GameExporter::validate(const ExportSettings& iSettings, std::vector<AssetRe
 	std::vector<std::string> warnings;
 	oAssets = AssetScanner::scanProject(iSettings.projectDirectory, iSettings.firstScene, &warnings,
 										iSettings.defaultHud, iSettings.defaultHudTheme, modScreenOf(iSettings));
+	if (!oAssets.empty())
+		AssetScanner::scanExtraAssets(iSettings.extraAssets, oAssets, &warnings);
 	if (oAssets.empty())
 		warnings.emplace_back("No assets to pack — check firstScene and its references");
 	if (!hasRunnerFor(iSettings))
@@ -1017,6 +1019,8 @@ auto GameExporter::exportGame(const ExportSettings& iSettings, const std::vector
 		report(iProgress, 0.f, "Scanning assets...");
 		assets = AssetScanner::scanProject(iSettings.projectDirectory, iSettings.firstScene, &warnings,
 										   iSettings.defaultHud, iSettings.defaultHudTheme, modScreenOf(iSettings));
+		if (!assets.empty())
+			AssetScanner::scanExtraAssets(iSettings.extraAssets, assets, &warnings);
 	}
 	if (assets.empty()) {
 		OWL_CORE_ERROR("GameExporter: No asset found to pack for first scene '{}'.", iSettings.firstScene)

@@ -89,6 +89,8 @@ struct Project {
 
 	/// Ids of the extension packs of `extensions/` left out (`disabledExtensions:`); every other pack is enabled.
 	std::vector<std::string> disabledExtensions;
+	/// Patterns of the assets packed beyond those the scenes reach (`extraAssets:`): what scripts load by a computed name.
+	std::vector<std::string> extraAssets;
 
 	/**
 	 * @brief

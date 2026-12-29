@@ -127,6 +127,8 @@ struct OWL_API ExportSettings {
 	 * gives the shared libraries); empty for the runner. Ignored by the Android and Web targets.
 	 */
 	std::filesystem::path gameExecutable{};// NOLINT(readability-redundant-member-init) callers may omit it
+	/// Patterns of assets packed beyond those the scenes reach, with what they reference (`scanExtraAssets`).
+	std::vector<std::string> extraAssets{};// NOLINT(readability-redundant-member-init) callers may omit it
 };
 
 /**

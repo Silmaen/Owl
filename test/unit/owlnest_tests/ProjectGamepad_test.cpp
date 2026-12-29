@@ -54,3 +54,21 @@ TEST(ProjectGamepad, MappingFileRoundTripsAndLoads) {
 	std::filesystem::remove_all(dir);
 	core::Log::invalidate();
 }
+
+TEST(ProjectExport, ExtraAssetsRoundTripAndReachTheExport) {
+	core::Log::init(core::Log::Level::Off);
+	const auto dir = std::filesystem::temp_directory_path() / "owl_project_extra_assets_test";
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir);
+	Project project;
+	project.name = "Extra";
+	project.projectDirectory = dir;
+	project.extraAssets = {"scenes/levels/*.owl", "prefabs/**"};
+	EXPECT_EQ(project.makeExportSettings(dir / "out", dir / "bin").extraAssets, project.extraAssets);
+	ASSERT_TRUE(project.saveToFile(dir / "owl_project.yml"));
+	Project loaded;
+	ASSERT_TRUE(loaded.loadFromFile(dir / "owl_project.yml"));
+	EXPECT_EQ(loaded.extraAssets, project.extraAssets);
+	std::filesystem::remove_all(dir);
+	core::Log::invalidate();
+}

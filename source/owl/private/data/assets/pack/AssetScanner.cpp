@@ -1124,6 +1124,101 @@ auto findProjectScene(const std::filesystem::path& iProjectDir, const std::strin
 
 }// namespace
 
+namespace {
+
+// One file an `extraAssets` pattern names, followed by its kind as a quoted name of a script is.
+void followExtraAsset(const std::string& iPath, std::set<std::string>& ioVisitedScenes,// NOLINT(misc-no-recursion)
+					  std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
+	const std::string source{"the project's extraAssets"};
+	const auto extension = std::filesystem::path(iPath).extension().string();
+	if (extension == ".owl")
+		followScene(iPath, source, ioVisitedScenes, ioAssets, ioWarnings);
+	else if (extension == ".owlprefab")
+		followPrefab(iPath, source, ioVisitedScenes, ioAssets, ioWarnings);
+	else if (extension == ".owlhud")
+		scanHud(iPath, source, ioVisitedScenes, ioAssets, ioWarnings);
+	else if (extension == ".owltilemap")
+		scanTilemap(iPath, source, ioAssets, ioWarnings);
+	else if (isSoundFile(iPath))
+		followSound(iPath, source, ioAssets, ioWarnings);
+	else if (isDataTableFile(iPath))
+		followDataTable(iPath, source, ioVisitedScenes, ioAssets, ioWarnings);
+	else if (isDialogueFile(iPath))
+		followDialogue(iPath, source, ioAssets, ioWarnings);
+	else if (extension == ".lua") {
+		if (auto ref = resolveScriptPath(iPath); ref && !hasAsset(ioAssets, ref->packPath)) {
+			ioAssets.push_back(*ref);
+			scanLuaScript(ref->diskPath, ioVisitedScenes, ioAssets, ioWarnings);
+		}
+	} else if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".ktx2" ||
+			   extension == ".hdr" || extension == ".exr")
+		followTexture("nam:" + iPath, source, ioAssets, ioWarnings);
+	else
+		scanDataFile(iPath, "Asset", source, ioAssets, ioWarnings);
+}
+
+}// namespace
+
+// A `**` tries every split of the rest of the path.
+auto AssetScanner::matchesGlob(const std::string_view iPattern,// NOLINT(misc-no-recursion)
+							   const std::string_view iPath) -> bool {
+	if (iPattern.empty())
+		return iPath.empty();
+	if (iPattern.starts_with("**")) {
+		auto rest = iPattern.substr(2);
+		if (rest.starts_with('/'))
+			rest = rest.substr(1);
+		if (rest.empty())
+			return true;
+		for (size_t start = 0; start <= iPath.size(); ++start)
+			if ((start == 0 || iPath[start - 1] == '/') && matchesGlob(rest, iPath.substr(start)))
+				return true;
+		return false;
+	}
+	if (iPattern.front() == '*') {
+		for (size_t length = 0; length <= iPath.size(); ++length) {
+			if (matchesGlob(iPattern.substr(1), iPath.substr(length)))
+				return true;
+			if (length < iPath.size() && iPath[length] == '/')
+				return false;
+		}
+		return false;
+	}
+	if (iPath.empty())
+		return false;
+	if (iPattern.front() == '?' ? iPath.front() == '/' : iPattern.front() != iPath.front())
+		return false;
+	return matchesGlob(iPattern.substr(1), iPath.substr(1));
+}
+
+void AssetScanner::scanExtraAssets(const std::vector<std::string>& iPatterns, std::vector<AssetReference>& ioAssets,
+								   std::vector<std::string>* oWarnings) {
+	if (iPatterns.empty() || !app::Application::instanced())
+		return;
+	const auto& application = app::Application::get();
+	std::set<std::string> visited;
+	for (const auto& pattern: iPatterns) {
+		size_t matched = 0;
+		for (const auto& [title, assetsPath]: application.getAssetDirectories()) {
+			if (application.getAssetOrigin(assetsPath) != app::Application::AssetOrigin::Project ||
+				!std::filesystem::is_directory(assetsPath))
+				continue;
+			for (const auto& entry: std::filesystem::recursive_directory_iterator(
+						 assetsPath, std::filesystem::directory_options::skip_permission_denied)) {
+				if (!entry.is_regular_file() || entry.path().extension() == ".owlmeta")
+					continue;
+				const auto path = relative(entry.path(), assetsPath).generic_string();
+				if (!matchesGlob(pattern, path))
+					continue;
+				++matched;
+				followExtraAsset(path, visited, ioAssets, oWarnings);
+			}
+		}
+		if (matched == 0 && oWarnings != nullptr)
+			oWarnings->push_back(std::format("Extra assets '{}' match no file", pattern));
+	}
+}
+
 auto AssetScanner::scanProject(const std::filesystem::path& iProjectDir, const std::string& iFirstScene,
 							   std::vector<std::string>* oWarnings, const std::string& iDefaultHud,
 							   const std::string& iDefaultHudTheme, const std::string& iModScreen)

@@ -106,6 +106,13 @@ shader of an unused renderer.
 | Engine images | None in the pack; the window icon is copied beside the game, the Owl logo when the project has none |
 | Owl Nest      | Nothing: icons and logos are never collected                                                        |
 
+The scanner follows the references of the first scene, the scenes and prefabs it reaches and the strings their scripts
+quote. A path a script builds (`"levels/" .. name .. ".owl"`) is not quoted whole: `extraAssets` in `owl_project.yml`
+(*Project Settings → General → Extra Assets*) lists patterns of paths in the project asset folders, `*` within a folder
+and `**` across folders (`extraAssets: [levels/*.owl, prefabs/**]`). Each file they match is packed with what it
+references, as if a script quoted it (`AssetScanner::scanExtraAssets`); a pattern that matches nothing is a warning of
+the export.
+
 | Decision           | Choice                                                                                                                    |
 |--------------------|---------------------------------------------------------------------------------------------------------------------------|
 | Renderer families  | `RendererSet`: 2D family always, raycast, isometric, `Renderer3D` (mesh and voxel layers)                                 |

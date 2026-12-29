@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `entity.get_field` / `set_field` read and write the `Planet` and `GravitySource` fields by their scene key; a new planet graph, seed or resolution, and a planet spawned by `scene.spawn_prefab`, build the height map on the workers (`Planet::requestSurface`).
 - Lua `entity.get_field` and `entity.set_field` reach the fields of an `Environment`, its `sunDisc` and `stars` among them.
@@ -462,6 +463,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Engine Demo: the players of the pigeon loft play the hub as one match and see each other walk (`net_avatars.lua`, a replicated avatar per player); played between a phone and a desktop.
 - Android: the log of each run is copied to `Download/Owl/Owl_<date>_<time>.log` (and the previous run, with the `FATAL: signal` and the call stack of a native crash, to `OwlPrevious_...log`), readable in the Files application without adb; the log level is Debug there ([Building](building.md#android-build)).
@@ -627,6 +629,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Benchmarks and budgets of the 0.7 hot paths in `owl_bench`: behaviour trees, a steering flock, replay record, playback and rewind, rollback snapshots, gravity fields and prediction, time warp, hinged chains and compound bodies.
 - Steering behaviours: the `SteeringAgent` component and the `owl.steering` system (seek, flee, arrive, pursue, evade, wander, flocking, avoidance of agents and `NavObstacle`s, formations) in 2D, on the ground and in open 3D space, Lua `steer.*` ([AI](ai.md#ai-steering)).
@@ -836,6 +839,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Owl Nest and engine documentation: screenshots of the localisation, visual script, dialogue, material, sequence, data table and sound cue editors in the pages of their editors.
 - Owl Nest Localisation document: a **Languages** panel (an eye per language to show or hide its column, a context menu, a new-language field) and a **Language & Tables** panel (language properties, table filter, rename, create and remove, **Move Selection**).
@@ -1140,6 +1144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Frame rate cap: `Application::setFrameRateLimit` and `frameRateLimit` in `config.yml`; Owl Nest settings *Frame Rate Limit* and *Background Frame Rate* (15 fps by default while another window has the focus).
 - `lowLatencyPresent` in `config.yml` (*Engine parameters > Backends*): Vulkan MAILBOX for a lower input latency, without display pacing.
@@ -1234,6 +1239,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Sample games in `samples/` (Breakout, Wolfenstein mini, Sokoban), installed with Owl Nest and listed under **Sample
   games** on the File screen.
@@ -1319,6 +1325,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Owl Nest default layout with Default and Hierarchy Left presets, a status bar, a command palette (`Shift` twice) and
   `OwlNest --project <dir>`.
@@ -1412,6 +1419,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Voxel data model `owl::data::voxel` (`BlockRegistry`, 16³ `Chunk` with RLE, sparse `VoxelWorld`) and `ChunkMesher`
   with greedy meshing and ambient occlusion.
@@ -1444,6 +1452,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Renderer stack architecture: composable per-scene `RenderLayer` / `RenderStack` pipeline.
 - Raycasting renderer `RendererRaycast` with textured floors and ceilings, fog, billboard sprites, variable and
@@ -1479,6 +1488,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Markdown rendering in the in-editor help and live preview: `codeEditor::MarkdownDocument` (md4c, CommonMark + GFM)
   and `codeEditor::MarkdownPreview` draw headings, emphasis, tables, lists, quotes, images and links.
@@ -1627,6 +1637,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua 5.5 scripting with full engine API (13 tables, 58 functions)
 - In-game Canvas UI system (8 widget types: Text, Image, Button, Slider, ProgressBar, Panel, Rect)
@@ -1660,6 +1671,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Sound effects, music, and spatial audio (OpenAL backend)
 - Animated sprites with spritesheet grid support
@@ -1675,6 +1687,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Backgrounds / skyboxes
 - Slang shader migration
@@ -1686,5 +1699,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
 - Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Initial release: minimal viable engine with scene-based games
