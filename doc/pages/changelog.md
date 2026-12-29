@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -470,6 +471,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -643,6 +645,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -860,6 +863,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1172,6 +1176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1274,6 +1279,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1367,6 +1373,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1468,6 +1475,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1508,6 +1516,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1551,6 +1560,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1707,6 +1717,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1748,6 +1759,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1770,6 +1782,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
@@ -1788,6 +1801,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
 - Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).

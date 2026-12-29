@@ -839,6 +839,29 @@ auto luaPhysicsAddJoint(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsCreateJoint(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto kind = parseJointType(luaL_checkstring(iState, 3));
+	auto* scene = getBoundScene(iState);
+	if (!entity || !kind || scene == nullptr || !entity->hasComponent<scene::component::PhysicBody>()) {
+		pushInteger(iState, 0);
+		return 1;
+	}
+	const auto other = lua_isnoneornil(iState, 2) ? std::nullopt : entityAt(iState, 2);
+	auto holder = scene->createEntity(std::format("{} joint", entity->getName()));
+	scene->setParent(holder, *entity);
+	holder.getComponent<scene::component::Transform>().transform = {};
+	scene::SceneJoint joint;
+	joint.type = *kind;
+	joint.connected = other ? other->getUUID() : core::UUID{0};
+	joint.anchor = {luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
+	joint.breakForce = lua_isnoneornil(iState, 7) ? 0.f : std::max(luaArg(iState, 7), 0.f);
+	joint.breakTorque = lua_isnoneornil(iState, 8) ? 0.f : std::max(luaArg(iState, 8), 0.f);
+	holder.addComponent<scene::component::PhysicJoint>().joint = joint;
+	pushEntity(iState, holder);
+	return 1;
+}
+
 auto luaPhysicsRemoveJoint(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	if (!entity || !entity->hasComponent<scene::component::PhysicJoint>()) {
@@ -847,6 +870,10 @@ auto luaPhysicsRemoveJoint(lua_State* iState) -> int {
 	}
 	const scene::Entity target = *entity;
 	target.removeComponent<scene::component::PhysicJoint>();
+	// A joint holder of `physics.create_joint` goes with its joint.
+	if (auto* scene = getBoundScene(iState); scene != nullptr && !target.hasComponent<scene::component::PhysicBody>() &&
+											 scene->getChildren(target).empty())
+		scene->destroyEntityDeferred(target);
 	lua_pushboolean(iState, 1);
 	return 1;
 }
@@ -1589,9 +1616,23 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId, {"index", Integer}},
 		 .returns = {{"contact", Boolean}, {"suspension", Number}, {"steer", Number}, {"spin", Number}}},
 		{.table = "physics", .name = "remove_joint", .function = guarded<luaPhysicsRemoveJoint>,
-		 .description = "Remove the entity's joint in Play: its bodies move apart at the next step; false without a "
-						"joint.",
+		 .description = "Remove the entity's joint in Play, or the joint a holder of `create_joint` holds (the holder "
+						"goes with it): its bodies move apart at the next step; false without a joint.",
 		 .params = {entityId}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "create_joint", .function = guarded<luaPhysicsCreateJoint>,
+		 .description = "Add one more joint to the entity's body in Play, as `add_joint` takes it, held by a new child "
+						"entity: an entity keeps as many joints as it has holders (a ring docked at three ports, a "
+						"four-bar linkage). Returns the holder, the handle of the joint for `remove_joint`, "
+						"`set_joint_motor` and the other joint calls; 0 when the entity has no body.",
+		 .params = {entityId,
+					{"other_id", Entity, true},
+					{"kind", String},
+					{"x", Number},
+					{"y", Number},
+					{"z", Number},
+					{"break_force", Number, true},
+					{"break_torque", Number, true}},
+		 .returns = {{"joint_id", Entity}}},
 		{.table = "physics", .name = "add_joint", .function = guarded<luaPhysicsAddJoint>,
 		 .description = "Join the entity's body to another body (nil: the world) in Play: kind `fixed`, `distance`, "
 						"`hinge`, `slider` or `sixdof` (every axis locked until `set_joint_axis`), anchored at (x, y, z) in the entity's frame, breaking beyond the force "

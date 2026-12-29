@@ -237,3 +237,30 @@ TEST_F(PhysicJointTest, TheJointRoundTrips) {
 	EXPECT_TRUE(read.motor);
 	EXPECT_FLOAT_EQ(read.motorSpeed, 0.5f);
 }
+
+TEST_F(PhysicJointTest, JointChildrenGiveABodySeveralJoints) {
+	auto left = addBox("left", {-2.f, 5.f, 0.f}, SceneBody::Dimension::Space);
+	left.getComponent<component::PhysicBody>().body.type = SceneBody::BodyType::Static;
+	auto right = addBox("right", {2.f, 5.f, 0.f}, SceneBody::Dimension::Space);
+	right.getComponent<component::PhysicBody>().body.type = SceneBody::BodyType::Static;
+	auto bar = addBox("bar", {0.f, 5.f, 0.f}, SceneBody::Dimension::Space);
+	auto first = m_scene.createEntity("first joint");
+	m_scene.setParent(first, bar);
+	addJoint(first, SceneJoint::Type::Distance).connected = left.getUUID();
+	auto second = m_scene.createEntity("second joint");
+	m_scene.setParent(second, bar);
+	addJoint(second, SceneJoint::Type::Distance).connected = right.getUUID();
+	auto lonely = m_scene.createEntity("lonely joint");
+	addJoint(lonely, SceneJoint::Type::Fixed);
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 90);
+	EXPECT_NE(first.getComponent<component::PhysicJoint>().joint.jointId, 0u);
+	EXPECT_NE(second.getComponent<component::PhysicJoint>().joint.jointId, 0u);
+	EXPECT_EQ(lonely.getComponent<component::PhysicJoint>().joint.jointId, 0u);
+	// Held from both sides, the bar hangs where it was.
+	EXPECT_NEAR(placeOf(bar).y(), 5.f, 0.05f);
+	first.removeComponent<component::PhysicJoint>();
+	second.removeComponent<component::PhysicJoint>();
+	runFrames(m_scene, 30);
+	EXPECT_LT(placeOf(bar).y(), 4.f);
+}

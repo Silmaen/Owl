@@ -468,6 +468,13 @@ The motor has two modes: `Velocity` (the default) runs the joint at the motor sp
 motor force: a servo for a landing leg, a gimbal or a robot arm. Lua `physics.set_joint_target(id, target, [gain])` and
 `PhysicCommand::setJointTarget` switch the motor to the position mode and move the target.
 
+A `PhysicJoint` on an entity without a `PhysicBody` joins the body of its nearest ancestor that has one, its anchor in
+the frame of its own entity: a body holds as many joints as it has such joint children (a ring docked at three ports,
+a four-bar linkage, a hub with several rotors), each authored, selected and edited in Owl Nest as an entity of its own.
+Lua `physics.create_joint(id, other_id, kind, x, y, z, [break_force], [break_torque])` adds one in Play: a new child
+of the entity holds it, and its id is the handle of the joint for `remove_joint` (which takes the holder away too),
+`set_joint_motor`, `get_joint_load` and the other joint calls.
+
 A joint is built once both bodies exist; one whose connected entity has no body is not built and a warning is logged.
 Lua `physics.set_joint_motor(id, speed, [enabled])` drives the motor and `physics.get_joint_position(id)` reads the
 hinge angle from the start pose or the slider position, measured on the joint's own entity relative to the connected

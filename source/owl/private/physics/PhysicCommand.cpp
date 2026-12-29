@@ -1091,14 +1091,15 @@ public:
 		std::vector<entt::entity> waiting;
 		for (const auto entity: std::exchange(pendingJoints, {})) {
 			auto* joint = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicJoint>(entity);
-			const auto* body = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(entity);
 			if (joint == nullptr || joint->joint.jointId != 0)
 				continue;
-			if (body == nullptr) {
-				OWL_CORE_WARN("Physics: Joint on an entity without a PhysicBody, not created.")
+			const auto owner = jointOwnerOf(ioScene, entity);
+			if (!owner) {
+				OWL_CORE_WARN("Physics: Joint on an entity without a PhysicBody nor an ancestor with one, not created.")
 				continue;
 			}
-			if (body->body.bodyId == 0 && std::ranges::contains(pendingBodies, entity)) {
+			const auto* body = scene::RegistryAccess::get(ioScene).try_get<scene::component::PhysicBody>(*owner);
+			if (body->body.bodyId == 0 && std::ranges::contains(pendingBodies, *owner)) {
 				waiting.push_back(entity);
 				continue;
 			}
@@ -1114,17 +1115,34 @@ public:
 		pendingJoints = std::move(waiting);
 	}
 
+	// The entity whose body a joint moves: its own, or for a joint holder the nearest ancestor with a body.
+	[[nodiscard]] static auto jointOwnerOf(const scene::Scene& iScene, const entt::entity iEntity)
+			-> std::optional<entt::entity> {
+		scene::Entity current{iEntity, const_cast<scene::Scene*>(&iScene)};// NOLINT(cppcoreguidelines-pro-type-const-cast) Entity holds a mutable scene pointer.
+		while (current) {
+			if (current.hasComponent<scene::component::PhysicBody>())
+				return static_cast<entt::entity>(current);
+			const auto parentId = current.getComponent<scene::component::Hierarchy>().parentId;
+			if (parentId == core::UUID{0})
+				return std::nullopt;
+			current = iScene.findEntityByUUID(parentId);
+		}
+		return std::nullopt;
+	}
+
 	enum struct JointBuild : uint8_t { Built, Waiting, Failed };
 
 	auto buildJoint(scene::Scene& ioScene, const scene::Entity& iEntity, scene::component::PhysicJoint& ioJoint)
 			-> JointBuild {
 		const auto& sjoint = ioJoint.joint;
-		const auto self = bodyOf(ioScene, static_cast<entt::entity>(iEntity));
+		const auto owner = jointOwnerOf(ioScene, static_cast<entt::entity>(iEntity));
+		const auto self = owner ? bodyOf(ioScene, *owner) : std::nullopt;
 		if (!self)
 			return JointBuild::Failed;
 		const math::Transform selfWorld = regionTransform(ioScene, iEntity);
-		const bool plane = iEntity.getComponent<scene::component::PhysicBody>().body.dimension ==
-						   scene::SceneBody::Dimension::Plane;
+		const bool plane =
+				scene::RegistryAccess::get(ioScene).get<scene::component::PhysicBody>(*owner).body.dimension ==
+				scene::SceneBody::Dimension::Plane;
 		JointDescription description{.type = sjoint.type,
 									 .body = *self,
 									 .other = std::nullopt,

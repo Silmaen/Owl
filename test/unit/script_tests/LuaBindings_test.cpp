@@ -1542,6 +1542,44 @@ TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, physicsCreateJointAddsJointsHeldByChildren) {
+	core::Log::init(core::Log::Level::Off);
+	OWL_REQUIRE_MODULE(PHYSICS);
+	const auto scn = mkShared<scene::Scene>();
+	const auto addBody = [&scn](const char* iName, const float iX) -> scene::Entity {
+		auto entity = scn->createEntity(iName);
+		entity.getComponent<scene::component::Transform>().transform.translation() = {iX, 0.f, 0.f};
+		auto& [body] = entity.addComponent<scene::component::PhysicBody>();
+		body.type = scene::SceneBody::BodyType::Dynamic;
+		body.dimension = scene::SceneBody::Dimension::Space;
+		return entity;
+	};
+	auto hub = addBody("Hub", 0.f);
+	const auto portA = addBody("PortA", 2.f);
+	const auto portB = addBody("PortB", -2.f);
+	physics::PhysicCommand::init(*scn);
+	const std::string script = std::format("function on_create()\n"
+										   "  a = physics.create_joint(entity_id, {}, 'fixed', 1, 0, 0)\n"
+										   "  b = physics.create_joint(entity_id, {}, 'fixed', -1, 0, 0)\n"
+										   "  removed = physics.remove_joint(a)\n"
+										   "end\n",
+										   getEntityHandle(*scn, portA), getEntityHandle(*scn, portB));
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "create_joint_test", static_cast<uint64_t>(hub.getUUID())));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("removed").value_or(false));
+	physics::PhysicCommand::step(*scn);
+	scn->flushPendingDestructions();
+	const auto children = scn->getChildren(hub);
+	ASSERT_EQ(children.size(), 1u);
+	EXPECT_EQ(children.front().getComponent<scene::component::PhysicJoint>().joint.connected, portB.getUUID());
+	EXPECT_NE(children.front().getComponent<scene::component::PhysicJoint>().joint.jointId, 0u);
+	physics::PhysicCommand::destroy(*scn);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, physicsSetVehicleWheelsBuildsAVehicle) {
 	core::Log::init(core::Log::Level::Off);
 	OWL_REQUIRE_MODULE(PHYSICS);
