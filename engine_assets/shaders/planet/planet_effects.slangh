@@ -4,7 +4,8 @@
 // beside the planet of the draw (see planet_terrain.slangh for graph[0] to graph[5], whose w are free on graph[1] to
 // graph[3]):
 //   graph[1].w: the liquid modes of the draw, bits: 1 the sea drawn on the ground flattened below the sea level, 2 a
-//   liquid surface (its vertices carry the depth in metres in uv.x and the index of the liquid in uv.y), 4 a seabed
+//   liquid surface (its vertices carry the depth in metres in uv.x, negative past the shore, and the index of the liquid
+//   in uv.y), 4 a seabed
 //   under a sea drawn on its own, 8 the eye under that sea.
 //   graph[2].w: exposure of the frame, for the emission of the liquids.
 //   graph[3]: x the distance in metres from which the relief map (slot 4) fades in over the vertex normals, 0 for
@@ -436,6 +437,9 @@ bool planetIsLiquidSurface() {
 }
 
 MaterialSurface planetLiquidSurface(SurfaceInput input) {
+	// The shore: the depth goes negative toward the dry vertices, the liquid ends where it crosses zero.
+	if (input.uv.x < 0.0f)
+		discard;
 	MaterialSurface m;
 	int index = int(input.uv.y + 0.5f);
 	m.base = float4(0.0f, 0.0f, 0.0f, 1.0f);

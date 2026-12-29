@@ -267,6 +267,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - The height map of a planet is sampled bicubic (Catmull-Rom) instead of bilinear: the relief and its normals show no facet at the size of a cell, from the ground or from orbit.
 - The ground of a planet moved from a script at every step moves with the speed of the move: a craft lands on a moon the game moves itself.
 - Renderer: the raycast walls and sprites hide the particles of a raycast projection behind them.
@@ -594,6 +595,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Engine Demo on a touch screen: a finger dragged walks (`touch_drag`), a second finger interacts (`touch_hold`), played by `hub_pigeon_loft_touch.owltest`.
 - The Engine Demo pigeon loft joins the host named by its `address` property instead of hosting, so two machines (a phone and a desktop) share one session.
 - `BindingCapture`, the "press an input" capture of the action map editor, moves to the engine (`input::BindingCapture`) and also reads raw joysticks.
@@ -823,6 +825,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Physics: the automatic solver thread count goes multi-threaded from 250 dynamic bodies instead of 2 000, which halves the step of 500 to 1 000 2D bodies on 4 workers; the 2D step is profiled and its targets revised ([Physics](physics.md#multi-threaded-solver)).
 - CI: the ccache of each runner grows to 20 GiB, so the presets it serves no longer evict each other and rebuild from scratch.
 - CI: on-demand jobs (▶, never blocking) for the presets no job builds: MinGW GCC Release and Debug, `linux-gcc-release`, `linux-clang-minimal`.
@@ -1113,6 +1116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Owl Nest Editor Settings window: edits are a draft, **OK** applies and closes, **Apply** applies and stays open, **Cancel** forgets the changes since the last **Apply**, shortcuts included.
 - Owl Nest theme, log level and frame-trace period take effect on **Apply** rather than at once.
 - Owl Nest Project Settings: the five sections are tabs and the dialog fits the screen.
@@ -1276,6 +1280,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Roadmap replanned toward 1.0 at the end of 2026: v0.6.0 to v0.9.0 two weeks apart, a 0.9.x hardening phase, Android and the Web in 1.0, every target exported from every Owl Nest host, localisation, accessibility and a local crash reporter.
 - Vulkan presents in FIFO under vsync instead of MAILBOX, and under Wayland in MAILBOX paced to the refresh rate: an idle Owl Nest no longer keeps the GPU at full load.
 - The viewport frame chip shows the CPU and GPU cost of a frame, the waits for the display excluded (`FrameTimings::workMs`, `panel::FrameMeter`); the frame rate it allows and the draw calls stay in Stats.
@@ -1381,6 +1386,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Engine Demo controls appear as timed hints, its HUDs scale with the interface size, and the project is named
   `OwlEngineDemo` (`sample_project/` becomes `engine_demo/`).
 - Engine systems and scripts read input actions instead of keys; `RaycastDoor` / `RaycastPushWall` `interactionKey`
@@ -1484,6 +1490,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Scenes, prefabs and snapshots are read with rapidyaml (about 17 times faster) and prefab instantiation is about 60
   times faster.
 - Vulkan records one command buffer with two frames in flight, uses a per-frame ring and the Vulkan Memory Allocator,
@@ -1569,6 +1576,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Module taxonomy reorganised (breaking, public namespaces changed): `app` split from `core`.
 
 ### Removed
@@ -1619,6 +1627,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - `Renderer2D` rewritten as instanced with a per-instance storage buffer, and tilemaps routed through the instanced
   `RendererTilemap`.
 - Scene loading about 550 times faster.
@@ -1766,6 +1775,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Version bumped to 0.1.1.
 - The editor menu bar, floating Play/Pause toolbar and gizmo `ButtonBar` are replaced by the ribbon; Show Stats moves
   to the Editor Settings panel.

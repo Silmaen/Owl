@@ -191,6 +191,25 @@ TEST(PlanetLiquid, AFilledRiverHasALiquidMeshAndADryOneNone) {
 	float deepest = 0.f;
 	for (const auto& vertex: chunk.liquidVertices) deepest = std::max(deepest, vertex.uv.x());
 	EXPECT_NEAR(deepest, 8.f, 0.1f);
+	// The dry ring of the shore sits at the level of the liquid, its depth below the ground negative.
+	const auto radiusOf = [&chunk](const math::vec3& iPosition) -> double {
+		return (math::vec3d{static_cast<double>(iPosition.x()), static_cast<double>(iPosition.y()),
+							static_cast<double>(iPosition.z())} +
+				chunk.center)
+				.norm();
+	};
+	double surface = 0.0;
+	for (const auto& vertex: chunk.liquidVertices)
+		if (vertex.uv.x() > 1.f)
+			surface = std::max(surface, radiusOf(vertex.position));
+	size_t shore = 0;
+	for (const auto& vertex: chunk.liquidVertices) {
+		if (vertex.uv.x() >= 0.f)
+			continue;
+		++shore;
+		EXPECT_NEAR(radiusOf(vertex.position), surface, 0.5);
+	}
+	EXPECT_GT(shore, 0u);
 }
 
 TEST(PlanetLiquid, ARiverUnderTheSeaLevelLeavesItToTheSea) {

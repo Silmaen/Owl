@@ -936,7 +936,8 @@ auto sampleLiquidGrid(const PlanetSurface& iSurface, const std::span<const math:
 	return grid;
 }
 
-// The liquid surfaces of a chunk grid; dry vertices sit where the ground cuts the shore.
+// The liquid surfaces of a chunk grid; a dry vertex next to the liquid sits at its level, its depth below the ground
+// negative, so the shore is cut where the depth interpolated between the vertices crosses zero.
 void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
 						 const uint32_t iPadded) {
@@ -968,12 +969,18 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 				const auto& neighbour = at(static_cast<uint32_t>(ni), static_cast<uint32_t>(nj));
 				if (neighbour.liquid < 0)
 					continue;
-				out.liquid = neighbour.liquid;
-				if (neighbour.sea) {
-					out.radius =
-							iSurface.getBaseRadius(iPoints[static_cast<size_t>(j + 1) * iPadded + i + 1].normalized());
-					break;
+				// At the level of the liquid, its depth negative under the ground: the shader cuts the shore there.
+				const double level =
+						neighbour.sea ? iSurface.getBaseRadius(
+												iPoints[static_cast<size_t>(j + 1) * iPadded + i + 1].normalized())
+									  : neighbour.radius;
+				if (out.liquid < 0 || level > out.radius) {
+					out.liquid = neighbour.liquid;
+					out.depth = static_cast<float>(level - point.radius);
+					out.radius = level;
 				}
+				if (neighbour.sea)
+					break;
 			}
 		}
 	}
@@ -988,13 +995,12 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 		const uint32_t j = iGrid / side;
 		const math::vec3d direction = iPoints[static_cast<size_t>(j + 1) * iPadded + i + 1].normalized();
 		remap[iGrid] = static_cast<uint32_t>(ioMesh.liquidVertices.size());
-		ioMesh.liquidVertices.push_back(
-				{.position = toFloat(direction * point.radius - ioMesh.center),
-				 .normal = toFloat(direction),
-				 .uv = {std::max(point.depth, 0.f), static_cast<float>(std::max(point.liquid, 0))},
-				 .textureIndex = 1,
-				 .tileRect = {0.f, 0.f, 1.f, 1.f},
-				 .ao = 1.f});
+		ioMesh.liquidVertices.push_back({.position = toFloat(direction * point.radius - ioMesh.center),
+										 .normal = toFloat(direction),
+										 .uv = {point.depth, static_cast<float>(std::max(point.liquid, 0))},
+										 .textureIndex = 1,
+										 .tileRect = {0.f, 0.f, 1.f, 1.f},
+										 .ao = 1.f});
 		return remap[iGrid];
 	};
 	const auto triangle = [&](const uint32_t iA, const uint32_t iB, const uint32_t iC) -> void {

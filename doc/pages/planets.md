@@ -404,7 +404,10 @@ The points of the spline are placed in the frame of the planet by the transform 
 direction from the centre counts, the bed follows the ground under them. The curve is sampled every half width (at
 most 512 points) and lowers the height function itself: the drawn chunks, the colliders, the scattered objects and the
 ground queries see the same bed. A filled river draws its liquid as a surface of its own over the bed, `fill` of the way
-up (glowing for lava, with the waves of the planet); a bed below the sea level is left to the sea. The planet reads its
+up (glowing for lava, with the waves of the planet); a bed below the sea level is left to the sea. The surface is cut
+per pixel at the shore: the vertices of the dry ring around it sit at the level of the liquid with a negative depth
+(the ground above it), and the liquid ends where the depth interpolated between them crosses zero, so the shore of a
+mare or a lake follows the ground, not the quads of a coarse chunk seen from orbit. The planet reads its
 rivers each frame (`component::syncPlanetRivers`) and builds its chunks again when one moves.
 
 ## Surface objects {#planets-scatter}
