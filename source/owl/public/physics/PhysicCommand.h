@@ -589,6 +589,16 @@ public:
 
 	/**
 	 * @brief
+	 *  Build the collider of the body of an entity again, in place: a hull or a mesh collider follows the mesh its
+	 *  `MeshRenderer` shows now (a runtime mesh changed by `mesh.update`); the velocity of the body is kept.
+	 *
+	 * The root of an assembly rebuilds the colliders of all its parts; no-op without a world or a body.
+	 * @param[in] iEntity The entity carrying the body.
+	 */
+	static void rebuildCollider(const scene::Entity& iEntity);
+
+	/**
+	 * @brief
 	 *  Apply an impulsion to the given entity (if Entity supports it).
 	 * @param iEntity The Entity where to apply impulse.
 	 * @param iImpulse The impulse force and direction.

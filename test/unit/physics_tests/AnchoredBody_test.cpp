@@ -8,8 +8,10 @@
 
 #include "testHelper.h"
 
+#include <app/EngineContext.h>
 #include <core/Log.h>
 #include <physics/PhysicCommand.h>
+#include <renderer/MeshCache.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
@@ -19,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <tuple>
 #include <vector>
 
 using namespace owl;
@@ -83,4 +86,51 @@ TEST(AnchoredBody, TheAnchorRoundTrips) {
 	const auto copy = loaded->findEntityByUUID(pad.getUUID());
 	ASSERT_TRUE(copy);
 	EXPECT_EQ(copy.getComponent<component::PhysicBody>().body.anchor, hub.getUUID());
+}
+
+namespace {
+
+auto cubeGeometry(const float iHalf) -> renderer::MeshGeometry {
+	std::vector<float> positions;
+	for (const float x: {-iHalf, iHalf})
+		for (const float y: {-iHalf, iHalf})
+			for (const float z: {-iHalf, iHalf}) positions.insert(positions.end(), {x, y, z});
+	const std::vector<uint32_t> indices{0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1,
+										2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
+	return renderer::MeshGeometry::fromArrays(positions, {}, indices);
+}
+
+}// namespace
+
+TEST(RuntimeMeshCollider, AHullFollowsItsRuntimeMeshWhenRebuilt) {
+	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
+	Scene scene;
+	scene.setEngineContext(&context);
+	scene.getPhysicsSettings().interpolate = false;
+	std::ignore = context.getMeshCache().setRuntimeMesh("hull", cubeGeometry(0.5f));
+	auto ground = scene.createEntity("ground");
+	ground.getComponent<component::Transform>().transform.translation() = {0.f, -0.5f, 0.f};
+	ground.getComponent<component::Transform>().transform.scale() = {40.f, 1.f, 40.f};
+	auto& [groundBody] = ground.addComponent<component::PhysicBody>();
+	groundBody.type = SceneBody::BodyType::Static;
+	groundBody.dimension = SceneBody::Dimension::Space;
+	auto box = scene.createEntity("box");
+	box.getComponent<component::Transform>().transform.translation() = {0.f, 2.f, 0.f};
+	box.addComponent<component::MeshRenderer>().meshPath = renderer::MeshCache::runtimePath("hull");
+	auto& [boxBody] = box.addComponent<component::PhysicBody>();
+	boxBody.type = SceneBody::BodyType::Dynamic;
+	boxBody.dimension = SceneBody::Dimension::Space;
+	boxBody.shape = SceneBody::Shape::ConvexHull;
+	PhysicCommand::init(scene);
+	core::Timestep step;
+	step.forceUpdate(std::chrono::microseconds(16'667));
+	for (int frame = 0; frame < 120; ++frame) PhysicCommand::frame(scene, step);
+	EXPECT_NEAR(box.getComponent<component::Transform>().transform.translation().y(), 0.5f, 0.05f);
+	std::ignore = context.getMeshCache().setRuntimeMesh("hull", cubeGeometry(1.5f));
+	PhysicCommand::rebuildCollider(box);
+	for (int frame = 0; frame < 120; ++frame) PhysicCommand::frame(scene, step);
+	EXPECT_NEAR(box.getComponent<component::Transform>().transform.translation().y(), 1.5f, 0.05f);
+	PhysicCommand::destroy(scene);
+	core::Log::invalidate();
 }

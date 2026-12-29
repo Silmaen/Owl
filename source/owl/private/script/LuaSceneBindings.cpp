@@ -195,12 +195,41 @@ auto readNumberArray(lua_State* iState, const int iIndex) -> std::vector<T> {
 }
 
 // Geometry of the arguments `positions, indices, uvs?` of `mesh.create` and `mesh.update` (indices are 1-based).
-auto readMeshGeometry(lua_State* iState, const int iFirst) -> renderer::MeshGeometry {
+// The numbers of a field of the options table at a stack index, empty without the table or the field.
+template<typename T>
+auto readOptionArray(lua_State* iState, const int iIndex, const char* iKey) -> std::vector<T> {
+	if (lua_istable(iState, iIndex) == 0)
+		return {};
+	lua_getfield(iState, iIndex, iKey);
+	auto values = lua_istable(iState, -1) != 0 ? readNumberArray<T>(iState, lua_gettop(iState)) : std::vector<T>{};
+	lua_pop(iState, 1);
+	return values;
+}
+
+// The geometry of `mesh.create` / `mesh.update` and the index counts of its submeshes.
+auto readMeshGeometry(lua_State* iState, const int iFirst) -> std::pair<renderer::MeshGeometry, std::vector<uint32_t>> {
 	const auto positions = readNumberArray<float>(iState, iFirst);
 	auto indices = readNumberArray<uint32_t>(iState, iFirst + 1);
 	for (auto& index: indices) index = index > 0 ? index - 1 : std::numeric_limits<uint32_t>::max();
 	const auto uvs = readNumberArray<float>(iState, iFirst + 2);
-	return renderer::MeshGeometry::fromArrays(positions, uvs, indices);
+	const auto normals = readOptionArray<float>(iState, iFirst + 3, "normals");
+	return {renderer::MeshGeometry::fromArrays(positions, uvs, indices, normals),
+			readOptionArray<uint32_t>(iState, iFirst + 3, "submeshes")};
+}
+
+// The bodies with a hull or a mesh collider of a runtime mesh follow its new geometry.
+void rebuildMeshColliders(scene::Scene& ioScene, const std::filesystem::path& iPath) {
+	for (const auto [handle, meshRenderer]: ioScene.view<scene::component::MeshRenderer>().each()) {
+		if (meshRenderer.meshPath != iPath)
+			continue;
+		for (auto& slot: meshRenderer.materials) slot.invalidate();
+		const scene::Entity entity{handle, &ioScene};
+		if (!entity.hasComponent<scene::component::PhysicBody>())
+			continue;
+		if (const auto shape = entity.getComponent<scene::component::PhysicBody>().body.shape;
+			shape == scene::SceneBody::Shape::ConvexHull || shape == scene::SceneBody::Shape::Mesh)
+			physics::PhysicCommand::rebuildCollider(entity);
+	}
 }
 
 auto luaMeshCreate(lua_State* iState) -> int {
@@ -208,8 +237,8 @@ auto luaMeshCreate(lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	if (activeScene == nullptr || activeScene->getEngineContext() == nullptr || name.empty())
 		return 0;
-	auto geometry = readMeshGeometry(iState, 2);
-	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry));
+	auto [geometry, submeshes] = readMeshGeometry(iState, 2);
+	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry), submeshes);
 	activeScene->markMeshBoundsChanged();
 	lua_pushstring(iState, renderer::MeshCache::runtimePath(name).generic_string().c_str());
 	return 1;
@@ -224,9 +253,10 @@ auto luaMeshUpdate(lua_State* iState) -> int {
 		lua_pushboolean(iState, 0);
 		return 1;
 	}
-	auto geometry = readMeshGeometry(iState, 2);
-	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry));
+	auto [geometry, submeshes] = readMeshGeometry(iState, 2);
+	activeScene->getEngineContext()->getMeshCache().setRuntimeMesh(name, std::move(geometry), submeshes);
 	activeScene->markMeshBoundsChanged();
+	rebuildMeshColliders(*activeScene, renderer::MeshCache::runtimePath(name));
 	lua_pushboolean(iState, 1);
 	return 1;
 }
@@ -923,14 +953,26 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "mesh", .name = "create", .function = guarded<luaMeshCreate>,
 		 .description = "Build a runtime mesh (or replace the one of that name) from flat arrays: `positions` as "
 						"x, y, z per vertex, `indices` as three 1-based vertex numbers per triangle, optional `uvs` as "
-						"u, v per vertex; the normals are smooth, computed from the triangles. Returns the asset path "
-						"to give `entity.set_mesh` (or a `MeshRenderer`) to show it.",
-		 .params = {{"name", String}, {"positions", Table}, {"indices", Table}, {"uvs", Table, true}},
+						"u, v per vertex; the normals are smooth, computed from the triangles, unless the `options` "
+						"table gives `normals` (x, y, z per vertex: a crease is a vertex per normal); its `submeshes` "
+						"(index counts in order) cut the mesh into parts of a material slot each. Returns the asset "
+						"path to give `entity.set_mesh` (or a `MeshRenderer`) to show it; a `PhysicBody` with a "
+						"`ConvexHull` or `Mesh` shape collides with it.",
+		 .params = {{"name", String},
+					{"positions", Table},
+					{"indices", Table},
+					{"uvs", Table, true},
+					{"options", Table, true}},
 		 .returns = {{"path", String}}},
 		{.table = "mesh", .name = "update", .function = guarded<luaMeshUpdate>,
 		 .description = "Replace the geometry of a runtime mesh made by `mesh.create`, same arguments; the entities "
-						"showing it follow from the next frame. False when no runtime mesh has that name.",
-		 .params = {{"name", String}, {"positions", Table}, {"indices", Table}, {"uvs", Table, true}},
+						"showing it follow from the next frame, and the hull or mesh colliders of their bodies are "
+						"built again (velocities kept). False when no runtime mesh has that name.",
+		 .params = {{"name", String},
+					{"positions", Table},
+					{"indices", Table},
+					{"uvs", Table, true},
+					{"options", Table, true}},
 		 .returns = {{"done", Boolean}}},
 		{.table = "planetmap", .name = "bake", .function = blocking<luaPlanetBakeMap>,
 		 .description = "Bake the ground of the entity's `Planet` into an equirectangular texture (longitude across, "

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -474,6 +475,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -651,6 +653,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -872,6 +875,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1188,6 +1192,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1294,6 +1299,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1391,6 +1397,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1496,6 +1503,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1540,6 +1548,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1587,6 +1596,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1747,6 +1757,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1792,6 +1803,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1818,6 +1830,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
@@ -1840,6 +1853,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
 - `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).

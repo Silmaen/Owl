@@ -28,3 +28,4 @@ steps:
   - expect: {entity: CarouselPad, translation.z: {less: -5}}
   - expect: {entity: CarouselCrate, translation.z: {less: -4}}
   - expect: {entity: CarouselCrate, translation.y: {greater: 0.4}}
+  - expect: {gamestate: habitat_mesh, equals: 1}

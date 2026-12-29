@@ -295,6 +295,18 @@ auto MeshGeometry::fromArrays(const std::span<const float> iPositions, const std
 	return geometry;
 }
 
+auto MeshGeometry::fromArrays(const std::span<const float> iPositions, const std::span<const float> iUvs,
+							  const std::span<const uint32_t> iIndices, const std::span<const float> iNormals)
+		-> MeshGeometry {
+	auto geometry = fromArrays(iPositions, iUvs, iIndices);
+	for (size_t index = 0; index < geometry.vertices.size() && index * 3 + 2 < iNormals.size(); ++index) {
+		const math::vec3 normal{iNormals[index * 3], iNormals[index * 3 + 1], iNormals[index * 3 + 2]};
+		if (normal.normSq() > 1e-12f)
+			geometry.vertices[index].normal = normal.normalized();
+	}
+	return geometry;
+}
+
 auto MeshGeometry::extract(const uint32_t iFirstIndex, const uint32_t iIndexCount) const -> MeshGeometry {
 	MeshGeometry part;
 	part.boundsMin = boundsMin;
@@ -511,9 +523,26 @@ void MeshResource::setGeometry(MeshGeometry iGeometry) {
 	m_submeshMeshes = std::move(meshes);
 }
 
+void MeshResource::setGeometry(MeshGeometry iGeometry, const std::span<const uint32_t> iSubmeshCounts) {
+	setGeometry(std::move(iGeometry));
+	if (iSubmeshCounts.size() < 2)
+		return;
+	const auto indexCount = static_cast<uint32_t>(m_geometry.indices.size());
+	m_submeshes.clear();
+	uint32_t first = 0;
+	for (size_t part = 0; part < iSubmeshCounts.size() && first < indexCount; ++part) {
+		const bool last = part + 1 == iSubmeshCounts.size();
+		const uint32_t count = last ? indexCount - first : std::min(iSubmeshCounts[part] / 3 * 3, indexCount - first);
+		m_submeshes.push_back({.firstIndex = first, .indexCount = count, .materialIndex = static_cast<uint32_t>(part)});
+		first += count;
+	}
+	// Each part draws from its own compact mesh, built at its first draw.
+	m_submeshMeshes.assign(m_submeshes.size(), {});
+}
+
 auto MeshResource::getFileMaterial(const size_t iSubmesh) const -> const shared<const Material>& {
 	static const shared<const Material> s_default = mkShared<const Material>();
-	if (iSubmesh >= m_submeshes.size() || m_fileMaterials.empty())
+	if (iSubmesh >= m_submeshes.size() || m_submeshes[iSubmesh].materialIndex >= m_fileMaterials.size())
 		return s_default;
 	return m_fileMaterials[m_submeshes[iSubmesh].materialIndex];
 }
@@ -608,6 +637,13 @@ auto MeshCache::setRuntimeMesh(const std::string& iName, MeshGeometry iGeometry)
 		entry.resource = mkShared<MeshResource>(*mp_renderer, path, data::geometry::LoadedMesh{});
 	entry.resource->setGeometry(std::move(iGeometry));
 	return entry.resource;
+}
+
+auto MeshCache::setRuntimeMesh(const std::string& iName, MeshGeometry iGeometry,
+							   const std::span<const uint32_t> iSubmeshCounts) -> shared<MeshResource> {
+	auto resource = setRuntimeMesh(iName, {});
+	resource->setGeometry(std::move(iGeometry), iSubmeshCounts);
+	return resource;
 }
 
 auto MeshCache::find(const std::filesystem::path& iAssetPath) const -> shared<MeshResource> {

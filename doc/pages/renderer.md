@@ -732,6 +732,11 @@ Convention:
 - **Editable meshes**: `updateMesh(handle, vertices, indices)` replaces the geometry of a handle made by `createMesh`
   (new buffers, the old ones released once the frames in flight are done on Vulkan); the runtime meshes of
   `MeshCache::setRuntimeMesh` (`runtime://<name>`, Lua `mesh.create` / `mesh.update`) use it, and the entities naming one follow.
+  A runtime mesh takes its normals per vertex (creases: a vertex per normal; `MeshGeometry::fromArrays` with normals)
+  and submeshes by index counts, one material slot each (a tank and its stripes, a wing and its control surface); the
+  tangents come from the derivatives of the UVs in the shader, the colours from the materials of the slots. A
+  `PhysicBody` with a `ConvexHull` or `Mesh` shape collides with the mesh, and `mesh.update` rebuilds those colliders
+  in place (`PhysicCommand::rebuildCollider`, the velocity kept).
 - **Vertex buffers**: a draw's vertex buffer is sized from its index count, so each submesh of a mesh owns a compact
   vertex buffer holding only the vertices its indices reach.
 

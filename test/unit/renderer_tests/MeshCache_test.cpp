@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <span>
+#include <tuple>
 #include <vector>
 
 using namespace owl;
@@ -378,4 +379,23 @@ TEST_F(MeshCacheTest, aRuntimeMeshIsRewrittenInPlace) {
 	EXPECT_EQ(first->getSubmeshMesh(0, false), mesh);
 	EXPECT_EQ(mesh->getIndexCount(), 6u);
 	EXPECT_FALSE(first->isStale());
+}
+
+TEST_F(MeshCacheTest, aRuntimeMeshTakesItsNormalsAndItsSubmeshes) {
+	const std::vector<float> positions{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 1.f, 1.f, 0.f};
+	const std::vector<float> normals{0.f, 0.f, 1.f, 1.f, 0.f, 0.f};
+	const std::vector<uint32_t> indices{0, 1, 2, 2, 1, 3};
+	const auto geometry = MeshGeometry::fromArrays(positions, {}, indices, normals);
+	EXPECT_FLOAT_EQ(geometry.vertices[1].normal.x(), 1.f) << "the given normal";
+	EXPECT_FLOAT_EQ(geometry.vertices[3].normal.z(), 1.f) << "the smooth normal without one";
+	const std::vector<uint32_t> counts{3, 3};
+	const auto mesh = mp_cache->setRuntimeMesh("panels", geometry, counts);
+	ASSERT_EQ(mesh->getSubmeshes().size(), 2u);
+	EXPECT_EQ(mesh->getSubmeshes()[1].firstIndex, 3u);
+	EXPECT_EQ(mesh->getSubmeshes()[1].materialIndex, 1u);
+	const auto second = mesh->getSubmeshMesh(1, false);
+	ASSERT_NE(second, nullptr);
+	const std::vector<uint32_t> none;
+	std::ignore = mp_cache->setRuntimeMesh("panels", geometry, none);
+	EXPECT_EQ(mesh->getSubmeshes().size(), 1u);
 }

@@ -84,6 +84,19 @@ struct OWL_API MeshGeometry {
 
 	/**
 	 * @brief
+	 *  Build a geometry from flat arrays with the normals given per vertex (creases: a vertex per normal).
+	 * @param[in] iPositions Vertex positions, three floats (x, y, z) each.
+	 * @param[in] iUvs Texture coordinates, two floats (u, v) per vertex; empty gives `(0, 0)`.
+	 * @param[in] iIndices Triangle indices (0-based) into the vertices, three per triangle.
+	 * @param[in] iNormals Normals, three floats per vertex; a vertex without one gets the smooth normal of `fromArrays`.
+	 * @return The geometry.
+	 */
+	[[nodiscard]] static auto fromArrays(std::span<const float> iPositions, std::span<const float> iUvs,
+										 std::span<const uint32_t> iIndices, std::span<const float> iNormals)
+			-> MeshGeometry;
+
+	/**
+	 * @brief
 	 *  Build the geometry of some corners of a mesh, with the skin of their vertices.
 	 * @param[in] iMesh The mesh.
 	 * @param[in] iSkin Joints and weights of each vertex of the mesh; empty for a static geometry.
@@ -302,6 +315,15 @@ public:
 
 	/**
 	 * @brief
+	 *  Replace the geometry of the resource in place, cut into submeshes (one material slot each).
+	 * @param[in] iGeometry The new geometry (static, without skin).
+	 * @param[in] iSubmeshCounts Number of indices of each submesh in order, the rest of the indices in the last; empty
+	 *  for one submesh.
+	 */
+	void setGeometry(MeshGeometry iGeometry, std::span<const uint32_t> iSubmeshCounts);
+
+	/**
+	 * @brief
 	 *  Check if the file changed since the resource was loaded (the holders fetch a new one from the cache).
 	 * @return True once invalidated.
 	 */
@@ -411,6 +433,17 @@ public:
 	 * @return The resource.
 	 */
 	auto setRuntimeMesh(const std::string& iName, MeshGeometry iGeometry) -> shared<MeshResource>;
+
+	/**
+	 * @brief
+	 *  Create or replace a runtime mesh cut into submeshes (`MeshResource::setGeometry`).
+	 * @param[in] iName Name of the runtime mesh.
+	 * @param[in] iGeometry The geometry.
+	 * @param[in] iSubmeshCounts Number of indices of each submesh in order.
+	 * @return The resource.
+	 */
+	auto setRuntimeMesh(const std::string& iName, MeshGeometry iGeometry, std::span<const uint32_t> iSubmeshCounts)
+			-> shared<MeshResource>;
 
 	/**
 	 * @brief

@@ -2829,6 +2829,18 @@ void PhysicCommand::rebuildTilemapBody(const scene::Entity& iEntity) {
 	world->createTilemapBody(*iEntity.getScene(), handle);
 }
 
+void PhysicCommand::rebuildCollider(const scene::Entity& iEntity) {
+	auto* const world = worldOf(iEntity);
+	if (world == nullptr || !iEntity.hasComponent<scene::component::PhysicBody>())
+		return;
+	auto& scene = *iEntity.getScene();
+	const auto handle = static_cast<entt::entity>(iEntity);
+	const auto owner = world->partRoot.contains(handle) ? world->partRoot.at(handle) : handle;
+	if (!world->find(scene::RegistryAccess::get(scene).get<scene::component::PhysicBody>(owner).body.bodyId))
+		return;
+	world->rebuildAssembly(scene, owner);
+}
+
 void PhysicCommand::impulse(const scene::Entity& iEntity, const math::vec2f& iImpulse) {
 	const auto* const world = runningWorld(iEntity, "impulse");
 	if (world == nullptr)
