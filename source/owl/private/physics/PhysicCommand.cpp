@@ -1324,7 +1324,12 @@ public:
 									   .wheels = {},
 									   .engineTorque = ioVehicle.engineTorque};
 		constexpr float degreesToRadians = 0.017453292519943295f;
-		for (const auto& wheel: ioVehicle.wheels)
+		ioVehicle.m_built.clear();
+		for (uint32_t index = 0; index < ioVehicle.wheels.size(); ++index) {
+			const auto& wheel = ioVehicle.wheels[index];
+			if (!wheel.enabled)
+				continue;
+			ioVehicle.m_built.push_back(index);
 			description.wheels.push_back(
 					{.attachment = wheel.attachment,
 					 .radius = wheel.radius,
@@ -1335,7 +1340,9 @@ public:
 					 .suspensionDamping = wheel.suspensionDamping,
 					 .maxSteerAngle = wheel.steerable ? ioVehicle.maxSteerAngle * degreesToRadians : 0.f,
 					 .driven = wheel.driven,
-					 .maxBrakeTorque = wheel.braked ? ioVehicle.brakeTorque : 0.f});
+					 .maxBrakeTorque = wheel.braked ? ioVehicle.brakeTorque : 0.f,
+					 .friction = wheel.friction});
+		}
 		const auto id = jolt->createVehicle(description);
 		if (!id)
 			return;
@@ -1357,6 +1364,13 @@ public:
 						  fieldAcceleration(fieldSources, toWorld(iScene, jolt->getSpacePose(*body).position),
 											ownerOf(*body).value_or(core::UUID{0}),
 											settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched);
+			constexpr float degreesToRadians = 0.017453292519943295f;
+			for (uint32_t built = 0; built < vehicle.m_built.size(); ++built) {
+				const auto& wheel = vehicle.wheels[vehicle.m_built[built]];
+				jolt->setWheelLimits(
+						id, built, wheel.steerable ? vehicle.maxSteerAngle * degreesToRadians * wheel.steerShare : 0.f,
+						wheel.braked ? vehicle.brakeTorque * wheel.brakeShare : 0.f);
+			}
 			jolt->driveVehicle(id, vehicle.throttle, vehicle.steering, vehicle.brake, gravity * sbody.gravityScale);
 		}
 	}
@@ -1366,8 +1380,11 @@ public:
 			auto& vehicle = scene::RegistryAccess::get(ioScene).get<scene::component::WheeledVehicle>(entity);
 			const auto state = jolt->getVehicleState(id);
 			vehicle.m_speed = state.forwardSpeed;
-			for (std::size_t i = 0; i < std::min(state.wheels.size(), vehicle.wheels.size()); ++i) {
-				auto& wheel = vehicle.wheels[i];
+			for (auto& wheel: vehicle.wheels) wheel.m_contact = false;
+			for (std::size_t i = 0; i < std::min(state.wheels.size(), vehicle.m_built.size()); ++i) {
+				if (vehicle.m_built[i] >= vehicle.wheels.size())
+					continue;
+				auto& wheel = vehicle.wheels[vehicle.m_built[i]];
 				wheel.m_contact = state.wheels[i].contact;
 				wheel.m_suspensionLength = state.wheels[i].suspensionLength;
 				wheel.m_steerAngle = state.wheels[i].steerAngle;

@@ -1163,6 +1163,37 @@ auto luaPhysicsGetContacts(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsSetWheel(lua_State* iState) -> int {
+	auto entity = findEntity(iState);
+	const auto index = static_cast<int64_t>(checkInteger(iState, 2));
+	luaL_checktype(iState, 3, LUA_TTABLE);
+	if (!entity || !entity->hasComponent<scene::component::WheeledVehicle>() || index < 1 ||
+		static_cast<size_t>(index) > entity->getComponent<scene::component::WheeledVehicle>().wheels.size()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& vehicle = entity->getComponent<scene::component::WheeledVehicle>();
+	auto& wheel = vehicle.wheels[static_cast<size_t>(index) - 1];
+	const auto before = std::tuple{wheel.enabled, wheel.driven, wheel.friction};
+	readBoolField(iState, 3, "enabled", wheel.enabled);
+	readBoolField(iState, 3, "drive", wheel.driven);
+	readNumberField(iState, 3, "friction", wheel.friction);
+	readNumberField(iState, 3, "brake", wheel.brakeShare);
+	readNumberField(iState, 3, "steer", wheel.steerShare);
+	wheel.friction = std::max(wheel.friction, 0.f);
+	wheel.brakeShare = std::clamp(wheel.brakeShare, 0.f, 1.f);
+	wheel.steerShare = std::clamp(wheel.steerShare, -1.f, 1.f);
+	// The shares act at the next step; the wheels the vehicle is built with change with a new vehicle.
+	if (before != std::tuple{wheel.enabled, wheel.driven, wheel.friction}) {
+		auto rebuilt = vehicle;
+		rebuilt.vehicleId = 0;
+		entity->removeComponent<scene::component::WheeledVehicle>();
+		entity->addComponent<scene::component::WheeledVehicle>() = rebuilt;
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaPhysicsGetInterpolationAlpha(lua_State* iState) -> int {
 	const auto* scene = getBoundScene(iState);
 	lua_pushnumber(iState, scene != nullptr
@@ -1603,6 +1634,13 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"`ny`, `nz` from the part toward the other, `speed` (closing speed along the normal) and "
 						"`impulse` (what stops it for the two masses, rotation aside).",
 		 .params = {entityId}, .returns = {{"contacts", Table}}},
+		{.table = "physics", .name = "set_wheel", .function = guarded<luaPhysicsSetWheel>,
+		 .description = "Change one wheel (1 is the first) of the entity's `WheeledVehicle` with a table: `brake` (its "
+						"share of the brake torque, 0 to 1: differential braking) and `steer` (its share of the "
+						"steering, -1 to 1) at the next step; `enabled` (false: retracted or lost), `drive` (the "
+						"engine turns it) and `friction` (grip of its tyre) build the vehicle again. False without "
+						"such a wheel.",
+		 .params = {entityId, {"index", Integer}, {"wheel", Table}}, .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "get_interpolation_alpha", .function = guarded<luaPhysicsGetInterpolationAlpha>,
 		 .description = "Blend between the last two physics steps of the poses the frame draws, 0 to 1 (1 when the "
 						"physics does not interpolate); in `on_late_update` the transforms hold those drawn poses.",

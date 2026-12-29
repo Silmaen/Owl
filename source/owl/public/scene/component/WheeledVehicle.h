@@ -55,6 +55,15 @@ struct OWL_API WheeledVehicle {
 		bool driven = false;
 		/// Whether the brake slows the wheel.
 		bool braked = true;
+		/// Whether the wheel is there: off, it is retracted or lost with its part, and the vehicle rolls on the others.
+		bool enabled = true;
+		/// Grip of the tyre, multiplying its friction (1 for a road tyre, less on ice, more on a tacky surface).
+		float friction = 1.f;
+		/// Share of the brake torque the wheel takes now, 0 to 1: differential braking.
+		float brakeShare = 1.f;
+		/// Share of the steering angle the wheel takes now, -1 to 1: a nose wheel steered alone, a rear wheel turned
+		/// the other way.
+		float steerShare = 1.f;
 
 		/// Runtime: the wheel touches the ground.
 		bool m_contact = false;
@@ -83,6 +92,8 @@ struct OWL_API WheeledVehicle {
 	/// Largest steering angle of the steerable wheels, in degrees.
 	float maxSteerAngle = 30.f;
 
+	/// Runtime: index in `wheels` of each wheel the vehicle was built with (the enabled ones), in order.
+	std::vector<uint32_t> m_built;
 	/// Runtime: pedal, -1 (reverse) to 1 (forward).
 	float throttle = 0.f;
 	/// Runtime: steering, -1 (left) to 1 (right).

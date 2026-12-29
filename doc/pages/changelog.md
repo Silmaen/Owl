@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -475,6 +476,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -653,6 +655,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -875,6 +878,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1192,6 +1196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1299,6 +1304,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1397,6 +1403,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1503,6 +1510,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1548,6 +1556,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1596,6 +1605,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1757,6 +1767,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1803,6 +1814,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1830,6 +1842,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
@@ -1853,6 +1866,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
 - Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
 - `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).

@@ -20,6 +20,7 @@
 #include <cmath>
 #include <numbers>
 #include <string>
+#include <vector>
 
 using namespace owl;
 using namespace owl::physics;
@@ -266,4 +267,43 @@ TEST_F(VehicleTest, ACarSpawnedFromAPrefabIsBuilt) {
 	m_scene.startSpawnedSubtree(car);
 	runFrames(m_scene, 2);
 	EXPECT_NE(vehicleOf(car).vehicleId, 0u);
+}
+
+TEST_F(VehicleTest, AWheelThatIsOffIsNotBuilt) {
+	addFlatGround();
+	const auto car = addCar({0.f, 0.9f, 0.f});
+	vehicleOf(car).wheels[0].enabled = false;
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 60);
+	EXPECT_EQ(vehicleOf(car).m_built, (std::vector<uint32_t>{1, 2, 3}));
+	EXPECT_FALSE(vehicleOf(car).wheels[0].m_contact);
+	EXPECT_TRUE(vehicleOf(car).wheels[2].m_contact);
+}
+
+TEST_F(VehicleTest, SlickDrivenTyresDoNotPull) {
+	addFlatGround();
+	const auto car = addCar({0.f, 0.9f, 0.f});
+	vehicleOf(car).wheels[1].friction = 0.f;
+	vehicleOf(car).wheels[3].friction = 0.f;
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 60);
+	vehicleOf(car).throttle = 1.f;
+	runFrames(m_scene, 180);
+	EXPECT_LT(std::abs(vehicleOf(car).m_speed), 0.5f);
+}
+
+TEST_F(VehicleTest, BrakingOneSideTurnsTheCar) {
+	addFlatGround();
+	const auto car = addCar({0.f, 0.9f, 0.f});
+	PhysicCommand::init(m_scene);
+	runFrames(m_scene, 60);
+	vehicleOf(car).throttle = 1.f;
+	runFrames(m_scene, 180);
+	const float heading = car.getComponent<component::Transform>().transform.rotation().y();
+	vehicleOf(car).throttle = 0.f;
+	vehicleOf(car).brake = 1.f;
+	vehicleOf(car).wheels[2].brakeShare = 0.f;
+	vehicleOf(car).wheels[3].brakeShare = 0.f;
+	runFrames(m_scene, 120);
+	EXPECT_GT(std::abs(car.getComponent<component::Transform>().transform.rotation().y() - heading), 0.02f);
 }

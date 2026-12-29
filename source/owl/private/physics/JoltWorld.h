@@ -269,6 +269,8 @@ struct WheelDescription {
 	bool driven = false;
 	/// Largest braking torque of the wheel, in newton metres.
 	float maxBrakeTorque = 0.f;
+	/// Grip of the tyre, multiplying its friction curves.
+	float friction = 1.f;
 };
 
 /**
@@ -859,6 +861,16 @@ public:
 	 * @return The state, empty for an unknown vehicle.
 	 */
 	[[nodiscard]] auto getVehicleState(uint32_t iVehicle) const -> VehicleState;
+
+	/**
+	 * @brief
+	 *  Set the steering and braking limits of one wheel of a vehicle for the next steps.
+	 * @param[in] iVehicle The vehicle.
+	 * @param[in] iWheel The wheel, in the order the vehicle was built with.
+	 * @param[in] iMaxSteerAngle Largest steering angle, in radians (negative turns the other way).
+	 * @param[in] iMaxBrakeTorque Largest braking torque, in newton metres.
+	 */
+	void setWheelLimits(uint32_t iVehicle, uint32_t iWheel, float iMaxSteerAngle, float iMaxBrakeTorque);
 
 	/**
 	 * @brief

@@ -1487,6 +1487,9 @@ auto JoltWorld::createVehicle(const VehicleDescription& iDescription) -> std::op
 		wheelSettings->mMaxSteerAngle = std::max(wheel.maxSteerAngle, 0.f);
 		wheelSettings->mMaxBrakeTorque = std::max(wheel.maxBrakeTorque, 0.f);
 		wheelSettings->mMaxHandBrakeTorque = 0.f;
+		if (const float grip = std::max(wheel.friction, 0.f); grip < 1.f || grip > 1.f)
+			for (auto* curve: {&wheelSettings->mLongitudinalFriction, &wheelSettings->mLateralFriction})
+				for (auto& point: curve->mPoints) point.mY *= grip;
 		wheelSettings->mInertia = 0.5f * g_WheelMassShare * mass * wheelSettings->mRadius * wheelSettings->mRadius;
 		if (wheel.driven)
 			driven.push_back(static_cast<int>(settings.mWheels.size()));
@@ -1538,6 +1541,18 @@ void JoltWorld::driveVehicle(const uint32_t iVehicle, const float iThrottle, con
 	vehicle.constraint->OverrideGravity(toJolt(iGravity));
 	if (throttle != 0.f || steering != 0.f || brake != 0.f)
 		mp_impl->bodies().ActivateBody(vehicle.body);
+}
+
+void JoltWorld::setWheelLimits(const uint32_t iVehicle, const uint32_t iWheel, const float iMaxSteerAngle,
+							   const float iMaxBrakeTorque) {
+	const auto it = mp_impl->vehicles.find(iVehicle);
+	if (it == mp_impl->vehicles.end() || iWheel >= it->second.constraint->GetWheels().size())
+		return;
+	// The settings of a wheel belong to its vehicle alone, read at every step: changed in place.
+	auto* settings = const_cast<JPH::WheelSettingsWV*>(// NOLINT(cppcoreguidelines-pro-type-const-cast)
+			static_cast<const JPH::WheelSettingsWV*>(it->second.constraint->GetWheels()[iWheel]->GetSettings()));
+	settings->mMaxSteerAngle = iMaxSteerAngle;
+	settings->mMaxBrakeTorque = std::max(iMaxBrakeTorque, 0.f);
 }
 
 auto JoltWorld::getVehicleState(const uint32_t iVehicle) const -> VehicleState {

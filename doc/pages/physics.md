@@ -536,6 +536,12 @@ wheels of the selected vehicle in the viewport (attachment point, suspension, wh
 3D body: without one it is not built and a warning is logged. The positions and sizes of the wheels are in world units
 (the scale of the entity does not apply to them), and the vehicle is not simulated during a time warp on rails.
 
+Each wheel carries `enabled` (off: retracted or lost with its part, the vehicle built on the others), `friction` (grip
+of its tyre), `brakeShare` (its share of the brake torque, 0 to 1) and `steerShare` (its share of the steering angle,
+-1 to 1): differential braking, a nose wheel steered alone, landing gear that retracts. Lua
+`physics.set_wheel(id, index, {brake, steer, enabled, drive, friction})` changes one: the shares act at the next step,
+the others build the vehicle again. The toy car of the tavern brakes its inner side while it steers.
+
 A script gives an entity its wheels with `physics.set_vehicle_wheels(id, wheels, [vehicle])`: a list of wheel tables
 with the YAML keys (`attachment = {x, y, z}`, `radius`, `driven`...) and an optional table of the vehicle keys. It adds
 or replaces the `WheeledVehicle`, and the vehicle is built again on the next step; a prefab instance keeps the

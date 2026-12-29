@@ -250,6 +250,17 @@ void renderWheel(WheeledVehicle::Wheel& ioWheel) {
 	fieldTooltip("The engine turns this wheel; landing gear is not driven.");
 	prop::Checkbox("Braked", &ioWheel.braked);
 	fieldTooltip("The brake slows this wheel.");
+	prop::Checkbox("Enabled##wheel", &ioWheel.enabled);
+	fieldTooltip("Off: the wheel is retracted or lost with its part, the vehicle rolls on the others (Lua "
+				 "physics.set_wheel).");
+	if (prop::DragFloat("Friction", &ioWheel.friction, 0.01f, 0.f, 10.f, "%.2f"))
+		ioWheel.friction = std::max(ioWheel.friction, 0.f);
+	fieldTooltip("Grip of the tyre, multiplying its friction: 1 for a road tyre, less on ice.");
+	prop::DragFloat("Brake Share", &ioWheel.brakeShare, 0.01f, 0.f, 1.f, "%.2f");
+	fieldTooltip("Share of the brake torque the wheel takes: differential braking (Lua physics.set_wheel brake).");
+	prop::DragFloat("Steer Share", &ioWheel.steerShare, 0.01f, -1.f, 1.f, "%.2f");
+	fieldTooltip("Share of the steering angle of a steerable wheel, negative to turn the other way (Lua "
+				 "physics.set_wheel steer).");
 }
 
 }// namespace

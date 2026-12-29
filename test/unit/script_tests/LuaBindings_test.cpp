@@ -1632,6 +1632,8 @@ TEST(LuaBindings, physicsSetVehicleWheelsBuildsAVehicle) {
 			"  end\n"
 			"  done = physics.set_vehicle_wheels(entity_id, wheels, {engineTorque = 800, maxSteerAngle = 120})\n"
 			"  count = physics.get_wheel_count(entity_id)\n"
+			"  shared = physics.set_wheel(entity_id, 1, {brake = 0.25, steer = -0.5})\n"
+			"  missing = physics.set_wheel(entity_id, 9, {brake = 0}) == false\n"
 			"end\n";
 	const std::vector<uint8_t> data(script.begin(), script.end());
 	const ScriptInstance inst;
@@ -1646,6 +1648,10 @@ TEST(LuaBindings, physicsSetVehicleWheelsBuildsAVehicle) {
 	EXPECT_FLOAT_EQ(vehicle.wheels[3].attachment.z(), 1.f);
 	EXPECT_TRUE(vehicle.wheels[3].driven);
 	EXPECT_FALSE(vehicle.wheels[3].steerable);
+	EXPECT_TRUE(inst.getPropertyBool("shared").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("missing").value_or(false));
+	EXPECT_FLOAT_EQ(vehicle.wheels[0].brakeShare, 0.25f);
+	EXPECT_FLOAT_EQ(vehicle.wheels[0].steerShare, -0.5f);
 	physics::PhysicCommand::step(*scn);
 	EXPECT_NE(rover.getComponent<scene::component::WheeledVehicle>().vehicleId, 0u);
 	physics::PhysicCommand::destroy(*scn);

@@ -1,7 +1,8 @@
 -- The toy car on the tavern floor: a `WheeledVehicle` with four sprung wheels, the rear pair driven and the front pair
 -- steering. I / K drive forward and back, J / L steer, B brakes. The wheels of the mesh follow their suspensions.
 -- Demonstrates: physics.set_vehicle_input, physics.get_wheel, physics.get_vehicle_speed, the WheeledVehicle component,
--- on_late_update (the wheels placed on the pose the frame draws) and physics.get_interpolation_alpha.
+-- on_late_update (the wheels placed on the pose the frame draws), physics.get_interpolation_alpha and physics.set_wheel
+-- (braking while steering brakes the inner side only).
 
 properties = {
     { name = "forward_key", type = "int", default = 73 },  -- I
@@ -44,7 +45,13 @@ function on_update(dt)
     if input.is_key_pressed(brake_key) then
         brake = 1
     end
-    physics.set_vehicle_input(entity_id, axis(forward_key, reverse_key), axis(right_key, left_key), brake)
+    -- Braking while steering brakes the inner side only: the car pivots on it.
+    local steer = axis(right_key, left_key)
+    for index = 1, 4 do
+        local left = index % 2 == 1
+        physics.set_wheel(entity_id, index, { brake = ((left and steer > 0) or (not left and steer < 0)) and 0 or 1 })
+    end
+    physics.set_vehicle_input(entity_id, axis(forward_key, reverse_key), steer, brake)
     gamestate.set("toy_car_speed", physics.get_vehicle_speed(entity_id))
 end
 

@@ -30,6 +30,14 @@ void writeWheel(core::YamlEmitter& ioOut, const WheeledVehicle::Wheel& iWheel) {
 	ioOut << core::yaml::Key << "steerable" << core::yaml::Value << iWheel.steerable;
 	ioOut << core::yaml::Key << "driven" << core::yaml::Value << iWheel.driven;
 	ioOut << core::yaml::Key << "braked" << core::yaml::Value << iWheel.braked;
+	if (!iWheel.enabled)
+		ioOut << core::yaml::Key << "enabled" << core::yaml::Value << iWheel.enabled;
+	if (iWheel.friction < 1.f || iWheel.friction > 1.f)
+		ioOut << core::yaml::Key << "friction" << core::yaml::Value << iWheel.friction;
+	if (iWheel.brakeShare < 1.f)
+		ioOut << core::yaml::Key << "brakeShare" << core::yaml::Value << iWheel.brakeShare;
+	if (iWheel.steerShare < 1.f || iWheel.steerShare > 1.f)
+		ioOut << core::yaml::Key << "steerShare" << core::yaml::Value << iWheel.steerShare;
 	ioOut << core::yaml::EndMap;
 }
 
@@ -55,6 +63,14 @@ auto readWheel(const core::YamlNode& iNode) -> WheeledVehicle::Wheel {
 		wheel.driven = iNode["driven"].as<bool>();
 	if (iNode["braked"])
 		wheel.braked = iNode["braked"].as<bool>();
+	if (iNode["enabled"])
+		wheel.enabled = iNode["enabled"].as<bool>();
+	if (iNode["friction"])
+		wheel.friction = std::max(iNode["friction"].as<float>(), 0.f);
+	if (iNode["brakeShare"])
+		wheel.brakeShare = std::clamp(iNode["brakeShare"].as<float>(), 0.f, 1.f);
+	if (iNode["steerShare"])
+		wheel.steerShare = std::clamp(iNode["steerShare"].as<float>(), -1.f, 1.f);
 	return wheel;
 }
 
