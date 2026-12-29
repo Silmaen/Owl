@@ -58,7 +58,8 @@ until `destroy(scene)`, `onEndRuntime()` or its destructor, so nothing dangles. 
 | friction      | `float`     | `0.5`       | Surface friction coefficient                                    |
 | gravityScale  | `float`     | `1.0`       | Share of the gravity felt, 0 for none (see [Gravity](#gravity)) |
 | gravityFields | `bool`      | `true`      | Feels the `GravitySource` fields; off leaves the world gravity  |
-| dragArea      | `float`     | `0`         | Drag coefficient times area, m²: how hard an `Atmosphere` slows the body |
+| dragArea      | `float`     | `0`         | Drag coefficient times area, m², slowing it in an `Atmosphere`  |
+| anchor        | UUID        | `0`         | Entity a static or kinematic body rides on, 0 for none          |
 | bodyId        | `uint64_t`  | `0`         | Runtime-only internal id (not serialized)                       |
 
 `bodyId` is assigned by `PhysicCommand::init()` and maps to the Jolt body of the body table.
@@ -880,3 +881,9 @@ Bodies live in **world space**, independent of the hierarchy:
 
 Written back, a world pose is converted to local space through the parent's inverse world transform, so `Transform`
 stays consistent while Jolt keeps the authority. Hierarchy rules: [Scene System](scene.md#transform-hierarchy).
+
+A static or kinematic body is not moved by its parent. One that rides on a moving entity (a pad, a building or a base
+module on a turning planet, a dock on a station) names it as its `anchor` (*Anchor* in the inspector): each step it
+moves with the frame of that entity (the `Spin` of a planet kept in double), keeping the place it had in it at the
+first step, as the terrain patches of a planet do; a kinematic one moves at the velocity of its point, so the bodies
+resting on it are carried along, a static one is placed. Under a time warp on rails both are placed.

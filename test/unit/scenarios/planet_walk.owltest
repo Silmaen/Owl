@@ -1,7 +1,8 @@
 # The planet walk: a character walks round a small planet under its radial gravity (its up turns with the ground, it
 # jumps once and lands again), while a craft burns the fuel of its tank in flight: the mass of the part drops, the craft
 # gets lighter and its centre of mass moves toward the hull, its speed unchanged. In a turning habitat (an axial
-# gravity source) a crate falls away from the axis onto the floor of the ring.
+# gravity source) a crate falls away from the axis onto the floor of the ring; on a carousel a pad anchored to the
+# turning hub carries a crate round with it.
 scene: ../../../engine_demo/scenes/planet_walk.owl
 steps:
   - frames: 20
@@ -24,3 +25,6 @@ steps:
   - expect: {entity: HabitatCrate, translation.y: {less: 12.1}}
   - expect: {gamestate: habitat_landing_impulse, greater: 0.5}
   - expect: {gamestate: habitat_landing_normal_y, greater: 0.9}
+  - expect: {entity: CarouselPad, translation.z: {less: -5}}
+  - expect: {entity: CarouselCrate, translation.z: {less: -4}}
+  - expect: {entity: CarouselCrate, translation.y: {greater: 0.4}}

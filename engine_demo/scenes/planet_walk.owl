@@ -198,3 +198,59 @@ Entities:
       scriptPath: gid:7c41d2e9a83b5f06:scripts/orbit/habitat_crate.lua
     Visibility:
       gameVisible: true
+  - Entity: 4300000000000000030
+    Tag:
+      tag: CarouselHub
+    Transform:
+      translation: [300, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Spin: {enabled: true, axis: [0, 1, 0], period: 20, angle: 0}
+    GravitySource: {type: Uniform, enabled: true, strength: 9.81, radius: 10, range: 20, direction: [0, -1, 0]}
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000031
+    Tag:
+      tag: CarouselPad
+    Transform:
+      translation: [310, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [4, 0.5, 4]
+    MeshRenderer:
+      mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+      color: [0.5, 0.55, 0.7, 1]
+      transparent: false
+    PhysicBody:
+      type: Kinematic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 1
+      anchor: 4300000000000000030
+    Visibility:
+      gameVisible: true
+  - Entity: 4300000000000000032
+    Tag:
+      tag: CarouselCrate
+    Transform:
+      translation: [310, 0.75, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.9, 0.8, 0.3, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 1
+    Visibility:
+      gameVisible: true

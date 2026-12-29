@@ -735,6 +735,61 @@ public:
 			jolt->moveKinematic(*body, iPose, static_cast<float>(iSeconds));
 	}
 
+	// Hamilton product of two unit quaternions (x, y, z, w): `iFirst` applied after `iSecond`.
+	[[nodiscard]] static auto multiply(const math::vec4f& iFirst, const math::vec4f& iSecond) -> math::vec4f {
+		const float ax = iFirst.x();
+		const float ay = iFirst.y();
+		const float az = iFirst.z();
+		const float aw = iFirst.w();
+		const float bx = iSecond.x();
+		const float by = iSecond.y();
+		const float bz = iSecond.z();
+		const float bw = iSecond.w();
+		return {aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+				aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz};
+	}
+
+	// Static and kinematic bodies with an `anchor` ride on it: moved with its frame, the kinematic ones at its speed.
+	void followAnchors(scene::Scene& ioScene, const double iSeconds, const bool iWarped) {
+		const auto& registry = scene::RegistryAccess::get(ioScene);
+		const math::vec3d origin = ioScene.getWorldOrigin();
+		for (const auto& tracked: synced) {
+			const auto* physicBody = registry.try_get<scene::component::PhysicBody>(tracked.entity);
+			if (physicBody == nullptr || !tracked.space || physicBody->body.anchor == core::UUID{0} ||
+				physicBody->body.type == scene::SceneBody::BodyType::Dynamic) {
+				anchored.erase(tracked.entity);
+				continue;
+			}
+			const auto& body = physicBody->body;
+			const scene::Entity anchor = ioScene.findEntityByUUID(body.anchor);
+			if (!anchor)
+				continue;
+			const auto frame = scene::component::getPlanetFrame(ioScene, anchor);
+			auto& hold = anchored[tracked.entity];
+			if (hold.anchor != body.anchor) {
+				const auto pose = jolt->getSpacePose(tracked.body);
+				const math::vec4f turn = frameRotation(frame);
+				hold = {.anchor = body.anchor,
+						.local = frame.toLocal(toDouble(pose.position) + origin),
+						.rotation = multiply({-turn.x(), -turn.y(), -turn.z(), turn.w()}, pose.rotation),
+						.frame = frame,
+						.moving = false};
+				continue;
+			}
+			const bool kinematic = body.type == scene::SceneBody::BodyType::Kinematic && !iWarped;
+			if (frame == hold.frame && !(kinematic && hold.moving))
+				continue;
+			hold.moving = frame != hold.frame;
+			hold.frame = frame;
+			const SpacePose target{.position = toFloat(frame.toWorld(hold.local) - origin),
+								   .rotation = multiply(frameRotation(frame), hold.rotation)};
+			if (kinematic)
+				jolt->moveKinematic(tracked.body, target, static_cast<float>(iSeconds));
+			else
+				jolt->setSpacePose(tracked.body, target);
+		}
+	}
+
 	// Margin added to the reach of a body asking for terrain patches, in metres.
 	static constexpr float g_patchMargin = 0.5f;
 
@@ -2201,6 +2256,16 @@ public:
 	std::vector<FrameHit> pendingHits;
 	/// Contacts begun by the steps of the last frame.
 	std::vector<FrameHit> frameHits;
+	/// Where an anchored body stands in the frame of its anchor.
+	struct AnchorHold {
+		core::UUID anchor{0};
+		math::vec3d local{0.0, 0.0, 0.0};
+		math::vec4f rotation{0.f, 0.f, 0.f, 1.f};
+		scene::component::PlanetFrame frame;
+		bool moving = false;
+	};
+	/// The anchored bodies, by entity.
+	std::unordered_map<entt::entity, AnchorHold> anchored;
 	std::vector<entt::entity> pendingJoints;
 	// Vehicles waiting for their body.
 	std::vector<entt::entity> pendingVehicles;
@@ -2448,8 +2513,10 @@ void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl, const double iRailsFac
 		impl.capturePrevious();
 	const double stepSeconds = ioScene.getSimulationClock().getStepSeconds();
 	impl.onRails = iRailsFactor > 1.0;
-	if (impl.regionId == 0)
+	if (impl.regionId == 0) {
 		impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
+		impl.followAnchors(ioScene, stepSeconds, impl.onRails);
+	}
 	if (impl.onRails)
 		impl.railsStep(ioScene, stepSeconds * iRailsFactor);
 	else {

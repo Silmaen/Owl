@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Core.h"
+#include "core/UUID.h"
 #include "math/vectors.h"
 
 #include <cstdint>
@@ -114,6 +115,11 @@ public:
 	 * the displaced volume is the one of the body, from its mass and density, scaled by how deep it sits.
 	 */
 	float buoyancy{0.f};
+	/**
+	 * Entity a static or kinematic body rides on (a planet, a station), 0 for none: each step the body moves with that
+	 * entity, kinematic at the velocity of its point, keeping the place it had in its frame at the first step.
+	 */
+	core::UUID anchor{0};
 };
 
 }// namespace owl::scene

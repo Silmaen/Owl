@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -471,6 +472,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -645,6 +647,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -863,6 +866,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1176,6 +1180,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1279,6 +1284,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1373,6 +1379,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1475,6 +1482,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1516,6 +1524,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1560,6 +1569,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1717,6 +1727,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1759,6 +1770,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1782,6 +1794,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
@@ -1801,6 +1814,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
 - A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
 - `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
 - `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).

@@ -170,7 +170,7 @@ void renderProps(PhysicBody& ioComponent) {
 				 "scene (Scene Settings, Physics).");
 	prop::DragFloat("Buoyancy", &ioComponent.body.buoyancy, 0.01f, 0.f, 100.f, "%.2f");
 	fieldTooltip("Share of the weight of the fluid it displaces that pushes the body up inside a Fluid: 1 is "
-				 "physical, 0 sinks it as before. The drag area also slows it in a fluid.");
+				 "physical, 0 for none. The drag area also slows it in a fluid.");
 	if (prop::DragFloat("Drag Area", &ioComponent.body.dragArea, 0.01f, 0.f, 1.e6f, "%.2f m2"))
 		ioComponent.body.dragArea = std::max(ioComponent.body.dragArea, 0.f);
 	fieldTooltip(
@@ -180,6 +180,19 @@ void renderProps(PhysicBody& ioComponent) {
 	fieldTooltip("Merge this collider into the body of the nearest ancestor with a Physical body: one rigid assembly "
 				 "whose mass and centre of mass add the parts up. The type, sensor, layers and surface of the part "
 				 "are the ones of the assembly; Lua physics.detach breaks it off.");
+	if (ioComponent.body.type != SceneBody::BodyType::Dynamic) {
+		auto anchor = static_cast<uint64_t>(ioComponent.body.anchor);
+		prop::row("Anchor", [&](const char*) -> bool {
+			if (scriptEntityPicker(anchor, ImGui::GetContentRegionAvail().x)) {
+				ioComponent.body.anchor = core::UUID{anchor};
+				return true;
+			}
+			return false;
+		});
+		fieldTooltip("Entity this body rides on (a turning planet, a station): each step it moves with that entity, a "
+					 "kinematic body at the speed of its point, so what rests on it is carried along; none keeps it "
+					 "where it is.");
+	}
 }
 
 namespace {
