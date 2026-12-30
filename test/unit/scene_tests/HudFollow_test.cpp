@@ -55,7 +55,7 @@ auto point(const math::vec2& iPosition, const bool iAhead = true) -> std::option
 }// namespace
 
 TEST_F(HudFollowTest, placesThePivotOnThePointPlusTheScaledScreenOffset) {
-	Follow follow{.target = Follow::Target::Point, .screenOffset = {10.f, -4.f}};
+	const Follow follow{.target = Follow::Target::Point, .screenOffset = {10.f, -4.f}};
 	const auto placement = scene::ui::placeFollower(point({100.f, 200.f}), follow, g_screen, 2.f);
 	EXPECT_TRUE(placement.visible);
 	EXPECT_FALSE(placement.onEdge);

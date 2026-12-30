@@ -10,6 +10,7 @@
 
 #include <math/SplineCurve.h>
 #include <math/matrixCreation.h>
+#include <math/trigonometry.h>
 #include <physics/PlanetCollision.h>
 #include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
@@ -132,8 +133,8 @@ void runFreeShapeBenches(Runner& ioRunner) {
 	ioRunner.measure("planet/rivers/sync_24_at_rest", 1,
 					 [&]() -> void { scene::component::syncPlanetRivers(rivers, world); });
 	ioRunner.measure("planet/landform/ground_free_shape", 1, [&]() -> void {
-		const auto ground = lump.getGround({0.0, 13000.0, 0.0});
-		doNotOptimize(ground.height);
+		const auto below = lump.getGround({0.0, 13000.0, 0.0});
+		doNotOptimize(below.height);
 	});
 }
 

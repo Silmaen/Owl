@@ -106,8 +106,9 @@ protected:
 				auto child = sc->createEntity("Part");
 				child.addComponent<scene::component::MeshRenderer>().setMeshPath(cubePath());
 				sc->setParent(child, root);
+				const int row = part / 4;
 				child.getComponent<scene::component::Transform>().transform.translation() =
-						math::vec3{static_cast<float>(part % 4) * 1.2f, static_cast<float>(part / 4) * 1.2f, 0.f};
+						math::vec3{static_cast<float>(part % 4) * 1.2f, static_cast<float>(row) * 1.2f, 0.f};
 			}
 		}
 		sc->onViewportResize({320, 180});

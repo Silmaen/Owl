@@ -115,8 +115,9 @@ protected:
 				mesh.color = {1.f, 0.f, 0.f, 1.f};
 			sc->setParent(part, root);
 			m_parts.push_back(part);
+			const int row = index / 5;
 			part.getComponent<scene::component::Transform>().transform.translation() =
-					math::vec3{static_cast<float>(index % 5) * 1.5f - 3.f, static_cast<float>(index / 5) * 1.5f, 0.f};
+					math::vec3{static_cast<float>(index % 5) * 1.5f - 3.f, static_cast<float>(row) * 1.5f, 0.f};
 		}
 		sc->onViewportResize({320, 180});
 		return sc;

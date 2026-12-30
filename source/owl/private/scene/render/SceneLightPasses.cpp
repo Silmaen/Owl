@@ -1574,16 +1574,22 @@ auto SceneRenderer::collectShadowChanges(ShadowSeen& ioSeen, const renderer::Sha
 	return changes;
 }
 
+namespace {
+
+// A view or a light not drawn for that many light passes (a render target switched off) gives its maps back.
+constexpr uint64_t g_idleShadowPasses = 240;
+
+}// namespace
+
 auto SceneRenderer::getShadowView(const uint32_t iResolution, const uint32_t iCount) -> ShadowView& {
-	// A view not drawn for that many light passes (a render target switched off) gives its maps back.
-	constexpr uint64_t idlePasses = 240;
-	std::erase_if(m_shadowViews,
-				  [this](const ShadowView& iView) -> bool { return iView.lastUse + idlePasses < m_shadowPassCount; });
+	std::erase_if(m_shadowViews, [this](const ShadowView& iView) -> bool {
+		return iView.lastUse + g_idleShadowPasses < m_shadowPassCount;
+	});
 	const void* const key = m_drawingRenderTarget ? static_cast<const void*>(mp_drawnTarget) : nullptr;
 	auto found =
 			std::ranges::find_if(m_shadowViews, [key](const ShadowView& iView) -> bool { return iView.key == key; });
 	if (found == m_shadowViews.end()) {
-		m_shadowViews.push_back({.key = key});
+		m_shadowViews.push_back({.key = key, .bodies = {}});
 		found = m_shadowViews.end() - 1;
 	}
 	auto& view = *found;
@@ -1609,9 +1615,8 @@ void SceneRenderer::recordKeptLocalShadowPasses(renderer::RenderGraph& ioGraph,
 												const std::span<const renderer::ShadowCandidate> iPoints,
 												const renderer::ShadowCachePolicy& iPolicy) {
 	using Graph = renderer::RenderGraph;
-	constexpr uint64_t idlePasses = 240;
 	std::erase_if(m_localShadowStates, [this](const auto& iEntry) -> bool {
-		return iEntry.second.lastUse + idlePasses < m_shadowPassCount;
+		return iEntry.second.lastUse + g_idleShadowPasses < m_shadowPassCount;
 	});
 	uint32_t budget = iPolicy.refreshBudget;
 	const auto decide = [this, &iPolicy, &budget](LocalShadowState& ioState, const LocalCaster& iCaster,

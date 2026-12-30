@@ -112,7 +112,7 @@ void PlanetRiver::deserialize(const core::Serializer& iNode) {
 auto collectPlanetRivers(const Scene& iScene, const Entity& iPlanet) -> std::vector<renderer::PlanetRiverPath> {
 	std::vector<renderer::PlanetRiverPath> rivers;
 	forEachRiver(iScene, iPlanet,
-				 [&rivers](const PlanetRiver& iRiver, const Spline& iSpline, const math::mat4& iLocal) {
+				 [&rivers](const PlanetRiver& iRiver, const Spline& iSpline, const math::mat4& iLocal) -> void {
 					 rivers.push_back(sampleRiver(iRiver, iSpline.curve, iLocal));
 				 });
 	return rivers;
@@ -127,17 +127,18 @@ void syncPlanetRivers(const Scene& iScene, const Entity& iPlanet) {
 	auto& sources = runtime.riverSources;
 	size_t count = 0;
 	bool changed = false;
-	forEachRiver(iScene, iPlanet, [&](const PlanetRiver& iRiver, const Spline& iSpline, const math::mat4& iLocal) {
-		const size_t index = count++;
-		if (index < sources.size() && sources[index].river == iRiver && sources[index].curve == iSpline.curve &&
-			sources[index].local == iLocal)
-			return;
-		changed = true;
-		sources.resize(std::max(sources.size(), count));
-		runtime.rivers.resize(sources.size());
-		sources[index] = {.river = iRiver, .curve = iSpline.curve, .local = iLocal};
-		runtime.rivers[index] = sampleRiver(iRiver, iSpline.curve, iLocal);
-	});
+	forEachRiver(iScene, iPlanet,
+				 [&](const PlanetRiver& iRiver, const Spline& iSpline, const math::mat4& iLocal) -> void {
+					 const size_t index = count++;
+					 if (index < sources.size() && sources[index].river == iRiver &&
+						 sources[index].curve == iSpline.curve && sources[index].local == iLocal)
+						 return;
+					 changed = true;
+					 sources.resize(std::max(sources.size(), count));
+					 runtime.rivers.resize(sources.size());
+					 sources[index] = {.river = iRiver, .curve = iSpline.curve, .local = iLocal};
+					 runtime.rivers[index] = sampleRiver(iRiver, iSpline.curve, iLocal);
+				 });
 	if (count != sources.size()) {
 		changed = true;
 		sources.resize(count);

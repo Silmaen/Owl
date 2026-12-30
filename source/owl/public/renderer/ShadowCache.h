@@ -10,6 +10,7 @@
 
 #include "ShadowCascades.h"
 #include "core/Core.h"
+#include "core/Macros.h"
 #include "math/box.h"
 #include "math/matrixCreation.h"
 #include "math/vectors.h"

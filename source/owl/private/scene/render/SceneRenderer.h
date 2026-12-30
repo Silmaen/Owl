@@ -1510,7 +1510,7 @@ private:
 		/// Whether they ride it rather than the world.
 		bool anchored = false;
 		/// The rigid bodies when the view was last drawn.
-		std::vector<renderer::ShadowBody> bodies{};
+		std::vector<renderer::ShadowBody> bodies;
 		/// `m_shadowPassCount` when the view was last drawn.
 		uint64_t lastUse = 0;
 	};
